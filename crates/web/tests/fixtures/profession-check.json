@@ -1,0 +1,1113 @@
+{
+  "files": {
+    "machine.yaml": "role: personal\n",
+    "settings.yaml": "timezone: America/Toronto\n",
+    "profile.yaml": "skills: {python: 4}\n"
+  },
+  "path": "jobs/profession/2026-12-21-fc59e5d1.json",
+  "public": {
+    "at": "2026-12-21T15:00:00+00:00",
+    "boards": [
+      {
+        "error": "",
+        "name": "Example Boards",
+        "provider": "ashby",
+        "read": 7
+      },
+      {
+        "error": "404",
+        "name": "Broken Board",
+        "provider": "ashby",
+        "read": 0
+      },
+      {
+        "error": "",
+        "name": "jobbankca",
+        "provider": "jobbankca",
+        "read": 1
+      },
+      {
+        "error": "",
+        "name": "Hacker News: Who is hiring?",
+        "provider": "hackernews",
+        "read": 5
+      }
+    ],
+    "id": "2026-12-21-fc59e5d1",
+    "occupations": {
+      "15-1252.00": {
+        "education": {},
+        "knowledge": {
+          "Mathematics": 3.0,
+          "Medicine and Dentistry": 1.1
+        },
+        "title": "Software Developers"
+      },
+      "15-2051.00": {
+        "education": {
+          "2": 40.0,
+          "3": 50.0,
+          "4": 10.0
+        },
+        "knowledge": {
+          "Mathematics": 4.2
+        },
+        "title": "Data Scientists"
+      }
+    },
+    "question": {
+      "country": "CA",
+      "from": "software developer",
+      "from_soc": "15-1252.00",
+      "meanings": [
+        {
+          "name": "AI engineer",
+          "slug": "ai-engineer",
+          "soc": "15-2051.00",
+          "titles": [
+            "ai engineer"
+          ]
+        }
+      ],
+      "place": "remote",
+      "to": "AI engineer"
+    },
+    "rates": {
+      "CAD": 1.0,
+      "EUR": 0.6666666666666666,
+      "USD": 0.8
+    },
+    "rows": [
+      {
+        "company": "Sample One",
+        "education": {
+          "level": 2,
+          "quote": "Requirements: Bachelor's degree in Computer Science",
+          "wished": false
+        },
+        "has_text": true,
+        "id": "7000b5b499a0",
+        "location": "Toronto, Canada",
+        "meaning": "ai-engineer",
+        "open_here": true,
+        "pay": [
+          {
+            "basis": "base",
+            "currency": "CAD",
+            "from": "board",
+            "high": 190000,
+            "low": 150000,
+            "quote": "board pay field Canada",
+            "region": "Canada"
+          },
+          {
+            "basis": "base",
+            "currency": "USD",
+            "from": "board",
+            "high": 240000,
+            "low": 200000,
+            "quote": "board pay field US",
+            "region": "US"
+          }
+        ],
+        "posted_ms": 1796860800000,
+        "source": "ashby",
+        "title": "AI Engineer",
+        "tools": [
+          "Docker",
+          "Python"
+        ],
+        "url": "https://jobs.example.com/1",
+        "why_not": "",
+        "workplace": "remote"
+      },
+      {
+        "company": "Sample One Inc.",
+        "education": {
+          "level": 0,
+          "quote": "Requirements: Bachelor's degree or equivalent experience",
+          "wished": true
+        },
+        "has_text": true,
+        "id": "c9b0a51281ac",
+        "location": "Toronto, Canada",
+        "meaning": "ai-engineer",
+        "open_here": true,
+        "pay": [
+          {
+            "basis": "base",
+            "currency": "CAD",
+            "from": "board",
+            "high": 210000,
+            "low": 170000,
+            "quote": "board pay field Canada",
+            "region": "Canada"
+          }
+        ],
+        "posted_ms": 1796860800000,
+        "source": "ashby",
+        "title": "Senior AI Engineer",
+        "tools": [
+          "Python"
+        ],
+        "url": "https://jobs.example.com/2",
+        "why_not": "",
+        "workplace": "remote"
+      },
+      {
+        "company": "Sample Two",
+        "education": {
+          "level": 3,
+          "quote": "Requirements: Master's or PhD in Computer Science",
+          "wished": false
+        },
+        "has_text": true,
+        "id": "e208213c6050",
+        "location": "Remote - Canada",
+        "meaning": "ai-engineer",
+        "open_here": false,
+        "pay": [
+          {
+            "basis": "base",
+            "currency": "CAD",
+            "from": "board",
+            "high": 160000,
+            "low": 140000,
+            "quote": "board pay field Canada",
+            "region": "Canada"
+          }
+        ],
+        "posted_ms": 1796860800000,
+        "source": "ashby",
+        "title": "AI Engineer",
+        "tools": [
+          "Python"
+        ],
+        "url": "https://jobs.example.com/3",
+        "why_not": "hybrid",
+        "workplace": "hybrid"
+      },
+      {
+        "company": "Sample Three",
+        "education": {
+          "level": 4,
+          "quote": "Requirements: PhD in Computer Science required",
+          "wished": false
+        },
+        "has_text": true,
+        "id": "cec83e08fa31",
+        "location": "Remote - US",
+        "meaning": "ai-engineer",
+        "open_here": false,
+        "pay": [
+          {
+            "basis": "base",
+            "currency": "USD",
+            "from": "board",
+            "high": 300000,
+            "low": 250000,
+            "quote": "board pay field US",
+            "region": "US"
+          }
+        ],
+        "posted_ms": 1796860800000,
+        "source": "ashby",
+        "title": "AI Engineer",
+        "tools": [],
+        "url": "https://jobs.example.com/4",
+        "why_not": "another country, or none named",
+        "workplace": "remote"
+      },
+      {
+        "company": "Sample Four",
+        "education": {
+          "level": 0,
+          "quote": "Nice to have: PhD in Statistics",
+          "wished": true
+        },
+        "has_text": true,
+        "id": "33f2a60e39dd",
+        "location": "Remote, North America",
+        "meaning": "ai-engineer",
+        "open_here": true,
+        "pay": [
+          {
+            "basis": "base",
+            "currency": "CAD",
+            "from": "text",
+            "high": 200000,
+            "low": 160000,
+            "quote": "Pay: CA$160,000 - CA$200,000",
+            "region": ""
+          }
+        ],
+        "posted_ms": 1796860800000,
+        "source": "ashby",
+        "title": "AI Engineer",
+        "tools": [],
+        "url": "https://jobs.example.com/5",
+        "why_not": "",
+        "workplace": "remote"
+      },
+      {
+        "company": "Sample Ten",
+        "education": {
+          "level": 0,
+          "quote": "",
+          "wished": false
+        },
+        "has_text": false,
+        "id": "11c8be92e7be",
+        "location": "Toronto (ON), Canada",
+        "meaning": "ai-engineer",
+        "open_here": true,
+        "pay": [
+          {
+            "basis": "base",
+            "currency": "CAD",
+            "from": "board",
+            "high": 197600,
+            "low": 176800,
+            "quote": "board pay field",
+            "region": ""
+          }
+        ],
+        "posted_ms": null,
+        "source": "jobbankca",
+        "title": "AI Engineer (remote)",
+        "tools": [],
+        "url": "https://www.jobbank.gc.ca/jobsearch/jobposting/1",
+        "why_not": "",
+        "workplace": "remote"
+      },
+      {
+        "company": "Sample Seven",
+        "education": {
+          "level": 0,
+          "quote": "",
+          "wished": false
+        },
+        "has_text": false,
+        "id": "3f11ec5d72b8",
+        "location": "Sample Seven | AI Engineer | Remote (Canada) | Full-time",
+        "meaning": "ai-engineer",
+        "open_here": true,
+        "pay": [],
+        "posted_ms": null,
+        "source": "hackernews",
+        "title": "AI Engineer",
+        "tools": [],
+        "url": "https://news.ycombinator.com/item?id=100",
+        "why_not": "",
+        "workplace": "remote"
+      },
+      {
+        "company": "Sample One",
+        "education": {
+          "level": 0,
+          "quote": "",
+          "wished": false
+        },
+        "has_text": false,
+        "id": "8861b4d149dc",
+        "location": "Sample One | AI Engineer | Remote (Canada)",
+        "meaning": "ai-engineer",
+        "open_here": true,
+        "pay": [],
+        "posted_ms": null,
+        "source": "hackernews",
+        "title": "AI Engineer",
+        "tools": [],
+        "url": "https://news.ycombinator.com/item?id=101",
+        "why_not": "",
+        "workplace": "remote"
+      },
+      {
+        "company": "Sample Eight",
+        "education": {
+          "level": 0,
+          "quote": "",
+          "wished": false
+        },
+        "has_text": false,
+        "id": "d118ff8f44cd",
+        "location": "Sample Eight | AI Engineer | San Francisco | ONSITE",
+        "meaning": "ai-engineer",
+        "open_here": false,
+        "pay": [],
+        "posted_ms": null,
+        "source": "hackernews",
+        "title": "AI Engineer",
+        "tools": [],
+        "url": "https://news.ycombinator.com/item?id=102",
+        "why_not": "another country, or none named",
+        "workplace": "onsite"
+      }
+    ],
+    "samples": {
+      "ask-first": [],
+      "education": [
+        {
+          "company": "Sample Four",
+          "education": {
+            "level": 0,
+            "quote": "Nice to have: PhD in Statistics",
+            "wished": true
+          },
+          "has_text": true,
+          "id": "33f2a60e39dd",
+          "label": "",
+          "location": "Remote, North America",
+          "meaning": "ai-engineer",
+          "open_here": true,
+          "pay": [
+            {
+              "basis": "base",
+              "currency": "CAD",
+              "from": "text",
+              "high": 200000,
+              "low": 160000,
+              "quote": "Pay: CA$160,000 - CA$200,000",
+              "region": ""
+            }
+          ],
+          "posted_ms": 1796860800000,
+          "source": "ashby",
+          "title": "AI Engineer",
+          "tools": [],
+          "url": "https://jobs.example.com/5",
+          "why_not": "",
+          "workplace": "remote"
+        },
+        {
+          "company": "Sample One",
+          "education": {
+            "level": 2,
+            "quote": "Requirements: Bachelor's degree in Computer Science",
+            "wished": false
+          },
+          "has_text": true,
+          "id": "7000b5b499a0",
+          "label": "",
+          "location": "Toronto, Canada",
+          "meaning": "ai-engineer",
+          "open_here": true,
+          "pay": [
+            {
+              "basis": "base",
+              "currency": "CAD",
+              "from": "board",
+              "high": 190000,
+              "low": 150000,
+              "quote": "board pay field Canada",
+              "region": "Canada"
+            },
+            {
+              "basis": "base",
+              "currency": "USD",
+              "from": "board",
+              "high": 240000,
+              "low": 200000,
+              "quote": "board pay field US",
+              "region": "US"
+            }
+          ],
+          "posted_ms": 1796860800000,
+          "source": "ashby",
+          "title": "AI Engineer",
+          "tools": [
+            "Docker",
+            "Python"
+          ],
+          "url": "https://jobs.example.com/1",
+          "why_not": "",
+          "workplace": "remote"
+        },
+        {
+          "company": "Sample One Inc.",
+          "education": {
+            "level": 0,
+            "quote": "Requirements: Bachelor's degree or equivalent experience",
+            "wished": true
+          },
+          "has_text": true,
+          "id": "c9b0a51281ac",
+          "label": "",
+          "location": "Toronto, Canada",
+          "meaning": "ai-engineer",
+          "open_here": true,
+          "pay": [
+            {
+              "basis": "base",
+              "currency": "CAD",
+              "from": "board",
+              "high": 210000,
+              "low": 170000,
+              "quote": "board pay field Canada",
+              "region": "Canada"
+            }
+          ],
+          "posted_ms": 1796860800000,
+          "source": "ashby",
+          "title": "Senior AI Engineer",
+          "tools": [
+            "Python"
+          ],
+          "url": "https://jobs.example.com/2",
+          "why_not": "",
+          "workplace": "remote"
+        },
+        {
+          "company": "Sample Three",
+          "education": {
+            "level": 4,
+            "quote": "Requirements: PhD in Computer Science required",
+            "wished": false
+          },
+          "has_text": true,
+          "id": "cec83e08fa31",
+          "label": "",
+          "location": "Remote - US",
+          "meaning": "ai-engineer",
+          "open_here": false,
+          "pay": [
+            {
+              "basis": "base",
+              "currency": "USD",
+              "from": "board",
+              "high": 300000,
+              "low": 250000,
+              "quote": "board pay field US",
+              "region": "US"
+            }
+          ],
+          "posted_ms": 1796860800000,
+          "source": "ashby",
+          "title": "AI Engineer",
+          "tools": [],
+          "url": "https://jobs.example.com/4",
+          "why_not": "another country, or none named",
+          "workplace": "remote"
+        },
+        {
+          "company": "Sample Two",
+          "education": {
+            "level": 3,
+            "quote": "Requirements: Master's or PhD in Computer Science",
+            "wished": false
+          },
+          "has_text": true,
+          "id": "e208213c6050",
+          "label": "",
+          "location": "Remote - Canada",
+          "meaning": "ai-engineer",
+          "open_here": false,
+          "pay": [
+            {
+              "basis": "base",
+              "currency": "CAD",
+              "from": "board",
+              "high": 160000,
+              "low": 140000,
+              "quote": "board pay field Canada",
+              "region": "Canada"
+            }
+          ],
+          "posted_ms": 1796860800000,
+          "source": "ashby",
+          "title": "AI Engineer",
+          "tools": [
+            "Python"
+          ],
+          "url": "https://jobs.example.com/3",
+          "why_not": "hybrid",
+          "workplace": "hybrid"
+        }
+      ],
+      "openings:ai-engineer": [
+        {
+          "company": "Sample Ten",
+          "education": {
+            "level": 0,
+            "quote": "",
+            "wished": false
+          },
+          "has_text": false,
+          "id": "11c8be92e7be",
+          "label": "",
+          "location": "Toronto (ON), Canada",
+          "meaning": "ai-engineer",
+          "open_here": true,
+          "pay": [
+            {
+              "basis": "base",
+              "currency": "CAD",
+              "from": "board",
+              "high": 197600,
+              "low": 176800,
+              "quote": "board pay field",
+              "region": ""
+            }
+          ],
+          "posted_ms": null,
+          "source": "jobbankca",
+          "title": "AI Engineer (remote)",
+          "tools": [],
+          "url": "https://www.jobbank.gc.ca/jobsearch/jobposting/1",
+          "why_not": "",
+          "workplace": "remote"
+        },
+        {
+          "company": "Sample Four",
+          "education": {
+            "level": 0,
+            "quote": "Nice to have: PhD in Statistics",
+            "wished": true
+          },
+          "has_text": true,
+          "id": "33f2a60e39dd",
+          "label": "",
+          "location": "Remote, North America",
+          "meaning": "ai-engineer",
+          "open_here": true,
+          "pay": [
+            {
+              "basis": "base",
+              "currency": "CAD",
+              "from": "text",
+              "high": 200000,
+              "low": 160000,
+              "quote": "Pay: CA$160,000 - CA$200,000",
+              "region": ""
+            }
+          ],
+          "posted_ms": 1796860800000,
+          "source": "ashby",
+          "title": "AI Engineer",
+          "tools": [],
+          "url": "https://jobs.example.com/5",
+          "why_not": "",
+          "workplace": "remote"
+        },
+        {
+          "company": "Sample Seven",
+          "education": {
+            "level": 0,
+            "quote": "",
+            "wished": false
+          },
+          "has_text": false,
+          "id": "3f11ec5d72b8",
+          "label": "",
+          "location": "Sample Seven | AI Engineer | Remote (Canada) | Full-time",
+          "meaning": "ai-engineer",
+          "open_here": true,
+          "pay": [],
+          "posted_ms": null,
+          "source": "hackernews",
+          "title": "AI Engineer",
+          "tools": [],
+          "url": "https://news.ycombinator.com/item?id=100",
+          "why_not": "",
+          "workplace": "remote"
+        },
+        {
+          "company": "Sample One",
+          "education": {
+            "level": 2,
+            "quote": "Requirements: Bachelor's degree in Computer Science",
+            "wished": false
+          },
+          "has_text": true,
+          "id": "7000b5b499a0",
+          "label": "",
+          "location": "Toronto, Canada",
+          "meaning": "ai-engineer",
+          "open_here": true,
+          "pay": [
+            {
+              "basis": "base",
+              "currency": "CAD",
+              "from": "board",
+              "high": 190000,
+              "low": 150000,
+              "quote": "board pay field Canada",
+              "region": "Canada"
+            },
+            {
+              "basis": "base",
+              "currency": "USD",
+              "from": "board",
+              "high": 240000,
+              "low": 200000,
+              "quote": "board pay field US",
+              "region": "US"
+            }
+          ],
+          "posted_ms": 1796860800000,
+          "source": "ashby",
+          "title": "AI Engineer",
+          "tools": [
+            "Docker",
+            "Python"
+          ],
+          "url": "https://jobs.example.com/1",
+          "why_not": "",
+          "workplace": "remote"
+        }
+      ],
+      "pay": [
+        {
+          "company": "Sample Ten",
+          "education": {
+            "level": 0,
+            "quote": "",
+            "wished": false
+          },
+          "has_text": false,
+          "id": "11c8be92e7be",
+          "label": "",
+          "location": "Toronto (ON), Canada",
+          "meaning": "ai-engineer",
+          "open_here": true,
+          "pay": [
+            {
+              "basis": "base",
+              "currency": "CAD",
+              "from": "board",
+              "high": 197600,
+              "low": 176800,
+              "quote": "board pay field",
+              "region": ""
+            }
+          ],
+          "posted_ms": null,
+          "source": "jobbankca",
+          "title": "AI Engineer (remote)",
+          "tools": [],
+          "url": "https://www.jobbank.gc.ca/jobsearch/jobposting/1",
+          "why_not": "",
+          "workplace": "remote"
+        },
+        {
+          "company": "Sample Four",
+          "education": {
+            "level": 0,
+            "quote": "Nice to have: PhD in Statistics",
+            "wished": true
+          },
+          "has_text": true,
+          "id": "33f2a60e39dd",
+          "label": "",
+          "location": "Remote, North America",
+          "meaning": "ai-engineer",
+          "open_here": true,
+          "pay": [
+            {
+              "basis": "base",
+              "currency": "CAD",
+              "from": "text",
+              "high": 200000,
+              "low": 160000,
+              "quote": "Pay: CA$160,000 - CA$200,000",
+              "region": ""
+            }
+          ],
+          "posted_ms": 1796860800000,
+          "source": "ashby",
+          "title": "AI Engineer",
+          "tools": [],
+          "url": "https://jobs.example.com/5",
+          "why_not": "",
+          "workplace": "remote"
+        },
+        {
+          "company": "Sample One",
+          "education": {
+            "level": 2,
+            "quote": "Requirements: Bachelor's degree in Computer Science",
+            "wished": false
+          },
+          "has_text": true,
+          "id": "7000b5b499a0",
+          "label": "",
+          "location": "Toronto, Canada",
+          "meaning": "ai-engineer",
+          "open_here": true,
+          "pay": [
+            {
+              "basis": "base",
+              "currency": "CAD",
+              "from": "board",
+              "high": 190000,
+              "low": 150000,
+              "quote": "board pay field Canada",
+              "region": "Canada"
+            },
+            {
+              "basis": "base",
+              "currency": "USD",
+              "from": "board",
+              "high": 240000,
+              "low": 200000,
+              "quote": "board pay field US",
+              "region": "US"
+            }
+          ],
+          "posted_ms": 1796860800000,
+          "source": "ashby",
+          "title": "AI Engineer",
+          "tools": [
+            "Docker",
+            "Python"
+          ],
+          "url": "https://jobs.example.com/1",
+          "why_not": "",
+          "workplace": "remote"
+        },
+        {
+          "company": "Sample One Inc.",
+          "education": {
+            "level": 0,
+            "quote": "Requirements: Bachelor's degree or equivalent experience",
+            "wished": true
+          },
+          "has_text": true,
+          "id": "c9b0a51281ac",
+          "label": "",
+          "location": "Toronto, Canada",
+          "meaning": "ai-engineer",
+          "open_here": true,
+          "pay": [
+            {
+              "basis": "base",
+              "currency": "CAD",
+              "from": "board",
+              "high": 210000,
+              "low": 170000,
+              "quote": "board pay field Canada",
+              "region": "Canada"
+            }
+          ],
+          "posted_ms": 1796860800000,
+          "source": "ashby",
+          "title": "Senior AI Engineer",
+          "tools": [
+            "Python"
+          ],
+          "url": "https://jobs.example.com/2",
+          "why_not": "",
+          "workplace": "remote"
+        }
+      ],
+      "tools": [
+        {
+          "company": "Sample One",
+          "education": {
+            "level": 2,
+            "quote": "Requirements: Bachelor's degree in Computer Science",
+            "wished": false
+          },
+          "has_text": true,
+          "id": "7000b5b499a0",
+          "label": "",
+          "location": "Toronto, Canada",
+          "meaning": "ai-engineer",
+          "open_here": true,
+          "pay": [
+            {
+              "basis": "base",
+              "currency": "CAD",
+              "from": "board",
+              "high": 190000,
+              "low": 150000,
+              "quote": "board pay field Canada",
+              "region": "Canada"
+            },
+            {
+              "basis": "base",
+              "currency": "USD",
+              "from": "board",
+              "high": 240000,
+              "low": 200000,
+              "quote": "board pay field US",
+              "region": "US"
+            }
+          ],
+          "posted_ms": 1796860800000,
+          "source": "ashby",
+          "title": "AI Engineer",
+          "tools": [
+            "Docker",
+            "Python"
+          ],
+          "url": "https://jobs.example.com/1",
+          "why_not": "",
+          "workplace": "remote"
+        },
+        {
+          "company": "Sample One Inc.",
+          "education": {
+            "level": 0,
+            "quote": "Requirements: Bachelor's degree or equivalent experience",
+            "wished": true
+          },
+          "has_text": true,
+          "id": "c9b0a51281ac",
+          "label": "",
+          "location": "Toronto, Canada",
+          "meaning": "ai-engineer",
+          "open_here": true,
+          "pay": [
+            {
+              "basis": "base",
+              "currency": "CAD",
+              "from": "board",
+              "high": 210000,
+              "low": 170000,
+              "quote": "board pay field Canada",
+              "region": "Canada"
+            }
+          ],
+          "posted_ms": 1796860800000,
+          "source": "ashby",
+          "title": "Senior AI Engineer",
+          "tools": [
+            "Python"
+          ],
+          "url": "https://jobs.example.com/2",
+          "why_not": "",
+          "workplace": "remote"
+        },
+        {
+          "company": "Sample Two",
+          "education": {
+            "level": 3,
+            "quote": "Requirements: Master's or PhD in Computer Science",
+            "wished": false
+          },
+          "has_text": true,
+          "id": "e208213c6050",
+          "label": "",
+          "location": "Remote - Canada",
+          "meaning": "ai-engineer",
+          "open_here": false,
+          "pay": [
+            {
+              "basis": "base",
+              "currency": "CAD",
+              "from": "board",
+              "high": 160000,
+              "low": 140000,
+              "quote": "board pay field Canada",
+              "region": "Canada"
+            }
+          ],
+          "posted_ms": 1796860800000,
+          "source": "ashby",
+          "title": "AI Engineer",
+          "tools": [
+            "Python"
+          ],
+          "url": "https://jobs.example.com/3",
+          "why_not": "hybrid",
+          "workplace": "hybrid"
+        }
+      ]
+    },
+    "sources": [
+      {
+        "name": "O*NET 31.1",
+        "terms": "CC BY 4.0. Includes information from the O*NET 31.1 Database by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA). careerbrew modified it. USDOL/ETA has not approved these changes.",
+        "url": "https://www.onetcenter.org/license_db.html"
+      },
+      {
+        "name": "Bank of Canada rates",
+        "terms": "free to reuse with the source named: Bank of Canada, daily average exchange rates",
+        "url": "https://www.bankofcanada.ca/terms/"
+      },
+      {
+        "name": "Company job boards",
+        "terms": "public posting APIs, read through career-ops; kept in this private report only",
+        "url": "https://github.com/career-ops-hq/career-ops"
+      },
+      {
+        "name": "Job Bank Canada",
+        "terms": "free for non-commercial use with the source named; career-ops waits 5 s between pages, as robots.txt asks",
+        "url": "https://www.jobbank.gc.ca/"
+      },
+      {
+        "name": "Hacker News",
+        "terms": "public search API; Hacker News terms bar republishing, so posts stay in this private report",
+        "url": "https://hn.algolia.com/api"
+      }
+    ],
+    "version": 1
+  },
+  "cases": [
+    {
+      "name": "empty GET",
+      "request": null,
+      "reply": {
+        "status": 200,
+        "body": "{\"report\": null, \"me\": {}, \"countries\": [[\"CA\", \"Canada\"], [\"US\", \"United States\"], [\"GB\", \"United Kingdom\"], [\"DE\", \"Germany\"], [\"FR\", \"France\"], [\"NL\", \"Netherlands\"], [\"IE\", \"Ireland\"], [\"ES\", \"Spain\"], [\"SE\", \"Sweden\"], [\"PL\", \"Poland\"], [\"AU\", \"Australia\"], [\"IN\", \"India\"]], \"places\": [\"remote\", \"hybrid\", \"office\", \"any\"], \"levels\": [\"none\", \"diploma\", \"bachelor\", \"master\", \"phd\"]}"
+      }
+    },
+    {
+      "name": "empty POST",
+      "request": {
+        "action": "label",
+        "rule": "openings:ai-engineer",
+        "marks": {
+          "missing": "r"
+        }
+      },
+      "reply": {
+        "status": 400,
+        "body": "{\"error\": \"no report yet: careerbrew jobs profession check --from <job> --to <job> --country CA\"}"
+      }
+    },
+    {
+      "name": "new POST check",
+      "request": {
+        "action": "check",
+        "from": "software developer",
+        "to": "AI engineer",
+        "country": "CA",
+        "place": "remote",
+        "meanings": [
+          "AI engineer=ai engineer@15-2051.00"
+        ],
+        "me": {
+          "education": "bachelor",
+          "pay_floor": "150000",
+          "current_base": "160000"
+        }
+      },
+      "reply": {
+        "status": 200,
+        "body": "{\"report\": {\"id\": \"2026-12-21-fc59e5d1\", \"at\": \"2026-12-21T15:00:00+00:00\", \"question\": {\"from\": \"software developer\", \"to\": \"AI engineer\", \"country\": \"CA\", \"place\": \"remote\", \"meanings\": [\"AI engineer=ai engineer@15-2051.00\"]}, \"verdicts\": [{\"name\": \"AI engineer\", \"text\": \"AI engineer: not checked. Label the samples first: openings:ai-engineer, education, pay.\", \"first_step\": \"Take one short course in Mathematics. It is the largest knowledge difference between the two jobs.\", \"stop_after\": 57, \"state\": \"not checked\", \"estimate\": null}], \"tables\": [{\"title\": \"software developer to AI engineer: the verdicts (CA, remote)\", \"headers\": [\"Meaning\", \"Chance of one offer\", \"Companies hiring now\", \"Verdict\"], \"rows\": [[\"AI engineer\", \"not checked\", \"not checked (0 of 4 sample rows labeled)\", \"AI engineer: not checked. Label the samples first: openings:ai-engineer, education, pay.\"]], \"empty\": \"Nothing here.\"}, {\"title\": \"What you have, what is missing, and the next step\", \"headers\": [\"Meaning\", \"Education enough\", \"Gaps\", \"First step\", \"Change course after\"], \"rows\": [[\"AI engineer\", \"not checked\", \"Mathematics (O*NET importance +1.2)\", \"Take one short course in Mathematics. It is the largest knowledge difference between the two jobs.\", \"57 applications with no interview\"]], \"empty\": \"Nothing here.\"}, {\"title\": \"Posted yearly pay against yours\", \"headers\": [\"Meaning\", \"Kind\", \"Currency\", \"Postings\", \"Lowest\", \"Middle\", \"Highest\", \"You now\", \"Change\", \"Sample\"], \"rows\": [[\"AI engineer\", \"base\", \"CAD\", \"-\", \"-\", \"-\", \"-\", \"160,000\", \"-\", \"not checked\"], [\"AI engineer\", \"total\", \"CAD\", \"-\", \"-\", \"-\", \"-\", \"-\", \"-\", \"not checked\"]], \"empty\": \"Nothing here.\"}, {\"title\": \"The inputs behind each estimate\", \"headers\": [\"Meaning\", \"Offer rate per application\", \"Switch factor\", \"Applications (n)\", \"Jobs you fit\", \"Formula\"], \"rows\": [], \"empty\": \"No estimate yet: label the samples first.\"}, {\"title\": \"Not read or not checked\", \"headers\": [\"What\"], \"rows\": [[\"1 of 4 job sources could not be read: Broken Board.\"], [\"4 of 9 postings came without their text, so their education and tools are unknown.\"], [\"One company wrote 2 of the 5 jobs read, so the education and tool shares lean toward it.\"], [\"The national job bank gives only its first results for each meaning, so the real number of openings can be higher.\"], [\"Your pay has no currency, so it was read as CAD: careerbrew jobs profession set --set currency=CAD\"], [\"The subject of a degree is not checked, only its level.\"], [\"A licence or registration that the job needs is not checked. Look at the regulator for this country.\"], [\"O*NET describes jobs in the United States. It can differ here.\"], [\"A sample finds wrong rows. It cannot find postings that the search missed.\"], [\"Months without a posting date count as no new jobs.\"]], \"empty\": \"Nothing here.\"}, {\"title\": \"Sources and their terms\", \"headers\": [\"Source\", \"Terms\"], \"rows\": [[[\"O*NET 31.1\", \"https://www.onetcenter.org/license_db.html\"], \"CC BY 4.0. Includes information from the O*NET 31.1 Database by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA). careerbrew modified it. USDOL/ETA has not approved these changes.\"], [[\"Bank of Canada rates\", \"https://www.bankofcanada.ca/terms/\"], \"free to reuse with the source named: Bank of Canada, daily average exchange rates\"], [[\"Company job boards\", \"https://github.com/career-ops-hq/career-ops\"], \"public posting APIs, read through career-ops; kept in this private report only\"], [[\"Job Bank Canada\", \"https://www.jobbank.gc.ca/\"], \"free for non-commercial use with the source named; career-ops waits 5 s between pages, as robots.txt asks\"], [[\"Hacker News\", \"https://hn.algolia.com/api\"], \"public search API; Hacker News terms bar republishing, so posts stay in this private report\"]], \"empty\": \"Nothing here.\"}], \"samples\": [{\"rule\": \"ask-first\", \"status\": \"checked\", \"right\": 0, \"labelled\": 0, \"rows\": []}, {\"rule\": \"education\", \"status\": \"not checked\", \"right\": 0, \"labelled\": 0, \"rows\": [{\"id\": \"33f2a60e39dd\", \"company\": \"Sample Four\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/5\", \"label\": \"\", \"claim\": \"needs: none | \\\"Nice to have: PhD in Statistics\\\"\"}, {\"id\": \"7000b5b499a0\", \"company\": \"Sample One\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/1\", \"label\": \"\", \"claim\": \"needs: bachelor | \\\"Requirements: Bachelor's degree in Computer Science\\\"\"}, {\"id\": \"c9b0a51281ac\", \"company\": \"Sample One Inc.\", \"title\": \"Senior AI Engineer\", \"url\": \"https://jobs.example.com/2\", \"label\": \"\", \"claim\": \"needs: none | \\\"Requirements: Bachelor's degree or equivalent experience\\\"\"}, {\"id\": \"cec83e08fa31\", \"company\": \"Sample Three\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/4\", \"label\": \"\", \"claim\": \"needs: phd | \\\"Requirements: PhD in Computer Science required\\\"\"}, {\"id\": \"e208213c6050\", \"company\": \"Sample Two\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/3\", \"label\": \"\", \"claim\": \"needs: master | \\\"Requirements: Master's or PhD in Computer Science\\\"\"}]}, {\"rule\": \"openings:ai-engineer\", \"status\": \"not checked\", \"right\": 0, \"labelled\": 0, \"rows\": [{\"id\": \"11c8be92e7be\", \"company\": \"Sample Ten\", \"title\": \"AI Engineer (remote)\", \"url\": \"https://www.jobbank.gc.ca/jobsearch/jobposting/1\", \"label\": \"\", \"claim\": \"an opening for ai-engineer here, remote | Toronto (ON), Canada\"}, {\"id\": \"33f2a60e39dd\", \"company\": \"Sample Four\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/5\", \"label\": \"\", \"claim\": \"an opening for ai-engineer here, remote | Remote, North America\"}, {\"id\": \"3f11ec5d72b8\", \"company\": \"Sample Seven\", \"title\": \"AI Engineer\", \"url\": \"https://news.ycombinator.com/item?id=100\", \"label\": \"\", \"claim\": \"an opening for ai-engineer here, remote | Sample Seven | AI Engineer | Remote (Canada) | Full-time\"}, {\"id\": \"7000b5b499a0\", \"company\": \"Sample One\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/1\", \"label\": \"\", \"claim\": \"an opening for ai-engineer here, remote | Toronto, Canada\"}]}, {\"rule\": \"pay\", \"status\": \"not checked\", \"right\": 0, \"labelled\": 0, \"rows\": [{\"id\": \"11c8be92e7be\", \"company\": \"Sample Ten\", \"title\": \"AI Engineer (remote)\", \"url\": \"https://www.jobbank.gc.ca/jobsearch/jobposting/1\", \"label\": \"\", \"claim\": \"base pay here: 176,800 to 197,600 CAD | \\\"board pay field\\\"\"}, {\"id\": \"33f2a60e39dd\", \"company\": \"Sample Four\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/5\", \"label\": \"\", \"claim\": \"base pay here: 160,000 to 200,000 CAD | \\\"Pay: CA$160,000 - CA$200,000\\\"\"}, {\"id\": \"7000b5b499a0\", \"company\": \"Sample One\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/1\", \"label\": \"\", \"claim\": \"base pay here: 150,000 to 190,000 CAD | \\\"board pay field Canada\\\"\"}, {\"id\": \"c9b0a51281ac\", \"company\": \"Sample One Inc.\", \"title\": \"Senior AI Engineer\", \"url\": \"https://jobs.example.com/2\", \"label\": \"\", \"claim\": \"base pay here: 170,000 to 210,000 CAD | \\\"board pay field Canada\\\"\"}]}, {\"rule\": \"tools\", \"status\": \"not checked\", \"right\": 0, \"labelled\": 0, \"rows\": [{\"id\": \"7000b5b499a0\", \"company\": \"Sample One\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/1\", \"label\": \"\", \"claim\": \"asks for: Docker, Python\"}, {\"id\": \"c9b0a51281ac\", \"company\": \"Sample One Inc.\", \"title\": \"Senior AI Engineer\", \"url\": \"https://jobs.example.com/2\", \"label\": \"\", \"claim\": \"asks for: Python\"}, {\"id\": \"e208213c6050\", \"company\": \"Sample Two\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/3\", \"label\": \"\", \"claim\": \"asks for: Python\"}]}]}, \"me\": {\"education\": \"bachelor\", \"pay_floor\": 150000.0, \"current_base\": 160000.0}, \"countries\": [[\"CA\", \"Canada\"], [\"US\", \"United States\"], [\"GB\", \"United Kingdom\"], [\"DE\", \"Germany\"], [\"FR\", \"France\"], [\"NL\", \"Netherlands\"], [\"IE\", \"Ireland\"], [\"ES\", \"Spain\"], [\"SE\", \"Sweden\"], [\"PL\", \"Poland\"], [\"AU\", \"Australia\"], [\"IN\", \"India\"]], \"places\": [\"remote\", \"hybrid\", \"office\", \"any\"], \"levels\": [\"none\", \"diploma\", \"bachelor\", \"master\", \"phd\"]}"
+      }
+    },
+    {
+      "name": "saved GET",
+      "request": null,
+      "reply": {
+        "status": 200,
+        "body": "{\"report\": {\"id\": \"2026-12-21-fc59e5d1\", \"at\": \"2026-12-21T15:00:00+00:00\", \"question\": {\"from\": \"software developer\", \"to\": \"AI engineer\", \"country\": \"CA\", \"place\": \"remote\", \"meanings\": [\"AI engineer=ai engineer@15-2051.00\"]}, \"verdicts\": [{\"name\": \"AI engineer\", \"text\": \"AI engineer: not checked. Label the samples first: openings:ai-engineer, education, pay.\", \"first_step\": \"Take one short course in Mathematics. It is the largest knowledge difference between the two jobs.\", \"stop_after\": 57, \"state\": \"not checked\", \"estimate\": null}], \"tables\": [{\"title\": \"software developer to AI engineer: the verdicts (CA, remote)\", \"headers\": [\"Meaning\", \"Chance of one offer\", \"Companies hiring now\", \"Verdict\"], \"rows\": [[\"AI engineer\", \"not checked\", \"not checked (0 of 4 sample rows labeled)\", \"AI engineer: not checked. Label the samples first: openings:ai-engineer, education, pay.\"]], \"empty\": \"Nothing here.\"}, {\"title\": \"What you have, what is missing, and the next step\", \"headers\": [\"Meaning\", \"Education enough\", \"Gaps\", \"First step\", \"Change course after\"], \"rows\": [[\"AI engineer\", \"not checked\", \"Mathematics (O*NET importance +1.2)\", \"Take one short course in Mathematics. It is the largest knowledge difference between the two jobs.\", \"57 applications with no interview\"]], \"empty\": \"Nothing here.\"}, {\"title\": \"Posted yearly pay against yours\", \"headers\": [\"Meaning\", \"Kind\", \"Currency\", \"Postings\", \"Lowest\", \"Middle\", \"Highest\", \"You now\", \"Change\", \"Sample\"], \"rows\": [[\"AI engineer\", \"base\", \"CAD\", \"-\", \"-\", \"-\", \"-\", \"160,000\", \"-\", \"not checked\"], [\"AI engineer\", \"total\", \"CAD\", \"-\", \"-\", \"-\", \"-\", \"-\", \"-\", \"not checked\"]], \"empty\": \"Nothing here.\"}, {\"title\": \"The inputs behind each estimate\", \"headers\": [\"Meaning\", \"Offer rate per application\", \"Switch factor\", \"Applications (n)\", \"Jobs you fit\", \"Formula\"], \"rows\": [], \"empty\": \"No estimate yet: label the samples first.\"}, {\"title\": \"Not read or not checked\", \"headers\": [\"What\"], \"rows\": [[\"1 of 4 job sources could not be read: Broken Board.\"], [\"4 of 9 postings came without their text, so their education and tools are unknown.\"], [\"One company wrote 2 of the 5 jobs read, so the education and tool shares lean toward it.\"], [\"The national job bank gives only its first results for each meaning, so the real number of openings can be higher.\"], [\"Your pay has no currency, so it was read as CAD: careerbrew jobs profession set --set currency=CAD\"], [\"The subject of a degree is not checked, only its level.\"], [\"A licence or registration that the job needs is not checked. Look at the regulator for this country.\"], [\"O*NET describes jobs in the United States. It can differ here.\"], [\"A sample finds wrong rows. It cannot find postings that the search missed.\"], [\"Months without a posting date count as no new jobs.\"]], \"empty\": \"Nothing here.\"}, {\"title\": \"Sources and their terms\", \"headers\": [\"Source\", \"Terms\"], \"rows\": [[[\"O*NET 31.1\", \"https://www.onetcenter.org/license_db.html\"], \"CC BY 4.0. Includes information from the O*NET 31.1 Database by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA). careerbrew modified it. USDOL/ETA has not approved these changes.\"], [[\"Bank of Canada rates\", \"https://www.bankofcanada.ca/terms/\"], \"free to reuse with the source named: Bank of Canada, daily average exchange rates\"], [[\"Company job boards\", \"https://github.com/career-ops-hq/career-ops\"], \"public posting APIs, read through career-ops; kept in this private report only\"], [[\"Job Bank Canada\", \"https://www.jobbank.gc.ca/\"], \"free for non-commercial use with the source named; career-ops waits 5 s between pages, as robots.txt asks\"], [[\"Hacker News\", \"https://hn.algolia.com/api\"], \"public search API; Hacker News terms bar republishing, so posts stay in this private report\"]], \"empty\": \"Nothing here.\"}], \"samples\": [{\"rule\": \"ask-first\", \"status\": \"checked\", \"right\": 0, \"labelled\": 0, \"rows\": []}, {\"rule\": \"education\", \"status\": \"not checked\", \"right\": 0, \"labelled\": 0, \"rows\": [{\"id\": \"33f2a60e39dd\", \"company\": \"Sample Four\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/5\", \"label\": \"\", \"claim\": \"needs: none | \\\"Nice to have: PhD in Statistics\\\"\"}, {\"id\": \"7000b5b499a0\", \"company\": \"Sample One\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/1\", \"label\": \"\", \"claim\": \"needs: bachelor | \\\"Requirements: Bachelor's degree in Computer Science\\\"\"}, {\"id\": \"c9b0a51281ac\", \"company\": \"Sample One Inc.\", \"title\": \"Senior AI Engineer\", \"url\": \"https://jobs.example.com/2\", \"label\": \"\", \"claim\": \"needs: none | \\\"Requirements: Bachelor's degree or equivalent experience\\\"\"}, {\"id\": \"cec83e08fa31\", \"company\": \"Sample Three\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/4\", \"label\": \"\", \"claim\": \"needs: phd | \\\"Requirements: PhD in Computer Science required\\\"\"}, {\"id\": \"e208213c6050\", \"company\": \"Sample Two\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/3\", \"label\": \"\", \"claim\": \"needs: master | \\\"Requirements: Master's or PhD in Computer Science\\\"\"}]}, {\"rule\": \"openings:ai-engineer\", \"status\": \"not checked\", \"right\": 0, \"labelled\": 0, \"rows\": [{\"id\": \"11c8be92e7be\", \"company\": \"Sample Ten\", \"title\": \"AI Engineer (remote)\", \"url\": \"https://www.jobbank.gc.ca/jobsearch/jobposting/1\", \"label\": \"\", \"claim\": \"an opening for ai-engineer here, remote | Toronto (ON), Canada\"}, {\"id\": \"33f2a60e39dd\", \"company\": \"Sample Four\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/5\", \"label\": \"\", \"claim\": \"an opening for ai-engineer here, remote | Remote, North America\"}, {\"id\": \"3f11ec5d72b8\", \"company\": \"Sample Seven\", \"title\": \"AI Engineer\", \"url\": \"https://news.ycombinator.com/item?id=100\", \"label\": \"\", \"claim\": \"an opening for ai-engineer here, remote | Sample Seven | AI Engineer | Remote (Canada) | Full-time\"}, {\"id\": \"7000b5b499a0\", \"company\": \"Sample One\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/1\", \"label\": \"\", \"claim\": \"an opening for ai-engineer here, remote | Toronto, Canada\"}]}, {\"rule\": \"pay\", \"status\": \"not checked\", \"right\": 0, \"labelled\": 0, \"rows\": [{\"id\": \"11c8be92e7be\", \"company\": \"Sample Ten\", \"title\": \"AI Engineer (remote)\", \"url\": \"https://www.jobbank.gc.ca/jobsearch/jobposting/1\", \"label\": \"\", \"claim\": \"base pay here: 176,800 to 197,600 CAD | \\\"board pay field\\\"\"}, {\"id\": \"33f2a60e39dd\", \"company\": \"Sample Four\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/5\", \"label\": \"\", \"claim\": \"base pay here: 160,000 to 200,000 CAD | \\\"Pay: CA$160,000 - CA$200,000\\\"\"}, {\"id\": \"7000b5b499a0\", \"company\": \"Sample One\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/1\", \"label\": \"\", \"claim\": \"base pay here: 150,000 to 190,000 CAD | \\\"board pay field Canada\\\"\"}, {\"id\": \"c9b0a51281ac\", \"company\": \"Sample One Inc.\", \"title\": \"Senior AI Engineer\", \"url\": \"https://jobs.example.com/2\", \"label\": \"\", \"claim\": \"base pay here: 170,000 to 210,000 CAD | \\\"board pay field Canada\\\"\"}]}, {\"rule\": \"tools\", \"status\": \"not checked\", \"right\": 0, \"labelled\": 0, \"rows\": [{\"id\": \"7000b5b499a0\", \"company\": \"Sample One\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/1\", \"label\": \"\", \"claim\": \"asks for: Docker, Python\"}, {\"id\": \"c9b0a51281ac\", \"company\": \"Sample One Inc.\", \"title\": \"Senior AI Engineer\", \"url\": \"https://jobs.example.com/2\", \"label\": \"\", \"claim\": \"asks for: Python\"}, {\"id\": \"e208213c6050\", \"company\": \"Sample Two\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/3\", \"label\": \"\", \"claim\": \"asks for: Python\"}]}]}, \"me\": {\"education\": \"bachelor\", \"pay_floor\": 150000.0, \"current_base\": 160000.0}, \"countries\": [[\"CA\", \"Canada\"], [\"US\", \"United States\"], [\"GB\", \"United Kingdom\"], [\"DE\", \"Germany\"], [\"FR\", \"France\"], [\"NL\", \"Netherlands\"], [\"IE\", \"Ireland\"], [\"ES\", \"Spain\"], [\"SE\", \"Sweden\"], [\"PL\", \"Poland\"], [\"AU\", \"Australia\"], [\"IN\", \"India\"]], \"places\": [\"remote\", \"hybrid\", \"office\", \"any\"], \"levels\": [\"none\", \"diploma\", \"bachelor\", \"master\", \"phd\"]}"
+      }
+    },
+    {
+      "name": "mark education",
+      "request": {
+        "action": "label",
+        "rule": "education",
+        "marks": {
+          "33f2a60e39dd": "r",
+          "7000b5b499a0": "r",
+          "c9b0a51281ac": "r",
+          "cec83e08fa31": "r",
+          "e208213c6050": "r"
+        }
+      },
+      "reply": {
+        "status": 200,
+        "body": "{\"report\": {\"id\": \"2026-12-21-fc59e5d1\", \"at\": \"2026-12-21T15:00:00+00:00\", \"question\": {\"from\": \"software developer\", \"to\": \"AI engineer\", \"country\": \"CA\", \"place\": \"remote\", \"meanings\": [\"AI engineer=ai engineer@15-2051.00\"]}, \"verdicts\": [{\"name\": \"AI engineer\", \"text\": \"AI engineer: not checked. Label the samples first: openings:ai-engineer, pay.\", \"first_step\": \"Take one short course in Mathematics. It is the largest knowledge difference between the two jobs.\", \"stop_after\": 57, \"state\": \"not checked\", \"estimate\": null}], \"tables\": [{\"title\": \"software developer to AI engineer: the verdicts (CA, remote)\", \"headers\": [\"Meaning\", \"Chance of one offer\", \"Companies hiring now\", \"Verdict\"], \"rows\": [[\"AI engineer\", \"not checked\", \"not checked (0 of 4 sample rows labeled)\", \"AI engineer: not checked. Label the samples first: openings:ai-engineer, pay.\"]], \"empty\": \"Nothing here.\"}, {\"title\": \"What you have, what is missing, and the next step\", \"headers\": [\"Meaning\", \"Education enough\", \"Gaps\", \"First step\", \"Change course after\"], \"rows\": [[\"AI engineer\", \"3 of 5 postings\", \"phd or master (40% of 5 postings); Mathematics (O*NET importance +1.2)\", \"Take one short course in Mathematics. It is the largest knowledge difference between the two jobs.\", \"57 applications with no interview\"]], \"empty\": \"Nothing here.\"}, {\"title\": \"Posted yearly pay against yours\", \"headers\": [\"Meaning\", \"Kind\", \"Currency\", \"Postings\", \"Lowest\", \"Middle\", \"Highest\", \"You now\", \"Change\", \"Sample\"], \"rows\": [[\"AI engineer\", \"base\", \"CAD\", \"-\", \"-\", \"-\", \"-\", \"160,000\", \"-\", \"not checked\"], [\"AI engineer\", \"total\", \"CAD\", \"-\", \"-\", \"-\", \"-\", \"-\", \"-\", \"not checked\"]], \"empty\": \"Nothing here.\"}, {\"title\": \"The inputs behind each estimate\", \"headers\": [\"Meaning\", \"Offer rate per application\", \"Switch factor\", \"Applications (n)\", \"Jobs you fit\", \"Formula\"], \"rows\": [], \"empty\": \"No estimate yet: label the samples first.\"}, {\"title\": \"Not read or not checked\", \"headers\": [\"What\"], \"rows\": [[\"1 of 4 job sources could not be read: Broken Board.\"], [\"4 of 9 postings came without their text, so their education and tools are unknown.\"], [\"One company wrote 2 of the 5 jobs read, so the education and tool shares lean toward it.\"], [\"The national job bank gives only its first results for each meaning, so the real number of openings can be higher.\"], [\"Your pay has no currency, so it was read as CAD: careerbrew jobs profession set --set currency=CAD\"], [\"The subject of a degree is not checked, only its level.\"], [\"A licence or registration that the job needs is not checked. Look at the regulator for this country.\"], [\"O*NET describes jobs in the United States. It can differ here.\"], [\"A sample finds wrong rows. It cannot find postings that the search missed.\"], [\"Months without a posting date count as no new jobs.\"]], \"empty\": \"Nothing here.\"}, {\"title\": \"Sources and their terms\", \"headers\": [\"Source\", \"Terms\"], \"rows\": [[[\"O*NET 31.1\", \"https://www.onetcenter.org/license_db.html\"], \"CC BY 4.0. Includes information from the O*NET 31.1 Database by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA). careerbrew modified it. USDOL/ETA has not approved these changes.\"], [[\"Bank of Canada rates\", \"https://www.bankofcanada.ca/terms/\"], \"free to reuse with the source named: Bank of Canada, daily average exchange rates\"], [[\"Company job boards\", \"https://github.com/career-ops-hq/career-ops\"], \"public posting APIs, read through career-ops; kept in this private report only\"], [[\"Job Bank Canada\", \"https://www.jobbank.gc.ca/\"], \"free for non-commercial use with the source named; career-ops waits 5 s between pages, as robots.txt asks\"], [[\"Hacker News\", \"https://hn.algolia.com/api\"], \"public search API; Hacker News terms bar republishing, so posts stay in this private report\"]], \"empty\": \"Nothing here.\"}], \"samples\": [{\"rule\": \"ask-first\", \"status\": \"checked\", \"right\": 0, \"labelled\": 0, \"rows\": []}, {\"rule\": \"education\", \"status\": \"checked\", \"right\": 5, \"labelled\": 5, \"rows\": [{\"id\": \"33f2a60e39dd\", \"company\": \"Sample Four\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/5\", \"label\": \"right\", \"claim\": \"needs: none | \\\"Nice to have: PhD in Statistics\\\"\"}, {\"id\": \"7000b5b499a0\", \"company\": \"Sample One\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/1\", \"label\": \"right\", \"claim\": \"needs: bachelor | \\\"Requirements: Bachelor's degree in Computer Science\\\"\"}, {\"id\": \"c9b0a51281ac\", \"company\": \"Sample One Inc.\", \"title\": \"Senior AI Engineer\", \"url\": \"https://jobs.example.com/2\", \"label\": \"right\", \"claim\": \"needs: none | \\\"Requirements: Bachelor's degree or equivalent experience\\\"\"}, {\"id\": \"cec83e08fa31\", \"company\": \"Sample Three\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/4\", \"label\": \"right\", \"claim\": \"needs: phd | \\\"Requirements: PhD in Computer Science required\\\"\"}, {\"id\": \"e208213c6050\", \"company\": \"Sample Two\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/3\", \"label\": \"right\", \"claim\": \"needs: master | \\\"Requirements: Master's or PhD in Computer Science\\\"\"}]}, {\"rule\": \"openings:ai-engineer\", \"status\": \"not checked\", \"right\": 0, \"labelled\": 0, \"rows\": [{\"id\": \"11c8be92e7be\", \"company\": \"Sample Ten\", \"title\": \"AI Engineer (remote)\", \"url\": \"https://www.jobbank.gc.ca/jobsearch/jobposting/1\", \"label\": \"\", \"claim\": \"an opening for ai-engineer here, remote | Toronto (ON), Canada\"}, {\"id\": \"33f2a60e39dd\", \"company\": \"Sample Four\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/5\", \"label\": \"\", \"claim\": \"an opening for ai-engineer here, remote | Remote, North America\"}, {\"id\": \"3f11ec5d72b8\", \"company\": \"Sample Seven\", \"title\": \"AI Engineer\", \"url\": \"https://news.ycombinator.com/item?id=100\", \"label\": \"\", \"claim\": \"an opening for ai-engineer here, remote | Sample Seven | AI Engineer | Remote (Canada) | Full-time\"}, {\"id\": \"7000b5b499a0\", \"company\": \"Sample One\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/1\", \"label\": \"\", \"claim\": \"an opening for ai-engineer here, remote | Toronto, Canada\"}]}, {\"rule\": \"pay\", \"status\": \"not checked\", \"right\": 0, \"labelled\": 0, \"rows\": [{\"id\": \"11c8be92e7be\", \"company\": \"Sample Ten\", \"title\": \"AI Engineer (remote)\", \"url\": \"https://www.jobbank.gc.ca/jobsearch/jobposting/1\", \"label\": \"\", \"claim\": \"base pay here: 176,800 to 197,600 CAD | \\\"board pay field\\\"\"}, {\"id\": \"33f2a60e39dd\", \"company\": \"Sample Four\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/5\", \"label\": \"\", \"claim\": \"base pay here: 160,000 to 200,000 CAD | \\\"Pay: CA$160,000 - CA$200,000\\\"\"}, {\"id\": \"7000b5b499a0\", \"company\": \"Sample One\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/1\", \"label\": \"\", \"claim\": \"base pay here: 150,000 to 190,000 CAD | \\\"board pay field Canada\\\"\"}, {\"id\": \"c9b0a51281ac\", \"company\": \"Sample One Inc.\", \"title\": \"Senior AI Engineer\", \"url\": \"https://jobs.example.com/2\", \"label\": \"\", \"claim\": \"base pay here: 170,000 to 210,000 CAD | \\\"board pay field Canada\\\"\"}]}, {\"rule\": \"tools\", \"status\": \"not checked\", \"right\": 0, \"labelled\": 0, \"rows\": [{\"id\": \"7000b5b499a0\", \"company\": \"Sample One\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/1\", \"label\": \"\", \"claim\": \"asks for: Docker, Python\"}, {\"id\": \"c9b0a51281ac\", \"company\": \"Sample One Inc.\", \"title\": \"Senior AI Engineer\", \"url\": \"https://jobs.example.com/2\", \"label\": \"\", \"claim\": \"asks for: Python\"}, {\"id\": \"e208213c6050\", \"company\": \"Sample Two\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/3\", \"label\": \"\", \"claim\": \"asks for: Python\"}]}]}, \"me\": {\"education\": \"bachelor\", \"pay_floor\": 150000.0, \"current_base\": 160000.0}, \"countries\": [[\"CA\", \"Canada\"], [\"US\", \"United States\"], [\"GB\", \"United Kingdom\"], [\"DE\", \"Germany\"], [\"FR\", \"France\"], [\"NL\", \"Netherlands\"], [\"IE\", \"Ireland\"], [\"ES\", \"Spain\"], [\"SE\", \"Sweden\"], [\"PL\", \"Poland\"], [\"AU\", \"Australia\"], [\"IN\", \"India\"]], \"places\": [\"remote\", \"hybrid\", \"office\", \"any\"], \"levels\": [\"none\", \"diploma\", \"bachelor\", \"master\", \"phd\"]}"
+      }
+    },
+    {
+      "name": "mark openings:ai-engineer",
+      "request": {
+        "action": "label",
+        "rule": "openings:ai-engineer",
+        "marks": {
+          "11c8be92e7be": "r",
+          "33f2a60e39dd": "r",
+          "3f11ec5d72b8": "r",
+          "7000b5b499a0": "r"
+        }
+      },
+      "reply": {
+        "status": 200,
+        "body": "{\"report\": {\"id\": \"2026-12-21-fc59e5d1\", \"at\": \"2026-12-21T15:00:00+00:00\", \"question\": {\"from\": \"software developer\", \"to\": \"AI engineer\", \"country\": \"CA\", \"place\": \"remote\", \"meanings\": [\"AI engineer=ai engineer@15-2051.00\"]}, \"verdicts\": [{\"name\": \"AI engineer\", \"text\": \"AI engineer: not checked. Label the samples first: pay.\", \"first_step\": \"Take one short course in Mathematics. It is the largest knowledge difference between the two jobs.\", \"stop_after\": 57, \"state\": \"not checked\", \"estimate\": null}], \"tables\": [{\"title\": \"software developer to AI engineer: the verdicts (CA, remote)\", \"headers\": [\"Meaning\", \"Chance of one offer\", \"Companies hiring now\", \"Verdict\"], \"rows\": [[\"AI engineer\", \"not checked\", \"4 (4 of 4 sample rows right)\", \"AI engineer: not checked. Label the samples first: pay.\"]], \"empty\": \"Nothing here.\"}, {\"title\": \"What you have, what is missing, and the next step\", \"headers\": [\"Meaning\", \"Education enough\", \"Gaps\", \"First step\", \"Change course after\"], \"rows\": [[\"AI engineer\", \"3 of 5 postings\", \"phd or master (40% of 5 postings); Mathematics (O*NET importance +1.2)\", \"Take one short course in Mathematics. It is the largest knowledge difference between the two jobs.\", \"57 applications with no interview\"]], \"empty\": \"Nothing here.\"}, {\"title\": \"Posted yearly pay against yours\", \"headers\": [\"Meaning\", \"Kind\", \"Currency\", \"Postings\", \"Lowest\", \"Middle\", \"Highest\", \"You now\", \"Change\", \"Sample\"], \"rows\": [[\"AI engineer\", \"base\", \"CAD\", \"-\", \"-\", \"-\", \"-\", \"160,000\", \"-\", \"not checked\"], [\"AI engineer\", \"total\", \"CAD\", \"-\", \"-\", \"-\", \"-\", \"-\", \"-\", \"not checked\"]], \"empty\": \"Nothing here.\"}, {\"title\": \"The inputs behind each estimate\", \"headers\": [\"Meaning\", \"Offer rate per application\", \"Switch factor\", \"Applications (n)\", \"Jobs you fit\", \"Formula\"], \"rows\": [], \"empty\": \"No estimate yet: label the samples first.\"}, {\"title\": \"Not read or not checked\", \"headers\": [\"What\"], \"rows\": [[\"1 of 4 job sources could not be read: Broken Board.\"], [\"4 of 9 postings came without their text, so their education and tools are unknown.\"], [\"One company wrote 2 of the 5 jobs read, so the education and tool shares lean toward it.\"], [\"The national job bank gives only its first results for each meaning, so the real number of openings can be higher.\"], [\"Your pay has no currency, so it was read as CAD: careerbrew jobs profession set --set currency=CAD\"], [\"The subject of a degree is not checked, only its level.\"], [\"A licence or registration that the job needs is not checked. Look at the regulator for this country.\"], [\"O*NET describes jobs in the United States. It can differ here.\"], [\"A sample finds wrong rows. It cannot find postings that the search missed.\"], [\"Months without a posting date count as no new jobs.\"]], \"empty\": \"Nothing here.\"}, {\"title\": \"Sources and their terms\", \"headers\": [\"Source\", \"Terms\"], \"rows\": [[[\"O*NET 31.1\", \"https://www.onetcenter.org/license_db.html\"], \"CC BY 4.0. Includes information from the O*NET 31.1 Database by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA). careerbrew modified it. USDOL/ETA has not approved these changes.\"], [[\"Bank of Canada rates\", \"https://www.bankofcanada.ca/terms/\"], \"free to reuse with the source named: Bank of Canada, daily average exchange rates\"], [[\"Company job boards\", \"https://github.com/career-ops-hq/career-ops\"], \"public posting APIs, read through career-ops; kept in this private report only\"], [[\"Job Bank Canada\", \"https://www.jobbank.gc.ca/\"], \"free for non-commercial use with the source named; career-ops waits 5 s between pages, as robots.txt asks\"], [[\"Hacker News\", \"https://hn.algolia.com/api\"], \"public search API; Hacker News terms bar republishing, so posts stay in this private report\"]], \"empty\": \"Nothing here.\"}], \"samples\": [{\"rule\": \"ask-first\", \"status\": \"checked\", \"right\": 0, \"labelled\": 0, \"rows\": []}, {\"rule\": \"education\", \"status\": \"checked\", \"right\": 5, \"labelled\": 5, \"rows\": [{\"id\": \"33f2a60e39dd\", \"company\": \"Sample Four\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/5\", \"label\": \"right\", \"claim\": \"needs: none | \\\"Nice to have: PhD in Statistics\\\"\"}, {\"id\": \"7000b5b499a0\", \"company\": \"Sample One\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/1\", \"label\": \"right\", \"claim\": \"needs: bachelor | \\\"Requirements: Bachelor's degree in Computer Science\\\"\"}, {\"id\": \"c9b0a51281ac\", \"company\": \"Sample One Inc.\", \"title\": \"Senior AI Engineer\", \"url\": \"https://jobs.example.com/2\", \"label\": \"right\", \"claim\": \"needs: none | \\\"Requirements: Bachelor's degree or equivalent experience\\\"\"}, {\"id\": \"cec83e08fa31\", \"company\": \"Sample Three\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/4\", \"label\": \"right\", \"claim\": \"needs: phd | \\\"Requirements: PhD in Computer Science required\\\"\"}, {\"id\": \"e208213c6050\", \"company\": \"Sample Two\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/3\", \"label\": \"right\", \"claim\": \"needs: master | \\\"Requirements: Master's or PhD in Computer Science\\\"\"}]}, {\"rule\": \"openings:ai-engineer\", \"status\": \"checked\", \"right\": 4, \"labelled\": 4, \"rows\": [{\"id\": \"11c8be92e7be\", \"company\": \"Sample Ten\", \"title\": \"AI Engineer (remote)\", \"url\": \"https://www.jobbank.gc.ca/jobsearch/jobposting/1\", \"label\": \"right\", \"claim\": \"an opening for ai-engineer here, remote | Toronto (ON), Canada\"}, {\"id\": \"33f2a60e39dd\", \"company\": \"Sample Four\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/5\", \"label\": \"right\", \"claim\": \"an opening for ai-engineer here, remote | Remote, North America\"}, {\"id\": \"3f11ec5d72b8\", \"company\": \"Sample Seven\", \"title\": \"AI Engineer\", \"url\": \"https://news.ycombinator.com/item?id=100\", \"label\": \"right\", \"claim\": \"an opening for ai-engineer here, remote | Sample Seven | AI Engineer | Remote (Canada) | Full-time\"}, {\"id\": \"7000b5b499a0\", \"company\": \"Sample One\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/1\", \"label\": \"right\", \"claim\": \"an opening for ai-engineer here, remote | Toronto, Canada\"}]}, {\"rule\": \"pay\", \"status\": \"not checked\", \"right\": 0, \"labelled\": 0, \"rows\": [{\"id\": \"11c8be92e7be\", \"company\": \"Sample Ten\", \"title\": \"AI Engineer (remote)\", \"url\": \"https://www.jobbank.gc.ca/jobsearch/jobposting/1\", \"label\": \"\", \"claim\": \"base pay here: 176,800 to 197,600 CAD | \\\"board pay field\\\"\"}, {\"id\": \"33f2a60e39dd\", \"company\": \"Sample Four\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/5\", \"label\": \"\", \"claim\": \"base pay here: 160,000 to 200,000 CAD | \\\"Pay: CA$160,000 - CA$200,000\\\"\"}, {\"id\": \"7000b5b499a0\", \"company\": \"Sample One\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/1\", \"label\": \"\", \"claim\": \"base pay here: 150,000 to 190,000 CAD | \\\"board pay field Canada\\\"\"}, {\"id\": \"c9b0a51281ac\", \"company\": \"Sample One Inc.\", \"title\": \"Senior AI Engineer\", \"url\": \"https://jobs.example.com/2\", \"label\": \"\", \"claim\": \"base pay here: 170,000 to 210,000 CAD | \\\"board pay field Canada\\\"\"}]}, {\"rule\": \"tools\", \"status\": \"not checked\", \"right\": 0, \"labelled\": 0, \"rows\": [{\"id\": \"7000b5b499a0\", \"company\": \"Sample One\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/1\", \"label\": \"\", \"claim\": \"asks for: Docker, Python\"}, {\"id\": \"c9b0a51281ac\", \"company\": \"Sample One Inc.\", \"title\": \"Senior AI Engineer\", \"url\": \"https://jobs.example.com/2\", \"label\": \"\", \"claim\": \"asks for: Python\"}, {\"id\": \"e208213c6050\", \"company\": \"Sample Two\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/3\", \"label\": \"\", \"claim\": \"asks for: Python\"}]}]}, \"me\": {\"education\": \"bachelor\", \"pay_floor\": 150000.0, \"current_base\": 160000.0}, \"countries\": [[\"CA\", \"Canada\"], [\"US\", \"United States\"], [\"GB\", \"United Kingdom\"], [\"DE\", \"Germany\"], [\"FR\", \"France\"], [\"NL\", \"Netherlands\"], [\"IE\", \"Ireland\"], [\"ES\", \"Spain\"], [\"SE\", \"Sweden\"], [\"PL\", \"Poland\"], [\"AU\", \"Australia\"], [\"IN\", \"India\"]], \"places\": [\"remote\", \"hybrid\", \"office\", \"any\"], \"levels\": [\"none\", \"diploma\", \"bachelor\", \"master\", \"phd\"]}"
+      }
+    },
+    {
+      "name": "mark pay",
+      "request": {
+        "action": "label",
+        "rule": "pay",
+        "marks": {
+          "11c8be92e7be": "r",
+          "33f2a60e39dd": "r",
+          "7000b5b499a0": "r",
+          "c9b0a51281ac": "r"
+        }
+      },
+      "reply": {
+        "status": 200,
+        "body": "{\"report\": {\"id\": \"2026-12-21-fc59e5d1\", \"at\": \"2026-12-21T15:00:00+00:00\", \"question\": {\"from\": \"software developer\", \"to\": \"AI engineer\", \"country\": \"CA\", \"place\": \"remote\", \"meanings\": [\"AI engineer=ai engineer@15-2051.00\"]}, \"verdicts\": [{\"name\": \"AI engineer\", \"text\": \"Estimate: 0% to 14% chance of at least one offer as AI engineer (Canada, remote; within 26 weeks; counting only jobs that accept the education you have now; posted base pay at or above your floor).\", \"first_step\": \"Take one short course in Mathematics. It is the largest knowledge difference between the two jobs.\", \"stop_after\": 57, \"state\": \"estimate\", \"estimate\": \"0% to 14%\"}], \"tables\": [{\"title\": \"software developer to AI engineer: the verdicts (CA, remote)\", \"headers\": [\"Meaning\", \"Chance of one offer\", \"Companies hiring now\", \"Verdict\"], \"rows\": [[\"AI engineer\", \"0% to 14% (estimate)\", \"4 (4 of 4 sample rows right)\", \"Estimate: 0% to 14% chance of at least one offer as AI engineer (Canada, remote; within 26 weeks; counting only jobs that accept the education you have now; posted base pay at or above your floor).\"]], \"empty\": \"Nothing here.\"}, {\"title\": \"What you have, what is missing, and the next step\", \"headers\": [\"Meaning\", \"Education enough\", \"Gaps\", \"First step\", \"Change course after\"], \"rows\": [[\"AI engineer\", \"3 of 5 postings\", \"phd or master (40% of 5 postings); Mathematics (O*NET importance +1.2)\", \"Take one short course in Mathematics. It is the largest knowledge difference between the two jobs.\", \"57 applications with no interview\"]], \"empty\": \"Nothing here.\"}, {\"title\": \"Posted yearly pay against yours\", \"headers\": [\"Meaning\", \"Kind\", \"Currency\", \"Postings\", \"Lowest\", \"Middle\", \"Highest\", \"You now\", \"Change\", \"Sample\"], \"rows\": [[\"AI engineer\", \"base\", \"CAD\", \"4\", \"150,000\", \"183,600\", \"210,000\", \"160,000\", \"+14.7%\", \"checked\"], [\"AI engineer\", \"total\", \"CAD\", \"0\", \"-\", \"-\", \"-\", \"-\", \"-\", \"checked\"]], \"empty\": \"Nothing here.\"}, {\"title\": \"The inputs behind each estimate\", \"headers\": [\"Meaning\", \"Offer rate per application\", \"Switch factor\", \"Applications (n)\", \"Jobs you fit\", \"Formula\"], \"rows\": [[\"AI engineer\", \"0.2% to 2.0% (assumption (you have under 10 logged applications))\", \"0.25 to 0.75 (assumption)\", \"78 (6 h x 26 weeks / 2 h)\", \"2 to 10\", \"1 - (1 - p) ** n; few jobs limit n to 2 to 10\"]], \"empty\": \"No estimate yet: label the samples first.\"}, {\"title\": \"Not read or not checked\", \"headers\": [\"What\"], \"rows\": [[\"1 of 4 job sources could not be read: Broken Board.\"], [\"4 of 9 postings came without their text, so their education and tools are unknown.\"], [\"One company wrote 2 of the 5 jobs read, so the education and tool shares lean toward it.\"], [\"The national job bank gives only its first results for each meaning, so the real number of openings can be higher.\"], [\"Your pay has no currency, so it was read as CAD: careerbrew jobs profession set --set currency=CAD\"], [\"The subject of a degree is not checked, only its level.\"], [\"A licence or registration that the job needs is not checked. Look at the regulator for this country.\"], [\"O*NET describes jobs in the United States. It can differ here.\"], [\"A sample finds wrong rows. It cannot find postings that the search missed.\"], [\"Months without a posting date count as no new jobs.\"]], \"empty\": \"Nothing here.\"}, {\"title\": \"Sources and their terms\", \"headers\": [\"Source\", \"Terms\"], \"rows\": [[[\"O*NET 31.1\", \"https://www.onetcenter.org/license_db.html\"], \"CC BY 4.0. Includes information from the O*NET 31.1 Database by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA). careerbrew modified it. USDOL/ETA has not approved these changes.\"], [[\"Bank of Canada rates\", \"https://www.bankofcanada.ca/terms/\"], \"free to reuse with the source named: Bank of Canada, daily average exchange rates\"], [[\"Company job boards\", \"https://github.com/career-ops-hq/career-ops\"], \"public posting APIs, read through career-ops; kept in this private report only\"], [[\"Job Bank Canada\", \"https://www.jobbank.gc.ca/\"], \"free for non-commercial use with the source named; career-ops waits 5 s between pages, as robots.txt asks\"], [[\"Hacker News\", \"https://hn.algolia.com/api\"], \"public search API; Hacker News terms bar republishing, so posts stay in this private report\"]], \"empty\": \"Nothing here.\"}], \"samples\": [{\"rule\": \"ask-first\", \"status\": \"checked\", \"right\": 0, \"labelled\": 0, \"rows\": []}, {\"rule\": \"education\", \"status\": \"checked\", \"right\": 5, \"labelled\": 5, \"rows\": [{\"id\": \"33f2a60e39dd\", \"company\": \"Sample Four\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/5\", \"label\": \"right\", \"claim\": \"needs: none | \\\"Nice to have: PhD in Statistics\\\"\"}, {\"id\": \"7000b5b499a0\", \"company\": \"Sample One\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/1\", \"label\": \"right\", \"claim\": \"needs: bachelor | \\\"Requirements: Bachelor's degree in Computer Science\\\"\"}, {\"id\": \"c9b0a51281ac\", \"company\": \"Sample One Inc.\", \"title\": \"Senior AI Engineer\", \"url\": \"https://jobs.example.com/2\", \"label\": \"right\", \"claim\": \"needs: none | \\\"Requirements: Bachelor's degree or equivalent experience\\\"\"}, {\"id\": \"cec83e08fa31\", \"company\": \"Sample Three\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/4\", \"label\": \"right\", \"claim\": \"needs: phd | \\\"Requirements: PhD in Computer Science required\\\"\"}, {\"id\": \"e208213c6050\", \"company\": \"Sample Two\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/3\", \"label\": \"right\", \"claim\": \"needs: master | \\\"Requirements: Master's or PhD in Computer Science\\\"\"}]}, {\"rule\": \"openings:ai-engineer\", \"status\": \"checked\", \"right\": 4, \"labelled\": 4, \"rows\": [{\"id\": \"11c8be92e7be\", \"company\": \"Sample Ten\", \"title\": \"AI Engineer (remote)\", \"url\": \"https://www.jobbank.gc.ca/jobsearch/jobposting/1\", \"label\": \"right\", \"claim\": \"an opening for ai-engineer here, remote | Toronto (ON), Canada\"}, {\"id\": \"33f2a60e39dd\", \"company\": \"Sample Four\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/5\", \"label\": \"right\", \"claim\": \"an opening for ai-engineer here, remote | Remote, North America\"}, {\"id\": \"3f11ec5d72b8\", \"company\": \"Sample Seven\", \"title\": \"AI Engineer\", \"url\": \"https://news.ycombinator.com/item?id=100\", \"label\": \"right\", \"claim\": \"an opening for ai-engineer here, remote | Sample Seven | AI Engineer | Remote (Canada) | Full-time\"}, {\"id\": \"7000b5b499a0\", \"company\": \"Sample One\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/1\", \"label\": \"right\", \"claim\": \"an opening for ai-engineer here, remote | Toronto, Canada\"}]}, {\"rule\": \"pay\", \"status\": \"checked\", \"right\": 4, \"labelled\": 4, \"rows\": [{\"id\": \"11c8be92e7be\", \"company\": \"Sample Ten\", \"title\": \"AI Engineer (remote)\", \"url\": \"https://www.jobbank.gc.ca/jobsearch/jobposting/1\", \"label\": \"right\", \"claim\": \"base pay here: 176,800 to 197,600 CAD | \\\"board pay field\\\"\"}, {\"id\": \"33f2a60e39dd\", \"company\": \"Sample Four\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/5\", \"label\": \"right\", \"claim\": \"base pay here: 160,000 to 200,000 CAD | \\\"Pay: CA$160,000 - CA$200,000\\\"\"}, {\"id\": \"7000b5b499a0\", \"company\": \"Sample One\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/1\", \"label\": \"right\", \"claim\": \"base pay here: 150,000 to 190,000 CAD | \\\"board pay field Canada\\\"\"}, {\"id\": \"c9b0a51281ac\", \"company\": \"Sample One Inc.\", \"title\": \"Senior AI Engineer\", \"url\": \"https://jobs.example.com/2\", \"label\": \"right\", \"claim\": \"base pay here: 170,000 to 210,000 CAD | \\\"board pay field Canada\\\"\"}]}, {\"rule\": \"tools\", \"status\": \"not checked\", \"right\": 0, \"labelled\": 0, \"rows\": [{\"id\": \"7000b5b499a0\", \"company\": \"Sample One\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/1\", \"label\": \"\", \"claim\": \"asks for: Docker, Python\"}, {\"id\": \"c9b0a51281ac\", \"company\": \"Sample One Inc.\", \"title\": \"Senior AI Engineer\", \"url\": \"https://jobs.example.com/2\", \"label\": \"\", \"claim\": \"asks for: Python\"}, {\"id\": \"e208213c6050\", \"company\": \"Sample Two\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/3\", \"label\": \"\", \"claim\": \"asks for: Python\"}]}]}, \"me\": {\"education\": \"bachelor\", \"pay_floor\": 150000.0, \"current_base\": 160000.0}, \"countries\": [[\"CA\", \"Canada\"], [\"US\", \"United States\"], [\"GB\", \"United Kingdom\"], [\"DE\", \"Germany\"], [\"FR\", \"France\"], [\"NL\", \"Netherlands\"], [\"IE\", \"Ireland\"], [\"ES\", \"Spain\"], [\"SE\", \"Sweden\"], [\"PL\", \"Poland\"], [\"AU\", \"Australia\"], [\"IN\", \"India\"]], \"places\": [\"remote\", \"hybrid\", \"office\", \"any\"], \"levels\": [\"none\", \"diploma\", \"bachelor\", \"master\", \"phd\"]}"
+      }
+    },
+    {
+      "name": "mark tools",
+      "request": {
+        "action": "label",
+        "rule": "tools",
+        "marks": {
+          "7000b5b499a0": "r",
+          "c9b0a51281ac": "r",
+          "e208213c6050": "r"
+        }
+      },
+      "reply": {
+        "status": 200,
+        "body": "{\"report\": {\"id\": \"2026-12-21-fc59e5d1\", \"at\": \"2026-12-21T15:00:00+00:00\", \"question\": {\"from\": \"software developer\", \"to\": \"AI engineer\", \"country\": \"CA\", \"place\": \"remote\", \"meanings\": [\"AI engineer=ai engineer@15-2051.00\"]}, \"verdicts\": [{\"name\": \"AI engineer\", \"text\": \"Estimate: 0% to 14% chance of at least one offer as AI engineer (Canada, remote; within 26 weeks; counting only jobs that accept the education you have now; posted base pay at or above your floor).\", \"first_step\": \"Build one small public project that uses Docker. Postings ask for them and your profile does not list them.\", \"stop_after\": 57, \"state\": \"estimate\", \"estimate\": \"0% to 14%\"}], \"tables\": [{\"title\": \"software developer to AI engineer: the verdicts (CA, remote)\", \"headers\": [\"Meaning\", \"Chance of one offer\", \"Companies hiring now\", \"Verdict\"], \"rows\": [[\"AI engineer\", \"0% to 14% (estimate)\", \"4 (4 of 4 sample rows right)\", \"Estimate: 0% to 14% chance of at least one offer as AI engineer (Canada, remote; within 26 weeks; counting only jobs that accept the education you have now; posted base pay at or above your floor).\"]], \"empty\": \"Nothing here.\"}, {\"title\": \"What you have, what is missing, and the next step\", \"headers\": [\"Meaning\", \"Education enough\", \"Gaps\", \"First step\", \"Change course after\"], \"rows\": [[\"AI engineer\", \"3 of 5 postings\", \"phd or master (40% of 5 postings); Docker (20% of 5 postings); Mathematics (O*NET importance +1.2)\", \"Build one small public project that uses Docker. Postings ask for them and your profile does not list them.\", \"57 applications with no interview\"]], \"empty\": \"Nothing here.\"}, {\"title\": \"Posted yearly pay against yours\", \"headers\": [\"Meaning\", \"Kind\", \"Currency\", \"Postings\", \"Lowest\", \"Middle\", \"Highest\", \"You now\", \"Change\", \"Sample\"], \"rows\": [[\"AI engineer\", \"base\", \"CAD\", \"4\", \"150,000\", \"183,600\", \"210,000\", \"160,000\", \"+14.7%\", \"checked\"], [\"AI engineer\", \"total\", \"CAD\", \"0\", \"-\", \"-\", \"-\", \"-\", \"-\", \"checked\"]], \"empty\": \"Nothing here.\"}, {\"title\": \"The inputs behind each estimate\", \"headers\": [\"Meaning\", \"Offer rate per application\", \"Switch factor\", \"Applications (n)\", \"Jobs you fit\", \"Formula\"], \"rows\": [[\"AI engineer\", \"0.2% to 2.0% (assumption (you have under 10 logged applications))\", \"0.25 to 0.75 (assumption)\", \"78 (6 h x 26 weeks / 2 h)\", \"2 to 10\", \"1 - (1 - p) ** n; few jobs limit n to 2 to 10\"]], \"empty\": \"No estimate yet: label the samples first.\"}, {\"title\": \"Not read or not checked\", \"headers\": [\"What\"], \"rows\": [[\"1 of 4 job sources could not be read: Broken Board.\"], [\"4 of 9 postings came without their text, so their education and tools are unknown.\"], [\"One company wrote 2 of the 5 jobs read, so the education and tool shares lean toward it.\"], [\"The national job bank gives only its first results for each meaning, so the real number of openings can be higher.\"], [\"Your pay has no currency, so it was read as CAD: careerbrew jobs profession set --set currency=CAD\"], [\"The subject of a degree is not checked, only its level.\"], [\"A licence or registration that the job needs is not checked. Look at the regulator for this country.\"], [\"O*NET describes jobs in the United States. It can differ here.\"], [\"A sample finds wrong rows. It cannot find postings that the search missed.\"], [\"Months without a posting date count as no new jobs.\"]], \"empty\": \"Nothing here.\"}, {\"title\": \"Sources and their terms\", \"headers\": [\"Source\", \"Terms\"], \"rows\": [[[\"O*NET 31.1\", \"https://www.onetcenter.org/license_db.html\"], \"CC BY 4.0. Includes information from the O*NET 31.1 Database by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA). careerbrew modified it. USDOL/ETA has not approved these changes.\"], [[\"Bank of Canada rates\", \"https://www.bankofcanada.ca/terms/\"], \"free to reuse with the source named: Bank of Canada, daily average exchange rates\"], [[\"Company job boards\", \"https://github.com/career-ops-hq/career-ops\"], \"public posting APIs, read through career-ops; kept in this private report only\"], [[\"Job Bank Canada\", \"https://www.jobbank.gc.ca/\"], \"free for non-commercial use with the source named; career-ops waits 5 s between pages, as robots.txt asks\"], [[\"Hacker News\", \"https://hn.algolia.com/api\"], \"public search API; Hacker News terms bar republishing, so posts stay in this private report\"]], \"empty\": \"Nothing here.\"}], \"samples\": [{\"rule\": \"ask-first\", \"status\": \"checked\", \"right\": 0, \"labelled\": 0, \"rows\": []}, {\"rule\": \"education\", \"status\": \"checked\", \"right\": 5, \"labelled\": 5, \"rows\": [{\"id\": \"33f2a60e39dd\", \"company\": \"Sample Four\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/5\", \"label\": \"right\", \"claim\": \"needs: none | \\\"Nice to have: PhD in Statistics\\\"\"}, {\"id\": \"7000b5b499a0\", \"company\": \"Sample One\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/1\", \"label\": \"right\", \"claim\": \"needs: bachelor | \\\"Requirements: Bachelor's degree in Computer Science\\\"\"}, {\"id\": \"c9b0a51281ac\", \"company\": \"Sample One Inc.\", \"title\": \"Senior AI Engineer\", \"url\": \"https://jobs.example.com/2\", \"label\": \"right\", \"claim\": \"needs: none | \\\"Requirements: Bachelor's degree or equivalent experience\\\"\"}, {\"id\": \"cec83e08fa31\", \"company\": \"Sample Three\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/4\", \"label\": \"right\", \"claim\": \"needs: phd | \\\"Requirements: PhD in Computer Science required\\\"\"}, {\"id\": \"e208213c6050\", \"company\": \"Sample Two\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/3\", \"label\": \"right\", \"claim\": \"needs: master | \\\"Requirements: Master's or PhD in Computer Science\\\"\"}]}, {\"rule\": \"openings:ai-engineer\", \"status\": \"checked\", \"right\": 4, \"labelled\": 4, \"rows\": [{\"id\": \"11c8be92e7be\", \"company\": \"Sample Ten\", \"title\": \"AI Engineer (remote)\", \"url\": \"https://www.jobbank.gc.ca/jobsearch/jobposting/1\", \"label\": \"right\", \"claim\": \"an opening for ai-engineer here, remote | Toronto (ON), Canada\"}, {\"id\": \"33f2a60e39dd\", \"company\": \"Sample Four\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/5\", \"label\": \"right\", \"claim\": \"an opening for ai-engineer here, remote | Remote, North America\"}, {\"id\": \"3f11ec5d72b8\", \"company\": \"Sample Seven\", \"title\": \"AI Engineer\", \"url\": \"https://news.ycombinator.com/item?id=100\", \"label\": \"right\", \"claim\": \"an opening for ai-engineer here, remote | Sample Seven | AI Engineer | Remote (Canada) | Full-time\"}, {\"id\": \"7000b5b499a0\", \"company\": \"Sample One\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/1\", \"label\": \"right\", \"claim\": \"an opening for ai-engineer here, remote | Toronto, Canada\"}]}, {\"rule\": \"pay\", \"status\": \"checked\", \"right\": 4, \"labelled\": 4, \"rows\": [{\"id\": \"11c8be92e7be\", \"company\": \"Sample Ten\", \"title\": \"AI Engineer (remote)\", \"url\": \"https://www.jobbank.gc.ca/jobsearch/jobposting/1\", \"label\": \"right\", \"claim\": \"base pay here: 176,800 to 197,600 CAD | \\\"board pay field\\\"\"}, {\"id\": \"33f2a60e39dd\", \"company\": \"Sample Four\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/5\", \"label\": \"right\", \"claim\": \"base pay here: 160,000 to 200,000 CAD | \\\"Pay: CA$160,000 - CA$200,000\\\"\"}, {\"id\": \"7000b5b499a0\", \"company\": \"Sample One\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/1\", \"label\": \"right\", \"claim\": \"base pay here: 150,000 to 190,000 CAD | \\\"board pay field Canada\\\"\"}, {\"id\": \"c9b0a51281ac\", \"company\": \"Sample One Inc.\", \"title\": \"Senior AI Engineer\", \"url\": \"https://jobs.example.com/2\", \"label\": \"right\", \"claim\": \"base pay here: 170,000 to 210,000 CAD | \\\"board pay field Canada\\\"\"}]}, {\"rule\": \"tools\", \"status\": \"checked\", \"right\": 3, \"labelled\": 3, \"rows\": [{\"id\": \"7000b5b499a0\", \"company\": \"Sample One\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/1\", \"label\": \"right\", \"claim\": \"asks for: Docker, Python\"}, {\"id\": \"c9b0a51281ac\", \"company\": \"Sample One Inc.\", \"title\": \"Senior AI Engineer\", \"url\": \"https://jobs.example.com/2\", \"label\": \"right\", \"claim\": \"asks for: Python\"}, {\"id\": \"e208213c6050\", \"company\": \"Sample Two\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/3\", \"label\": \"right\", \"claim\": \"asks for: Python\"}]}]}, \"me\": {\"education\": \"bachelor\", \"pay_floor\": 150000.0, \"current_base\": 160000.0}, \"countries\": [[\"CA\", \"Canada\"], [\"US\", \"United States\"], [\"GB\", \"United Kingdom\"], [\"DE\", \"Germany\"], [\"FR\", \"France\"], [\"NL\", \"Netherlands\"], [\"IE\", \"Ireland\"], [\"ES\", \"Spain\"], [\"SE\", \"Sweden\"], [\"PL\", \"Poland\"], [\"AU\", \"Australia\"], [\"IN\", \"India\"]], \"places\": [\"remote\", \"hybrid\", \"office\", \"any\"], \"levels\": [\"none\", \"diploma\", \"bachelor\", \"master\", \"phd\"]}"
+      }
+    },
+    {
+      "name": "checked GET",
+      "request": null,
+      "reply": {
+        "status": 200,
+        "body": "{\"report\": {\"id\": \"2026-12-21-fc59e5d1\", \"at\": \"2026-12-21T15:00:00+00:00\", \"question\": {\"from\": \"software developer\", \"to\": \"AI engineer\", \"country\": \"CA\", \"place\": \"remote\", \"meanings\": [\"AI engineer=ai engineer@15-2051.00\"]}, \"verdicts\": [{\"name\": \"AI engineer\", \"text\": \"Estimate: 0% to 14% chance of at least one offer as AI engineer (Canada, remote; within 26 weeks; counting only jobs that accept the education you have now; posted base pay at or above your floor).\", \"first_step\": \"Build one small public project that uses Docker. Postings ask for them and your profile does not list them.\", \"stop_after\": 57, \"state\": \"estimate\", \"estimate\": \"0% to 14%\"}], \"tables\": [{\"title\": \"software developer to AI engineer: the verdicts (CA, remote)\", \"headers\": [\"Meaning\", \"Chance of one offer\", \"Companies hiring now\", \"Verdict\"], \"rows\": [[\"AI engineer\", \"0% to 14% (estimate)\", \"4 (4 of 4 sample rows right)\", \"Estimate: 0% to 14% chance of at least one offer as AI engineer (Canada, remote; within 26 weeks; counting only jobs that accept the education you have now; posted base pay at or above your floor).\"]], \"empty\": \"Nothing here.\"}, {\"title\": \"What you have, what is missing, and the next step\", \"headers\": [\"Meaning\", \"Education enough\", \"Gaps\", \"First step\", \"Change course after\"], \"rows\": [[\"AI engineer\", \"3 of 5 postings\", \"phd or master (40% of 5 postings); Docker (20% of 5 postings); Mathematics (O*NET importance +1.2)\", \"Build one small public project that uses Docker. Postings ask for them and your profile does not list them.\", \"57 applications with no interview\"]], \"empty\": \"Nothing here.\"}, {\"title\": \"Posted yearly pay against yours\", \"headers\": [\"Meaning\", \"Kind\", \"Currency\", \"Postings\", \"Lowest\", \"Middle\", \"Highest\", \"You now\", \"Change\", \"Sample\"], \"rows\": [[\"AI engineer\", \"base\", \"CAD\", \"4\", \"150,000\", \"183,600\", \"210,000\", \"160,000\", \"+14.7%\", \"checked\"], [\"AI engineer\", \"total\", \"CAD\", \"0\", \"-\", \"-\", \"-\", \"-\", \"-\", \"checked\"]], \"empty\": \"Nothing here.\"}, {\"title\": \"The inputs behind each estimate\", \"headers\": [\"Meaning\", \"Offer rate per application\", \"Switch factor\", \"Applications (n)\", \"Jobs you fit\", \"Formula\"], \"rows\": [[\"AI engineer\", \"0.2% to 2.0% (assumption (you have under 10 logged applications))\", \"0.25 to 0.75 (assumption)\", \"78 (6 h x 26 weeks / 2 h)\", \"2 to 10\", \"1 - (1 - p) ** n; few jobs limit n to 2 to 10\"]], \"empty\": \"No estimate yet: label the samples first.\"}, {\"title\": \"Not read or not checked\", \"headers\": [\"What\"], \"rows\": [[\"1 of 4 job sources could not be read: Broken Board.\"], [\"4 of 9 postings came without their text, so their education and tools are unknown.\"], [\"One company wrote 2 of the 5 jobs read, so the education and tool shares lean toward it.\"], [\"The national job bank gives only its first results for each meaning, so the real number of openings can be higher.\"], [\"Your pay has no currency, so it was read as CAD: careerbrew jobs profession set --set currency=CAD\"], [\"The subject of a degree is not checked, only its level.\"], [\"A licence or registration that the job needs is not checked. Look at the regulator for this country.\"], [\"O*NET describes jobs in the United States. It can differ here.\"], [\"A sample finds wrong rows. It cannot find postings that the search missed.\"], [\"Months without a posting date count as no new jobs.\"]], \"empty\": \"Nothing here.\"}, {\"title\": \"Sources and their terms\", \"headers\": [\"Source\", \"Terms\"], \"rows\": [[[\"O*NET 31.1\", \"https://www.onetcenter.org/license_db.html\"], \"CC BY 4.0. Includes information from the O*NET 31.1 Database by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA). careerbrew modified it. USDOL/ETA has not approved these changes.\"], [[\"Bank of Canada rates\", \"https://www.bankofcanada.ca/terms/\"], \"free to reuse with the source named: Bank of Canada, daily average exchange rates\"], [[\"Company job boards\", \"https://github.com/career-ops-hq/career-ops\"], \"public posting APIs, read through career-ops; kept in this private report only\"], [[\"Job Bank Canada\", \"https://www.jobbank.gc.ca/\"], \"free for non-commercial use with the source named; career-ops waits 5 s between pages, as robots.txt asks\"], [[\"Hacker News\", \"https://hn.algolia.com/api\"], \"public search API; Hacker News terms bar republishing, so posts stay in this private report\"]], \"empty\": \"Nothing here.\"}], \"samples\": [{\"rule\": \"ask-first\", \"status\": \"checked\", \"right\": 0, \"labelled\": 0, \"rows\": []}, {\"rule\": \"education\", \"status\": \"checked\", \"right\": 5, \"labelled\": 5, \"rows\": [{\"id\": \"33f2a60e39dd\", \"company\": \"Sample Four\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/5\", \"label\": \"right\", \"claim\": \"needs: none | \\\"Nice to have: PhD in Statistics\\\"\"}, {\"id\": \"7000b5b499a0\", \"company\": \"Sample One\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/1\", \"label\": \"right\", \"claim\": \"needs: bachelor | \\\"Requirements: Bachelor's degree in Computer Science\\\"\"}, {\"id\": \"c9b0a51281ac\", \"company\": \"Sample One Inc.\", \"title\": \"Senior AI Engineer\", \"url\": \"https://jobs.example.com/2\", \"label\": \"right\", \"claim\": \"needs: none | \\\"Requirements: Bachelor's degree or equivalent experience\\\"\"}, {\"id\": \"cec83e08fa31\", \"company\": \"Sample Three\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/4\", \"label\": \"right\", \"claim\": \"needs: phd | \\\"Requirements: PhD in Computer Science required\\\"\"}, {\"id\": \"e208213c6050\", \"company\": \"Sample Two\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/3\", \"label\": \"right\", \"claim\": \"needs: master | \\\"Requirements: Master's or PhD in Computer Science\\\"\"}]}, {\"rule\": \"openings:ai-engineer\", \"status\": \"checked\", \"right\": 4, \"labelled\": 4, \"rows\": [{\"id\": \"11c8be92e7be\", \"company\": \"Sample Ten\", \"title\": \"AI Engineer (remote)\", \"url\": \"https://www.jobbank.gc.ca/jobsearch/jobposting/1\", \"label\": \"right\", \"claim\": \"an opening for ai-engineer here, remote | Toronto (ON), Canada\"}, {\"id\": \"33f2a60e39dd\", \"company\": \"Sample Four\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/5\", \"label\": \"right\", \"claim\": \"an opening for ai-engineer here, remote | Remote, North America\"}, {\"id\": \"3f11ec5d72b8\", \"company\": \"Sample Seven\", \"title\": \"AI Engineer\", \"url\": \"https://news.ycombinator.com/item?id=100\", \"label\": \"right\", \"claim\": \"an opening for ai-engineer here, remote | Sample Seven | AI Engineer | Remote (Canada) | Full-time\"}, {\"id\": \"7000b5b499a0\", \"company\": \"Sample One\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/1\", \"label\": \"right\", \"claim\": \"an opening for ai-engineer here, remote | Toronto, Canada\"}]}, {\"rule\": \"pay\", \"status\": \"checked\", \"right\": 4, \"labelled\": 4, \"rows\": [{\"id\": \"11c8be92e7be\", \"company\": \"Sample Ten\", \"title\": \"AI Engineer (remote)\", \"url\": \"https://www.jobbank.gc.ca/jobsearch/jobposting/1\", \"label\": \"right\", \"claim\": \"base pay here: 176,800 to 197,600 CAD | \\\"board pay field\\\"\"}, {\"id\": \"33f2a60e39dd\", \"company\": \"Sample Four\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/5\", \"label\": \"right\", \"claim\": \"base pay here: 160,000 to 200,000 CAD | \\\"Pay: CA$160,000 - CA$200,000\\\"\"}, {\"id\": \"7000b5b499a0\", \"company\": \"Sample One\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/1\", \"label\": \"right\", \"claim\": \"base pay here: 150,000 to 190,000 CAD | \\\"board pay field Canada\\\"\"}, {\"id\": \"c9b0a51281ac\", \"company\": \"Sample One Inc.\", \"title\": \"Senior AI Engineer\", \"url\": \"https://jobs.example.com/2\", \"label\": \"right\", \"claim\": \"base pay here: 170,000 to 210,000 CAD | \\\"board pay field Canada\\\"\"}]}, {\"rule\": \"tools\", \"status\": \"checked\", \"right\": 3, \"labelled\": 3, \"rows\": [{\"id\": \"7000b5b499a0\", \"company\": \"Sample One\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/1\", \"label\": \"right\", \"claim\": \"asks for: Docker, Python\"}, {\"id\": \"c9b0a51281ac\", \"company\": \"Sample One Inc.\", \"title\": \"Senior AI Engineer\", \"url\": \"https://jobs.example.com/2\", \"label\": \"right\", \"claim\": \"asks for: Python\"}, {\"id\": \"e208213c6050\", \"company\": \"Sample Two\", \"title\": \"AI Engineer\", \"url\": \"https://jobs.example.com/3\", \"label\": \"right\", \"claim\": \"asks for: Python\"}]}]}, \"me\": {\"education\": \"bachelor\", \"pay_floor\": 150000.0, \"current_base\": 160000.0}, \"countries\": [[\"CA\", \"Canada\"], [\"US\", \"United States\"], [\"GB\", \"United Kingdom\"], [\"DE\", \"Germany\"], [\"FR\", \"France\"], [\"NL\", \"Netherlands\"], [\"IE\", \"Ireland\"], [\"ES\", \"Spain\"], [\"SE\", \"Sweden\"], [\"PL\", \"Poland\"], [\"AU\", \"Australia\"], [\"IN\", \"India\"]], \"places\": [\"remote\", \"hybrid\", \"office\", \"any\"], \"levels\": [\"none\", \"diploma\", \"bachelor\", \"master\", \"phd\"]}"
+      }
+    },
+    {
+      "name": "stale mark",
+      "request": {
+        "action": "label",
+        "rule": "pay",
+        "marks": {
+          "retired": "r"
+        }
+      },
+      "reply": {
+        "status": 400,
+        "body": "{\"error\": \"the sample changed since this page was read; load the page again, then mark the rows\"}"
+      }
+    },
+    {
+      "name": "damaged GET",
+      "request": null,
+      "reply": {
+        "status": 500,
+        "body": "{\"error\": \"server error: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)\"}"
+      }
+    },
+    {
+      "name": "damaged POST",
+      "request": {
+        "action": "label",
+        "rule": "pay",
+        "marks": {
+          "missing": "r"
+        }
+      },
+      "reply": {
+        "status": 400,
+        "body": "{\"error\": \"bad request: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)\"}"
+      }
+    }
+  ]
+}

@@ -108,6 +108,14 @@ pub fn report_text(text: &str) -> bool {
     })
 }
 
+/// Tracker rows, ledger columns, and job names can use the spaces that
+/// Python and Rust both trim. Keep tabs and newlines as file delimiters.
+pub(crate) fn application_text(text: &str) -> bool {
+    text.chars().all(|c| {
+        matches!(c, '\n' | '\t') || !(c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+    })
+}
+
 pub struct ReportFile {
     pub name: String,
     pub id: String,
@@ -332,18 +340,18 @@ pub const LEGAL: &[&str] = &[
     "pty",
 ];
 
-/// `strategy.company_key` for an ASCII name: lowercased, spaces folded, a
+/// `strategy.company_key`: case folded, spaces folded, and a
 /// trailing legal form dropped ("Acme Inc." is "acme").
 pub fn company_key(name: &str) -> String {
     // Python's `str.split` also splits on U+001C to U+001F.
-    let mut key = name
+    let spaced = name
         .split(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
-        .join(" ")
-        .to_ascii_lowercase()
+        .join(" ");
+    let mut key = careerbrew_tutor::casefold(&spaced)
         .trim_end_matches('.')
-        .to_string();
+        .to_owned();
     loop {
         let short = drop_legal(&key)
             .trim_end_matches([' ', ',', '.'])
@@ -388,7 +396,21 @@ pub struct TrackerStage {
 
 /// The tracker's rows, dated by the status ledger (`career_ops.applications`).
 /// A report link takes precedence over the tracker company.
+/// The strategy writer hands off non-ASCII files before saving a pick.
 pub fn tracker_stages(root: &Path, reports: &[ReportFile]) -> Option<Vec<TrackerStage>> {
+    read_tracker_stages(root, reports, |text| text.is_ascii() && report_text(text))
+}
+
+/// Profession reports can use UTF-8 company names and ledger notes.
+pub fn tracker_stages_utf8(root: &Path, reports: &[ReportFile]) -> Option<Vec<TrackerStage>> {
+    read_tracker_stages(root, reports, application_text)
+}
+
+fn read_tracker_stages(
+    root: &Path,
+    reports: &[ReportFile],
+    accepts_text: impl Fn(&str) -> bool,
+) -> Option<Vec<TrackerStage>> {
     let Some(path) = tracker_paths(root).into_iter().find(|p| p.is_file()) else {
         return Some(Vec::new());
     };
@@ -396,7 +418,7 @@ pub fn tracker_stages(root: &Path, reports: &[ReportFile]) -> Option<Vec<Tracker
     let mut history = BTreeMap::<String, Vec<_>>::new();
     if ledger.is_file() {
         let text = std::fs::read_to_string(ledger).ok()?;
-        if !text.is_ascii() || !report_text(&text) {
+        if !accepts_text(&text) {
             return None;
         }
         for line in text.lines() {
@@ -413,7 +435,7 @@ pub fn tracker_stages(root: &Path, reports: &[ReportFile]) -> Option<Vec<Tracker
         }
     }
     let text = std::fs::read_to_string(path).ok()?;
-    if !text.is_ascii() || !report_text(&text) {
+    if !accepts_text(&text) {
         return None;
     }
     let mut apps = Vec::new();
@@ -465,14 +487,12 @@ pub fn tracker_stages(root: &Path, reports: &[ReportFile]) -> Option<Vec<Tracker
 }
 
 fn stage(status: &str) -> Option<&'static str> {
-    match status
+    let words = status
         .replace('*', "")
         .split_whitespace()
         .collect::<Vec<_>>()
-        .join(" ")
-        .to_ascii_lowercase()
-        .as_str()
-    {
+        .join(" ");
+    match careerbrew_tutor::casefold(&words).as_str() {
         "applied" | "sent" | "aplicado" | "aplicada" | "enviada" => Some("applied"),
         "responded" | "assessment" | "respondido" | "respondida" | "contestada" | "screening"
         | "online assessment" | "online screening" => Some("screen"),
@@ -632,5 +652,41 @@ mod tests {
                 ["Globex", "5", "rejected", "day-09"],
             ]
         );
+    }
+
+    #[test]
+    fn application_text_accepts_spaces_and_refuses_control_or_extra_line_breaks() {
+        for space in ['\u{a0}', '\u{2009}', '\u{202f}', '\u{3000}'] {
+            assert!(application_text(&format!("a{space}b")), "{space:?}");
+        }
+        assert!(application_text("company\tstage\n"));
+        for refused in [
+            '\0', '\u{b}', '\u{c}', '\r', '\u{1c}', '\u{1d}', '\u{1e}', '\u{1f}', '\u{7f}',
+            '\u{85}', '\u{2028}', '\u{2029}',
+        ] {
+            assert!(!application_text(&format!("a{refused}b")), "{refused:?}");
+        }
+    }
+
+    #[test]
+    fn the_tracker_and_its_ledger_keep_strategy_fallback_for_unicode() {
+        let root = tempfile::tempdir().unwrap();
+        let data = root.path().join("career-ops/data");
+        let tracker = data.join("applications.md");
+        let ledger = data.join("status-log.tsv");
+        write(
+            &tracker,
+            "| # | Date | Company | Status |\n| 1 | 2026-12-01 | Société Exemple | Applied |\n",
+        );
+        assert!(tracker_stages(root.path(), &[]).is_none());
+        write(
+            &tracker,
+            "| # | Date | Company | Status |\n| 1 | 2026-12-01 | Example Company | Applied |\n",
+        );
+        write(
+            &ledger,
+            "1\t2026-12-02\tApplied\tResponded\tmanual\tRéponse reçue\n",
+        );
+        assert!(tracker_stages(root.path(), &[]).is_none());
     }
 }

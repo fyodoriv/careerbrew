@@ -2,8 +2,8 @@
 //! over `careerbrew_career::profession`.
 //!
 //! Native: the view, the `label` action and the answer to an unknown action.
-//! `check` reads job boards, O*NET and exchange rates, so it forwards to
-//! Python, as does any file or body Python would read another way. Every
+//! A new `check` uses the separate source reader. Unsupported files and
+//! request bodies go to Python. Every
 //! forward comes before the first write or event.
 
 use crate::json::{self, J};
@@ -27,7 +27,7 @@ pub fn read(ctx: &Context) -> Option<Answer> {
 /// The server runs one thread for each connection, and a mark reads the
 /// report and writes it back: one at a time, or a mark is lost. Python takes no
 /// lock, so a mark it saves at the same moment can still be lost.
-static MARKS: Mutex<()> = Mutex::new(());
+pub(crate) static MARKS: Mutex<()> = Mutex::new(());
 
 /// The `profession.act` branch of `server.post`; None forwards.
 pub fn post(ctx: &Context, body: &Value) -> Option<Answer> {
