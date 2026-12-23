@@ -4005,6 +4005,14 @@ any write, as `day watch on` does, and Python starts its loop.
 2 of the 3 watcher rows are native; the signed-plugin home still starts
 Python.
 
+#### Configured watcher turns (#1472)
+
+- **Hypothesis**: A quiet configured home can complete watcher turns without starting Python.
+- **Measurement**: Run `cargo xtask python-need` for `watcher,*` and `start,*`. Count starts and completed cycles with `cargo test --locked -p careerbrew-cli --test watch_loop`.
+- **Success**: The signed-plugin watcher row is native, and 20 configured turns complete with 0 Python starts.
+- **Pivot**: If more than 2 of the 6 sources still need Python in the quiet configured fixture, keep one Python process per turn.
+- **Anchor**: [Fowler, Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html).
+
 #### Native promise add (#291, 2026-12-15)
 
 - **Hypothesis**: The native `work promise add` can write the new promise
