@@ -7,6 +7,8 @@ fn write(root: &Path, path: &str, body: &str) {
     fs::write(file, body).unwrap();
 }
 
+const SOURCE: &str = "sources: [{checked: '2000-01-01', url: 'https://docs.example.com/a'}]";
+
 /// Ten areas with four drills (one worked), some cards and one guide each.
 fn course(root: &Path, cards_each: usize, licence: &str) {
     let (mut areas, mut drills, mut cards) = (
@@ -24,8 +26,8 @@ fn course(root: &Path, cards_each: usize, licence: &str) {
             let stage = if n == 0 { ", stage: worked" } else { "" };
             drills += &format!("  - {{id: {id}{stage}}}\n");
         }
-        for _ in 0..cards_each {
-            cards += &format!("  - {{tags: [t{area}]}}\n");
+        for n in 0..cards_each {
+            cards += &format!("  - {{id: c{area}-{n}, tags: [t{area}], {SOURCE}}}\n");
         }
     }
     let base = "knowledge/curricula/ai-engineering";
@@ -125,4 +127,49 @@ fn a_guide_link_without_an_entry_is_refused() {
         write(dir.path(), "knowledge/exercises/x.yaml", &link(url));
         assert_eq!(run(dir.path()).0, Some(code), "{url}");
     }
+}
+
+#[test]
+fn a_course_card_without_a_valid_source_fails() {
+    let source =
+        |checked: &str, url: &str| format!("sources: [{{checked: '{checked}', url: '{url}'}}]");
+    let page = "https://docs.example.com/a";
+    for (new, code) in [
+        (source("2000-01-02", page), 0),
+        ("sources: []".into(), 1),
+        ("note: none".into(), 1),
+        (source("2000-01-02", "http://docs.example.com/a"), 1),
+        (source("2000-01-02", "https://"), 1),
+        (source("2000-01-02", "docs.example.com/a"), 1),
+        (source("2000-02-30", page), 1),
+        (source("2000-1-2", page), 1),
+        (source("", page), 1),
+        (format!("sources: [{{url: '{page}'}}]"), 1),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        course(dir.path(), 5, "MIT");
+        let path = dir.path().join("knowledge/cards/a.yaml");
+        let deck = fs::read_to_string(&path).unwrap();
+        fs::write(&path, deck.replacen(SOURCE, &new, 1)).unwrap();
+        let (status, out) = run(dir.path());
+        assert_eq!(status, Some(code), "{new}: {out}");
+        let count = if code == 0 { 50 } else { 49 };
+        assert!(
+            out.contains(&format!("card sources: {count} of 50")),
+            "{out}"
+        );
+        assert_eq!(out.contains("card c0-0: "), code == 1, "{out}");
+    }
+}
+
+#[test]
+fn a_card_outside_the_course_needs_no_source() {
+    let dir = tempfile::tempdir().unwrap();
+    course(dir.path(), 5, "MIT");
+    write(
+        dir.path(),
+        "knowledge/cards/b.yaml",
+        "cards:\n  - {id: other, tags: [other]}\n",
+    );
+    assert_eq!(run(dir.path()).0, Some(0));
 }

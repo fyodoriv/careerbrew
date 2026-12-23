@@ -1,5 +1,6 @@
 //! `cargo xtask ai-coverage`: is every AI engineering area ready to study (docs/ai-engineering.md)?
 use careerbrew_setup::value::yaml_read;
+use chrono::NaiveDate;
 use serde_json::Value;
 use std::{collections::HashSet, fs, path::Path, process::ExitCode};
 
@@ -69,8 +70,62 @@ fn check_links(guides: &Value, areas: &[Value], exercises: &[Value]) -> Result<(
     Ok(())
 }
 
-/// One report line per area and the number of ready areas.
-fn report(root: &Path) -> Result<(Vec<String>, usize), String> {
+/// Why a card's `sources` do not hold up, or None: at least one row, each with an `https://` page
+/// and the day someone read it.
+fn source_problem(card: &Value) -> Option<String> {
+    let sources = rows(&card["sources"]);
+    if sources.is_empty() {
+        return Some("no source".into());
+    }
+    for source in sources {
+        let url = text(&source["url"]);
+        let host = url
+            .strip_prefix("https://")
+            .and_then(|rest| rest.split('/').next())
+            .unwrap_or_default();
+        if !host.contains('.') || url.contains(char::is_whitespace) {
+            return Some(format!("'{url}' is not an https:// page"));
+        }
+        let day = text(&source["checked"]);
+        if day.len() != 10 || NaiveDate::parse_from_str(day, "%Y-%m-%d").is_err() {
+            return Some(format!("'{url}' has no check date (YYYY-MM-DD)"));
+        }
+    }
+    None
+}
+
+/// The count of course cards with a source, and one line per card without one.
+fn check_sources(areas: &[Value], cards: &[Value]) -> (Vec<String>, bool) {
+    let course = cards
+        .iter()
+        .flat_map(|deck| rows(&deck["cards"]))
+        .filter(|card| {
+            let tags = rows(&card["tags"]);
+            areas.iter().any(|area| tags.contains(&area["card_tag"]))
+        })
+        .collect::<Vec<_>>();
+    let bad = course
+        .iter()
+        .filter_map(|card| {
+            source_problem(card).map(|why| format!("card {}: {why}", text(&card["id"])))
+        })
+        .collect::<Vec<_>>();
+    let good = course.len() - bad.len();
+    let ok = bad.is_empty();
+    let mut lines = vec![format!("card sources: {good} of {}", course.len())];
+    lines.extend(bad);
+    (lines, ok)
+}
+
+struct Report {
+    lines: Vec<String>,
+    ready: usize,
+    /// Every check outside the areas passes too.
+    ok: bool,
+}
+
+/// One line per area, then the card sources.
+fn report(root: &Path) -> Result<Report, String> {
     let course = root.join(COURSE);
     let areas = read(&course.join("areas.yaml"))?;
     let guides = read(&course.join("guides.yaml"))?;
@@ -149,18 +204,20 @@ fn report(root: &Path) -> Result<(Vec<String>, usize), String> {
             if ok { "ready" } else { "not ready" },
         ));
     }
-    Ok((lines, ready))
+    let (more, ok) = check_sources(areas, &cards);
+    lines.extend(more);
+    Ok(Report { lines, ready, ok })
 }
 
-/// Exit 0: all areas ready; 1: fewer; 2: a file is missing or wrong.
+/// Exit 0: all areas ready and every card sourced; 1: not yet; 2: a file is missing or wrong.
 pub fn command(root: &Path) -> ExitCode {
     match report(root) {
-        Ok((lines, ready)) => {
+        Ok(Report { lines, ready, ok }) => {
             for line in lines {
                 println!("{line}");
             }
             println!("ready: {ready} of {AREAS} areas");
-            ExitCode::from(u8::from(ready < AREAS))
+            ExitCode::from(u8::from(ready < AREAS || !ok))
         }
         Err(error) => {
             eprintln!("ai-coverage: {error}");

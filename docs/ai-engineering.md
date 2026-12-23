@@ -25,6 +25,8 @@ The text is our own. No guide is copied.
 
 - **Cards**: [`ai-engineering.yaml`](../knowledge/cards/ai-engineering.yaml), at least 6 per area, tagged `ai-<area id>`.
   Context and agents have 8 and production has 10: the extra cards teach MCP servers, agent memory, LLM gateways and cloud AI hosting.
+  Each card has `sources`: one to three `https://` pages that support its claim, with the day someone read them (`checked`).
+  Prefer the guides below, provider docs, OWASP and papers.
   With the topic `ai engineering` on your goal, Teach me shows one new card after each exercise you solve.
 - **Drills**: topics `llm system design`, `ai debugging` and `ai project deep-dive` in [`topics.yaml`](../knowledge/topics.yaml).
   The design drills use the rubric [`llm-system-design`](../knowledge/rubrics/llm-system-design.yaml).
@@ -110,6 +112,12 @@ An area is ready with all of these:
 - at least 4 exercises or 4 drills,
 - at least 5 cards,
 - at least 1 guide with an open licence.
+
+Then it prints `card sources: N of M`.
+It names each AI card without a source and exits 1.
+A source needs an `https://` page and a `checked` date.
+The check does not open the page. When you rewrite a card, open its pages again, put `sources` in the row you publish, and set the new date.
+`careerbrew cards publish` drops the old sources of a rewritten card, because nobody checked the new text against them.
 
 The hosted gate runs it as the step `ai-coverage`.
 

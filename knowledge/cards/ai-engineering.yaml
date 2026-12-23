@@ -50,6 +50,9 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://github.com/humanlayer/12-factor-agents/blob/main/content/factor-06-launch-pause-resume.md
 - id: kb-d258de8c7c3c
   question: How can an LLM gateway keep the cost of model calls under control?
   answer: Route simple requests to a small model, reuse answers to repeated questions and count the tokens
@@ -103,6 +106,11 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://learn.microsoft.com/en-us/azure/api-management/genai-gateway-capabilities
+  - checked: '2026-12-23'
+    url: https://github.com/microsoft/ai-agents-for-beginners/blob/main/16-deploying-scalable-agents/README.md
 - id: kb-ba3005064a10
   question: How do short-term and long-term agent memory differ?
   answer: Short-term memory holds the current conversation and is lost when the session ends unless you
@@ -157,6 +165,9 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://github.com/microsoft/ai-agents-for-beginners/blob/main/13-agent-memory/README.md
 - id: kb-0f7c8caad9f0
   question: How do you choose a chunk size for document search?
   answer: Start from the document structure, try a few sizes and overlaps, and keep the one with the best
@@ -210,6 +221,11 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://github.com/hamelsmu/evals-skills/blob/main/skills/evaluate-rag/SKILL.md
+  - checked: '2026-12-23'
+    url: https://learn.microsoft.com/en-us/azure/architecture/ai-ml/guide/rag/rag-chunking-phase
 - id: kb-bc1839c3385f
   question: How do you compare two prompt versions fairly?
   answer: Run both on the same fixed cases with the same model and settings, repeat for noise, score with
@@ -261,6 +277,9 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://www.anthropic.com/research/demystifying-evals-for-ai-agents
 - id: kb-73e27b057b49
   question: How do you estimate the load and cost of an LLM feature in a design review?
   answer: Count requests per day, then the peak per second. Tokens give the cost. Peak rate times seconds
@@ -313,6 +332,11 @@ cards:
   - 73e27b057b49
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://docs.aws.amazon.com/lambda/latest/dg/lambda-concurrency.html
+  - checked: '2026-12-23'
+    url: https://platform.claude.com/docs/en/about-claude/pricing
 - id: kb-2afc32881aba
   question: How do you get output from a model that your code can rely on?
   answer: Use the service's schema-constrained or tool-call output when available, ask for that exact
@@ -369,6 +393,11 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://developers.openai.com/api/docs/guides/structured-outputs
+  - checked: '2026-12-23'
+    url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs
 - id: kb-8e311336a457
   question: How do you handle a streamed model reply in code?
   answer: Read the pieces as they arrive, show or forward each one, keep them to build the full text,
@@ -392,6 +421,9 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://platform.claude.com/docs/en/build-with-claude/streaming
 - id: kb-8966f2ca7b34
   question: How do you keep a document search index up to date and safe to query?
   answer: Update or delete entries when sources change, store source, version and access rules with each
@@ -443,6 +475,9 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://cheatsheetseries.owasp.org/cheatsheets/RAG_Security_Cheat_Sheet.html
 - id: kb-d03ab59f122a
   question: How do you keep a product useful when the model service is down?
   answer: Set timeouts, retry a few times, then use a fallback such as another model, a cached or simpler
@@ -494,6 +529,11 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://learn.microsoft.com/en-us/azure/architecture/patterns/circuit-breaker
+  - checked: '2026-12-23'
+    url: https://sre.google/sre-book/handling-overload/
 - id: kb-4b46a18b0477
   question: How do you keep an API key for a model service out of your code?
   answer: Read it from an environment variable or a secret store at run time, never from a file in the
@@ -519,6 +559,11 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety
+  - checked: '2026-12-23'
+    url: https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository
 - id: kb-fe1dae29eca6
   question: How do you keep one user's agent memory away from another user?
   answer: Save every session and memory under its user, and let the code that reads the store filter by
@@ -572,6 +617,11 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://cheatsheetseries.owasp.org/cheatsheets/Multi_Tenant_Security_Cheat_Sheet.html
+  - checked: '2026-12-23'
+    url: https://cheatsheetseries.owasp.org/cheatsheets/RAG_Security_Cheat_Sheet.html
 - id: kb-32ff36c6e8f4
   question: How do you name success metrics for an LLM feature in a design review?
   answer: Give a user outcome, a quality measure, safety and system limits, and a counter-metric that
@@ -624,6 +674,11 @@ cards:
   - 32ff36c6e8f4
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://platform.claude.com/docs/en/test-and-evaluate/develop-tests
+  - checked: '2026-12-23'
+    url: https://confidence.spotify.com/glossary/guardrail-metric
 - id: kb-a7c0e5c69d0a
   question: How do you reduce latency of an answer built from several model calls?
   answer: Measure each step first. Then remove calls, run independent ones together and stream the answer.
@@ -675,6 +730,9 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://developers.openai.com/api/docs/guides/latency-optimization
 - id: kb-4256ec147e42
   question: How do you retry a failed model call safely?
   answer: Retry only passing errors, a few times, with longer waits. Make sure a repeated action happens
@@ -698,6 +756,11 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://builder.aws.com/content/3EumjoZascWd1oZiEgL8ORlv3qE/timeouts-retries-and-backoff-with-jitter
+  - checked: '2026-12-23'
+    url: https://docs.stripe.com/api/idempotent_requests
 - id: kb-e3380bac97ca
   question: How do you roll out a change to a model or prompt safely?
   answer: Test offline. Then run it unseen beside the old one. Then give it to a few users, with a quick
@@ -750,6 +813,9 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://sre.google/workbook/canarying-releases/
 - id: kb-90579b78b0d0
   question: How do you stop a search over company documents from leaking data a user may not see?
   answer: Apply the user's permissions inside the search query, before passages reach the model, keep
@@ -801,6 +867,11 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://learn.microsoft.com/en-us/azure/search/search-document-level-access-overview
+  - checked: '2026-12-23'
+    url: https://genai.owasp.org/llmrisk/llm082025-vector-and-embedding-weaknesses/
 - id: kb-639743dff8ca
   question: How do you stop an agent that loops?
   answer: Enforce limits in code, such as maximum steps, time and cost, detect repeated calls with the
@@ -822,6 +893,13 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://www.anthropic.com/research/building-effective-agents
+  - checked: '2026-12-23'
+    url: https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html
+  - checked: '2026-12-23'
+    url: https://github.com/humanlayer/12-factor-agents/blob/main/content/factor-09-compact-errors.md
 - id: kb-ecbb725777e2
   question: How do you trust a model used as a judge?
   answer: Give it one pass or fail rule. On new examples, check how often it passes good answers and fails
@@ -873,6 +951,11 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://github.com/hamelsmu/evals-skills/blob/main/skills/validate-evaluator/SKILL.md
+  - checked: '2026-12-23'
+    url: https://arxiv.org/abs/2306.05685
 - id: kb-1082d215bf99
   question: How does an agent continue after a crash without doing a step twice?
   answer: It saves each step and its result outside the process, with a unique id saved before the action.
@@ -928,6 +1011,11 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/
+  - checked: '2026-12-23'
+    url: https://github.com/humanlayer/12-factor-agents/blob/main/content/factor-05-unify-execution-state.md
 - id: kb-4f407bd65dea
   question: How does Python turn a function into a tool that a model can call?
   answer: A decorator or helper reads the function name, type hints and docstring, builds a description
@@ -953,6 +1041,9 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://huggingface.co/learn/agents-course/unit1/tools
 - id: kb-721a8038edbe
   question: The right document is retrieved but the answer is wrong. What do you check?
   answer: Read the final prompt. Is the passage whole, clearly labelled and not contradicted by another
@@ -1003,6 +1094,11 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://github.com/hamelsmu/evals-skills/blob/main/skills/evaluate-rag/SKILL.md
+  - checked: '2026-12-23'
+    url: https://github.com/microsoft/ai-agents-for-beginners/blob/main/12-context-engineering/README.md
 - id: kb-8e94c95d1695
   question: What are tokens per day and concurrency used for in a capacity estimate?
   answer: Tokens per day give cost. Peak requests and tokens per minute are what you compare with provider
@@ -1052,6 +1148,11 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://docs.aws.amazon.com/lambda/latest/dg/lambda-concurrency.html
+  - checked: '2026-12-23'
+    url: https://learn.microsoft.com/en-us/azure/foundry/openai/concepts/provisioned-throughput
 - id: kb-94755d9beb87
   question: What belongs in an eval set?
   answer: Real or realistic inputs covering common cases, edge cases and past failures, each with a clear
@@ -1103,6 +1204,11 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://developers.openai.com/api/docs/guides/evaluation-best-practices
+  - checked: '2026-12-23'
+    url: https://www.anthropic.com/research/demystifying-evals-for-ai-agents
 - id: kb-9e90c2b5a941
   question: What can an MCP server give an agent, and why does that save work?
   answer: Tools the agent can call, resources it can read and prompt templates. The server describes them
@@ -1159,6 +1265,11 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://modelcontextprotocol.io/specification/2026-07-28/server
+  - checked: '2026-12-23'
+    url: https://modelcontextprotocol.io/specification/2026-07-28/server/tools
 - id: kb-b47da7c2f9fb
   question: What can go wrong when logs of model requests are kept, and how do you handle it?
   answer: Logs can hold personal data and secrets. Collect only what you need, mask sensitive fields,
@@ -1211,6 +1322,9 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html
 - id: kb-298c21e55177
   question: What do you clarify first in an LLM system design review?
   answer: The user, the task, whether the system only answers or also acts, scale, latency, cost, privacy
@@ -1264,6 +1378,11 @@ cards:
   - 298c21e55177
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://learn.microsoft.com/en-us/azure/well-architected/ai/application-design
+  - checked: '2026-12-23'
+    url: https://www.industrialempathy.com/posts/design-docs-at-google/
 - id: kb-da45c47b70e3
   question: What do you log for each model call?
   answer: An ID linking one task's steps, the model and prompt version, tokens, time, cost and errors.
@@ -1315,6 +1434,11 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://github.com/microsoft/ai-agents-for-beginners/blob/main/10-ai-agents-production/README.md
+  - checked: '2026-12-23'
+    url: https://opentelemetry.io/docs/concepts/signals/traces/
 - id: kb-0265a6339e2d
   question: What does a cloud AI host run for your agent, and what stays your job?
   answer: It can run your container and give it an address, an identity, scaling and request logs. Your
@@ -1341,7 +1465,8 @@ cards:
 
     - You still own the agent logic and keep its libraries up to date.
 
-    - Keep conversation state in a store outside the process, so any copy can serve any request.
+    - Keep conversation state in a store outside the process, so any copy can serve any request. Some
+    hosts save the session for you: check what yours keeps.
 
 
     ## Example
@@ -1370,6 +1495,11 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://learn.microsoft.com/en-us/azure/foundry/agents/concepts/hosted-agents
+  - checked: '2026-12-23'
+    url: https://github.com/microsoft/ai-agents-for-beginners/blob/main/16-deploying-scalable-agents/README.md
 - id: kb-7802eab0693e
   question: What does a large language model actually predict?
   answer: The probability of the next token given the tokens before it. Longer text comes from adding
@@ -1421,10 +1551,13 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://huggingface.co/learn/agents-course/unit1/what-are-llms
 - id: kb-734216741da7
   question: What does an LLM gateway do when a model provider slows down or refuses calls?
   answer: It limits calls at once and requests or tokens per minute, retries passing errors with a cap
-    and random waits, and can switch to a backup model. It stops on a policy refusal.
+    and random waits, and can switch to a backup model. It does not repeat a policy refusal.
   topic: ai engineering
   tags:
   - ai engineering
@@ -1432,7 +1565,7 @@ cards:
   explanation: '## In plain words
 
     A gateway is one front desk between your apps and the model providers. When a provider is busy, the
-    desk queues, waits or sends the work somewhere else.
+    desk waits and tries again, or sends the work somewhere else.
 
 
     ## How it works
@@ -1447,7 +1580,8 @@ cards:
 
     - Each wait is longer, has a random part, and the tries stop at a set number.
 
-    - A policy refusal is final: it does not retry it or send it to another model.
+    - A policy refusal does not pass with time, so the same call is not tried again. Some gateways can
+    send it to another model. Decide that on purpose, because it can step around a safety rule.
 
     - It records which model answered, so you can check quality.
 
@@ -1482,6 +1616,11 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://docs.litellm.ai/docs/routing
+  - checked: '2026-12-23'
+    url: https://developers.openai.com/api/docs/guides/rate-limits
 - id: kb-5840378cb09b
   question: What does recall at k measure in a search system?
   answer: It is the share of all relevant passages that appear in the top k results. It shows whether
@@ -1533,6 +1672,11 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://learn.microsoft.com/en-us/azure/architecture/ai-ml/guide/rag/rag-information-retrieval
+  - checked: '2026-12-23'
+    url: https://github.com/hamelsmu/evals-skills/blob/main/skills/evaluate-rag/SKILL.md
 - id: kb-ccd28918449e
   question: What does the temperature setting of a language model change?
   answer: 'It reshapes the chances of the next token: low values favour the likeliest token, high values
@@ -1588,6 +1732,9 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://platform.claude.com/docs/en/about-claude/glossary
 - id: kb-1f07965562e7
   question: What drives the cost of a request to a language model?
   answer: The tokens sent in and generated out, times their prices, for every call in the request. Retries,
@@ -1639,6 +1786,9 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://platform.claude.com/docs/en/about-claude/pricing
 - id: kb-42b9628452fc
   question: What is a model's context window?
   answer: The maximum number of tokens it can handle in one request, counting the input and the reply.
@@ -1688,6 +1838,9 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://platform.claude.com/docs/en/build-with-claude/context-windows
 - id: kb-f8fa40bcc040
   question: What is a token, and why does it matter?
   answer: A token is a chunk of text, often part of a word. Models read, limit and bill in tokens, and
@@ -1738,6 +1891,11 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://huggingface.co/learn/llm-course/chapter2/4
+  - checked: '2026-12-23'
+    url: https://github.com/karpathy/minbpe/blob/master/lecture.md
 - id: kb-ebc188d23f53
   question: What is context engineering?
   answer: It is choosing what information, instructions, examples and history the model sees on each call,
@@ -1789,6 +1947,9 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://www.anthropic.com/research/effective-context-engineering-for-ai-agents
 - id: kb-3ef956731bb8
   question: What is context poisoning in an agent?
   answer: A wrong or made-up fact enters the context and later steps rely on it, so the error grows. Check
@@ -1840,6 +2001,9 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://github.com/microsoft/ai-agents-for-beginners/blob/main/12-context-engineering/README.md
 - id: kb-cc904b96522f
   question: What is excessive agency, and how do you reduce it?
   answer: It is giving a model more tools, permissions or autonomy than the task needs, so a mistake or
@@ -1891,6 +2055,9 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://genai.owasp.org/llmrisk/llm062025-excessive-agency/
 - id: kb-125369150c9d
   question: What is indirect prompt injection?
   answer: Instructions hidden in content the model reads, such as a web page, email or file, that try
@@ -1943,6 +2110,9 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://genai.owasp.org/llmrisk/llm01-prompt-injection/
 - id: kb-fec94257fe3c
   question: What is quantization of a model, and what do you give up?
   answer: Storing numbers with fewer bits, such as 8 or 4 instead of 16. It saves memory and often speeds
@@ -1992,6 +2162,9 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://huggingface.co/docs/transformers/main/en/quantization/overview
 - id: kb-c618c6d22bfa
   question: What is retrieval-augmented generation (RAG)?
   answer: The system searches your documents for passages relevant to a question and gives them to the
@@ -2043,6 +2216,11 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://arxiv.org/abs/2005.11401
+  - checked: '2026-12-23'
+    url: https://learn.microsoft.com/en-us/azure/architecture/ai-ml/guide/rag/rag-solution-design-and-evaluation-guide
 - id: kb-bda8cfe00166
   question: What makes a system an agent rather than a fixed workflow?
   answer: In a workflow your code decides the steps in advance. In an agent the model picks the next action
@@ -2094,6 +2272,9 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://www.anthropic.com/research/building-effective-agents
 - id: kb-a8bcfdfaf783
   question: What makes an instruction to a model specific enough?
   answer: Name the task, the reader, the format and the limits. Say what to do when facts are missing.
@@ -2146,6 +2327,9 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices
 - id: kb-f8e71b529951
   question: What should a design for an LLM feature do when the model gets it wrong?
   answer: Limit the harm, show the sources, let people correct or escalate, record the failure and turn
@@ -2196,6 +2380,9 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://pair.withgoogle.com/chapter/errors-failing/
 - id: kb-f122af258d95
   question: What should a tool description tell a model?
   answer: Say what the tool does and when to use it. Describe its inputs, output and errors.
@@ -2247,6 +2434,11 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools
+  - checked: '2026-12-23'
+    url: https://www.anthropic.com/research/writing-tools-for-agents
 - id: kb-ca3342101b7f
   question: What should your code do when a model reply stops because it reached the token limit?
   answer: Treat it as incomplete. Do not parse or store it as final; raise the limit, ask for a shorter
@@ -2298,6 +2490,9 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
 - id: kb-37a52393a4a0
   question: When are several agents better than one?
   answer: When subtasks are independent, need separate context or tools and benefit from running in parallel.
@@ -2349,6 +2544,9 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://www.anthropic.com/research/multi-agent-research-system
 - id: kb-b8203e4edd5e
   question: When do examples in a prompt help more than instructions?
   answer: When the format or judgement is easier to show than to describe, such as a tone or a tricky
@@ -2400,6 +2598,11 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://www.promptingguide.ai/techniques/fewshot
+  - checked: '2026-12-23'
+    url: https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices
 - id: kb-e3ba5191914e
   question: When does prompt caching help, and what breaks it?
   answer: It helps when many requests share the same long beginning, such as instructions or a document.
@@ -2454,6 +2657,9 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://platform.claude.com/docs/en/build-with-claude/prompt-caching
 - id: kb-f236ae0fafbb
   question: When should an LLM system use rules or a classifier instead of an agent?
   answer: When the steps and answers are known in advance. Fixed code is cheaper, faster and testable;
@@ -2505,6 +2711,9 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://www.anthropic.com/research/building-effective-agents
 - id: kb-6efc1ed5e328
   question: When should you put documents in the prompt instead of building retrieval?
   answer: Put them in the prompt when they are small, stable, needed as a whole and fit the window at
@@ -2557,6 +2766,11 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://www.anthropic.com/research/contextual-retrieval
+  - checked: '2026-12-23'
+    url: https://learn.microsoft.com/en-us/azure/search/search-document-level-access-overview
 - id: kb-15d091b16ec5
   question: When should you use a batch job instead of a live model call?
   answer: When nobody waits for the answer, the volume is large and delay is fine, such as nightly scoring
@@ -2607,6 +2821,11 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://platform.claude.com/docs/en/build-with-claude/batch-processing
+  - checked: '2026-12-23'
+    url: https://developers.openai.com/api/docs/guides/batch
 - id: kb-164fd7f66841
   question: When should you use a code check instead of a model judge?
   answer: Whenever the rule can be stated exactly, such as valid format, required fields, limits, exact
@@ -2658,6 +2877,9 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://github.com/hamelsmu/evals-skills/blob/main/skills/eval-audit/SKILL.md
 - id: kb-013f6bd35eb5
   question: Which agent actions should need a person's approval?
   answer: Actions that are costly, public, hard to undo or touch other people, such as payments, deletions
@@ -2709,6 +2931,11 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html
+  - checked: '2026-12-23'
+    url: https://genai.owasp.org/llmrisk/llm062025-excessive-agency/
 - id: kb-ec9098a653f9
   question: Who decides whether an agent's tool call is allowed?
   answer: The code behind the tool, not the model. It checks the rights of the signed-in user, gives the
@@ -2764,10 +2991,13 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html
 - id: kb-b389a979f2ed
   question: Who runs a function when a language model makes a function call?
-  answer: Your application runs it. The model only returns the function name and arguments; your code
-    checks them, executes the function and sends the result back.
+  answer: Your application runs the functions you define. The model only returns the function name and
+    arguments; your code checks them, executes the function and sends the result back.
   topic: ai engineering
   tags:
   - ai engineering
@@ -2790,6 +3020,9 @@ cards:
 
     - A second call lets the model write the final answer.
 
+    - The exception is a built-in tool of the provider, such as web search: it runs on the provider''s
+    side.
+
 
     ## Example
 
@@ -2800,7 +3033,7 @@ cards:
 
     ## Common mistakes
 
-    - Saying the model executes the function.
+    - Saying the model executes your function.
 
     - Skipping validation of arguments.
 
@@ -2818,6 +3051,11 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview
+  - checked: '2026-12-23'
+    url: https://developers.openai.com/api/docs/guides/function-calling
 - id: kb-e8e25dfa1e3e
   question: Why can the same prompt give different answers, and how do you make behaviour testable?
   answer: Generation samples from probabilities and services can change, so pin the model version, run
@@ -2869,6 +3107,11 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://developers.openai.com/api/docs/guides/prompt-engineering
+  - checked: '2026-12-23'
+    url: https://www.anthropic.com/research/demystifying-evals-for-ai-agents
 - id: kb-143ef4c2e759
   question: Why can threads or asyncio speed up model calls in Python despite the global interpreter lock?
   answer: Model calls mostly wait on the network. A waiting thread releases the lock, and asyncio lets
@@ -2894,6 +3137,11 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://docs.python.org/3/library/threading.html
+  - checked: '2026-12-23'
+    url: https://docs.python.org/3/library/asyncio.html
 - id: kb-1646b3911564
   question: Why combine keyword search with vector search?
   answer: Keyword search finds exact words such as codes and names; vector search finds the same meaning
@@ -2946,6 +3194,11 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://www.anthropic.com/research/contextual-retrieval
+  - checked: '2026-12-23'
+    url: https://learn.microsoft.com/en-us/azure/search/hybrid-search-ranking
 - id: kb-abc7850ff2a5
   question: Why does a language model sometimes state false things with confidence?
   answer: It produces likely text rather than checked facts. Missing knowledge gets filled with a plausible
@@ -2998,6 +3251,11 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://arxiv.org/abs/2509.04664
+  - checked: '2026-12-23'
+    url: https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations
 - id: kb-06a297056239
   question: Why does generating a long reply get faster with a key-value cache?
   answer: The model saves its working data for earlier tokens (keys and values), so each new token does
@@ -3049,6 +3307,9 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://huggingface.co/docs/transformers/main/en/cache_explanation
 - id: kb-28418faad729
   question: Why measure a model judge with true positive and true negative rates instead of accuracy?
   answer: Accuracy hides failures when most cases pass. The two rates show separately how often it keeps
@@ -3098,6 +3359,11 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://github.com/hamelsmu/evals-skills/blob/main/skills/validate-evaluator/SKILL.md
+  - checked: '2026-12-23'
+    url: https://developers.google.com/machine-learning/crash-course/classification/accuracy-precision-recall
 - id: kb-ee0e1bd4d60d
   question: Why might asking a model to reason step by step help, and what does it cost?
   answer: Writing the steps gives later tokens something to build on, which helps multi-step problems.
@@ -3149,6 +3415,11 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://arxiv.org/abs/2201.11903
+  - checked: '2026-12-23'
+    url: https://arxiv.org/abs/2305.04388
 - id: kb-d2c44fdb1b4d
   question: Why read traces by hand before choosing eval metrics?
   answer: Reading shows how your system really fails. Metrics chosen in advance often measure things that
@@ -3200,6 +3471,9 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://github.com/hamelsmu/evals-skills/blob/main/skills/error-analysis/SKILL.md
 - id: kb-73f3a7572d1e
   question: Why should a system prompt never be your security control?
   answer: A model can be talked into ignoring it or revealing it. Enforce permissions, limits and secrecy
@@ -3250,6 +3524,9 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://genai.owasp.org/llmrisk/llm072025-system-prompt-leakage/
 - id: kb-00c927af04e3
   question: Why should you validate a model's JSON with a typed schema instead of only parsing it?
   answer: Parsing only proves the text is valid JSON. A schema also checks that the fields exist, have
@@ -3274,6 +3551,9 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://pydantic.dev/docs/validation/latest/concepts/models/
 - id: kb-70003ee5dc4f
   question: Why treat model output as untrusted input?
   answer: A model can be wrong or steered, so its text may contain commands, queries or markup. Validate
@@ -3326,3 +3606,6 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+  sources:
+  - checked: '2026-12-23'
+    url: https://genai.owasp.org/llmrisk/llm052025-improper-output-handling/
