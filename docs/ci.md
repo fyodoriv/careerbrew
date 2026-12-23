@@ -1706,4 +1706,4 @@ S10 reads local Cargo sources, the web lock and package metadata from the checko
 The export accepts a parent alias such as the system temporary directory. It rejects a symlink destination and a parent alias into the checkout.
 S17 gives its subprocesses a scratch Git checkout, scratch home and per-step time limit.
 
-Dispatch CI with `-f part=restic` to run the synthetic backup story, legacy recovery cases, and CLI route checks. The story downloads and checks the digest of restic 0.20.0 when the runner has no restic executable.
+Dispatch CI with `-f part=restic` to run the synthetic backup story, legacy recovery cases, CLI route checks, and web backup action parity. The story downloads and checks the digest of restic 0.20.0 when the runner has no restic executable.

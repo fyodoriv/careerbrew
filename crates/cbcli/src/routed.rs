@@ -264,14 +264,14 @@ fn run_backup(name: &str, files: &[String], env: &Env) -> Outcome {
             emit_event: false,
         },
         Err(error) => {
-            if error.class == "FileNotFoundError" {
+            if name == "backup.verify" {
                 use careerbrew_vault::canon::Canon;
                 let _ = careerbrew_feed::emit(
                     root,
                     "cli.error",
                     vec![
                         ("command", Canon::Str(name.into())),
-                        ("error", Canon::Str("filenotfounderror".into())),
+                        ("error", Canon::Str(error.class.to_ascii_lowercase())),
                         ("via", Canon::Str(env.caps.via.into())),
                     ],
                 );

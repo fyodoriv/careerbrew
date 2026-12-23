@@ -80,6 +80,7 @@ jobs:
           cargo test --locked -p careerbrew-cli --test cli bare_commands_report_every_required_argument_like_argparse
           cargo test --locked -p careerbrew-cli --test console_routes every_command_matches_the_console_route_table
           cargo test --locked -p careerbrew-cli --test parity every_native_routed_command_matches_python_in_every_scenario
+          cargo test --locked -p careerbrew-cli --test parity web_read_actions_match_python
 
   record-steps:
     if: github.event_name == 'workflow_dispatch' && inputs.part == 'record-steps'
