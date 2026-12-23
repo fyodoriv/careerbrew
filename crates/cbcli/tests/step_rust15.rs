@@ -1143,6 +1143,61 @@ fn day_update_matches_python() {
 }
 
 #[test]
+fn day_update_keeps_completed_durations_on_summary_edits() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "update-duration",
+        cli: &[],
+        files: PLAIN,
+    });
+    let step = "/careerbrew";
+    let run = |at: &str, flags: &[&str]| {
+        let mut args = vec!["day", "update", step];
+        args.extend_from_slice(flags);
+        let out = observe_configured(&home, &args, &Side::Native, |cmd| {
+            cmd.env("CAREERBREW_NOW", at);
+        });
+        assert_eq!(out.code, Some(0), "{out:?}");
+    };
+    let read = |file: &str| {
+        let text = std::fs::read_to_string(home.data.join(file)).unwrap();
+        serde_json::from_str::<serde_json::Value>(&text).unwrap()
+    };
+    for (date, started, ended, edited) in [
+        (
+            "2026-11-19",
+            "2026-11-19T09:00:00+00:00",
+            "2026-11-19T09:01:00+00:00",
+            "2026-11-19T09:05:00+00:00",
+        ),
+        (
+            "2026-11-20",
+            NOW,
+            "2026-11-20T09:01:00+00:00",
+            "2026-11-20T09:05:00+00:00",
+        ),
+    ] {
+        run(started, &["--status", "running"]);
+        run(ended, &["--status", "done"]);
+        run(edited, &["--summary", "Updated summary"]);
+        let file = format!("day/work-{date}.json");
+        let document = read(file.as_str());
+        let row = &document["rows"][0];
+        assert_eq!(row["summary"], "Updated summary");
+        assert_eq!(row["seconds"], 60);
+        assert_eq!(row["started"], started);
+        assert_eq!(row["ended"], ended);
+    }
+    let history = read("day/work-history.json");
+    for date in ["2026-11-19", "2026-11-20"] {
+        assert_eq!(
+            history["days"][date][step],
+            serde_json::json!({"seconds": 60, "status": "done"})
+        );
+    }
+}
+
+#[test]
 fn day_question_add_matches_python() {
     strict(NOW);
     let empty = prepare_setup(&Setup {

@@ -1,8 +1,7 @@
 use std::collections::BTreeSet;
 use std::error::Error;
-use std::fs;
 use std::path::Path;
-use std::process::ExitCode;
+use std::process::{Command, ExitCode};
 
 const MAP: &str = "docs/plans/unit-test-map.csv";
 
@@ -20,8 +19,7 @@ pub fn command() -> ExitCode {
 }
 
 fn check(root: &Path) -> Result<usize, Box<dyn Error>> {
-    let mut files = BTreeSet::new();
-    collect(root, Path::new("tests/unit"), &mut files)?;
+    let files = indexed_python_files(root)?;
     let mut csv = csv::Reader::from_path(root.join(MAP))?;
     if *csv.headers()? != ["file", "verdict", "rust_test", "missing"][..] {
         return Err(format!("{MAP} must have the header file,verdict,rust_test,missing").into());
@@ -53,45 +51,64 @@ fn check(root: &Path) -> Result<usize, Box<dyn Error>> {
     }
 }
 
-fn collect(root: &Path, dir: &Path, files: &mut BTreeSet<String>) -> std::io::Result<()> {
-    for entry in fs::read_dir(root.join(dir))? {
-        let entry = entry?;
-        let path = dir.join(entry.file_name());
-        let kind = entry.file_type()?;
-        if kind.is_dir() {
-            collect(root, &path, files)?;
-        } else if kind.is_file() && path.extension().is_some_and(|ext| ext == "py") {
-            files.insert(
-                path.to_string_lossy()
-                    .replace(std::path::MAIN_SEPARATOR, "/"),
-            );
-        }
+fn indexed_python_files(root: &Path) -> Result<BTreeSet<String>, Box<dyn Error>> {
+    let output = Command::new("git")
+        .current_dir(root)
+        .args(["ls-files", "--cached", "-z", "--", "tests/unit/"])
+        .output()?;
+    if !output.status.success() {
+        return Err(format!(
+            "git ls-files failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        )
+        .into());
     }
-    Ok(())
+    Ok(String::from_utf8(output.stdout)?
+        .split('\0')
+        .filter(|file| Path::new(file).extension().is_some_and(|ext| ext == "py"))
+        .map(str::to_owned)
+        .collect())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
+
+    fn git(root: &Path, args: &[&str]) {
+        let output = Command::new("git")
+            .current_dir(root)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{args:?}: {output:?}");
+    }
 
     #[test]
     fn checks_the_map_in_both_directions_and_rejects_duplicates() {
         let fixture = tempfile::tempdir().unwrap();
         let root = fixture.path();
+        git(root, &["init", "-q"]);
         fs::create_dir_all(root.join("tests/unit/nested")).unwrap();
         fs::create_dir_all(root.join("docs/plans")).unwrap();
         fs::write(root.join("tests/unit/nested/test_a.py"), "").unwrap();
+        git(root, &["add", "--", "tests/unit/nested/test_a.py"]);
         let header = "file,verdict,rust_test,missing\n";
         let valid = "tests/unit/nested/test_a.py,covered,crate/tests.rs::test_a,\"Both reject a blank input, even with spaces.\"\n";
         fs::write(root.join(MAP), format!("{header}{valid}")).unwrap();
         assert_eq!(check(root).unwrap(), 1);
 
-        fs::write(root.join("tests/unit/test_missing.py"), "").unwrap();
+        fs::write(root.join("tests/unit/test_scratch.py"), "").unwrap();
+        assert_eq!(check(root).unwrap(), 1);
+        git(root, &["add", "--", "tests/unit/test_scratch.py"]);
+        let error = check(root).unwrap_err().to_string();
+        assert!(error.contains("test_scratch.py has no row"), "{error}");
+
         let stale = "tests/unit/test_old.py,gap,,No matching Rust test\n";
         fs::write(root.join(MAP), format!("{header}{valid}{valid}{stale}")).unwrap();
         let errors = check(root).unwrap_err().to_string();
         assert!(errors.contains("test_a.py has a duplicate row"), "{errors}");
-        assert!(errors.contains("test_missing.py has no row"), "{errors}");
+        assert!(errors.contains("test_scratch.py has no row"), "{errors}");
         assert!(
             errors.contains("test_old.py is not a Python file"),
             "{errors}"

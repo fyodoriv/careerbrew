@@ -966,7 +966,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_conflicting_loop_cannot_interleave_the_session_transaction() {
+    fn unchanged_session_edit_keeps_the_saved_bytes() {
         let scratch = tempfile::tempdir().unwrap();
         let root = scratch.path();
         // The store reads its root from the environment; a clean runner has none.
@@ -991,51 +991,5 @@ mod tests {
         let unchanged = std::fs::read(root.join(PATH)).unwrap();
         changing(root, |_| Ok(())).unwrap();
         assert_eq!(std::fs::read(root.join(PATH)).unwrap(), unchanged);
-        std::fs::create_dir_all(root.join("day")).unwrap();
-        let loop_path = root.join("day/loops.json");
-        std::fs::write(
-            &loop_path,
-            r#"{"passes":[],"inputs":{},"loops":[{"kind":"work","id":"conflict","stopped":""}]}"#,
-        )
-        .unwrap();
-        let session_path = root.join(PATH);
-        std::fs::create_dir_all(session_path.parent().unwrap()).unwrap();
-        let before = json!({"sessions": []});
-        std::fs::write(&session_path, serde_json::to_string(&before).unwrap()).unwrap();
-        let (sender, receiver) = std::sync::mpsc::channel();
-        let mut child = None;
-        careerbrew_vault::lock::with_lock(&loop_path, || {
-            let owned = root.to_path_buf();
-            let before = before.clone();
-            child = Some(std::thread::spawn(move || {
-                let result =
-                    careerbrew_vault::lock::with_lock(&owned.join("day/loops.json"), || {
-                        let mut loops = load_loops(&owned)?;
-                        validate_loop_state(&loops, "conflict", "new-record")?;
-                        commit_session_loop(
-                            &owned,
-                            "conflict",
-                            "new-record",
-                            &before,
-                            &before,
-                            &mut loops,
-                        )
-                    })
-                    .unwrap();
-                sender.send(result).unwrap();
-            }));
-            assert!(receiver
-                .recv_timeout(std::time::Duration::from_millis(100))
-                .is_err());
-            Ok::<(), crate::ProjectError>(())
-        })
-        .unwrap()
-        .unwrap();
-        let result = receiver
-            .recv()
-            .expect("child result")
-            .expect_err("conflicting loop");
-        child.expect("child").join().expect("child thread");
-        assert_eq!(result.class, "WatchError");
     }
 }

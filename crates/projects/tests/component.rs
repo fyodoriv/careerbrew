@@ -155,3 +155,26 @@ fn daily_results_use_real_rows_and_only_the_first_project_match() {
     );
     assert_eq!(counts.get("api").and_then(|value| value.as_u64()), Some(1));
 }
+
+#[test]
+fn imported_notes_follow_the_nearest_path_and_parent_cycles_end() {
+    let projects = json!({
+        "root": {"memory": "work/root.md"},
+        "branch": {"parent": "root", "memory": "work/branch.md"},
+        "leaf": {"parent": "branch"},
+        "sibling": {"parent": "root"},
+        "alpha": {"parent": "beta"},
+        "beta": {"parent": "alpha"},
+        "gamma": {"parent": "alpha"},
+    });
+    for (name, root, notes) in [
+        ("leaf", "root", "work/branch.md"),
+        ("sibling", "root", "work/root.md"),
+        ("alpha", "alpha", ""),
+        ("beta", "alpha", ""),
+        ("gamma", "alpha", ""),
+    ] {
+        assert_eq!(projects::root_name(&projects, name), root, "{name}");
+        assert_eq!(projects::notes_path(&projects, name), notes, "{name}");
+    }
+}

@@ -194,6 +194,7 @@ A dated count of plaintext results works even when linked settings need a key.
 - **Actions** — `work.collect`, `work.note`, `day.watch`, `day.results`, `day.log`, `work.proofs.save`, `work.proofs.import`, `work.proofs.list`, `work.proofs.view`, `work.proofs.correct`, `work.proofs.retire`
 - **Stories** — `US-07`, `US-23`, `US-129`
 - **Skills** — `careerbrew-day-watch`
+- Bare start and the Setup control can launch the native watcher. The manual cycle also runs natively in quiet homes with terms-only plugins.
 
 <a name="job-plan"></a>
 ### Job-search strategy and measurement
@@ -255,6 +256,7 @@ Accepting a suggestion to mark a task done closes it without recording hours.
 **Setup (4/5)** — Agent host, configured steps and any needed plugin access.
 
 - **Actions** — `day.run`, `day.update`, `day.check`, `day.start`, `day.active`, `day.history`, `day.render`, `day.question.add`, `day.question.list`, `day.question.recheck`, `day.question.close`, `day.loop`
+- **Watch loop** — `day loop pass`, `run`, and `catch-up` use the Rust executor in [supported configurations](plugins.md#work-steps).
 - **Stories** — `US-52`, `US-94`, `US-96`, `US-100`, `US-102`, `US-103`, `US-104`, `US-105`, `US-124`, `US-127`
 - **Skills** — `careerbrew-work-day`, `careerbrew-work-plan`
 - **Agent commands** — `/work`
@@ -346,6 +348,8 @@ The Actions view shows the command’s exit code and any error message it gives 
 ### Income bets, independent day and review
 
 **Indie · Rank 26.** `/work` indie track, `careerbrew indie review`. [Workflow guide](indie.md).
+
+Undo a reading with `careerbrew indie measure <bet> --remove-last --yes`.
 
 **Setup (4/5)** — Personal projects, income goal, signals and active bets.
 
