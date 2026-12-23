@@ -1,0 +1,4 @@
+{
+  "/api/overview": "{\"role\": \"personal\", \"plugins\": [{\"name\": \"sample\", \"version\": \"1.0.0\", \"extends\": null}], \"watcher\": {\"state\": \"off\", \"running\": false, \"reloads\": 0, \"today\": {}}}",
+  "/api/inbox": "{\"inbox\": [{\"id\": \"synthetic-question\", \"status\": \"open\", \"type\": \"question\", \"kind\": \"impact\", \"text\": \"What changed?\", \"data\": {\"title\": \"Synthetic work\"}}], \"groups\": [], \"expired\": []}"
+}

@@ -391,55 +391,26 @@ pub(crate) fn plain_evidence(ctx: &Context) -> Option<()> {
     (queue && long_term).then_some(())
 }
 
-/// The ids `focus.Build` joins to a horizon item: task ids (their links) and
-/// linked task ids (their project). None for a file Python could fail on.
-fn joined_ids(ctx: &Context) -> Option<HashSet<String>> {
-    let mut ids = HashSet::new();
+/// Project names used by `focus._with_projects` in stored order.
+fn joined_projects(ctx: &Context) -> Option<std::collections::BTreeMap<String, String>> {
     let file = read_stored(ctx, "work/projects.yaml", true)?;
-    for (_, project) in projects(&file)? {
-        let Canon::Map(record) = project else {
+    let mut linked = std::collections::BTreeMap::new();
+    for (name, project) in projects(&file)? {
+        let (Canon::Str(name), Canon::Map(record)) = (name, project) else {
             return None;
         };
         match mget(record, "tasks") {
             None => {}
             Some(Canon::List(tasks)) => {
                 for task in tasks {
-                    let Canon::Str(task) = task else {
-                        return None;
-                    };
-                    ids.insert(task.clone());
+                    let Canon::Str(task) = task else { return None };
+                    linked.entry(task.clone()).or_insert_with(|| name.clone());
                 }
             }
             Some(_) => return None,
         }
     }
-    let tasks = from_canon(&read_stored(ctx, "work/tasks.yaml", true)?);
-    let tasks = match tasks.get("tasks") {
-        Some(Value::Array(tasks)) => tasks.as_slice(),
-        None if tasks.is_null() || tasks.is_object() => &[],
-        _ => return None,
-    };
-    for task in tasks {
-        let links = match task.get("links") {
-            None | Some(Value::Null) => true,
-            Some(Value::Array(links)) => links.iter().all(|l| l.is_string() || l.is_object()),
-            Some(_) => false,
-        };
-        if !links {
-            return None;
-        }
-        ids.insert(task.get("id")?.as_str()?.to_owned());
-    }
-    Some(ids)
-}
-
-/// One horizon item.
-fn item(title: String, why: String, id: &str) -> J {
-    json::obj(vec![
-        ("title", json::s(title)),
-        ("why", json::s(why)),
-        ("ref", json::s(id)),
-    ])
+    Some(linked)
 }
 
 /// `horizon`, `ladder` and `company_ladder` of one ladder block.
@@ -469,14 +440,27 @@ pub(crate) fn ladder_block(
     let ladders = promo::ladders().ok()?;
     let ladder = ladders.get(&ladder_id).filter(|l| plain_ladder(l))?;
     plain_evidence(ctx)?;
-    let joined = joined_ids(ctx)?;
+    let projects = joined_projects(ctx)?;
+    let context = crate::plan_views::read_task_context(&ctx.root)?;
+    let item = |title: String, why: String, id: &str| {
+        let mut fields = vec![
+            ("title", json::s(title)),
+            ("why", json::s(why)),
+            ("ref", json::s(id)),
+        ];
+        if let Some(project) = projects.get(id) {
+            fields.push(("project", json::s(project)));
+        }
+        crate::plan_views::add_task_context(&context, &mut fields, id)?;
+        Some(json::obj(fields))
+    };
     let asm = promo::assess(&ladder_id, &level, now).ok()?;
     let company = asm.origin.starts_with("plugin:");
     let number = |value: &Value| careerbrew_day::py_str(value);
 
     let gaps = promo::gaps(&asm);
     let in_quarter: Vec<&str> = gaps.iter().take(2).map(|g| g.id.as_str()).collect();
-    let (label, items, empty, refs) = match block {
+    let (label, items, empty) = match block {
         "quarter" => {
             let mut items = Vec::new();
             for gap in gaps.iter().take(2) {
@@ -496,10 +480,10 @@ pub(crate) fn ladder_block(
                     py::percent(gap.coverage),
                     effort.map_or(Some("2".to_owned()), number)?,
                 );
-                items.push(item(format!("{}: {how}", gap.name), why, &gap.id));
+                items.push(item(format!("{}: {how}", gap.name), why, &gap.id)?);
             }
             let empty = format!("Every competency meets the {level} bar: ask your manager to start the promotion process.");
-            ("This quarter", items, empty, in_quarter.clone())
+            ("This quarter", items, empty)
         }
         "year" => {
             let short = |r: &promo::Row| (r.need - r.credit) * r.weight_f;
@@ -528,13 +512,10 @@ pub(crate) fn ladder_block(
                     number(&r.weight)?,
                 );
                 let title = format!("Reach the {level} bar in {}", r.name);
-                items.push(item(title, why, &r.id));
+                items.push(item(title, why, &r.id)?);
             }
             let empty = format!("Beyond this quarter's gaps you meet the {level} bar: pick the next level and set target_level with `careerbrew data edit settings.yaml`.");
-            // Python builds the quarter first, so its ids are joined too.
-            let mut refs = in_quarter.clone();
-            refs.extend(rows.iter().map(|r| r.id.as_str()));
-            ("This year", items, empty, refs)
+            ("This year", items, empty)
         }
         _ => {
             let top = asm.rows.iter().map(|r| r.weight_f).fold(0.0, f64::max);
@@ -575,21 +556,16 @@ pub(crate) fn ladder_block(
                     r.name,
                     py::percent(r.coverage)
                 );
-                items.push(item(title, why, &r.id));
+                items.push(item(title, why, &r.id)?);
             }
             let empty = if company {
                 "Your company ladder has no weighted competencies: add them to the plugin's ladder, then `careerbrew plugin refresh`."
             } else {
                 "Install your company plugin: `careerbrew plugin new <company>`."
             };
-            let refs = rows.iter().map(|r| r.id.as_str()).collect();
-            ("This company", items, empty.to_owned(), refs)
+            ("This company", items, empty.to_owned())
         }
     };
-    // Python adds a project and links to an item that shares a task's id.
-    if refs.iter().any(|id| joined.contains(*id)) {
-        return None;
-    }
     let empty = if items.is_empty() {
         empty
     } else {

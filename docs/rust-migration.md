@@ -12238,6 +12238,10 @@ The first census uses the audit heads for retained data (#1821,
 `9cdcdcd7c`), leak checks (#1824, `dfdb0a61`) and wrong targets (#1826,
 `9972ba84`). Preserve those controls when replacing the handover.
 
+**Focus promotion context (#1831).** Quarter, Year and Company use the
+planner's task-link reader when a competency ID matches a stored task.
+They also show its project, if one links to the task.
+
 ## Real hand-overs to Python (#1602)
 
 **Hypothesis.** Fewer than 15 command and reason pairs account for at

@@ -207,6 +207,46 @@ fn check_front(home: &Home) {
     }
 }
 
+fn check_installed_plugin_dashboard(home: &Home) {
+    let files = [
+        (
+            "plugins.lock.json",
+            r#"{"plugins":{"sample":{"name":"sample","version":"1.0.0"}}}"#,
+        ),
+        (
+            "plugins/sample/careerbrew-plugin.yaml",
+            "name: sample\nversion: 1.0.0\n",
+        ),
+        (
+            "day/inbox.json",
+            r#"{"items":[{"id":"synthetic-question","status":"open","type":"question","kind":"impact","text":"What changed?","data":{"title":"Synthetic work"}}]}"#,
+        ),
+    ];
+    for (name, text) in files {
+        let path = home.data.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    let state = State::new(
+        Context::from_env().unwrap(),
+        8765,
+        Some("synthetic".into()),
+        "web/dist".into(),
+    );
+    let expected: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/web_plugin_dashboard.json")).unwrap();
+    for endpoint in ["/api/overview", "/api/inbox"] {
+        let Outcome::Answer(answer) = get(&state, endpoint) else {
+            panic!("{endpoint} handed over");
+        };
+        assert_eq!(answer.status, 200, "{endpoint}");
+        assert_eq!(answer.body, expected[endpoint].as_str().unwrap().as_bytes());
+    }
+    for (name, text) in files {
+        assert_eq!(std::fs::read_to_string(home.data.join(name)).unwrap(), text);
+    }
+}
+
 /// One test: the view reads the data folder from the process environment.
 #[test]
 fn the_focus_blocks_answer_as_python() {
@@ -253,6 +293,26 @@ fn the_focus_blocks_answer_as_python() {
                     std::fs::read_to_string(home.data.join("settings.yaml")).unwrap(),
                     settings
                 );
+                std::fs::write(home.data.join("settings.yaml"), "timezone: Etc/UTC\n").unwrap();
+                std::fs::create_dir_all(home.data.join("work")).unwrap();
+                let tasks = concat!(
+                    "tasks:\n- {id: design, title: Synthetic, why: Review the sample, ",
+                    "links: ['Spec=https://example.com/spec']}\n",
+                );
+                let projects = "projects:\n  sample: {tasks: [design]}\n";
+                let task_path = home.data.join("work/tasks.yaml");
+                let project_path = home.data.join("work/projects.yaml");
+                std::fs::write(&task_path, tasks).unwrap();
+                std::fs::write(&project_path, projects).unwrap();
+                let expected: serde_json::Value =
+                    serde_json::from_str(include_str!("fixtures/web_focus_task_context.json"))
+                        .unwrap();
+                for id in ["quarter", "year", "company"] {
+                    assert_eq!(native(id).as_deref(), expected[id].as_str(), "{id}");
+                }
+                assert_eq!(std::fs::read_to_string(task_path).unwrap(), tasks);
+                assert_eq!(std::fs::read_to_string(project_path).unwrap(), projects);
+                check_installed_plugin_dashboard(&home);
             }
             "focus-filled" => {
                 // 7 of zeta's and alpha's sources are stale tracked ones.
@@ -269,7 +329,7 @@ fn the_focus_blocks_answer_as_python() {
                     &home,
                     "company",
                     "work/tasks.yaml",
-                    "tasks:\n- {id: design, title: Synthetic}\n",
+                    "tasks:\n- {id: design, title: Synthetic, links: 7}\n",
                 );
                 forwards(
                     &home,

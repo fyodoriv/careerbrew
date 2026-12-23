@@ -418,42 +418,71 @@ fn one_clock_today(ctx: &Context, at: &DateTime<FixedOffset>, inputs: &Inputs) -
     Some(())
 }
 
+pub(crate) type TaskContext = BTreeMap<String, (Vec<Value>, String)>;
+
+pub(crate) fn read_task_context(root: &Path) -> Option<TaskContext> {
+    let mut context = BTreeMap::new();
+    for task in careerbrew_projects::priorities::load(root).ok()? {
+        let plain = match task.get("links") {
+            None | Some(Value::Null) => true,
+            Some(Value::Array(links)) => links.iter().all(|link| {
+                link.is_string()
+                    || link.is_object()
+                        && LINK_MAX.iter().all(|(key, max)| {
+                            link.get(*key).is_none_or(|text| {
+                                text.as_str().is_some_and(|t| t.chars().count() <= *max)
+                            })
+                        })
+            }),
+            Some(_) => false,
+        };
+        if !plain {
+            return None;
+        }
+        let id = task.get("id")?.as_str()?.to_owned();
+        let why = task.get("why").and_then(Value::as_str).unwrap_or_default();
+        context.insert(
+            id,
+            (
+                careerbrew_projects::priorities::links(&task),
+                why.to_owned(),
+            ),
+        );
+    }
+    Some(context)
+}
+
+pub(crate) fn add_task_context(
+    context: &TaskContext,
+    block: &mut Vec<(&'static str, J)>,
+    id: &str,
+) -> Option<()> {
+    let Some((links, why)) = context.get(id) else {
+        return Some(());
+    };
+    let links = links
+        .iter()
+        .map(|link| {
+            Some(json::obj(vec![
+                ("label", json::s(link.get("label")?.as_str()?)),
+                ("url", json::s(link.get("url")?.as_str()?)),
+            ]))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    block.push(("links", J::List(links)));
+    block.push(("task_why", json::s(why)));
+    Some(())
+}
+
 /// Each task's title, and the `{links, task_why}` of `priorities.context`.
 pub(crate) struct Labels {
     titles: BTreeMap<String, String>,
-    context: BTreeMap<String, (Vec<Value>, String)>,
+    context: TaskContext,
 }
 
 impl Labels {
     pub(crate) fn load(root: &Path, planner: &Planner) -> Option<Labels> {
-        let mut context = BTreeMap::new();
-        for task in careerbrew_projects::priorities::load(root).ok()? {
-            let plain = match task.get("links") {
-                None | Some(Value::Null) => true,
-                Some(Value::Array(links)) => links.iter().all(|link| {
-                    link.is_string()
-                        || link.is_object()
-                            && LINK_MAX.iter().all(|(key, max)| {
-                                link.get(*key).is_none_or(|text| {
-                                    text.as_str().is_some_and(|t| t.chars().count() <= *max)
-                                })
-                            })
-                }),
-                Some(_) => false,
-            };
-            if !plain {
-                return None;
-            }
-            let id = task.get("id")?.as_str()?.to_owned();
-            let why = task.get("why").and_then(Value::as_str).unwrap_or_default();
-            context.insert(
-                id,
-                (
-                    careerbrew_projects::priorities::links(&task),
-                    why.to_owned(),
-                ),
-            );
-        }
+        let context = read_task_context(root)?;
         let titles = planner
             .tasks
             .iter()
@@ -480,21 +509,7 @@ impl Labels {
                 None => block.push(("project", json::s(project))),
             }
         }
-        let Some((links, why)) = self.context.get(id) else {
-            return Some(());
-        };
-        let links = links
-            .iter()
-            .map(|link| {
-                Some(json::obj(vec![
-                    ("label", json::s(link.get("label")?.as_str()?)),
-                    ("url", json::s(link.get("url")?.as_str()?)),
-                ]))
-            })
-            .collect::<Option<Vec<_>>>()?;
-        block.push(("links", J::List(links)));
-        block.push(("task_why", json::s(why)));
-        Some(())
+        add_task_context(&self.context, block, id)
     }
 }
 
