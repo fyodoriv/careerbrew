@@ -1613,3 +1613,45 @@ fn python_priority_globs_count_matching_tasks() {
         );
     }
 }
+
+#[test]
+fn unicode_priority_patterns_match_python_when_written_read_and_removed() {
+    strict(NOW);
+    const TASKS: &[(&str, &str)] = &[
+        (".plaintext", ""),
+        (
+            "work/tasks.yaml",
+            "tasks:\n- id: t001\n  title: Réviser le plan\n",
+        ),
+    ];
+    let home = prepare_setup(&Setup {
+        id: "unicode-priority-set",
+        cli: &[],
+        files: TASKS,
+    });
+    let (seen, _) = compare_live(
+        &home,
+        &["work", "priority", "set", "acme", "--match", "ré*"],
+        true,
+        "write a Unicode priority pattern",
+    );
+    assert!(seen.stdout.contains("1 open task"), "{seen:?}");
+    let ranked = prepare_setup(&Setup {
+        id: "unicode-priority-read",
+        cli: &[&["config", "set", "project_priority", "acme=ré*"]],
+        files: TASKS,
+    });
+    let (seen, _) = compare_live(
+        &ranked,
+        &["work", "priority", "show"],
+        true,
+        "read a Unicode priority pattern",
+    );
+    assert!(seen.stdout.contains("1 open task"), "{seen:?}");
+    compare_live(
+        &ranked,
+        &["work", "priority", "remove", "acme"],
+        true,
+        "remove a Unicode priority pattern",
+    );
+}

@@ -249,20 +249,26 @@ fn ranked_and_empty_project_accepts_match_python() {
 }
 
 #[test]
-fn an_unsupported_priority_pattern_forwards_before_writing() {
+fn a_literal_open_bracket_does_not_change_an_unmatched_inbox_plan() {
     let record = fixture();
-    let (ids, _) = plain(&record);
+    let case = record["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|case| case["name"] == "plain/accept")
+        .unwrap();
     let home = Home::new(&record, "plain");
-    home.write(
-        "settings.yaml",
-        "timezone: Etc/UTC\nproject_priority: ['sync=sync[']\n",
-    );
-    forwards(
-        &home,
-        &format!("/api/inbox/{}/accept", ids[0]),
-        &json!({}),
-        "a priority pattern the native planner cannot read",
-    );
+    // CPython treats the unmatched bracket as literal. No task has this key,
+    // so the recorded Python answer without a matching rank still applies.
+    let settings = "timezone: Etc/UTC\nproject_priority: ['sync=sync[']\n";
+    home.write("settings.yaml", settings);
+    let (status, body) = served(&home.post(case["path"].as_str().unwrap(), &case["body"]));
+    assert_eq!(json!(status), case["status"]);
+    assert_eq!(body, case["answer"].as_str().unwrap());
+    let mut files = case["files"].clone();
+    files["settings.yaml"] = json!(settings);
+    assert_eq!(home.files(), files);
+    assert_eq!(home.events(), case["events"]);
 }
 
 #[test]

@@ -672,29 +672,9 @@ fn ladder_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// `f"{value:g}"`: six significant digits, trailing zeros dropped, and the
 /// exponent form outside 1e-4 to 1e6.
 pub(super) fn py_g(value: f64) -> Option<String> {
-    if !value.is_finite() {
-        return None;
-    }
-    if value == 0.0 {
-        return Some(if value.is_sign_negative() { "-0" } else { "0" }.into());
-    }
-    let sci = format!("{value:.5e}");
-    let (mantissa, exp) = sci.split_once('e')?;
-    let exp: i32 = exp.parse().ok()?;
-    let trim = |text: &str| -> String {
-        if text.contains('.') {
-            text.trim_end_matches('0').trim_end_matches('.').to_owned()
-        } else {
-            text.to_owned()
-        }
-    };
-    if (-4..6).contains(&exp) {
-        let precision = (5 - exp) as usize;
-        Some(trim(&format!("{value:.precision$}")))
-    } else {
-        let sign = if exp < 0 { '-' } else { '+' };
-        Some(format!("{}e{sign}{:02}", trim(mantissa), exp.abs()))
-    }
+    value
+        .is_finite()
+        .then(|| careerbrew_projects::python_g(value))
 }
 
 /// `float(value)` for a stored task field, or `default` where Python's

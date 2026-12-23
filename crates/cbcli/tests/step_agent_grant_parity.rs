@@ -37,9 +37,14 @@ fn the_business_grant_controls_piped_agent_and_claim_details() {
             "piped agent activity",
         );
         assert_eq!(activity.code, Some(0));
-        assert!(activity.stdout.contains("helper"));
-        for value in ["Synthetic résumé title", "https://example.com/activity/7"] {
-            assert_eq!(activity.stdout.contains(value), grant, "{id}: {value}");
+        let activity: serde_json::Value = serde_json::from_str(&activity.stdout).unwrap();
+        let run = &activity["runs"][0];
+        assert_eq!(run["agent"], "helper");
+        assert_eq!(run.get("title").is_some(), grant, "{id}");
+        assert_eq!(run.get("url").is_some(), grant, "{id}");
+        if grant {
+            assert_eq!(run["title"], "Synthetic résumé title");
+            assert_eq!(run["url"], "https://example.com/activity/7");
         }
 
         let (claims, _) = compare_live(

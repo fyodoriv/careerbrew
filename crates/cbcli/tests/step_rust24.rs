@@ -2649,10 +2649,18 @@ fn work_project_add_errors_match_python() {
 }
 
 #[test]
-fn work_project_add_refuses_what_it_cannot_prove() {
+fn work_project_add_normalizes_timed_prep_dates() {
     strict(NOW);
-    let home = projects_home("add-refusals");
-    for date in ["2026-12-01", "2026-12-01T09:00"] {
+    let home = prepare_setup(&Setup {
+        id: "add-prep-dates",
+        cli: PROJECTS,
+        files: &[ZONE, PLAIN],
+    });
+    for (date, saved) in [
+        ("2026-12-01", "2026-12-01"),
+        ("2026-12-01T09:00", "2026-12-01T09:00"),
+        ("20261203T14:25", "2026-12-03T14:25"),
+    ] {
         let args = [
             "work",
             "project",
@@ -2665,6 +2673,10 @@ fn work_project_add_refuses_what_it_cannot_prove() {
         ];
         let native = added(&home, &args, &Side::Native);
         assert_eq!(native.0, Some(0));
+        assert!(
+            native.3.contains(&format!("event_on: '{saved}'"))
+                || native.3.contains(&format!("event_on: {saved}"))
+        );
         assert_eq!(native, added(&home, &args, &Side::Python));
     }
     same(
@@ -2686,6 +2698,34 @@ fn work_project_add_refuses_what_it_cannot_prove() {
             "2026-W01-1",
         ],
         "work.project.add week date",
+    );
+    for date in ["20261203", "2026-W49-4T14:25"] {
+        assert_refused_unwritten(
+            &home,
+            &[
+                "work",
+                "project",
+                "add",
+                "gamma",
+                "--kind",
+                "prep",
+                "--event-on",
+                date,
+            ],
+            "nonstandard date before any write",
+        );
+    }
+    same(
+        &home,
+        &[
+            "work",
+            "project",
+            "set",
+            "prepper",
+            "--event-on",
+            "20261203T14:25",
+        ],
+        "edit a compact timed date",
     );
 }
 
@@ -2825,7 +2865,10 @@ fn work_project_show_names_the_matching_agent_reader() {
         files: &[
             ZONE,
             PLAIN,
-            ("work/projects.yaml", SHOWN),
+            (
+                "work/projects.yaml",
+                "projects:\n  alpha:\n    sources: [{kind: repo, ref: example/synthetic}]\n  beta: {sources: []}\n",
+            ),
             ("work/tasks.yaml", SHOWN_TASKS),
         ],
     });
@@ -2836,6 +2879,10 @@ fn work_project_show_names_the_matching_agent_reader() {
         "plugin reads the repo source",
     );
     assert!(seen.stdout.contains("read by agent"), "{seen:?}");
+    assert!(seen.stdout.contains("never checked"));
+    assert!(seen.stdout.contains(
+        "read it with the agent's own tools, then careerbrew work project check alpha example/synthetic"
+    ));
     same(
         &home,
         &["work", "project", "show", "beta"],
@@ -4636,7 +4683,6 @@ fn unsupported_documents_and_outlines_reach_python_without_a_native_write() {
         "ref-control",
         "out-link",
         "out-directory",
-        "slot",
         "non-ascii",
         "cr",
         "vertical-tab",
@@ -4684,7 +4730,6 @@ fn unsupported_documents_and_outlines_reach_python_without_a_native_write() {
                         fs::write(root.join("real.md"), "## Problem\n- TODO\n").unwrap();
                         symlink("real.md", doc).unwrap();
                     }
-                    "slot" => {}
                     _ => {
                         let split = match case {
                             "non-ascii" => "é",
@@ -4711,7 +4756,6 @@ fn unsupported_documents_and_outlines_reach_python_without_a_native_write() {
         let mut args = vec!["work", "project", command, "alpha"];
         match case {
             "checked" | "ref-control" | "out-link" | "out-directory" => {}
-            "slot" => args.extend(["--slot", "1.2345678"]),
             "explain-control" => {
                 let path = home._dir.path().join("outside.md");
                 std::fs::write(&path, "## Problem\x0c- TODO\n").unwrap();
@@ -4738,6 +4782,30 @@ fn unsupported_documents_and_outlines_reach_python_without_a_native_write() {
             assert_refused_unwritten(&home, &args, case);
             refused(&home, &args, case);
         }
+    }
+}
+
+#[test]
+fn project_prd_formats_small_and_rounded_slots_like_python() {
+    strict(NOW);
+    let home = shown_home(
+        "prd-slot-format",
+        "projects: {alpha: {sources: [], tasks: []}}",
+    );
+    for (slot, shown) in [
+        ("0.00001", "1e-05"),
+        ("1e-5", "1e-05"),
+        ("0.00009999996", "0.0001"),
+        ("1.2345678", "1.23457"),
+    ] {
+        let args = ["work", "project", "prd", "alpha", "--slot", slot];
+        let (seen, _) = compare_live(&home, &args, true, slot);
+        assert_eq!(seen.code, Some(0));
+        let text = std::fs::read_to_string(home.data.join("out/prd-alpha.md")).unwrap();
+        assert!(
+            text.contains(&format!("Plan slot: {shown} dev weeks")),
+            "{text}"
+        );
     }
 }
 
@@ -5266,6 +5334,11 @@ fn project_paths_resolve_home_aliases_and_existing_symlink_folders() {
         &home,
         &["work", "project", "memory", "alpha", "~/alias"],
         "research log through a symlink folder",
+    );
+    same(
+        &home,
+        &["work", "project", "memory", "alpha", "~/actual/../actual/"],
+        "research log through a parent-directory component",
     );
     assert!(home.home.join("actual/alpha-research-log.md").is_file());
 }

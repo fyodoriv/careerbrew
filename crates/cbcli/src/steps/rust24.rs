@@ -1210,12 +1210,8 @@ fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome>
             let Canon::Str(stamp) = checked else {
                 return None;
             };
-            let file_changed = careerbrew_memory::research::file_change(
-                &ctx.root,
-                kind,
-                reference,
-                Some(stamp),
-            );
+            let file_changed =
+                careerbrew_memory::research::file_change(&ctx.root, kind, reference, Some(stamp));
             if let Some(changed) = file_changed {
                 stamp_secs(stamp)?;
                 let when = format!("since {} UTC", stamp.get(..16)?.replace('T', " "));
@@ -1225,9 +1221,15 @@ fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome>
                     ("unchanged", when)
                 }
             } else if kind == "url" {
-                ("unknown", "why: a url source has no change date: read it".to_owned())
+                (
+                    "unknown",
+                    "why: a url source has no change date: read it".to_owned(),
+                )
             } else if !ctx.terminal() {
-                ("unknown", format!("why: {}", careerbrew_memory::research::READING_OFF))
+                (
+                    "unknown",
+                    format!("why: {}", careerbrew_memory::research::READING_OFF),
+                )
             } else {
                 return None;
             }
@@ -1240,7 +1242,9 @@ fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome>
         out.push_str(&format!("  {state:<10} {kind:<8} {reference}  {detail}\n"));
     }
     if todo == 0 {
-        out.push_str(&format!("nothing changed in {tracked} source(s): no read needed now\n"));
+        out.push_str(&format!(
+            "nothing changed in {tracked} source(s): no read needed now\n"
+        ));
     } else {
         out.push_str(&format!("read these {todo} of {tracked} (changed, never read, unknown), then stamp each one you read: careerbrew work project check {name} <ref> --status \"<one line>\"\n"));
     }
@@ -1265,9 +1269,11 @@ fn checked_references(
         match reference_targets(sources, wanted)? {
             Ok(indices) if !indices.is_empty() => return Some(Ok(indices)),
             Ok(_) if wanted.is_empty() => {}
-            Ok(_) => return Some(Err(format!(
-                "{name} has no source {wanted} (see `careerbrew work project show {name}`)"
-            ))),
+            Ok(_) => {
+                return Some(Err(format!(
+                    "{name} has no source {wanted} (see `careerbrew work project show {name}`)"
+                )))
+            }
             Err(message) => return Some(Err(message.into())),
         }
         return Some(Err(no_sources(name)));
@@ -1339,25 +1345,6 @@ fn project_check(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     })
 }
 
-/// Python's `format(x, "g")` for a plain decimal, when Rust's shortest form
-/// is the same text: at most 6 significant digits, no exponent form.
-fn fmt_g(text: &str) -> Option<String> {
-    let value: f64 = text.parse().ok()?;
-    if value == 0.0 {
-        return Some("0".to_owned());
-    }
-    if !(1e-4..1e6).contains(&value.abs()) {
-        return None;
-    }
-    let shown = value.to_string();
-    let significant = shown
-        .chars()
-        .filter(char::is_ascii_digit)
-        .skip_while(|c| *c == '0')
-        .count();
-    (significant <= 6).then_some(shown)
-}
-
 fn project_prd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let name = printable_name(args)?;
     if let Some(check) = args.text("check").filter(|c| !c.is_empty()) {
@@ -1367,8 +1354,8 @@ fn project_prd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Value::Missing => None,
         Value::Number(slot) => {
             let value: f64 = slot.parse().ok()?;
-            let shown = fmt_g(slot)?;
             if !(0.0 < value && value <= 520.0) {
+                let shown = careerbrew_projects::python_g(value);
                 // Python exits without emitting a row for a bad plan slot.
                 return Some(Outcome {
                     stdout: String::new(),
@@ -1378,9 +1365,6 @@ fn project_prd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     code: 1,
                     emit_event: false,
                 });
-            }
-            if shown != careerbrew_projects::python_g(value) {
-                return None;
             }
             Some(value)
         }
@@ -1985,7 +1969,10 @@ fn reference_targets(sources: &[Canon], wanted: &str) -> Option<Result<Vec<usize
             } else {
                 PathBuf::from(value)
             };
-            let target = if candidate.components().any(|part| part == Component::ParentDir) {
+            let target = if candidate
+                .components()
+                .any(|part| part == Component::ParentDir)
+            {
                 candidate.canonicalize().ok()?
             } else {
                 careerbrew_reports::resolve(&candidate)
@@ -2080,10 +2067,8 @@ fn seal_is_certain(root: &Path, log: &Path) -> bool {
         && log.starts_with(root) == log.starts_with(&real)
 }
 
-/// The empty path, a file path kept as typed, or an absolute folder that
-/// gets `<project>-research-log.md`. None for every other path: a
-/// `MEMORY.md` index, `~`, a relative folder, a folder reached through
-/// `..` or a symlink, or a spelling `pathlib` prints another way.
+/// Keep the typed path for display. Resolve an existing folder when a
+/// symlink or parent component could change whether the store seals its log.
 fn memory_target(root: &Path, name: &str, path: &str) -> Option<Memory> {
     if path.is_empty() {
         return Some(Memory {
@@ -2232,28 +2217,38 @@ fn links_of(record: &Canon) -> Option<Vec<String>> {
 }
 
 /// Normal calendar days with an optional local start time.
-fn prep_event_day(value: &str) -> Option<&str> {
+fn prep_event_day(value: &str) -> Option<String> {
     let value = value.trim();
     if !value.is_ascii() {
         return None;
     }
-    let (day, clock) = value.split_once('T').map_or((value, None), |(day, clock)| (day, Some(clock)));
-    if !super::rust28absorb::valid_day(day) {
+    let (day, clock) = value
+        .split_once('T')
+        .map_or((value, None), |(day, clock)| (day, Some(clock)));
+    let expanded = if clock.is_some() && day.len() == 8 && day.bytes().all(|b| b.is_ascii_digit()) {
+        format!("{}-{}-{}", &day[..4], &day[4..6], &day[6..])
+    } else {
+        day.to_owned()
+    };
+    if !super::rust28absorb::valid_day(&expanded) {
         return None;
     }
     if let Some(clock) = clock {
         let b = clock.as_bytes();
-        if b.len() != 5 || b[2] != b':' || ![b[0], b[1], b[3], b[4]].iter().all(u8::is_ascii_digit)
-            || clock[..2].parse::<u8>().ok()? > 23 || clock[3..].parse::<u8>().ok()? > 59
+        if b.len() != 5
+            || b[2] != b':'
+            || ![b[0], b[1], b[3], b[4]].iter().all(u8::is_ascii_digit)
+            || clock[..2].parse::<u8>().ok()? > 23
+            || clock[3..].parse::<u8>().ok()? > 59
         {
             return None;
         }
+        return Some(format!("{expanded}T{clock}"));
     }
-    Some(value)
+    Some(expanded)
 }
 
-/// Set project details, graph links, and a prep event day. Quiet changes
-/// still need the session resume bookkeeping in Python.
+/// Set project details, graph links, a prep event day or a quiet date.
 fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let quiet = args.text("quiet_until");
     let generation = match quiet {
@@ -2288,7 +2283,7 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let event_on = match event_on {
         None => None,
-        Some("none") => Some(""),
+        Some("none") => Some(String::new()),
         Some(value) => Some(prep_event_day(value)?),
     };
     let name = printable_name(args)?;
@@ -2373,7 +2368,7 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             };
             put_opt(record, "kind", stored);
         }
-        if let Some(value) = event_on {
+        if let Some(value) = &event_on {
             put_opt(record, "event_on", value);
         }
         let prep = matches!(get(record, "kind"), Some(Canon::Str(kind)) if kind == "prep");
@@ -2697,7 +2692,14 @@ fn project_outline(ctx: &Ctx, name: &str, doc: Document) -> Option<Outcome> {
         Document::Prd(slot) => (careerbrew_learn::prd::outline(name, slot, locators), ""),
     };
     make_dirs(&ctx.root, &["out"])?;
-    store.write_text(&out, &text).ok()?;
+    if store.write_text(&out, &text).is_err() {
+        return cli_error(
+            ctx,
+            &format!("work.{command}"),
+            "oserror",
+            "could not confirm the outline write; check the output file before retrying",
+        );
+    }
     let shown = out.display();
     emit_json(
         ctx,
@@ -3961,15 +3963,22 @@ fn add_record(
         kind_now = if kind == "none" { "" } else { kind };
     }
     let event_on = if event_on.is_empty() || event_on == "none" {
-        ""
+        String::new()
     } else if let Some(day) = prep_event_day(event_on) {
         if kind_now != "prep" {
-            return Some(Err("only a prep project has an event day (fix: add --kind prep)".into()));
+            return Some(Err(
+                "only a prep project has an event day (fix: add --kind prep)".into(),
+            ));
         }
         day
     } else {
-        return match iso_day(event_on.trim_matches(' ')) {
-            Day::Invalid => Some(Err(format!("the event day looks like 2026-11-03, not {}", py_repr(event_on)?))),
+        let typed = event_on.trim_matches(' ');
+        let day = typed.split_once('T').map_or(typed, |(day, _)| day);
+        return match iso_day(day) {
+            Day::Invalid => Some(Err(format!(
+                "the event day looks like 2026-11-03, not {}",
+                py_repr(event_on)?
+            ))),
             _ => None,
         };
     };
@@ -3993,7 +4002,7 @@ fn add_record(
         return Some(Err(problems.join("; ")));
     }
     put_opt(&mut fresh, "kind", kind_now);
-    put_opt(&mut fresh, "event_on", event_on);
+    put_opt(&mut fresh, "event_on", &event_on);
     Some(Ok(fresh))
 }
 
@@ -4054,7 +4063,8 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     continue;
                 }
                 overlap |= existing.split('-').any(|word| words.contains(&word))
-                    || (!parent.is_empty() && (existing == parent || shown_text(record, "parent")? == parent));
+                    || (!parent.is_empty()
+                        && (existing == parent || shown_text(record, "parent")? == parent));
             }
             let fields = match add_record(
                 &every, name, stale, title, group, parent, links, kind, event_on,
@@ -4102,7 +4112,9 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 let readiness = careerbrew_projects::views::prep(name, &record)?;
                 let readiness_json = careerbrew_setup::value::from_canon(&readiness);
                 let total = readiness_json["total"].as_u64()?;
-                out.push_str(&format!("{name} is a prep project: it is done only when these {total} gates pass\n"));
+                out.push_str(&format!(
+                    "{name} is a prep project: it is done only when these {total} gates pass\n"
+                ));
                 for line in prep_lines(name, &readiness)? {
                     out.push_str(&line);
                     out.push('\n');
@@ -4357,13 +4369,13 @@ fn open_tasks(store: &Store, root: &Path) -> Option<Vec<(String, Option<Canon>)>
 }
 
 /// `_age(round(days, 1))` for an age in tenths of a day.
-fn age_text(age: Option<i64>) -> Option<String> {
+fn age_text(age: Option<i64>) -> String {
     match age {
-        None => Some("never checked".into()),
-        Some(tenths) => Some(format!(
+        None => "never checked".into(),
+        Some(tenths) => format!(
             "{}d ago",
-            fmt_g(&(tenths as f64 / 10.0).to_string())?
-        )),
+            careerbrew_projects::python_g(tenths as f64 / 10.0)
+        ),
     }
 }
 
@@ -4523,7 +4535,7 @@ fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "  {mark}  {:<8} {}  {}  read by {who}",
             row.kind,
             row.reference,
-            age_text(row.age)?
+            age_text(row.age)
         ));
         if !row.status.is_empty() {
             out.push_str(&format!("  {}", row.status));
@@ -4533,6 +4545,11 @@ fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             out.push_str(&format!(
                 "         reference, never stale: {} (track it: careerbrew work project reference {name} {} --off)\n",
                 row.reference_reason, row.reference
+            ));
+        } else if row.stale && who == "agent" {
+            out.push_str(&format!(
+                "         why stale: the agent reads it (plugin agent_reads) (fix: read it with the agent's own tools, then careerbrew work project check {name} {} --status \"<one line>\")\n",
+                row.reference
             ));
         } else if !row.stale_reason.is_empty() {
             out.push_str(&format!("         why stale: {}\n", row.stale_reason));

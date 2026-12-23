@@ -1321,5 +1321,6 @@ fn goal_weight_and_scalar_ladder_examples_match_python() {
         true,
         "goal-weighted gaps",
     );
-    assert!(gaps.stdout.contains("priority 3.0"), "{gaps:?}");
+    // Weight 2 divided by default effort 2, with a 1.5 goal boost.
+    assert!(gaps.stdout.contains("priority 1.5"), "{gaps:?}");
 }

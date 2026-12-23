@@ -93,11 +93,23 @@ fn replacing_a_draft_saves_unix_line_endings() {
 #[test]
 fn the_owner_can_add_a_task_without_an_inbox_proposal() {
     strict(NOW);
-    let mut home = prepare_setup(&Setup {
-        id: "owner-task",
-        cli: &[],
-        files: &[ZONE, PLAIN],
-    });
+    let mut home = prepare_step(
+        &Setup {
+            id: "owner-task",
+            cli: &[],
+            files: &[ZONE, PLAIN],
+        },
+        tempfile::tempdir().unwrap(),
+        |home, _| {
+            let name = home.data.file_name().unwrap().to_str().unwrap();
+            std::fs::write(
+                home.data
+                    .with_file_name(format!(".{name}.careerbrew-test-owner")),
+                "",
+            )
+            .unwrap();
+        },
+    );
     with_env(&mut home, "CAREERBREW_TEST_OWNER", "1");
     let (seen, _) = compare_live(
         &home,
