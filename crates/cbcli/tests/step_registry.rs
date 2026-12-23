@@ -53,11 +53,11 @@ exec(os.environ["GEN_EXPORT"], gen.__dict__)
 root = Path.home()
 gen.REGISTRY = root / "registry.json"
 gen.ROUTES = root / "native-routes.txt"
-gen.read_routes = lambda text: dict(line.split() for line in text.splitlines() if line and line[0] != "#")
+gen.read_routes = lambda text: dict(line.split() for line in text.splitlines() if line and not line.startswith(chr(35)))
 def write(argv):
     fresh = gen.export()
     gen.REGISTRY.write_text(gen.render(fresh))
-    gen.ROUTES.write_text("".join(f"{{r['name']}} python\\n" for r in fresh["rows"] if "route" not in r))
+    gen.ROUTES.write_text("".join(f"{{r['name']}} python\n" for r in fresh["rows"] if "route" not in r))
     return 0
 gen.main = write
 {code}
