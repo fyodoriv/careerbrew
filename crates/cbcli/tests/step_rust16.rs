@@ -2878,6 +2878,12 @@ fn day_plan_matches_python() {
     for args in [&["day", "plan"][..], &["day", "next"]] {
         assert_same(&linked, args, true, "ranked linked task");
     }
+    assert_same(
+        &linked,
+        &["day", "log"],
+        true,
+        "day log with a ranked project",
+    );
     let label = "day.plan";
     for setup in [
         &PLAN_PAGES_OFF,
