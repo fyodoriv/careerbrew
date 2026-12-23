@@ -42,7 +42,24 @@ if [ "${1:-}" = --check ]; then
 fi
 [ -f Cargo.toml ] && [ -f scripts/rust-shipped-crates.txt ] || exit 0
 if [ "${SETUP_SKIP_RELEASE:-0}" = 1 ]; then echo "release CLI build skipped (SETUP_SKIP_RELEASE=1)"; exit 0; fi
-if current "$program"; then exit 0; fi
+# The doctor runs the checkers of careerbrew-xtask offline, and the build downloads only what the program
+# itself needs (#1868). So each new Cargo.lock is downloaded once in full, also when the program is current.
+# A failed download never fails this script: the next run tries again, and the doctor names the command.
+libraries() {
+  local lock saved=target/libraries.key
+  lock="$(shasum <Cargo.lock)" || return 0
+  [ "$lock" != "$(cat "$saved" 2>/dev/null)" ] || return 0
+  if [ -z "${RUST_READY_BIN:-}" ]; then
+    source scripts/rust-readiness.sh
+    rust_readiness >/dev/null 2>&1 || return 0
+  fi
+  if PATH="$RUST_READY_BIN:$PATH" RUSTUP_AUTO_INSTALL=0 "$RUST_READY_BIN/cargo" fetch --locked </dev/null; then
+    { mkdir -p target && printf '%s\n' "$lock" >"$saved"; } || true
+  else
+    echo "the libraries of the doctor checks were not downloaded; run: cargo fetch --locked"
+  fi
+}
+if current "$program"; then libraries; exit 0; fi
 
 staged=""
 log=""
@@ -114,7 +131,4 @@ staged="$program.key.$$"
 printf '%s\n' "$before" >"$staged" && mv -f "$staged" "$program.key" || unwritable
 rm -f "$program.old"
 
-# The doctor runs the checkers of careerbrew-xtask offline, and the build above downloads only what the
-# program itself needs (#1868). A failed download never fails the build: the doctor names the same command.
-PATH="$RUST_READY_BIN:$PATH" RUSTUP_AUTO_INSTALL=0 "$RUST_READY_BIN/cargo" fetch --locked </dev/null ||
-  echo "the libraries of the doctor checks were not downloaded; run: cargo fetch --locked"
+libraries

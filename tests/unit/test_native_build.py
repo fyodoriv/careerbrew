@@ -112,15 +112,21 @@ def test_build_puts_a_whole_program_in_place_and_leaves_a_current_one_alone(chec
     assert _builds(checkout) == 1 and program.stat().st_ino == inode, "cargo not called, file not replaced"
 
 
-@pytest.mark.parametrize("network", [True, False])
-def test_a_build_downloads_the_libraries_of_the_doctor_checks(checkout, network):
+def test_the_libraries_of_the_doctor_checks_are_downloaded_and_tried_again(checkout):
     """Issue #1868: the doctor runs careerbrew-xtask offline, so its libraries must be here already."""
-    if not network:
-        (checkout.parent / "no-network").write_text("")
-    done = _run(checkout, "scripts/build-native.sh")
-    assert done.returncode == 0 and _check(checkout) == 0, "a failed download never costs the program"
-    assert (checkout.parent / "fetches").read_text() == "fetch --locked\n"
-    assert ("run: cargo fetch --locked" in done.stdout) is not network
+    fetches, no_network = checkout.parent / "fetches", checkout.parent / "no-network"
+    no_network.write_text("")
+    first = _run(checkout, "scripts/build-native.sh")
+    assert first.returncode == 0 and _check(checkout) == 0, "a failed download never costs the program"
+    assert "run: cargo fetch --locked" in first.stdout
+    no_network.unlink()
+    for _ in range(2):  # the program is current: the first run repairs the gap, the second has nothing to do
+        again = _run(checkout, "scripts/build-native.sh")
+        assert again.returncode == 0 and "cargo fetch" not in again.stdout
+    assert fetches.read_text() == "fetch --locked\n" * 2 and _builds(checkout) == 1
+    _pull(checkout)
+    assert _run(checkout, "scripts/build-native.sh").returncode == 0
+    assert fetches.read_text() == "fetch --locked\n" * 3, "a new Cargo.lock is downloaded again"
 
 
 def test_a_changed_file_with_an_old_time_is_old_and_compiled_again(checkout):
