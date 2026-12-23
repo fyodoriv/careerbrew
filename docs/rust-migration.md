@@ -3727,6 +3727,23 @@ outside the native parser still go to Python.
   - **Pivot:** At 1 leaked byte, duplicate pass or mismatch, keep real
     loops on Python and fix the executor before enabling them.
   - **Anchor:** [Python run and wait loop (2026)](../src/careerbrew/workday/watch.py#L507-L523).
+- **Loop dispatch prediction (#1664, 2026-12-23).**
+  - **Hypothesis:** Reusing the Rust executor removes Python from a free pass,
+    a self-rearming run and an overdue catch-up in supported synthetic homes.
+    Main dispatches all three to Python.
+  - **Measurement:** `cargo test --locked -p careerbrew-cli --test step_rust16 day_loop`.
+    Compare the output, loop state and events against Python.
+  - **Success:** 3/3 cases complete with 0 Python starts and 0 parity differences.
+  - **Pivot:** At 1 required step with no parity-ready Rust implementation,
+    leave that configuration on Python before the first write.
+  - **Anchor:** [Python loop lifecycle (2026)](../src/careerbrew/workday/watch.py).
+  - Review-round prediction: the same hosted CLI suite should show 0 replayed
+    cycles, 0 lost shutdown markers, and 0 unsupported path or review
+    dispatches. Pivot at 1 replay or lost marker.
+  - Second review prediction: the hosted CLI suite should show 0 split
+    no-break-space arguments, 0 lost cycle digests on a clock refusal,
+    and 1 real Python continuation after a team change. Pivot at 1
+    dropped receipt or unsupported native pass.
 - **Production coverage (#290, 2026-12-14).** All ten route keys already
   select native handlers on main. This slice extends `day.loop`:
   - `end` takes the session lock before the loop lock. It marks owned loops
@@ -3742,10 +3759,14 @@ outside the native parser still go to Python.
     Both runners discard standard streams, wait with a timeout and reap
     their child. The synthetic loop ends during its first five-second
     wait. The next pass sees the end marker before loading inputs.
-  - Python retains production dispatch of due passes, `run`, review
-    inventory and clock-driven handoff and day-log writes. The activation closure
-    still requires rust-17 and rust-24. See the later rust-28 and rust-29
-    entries for the native startup and plan cases.
+  - #1664 wires free passes, overdue catch-up claims, and self-rearming
+    runs to the Rust executor. Preflight checks the feed, declared steps,
+    and work clock before changing loop state. Python still owns running
+    live-feed cycles, approved review inventory, named-user home paths, and
+    clock-driven wrap-up and ending. A run checks again before every pass
+    and transfers the completed count at the pass boundary. After cycles,
+    Rust reads the wall clock again and runs only the clock step in Python
+    when a transition is due. The pass lock stays held through that step.
 - **Component pre-registration (2026-11-27):** source base
   `94d34d2f257d25530c789978fd8ce85dcef2f1b1` (stacked on the rust-15 branch,
   draft PR 233). The new `careerbrew-workexec` crate reuses the rust-15
@@ -3997,13 +4018,32 @@ stop is waiting for a running step.
 The census counts the watcher as native only after a whole cycle of its own.
 `day watch on` hands over before any write when the native clock gives no
 answer (no saved zone, no `TZ`, and a plain-file `/etc/localtime`).
-The native bare `careerbrew` start runs the same loop (#1472). A bare start
-that Python runs, `day watch once` and the web app still start the Python
-loop. With no clock zone on the machine, the native start hands over before
-any write, as `day watch on` does, and Python starts its loop.
-`tests/oracles/day_watch_loop.py` records the expected answers.
-2 of the 3 watcher rows are native; the signed-plugin home still starts
-Python.
+At this step, 2 of the 3 watcher rows were native. The signed-plugin home
+still started Python. `tests/oracles/day_watch_loop.py` records the
+expected answers.
+
+#### Configured watcher turns (#1472)
+
+- **Hypothesis**: A quiet configured home can complete watcher turns without starting Python.
+- **Measurement**: Run `cargo xtask python-need` for `watcher,*` and `start,*`. Count starts and completed cycles with `cargo test --locked -p careerbrew-cli --test watch_loop`.
+- **Success**: The signed-plugin watcher row is native, and 20 configured turns complete with 0 Python starts.
+- **Pivot**: If more than 2 of the 6 sources still need Python in the quiet configured fixture, keep one Python process per turn.
+- **Anchor**: [Fowler, Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html).
+
+Bare `careerbrew`, `day watch on` and the web app's Turn on control can start
+the same native loop. If two requests start it together, the process that
+holds the loop lock records its PID. `day watch once` runs one eligible cycle in Rust even
+outside work hours or with the watcher off. It records the same checkpoints
+and cycle stats without sending the loop's plan or next-step notices.
+
+Quiet homes with empty source lists and terms-only plugins can use the
+native cycle. It reads the offline snapshot through the native
+`changes check` implementation. A changed snapshot, active source or
+unsupported plugin sends the whole turn to one Python process before the
+first checkpoint. When a web or Python launcher starts the native watcher,
+it names its checkout so the watcher can verify its snapshot inputs.
+Python can still start the loop if the checkout, native build or clock
+zone is unavailable.
 
 #### Native promise add (#291, 2026-12-15)
 
@@ -6778,12 +6818,13 @@ They also check the existing plugin path and the two shell warnings.
 
 The [unit test map](plans/unit-test-map.csv) covers all 210 tracked Python
 files in `tests/unit`, including three pytest support files. Run
-`cargo xtask check-unit-test-map` to check that each file has exactly one
-row and each row points to an existing file. The hosted `checks` part runs
-this command.
+`cargo xtask check-unit-test-map` to check that each Python file in the Git
+index has exactly one row and each row names an indexed file. Untracked
+scratch files do not affect the check. The hosted `checks` part runs it.
 
 The `rust_test` column names Rust source paths and test functions. For
-`covered` rows, `missing` records a shared assertion. For `partly`
+`covered` rows, every Python assertion has a Rust test that fails for the
+same bug, and `missing` records a shared assertion. For `partly`
 and `gap` rows, it describes the next case to add. A `gone` row tracks
 Python test infrastructure that can disappear when its Python callers go.
 Keep a Python test if the normal home still uses its route, an initialized
@@ -6795,10 +6836,16 @@ Take the remaining work in the order used by the map:
 | Port package | Gaps | Partial | Start with |
 | --- | ---: | ---: | --- |
 | Lost data | 17 | 20 | Concurrent task IDs, late decisions and feed receipts |
-| Leak | 22 | 26 | Corporate exits, protected export paths and token handling |
-| Wrong target | 22 | 25 | Session caps, exact source selection and review recipients |
+| Leak | 1 | 46 | Named Python fallbacks and remaining native assertions (#1810) |
+| Wrong target | 5 | 41 | Session caps, exact source selection and review recipients |
 | Wrong answer | 36 | 31 | Job plan, calendar boundaries and work view results |
 | Other | 6 | 1 | Exercise diagnostics and developer tool contracts |
+
+The lost-data follow-up (#1809) records the native cases that match and the
+specific Python fallback or missing case for each row. Keep mixed-runtime
+storage fixtures as long as Python and Rust can access the same data files.
+An initialized-home result in the route census covers that fixture. Check
+each refusal case before using the census to retire a Python assertion.
 
 #### Developer tool parity
 
@@ -7008,10 +7055,9 @@ See [the prediction and commands](agent-hosts.md#install-and-doctor-regression-t
 It runs the unchanged `scripts/public-readiness.sh` on synthetic repositories.
 `install_prompt_and_steps` in `xtask/tests/repo_controls.rs` already covers `tests/unit/test_install_prompt.py`, so that file is deleted.
 
-The script stays Python for now.
-`release-tree` has no licence, dispatcher or output code, and not all content surfaces.
-The black-box tests are the oracle for that port, which must land before 8 February 2027.
-[Planted faults and the port order](#public-readiness-port-planted-faults-303-2026-12-22) records what is left.
+The shell entry point now runs the Rust readiness tool.
+The black-box tests exercise it on synthetic Git trees.
+See [the recorded planted faults](#public-readiness-port-planted-faults-303-2026-12-22).
 
 - **Hypothesis**: Rust tests reject each planted defect that the Python tests rejected.
 - **Measurement**: the hosted `xtask` part, and `git ls-files '*.py' | wc -l` before and after.
@@ -7021,40 +7067,14 @@ The black-box tests are the oracle for that port, which must land before 8 Febru
 
 #### Public readiness port: planted faults (#303, 2026-12-22)
 
-`xtask/tests/fixtures/readiness/faults.json` plants one fault for each check in a made-up repo.
-`tests/oracles/record_readiness.py` records the answers of the script in `verdicts.json`.
-`xtask/tests/public_readiness_faults.rs` holds the script and `release-tree` to those answers.
-It also fails when a workflow leaves the script while a check has no Rust twin.
+`xtask/tests/fixtures/readiness/faults.json` plants one fault for each check in a synthetic repo.
+`verdicts.json` records the Python script's exit status and all 22 surface rows.
+`xtask/tests/public_readiness_faults.rs` compares the native shell entry point with those recorded answers.
+It also checks that the two release workflows still require the full readiness check.
 
-Record again after a change of the script or the faults: `.venv/bin/python tests/oracles/record_readiness.py`.
-
-| Check | Rust `release-tree` | Left to port |
-|---|---|---|
-| Release tree, exclusion list, `--released` | all tree actions | a broken list as `error` lines, not exit 2 |
-| S1 private pattern | `--pattern-check` | loading the pattern file |
-| S2 privacy scan, S14 guards | `--owner-guards` | none |
-| S3 owner identity | `--audit` | the login name in owner mode |
-| S4, S5, S6, S8, S9, S18 signatures | `--review-status` | none |
-| S7 binaries | `--audit`, `--review-status` | none |
-| S10 licences | none | all |
-| S11 gitleaks, S13 old links, S21 left-out paths | `--audit` | none |
-| S12, S15, S19 release-day rows | none | fixed rows in the dispatcher |
-| S16 plugin names, S20 owner place | `--owner-words` | none |
-| S17 first run | none | all; its scratch repo must turn git auto maintenance off |
-| S22 identifiers | none | all |
-| Command line, output lines, summary, exit status | none | all |
-
-Order of the next pull requests:
-
-1. S22, with its allow lines.
-2. S10, with a hint to run `cargo fetch` when a crate manifest is missing.
-3. S17, the owner-mode S3 account and `--tree-hash` parity.
-4. The dispatcher: one command that prints the same 22 lines and summary. `UNPORTED` must be empty.
-5. Move the workflows and scripts to it.
-6. Delete the script, its shell wrapper and the recorder.
-
-`--owner-words` runs the checkout's `.venv/bin/careerbrew` as the script does.
-The dispatcher pull request must name the CLI that replaces it.
+`scripts/public-readiness.sh` builds and runs `release-tree`.
+The wrapper loads the owner's pattern after the build and pipes it to the binary.
+S16 and S20 still use the checkout's `.venv/bin/careerbrew` to read the owner's settings.
 
 - **Hypothesis**: one planted fault for each check finds every verdict that the Rust port changes.
 - **Measurement**: the hosted `xtask` part (`public_readiness_faults`).

@@ -83,15 +83,19 @@ fn count(pattern: &str, tree: &Tree) -> Result<usize> {
     Ok(hits)
 }
 
-pub(super) fn run(tree: &Tree) -> Result<ExitCode> {
+pub(super) fn read() -> Result<String> {
     let mut input = String::new();
     if !io::stdin().is_terminal() {
         io::stdin()
             .read_to_string(&mut input)
             .map_err(|_| error("cannot read pattern"))?;
     }
+    Ok(input)
+}
+
+pub(super) fn finding(tree: &Tree, input: &str) -> (&'static str, usize, &'static str) {
     let pattern = input.trim();
-    let result = if pattern.is_empty() {
+    if pattern.is_empty() {
         (
             "fail",
             0,
@@ -105,7 +109,11 @@ pub(super) fn run(tree: &Tree) -> Result<ExitCode> {
             Ok(hits) => ("fail", hits, ""),
             Err(_) => ("error", 0, INVALID),
         }
-    };
+    }
+}
+
+pub(super) fn run(tree: &Tree) -> Result<ExitCode> {
+    let result = finding(tree, &read()?);
     println!("{}", serde_json::json!({"S1":result}));
     Ok(ExitCode::from(u8::from(result.0 != "pass")))
 }

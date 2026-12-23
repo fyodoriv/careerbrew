@@ -14,7 +14,7 @@ pub(super) fn executable(path: &Path) -> bool {
     path.is_file() && access(path, Access::EXEC_OK).is_ok()
 }
 
-fn scan(tree: &Tree) -> Result<Finding> {
+pub(crate) fn scan(tree: &Tree) -> Result<Finding> {
     for flags in [&[][..], &["--cached"][..]] {
         let diff = Command::new("git")
             .arg("diff")
@@ -85,7 +85,7 @@ fn hook_path() -> Result<PathBuf> {
     Ok(dir.join("pre-push"))
 }
 
-fn listed(gh: &Path, key: &str) -> bool {
+fn listed(gh: &Path, key: &str) -> Result<bool> {
     let list = env::var_os("DOTFILES_PUBLIC_PUSH_ALLOWLIST")
         .filter(|p| !p.is_empty())
         .map(PathBuf::from)
@@ -97,17 +97,22 @@ fn listed(gh: &Path, key: &str) -> bool {
                     .join("../config/public-push-remotes.txt"),
             )
         });
-    list.and_then(|p| fs::read_to_string(p).ok())
-        .is_some_and(|text| {
-            text.lines().any(|line| {
-                let mut entry = line.split('#').next().unwrap_or_default().to_owned();
-                entry.retain(|c| !c.is_whitespace());
-                entry.to_lowercase() == key
-            })
-        })
+    let Some(list) = list else {
+        return Ok(false);
+    };
+    let text = match fs::read_to_string(list) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(e),
+    };
+    Ok(text.lines().any(|line| {
+        let mut entry = line.split('#').next().unwrap_or_default().to_owned();
+        entry.retain(|c| !c.is_whitespace());
+        entry.to_lowercase() == key
+    }))
 }
 
-fn publication(tree: &Tree, project: &toml::Table) -> Result<Finding> {
+pub(crate) fn publication(tree: &Tree, project: &toml::Table) -> Result<Finding> {
     let Ok((name, owners)) = identity::project_links(tree, project) else {
         return Ok((
             "error",
@@ -124,7 +129,7 @@ fn publication(tree: &Tree, project: &toml::Table) -> Result<Finding> {
         return Ok(("error", 0, "gh is not installed".into()));
     };
     let guarded = u8::from(marked(&gh, 200_000, b"gh_public_leak_guard"));
-    let listed = u8::from(listed(&gh, &key));
+    let listed = u8::from(listed(&gh, &key)?);
     let marker = concat!("OSS_READINESS_", "INTERNAL_PATTERN");
     let hooked = u8::from(marked(&hook_path()?, 1_000_000, marker.as_bytes()));
     let gaps = usize::from(3 - guarded - listed - hooked);
