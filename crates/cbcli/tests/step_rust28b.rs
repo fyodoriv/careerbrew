@@ -1224,3 +1224,22 @@ fn day_run_refuses_a_blocked_feed_lock_before_opening_the_sent_lock() {
     assert_refused_unwritten(&home, &["day", "run", "--json"], "blocked team plan lock");
     assert!(!home.data.join("day/.pm-sent-2026-11-18.lock").exists());
 }
+
+#[test]
+fn day_run_reports_a_failed_locked_read_without_handing_over() {
+    strict(NOW);
+    let home = team_day_home("timezone: Etc/UTC\nselected_team: sample-team\n", false);
+    let day = home._dir.path().join("snap/data/day");
+    std::fs::create_dir_all(&day).unwrap();
+    std::fs::write(day.join("pm-sent-2026-11-18.md"), [0xff]).unwrap();
+    let out = observe(&home, &["day", "run", "--json"], &Side::Native);
+    assert_eq!(out.code, Some(2));
+    assert!(out
+        .stdout
+        .contains("could not finish reading the work-day plan"));
+    assert!(home.data.join("day/.pm-sent-2026-11-18.lock").is_file());
+    assert_eq!(
+        std::fs::read(home.data.join("day/pm-sent-2026-11-18.md")).unwrap(),
+        [0xff]
+    );
+}
