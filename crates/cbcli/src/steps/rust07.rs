@@ -1441,6 +1441,15 @@ fn select_team(ctx: &Ctx, name: &str) -> Option<Outcome> {
         Some(super::rust14::written(ctx, "settings", started, line))
     })
     .ok()?
+    .or_else(|| {
+        // The lock may now exist. Stop locally if an input changed.
+        Some(super::rust14::cli_error(
+            ctx,
+            "settings",
+            "oserror",
+            "could not finish selecting the team; check the settings and local data key, then retry",
+        ))
+    })
 }
 
 #[cfg(test)]
