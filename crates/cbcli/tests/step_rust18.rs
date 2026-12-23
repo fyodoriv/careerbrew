@@ -76,6 +76,50 @@ fn work_note_matches_python() {
 }
 
 #[test]
+fn work_note_does_not_append_to_a_half_written_evidence_row() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "half-written-evidence",
+        cli: &[],
+        files: &[ZONE, ("work/evidence.jsonl", "{")],
+    });
+    let args = ["work", "note", "Synthetic note"];
+    for side in [Side::Native, Side::Console] {
+        let got = observe(&home, &args, &side);
+        assert_eq!(got.code, Some(2), "{got:?}");
+        assert!(got.stdout.contains("restore work/evidence.jsonl"));
+        assert_eq!(
+            std::fs::read(home.data.join("work/evidence.jsonl")).unwrap(),
+            b"{"
+        );
+    }
+    let got = observe(&home, &["day", "log"], &Side::Native);
+    assert_eq!(got.code, Some(1), "{got:?}");
+    assert!(got.stdout.contains("cannot read the evidence log"));
+    assert!(!home.data.join("day/plan-2026-11-20.json").exists());
+}
+
+#[test]
+fn rebuilding_an_unreadable_day_log_stops_before_saving_a_plan() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "unreadable-day-log",
+        cli: &[],
+        files: &[ZONE, ("day/log-2026-11-20.md", "Synthetic day log\n")],
+    });
+    // A non-file at the saved log path must survive the attempted rebuild.
+    restore(&home);
+    let path = home.data.join("day/log-2026-11-20.md");
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    let got = observe_current(&home, &["day", "log"], &Side::Native);
+    assert_eq!(got.code, Some(1), "{got:?}");
+    assert!(got.stdout.contains("restore it from a good backup"));
+    assert!(path.is_dir());
+    assert!(!home.data.join("day/plan-2026-11-20.json").exists());
+}
+
+#[test]
 fn work_gaps_matches_python() {
     strict(NOW);
     let empty = prepare_setup(&Setup {

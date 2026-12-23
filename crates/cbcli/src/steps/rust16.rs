@@ -999,7 +999,33 @@ fn loop_line(lp: &Canon) -> String {
 fn day_loop(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let root = ctx.root.as_path();
     let settings = pin_clock(root)?;
-    let (outcome, how) = match args.text("action")? {
+    let action = args.text("action")?;
+    if matches!(
+        action,
+        "status" | "add" | "stop" | "end" | "catch-up" | "pass"
+    ) {
+        let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
+        let store = store_ctx.store();
+        if existing_record(&store, &root.join("day/loops.json"), |text| {
+            let Ok(state) = serde_json::from_str::<Value>(text) else {
+                return false;
+            };
+            state.as_object().is_some_and(|obj| {
+                obj.get("loops").is_none_or(Value::is_array)
+                    && obj.get("passes").is_none_or(Value::is_array)
+                    && obj.get("inputs").is_none_or(Value::is_object)
+            })
+        })
+        .is_err()
+        {
+            return super::said(
+                fail("cannot read saved loop records; restore day/loops.json from a good backup and retry", "US-103"),
+                terms,
+                Said::One,
+            );
+        }
+    }
+    let (outcome, how) = match action {
         "status" => (loop_status(args, root)?, Said::Unknown),
         "add" => (loop_add(args, root)?, Said::One),
         "stop" => (loop_stop(args, root)?, Said::One),
@@ -1010,6 +1036,22 @@ fn day_loop(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         _ => return None,
     };
     printed(outcome, terms, args.flag("json"), how)
+}
+
+/// An existing record must be readable before its caller replaces it. A
+/// missing record is normal on a new day. Never create a key during this check.
+pub(super) fn existing_record(
+    store: &careerbrew_vault::store::Store<'_>,
+    path: &Path,
+    valid: impl FnOnce(&str) -> bool,
+) -> Result<(), careerbrew_vault::atomic::StoreError> {
+    use careerbrew_vault::atomic::StoreError;
+    match store.read_text_nofollow(path, false) {
+        Ok(text) if valid(&text) => Ok(()),
+        Ok(_) => Err(StoreError::Codec("saved record")),
+        Err(StoreError::Io(error)) if error.kind() == ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
 }
 
 fn busy_pass(args: &Parsed, root: &Path) -> Option<Outcome> {
@@ -1074,6 +1116,16 @@ fn loop_end(args: &Parsed, root: &Path, settings: &Value, terms: &[String]) -> O
     // Only a pre-write refusal can replay shutdown on Python.
     let result = match watch::end_loops_checked(root, validate) {
         Ok(value) => value,
+        Err(e) if e.class == "WatcherBusy" => {
+            return super::said(
+                fail(
+                    "the day watcher holds the loop lock; stop the watcher and retry day loop end",
+                    "US-103",
+                ),
+                terms,
+                Said::One,
+            );
+        }
         Err(e) if matches!(e.class, "NotPorted" | "SessionError") => return None,
         Err(_) => {
             let failed = fail("could not finish loop shutdown", "US-103");

@@ -33,8 +33,33 @@ fn served_everywhere(id: &'static str, cli: &'static [&'static [&'static str]]) 
     }
 }
 
+fn damaged_send_marks_stop_before_the_day_log_is_saved() {
+    strict("2026-11-30T10:00:00");
+    const TODAY: &str = "day/pm-sending-2026-11-30.json";
+    const PRIOR: &str = "day/pm-sending-2026-11-29.json";
+    const SETTINGS: (&str, &str) = ("settings.yaml", "pm_slack: '#synthetic'\n");
+    for (record, files) in [
+        (TODAY, &[SETTINGS, (TODAY, "{")][..]),
+        (PRIOR, &[SETTINGS, (PRIOR, "{")][..]),
+    ] {
+        let home = prepare_setup(&Setup {
+            id: "damaged-send-marks",
+            cli: &[],
+            files,
+        });
+        for side in [Side::Native, Side::Console] {
+            let got = observe(&home, &["day", "send", "--yes", "--again"], &side);
+            assert_eq!(got.code, Some(2), "{got:?}");
+            assert!(got.stdout.contains("restore it from a good backup"));
+            assert_eq!(std::fs::read(home.data.join(record)).unwrap(), b"{");
+            assert!(!home.data.join("day/log-2026-11-30.md").exists());
+        }
+    }
+}
+
 #[test]
 fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
+    damaged_send_marks_stop_before_the_day_log_is_saved();
     // Monday inside work hours, before them, after them, a few seconds
     // before the end, a Saturday and a Sunday (the next and previous
     // workdays move), and a pin with no seconds.

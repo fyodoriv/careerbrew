@@ -161,6 +161,62 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     let day_plan = DayPlan::new(local_now(&ctx.root)?);
     let day = day_plan.day;
+    if name == "day.send" {
+        let day = day.to_string();
+        let check = |rel: &str, valid: fn(&str) -> bool| {
+            super::rust16::existing_record(&store, &ctx.root.join(rel), valid).is_ok()
+        };
+        let json_object =
+            |text: &str| serde_json::from_str::<Value>(text).is_ok_and(|value| value.is_object());
+        let unsafe_record =
+            if let Some(record) = daylog::invalid_log_record(&store, &ctx.root, &day) {
+                Some(record)
+            } else if !check(&careerbrew_day::pm_learn::shown_relative(&day), json_object) {
+                Some("the saved PM draft")
+            } else if yes && via == "slack" {
+                let prior = careerbrew_day::pm_learn::day_before(&day).ok()?;
+                let marks_ok = [&prior, &day].iter().all(|date| {
+                    check(&format!("day/pm-sending-{date}.json"), |text| {
+                        serde_json::from_str::<Value>(text).is_ok_and(|value| {
+                            value.as_object().is_some_and(|marks| {
+                                marks.values().all(|value| {
+                                    value.as_object().is_some_and(|attempts| {
+                                        attempts.values().all(Value::is_boolean)
+                                    })
+                                })
+                            })
+                        })
+                    })
+                });
+                if !marks_ok
+                    || !check(&careerbrew_day::pm_learn::sent_relative(&day), |_| true)
+                    || !check(
+                        &careerbrew_day::pm_learn::receipt_relative(&day),
+                        json_object,
+                    )
+                    || !check(
+                        &careerbrew_day::pm_learn::outcome_relative(&day),
+                        json_object,
+                    )
+                {
+                    Some("the PM sent-state record")
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+        if let Some(record) = unsafe_record {
+            return super::said(
+                super::rust16::fail(
+                    &format!("cannot read {record}; restore it from a good backup before sending"),
+                    "US-59",
+                ),
+                &terms,
+                super::Said::One,
+            );
+        }
+    }
     let focus = name == "work.focus";
     let home = home(&ctx.root, day, true, true, &|rel| {
         (focus && (rel == PROJECTS || rel == GOALS || rel == meetings::FILE))
@@ -962,6 +1018,15 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
 pub(super) fn log_today(ctx: &Ctx, show: bool) -> Option<(String, bool)> {
     let wall = wall_now(ctx)?;
     let today = DayPlan::new(wall).day;
+    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+    if let Some(record) =
+        daylog::invalid_log_record(&context.store(), &ctx.root, &today.to_string())
+    {
+        return Some((
+            format!("error: cannot read {record}; restore it from a good backup before rebuilding (breaks US-59)\n"),
+            false,
+        ));
+    }
     let Some((saved, ())) = daylog::save_today(ctx, wall, show, &|_| false, |_| Some(()))? else {
         return Some((String::new(), false));
     };

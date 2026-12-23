@@ -38,6 +38,32 @@ pub(super) fn done_count(day: &Value) -> usize {
     })
 }
 
+/// Guard the saved log and its evidence before rebuilding the plan.
+pub(super) fn invalid_log_record(
+    store: &careerbrew_vault::store::Store<'_>,
+    root: &std::path::Path,
+    day: &str,
+) -> Option<&'static str> {
+    use crate::steps::rust16::existing_record;
+    if existing_record(store, &root.join(format!("day/log-{day}.md")), |_| true).is_err() {
+        return Some("the saved day log");
+    }
+    if existing_record(store, &root.join("work/evidence.jsonl"), |text| {
+        text.lines().all(|line| {
+            line.trim().is_empty()
+                || matches!(
+                    careerbrew_vault::json_yaml::json_read(line),
+                    Ok(Canon::Map(_))
+                )
+        })
+    })
+    .is_err()
+    {
+        return Some("the evidence log");
+    }
+    None
+}
+
 /// The data files the log reads besides the ones the planner checks.
 fn data_file(rel: &str) -> bool {
     matches!(

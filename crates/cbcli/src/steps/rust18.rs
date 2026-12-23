@@ -192,7 +192,13 @@ fn work_note(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     let impact = args.text("impact").unwrap_or("");
     let at = when::iso_seconds(&py_now(ctx)?);
-    let item = evidence::note(title, &tags, impact, Some(&at), &[]).ok()?;
+    let item = match evidence::note(title, &tags, impact, Some(&at), &[]) {
+        Ok(item) => item,
+        Err(error) if error.class == "EvidenceWriteError" => {
+            return Some(super::rust16::fail(&error.message, "US-59"));
+        }
+        Err(_) => return None,
+    };
     emit(ctx, "work.note", &[("status", "ok")]);
     let id = item.get("id")?.as_str()?;
     let shown: Vec<&str> = item
@@ -1506,7 +1512,11 @@ fn day_log(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let (mut line, saved) = super::rust28c::log_today(ctx, args.flag("show"))?;
         if !saved {
             return Some(Outcome {
-                stdout: "error: could not save today's log (breaks US-59)\n".into(),
+                stdout: if line.is_empty() {
+                    "error: could not save today's log (breaks US-59)\n".into()
+                } else {
+                    line
+                },
                 stderr: String::new(),
                 code: 1,
                 emit_event: true,

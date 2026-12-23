@@ -485,13 +485,39 @@ fn day_loop_active_watcher_refuses_before_marking_stopped() {
     let holder = std::fs::File::create(home.data.join("day/watch.lock")).unwrap();
     holder.lock().unwrap();
     let got = observe_current(&home, &["day", "loop", "end"], &Side::Native);
-    assert_eq!(got.code, Some(64));
-    assert!(got.events.is_empty() && got.stdout.is_empty());
+    assert_eq!(got.code, Some(2));
+    assert!(got.stdout.contains("stop the watcher and retry"));
     assert_eq!(
         std::fs::read_to_string(home.data.join("day/loops.json")).unwrap(),
         ACTIVE
     );
     assert!(!home.data.join("day/watch.json").exists());
+}
+
+#[test]
+fn damaged_loop_store_stops_each_loop_operation_before_writing() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "damaged-loop-state",
+        cli: &[],
+        files: &[(".plaintext", ""), ("day/loops.json", "{")],
+    });
+    for args in [
+        &["day", "loop", "status"][..],
+        &["day", "loop", "add", "--kind", "cron", "--id", "synthetic"],
+        &["day", "loop", "stop", "--id", "synthetic"],
+        &["day", "loop", "end"],
+        &["day", "loop", "catch-up"],
+        &["day", "loop", "pass"],
+    ] {
+        let got = observe(&home, args, &Side::Native);
+        assert_eq!(got.code, Some(2), "{args:?}: {got:?}");
+        assert!(got.stdout.contains("restore day/loops.json"));
+        assert_eq!(
+            std::fs::read(home.data.join("day/loops.json")).unwrap(),
+            b"{"
+        );
+    }
 }
 
 #[test]

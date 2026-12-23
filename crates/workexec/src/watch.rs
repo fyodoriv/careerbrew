@@ -328,9 +328,13 @@ impl IdleWatcher {
                 .open(root.join(name))
         };
         let probe = open("day/watch.lock")?;
-        probe
-            .try_lock_shared()
-            .map_err(|_| error("NotPorted", "active day watcher"))?;
+        match probe.try_lock_shared() {
+            Ok(()) => {}
+            Err(std::fs::TryLockError::WouldBlock) => {
+                return Err(error("WatcherBusy", "active day watcher"));
+            }
+            Err(e) => return Err(error("NotPorted", &e.to_string())),
+        }
         let state_lock = open("day/watch.state.lock")?;
         state_lock.lock()?;
         let mut state = read_json(root, "day/watch.json", json!({}))?;
