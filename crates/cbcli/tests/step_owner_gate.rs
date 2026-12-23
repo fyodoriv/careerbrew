@@ -75,3 +75,48 @@ fn owner_switch_alone_does_not_authorize_writes() {
         Some(64)
     );
 }
+
+const QUESTION: Setup = Setup {
+    id: "owner-answer",
+    cli: &[],
+    files: &[
+        (".plaintext", ""),
+        ("settings.yaml", "timezone: Etc/UTC\n"),
+        ("work/tasks.yaml", "tasks:\n- {id: t1, title: Review}\n"),
+        (
+            "day/inbox.json",
+            r#"{"items":[{"id":"q1","type":"question","kind":"competency","status":"open","data":{"task":"t1"}}]}"#,
+        ),
+    ],
+};
+const ANSWER: &[&str] = &["day", "answer", "q1", "delivery"];
+
+#[test]
+fn a_closed_stdin_cannot_answer_an_owner_question() {
+    strict("2026-11-20T09:00:00");
+    let mut home = prepare_setup(&QUESTION);
+    let mut before = Vec::new();
+    common::walk(&home.data, &home.data, &mut before);
+    before.sort();
+    for attempt in ["no switch", "unmarked home"] {
+        if attempt == "unmarked home" {
+            with_env(&mut home, "CAREERBREW_TEST_OWNER", "1");
+        }
+        // Command::output closes stdin. Run both sides before comparing.
+        let py = observe(&home, ANSWER, &Side::Python);
+        let rs = observe(&home, ANSWER, &Side::Native);
+        assert_eq!((py.code, rs.code), (Some(1), Some(1)), "{attempt}");
+        for result in [py, rs, observe(&home, ANSWER, &Side::Console)] {
+            assert_eq!(result.code, Some(1));
+            assert_eq!(
+                result.stdout,
+                "only you answer questions: use your own terminal or the web inbox\n"
+            );
+            assert_eq!(result.files, before);
+            assert!(!result
+                .events
+                .iter()
+                .any(|row| row.contains("day.inbox.answer")));
+        }
+    }
+}
