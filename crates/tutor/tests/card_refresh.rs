@@ -791,3 +791,16 @@ fn check_help_needs_no_home() {
     );
     assert!(help.contains("usage:") && help.contains("check") && help.contains("--list"));
 }
+
+#[test]
+fn a_numeric_review_decision_round_trips_through_the_plan_writer() {
+    let c = Case::new();
+    c.seed_private(
+        MINE,
+        &json!([{"id":"one","question":"How many?","answer":"Old."}]),
+    );
+    c.apply(json!([{"deck":"private","action":"rewrite","id":"one","answer":42}]));
+    assert_eq!(c.records(LEDGER)["cards"]["one"]["answer"], 42);
+    assert_eq!(c.records(MINE)["cards"][0]["answer"], "42");
+    assert!(c.refresh(&["check"], 0).contains("0 change(s) needed"));
+}

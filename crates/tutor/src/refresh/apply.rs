@@ -396,7 +396,11 @@ pub(super) fn run(path: &Path, dry_run: bool, keep: bool) -> Result<(bool, Strin
         if state.private[name].iter().any(|row| {
             ["id", "question", "answer"]
                 .iter()
-                .any(|&key| row[key].as_str().is_none_or(|v| v.trim().is_empty()))
+                .any(|&key| match &row[key] {
+                    Value::String(s) => s.trim().is_empty(),
+                    Value::Number(_) if key == "answer" => false,
+                    _ => true,
+                })
         }) {
             return Err(invalid());
         }
