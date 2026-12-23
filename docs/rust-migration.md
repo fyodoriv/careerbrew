@@ -11197,3 +11197,11 @@ Gap until #1499: only the native CLI serves in-process. With
 `work feed retriage` checks both event files, the rules and the roster before acquiring the feed lock.
 It reclassifies only rows with retained originals. It keeps owner marks, reviews and research on links still present.
 Rows with no origin use `user`, as in Python. A broken input or plugin roster still hands over before locking.
+
+#### Review cases for retriage (#1711)
+
+- **Hypothesis**: Keep repeated wildcards equivalent to one star and exclude meeting notes from launch signals.
+- **Measurement**: Compare with Python on hosted native-cli using an alerts channel with two stars and a meeting note about a launch.
+- **Success**: 0 output, file or event differences on supported inputs and 0 writes before hand-over.
+- **Pivot**: On 1 difference, narrow the supported input before any write.
+- **Anchor**: Review of PR 1711 and the Python CLI in this checkout (2026).
