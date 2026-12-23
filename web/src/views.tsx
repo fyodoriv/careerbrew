@@ -1101,7 +1101,7 @@ function HandoversCard() {
 export function ReviewView() {
   const q = useData(api.review);
   return (
-    <div className="grid">
+    <div className="stack">
     <State q={q} label="metrics">
       {(d) => {
         const total = d.metrics.length;
