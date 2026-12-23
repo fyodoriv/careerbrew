@@ -2867,6 +2867,36 @@ fn keeping_the_onsite_preserves_a_late_long_term_goal() {
 }
 
 #[test]
+fn goal_replan_uses_the_queue_saved_by_a_second_writer() {
+    in_goal_home(
+        "goal_replan_uses_the_queue_saved_by_a_second_writer",
+        |ctx| {
+            let path = ctx.root.join("goals.yaml");
+            let goal = serde_json::json!({"title":"Learn graphs","kind":"learn","topics":["graphs"],"minutes_per_day":30});
+            let other = "queue: [{id: later, title: Later review, kind: learn, date: '2026-12-07', minutes_per_day: 30}]\n";
+            careerbrew_web::goals_act::set_owner_goal(
+                ctx,
+                &repo(),
+                &goal,
+                |_| {},
+                || {
+                    assert!(std::fs::read_to_string(&path)
+                        .unwrap()
+                        .contains("Learn graphs"));
+                    std::fs::write(&path, other).unwrap();
+                },
+            )
+            .unwrap()
+            .unwrap();
+            assert_eq!(std::fs::read_to_string(path).unwrap(), other);
+            let text = std::fs::read_to_string(ctx.root.join("day/plan-2026-12-07.json")).unwrap();
+            let plan: serde_json::Value = serde_json::from_str(&text).unwrap();
+            assert_eq!(plan["schedule"][0]["task"], "goal:review", "{plan}");
+        },
+    );
+}
+
+#[test]
 fn goal_replan_includes_a_task_added_at_save() {
     in_goal_home("goal_replan_includes_a_task_added_at_save", |ctx| {
         let goal = serde_json::json!({"title":"Learn graphs","kind":"learn","topics":["graphs"],"minutes_per_day":30});

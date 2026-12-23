@@ -11135,6 +11135,9 @@ reason for each row and split the work by reason.
 After validation the writer reads the file again under the lock. It keeps
 new long-term goals and history. If the queue changed, Rust hands over
 before saving. Keeping a nearer interview leaves the replacement empty.
+After saving, the planner reads the queue again. If another writer replaced
+it, the planner builds study blocks for the new queue. A failed read stops
+the command without retrying the edit.
 
 - **Hypothesis** — Sharing the queue decision and the web planner lets the native command keep a nearer goal when the owner sets a later one.
 - **Measurement** — Run `gh workflow run ci.yml --ref feat/303-goal-queue -f part=native-cli`. Compare CLI output, the saved queue, history, plan and events with Python for the six #828 cases.
