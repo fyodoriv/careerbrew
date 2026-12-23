@@ -329,8 +329,7 @@ fn start_wakes_a_running_watcher_and_reuses_the_web_app_like_python() {
     }
 }
 
-/// Python runs the rest: a refresh (the default), and a watcher or a web
-/// app that must start when no checkout Python is there for the child.
+/// Python handles the refresh or web startup when the tracked server is stale.
 #[test]
 fn start_refuses_what_it_cannot_serve_alone() {
     strict(NOW);
@@ -354,11 +353,6 @@ fn start_refuses_what_it_cannot_serve_alone() {
         &stale,
         &["start", "--no-watch", "--no-refresh"],
         "start web",
-    );
-    assert_refused(
-        &stale,
-        &["start", "--no-web", "--no-refresh"],
-        "start watcher",
     );
 }
 

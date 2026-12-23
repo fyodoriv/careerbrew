@@ -1580,14 +1580,20 @@ def test_a_watch_control_answers_writes_and_signals_as_python_does(candidate: Pa
     assert seen[1][2] == signals
 
 
-def test_starting_a_stopped_watcher_goes_to_python_unwritten(candidate: Path, tmp_path: Path) -> None:
-    """#1280: `on` starts a Python process, so with no watcher Rust forwards (here it fails: there is no Python)."""
-    env = synthetic_env(tmp_path)
-    (Path(env["CAREERBREW_HOME"]) / "day").mkdir(parents=True, exist_ok=True)
+def test_starting_a_stopped_watcher_uses_the_native_loop(candidate: Path, tmp_path: Path) -> None:
+    env = synthetic_env(tmp_path) | {"CAREERBREW_NATIVE_PYTHON": "none"}
+    day = Path(env["CAREERBREW_HOME"]) / "day"
+    day.mkdir()
     _watch_state(env, {"state": "off", "version": 2})
-    before = _watch_state(env)
-    assert _teach_native(candidate, env, status=True, sent="{}", path="/api/watch/on") == "502"
-    assert _watch_state(env) == before
+    try:
+        body = _teach_native(candidate, env, sent="{}", path="/api/watch/on")
+        assert json.loads(body)["watcher"]["running"] is True
+        pid = json.loads(_watch_state(env))["pid"]
+        assert day.joinpath("watch.loop.lock").read_text() == str(pid)
+    finally:
+        if day.joinpath("watch.loop.lock").exists() and (pid := json.loads(_watch_state(env)).get("pid")):
+            with suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGTERM)
 
 
 def _day_folder(env: dict[str, str]) -> dict[str, bytes]:
@@ -1606,7 +1612,6 @@ def _day_folder(env: dict[str, str]) -> dict[str, bytes]:
         ('{"state": ', "/api/watch/pause"),
         ('{"state": "on", "version": 2}', "/api/watch/bogus"),
         (None, "/api/watch/bogus"),
-        (None, "/api/watch/on"),
     ],
 )
 def test_a_watch_request_rust_does_not_serve_goes_to_python_unwritten(candidate: Path, tmp_path: Path, state: str | None, path: str) -> None:
