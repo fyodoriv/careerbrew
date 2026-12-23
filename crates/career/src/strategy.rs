@@ -112,7 +112,9 @@ pub(crate) fn reports(root: &Path, files: Vec<ReportFile>) -> Option<Vec<Report>
         }
         for row in &mut rows {
             row.expired = !row.url.is_empty()
-                && verdicts.get(&url_key(&row.url)?).is_some_and(|(_, expired)| *expired);
+                && verdicts
+                    .get(&url_key(&row.url)?)
+                    .is_some_and(|(_, expired)| *expired);
         }
     }
     Some(rows)
@@ -123,15 +125,21 @@ fn report_summary(text: &str) -> (String, Option<String>) {
     let mut location = String::new();
     let mut compensation = None;
     if let Some((_, summary)) = text.rsplit_once("\n## Machine Summary\n") {
-        if let Some((block, _)) = summary.trim_start().strip_prefix("```yaml\n")
+        if let Some((block, _)) = summary
+            .trim_start()
+            .strip_prefix("```yaml\n")
             .and_then(|block| block.split_once("\n```"))
         {
             for line in block.lines() {
-                let Some((field, value)) = line.split_once(':') else { continue };
+                let Some((field, value)) = line.split_once(':') else {
+                    continue;
+                };
                 if !matches!(field, "posting_location" | "advertised_comp") {
                     continue;
                 }
-                if let Ok(Canon::Str(value)) = careerbrew_vault::json_yaml::yaml_read(value.trim_start()) {
+                if let Ok(Canon::Str(value)) =
+                    careerbrew_vault::json_yaml::yaml_read(value.trim_start())
+                {
                     let value = value.trim();
                     if !value.is_empty() {
                         if field == "posting_location" {
@@ -284,18 +292,25 @@ pub(crate) fn spent(rows: &[Pairs], now: when::At) -> Option<BTreeSet<String>> {
         Some(Canon::Str(text)) => Some(text.clone()),
         _ => None,
     };
-    let apps = rows.iter().map(|row| {
-        Some(Application {
-            company: key(&field(row, "company")?)?,
-            tier: String::new(),
-            stage: field(row, "stage")?,
-            at: field(row, "at")?,
-            notion: field(row, "origin")? == "notion",
+    let apps = rows
+        .iter()
+        .map(|row| {
+            Some(Application {
+                company: key(&field(row, "company")?)?,
+                tier: String::new(),
+                stage: field(row, "stage")?,
+                at: field(row, "at")?,
+                notion: field(row, "origin")? == "notion",
+            })
         })
-    }).collect::<Option<_>>()?;
-    Some(history(apps, &since).into_iter().filter_map(|(key, h)| h.used.then_some(key)).collect())
+        .collect::<Option<_>>()?;
+    Some(
+        history(apps, &since)
+            .into_iter()
+            .filter_map(|(key, h)| h.used.then_some(key))
+            .collect(),
+    )
 }
-
 
 fn used_this_season(
     root: &Path,

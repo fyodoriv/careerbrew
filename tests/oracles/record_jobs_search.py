@@ -162,7 +162,15 @@ CASES = {
     "career-ops with a plugin": (variant({**REPORTS, **PLUGIN}), False),
     "career-ops rebuilds the strategy": (variant({**REPORTS, "jobs/strategy.json": None, "jobs/applications.jsonl": None}), False),
     "career-ops report dates the scan": (variant({**REPORTS, "career-ops/data/pipeline.md": None, "career-ops/data/scan-history.tsv": None}), False),
-    "fresh job news": (variant({"out/reports/job-trends-2026-11-19.html": "<!doctype html><html><title>News &amp; jobs</title><h2>Changes</h2><p>Remote <em>roles</em> rose</p><p> B </p><p>C</p><p>D</p></html>", "out/reports/job-trends-2026-11-31.html": "<title>Bad day</title>"}), True),
+    "fresh job news": (
+        variant(
+            {
+                "out/reports/job-trends-2026-11-19.html": "<!doctype html><html><title>News &amp; jobs</title><h2>Changes</h2><p>Remote <em>roles</em> rose</p><p> B </p><p>C</p><p>D</p></html>",
+                "out/reports/job-trends-2026-11-31.html": "<title>Bad day</title>",
+            }
+        ),
+        True,
+    ),
     "stale job news": (busy(9) | {"out/reports/job-trends-2026-11-10.html": "<h1>Old week</h1><h2>Scope</h2><ul><li> A&nbsp;B </li></ul>"}, False),
     "suggestions": (
         variant(

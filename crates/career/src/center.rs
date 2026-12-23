@@ -62,7 +62,15 @@ pub fn build(ctx: &Context, knowledge: Option<&Path>) -> Option<J> {
     let hours = hours(&source, &data)?;
     let news = news::read(&source, today)?;
     let next = next_actions(
-        &source, today, &target, &pipeline, &hours, &openings, chosen, picked, news.as_ref(),
+        &source,
+        today,
+        &target,
+        &pipeline,
+        &hours,
+        &openings,
+        chosen,
+        picked,
+        news.as_ref(),
     )?;
     let phase = match get(&plan, "phase") {
         Some(value) => json(value)?,
@@ -406,7 +414,11 @@ fn target(source: &Io, today: i64) -> Option<Target> {
 // ---------- companies ----------
 
 /// Merge application history with the current career-ops tracker.
-fn applications(source: &Io, reports: &[ReportFile], picks: &Pairs) -> Option<Vec<Vec<(Canon, Canon)>>> {
+fn applications(
+    source: &Io,
+    reports: &[ReportFile],
+    picks: &Pairs,
+) -> Option<Vec<Vec<(Canon, Canon)>>> {
     let mut apps = source
         .read_jsonl(&source.jobs("applications.jsonl")?)?
         .into_iter()
@@ -506,7 +518,13 @@ fn current_strategy(
     } else if report_stamp.is_none() {
         return Some(Vec::new());
     }
-    let plan = strategy::prepare(&source.root, source.ctx, knowledge?, reports.to_vec(), Some(picks.to_vec()))?;
+    let plan = strategy::prepare(
+        &source.root,
+        source.ctx,
+        knowledge?,
+        reports.to_vec(),
+        Some(picks.to_vec()),
+    )?;
     or_map(Some(&plan.into_saved_value()))
 }
 
@@ -659,7 +677,11 @@ fn openings(
         Some(time) => Some(local_day(time)?),
         None => scanned,
     };
-    let reports = if files.is_empty() { Vec::new() } else { strategy::reports(root, files)? };
+    let reports = if files.is_empty() {
+        Vec::new()
+    } else {
+        strategy::reports(root, files)?
+    };
     let mut rows = Vec::new();
     if !reports.is_empty() {
         let spent = strategy::spent(apps, crate::clock::py_now_utc(root)?)?;
@@ -671,30 +693,38 @@ fn openings(
         }
     }
     rows.sort_by(|(a_spent, a_want, a), (b_spent, b_want, b)| {
-        (*a_spent || a.expired).cmp(&(*b_spent || b.expired))
+        (*a_spent || a.expired)
+            .cmp(&(*b_spent || b.expired))
             .then_with(|| b_want.total_cmp(a_want))
             .then_with(|| a.company.cmp(&b.company))
             .then_with(|| a.id.cmp(&b.id))
     });
     let total = rows.len() as i64;
-    let rows = rows.into_iter().take(8).map(|(spent, want, report)| {
-        let chosen = get(picks, &report.id).map_or(Some(J::Null), json)?;
-        Some(J::map(vec![
-            ("id", J::Str(report.id)),
-            ("company", J::Str(report.company)),
-            ("title", J::Str(report.title)),
-            ("where", J::Str(report.location)),
-            ("advertised_comp", report.advertised_comp.map_or(J::Null, J::Str)),
-            ("remote", J::Bool(false)),
-            ("pay", J::Null),
-            ("want", J::Float(want)),
-            ("url", J::Str(report.url)),
-            ("source", J::str("career-ops")),
-            ("chosen", chosen),
-            ("spent", J::Bool(spent)),
-            ("expired", J::Bool(report.expired)),
-        ]))
-    }).collect::<Option<Vec<_>>>()?;
+    let rows = rows
+        .into_iter()
+        .take(8)
+        .map(|(spent, want, report)| {
+            let chosen = get(picks, &report.id).map_or(Some(J::Null), json)?;
+            Some(J::map(vec![
+                ("id", J::Str(report.id)),
+                ("company", J::Str(report.company)),
+                ("title", J::Str(report.title)),
+                ("where", J::Str(report.location)),
+                (
+                    "advertised_comp",
+                    report.advertised_comp.map_or(J::Null, J::Str),
+                ),
+                ("remote", J::Bool(false)),
+                ("pay", J::Null),
+                ("want", J::Float(want)),
+                ("url", J::Str(report.url)),
+                ("source", J::str("career-ops")),
+                ("chosen", chosen),
+                ("spent", J::Bool(spent)),
+                ("expired", J::Bool(report.expired)),
+            ]))
+        })
+        .collect::<Option<Vec<_>>>()?;
     let json = J::map(vec![
         ("scanned", scanned.map_or(J::Null, |d| J::Str(civil(d)))),
         ("days_old", scanned.map_or(J::Null, |d| J::Int(today - d))),
@@ -707,7 +737,14 @@ fn openings(
             ]),
         ),
         ("total", J::Int(total)),
-        ("by_source", J::map(if total == 0 { vec![] } else { vec![("career-ops", J::Int(total))] })),
+        (
+            "by_source",
+            J::map(if total == 0 {
+                vec![]
+            } else {
+                vec![("career-ops", J::Int(total))]
+            }),
+        ),
         ("rows", J::List(rows)),
     ]);
     Some(Openings {
@@ -1201,7 +1238,13 @@ fn next_actions(
             || "no news page yet".to_owned(),
             |news| format!("the last one is {} days old", news.age),
         );
-        let mut row = action("news", "Refresh this week's job news", &why, J::Null, J::Null);
+        let mut row = action(
+            "news",
+            "Refresh this week's job news",
+            &why,
+            J::Null,
+            J::Null,
+        );
         row.push(("skill".into(), J::str("careerbrew-job-hunt")));
         out.push(J::Map(row));
     }

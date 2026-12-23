@@ -29,7 +29,9 @@ pub(super) fn read(source: &Io, today: i64) -> Option<Option<News>> {
     for entry in std::fs::read_dir(folder).ok()? {
         let entry = entry.ok()?;
         let name = entry.file_name();
-        let Some(stamp) = name.to_str()?.strip_prefix("job-trends-")
+        let Some(stamp) = name
+            .to_str()?
+            .strip_prefix("job-trends-")
             .and_then(|name| name.strip_suffix(".html"))
         else {
             continue;
@@ -43,7 +45,10 @@ pub(super) fn read(source: &Io, today: i64) -> Option<Option<News>> {
         return Some(None);
     };
     let text = source.store().read_text(&page, Some(""), false).ok()??;
-    let end = text.char_indices().nth(2_000_000).map_or(text.len(), |(i, _)| i);
+    let end = text
+        .char_indices()
+        .nth(2_000_000)
+        .map_or(text.len(), |(i, _)| i);
     let (title, sections) = sections(&text[..end])?;
     let age = today - day;
     Some(Some(News {
@@ -53,7 +58,10 @@ pub(super) fn read(source: &Io, today: i64) -> Option<Option<News>> {
             ("days_old", J::Int(age)),
             ("title", J::Str(title)),
             ("sections", J::List(sections)),
-            ("file", J::Str(format!("out/reports/{}", page.file_name()?.to_str()?))),
+            (
+                "file",
+                J::Str(format!("out/reports/{}", page.file_name()?.to_str()?)),
+            ),
         ]),
     }))
 }
@@ -68,7 +76,10 @@ fn sections(mut html: &str) -> Option<(String, Vec<J>)> {
             html = comment.split_once("-->")?.1;
             continue;
         }
-        if let Some(doctype) = html.get(..15).filter(|s| s.eq_ignore_ascii_case("<!doctype html>")) {
+        if let Some(doctype) = html
+            .get(..15)
+            .filter(|s| s.eq_ignore_ascii_case("<!doctype html>"))
+        {
             html = &html[doctype.len()..];
             continue;
         }
@@ -80,7 +91,10 @@ fn sections(mut html: &str) -> Option<(String, Vec<J>)> {
             }
             let closing = tag.get(1)?.as_str() == "/";
             let empty = tag.get(4)?.as_str() == "/";
-            if !closing && active.is_none() && matches!(name.as_str(), "title" | "h1" | "h2" | "li" | "p") {
+            if !closing
+                && active.is_none()
+                && matches!(name.as_str(), "title" | "h1" | "h2" | "li" | "p")
+            {
                 active = Some(name.clone());
             }
             if (closing || empty) && active.as_ref() == Some(&name) {
@@ -99,7 +113,9 @@ fn sections(mut html: &str) -> Option<(String, Vec<J>)> {
                         "title" | "h1" if title.is_empty() => title = value,
                         "h2" => sections.push((value, Vec::new())),
                         "li" | "p" => {
-                            if let Some((_, items)) = sections.last_mut().filter(|(_, items)| items.len() < 3) {
+                            if let Some((_, items)) =
+                                sections.last_mut().filter(|(_, items)| items.len() < 3)
+                            {
                                 items.push(J::Str(value));
                             }
                         }
@@ -119,9 +135,13 @@ fn sections(mut html: &str) -> Option<(String, Vec<J>)> {
     if title.is_empty() {
         title = "Job news".into();
     }
-    let sections = sections.into_iter().take(8).map(|(heading, items)| {
-        J::map(vec![("heading", J::Str(heading)), ("items", J::List(items))])
-    }).collect();
+    let sections = sections
+        .into_iter()
+        .take(8)
+        .map(|(heading, items)| {
+            J::map(vec![("heading", J::Str(heading)), ("items", J::List(items))])
+        })
+        .collect();
     Some((title, sections))
 }
 

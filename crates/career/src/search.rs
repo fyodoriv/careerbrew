@@ -440,29 +440,38 @@ pub struct App {
 }
 
 pub fn applications(io: &Io) -> Option<Vec<App>> {
-    let rows = io.read_jsonl(&io.jobs("applications.jsonl")?)?
-        .into_iter().map(|row| match row {
+    let rows = io
+        .read_jsonl(&io.jobs("applications.jsonl")?)?
+        .into_iter()
+        .map(|row| match row {
             Canon::Map(pairs) => Some(pairs),
             _ => None,
-        }).collect::<Option<Vec<_>>>()?;
+        })
+        .collect::<Option<Vec<_>>>()?;
     application_metrics(&io.root, &rows)
 }
 
 pub(crate) fn application_metrics(root: &Path, rows: &[Vec<(Canon, Canon)>]) -> Option<Vec<App>> {
-    rows.iter().map(|row| {
-        let day = local_day(root, get(row, "at"))?;
-        let stage = match get(row, "stage") {
-            Some(Canon::Str(s)) => Some(s.clone()),
-            _ => None,
-        };
-        let company = match get(row, "company") {
-            None => String::new(),
-            Some(v) if falsy(v) => String::new(),
-            Some(Canon::Str(s)) if s.is_ascii() => company_key(s),
-            _ => return None,
-        };
-        Some(App { day, stage, company })
-    }).collect()
+    rows.iter()
+        .map(|row| {
+            let day = local_day(root, get(row, "at"))?;
+            let stage = match get(row, "stage") {
+                Some(Canon::Str(s)) => Some(s.clone()),
+                _ => None,
+            };
+            let company = match get(row, "company") {
+                None => String::new(),
+                Some(v) if falsy(v) => String::new(),
+                Some(Canon::Str(s)) if s.is_ascii() => company_key(s),
+                _ => return None,
+            };
+            Some(App {
+                day,
+                stage,
+                company,
+            })
+        })
+        .collect()
 }
 
 /// A folder with a career-ops tracker: its rows join the funnel through

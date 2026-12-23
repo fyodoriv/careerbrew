@@ -144,8 +144,16 @@ fn the_command_center_answers_like_python_or_forwards() {
             "out/reports/job-switch-2026-11-01.json",
             "{}",
         ),
-        ("a news script", "out/reports/job-trends-2026-11-01.html", "<script>raw text</script>"),
-        ("an unreadable tracker shape", "career-ops/data/applications.md", "\u{1c}"),
+        (
+            "a news script",
+            "out/reports/job-trends-2026-11-01.html",
+            "<script>raw text</script>",
+        ),
+        (
+            "an unreadable tracker shape",
+            "career-ops/data/applications.md",
+            "\u{1c}",
+        ),
         ("tutor clocks", "tutor/cards.json", "{}"),
         ("a teach log", "teach/steps.jsonl", ""),
         (
