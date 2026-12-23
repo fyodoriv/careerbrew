@@ -192,7 +192,7 @@ fn project_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             let home = PathBuf::from(std::env::var_os("HOME")?);
             source
                 .strip_prefix("~/")
-                .map_or(home.clone(), |path| home.join(path))
+                .map_or(home.clone(), |path| home.join(path.trim_start_matches('/')))
         } else if source.starts_with('~') {
             return None;
         } else {
