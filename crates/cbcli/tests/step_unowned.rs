@@ -952,6 +952,32 @@ fn data_set_replaces_a_field_in_a_single_line_flow_profile() {
     }
 }
 
+#[test]
+fn data_set_keeps_an_indented_profile_and_document_markers() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "set-indented-profile",
+        cli: &[],
+        files: &[
+            PLAIN,
+            (
+                "profile.yaml",
+                "---\n  name: Past Name # keep\n  skills: [Rust]\n...\n",
+            ),
+        ],
+    });
+    let args = ["data", "set", "profile.yaml", "--name", "Future Name"];
+    let got = observe(&home, &args, &Side::Native);
+    assert_eq!(got.code, Some(0), "{got:?}");
+    assert_eq!(
+        std::fs::read_to_string(home.data.join("profile.yaml")).unwrap(),
+        "---\n  name: \"Future Name\" # keep\n  skills: [Rust]\n...\n"
+    );
+    if common::repo().join(".venv/bin/python").is_file() {
+        assert_eq!(got, observe(&home, &args, &Side::Python));
+    }
+}
+
 // ---------- review ----------
 
 const PAGES_OFF: (&str, &str) = ("settings.yaml", "run_pages: false\n");

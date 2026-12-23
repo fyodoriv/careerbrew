@@ -1167,6 +1167,7 @@ fn profile_spans<'a>(
 ) -> Option<Vec<(&'a str, usize, usize)>> {
     let mut spans = Vec::new();
     let mut target = false;
+    let mut root_indent = None;
     let mut offset = 0;
     for line in text.split_inclusive('\n') {
         let start = offset;
@@ -1176,13 +1177,18 @@ fn profile_spans<'a>(
         if stripped.is_empty() || stripped.starts_with('#') {
             continue;
         }
-        if stripped.len() != body.len() || stripped.starts_with("- ") {
+        if body == "---" || body == "..." {
+            target = false;
+            continue;
+        }
+        let indent = body.len() - stripped.len();
+        if indent != *root_indent.get_or_insert(indent) || stripped.starts_with("- ") {
             if target {
                 return None;
             }
             continue;
         }
-        let (raw_key, after) = body.split_once(':')?;
+        let (raw_key, after) = stripped.split_once(':')?;
         let spelling = raw_key.trim_end_matches(' ');
         let spelling = spelling
             .strip_prefix('"')
@@ -1196,7 +1202,7 @@ fn profile_spans<'a>(
         target = false;
         if let Some((_, value)) = fields.iter().find(|(name, _)| *name == spelling) {
             target = true;
-            let colon_end = start + raw_key.len() + 1;
+            let colon_end = start + indent + raw_key.len() + 1;
             let scalar = after.trim_start_matches(' ');
             if scalar.is_empty() || (scalar.starts_with('#') && scalar.len() < after.len()) {
                 spans.push((*value, colon_end, colon_end));
