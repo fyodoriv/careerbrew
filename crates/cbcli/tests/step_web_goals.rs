@@ -325,7 +325,8 @@ fn plan_keeps_the_offset_from_before_the_clock_change() {
         let (status, answer) = ask(&state, GOALS, &body.to_string()).expect("goal save forwarded");
         assert_eq!(status, 200, "{day}: {answer}");
         let answer: Value = serde_json::from_str(&answer).unwrap();
-        let stored = std::fs::read_to_string(home.data.join(format!("day/plan-{day}.json"))).unwrap();
+        let stored =
+            std::fs::read_to_string(home.data.join(format!("day/plan-{day}.json"))).unwrap();
         let stored: Value = serde_json::from_str(&stored).unwrap();
         assert_eq!(answer["plan"]["schedule"], stored["schedule"]);
         let study = &stored["schedule"][0];
