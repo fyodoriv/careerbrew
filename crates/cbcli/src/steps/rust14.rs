@@ -799,7 +799,7 @@ fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     let invalid_state = || {
         Outcome {
         stdout: String::new(),
-        stderr: "error: notification queue could not be safely read. Check day/notifications.json with careerbrew data show day/notifications.json --keys before retrying.\n".into(),
+        stderr: "error: notification queue could not be safely read. Restore a readable copy of day/notifications.json from your backup before retrying.\n".into(),
         code: 2,
         emit_event: false,
     }
@@ -871,14 +871,22 @@ fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         }
     };
     let done = careerbrew_setup::value::to_canon(&done);
-    let status = string(&done, "status")?;
+    let status = match string(&done, "status") {
+        Some(status) => status,
+        None => return Some(invalid_state()),
+    };
     let mut line = format!("{id}: {status}");
     if status == "snoozed" {
-        let until = string(&done, "snooze_until")?;
+        let Some(until) = string(&done, "snooze_until").and_then(|until| until.get(11..16)) else {
+            return Some(invalid_state());
+        };
         line.push_str(" until ");
-        line.push_str(until.get(11..16)?);
+        line.push_str(until);
     }
     line.push('\n');
+    if string(&done, "kind") == Some("suggestion") && matches!(action, "accept" | "dismiss") {
+        line.push_str(" (the suggestion is decided in the inbox too)");
+    }
     Some(written(ctx, "notify.act", started, line))
 }
 

@@ -1680,12 +1680,6 @@ fn feed_research(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         _ => return cli_error(ctx, "work.feed", "feederror", NOT_A_LIST),
     };
     let unknown = format!("no feed event {id} (see: careerbrew work feed links)");
-    if feed_lock_no_events(root) {
-        if make_dirs(root, &["work", "feed"]).is_none() || touch(&root.join("work/feed/.lock")).is_none() {
-            return cli_error(ctx, "work.feed", "feederror", "could not lock the feed; check the feed folder before retrying");
-        }
-        return cli_error(ctx, "work.feed", "feederror", &unknown);
-    }
     let vault = vault_context()?;
     if vault.root != ctx.root {
         return None;

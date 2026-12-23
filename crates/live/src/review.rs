@@ -392,7 +392,10 @@ fn codeowners(
             "{repo_api}/contents/{where_}?ref={}",
             careerbrew_sources::connectors::urlencode(base)
         )))? {
-            if let Some(content) = field(&got, "content").and_then(Value::as_str) {
+            if let Some(content) = field(&got, "content")
+                .and_then(Value::as_str)
+                .filter(|content| !content.is_empty())
+            {
                 let compact = content.split_whitespace().collect::<String>();
                 let decoded = STANDARD
                     .decode(compact)

@@ -214,3 +214,59 @@ fn research_refuses_duplicate_saved_ids_before_creating_a_lock() {
     common::assert_refused(&home, &args, "duplicate saved feed ids");
     assert!(!home.data.join("work/feed/.lock").exists());
 }
+
+#[test]
+fn feed_research_waits_for_the_first_import() {
+    use std::process::Stdio;
+
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "handover-research-first-import",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("work/feed/.lock", ""),
+            (
+                "research.json",
+                r#"[{"url":"https://example.com/demo","summary":"Synthetic route"}]"#,
+            ),
+        ],
+    });
+    let feed = home.data.join("work/feed");
+    let input = home.data.join("research.json");
+    let args = [
+        "work",
+        "feed",
+        "research",
+        "demo-existing",
+        input.to_str().unwrap(),
+    ];
+    let run = |mut command: std::process::Command| {
+        common::restore(&home);
+        let lock = careerbrew_vault::lock::acquire_exact(&feed.join(".lock")).unwrap();
+        let child = command
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        // The import owns the feed lock before research starts. Give research
+        // a chance to observe the feed before the first events file exists.
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        std::fs::write(
+            feed.join("events.jsonl"),
+            r#"{"id":"demo-existing","at":"2026-11-20T07:00:00Z","source":"chat","triage":"fyi","links":["https://example.com/demo"]}"#,
+        )
+        .unwrap();
+        drop(lock);
+        common::observation(&home, child.wait_with_output().unwrap())
+    };
+    let mut python = common::python(&home, &args);
+    python.env("CAREERBREW_NATIVE", "off");
+    let want = run(python);
+    let mut native = std::process::Command::new(common::BIN);
+    native.args(args);
+    common::base(&mut native, &home);
+    let got = run(native);
+    assert_eq!(want.code, Some(0), "{want:?}");
+    assert_eq!(got, want);
+}

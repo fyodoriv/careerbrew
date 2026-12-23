@@ -439,7 +439,35 @@ fn dismissing_a_goal_notification_matches_python() {
     let args = ["notify", "act", "n-0001", "dismiss"];
     let (want, _) = compare_live(&home, &args, true, "dismiss goal notification");
     assert_eq!(want.code, Some(0));
-    assert_eq!(want.stdout, "n-0001: dismissed\n");
+    assert_eq!(
+        want.stdout,
+        "n-0001: dismissed (the suggestion is decided in the inbox too)\n"
+    );
+}
+
+#[test]
+fn invalid_notification_queue_explains_recovery_before_writing() {
+    strict("2026-11-20T09:00:00+00:00");
+    const QUEUE: &str = r#"{"items":[{"id":"synthetic"}]}"#;
+    let home = prepare_setup(&Setup {
+        id: "notify-queue-recovery",
+        cli: &[],
+        files: &[(".plaintext", ""), ("day/notifications.json", QUEUE)],
+    });
+    restore(&home);
+    let mut cmd = std::process::Command::new(BIN);
+    cmd.args(["notify", "act", "synthetic", "read"]);
+    base(&mut cmd, &home);
+    let out = cmd.output().unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    let error = String::from_utf8(out.stderr).unwrap();
+    assert!(error.contains("Restore a readable copy of day/notifications.json from your backup"));
+    assert!(!home.data.join("logs/events.jsonl").exists());
+    assert!(!home.data.join("day/notifications.lock").exists());
+    assert_eq!(
+        std::fs::read_to_string(home.data.join("day/notifications.json")).unwrap(),
+        QUEUE
+    );
 }
 
 #[test]
@@ -928,6 +956,62 @@ fn configured_live_cycle_reports_missing_acquisition() {
 }
 
 #[test]
+fn configured_live_cycle_saves_python_fractional_timestamps() {
+    strict("2026-11-20T09:00:00+00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "cycle-fractional-clock",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("work/live/state.json", STARTED_NO_SOURCES),
+        ],
+    });
+    let reply = home._dir.path().join("reply.json");
+    std::fs::write(&reply, r#"{"messages":[]}"#).unwrap();
+    let acquired_at = chrono::DateTime::parse_from_rfc3339("2026-11-20T08:59:00+00:00").unwrap();
+    std::fs::File::open(&reply)
+        .unwrap()
+        .set_times(std::fs::FileTimes::new().set_modified(
+            std::time::UNIX_EPOCH + std::time::Duration::from_secs(acquired_at.timestamp() as u64),
+        ))
+        .unwrap();
+    std::fs::write(
+        home._dir.path().join("snap/data/work/live-sources.yaml"),
+        format!(
+            "sources:\n- name: chat\n  kind: chat\n  adapter: file\n  required: true\n  inbox: {}\n",
+            reply.display(),
+        ),
+    )
+    .unwrap();
+    let clock = "2026-11-20T09:00:00.125000+00:00";
+    with_env(&mut home, "CAREERBREW_NOW", clock);
+    let args = ["work", "live", "cycle"];
+    let run = |side| {
+        let output = observe(&home, &args, &side);
+        let saved = |path| {
+            let text = std::fs::read_to_string(home.data.join(path)).unwrap();
+            serde_json::from_str::<serde_json::Value>(&text).unwrap()
+        };
+        (
+            output,
+            saved("work/live/cycles.jsonl"),
+            saved("work/live/state.json"),
+        )
+    };
+    let (python, python_cycle, python_state) = run(Side::Python);
+    let (native, native_cycle, native_state) = run(Side::Native);
+    assert_eq!(python.code, Some(0), "{python:?}");
+    assert_eq!(native.code, python.code);
+    assert_eq!(native.stdout, python.stdout);
+    assert_eq!(native.events, python.events);
+    assert_eq!(native_cycle, python_cycle);
+    assert_eq!(native_state, python_state);
+    assert_eq!(native_cycle["sources"]["chat"]["health"], "healthy");
+    assert_eq!(native_cycle["at"], clock);
+    assert_eq!(native_state["last"]["at"], clock);
+}
+
+#[test]
 fn live_cycle_reuses_the_python_inbox_fingerprint() {
     strict("2026-11-20T09:00:00+00:00");
     let home = prepare_setup(&Setup {
@@ -1153,6 +1237,45 @@ fn recorded_review_counts_people_and_never_prints_the_draft() {
         assert_same(&home, &args, true, "recorded draft check");
         assert_eq!(observe(&home, &args, &Side::Native).code, Some(code));
     }
+}
+
+#[test]
+fn review_uses_root_codeowners_when_the_first_file_is_empty() {
+    strict("2026-11-20T09:00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "review-empty-codeowners",
+        cli: &[],
+        files: &[(
+            "work/connectors.yaml",
+            "connectors: [{kind: github, token: 'env:CB_T', user: me}]\n",
+        )],
+    });
+    let fixtures = home._dir.path().join("http-fixtures");
+    copy_tree(&repo().join("tests/fixtures/http"), &fixtures);
+    let github = fixtures.join("api.github.com");
+    std::fs::rename(
+        github.join("repos_example_shop_contents_.github_CODEOWNERS.json"),
+        github.join("repos_example_shop_contents_CODEOWNERS.json"),
+    )
+    .unwrap();
+    std::fs::write(
+        github.join("repos_example_shop_contents_.github_CODEOWNERS.json"),
+        r#"{"content":""}"#,
+    )
+    .unwrap();
+    with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    with_env(&mut home, "CB_T", "synthetic-not-a-token");
+    let args = [
+        "work",
+        "review-ask",
+        "https://github.com/example/shop/pull/7",
+    ];
+    let (want, _) = compare_live(&home, &args, true, "empty first CODEOWNERS");
+    assert_eq!(want.code, Some(0), "{want:?}");
 }
 
 #[test]
@@ -1476,6 +1599,38 @@ fn empty_plugin_roster_feed_mark_and_retriage_match_python() {
         &["work", "feed", "retriage"],
     ] {
         assert_same(&home, args, true, "empty plugin roster");
+    }
+}
+
+#[test]
+fn team_remove_changes_only_the_local_roster_with_plugin_members() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "remove-local-person-with-plugin-roster",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            DEMO_PLUGIN_LOCK,
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\nlive:\n  team: members.yaml\n",
+            ),
+            (
+                "plugins/demo/members.yaml",
+                "team: [{name: Plugin Person, chat: U0PLUGIN}]\n",
+            ),
+            (
+                "work/team.yaml",
+                "team: [{name: Local Person, chat: U0LOCAL}]\n",
+            ),
+        ],
+    });
+    for (name, code) in [("Local Person", 0), ("Plugin Person", 2)] {
+        let args = ["work", "team", "remove", name];
+        let (want, _) = compare_live(&home, &args, true, "remove with an installed roster");
+        assert_eq!(want.code, Some(code), "{want:?}");
+        assert!(home.data.join("plugins/demo/members.yaml").exists());
     }
 }
 

@@ -578,11 +578,58 @@ fn configured_outlook_refresh_and_collection_match_python() {
             ),
         ],
     });
+    with_env(&mut h, "SYNTHETIC_OUTLOOK", "synthetic-refresh-value");
+    compare_outlook_collection(
+        &mut h,
+        r#"{"access_token":"synthetic-access","expires_in":3600}"#,
+    );
+}
+
+#[test]
+fn configured_outlook_refresh_persists_the_rotated_token_like_python() {
+    strict(NOW);
+    let mut h = prepare_setup(&Setup {
+        id: "handover-outlook-rotation",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (
+                "work/connectors.yaml",
+                "connectors: [{kind: outlook, auth: device, client_id: demo-client, token: 'keychain:synthetic-outlook'}]\n",
+            ),
+        ],
+    });
+    fake_tools(
+        &mut h,
+        &[(
+            "security",
+            r#"case "$1" in
+                find-generic-password) printf '%s\n' synthetic-refresh-value ;;
+                -i)
+                    read -r command
+                    case "$command" in
+                        *" -w synthetic-rotated") touch "$CAREERBREW_HOME/work/rotated-fixture" ;;
+                        *) exit 1 ;;
+                    esac
+                    ;;
+                *) exit 1 ;;
+            esac"#,
+        )],
+    );
+    compare_outlook_collection(
+        &mut h,
+        r#"{"access_token":"synthetic-access","refresh_token":"synthetic-rotated","expires_in":3600}"#,
+    );
+    assert!(h.data.join("work/rotated-fixture").exists());
+}
+
+fn compare_outlook_collection(h: &mut Home, refresh_reply: &str) {
     let fixtures = h._dir.path().join("http-fixtures");
     for (path, text) in [
         (
             "login.microsoftonline.com/organizations_oauth2_v2.0_token.json",
-            r#"{"access_token":"synthetic-access","expires_in":3600}"#,
+            refresh_reply,
         ),
         (
             "graph.microsoft.com/v1.0_me_calendarView.json",
@@ -593,15 +640,50 @@ fn configured_outlook_refresh_and_collection_match_python() {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
     }
+    with_env(h, "CAREERBREW_HTTP_FIXTURES", fixtures.to_str().unwrap());
+    let (want, _) = compare_live(h, &["work", "collect"], true, "existing Outlook sign-in");
+    assert_eq!(want.code, Some(0));
+    let saved = std::fs::read_to_string(h.data.join("work/evidence.jsonl")).unwrap();
+    assert!(saved.contains("meeting-demo"));
+    assert!(!saved.contains("synthetic-access"));
+}
+
+#[test]
+fn configured_jmap_mail_read_matches_python() {
+    strict(NOW);
+    let mut h = prepare_setup(&Setup {
+        id: "handover-jmap-read",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "mail.yaml",
+                "accounts: [{kind: jmap, name: demo, token: 'env:SYNTHETIC_MAIL'}]\n",
+            ),
+        ],
+    });
+    let fixtures = h._dir.path().join("http-fixtures");
+    let server = fixtures.join("api.fastmail.com");
+    std::fs::create_dir_all(&server).unwrap();
+    std::fs::write(
+        server.join("jmap_session.json"),
+        r#"{"primaryAccounts":{"urn:ietf:params:jmap:mail":"demo"},"apiUrl":"https://api.fastmail.com/jmap/api"}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        server.join("jmap_api.json"),
+        r#"{"methodResponses":[["Mailbox/query",{"ids":["inbox-demo"]},"0"],["Email/query",{"ids":["mail-demo"],"position":0,"total":1},"0"],["Email/get",{"list":[{"id":"mail-demo","subject":"Synthetic greeting","receivedAt":"2026-11-29T10:00:00Z","from":[{"email":"sam@example.com"}]}]},"1"]]}"#,
+    )
+    .unwrap();
     with_env(
         &mut h,
         "CAREERBREW_HTTP_FIXTURES",
         fixtures.to_str().unwrap(),
     );
-    with_env(&mut h, "SYNTHETIC_OUTLOOK", "synthetic-refresh-value");
-    let (want, _) = compare_live(&h, &["work", "collect"], true, "existing Outlook sign-in");
+    with_env(&mut h, "SYNTHETIC_MAIL", "synthetic-token-value");
+    let (want, _) = compare_live(&h, &["mail", "scan"], true, "configured JMAP mailbox");
     assert_eq!(want.code, Some(0));
-    let saved = std::fs::read_to_string(h.data.join("work/evidence.jsonl")).unwrap();
-    assert!(saved.contains("meeting-demo"));
-    assert!(!saved.contains("synthetic-access"));
+    assert!(want.stdout.contains("1 message(s) from 1 account(s)"));
+    assert!(!want.stdout.contains("Synthetic greeting"));
 }

@@ -271,6 +271,47 @@ fn scaffold_with_a_distinct_installed_ladder_matches_python() {
 }
 
 #[test]
+fn scaffold_keeps_a_plugin_registered_during_git_init() {
+    let mut h = home();
+    install_acme(
+        &h,
+        "sensitive_terms: terms.txt\n",
+        &[("terms.txt", "promotion criteria\n")],
+    );
+    let incoming = h._dir.path().join("incoming");
+    std::fs::create_dir(&incoming).unwrap();
+    let saved = h._dir.path().join("snap/data");
+    std::fs::rename(saved.join(PLUGIN_LOCK), incoming.join(PLUGIN_LOCK)).unwrap();
+    std::fs::rename(saved.join("plugins/acme"), incoming.join("acme")).unwrap();
+    common::with_env(&mut h, "STAGED_PLUGIN", incoming.to_str().unwrap());
+    common::fake_tools(
+        &mut h,
+        &[(
+            "git",
+            r#"if [ "$1" = init ]; then
+                mkdir -p "$CAREERBREW_HOME/plugins"
+                cp -R "$STAGED_PLUGIN/acme" "$CAREERBREW_HOME/plugins/acme"
+                cp "$STAGED_PLUGIN/plugins.lock.json" "$CAREERBREW_HOME/plugins.lock.json"
+            fi"#,
+        )],
+    );
+
+    let args = ["plugin", "new", "Samplekit", "--no-prompt"];
+    let (want, _) = common::compare_live(&h, &args, true, "plugin registered during git init");
+    assert_eq!(want.code, Some(0));
+    assert!(!want.stdout.contains("promotion criteria"));
+    let keys = |create| careerbrew_vault::synthetic::key_for_data(&h.data, h.key.as_ref(), create);
+    let store = careerbrew_vault::store::Store::new(&h.data, true, &keys);
+    let lock = store
+        .read_text(&h.data.join(PLUGIN_LOCK), None, false)
+        .unwrap()
+        .unwrap();
+    let lock: serde_json::Value = serde_json::from_str(&lock).unwrap();
+    assert_eq!(lock["plugins"]["acme"]["name"], "acme");
+    assert_eq!(lock["plugins"]["samplekit"]["name"], "samplekit");
+}
+
+#[test]
 fn scaffold_defers_possible_ladder_collisions_before_writes() {
     let h = home();
     install_acme(

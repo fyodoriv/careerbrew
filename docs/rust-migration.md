@@ -12808,7 +12808,9 @@ The routine cases in this package include home-relative feed inputs and live
 source files, explicit first-cycle requirements, dismissal of a goal proposal
 from the notification queue, and invalid Unicode promotion levels.
 
-The draft ledger has 10 ports. The rows for an interrupted plugin install and
+The draft ledger has 14 ports. The broader configured live cycle,
+promotion and inbox, plugin roster actions, and team priority and source rows
+stay open until their inputs have Python comparisons. The rows for an interrupted plugin install and
 a notification action that risks losing work stay open. The other ports name
 standard input, proxy settings, missing source adapters, initial Outlook
 device sign-in, installed plugin resource overrides, interactive scaffolding,
@@ -12817,3 +12819,9 @@ The refusal notes cover damaged notification and feed records and paths to
 another user's home. Research checks saved records before creating its lock.
 If the feed changes under the lock or the save fails, Rust reports the error
 without replaying the operation in Python.
+
+Plugin creation reloads the installed registrations after Git initializes the
+scaffold. A plugin registered while Git runs keeps its entry. Research waits
+on the feed lock when the first import is still saving its events. Live
+cycles keep the fractional time in the saved cycle and its state, and review
+asks continue to the next CODEOWNERS location if the first file is empty.
