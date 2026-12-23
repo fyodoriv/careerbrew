@@ -2973,7 +2973,10 @@ fn goal_replan_uses_the_queue_saved_by_a_second_writer() {
             )
             .unwrap()
             .unwrap();
-            assert!(answer.starts_with("upcoming goal set: Later review."), "{answer}");
+            assert!(
+                answer.starts_with("upcoming goal set: Later review."),
+                "{answer}"
+            );
             assert_eq!(std::fs::read_to_string(path).unwrap(), other);
             let text = std::fs::read_to_string(ctx.root.join("day/plan-2026-12-07.json")).unwrap();
             let plan: serde_json::Value = serde_json::from_str(&text).unwrap();
