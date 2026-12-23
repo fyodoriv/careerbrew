@@ -211,7 +211,7 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
     };
     let item = plan.item(&id)?;
     if decision == inbox::Action::Reopen {
-        super::rust29g_real::readable_reopen(item)?;
+        super::real::readable_reopen(item)?;
     }
     let item = canon_j(item)?;
     if plan.commit(&mut emit).ok()?.is_err() {
