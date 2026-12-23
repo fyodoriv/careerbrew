@@ -12243,8 +12243,8 @@ planner's task-link reader when a competency ID matches a stored task.
 They also show its project, if one links to the task. Focus explains a
 missing ladder or level and reads stale HTTP links with either scheme case.
 
-Today, Week and the planner parts of Focus read team work hours and work
-days when personal settings omit them. The planner uses its existing
+Today, Week, the day log and the planner parts of Focus read team work
+hours and work days when personal settings omit them. The planner uses its existing
 preflight for team values it cannot apply.
 
 If a native dashboard rebuild has already written a record, the server

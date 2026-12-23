@@ -293,6 +293,33 @@ fn check_team_schedule() {
     }
 }
 
+fn check_saved_plan_does_not_forward() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join("data");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join(".plaintext"), "").unwrap();
+    std::fs::write(root.join("settings.yaml"), "timezone: Etc/UTC\n").unwrap();
+    std::env::set_var("HOME", home.path());
+    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
+    std::env::set_var("CAREERBREW_NOW", PINS[0].1);
+    let state = State::new(
+        Context::from_env().unwrap(),
+        8765,
+        Some("synthetic".into()),
+        "web/dist".into(),
+    );
+    // The store has replaced the plan when the trace fails to open a directory.
+    std::env::set_var("CAREERBREW_RUST13_WRITE_TRACE", home.path());
+    let answer = get(&state, "/api/today");
+    std::env::remove_var("CAREERBREW_RUST13_WRITE_TRACE");
+    let Outcome::Answer(answer) = answer else {
+        panic!("the saved plan handed over");
+    };
+    assert_eq!(answer.status, 500);
+    assert!(root.join("day/plan-2026-11-20.json").is_file());
+}
+
 /// One test: the view reads the data folder from the process environment.
 #[test]
 fn the_focus_blocks_answer_as_python() {
@@ -423,6 +450,7 @@ fn the_focus_blocks_answer_as_python() {
         std::env::remove_var("CAREERBREW_NOW");
     }
     check_team_schedule();
+    check_saved_plan_does_not_forward();
     // The planted files are read: without them these lines cannot appear.
     for seen in ["alpha", "1 of ", "tied with", "plugin", "acme-eng"] {
         assert!(bodies.contains(seen), "{seen}: {bodies}");

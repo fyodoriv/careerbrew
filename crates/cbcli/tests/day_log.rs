@@ -135,7 +135,8 @@ fn without_clock(body: &str) -> String {
 fn api_daylog_is_native_and_matches_python() {
     let record: Value = serde_json::from_str(include_str!("fixtures/day_log.json")).unwrap();
     let mut failed = Vec::new();
-    for case in record["cases"].as_array().unwrap() {
+    let team: Value = serde_json::from_str(include_str!("fixtures/web_team_daylog.json")).unwrap();
+    for case in record["cases"].as_array().unwrap().iter().chain([&team]) {
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path().canonicalize().unwrap();
         let (root, _key) = home_of(case, &base);

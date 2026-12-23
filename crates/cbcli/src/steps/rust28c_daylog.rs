@@ -179,7 +179,7 @@ fn save<T>(
     // Only `--show` prints the log, and on a terminal Python prints all of it.
     let served = if ctx.terminal() {
         !show && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
-    } else if grade_settings.is_some() {
+    } else if grade_settings.is_some() || web {
         super::planner_hidden(ctx)?
     } else {
         hidden_view(ctx)?
@@ -192,7 +192,13 @@ fn save<T>(
     let root = &ctx.root;
     let cfg = match grade_settings {
         Some(cfg) => cfg,
-        None if web => careerbrew_day::loader::web_settings(&store, root)?,
+        None if web => careerbrew_day::loader::settings_with_schedule(
+            &store,
+            root,
+            true,
+            Some(ctx.team_layers()?),
+            false,
+        )?,
         None => settings(&store, root, true)?,
     };
     let cfg_days = cfg.inputs.days;

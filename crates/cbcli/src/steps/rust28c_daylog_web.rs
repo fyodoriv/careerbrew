@@ -158,7 +158,18 @@ fn run(dry: bool) -> Option<String> {
         root,
         reg: &reg,
     };
-    if ctx.team_defaults_present() {
+    let plugins_present = ctx.plugins_present();
+    if plugins_present
+        && (super::plugin_folder_missing(&ctx)
+            || careerbrew_setup::plugins::installed()
+                .ok()?
+                .iter()
+                .any(|plugin| {
+                    plugin.manifest["provides"]
+                        .get("evidence_sources")
+                        .is_some_and(|value| !value.is_null())
+                }))
+    {
         return None;
     }
     // The inbox and the kept days are read first: the save changes neither,
@@ -201,7 +212,14 @@ fn run(dry: bool) -> Option<String> {
         pm.remember(&ctx.root).ok()?;
         Some((pm, grade, log, report))
     };
-    let saved = daylog::save_today(&ctx, wall, false, true, &|_| false, check);
+    let saved = daylog::save_today(
+        &ctx,
+        wall,
+        false,
+        true,
+        &|path| plugins_present && path == "plugins.lock.json",
+        check,
+    );
     if dry {
         return passed.get().then(String::new);
     }
