@@ -6,8 +6,8 @@ use crate::career_ops::{
 };
 use crate::clock::py_now_utc;
 use crate::stored::{
-    ascii_fold, float_repr, get, j_write, pairs, pct, plain_path, py_round, score_of, text_or,
-    unique, J,
+    float_repr, get, j_write, pairs, pct, plain_path, py_round, py_text, score_of, text_or, unique,
+    J,
 };
 use crate::when;
 use careerbrew_vault::atomic::StoreError;
@@ -383,20 +383,42 @@ fn readiness(root: &Path, vault: &Context, knowledge: &Path, now: when::At) -> O
             .read_yaml(&root.join("settings.yaml"), Canon::Map(vec![]), false)
             .ok()?,
     )?;
-    let level = ascii_fold(&text_or(&settings, "target_level", "senior")?)?;
-    if !unique(&settings)
-        || team_defaults_present(root)
-        || get(&settings, "selected_team").is_some()
-        || knowledge.join("knowledge").exists()
-        || root.join("tutor/gap-items.yaml").try_exists().ok()?
-        || level.replace(['-', '_'], " ").split_whitespace().any(|w| {
-            matches!(
-                w,
-                "staff" | "staff+" | "principal" | "distinguished" | "fellow"
-            )
-        })
-    {
+    if !unique(&settings) || knowledge.join("knowledge").exists() {
         return None;
+    }
+    let level = if let Some(value) = get(&settings, "target_level") {
+        py_text(value)?
+    } else {
+        let team = get(&settings, "selected_team");
+        careerbrew_setup::team_settings::layers(vault, team, false)
+            .ok()?
+            .get("target_level")
+            .map_or_else(|| Some("senior".to_owned()), |(value, _)| py_text(value))?
+    };
+    let generated = vault
+        .store()
+        .read_yaml(
+            &root.join(careerbrew_tutor::engine::gap_items_path()),
+            Canon::Map(vec![]),
+            false,
+        )
+        .ok()?;
+    let generated = pairs(generated)?;
+    match get(&generated, "items") {
+        Some(Canon::List(items)) => {
+            for item in items {
+                let Canon::Map(fields) = item else {
+                    return None;
+                };
+                if !matches!(get(fields, "id"), Some(Canon::Str(_)))
+                    || !matches!(get(fields, "topic"), Some(Canon::Str(_)))
+                {
+                    return None;
+                }
+            }
+        }
+        Some(_) => return None,
+        None => {}
     }
     let cards = vault
         .store()
@@ -419,7 +441,7 @@ fn readiness(root: &Path, vault: &Context, knowledge: &Path, now: when::At) -> O
             return None;
         }
     }
-    let topics = ["data structures", "system design", "behavioral"].map(String::from);
+    let topics = careerbrew_tutor::engine::target_topics(&level);
     let items = plugin_tutor_knowledge()?;
     let ready =
         careerbrew_tutor::engine::readiness(root, knowledge.parent()?, &items, &[], &topics, now)

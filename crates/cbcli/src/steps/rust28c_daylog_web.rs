@@ -138,15 +138,20 @@ fn grade_counts(ladder: &Value) -> Option<Option<[i64; 3]>> {
 
 /// The response body of `GET /api/daylog`, as Python's handler writes it.
 pub fn web_daylog() -> Option<String> {
-    run(false)
+    run(false, true)
+}
+
+/// After a decision, keep the same local-only calendar used by its preflight.
+pub(super) fn after_inbox_decision() -> Option<String> {
+    run(false, false)
 }
 
 /// Every check of `web_daylog`, with no write: None where it would refuse.
 pub(super) fn ready() -> Option<()> {
-    run(true).map(|_| ())
+    run(true, false).map(|_| ())
 }
 
-fn run(dry: bool) -> Option<String> {
+fn run(dry: bool, remote_calendars: bool) -> Option<String> {
     let env = Env {
         columns: None,
         stdout_is_terminal: false,
@@ -199,7 +204,7 @@ fn run(dry: bool) -> Option<String> {
         pm.remember(&ctx.root).ok()?;
         Some((pm, grade, log, report))
     };
-    let saved = daylog::save_today(&ctx, wall, false, true, &|_| false, check);
+    let saved = daylog::save_web(&ctx, wall, remote_calendars, check);
     if dry {
         return passed.get().then(String::new);
     }

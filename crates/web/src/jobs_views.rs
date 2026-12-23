@@ -38,7 +38,6 @@ use serde_json::Value;
 use std::io::ErrorKind;
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 
 type Pairs = Vec<(Canon, Canon)>;
@@ -99,10 +98,6 @@ fn center_j(value: &Center) -> Option<J> {
     })
 }
 
-/// The server runs one thread for each connection, and a pick reads, plans
-/// and writes `jobs/chosen.json`: one at a time, or a pick is lost.
-static PICKS: Mutex<()> = Mutex::new(());
-
 /// The `choose` and `unchoose` branch of `server.post`; None forwards.
 pub fn post(ctx: &Context, dist: &Path, path: &str, body: &Value) -> Option<Answer> {
     let body = body.as_object()?;
@@ -138,14 +133,16 @@ pub fn post(ctx: &Context, dist: &Path, path: &str, body: &Value) -> Option<Answ
         None
     };
     let root = &ctx.root;
-    // Held until the plan is saved. A panic leaves no state behind the lock.
-    let _one = PICKS.lock().unwrap_or_else(PoisonError::into_inner);
     let current = root.join("jobs/chosen.json");
     let unavailable = || {
         Some(Err((
             409,
             "the saved job choices are unavailable; check the selections before you retry".into(),
         )))
+    };
+    // Share the lock with the CLI. Reread the selection after getting it.
+    let Ok(_lock) = careerbrew_vault::lock::acquire_parent(&current) else {
+        return unavailable();
     };
     match std::fs::symlink_metadata(&current) {
         Ok(meta) if !meta.is_file() => return unavailable(),

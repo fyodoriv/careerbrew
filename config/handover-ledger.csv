@@ -269,3 +269,5 @@ GET /api/jobs;GET /api/jobs/search,Match a posting's liveness record when the re
 GET /api/work/projects,Show the prep gates and source staleness of a saved project with a numeric text limit.,crates/web/src/work_views.rs::work_projects,normal,done,#1923
 POST /api/pm/draft;POST /api/pm/send,Save or send a linked update with Unicode separators and refuse a bare Unicode reference before writing.,crates/web/src/acts.rs::pm_draft;crates/web/src/pm_send.rs::check_refs,normal,done,#1923
 GET /api/indie,"Read an active local checkout with TASKS.md, Git outcomes and no live metric source on the first and repeated read.",crates/web/src/work_rest/indie.rs::board,normal,done,#1923
+POST /api/jobs/choose;POST /api/jobs/unchoose,Update an existing job selection using a personal or selected team staff level and saved tutor items.,crates/web/src/jobs_views.rs::post;crates/career/src/strategy.rs::prepare,state,done,#1923
+GET /api/daylog,Build and save the day log and PM draft with a configured static Outlook calendar.,crates/cbcli/src/steps/rust28c_daylog_web.rs::web_daylog;crates/day/src/meetings.rs::load,normal,done,#1923

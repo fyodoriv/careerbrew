@@ -995,7 +995,10 @@ fn jobs_strategy_refuses_before_writing() {
             files,
         });
         // Two checks of one URL: the newest one counts, as in Python.
-        if files[0].0 == "career-ops/data/liveness-checks.tsv" {
+        if matches!(
+            files[0].0,
+            "career-ops/data/liveness-checks.tsv" | "settings.yaml"
+        ) {
             same(&home, &args, files[0].0);
             continue;
         }

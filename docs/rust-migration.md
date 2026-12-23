@@ -12861,3 +12861,7 @@ New-user setup checks readiness inputs before it writes and stops locally if a l
 Bulk encryption skips symlinks. Damaged installed files can still go through the Python plugin removal path.
 
 **Active local Indie checkouts (#1831).** The native Indie board reads Git history, task backend settings, TASKS.md, the goal, the license, workflow folders, and Cargo from a checked-out repository. It stages the same six-hour cache record as Python and writes it after building the board and goal. GitHub reads and configured metric commands or Stripe still hand over before the cache write.
+
+**Job selection with saved staff or team settings (#1831).** The native strategy reads the effective target level and the saved tutor gap items before rebuilding a selection. The native CLI and web server lock the selection directory before they read and update it, so two native decisions can preserve each other’s selections.
+
+**Day log with static Outlook credentials (#1831).** A standalone day-log request reads the same supported Graph calendars as Week before it writes the log or shown PM draft. Inbox decisions keep their local-calendar checks so a saved decision does not start a second live read.

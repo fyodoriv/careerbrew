@@ -154,7 +154,19 @@ pub(in crate::steps) fn save_today<T>(
     also: &dyn Fn(&str) -> bool,
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
-    save(ctx, wall, show, web, None, also, check)
+    save(ctx, DayPlan::new(wall), show, web, None, also, check)
+}
+
+/// A standalone day-log read can fetch the same static Graph sources as Week.
+pub(super) fn save_web<T>(
+    ctx: &Ctx,
+    wall: i64,
+    remote_calendars: bool,
+    check: impl FnOnce(&Saved) -> Option<T>,
+) -> Option<Option<(Saved, T)>> {
+    let mut today = DayPlan::new(wall);
+    today.remote_calendars = remote_calendars;
+    save(ctx, today, false, true, None, &|_| false, check)
 }
 
 /// PM grading has already checked the effective schedule and ladder.
@@ -165,12 +177,20 @@ pub(super) fn save_for_grading<T>(
     also: &dyn Fn(&str) -> bool,
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
-    save(ctx, wall, false, false, Some(cfg), also, check)
+    save(
+        ctx,
+        DayPlan::new(wall),
+        false,
+        false,
+        Some(cfg),
+        also,
+        check,
+    )
 }
 
 fn save<T>(
     ctx: &Ctx,
-    wall: i64,
+    today: DayPlan,
     show: bool,
     web: bool,
     grade_settings: Option<careerbrew_day::loader::Cfg>,
@@ -199,12 +219,12 @@ fn save<T>(
         None => settings(&store, root, true)?,
     };
     let cfg_days = cfg.inputs.days;
-    let today = DayPlan::new(wall);
     let day = today.day.0;
     let home = home(root, today.day, true, true, &|rel| {
         matches!(rel, ".plaintext" | PROJECTS | GOALS | meetings::FILE)
             || output_terms_file(rel)
             || data_file(rel)
+            || (today.remote_calendars && matches!(rel, "work/sources.yaml" | "work/connectors.yaml"))
             || also(rel)
             // The empty lists `careerbrew init` writes.
             || crate::steps::rust15::initial_list_ok(root, rel)

@@ -57,7 +57,7 @@ fn view(ctx: &Ctx, key: &str, head: &J) -> Answer {
     };
     let saved = super::wall_now(ctx)
         .and_then(|wall| daylog::save_today(ctx, wall, false, true, &|_| false, |_| Some(()))?);
-    let Some(view) = saved.and_then(|_| daylog_web::web_daylog()) else {
+    let Some(view) = saved.and_then(|_| daylog_web::after_inbox_decision()) else {
         return failed();
     };
     let head = json::dumps(head);

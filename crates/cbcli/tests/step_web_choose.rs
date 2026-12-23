@@ -417,11 +417,7 @@ fn choose_and_unchoose_match_the_python_handler() {
             (UNCHOOSE, r#"{"posting_id": "é"}"#),
         ],
     );
-    let team = home(
-        "web-choose-team",
-        &[&["plugin", "add", "tests/fixtures/plugin-1249-team"]],
-        FILLED,
-    );
+    same_effective_levels();
     let damaged = home(
         "web-choose-damaged",
         &[],
@@ -440,25 +436,13 @@ fn choose_and_unchoose_match_the_python_handler() {
             ),
         ],
     );
-    let staff = home(
-        "web-choose-staff",
-        &[],
+    forwards(
+        &accented,
         &[
-            PLAIN,
-            PERSONAL,
-            FIRST,
-            ("settings.yaml", "target_level: staff\n"),
+            (CHOOSE, r#"{"posting_id": "1", "tier": "dream"}"#),
+            (UNCHOOSE, r#"{"posting_id": "1"}"#),
         ],
     );
-    for home in [&accented, &staff, &team] {
-        forwards(
-            home,
-            &[
-                (CHOOSE, r#"{"posting_id": "1", "tier": "dream"}"#),
-                (UNCHOOSE, r#"{"posting_id": "1"}"#),
-            ],
-        );
-    }
     // The web server owns this refusal and leaves the damaged selection alone.
     restore(&damaged);
     let before = files(&damaged);
@@ -479,4 +463,51 @@ fn choose_and_unchoose_match_the_python_handler() {
             .all(|row| row.contains("web.act") && row.contains("\"refused\"")),
         "{rows:?}"
     );
+}
+
+/// Replay two equivalent staff scopes, with a personal or a selected team level.
+fn same_effective_levels() {
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("fixtures/web_choose_levels.json")).unwrap();
+    assert_eq!(cases.len(), 2);
+    for case in cases {
+        let name = case["name"].as_str().unwrap();
+        let home = home("web-choose-levels", &[], &[]);
+        for (rel, text) in case["home"].as_object().unwrap() {
+            let path = home.data.join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text.as_str().unwrap()).unwrap();
+        }
+        let state = front(&home, "UTC");
+        for step in case["steps"].as_array().unwrap() {
+            let (status, answer) = ask(
+                &state,
+                step["path"].as_str().unwrap(),
+                step["body"].as_str().unwrap(),
+            )
+            .expect("the saved job choice is native");
+            assert_eq!(status, 200, "{name}: {answer}");
+            assert_eq!(answer, step["answer"].as_str().unwrap(), "{name}");
+            for (rel, want) in step["files"].as_object().unwrap() {
+                assert_eq!(
+                    std::fs::read_to_string(home.data.join(rel)).unwrap(),
+                    want.as_str().unwrap(),
+                    "{name}: {rel}"
+                );
+            }
+            let rows = std::fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap();
+            let events: Vec<Value> = rows
+                .lines()
+                .map(|line| {
+                    let mut event: Value = serde_json::from_str(line).unwrap();
+                    let fields = event.as_object_mut().unwrap();
+                    for key in ["ts", "ms", "v"] {
+                        fields.remove(key);
+                    }
+                    event
+                })
+                .collect();
+            assert_eq!(json!(events), step["events"], "{name}: events");
+        }
+    }
 }
