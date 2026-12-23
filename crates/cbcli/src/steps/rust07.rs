@@ -533,6 +533,10 @@ fn split_row(dry_run: bool) -> String {
 /// `machine.split_plugin_evidence` with no plugin evidence: nothing moves
 /// and nothing is written except the `work` folder `paths.sub` makes.
 fn split_plugin_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
+    let failed = || {
+        Some(super::rust14::cli_error(ctx, "machine.split-plugin-evidence",
+        "oserror", "could not check evidence storage; check work/sources.yaml, work/connectors.yaml and the local data key"))
+    };
     if ctx.plugins_present() {
         use careerbrew_setup::redaction::{installed, origin, plugin_resources};
         if !ctx.root.join("plugins").is_dir() {
@@ -566,8 +570,13 @@ fn split_plugin_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(_) => return None,
     }
-    let sources = evidence_count(&store, &work.join("sources.yaml"), "sources")?;
-    let connectors = evidence_count(&store, &work.join("connectors.yaml"), "connectors")?;
+    let Some(sources) = evidence_count(&store, &work.join("sources.yaml"), "sources") else {
+        return failed();
+    };
+    let Some(connectors) = evidence_count(&store, &work.join("connectors.yaml"), "connectors")
+    else {
+        return failed();
+    };
     let total = sources + connectors;
     std::fs::create_dir_all(&work).ok()?;
     let mut stdout = String::from(
@@ -1158,7 +1167,10 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let name = args.text("name")?;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
-    let installed = checked_plugins(ctx, &vault)?;
+    let Some(installed) = checked_plugins(ctx, &vault) else {
+        return Some(super::rust14::cli_error(ctx, "plugin.remove", "pluginerror",
+            "could not check the installed plugins; repair plugins.lock.json and the installed manifests before retrying"));
+    };
     if !installed.iter().any(|p| p.name == name) {
         let message = format!("plugin {name} is not installed (see `careerbrew plugin list`)");
         return plugin_error(ctx, "plugin.remove", "pluginerror", &installed, &message);

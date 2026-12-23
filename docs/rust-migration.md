@@ -12578,3 +12578,9 @@ Not ported yet: a plugin terminal, a terminal that is not UTF-8, and a stored ro
 - **Success**: 0 business values in denied output and 0 changes to saved records from storage refusals.
 - **Pivot**: At 1 leaked value, changed record or unexpected dispatch, keep the affected row open.
 - **Anchor**: Setup and storage handover inventory (2026), issue #1834.
+
+`data show --keys` uses the same restricted key outline as the component reader.
+A piped request can print business text only when the installed policy grants it, and a denied request can still print a restricted outline.
+Bulk encryption checks old records before changing the mode marker.
+Receipt, profile, plugin and evidence recovery keep damaged files available for repair.
+When more than one plugin is installed, new-user setup uses the first plugin in the same order as Python.

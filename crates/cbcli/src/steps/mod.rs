@@ -170,6 +170,22 @@ impl Ctx<'_> {
         )
     }
 
+    /// Visibility for commands with both a full and a restricted renderer.
+    pub fn business_visibility(&self) -> Option<bool> {
+        if self.terminal() {
+            return Some(true);
+        }
+        let shown = if self.plugins_present() {
+            careerbrew_setup::plugins::effective_policy()
+                .ok()
+                .and_then(|policy| policy.get("agent_may_read_business")?.as_bool())
+        } else {
+            Some(false)
+        };
+        self.guard(shown.is_none(), "policy");
+        shown
+    }
+
     /// Python's `cli.may_show_business()` in a home with no plugin: the
     /// terminal. None when the answer is not known: a terminal with a plugin
     /// lock, where the plugin's policy decides, so the command refuses. Off a

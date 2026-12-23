@@ -278,11 +278,8 @@ pub fn encrypt_all(store: &Store) -> Result<usize, BulkError> {
     encrypt_all_with_targets(store, &targets, |_, _| Ok(()))
 }
 
-pub(crate) fn encrypt_all_with_targets(
-    store: &Store,
-    targets: &[PathBuf],
-    fault: impl FnMut(&Path, RewritePoint) -> Result<(), BulkError>,
-) -> Result<usize, BulkError> {
+/// Check every input before changing the mode marker or writing a record.
+pub fn check_encrypt_targets(targets: &[PathBuf]) -> Result<(), BulkError> {
     for path in targets {
         let bundle_suffix = path
             .extension()
@@ -292,6 +289,15 @@ pub(crate) fn encrypt_all_with_targets(
             return Err(BulkError::Bundle);
         }
     }
+    Ok(())
+}
+
+pub(crate) fn encrypt_all_with_targets(
+    store: &Store,
+    targets: &[PathBuf],
+    fault: impl FnMut(&Path, RewritePoint) -> Result<(), BulkError>,
+) -> Result<usize, BulkError> {
+    check_encrypt_targets(targets)?;
     let marker = store.root.join(MARKER);
     match std::fs::remove_file(marker) {
         Ok(()) => {}
@@ -301,8 +307,13 @@ pub(crate) fn encrypt_all_with_targets(
     rewrite_targets(store, targets, false, fault)
 }
 
+/// Decryption includes replay copies that bulk encryption leaves out.
+pub fn decrypt_files(store: &Store) -> Result<Vec<PathBuf>, BulkError> {
+    files_with(store, true)
+}
+
 pub fn decrypt_all(store: &Store) -> Result<usize, BulkError> {
-    let targets = files_with(store, true)?;
+    let targets = decrypt_files(store)?;
     decrypt_all_with_targets(store, &targets, |_, _| Ok(()))
 }
 

@@ -1036,3 +1036,33 @@ fn review_serves_a_setting_it_does_not_read() {
     });
     assert!(assert_same(&home, &["review"], true, "ignored setting"));
 }
+
+#[test]
+fn wrong_data_key_stops_encryption_changes() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "unreadable-data-recovery",
+        cli: &[],
+        files: &[(".plaintext", ""), ("notes.txt", "keep this record\n")],
+    });
+    restore(&home);
+    let path = home.data.join("sealed.txt");
+    let sealed = careerbrew_vault::seal(
+        "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+        b"synthetic record",
+    )
+    .unwrap();
+    std::fs::write(&path, &sealed).unwrap();
+    for args in [&["data", "encrypt"][..], &["data", "decrypt", "--yes"]] {
+        let result = observe_current(&home, args, &Side::Native);
+        assert_eq!(result.code, Some(2), "{args:?}");
+        assert!(result.stdout.contains("restore the data key"), "{args:?}");
+        assert_eq!(std::fs::read(&path).unwrap(), sealed);
+        assert_eq!(
+            std::fs::read_to_string(home.data.join("notes.txt")).unwrap(),
+            "keep this record\n"
+        );
+        assert_eq!(std::fs::read(home.data.join(".plaintext")).unwrap(), b"");
+        assert!(!Path::new(&home.key).exists());
+    }
+}
