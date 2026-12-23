@@ -3311,10 +3311,9 @@ fn terminal_proofs_refuse_with_a_plugin_or_without_utf8() {
     }
 }
 
-/// A plugin's policy decides what shows, so a terminal with any plugin
-/// refuses each of the terminal reads (#1420).
+/// A plugin still limits the terminal reads without native policy support.
 #[test]
-fn terminal_reads_refuse_with_a_plugin() {
+fn terminal_reads_follow_plugin_support() {
     strict(NOW);
     let plugin = prepare_setup(&Setup {
         id: "tty-reads-plugin",
@@ -3323,8 +3322,6 @@ fn terminal_reads_refuse_with_a_plugin() {
     });
     for args in [
         &["draft", "show", "chat:a1"][..],
-        &["work", "claim", "list"],
-        &["work", "agent", "show"],
         &["work", "team", "list"],
         &["day", "question", "list"],
         &["day", "history"],
@@ -3333,6 +3330,9 @@ fn terminal_reads_refuse_with_a_plugin() {
         &["data", "show", "work/team.yaml"],
     ] {
         assert_refused_tty(&plugin, args, &format!("plugin {args:?}"));
+    }
+    for args in [&["work", "claim", "list"][..], &["work", "agent", "show"]] {
+        assert_same_tty(&plugin, args, "plugin terminal work record");
     }
 }
 
