@@ -1629,6 +1629,10 @@ fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let held = wrap_phase == "held";
     let mut limits = Vec::new();
     for step in &plan.steps {
+        // A long-running step never ends, so it has no timeout (`gate.check`).
+        if step.get("long_running").and_then(Value::as_bool)? {
+            continue;
+        }
         let name = step.get("step").and_then(Value::as_str)?;
         let minutes = step.get("timeout").and_then(Value::as_i64)?;
         limits.push((name.to_owned(), minutes));

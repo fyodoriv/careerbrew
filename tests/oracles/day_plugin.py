@@ -115,6 +115,16 @@ def inputs():
         ("end-after-failed-signin", ["end"], failed, morning),
     ):
         first.append(case(name, args, files, before=before))
+    # A long-running plugin step has no timeout; both steps have run for hours.
+    long_steps = [steps[0], {**steps[1], "longRunning": True}]
+    running = [{"step": s["step"], "status": "running", "started": f"{DAY}T05:00:00+00:00"} for s in steps]
+    long_home = {
+        **plain,
+        "plugins/demo/careerbrew-plugin.yaml": json.dumps({**manifest, "work_steps": long_steps}),
+        f"day/work-{DAY}.json": json.dumps({"day": DAY, "rows": running, "handled": {}}),
+    }
+    first.append(case("check-long-running", ["check"], long_home))
+    first.append(case("check-json-long-running", ["check", "--json"], long_home))
     seeded = {**home, "day/suggestions.jsonl": rows}
     first.append(case("suggest-again", suggest, seeded))
     return first

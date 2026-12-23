@@ -626,6 +626,59 @@
   },
   {
    "args": [
+    "check"
+   ],
+   "code": 1,
+   "events": [],
+   "files": {
+    "../src/Agentfile.yaml": "workSteps: [/demo-lost]\n",
+    ".plaintext": "",
+    "day/work-2026-11-05.json": "{\"day\": \"2026-11-05\", \"rows\": [{\"step\": \"/demo-mail\", \"status\": \"running\", \"started\": \"2026-11-05T05:00:00+00:00\"}, {\"step\": \"/demo-notes\", \"status\": \"running\", \"started\": \"2026-11-05T05:00:00+00:00\"}], \"handled\": {}}",
+    "plugins.lock.json": "{\"plugins\": {\"demo\": {\"name\": \"demo\", \"version\": \"1\", \"origin\": \"plugin:demo\", \"local_path\": \"<base>/src\"}}}",
+    "plugins/demo/careerbrew-plugin.yaml": "{\"name\": \"demo\", \"version\": \"1\", \"sensitive_terms\": \"terms.txt\", \"provides\": {\"skills\": \"skills\"}, \"work_steps\": [{\"step\": \"/demo-mail\", \"about\": \"Read the synthetic mail.\", \"uses\": [\"browser:mail\"]}, {\"step\": \"/demo-notes\", \"after\": [\"/demo-mail\"], \"about\": \"Write acmeterm notes.\", \"longRunning\": true}]}",
+    "plugins/demo/skills/demo-mail/SKILL.md": "---\ndescription: Read mail.\n---\nRead `~/demo-missing.md` first.\n",
+    "plugins/demo/skills/demo-notes/SKILL.md": "---\ndescription: Write notes.\n---\nWrite the notes.\n",
+    "plugins/demo/terms.txt": "acmeterm\n",
+    "settings.yaml": "timezone: Etc/UTC\n"
+   },
+   "name": "check-long-running",
+   "now": "2026-11-05T09:40:00+00:00",
+   "stdout": "command-paths: 1 missing path(s). repair the missing ~/ paths in the installed /work source, then agentbrew sync\nplan-steps: 1 missing legacy step(s). move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\n  /demo-mail timed out after 30 min: retry 2 of 2 (run /demo-mail again)\nready: none\nwork day check: 1 running, 1 to retry, 0 failed after a timeout\n",
+   "written": {
+    ".plaintext": "",
+    "day/work-2026-11-05.json": "{\n  \"day\": \"2026-11-05\",\n  \"handled\": {},\n  \"rows\": [\n    {\n      \"at\": \"2026-11-05T09:40:00+00:00\",\n      \"attempt\": 0,\n      \"ended\": \"\",\n      \"error_class\": \"\",\n      \"link\": \"\",\n      \"needs_you\": \"\",\n      \"next\": \"run /demo-mail again: attempt 2 of 2, after a timeout\",\n      \"retry\": true,\n      \"seconds\": null,\n      \"started\": \"2026-11-05T05:00:00+00:00\",\n      \"status\": \"waiting\",\n      \"step\": \"/demo-mail\",\n      \"summary\": \"\",\n      \"timed_out\": false,\n      \"verify\": \"\"\n    },\n    {\n      \"at\": \"\",\n      \"attempt\": 0,\n      \"ended\": \"\",\n      \"error_class\": \"\",\n      \"link\": \"\",\n      \"needs_you\": \"\",\n      \"next\": \"\",\n      \"retry\": false,\n      \"seconds\": null,\n      \"started\": \"2026-11-05T05:00:00+00:00\",\n      \"status\": \"running\",\n      \"step\": \"/demo-notes\",\n      \"summary\": \"\",\n      \"timed_out\": false,\n      \"verify\": \"\"\n    }\n  ]\n}",
+    "settings.yaml": "timezone: Etc/UTC\n"
+   }
+  },
+  {
+   "args": [
+    "check",
+    "--json"
+   ],
+   "code": 1,
+   "events": [],
+   "files": {
+    "../src/Agentfile.yaml": "workSteps: [/demo-lost]\n",
+    ".plaintext": "",
+    "day/work-2026-11-05.json": "{\"day\": \"2026-11-05\", \"rows\": [{\"step\": \"/demo-mail\", \"status\": \"running\", \"started\": \"2026-11-05T05:00:00+00:00\"}, {\"step\": \"/demo-notes\", \"status\": \"running\", \"started\": \"2026-11-05T05:00:00+00:00\"}], \"handled\": {}}",
+    "plugins.lock.json": "{\"plugins\": {\"demo\": {\"name\": \"demo\", \"version\": \"1\", \"origin\": \"plugin:demo\", \"local_path\": \"<base>/src\"}}}",
+    "plugins/demo/careerbrew-plugin.yaml": "{\"name\": \"demo\", \"version\": \"1\", \"sensitive_terms\": \"terms.txt\", \"provides\": {\"skills\": \"skills\"}, \"work_steps\": [{\"step\": \"/demo-mail\", \"about\": \"Read the synthetic mail.\", \"uses\": [\"browser:mail\"]}, {\"step\": \"/demo-notes\", \"after\": [\"/demo-mail\"], \"about\": \"Write acmeterm notes.\", \"longRunning\": true}]}",
+    "plugins/demo/skills/demo-mail/SKILL.md": "---\ndescription: Read mail.\n---\nRead `~/demo-missing.md` first.\n",
+    "plugins/demo/skills/demo-notes/SKILL.md": "---\ndescription: Write notes.\n---\nWrite the notes.\n",
+    "plugins/demo/terms.txt": "acmeterm\n",
+    "settings.yaml": "timezone: Etc/UTC\n"
+   },
+   "name": "check-json-long-running",
+   "now": "2026-11-05T09:40:00+00:00",
+   "stdout": "{\"checked\": 1, \"retry\": [\"/demo-mail\"], \"failed\": [], \"ready\": [], \"preflight\": [\"command-paths: 1 missing path(s). repair the missing ~/ paths in the installed /work source, then agentbrew sync\", \"plan-steps: 1 missing legacy step(s). move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"]}\n",
+   "written": {
+    ".plaintext": "",
+    "day/work-2026-11-05.json": "{\n  \"day\": \"2026-11-05\",\n  \"handled\": {},\n  \"rows\": [\n    {\n      \"at\": \"2026-11-05T09:40:00+00:00\",\n      \"attempt\": 0,\n      \"ended\": \"\",\n      \"error_class\": \"\",\n      \"link\": \"\",\n      \"needs_you\": \"\",\n      \"next\": \"run /demo-mail again: attempt 2 of 2, after a timeout\",\n      \"retry\": true,\n      \"seconds\": null,\n      \"started\": \"2026-11-05T05:00:00+00:00\",\n      \"status\": \"waiting\",\n      \"step\": \"/demo-mail\",\n      \"summary\": \"\",\n      \"timed_out\": false,\n      \"verify\": \"\"\n    },\n    {\n      \"at\": \"\",\n      \"attempt\": 0,\n      \"ended\": \"\",\n      \"error_class\": \"\",\n      \"link\": \"\",\n      \"needs_you\": \"\",\n      \"next\": \"\",\n      \"retry\": false,\n      \"seconds\": null,\n      \"started\": \"2026-11-05T05:00:00+00:00\",\n      \"status\": \"running\",\n      \"step\": \"/demo-notes\",\n      \"summary\": \"\",\n      \"timed_out\": false,\n      \"verify\": \"\"\n    }\n  ]\n}",
+    "settings.yaml": "timezone: Etc/UTC\n"
+   }
+  },
+  {
+   "args": [
     "suggest",
     "--plugin",
     "demo",
