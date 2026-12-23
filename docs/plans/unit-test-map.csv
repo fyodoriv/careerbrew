@@ -48,7 +48,6 @@ tests/unit/test_corporate_ready.py,partly,crates/cbcli/tests/step_rust08.rs::pai
 tests/unit/test_data_show.py,partly,crates/cbcli/tests/step_unowned.rs::data_show_matches_python,"Leak: Add the protected folder matrix, symlinks and stdout redaction for unknown or restricted business paths."
 tests/unit/test_day_sessions_page.py,gap,,"Leak: Check host session document validation, error redaction, ordering, merge-by-ID and status lifting."
 tests/unit/test_grader_findings.py,gap,,"Leak: Check plugin removal cleanup, symlink rejection, corporate restore and protection of the machine role."
-tests/unit/test_issue_1123_eval_index.py,partly,crates/voice/tests/eval_cases.rs::privacy_scan_uses_only_the_synthetic_git_checkout,Leak: Check index refresh during the scan and that only a refresh of the synthetic index returns scan-incomplete.
 tests/unit/test_issue_141.py,partly,crates/cbcli/tests/step_rust28a.rs::open_and_notify_open_write_the_first_token_as_python_does,"Leak: Check restart token reuse, strict cookies, cookie page scope and the story pass-count contract."
 tests/unit/test_issue_199.py,gap,,"Leak: Check Outlook device sign-in, default client and tenant, refusal without a token save and refresh behavior."
 tests/unit/test_issue_238.py,partly,crates/day/tests/pm_sent_coverage.rs::unique_retained_channel_and_direct_messages_are_covered,Leak: Check recording an owner sent message from the hook and learning added lines only at the threshold.
