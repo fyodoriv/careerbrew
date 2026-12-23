@@ -98,23 +98,16 @@ jobs:
         with:
           enable-cache: false
           python-version: "3.12.16"
-      - name: Check for a process tracer
+      - name: Record pinned Python verification phases twice
         run: |
-          if ! command -v strace; then
-            sudo apt-get update -qq
-            sudo apt-get install -y strace
-          fi
-      - name: Record twice and replay the selected suites without Python
-        id: record
-        env:
-          STEP_SUITES: ${{ inputs.suites }}
-        run: scripts/step-oracle.sh hosted
-      - name: Upload changed answers only
-        if: steps.record.outputs.changed == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          scripts/component-oracle.sh record-verify
+          cp xtask/tests/fixtures/oracle/verify.json "${RUNNER_TEMP}/verify.json"
+          scripts/component-oracle.sh record-verify
+          cmp xtask/tests/fixtures/oracle/verify.json "${RUNNER_TEMP}/verify.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: step-answers
-          path: ${{ runner.temp }}/step-answers/step_*.json
+          name: phase-answers
+          path: xtask/tests/fixtures/oracle/verify.json
           if-no-files-found: error
           retention-days: 7
 
