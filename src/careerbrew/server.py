@@ -31,6 +31,7 @@ import os
 import re
 import secrets as pysecrets
 import signal
+import socket
 import subprocess
 import threading
 import time
@@ -1650,6 +1651,31 @@ def stop_untracked(port: int, only: set[int] | None = None) -> int:
     return len(ours)
 
 
+def _port_busy(port: int) -> bool:
+    """True when 127.0.0.1:`port` cannot be bound, the way the server binds it. Needs no lsof."""
+    with socket.socket() as s:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            s.bind(("127.0.0.1", port))
+        except OSError:
+            return True
+    return False
+
+
+def _free_port_for_start(port: int) -> None:
+    """Return once `port` is free: a new server's ping must never be answered by an old one (issue #1200).
+
+    `listening_pids` is empty when lsof times out, so the bind decides and the stop is retried.
+    """
+    stop_untracked(port)
+    deadline = time.monotonic() + 3
+    while _port_busy(port):
+        if time.monotonic() > deadline:
+            raise RuntimeError(f"the web app did not start on port {port}: another program uses it (fix: careerbrew config set serve_port <free port>, or stop the other one)")
+        time.sleep(0.1)
+        stop_untracked(port)
+
+
 # How long a start waits for a new server to answer. A cold start took 1.5 to 2.4 s alone at load 84 and passed
 # the old 5 s wait in a parallel test run at load 125 (2026-10-25); a server that cannot bind its port exits at once.
 START_WAIT_SECONDS = 20
@@ -1702,7 +1728,7 @@ def start_background(port: int) -> str:
                 return f"http://127.0.0.1:{sport}/#token={token}"
         if st.get("pid") and st.get("port") and int(st["port"]) != port:  # the port setting changed: stop the old one too
             stop_untracked(int(st["port"]), only={int(st["pid"])})
-        stop_untracked(port)
+        _free_port_for_start(port)
         command, extra = serve_command(port)
         log = paths.sub("logs", "web.log").open("a")
         # The server reads the token from the encrypted day/web-token.json, never from its environment (`ps` shows that);
