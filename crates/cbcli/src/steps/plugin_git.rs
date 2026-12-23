@@ -219,7 +219,8 @@ pub(super) fn install(
     let checkout = std::fs::canonicalize(&checkout).ok()?;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
-    let _guard = careerbrew_vault::lock::acquire_parent(&ctx.root.join(super::PLUGIN_LOCK)).ok()?;
+    let lock_path = careerbrew_setup::plugins::lock_path(&ctx.root);
+    let _guard = careerbrew_vault::lock::acquire_parent(&lock_path).ok()?;
     let lock = careerbrew_setup::plugins::lock(&vault).ok()?;
     let entries = careerbrew_setup::plugins::lock_entries(&lock).ok()?;
     let prepared = match &existing {
