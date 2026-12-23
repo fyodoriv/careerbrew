@@ -2339,7 +2339,10 @@ fn asked_json(q: &Value, state: &str, why: &str, text: &mut String) -> Option<()
 }
 
 /// Read the stored field order before any recheck can close a question.
-fn owner_question_keys(root: &Path, open: &[Value]) -> Option<std::collections::BTreeMap<String, Vec<String>>> {
+fn owner_question_keys(
+    root: &Path,
+    open: &[Value],
+) -> Option<std::collections::BTreeMap<String, Vec<String>>> {
     let mut days = std::collections::BTreeMap::new();
     let mut keys = std::collections::BTreeMap::new();
     for question in open {
@@ -2439,7 +2442,9 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String], show: bool) -> O
     let Ok(got) = questions::recheck(root, day, &super::rust28b::day::rest::StartRechecks) else {
         return Some(failed());
     };
-    Some(render_question_recheck(got, json, show, owner_keys.as_ref(), terms).unwrap_or_else(failed))
+    Some(
+        render_question_recheck(got, json, show, owner_keys.as_ref(), terms).unwrap_or_else(failed),
+    )
 }
 
 fn render_question_recheck(

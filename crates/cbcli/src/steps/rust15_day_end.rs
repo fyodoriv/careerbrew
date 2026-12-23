@@ -389,7 +389,15 @@ fn finish(
         page: &shown_page,
         content: (!hidden).then_some((subject, body)),
     };
-    end_text(Vec::new(), report, stopped, running, hidden, &plan.steps, terms)
+    end_text(
+        Vec::new(),
+        report,
+        stopped,
+        running,
+        hidden,
+        &plan.steps,
+        terms,
+    )
 }
 
 struct EndText<'a> {
@@ -416,7 +424,11 @@ pub(super) fn ended_text(
         _ => return None,
     };
     let counts = if let Some(handoff) = super::get(end, "handoff") {
-        [count(handoff, "prs")?, count(handoff, "questions")?, count(handoff, "other")?]
+        [
+            count(handoff, "prs")?,
+            count(handoff, "questions")?,
+            count(handoff, "other")?,
+        ]
     } else {
         [0; 3]
     };
@@ -446,7 +458,15 @@ fn end_text(
     steps: &[Value],
     terms: &[String],
 ) -> Option<Outcome> {
-    let EndText { edited, lines, checks, unlinked, counts: [prs, questions, other], page: shown_page, content } = report;
+    let EndText {
+        edited,
+        lines,
+        checks,
+        unlinked,
+        counts: [prs, questions, other],
+        page: shown_page,
+        content,
+    } = report;
     let state = if edited { "your edit" } else { "generated" };
     said.push(format!(
         "  PM draft ({state}, {lines} line(s), not sent): edit or send it on the Dashboard: {DASHBOARD}"
@@ -491,7 +511,9 @@ fn end_text(
         running.len()
     ));
     Some(out(
-        said.iter().map(|line| super::say_text(line, terms)).collect(),
+        said.iter()
+            .map(|line| super::say_text(line, terms))
+            .collect(),
         i32::from(!running.is_empty()),
     ))
 }
