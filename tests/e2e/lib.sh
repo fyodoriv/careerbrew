@@ -4,7 +4,8 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 FIX="$ROOT/tests/fixtures"
-SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/careerbrew-e2e.XXXXXX")"
+SCRATCH="${TMPDIR:-/tmp}"  # a Mac ends TMPDIR with a slash; a double slash breaks path comparisons
+SCRATCH="$(mktemp -d "${SCRATCH%/}/careerbrew-e2e.XXXXXX")"
 trap 'rm -rf "$SCRATCH"' EXIT
 # Never the Keychain key, never the real endpoint: no test sends telemetry (US-89).
 export CAREERBREW_POSTHOG_KEY="" CAREERBREW_POSTHOG_PERSONAL_KEY="" CAREERBREW_TELEMETRY_URL="http://127.0.0.1:9"
@@ -144,3 +145,25 @@ seed_repo() { # seed_repo <dir>: a git repo with commits by me@example.com
     git -C "$repo" -c user.email=me@example.com -c user.name=Me -c commit.gpgsign=false commit -q --no-verify -m "$msg"
   done
 }
+
+growth_home() { # a corporate home with a made-up company plugin, on a pinned day; the report is native (US-133 to US-136)
+  export CAREERBREW_NOW=2026-11-02T09:00
+  cb machine set corporate >/dev/null
+  cb init >/dev/null
+  (cd "$ROOT" && cargo build --release --quiet --locked -p careerbrew-cli) || fail "careerbrew-native did not build"
+  export CAREERBREW_NATIVE_BIN="$ROOT/target/release/careerbrew-native"
+  mkdir -p "$SCRATCH/plugin-acme"
+  printf 'name: acme\nversion: 0.1.0\n' > "$SCRATCH/plugin-acme/careerbrew-plugin.yaml"
+  cb plugin add "$SCRATCH/plugin-acme" >/dev/null
+}
+growth_tasks() { # made-up tasks: 1 of 4 finished hours is AI work, one AI task is open, one task is due tomorrow
+  cb work task "Add LLM timeouts and retries" --hours 1 >/dev/null
+  cb work task "Fix the login redirect" --hours 3 >/dev/null
+  cb work task "Add vector search to the docs" --hours 2 >/dev/null
+  cb work done t001 1 >/dev/null
+  cb work done t002 3 >/dev/null
+  cb work task "Call back about the outage" --hours 1 --due 2026-11-03 >/dev/null
+  cb work task "Tidy the build notes" --hours 1 >/dev/null
+}
+# the plan /work reads each time: only its `growth` key
+growth() { cb day run --json | "$ROOT/.venv/bin/python" -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["growth"]))'; }

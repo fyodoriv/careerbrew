@@ -139,12 +139,23 @@ fn sent_jobs(ctx: &Ctx) -> Result<BTreeSet<String>> {
 
 /// `teacher._lesson_name`: the course's own name for an AI engineering pattern; else the pattern.
 pub fn lesson_name(repo: &std::path::Path, pattern: &str) -> Result<String> {
+    course_text(repo, pattern, "title", pattern)
+}
+
+/// `teacher._lesson_check`: the question that ends a lesson. An AI lesson asks about its own trap.
+pub fn lesson_check(repo: &std::path::Path, pattern: &str) -> Result<String> {
+    let plain = format!("In one sentence, when would you use {pattern}?");
+    course_text(repo, pattern, "check", &plain)
+}
+
+/// `teacher._course_text`: one text of an AI engineering area; else `plain`.
+fn course_text(repo: &std::path::Path, pattern: &str, key: &str, plain: &str) -> Result<String> {
     if !seams::AI_PATTERNS.contains(&pattern) {
-        return Ok(pattern.to_string());
+        return Ok(plain.to_string());
     }
     let path = repo.join("knowledge/curricula/ai-engineering/areas.yaml");
     if !path.is_file() {
-        return Ok(pattern.to_string());
+        return Ok(plain.to_string());
     }
     let data = std::fs::read_to_string(path)?;
     let canon = careerbrew_vault::json_yaml::yaml_read(&data)
@@ -156,9 +167,9 @@ pub fn lesson_name(repo: &std::path::Path, pattern: &str) -> Result<String> {
             rows.iter()
                 .find(|row| row["pattern"].as_str() == Some(pattern))
         })
-        .and_then(|row| row["title"].as_str())
-        .filter(|title| !title.trim().is_empty())
-        .unwrap_or(pattern)
+        .and_then(|row| row[key].as_str())
+        .filter(|words| !words.trim().is_empty())
+        .unwrap_or(plain)
         .to_string())
 }
 
@@ -446,7 +457,7 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
             let mut data = json!({
                 "pattern": pattern,
                 "lesson": field(ex, "lesson"),
-                "prompt": format!("In one sentence, when would you use {pattern}?"),
+                "prompt": lesson_check(&ctx.repo, &pattern)?,
             });
             let not_yet = log(ctx)?.iter().any(|row| {
                 text(field(row, "kind")) == "lesson"

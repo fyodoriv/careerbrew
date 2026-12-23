@@ -82,7 +82,11 @@ fn after_the_ai_exercises_every_drill_follows_and_no_other_subject() {
         .iter()
         .flat_map(|area| area["drills"].as_array().unwrap())
         .map(|id| id.as_str().unwrap().to_owned())
+        // A drill about your own past project prepares an interview: never at work.
+        .filter(|id| !id.starts_with("ai-deep-"))
         .collect::<BTreeSet<_>>();
+    let design = wanted.iter().filter(|id| id.starts_with("ai-sd-"));
+    assert_eq!(design.count(), 10, "all system design drills stay");
     let answer = home.join("answer.txt");
     fs::write(&answer, "a synthetic answer").unwrap();
     let answer = answer.to_str().unwrap();
@@ -100,6 +104,7 @@ fn after_the_ai_exercises_every_drill_follows_and_no_other_subject() {
                 "{day}: {}",
                 step["title"]
             );
+            assert_ne!(step["drill"]["topic"], "ai project deep-dive", "{day}");
             let id = step["id"].as_str().unwrap();
             // One drill the learner keeps failing holds back no other drill.
             let hard = step["drill"]["id"] == "ai-debug-rag-1";

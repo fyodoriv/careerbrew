@@ -267,11 +267,37 @@ def test_only_the_owner_sets_a_grow_goal(home, monkeypatch, capsys):
     assert goals.load()["queue"] == []
 
 
+def test_the_owner_removes_a_goal_by_title_or_id(home, monkeypatch, capsys):
+    """The native command is the same: `only_the_owner_removes_a_goal` in crates/cbcli/tests/ai_track.rs."""
+    monkeypatch.setattr(cli, "_owner_terminal", lambda: True)
+    grow = {"kind": "grow", "title": "Grow at work", "topics": ["ai engineering"]}
+    goals.set_queue([grow, {"kind": "custom", "title": "Ship it"}])
+    assert cli.main(["goals", "remove", "Unknown"]) == 1
+    assert "Your goals: Grow at work; Ship it" in capsys.readouterr().out
+    assert cli.main(["goals", "remove", "grow AT work"]) == 0
+    assert cli.main(["goals", "remove", goals.load()["queue"][0]["id"]]) == 0
+    assert "There is no upcoming goal." in capsys.readouterr().out
+    assert goals.load()["queue"] == []
+
+
 def test_the_target_grows_each_full_month_up_to_the_ceiling():
     ramp = growth.work_file()["ramp"]
     goal = {"set_at": "2026-01-15T09:00:00+00:00"}
     days = (date(2026, 1, 15), date(2026, 2, 14), date(2026, 2, 15), date(2027, 1, 15))
     assert [growth.target(goal, d, ramp) for d in days] == [10, 10, 20, 50]
+
+
+@pytest.mark.parametrize(("share", "first"), [(0, 10), (17, 27), (25, 35), (45, 50)])
+def test_the_target_starts_above_the_share_you_had(home, share, first):
+    """The native report uses the same rule: `the_target_starts_above_the_share_you_had` in growth.rs."""
+    work = growth.work_file()
+    goal = {"set_at": "2026-12-23T18:00:00+00:00"}
+    done = {"title": "Synthetic", "status": "done", "done_at": "2026-12-20T12:00:00+00:00"}
+    tasks = [{**done, "actual_h": (100 - share) / 5} for _ in range(5)]
+    tasks += [{**done, "actual_h": share, "competencies": ["ai-evals"]}] if share else []
+    day = date(2026, 12, 23)
+    assert growth.target(goal, day, work["ramp"], tasks, work) == first
+    assert growth.target(goal, day, work["ramp"], tasks[:4], work) == 10
 
 
 @pytest.mark.parametrize(("role", "driver"), [("corporate", "grow"), ("personal", "promotion")])

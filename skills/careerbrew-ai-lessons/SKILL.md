@@ -41,10 +41,10 @@ Teach first, in plain words with one example. Then ask. One question at a time.
 
 | `kind` | Teach and ask | Record |
 |---|---|---|
-| `lesson` | Explain the idea with one example. Ask them to explain it back in their own words. | `--confirm yes --explain-file -` with their words, or `--confirm not-yet` |
+| `lesson` | Explain the idea with one example. Then ask the step's `prompt`; they answer in their own words. | `--confirm yes --explain-file -` with their words, or `--confirm not-yet` |
 | `exercise` | Show the task, never a solution. The person writes the code. | `--code-file <file>` with their code, unchanged |
 | `card` | Ask the question. Wait. Then show the answer and ask for their rating. | `--rating again\|hard\|good\|easy` |
-| `drill` | Show `drill.teach` and `drill.prompt`. They answer in writing. Grade each criterion with a quote from their answer, or say there is none. Ask if the grade is right. | `--answer-file <file> --met id,id` |
+| `drill` | Show `drill.teach` and `drill.prompt`. They answer in writing. Grade each criterion with a quote from their answer, or say there is none. An answer about something else meets no criterion. Ask if the grade is right. | `--answer-file <file> --met id,id` |
 | `mistake` | Explain the repeated mistake with one example and ask how they will avoid it. | no answer flag |
 | `validate` | Ask whether their own card is still right. | `--confirm yes`, or their fix in `--answer-file` |
 | `done` | Go to End of day. | nothing |

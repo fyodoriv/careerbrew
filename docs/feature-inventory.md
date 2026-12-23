@@ -2,7 +2,7 @@
 
 Use this index to find the workflow for a CLI action, web view, user story, agent skill or agent command. The [ranked guide](features.md) explains the benefits, attention estimates and scoring.
 
-Snapshot coverage is 43 workflows, 285 registered actions, 18 web views, 126 user stories, 39 skills and 4 repo-owned agent commands.
+Snapshot coverage is 43 workflows, 286 registered actions, 18 web views, 129 user stories, 39 skills and 4 repo-owned agent commands.
 
 Each entry has one primary home. Other workflows can reuse the same action or view. The shared action catalog lists command arguments, browser availability, confirmation requirements and agent notes. A command in the catalog may have role or policy checks when it runs.
 
@@ -60,7 +60,7 @@ The native privacy scanner can check an explicit checkout or just its staged cha
 
 With a study goal and no tasks yet, `day plan` and `day next` can schedule study without creating a task file.
 
-Today's plan uses the time left in the workday, including when you approve a goal. An owner can use `goals set` to queue a later goal while the nearer one still drives today’s plan. `goals add-long-term` leaves that plan unchanged. The `day plan` report lists tasks that need to be split or moved.
+Today's plan uses the time left in the workday, including when you approve a goal. An owner can use `goals set` to queue a later goal while the nearer one still drives today’s plan, and `goals remove` to drop one by its title. `goals add-long-term` leaves that plan unchanged. The `day plan` report lists tasks that need to be split or moved.
 
 The native planner and work focus use the selected team's work hours and days when there is no personal override.
 
@@ -527,9 +527,9 @@ Native task changes report damaged records and invalid lock paths with a repair 
 
 **Setup (2/5)** — An owner-set goal and learning context.
 
-- **Actions** — `goals.show`, `goals.set`, `goals.add-long-term`, `work.growth`, `teach.next`, `teach.complete`, `teach.improvements`, `teach.feedback`
+- **Actions** — `goals.show`, `goals.set`, `goals.remove`, `goals.add-long-term`, `work.growth`, `teach.next`, `teach.complete`, `teach.improvements`, `teach.feedback`
 - **Web views** — `goals`, `teach`
-- **Stories** — `US-45`, `US-47`, `US-49`, `US-133`
+- **Stories** — `US-45`, `US-47`, `US-49`, `US-133`, `US-134`, `US-135`, `US-136`
 - **Skills** — `careerbrew-teacher`, `careerbrew-ai-lessons` (the AI lesson lane of `/work`, [start guide](ai-growth-at-work.md))
 
 <a name="sessions"></a>

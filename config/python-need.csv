@@ -86,6 +86,7 @@ exercises.list,init,native,handled
 exercises.submit,init,native,handled
 exercises.sync,init,native,handled
 goals.add-long-term,init,native,handled
+goals.remove,init,native,handled
 goals.set,init,native,handled
 goals.show,init,native,handled
 import.notion,init,native,handled
@@ -438,6 +439,7 @@ exercises.list,plugin,native,handled
 exercises.submit,plugin,native,handled
 exercises.sync,plugin,native,handled
 goals.add-long-term,plugin,native,handled
+goals.remove,plugin,native,handled
 goals.set,plugin,native,handled
 goals.show,plugin,native,handled
 import.notion,plugin,native,handled
@@ -790,6 +792,7 @@ exercises.list,tty,native,handled
 exercises.submit,tty,native,handled
 exercises.sync,tty,native,handled
 goals.add-long-term,tty,native,handled
+goals.remove,tty,native,handled
 goals.set,tty,native,handled
 goals.show,tty,native,handled
 import.notion,tty,native,handled

@@ -156,7 +156,7 @@ def test_the_work_lane_serves_the_whole_ai_course_and_nothing_else(monkeypatch, 
     store.write_json(teacher._state_path(), {"retry_later": ["contains-duplicate"]})  # a puzzle that is due for another try
     store.append_jsonl(paths.sub("tutor", "exercise-attempts.jsonl"), [{"exercise": "contains-duplicate", "at": "2026-12-01T09:00:00+00:00", "correct": False, "score": 0.0, "seconds": 60}])
     seen = {"lesson": set(), "exercise": set(), "drill": set(), "card": set()}
-    drills = {d for a in AREAS for d in a["drills"]}
+    drills = {d for a in AREAS for d in a["drills"] if not d.startswith("ai-deep-")}  # those prepare an interview
     hard = "ai-debug-rag-1"
     for day in range(2 * len(drills) + 7):
         monkeypatch.setenv("CAREERBREW_NOW", f"{dt.date(2027, 1, 4) + dt.timedelta(days=day)}T09:00+00:00")
@@ -172,7 +172,7 @@ def test_the_work_lane_serves_the_whole_ai_course_and_nothing_else(monkeypatch, 
             teacher.finish(teacher.step_id(step), given, 1)
         if seen["drill"] == drills:
             break
-    assert seen["drill"] == drills, "every drill is served, system design too"
+    assert seen["drill"] == drills, "every drill but the past-project ones is served, system design too"
     assert seen["lesson"] == set(PATTERNS)
     assert seen["exercise"] == left
     assert set(TAGS) <= seen["card"]
