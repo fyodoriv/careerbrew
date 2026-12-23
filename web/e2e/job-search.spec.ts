@@ -295,10 +295,12 @@ const scanRun = (ago: number, result: string, more: Record<string, unknown>) => 
 
 test("Command center: the daily scan line shows while it is on, warns when late or failed, and hides off", async ({ page }) => {
   const scan = await scanStub(page);
+  const setting = page.waitForResponse("**/api/config");
   await page.goto(`/#/search&token=${TOKEN}`);
   const openings = page.getByRole("region", { name: "Latest openings", exact: true });
   await expect(openings.locator("tbody tr").first()).toBeVisible();
-  await page.waitForLoadState("networkidle");
+  await setting;
+  await page.waitForTimeout(500);  // time for a wrong `ops.status` request to go out
   await expect(openings).not.toContainText("Daily scan");
   expect(scan.asked).toBe(0);
 
@@ -336,7 +338,7 @@ test("Command center: a page left open loads the daily scan again and ages it", 
 
   // No new data is reported (the watcher stopped): the line still loads again and counts the days.
   scan.run = scanRun(0, "ok", { added: 3 });
-  await page.clock.fastForward("96:00:00");
+  await page.clock.fastForward(96 * 3_600_000);
   await expect(openings.locator(".callout-warn")).toContainText("No run for 4 days");
 });
 
@@ -359,8 +361,10 @@ test("Command center: a cached setting does not run ops status after the scan is
   await expect(openings.locator("tbody tr").first()).toBeVisible();
   await page.waitForTimeout(500);
   expect(scan.asked).toBe(before);
+  const setting = page.waitForResponse("**/api/config");
   release();
-  await page.waitForLoadState("networkidle");
+  await setting;
+  await page.waitForTimeout(500);
   await expect(openings).not.toContainText("Daily scan");
   expect(scan.asked).toBe(before);
 });
