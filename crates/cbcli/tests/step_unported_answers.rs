@@ -627,6 +627,9 @@ fn inputs_python_reads_differently_are_left_to_it() {
     );
     assert!(got.events.iter().any(|row| row.contains("valueerror")));
     assert!(!home.data.join("out.cbsync").exists());
+
+    // The export refusal logs an event. The next probe starts from the fixture.
+    common::restore(&home);
     // A folder Python may not look into.
     let locked = home.data.join("locked");
     let cache = locked.join("cache").display().to_string();
