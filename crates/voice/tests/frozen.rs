@@ -435,3 +435,63 @@ fn grade_hides_the_judge_and_report_waits_for_the_last_grade() {
     let (_, out) = repo.run(&["report"], CLOSED);
     assert!(out.contains("0 of 2 graded"), "{out}");
 }
+
+#[test]
+fn regression_skips_frozen_prompts_but_still_validates_their_labels() {
+    for label_id in ["one", "removed"] {
+        let repo = Repo::new();
+        repo.put("repo/skills/demo/SKILL.md", "---\nname: demo\ndescription: Use when needed. Don't use otherwise.\n---\nFirst, load `careerbrew-best-practices`.\n## Iterate\n");
+        repo.put("repo/skills/demo/LESSONS.md", "");
+        repo.put(
+            "labels.jsonl",
+            &json!({
+                "case": label_id, "label": "pass", "labeled": "2026-12-22",
+                "answer": "frozen answer", "answer_sha": sha16("frozen answer"),
+                "expect_sha": sha16("Says so")
+            })
+            .to_string(),
+        );
+        let replies = [
+            "synthetic reply",
+            r#"{"verdict":"PASS","evidence":"fixture"}"#,
+        ]
+        .map(|content| {
+            let body = json!({"choices":[{"finish_reason":"stop","message":{"content":content}}]});
+            (200u16, body.to_string().into_bytes())
+        });
+        let server = Fixture::start(replies.to_vec()).unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_eval-cases"))
+            .args(["--cli", "/usr/bin/false"])
+            .env("CAREERBREW_RUST23_REPO", repo.path("repo"))
+            .env("CAREERBREW_HOME", repo.path("private"))
+            .env("HOME", repo.tmp.path())
+            .env("EVALS_LABELS", repo.path("labels.jsonl"))
+            .env("EVALS_CACHE", repo.path("cache"))
+            .env("EVALS_LLM_URL", server.url())
+            .env("EVALS_LLM", "1")
+            .env("EVALS_SKIP", " one\ttwo\nremoved one ")
+            .output()
+            .unwrap();
+        let text = String::from_utf8(output.stdout).unwrap();
+        let invalid = label_id == "removed";
+        assert_eq!(output.status.code(), Some(i32::from(invalid)), "{text}");
+        assert_eq!(
+            text.contains("labels: removed is not an LLM-judged case"),
+            invalid,
+            "{text}"
+        );
+        assert!(text.contains("llm: 1 case(s) answered"), "{text}");
+        assert!(text.contains("3 LLM-judged cases judged"), "{text}");
+        let requests = server.seen();
+        assert_eq!(requests.len(), 2);
+        for request in requests {
+            let body = request.body.unwrap().to_string();
+            assert!(body.contains("ask outside-the-list"));
+            assert!(
+                !body.contains("ask one")
+                    && !body.contains("ask two")
+                    && !body.contains("frozen answer")
+            );
+        }
+    }
+}
