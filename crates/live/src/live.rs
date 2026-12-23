@@ -591,11 +591,6 @@ fn read_connector(root: &Path, source: &Value) -> Result<Vec<Value>> {
             "connector {connector} has no feed reader (feed readers: slack, pagerduty, outlook)"
         )));
     }
-    let fixtures = std::env::var_os("CAREERBREW_HTTP_FIXTURES")
-        .map(PathBuf::from)
-        .ok_or_else(|| {
-            live_error("recorded HTTP fixtures are required for the synthetic connector adapter")
-        })?;
     let cfg = careerbrew_feed::sources::inventory(root)?
         .into_iter()
         .find(|row| text(field(row, "kind")) == connector)
@@ -604,7 +599,8 @@ fn read_connector(root: &Path, source: &Value) -> Result<Vec<Value>> {
                 "connector {connector} is not connected (fix: careerbrew connect {connector})"
             ))
         })?;
-    let transport = careerbrew_sources::transport::Transport::Recorded(fixtures);
+    let transport = careerbrew_sources::transport::Transport::from_env()
+        .within(std::time::Duration::from_secs(60));
     Ok(careerbrew_feed::sources::read(&transport, &cfg)?
         .into_iter()
         .map(|mut row| {
