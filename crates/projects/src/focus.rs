@@ -38,7 +38,7 @@ pub fn task_why(task: &Value, positions: &BTreeMap<String, usize>, total: usize)
     } else {
         format!("urgency {}", python_g(urgency))
     };
-    let bonus = if parts["project_bonus"].as_f64().unwrap_or(0.0) != 0.0 {
+    let mut bonus = if parts["project_bonus"].as_f64().unwrap_or(0.0) != 0.0 {
         format!(
             " + project bonus {} for {} (priority {} of {})",
             python_g(parts["project_bonus"].as_f64().unwrap_or(0.0)),
@@ -49,6 +49,14 @@ pub fn task_why(task: &Value, positions: &BTreeMap<String, usize>, total: usize)
     } else {
         String::new()
     };
+    let growth = parts["growth_bonus"].as_f64().unwrap_or(0.0);
+    if growth != 0.0 {
+        bonus.push_str(&format!(
+            " + growth bonus {} for {}",
+            python_g(growth),
+            text(field(parts, "growth_area"))
+        ));
+    }
     let id = text(field(task, "id"));
     format!(
         "score {} = (impact {} + {urgency_text}{bonus}) / sqrt({}h); rank {} of {total} open tasks by value per hour",

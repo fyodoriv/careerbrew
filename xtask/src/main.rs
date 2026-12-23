@@ -12,6 +12,8 @@ mod check_steps;
 mod decide;
 mod depvec;
 mod exec_map;
+mod gen_policy_tables;
+mod gen_registry;
 mod hook_checks;
 mod hosted_status;
 mod input_key;
@@ -219,6 +221,12 @@ fn main() -> ExitCode {
     }
     if args.first().is_some_and(|a| a == "catalog-successor") {
         return catalog_successor_command(&args[1..]);
+    }
+    if args.first().is_some_and(|a| a == "gen-registry") {
+        return gen_registry::command(&args[1..]);
+    }
+    if args.first().is_some_and(|a| a == "gen-policy-tables") {
+        return gen_policy_tables::command(&args[1..]);
     }
     if args == ["python-growth"] {
         return python_growth::command();

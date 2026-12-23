@@ -10,11 +10,14 @@ use crate::work_views::{read_stored, truthy};
 use careerbrew_reports::review::{get, Clock, Pairs};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
-use careerbrew_workexec::watch::day_watcher_running;
+use careerbrew_workexec::watch::{day_watcher_running, signal_loop, LOOP_LOCK};
 use std::time::{Duration, Instant};
 
 const STATE: &str = "day/watch.json";
 const STOP_WAIT: Duration = Duration::from_secs(10);
+/// The reply once something changed: Python must not run the request again.
+const UNFINISHED: &str =
+    "server error: the change started but did not finish; check it before you repeat it";
 
 fn text(value: &str) -> Canon {
     Canon::Str(value.into())
@@ -80,19 +83,15 @@ fn running(ctx: &Context) -> Option<bool> {
     day_watcher_running(&ctx.root).ok()
 }
 
-/// `_signal`: only the watcher that holds the lock gets it, so a pid left in
-/// the file after a hard kill never reaches another process.
-fn signal(ctx: &Context, pid: Option<i32>, number: libc::c_int) {
-    let Some(pid) = pid else { return };
-    if day_watcher_running(&ctx.root).ok() != Some(true) {
-        return;
-    }
-    // SAFETY: `kill` takes two integers; `pid` is positive, so no group.
-    unsafe {
-        if libc::kill(pid, 0) == 0 {
+/// `_signal`: only the live watcher loop gets it, so a pid left in the file
+/// after a hard kill never reaches another process.
+fn signal(ctx: &Context, number: libc::c_int) {
+    signal_loop(&ctx.root, |pid| {
+        // SAFETY: `kill` takes two integers; `pid` is positive, so no group.
+        unsafe {
             libc::kill(pid, number);
         }
-    }
+    })
 }
 
 /// `watch.update_state(lambda _: fields)`, under the watcher's state lock.
@@ -149,8 +148,12 @@ pub fn post(ctx: &Context, path: &str) -> Option<Answer> {
         "reload" => (Vec::new(), running.then_some(libc::SIGUSR2)),
         _ => return None,
     };
+    // Python words the refusal of a folder in the loop file's place (#1498).
+    if ctx.root.join(LOOP_LOCK).is_dir() {
+        return None;
+    }
     // What `status()` reads, checked before anything changes.
-    let pid = pid(&read_state(ctx)?)?;
+    pid(&read_state(ctx)?)?;
     answer(ctx)?;
     read_stored(ctx, "day/cursors.json", false)?;
     let today = Clock::now(&ctx.root)?.at.date_naive();
@@ -159,22 +162,50 @@ pub fn post(ctx: &Context, path: &str) -> Option<Answer> {
     if !fields.is_empty() && write_state(ctx, &fields)?.is_none() {
         // The write is atomic. With the file as it was, nothing changed, so
         // Python does the request and words its own error.
-        if std::fs::read(ctx.root.join(STATE)).ok() == before {
+        let unchanged = std::fs::read(ctx.root.join(STATE)).ok() == before;
+        if unchanged {
             careerbrew_vault::write_mark::reset();
-            return None;
         }
-        return Some(Err((500, "the watcher state could not be saved".into())));
+        return unsaved(unchanged);
     }
     if let Some(number) = number {
         careerbrew_vault::write_mark::mark();
-        signal(ctx, pid, number);
+        signal(ctx, number);
     }
     if action == "off" {
         let deadline = Instant::now() + STOP_WAIT;
-        while day_watcher_running(&ctx.root).ok()? && Instant::now() < deadline {
+        while day_watcher_running(&ctx.root).ok() == Some(true) && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(100));
         }
     }
-    day_watcher_running(&ctx.root).ok()?;
-    answer(ctx).map(Ok)
+    let changed = !fields.is_empty() || number.is_some();
+    match day_watcher_running(&ctx.root)
+        .ok()
+        .and_then(|_| answer(ctx))
+    {
+        Some(body) => Some(Ok(body)),
+        None if changed => Some(Err((500, UNFINISHED.into()))),
+        None => None,
+    }
+}
+
+/// A write that failed. With the file as it was, Python does the request and
+/// words its own error. Another writer's change means it must not.
+fn unsaved(unchanged: bool) -> Option<Answer> {
+    (!unchanged).then(|| Err((500, UNFINISHED.into())))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unsaved;
+
+    #[test]
+    fn a_failed_save_over_a_changed_file_answers_a_server_error() {
+        assert!(unsaved(true).is_none());
+        let Some(Err((code, message))) = unsaved(false) else {
+            panic!("a reply");
+        };
+        assert_eq!(code, 500);
+        assert!(message.starts_with("server error: "), "{message}");
+    }
 }

@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import unicodedata
 from pathlib import Path
 from typing import Any
@@ -54,6 +55,7 @@ def failure_detail(code: int | str, output: bytes) -> str:
 def repair_detail(argv: list[str], cwd: Path) -> tuple[bool, str]:
     """Run one repair; return (ok, detail). The detail is empty when it passed."""
     env = None
+    limit = 1800 if argv[-1] == "scripts/build-native.sh" else 300  # a first release build takes minutes
     if argv[1:] == ["sync"] and Path(argv[0]).name == "agentbrew":
         # Agentbrew's LaunchAgent checks expect a shell outside the active venv.
         env = os.environ.copy()
@@ -62,9 +64,9 @@ def repair_detail(argv: list[str], cwd: Path) -> tuple[bool, str]:
             venv_bin = os.path.realpath(Path(venv) / "bin")
             env["PATH"] = os.pathsep.join(entry for entry in env["PATH"].split(os.pathsep) if os.path.realpath(entry) != venv_bin)
     try:
-        done = subprocess.run(argv, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=300, check=False)  # noqa: S603
+        done = subprocess.run(argv, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=limit, check=False)  # noqa: S603
     except subprocess.TimeoutExpired:
-        return False, "timed out after 300 seconds"
+        return False, f"timed out after {limit} seconds"
     except OSError:
         return False, "could not start"
     if done.returncode == 0:
@@ -144,7 +146,9 @@ def _run(stamp: Path, force: bool) -> dict[str, Any]:
     if not any(c["top"] == own for c in found):
         found.insert(0, {"top": own, "for": ["careerbrew"], "duplicate_of": ""})
     clients = {name: str(folder) for name, folder in primary_agent_roots().items()}
-    age = _recent_success(stamp, own, clients, found) if discovery_ok and not force else None
+    pages = root / "scripts" / "build-web.sh"  # a success is not reused while the web pages are gone or cut
+    whole = force or not pages.is_file() or subprocess.run(["bash", "scripts/build-web.sh", "--check"], cwd=root, capture_output=True, check=False).returncode == 0  # noqa: S603, S607
+    age = _recent_success(stamp, own, clients, found) if discovery_ok and not force and whole else None
     if age is not None:
         return {"ok": True, "updated": False, "changed_files": [], "refresh": [], "repairs": [], "skipped_minutes_ago": age}
     stamp.unlink(missing_ok=True)
@@ -165,6 +169,9 @@ def _run(stamp: Path, force: bool) -> dict[str, Any]:
         ("launcher", ["bash", "scripts/install-launcher.sh"]),
         ("plugins", ["uv", "run", "careerbrew", "plugin", "refresh"]),
     ]
+    for name, script in (("web pages", "scripts/build-web.sh"), ("native program", "scripts/build-native.sh")):
+        if (root / script).is_file():
+            commands.insert(1, (name, ["bash", script]))
     agentbrew = shutil.which("agentbrew")
     if clients and (root / "Agentfile.yaml").is_file():
         if not agentbrew:
@@ -173,14 +180,16 @@ def _run(stamp: Path, force: bool) -> dict[str, Any]:
             return out
         commands.append(("agent commands", [str(Path(agentbrew).absolute()), "sync"]))
     for name, argv in commands:
+        if name in ("web pages", "native program") and subprocess.run([*argv, "--check"], cwd=root, capture_output=True, check=False).returncode:  # noqa: S603
+            print(f"{name}: building; this can take several minutes", file=sys.stderr, flush=True)
         ok, detail = repair_detail(argv, root)
         if ok and name == "launcher" and not launcher_ready():  # the installer preserves foreign commands and skips linked worktrees
             ok, detail = False, "exit code 0\nlauncher not ready"
         out["repairs"].append({"check": name, "ok": ok, **({"detail": detail} if detail else {})})
-        if not ok:
+        if not ok and name not in ("web pages", "native program"):  # the day runs without them
             out["ok"] = False
             break
-    if out["ok"] and discovery_ok and all(r.get("after") for r in refresh):
+    if all(r["ok"] for r in out["repairs"]) and discovery_ok and all(r.get("after") for r in refresh):  # a failed build tries again
         heads = _clean_heads(found)
         if heads and all(any(row.startswith("# branch.oid " + r["after"]) for row in heads[c["top"]].splitlines()) for c, r in zip(found, refresh, strict=True)):
             store.write_json(stamp, {"at": int(calendar.now_utc().timestamp()), "root": own, "heads": heads, "clients": clients})

@@ -76,6 +76,30 @@ impl TutorPractice {
         })
     }
 
+    /// Save under the lock that protects the caller's eligibility check.
+    pub fn record_locked(
+        &self,
+        schedule: careerbrew_tutor::engine::LockedSchedule<'_>,
+        item: &str,
+        met: &[String],
+        seconds: Option<i64>,
+        graded_by: &str,
+    ) -> Result<Value> {
+        Ok(careerbrew_tutor::engine::record_locked(
+            schedule,
+            &self.repo,
+            &self.knowledge,
+            &self.rubric_files,
+            item,
+            met,
+            careerbrew_tutor::engine::Attempt {
+                seconds,
+                at: careerbrew_tutor::engine::now(),
+                graded_by,
+            },
+        )?)
+    }
+
     /// The keys of item `id` in the order its file writes them.
     pub fn item_keys(&self, id: &str) -> Result<Vec<String>> {
         Ok(careerbrew_tutor::engine::item_keys(
@@ -144,19 +168,8 @@ impl Practice for TutorPractice {
         seconds: Option<i64>,
         graded_by: &str,
     ) -> Result<Value> {
-        Ok(careerbrew_tutor::engine::record(
-            &self.root,
-            &self.repo,
-            &self.knowledge,
-            &self.rubric_files,
-            item,
-            met,
-            careerbrew_tutor::engine::Attempt {
-                seconds,
-                at: careerbrew_tutor::engine::now(),
-                graded_by,
-            },
-        )?)
+        let schedule = careerbrew_tutor::engine::lock_schedule(&self.root)?;
+        self.record_locked(schedule, item, met, seconds, graded_by)
     }
 
     fn feedback(&self, row: &Value) -> Result<Vec<String>> {

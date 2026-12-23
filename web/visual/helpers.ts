@@ -77,6 +77,9 @@ export const test = base.extend<{ visual: void }>({
     // Time saved counts real run times of the seed's CLI runs, so the pictures show one synthetic answer; a timing
     // post (a measurement, not data) is answered here, so the visual tests never write to the server.
     await page.route("**/api/time-saved", (route) => route.fulfill({ json: TIME_SAVED }));
+    // An answer without Python's `Server` header, so the page shows the card that only the Rust server fills.
+    await page.route("**/api/ping", (route) => route.fulfill({ json: { ok: true, warm: "off" } }));
+    await page.route("**/api/handovers", (route) => route.fulfill({ json: { calls: 0, handed: 0, share: null, commands: [] } }));
     await page.route("**/api/timing", (route) => route.fulfill({ json: { logged: true } }));
     await use();
     await page.unrouteAll({ behavior: "ignoreErrors" });  // a held read (hold below) never answers

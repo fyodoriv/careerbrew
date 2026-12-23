@@ -261,6 +261,50 @@ fn early_matches_in_large_output_survive_pipefail() {
     assert!(!out.contains("MISSED"));
 }
 
+/// The helper itself must run the check: a call of it proves nothing.
+#[test]
+fn shard_receipts_fail_on_reports_that_do_not_match() {
+    let tmp = tempfile::tempdir().unwrap();
+    for (executed, code) in [("listed", 0), ("other", 1)] {
+        let body = format!(
+            r#"xtask_tool() {{ printf '%s\n' '{xtask}'; }}
+printf '%s' '{{"errors":[],"suites":[{{"specs":[{{"id":"listed","tests":[{{"projectId":"chromium","expectedStatus":"passed"}}]}}],"suites":[]}}]}}' > "$SCRATCH/discovery.json"
+printf '%s' '{{"errors":[],"suites":[{{"specs":[{{"id":"{executed}","tests":[{{"projectId":"chromium","expectedStatus":"passed","status":"expected","results":[{{"status":"passed","retry":0}}]}}]}}],"suites":[]}}]}}' > "$SCRATCH/execution.json"
+browser_shard_receipts ""
+echo PASSED"#,
+            xtask = env!("CARGO_BIN_EXE_careerbrew-xtask"),
+        );
+        let (out, err) = run(&mut library(tmp.path(), &body), 60, code);
+        assert_eq!(out.contains("PASSED"), code == 0, "{executed}: {out}{err}");
+        if code != 0 {
+            assert!(
+                err.contains("FAIL: each discovered browser test passed once"),
+                "{err}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_relative_target_folder_is_read_from_the_repo_root() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    stub(&dir.join("fake/cargo"), "exit 0");
+    stub(&dir.join("built/debug/tool"), "exit 0");
+    let (out, _) = run(
+        &mut library(
+            dir,
+            r#"ROOT="$TMPDIR"
+export PATH="$TMPDIR/fake:$PATH" CARGO_TARGET_DIR=built
+cd /
+xtask_tool tool"#,
+        ),
+        60,
+        0,
+    );
+    assert_eq!(out, format!("{}/built/debug/tool\n", dir.display()));
+}
+
 #[test]
 fn story_cache_and_cli_home_are_in_scratch() {
     let tmp = tempfile::tempdir().unwrap();
@@ -419,6 +463,8 @@ fn seeder_and_server_share_a_child_home_and_leave_parent_settings_alone() {
                 r#"printf '%s\n' "$HOME" "$CAREERBREW_CLAUDE_CONFIG" "$CAREERBREW_CODEX_CONFIG" >> "$SERVER_RECEIPT""#,
             );
         }
+        fs::create_dir(dir.join("browser-data")).unwrap();
+        fs::write(dir.join("browser-data/.records.careerbrew-test-owner"), "").unwrap();
         let (out, _) = run(
             cmd.env("CAREERBREW_HOME", dir.join("browser-data/records"))
                 .env("SERVER_RECEIPT", &receipt)
@@ -494,7 +540,8 @@ fn seeded_launcher_honors_both_backends() {
         );
         stub(&tools.join("careerbrew"), "echo python");
         let (out, _) = run(
-            cmd.env("PATH", "/usr/bin:/bin")
+            cmd.env_remove("CAREERBREW_HOME")
+                .env("PATH", "/usr/bin:/bin")
                 .env("CAREERBREW_E2E_WEB_SERVER", backend)
                 .args(["tests/e2e/web-seed-and-serve.sh", "8799"]),
             10,

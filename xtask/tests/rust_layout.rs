@@ -3,7 +3,7 @@
 //! Shipped crates: every workspace crate either ships nothing or is rebuilt
 //! after a pull. A crate whose "Production use" in its file in
 //! `docs/rust-crates.d/` is not "none" must be on
-//! `scripts/rust-shipped-crates.txt`; `setup.sh` rebuilds every crate on
+//! `scripts/rust-shipped-crates.txt`; `build-native.sh` rebuilds every crate on
 //! that list. A scan fails when app code reaches a Rust binary or a
 //! `target/` path for a crate that is not on the list.
 //!
@@ -307,11 +307,12 @@ fn the_rebuild_list_names_only_workspace_crates() {
 
 #[test]
 fn setup_rebuilds_every_listed_crate() {
-    let setup = text(&root(), "scripts/setup.sh");
-    assert!(setup.contains("done < scripts/rust-shipped-crates.txt"));
-    assert!(
-        setup.contains(r#"cargo" build --release --locked --manifest-path "$crate/Cargo.toml""#)
-    );
+    assert!(text(&root(), "scripts/setup.sh").contains("bash scripts/build-native.sh"));
+    let build = text(&root(), "scripts/build-native.sh");
+    assert!(build.contains("done < scripts/rust-shipped-crates.txt"));
+    assert!(build.contains(
+        r#"cargo" build --release --locked --manifest-path "$crate/Cargo.toml" --target "$host""#
+    ));
 }
 
 #[test]
