@@ -172,6 +172,31 @@ fn start_refuses_a_missing_native_front_before_writing_a_token() {
     assert!(!h.data.join("day/web.json").exists());
 }
 
+/// A tracked server of the other kind: `start` refuses before its first write,
+/// so Python replaces it. This process holds the port, so `lsof` names it.
+#[test]
+fn start_hands_over_before_any_write_for_a_server_of_the_other_kind() {
+    strict(NOW);
+    let port = fake_web();
+    let mut h = home("rust28j-web", port, tracked(port));
+    with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
+    let pid = std::process::id();
+    let state = format!("{{\"kind\": \"native\", \"pid\": {pid}, \"port\": {port}}}");
+    std::fs::write(h.data.join("day/web.json"), state).unwrap();
+    // Not `assert_refused_unwritten`: it restores the seeded `web.json` first.
+    let tree = || {
+        let mut rows = Vec::new();
+        walk(&h.data, &h.data, &mut rows);
+        rows.sort();
+        rows
+    };
+    let before = tree();
+    let seen = observe_current(&h, &["start", "--no-refresh"], &Side::Native);
+    assert_eq!(seen.code, Some(64), "{}", seen.stdout);
+    assert!(seen.stdout.is_empty(), "{}", seen.stdout);
+    assert_eq!(tree(), before);
+}
+
 /// The usual second run: the watcher holds its lock (it gets `state: on`)
 /// and the web app answers. No Python on the native side.
 #[test]
@@ -321,6 +346,8 @@ fn start_files(h: &Home) -> Vec<String> {
         if text.starts_with("gAAAAA") || text.starts_with("CBV1\n") {
             out.push(format!("{rel}: sealed"));
         } else {
+            // The recorded Python side predates the saved server kind (#1499).
+            let text = text.replace("\"kind\": \"python\",\n  ", "");
             out.push(format!("{rel}: {}", hide(&text, &["pid", "token"])));
         }
     }

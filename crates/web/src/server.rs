@@ -1293,6 +1293,8 @@ pub fn bind(port: u16) -> std::io::Result<TcpListener> {
         if fd < 0 {
             return Err(std::io::Error::last_os_error());
         }
+        // The Python child must not inherit the listener: it would hold the port too.
+        libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
         let one: libc::c_int = 1;
         libc::setsockopt(
             fd,

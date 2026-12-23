@@ -969,3 +969,49 @@ fn open_and_notify_open_start_the_web_app_when_it_is_not_running() {
         );
     }
 }
+
+/// A plain `open` does not keep the server `web_server` no longer names: it
+/// hands over before any write, and Python replaces that server (#1499).
+#[test]
+fn open_hands_over_when_the_tracked_server_is_the_other_kind() {
+    let port = free_port();
+    let settings = Box::leak(format!("serve_port: {port}\ntimezone: Etc/UTC\n").into_boxed_str());
+    let files: &'static [(&'static str, &'static str)] = Box::leak(
+        vec![
+            ("settings.yaml", &*settings),
+            PLAIN,
+            (
+                "day/web-token.json",
+                r#"{"token":"synthetic-open-token-0123456789","created":"2026-11-20T09:00:00+00:00"}"#,
+            ),
+        ]
+        .into_boxed_slice(),
+    );
+    let mut h = prepare_setup(&Setup {
+        id: "native-open-other-kind",
+        cli: &[],
+        files,
+    });
+    let child = server::launcher(&h);
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());
+    with_env(&mut h, "CAREERBREW_NOW", "2026-11-20T10:00:00+00:00");
+    // The hand-over needs `lsof` to name the server that holds the port.
+    with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
+    let browser = fake_browser(&h.home);
+    let _server = Server::of(&h);
+    let first = run(&h, &browser, &["open"], true);
+    assert_eq!(first.code, Some(0), "{}", first.stdout);
+    let state = std::fs::read_to_string(h.data.join("day/web.json")).unwrap();
+    assert!(state.contains("\"kind\": \"python\""), "{state}");
+
+    std::fs::write(
+        h.data.join("settings.yaml"),
+        format!("{settings}web_server: native\n"),
+    )
+    .unwrap();
+    let again = run(&h, &browser, &["open"], true);
+    assert_eq!(again.code, Some(64), "{}", again.stdout);
+    assert!(again.links.is_empty());
+    let after = std::fs::read_to_string(h.data.join("day/web.json")).unwrap();
+    assert_eq!(after, state);
+}
