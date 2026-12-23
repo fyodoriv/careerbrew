@@ -53,7 +53,7 @@ fn home(sealed: bool, terms: bool) -> Home {
     home
 }
 
-fn lock_digest(home: &Home, sealed: bool) -> String {
+fn lock_text(home: &Home, sealed: bool) -> String {
     let raw = fs::read(home.data.join(LOCK)).unwrap();
     let encrypted = raw.starts_with(careerbrew_vault::MAGIC) || raw.starts_with(b"gAAAAA");
     assert_eq!(encrypted, sealed);
@@ -63,11 +63,32 @@ fn lock_digest(home: &Home, sealed: bool) -> String {
     } else {
         raw
     };
+    String::from_utf8(plain).unwrap()
+}
+
+fn lock_digest(home: &Home, sealed: bool) -> String {
     let path = home.home.canonicalize().unwrap();
-    let portable = String::from_utf8(plain)
-        .unwrap()
-        .replace(path.to_str().unwrap(), "<home>");
+    let portable = lock_text(home, sealed).replace(path.to_str().unwrap(), "<home>");
     careerbrew_day::sha256_hex(&portable)
+}
+
+#[test]
+fn plugin_reinstall_in_an_encrypted_home_uses_the_live_clock() {
+    let fixture = home(true, true);
+    common::restore(&fixture);
+    let start = chrono::Utc::now().timestamp();
+    let result = common::observe_configured(&fixture, ARGS, &Side::Native, |command| {
+        command.env_remove("CAREERBREW_NOW");
+    });
+    let end = chrono::Utc::now().timestamp();
+    assert_eq!(result.code, Some(0));
+    let lock: Value = serde_json::from_str(&lock_text(&fixture, true)).unwrap();
+    let entry = &lock["plugins"]["synth-plugin"];
+    assert_eq!(entry["first_installed_at"], "2026-11-01T08:00:00+00:00");
+    let installed =
+        chrono::DateTime::parse_from_rfc3339(entry["installed_at"].as_str().unwrap()).unwrap();
+    assert_eq!(installed.offset().local_minus_utc(), 0);
+    assert!((start..=end).contains(&installed.timestamp()));
 }
 
 #[test]
@@ -103,7 +124,9 @@ fn plugin_reinstall_with_a_missing_or_wrong_key_leaves_home_intact() {
             common::restore(&other);
             fs::copy(&other.key, &fixture.key).unwrap();
         }
-        let result = common::observe_current(&fixture, ARGS, &Side::Native);
+        let result = common::observe_configured(&fixture, ARGS, &Side::Native, |command| {
+            command.env_remove("CAREERBREW_NOW");
+        });
         assert_eq!(result.code, Some(64));
         assert!(result.stdout.is_empty() && result.events.is_empty());
         assert_eq!(fs::read(lock).unwrap(), before);

@@ -729,48 +729,6 @@ fn plugin_tree(base: &Path, dir: &Path, out: &mut Vec<(PathBuf, bool)>) -> Optio
     Some(())
 }
 
-/// `calendar.now_utc().isoformat(timespec="seconds")` for a pinned
-/// `CAREERBREW_NOW` in UTC (`...+00:00` or `...Z`); None for any other form
-/// (an unpinned clock differs between two runs).
-fn pinned_utc() -> Option<String> {
-    let now = std::env::var("CAREERBREW_NOW").ok()?;
-    let body = now
-        .strip_suffix("+00:00")
-        .or_else(|| now.strip_suffix('Z'))?;
-    let b = body.as_bytes();
-    if b.len() != 19
-        || b[4] != b'-'
-        || b[7] != b'-'
-        || b[10] != b'T'
-        || b[13] != b':'
-        || b[16] != b':'
-    {
-        return None;
-    }
-    let num = |from: usize, to: usize| -> Option<u32> {
-        let text = &body[from..to];
-        if text.bytes().all(|c| c.is_ascii_digit()) {
-            text.parse().ok()
-        } else {
-            None
-        }
-    };
-    let (year, month, day) = (num(0, 4)?, num(5, 7)?, num(8, 10)?);
-    let (hour, minute, second) = (num(11, 13)?, num(14, 16)?, num(17, 19)?);
-    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
-    let days = match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 if leap => 29,
-        2 => 28,
-        _ => return None,
-    };
-    if year < 1 || day < 1 || day > days || hour > 23 || minute > 59 || second > 59 {
-        return None;
-    }
-    Some(format!("{body}+00:00"))
-}
-
 /// One `events.emit(event, status="ok", **fields)` row, keys sorted;
 /// `fields` are rendered JSON values keyed by names that sort between
 /// `event` and `status`.
@@ -1004,11 +962,13 @@ fn refresh_installed(ctx: &Ctx) -> Option<Outcome> {
 
 /// `plugins.add(source, allow_exec)` for a local folder holding a plain
 /// manifest (`strict_manifest`) and plain files, with no other plugin
-/// installed, under a pinned clock.
+/// installed.
 fn plugin_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if !super::unowned::review_clock_ok() {
+        return None;
+    }
     let vault = plugin_home(ctx)?;
     let store = vault.store();
-    let now = pinned_utc()?;
     let allow_exec = args.flag("allow_exec");
     let source = args.text("source")?;
     let expanded = crate::events::expand_user(source, std::env::var("HOME").ok())?;
@@ -1039,6 +999,7 @@ fn plugin_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let lock_path = ctx.root.join(super::PLUGIN_LOCK);
     let _guard = careerbrew_vault::lock::acquire_parent(&lock_path).ok()?;
     let prior = plugin_lock(&store, &ctx.root, &name)?;
+    let now = super::plugin_install::install_stamp();
     let first = match &prior {
         None => now.clone(),
         Some(entry) => {
