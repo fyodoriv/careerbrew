@@ -214,7 +214,13 @@ fn proof_save_accepts_a_yaml_list_on_standard_input() {
         files: &[PLAIN, ZONE],
     });
     let input = home.home.parent().unwrap().join("proof-input.yaml");
-    fs::write(&input, "- claim: Reviewed a synthetic document\n").unwrap();
+    fs::write(&input, concat!(
+        "- claim: Reviewed a synthetic document\n",
+        "- claim: Reviewed the café launch\n",
+        "  window: 2026-11\n  co-owners: [Sample Colleague, Sample Colleague]\n",
+        "  role: Co_Led\n  status: review\n  verdict: pass\n",
+        "  url: https://example.com/demo/?tab=work#notes\n  fetched_at: '2026-11-20T08:45:01.250Z'\n",
+    )).unwrap();
     // The input sits beside the data root. Restore the home before each child.
     let outside = home._dir.path().join("proof-input.yaml");
     fs::copy(input, &outside).unwrap();
@@ -266,13 +272,17 @@ fn proof_import_accepts_an_index_with_a_separate_text_snapshot() {
 fn project_reads_and_absorbs_a_repository_through_a_configured_api() {
     strict(NOW);
     let provider = tempfile::tempdir().unwrap();
-    let api = provider.path().join("git.example.com");
+    let api = provider.path().join("github.example.com");
     fs::create_dir(&api).unwrap();
     fs::write(
         api.join("api_v3_repos_demo_sample_pulls.json"),
         r#"[{"number":1,"updated_at":"2026-11-20T08:00:00Z","title":"Synthetic change","state":"open"}]"#,
     )
     .unwrap();
+    fs::write(
+        api.join("api_v3_repos_demo_sample_pulls_7.json"),
+        r#"{"number":7,"title":"Synthetic pull request","state":"closed","merged_at":"2026-11-20T08:00:00Z"}"#,
+    ).unwrap();
     let mut home = common::prepare_step(
         &Setup {
             id: "project-with-custom-repository-api",
@@ -280,7 +290,7 @@ fn project_reads_and_absorbs_a_repository_through_a_configured_api() {
             files: &[
                 ZONE, PLAIN,
                 ("work/projects.yaml", "projects: {alpha: {sources: [{kind: repo, ref: demo/sample, checked_at: '2026-11-20T07:00:00+00:00'}]}}\n"),
-                ("work/connectors.yaml", "connectors: [{kind: github, api: 'https://git.example.com/api/v3', token: 'env:CB_SYNTHETIC_TOKEN'}]\n"),
+                ("work/connectors.yaml", "connectors: [{kind: github, api: 'https://github.example.com/api/v3', token: 'env:CB_SYNTHETIC_TOKEN'}]\n"),
             ],
         },
         tempfile::tempdir().unwrap(),
@@ -301,6 +311,17 @@ fn project_reads_and_absorbs_a_repository_through_a_configured_api() {
         &home,
         &["work", "project", "absorb", "alpha", "demo/sample"],
         "absorb a repository through a configured API",
+    );
+    common::assert_same_tty(
+        &home,
+        &[
+            "work",
+            "project",
+            "absorb",
+            "alpha",
+            "https://github.example.com/demo/sample/pull/7",
+        ],
+        "absorb a pull request through the connector for the same host",
     );
 }
 
@@ -475,4 +496,284 @@ fn project_absorb_writes_notes_to_the_projects_own_or_inherited_memory() {
         assert_eq!(capture(&Side::Native), want);
         assert_eq!(capture(&Side::Console), want);
     }
+}
+
+#[test]
+fn project_import_resolves_a_csv_in_a_named_unix_home() {
+    use std::io::Write;
+
+    strict(NOW);
+    let user = std::process::Command::new("/usr/bin/id")
+        .arg("-un")
+        .output()
+        .unwrap();
+    assert!(user.status.success());
+    let user = std::str::from_utf8(&user.stdout).unwrap().trim();
+    let named = format!("~{user}");
+    let account_home =
+        careerbrew_vault::keyfile::expand_user(&named, std::path::Path::new("")).unwrap();
+    let mut sheet = tempfile::Builder::new()
+        .prefix(".careerbrew-project-import-")
+        .suffix(".csv")
+        .tempfile_in(account_home)
+        .unwrap();
+    sheet
+        .write_all(b"name,title\nalpha,Synthetic goal\n")
+        .unwrap();
+    let path = format!(
+        "{named}/{}",
+        sheet.path().file_name().unwrap().to_str().unwrap()
+    );
+    let home = common::prepare_setup(&Setup {
+        id: "project-import-named-home",
+        cli: &[&["work", "project", "add", "alpha"]],
+        files: &[ZONE, PLAIN],
+    });
+    let (seen, _) = common::compare_live(
+        &home,
+        &["work", "project", "import", &path],
+        true,
+        "use the home of a named account",
+    );
+    assert_eq!(seen.code, Some(0));
+}
+
+#[test]
+fn project_checks_and_absorbs_tracker_chat_and_document_connector_reads() {
+    strict(NOW);
+    let provider = tempfile::tempdir().unwrap();
+    for (path, data) in [
+        (
+            "issues.example.com/rest_api_3_issue_DEMO-12.json",
+            r#"{"fields":{"summary":"Synthetic tracker work","status":{"name":"Done"},"updated":"2026-11-20T08:00:00+0000"}}"#,
+        ),
+        (
+            "issues.example.com/rest_api_3_search_jql.json",
+            r#"{"issues":[{"key":"DEMO-13","fields":{"updated":"2026-11-19T08:00:00+0000","status":{"name":"Open"}}}]}"#,
+        ),
+        (
+            "slack.com/api_search.messages.json",
+            r#"{"ok":true,"messages":{"matches":[{"ts":"1795161600.125","permalink":"https://example.com/message"}]}}"#,
+        ),
+        (
+            "www.googleapis.com/drive_v3_files_demo-doc.json",
+            r#"{"name":"Synthetic document","modifiedTime":"2026-11-20T08:00:00Z"}"#,
+        ),
+        (
+            "www.googleapis.com/drive_v3_files_demo-doc_comments.json",
+            r#"{"comments":[{"content":"Synthetic comment","modifiedTime":"2026-11-20T08:20:00Z","resolved":false}]}"#,
+        ),
+    ] {
+        let file = provider.path().join(path);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, data).unwrap();
+    }
+    let mut home = common::prepare_setup(&Setup {
+        id: "project-with-live-connector-fixtures",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("work/projects.yaml", concat!(
+                "projects:\n  alpha:\n    sources:\n",
+                "    - {kind: tracker, ref: DEMO-12, checked_at: '2026-11-20T07:00:00+00:00'}\n",
+                "    - {kind: chat, ref: CDEMO, checked_at: '2026-11-20T07:00:00+00:00'}\n",
+                "    - {kind: doc, ref: demo-doc, checked_at: '2026-11-20T07:00:00+00:00'}\n",
+            )),
+            ("work/connectors.yaml", concat!(
+                "connectors:\n",
+                "- {kind: jira, base_url: 'https://issues.example.com', token: 'env:CB_SYNTHETIC_TOKEN'}\n",
+                "- {kind: slack, token: 'env:CB_SYNTHETIC_TOKEN'}\n",
+                "- {kind: gdocs, token: 'env:CB_SYNTHETIC_TOKEN'}\n",
+            )),
+        ],
+    });
+    common::with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        provider.path().to_str().unwrap(),
+    );
+    common::with_env(&mut home, "CB_SYNTHETIC_TOKEN", "synthetic");
+    common::assert_same_tty(
+        &home,
+        &["work", "project", "check", "alpha", "--since"],
+        "check tracker, chat, and document connectors",
+    );
+    for reference in [
+        "DEMO-12",
+        "#CDEMO",
+        "https://docs.google.com/document/d/demo-doc/edit",
+    ] {
+        common::assert_same_tty(
+            &home,
+            &["work", "project", "absorb", "alpha", reference],
+            "absorb a source using a configured connector",
+        );
+    }
+}
+
+#[test]
+fn malformed_promise_receipts_report_stale_observations_like_python() {
+    strict(NOW);
+    const OBSERVATION: &str = "projects: {sample: {kind: promise, promise: {due: '2026-11-19', pm_observation: {day: '2026-11-19', revision: '0123456789abcdef0123456789abcdef', state: done, due: ''}}}}\n";
+    let before = common::prepare_setup(&Setup {
+        id: "promise-receipt-valid",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("work/projects.yaml", OBSERVATION),
+            SAVED_PM,
+            BINDING,
+            RECEIPT,
+        ],
+    });
+    let listed = observe(
+        &before,
+        &["work", "promise", "outcomes", "--json"],
+        &Side::Python,
+    );
+    let proposals: serde_json::Value = serde_json::from_str(&listed.stdout).unwrap();
+    let proposal = proposals["outcomes"][0]["id"].as_str().unwrap();
+    let malformed = common::prepare_setup(&Setup {
+        id: "promise-receipt-extra-field",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("work/projects.yaml", OBSERVATION),
+            SAVED_PM,
+            BINDING,
+            (
+                RECEIPT.0,
+                r#"{"id":"slack:D291:123.456","extra":"obsolete"}"#,
+            ),
+        ],
+    });
+    for action in ["outcomes", "stats"] {
+        let (result, _) = common::compare_live(
+            &malformed,
+            &["work", "promise", action, "--json"],
+            true,
+            "report the invalid saved receipt",
+        );
+        assert!(result
+            .events
+            .iter()
+            .any(|event| event.contains("InvalidReceipt")));
+    }
+    common::assert_same_tty(
+        &malformed,
+        &["work", "promise", "accept", proposal, "--yes"],
+        "refuse a stale observation with an invalid saved receipt",
+    );
+}
+
+#[test]
+fn linkedin_pack_keeps_public_proofs_and_writes_a_private_report() {
+    strict(NOW);
+    let home = common::prepare_setup(&Setup {
+        id: "linkedin-private-proof-pack",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("profile.yaml", "public_repos: [sample/demo]\n"),
+            ("work/evidence.jsonl", concat!(
+                "{\"id\":\"n1\",\"kind\":\"note\",\"title\":\"Improved sample build performance by 40%\",\"tags\":[\"impact\"],\"at\":\"2026-11-19\",\"url\":\"https://github.com/sample/demo/pull/1\"}\n",
+                "{\"id\":\"n2\",\"kind\":\"note\",\"title\":\"Closed PROJ-42 after a review with DemoSecret\",\"at\":\"2026-11-19\",\"url\":\"https://example.com/private\"}\n",
+                "{\"id\":\"n3\",\"kind\":\"note\",\"title\":\"Reviewed a synthetic personal note\",\"personal\":true,\"at\":\"2026-11-19\"}\n",
+            )),
+            ("sensitive-terms.txt", "DemoSecret\n"),
+        ],
+    });
+    let (seen, _) = common::compare_live(
+        &home,
+        &[
+            "work",
+            "linkedin",
+            "--pack",
+            "--role",
+            "Software engineer",
+            "--since",
+            "2026-11-01",
+        ],
+        true,
+        "private proof pack with approved and held material",
+    );
+    assert_eq!(seen.code, Some(0));
+    assert!(seen.stdout.contains("proof pack: 2 accomplishment(s)"));
+    let html = fs::read_to_string(home.data.join("out/reports/latest.html")).unwrap();
+    assert!(html.contains("https://github.com/sample/demo/pull/1"));
+    assert!(!html.contains("DemoSecret") && !html.contains("PROJ-42"));
+}
+
+#[test]
+fn linkedin_uses_the_policy_approved_remote_route_and_matches_its_unavailability() {
+    strict(NOW);
+    let mut home = common::prepare_step(
+        &Setup {
+            id: "linkedin-approved-remote-model",
+            cli: &[],
+            files: &[
+                ZONE, PLAIN,
+                ("machine.yaml", "role: personal\n"),
+                ("work/evidence.jsonl", "{\"id\":\"n1\",\"kind\":\"note\",\"title\":\"Improved synthetic search quality\",\"tags\":[\"quality\"],\"at\":\"2026-11-19\"}\n"),
+            ],
+        },
+        tempfile::tempdir().unwrap(),
+        |home, _| {
+            let plugin = home.home.join("sample-model-policy");
+            fs::create_dir(&plugin).unwrap();
+            fs::write(plugin.join("careerbrew-plugin.yaml"), concat!(
+                "name: sample-model-policy\nversion: '1'\npolicy:\n",
+                "  allowed_routes: [sample-model]\n  allowed_hosts: [model.example.com]\n",
+                "  agent_may_read_business: true\n",
+            )).unwrap();
+            let done = common::python(home, &["plugin", "add", plugin.to_str().unwrap()])
+                .env("CAREERBREW_NATIVE", "off").output().unwrap();
+            assert!(done.status.success(), "{done:?}");
+        },
+    );
+    let checkout = home._dir.path().join("model-checkout");
+    fs::create_dir_all(checkout.join("config")).unwrap();
+    fs::create_dir_all(checkout.join("src")).unwrap();
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    common::copy_tree(
+        &repo.join("src/careerbrew"),
+        &checkout.join("src/careerbrew"),
+    );
+    fs::copy(repo.join("pyproject.toml"), checkout.join("pyproject.toml")).unwrap();
+    std::os::unix::fs::symlink(repo.join("knowledge"), checkout.join("knowledge")).unwrap();
+    fs::write(
+        checkout.join("config/models.yaml"),
+        concat!(
+            "routes:\n- name: sample-model\n  provider: ollama\n  private_data: true\n",
+            "  model: synthetic:1b\n  base_url: https://model.example.com/v1\n",
+        ),
+    )
+    .unwrap();
+    common::with_env(
+        &mut home,
+        "CAREERBREW_NATIVE_REPO",
+        checkout.to_str().unwrap(),
+    );
+    common::with_env(
+        &mut home,
+        "PYTHONPATH",
+        checkout.join("src").to_str().unwrap(),
+    );
+    common::with_env(&mut home, "CAREERBREW_MODEL_SERVERS", "");
+    common::with_env(&mut home, "CAREERBREW_LLM", "on");
+    let (seen, _) = common::compare_live(
+        &home,
+        &["work", "linkedin", "--show"],
+        true,
+        "configured HTTPS model allowed by the plugin",
+    );
+    assert_eq!(seen.code, Some(0));
+    assert!(seen
+        .events
+        .iter()
+        .any(|event| event.contains("llm.unavailable") && event.contains("sample-model")));
 }

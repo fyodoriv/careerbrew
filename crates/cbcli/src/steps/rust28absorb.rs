@@ -43,7 +43,7 @@
 //! Python's line (exit 2). Every other linkedin form calls the model route
 //! and goes to Python.
 #[path = "rust28absorb_link.rs"]
-mod refs;
+pub(super) mod refs;
 pub(super) use refs::no_reader;
 #[path = "rust29n_absorb.rs"]
 mod rest29;
@@ -91,19 +91,9 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // `read_allowed=may_show_business()`: false only with no terminal, no
     // owner UI (never on the CLI) and no plugin policy. When the merged
     // plugin policy allows reading, use the same path as a terminal run.
-    let policy_reads = if absent(&ctx.root.join("plugins.lock.json")) {
-        false
-    } else {
-        match careerbrew_setup::plugins::effective_policy()
-            .ok()?
-            .get("agent_may_read_business")
-        {
-            Some(careerbrew_setup::serde_json::Value::Bool(allowed)) => *allowed,
-            Some(careerbrew_setup::serde_json::Value::Null) | None => false,
-            Some(_) => return None,
-        }
-    };
-    let terminal = ctx.terminal() || policy_reads;
+    let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+    let terminal = ctx.terminal() || policy.get("agent_may_read_business")?.as_bool()?;
+    let reading = super::rust24::project_reading(ctx, &policy)?;
     let first = args.text("first")?;
     // `(a.first, a.second) if a.second else (None, a.first)`.
     let (named, reference) = match args.text("second").filter(|s| !s.is_empty()) {
@@ -119,7 +109,8 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Ok(found) => found,
         Err(()) => return rest29::read_error(ctx, reference),
     };
-    let document = if terminal && kind == "doc" && named.is_none() {
+    let local_doc = kind == "doc" && std::path::Path::new(&norm).is_absolute();
+    let document = if terminal && local_doc && named.is_none() {
         // Python uses only the first 20,000 characters to match a name.
         // The ASCII subset has the same name boundaries on both sides.
         let path = std::path::Path::new(&norm);
@@ -147,7 +138,7 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         utc_now(ctx, &store)?
     };
     // Read a live connector once, outside the project writer lock.
-    let repo_notes = std::cell::OnceCell::new();
+    let fetched = std::cell::OnceCell::new();
     let plan = || -> Option<Plan> {
         let every = load_projects(&store, &ctx.root)?;
         let name = match named {
@@ -165,21 +156,43 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         if kind == "task" {
             link(&store, ctx, every, &name, &norm)
         } else {
-            let read_notes = || match kind {
-                "doc" => Some((
-                    std::path::Path::new(&norm)
-                        .file_name()?
-                        .to_str()?
-                        .to_owned(),
-                    local_notes(&store, &ctx.root, &norm)?,
-                )),
-                "repo" if !ctx.plugins_present() => {
-                    let notes = repo_notes.get_or_init(|| read_repo_notes(&vault, &norm));
-                    Some((norm.clone(), notes.as_ref()?.clone()))
+            let read_notes = || {
+                if local_doc {
+                    return Some((
+                        std::path::Path::new(&norm)
+                            .file_name()?
+                            .to_str()?
+                            .to_owned(),
+                        local_notes(&store, &ctx.root, &norm)?,
+                    ));
                 }
-                _ => None,
+                if reading.reader(kind, &norm)? != "careerbrew" {
+                    return None;
+                }
+                fetched
+                    .get_or_init(|| match kind {
+                        "repo" => Some((norm.clone(), read_repo_notes(&vault, &norm)?)),
+                        "url" => super::rust24::github_item_notes(&vault, &norm),
+                        "tracker" | "chat" | "doc" => {
+                            let read =
+                                super::rust24::project_network_read(&vault, kind, &norm, None)?
+                                    .ok()?;
+                            Some((read.title, read.notes))
+                        }
+                        _ => None,
+                    })
+                    .clone()
             };
-            add_and_check(every, &name, kind, &norm, &stamp, terminal, read_notes)
+            let unavailable = reading.unreadable_reason(&norm, kind)?;
+            add_and_check(
+                every,
+                &name,
+                (kind, &norm),
+                &stamp,
+                terminal,
+                unavailable,
+                read_notes,
+            )
         }
     };
     let first = plan()?;
@@ -200,12 +213,23 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         let path = crate::events::expand_user(&memory.path, std::env::var("HOME").ok())?;
         let path = ctx.root.join(path);
-        if !super::record_state::usable(&ctx.root, &path)
-            || (kind == "doc"
+        let usable = if path.starts_with(&ctx.root) {
+            super::record_state::usable(&ctx.root, &path)
+        } else {
+            path.is_absolute()
+                && path.parent().is_some_and(std::path::Path::is_dir)
+                && path.symlink_metadata().map_or_else(
+                    |error| error.kind() == std::io::ErrorKind::NotFound,
+                    |meta| meta.is_file(),
+                )
+        };
+        if !usable
+            || (local_doc
                 && path.canonicalize().ok().as_deref() == Some(std::path::Path::new(&norm)))
         {
             return None;
         }
+        super::rust16::pin_clock(&ctx.root)?;
         return Some(save_memory(ctx, &store, &first, memory, plan));
     }
     match &first {
@@ -222,6 +246,12 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         _ => {
             let file = work.join("projects.yaml");
+            if !super::record_state::usable(&ctx.root, &work.join(".projects.yaml.lock")) {
+                return None;
+            }
+            let error = || {
+                project_error(ctx, "could not confirm the project write; check work project show before trying again")
+            };
             let done = under_lock(ctx, || -> Option<Plan> {
                 let again = plan()?;
                 if again != first {
@@ -236,7 +266,8 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     }
                 }
                 Some(again)
-            })??;
+            }).flatten();
+            let Some(done) = done else { return error() };
             match done {
                 Plan::Save { out, events, .. } => {
                     for fields in &events {
@@ -312,10 +343,10 @@ fn sources_of(record: &Canon) -> Option<&Vec<Canon>> {
 fn add_and_check(
     mut every: Vec<(String, Canon)>,
     name: &str,
-    kind: &str,
-    norm: &str,
+    (kind, norm): (&str, &str),
     stamp: &str,
     terminal: bool,
+    unavailable: String,
     read_notes: impl FnOnce() -> Option<(String, Vec<String>)>,
 ) -> Option<Plan> {
     // `projects._get(projects._load(), name)`, before any writer.
@@ -361,7 +392,7 @@ fn add_and_check(
     let why = match get(plain_map(src)?, "reference") {
         Some(Canon::Bool(true)) => "marked as a reference".to_owned(),
         Some(Canon::Bool(false)) => String::new(),
-        _ => refs::no_reader(norm)?,
+        _ => unavailable,
     };
     if !why.is_empty() {
         let out = lines(&format!(

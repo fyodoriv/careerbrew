@@ -441,16 +441,18 @@ fn plan_snapshots(
 }
 
 fn source(item: &Value) -> Option<Value> {
-    let url = item.get("url")?.as_str()?;
-    let fetched = item.get("fetched_at")?.as_str()?;
-    let stamp = chrono::DateTime::parse_from_rfc3339(fetched).ok()?;
-    if fetched.starts_with("0000")
-        || stamp.timestamp_subsec_nanos() >= 1_000_000_000
-        || stamp.to_rfc3339_opts(chrono::SecondsFormat::Secs, fetched.ends_with('Z')) != fetched
+    let fields = item.as_object()?;
+    let url = fields
+        .get("url")
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
+        .or_else(|| fields.get("source_url").and_then(Value::as_str))?;
+    let url = careerbrew_policy::text::strip(url);
+    let fetched = fetch_stamp(first_field(fields, FETCH_FIELDS)?)?;
+    if url.is_empty()
+        || url.chars().count() > 2000
+        || url.chars().any(careerbrew_policy::text::is_space)
     {
-        return None;
-    }
-    if !url.is_ascii() || url.len() > 2000 || url.bytes().any(|c| c <= b' ') {
         return None;
     }
     let (scheme, rest) = url.split_once("://")?;
@@ -475,7 +477,7 @@ fn source(item: &Value) -> Option<Value> {
         url.push_str(query);
     }
     let mut row = json!({"url":url,"fetched_at":fetched,"snapshot":""});
-    if let Some(value) = item.get("snapshot") {
+    if let Some(value) = first_field(fields, TEXT_FIELDS) {
         let snapshot = value.as_str()?;
         if snapshot.chars().count() > 2_000_000 {
             return None;
@@ -485,61 +487,163 @@ fn source(item: &Value) -> Option<Value> {
     Some(row)
 }
 
+fn fetch_stamp(value: &Value) -> Option<String> {
+    use chrono::{DateTime, NaiveDate, NaiveDateTime, SecondsFormat, Utc};
+    if let Some(stamp) = value.as_str() {
+        let stamp = careerbrew_policy::text::strip(stamp);
+        if stamp.is_empty() || stamp.starts_with("0000") {
+            return None;
+        }
+        DateTime::parse_from_rfc3339(stamp)
+            .or_else(|_| DateTime::parse_from_str(stamp, "%Y-%m-%dT%H:%M:%S%.f%z"))
+            .is_ok()
+            .then(|| stamp.to_owned())
+            .or_else(|| {
+                NaiveDateTime::parse_from_str(stamp, "%Y-%m-%dT%H:%M:%S%.f")
+                    .is_ok()
+                    .then(|| stamp.to_owned())
+            })
+            .or_else(|| {
+                NaiveDate::parse_from_str(stamp, "%Y-%m-%d")
+                    .is_ok()
+                    .then(|| stamp.to_owned())
+            })
+    } else {
+        let seconds = value.as_f64()?.floor();
+        let utc = DateTime::<Utc>::from_timestamp(seconds as i64, 0)?;
+        Some(utc.to_rfc3339_opts(SecondsFormat::Secs, false))
+    }
+}
+
+fn date_window(value: Option<&Value>) -> Option<(String, String)> {
+    use chrono::{Months, NaiveDate};
+    let day = |value: &str| {
+        let value = careerbrew_policy::text::strip(value);
+        let day = NaiveDate::parse_from_str(value, "%Y-%m-%d").ok()?;
+        (value.len() == 10 && !value.starts_with("0000") && day.to_string() == value)
+            .then(|| day.to_string())
+    };
+    let Some(value) = value.filter(|v| !v.is_null() && v.as_str() != Some("")) else {
+        return Some((String::new(), String::new()));
+    };
+    let (start, end) = match value {
+        Value::Object(fields) => (
+            day(fields.get("start")?.as_str()?)?,
+            day(fields.get("end")?.as_str()?)?,
+        ),
+        Value::Array(dates) if dates.is_empty() => (String::new(), String::new()),
+        Value::Array(dates) if dates.len() == 2 => {
+            (day(dates[0].as_str()?)?, day(dates[1].as_str()?)?)
+        }
+        Value::String(date) => match careerbrew_policy::text::strip(date) {
+            value if value.len() == 7 => {
+                let start = day(&format!("{value}-01"))?;
+                let first = NaiveDate::parse_from_str(&start, "%Y-%m-%d").ok()?;
+                let last = first.checked_add_months(Months::new(1))?.pred_opt()?;
+                (start, last.to_string())
+            }
+            value => match value.split_once("..") {
+                Some((start, end)) => (day(start)?, day(end)?),
+                None => (day(value)?, day(value)?),
+            },
+        },
+        _ => return None,
+    };
+    (start <= end).then_some((start, end))
+}
+
+fn owner_names(value: Option<&Value>) -> Option<Vec<String>> {
+    let names = match value {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::String(names)) => names.split(',').collect(),
+        Some(Value::Array(names)) => names.iter().map(Value::as_str).collect::<Option<_>>()?,
+        _ => return None,
+    };
+    let mut seen = BTreeSet::new();
+    Some(
+        names
+            .into_iter()
+            .map(careerbrew_policy::text::strip)
+            .filter(|name| !name.is_empty() && seen.insert(*name))
+            .map(str::to_owned)
+            .collect(),
+    )
+}
+
+fn proof_token(value: &str) -> String {
+    let lower = careerbrew_policy::text::lower(careerbrew_policy::text::strip(value));
+    let mut token = String::new();
+    let mut separator = false;
+    for ch in lower.chars() {
+        if ch == '_' || careerbrew_policy::text::is_space(ch) {
+            if !separator {
+                token.push('-');
+            }
+            separator = true;
+        } else {
+            token.push(ch);
+            separator = false;
+        }
+    }
+    token
+}
+
 fn record(item: &Value, args: &Parsed, now: &str) -> Option<Value> {
     let fields = item.as_object()?;
-    if let Some(value) = item.get("verdict") {
-        let v = value.as_str()?;
-        if v != v.trim() {
-            return None;
-        }
-    }
-    if fields.keys().any(|k| {
-        !matches!(
-            k.as_str(),
-            "claim"
-                | "project"
-                | "date"
-                | "role"
-                | "status"
-                | "verdict"
-                | "round"
-                | "url"
-                | "fetched_at"
-                | "sources"
-                | "snapshot"
-                | "metric"
-                | "metric_scope"
-        )
-    }) {
-        return None;
-    }
     let text = |k: &str| match item.get(k) {
-        None => Some(""),
-        Some(v) => v.as_str().map(str::trim),
+        None | Some(Value::Null) => Some(""),
+        Some(v) => v.as_str().map(careerbrew_policy::text::strip),
     };
     let claim = text("claim")?;
-    if claim.is_empty() || !claim.is_ascii() || item["claim"].as_str()?.len() > 2000 {
+    if claim.is_empty() || item["claim"].as_str()?.chars().count() > 2000 {
         return None;
     }
-    let date = text("date")?;
-    if !date.is_empty() {
-        let day = chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok()?;
-        if date.len() != 10 || date.starts_with("0000") || day.to_string() != date {
-            return None;
-        }
-    }
-    let status = text("status")?;
-    let role = text("role")?;
-    let verdict = match text("verdict")? {
+    let window = fields
+        .get("window")
+        .filter(|value| !value.is_null() && value.as_str() != Some(""));
+    let (start, end) = date_window(window.or_else(|| fields.get("date")))?;
+    let status = proof_token(text("status")?);
+    let status = match status.as_str() {
+        "proof-of-concept" => "poc",
+        "review" => "in-review",
+        "in-progress" => "draft",
+        other => other,
+    };
+    let role = proof_token(text("role")?);
+    let verdict = proof_token(match text("verdict")? {
         "" => args.text("verdict").unwrap_or("unjudged"),
-        v => v,
-    };
+        value => value,
+    });
     let round = match item.get("round") {
-        Some(v) => v.as_i64()?,
-        None => args.int("round").unwrap_or(0),
+        Some(v) if !v.is_null() => v.as_i64()?,
+        _ => args.int("round").unwrap_or(0),
     };
-    let metric = text("metric")?;
-    let scope = text("metric_scope")?;
+    let metric_field = fields.get("metric");
+    let metric = metric_field
+        .filter(|v| !v.is_object())
+        .or_else(|| metric_field?.get("value"));
+    let metric = metric
+        .filter(|v| !v.is_null())
+        .map(|v| v.as_str().map_or_else(|| v.to_string(), str::to_owned))
+        .unwrap_or_default();
+    let scope = metric_field
+        .and_then(|v| v.get("scope"))
+        .and_then(Value::as_str)
+        .filter(|scope| !scope.is_empty())
+        .unwrap_or(text("metric_scope")?);
+    let scope = if scope.is_empty() {
+        text("scope")?
+    } else {
+        scope
+    };
+    let metric = careerbrew_policy::text::strip(&metric);
+    let scope = careerbrew_policy::text::strip(scope);
+    let owners = owner_names(
+        fields
+            .get("co_owners")
+            .filter(|v| !v.is_null())
+            .or_else(|| fields.get("co-owners")),
+    )?;
     if round < 0
         || !matches!(
             status,
@@ -552,25 +656,16 @@ fn record(item: &Value, args: &Parsed, now: &str) -> Option<Value> {
                 | "closed"
                 | "open"
         )
-        || !matches!(role, "" | "led" | "co-led" | "executed")
-        || !matches!(verdict, "pass" | "fail" | "unjudged")
-        || (verdict == "pass" && (role.is_empty() || status.is_empty() || date.is_empty()))
+        || !matches!(role.as_str(), "" | "led" | "co-led" | "executed")
+        || !matches!(verdict.as_str(), "pass" | "fail" | "unjudged")
+        || (verdict == "pass" && (role.is_empty() || status.is_empty() || start.is_empty()))
         || (!metric.is_empty() && scope.is_empty())
     {
         return None;
     }
     let mut sources: Vec<Value> = Vec::new();
-    if let Some(list) = item.get("sources") {
-        if item.get("url").is_some() {
-            return None;
-        }
+    if let Some(list) = item.get("sources").filter(|v| !v.is_null()) {
         for s in list.as_array()? {
-            if s.as_object()?
-                .keys()
-                .any(|key| !matches!(key.as_str(), "url" | "fetched_at" | "snapshot"))
-            {
-                return None;
-            }
             let normalized = source(s)?;
             if let Some(existing) = sources
                 .iter_mut()
@@ -581,7 +676,11 @@ fn record(item: &Value, args: &Parsed, now: &str) -> Option<Value> {
                 sources.push(normalized);
             }
         }
-    } else if item.get("url").is_some() {
+    } else if item
+        .get("url")
+        .and_then(Value::as_str)
+        .is_some_and(|url| !url.is_empty())
+    {
         sources.push(source(item)?);
     }
     let key = if sources.len() == 1 {
@@ -590,10 +689,19 @@ fn record(item: &Value, args: &Parsed, now: &str) -> Option<Value> {
         format!("claim:{}", normalized_claim(claim)?)
     };
     let id = proof_id(&key);
-    let judged = if verdict == "unjudged" { "" } else { now };
+    let judged = if verdict == "unjudged" {
+        String::new()
+    } else if let Some(value) = item
+        .get("judged_at")
+        .filter(|v| !v.is_null() && v.as_str() != Some(""))
+    {
+        fetch_stamp(value)?
+    } else {
+        now.to_owned()
+    };
     Some(
-        json!({"id":id,"key":key,"claim":claim,"project":text("project")?,"start":date,"end":date,
-        "role":role,"status":status,"metric":metric,"metric_scope":scope,"co_owners":[],"sources":sources,
+        json!({"id":id,"key":key,"claim":claim,"project":text("project")?,"start":start,"end":end,
+        "role":role,"status":status,"metric":metric,"metric_scope":scope,"co_owners":owners,"sources":sources,
         "verdict":verdict,"round":round,"judged_at":judged,"saved_at":now,"updated_at":now,"history":[]}),
     )
 }
@@ -608,16 +716,12 @@ struct Intake {
 }
 
 fn normalized_claim(claim: &str) -> Option<String> {
-    if !claim.is_ascii() {
-        return None;
-    }
     Some(
-        claim
-            .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        careerbrew_policy::text::lower(claim)
+            .split(|c: char| !careerbrew_policy::text::is_alnum(c) && c != '_')
             .filter(|word| !word.is_empty())
             .collect::<Vec<_>>()
-            .join(" ")
-            .to_ascii_lowercase(),
+            .join(" "),
     )
 }
 

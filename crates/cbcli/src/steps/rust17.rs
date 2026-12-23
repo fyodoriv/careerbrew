@@ -933,7 +933,7 @@ fn revision_with_locks(
     }
     let _sent = careerbrew_vault::lock::acquire_exact(&sent).ok()?;
     let _feed = careerbrew_vault::lock::acquire_exact(&feed).ok()?;
-    careerbrew_day::pm_learn::outcome_revision_locked(root, day).ok()
+    careerbrew_day::pm_learn::outcome_revision_cli_locked(root, day, || created.set(true)).ok()
 }
 
 /// One invocation shares one committed revision per source day. Never
@@ -1421,7 +1421,8 @@ fn accept_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             let _sent = careerbrew_vault::lock::acquire_exact(&sent_lock).ok()?;
             let _feed = careerbrew_vault::lock::acquire_exact(&feed_lock).ok()?;
             let revision =
-                careerbrew_day::pm_learn::outcome_revision_locked(&ctx.root, &day).ok()?;
+                careerbrew_day::pm_learn::outcome_revision_cli_locked(&ctx.root, &day, || {})
+                    .ok()?;
             let decision = map_or_empty(lookup(stored, "pm_decision").ok()?)?;
             let state = stored_text(lookup(obs, "state").ok()?)?.to_owned();
             if revision.is_empty()

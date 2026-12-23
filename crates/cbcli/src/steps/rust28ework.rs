@@ -188,10 +188,15 @@ fn project_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let message = if is_link(source) {
         "import reads a .csv or .json file, or a Google Sheets link (https://docs.google.com/spreadsheets/d/<id>/...); for another site, download the sheet as CSV and import the file".to_owned()
     } else {
-        let path = PathBuf::from(crate::events::expand_user(
-            source,
-            std::env::var("HOME").ok(),
-        )?);
+        let path = match crate::events::expand_user(source, std::env::var("HOME").ok()) {
+            Some(path) => PathBuf::from(path),
+            // The argument names an account explicitly. Use the same
+            // password database lookup as the vault's file paths.
+            None if source.starts_with('~') && !source.starts_with("~/") && source != "~" => {
+                careerbrew_vault::keyfile::expand_user(source, std::path::Path::new("")).ok()?
+            }
+            None => return None,
+        };
         if std::fs::symlink_metadata(&path).is_err() {
             format!("no file {source} (fix: give a .csv or .json file, or a Google Sheets link)")
         } else if path.is_file() {

@@ -12798,3 +12798,12 @@ and removal of a personal feed note from a memory file outside the data
 root. Public Sheets imports can use the HTTP CONNECT proxy configured by
 `https_proxy` or `HTTPS_PROXY`. The shared transport still checks target
 hosts and redirects on each request.
+
+The connector comparisons include Jira, Slack, Google Docs and a GitHub
+pull request on a configured host. Sheets imports also accept a CSV path
+in a named Unix home. A saved PM receipt with an invalid field keeps the
+proposal stale and records the same receipt errors as Python.
+
+The LinkedIn proof pack filters evidence and writes its private HTML and
+content-free summary natively. The LinkedIn block can use an explicitly
+granted HTTPS model route under the existing business model policy.

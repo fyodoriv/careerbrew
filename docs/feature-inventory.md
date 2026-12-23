@@ -162,7 +162,10 @@ Native PM send and PM grade use a saved edit when one exists. PM grade can build
 
 **Work · Rank 5.** `careerbrew work linkedin --pack`. [Workflow guide](privacy.md).
 
-The native LinkedIn draft uses the plugin’s public metrics policy.
+The native LinkedIn draft uses the plugin’s public metrics policy. It uses a
+remote business model when the plugin explicitly allows the route and the
+HTTPS host. The native proof pack keeps approved links on the private
+report and lists only counts in the report summary.
 
 **Setup (3/5)** — Work evidence. A plugin can supply extra proof rows.
 
@@ -190,7 +193,9 @@ If another writer saves while `data edit work/projects.yaml` is open,
 the editor refuses the stale save. Reopen the file and apply the edit again.
 
 `work project check <name> --since` lists sources to read without changing their check times. For a local document or memory source it checks the file timestamp.
-Rust can report unread sources, explicit references and remote sources when reading is off.
+Rust can also read changes through the configured GitHub, Jira, Slack or
+Google Docs connector when business reading is on. Absorb can save the
+fetched notes in the project's memory or the nearest parent's memory.
 
 - **Actions** — `work.priority.show`, `work.priority.set`, `work.priority.remove`, `work.project.add`, `work.project.set`, `work.project.import`, `work.project.source`, `work.project.check`, `work.project.list`, `work.project.archive`, `work.project.unarchive`, `work.project.remove`, `work.project.show`
 - **Stories** — `US-50`, `US-60`, `US-70`, `US-77`, `US-82`

@@ -1798,7 +1798,7 @@ fn project_since_hands_over_before_splitting_a_sensitive_reference() {
 }
 
 #[test]
-fn project_since_keeps_sealed_records_and_defers_plugin_reads() {
+fn project_since_keeps_sealed_records_and_obeys_plugin_reads() {
     strict(NOW);
     const ROWS: (&str, &str) = (
         "work/projects.yaml",
@@ -1820,7 +1820,7 @@ fn project_since_keeps_sealed_records_and_defers_plugin_reads() {
         cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
         files: &[ZONE, PLAIN, ROWS],
     });
-    assert_refused_unwritten(&plugin, &args, "plugin controls reading");
+    same(&plugin, &args, "plugin controls reading");
 }
 
 /// Negative controls: the comparison sees a real difference between two

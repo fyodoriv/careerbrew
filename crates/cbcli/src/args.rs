@@ -264,7 +264,8 @@ pub(crate) fn parse_command(
                 }
             };
             let signed_limit = name == "report.list" && flag == "--top" && spec.kind == "int";
-            if word.starts_with('-') && !signed_limit {
+            let proof_stdin = name == "work.proofs.save" && flag == "--file" && word == "-";
+            if word.starts_with('-') && !signed_limit && !proof_stdin {
                 return None;
             }
             let accepts_prd_exponent = name == "work.project.prd"
