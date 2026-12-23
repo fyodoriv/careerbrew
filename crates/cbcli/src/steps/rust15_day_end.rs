@@ -54,7 +54,7 @@ pub(super) fn end_file_ok(rel: &str) -> bool {
 pub(super) fn clock_loop_file(rel: &str) -> bool {
     matches!(
         rel,
-        "day/loops.json" | "day/.loops.json.lock" | "day/.loop.lock"
+        "day/loops.json" | "day/.loops.json.lock" | "day/.loop.lock" | "day/watch.lock"
     ) || careerbrew_workexec::watch::is_loop_file(rel)
 }
 

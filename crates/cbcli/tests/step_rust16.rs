@@ -1146,8 +1146,11 @@ fn day_loop_writes_a_due_handoff_once_with_reminders_off() {
         restore(&home);
         let pass = |started| {
             let got = observe_current(&home, &["day", "loop", "pass", "--json"], &side);
-            assert_eq!(got.code, Some(0), "{got:?}");
+            // No live sources are configured, so the pass reports failed
+            // feed health even though the clock transition succeeds.
+            assert_eq!(got.code, Some(1), "{got:?}");
             let output: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
+            assert_eq!(output["live"]["status"], "failed");
             assert_eq!(output["wrap_up"]["started"], started);
             let events: Vec<_> = got
                 .events
@@ -1240,15 +1243,24 @@ fn assert_clock_end(watcher_running: bool) {
         let args = &["day", "loop", "pass", "--json"];
         let got = observe_current(&home, args, &side);
         let stopped = watcher.map(|handle| handle.join().unwrap());
-        assert_eq!(got.code, Some(0), "{got:?}");
+        assert_eq!(got.code, Some(1), "{got:?}");
         assert_eq!(stopped, watcher_running.then_some(true));
         let output: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
+        assert_eq!(output["live"]["status"], "failed");
         assert_eq!(output["wrap_up"]["ended"], true);
         let path = home.data.join("day/work-2026-11-20.json");
         let saved = |name| std::fs::read_to_string(home.data.join(name)).unwrap();
         let first = std::fs::read_to_string(&path).unwrap();
-        let day: serde_json::Value = serde_json::from_str(&first).unwrap();
+        let mut day: serde_json::Value = serde_json::from_str(&first).unwrap();
         assert_eq!(day["end"]["by"], "clock");
+        let log = home.data.join("day/log-2026-11-20.md");
+        let written: chrono::DateTime<chrono::Utc> =
+            std::fs::metadata(log).unwrap().modified().unwrap().into();
+        assert_eq!(
+            day["end"]["pm"]["updated_at"],
+            written.format("%Y-%m-%dT%H:%M%:z").to_string()
+        );
+        day["end"]["pm"]["updated_at"] = "log mtime".into();
         let loops: serde_json::Value = serde_json::from_str(&saved("day/loops.json")).unwrap();
         assert_eq!(loops["ended"], "2026-11-20T09:00+00:00");
         assert_eq!(loops["passes"].as_array().unwrap().len(), 1);
@@ -1262,7 +1274,7 @@ fn assert_clock_end(watcher_running: bool) {
             assert_eq!(watcher["stopped"], "2026-11-20T09:00+00:00");
         }
         let repeat = observe_current(&home, args, &side);
-        assert_eq!(repeat.code, Some(0), "{repeat:?}");
+        assert_eq!(repeat.code, Some(1), "{repeat:?}");
         let events: Vec<_> = repeat
             .events
             .into_iter()
