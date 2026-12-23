@@ -1066,7 +1066,7 @@ fn day_loop_runtime_failure_keeps_the_write_without_replaying_in_python() {
 #[test]
 fn day_loop_writes_a_due_handoff_once_with_reminders_off() {
     strict(NOW);
-    let home = prepare_setup(&Setup {
+    let mut home = prepare_setup(&Setup {
         id: "due-native-wrap",
         cli: &[],
         files: &[
@@ -1086,6 +1086,7 @@ fn day_loop_writes_a_due_handoff_once_with_reminders_off() {
             ),
         ],
     });
+    with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent");
     let record = |file: &str| std::fs::read_to_string(home.data.join(file)).unwrap();
     let measure = |side| {
         restore(&home);

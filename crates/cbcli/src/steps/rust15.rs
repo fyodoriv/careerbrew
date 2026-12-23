@@ -1296,6 +1296,8 @@ pub(super) struct Opts {
     pub(super) stamped: bool,
     /// The folder may hold the files `end_first::end_file_ok` names.
     pub(super) ending: bool,
+    /// The watch pass already saved and locked its loop record.
+    pub(super) clock_end: bool,
     /// The home of a command that runs after `day start` in the same day:
     /// what the start wrote (its record, settings, sign-in question and
     /// handoffs).
@@ -1326,6 +1328,7 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
         (opts.started && start_file_ok(rel))
             || (opts.daily && rel.starts_with("day/") && start_file_ok(rel))
             || (opts.ending && end_first::end_file_ok(rel))
+            || (opts.clock_end && end_first::clock_loop_file(rel))
             || (opts.sessions && session_file_ok(rel))
             || plugin_file(rel)
     })?;

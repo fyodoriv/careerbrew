@@ -50,6 +50,14 @@ pub(super) fn end_file_ok(rel: &str) -> bool {
         || dated(".handoff-", ".json.lock")
 }
 
+/// The watcher owns these files while it finishes the day.
+pub(super) fn clock_loop_file(rel: &str) -> bool {
+    matches!(
+        rel,
+        "day/loops.json" | "day/.loops.json.lock" | "day/.loop.lock"
+    ) || careerbrew_workexec::watch::is_loop_file(rel)
+}
+
 fn shell(words: &[&str]) -> String {
     let quoted: Vec<String> = words
         .iter()
@@ -297,6 +305,7 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Out
             ended: true,
             pages_off: !pages,
             ending: true,
+            clock_end: by_clock,
             daily: true,
             ..Opts::default()
         },
@@ -377,7 +386,8 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Out
             crate::steps::Said::One,
         )
     };
-    let Some((_, Some(ready))) = daylog::save_today(ctx, wall, false, &end_file_ok, check)? else {
+    let file_ok = |rel: &str| end_file_ok(rel) || (by_clock && clock_loop_file(rel));
+    let Some((_, Some(ready))) = daylog::save_today(ctx, wall, false, &file_ok, check)? else {
         return failed();
     };
     finish(
