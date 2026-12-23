@@ -12871,3 +12871,5 @@ Bulk encryption skips symlinks. Damaged installed files can still go through the
 **Inbox requests waiting on the decision lock (#1831).** The group dismissal comparison covers a confirmed member dismissed while waiting and checks the response, files, and events against Python. The single-decision checks also verify that replacing the target under the lock returns 409 before any write.
 
 A memory question for a regular project can use a file path in the native Inbox. The handler checks the updated project and Inbox before saving.
+
+Closing a saved task can read a numeric text estimate and migrate a legacy link. The request compares the selected task under the write lock and returns 409 if it changed while waiting.

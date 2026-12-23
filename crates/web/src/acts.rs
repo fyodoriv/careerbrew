@@ -491,7 +491,7 @@ fn read_tasks(store: &Store, path: &Path, edit: bool) -> Result<Vec<Pairs>, (u16
         Ok(_) => {}
     }
     let raw = store
-        .read_text(path, None, true)
+        .read_text(path, None, false)
         .ok()
         .flatten()
         .ok_or_else(unavailable)?;
@@ -651,14 +651,21 @@ fn task_add(ctx: &Context, body: &Body) -> Option<Answer> {
 }
 
 /// `priorities.estimate(t)`: a bad or missing estimate plans as one hour.
-/// A text estimate (Python's `float` parses it) returns None.
+/// A saved numeric text estimate uses the same float parser as the request.
 fn estimate(task: &[(Canon, Canon)]) -> Option<f64> {
     let h = match get(task, "estimate_h") {
         None => 1.0,
         Some(Canon::Int(n)) => n.to_string().parse::<f64>().ok()?,
         Some(Canon::Float(f)) => *f,
         Some(Canon::Bool(b)) => f64::from(u8::from(*b)),
-        Some(Canon::Str(_)) => return None,
+        Some(Canon::Str(value)) => {
+            let value = Value::String(careerbrew_day::strip(value).to_owned());
+            match py_float(&value) {
+                Ok(hours) => hours,
+                Err(Some(_)) => 1.0,
+                Err(None) => return None,
+            }
+        }
         Some(_) => return Some(1.0),
     };
     Some(if h.is_finite() && h > 0.0 && h <= MAX_HOURS {
@@ -694,6 +701,15 @@ fn task_done(ctx: &Context, id: &str, body: &Body) -> Option<Answer> {
     }
     let store = ctx.store();
     let path = sub(&ctx.root, TASKS)?;
+    let task_index = |tasks: &[Pairs]| {
+        tasks
+            .iter()
+            .position(|task| matches!(get(task, "id"), Some(Canon::Str(seen)) if seen == id))
+    };
+    let submitted = match read_tasks(&store, &path, true) {
+        Ok(tasks) => task_index(&tasks).map(|at| tasks[at].clone()),
+        Err(error) => return Some(Err(error)),
+    };
     let Ok(_lock) = careerbrew_projects::priorities::lock_tasks(&ctx.root) else {
         return Some(Err((TASKS_UNAVAILABLE.0, TASKS_UNAVAILABLE.1.into())));
     };
@@ -701,14 +717,17 @@ fn task_done(ctx: &Context, id: &str, body: &Body) -> Option<Answer> {
         Ok(tasks) => tasks,
         Err(error) => return Some(Err(error)),
     };
-    let Some(index) = tasks
-        .iter()
-        .position(|t| matches!(get(t, "id"), Some(Canon::Str(t)) if t == id))
-    else {
+    let Some(index) = task_index(&tasks) else {
         return key_error(format!("unknown task {id} (see `careerbrew work plan`)"));
     };
     if matches!(get(&tasks[index], "status"), Some(Canon::Str(s)) if s == "done") {
         return Some(bad_request(&format!("task {id} is already done")));
+    }
+    if submitted.as_ref() != Some(&tasks[index]) {
+        return Some(Err((
+            409,
+            "the task changed while this request waited; reload Today and review it".into(),
+        )));
     }
     let done_at = iso_seconds(now_local(&ctx.root)?);
     let task = &mut tasks[index];

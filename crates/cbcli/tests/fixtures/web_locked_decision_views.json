@@ -119,5 +119,44 @@
         "status": "accept"
       }
     ]
+  },
+  {
+    "route": "/api/tasks/t001/done",
+    "body": "{\"hours\": 1.25}",
+    "before": {
+      ".plaintext": "",
+      "settings.yaml": "timezone: Etc/UTC\n",
+      "work/tasks.yaml": "tasks:\n- {id: t001, title: Review the synthetic export, link: 'https://example.com/guide', estimate_h: ' 2.5 ', source: user, status: open}\n",
+      "metrics.jsonl": "{\"metric\": \"estimate_ratio\", \"value\": 1.0, \"at\": \"2026-11-19T14:00:00+00:00\", \"task\": \"t002\", \"source\": \"user\"}\n"
+    },
+    "status": 200,
+    "answer": {
+      "task": {
+        "id": "t001",
+        "title": "Review the synthetic export",
+        "estimate_h": " 2.5 ",
+        "source": "user",
+        "status": "done",
+        "links": [
+          {
+            "label": "",
+            "url": "https://example.com/guide"
+          }
+        ],
+        "actual_h": 1.25,
+        "done_at": "2026-11-20T10:00:00+00:00"
+      }
+    },
+    "files": {
+      "work/tasks.yaml": "tasks:\n- id: t001\n  title: Review the synthetic export\n  estimate_h: ' 2.5 '\n  source: user\n  status: done\n  links:\n  - label: ''\n    url: https://example.com/guide\n  actual_h: 1.25\n  done_at: '2026-11-20T10:00:00+00:00'\n",
+      "metrics.jsonl": "{\"metric\": \"estimate_ratio\", \"value\": 1.0, \"at\": \"2026-11-19T14:00:00+00:00\", \"task\": \"t002\", \"source\": \"user\"}\n{\"at\": \"2026-11-20T10:00:00+00:00\", \"metric\": \"estimate_ratio\", \"source\": \"user\", \"task\": \"t001\", \"value\": 0.5}\n"
+    },
+    "events": [
+      {
+        "event": "web.act",
+        "route": "tasks.done",
+        "status": "ok"
+      }
+    ]
   }
 ]

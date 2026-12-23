@@ -385,7 +385,7 @@ fn saved_activity() {
 fn locked_decision_views() {
     let cases: Vec<Value> =
         serde_json::from_str(include_str!("fixtures/web_locked_decision_views.json")).unwrap();
-    assert_eq!(cases.len(), 2);
+    assert_eq!(cases.len(), 3);
     for case in cases {
         let home = tempfile::tempdir().unwrap();
         let root = home.path().join("data");
@@ -407,7 +407,8 @@ fn locked_decision_views() {
             home.path().join("dist"),
         );
         let route = case["route"].as_str().unwrap();
-        let (status, answer) = promise_request(&state, "POST", route);
+        let body = case["body"].as_str().unwrap_or_default();
+        let (status, answer) = decision_request(&state, "POST", route, body.as_bytes());
         assert_eq!(serde_json::json!(status), case["status"], "{route}");
         assert_eq!(answer, case["answer"], "{route}");
         for (name, content) in case["files"].as_object().unwrap() {
@@ -637,17 +638,21 @@ fn damaged(home: &Home) {
 }
 
 fn promise_request(state: &State, method: &str, target: &str) -> (u16, Value) {
+    decision_request(state, method, target, b"")
+}
+
+fn decision_request(state: &State, method: &str, target: &str, body: &[u8]) -> (u16, Value) {
     let request = Request {
         method: method.into(),
         target: target.into(),
         headers: vec![
             ("Host".into(), format!("127.0.0.1:{PORT}")),
             ("X-Careerbrew-Token".into(), TOKEN.to_owned()),
-            ("Content-Length".into(), "0".into()),
+            ("Content-Length".into(), body.len().to_string()),
         ],
         http09: false,
     };
-    let Outcome::Answer(answer) = state.handle(&request, b"") else {
+    let Outcome::Answer(answer) = state.handle(&request, body) else {
         panic!("{method} {target} handed over");
     };
     (answer.status, serde_json::from_slice(&answer.body).unwrap())
