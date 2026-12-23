@@ -349,7 +349,7 @@ pub(crate) fn load(
     {
         return None;
     }
-    let cfg = loader::settings(&store, root, true)?;
+    let cfg = loader::web_settings(&store, root)?;
     // Python keeps a pin's own offset: it names the day, and it is printed on
     // the blocks that start now. Another offset is Python's.
     let zone = careerbrew_tutor::local_zone(root);

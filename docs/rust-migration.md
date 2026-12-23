@@ -185,6 +185,8 @@ each method and path marked `Owner::Python` in the server table. A ported
 route may still forward some requests. The watcher row measures
 `day watch on` separately from the CLI status request: it waits for the
 loop's first turn, reads its Python starts, then stops the loop.
+The plugin row reports the first turn without saved goals in the result column.
+Its `python-with-saved-goals` reason records a second fixture that starts Python.
 
 An improvement passes and prints the command, home and refresh command.
 Run `cargo xtask python-need --write` to record reductions. State the
@@ -8084,6 +8086,11 @@ goal and groups recorded income by month. The dashboard shows percentages
 for the last two complete months and the count of months with records.
 It keeps the income amounts in local storage.
 
+**Indie bets with missing checkouts (#1831):** The owner's Indie web view
+reads saved bets, measurements, income, and session hours when every live
+checkout is missing. It flags the missing folders and keeps the saved records
+intact. A live checkout still uses the existing handover for repository facts.
+
 **Standup view (#1280):** the native web front answers `GET /api/standup`
 (`crates/web/src/standup_view.rs`). The settings, window and stored inputs
 moved from the CLI binary to `crates/day/src/standup.rs`, so
@@ -12364,7 +12371,8 @@ Saved standup rows still need Python to decide whether to publish. An unreadable
 `work feed mark` now re-reads the stored events under the feed lock for all five owner choices.
 A personal mark removes evidence and project notes for the event and its recognition alias.
 Rust checks the evidence and memory files before writing the mark. A later failure ends the attempt.
-Python still handles a plugin roster, a policy grant to read business data or an unsupported record.
+An empty plugin roster gives the same missing-event error as a home without a roster.
+Python still handles a policy grant to read business data or an unsupported record.
 
 #### Review cases for personal marks (#1712)
 
@@ -12505,7 +12513,7 @@ Team feed uses all configured project patterns to recognize ticket prefixes. A s
 
 `work feed retriage` checks both event files, the rules and the roster before acquiring the feed lock.
 It reclassifies only rows with retained originals. It keeps owner marks, reviews and research on links still present.
-Rows with no origin use `user`, as in Python. A broken input or plugin roster still hands over before locking.
+Rows with no origin use `user`, as in Python. A roster can include plugin members. A broken roster or other unsupported input still hands over before locking.
 
 #### Review cases for retriage (#1711)
 
@@ -12621,6 +12629,42 @@ Not ported yet: a plugin terminal, a terminal that is not UTF-8, and a stored ro
 - **Pivot**: if 1 or more form still differs after 2 fix rounds, that form stays not ported yet, with the reason named.
 - **Anchor**: census `config/python-need.csv`.
 
+## Setup and receipt recovery (#1834)
+
+- **Hypothesis**: A used home can keep its existing machine settings and report receipt and pairing failures without retrying a write in Python.
+- **Measurement**: Run `gh workflow run ci.yml --ref <branch> -f part=native-cli` and compare synthetic used-home output, status and files.
+- **Success**: 0 output or file differences on supported inputs and 0 changes to saved data on a recovery refusal.
+- **Pivot**: At 1 changed effect, keep the affected input class open.
+- **Anchor**: Setup and storage handover inventory (2026), issue #1834.
+
+Personal role updates keep existing machine fields and accept labels that need YAML quoting.
+If initialization hits a storage error, `init` stops and tells the user to check the data folder and key.
+A retry skips the files that already exist.
+Receipt commands report validation errors or name the receipt file and the key to check.
+They check the receipt and lock before starting a write, and a read cannot create a key.
+Both pairing commands save a complete mode-0600 key before replacing the old file.
+A blocked pairing destination stops before a write and before reading a key from a pipe.
+Pair join follows an existing key link only when the resolved file is outside the data root.
+Unusable receipt encryption reports the Python recovery message and records the same error class.
+The missing-key recovery names the configured key path and leaves the ciphertext in place.
+
+## Backup and sync on configured homes (#1834)
+
+- **Hypothesis**: Local corporate backups and settings transfers can run natively with the same effects as Python.
+- **Measurement**: Run `gh workflow run ci.yml --ref refactor/1834-native-transfers -f part=native-cli` and compare synthetic archives, settings, output and exit codes.
+- **Success**: 0 differences on supported fixtures, 0 writes into prohibited destinations and 0 settings outside the sync allowlist transferred.
+- **Pivot**: At 1 difference or prohibited write, keep the corresponding input class open.
+- **Anchor**: Setup and storage handover inventory (2026), issue #1834.
+
+Corporate backup creation checks cloud locations before applying the plugin's target list.
+Corporate restore verifies the archive, checks each member against the job-hunt policy and marks a fresh local destination before writing records.
+A bad archive or a blocked destination stops with recovery instructions.
+Personal sync export keeps the saved ladder and target values, including JSON-compatible values an importer would ignore.
+Corporate import reads the base, plugin and user ladders through the shared ladder reader and keeps unrelated settings.
+The import rejects corporate exports and payloads that carry personal data.
+Corporate import retains finite decimal settings, and sync may read a linked pairing key outside the data root.
+A missing backup restore input reports the original file path and the file-not-found error class.
+
 ## Team settings and terminal secrets (#1834)
 
 - **Hypothesis**: Team time zones, structured settings and an interactive secret prompt can run through the native CLI with the same attention and privacy controls.
@@ -12639,7 +12683,9 @@ It sends the value to the Keychain tool through stdin without including the valu
 
 Saved day-log links decode before date validation. Calendar dates and ISO week
 dates select the same canonical filename as Python while preserving the input
-label in the response. Overview validates installed manifests and returns the
+label in the response. The CLI's `web_daylog_links` fixture compares these
+responses with Python, including missing logs and invalid week days.
+Overview validates installed manifests and returns the
 lock's name, version and base plugin fields. Inbox uses the same plugin source
 inventory as the work feed and resolves inherited project ranks.
 
@@ -12689,5 +12735,53 @@ Job selection stages the updated choices and strategy snapshot together.
 If the snapshot path is blocked, the response names the strategy record
 to check and the saved choices stay intact.
 
+The web planner and daily log use the saved project ranking when scoring
+open tasks. Consecutive wildcards match as a single wildcard, as in Python.
+The native planner hands over a pattern it cannot read before an inbox
+decision saves a plan. The inbox fixture compares the full response, saved
+files, and events for ranked projects and for an empty project map.
+
+The web day log takes its five oldest housekeeping entries from the same
+stale source reader as Focus.
+
 Native PM delivery dates Tomorrow promises using the selected team's work
 days when personal settings do not supply them.
+
+## Native plugin release sources (#1834)
+
+- **Hypothesis**: Native plugin installation, refresh and update can verify SSH-signed releases without changing plugin metadata or relaxing signature and pin checks.
+- **Measurement**: Run `gh workflow run ci.yml --ref refactor/1834-native-plugin-sources -f part=native-cli` on synthetic local Git repositories and release tags.
+- **Success**: 0 plugin file or metadata differences for supported releases and 0 changes to the installed plugin on a verification failure.
+- **Pivot**: At 1 mismatch or unverified install, keep the affected input class open.
+- **Anchor**: Setup and storage handover inventory (2026), issue #1834.
+
+The Git installer checks an SSH-signed annotated tag against the trusted signer before selecting its commit.
+The installer uses the shared plugin lock path when it locks the data directory.
+Git fetches use a private directory under the data root. A failed staging copy leaves the next install free to retry.
+Plugins that deploy commands still use the Python installer.
+Signed refresh hands over before checkout if the verifier search path is relative or Git overrides its tool directory.
+Unsigned remote sources outside the supported local Git transport use the Python installer.
+An unreadable sealed plugin lock leaves removal, refresh, update and team selection with Python. Team selection checks the sealed inputs before it takes the settings lock.
+Refresh checks the stored tag object ID again. A moved tag fails before the installed copy changes.
+A fresh Git-backed install and reinstallation of one compatible plugin reuse the local installer and keep the original installation timestamp.
+
+## Native data visibility and storage recovery (#1834)
+
+- **Hypothesis**: Native data reads honor installed business visibility rules and storage failures stop before rewriting saved data.
+- **Measurement**: Run `gh workflow run ci.yml --ref refactor/1834-native-data-policy -f part=native-cli` on separate granted and denied synthetic homes.
+- **Success**: 0 business values in denied output and 0 changes to saved records from storage refusals.
+- **Pivot**: At 1 leaked value, changed record or unexpected dispatch, keep the affected row open.
+- **Anchor**: Setup and storage handover inventory (2026), issue #1834.
+
+`data show --keys` uses the same restricted key outline as the component reader.
+A piped request can print business text only when the installed policy grants it, and a denied request can still print a restricted outline.
+Bulk encryption checks old records before changing the mode marker.
+Receipt, profile, plugin and evidence recovery keep damaged files available for repair.
+An unreadable profile returns the existing recovery message before creating an update lock.
+The synthetic fixture compares the recovery output, stored bytes and failure events with Python when the hosted gate sets up Python.
+Encryption creates the configured private key when no encrypted records exist. Decryption preserves a sealed replay when its key is missing.
+The missing-key fixture compares the decryption message with Python and checks that both commands leave the records and mode marker intact.
+The terminal data reader applies the installed plugin's redaction terms.
+When more than one plugin is installed, new-user setup uses the first plugin in the same order as Python.
+New-user setup checks readiness inputs before it writes and stops locally if a later write fails.
+Bulk encryption skips symlinks. Damaged installed files can still go through the Python plugin removal path.

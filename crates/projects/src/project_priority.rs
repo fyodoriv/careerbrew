@@ -17,13 +17,13 @@ pub fn entries(root: &Path) -> Result<Vec<Value>> {
     let raw = field(&settings, "project_priority")
         .cloned()
         .unwrap_or_else(|| json!([]));
-    Ok(entries_from(raw))
+    Ok(entries_from(&raw))
 }
 
-/// Build ranked entries from a resolved setting, including plugin defaults.
-pub fn entries_from(raw: Value) -> Vec<Value> {
+/// Parse a saved or inherited project priority setting.
+pub fn entries_from(raw: &Value) -> Vec<Value> {
     let values = match raw {
-        Value::Array(rows) => crate::strings(Some(&Value::Array(rows))),
+        Value::Array(_) => crate::strings(Some(raw)),
         Value::String(value) => value
             .split(',')
             .map(|item| item.trim().to_owned())
@@ -241,10 +241,28 @@ pub fn keys(title: &str, repo: &str, link: &str, project: &str, entries: &[Value
     out.into_iter().map(|value| value.to_lowercase()).collect()
 }
 
+fn compile_pattern(pattern: &str) -> std::result::Result<glob::Pattern, glob::PatternError> {
+    let mut joined = String::with_capacity(pattern.len());
+    for ch in pattern.to_lowercase().chars() {
+        if ch != '*' || !joined.ends_with('*') {
+            joined.push(ch);
+        }
+    }
+    glob::Pattern::new(&joined)
+}
+
+/// The native planner must use the whole ranking or hand it over.
+pub fn patterns_supported(entries: &[Value]) -> bool {
+    entries
+        .iter()
+        .flat_map(|entry| crate::strings(field(entry, "match")))
+        .all(|pattern| compile_pattern(&pattern).is_ok())
+}
+
 pub fn matching(keys: &[String], entries: &[Value]) -> Option<Value> {
     for entry in entries {
         for pattern in crate::strings(field(entry, "match")) {
-            if let Ok(pattern) = glob::Pattern::new(&pattern.to_lowercase()) {
+            if let Ok(pattern) = compile_pattern(&pattern) {
                 if keys.iter().any(|key| pattern.matches(key)) {
                     return Some(entry.clone());
                 }

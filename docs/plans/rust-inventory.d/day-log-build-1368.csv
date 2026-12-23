@@ -3,3 +3,4 @@ crates/cbcli/src/steps/rust28c_daylog.rs,port,rust-28,Run day log over the nativ
 crates/cbcli/tests/day_log.rs,keep-native,rust-00,Compare day log with Python's recorded outputs
 crates/cbcli/tests/fixtures/day_log.json,keep-native,rust-00,Hold Python's recorded day log runs
 crates/cbcli/src/steps/rust28c_daylog_web.rs,port,rust-28,Answer GET /api/daylog over the native day log
+crates/cbcli/tests/web_daylog_links.rs,keep-native,rust-00,Compare alternate saved day URLs with Python responses

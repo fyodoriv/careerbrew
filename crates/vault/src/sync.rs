@@ -64,13 +64,15 @@ fn outside(path: &Path, root: &Path) -> Result<(), SyncError> {
         .map_err(|_| SyncError::value("pairing key or sync bundle must be outside the data folder"))
 }
 
-fn write_key(path: &Path, root: &Path, key: &str) -> Result<(), SyncError> {
+/// Store a key validated by the caller using its input rules.
+pub fn write_key(path: &Path, root: &Path, key: &str) -> Result<(), SyncError> {
     outside(path, root)?;
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_file() => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        _ => return Err(SyncError::io()),
     }
-    std::fs::write(path, key)?;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+    crate::atomic::write_private_bytes(path, key.as_bytes())?;
     Ok(())
 }
 

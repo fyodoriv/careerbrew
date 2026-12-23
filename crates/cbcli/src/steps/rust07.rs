@@ -6,11 +6,9 @@
 //! before the first write; any doubt refuses (exit 64) and Python runs it.
 //!
 //! `machine set personal [--label <label>]` writes `machine.yaml`, as
-//! Python's `machine.set_role` does for the personal role. It is served only
-//! when the file is missing, empty, or holds just `role` and `label`, and
-//! every value written is a plain YAML word (see `plain_word`), so the text
-//! equals PyYAML's `safe_dump`. The corporate role (which deletes folders)
-//! and anything else go to Python.
+//! Python's `machine.set_role` does for the personal role. It keeps extra
+//! settings and writes them with the shared PyYAML-compatible emitter. The
+//! corporate transition (which deletes folders) goes to Python.
 //!
 //! `plugin refresh` also handles one local plugin through `plugin_install`.
 //! An empty refresh needs no installed plugin or agent command fragment.
@@ -31,6 +29,11 @@ use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
 use std::path::{Path, PathBuf};
+
+const INIT_RECOVERY: &str =
+    "could not initialize the data files; check the data directory and local data key, then rerun init";
+const MACHINE_RECOVERY: &str =
+    "could not update machine.yaml; check its YAML mapping and the local data key, then retry";
 
 /// The route keys this module serves. Each one must be routed `native` in
 /// `config/native-routes.txt` and have a parity case in
@@ -56,16 +59,42 @@ pub const STEP: super::Step = super::Step {
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     match name {
-        "plugin.update" => check_release(ctx, args.text("name")?),
+        "plugin.update" => check_release(ctx, args.text("name")?, args.text("tag")?),
         "settings.team" => select_team(ctx, args.text("name")?),
         "init" => init(ctx),
         "machine.set" => machine_set(args.text("role")?, args, ctx),
         "plugin.refresh" => plugin_refresh(ctx),
         "machine.split-plugin-evidence" => split_plugin_evidence(args.flag("dry_run"), ctx),
-        "plugin.add" if args.text("signer").is_some() => None,
+        "plugin.add" if args.text("signer").is_some() => {
+            let source = args.text("source")?;
+            let signer = args.text("signer")?;
+            let Some((url, tag)) = source.rsplit_once('@').filter(|(url, _)| !url.is_empty())
+            else {
+                return ctx.python_error(
+                    "plugin.add",
+                    "pluginerror",
+                    "missing release tag (fix: use <git-url>@<tag> with --signer)",
+                );
+            };
+            super::plugin_git::install(
+                ctx,
+                name,
+                url,
+                args.flag("allow_exec"),
+                None,
+                Some(super::plugin_git::Release { tag, signer }),
+            )
+        }
         "plugin.add" => plugin_add(args, ctx)
             .or_else(|| super::plugin_install::serve_add(args, ctx))
-            .or_else(|| missing_source(args, ctx)),
+            .or_else(|| missing_source(args, ctx))
+            .or_else(|| {
+                let source = args.text("source")?;
+                if !source.contains("://") && !source.contains(':') {
+                    return None;
+                }
+                super::plugin_git::install(ctx, name, source, args.flag("allow_exec"), None, None)
+            }),
         "plugin.remove" => plugin_remove(args, ctx),
         _ => None,
     }
@@ -126,7 +155,7 @@ fn env_is_plain() -> bool {
 /// two `role` keys, an unreadable or sealed file without its key).
 fn corporate(store: &careerbrew_vault::store::Store, root: &Path) -> Option<bool> {
     let info = store
-        .read_yaml(&root.join("machine.yaml"), Canon::Map(Vec::new()), true)
+        .read_yaml(&root.join("machine.yaml"), Canon::Map(Vec::new()), false)
         .ok()?;
     let Canon::Map(items) = info else {
         return None;
@@ -265,6 +294,10 @@ fn init(ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let store = vault.store();
+    let failed = |message| super::said(super::recovery(message), &terms, super::Said::One);
+    if !super::regular_or_missing(&ctx.root.join("machine.yaml")) {
+        return failed(MACHINE_RECOVERY);
+    }
     let corporate = corporate(&store, &ctx.root)?;
     let examples = examples_dir()?;
     let mut files = Vec::new();
@@ -278,13 +311,13 @@ fn init(ctx: &Ctx) -> Option<Outcome> {
         }
         let target = ctx.root.join(&relative);
         match std::fs::symlink_metadata(&target) {
-            Ok(meta) if meta.file_type().is_symlink() => return None,
-            Ok(_) => continue,
+            Ok(meta) if meta.is_file() => continue,
+            Ok(_) => return failed(INIT_RECOVERY),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(_) => return None,
+            Err(_) => return failed(INIT_RECOVERY),
         }
         if !parents_ok(&ctx.root, &target) {
-            return None;
+            return failed(INIT_RECOVERY);
         }
         let mut text = std::fs::read_to_string(examples.join(&relative)).ok()?;
         if odd_text(&text) {
@@ -304,16 +337,14 @@ fn init(ctx: &Ctx) -> Option<Outcome> {
     }
     // The first sealed write creates the key in Python; load (or create) it
     // first so a key error refuses before any data file is written.
-    if !plan.is_empty() && store.encryption_enabled() {
-        careerbrew_vault::synthetic::key_for_data(&vault.root, &vault.key_file, true).ok()?;
+    if !plan.is_empty() && store.prepare_write_key().is_err() {
+        return failed(INIT_RECOVERY);
     }
     let mut created = Vec::new();
     for (target, text, shown) in plan {
         let parent = target.parent()?;
         if std::fs::create_dir_all(parent).is_err() || store.write_text(&target, &text).is_err() {
-            // Nothing is written before the first file; a later IO failure
-            // is left to Python, whose rerun skips the files already there.
-            return None;
+            return failed(INIT_RECOVERY);
         }
         created.push(shown);
     }
@@ -340,22 +371,6 @@ fn init(ctx: &Ctx) -> Option<Outcome> {
     })
 }
 
-/// True when PyYAML's `safe_dump` writes `text` as a plain scalar that
-/// `safe_load` reads back as the same text: a letter, then letters,
-/// digits, `_`, `.`, `/` or `-`, at most 64 characters, and not one of the
-/// YAML 1.1 boolean or null words.
-fn plain_word(text: &str) -> bool {
-    let bytes = text.as_bytes();
-    !bytes.is_empty()
-        && bytes.len() <= 64
-        && bytes[0].is_ascii_alphabetic()
-        && bytes
-            .iter()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'/' | b'-'))
-        && !["yes", "no", "on", "off", "true", "false", "null"]
-            .contains(&text.to_ascii_lowercase().as_str())
-}
-
 /// `machine.set_role("personal", label)`: `{**info(), "role": "personal",
 /// "label": label or info().get("label") or "personal"}` written with
 /// `store.write_yaml`. The output line goes through `privacy.redact`;
@@ -366,65 +381,41 @@ fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let terms = ctx.say_terms()?;
     let label = args.text("label").unwrap_or("");
-    if !label.is_empty() && !plain_word(label) {
-        return None;
-    }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     if vault.root != ctx.root {
         return None;
     }
     let store = vault.store();
     let path = ctx.root.join("machine.yaml");
-    match std::fs::symlink_metadata(&path) {
-        Ok(meta) if meta.file_type().is_file() => {}
-        Ok(_) => return None,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(_) => return None,
+    let failed = || super::said(super::recovery(MACHINE_RECOVERY), &terms, super::Said::One);
+    if !super::regular_or_missing(&path) {
+        return failed();
     }
-    let info = store.read_yaml(&path, Canon::Map(Vec::new()), true).ok()?;
-    let Canon::Map(items) = info else {
-        return None;
+    let text = match store.read_text(&path, Some(""), false) {
+        Ok(Some(text)) => text,
+        _ => return failed(),
     };
-    // Only `role` and `label`, once each, as plain words: PyYAML then
-    // writes each as `key: value` in the mapping's order.
-    let mut pairs: Vec<(String, String)> = Vec::new();
-    for (key, value) in items {
-        let (Canon::Str(key), Canon::Str(value)) = (key, value) else {
-            return None;
-        };
-        if !matches!(key.as_str(), "role" | "label")
-            || pairs.iter().any(|(seen, _)| *seen == key)
-            || !plain_word(&value)
-        {
-            return None;
-        }
-        pairs.push((key, value));
-    }
-    let old_label = pairs
-        .iter()
-        .find(|(key, _)| key == "label")
-        .map(|(_, value)| value.clone());
+    let mut pairs = match careerbrew_vault::json_yaml::settings_for_edit(&text).ok()? {
+        Canon::Map(items) => items,
+        value if !super::rust24::truthy(&value) => Vec::new(),
+        _ => return None,
+    };
     let new_label = if label.is_empty() {
-        old_label.unwrap_or_else(|| "personal".to_owned())
+        super::rust24::get(&pairs, "label")
+            .filter(|value| super::rust24::truthy(value))
+            .cloned()
+            .unwrap_or_else(|| Canon::Str(role.into()))
     } else {
-        label.to_owned()
+        Canon::Str(label.into())
     };
-    for (key, value) in [("role", role.to_owned()), ("label", new_label)] {
-        match pairs.iter_mut().find(|(name, _)| name == key) {
-            Some(pair) => pair.1 = value,
-            None => pairs.push((key.to_owned(), value)),
-        }
+    super::rust24::put(&mut pairs, "role", Canon::Str(role.into()));
+    super::rust24::put(&mut pairs, "label", new_label);
+    let Some(text) = crate::pyyaml::safe_dump(&Canon::Map(pairs)) else {
+        return failed();
+    };
+    if store.write_text(&path, &text).is_err() {
+        return failed();
     }
-    let text: String = pairs
-        .iter()
-        .map(|(key, value)| format!("{key}: {value}\n"))
-        .collect();
-    // The first sealed write creates the key in Python; load (or create) it
-    // first so a key error refuses before the file is written.
-    if store.encryption_enabled() {
-        careerbrew_vault::synthetic::key_for_data(&vault.root, &vault.key_file, true).ok()?;
-    }
-    store.write_text(&path, &text).ok()?;
     Some(Outcome {
         stdout: say_text(&format!("role set: {role}"), &terms),
         stderr: String::new(),
@@ -533,6 +524,10 @@ fn split_row(dry_run: bool) -> String {
 /// `machine.split_plugin_evidence` with no plugin evidence: nothing moves
 /// and nothing is written except the `work` folder `paths.sub` makes.
 fn split_plugin_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
+    let failed = || {
+        Some(super::rust14::cli_error(ctx, "machine.split-plugin-evidence",
+        "oserror", "could not check evidence storage; check work/sources.yaml, work/connectors.yaml and the local data key"))
+    };
     if ctx.plugins_present() {
         use careerbrew_setup::redaction::{installed, origin, plugin_resources};
         if !ctx.root.join("plugins").is_dir() {
@@ -566,8 +561,13 @@ fn split_plugin_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(_) => return None,
     }
-    let sources = evidence_count(&store, &work.join("sources.yaml"), "sources")?;
-    let connectors = evidence_count(&store, &work.join("connectors.yaml"), "connectors")?;
+    let Some(sources) = evidence_count(&store, &work.join("sources.yaml"), "sources") else {
+        return failed();
+    };
+    let Some(connectors) = evidence_count(&store, &work.join("connectors.yaml"), "connectors")
+    else {
+        return failed();
+    };
     let total = sources + connectors;
     std::fs::create_dir_all(&work).ok()?;
     let mut stdout = String::from(
@@ -857,40 +857,6 @@ fn entry_get<'a>(entry: &'a [(Canon, Canon)], key: &str) -> Option<&'a Canon> {
         .map(|(_, value)| value)
 }
 
-/// Python's _fetch_release cannot authenticate a local release without
-/// a signer and Git's SSH verifier. Never infer a successful verification.
-fn signed_refresh_error(ctx: &Ctx, source: &str, tag: &str, signer: &str) -> Option<Outcome> {
-    use super::rust28b::start::which;
-    if !source.starts_with("file:///") || !Path::new(signer).is_absolute() {
-        return None;
-    }
-    let valid = tag
-        .as_bytes()
-        .first()
-        .is_some_and(u8::is_ascii_alphanumeric)
-        && tag
-            .bytes()
-            .all(|c| c.is_ascii_alphanumeric() || b"._/-".contains(&c));
-    if valid && Path::new(signer).is_file() {
-        // Git adds its own exec directory to PATH. A relative PATH entry
-        // could resolve differently in Python's temporary checkout.
-        let path = std::env::var_os("PATH")?;
-        if std::env::split_paths(&path).any(|p| !p.is_absolute()) || which("ssh-keygen").is_some() {
-            return None;
-        }
-        let git = std::process::Command::new(which("git")?)
-            .arg("--exec-path")
-            .output()
-            .ok()?;
-        let dir = Path::new(std::str::from_utf8(&git.stdout).ok()?.trim_end());
-        if !git.status.success() || !dir.is_absolute() || !absent(&dir.join("ssh-keygen"))? {
-            return None;
-        }
-    }
-    ctx.python_error("plugin.refresh", "pluginerror",
-        "release verification failed (fix: supply an SSH-signed tag and its trusted public key or allowed-signers file)")
-}
-
 /// Refresh only a single local installation. Check the old copy before
 /// replacing it: an edited tree or a legacy command needs Python's checks.
 fn refresh_installed(ctx: &Ctx) -> Option<Outcome> {
@@ -914,19 +880,34 @@ fn refresh_installed(ctx: &Ctx) -> Option<Outcome> {
     {
         return None;
     }
-    if entry_get(&entry, "tag").is_some() {
-        if !matches!(entry_get(&entry, "local_path")?, Canon::Null) {
-            return None;
-        }
-        text("tag_oid")?;
-        return signed_refresh_error(ctx, text("source")?, text("tag")?, text("signer")?);
+    let Canon::Bool(allow_exec) = entry_get(&entry, "exec_allowed")? else {
+        return None;
+    };
+    if matches!(entry_get(&entry, "local_path")?, Canon::Null) {
+        let release = if entry_get(&entry, "tag").is_some() {
+            Some(super::plugin_git::Release {
+                tag: text("tag")?,
+                signer: text("signer")?,
+            })
+        } else {
+            None
+        };
+        return super::plugin_git::install(
+            ctx,
+            "plugin.refresh",
+            text("source")?,
+            *allow_exec,
+            Some(super::plugin_git::Existing {
+                name: &name,
+                first: text("first_installed_at").or_else(|| text("installed_at"))?,
+                pin: text("tag_oid"),
+            }),
+            release,
+        );
     }
     if text("source")? != "local-folder" {
         return None;
     }
-    let Canon::Bool(allow_exec) = entry_get(&entry, "exec_allowed")? else {
-        return None;
-    };
     let first = text("first_installed_at")?;
     let source = text("local_path")?;
     let plugins = ctx.root.join("plugins");
@@ -1158,6 +1139,7 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let name = args.text("name")?;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    // Python can remove an installed plugin whose manifest is damaged.
     let installed = checked_plugins(ctx, &vault)?;
     if !installed.iter().any(|p| p.name == name) {
         let message = format!("plugin {name} is not installed (see `careerbrew plugin list`)");
@@ -1353,15 +1335,38 @@ fn checked_plugins(
     Some(installed)
 }
 
-fn check_release(ctx: &Ctx, name: &str) -> Option<Outcome> {
+fn check_release(ctx: &Ctx, name: &str, tag: &str) -> Option<Outcome> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let installed = checked_plugins(ctx, &vault)?;
-    if installed
+    if let Some(plugin) = installed
         .iter()
-        .any(|p| p.name == name && p.entry.get("tag").is_some())
+        .find(|p| p.name == name && p.entry.get("tag").is_some())
     {
-        // Python verifies the release signature and the pinned object id.
-        return None;
+        let entry = &plugin.entry;
+        let text = |key: &str| entry.get(key)?.as_str();
+        let pin = if text("tag")? == tag {
+            Some(text("tag_oid")?)
+        } else {
+            None
+        };
+        return super::plugin_git::install(
+            ctx,
+            "plugin.update",
+            text("source")?,
+            entry
+                .get("exec_allowed")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false),
+            Some(super::plugin_git::Existing {
+                name,
+                first: text("first_installed_at").or_else(|| text("installed_at"))?,
+                pin,
+            }),
+            Some(super::plugin_git::Release {
+                tag,
+                signer: text("signer")?,
+            }),
+        );
     }
     plugin_error(
         ctx,
@@ -1373,29 +1378,37 @@ fn check_release(ctx: &Ctx, name: &str) -> Option<Outcome> {
 }
 
 fn select_team(ctx: &Ctx, name: &str) -> Option<Outcome> {
+    use careerbrew_setup::team_settings::{layers, LayerError};
     let started = std::time::Instant::now();
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let settings = ctx.root.join("settings.yaml");
+    let installed = checked_plugins(ctx, &vault)?;
+    let team = Canon::Str(name.into());
+    let store = vault.store();
+    let prepare = || match layers(&vault, Some(&team), true) {
+        Err(LayerError::Unsupported) => None,
+        Err(LayerError::NoUniqueTeam) => Some(Err(())),
+        Ok(_) => {
+            let mut fields = super::rust24::read_map(&store, &settings)?;
+            super::rust24::put(&mut fields, "selected_team", team.clone());
+            let yaml = crate::pyyaml::safe_dump(&Canon::Map(fields))?;
+            let line = said(ctx, &installed, "Team settings selected.")?;
+            Some(Ok((yaml, line)))
+        }
+    };
+    // Validate the sealed inputs before the settings lock can create a file.
+    let _ = prepare()?;
     careerbrew_vault::lock::with_lock(&settings, || {
-        use careerbrew_setup::team_settings::{layers, LayerError};
-        let installed = checked_plugins(ctx, &vault)?;
-        let team = Canon::Str(name.into());
-        match layers(&vault, Some(&team), true) {
-            Ok(_) => {}
-            Err(LayerError::NoUniqueTeam) => {
+        let (yaml, line) = match prepare()? {
+            Ok(update) => update,
+            Err(()) => {
                 let message = concat!(
                     "team name must match exactly one installed plugin ",
                     "(fix: choose a unique team from the plugin's team settings file)"
                 );
                 return plugin_error(ctx, "settings", "valueerror", &installed, message);
             }
-            Err(LayerError::Unsupported) => return None,
-        }
-        let store = vault.store();
-        let mut fields = super::rust24::read_map(&store, &settings)?;
-        super::rust24::put(&mut fields, "selected_team", Canon::Str(name.into()));
-        let yaml = crate::pyyaml::safe_dump(&Canon::Map(fields))?;
-        let line = said(ctx, &installed, "Team settings selected.")?;
+        };
         if store.write_text(&settings, &yaml).is_err() {
             let message = "could not save the selected team";
             return plugin_error(ctx, "settings", "oserror", &installed, message);
@@ -1403,6 +1416,15 @@ fn select_team(ctx: &Ctx, name: &str) -> Option<Outcome> {
         Some(super::rust14::written(ctx, "settings", started, line))
     })
     .ok()?
+    .or_else(|| {
+        // The lock may now exist. Stop locally if an input changed.
+        Some(super::rust14::cli_error(
+            ctx,
+            "settings",
+            "oserror",
+            "could not finish selecting the team; check the settings and local data key, then retry",
+        ))
+    })
 }
 
 #[cfg(test)]

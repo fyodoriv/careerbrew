@@ -128,6 +128,7 @@ pub fn project_label(value: Option<&Value>) -> String {
 pub fn utc(value: &Value) -> Result<String> {
     let raw = text(Some(value)).trim().replace("Z", "+00:00");
     let parsed = DateTime::parse_from_rfc3339(&raw)
+        .or_else(|_| DateTime::parse_from_str(&raw, "%Y-%m-%dT%H:%M:%S%.f%z"))
         .ok()
         .map(|value| value.with_timezone(&Utc))
         .or_else(|| {
@@ -646,6 +647,59 @@ fn save(
     write_jsonl(root, "work/feed/originals.jsonl", &originals)
 }
 
+/// The owner's rows take precedence over installed plugin roster rows.
+pub fn roster(root: &Path) -> Result<Vec<Value>> {
+    let mut rows = careerbrew_projects::team::load(root)?;
+    let mut names = rows
+        .iter()
+        .map(|row| text(field(row, "name")).to_lowercase())
+        .collect::<BTreeSet<_>>();
+    let context = crate::context()?;
+    for plugin in careerbrew_setup::plugins::installed()? {
+        let Some(relative) = field(&plugin.manifest, "live")
+            .and_then(|live| field(live, "team"))
+            .and_then(Value::as_str)
+        else {
+            continue;
+        };
+        let roster =
+            context
+                .store()
+                .read_yaml(&plugin.root.join(relative), Canon::Map(Vec::new()), false);
+        let data = match roster {
+            Ok(roster) => careerbrew_setup::value::from_canon(&roster),
+            Err(_) => {
+                emit(
+                    root,
+                    "work.team",
+                    vec![
+                        ("status", Canon::Str("error".into())),
+                        ("action", Canon::Str("plugin-roster".into())),
+                        ("count", Canon::Int(rows.len().into())),
+                    ],
+                )?;
+                continue;
+            }
+        };
+        for row in field(&data, "team")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let name = text(field(row, "name"));
+            if !name.is_empty() && names.insert(name.to_lowercase()) {
+                rows.push(json!({
+                    "name": name,
+                    "chat": text(field(row, "chat")),
+                    "email": text(field(row, "email")),
+                    "login": text(field(row, "login")),
+                }));
+            }
+        }
+    }
+    Ok(rows)
+}
+
 pub fn ingest(
     root: &Path,
     items: &[Value],
@@ -655,7 +709,7 @@ pub fn ingest(
     components: &dyn ComponentProvider,
 ) -> Result<Value> {
     let rule_list = rules(root)?;
-    let team_rows = careerbrew_projects::team::load(root)?;
+    let team_rows = roster(root)?;
     let cleaned = items
         .iter()
         .enumerate()
@@ -1149,7 +1203,7 @@ fn add_lines_inner(
 
 pub fn retriage(root: &Path) -> Result<Value> {
     let rule_list = rules(root)?;
-    let team_rows = careerbrew_projects::team::load(root)?;
+    let team_rows = roster(root)?;
     let (seen, changed) = careerbrew_vault::lock::with_exact_lock(
         &feed_dir(root).join(".lock"),
         || -> Result<(usize, usize)> {

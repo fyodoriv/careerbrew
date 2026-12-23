@@ -9,13 +9,10 @@
 //!   secret backend stops before a token is resolved. With stdin not a
 //!   terminal, a missing field prints the token
 //!   guide and exits 2, and a run with no `--ref` prints the guide and the
-//!   pipe refusal and exits 3. `--ref env:NAME` with the variable set runs
-//!   the who-am-I check over the recorded fixtures that
-//!   `CAREERBREW_HTTP_FIXTURES` names (or none with `--no-verify`) and saves
-//!   the connector to `work/connectors.yaml`. A real network call (no
-//!   fixtures folder), a `keychain:` or `op:` reference, the outlook device
-//!   sign-in, a terminal, a GitHub `--api` host and any connector default
-//!   that is not plain text go to Python.
+//!   pipe refusal and exits 3. An explicit secret reference runs the
+//!   who-am-I check over the bounded transport and saves only the reference.
+//!   Outlook device sign-in, interactive prompts, and connector defaults
+//!   outside the plain configuration shape go to Python.
 //! - `plugin new`: the two argument errors `wizard.scaffold` raises before
 //!   it writes (a company name with no plugin name, unknown `--connect`
 //!   tools), each a `PluginError`: `error: ...`, one `cli.error` row, exit 2.
@@ -184,6 +181,7 @@ fn plugin_defaults(kind: &str) -> Option<Vec<(String, String)>> {
 }
 
 fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
+    use careerbrew_sources::{http, transport};
     use std::io::IsTerminal;
     let kind = args.text("kind")?;
     let (page, looks_like, needs, scope) = guide(kind)?;
@@ -217,7 +215,7 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if kind == "outlook" && reference.is_none() && !args.flag("paste") {
         return None; // the device sign-in calls Microsoft
     }
-    if std::io::stdin().is_terminal() {
+    if reference.is_none() && std::io::stdin().is_terminal() {
         return None;
     }
     let defaults = plugin_defaults(kind)?;
@@ -232,12 +230,14 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         .text("api")
         .filter(|v| !v.is_empty())
         .or(default("api"));
-    let token_page = match default("token_page") {
-        Some(page) => page,
-        // An Enterprise host would come from `urllib.parse.urlsplit`.
-        None if kind == "github" && api.is_some() => return None,
-        None => page,
-    };
+    let enterprise = (kind == "github")
+        .then(|| http::parse_url(api?).ok())
+        .flatten()
+        .filter(|url| url.host != "api.github.com")
+        .map(|url| format!("https://{}/settings/personal-access-tokens/new", url.host));
+    let token_page = default("token_page")
+        .or(enterprise.as_deref())
+        .unwrap_or(page);
     let mut out = super::say_text(&format!("1. Create a {kind} token: {token_page}"), terms);
     out.push_str(&super::say_text(
         &format!("   It looks like {looks_like}. Scope: {scope}."),
@@ -251,6 +251,9 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     };
     for need in needs {
         if !has(need) {
+            if std::io::stdin().is_terminal() {
+                return None;
+            }
             let flag = need.replace('_', "-");
             let example = match *need {
                 "base_url" => "https://your-site.atlassian.net",
@@ -322,14 +325,35 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             });
         }
     }
-    // Resolving Keychain and 1Password references still goes to Python.
-    let name = reference.strip_prefix("env:")?;
-    let token = std::env::var(name).ok().filter(|v| !v.is_empty())?;
+    if !args.flag("no_verify") && transport::Transport::from_env().requires_proxy_handoff() {
+        return None;
+    }
+    let token = match transport::secret(reference) {
+        Ok(token) => token,
+        Err(error) if error.class == "MissingSecretError" => {
+            super::rust10::work::emit(
+                ctx,
+                "secret.missing",
+                &[("source_kind", super::rust10::work::quote(backend))],
+            );
+            super::rust04::error_row(ctx, "connect", "missingsecreterror");
+            out.push_str(&super::say_text(
+                &format!("error: {}", error.message),
+                terms,
+            ));
+            return Some(Outcome {
+                stdout: out,
+                stderr: String::new(),
+                code: 2,
+                emit_event: false,
+            });
+        }
+        Err(_) => return None,
+    };
     if !args.flag("no_verify") {
-        // A real who-am-I call goes to Python; recorded fixtures only.
         let fixtures = std::env::var("CAREERBREW_HTTP_FIXTURES")
             .ok()
-            .filter(|v| !v.is_empty())?;
+            .filter(|v| !v.is_empty());
         let allowed = careerbrew_sources::allowed_hosts().ok()?;
         let lookup = |key: &str| {
             cfg.iter()
@@ -343,7 +367,7 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             kind,
             &lookup,
             &token,
-            Path::new(&fixtures),
+            fixtures.as_deref().map(Path::new),
             allowed.as_deref(),
         )?;
         let prefix = if check.ok { "ok    " } else { "FAIL  " };
@@ -364,7 +388,9 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     cfg.push(("token".into(), Cfg::Text(reference.into())));
     save_connector(kind, cfg)?;
     out.push_str(&super::say_text(
-        &format!("connector {kind} saved with secret reference env (no token stored in files)"),
+        &format!(
+            "connector {kind} saved with secret reference {backend} (no token stored in files)"
+        ),
         terms,
     ));
     served(out, 0)
@@ -396,6 +422,7 @@ fn save_connector(kind: &str, cfg: Vec<(String, Cfg)>) -> Option<()> {
             Canon::List(Vec::new()),
         )])
     };
+    let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
     let data = store.read_yaml(&path, empty(), true).ok()?;
     let Canon::Map(mut top) = data else {
         return None;
@@ -553,16 +580,42 @@ fn name_in(
     }
 }
 
-/// `connectors.verify(cfg, token)` over recorded fixtures. None when Python
+/// `connectors.verify(cfg, token)` over recorded fixtures or a bounded read. None when Python
 /// would raise or print a value this port does not format.
 fn verify(
     kind: &str,
     cfg: &dyn Fn(&str) -> Option<String>,
-    _token: &str,
-    fixtures: &Path,
+    token: &str,
+    fixtures: Option<&Path>,
     allowed: Option<&[String]>,
 ) -> Option<Check> {
-    let fetch = |url: &str| get(url, fixtures, allowed);
+    use careerbrew_sources::transport::Transport;
+    use std::time::Duration;
+    let auth = match kind {
+        "jira" => {
+            careerbrew_sources::connectors::jira_auth(&cfg("email").unwrap_or_default(), token)
+        }
+        "pagerduty" => format!("Token token={token}"),
+        _ => format!("Bearer {token}"),
+    };
+    let mut headers = vec![("Authorization", auth)];
+    if kind == "pagerduty" {
+        headers.push(("Accept", "application/vnd.pagerduty+json;version=2".into()));
+    }
+    let fetch = |url: &str, headers: &[(&str, String)]| {
+        if let Some(fixtures) = fixtures {
+            return get(url, fixtures, allowed);
+        }
+        let transport = Transport::Network { deadline: None }.within(Duration::from_secs(30));
+        Some(match transport.get_json(url, headers, allowed) {
+            Ok(value) => Got::Json(value),
+            Err(error) if error.status.is_some() => Got::Http(i64::from(error.status?)),
+            Err(error) if error.class == "ConnectorError" => Got::Connector(error.message),
+            Err(error) if error.class == "TimeoutError" => Got::Os("TimeoutError"),
+            Err(error) if error.class == "OSError" => Got::Os("URLError"),
+            Err(_) => return None,
+        })
+    };
     let api = |default: &str| {
         cfg("api")
             .unwrap_or_else(|| default.to_owned())
@@ -573,7 +626,7 @@ fn verify(
     let outcome: Result<Check, Got> = match kind {
         "jira" => {
             let base = cfg("base_url")?.trim_end_matches('/').to_owned();
-            match fetch(&format!("{base}/rest/api/3/myself"))? {
+            match fetch(&format!("{base}/rest/api/3/myself"), &headers)? {
                 Got::Json(_) => {
                     return Some(Check {
                         ok: true,
@@ -584,7 +637,7 @@ fn verify(
                 Got::Http(401 | 403) => {}
                 other => return outer(kind, other),
             }
-            let cloud = match fetch(&format!("{base}/_edge/tenant_info"))? {
+            let cloud = match fetch(&format!("{base}/_edge/tenant_info"), &[])? {
                 Got::Json(value) => match value.as_object()?.get("cloudId") {
                     None | Some(serde_json::Value::Null) => None,
                     Some(serde_json::Value::String(id)) if id.is_empty() => None,
@@ -595,7 +648,7 @@ fn verify(
             };
             if let Some(cloud) = cloud {
                 let gateway = format!("https://api.atlassian.com/ex/jira/{cloud}");
-                match fetch(&format!("{gateway}/rest/api/3/myself"))? {
+                match fetch(&format!("{gateway}/rest/api/3/myself"), &headers)? {
                     Got::Json(_) => return Some(Check {
                         ok: true,
                         message:
@@ -615,21 +668,27 @@ fn verify(
                 ),
             ))
         }
-        "github" => match fetch(&format!("{}/user", api("https://api.github.com")))? {
+        "github" => match fetch(&format!("{}/user", api("https://api.github.com")), &headers)? {
             Got::Json(me) => {
                 let login = name_in(Some(me.as_object()?), "login", "your account")?;
                 Ok(check(true, format!("github: token works for {login}")))
             }
             other => Err(other),
         },
-        "outlook" => match fetch(&format!("{}/me", api("https://graph.microsoft.com/v1.0")))? {
+        "outlook" => match fetch(
+            &format!("{}/me", api("https://graph.microsoft.com/v1.0")),
+            &headers,
+        )? {
             Got::Json(_) => Ok(check(
                 true,
                 "outlook: token works on Microsoft Graph /me".into(),
             )),
             other => Err(other),
         },
-        "pagerduty" => match fetch(&format!("{}/users/me", api("https://api.pagerduty.com")))? {
+        "pagerduty" => match fetch(
+            &format!("{}/users/me", api("https://api.pagerduty.com")),
+            &headers,
+        )? {
             Got::Json(me) => {
                 // `(me.get('user') or {}).get('name', 'your user')`
                 let user = match me.as_object()?.get("user") {

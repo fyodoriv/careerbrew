@@ -543,7 +543,13 @@ fn read_inbox(
             "the inbox changed while reading (fix: finish saving the reply, then run the cycle)",
         ));
     }
-    let mut fingerprint_input = serde_json::to_vec(&stamp)?;
+    // Match json.dumps(stamp) so Python and Rust share acquisition receipts.
+    let stamp_json = stamp
+        .iter()
+        .map(u64::to_string)
+        .collect::<Vec<_>>()
+        .join(", ");
+    let mut fingerprint_input = format!("[{stamp_json}]").into_bytes();
     fingerprint_input.extend(&payload);
     let fingerprint = format!("{:x}", sha2::Sha256::digest(&fingerprint_input));
     let data = reply_data(
@@ -591,11 +597,6 @@ fn read_connector(root: &Path, source: &Value) -> Result<Vec<Value>> {
             "connector {connector} has no feed reader (feed readers: slack, pagerduty, outlook)"
         )));
     }
-    let fixtures = std::env::var_os("CAREERBREW_HTTP_FIXTURES")
-        .map(PathBuf::from)
-        .ok_or_else(|| {
-            live_error("recorded HTTP fixtures are required for the synthetic connector adapter")
-        })?;
     let cfg = careerbrew_feed::sources::inventory(root)?
         .into_iter()
         .find(|row| text(field(row, "kind")) == connector)
@@ -604,7 +605,8 @@ fn read_connector(root: &Path, source: &Value) -> Result<Vec<Value>> {
                 "connector {connector} is not connected (fix: careerbrew connect {connector})"
             ))
         })?;
-    let transport = careerbrew_sources::transport::Transport::Recorded(fixtures);
+    let transport = careerbrew_sources::transport::Transport::from_env()
+        .within(std::time::Duration::from_secs(60));
     Ok(careerbrew_feed::sources::read(&transport, &cfg)?
         .into_iter()
         .map(|mut row| {
@@ -912,6 +914,14 @@ pub fn standup_line(row: &Value) -> String {
 }
 
 pub fn cycle(root: &Path, read_allowed: bool) -> Result<Value> {
+    cycle_with_ingest(root, read_allowed, &Provider)
+}
+
+pub fn cycle_with_ingest(
+    root: &Path,
+    read_allowed: bool,
+    components: &impl ComponentProvider,
+) -> Result<Value> {
     let _lock = CycleLock::new(root)?;
     let mut state = state(root)?;
     if !truthy(field(&state, "running")) {
@@ -968,7 +978,7 @@ pub fn cycle(root: &Path, read_allowed: bool) -> Result<Value> {
                         &text(field(source, "origin")),
                         &text(field(source, "kind")),
                         &[],
-                        &Provider,
+                        components,
                     )?
                 };
                 row["new"] = got["new"].clone();

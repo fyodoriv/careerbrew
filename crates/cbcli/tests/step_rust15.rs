@@ -93,6 +93,22 @@ fn work_session_handoff_matches_python() {
     ] {
         assert_same(&home, argv, true, &format!("{HANDOFF} open"));
     }
+    assert_same(
+        &home,
+        &[
+            "work",
+            "session",
+            "handoff",
+            "sess-1",
+            "continue the next pass",
+            "--actual-model",
+            "synthetic-model",
+            "--actual-effort",
+            "high",
+        ],
+        true,
+        HANDOFF,
+    );
     let again = prepare_setup(&Setup {
         id: "handoff-replace",
         cli: OPEN_TWICE,
@@ -126,6 +142,18 @@ fn work_session_handoff_refuses_what_it_cannot_copy() {
         (
             "empty text",
             &["work", "session", "handoff", "sess-1", "   "][..],
+        ),
+        (
+            "empty text before model option error",
+            &[
+                "work",
+                "session",
+                "handoff",
+                "sess-1",
+                "",
+                "--actual-model",
+                "synthetic-model",
+            ][..],
         ),
         (
             "ftp link",
@@ -277,14 +305,7 @@ fn invalid_session_ids_stop_before_admission() {
         OPEN_CMD,
     );
     assert!(missing.stdout.starts_with("error: unknown project"));
-    for id in [
-        "s-1.a:b_c",
-        " padded ",
-        &"s".repeat(64),
-        "non-ASCII é",
-        "a\tb",
-        "",
-    ] {
+    for id in ["non-ASCII é", "a\tb"] {
         assert_refused_unwritten(
             &home,
             &["work", "session", "open", "synth-proj", "--id", id],
@@ -294,21 +315,51 @@ fn invalid_session_ids_stop_before_admission() {
 }
 
 #[test]
-fn work_session_open_refuses_a_known_project() {
+fn a_refused_session_open_keeps_the_legacy_project_bytes() {
+    strict(NOW);
+    const PROJECT_FILE: &str = "projects:\n  synth-proj:\n    title: Synthetic project\n";
+    let home = prepare_setup(&Setup {
+        id: "open-legacy-without-id",
+        cli: &[],
+        files: &[(".plaintext", ""), ("work/projects.yaml", PROJECT_FILE)],
+    });
+    assert_same(
+        &home,
+        &["work", "session", "open", "synth-proj"],
+        true,
+        OPEN_CMD,
+    );
+    assert_eq!(
+        std::fs::read(home.data.join("work/projects.yaml")).unwrap(),
+        PROJECT_FILE.as_bytes()
+    );
+}
+
+#[test]
+fn work_session_open_checks_and_reuses_a_known_project() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "open-known",
         cli: PROJECT,
         files: &[],
     });
+    assert_same(
+        &home,
+        &["work", "session", "open", "synth-proj"],
+        true,
+        OPEN_CMD,
+    );
+    assert_refused_unwritten(&home, &["work", "session", "open", " synth-proj"], OPEN_CMD);
+    let reused = prepare_setup(&Setup {
+        id: "open-reused",
+        cli: OPEN,
+        files: &[],
+    });
     for argv in [
-        &["work", "session", "open", "synth-proj"][..],
-        &["work", "session", "open", " synth-proj"][..],
+        &["work", "session", "open", "synth-proj", "--json"][..],
+        &["work", "session", "open", "synth-proj", "--id", "sess-1"][..],
     ] {
-        assert!(
-            !assert_same(&home, argv, false, &format!("{OPEN_CMD} known")),
-            "{argv:?} must refuse"
-        );
+        assert_same(&reused, argv, true, OPEN_CMD);
     }
     let control = observe(
         &home,
@@ -769,6 +820,12 @@ fn work_session_ask_refuses_what_it_cannot_copy() {
         files: PLAIN,
     });
     plant(&redact, ODD_PROFILE.0, ODD_PROFILE.1);
+    assert_same(
+        &home,
+        &["work", "session", "ask", "sess-1", "q", "--recheck", "true"],
+        true,
+        "local session command recheck",
+    );
     for (label, at, argv) in [
         (
             "two records of one id in a day",
@@ -782,11 +839,6 @@ fn work_session_ask_refuses_what_it_cannot_copy() {
                 "--recheck",
                 "https://example.com/questions/carried-question",
             ][..],
-        ),
-        (
-            "command recheck",
-            &home,
-            &["work", "session", "ask", "sess-1", "q", "--recheck", "true"][..],
         ),
         (
             "live sign-in probe",
@@ -959,6 +1011,30 @@ fn day_check_matches_python() {
             assert_same(at, argv, true, &format!("{CHECK} {label}"));
         }
     }
+}
+
+#[test]
+fn day_update_leaves_a_healthy_linked_day_folder_to_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "update-linked-day",
+        cli: &[],
+        files: PLAIN,
+    });
+    let data = home
+        .home
+        .parent()
+        .unwrap()
+        .with_file_name("snap")
+        .join("data");
+    std::fs::create_dir(data.join("linked-day")).unwrap();
+    std::os::unix::fs::symlink("linked-day", data.join("day")).unwrap();
+    let args = ["day", "update", "/careerbrew", "--status", "running"];
+    assert_refused_unwritten(&home, &args, UPDATE);
+    let (python, served) = compare_live(&home, &args, false, UPDATE);
+    assert_eq!(python.code, Some(0));
+    assert!(!served);
+    assert!(home.data.join("linked-day/work-2026-11-20.json").is_file());
 }
 
 #[test]
@@ -1261,6 +1337,21 @@ fn the_work_day_plan_refuses_what_it_cannot_copy() {
     ] {
         assert_same(&sealed, args, true, "sealed workday");
     }
+    assert_same(&other, &["day", "check"], true, "work day with projects");
+    assert_same(
+        &home,
+        &[
+            "day",
+            "question",
+            "add",
+            "/careerbrew",
+            "q",
+            "--recheck",
+            "true",
+        ],
+        true,
+        "local day command recheck",
+    );
     let cases: &[(&str, &Home, &[&str])] = &[
         (
             "verify step",
@@ -1273,26 +1364,50 @@ fn the_work_day_plan_refuses_what_it_cannot_copy() {
             &home,
             &["day", "update", "/careerbrew", "--handled", "branch:synth"],
         ),
-        ("a project file", &other, &["day", "check"]),
-        (
-            "command recheck",
-            &home,
-            &[
-                "day",
-                "question",
-                "add",
-                "/careerbrew",
-                "q",
-                "--recheck",
-                "true",
-            ],
-        ),
     ];
     for (label, at, argv) in cases {
         assert!(
             !assert_same(at, argv, false, &format!("work day plan {label}")),
             "{label} must refuse"
         );
+    }
+}
+
+#[test]
+fn day_writers_refuse_damaged_records_and_lock_paths_before_writing() {
+    strict(NOW);
+    for locked in [false, true] {
+        let home = prepare_setup(&Setup {
+            id: "work-day-damaged",
+            cli: &[],
+            files: PLAIN,
+        });
+        restore(&home);
+        let day = home.data.join("day");
+        std::fs::create_dir_all(&day).unwrap();
+        if locked {
+            std::fs::create_dir(day.join(".work-2026-11-20.json.lock")).unwrap();
+        } else {
+            std::fs::write(day.join("work-2026-11-20.json"), "{").unwrap();
+        }
+        let before = observe_current(&home, &["--version"], &Side::Native);
+        for argv in [
+            &["day", "update", "/careerbrew", "--status", "done"][..],
+            &[
+                "day",
+                "question",
+                "add",
+                "/careerbrew",
+                "What next?",
+                "--recheck",
+                "https://example.com",
+            ][..],
+        ] {
+            let result = observe_current(&home, argv, &Side::Native);
+            assert_eq!(result.code, Some(2), "{result:?}");
+            assert!(result.stdout.contains("Restore the work-day record"));
+            assert_eq!(result.files, before.files);
+        }
     }
 }
 
@@ -1483,7 +1598,9 @@ fn day_end_on_an_ended_day_matches_python() {
         files: ENDED_BY_CLOCK,
     });
     for (label, at) in [("owner", &owner), ("clock", &clock)] {
-        assert_same(at, &["day", "end"], true, &format!("{END} {label}"));
+        for argv in [&["day", "end"][..], &["day", "end", "--json"][..]] {
+            assert_same(at, argv, true, &format!("{END} {label}"));
+        }
     }
 }
 
@@ -1517,7 +1634,7 @@ fn day_render_and_end_redact_as_python() {
 }
 
 #[test]
-fn wave_nine_refuses_what_it_cannot_copy() {
+fn wave_nine_reads_used_project_and_command_records() {
     strict(NOW);
     let command = prepare_setup(&Setup {
         id: "wave9-refuse-command",
@@ -1531,11 +1648,6 @@ fn wave_nine_refuses_what_it_cannot_copy() {
             "true",
         ]],
         files: PLAIN,
-    });
-    let ended = prepare_setup(&Setup {
-        id: "wave9-refuse-ended",
-        cli: &[],
-        files: ENDED,
     });
     let project = prepare_setup(&Setup {
         id: "wave9-refuse-project",
@@ -1553,21 +1665,31 @@ fn wave_nine_refuses_what_it_cannot_copy() {
         true,
         "sealed recheck",
     );
-    let cases: &[(&str, &Home, &[&str])] = &[
-        (
-            "a command recheck",
-            &command,
-            &["day", "question", "recheck"],
-        ),
-        ("a project file", &project, &["day", "question", "recheck"]),
-        ("a project file", &project, &["day", "render"]),
-        ("end --json", &ended, &["day", "end", "--json"]),
-    ];
-    for (label, at, argv) in cases {
-        assert!(
-            !assert_same(at, argv, false, &format!("wave 9 {label}")),
-            "{label} must refuse"
-        );
+    for argv in [&["day", "question", "recheck"][..], &["day", "render"][..]] {
+        assert_same(&project, argv, true, "work day with projects");
+    }
+    let argv = ["day", "question", "recheck"];
+    assert_same(&command, &argv, true, "command recheck");
+}
+
+#[test]
+fn work_day_turns_use_saved_schedule_and_session_questions() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "work-day-used-home",
+        cli: ASKED_ONCE,
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "work_end: '18:30'\nwork_wrap_minutes: 45\nwork_days: [0, 2, 4]\nrun_pages: false\n"),
+        ],
+    });
+    for argv in [
+        &["day", "check", "--json"][..],
+        &["day", "update", "/careerbrew", "--status", "running"][..],
+        &["day", "render"][..],
+        &["day", "question", "recheck", "--json"][..],
+    ] {
+        assert_same(&home, argv, true, "used work day");
     }
 }
 
@@ -1634,6 +1756,28 @@ fn route302_session_pr_state() {
         &["work", "session", "pr-state", "bad", "ready"],
         true,
         "missing",
+    );
+}
+
+#[test]
+fn session_pr_state_preserves_a_legacy_claim() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "pr-state-legacy-claim",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "work/sessions.json",
+                r#"{"sessions":[{"id":"sess-1","project":"synthetic","day":"2026-11-20","started":"2026-11-20T08:00:00+00:00","ended":""}],"claims":[{"resource":"pr:example/sample#1","session":"sess-1","until":"2026-11-20T16:00:00"}]}"#,
+            ),
+        ],
+    });
+    assert_same(
+        &home,
+        &["work", "session", "pr-state", "sess-1", "ready"],
+        true,
+        "legacy claim",
     );
 }
 

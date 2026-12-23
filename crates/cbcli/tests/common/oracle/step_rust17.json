@@ -948,7 +948,7 @@
         ],
         "stdout": "results of 2026-11-20: 1 item(s): pr=1\n"
       },
-      "served": false,
+      "served": true,
       "start": "b108e97096698bb3d8aa1e2fc0e4cee93baef8e65973cf447b61d7ee12dc8216"
     },
     "day_results_refuses_what_it_cannot_match#3": {
@@ -6837,5 +6837,5 @@
       "start": "c605748e5f39ac96981bc6f58274df16934c4e587b41dfb05dcc08cef098ef8d"
     }
   },
-  "revision": "fcdc6b83870db7791602c9866eb8ec6fedec2421"
+  "revision": "520cb935125e3ed26f654a6f5978736f15a79c9d"
 }

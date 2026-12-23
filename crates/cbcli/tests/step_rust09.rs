@@ -24,6 +24,38 @@ fn check(home: &Home, words: &[&str], must_serve: bool, label: &str) -> bool {
 }
 
 #[test]
+fn configured_mail_and_review_defer_before_requests_when_a_proxy_is_set() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "mail-and-review-proxy",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "mail.yaml",
+                "accounts: [{kind: graph, token: 'env:MISSING_SYNTHETIC'}]\n",
+            ),
+            (
+                "work/connectors.yaml",
+                "connectors: [{kind: github, token: 'env:MISSING_SYNTHETIC'}]\n",
+            ),
+        ],
+    });
+    with_env(&mut home, "HTTPS_PROXY", "http://127.0.0.1:9");
+    for args in [
+        &["mail", "scan"][..],
+        &[
+            "work",
+            "review-ask",
+            "https://github.com/example/demo/pull/1",
+        ],
+    ] {
+        assert_refused_unwritten(&home, args, "configured proxy");
+    }
+}
+
+#[test]
 fn work_task_set_matches_python() {
     strict(NOW);
     let home = tasks_setup();
@@ -961,12 +993,21 @@ fn work_commands_match_python_in_a_plugin_home() {
 }
 
 #[test]
-fn missing_plugin_folder_stays_missing_for_promo_and_review() {
+fn incomplete_plugin_install_refuses_without_writing() {
     strict(NOW);
-    let h = empty_home("promo-no-folder", &[(".plaintext", ""), PLUGIN_LOCK]);
+    let h = empty_home(
+        "feed-no-plugin-folder",
+        &[
+            (".plaintext", ""),
+            PLUGIN_LOCK,
+            ("work/feed/events.jsonl", "{\"id\":\"existing\"}\n"),
+        ],
+    );
     for args in [
         &["work", "promo"][..],
         &["work", "review-ask", "https://example.com/test/repo/pull/1"],
+        &["work", "feed", "pull"],
+        &["work", "feed", "add", "/nonexistent/events.jsonl"],
     ] {
         assert_refused_unwritten(&h, args, "missing plugin folder");
     }
@@ -1069,6 +1110,38 @@ fn plugin_terms_hide_words_in_the_feed_hint_and_draft_summary() {
 }
 
 #[test]
+fn plugin_ladder_is_used_for_promotion_validation() {
+    strict(NOW);
+    let h = empty_home(
+        "plugin-ladder-validation",
+        &[
+            (".plaintext", ""),
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"example-plugin":{"name":"example-plugin","version":"1","origin":"plugin:example-plugin"}}}"#,
+            ),
+            ("plugins/example-plugin/careerbrew-plugin.yaml", "name: example-plugin\nversion: '1'\nprovides: {ladders: ladder.yaml}\npolicy: {agent_may_read_business: false}\n"),
+            ("plugins/example-plugin/ladder.yaml", "id: demo-steps\nname: Demo steps\nlevels: [senior]\ncompetencies: [{id: review, name: Review, weight: 1, signals: {keywords: [review]}, expect: {senior: 1}}]\n"),
+        ],
+    );
+    let (out, _) = compare_live(
+        &h,
+        &[
+            "work",
+            "promo",
+            "--ladder",
+            "demo-steps",
+            "--level",
+            "invalid",
+        ],
+        true,
+        "plugin ladder level",
+    );
+    assert_eq!(out.code, Some(2));
+    assert!(out.stdout.contains("level invalid not in ['senior']"));
+}
+
+#[test]
 fn plugin_sources_keep_the_feed_guard_and_hide_linkedin_metrics() {
     strict(NOW);
     let mut h = empty_home(
@@ -1115,12 +1188,10 @@ fn plugin_sources_keep_the_feed_guard_and_hide_linkedin_metrics() {
 }
 
 #[test]
-fn missing_plugin_folder_stays_missing_for_feed_and_draft() {
+fn missing_plugin_folder_stays_missing_for_linkedin() {
     strict(NOW);
     let h = empty_home("feed-no-folder", &[(".plaintext", ""), PLUGIN_LOCK]);
-    for args in [&["work", "feed", "pull"][..], &["work", "linkedin"]] {
-        assert_refused_unwritten(&h, args, "missing plugin folder");
-    }
+    assert_refused_unwritten(&h, &["work", "linkedin"], "missing plugin folder");
 }
 
 #[test]
@@ -1328,6 +1399,10 @@ fn feed_pull_keeps_stored_rows_and_obeys_the_connector_policy() {
         "work/connectors.yaml",
         "connectors:\n- kind: slack\n  token: env:CB_PULL_TEST\n",
     );
+    const OUTLOOK: (&str, &str) = (
+        "work/connectors.yaml",
+        "connectors:\n- kind: outlook\n  token: env:CB_PULL_TEST\n",
+    );
     const PLAIN: (&str, &str) = (".plaintext", "");
     const ARGS: &[&str] = &["work", "feed", "pull"];
     const ORIGINAL: (&str, &str) = (
@@ -1344,6 +1419,7 @@ fn feed_pull_keeps_stored_rows_and_obeys_the_connector_policy() {
         ("page", empty_home("page", &[PLAIN, OLD, ORIGINAL, PAGES])),
         ("default searches", empty_home("default-searches", &[PLAIN, OLD, EMPTY_QUERIES])),
         ("chat", empty_home("chat", &[PLAIN, OLD, CHAT])),
+        ("outlook", empty_home("outlook", &[PLAIN, OLD, OUTLOOK])),
         ("denied", empty_home("denied", &[
             PLAIN, OLD, PAGES, PLUGIN_LOCK,
             ("plugins/example-plugin/careerbrew-plugin.yaml",

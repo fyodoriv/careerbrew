@@ -112,6 +112,7 @@ pub struct Cfg {
     pub via: &'static str,
     pub email: String,
     pub slack: String,
+    pub level: String,
 }
 
 /// Settings these commands never read (`config.DEFAULTS` keys outside the
@@ -188,21 +189,55 @@ fn hhmm(text: &str) -> Option<i64> {
 /// Reads `settings.yaml` as `config.get` and `planner.settings` do; None
 /// refuses a setting this port does not serve or an odd value.
 pub fn settings(store: &Store, root: &Path, wide: bool) -> Option<Cfg> {
+    settings_with_schedule(store, root, wide, None, false)
+}
+
+/// Planner settings for authenticated web views.
+pub fn web_settings(store: &Store, root: &Path) -> Option<Cfg> {
+    settings(store, root, true)
+}
+
+/// Read planner settings with validated team schedule defaults. Local
+/// values take precedence, in the same order as `workflow_settings`.
+pub fn settings_with_schedule(
+    store: &Store,
+    root: &Path,
+    wide: bool,
+    layers: Option<careerbrew_setup::team_settings::Layers>,
+    grading: bool,
+) -> Option<Cfg> {
     let mut cfg = Cfg {
         inputs: plan::Inputs::default(),
         title: "Daily update".to_string(),
         via: "slack",
         email: String::new(),
         slack: String::new(),
+        level: "senior".into(),
     };
-    let pairs = match store
+    let mut pairs = match store
         .read_yaml(&root.join("settings.yaml"), Canon::Null, false)
         .ok()?
     {
-        Canon::Null => return Some(cfg),
+        Canon::Null => Vec::new(),
         Canon::Map(pairs) => pairs,
         _ => return None,
     };
+    let team = layers.is_some();
+    for (key, (value, _)) in layers.into_iter().flatten() {
+        if key == "work_wrap_minutes"
+            || pairs
+                .iter()
+                .any(|(saved, _)| matches!(saved, Canon::Str(saved) if *saved == key))
+        {
+            continue;
+        }
+        if !(matches!(key.as_str(), "work_start" | "work_end" | "work_days")
+            || (grading && matches!(key.as_str(), "target_level" | "pm_report_title")))
+        {
+            return None;
+        }
+        pairs.push((Canon::Str(key), value));
+    }
     for (key, value) in &pairs {
         let Canon::Str(key) = key else {
             return None;
@@ -212,6 +247,7 @@ pub fn settings(store: &Store, root: &Path, wide: bool) -> Option<Cfg> {
             _ => None,
         };
         match key.as_str() {
+            "selected_team" if team && matches!(value, Canon::Str(_) | Canon::Null) => {}
             "work_start" => cfg.inputs.start_min = hhmm(text()?)?,
             "work_end" => cfg.inputs.end_min = hhmm(text()?)?,
             "work_days" => {
@@ -232,6 +268,7 @@ pub fn settings(store: &Store, root: &Path, wide: bool) -> Option<Cfg> {
                 cfg.inputs.days = days;
             }
             "ladder" if text()? == "generic-swe" => {}
+            "target_level" if grading => cfg.level = text()?.to_owned(),
             "target_level" if text()? == "senior" => {}
             "pm_report_title" => cfg.title = text()?.to_string(),
             "pm_send_via" => {
@@ -247,7 +284,24 @@ pub fn settings(store: &Store, root: &Path, wide: bool) -> Option<Cfg> {
             // alike by `calendar.local_tz()` and the native clock.
             "pm_slack" if wide => cfg.slack = text()?.to_string(),
             "timezone" if wide && zone_ok(text()?) => {}
-            "project_priority" if matches!(value, Canon::List(l) if l.is_empty()) => {}
+            "project_priority" => {
+                let Canon::List(items) = value else {
+                    return None;
+                };
+                if !items
+                    .iter()
+                    .all(|item| matches!(item, Canon::Str(text) if !text.contains(['\n', '\r'])))
+                {
+                    return None;
+                }
+                use careerbrew_projects::project_priority;
+                let entries =
+                    project_priority::entries_from(&careerbrew_setup::value::from_canon(value));
+                if !project_priority::patterns_supported(&entries) {
+                    return None;
+                }
+                cfg.inputs.project_priority = entries;
+            }
             k if UNREAD.contains(&k) || k.starts_with("time_baseline_") => {}
             _ => return None,
         }
@@ -619,10 +673,8 @@ pub fn planner_with_sources(
             inputs.gates.entry(d).or_default().extend(blocks);
         }
     }
-    Some((
-        plan::Planner::new(tasks, day_plan.day.0, at, inputs)?,
-        sources,
-    ))
+    let planner = plan::Planner::new(tasks, day_plan.day.0, at, inputs)?;
+    Some((planner, sources))
 }
 
 pub fn plan_time(root: &Path, wall: i64) -> Option<String> {

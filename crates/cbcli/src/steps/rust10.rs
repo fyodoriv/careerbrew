@@ -1978,20 +1978,6 @@ mod hunt {
         }
     }
 
-    /// A YAML file whose list under `key` Python reads as empty: absent,
-    /// empty, or a map with `key` absent or an empty list.
-    fn no_rows(store: &Store, root: &Path, rel: &str, key: &str) -> Option<()> {
-        if absent(root, rel)? {
-            return Some(());
-        }
-        let data = read_map_yaml(store, &root.join(rel))?;
-        match get(&data, key) {
-            None => Some(()),
-            Some(Canon::List(items)) if items.is_empty() => Some(()),
-            Some(_) => None,
-        }
-    }
-
     // ---- research page ----
 
     pub(super) fn research_page(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
@@ -2015,33 +2001,212 @@ mod hunt {
         let vault = vault()?;
         let store = vault.store();
         let root = &ctx.root;
-        // No account: none in mail.yaml, and no outlook connector.
-        no_rows(&store, root, "mail.yaml", "accounts")?;
-        // graph_sources skips all evidence sources when Outlook is forbidden.
-        let policy = careerbrew_setup::plugins::effective_policy().ok()?;
-        let outlook = match policy.get("allowed_connectors")? {
-            serde_json::Value::Null => true,
-            list => list.as_array()?.iter().any(|kind| kind == "outlook"),
+        use careerbrew_sources::{mail, transport::Transport};
+        use serde_json::{json, Value};
+        use std::collections::BTreeSet;
+        use std::time::Duration;
+
+        let data = super::super::rust18::peek_map_yaml(&root.join("mail.yaml"))?;
+        let configured = match data.get("accounts") {
+            None => &[][..],
+            Some(accounts) => accounts.as_array()?.as_slice(),
         };
-        if outlook {
+        let corporate = corporate(&store, root)?;
+        let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+        let mut outlook = Vec::new();
+        let allowed = policy.get("allowed_connectors")?;
+        if allowed.is_null() || allowed.as_array()?.iter().any(|kind| kind == "outlook") {
             use careerbrew_setup::redaction::{installed, plugin_resources};
+            // Python resolves plugin evidence sources for mail. Keep that
+            // path until their inventory can distinguish missing and empty.
             if !plugin_resources(&installed()?, "evidence_sources")?.is_empty() {
                 return None;
             }
-            no_rows(&store, root, "work/sources.yaml", "sources")?;
-            no_rows(&store, root, "work/connectors.yaml", "connectors")?;
+            for cfg in careerbrew_feed::sources::inventory(root).ok()? {
+                if cfg["kind"] != "outlook" || cfg["token"].as_str().is_none_or(str::is_empty) {
+                    continue;
+                }
+                let mut account = json!({
+                    "kind": "graph", "token": cfg["token"], "name": "outlook",
+                    "api": cfg["api"].as_str().unwrap_or(careerbrew_sources::connectors::GRAPH_API),
+                    "machine": if cfg["origin"] == "user" { "any" } else { "corporate" },
+                });
+                for key in ["auth", "client_id", "tenant"] {
+                    if let Some(value) = cfg.get(key) {
+                        account[key] = value.clone();
+                    }
+                }
+                outlook.push(account);
+            }
         }
+        let mut seen = configured
+            .iter()
+            .filter(|cfg| cfg["kind"] == "graph")
+            .filter_map(|cfg| cfg["token"].as_str().map(str::to_owned))
+            .collect::<BTreeSet<_>>();
+        let mut accounts = Vec::new();
+        for cfg in configured {
+            if cfg["kind"] == "graph"
+                && cfg["token"] == "keychain:careerbrew.graph"
+                && cfg["auth"] != "device"
+            {
+                let origin = cfg["api"]
+                    .as_str()
+                    .unwrap_or(careerbrew_sources::connectors::GRAPH_API)
+                    .trim_end_matches('/');
+                if let Some(device) = outlook.iter().find(|device| {
+                    device["auth"] == "device"
+                        && device["token"] == "keychain:careerbrew.outlook.refresh"
+                        && device["api"]
+                            .as_str()
+                            .is_some_and(|api| api.trim_end_matches('/') == origin)
+                }) {
+                    if seen.insert(device["token"].as_str()?.to_owned()) {
+                        let mut replacement = cfg.clone();
+                        replacement
+                            .as_object_mut()?
+                            .extend(device.as_object()?.clone());
+                        replacement["name"] = cfg["name"].as_str().unwrap_or("graph").into();
+                        replacement["machine"] =
+                            cfg["machine"].as_str().unwrap_or("personal").into();
+                        accounts.push(replacement);
+                    }
+                    continue;
+                }
+            }
+            accounts.push(cfg.clone());
+        }
+        accounts.extend(outlook.into_iter().filter(|cfg| {
+            cfg["token"]
+                .as_str()
+                .is_some_and(|token| !seen.contains(token))
+        }));
+        if corporate {
+            accounts.retain(|cfg| matches!(cfg["machine"].as_str(), Some("corporate" | "any")));
+        }
+
+        // Validate every account before any read. IMAP still uses its
+        // existing adapter, so a mixed scan stays on the original path.
+        if accounts.iter().any(|cfg| {
+            !matches!(cfg["kind"].as_str(), Some("graph" | "jmap"))
+                || !cfg["token"].is_string()
+                || cfg.get("me").is_some_and(|me| {
+                    !me.as_array()
+                        .is_some_and(|rows| rows.iter().all(Value::is_string))
+                })
+        }) {
+            return None;
+        }
+        let now = careerbrew_feed::now_utc();
+        let since = now
+            .checked_sub_signed(chrono::TimeDelta::try_days(days)?)?
+            .format("%Y-%m-%dT%H:%M:%SZ")
+            .to_string();
+        let allowed_hosts = careerbrew_sources::allowed_hosts().ok()?;
+        let transport = Transport::from_env();
+        if !accounts.is_empty() && transport.requires_proxy_handoff() {
+            return None;
+        }
+        let mut messages = Vec::new();
+        let mut cuts = Vec::new();
+        let mut errors = Vec::new();
+        for account in &accounts {
+            let kind = account["kind"].as_str().unwrap_or_default();
+            let name = account["name"].as_str().unwrap_or(kind);
+            let bounded = transport.within(Duration::from_secs(60));
+            let read = if kind == "graph" {
+                mail::scan_graph(account, &since, &bounded, allowed_hosts.as_deref())
+            } else {
+                mail::scan_jmap(account, &since, &bounded, allowed_hosts.as_deref())
+            };
+            match read {
+                Ok(read) => {
+                    let me = account["me"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str)
+                        .map(str::to_lowercase)
+                        .collect::<BTreeSet<_>>();
+                    messages.extend(
+                        read.messages
+                            .into_iter()
+                            .filter(|message| !me.contains(&message.sender)),
+                    );
+                    if let Some(cut) = read.cut_at {
+                        cuts.push(format!("  {name} (cut at {cut})\n"));
+                    }
+                }
+                Err(error) => {
+                    emit(
+                        ctx,
+                        "mail.error",
+                        &[("source_kind", quote(kind)), ("error", quote(error.class))],
+                    );
+                    let detail = if error.status == Some(401)
+                        && kind == "graph"
+                        && account["auth"] != "device"
+                    {
+                        "Graph rejected the static token (HTTP 401). Fix: run `careerbrew connect outlook`"
+                    } else {
+                        error.class
+                    };
+                    errors.push(format!("  account error {name}: {detail}\n"));
+                }
+            }
+        }
+        let partial = !errors.is_empty() || !cuts.is_empty();
+        let groups = mail::classify(&messages);
+        let count = |key: &str| groups[key].as_array().map(Vec::len).unwrap_or_default();
         let mut out = format!(
-            "mail: 0 message(s) from 0 account(s) in {days} day(s): linkedin_alert=0, linkedin_application=0, interview=0, other=0\n"
+            "mail: {} message(s) from {} account(s) in {days} day(s){}: linkedin_alert={}, linkedin_application={}, interview={}, other={}\n",
+            messages.len(), accounts.len(), if partial { " (partial scan)" } else { "" },
+            count("linkedin_alert"), count("linkedin_application"), count("interview"), count("other"),
         );
-        if corporate(&store, root)? {
-            out.push_str("corporate machine: job-hunt mail is not processed here\n");
+        for cut in cuts {
+            out.push_str(&cut);
         }
         emit(
             ctx,
             "mail.fetch",
-            &[("messages", "0".into()), ("status", quote("ok"))],
+            &[
+                ("messages", messages.len().to_string()),
+                ("status", quote(if partial { "partial" } else { "ok" })),
+            ],
         );
+        if corporate {
+            out.push_str("corporate machine: job-hunt mail is not processed here\n");
+        } else if count("interview") > 0 {
+            let rows = messages
+                .iter()
+                .filter(|message| mail::interview_message(message))
+                .map(|message| {
+                    careerbrew_setup::value::to_canon(&json!({
+                        "id": message.id, "sender_domain": message.sender.rsplit('@').next(),
+                        "subject": message.subject, "received": message.received,
+                    }))
+                })
+                .collect::<Vec<_>>();
+            if store
+                .upsert_jsonl(
+                    &root.join("jobs/inbox.jsonl"),
+                    &rows,
+                    &["sender_domain", "subject", "received"],
+                )
+                .is_err()
+            {
+                return cli_error(
+                    ctx,
+                    "mail.scan",
+                    "oserror",
+                    "could not save the interview inbox",
+                );
+            }
+            out.push_str(&format!("{} interview or recruiter email(s): update stages with careerbrew jobs log <company> <tier> <stage>\n", count("interview")));
+        }
+        for error in errors {
+            out.push_str(&error);
+        }
         Some(Outcome {
             stdout: out,
             stderr: String::new(),

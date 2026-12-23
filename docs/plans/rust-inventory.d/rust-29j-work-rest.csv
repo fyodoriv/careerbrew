@@ -1,1 +1,3 @@
 crates/web/src/work_rest.rs,port,rust-25,Native Work and Dashboard routes with Python fallback: GET /api/feed/asks with a feed that holds no events; GET /api/indie with no live bet and no goal file; POST /api/promises/<name>/done|dropped; POST /api/notifications/<id>/<action> when the notifications view is native
+crates/web/src/work_rest/indie.rs,port,rust-25,Read saved Indie boards when live bets have missing checkouts
+crates/cbcli/tests/web_indie_board.rs,keep-native,rust-00,Compare saved Indie boards with the recorded Python answer

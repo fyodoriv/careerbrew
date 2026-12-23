@@ -612,10 +612,24 @@ fn inputs_python_reads_differently_are_left_to_it() {
     left_to_python(&home, &tilde, |_| {});
     // A relative path inside the data folder.
     let data = home.data.clone();
-    left_to_python(&home, &["sync", "export", "out.cbsync"], |cmd| {
-        cmd.current_dir(&data);
-    });
+    let got = common::observe_configured(
+        &home,
+        &["sync", "export", "out.cbsync"],
+        &Side::Native,
+        |cmd| {
+            cmd.current_dir(&data);
+        },
+    );
+    assert_eq!(got.code, Some(2));
+    assert_eq!(
+        got.stdout,
+        "error: sync bundle must be outside the data folder\n"
+    );
+    assert!(got.events.iter().any(|row| row.contains("valueerror")));
     assert!(!home.data.join("out.cbsync").exists());
+
+    // The export refusal logs an event. The next probe starts from the fixture.
+    common::restore(&home);
     // A folder Python may not look into.
     let locked = home.data.join("locked");
     let cache = locked.join("cache").display().to_string();

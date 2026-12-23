@@ -10,6 +10,7 @@ mod common;
 mod signed_home;
 
 use common::*;
+use std::fs;
 
 const NOW: &str = "2026-11-20T09:00:00+00:00";
 
@@ -227,8 +228,7 @@ fn machine_set_personal_after_corporate_and_sealed() {
     assert!(machine_set(&sealed, &["machine", "set", "personal"], true));
 }
 
-/// The corporate role, labels PyYAML would quote, other machine keys,
-/// malformed files and redaction inputs all go to Python.
+/// Keep existing fields and preserve the output for labels PyYAML quotes.
 #[test]
 fn machine_set_refuses_what_python_must_run() {
     strict(NOW);
@@ -243,7 +243,8 @@ fn machine_set_refuses_what_python_must_run() {
         &["machine", "set", "personal", "--label", "two words"],
         &["machine", "set", "personal", "--label", "9lives"],
     ] {
-        assert!(!machine_set(&home, args, false), "{args:?}");
+        let supported = args[2] == "personal";
+        assert_eq!(machine_set(&home, args, supported), supported, "{args:?}");
     }
     const CASES: &[(&str, &[(&str, &str)])] = &[
         (
@@ -272,8 +273,10 @@ fn machine_set_refuses_what_python_must_run() {
             cli: &[],
             files,
         });
-        assert!(
-            !machine_set(&home, &["machine", "set", "personal"], false),
+        let supported = matches!(id, "machine-set-extra-key" | "machine-set-quoted");
+        assert_eq!(
+            machine_set(&home, &["machine", "set", "personal"], supported),
+            supported,
             "{id}"
         );
     }
@@ -562,7 +565,24 @@ fn plugin_refresh_and_split_refuse_what_python_must_run() {
             cli: &[],
             files,
         });
-        assert!(!split(&home, false, false), "{id}");
+        let args = ["machine", "split-plugin-evidence"];
+        let python = observe(&home, &args, &Side::Python);
+        let rust = observe(&home, &args, &Side::Native);
+        // Python crashes on these malformed shapes. Rust reports a recovery
+        // error and preserves the same files.
+        assert_eq!(python.code, Some(1), "{id}: {python:?}");
+        assert!(python.stdout.is_empty(), "{id}: {python:?}");
+        assert!(
+            python.events.iter().any(|row| row.contains("cli.error")),
+            "{id}"
+        );
+        assert_eq!(rust.code, Some(2), "{id}: {rust:?}");
+        assert!(rust.stdout.contains("check work/sources.yaml"), "{id}");
+        assert!(
+            rust.events.iter().any(|row| row.contains("oserror")),
+            "{id}"
+        );
+        assert_eq!(rust.files, python.files, "{id}");
     }
 }
 
@@ -1195,5 +1215,249 @@ fn init_and_machine_set_match_python_in_a_plugin_home() {
         &home,
         &["machine", "split-plugin-evidence"],
         "no origin in lock",
+    );
+}
+
+#[test]
+fn a_damaged_receipt_store_is_left_intact() {
+    strict("2026-11-20T09:00:00+00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "approvals-recovery",
+        cli: &[],
+        files: &[(".plaintext", ""), ("approvals.json", "{broken\n")],
+    });
+    mark_test_owner(&home.data);
+    with_env(&mut home, "CAREERBREW_TEST_OWNER", "1");
+    for args in [
+        &["approvals", "list"][..],
+        &["approvals", "guidance"],
+        &["approvals", "show", "sample"],
+        &["approvals", "request", "Synthetic request"],
+        &["approvals", "decide", "sample", "approved"],
+    ] {
+        let result = observe_current(&home, args, &Side::Native);
+        assert_eq!(result.code, Some(2), "{args:?}");
+        assert!(result.stdout.contains("check the receipt file"), "{args:?}");
+        assert_eq!(
+            fs::read_to_string(home.data.join("approvals.json")).unwrap(),
+            "{broken\n"
+        );
+        assert!(!home.data.join(".approvals.json.lock").exists());
+    }
+}
+
+#[test]
+fn a_blocked_receipt_lock_cannot_create_a_receipt() {
+    let home = prepare_setup(&Setup {
+        id: "approvals-blocked-lock",
+        cli: &[],
+        files: &[(".plaintext", ""), ("approvals.json", "[]\n")],
+    });
+    fs::create_dir(home.data.join(".approvals.json.lock")).unwrap();
+    let result = observe_current(
+        &home,
+        &["approvals", "request", "Synthetic request"],
+        &Side::Native,
+    );
+    assert_eq!(result.code, Some(2));
+    assert!(result.stdout.contains("check the receipt file"));
+    assert_eq!(
+        fs::read_to_string(home.data.join("approvals.json")).unwrap(),
+        "[]\n"
+    );
+    assert!(home.data.join(".approvals.json.lock").is_dir());
+}
+
+#[test]
+fn a_pairing_path_collision_does_not_replace_the_directory() {
+    let home = prepare_setup(&Setup {
+        id: "pair-path-collision",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    let key_path = home.home.join(".config/careerbrew/pair.key");
+    fs::create_dir_all(&key_path).unwrap();
+    fs::write(key_path.join("keep"), "existing").unwrap();
+    let result = observe_current(&home, &["pair", "init"], &Side::Native);
+    assert_eq!(result.code, Some(2));
+    assert!(result.stdout.contains("check that its location"));
+    assert_eq!(
+        fs::read_to_string(key_path.join("keep")).unwrap(),
+        "existing"
+    );
+}
+
+#[test]
+fn signed_plugin_release_add_refresh_and_update_match_python() {
+    strict(NOW);
+    let mut signed = signed_home::snapshot(true);
+    signed.path.push_str(":/usr/bin:/bin");
+    let keys = |create| {
+        careerbrew_vault::synthetic::key_for_data(
+            &signed.data,
+            std::path::Path::new(&signed.key),
+            create,
+        )
+    };
+    let store = careerbrew_vault::store::Store::new(&signed.data, true, &keys);
+    let release = store
+        .read_text(&signed.data.join("plugins.lock.json"), None, false)
+        .unwrap()
+        .unwrap();
+    let release: serde_json::Value = serde_json::from_str(&release).unwrap();
+    let entry = &release["plugins"]["demo"];
+    let source = format!("{}@v1", entry["source"].as_str().unwrap());
+    let signer = entry["signer"].as_str().unwrap();
+    let fresh = prepare_setup(&Setup {
+        id: "signed-release-add",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    assert!(assert_same(
+        &fresh,
+        &["plugin", "add", &source, "--signer", signer],
+        true,
+        "signed release add"
+    ));
+    for args in [
+        &["plugin", "refresh"][..],
+        &["plugin", "update", "demo", "v1"],
+        &["plugin", "update", "demo", "no-release"],
+    ] {
+        assert!(assert_same(&signed, args, true, "signed release install"));
+    }
+}
+
+#[test]
+fn update_refuses_a_valid_signature_on_a_moved_installed_tag() {
+    strict(NOW);
+    let mut signed = signed_home::snapshot(true);
+    signed.path.push_str(":/usr/bin:/bin");
+    let repo = signed._dir.path().join("plugin");
+    let git = |args: &[&str]| {
+        let out = std::process::Command::new("/usr/bin/git")
+            .current_dir(&repo)
+            .env("HOME", signed._dir.path())
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        out.stdout
+    };
+    let old = git(&["rev-parse", "v1^{commit}"]);
+    git(&[
+        "commit",
+        "--allow-empty",
+        "-qm",
+        "test: move fixture release",
+    ]);
+    git(&["tag", "-fs", "v1", "-m", "moved synthetic release"]);
+    git(&["verify-tag", "v1"]);
+    assert_ne!(git(&["rev-parse", "v1^{commit}"]), old);
+    restore(&signed);
+    let lock = signed.data.join("plugins.lock.json");
+    let before = std::fs::read(&lock).unwrap();
+    let got = observe_current(&signed, &["plugin", "update", "demo", "v1"], &Side::Native);
+    assert_eq!(got.code, Some(2));
+    assert!(
+        got.stdout.contains("installed release tag moved"),
+        "{got:?}"
+    );
+    assert_eq!(std::fs::read(lock).unwrap(), before);
+}
+
+#[test]
+fn damaged_setup_records_stop_before_changing_plugins_or_evidence() {
+    strict(NOW);
+    let broken_lock = prepare_setup(&Setup {
+        id: "remove-damaged-lock",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("plugins.lock.json", "{broken\n"),
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\n",
+            ),
+        ],
+    });
+    assert_refused_unwritten(&broken_lock, &["plugin", "remove", "demo"], "damaged lock");
+    assert_eq!(
+        std::fs::read_to_string(broken_lock.data.join("plugins.lock.json")).unwrap(),
+        "{broken\n"
+    );
+    assert!(broken_lock
+        .data
+        .join("plugins/demo/careerbrew-plugin.yaml")
+        .is_file());
+
+    let broken_sources = prepare_setup(&Setup {
+        id: "split-damaged-sources",
+        cli: &[],
+        files: &[(".plaintext", ""), ("work/sources.yaml", "sources: [\n")],
+    });
+    let outcome = observe(
+        &broken_sources,
+        &["machine", "split-plugin-evidence"],
+        &Side::Native,
+    );
+    assert_eq!(outcome.code, Some(2));
+    assert!(outcome.stdout.contains("check work/sources.yaml"));
+    assert_eq!(
+        std::fs::read_to_string(broken_sources.data.join("work/sources.yaml")).unwrap(),
+        "sources: [\n"
+    );
+    assert!(!broken_sources.data.join("work/connectors.yaml").exists());
+}
+
+#[test]
+fn missing_installed_manifest_hands_removal_over_before_writing() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "remove-missing-manifest",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"demo":{"name":"demo","version":"1"}}}"#,
+            ),
+            ("plugins/demo/notes.txt", "synthetic\n"),
+        ],
+    });
+    assert_refused_unwritten(&home, &["plugin", "remove", "demo"], "missing manifest");
+}
+
+#[test]
+fn new_user_hands_over_an_unsupported_ladder_before_writing() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "new-user-float-preflight",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("profile.yaml", "name: Your Name\n"),
+            ("plugins.lock.json", r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"},"second":{"name":"second","version":"1","origin":"plugin:second"}}}"#),
+            ("plugins/demo/careerbrew-plugin.yaml", "name: demo\nversion: '1'\n"),
+            ("plugins/second/careerbrew-plugin.yaml", "name: second\nversion: '1'\n"),
+            (
+                "ladders/demo.yaml",
+                "id: demo\nname: Demo\nlevels: [senior]\ncompetencies:\n- id: delivery\n  name: Delivery\n  weight: 0.5\n  signals: []\n  expect: {senior: synthetic}\n",
+            ),
+        ],
+    });
+    assert_refused_unwritten(
+        &home,
+        &[
+            "machine",
+            "new-user",
+            "--email",
+            "fixture@example.invalid",
+            "--name",
+            "Fixture",
+            "--repos",
+            "~",
+        ],
+        "non-native ladder",
     );
 }
