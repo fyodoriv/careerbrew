@@ -309,6 +309,22 @@ const UNREAD_FILES: &[&str] = &[
     "changes/snapshot.json",
 ];
 
+/// A run page or its summary as `report.write` names them: the planner
+/// reads none of them.
+fn run_page_file(rel: &str) -> bool {
+    let Some(name) = rel.strip_prefix("out/reports/") else {
+        return false;
+    };
+    let Some((stem, "html" | "json")) = name.rsplit_once('.') else {
+        return false;
+    };
+    stem == "latest"
+        || (!stem.is_empty()
+            && stem
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'))
+}
+
 /// `day/<prefix><YYYY-MM-DD><suffix>`: another day's plan, log or shown
 /// draft.
 fn day_file(rel: &str) -> Option<&str> {
@@ -398,7 +414,10 @@ fn home(
             metrics = true;
             continue;
         }
-        if UNREAD_FILES.contains(&rel.as_str()) || (wide && real::UNREAD.contains(&rel.as_str())) {
+        if UNREAD_FILES.contains(&rel.as_str())
+            || (wide && real::UNREAD.contains(&rel.as_str()))
+            || run_page_file(&rel)
+        {
             continue;
         }
         if rel == "day/inbox.json" {

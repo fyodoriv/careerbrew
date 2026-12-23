@@ -11172,7 +11172,7 @@ Not ported yet: a title of more than one line on a terminal, and a terminal that
 Not ported yet: a plugin home on a terminal, because the plugin policy for task titles is not ported.
 
 - **Hypothesis**: `day plan` with a task list needs no Python on a normal day.
-- **Measurement**: `cargo test --locked -p careerbrew-cli --test step_rust28c` on hosted CI.
+- **Measurement**: `cargo test --locked -p careerbrew-cli --test step_day_plan_tasks` on hosted CI.
 - **Success**: the encrypted, run-page and terminal cases match Python.
 - **Pivot**: a case that needs a module that is not ported stays not ported yet, with the module named.
 - **Anchor**: census `config/python-need.csv`.
