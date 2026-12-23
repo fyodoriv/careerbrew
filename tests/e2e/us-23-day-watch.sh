@@ -5,7 +5,8 @@ cb init >/dev/null
 export CAREERBREW_NOTIFY=off
 cb work note "feat: shipped search" --tags delivery >/dev/null
 expect "$(cb day watch on --interval 1)" "day watcher on" "toggle on"
-for _ in $(seq 1 50); do grep -q note= <<<"$(cb day watch status)" && break; sleep 0.2; done
+# The cycle saves the note first and its CPU and memory last: wait for both.
+for _ in $(seq 1 50); do st="$(cb day watch status)"; grep -q note= <<<"$st" && grep -qE 'cpu [0-9]+ ms' <<<"$st" && break; sleep 0.2; done
 st="$(cb day watch status)"
 expect "$st" "running: True" "running"
 expect "$st" "today: note=1" "result appended"

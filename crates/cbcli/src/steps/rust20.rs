@@ -5,7 +5,7 @@
 //! form (`Canon`), and refuses (Python then runs the command) on any shape
 //! Python would read differently or crash on: a non-text field, a hidden or
 //! non-file `*.yaml` entry, a malformed row, an unreadable or encrypted file
-//! it cannot open, a corporate machine role, a plugin lock, or a redaction
+//! it cannot open, an unreadable machine role, a plugin lock, or a redaction
 //! source that could read differently from Python (`Ctx::say_terms`). A
 //! refusal always comes before a write. Every line is redacted as Python's
 //! `say` does.
@@ -29,9 +29,8 @@
 //!   Python orders tied topics by first card in deck-file order, while the
 //!   domain crate sorts topics, so this module counts in Python's order
 //!   itself.
-//! - `drill.next` is served only while no item has a card or an attempt
-//!   (no `tutor/cards.json` or `tutor/attempts.jsonl`): then every mastery
-//!   is 0 and no FSRS state is read. Any other state goes to Python.
+//! - `drill.next` serves new learners and reads paired tutor cards and
+//!   attempts through the vault for scheduling. An explicit ID skips scheduling.
 //! - `drill.answer`: it writes FSRS cards through py-fsrs's scheduler, and
 //!   `drill.speak` runs speech tools; no parity cases in this step yet.
 //! - `cards.explain-queue` is served here, not through the domain crate's
@@ -101,59 +100,32 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         root: ctx.root.clone(),
         vault: &vault,
     };
+    // As in cli.main, only the repository check skips the role guard.
+    if name != "cards.public-check" {
+        let group = name.split_once('.')?.0;
+        if let Some(message) = careerbrew_setup::machine::guard_decision(group, &files.role()?) {
+            return ctx.python_error(name, "roleerror", &message);
+        }
+    }
     let out = match name {
         "cards.public-check" => public_check(),
-        "cards.next" => {
-            files.personal()?;
-            cards_next(args, &files)
-        }
-        "cards.add" => {
-            files.personal()?;
-            cards_add(args, &files)
-        }
-        "cards.grade" => {
-            files.personal()?;
-            cards_grade(args, &files, ctx)
-        }
-        "cards.unsuspend" => {
-            files.personal()?;
-            cards_unsuspend(args, &files, ctx)
-        }
-        "cards.stats" => {
-            files.personal()?;
-            cards_stats(&files)
-        }
-        "cards.explain-queue" => {
-            files.personal()?;
-            explain_queue_cmd(args, &files)
-        }
-        "library.list" => {
-            files.personal()?;
-            library_list(&files)
-        }
-        "library.show" => {
-            files.personal()?;
-            library_show(args, &files, ctx)
-        }
-        "drill.list" => {
-            files.personal()?;
-            drill_list(&files)
-        }
+        "cards.next" => cards_next(args, &files),
+        "cards.add" => cards_add(args, &files),
+        "cards.grade" => cards_grade(args, &files, ctx),
+        "cards.unsuspend" => cards_unsuspend(args, &files, ctx),
+        "cards.stats" => cards_stats(&files),
+        "cards.explain-queue" => explain_queue_cmd(args, &files),
+        "library.list" => library_list(&files),
+        "library.show" => library_show(args, &files, ctx),
+        "drill.list" => drill_list(&files),
         "drill.next" => {
             if ctx.team_defaults_present() {
                 return None;
             }
-            files.personal()?;
             drill_next(args, &files)
         }
-        "cards.review" => {
-            files.personal()?;
-            cards_review(args, &files, &terms)
-        }
-        "import.notion" => {
-            files.personal()?;
-            import_notion(args, &files, ctx)
-        }
+        "cards.review" => cards_review(args, &files, &terms),
+        "import.notion" => import_notion(args, &files, ctx),
         _ => None,
     }?;
     let how = match name {
@@ -413,10 +385,8 @@ impl Files<'_> {
             .ok()
     }
 
-    /// `machine.guard`: a personal-only group refuses on a corporate role.
-    /// Here a corporate role (or a machine file Python could not read the
-    /// same way) refuses natively, and Python prints its error.
-    fn personal(&self) -> Option<()> {
+    /// Leave machine records with an ambiguous shape to Python.
+    fn role(&self) -> Option<String> {
         let info = self.yaml("machine.yaml")?;
         let role = match &info {
             Canon::Null => None,
@@ -425,8 +395,8 @@ impl Files<'_> {
             _ => return None,
         };
         match role {
-            Some(Canon::Str(role)) if role == "corporate" => None,
-            Some(Canon::Str(_)) | None => Some(()),
+            Some(Canon::Str(role)) => Some(role.clone()),
+            None => Some("personal".to_owned()),
             Some(_) => None,
         }
     }
@@ -1588,9 +1558,6 @@ fn drill_list(files: &Files) -> Option<Outcome> {
 
 // ---------- drill next ----------
 
-/// `tutor.engine.CORE_TOPICS`.
-const CORE_TOPICS: &[&str] = &["data structures", "system design", "behavioral"];
-
 /// Python's truth value for a plain value.
 fn falsy(value: &Canon) -> bool {
     match value {
@@ -1717,6 +1684,16 @@ fn dumpable(value: &Canon) -> bool {
     }
 }
 
+/// Preserve insertion order and the ASCII escaping of Python's default encoder.
+pub(super) fn indented_json(value: &Canon) -> Option<String> {
+    if !dumpable(value) {
+        return None;
+    }
+    let mut json = String::new();
+    dump(value, 0, &mut json);
+    Some(json)
+}
+
 /// `json.dumps(value, indent=2)` (ASCII only) for a `dumpable` value.
 fn dump(value: &Canon, level: usize, out: &mut String) {
     let pad = |level: usize| "  ".repeat(level);
@@ -1815,61 +1792,112 @@ fn rubrics(repo: &Path) -> Option<Vec<(String, Canon)>> {
     Some(out)
 }
 
-/// True when `tutor.engine.target_topics()` surely gives `CORE_TOPICS` for
-/// the saved settings: a map or no file, no saved team, and no staff word in
-/// `target_level`. A plugin's defaults are refused before this
-/// (`team_defaults_present`).
-pub(super) fn core_target(settings: &Canon) -> bool {
-    if !matches!(settings, Canon::Null | Canon::Map(_)) || get(settings, "selected_team").is_some()
-    {
-        return false;
+/// Return the selected id and mode. Keep the original ordered fields
+/// for Python's JSON output. Never create a key while reading history.
+fn next_drill(
+    files: &Files,
+    items: &[(String, Canon)],
+    focus: &[String],
+    ai: bool,
+    history: bool,
+) -> Option<Option<(String, String)>> {
+    use careerbrew_setup::value::from_canon;
+    let mut cards = std::collections::BTreeMap::new();
+    let mut attempts = Vec::new();
+    if history {
+        let raw = files.json("tutor/cards.json")?;
+        if !plain_map(&raw) {
+            return None;
+        }
+        let Canon::Map(rows) = raw else {
+            return None;
+        };
+        for (id, row) in rows {
+            let Canon::Str(id) = id else {
+                return None;
+            };
+            let card = fsrs::CardState::from_json(&from_canon(&row)).ok()?;
+            cards.insert(id, card);
+        }
+        for row in files.jsonl("tutor/attempts.jsonl")? {
+            text(&row, "item")?;
+            let attempt = from_canon(&row);
+            if !(0.0..=1.0).contains(&attempt["score"].as_f64()?) {
+                return None;
+            }
+            attempts.push(attempt);
+        }
     }
-    match get(settings, "target_level") {
-        None => true,
-        Some(Canon::Str(level)) if level.is_ascii() => !level
-            .to_ascii_lowercase()
-            .split(|c: char| c == '-' || c == '_' || c.is_whitespace() || c < ' ')
-            .any(|word| {
-                matches!(
-                    word,
-                    "staff" | "staff+" | "principal" | "distinguished" | "fellow"
-                )
-            }),
-        Some(_) => false,
+    let bank = items
+        .iter()
+        .map(|(id, item)| (id.clone(), from_canon(item)))
+        .collect();
+    // AI lessons use the bank's file order to put the worked example first.
+    let order = items.iter().map(|(id, _)| id.clone()).collect::<Vec<_>>();
+    let selected = careerbrew_tutor::engine::select_next(
+        &bank,
+        &order,
+        &cards,
+        focus,
+        careerbrew_tutor::now(),
+        || Ok(ai),
+        || Ok(attempts),
+    )
+    .ok()?;
+    match selected {
+        None => Some(None),
+        Some(item) => Some(Some((
+            item["id"].as_str()?.to_owned(),
+            item["mode"].as_str()?.to_owned(),
+        ))),
     }
 }
 
-/// `careerbrew drill next` while no item has a card yet (no
-/// `tutor/cards.json` and no `tutor/attempts.jsonl`): every mastery is 0,
-/// so the next item is the new focus item with the smallest id.
-fn drill_next(args: &Parsed, files: &Files) -> Option<Outcome> {
+/// Sessions use the learner's target topics without the job strategy.
+pub(super) fn session_drill(
+    vault: &careerbrew_vault::transfer::Context,
+    items: &[(String, Canon)],
+) -> Option<Option<(String, String)>> {
+    let files = Files {
+        root: vault.root.clone(),
+        vault,
+    };
+    scheduled_drill(&files, items, &Canon::Null)
+}
+
+fn scheduled_drill(
+    files: &Files,
+    items: &[(String, Canon)],
+    plan: &Canon,
+) -> Option<Option<(String, String)>> {
     clock_ok(files)?;
-    let repo = repo()?;
-    if repo.join("knowledge/knowledge").exists() {
+    let present = |name: &str| match files.root.join(name).symlink_metadata() {
+        Ok(meta) if meta.is_file() => Some(true),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(false),
+        _ => None,
+    };
+    let history = present("tutor/cards.json")?;
+    if history != present("tutor/attempts.jsonl")? {
         return None;
     }
-    for name in ["tutor/cards.json", "tutor/attempts.jsonl"] {
-        if files.root.join(name).symlink_metadata().is_ok() {
-            return None;
-        }
-    }
-    // A goal with the AI engineering topic picks its drill topics in Python.
-    if format!("{:?}", files.yaml("goals.yaml")?).contains("\"ai engineering\"") {
-        return None;
-    }
-    super::rust21::goals_readable(files.vault)?;
-    let plan = files.json("jobs/strategy.json")?;
-    // Python resolves configured targets, including team settings.
+    let ai = super::rust21::drill_ai_goal(files.vault)?;
     let settings = files.yaml("settings.yaml")?;
-    if !core_target(&settings) {
+    if (!matches!(settings, Canon::Null) && !plain_map(&settings))
+        || get(&settings, "selected_team").is_some()
+    {
         return None;
     }
-    let mut focus: Vec<String> = CORE_TOPICS.iter().map(|t| (*t).to_owned()).collect();
-    if !falsy(&plan) {
-        if !plain_map(&plan) {
+    let level = match get(&settings, "target_level") {
+        None => "",
+        Some(Canon::Str(level)) if level.is_ascii() => level.as_str(),
+        _ => return None,
+    };
+    let mut focus = careerbrew_tutor::engine::target_topics(level);
+    if !falsy(plan) {
+        if !plain_map(plan) {
             return None;
         }
-        match get(&plan, "skill_gaps") {
+        match get(plan, "skill_gaps") {
             None => {}
             Some(Canon::List(gaps)) => {
                 for gap in gaps {
@@ -1884,6 +1912,17 @@ fn drill_next(args: &Parsed, files: &Files) -> Option<Outcome> {
             }
             Some(_) => return None,
         }
+    }
+    next_drill(files, items, &focus, ai, history)
+}
+
+fn drill_next(args: &Parsed, files: &Files) -> Option<Outcome> {
+    let repo = repo()?;
+    let tutor = files.root.join("tutor");
+    match tutor.symlink_metadata() {
+        Ok(meta) if meta.is_dir() => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        _ => return None,
     }
     // A later item with a known id replaces the value in place.
     let mut items: Vec<(String, Canon)> = Vec::new();
@@ -1903,20 +1942,22 @@ fn drill_next(args: &Parsed, files: &Files) -> Option<Outcome> {
             }
         }
     }
-    let in_focus = |item: &Canon| text(item, "topic").is_some_and(|t| focus.iter().any(|f| f == t));
-    let pool: Vec<&(String, Canon)> = if items.iter().any(|(_, item)| in_focus(item)) {
-        items.iter().filter(|(_, item)| in_focus(item)).collect()
-    } else {
-        items.iter().collect()
-    };
-    let selected = if let Some(id) = args.text("item") {
-        Some(items.iter().find(|(key, _)| key == id)?)
-    } else {
-        pool.into_iter().min_by(|a, b| a.0.cmp(&b.0))
-    };
+    // Python looks up an explicit item before it loads any scheduling data.
+    if let Some(id) = args.text("item").filter(|id| !id.is_empty()) {
+        let (out, code) = match items.iter().find(|(key, _)| key == id) {
+            Some((_, item)) => (drill_item(args, &repo, id, item, "learn")?, 0),
+            None => ("unknown item (see `careerbrew drill list`)\n".to_owned(), 1),
+        };
+        std::fs::create_dir_all(tutor).ok()?;
+        return ok(out, code);
+    }
+    let selected = scheduled_drill(files, &items, &files.json("jobs/strategy.json")?)?;
     let out = match selected {
         None => "nothing due and no new items. Come back when reviews are due.\n".to_owned(),
-        Some((id, item)) => drill_item(args, &repo, id, item)?,
+        Some((id, mode)) => {
+            let (_, item) = items.iter().find(|(key, _)| *key == id)?;
+            drill_item(args, &repo, &id, item, &mode)?
+        }
     };
     // `paths.sub` makes the parents of the files Python reads; after every
     // check, so a refusal never follows it.
@@ -1928,11 +1969,11 @@ fn drill_next(args: &Parsed, files: &Files) -> Option<Outcome> {
 
 /// The printed next item: `json.dumps` with `--json`, else `_print_item`
 /// and the grading hint.
-fn drill_item(args: &Parsed, repo: &Path, id: &str, item: &Canon) -> Option<String> {
+fn drill_item(args: &Parsed, repo: &Path, id: &str, item: &Canon, mode: &str) -> Option<String> {
     let Canon::Map(mut pairs) = item.clone() else {
         return None;
     };
-    set(&mut pairs, "mode", Canon::Str("learn".into()));
+    set(&mut pairs, "mode", Canon::Str(mode.into()));
     let rubric_id = text(item, "rubric")?;
     let rubrics = rubrics(repo)?;
     let (_, rubric) = rubrics.iter().find(|(known, _)| known == rubric_id)?;
@@ -1951,15 +1992,12 @@ fn drill_item(args: &Parsed, repo: &Path, id: &str, item: &Canon) -> Option<Stri
         set(&mut pairs, "criteria", Canon::List(public));
     }
     let item = Canon::Map(pairs);
-    let mut out = String::new();
     if args.flag("json") {
-        if !dumpable(&item) {
-            return None;
-        }
-        dump(&item, 0, &mut out);
+        let mut out = indented_json(&item)?;
         out.push('\n');
         return Some(out);
     }
+    let mut out = String::new();
     let topic = text(&item, "topic")?;
     let round = text(&item, "round")?;
     let prompt = text(&item, "prompt")?;
@@ -1981,9 +2019,9 @@ fn drill_item(args: &Parsed, repo: &Path, id: &str, item: &Canon) -> Option<Stri
         ));
     }
     out.push_str(&format!(
-        "[learn] {id} \u{b7} topic: {topic} \u{b7} round: {round}\n"
+        "[{mode}] {id} \u{b7} topic: {topic} \u{b7} round: {round}\n"
     ));
-    if let Some(teach) = teach {
+    if let Some(teach) = teach.filter(|_| mode == "learn") {
         out.push_str(&format!("Lesson: {teach}\n"));
     }
     out.push_str(&format!("Question: {prompt}\n"));

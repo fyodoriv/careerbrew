@@ -365,15 +365,23 @@ pub fn set_upcoming(ctx: &Ctx, goal: Option<&Value>) -> Result<Value> {
     set_queue(ctx, &queue)
 }
 
-/// `goals set` keeps a nearer dated goal, even for an undated new goal.
-/// Match edits by title because a rename keeps the previous ID.
-pub fn set_or_queue(ctx: &Ctx, goal: &Value) -> Result<Value> {
-    let data = load(ctx)?;
-    let current = &data["upcoming"];
+/// The queue and the two possible notices for an owner edit, before saving.
+pub struct QueueEdit {
+    pub queue: Vec<Value>,
+    pub kept: Value,
+    pub replaced: Value,
+}
+
+/// Decide once for the component and the native planner.
+pub fn queue_edit(
+    ctx: &Ctx,
+    goal: &Value,
+    current: &Value,
+    mut queue: Vec<Value>,
+) -> Result<QueueEdit> {
     let mut input = goal.clone();
     input["id"] = Value::Null;
     let mut new = clean(ctx, &input)?;
-    let mut queue = list(field(&data, "queue"));
     let title = title_key(&new);
     new["id"] = if let Some(same) = queue.iter().find(|row| title_key(row) == title) {
         // An edit never restarts a `grow` ramp.
@@ -396,13 +404,26 @@ pub fn set_or_queue(ctx: &Ctx, goal: &Value) -> Result<Value> {
     } else {
         queue.insert(0, new);
     }
-    let mut result = set_queue(ctx, &queue)?;
-    result["kept"] = if keep { current.clone() } else { Value::Null };
-    result["replaced"] = if different && !keep {
-        current.clone()
-    } else {
-        Value::Null
-    };
+    Ok(QueueEdit {
+        queue,
+        kept: if keep { current.clone() } else { Value::Null },
+        replaced: if different && !keep {
+            current.clone()
+        } else {
+            Value::Null
+        },
+    })
+}
+
+/// `goals set` keeps a nearer dated goal, even for an undated new goal.
+/// Match edits by title because a rename keeps the previous ID.
+pub fn set_or_queue(ctx: &Ctx, goal: &Value) -> Result<Value> {
+    let data = load(ctx)?;
+    let current = &data["upcoming"];
+    let edit = queue_edit(ctx, goal, current, list(field(&data, "queue")))?;
+    let mut result = set_queue(ctx, &edit.queue)?;
+    result["kept"] = edit.kept;
+    result["replaced"] = edit.replaced;
     Ok(result)
 }
 

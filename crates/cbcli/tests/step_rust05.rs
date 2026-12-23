@@ -63,6 +63,9 @@ fn files(list: Vec<(&'static str, &'static str)>) -> &'static [(&'static str, &'
 /// switch `CAREERBREW_TEST_OWNER`, which the shared harness never sets).
 fn observe_env(home: &Home, args: &[&str], side: &Side, extra: &[(&str, &str)]) -> Observed {
     restore(home);
+    if extra == OWNER {
+        common::mark_test_owner(&home.data);
+    }
     let mut cmd = match side {
         Side::Python => {
             let mut cmd = python(home, args);

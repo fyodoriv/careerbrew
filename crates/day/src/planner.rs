@@ -301,6 +301,17 @@ pub struct Ranked {
     promo_bonus: f64,
 }
 
+/// The numbers `priorities.rank` keeps beside one task (`parts`).
+pub struct Parts<'a> {
+    pub score: f64,
+    pub bonus: f64,
+    pub impact: f64,
+    /// The stored urgency, without the 3 a near due date adds.
+    pub urgency: f64,
+    /// The stored competencies.
+    pub competencies: &'a [String],
+}
+
 #[derive(Clone, Copy)]
 pub enum NextTask {
     Planned(usize),
@@ -645,6 +656,19 @@ impl Planner {
         }
         bits.push(format!("impact {}", t.impact));
         bits.join("; ")
+    }
+
+    /// The rank numbers of the task at ranked index `ri`.
+    pub fn parts(&self, ri: usize) -> Parts<'_> {
+        let r = &self.ranked[ri];
+        let t = &self.tasks[r.task];
+        Parts {
+            score: r.score,
+            bonus: r.promo_bonus,
+            impact: t.impact_n,
+            urgency: t.urgency,
+            competencies: &t.competencies,
+        }
     }
 
     /// The gates of `day`, in the order they are placed.
@@ -994,6 +1018,161 @@ impl Planner {
         (0..self.ranked.len())
             .find(|&ri| fits(ri))
             .map(NextTask::Fallback)
+    }
+}
+
+/// One placed block of a week plan.
+pub struct WeekItem {
+    pub id: String,
+    pub title: String,
+    pub start: i64,
+    pub end: i64,
+    pub carry_over: bool,
+    pub reason: String,
+    pub kind: WeekKind,
+}
+
+pub enum WeekKind {
+    Task,
+    /// A prep gate of this project.
+    Gate(String),
+    /// A study block.
+    Goal,
+}
+
+/// One day of a week plan.
+pub struct WeekDay {
+    pub day: i64,
+    pub workday: bool,
+    pub free: i64,
+    pub items: Vec<WeekItem>,
+}
+
+/// `plan_week(day, days, now)`, with what its last day lists as left over.
+pub struct Week {
+    pub days: Vec<WeekDay>,
+    /// The ids of the tasks the days had no room for, in rank order.
+    pub unplaced: Vec<String>,
+    /// The ids and minutes of the tasks longer than any day's focus time.
+    pub too_big: Vec<(String, i64)>,
+    /// The most focus minutes one workday of the window has in one block.
+    pub day_focus: i64,
+}
+
+impl Planner {
+    /// The blocks of one built day; `first` marks yesterday's tasks.
+    pub fn items(&self, d: i64, built: &Built, first: bool) -> Vec<WeekItem> {
+        let gates = self.gates(d);
+        let mut items = Vec::new();
+        for &(g, start, end) in &built.gates {
+            let gate = &gates[g];
+            items.push(WeekItem {
+                id: gate.id.clone(),
+                title: gate.title.clone(),
+                start,
+                end,
+                carry_over: false,
+                reason: gate.reason.clone(),
+                kind: gate.project.clone().map_or(WeekKind::Goal, WeekKind::Gate),
+            });
+        }
+        for &(ri, start, end) in &built.schedule {
+            let task = &self.tasks[self.ranked[ri].task];
+            items.push(WeekItem {
+                id: task.id.clone(),
+                title: task.title.clone(),
+                start,
+                end,
+                carry_over: first && self.carried(ri),
+                reason: self.reason(&self.ranked[ri]),
+                kind: WeekKind::Task,
+            });
+        }
+        items
+    }
+
+    /// `focus._task_why`: the numbers `rank` used and the task's rank.
+    pub fn why(&self, ri: usize, day: i64) -> String {
+        let r = &self.ranked[ri];
+        let t = &self.tasks[r.task];
+        let g = careerbrew_projects::python_g;
+        let days = t.due.as_deref().and_then(|due| due_days(due, day));
+        let soon = days.filter(|&d| d <= 2);
+        let urgency = match soon {
+            Some(d) => format!("urgency {} + 3 because it is {}", g(t.urgency), due_text(d)),
+            None => format!("urgency {}", g(t.urgency)),
+        };
+        let bonus = if r.promo_bonus == 0.0 {
+            String::new()
+        } else {
+            format!(
+                " + promotion bonus {} for {}",
+                g(r.promo_bonus),
+                t.competencies.join(", ")
+            )
+        };
+        format!(
+            "score {} = (impact {} + {urgency}{bonus}) / sqrt({}h); rank {} of {} open tasks by value per hour",
+            careerbrew_projects::python_float(r.score),
+            g(t.impact_n),
+            g(t.est.max(0.25)),
+            ri + 1,
+            self.ranked.len()
+        )
+    }
+
+    pub fn plan_week(&self, day: i64, now: i64, days: i64) -> Week {
+        let mut remaining: BTreeSet<usize> = (0..self.ranked.len()).collect();
+        let mut day_focus = 0;
+        let mut out = Vec::new();
+        for (d, built) in (day..).zip(self.week_built(day, now, days)) {
+            let workday = self.inputs.workday(d);
+            if workday {
+                let whole = free_blocks(&self.inputs, d, None);
+                let free: i64 = whole.iter().map(|b| b.minutes()).sum();
+                #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+                let focus = (free as f64 * 0.8) as i64;
+                let longest = whole.iter().map(|b| b.minutes()).max().unwrap_or(0);
+                day_focus = day_focus.max(focus.min(longest));
+            }
+            for &(ri, _, _) in &built.schedule {
+                remaining.remove(&ri);
+            }
+            let items = self.items(d, &built, d == day);
+            out.push(WeekDay {
+                day: d,
+                workday,
+                free: built.free,
+                items,
+            });
+        }
+        let (mut unplaced, mut too_big) = (Vec::new(), Vec::new());
+        for ri in remaining {
+            let task = self.ranked[ri].task;
+            let id = self.tasks[task].id.clone();
+            let need = self.need(task);
+            if day_focus > 0 && need > day_focus {
+                too_big.push((id, need));
+            } else {
+                unplaced.push(id);
+            }
+        }
+        Week {
+            days: out,
+            unplaced,
+            too_big,
+            day_focus,
+        }
+    }
+}
+
+/// `focus._due_text`.
+pub fn due_text(days: i64) -> String {
+    let s = |n: i64| if n == 1 { "" } else { "s" };
+    match days {
+        d if d < 0 => format!("overdue by {} day{}", -d, s(-d)),
+        0 => "due today".to_string(),
+        d => format!("due in {d} day{}", s(d)),
     }
 }
 

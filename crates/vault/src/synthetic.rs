@@ -141,34 +141,8 @@ pub(crate) fn identity(path: &Path) -> Result<Value, StoreError> {
     }))
 }
 
-fn any_sealed(folder: &Path) -> bool {
-    std::fs::read_dir(folder)
-        .ok()
-        .into_iter()
-        .flatten()
-        .flatten()
-        .any(|entry| {
-            let path = entry.path();
-            if path.is_symlink()
-                || path.file_name().is_some_and(|name| {
-                    name.to_string_lossy().ends_with(".lock")
-                        || name.to_string_lossy().ends_with(".tmp")
-                })
-            {
-                return false;
-            }
-            if path.is_dir() {
-                any_sealed(&path)
-            } else {
-                std::fs::read(path)
-                    .ok()
-                    .is_some_and(|raw| raw.starts_with(crate::MAGIC))
-            }
-        })
-}
-
 fn key(root: &Path, key_file: &Path, create: bool) -> Result<String, StoreError> {
-    let has_sealed = || any_sealed(root);
+    let has_sealed = || keyfile::has_sealed_data(root);
     let home = root.parent().unwrap_or(root);
     let facts = KeyFacts {
         env_key_file: None,

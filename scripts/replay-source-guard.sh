@@ -69,7 +69,7 @@ ln -s "$(command -v git)" "$tools/git"
 ln -s "$(command -v dirname)" "$tools/dirname"
 cargo build --locked -p careerbrew-policy --bin policy-vectors
 for suite in repository_checks vecdriver rust04_verify; do
-    binary=$(cargo test --locked --no-run -p careerbrew-xtask --test "$suite" --message-format=json |
+    binary=$(cargo test --locked --no-run -p careerbrew-xtask --test "$suite" --message-format=json-render-diagnostics |
         jq -er --arg name "$suite" 'select(.reason == "compiler-artifact" and .target.name == $name and .profile.test) | .executable')
     for zone in UTC Asia/Tokyo; do
         env -i PATH="$tools" HOME="$tools" TZ="$zone" "$binary"

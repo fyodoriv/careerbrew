@@ -1,8 +1,8 @@
 {
-  "revision": "1190513c8b7bee76a9203b246492eac158b231a3",
+  "revision": "83eeb6a752cd7cbaa07261ca3b637347eedf256f",
   "steps": {
     "rust-07": {
-      "start": "2e5a726e4913cc9dd00dcd5f394bf88e8c62c5d5e96a8f9278c41401155f95fa",
+      "start": "a52e954a0d396b2b4e1711d5784c7a482cfb01b323c402de969cacd0c7d8b274",
       "cases": [
         {
           "id": "manifest-policy",
@@ -565,7 +565,7 @@
       ]
     },
     "rust-08": {
-      "start": "6d84f83f669cbce62341e342e08f7038f47d7ea4828a358387224770dec994c1",
+      "start": "4e1a8fb0153b5c5b48fa7db2aff5a8e214555c1b1d6e953830777adcf5208aa8",
       "cases": [
         {
           "id": "http-policy",
@@ -695,6 +695,7 @@
             "data/rust08-workload/cli-bad/data": "directory:700",
             "data/rust08-workload/cli-bad/home": "directory:755",
             "data/rust08-workload/cli-declined": "directory:755",
+            "data/rust08-workload/cli-declined/.data.careerbrew-test-owner": "file:644:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
             "data/rust08-workload/cli-declined/data": "directory:700",
             "data/rust08-workload/cli-declined/home": "directory:755",
             "data/rust08-workload/cli-denied": "directory:755",
@@ -717,6 +718,7 @@
             "data/rust08-workload/cli-no-client/data": "directory:700",
             "data/rust08-workload/cli-no-client/home": "directory:755",
             "data/rust08-workload/cli-outlook": "directory:755",
+            "data/rust08-workload/cli-outlook/.data.careerbrew-test-owner": "file:644:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
             "data/rust08-workload/cli-outlook/data": "directory:700",
             "data/rust08-workload/cli-outlook/data/work": "directory:755",
             "data/rust08-workload/cli-outlook/data/work/connectors.yaml": "file:644:yaml:79ba5ba457e079028076951ba3311e3a81f514303e2fc2fafd7f40073063aef6",
@@ -736,6 +738,7 @@
             "data/rust08-workload/cli-bad/data": 1,
             "data/rust08-workload/cli-bad/home": 1,
             "data/rust08-workload/cli-declined": 1,
+            "data/rust08-workload/cli-declined/.data.careerbrew-test-owner": 1,
             "data/rust08-workload/cli-declined/data": 1,
             "data/rust08-workload/cli-declined/home": 1,
             "data/rust08-workload/cli-denied": 1,
@@ -758,6 +761,7 @@
             "data/rust08-workload/cli-no-client/data": 1,
             "data/rust08-workload/cli-no-client/home": 1,
             "data/rust08-workload/cli-outlook": 1,
+            "data/rust08-workload/cli-outlook/.data.careerbrew-test-owner": 1,
             "data/rust08-workload/cli-outlook/data": 1,
             "data/rust08-workload/cli-outlook/data/work": 1,
             "data/rust08-workload/cli-outlook/data/work/connectors.yaml": 1,
@@ -777,7 +781,7 @@
       ]
     },
     "rust-09": {
-      "start": "65c8d82c9ed6ca18e7e13ae5bf93eb45163aebbccc3487b0d700aad5c67ff5bc",
+      "start": "3a554fd1a766e2d7a871f2b268934a1ca9d316d7ea99471a717090853f464483",
       "cases": [
         {
           "id": "project-lifecycle",
@@ -983,7 +987,7 @@
       ]
     },
     "rust-10": {
-      "start": "d3ba579ec58ca66fe08d8b32eabbb49e89c3d33485e9ed94350fcd08e82084f1",
+      "start": "249b9ecefca4b139467525fc228a144520857bd149127c65cc5be00518c23b9f",
       "cases": [
         {
           "id": "session-lifecycle",
@@ -1311,7 +1315,7 @@
       ]
     },
     "rust-14": {
-      "start": "461c0f3979e63c0e7c9f18bb9fc7ed8ebb91c871e6a4f6f9a985342464886b11",
+      "start": "28740539f371fb0458988fb83e4b9fc649b683558db3205c5c5fba9b4d8bca49",
       "cases": [
         {
           "id": "source-roster",
@@ -2882,7 +2886,7 @@
       ]
     },
     "rust-15": {
-      "start": "6669457d3ffdd7d17aaf3709d372c7536a35fd079a353de6f542cd42b71a8091",
+      "start": "034fa648c05875a914f69920986930c960c6d055dc8e35f9107c6741050c264d",
       "cases": [
         {
           "id": "status-schema",
@@ -3344,7 +3348,7 @@
       ]
     },
     "rust-16": {
-      "start": "2dcec895ce1906f75ef9b0b8296dde177599d2423f8c8a1c05a28bc04e956ce5",
+      "start": "98f70231dfb0864d6e5ba3d99fed1c31b820df1b6d97400a7bc1908976f3827d",
       "cases": [
         {
           "id": "gate-check",
@@ -3787,7 +3791,7 @@
       ]
     },
     "rust-17": {
-      "start": "0d32705d389914bb4069dbdadc35c0831daf7ce84d06498789e3e488045b13e3",
+      "start": "a78df85346050382364a8bb29eacaa2acfcdcf4d1d3127699e8f91f84f0ea15d",
       "cases": [
         {
           "id": "difflib-vectors",
@@ -5041,7 +5045,7 @@
       ]
     },
     "rust-18": {
-      "start": "a4b06905266d533ff3a6a776e5f531251914a2208b65b01122115d0eae14180f",
+      "start": "c158a504d84e7da519b69953ed0c920a8e0c7e90c5339125fb32e92e37f7ae32",
       "cases": [
         {
           "id": "evidence-tags",
@@ -5209,7 +5213,7 @@
       ]
     },
     "rust-21": {
-      "start": "52c25831cf2821c27e6e7ec506db33fa74bc6402f52bb8564b98c96fff35c09c",
+      "start": "bfb90a48224642d4d46ecc943841713db9ec361a7f64219800a0bc29c8f8ee1d",
       "cases": [
         {
           "id": "goals-queue",

@@ -3,7 +3,7 @@ use careerbrew_vault::json_yaml::{strict_documents, yaml_read};
 use careerbrew_voice::{
     canon_value, frozen, host,
     judge::{self, Judge},
-    py_repr_str, py_str, truthy, Error, Result,
+    py_repr_str, py_str, repo_root, truthy, Error, Result,
 };
 use regex::Regex;
 use serde_json::Value;
@@ -104,7 +104,7 @@ fn owner(args: &[String], cases: &[Value]) -> Result<u8> {
             println!("{}", judge::show_text(&case, &answer, &j, &labels, cases)?);
             if in_list {
                 // `grade pass|fail` records the case shown last.
-                judge::write(&j.cache.join("shown"), &py_str(&case["id"]))?;
+                judge::write(&j.cache.join("shown"), &shown_case(&case, &answer))?;
             }
         } else {
             println!(
@@ -188,6 +188,17 @@ fn to_the_end(path: &Path, skipped: &mut Vec<String>, id: &str) -> Result<()> {
     judge::write(path, &skipped.join("\n"))
 }
 
+/// Keep the id first for named labels. Bind the verdict to what was shown,
+/// even when only a criterion changed and the answer cache still matches.
+fn shown_case(case: &Value, answer: &str) -> String {
+    format!(
+        "{}\n{}\n{}",
+        py_str(&case["id"]),
+        frozen::case_sha(case),
+        judge::digest(answer)
+    )
+}
+
 /// `grade` shows the next frozen case; `grade pass|fail` records the verdict
 /// on the case shown last and shows the one after it. The judge never runs.
 fn grade(verdict: Option<&str>, cases: &[Value]) -> Result<u8> {
@@ -199,7 +210,8 @@ fn grade(verdict: Option<&str>, cases: &[Value]) -> Result<u8> {
     let refused_file = j.cache.join("refused");
     let mut skipped = ids(&skipped_file)?;
     if let Some(verdict) = verdict {
-        let id = ids(&shown)?.into_iter().next().unwrap_or_default();
+        let screen = ids(&shown)?;
+        let id = screen.first().cloned().unwrap_or_default();
         let case = judge::llm_cases(cases).into_iter().find(|c| c["id"] == id);
         let answer = match &case {
             Some(case) => j.cached_answer(case)?,
@@ -209,6 +221,12 @@ fn grade(verdict: Option<&str>, cases: &[Value]) -> Result<u8> {
             println!("FAIL  no case is on screen; run `evals/run.sh grade` first");
             return Ok(1);
         };
+        if screen.join("\n") != shown_case(&case, &answer) {
+            println!(
+                "FAIL  the case or answer changed. Run `evals/run.sh grade` again before grading."
+            );
+            return Ok(1);
+        }
         if verdict == "skip" {
             to_the_end(&skipped_file, &mut skipped, &id)?;
             println!("skipped {id}; it comes back at the end\n");
@@ -248,10 +266,10 @@ fn grade(verdict: Option<&str>, cases: &[Value]) -> Result<u8> {
             Err(error) => return Err(error),
         }
     };
-    judge::write(&shown, &py_str(&case["id"]))?;
     let text = judge::show_text(&case, &answer, &j, &labels, cases)?;
     let body = text.split("\nlabel it: ").next().unwrap_or(&text);
     println!("{}\n{body}", progress(&list, &labels, cases));
+    judge::write(&shown, &shown_case(&case, &answer))?;
     println!("grade it: evals/run.sh grade pass   (or: grade fail, grade skip)");
     Ok(0)
 }
@@ -377,6 +395,23 @@ fn skills(cases: &[Value], errors: &mut Vec<String>) -> Result<usize> {
     Ok(names.len())
 }
 
+fn privacy_fixture(repo: &Path, command: &impl Fn(&Path) -> Command) -> std::io::Result<()> {
+    fs::create_dir(repo)?;
+    let git = |args: &[&str]| {
+        let result = command(Path::new("git"))
+            .current_dir(repo)
+            .args(args)
+            .output()?;
+        if !result.status.success() {
+            return Err(std::io::Error::other("fixture Git command failed"));
+        }
+        Ok(())
+    };
+    git(&["init", "-q", "--template="])?;
+    fs::write(repo.join("clean.txt"), "Example document.\n")?;
+    git(&["add", "--", "clean.txt"])
+}
+
 fn cli_case(binary: &Path, c: &Value, errors: &mut Vec<String>) -> Result<bool> {
     let temp = tempfile::tempdir()?;
     let id = py_str(&c["id"]);
@@ -389,29 +424,58 @@ fn cli_case(binary: &Path, c: &Value, errors: &mut Vec<String>) -> Result<bool> 
         ("CAREERBREW_BACKUP_DIRS", root.join("b")),
         ("CAREERBREW_PAIR_KEY_FILE", root.join("p")),
     ];
+    let overrides = c["env"].as_object();
+    if overrides
+        .into_iter()
+        .flatten()
+        .any(|(name, _)| settings.iter().any(|(k, _)| name == k))
+    {
+        errors.push(format!(
+            "{id}: case cannot override synthetic safety settings"
+        ));
+        return Ok(false);
+    }
+    let scan = c["cli"] == serde_json::json!(["privacy", "scan"]);
+    let command = |program: &Path| {
+        let mut cmd = Command::new(program);
+        cmd.stdin(Stdio::null())
+            .envs(settings.iter().map(|(k, v)| (*k, v)));
+        for (name, value) in overrides.into_iter().flatten() {
+            if !scan || !name.starts_with("GIT_") {
+                cmd.env(name, py_str(value));
+            }
+        }
+        if scan {
+            // Git hooks can redirect even a command with an explicit checkout.
+            for (name, _) in env::vars_os() {
+                if name.as_encoded_bytes().starts_with(b"GIT_") {
+                    cmd.env_remove(name);
+                }
+            }
+            cmd.env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .env("GIT_CONFIG_NOSYSTEM", "1");
+        }
+        cmd
+    };
+    let repo = root.join("repo");
+    if scan && privacy_fixture(&repo, &command).is_err() {
+        errors.push(format!("{id}: could not create the synthetic Git checkout"));
+        return Ok(false);
+    }
     let mut output = String::new();
     for key in ["setup", "cli"] {
         if key == "setup" && !truthy(c.get(key)) {
             continue;
         }
-        let mut cmd = Command::new(binary);
-        cmd.stdin(Stdio::null())
-            .envs(settings.iter().map(|(k, v)| (*k, v)));
-        if let Some(env) = c["env"].as_object() {
-            for (name, value) in env {
-                if settings.iter().any(|(k, _)| name == k) {
-                    errors.push(format!(
-                        "{id}: case cannot override synthetic safety settings"
-                    ));
-                    return Ok(false);
-                }
-                cmd.env(name, py_str(value));
-            }
-        }
+        let mut cmd = command(binary);
         let args = c[key]
             .as_array()
             .ok_or_else(|| Error::llm("expected argument list"))?;
-        let result = cmd.args(args.iter().map(py_str)).output()?;
+        cmd.args(args.iter().map(py_str));
+        if scan && key == "cli" {
+            cmd.arg("--repo").arg(&repo);
+        }
+        let result = cmd.output()?;
         if result.status.code() == Some(64) || result.status.code().is_none() {
             errors.push(format!("{id}: native CLI unavailable for {key}"));
             return Ok(false);
@@ -441,25 +505,31 @@ fn cli_case(binary: &Path, c: &Value, errors: &mut Vec<String>) -> Result<bool> 
     Ok(true)
 }
 
-fn run(binary: &Path, cases: &[Value]) -> Result<u8> {
+fn run(binary: &Path, mut cases: Vec<Value>) -> Result<u8> {
     let mut errors = vec![];
-    let n = skills(cases, &mut errors)?;
+    let n = skills(&cases, &mut errors)?;
     let mut ran = 0;
     let mut llm = 0;
-    for case in cases {
+    for case in &cases {
         if case.get("cli").is_none() {
             llm += 1;
         } else if cli_case(binary, case, &mut errors)? {
             ran += 1;
         }
     }
-    let (labels, issues) = judge::read_labels(None, None)?;
+    let (mut labels, issues) = judge::read_labels(None, None)?;
     errors.extend(issues);
-    errors.extend(judge::check_labels(&labels, cases));
+    errors.extend(judge::check_labels(&labels, &cases));
     let mut mode = "listed";
     if env::var("EVALS_LLM").as_deref() == Ok("1") {
+        // Only model requests and agreement exclude the frozen cases.
+        let skip = env::var("EVALS_SKIP").unwrap_or_default();
+        let skipped: std::collections::BTreeSet<_> = skip.split_whitespace().collect();
+        let keep = |id: &Value| id.as_str().is_none_or(|s| !skipped.contains(s));
+        cases.retain(|case| keep(&case["id"]));
+        labels.retain(|row| keep(&row["case"]));
         match Judge::from_config(None, None)
-            .and_then(|mut j| judge::run(cases, &mut j, &labels, &mut |line| eprintln!("{line}")))
+            .and_then(|mut j| judge::run(&cases, &mut j, &labels, &mut |line| eprintln!("{line}")))
         {
             Ok((lines, failed)) => {
                 println!("{}", lines.join("\n"));
@@ -471,7 +541,7 @@ fn run(binary: &Path, cases: &[Value]) -> Result<u8> {
     } else {
         println!(
             "labels: {}/{} owner labels; EVALS_LLM=1 runs the judge on the local route",
-            judge::current_labels(&labels, cases).len(),
+            judge::current_labels(&labels, &cases).len(),
             judge::MIN_LABELS
         );
     }
@@ -484,9 +554,14 @@ fn run(binary: &Path, cases: &[Value]) -> Result<u8> {
 }
 
 fn main() -> ExitCode {
+    // The route settings come from the data folder. Without the variable that is
+    // `private/` in the checkout, the same default as the app.
+    if env::var_os("CAREERBREW_HOME").is_none() {
+        env::set_var("CAREERBREW_HOME", repo_root().join("private"));
+    }
     let args = env::args().skip(1).collect::<Vec<_>>();
     let result=cases().and_then(|cases|match args.as_slice(){
-        [cmd,binary] if cmd=="--cli"=>run(Path::new(binary),&cases),
+        [cmd,binary] if cmd=="--cli"=>run(Path::new(binary),cases),
         [cmd] if cmd=="--list"=>{println!("{}",Value::Array(cases));Ok(0)},
         [cmd] if cmd=="freeze"=>{
             let picked=frozen::pick(&cases);

@@ -273,7 +273,7 @@ fn round_trips(value: &Json) -> bool {
 }
 
 pub(crate) struct Summary {
-    json: Json,
+    pub(crate) json: Json,
     pub(crate) seq: i64,
     pub(crate) at: String,
 }
@@ -574,8 +574,8 @@ fn usable_key(context: &careerbrew_vault::transfer::Context) -> Option<String> {
     Some(key.to_owned())
 }
 
-/// True when the data root holds no symlink and no replay checkout folder
-/// (`learn/`), so the native file list is Python's.
+/// True when the data root holds no symlink, so the native file list is
+/// Python's. The vault list leaves replay checkouts out, as Python does.
 fn plain_tree(root: &Path) -> bool {
     fn walk(dir: &Path) -> bool {
         let Ok(entries) = std::fs::read_dir(dir) else {
@@ -594,7 +594,7 @@ fn plain_tree(root: &Path) -> bool {
         }
         true
     }
-    !root.join("learn").exists() && walk(root)
+    walk(root)
 }
 
 fn encrypt_line(context: &careerbrew_vault::transfer::Context, verb: &str, n: usize) -> String {
@@ -899,7 +899,7 @@ fn gate_rows_ok(path: &Path) -> bool {
 }
 
 /// Python's exception class name for an `OSError` of this kind.
-fn os_error_name(error: &std::io::Error) -> &'static str {
+pub(super) fn os_error_name(error: &std::io::Error) -> &'static str {
     use std::io::ErrorKind;
     match error.kind() {
         ErrorKind::PermissionDenied => "PermissionError",

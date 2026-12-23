@@ -11,8 +11,9 @@ import { VIEWS } from "../src/router";
 // Long lists are synthetic rows answered in the browser (page.route): the shared seeded server never changes here.
 
 // Blocks the seed may not have: Getting started (gone once every step is done or hidden), two days of logs, other
-// work in the standup, closed notifications, chosen jobs, and Active now on Today (shown once a project is ranked).
-const OPTIONAL: Partial<Record<string, string[]>> = { dashboard: ["first-run", "commitments"], today: ["active-now", "earlier-days"], standup: ["groups"], notifications: ["closed"], jobs: ["tiers", "job-suggestions"], work: ["projects-active", "projects-inactive"] };
+// work in the standup, closed notifications, chosen jobs, Active now on Today (shown once a project is ranked),
+// and the hand-overs on Review (only the Rust server has them).
+const OPTIONAL: Partial<Record<string, string[]>> = { dashboard: ["first-run", "commitments"], today: ["active-now", "earlier-days"], standup: ["groups"], notifications: ["closed"], jobs: ["tiers", "job-suggestions"], work: ["projects-active", "projects-inactive"], review: ["handovers"] };
 
 test.beforeEach(async ({ page }) => {
   const errors: string[] = [];

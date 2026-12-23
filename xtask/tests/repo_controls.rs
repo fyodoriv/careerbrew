@@ -130,7 +130,7 @@ fn install_prompt_and_steps() {
         .next()
         .unwrap();
     assert!(intro.matches(". ").count() < 3);
-    for heading in ["\n## Web app", "\n## Quickstart"] {
+    for heading in ["\n## Web app\n", "\n## Quickstart\n"] {
         let headings = [
             "```text",
             "```bash",

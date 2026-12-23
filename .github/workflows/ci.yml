@@ -7,7 +7,7 @@ run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.part == 'record
 # which are free for a public repository. Read docs/ci.md before you change it.
 # Every job here runs on Linux (issue #880): no pull request or push waits for one
 # of the account's few macOS runners. macOS coverage is macos-nightly.yml and the
-# owner's local gate (tests/unit/test_gate_parts.py fails on a macOS runner here).
+# owner's local gate (xtask/tests/gate_parts.rs fails on a macOS runner here).
 #
 # Safety:
 # - No secrets are used. A fork pull request gets a read-only token.
@@ -158,7 +158,7 @@ jobs:
         part:
           - name: checks
             unit_jobs: 4
-            steps: docs python-growth activation-anchors learnings leaks sources handbook ai-coverage stories secrets tasks merges format lint types unit registry public-cards card-code web-types web-lint web-unit web-build
+            steps: docs python-growth activation-anchors learnings leaks sources handbook ai-coverage stories secrets tasks merges format lint types unit gate-tests registry public-cards card-code web-types web-lint web-unit web-build
           - name: e2e-1
             select: e2e
             steps: e2e

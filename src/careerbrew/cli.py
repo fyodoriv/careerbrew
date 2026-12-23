@@ -636,9 +636,25 @@ def cmd_exercises_submit(a: argparse.Namespace) -> int:
     return 0 if g["correct"] else 1
 
 
+def _test_owner() -> bool:
+    """Only a fixture can opt a specific home into piped owner input."""
+    import stat
+
+    if os.environ.get("CAREERBREW_TEST_OWNER") != "1" or not os.environ.get("CAREERBREW_HOME"):
+        return False
+    root = paths.data_root(create=False)
+    try:
+        if not root.name or root.name == ".." or root.is_symlink():
+            return False
+        marker = root.with_name(f".{root.name}.careerbrew-test-owner").lstat()
+    except OSError:
+        return False
+    return stat.S_ISREG(marker.st_mode) and marker.st_size == 0
+
+
 def _owner_terminal() -> bool:
     """Goals belong to the owner: the CLI changes them only on an interactive terminal (agents run without one)."""
-    if sys.stdin.isatty() or _owner_ui() or os.environ.get("CAREERBREW_TEST_OWNER") == "1":
+    if sys.stdin.isatty() or _owner_ui() or _test_owner():
         return True
     say("only you set goals: run this in your own terminal, or use Goals in the web app")
     return False
@@ -1911,7 +1927,7 @@ def cmd_work_impact(a: argparse.Namespace) -> int:
 
 def cmd_work_task(a: argparse.Namespace) -> int:
     """The owner (a terminal or the web app) adds a task directly; anything else is an agent and proposes it (issue #46)."""
-    owner = sys.stdin.isatty() or _owner_ui() or os.environ.get("CAREERBREW_TEST_OWNER") == "1"
+    owner = sys.stdin.isatty() or _owner_ui() or _test_owner()
     source = a.source or ("user" if owner else "agent")
     if source == "user" and not owner:
         say('only you add tasks directly: agents pass --source agent --why "..." and the task waits in your inbox')
@@ -2160,8 +2176,11 @@ def cmd_data_edit(a: argparse.Namespace) -> int:
     """Open a data file in $EDITOR as plaintext, then encrypt it again. The plaintext copy lives in the data root, mode 600, and is deleted after."""
     import shlex
     import subprocess
+    import tempfile
 
     import yaml
+
+    from .work import projects
 
     root = paths.data_root()
     target = _data_file(a.file)
@@ -2170,10 +2189,15 @@ def cmd_data_edit(a: argparse.Namespace) -> int:
     if not sys.stdin.isatty():
         say("data edit needs a terminal: it opens your $EDITOR")
         return 1
-    tmp = root / ".edit" / target.name
-    tmp.parent.mkdir(mode=0o700, exist_ok=True)
-    try:
-        tmp.write_text(store.read_text(target) or "", encoding="utf-8")
+    editing_projects = target == (root / "work" / "projects.yaml").resolve()
+    scratch = root / ".edit"
+    scratch.mkdir(mode=0o700, exist_ok=True)
+    # Two editors must never share their plaintext copy. Only hold the
+    # project lock while checking the original and committing the edit.
+    with tempfile.TemporaryDirectory(dir=scratch) as folder:
+        tmp = Path(folder) / target.name
+        original = store.read_text(target)
+        tmp.write_text(original or "", encoding="utf-8")
         tmp.chmod(0o600)
         subprocess.run([*shlex.split(os.environ.get("EDITOR", "vi")), str(tmp)], check=True)  # noqa: S603 (the user's own editor)
         text = tmp.read_text(encoding="utf-8")
@@ -2181,9 +2205,11 @@ def cmd_data_edit(a: argparse.Namespace) -> int:
             yaml.safe_load(text)
         elif target.suffix == ".json":
             json.loads(text)
-        store.write_text(target, text)
-    finally:
-        tmp.unlink(missing_ok=True)
+        with projects.locked() if editing_projects else contextlib.nullcontext():
+            if editing_projects and (target != projects.path().resolve() or store.read_text(target, create_key=False) != original):
+                say("projects changed while the editor was open. Reopen the file and apply your edit again.")
+                return 1
+            store.write_text(target, text)
     say(f"saved {a.file} (encrypted)" if vault.enabled() else f"saved {a.file}")
     return 0
 
@@ -2379,7 +2405,7 @@ def _connect_outlook_device(a: argparse.Namespace) -> int:
     if actions.OWNER_UI.get():
         say("Outlook sign-in waits for you to type a code: run `careerbrew connect outlook` in your terminal")
         return 3
-    if not (sys.stdout.isatty() or os.environ.get("CAREERBREW_TEST_OWNER") == "1"):  # the code must not reach a pipe or a log
+    if not (sys.stdout.isatty() or _test_owner()):  # the code must not reach a pipe or a log
         say("Outlook sign-in shows a one-time code: run `careerbrew connect outlook` in your own terminal")
         return 3
     cfg: dict[str, Any] = {"kind": "outlook", "auth": "device", "client_id": client_id, "tenant": tenant}
@@ -3710,8 +3736,9 @@ def cmd_day_start(a: argparse.Namespace) -> int:
                 say(f"  changed: {name}")
             for result in got["refresh"]:
                 say(f"  {result['path']}: {result['status']}")
+            goes_on = {"native program": "failed; the work day still starts, on Python", "web pages": "failed; the work day still starts, with the web app as it was"}
             for result in got["repairs"]:
-                say(f"  {result['check']}: {'ok' if result['ok'] else 'failed; the work day still starts, on Python' if result['check'] == 'native program' else 'failed; repair this before starting /work'}")
+                say(f"  {result['check']}: {'ok' if result['ok'] else goes_on.get(result['check'], 'failed; repair this before starting /work')}")
                 for line in result.get("detail", "").splitlines():
                     say(f"    {line}")
             say("Re-read commands/work.md and the careerbrew-work-day skill after updated: yes; then read the new day plan.")

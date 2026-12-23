@@ -53,6 +53,14 @@ impl Workspace {
         std::env::remove_var("CB_MISSING");
         Ok(Self { base, root })
     }
+
+    fn owner_control(&self) -> Result<cli::ConnectControl> {
+        std::fs::File::create_new(self.base.join(".data.careerbrew-test-owner"))?;
+        Ok(cli::ConnectControl {
+            owner_terminal: true,
+            ..cli::ConnectControl::default()
+        })
+    }
 }
 
 fn fixture_root() -> PathBuf {
@@ -748,10 +756,7 @@ fn cli_connect(base: &Path) -> Result<Value> {
     let outlook = invoke(
         &signed,
         &["connect", "outlook", "--client-id", "synthetic-client"],
-        cli::ConnectControl {
-            owner_terminal: true,
-            ..cli::ConnectControl::default()
-        },
+        signed.owner_control()?,
         &mut keychain,
     )?;
     let rotated = keychain
@@ -773,10 +778,7 @@ fn cli_connect(base: &Path) -> Result<Value> {
                 "--tenant",
                 "synthetic-declined-tenant",
             ],
-            cli::ConnectControl {
-                owner_terminal: true,
-                ..cli::ConnectControl::default()
-            },
+            declined.owner_control()?,
             &mut keychain,
         )?,
     );

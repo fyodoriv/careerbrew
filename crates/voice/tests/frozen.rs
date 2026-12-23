@@ -226,8 +226,9 @@ impl Repo {
         );
     }
 
-    fn run(&self, args: &[&str], judge_url: &str) -> (Option<i32>, String) {
-        let out = Command::new("bash")
+    fn command(&self, args: &[&str], judge_url: &str) -> Command {
+        let mut command = Command::new("bash");
+        command
             .arg(Path::new(ROOT).join("evals/run.sh"))
             .args(args)
             .env("EVALS_BIN", env!("CARGO_BIN_EXE_eval-cases"))
@@ -238,14 +239,46 @@ impl Repo {
             .env("EVALS_LABELS", self.path("labels.jsonl"))
             .env("EVALS_CACHE", self.path("cache"))
             .env("EVALS_CLAUDE", self.path("claude"))
-            .env("EVALS_LLM_URL", judge_url)
-            .output()
-            .unwrap();
+            .env("EVALS_LLM_URL", judge_url);
+        command
+    }
+
+    fn run(&self, args: &[&str], judge_url: &str) -> (Option<i32>, String) {
+        let out = self.command(args, judge_url).output().unwrap();
         (out.status.code(), String::from_utf8(out.stdout).unwrap())
     }
 }
 
 const CLOSED: &str = "http://127.0.0.1:9/v1";
+
+#[test]
+fn grade_requires_the_criteria_that_were_on_screen() {
+    for (command, id, original) in [
+        (&["grade"][..], "two", "Holds back"),
+        (&["show", "one"][..], "one", "Says so"),
+    ] {
+        let repo = Repo::new();
+        let (status, shown) = repo.run(command, CLOSED);
+        assert_eq!(status, Some(0), "{shown}");
+        assert!(shown.contains(&format!("case: {id} ")), "{shown}");
+        let path = "repo/evals/cases/demo.yaml";
+        let changed = repo.read(path).replace(original, "Ask for a second check");
+        repo.put(path, &changed);
+        let (status, refused) = repo.run(&["grade", "pass"], CLOSED);
+        assert_eq!(status, Some(1), "{refused}");
+        assert!(refused.contains("changed"), "{refused}");
+        assert!(!repo.path("labels.jsonl").exists());
+        let (status, updated) = repo.run(command, CLOSED);
+        assert_eq!(status, Some(0), "{updated}");
+        assert!(updated.contains("Ask for a second check"), "{updated}");
+        let (status, saved) = repo.run(&["grade", "pass"], CLOSED);
+        assert_eq!(status, Some(0), "{saved}");
+        assert!(
+            saved.contains(&format!("recorded pass for {id}")),
+            "{saved}"
+        );
+    }
+}
 
 #[test]
 fn grade_records_the_case_shown_last_and_skip_moves_it_to_the_end() {
@@ -272,6 +305,20 @@ fn grade_records_the_case_shown_last_and_skip_moves_it_to_the_end() {
         out.contains("recorded fail for one") && out.contains("case: two "),
         "{out}"
     );
+}
+
+/// A person starts the tool from a plain terminal, where `CAREERBREW_HOME` is not set.
+#[test]
+fn grade_starts_without_a_data_folder_variable() {
+    let repo = Repo::new();
+    let out = repo
+        .command(&["grade"], CLOSED)
+        .env_remove("CAREERBREW_HOME")
+        .output()
+        .unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(out.status.code(), Some(0), "{text}");
+    assert!(text.contains("case: two "), "{text}");
 }
 
 #[test]
@@ -434,4 +481,64 @@ fn grade_hides_the_judge_and_report_waits_for_the_last_grade() {
     repo.put("labels.jsonl", &other);
     let (_, out) = repo.run(&["report"], CLOSED);
     assert!(out.contains("0 of 2 graded"), "{out}");
+}
+
+#[test]
+fn regression_skips_frozen_prompts_but_still_validates_their_labels() {
+    for label_id in ["one", "removed"] {
+        let repo = Repo::new();
+        repo.put("repo/skills/demo/SKILL.md", "---\nname: demo\ndescription: Use when needed. Don't use otherwise.\n---\nFirst, load `careerbrew-best-practices`.\n## Iterate\n");
+        repo.put("repo/skills/demo/LESSONS.md", "");
+        repo.put(
+            "labels.jsonl",
+            &json!({
+                "case": label_id, "label": "pass", "labeled": "2026-12-22",
+                "answer": "frozen answer", "answer_sha": sha16("frozen answer"),
+                "expect_sha": sha16("Says so")
+            })
+            .to_string(),
+        );
+        let replies = [
+            "synthetic reply",
+            r#"{"verdict":"PASS","evidence":"fixture"}"#,
+        ]
+        .map(|content| {
+            let body = json!({"choices":[{"finish_reason":"stop","message":{"content":content}}]});
+            (200u16, body.to_string().into_bytes())
+        });
+        let server = Fixture::start(replies.to_vec()).unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_eval-cases"))
+            .args(["--cli", "/usr/bin/false"])
+            .env("CAREERBREW_RUST23_REPO", repo.path("repo"))
+            .env("CAREERBREW_HOME", repo.path("private"))
+            .env("HOME", repo.tmp.path())
+            .env("EVALS_LABELS", repo.path("labels.jsonl"))
+            .env("EVALS_CACHE", repo.path("cache"))
+            .env("EVALS_LLM_URL", server.url())
+            .env("EVALS_LLM", "1")
+            .env("EVALS_SKIP", " one\ttwo\nremoved one ")
+            .output()
+            .unwrap();
+        let text = String::from_utf8(output.stdout).unwrap();
+        let invalid = label_id == "removed";
+        assert_eq!(output.status.code(), Some(i32::from(invalid)), "{text}");
+        assert_eq!(
+            text.contains("labels: removed is not an LLM-judged case"),
+            invalid,
+            "{text}"
+        );
+        assert!(text.contains("llm: 1 case(s) answered"), "{text}");
+        assert!(text.contains("3 LLM-judged cases judged"), "{text}");
+        let requests = server.seen();
+        assert_eq!(requests.len(), 2);
+        for request in requests {
+            let body = request.body.unwrap().to_string();
+            assert!(body.contains("ask outside-the-list"));
+            assert!(
+                !body.contains("ask one")
+                    && !body.contains("ask two")
+                    && !body.contains("frozen answer")
+            );
+        }
+    }
 }
