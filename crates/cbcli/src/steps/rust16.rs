@@ -1006,23 +1006,26 @@ fn day_loop(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     ) {
         let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
         let store = store_ctx.store();
+        let mut invalid_shape = false;
         if existing_record(&store, &root.join("day/loops.json"), |text| {
             let Ok(state) = serde_json::from_str::<Value>(text) else {
                 return false;
             };
-            state.as_object().is_some_and(|obj| {
+            invalid_shape = !state.as_object().is_some_and(|obj| {
                 obj.get("loops").is_none_or(Value::is_array)
                     && obj.get("passes").is_none_or(Value::is_array)
                     && obj.get("inputs").is_none_or(Value::is_object)
-            })
+            });
+            !invalid_shape
         })
         .is_err()
         {
-            return super::said(
-                fail("cannot read saved loop records; restore day/loops.json from a good backup and retry", "US-103"),
-                terms,
-                Said::One,
-            );
+            let message = if invalid_shape {
+                "saved loop records are invalid; repair the loop store before continuing"
+            } else {
+                "cannot read saved loop records; restore day/loops.json from a good backup and retry"
+            };
+            return super::said(fail(message, "US-103"), terms, Said::One);
         }
     }
     let (outcome, how) = match action {
