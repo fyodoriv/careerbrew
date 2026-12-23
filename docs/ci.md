@@ -1692,3 +1692,11 @@ lets unaffected suites keep their original provenance. Run
 Require both reviewed revisions to pass replay validation and zero unknown
 or abbreviated revisions to pass. Keep the single recording revision if
 any check fails. The input checks apply to every revision.
+
+### Public readiness cutover prediction (#1803)
+
+- **Hypothesis**: The native runner can replace the readiness Python entry point while preserving all 22 surface verdicts and failing closed on unreadable inputs.
+- **Measurement**: The hosted `xtask` part runs `public_readiness_faults` and `public_readiness` on synthetic trees. Compare each status, count and note with the recorded Python answers.
+- **Success**: 100% of recorded rows agree, 0 disclosures, and 1 Python readiness entry point removed.
+- **Pivot**: Keep any check on its old runner if 1 mismatch persists after 2 fixes or any input failure returns a pass.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
