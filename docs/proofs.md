@@ -45,7 +45,7 @@ A save never makes a duplicate:
   and the newest verdict is kept. An `unjudged` re-save, or an older judgment, adds sources only: it never replaces a
   verdict or a field that a judge passed.
 - The same claim saved with one more or one fewer source lands on the same record, when it shares a source URL with
-  it. The same words about another source are another proof.
+  it. The same words about other sources only are another proof, also when each proof has several sources.
 - A proof with one source may put `url`, `fetched_at` and `snapshot` on the proof itself, with no `sources` list.
 - A save that replaces a record's claim (a judged claim on an `unjudged` raw row) also clears each field it left
   empty, such as a metric: the old value described the old claim. Fields the owner corrected stay.

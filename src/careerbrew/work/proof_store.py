@@ -400,9 +400,14 @@ def _store(items: list[dict[str, Any]], action: str, skipped: int = 0) -> dict[s
             if rec is not None and _other_claim(rec, new):  # another judged claim about the same one source
                 key = f"{key} claim:{norm_claim(new['claim'])}"
                 rec = by_id.get(_id(key))
+            if rec is not None and urls and rec["sources"] and not urls & {s["url"] for s in rec["sources"]}:
+                rec = None  # the same words about other sources only (#671)
             if rec is None:  # the same claim with one more or one fewer source is the same proof
                 claim = norm_claim(new["claim"])
-                rec = next((r for r in rows if norm_claim(r["claim"]) == claim and urls & {s["url"] for s in r["sources"]}), None)
+                rec = next((r for r in rows if claim in _claims(r) and urls & {s["url"] for s in r["sources"]}), None)
+            if rec is None and _id(key) in by_id:  # another proof holds this key, so this one adds a URL to its key
+                key = f"{key} url:{min(urls)}"
+                rec = by_id.get(_id(key))
             if rec is None:
                 judged = (new["judged_at"] or now) if new["verdict"] != "unjudged" else ""
                 rec = {"id": _id(key), "key": key, **{k: new[k] for k in _MERGED}, "sources": sources, "verdict": new["verdict"], "round": new["round"], "judged_at": judged}
