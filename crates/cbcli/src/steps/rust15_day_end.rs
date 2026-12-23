@@ -25,7 +25,11 @@ const OPEN_PR_IN: &str = r#"s=$(gh pr view "$0" --repo "$1" --json state -q .sta
 /// The files an end of day meets beyond the plan home: the day's work rows,
 /// the day log, the shown PM draft and the dated handoffs.
 pub(super) fn end_file_ok(rel: &str) -> bool {
-    if rel == "machine.yaml" {
+    // The plugin lock and the plugins' own files: the plan reads them.
+    if matches!(rel, "machine.yaml" | "growth/days.jsonl")
+        || rel == crate::steps::PLUGIN_LOCK
+        || rel.starts_with("plugins/")
+    {
         return true;
     }
     let Some(name) = rel.strip_prefix("day/") else {
@@ -171,6 +175,7 @@ pub(super) fn first_end(args: &Parsed, ctx: &Ctx, pages: bool) -> Option<Outcome
             ended: true,
             pages_off: !pages,
             ending: true,
+            daily: true,
             ..Opts::default()
         },
     )?;
@@ -321,6 +326,7 @@ fn finish(
         "page": shown_page,
     });
     put(root, iso, "end", rec, false)?;
+    let _ = crate::steps::rust30::record_day(ctx); // never stops the day end
     let count = |key: &str| Canon::Int(outcomes[key].as_u64().unwrap_or(0).into());
     emit_fields(
         root,

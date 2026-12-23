@@ -90,7 +90,11 @@ fn home(case: &Case, sealed: bool, terms: bool) -> Home {
         fs::write(root.join(name), raw).unwrap()
     };
     match case.args[1] {
-        "decide" => write("approvals.json", RECEIPT),
+        "decide" => {
+            // Each run restores the snapshot before it decides the receipt.
+            common::mark_test_owner(&root);
+            write("approvals.json", RECEIPT);
+        }
         "answer" => write(
             "learn/alpha/concepts.yaml",
             "concepts:\n- id: deploy\n  section: ops\n",

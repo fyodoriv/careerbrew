@@ -1359,3 +1359,86 @@ fn work_collect_handles_odd_git_logs() {
         }
     }
 }
+
+#[test]
+fn work_collect_checks_the_page_store_before_running_a_source() {
+    use std::fs;
+    strict(NOW);
+    for case in ["unicode", "tie", "overflow", "off", "late"] {
+        let mut h = if case == "off" {
+            home("collect-no-pages", &[COLLECT, PLAIN, GH_SOURCE])
+        } else {
+            home("collect-report", &[ZONE, PLAIN, GH_SOURCE])
+        };
+        no_python(&mut h);
+        let mut prs: Vec<serde_json::Value> = serde_json::from_str(PRS).unwrap();
+        prs.push(serde_json::json!({"number":9, "title":"synthetic", "url":"u9","createdAt":"2026-11-19T10:00:00Z"}));
+        let source = format!(
+            "echo call >> \"$HOME/calls\"\n{}",
+            gh(&serde_json::to_string(&prs).unwrap(), 0)
+        );
+        fake_tools(&mut h, &[("gh", &source)]);
+        let reports = h.data.join("out/reports");
+        match case {
+            "tie" => {
+                for n in [1, 2] {
+                    add_page(
+                        &h,
+                        &format!("work-collect-20261101-09000{n}"),
+                        "work-collect",
+                        1,
+                        NOW,
+                    );
+                }
+            }
+            "overflow" => add_data(
+                &h,
+                "out/reports/work-collect-20261101-090001.json",
+                r#"{"seq":9223372036854775807}"#,
+            ),
+            "late" => fs::create_dir_all(reports.join("latest.html")).unwrap(),
+            _ => add_data(&h, "out/reports/café.json", "{}"),
+        }
+        let mut before = Vec::new();
+        walk(&h.data, &h.data, &mut before);
+        before.sort();
+        let got = observe_current(&h, &["work", "collect"], &Side::Native);
+        let calls = h.home.join("calls");
+        if !matches!(case, "late" | "off") {
+            assert_eq!(got.code, Some(64), "{case}");
+            assert!(!calls.exists());
+            assert_eq!(got.files, before);
+            assert!(got.events.is_empty() && got.stdout.is_empty());
+            continue;
+        }
+        assert_eq!(fs::read_to_string(calls).unwrap(), "call\n");
+        let events = fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+        let rows: Vec<serde_json::Value> = events
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        let collected: Vec<_> = rows
+            .iter()
+            .filter(|r| r["event"] == "work.collect")
+            .collect();
+        assert_eq!(collected.len(), 1);
+        assert_eq!(collected[0]["new"], 3);
+        assert_eq!(
+            fs::read_to_string(h.data.join("work/evidence.jsonl"))
+                .unwrap()
+                .lines()
+                .count(),
+            3
+        );
+        if case == "late" {
+            assert_eq!(got.code, Some(1));
+            assert_eq!(rows.iter().filter(|r| r["event"] == "cli.error").count(), 1);
+            let summary =
+                fs::read_to_string(reports.join("work-collect-20261120-090000.json")).unwrap();
+            assert!(summary.contains("evidence: 3 new, 3 total"));
+        } else {
+            assert_eq!(got.code, Some(0));
+            assert!(got.stdout.contains("evidence: 3 new, 3 total"));
+        }
+    }
+}

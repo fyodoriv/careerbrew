@@ -16,6 +16,7 @@ expect "$(CAREERBREW_NOW=2026-10-19T12:40 cb day next)" "t002" "a 20-minute slot
 expect "$(CAREERBREW_NOW=2026-10-19T19:00 cb day next)" "Work hours are over" "after hours"
 # A task added after the plan can take the next free slot (issue #812).
 export CAREERBREW_HOME="$SCRATCH/next-urgent"
+: > "$SCRATCH/.next-urgent.careerbrew-test-owner"
 export CAREERBREW_NOW="2026-10-19T09:00:00"
 cb config set run_pages false >/dev/null
 cb work task "Synthetic refactor" --hours 2 >/dev/null
@@ -34,6 +35,7 @@ expect "$out" "Read and respond to this ask (5 min)." "an open ask fits the fina
 refute "$out" "https://example.com/next-step/rollout" "day next does not print the source URL"
 # An interview goal puts study first in the plan, and day next names it (issue #811).
 export CAREERBREW_HOME="$SCRATCH/next-study"
+: > "$SCRATCH/.next-study.careerbrew-test-owner"
 export CAREERBREW_NOW="2026-10-19T09:00:00"
 CAREERBREW_TEST_OWNER=1 cb goals set "Onsite" --kind interview --date 2026-10-23 >/dev/null
 cb work task "quick tweak" --impact 2 --hours 0.25 >/dev/null

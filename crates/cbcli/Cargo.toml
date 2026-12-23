@@ -14,6 +14,11 @@ path = "src/lib.rs"
 name = "careerbrew-native"
 path = "src/main.rs"
 
+# Named here so app code may reach it: setup.sh rebuilds every binary of this crate.
+[[bin]]
+name = "review-github-inventory"
+path = "src/bin/review-github-inventory.rs"
+
 [dependencies]
 careerbrew-setup = { path = "../setup" }
 careerbrew-vault = { path = "../vault" }
@@ -44,9 +49,9 @@ libc = "=0.2.191"
 serde_json = { version = "=1.0.154", features = ["arbitrary_precision"] }
 toml = { version = "=1.1.6", default-features = false, features = ["parse", "serde", "std"] }
 tempfile = "=3.23.0"
+regex = "=1.13.2"
+wait-timeout = "=0.2.1"
 
 [dev-dependencies]
-regex = "=1.13.2"
 proc-macro2 = "=1.0.107"
 syn = { version = "=2.0.119", features = ["full"] }
-wait-timeout = "=0.2.1"

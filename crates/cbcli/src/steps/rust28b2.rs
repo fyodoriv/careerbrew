@@ -45,10 +45,11 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         return super::rust28b2_collect::work_collect(ctx);
     }
-    // `peers.status` and `indie run` read repos, git, and local records,
-    // never a plugin file, so an installed plugin only adds redaction terms.
+    // `day run` reads an installed plugin itself. `peers.status` and `indie run`
+    // read repos, git, and local records, never a plugin file, so an installed
+    // plugin only adds redaction terms. The others do not read a plugin.
     let ready = match name {
-        "peer.status" | "indie.run" => context_ok(ctx),
+        "day.run" | "peer.status" | "indie.run" => context_ok(ctx),
         // Replay reads no plugin resources. Only say() uses the terms. Do
         // not let the manifest reader create a missing installation folder.
         "learn.replay.measure" => {
@@ -65,7 +66,13 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "peer.status" => peer_status(args, ctx),
         "day.run" => day_run(ctx)
             .or_else(|| super::rust28b::day::run::day_run(args, ctx))
-            .or_else(|| super::rust15::day_run(args, ctx)),
+            .or_else(|| {
+                if ctx.plugins_present() {
+                    None
+                } else {
+                    super::rust15::day_run(args, ctx)
+                }
+            }),
         // `indie` is personal-only: on a corporate role Python's
         // `machine.guard` refuses, so hand over before any write (#849).
         "indie.run" if !super::rust19::personal(ctx) => None,

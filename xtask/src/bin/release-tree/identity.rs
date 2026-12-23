@@ -20,7 +20,7 @@ fn content<'a>(tree: &'a Tree, name: &str) -> Cow<'a, str> {
         .unwrap_or_default()
 }
 
-fn fold(value: &str) -> String {
+pub(super) fn fold(value: &str) -> String {
     if value.is_ascii() {
         return value.to_ascii_lowercase();
     }

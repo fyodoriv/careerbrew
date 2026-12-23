@@ -2,10 +2,13 @@
 //! requests and the warmer share them until that server stops.
 
 use crate::{
-    day_views, focus_views, jobs_views, json, token, version, work_page, work_rest, work_views,
+    day_views, focus_views, jobs_views, json, plan_views, today_view, token, version, work_page,
+    work_rest, work_views,
 };
 use careerbrew_vault::transfer::Context;
+use chrono::{DateTime, FixedOffset};
 use std::collections::VecDeque;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -21,6 +24,12 @@ pub(crate) enum View {
     DayLog,
     /// The job search command center.
     Search,
+    Week,
+    Today,
+    /// The whole Dashboard.
+    Dashboard,
+    /// One of `plan_views::BLOCKS`.
+    Plan(&'static str),
     /// One of `focus_views::BLOCKS`.
     Focus(&'static str),
 }
@@ -31,6 +40,9 @@ impl View {
     const WORK: &str = "/api/work";
     const DAY_LOG: &str = "/api/daylog";
     const SEARCH: &str = "/api/jobs/search";
+    const WEEK: &str = "/api/week";
+    const TODAY: &str = "/api/today";
+    const DASHBOARD: &str = "/api/focus";
 
     pub(crate) fn from_path(path: &str) -> Option<Self> {
         match path {
@@ -39,8 +51,14 @@ impl View {
             Self::WORK => Some(Self::Work),
             Self::DAY_LOG => Some(Self::DayLog),
             Self::SEARCH => Some(Self::Search),
+            Self::WEEK => Some(Self::Week),
+            Self::TODAY => Some(Self::Today),
+            Self::DASHBOARD => Some(Self::Dashboard),
             _ => {
                 let block = path.strip_prefix("/api/focus/")?;
+                if let Some(planned) = plan_views::BLOCKS.iter().find(|b| **b == block) {
+                    return Some(Self::Plan(planned));
+                }
                 let block = focus_views::BLOCKS.iter().find(|b| **b == block)?;
                 Some(Self::Focus(block))
             }
@@ -50,20 +68,42 @@ impl View {
     fn clock(self, ctx: &Context) -> String {
         let now = token::local_now(ctx);
         match self {
-            Self::Asks | Self::DayLog => now.format("%Y-%m-%dT%H:%M%:z").to_string(),
+            Self::Asks
+            | Self::DayLog
+            | Self::Week
+            | Self::Today
+            | Self::Dashboard
+            | Self::Plan(_) => now.format("%Y-%m-%dT%H:%M%:z").to_string(),
             Self::Projects | Self::Work | Self::Search | Self::Focus(_) => {
                 now.date_naive().to_string()
             }
         }
     }
 
-    fn build(self, ctx: &Context) -> Option<Vec<u8>> {
+    fn build(
+        self,
+        cache: &ResponseCache,
+        ctx: &Context,
+        dist: &Path,
+        target: &str,
+    ) -> Option<Vec<u8>> {
         let data = match self {
             Self::Asks => work_rest::feed_asks(ctx),
             Self::Projects => work_views::work_projects(ctx),
             Self::Work => work_page::work(ctx),
             Self::DayLog => return day_views::daylog_get(ctx),
             Self::Search => jobs_views::search(ctx),
+            Self::Week => plan_views::week(ctx, dist, target),
+            Self::Today => today_view::today(ctx, dist),
+            Self::Dashboard => plan_views::all(ctx, dist),
+            Self::Plan(block) => {
+                let (key, at) = cache.focus_build(ctx)?;
+                let block = plan_views::block(ctx, dist, block, at)?;
+                if let Some((tasks, meetings)) = block.plan {
+                    cache.planned(ctx, &key, tasks, meetings);
+                }
+                Some(block.body)
+            }
             Self::Focus(block) => focus_views::block(ctx, block),
         }?;
         Some(json::dumps(&data).into_bytes())
@@ -81,7 +121,18 @@ pub(crate) struct ResponseCache {
     work_rebuild: Mutex<()>,
     daylog_rebuild: Mutex<()>,
     search_rebuild: Mutex<()>,
+    week_rebuild: Mutex<()>,
+    today_rebuild: Mutex<()>,
+    shared: Mutex<Option<FocusBuild>>,
     focus_rebuild: Mutex<()>,
+}
+
+/// Python's one `focus.Build` for a minute and data version: when its first
+/// block asked, and whether its Today build logged `day.plan`.
+struct FocusBuild {
+    key: String,
+    at: DateTime<FixedOffset>,
+    logged: bool,
 }
 
 #[derive(Default)]
@@ -104,11 +155,12 @@ impl ResponseCache {
         &self,
         ctx: &Context,
         view: View,
+        dist: &Path,
         target: &str,
     ) -> Option<(Vec<u8>, bool)> {
         let ttl = Duration::from_secs(token::cache_seconds(ctx));
         if ttl.is_zero() {
-            return Some((view.build(ctx)?, false));
+            return Some((view.build(self, ctx, dist, target)?, false));
         }
         let lock = match view {
             View::Asks => &self.asks_rebuild,
@@ -116,10 +168,14 @@ impl ResponseCache {
             View::Work => &self.work_rebuild,
             View::DayLog => &self.daylog_rebuild,
             View::Search => &self.search_rebuild,
+            View::Week => &self.week_rebuild,
+            View::Today => &self.today_rebuild,
+            View::Dashboard | View::Plan(_) => &self.focus_rebuild,
             View::Focus(_) => &self.focus_rebuild,
         };
         let _rebuild = lock.lock().expect("response cache rebuild");
-        self.response(ctx, view, target, version::cache_version(&ctx.root), ttl)
+        let version = version::cache_version(&ctx.root);
+        self.response(ctx, view, (dist, target), version, ttl)
     }
 
     pub(crate) fn warm_if_changed(&self, ctx: &Context, last: &mut Option<String>) {
@@ -131,7 +187,13 @@ impl ResponseCache {
         *last = Some(version.clone());
         let ttl = Duration::from_secs(token::cache_seconds(ctx));
         if !ttl.is_zero() {
-            let _ = self.response(ctx, View::Asks, View::ASKS, version.clone(), ttl);
+            let _ = self.response(
+                ctx,
+                View::Asks,
+                (Path::new(""), View::ASKS),
+                version.clone(),
+                ttl,
+            );
         }
         if let Ok(mut warmed) = self.warmed.lock() {
             *warmed = Some(version);
@@ -158,7 +220,7 @@ impl ResponseCache {
         &self,
         ctx: &Context,
         view: View,
-        target: &str,
+        (dist, target): (&Path, &str),
         version: String,
         ttl: Duration,
     ) -> Option<(Vec<u8>, bool)> {
@@ -175,7 +237,7 @@ impl ResponseCache {
             }
             entries.generation
         };
-        let body = view.build(ctx)?;
+        let body = view.build(self, ctx, dist, target)?;
         let mut entries = self.entries.lock().expect("response cache entries");
         // An action can clear the cache while this view is building.
         if entries.generation == generation {
@@ -195,9 +257,42 @@ impl ResponseCache {
         Some((body, false))
     }
 
+    /// The key and start of the build that the planner blocks share.
+    fn focus_build(&self, ctx: &Context) -> Option<(String, DateTime<FixedOffset>)> {
+        let now = focus_views::clock(ctx)?;
+        let minute = now.format("%Y-%m-%dT%H:%M%:z");
+        let key = format!("{minute} {}", version::cache_version(&ctx.root));
+        let mut shared = self.shared.lock().expect("focus build");
+        let at = match shared.as_ref() {
+            Some(build) if build.key == key => build.at,
+            _ => {
+                let (key, logged) = (key.clone(), false);
+                *shared = Some(FocusBuild {
+                    key,
+                    at: now,
+                    logged,
+                });
+                now
+            }
+        };
+        Some((key, at))
+    }
+
+    /// The `day.plan` row of one shared build, logged once.
+    fn planned(&self, ctx: &Context, key: &str, tasks: usize, meetings: usize) {
+        if let Some(build) = self.shared.lock().expect("focus build").as_mut() {
+            if build.key == key && std::mem::replace(&mut build.logged, true) {
+                return;
+            }
+        }
+        plan_views::plan_event(ctx, tasks, meetings);
+    }
+
     pub(crate) fn clear(&self) {
         let mut entries = self.entries.lock().expect("response cache entries");
         entries.rows.clear();
         entries.generation = entries.generation.wrapping_add(1);
+        // Python's clear also drops the shared build.
+        *self.shared.lock().expect("focus build") = None;
     }
 }

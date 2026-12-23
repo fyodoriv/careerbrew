@@ -153,6 +153,73 @@ fn row(table: &mut String, command: &str, home: &str, reason: &str) -> usize {
     usize::from(needs)
 }
 
+/// `day watch on`, then the loop's first turn: the loop runs on after the
+/// command returns, so its Python starts are read once that turn ended.
+/// The loop counts as native only after a whole cycle of its own, and is
+/// turned off before the next home.
+fn watcher(h: &common::Home, kind: &str) -> &'static str {
+    let status = || {
+        let mut cmd = Command::new(common::BIN);
+        common::base(&mut cmd, h);
+        let out = cmd.args(["day", "watch", "status"]).output().unwrap();
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let cycle = |text: &str| {
+        text.lines()
+            .find(|l| l.starts_with("last cycle: 2"))
+            .map(str::to_owned)
+    };
+    let before = cycle(&status());
+    let on = ["day", "watch", "on", "--interval", "1"];
+    let reason = home::run(h, Command::new(common::BIN).args(on), "watcher", kind);
+    if reason != "ok" && reason != "python-exec" {
+        return reason;
+    }
+    let marker = std::path::Path::new(&h.path).join("attempt");
+    let mut python = reason == "python-exec";
+    let mut ran = false;
+    for _ in 0..300 {
+        let now = cycle(&status());
+        ran = now.is_some() && now != before;
+        python |= marker.exists();
+        if python || ran {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    turn_off(h);
+    let _ = fs::remove_file(marker);
+    assert!(python || ran, "{kind}: the watcher ran no cycle in 30 s");
+    if python {
+        "python-exec"
+    } else {
+        "ok"
+    }
+}
+
+/// `day watch off` without its signal, which needs Python: save the state
+/// and wait for the loop to free its lock. No process id is signalled.
+fn turn_off(h: &common::Home) {
+    let day = h.data.join("day");
+    {
+        let state = fs::File::options()
+            .append(true)
+            .create(true)
+            .open(day.join("watch.state.lock"))
+            .unwrap();
+        state.lock().unwrap();
+        fs::write(day.join("watch.json"), r#"{"state": "off"}"#).unwrap();
+    }
+    let lock = fs::File::open(day.join("watch.lock")).unwrap();
+    for _ in 0..600 {
+        if lock.try_lock().is_ok() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    panic!("the watcher did not stop");
+}
+
 fn measure(cases: &Cases) -> String {
     let mut table = HEADER.to_owned();
     for kind in ["init", "plugin", "tty"] {
@@ -185,12 +252,7 @@ fn measure(cases: &Cases) -> String {
         // day.watch in the step tests asks for status. Starting the separate
         // loop is the operation in us-23-day-watch.sh.
         common::restore(&h);
-        let reason = home::run(
-            &h,
-            Command::new(common::BIN).args(["day", "watch", "on", "--interval", "1"]),
-            "watcher",
-            kind,
-        );
+        let reason = watcher(&h, kind);
         if reason == "exit-2" {
             usage.push("watcher");
         }

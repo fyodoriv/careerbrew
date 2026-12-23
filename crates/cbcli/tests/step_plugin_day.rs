@@ -1,0 +1,435 @@
+//! `day history`, `day next`, `day plan`, `day pm-grade` and `day send` in a
+//! home with a signed company plugin (#1248). Each case runs Python and the
+//! native binary in the same synthetic home.
+mod common;
+#[path = "python_need/home.rs"]
+mod home;
+
+use careerbrew_vault::{store::Store, synthetic::key_for_data};
+use common::{assert_same, strict, Home};
+use std::{fs, path::Path};
+
+const NOW: &str = "2026-12-03T10:00:00";
+/// The zone the census home's `init` writes into the settings.
+const ZONE: &str = "America/New_York";
+
+const HISTORY: &str = r#"{"days": {"2026-12-02": {"demo-step": {"status": "failed", "seconds": 5}, "inbox": {"status": "done", "seconds": 90}}}}"#;
+
+/// An `init` home with the signed census plugin, then `manifest` lines added
+/// to the installed manifest and `files` written to the plugin or the data
+/// root.
+fn plugin_home(manifest: &str, plugin: &[(&str, &str)], data: &[(&str, &str)]) -> Home {
+    strict(NOW);
+    std::env::set_var("CAREERBREW_TEST_ZONE", ZONE);
+    let h = home::snapshot(true);
+    let snap = h.data.parent().unwrap().with_file_name("snap");
+    let root = snap.join("records");
+    // A refusal is checked for no events, so start with no earlier rows.
+    fs::remove_file(root.join("logs/events.jsonl")).unwrap();
+    let installed = root.join("plugins/demo");
+    let path = installed.join("careerbrew-plugin.yaml");
+    let text = fs::read_to_string(&path).unwrap();
+    fs::write(path, format!("{text}{manifest}")).unwrap();
+    for (name, body) in plugin {
+        fs::write(installed.join(name), body).unwrap();
+    }
+    let key = snap.join(
+        Path::new(&h.key)
+            .strip_prefix(h.data.parent().unwrap())
+            .unwrap(),
+    );
+    let keys = |create| key_for_data(&root, &key, create);
+    let store = Store::new(&root, true, &keys);
+    for (name, body) in data {
+        let target = root.join(name);
+        fs::create_dir_all(target.parent().unwrap()).unwrap();
+        store.write_text(&target, body).unwrap();
+    }
+    h
+}
+
+const READS: &[&[&str]] = &[
+    &["day", "history"],
+    &["day", "history", "--json"],
+    &["day", "next"],
+    &["day", "plan"],
+    &["day", "pm-grade"],
+    &["day", "pm-grade", "--json"],
+    &["day", "send"],
+    &["day", "send", "--via", "email"],
+];
+
+#[test]
+fn a_plugin_home_gets_pythons_answers() {
+    let h = plugin_home("", &[], &[]);
+    for args in READS {
+        assert_same(&h, args, true, "plugin home");
+    }
+}
+
+/// Words these commands print, as extra terms beside the plugin's.
+const TERMS: (&str, &str) = ("sensitive-terms.txt", "plan for\nnothing\nstep\nladder\n");
+
+#[test]
+fn plugin_terms_are_redacted_as_python_does() {
+    let h = plugin_home("", &[], &[TERMS]);
+    for args in READS {
+        assert_same(&h, args, true, "plugin home with terms");
+    }
+}
+
+#[test]
+fn a_plugins_own_terms_are_redacted_as_python_does() {
+    let terms = "plan for\nnothing\nsent\nSlack\n";
+    let h = plugin_home("", &[("terms.txt", terms)], &[]);
+    for args in READS {
+        let (want, _) = common::compare_live(&h, args, true, "plugin terms");
+        if args[1] == "send" {
+            assert!(want.stdout.contains("[REDACTED]"), "{args:?}");
+        }
+    }
+}
+
+#[test]
+fn recorded_work_days_are_shown_as_python_does() {
+    let h = plugin_home("", &[], &[TERMS, ("day/work-history.json", HISTORY)]);
+    for args in [&["day", "history"][..], &["day", "history", "--json"]] {
+        assert_same(&h, args, true, "plugin home with history");
+    }
+}
+
+#[test]
+fn run_pages_off_plans_as_python_does() {
+    let h = plugin_home("", &[], &[("settings.yaml", "run_pages: false\n")]);
+    for args in [
+        &["day", "next"][..],
+        &["day", "plan"],
+        &["day", "pm-grade"],
+        &["day", "send"],
+    ] {
+        assert_same(&h, args, true, "plugin home, run pages off");
+    }
+}
+
+const LOCK: (&str, &str) = (
+    "plugins.lock.json",
+    r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#,
+);
+const MANIFEST: &str = "plugins/demo/careerbrew-plugin.yaml";
+const HEAD: &str = "name: demo\nversion: '1'\n";
+const SETTINGS: (&str, &str) = ("settings.yaml", "timezone: America/New_York\n");
+const TEAMS: (&str, &str) = ("plugins/demo/teams.yaml", "example: {}\n");
+
+/// A plaintext home that holds only `files`.
+fn written_home(files: &[(&str, &str)]) -> Home {
+    strict(NOW);
+    let h = common::prepare_setup(&common::Setup {
+        id: "plugin-day-written",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    std::env::set_var("CAREERBREW_TEST_ZONE", ZONE);
+    for (name, body) in files {
+        let path = h._dir.path().join("snap/data").join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, body).unwrap();
+    }
+    h
+}
+
+/// Every read refuses the home and writes nothing.
+fn all_refuse(h: &Home, reads: &[&[&str]], label: &str) {
+    for args in reads {
+        common::assert_refused_unwritten(h, args, label);
+    }
+}
+
+fn team_manifest(default: &str) -> String {
+    format!("{HEAD}team_settings: teams.yaml\nsettings_defaults:\n  {default}\n")
+}
+
+/// Python stops on this default. For `day history` only the team layers
+/// see it: the home holds nothing else that Rust refuses.
+#[test]
+fn a_bad_team_default_stays_pythons() {
+    let manifest = team_manifest("work_days: [sat]");
+    let h = written_home(&[LOCK, SETTINGS, TEAMS, (MANIFEST, &manifest)]);
+    all_refuse(&h, READS, "bad team default");
+}
+
+#[test]
+fn a_bad_selected_team_stays_pythons() {
+    let settings = "timezone: America/New_York\nselected_team: nosuch\n";
+    let h = written_home(&[LOCK, (MANIFEST, HEAD), ("settings.yaml", settings)]);
+    all_refuse(&h, READS, "bad selected team");
+}
+
+#[test]
+fn a_broken_manifest_or_lock_stays_pythons() {
+    let h = written_home(&[LOCK, SETTINGS, (MANIFEST, "name: [\n")]);
+    all_refuse(&h, READS, "broken manifest");
+    let lock = ("plugins.lock.json", "{not json");
+    let h = written_home(&[lock, SETTINGS, (MANIFEST, HEAD)]);
+    all_refuse(&h, READS, "broken lock");
+}
+
+#[test]
+fn plugin_files_without_a_lock_stay_pythons() {
+    let h = written_home(&[SETTINGS, ("plugins/demo/x.yaml", "a: 1\n")]);
+    all_refuse(&h, READS, "plugin file without a lock");
+}
+
+#[test]
+fn a_lock_without_its_plugin_folder_stays_pythons() {
+    // Rust hands over before the plugin reader would create the folder.
+    let h = written_home(&[LOCK, SETTINGS]);
+    all_refuse(&h, READS, "lock without a plugin folder");
+}
+
+/// Python's manifest check stops on an absolute pattern, before any glob.
+#[test]
+fn an_absolute_skills_pattern_stays_pythons() {
+    let manifest = format!("{HEAD}provides:\n  skills: /tmp/*\n");
+    let h = written_home(&[LOCK, SETTINGS, (MANIFEST, &manifest)]);
+    all_refuse(&h, READS, "absolute skills pattern");
+}
+
+/// The team's work days set the date of the PM lock that `day history` makes.
+#[test]
+fn a_teams_work_days_stay_pythons_history() {
+    let manifest = team_manifest("work_days: [5, 6]");
+    let h = written_home(&[LOCK, SETTINGS, TEAMS, (MANIFEST, &manifest)]);
+    refuses(&h, &["day", "history"], "team work days");
+}
+
+#[test]
+fn a_lock_entry_without_an_origin_stays_pythons_history() {
+    let lock = (
+        "plugins.lock.json",
+        r#"{"plugins":{"demo":{"name":"demo","version":"1"}}}"#,
+    );
+    let h = written_home(&[lock, SETTINGS, (MANIFEST, HEAD)]);
+    refuses(&h, &["day", "history"], "lock without origin");
+}
+
+#[test]
+fn an_escaped_outlook_source_stays_pythons() {
+    let manifest = format!("{HEAD}provides:\n  evidence_sources: s.yaml\n");
+    let source = "connectors:\n- {kind: \"\\x6futlook\", name: a, token: env:DEMO}\n";
+    let h = written_home(&[
+        LOCK,
+        SETTINGS,
+        (MANIFEST, &manifest),
+        ("plugins/demo/s.yaml", source),
+    ]);
+    for args in SERVED {
+        common::assert_refused(&h, args, "escaped outlook");
+    }
+}
+
+#[test]
+fn a_source_pattern_that_matches_a_folder_stays_pythons_plan() {
+    let manifest = format!("{HEAD}provides:\n  evidence_sources: sources\n");
+    let source = "sources:\n- {kind: outlook, name: a}\n";
+    let h = written_home(&[
+        LOCK,
+        SETTINGS,
+        (MANIFEST, &manifest),
+        ("plugins/demo/sources/a.yaml", source),
+    ]);
+    all_refuse(&h, PLANNER, "source folder");
+}
+
+#[test]
+fn a_broken_plugin_ladder_stays_pythons_plan() {
+    let manifest = format!("{HEAD}provides:\n  ladders: ladders\n");
+    let h = written_home(&[
+        LOCK,
+        SETTINGS,
+        (MANIFEST, &manifest),
+        ("plugins/demo/ladders/x.yaml", "name: [\n"),
+    ]);
+    all_refuse(&h, PLANNER, "broken ladder");
+}
+
+/// Team work-hour defaults, each with the user's own settings. In the last
+/// one the user's start sits beside the team's end. Rust sends every such
+/// home to Python.
+const HOURS: &[(&str, &str)] = &[
+    ("work_start: '08:00'", ""),
+    ("work_end: '15:00'", ""),
+    ("work_days: [5, 6]", ""),
+    ("work_wrap_minutes: 90", ""),
+    ("work_end: '15:00'", "work_start: '08:00'\n"),
+];
+
+/// A Saturday, a work day only for the weekend team.
+const SATURDAY: &str = "2026-12-05T10:00:00";
+
+fn team_home(default: &str, personal: &str, tasks: bool) -> Home {
+    let manifest = team_manifest(default);
+    let settings = format!("timezone: America/New_York\nrun_pages: false\n{personal}");
+    let mut files = vec![LOCK, TEAMS, (MANIFEST, manifest.as_str())];
+    files.push(("settings.yaml", settings.as_str()));
+    if tasks {
+        files.push(TASKS);
+    }
+    let mut h = written_home(&files);
+    if default.starts_with("work_days") {
+        common::with_env(&mut h, "CAREERBREW_NOW", SATURDAY);
+    }
+    h
+}
+
+/// The empty-home half of #1483: here only the team check refuses.
+#[test]
+fn a_teams_work_hours_stay_pythons_plan_in_an_empty_home() {
+    for (default, personal) in HOURS {
+        let h = team_home(default, personal, false);
+        for args in PLANNER {
+            refuses(&h, args, default);
+        }
+    }
+}
+
+fn refuses(h: &Home, args: &[&str], label: &str) {
+    assert!(!assert_same(h, args, false, label), "{label}: {args:?}");
+}
+
+#[test]
+fn a_plugin_work_step_stays_pythons_history() {
+    // Python shows the step as `plugin:demo step 1`.
+    let h = plugin_home(
+        "work_steps:\n- demo-step\n",
+        &[],
+        &[("day/work-history.json", HISTORY)],
+    );
+    refuses(&h, &["day", "history"], "plugin work step");
+}
+
+#[test]
+fn a_plugin_outlook_source_stays_pythons() {
+    let h = plugin_home(
+        "provides:\n  evidence_sources: sources.yaml\n",
+        &[("sources.yaml", "sources:\n- kind: outlook\n  token: demo\n")],
+        &[],
+    );
+    for args in [
+        &["day", "next"][..],
+        &["day", "plan"],
+        &["day", "pm-grade"],
+        &["day", "send"],
+    ] {
+        refuses(&h, args, "plugin outlook source");
+    }
+}
+
+const TASKS: (&str, &str) = (
+    "work/tasks.yaml",
+    "tasks:\n- {id: p-a, title: Synthetic task, estimate_h: 1}\n",
+);
+
+/// A plaintext home with one task and a plugin, so the planner runs natively
+/// unless the plugin says otherwise (#1483).
+fn task_home(manifest: &str, plugin: &[(&str, &str)]) -> Home {
+    let manifest = format!("{HEAD}{manifest}");
+    let paths: Vec<String> = plugin
+        .iter()
+        .map(|(name, _)| format!("plugins/demo/{name}"))
+        .collect();
+    let settings = "timezone: America/New_York\nrun_pages: false\n";
+    let mut files = vec![
+        LOCK,
+        TASKS,
+        ("settings.yaml", settings),
+        (MANIFEST, manifest.as_str()),
+    ];
+    let bodies = plugin.iter().map(|file| file.1);
+    files.extend(paths.iter().map(String::as_str).zip(bodies));
+    written_home(&files)
+}
+
+const PLANNER: &[&[&str]] = &[&["day", "next"], &["day", "plan"]];
+/// The planner and the two reads that rank and grade its day.
+const SERVED: &[&[&str]] = &[
+    &["day", "next"],
+    &["day", "plan"],
+    &["day", "pm-grade"],
+    &["day", "send"],
+];
+
+/// The control of the cases below: the same home is served natively.
+#[test]
+fn a_task_home_with_a_plugin_is_planned_natively() {
+    let h = task_home("", &[]);
+    for args in SERVED {
+        assert_same(&h, args, true, "task home with a plugin");
+    }
+}
+
+fn planner_refuses(h: &Home, label: &str) {
+    for args in SERVED {
+        common::assert_refused(h, args, label);
+        let planned = fs::read_dir(h.data.join("day"))
+            .into_iter()
+            .flatten()
+            .any(|e| {
+                e.unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with("plan-")
+            });
+        assert!(!planned, "{label}: {args:?}");
+        refuses(h, args, label);
+    }
+}
+
+fn team_refuses(default: &str, personal: &str) {
+    planner_refuses(&team_home(default, personal, true), default);
+}
+
+#[test]
+fn a_teams_work_start_stays_pythons_plan() {
+    team_refuses(HOURS[0].0, HOURS[0].1);
+}
+
+#[test]
+fn a_teams_work_end_stays_pythons_plan() {
+    team_refuses(HOURS[1].0, HOURS[1].1);
+}
+
+#[test]
+fn a_weekend_team_stays_pythons_plan() {
+    team_refuses(HOURS[2].0, HOURS[2].1);
+}
+
+#[test]
+fn a_teams_wrap_time_stays_pythons_plan() {
+    team_refuses(HOURS[3].0, HOURS[3].1);
+}
+
+#[test]
+fn a_personal_start_beside_a_teams_end_stays_pythons_plan() {
+    team_refuses(HOURS[4].0, HOURS[4].1);
+}
+
+#[test]
+fn a_teams_ladder_stays_pythons_plan() {
+    team_refuses("ladder: generic-swe", "");
+}
+
+#[test]
+fn a_teams_project_priority_stays_pythons_plan() {
+    team_refuses("project_priority: [alpha]", "");
+}
+
+#[test]
+fn a_replaced_ladder_stays_pythons_plan() {
+    let base =
+        fs::read_to_string(common::repo().join("knowledge/ladders/generic-swe.yaml")).unwrap();
+    let h = task_home(
+        "provides:\n  ladders: ladders\n",
+        &[("ladders/generic-swe.yaml", base.as_str())],
+    );
+    planner_refuses(&h, "replaced ladder");
+}
