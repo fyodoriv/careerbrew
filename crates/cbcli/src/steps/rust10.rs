@@ -2029,6 +2029,9 @@ mod hunt {
             .to_string();
         let allowed_hosts = careerbrew_sources::allowed_hosts().ok()?;
         let transport = Transport::from_env();
+        if !accounts.is_empty() && transport.requires_proxy_handoff() {
+            return None;
+        }
         let mut messages = Vec::new();
         let mut cuts = Vec::new();
         let mut errors = Vec::new();

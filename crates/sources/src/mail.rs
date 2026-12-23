@@ -57,10 +57,20 @@ pub fn scan_graph(
     crate::http::check_host(api, allowed)?;
     let token = crate::transport::outlook_bearer(transport, account, allowed)?;
     let headers = [("Authorization", format!("Bearer {token}"))];
-    let mut url = format!("{api}/me/mailFolders/inbox/messages?$select=id,internetMessageId,from,subject,receivedDateTime&$top={MAIL_PAGE_SIZE}&$orderby=receivedDateTime%20desc&$filter=receivedDateTime%20ge%20{since}");
+    let url = format!("{api}/me/mailFolders/inbox/messages?$select=id,internetMessageId,from,subject,receivedDateTime&$top={MAIL_PAGE_SIZE}&$orderby=receivedDateTime%20desc&$filter=receivedDateTime%20ge%20{since}");
+    scan_graph_pages(&origin, url, |url| {
+        transport.get_json(url, &headers, allowed)
+    })
+}
+
+fn scan_graph_pages(
+    origin: &crate::http::Url,
+    mut url: String,
+    mut fetch: impl FnMut(&str) -> Result<Value>,
+) -> Result<MailboxRead> {
     let mut messages = Vec::new();
     for page in 0..MAIL_PAGE_LIMIT {
-        let data = transport.get_json(&url, &headers, allowed)?;
+        let data = fetch(&url)?;
         for row in field_array(&data, "value")? {
             let id = row["internetMessageId"]
                 .as_str()
@@ -85,8 +95,9 @@ pub fn scan_graph(
             break;
         }
         let target = crate::http::parse_url(next)?;
-        if (target.scheme, target.host, target.port)
-            != (origin.scheme.clone(), origin.host.clone(), origin.port)
+        if target.scheme != origin.scheme
+            || target.host != origin.host
+            || target.port != origin.port
         {
             return Err(SourceError::new(
                 "RuntimeError",
@@ -479,6 +490,26 @@ pub fn classify(messages: &[Message]) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn graph_next_link_cannot_request_a_second_origin() {
+        let first = "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages";
+        let origin = crate::http::parse_url(first).unwrap();
+        let mut requests = 0;
+        let result = scan_graph_pages(&origin, first.into(), |url| {
+            requests += 1;
+            assert_eq!(url, first);
+            Ok(json!({
+                "value": [],
+                "@odata.nextLink": "https://mail.example.com/next"
+            }))
+        });
+        assert_eq!(requests, 1);
+        assert_eq!(
+            result.err().unwrap().message,
+            "Mail page points to another origin"
+        );
+    }
 
     #[test]
     fn interview_word_boundaries_reject_suffixes() {

@@ -24,6 +24,38 @@ fn check(home: &Home, words: &[&str], must_serve: bool, label: &str) -> bool {
 }
 
 #[test]
+fn configured_mail_and_review_defer_before_requests_when_a_proxy_is_set() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "mail-and-review-proxy",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "mail.yaml",
+                "accounts: [{kind: graph, token: 'env:MISSING_SYNTHETIC'}]\n",
+            ),
+            (
+                "work/connectors.yaml",
+                "connectors: [{kind: github, token: 'env:MISSING_SYNTHETIC'}]\n",
+            ),
+        ],
+    });
+    with_env(&mut home, "HTTPS_PROXY", "http://127.0.0.1:9");
+    for args in [
+        &["mail", "scan"][..],
+        &[
+            "work",
+            "review-ask",
+            "https://github.com/example/demo/pull/1",
+        ],
+    ] {
+        assert_refused_unwritten(&home, args, "configured proxy");
+    }
+}
+
+#[test]
 fn work_task_set_matches_python() {
     strict(NOW);
     let home = tasks_setup();

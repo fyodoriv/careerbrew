@@ -21,8 +21,7 @@
 //! - a token prompt could run (stdin is a terminal and no `--no-prompt`);
 //! - a value is not plain printable ASCII (the company, an option, a path);
 //! - the plugin folder already exists, is relative, or sits in the data
-//!   root, or an install folder, `work/connectors.yaml` or an agent command
-//!   fragment already exists;
+//!   root, or an install folder or an agent command fragment already exists;
 //! - `settings.yaml` holds a value PyYAML could write back differently, a
 //!   non-text ladder, or a `run_pages` or `timezone` the crates read
 //!   differently;
@@ -456,6 +455,35 @@ pub(super) fn plugin_new(
     })
 }
 
+fn merge_connectors(
+    store: &careerbrew_vault::store::Store,
+    path: &std::path::Path,
+    tools: &[&str],
+    conns: &[Canon],
+) -> Option<String> {
+    if std::fs::symlink_metadata(path).is_ok_and(|meta| !meta.is_file()) {
+        return None;
+    }
+    let Canon::Map(mut saved) = store.read_yaml(path, Canon::Map(Vec::new()), false).ok()? else {
+        return None;
+    };
+    if let Some((_, value)) = saved.iter_mut().find(|(key, _)| *key == s("connectors")) {
+        let Canon::List(existing) = value else {
+            return None;
+        };
+        for row in existing.iter() {
+            super::rust14::string(row, "kind")?;
+        }
+        existing.retain(|row| {
+            !super::rust14::string(row, "kind").is_some_and(|kind| tools.contains(&kind))
+        });
+        existing.extend_from_slice(conns);
+    } else {
+        saved.push((s("connectors"), Canon::List(conns.to_vec())));
+    }
+    crate::pyyaml::safe_dump(&Canon::Map(saved))
+}
+
 fn scaffold(
     args: &Parsed,
     ctx: &Ctx,
@@ -709,30 +737,7 @@ fn scaffold(
         todo.push(format!("careerbrew secret set {prefix}.{tool}"));
     }
     let connectors_path = ctx.root.join("work/connectors.yaml");
-    if std::fs::symlink_metadata(&connectors_path).is_ok_and(|meta| !meta.is_file()) {
-        return None;
-    }
-    let Canon::Map(mut saved) = store
-        .read_yaml(&connectors_path, Canon::Map(Vec::new()), false)
-        .ok()?
-    else {
-        return None;
-    };
-    if let Some((_, value)) = saved.iter_mut().find(|(key, _)| *key == s("connectors")) {
-        let Canon::List(existing) = value else {
-            return None;
-        };
-        for row in existing.iter() {
-            super::rust14::string(row, "kind")?;
-        }
-        existing.retain(|row| {
-            !super::rust14::string(row, "kind").is_some_and(|kind| tools.contains(&kind))
-        });
-        existing.extend(conns);
-    } else {
-        saved.push((s("connectors"), Canon::List(conns)));
-    }
-    let connectors_text = crate::pyyaml::safe_dump(&Canon::Map(saved))?;
+    merge_connectors(&store, &connectors_path, tools, &conns)?;
     let now = careerbrew_feed::now();
     let installed_at = now
         .with_timezone(&chrono::Utc)
@@ -787,7 +792,12 @@ fn scaffold(
     store.write_json(&lock_path, &lock).ok()?;
     emit_fields(&ctx.root, "plugin.add", &[("status", s("ok"))]);
     std::fs::create_dir_all(ctx.root.join("work")).ok()?;
+    // The scaffold and install may take time. Merge the file as it exists
+    // now so a connector saved during those steps is kept.
+    let _connector_lock = careerbrew_vault::lock::acquire_parent(&connectors_path).ok()?;
+    let connectors_text = merge_connectors(&store, &connectors_path, tools, &conns)?;
     store.write_text(&connectors_path, &connectors_text).ok()?;
+    drop(_connector_lock);
 
     // From here `privacy.redact` reads the plugin's terms.
     let say = |text: &str| format!("{}\n", careerbrew_policy::outputs::redact(text, &terms));

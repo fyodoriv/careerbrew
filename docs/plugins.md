@@ -4,7 +4,7 @@ A plugin layers company content on top of careerbrew without putting it in this 
 
 Plugin source files and their Git checkout are plaintext. `plugin new --dir` refuses protected data-root folders before writing. Choose a folder outside the data root, such as the default `~/careerbrew-plugins/`.
 
-A scaffold can add connectors to a used home. Connector kinds selected during setup replace the saved entries for those kinds. Other connector entries stay in the private connector file.
+A scaffold can add connectors to a used home. Connector kinds selected during setup replace the saved entries for those kinds. The scaffold rereads the private connector file after install and keeps entries for all other kinds.
 
 ## Install a signed Git release
 

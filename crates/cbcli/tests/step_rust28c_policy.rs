@@ -319,6 +319,36 @@ fn plugin_new_creates_the_plugin_like_python() {
 }
 
 #[test]
+fn plugin_new_merges_a_connector_saved_during_scaffolding() {
+    strict(NOW);
+    let mut home = plugin_home(
+        "rust28c-plugin-connector-edit",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            ("work/connectors.yaml", "connectors: []\n"),
+        ],
+    );
+    fake_tools(
+        &mut home,
+        &[(
+            "git",
+            r#"if [ "$1" = init ]; then
+    printf 'connectors: [{kind: zoom, token: "env:SYNTHETIC_REFERENCE"}]\n' > "$CAREERBREW_HOME/work/connectors.yaml"
+fi"#,
+        )],
+    );
+    assert_same(
+        &home,
+        &["plugin", "new", "Demo", "--connect", "slack", "--no-prompt"],
+        true,
+        "connector saved during scaffold",
+    );
+    let saved = std::fs::read_to_string(home.data.join("work/connectors.yaml")).unwrap();
+    assert!(saved.contains("kind: zoom") && saved.contains("kind: slack"));
+}
+
+#[test]
 fn connector_guide_and_plugin_error_with_terms() {
     strict(NOW);
     let mut h = prepare_setup(&Setup {

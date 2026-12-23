@@ -6,7 +6,7 @@ The [feature inventory](feature-inventory.md#connect) lists what connector setup
 
 Configured review asks use the connector's host policy and bounded native reads. Agent output shows approval counts and keeps the review draft hidden unless business reading is allowed.
 
-Mail scans support configured Graph and JMAP accounts, including bounded mailbox pages and the existing interview inbox. Graph paging stops when the next page points to a different origin. When policy allows Outlook and an installed plugin supplies evidence sources, the scan uses the Python mailbox path.
+Mail scans support configured Graph and JMAP accounts, including bounded mailbox pages and the existing interview inbox. Graph paging stops when the next page points to a different origin. Mail and review reads use Python when a proxy is configured. When policy allows Outlook and an installed plugin supplies evidence sources, the scan uses the Python mailbox path.
 
 Native connector verification accepts an explicit environment, Keychain, or 1Password reference. A failed identity check leaves the saved connector unchanged. Collection can refresh an existing Outlook device sign-in through the connector transport. The feed pull can use the configured Outlook reader.
 

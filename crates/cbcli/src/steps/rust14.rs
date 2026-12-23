@@ -1049,6 +1049,9 @@ pub(super) fn configured_review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let configs = careerbrew_feed::sources::inventory(&ctx.root).ok()?;
     configs.iter().find(|row| row["kind"] == "github")?;
+    if careerbrew_sources::transport::Transport::from_env().requires_proxy_handoff() {
+        return None;
+    }
     let check = match args.text("check").filter(|name| !name.is_empty()) {
         Some(name) => Some(input_file(name)?),
         None => None,
