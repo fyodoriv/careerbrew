@@ -192,7 +192,7 @@ fn ambiguous_inputs_refuse_before_the_lock() {
         "x: &a hand\ny: *a\n",
         "x: !!str 1\n",
         "x: {<<: {key: a}}\n",
-        "x: a\r\n",
+        "x: a\r",
         "\u{feff}ladder: x\n",
         "a: 1 # n\u{85}b: 2\n",
         "a: 1 # n\u{2028}b: 2\n",

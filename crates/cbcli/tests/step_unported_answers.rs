@@ -606,27 +606,23 @@ fn inputs_python_reads_differently_are_left_to_it() {
         false,
         "note set missing"
     ));
-    // `~` lands in the data folder once expanded.
-    common::restore(&home);
-    let tilde = ["sync", "export", "~/../records/out.cbsync"];
-    left_to_python(&home, &tilde, |_| {});
-    // A relative path inside the data folder.
-    let data = home.data.clone();
-    let got = common::observe_configured(
-        &home,
-        &["sync", "export", "out.cbsync"],
-        &Side::Native,
-        |cmd| {
-            cmd.current_dir(&data);
-        },
-    );
-    assert_eq!(got.code, Some(2));
-    assert_eq!(
-        got.stdout,
-        "error: sync bundle must be outside the data folder\n"
-    );
-    assert!(got.events.iter().any(|row| row.contains("valueerror")));
-    assert!(!home.data.join("out.cbsync").exists());
+    // Both spellings resolve to the synthetic data folder.
+    let folder = home.data.file_name().unwrap().to_str().unwrap();
+    let tilde = format!("~/../{folder}/out.cbsync");
+    for path in [tilde.as_str(), "out.cbsync"] {
+        common::restore(&home);
+        let got =
+            common::observe_configured(&home, &["sync", "export", path], &Side::Native, |cmd| {
+                cmd.current_dir(&home.data);
+            });
+        assert_eq!(got.code, Some(2), "{path}: {got:?}");
+        assert_eq!(
+            got.stdout,
+            "error: sync bundle must be outside the data folder\n"
+        );
+        assert!(got.events.iter().any(|row| row.contains("valueerror")));
+        assert!(!home.data.join("out.cbsync").exists());
+    }
 
     // The export refusal logs an event. The next probe starts from the fixture.
     common::restore(&home);
