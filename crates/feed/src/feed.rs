@@ -404,7 +404,7 @@ pub fn signal(item: &Value) -> String {
         || text(field(item, "channel")).is_empty()
         || matches!(
             text(field(item, "kind")).as_str(),
-            "dm" | "mail" | "meeting"
+            "dm" | "mail" | "meeting" | "meeting-notes"
         )
     {
         return String::new();
