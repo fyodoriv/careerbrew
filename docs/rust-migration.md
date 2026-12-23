@@ -11700,6 +11700,20 @@ clocks, a strategy that Python would plan again, or a stored value Python reads
 another way.
 The route stops the plan pace at the weekly limit, as Python does.
 
+**Native career-ops inputs (#1356, part 3):** The same route reads evaluated
+reports, their latest liveness verdicts, and the application tracker in Rust.
+Reports carry the posting location and pay text from their Machine Summary.
+Tracker stages feed the funnel, pipeline and interview cooldown. A stale or
+missing strategy can be rebuilt in memory from these inputs without saving
+a strategy or emitting a strategy event. The route also reads the job-hunt
+skill’s plain HTML news reports, with the same freshness action. Job-switch
+plans, tutor clocks and input shapes that Rust cannot match use Python.
+For example, a posting URL with a query and a liveness ledger uses Python’s
+URL comparison. The route replay pins file times after sealing and verifies
+a cache miss with updated bytes when a report changes.
+The shared Unicode company-name folding also preserves names with accents
+in the saved strategy, application history, and follow-up action IDs.
+
 **Hypothesis.** Porting the search view as a library first moves the route with
 no copied logic in the web crate.
 **Measurement.** `uv run python tests/oracles/record_jobs_search.py` records
