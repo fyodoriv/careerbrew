@@ -670,9 +670,13 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     // Coverage and the checkup event are already saved, even without
     // plugin commands. A retry would compute the delta against this run.
+    const MESSAGE: &str = "the run page could not be written";
     Some(
-        finish_checks(ctx, &checks, &rows, pages, &kept, &root_text)
-            .unwrap_or_else(|| not_finished(ctx, "the run page could not be written")),
+        match finish_checks(ctx, &checks, &rows, pages, &kept, &root_text) {
+            Ok(Some(page)) => page,
+            Ok(None) => not_finished(ctx, MESSAGE),
+            Err(error) => not_finished(ctx, &format!("{MESSAGE}: {error}")),
+        },
     )
 }
 

@@ -10,7 +10,7 @@
 //! every refusal it can know. Python runs the rare cases: an expired,
 //! unreadable or per-run token, a program on the port, a slow tracked server, a missing native build,
 //! a notification id (marked read first), and a run page. A new server
-//! that exits or times out ends the command here so it starts only once.
+//! that fails to launch, save its state or respond ends the command here.
 //!
 //! `checkup --offline` runs natively for the usual personal run
 //! (`rust28a_checkup.rs`); every other checkup hands over as below.
@@ -117,10 +117,9 @@ fn open(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         );
     }
     let shown = if view.is_empty() { "today" } else { view };
-    outcome(
-        format!("opened the web app in your browser: http://127.0.0.1:{port}/#/{shown}\n"),
-        0,
-    )
+    let line = format!("opened the web app in your browser: http://127.0.0.1:{port}/#/{shown}");
+    let shown = careerbrew_policy::outputs::redact(&line, &terms);
+    outcome(format!("{shown}\n"), 0)
 }
 
 fn notify_open(url: &str) -> Option<Outcome> {
@@ -148,7 +147,7 @@ pub(super) fn start_url(ctx: &Ctx) -> Result<(i64, String), bool> {
 }
 
 /// Reuse the tracked server or start one under `day/web.lock`. Remember
-/// the actual port only after a failed start, even if settings change.
+/// the port before the first write so a later failure cannot retry.
 fn running_url(ctx: &Ctx, view: &str, failed_port: &mut Option<u16>) -> Option<(i64, String)> {
     let vault = Context::from_env().ok()?;
     let port = serve_port(&vault)?;
@@ -210,15 +209,14 @@ fn running_url(ctx: &Ctx, view: &str, failed_port: &mut Option<u16>) -> Option<(
         {
             return None;
         }
+        let command = background_serve_command(&vault, ctx, port16)?;
+        // From the token write onward a retry can repeat a side effect.
+        *failed_port = Some(port16);
         let tok = match stored {
             Some(tok) => tok,
-            None => {
-                // Every refusal that can be known comes before the write.
-                background_serve_command(&vault, ctx, port16)?;
-                write_first_token(&vault, &ctx.root)?
-            }
+            None => write_first_token(&vault, &ctx.root)?,
         };
-        start_server(&vault, ctx, &state_path, port16, &tok, failed_port)?
+        start_server(&vault, command, &state_path, port16, &tok)?
     };
     if !view.is_empty() {
         let (base, frag) = url.split_once('#').unwrap_or((&url, ""));
@@ -254,16 +252,14 @@ const START_WAIT: Duration = Duration::from_secs(20);
 /// The start half of `server.start_background` for the selected backend.
 fn start_server(
     vault: &Context,
-    ctx: &Ctx,
+    mut cmd: Command,
     state_path: &std::path::Path,
     port: u16,
     tok: &str,
-    failed_port: &mut Option<u16>,
 ) -> Option<String> {
     use std::os::unix::process::CommandExt;
     use std::process::Stdio;
-    let mut cmd = background_serve_command(vault, ctx, port)?;
-    let logs = ctx.root.join("logs");
+    let logs = vault.root.join("logs");
     std::fs::create_dir_all(&logs).ok()?;
     let log = OpenOptions::new()
         .append(true)
@@ -321,7 +317,6 @@ fn start_server(
     let _ = vault
         .store()
         .write_json(state_path, &Canon::Map(Vec::new()));
-    *failed_port = Some(port);
     None
 }
 

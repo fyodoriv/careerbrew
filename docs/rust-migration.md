@@ -11136,7 +11136,8 @@ reason for each row and split the work by reason.
 
 After `checkup` saves coverage and logs the run, a failed page write
 ends the command with exit 1 and a single `cli.error`. This applies even
-without plugins. Rust prints a short error. The dated files already
+without plugins. Rust includes the operating system's reason for a failed
+write, without printing the file name. The dated files already
 written remain on disk. A failure updating `latest.html` can leave
 the previous latest report in place.
 
@@ -11156,6 +11157,11 @@ zero collections offline, exit 1 and the original coverage change.
 write coverage and the event before the CLI asks for a report.
 
 ## A single server start on failure (#743)
+
+After Rust selects a launcher, failures saving the token, starting the
+server or saving its pid end the command with exit 2. If the state write
+fails, Rust stops the child and waits for it to exit. The browser receives
+the original view. The confirmation on the terminal hides sensitive terms.
 
 **Hypothesis.** When a new server exits or stops answering, keeping the
 failure in Rust prevents a second start by Python for both `open` commands.
