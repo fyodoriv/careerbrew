@@ -267,7 +267,11 @@ fn plugin_evidence_with_outlook_allowed_defers() {
         "sources: []\n",
         "sources:\n- kind: outlook\n  token: env:MISSING_SYNTHETIC\n",
     ] {
-        fs::write(h._dir.path().join("snap/data/plugins/demo/sources.yaml"), sources).unwrap();
+        fs::write(
+            h._dir.path().join("snap/data/plugins/demo/sources.yaml"),
+            sources,
+        )
+        .unwrap();
         refuses(&h, &["mail", "scan"]);
     }
 }
