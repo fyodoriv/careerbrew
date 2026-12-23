@@ -86,10 +86,11 @@ pw_total() {
 
 # Check this shard's execution and the control inventory when its spec ran.
 browser_shard_receipts() {
-  local mode
+  local mode receipts
   refute "$1" "skipped" "no browser test is skipped"
   refute "$1" "flaky" "no browser test passed only on a retry"
-  "$ROOT/scripts/browser-test-receipts.sh" "$SCRATCH/discovery.json" "$SCRATCH/execution.json" || fail "each discovered browser test passed once"
+  receipts="$(xtask_tool careerbrew-xtask)" || fail "the receipts check did not build"
+  "$receipts" browser-test-receipts "$SCRATCH/discovery.json" "$SCRATCH/execution.json" || fail "each discovered browser test passed once"
   if grep -qE '"file":[[:space:]]*"controls\.spec\.ts"' "$SCRATCH/discovery.json"; then
     for mode in personal corporate; do
       [ -s "$CAREERBREW_E2E_OUT/controls-$mode.json" ] || fail "the control inventory on a $mode machine"

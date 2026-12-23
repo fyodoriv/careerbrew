@@ -1,6 +1,6 @@
 //! rust-27b slice 4: native Playwright discovery/execution identity checks.
-//! This is a component port of `scripts/browser-test-receipts.py`; US-72 still
-//! calls the Python oracle until a later measured activation change.
+//! US-72 runs it from `tests/e2e/lib.sh`. It replaced
+//! `scripts/browser-test-receipts.py`.
 
 use serde::Deserialize;
 use serde_json::Value;
