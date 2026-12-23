@@ -9,7 +9,7 @@ pub use crate::snapshot_stage::{signal, Signals};
 use crate::transfer::{expand_user, Context, TransferError};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
-use std::ffi::CString;
+use std::ffi::{CString, OsStr};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::unix::{
@@ -246,9 +246,11 @@ impl Backups<'_> {
         Ok(Some(format!("careerbrew-vault-{}", id.simple())))
     }
 
-    fn select_latest(&self) -> Result<Option<(Repository, String)>, TransferError> {
+    fn select_latest(
+        &self,
+        vault_tag: Option<&str>,
+    ) -> Result<Option<(Repository, String)>, TransferError> {
         let paths = self.allowed_paths(self.context.configured_targets()?)?;
-        let vault_tag = self.vault_tag(false)?;
         let mut latest = None;
         let mut seen = None;
         for path in paths
@@ -257,7 +259,7 @@ impl Backups<'_> {
         {
             let repo = self.repository(path)?;
             for snapshot in repo
-                .verified(vault_tag.as_deref())
+                .verified(vault_tag)
                 .map_err(|failure| restic_error("snapshots", failure))?
             {
                 if vault_tag.is_none() && seen.as_ref().is_some_and(|tag| tag != &snapshot.vault) {
@@ -279,6 +281,20 @@ impl Backups<'_> {
 
     pub fn verify(&self, file: Option<&Path>) -> Result<Option<String>, TransferError> {
         let file = file.map(|path| expand_user(path, &self.context.home));
+        let vault_tag = if file
+            .as_deref()
+            .is_none_or(|path| restic::reference(path).is_some())
+        {
+            let tag = self.vault_tag(false)?;
+            if tag.is_none() && vault_has_files(&self.context.root)? {
+                return Err(error(
+                    "this vault has no backup; run `careerbrew backup create`",
+                ));
+            }
+            tag
+        } else {
+            None
+        };
         let selected = match file.as_deref() {
             Some(path) => match restic::reference(path) {
                 Some((repo, id)) => Some((
@@ -287,10 +303,10 @@ impl Backups<'_> {
                 )),
                 None => None,
             },
-            None => self.select_latest()?,
+            None => self.select_latest(vault_tag.as_deref())?,
         };
         if let Some((repo, id)) = selected {
-            let count = self.verify_snapshot(&repo, &id)?;
+            let count = self.verify_snapshot(&repo, &id, vault_tag.as_deref())?;
             return Ok(Some(format!(
                 "ok: {id} restores and verifies, {count} file(s)\n"
             )));
@@ -298,6 +314,11 @@ impl Backups<'_> {
 
         let path = match file {
             Some(path) => path,
+            None if vault_tag.is_some() => {
+                return Err(error(
+                    "this vault has no verified backup; run `careerbrew backup create`",
+                ));
+            }
             None => {
                 let paths = self.allowed_paths(self.context.configured_targets()?)?;
                 let Some(path) = backup::latest(&paths)? else {
@@ -306,6 +327,12 @@ impl Backups<'_> {
                 path
             }
         };
+        if !path.try_exists()? {
+            return Err(TransferError::new(
+                "FileNotFoundError",
+                format!("backup file not found: {}", path.display()),
+            ));
+        }
         let count = backup::verify(&path, &self.context.key_file, &self.context.root, None)
             .map_err(|failure| error(failure.message(&path)))?;
         Ok(Some(format!(
@@ -314,8 +341,13 @@ impl Backups<'_> {
         )))
     }
 
-    fn verify_snapshot(&self, repo: &Repository, id: &str) -> Result<usize, TransferError> {
-        require_verified(repo, id)?;
+    fn verify_snapshot(
+        &self,
+        repo: &Repository,
+        id: &str,
+        vault_tag: Option<&str>,
+    ) -> Result<usize, TransferError> {
+        require_verified(repo, id, vault_tag)?;
         let scratch = Stage::new(&self.context.home, &Path::new("/tmp").canonicalize()?)?;
         repo.restore(id, &scratch)
             .map_err(|failure| restic_error("verification", failure))?;
@@ -326,11 +358,24 @@ impl Backups<'_> {
         let ctx = self.context;
         let corporate = ctx.backup_role()? == Role::Corporate;
         let destination = expand_user(destination, &ctx.home);
-        if fs::symlink_metadata(&destination).is_ok() {
-            return Err(error(
-                "restore destination already exists; choose a new folder",
-            ));
-        }
+        let file = expand_user(file, &ctx.home);
+        let reference = restic::reference(&file);
+        let replace_empty = match fs::symlink_metadata(&destination) {
+            Ok(meta)
+                if reference.is_none()
+                    && meta.is_dir()
+                    && fs::read_dir(&destination)?.next().is_none() =>
+            {
+                true
+            }
+            Ok(_) => {
+                return Err(error(
+                    "restore destination already exists; choose a new folder",
+                ))
+            }
+            Err(failure) if failure.kind() == io::ErrorKind::NotFound => false,
+            Err(failure) => return Err(failure.into()),
+        };
         let name = destination
             .file_name()
             .ok_or_else(|| error("choose a new restore folder"))?;
@@ -349,8 +394,7 @@ impl Backups<'_> {
         if corporate && !ctx.cloud_synced(&dest).is_empty() {
             return Err(error("restore destination is in a cloud-synced folder; choose a local folder on a corporate machine"));
         }
-        let file = expand_user(file, &ctx.home);
-        let repo = restic::reference(&file)
+        let repo = reference
             .map(|(path, id)| {
                 let path = self.approved_location(path)?;
                 if dest.starts_with(&path) || path.starts_with(&dest) {
@@ -360,7 +404,7 @@ impl Backups<'_> {
             })
             .transpose()?;
         if let Some((repo, id)) = &repo {
-            require_verified(repo, id)?;
+            require_verified(repo, id, None)?;
         }
         let stage_parent = parent
             .ancestors()
@@ -388,7 +432,7 @@ impl Backups<'_> {
         if parent.canonicalize()? != parent {
             return Err(error("restore parent changed during the restore"));
         }
-        publish(&stage, &dest)?;
+        publish(&stage, &dest, replace_empty)?;
         self.emit("backup.restore", "files", count)?;
         Ok(format!("restored {count} file(s) to {}\nthe machine role is not part of a backup: a folder restored on a corporate machine is marked corporate; check with `CAREERBREW_HOME=<folder> careerbrew machine show`\n", destination.display()))
     }
@@ -460,13 +504,17 @@ fn binary() -> Result<PathBuf, TransferError> {
     restic::executable().ok_or_else(|| TransferError::new("ResticMissing", INSTALL))
 }
 
-fn require_verified(repo: &Repository, id: &str) -> Result<(), TransferError> {
+fn require_verified(
+    repo: &Repository,
+    id: &str,
+    vault_tag: Option<&str>,
+) -> Result<(), TransferError> {
     if !repo
-        .is_verified(id)
+        .is_verified(id, vault_tag)
         .map_err(|failure| restic_error("verification", failure))?
     {
         return Err(error(
-            "snapshot is absent or unverified; choose a verified snapshot",
+            "snapshot is absent, unverified, or belongs to another vault; choose a verified snapshot",
         ));
     }
     Ok(())
@@ -536,17 +584,40 @@ fn open_regular(path: &Path) -> io::Result<File> {
 
 type Manifest = BTreeMap<PathBuf, (u64, [u8; 32])>;
 
+fn excluded_source(name: &OsStr, at_root: bool) -> bool {
+    name == "cache" || name == ".staging" || (at_root && name.eq_ignore_ascii_case("machine.yaml"))
+}
+
+fn vault_has_files(root: &Path) -> io::Result<bool> {
+    let entries = match fs::read_dir(root) {
+        Ok(entries) => entries,
+        Err(failure) if failure.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(failure) => return Err(failure),
+    };
+    fn has_file(entries: fs::ReadDir, at_root: bool) -> io::Result<bool> {
+        for entry in entries {
+            snapshot_stage::check()?;
+            let entry = entry?;
+            if excluded_source(&entry.file_name(), at_root) {
+                continue;
+            }
+            let kind = entry.file_type()?;
+            if kind.is_file() || (kind.is_dir() && has_file(fs::read_dir(entry.path())?, false)?) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+    has_file(entries, true)
+}
+
 fn manifest(root: &Path, source: bool) -> Result<Manifest, TransferError> {
     fn collect(root: &Path, dir: &Path, source: bool, files: &mut Manifest) -> io::Result<()> {
         for entry in fs::read_dir(dir)? {
             snapshot_stage::check()?;
             let entry = entry?;
             let name = entry.file_name();
-            if source
-                && (name == "cache"
-                    || name == ".staging"
-                    || (dir == root && name.eq_ignore_ascii_case("machine.yaml")))
-            {
+            if source && excluded_source(&name, dir == root) {
                 continue;
             }
             let path = entry.path();
@@ -614,7 +685,14 @@ fn init(repo: &Repository) -> Result<(), TransferError> {
     repo.init().map_err(|failure| restic_error("init", failure))
 }
 
-fn publish(stage: &Path, dest: &Path) -> Result<(), TransferError> {
+fn publish(stage: &Path, dest: &Path, replace_empty: bool) -> Result<(), TransferError> {
+    if replace_empty {
+        // Renaming a directory over an existing directory fails if it has
+        // gained any entries or was replaced by a file or link.
+        return fs::rename(stage, dest).map_err(|_| {
+            error("could not publish the restore; check that the destination is empty and writable")
+        });
+    }
     let stage =
         CString::new(stage.as_os_str().as_bytes()).map_err(|_| error("invalid restore stage"))?;
     let dest = CString::new(dest.as_os_str().as_bytes())

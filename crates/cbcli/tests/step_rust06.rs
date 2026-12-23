@@ -589,6 +589,11 @@ fn backup_restore_reads_both_legacy_archive_writers() {
     )
     .unwrap();
     let python_target = home.home.join("python-archives");
+    let since_epoch = std::time::Duration::new(1_600_000_000, 125_000_000);
+    std::fs::File::open(home.data.join("work/note.txt"))
+        .unwrap()
+        .set_modified(std::time::UNIX_EPOCH + since_epoch)
+        .unwrap();
     let mut python = Command::new(repo().join(".venv/bin/python"));
     base(&mut python, &home);
     let output = python
@@ -615,6 +620,7 @@ fn backup_restore_reads_both_legacy_archive_writers() {
         ("rust", rust_archives[0].as_path()),
     ] {
         let dest = home.home.join(label);
+        std::fs::create_dir(&dest).unwrap();
         let run = |args: &[&str]| {
             let mut child = Command::new(BIN);
             base(&mut child, &home);
@@ -638,6 +644,16 @@ fn backup_restore_reads_both_legacy_archive_writers() {
             mode, 0o755,
             "{label} archive uses the historical mode filter"
         );
+        let mtime = std::fs::metadata(dest.join("work/note.txt"))
+            .unwrap()
+            .modified()
+            .unwrap();
+        let expected = if label == "python" {
+            since_epoch
+        } else {
+            std::time::Duration::from_secs(since_epoch.as_secs())
+        };
+        assert_eq!(mtime, std::time::UNIX_EPOCH + expected, "{label} mtime");
         let repeat = run(&["backup", "restore", archive, dest.to_str().unwrap()]);
         assert_eq!(repeat.status.code(), Some(2));
         assert!(String::from_utf8_lossy(&repeat.stdout).contains("already exists"));

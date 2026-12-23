@@ -133,9 +133,9 @@ impl Repository {
             .ok_or_else(|| io::Error::other("restic returned no verified snapshot id"))
     }
 
-    pub fn is_verified(&self, id: &str) -> io::Result<bool> {
+    pub fn is_verified(&self, id: &str, vault_tag: Option<&str>) -> io::Result<bool> {
         Ok(self
-            .verified(None)?
+            .verified(vault_tag)?
             .iter()
             .any(|snapshot| snapshot.id == id))
     }
@@ -146,8 +146,10 @@ impl Repository {
             .into_iter()
             .filter_map(|snapshot| {
                 let vault = snapshot.tags.into_iter().find(|tag| {
-                    tag.strip_prefix("careerbrew-vault-")
-                        .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok())
+                    vault_tag.is_none_or(|expected| tag == expected)
+                        && tag
+                            .strip_prefix("careerbrew-vault-")
+                            .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok())
                 })?;
                 valid_id(&snapshot.id).then_some((snapshot.time, snapshot.id, vault))
             })

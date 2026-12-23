@@ -7,6 +7,7 @@ use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
@@ -175,6 +176,37 @@ struct Member {
     name: String,
     data: Vec<u8>,
     mode: u32,
+    modified: SystemTime,
+}
+
+fn member_mtime<R: Read>(entry: &mut tar::Entry<'_, R>) -> Result<SystemTime, BackupError> {
+    if let Some(pax) = entry.pax_extensions()? {
+        for field in pax {
+            let field = field?;
+            if field.key_bytes() == b"mtime" {
+                let seconds: f64 = field
+                    .value()
+                    .map_err(|_| BackupError::ReadArchive)?
+                    .parse()
+                    .map_err(|_| BackupError::ReadArchive)?;
+                let duration = Duration::try_from_secs_f64(seconds.abs())
+                    .map_err(|_| BackupError::ReadArchive)?;
+                return if seconds.is_sign_negative() {
+                    UNIX_EPOCH.checked_sub(duration)
+                } else {
+                    UNIX_EPOCH.checked_add(duration)
+                }
+                .ok_or(BackupError::ReadArchive);
+            }
+        }
+    }
+    let seconds = entry
+        .header()
+        .mtime()
+        .map_err(|_| BackupError::ReadArchive)?;
+    UNIX_EPOCH
+        .checked_add(Duration::from_secs(seconds))
+        .ok_or(BackupError::ReadArchive)
 }
 
 fn members(raw: &[u8]) -> Result<Vec<Member>, BackupError> {
@@ -195,6 +227,7 @@ fn members(raw: &[u8]) -> Result<Vec<Member>, BackupError> {
             name,
             data,
             mode: entry.header().mode().unwrap_or(0o600) & 0o777,
+            modified: member_mtime(&mut entry)?,
         });
     }
     Ok(result)
@@ -438,6 +471,7 @@ fn restore_archive(
         options.write(true).create(true).truncate(true).mode(mode);
         let mut file = options.open(path)?;
         file.write_all(&member.data)?;
+        file.set_modified(member.modified)?;
         std::fs::set_permissions(
             destination.join(&member.name),
             std::fs::Permissions::from_mode(mode),

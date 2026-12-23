@@ -264,6 +264,18 @@ fn run_backup(name: &str, files: &[String], env: &Env) -> Outcome {
             emit_event: false,
         },
         Err(error) => {
+            if error.class == "FileNotFoundError" {
+                use careerbrew_vault::canon::Canon;
+                let _ = careerbrew_feed::emit(
+                    root,
+                    "cli.error",
+                    vec![
+                        ("command", Canon::Str(name.into())),
+                        ("error", Canon::Str("filenotfounderror".into())),
+                        ("via", Canon::Str(env.caps.via.into())),
+                    ],
+                );
+            }
             let mut outcome = failed(&error.message);
             completed.push_str(&outcome.stdout);
             outcome.stdout = redact(&completed);

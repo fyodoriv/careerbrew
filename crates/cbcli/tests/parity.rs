@@ -491,7 +491,15 @@ fn web_read_actions_match_python() {
     let result = web_read(&home, "backup.verify", true, true);
     let answer: serde_json::Value = serde_json::from_str(&result.stdout).unwrap();
     assert_eq!(answer["exit"], 2);
-    assert!(result.events.is_empty());
+    assert_eq!(
+        answer["output"].as_str().unwrap().trim_end(),
+        "error: backup file not found: example.backup"
+    );
+    assert_eq!(result.events.len(), 1);
+    assert!(result.events[0].contains("\"event\": \"cli.error\""));
+    assert!(result.events[0].contains("\"command\": \"backup.verify\""));
+    assert!(result.events[0].contains("\"error\": \"filenotfounderror\""));
+    assert!(result.events[0].contains("\"via\": \"ui\""));
     assert_eq!(result.files, before);
 }
 

@@ -113,6 +113,17 @@ expect "$(cb backup verify)" "restores and verifies" "verify latest"
 mkdir "$SCRATCH/fresh-home"
 out="$(HOME="$SCRATCH/fresh-home" CAREERBREW_HOME="$SCRATCH/fresh-vault" "$native" backup verify)"
 expect "$out" "${f##*/}" "discover the verified snapshot on a machine with no vault ID"
+mkdir "$SCRATCH/other-vault"
+printf 'unbacked vault\n' > "$SCRATCH/other-vault/note.txt"
+for file in '' "$f"; do
+  args=()
+  [ -z "$file" ] || args+=("$file")
+  rc=0
+  out="$(CAREERBREW_HOME="$SCRATCH/other-vault" cb backup verify "${args[@]}")" || rc=$?
+  [ "$rc" -eq 2 ] || fail "another vault's snapshot must fail verification"
+  expect "$out" "this vault has no backup" "explain why verification refused"
+  refute "$out" "ok:" "never report another vault's backup as healthy"
+done
 cb backup restore "$f" "$SCRATCH/recovered/nested/vault" >/dev/null
 diff -rq "$SCRATCH/expected" "$SCRATCH/recovered/nested/vault"
 cb backup restore "$f" "$SCRATCH/restored" >/dev/null
@@ -179,6 +190,10 @@ cb config set backup_icloud false >/dev/null
 printf 'synthetic work note\n' > "$SCRATCH/corporate/note.txt"
 peer="$(CAREERBREW_HOME="$SCRATCH/corporate" cb backup create)"
 peer="${peer#backup written and verified: }"
+rc=0
+out="$(cb backup verify "$peer")" || rc=$?
+[ "$rc" -eq 2 ] || fail "a backed-up vault must also refuse a peer's explicit snapshot"
+expect "$out" "belongs to another vault" "name the foreign snapshot refusal"
 CAREERBREW_HOME="$SCRATCH/corporate" cb backup restore "$peer" "$SCRATCH/work-only" >/dev/null
 cmp "$SCRATCH/corporate/note.txt" "$SCRATCH/work-only/note.txt"
 expect "$(cat "$SCRATCH/work-only/machine.yaml")" "role: corporate" "restored work-only vault keeps the corporate role"
@@ -259,7 +274,7 @@ mkdir "$SCRATCH/interrupt"
 cat > "$SCRATCH/interrupt/restic" <<RECORDER
 #!/bin/sh
 case " \$* " in
-  *" snapshots "*) printf '%s\n' '[{"id":"${peer##*/}","time":"2026-12-23T12:00:00Z","tags":["careerbrew-verified","careerbrew-vault-1234567890abcdef1234567890abcdef"]}]' ;;
+  *" snapshots "*) printf '%s\n' '[{"id":"${peer##*/}","time":"2026-12-23T12:00:00Z","tags":["careerbrew-verified","$tag"]}]' ;;
   *" restore "*)
     for target do :; done
     /bin/mkdir -p "\$target"
