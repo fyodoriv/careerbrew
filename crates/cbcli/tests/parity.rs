@@ -496,10 +496,15 @@ fn web_read_actions_match_python() {
         "error: backup file not found: example.backup"
     );
     assert_eq!(result.events.len(), 1);
-    assert!(result.events[0].contains("\"event\": \"cli.error\""));
-    assert!(result.events[0].contains("\"command\": \"backup.verify\""));
-    assert!(result.events[0].contains("\"error\": \"filenotfounderror\""));
-    assert!(result.events[0].contains("\"via\": \"ui\""));
+    let event = &result.events[0];
+    for field in [
+        r#"event": "cli.error""#,
+        r#"command": "backup.verify""#,
+        r#"error": "filenotfounderror""#,
+        r#"via": "ui""#,
+    ] {
+        assert!(event.split(';').any(|item| item == field), "{event}");
+    }
     assert_eq!(result.files, before);
 }
 
