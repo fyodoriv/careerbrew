@@ -70,7 +70,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "work.done" => done(args, ctx)?,
         "work.impact" => impact::run(args, ctx)?,
         "work.feed.pull" => no_sources::feed_pull(ctx).or_else(|| populated::pull(ctx))?,
-        "work.review-ask" => super::rust14::recorded_review(args, ctx)
+        "work.review-ask" => super::rust14::configured_review(args, ctx)
             .or_else(|| no_sources::review_ask(args, ctx))?,
         "work.priority.show" | "work.priority.set" | "work.priority.remove" => {
             priority::run(name, args, ctx)?

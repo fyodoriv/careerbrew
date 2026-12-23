@@ -63,7 +63,22 @@ fn fixtures() -> Result<std::path::PathBuf> {
         })
 }
 
-fn open(root: &Path, url: &str) -> Result<(Value, String, Value)> {
+type ReviewFetch<'a> = dyn Fn(&str) -> careerbrew_sources::Result<Value> + 'a;
+
+struct ReviewRead {
+    transport: careerbrew_sources::transport::Transport,
+    allowed: Option<Vec<String>>,
+    headers: Vec<(&'static str, String)>,
+}
+
+impl ReviewRead {
+    fn get(&self, url: &str) -> careerbrew_sources::Result<Value> {
+        self.transport
+            .get_json(url, &self.headers, self.allowed.as_deref())
+    }
+}
+
+fn open(root: &Path, url: &str) -> Result<(Value, String, Value, ReviewRead)> {
     let reference = parse_url(url)?;
     let connector = connector(root)?;
     let api = {
@@ -77,16 +92,24 @@ fn open(root: &Path, url: &str) -> Result<(Value, String, Value)> {
     if text(field(&reference, "host")).to_lowercase() != web_host(&api).to_lowercase() {
         return Err(review_error(format!("the link's host is not the github connector's host ({}) (fix: pass a pull request link on {})", web_host(&api), web_host(&api))));
     }
-    // Resolve through the existing secret adapter; the value never enters a
-    // report, request fixture key or event row.
-    let _ = careerbrew_sources::resolve(&text(field(&connector, "token")))?;
+    use careerbrew_sources::{http, transport};
+    use std::time::Duration;
+    let allowed = careerbrew_sources::allowed_hosts()?;
+    http::check_host(&api, allowed.as_deref())?;
+    let transport = transport::Transport::from_env().within(Duration::from_secs(60));
+    let token = transport::secret(&text(field(&connector, "token")))?;
+    let reader = ReviewRead {
+        transport,
+        allowed,
+        headers: vec![("Authorization", format!("Bearer {token}"))],
+    };
     let repo_api = format!(
         "{api}/repos/{}/{}/pulls/{}",
         text(field(&reference, "owner")),
         text(field(&reference, "repo")),
         reference["number"].as_i64().unwrap_or_default()
     );
-    let pr = careerbrew_sources::http::get_json(&fixtures()?, &repo_api, None)?;
+    let pr = reader.get(&repo_api)?;
     Ok((
         reference,
         repo_api
@@ -95,11 +118,12 @@ fn open(root: &Path, url: &str) -> Result<(Value, String, Value)> {
             .0
             .to_owned(),
         pr,
+        reader,
     ))
 }
 
-fn get(url: &str) -> Result<Option<Value>> {
-    match careerbrew_sources::http::get_json(&fixtures()?, url, None) {
+fn optional(result: careerbrew_sources::Result<Value>) -> Result<Option<Value>> {
+    match result {
         Ok(value) => Ok(Some(value)),
         Err(error) if matches!(error.status, Some(403 | 404)) => Ok(None),
         Err(error) => Err(error.into()),
@@ -258,16 +282,23 @@ pub fn is_group(handle: &str) -> bool {
 }
 
 pub fn required_approvals(repo_api: &str, base: &str) -> Result<Value> {
+    let fixture_root = fixtures()?;
+    required_approvals_from(repo_api, base, &|url| {
+        careerbrew_sources::http::get_json(&fixture_root, url, None)
+    })
+}
+
+fn required_approvals_from(repo_api: &str, base: &str, fetch: &ReviewFetch<'_>) -> Result<Value> {
     let base = careerbrew_sources::connectors::urlencode(base);
     let mut found = Vec::new();
-    if let Some(protection) = get(&format!("{repo_api}/branches/{base}/protection"))? {
+    if let Some(protection) = optional(fetch(&format!("{repo_api}/branches/{base}/protection")))? {
         let count = field(&protection, "required_pull_request_reviews")
             .and_then(|row| field(row, "required_approving_review_count"))
             .and_then(Value::as_i64)
             .unwrap_or_default();
         found.push((count, "branch protection"));
     }
-    if let Some(rules) = get(&format!("{repo_api}/rules/branches/{base}"))? {
+    if let Some(rules) = optional(fetch(&format!("{repo_api}/rules/branches/{base}")))? {
         let counts = rules
             .as_array()
             .into_iter()
@@ -351,12 +382,16 @@ pub fn owners_of(path: &str, rules: &[(Regex, Vec<String>)]) -> Vec<String> {
     hit
 }
 
-fn codeowners(repo_api: &str, base: &str) -> Result<Vec<(Regex, Vec<String>)>> {
+fn codeowners(
+    repo_api: &str,
+    base: &str,
+    fetch: &ReviewFetch<'_>,
+) -> Result<Vec<(Regex, Vec<String>)>> {
     for where_ in CODEOWNERS {
-        if let Some(got) = get(&format!(
+        if let Some(got) = optional(fetch(&format!(
             "{repo_api}/contents/{where_}?ref={}",
             careerbrew_sources::connectors::urlencode(base)
-        ))? {
+        )))? {
             if let Some(content) = field(&got, "content").and_then(Value::as_str) {
                 let compact = content.split_whitespace().collect::<String>();
                 let decoded = STANDARD
@@ -387,11 +422,12 @@ fn recent_reviewers(
     base: &str,
     number: i64,
     files: &[String],
+    fetch: &ReviewFetch<'_>,
 ) -> Result<Vec<(String, Vec<String>)>> {
-    let pulls = get(&format!(
+    let pulls = optional(fetch(&format!(
         "{repo_api}/pulls?state=closed&base={}&sort=updated&direction=desc&per_page={RECENT_PRS}",
         careerbrew_sources::connectors::urlencode(base)
-    ))?
+    )))?
     .and_then(|value| value.as_array().cloned())
     .unwrap_or_default();
     let mut order = Vec::new();
@@ -402,12 +438,14 @@ fn recent_reviewers(
             continue;
         }
         let number = pr["number"].as_i64().unwrap_or_default();
-        let theirs = get(&format!("{repo_api}/pulls/{number}/files?per_page=100"))?
-            .and_then(|value| value.as_array().cloned())
-            .unwrap_or_default()
-            .iter()
-            .map(|row| text(field(row, "filename")))
-            .collect::<Vec<_>>();
+        let theirs = optional(fetch(&format!(
+            "{repo_api}/pulls/{number}/files?per_page=100"
+        )))?
+        .and_then(|value| value.as_array().cloned())
+        .unwrap_or_default()
+        .iter()
+        .map(|row| text(field(row, "filename")))
+        .collect::<Vec<_>>();
         let mine = files
             .iter()
             .filter(|file| theirs.iter().any(|other| near(file, other)))
@@ -417,9 +455,11 @@ fn recent_reviewers(
             continue;
         }
         let author = text(field(&pr, "user").and_then(|user| field(user, "login")));
-        let reviews = get(&format!("{repo_api}/pulls/{number}/reviews?per_page=100"))?
-            .and_then(|value| value.as_array().cloned())
-            .unwrap_or_default();
+        let reviews = optional(fetch(&format!(
+            "{repo_api}/pulls/{number}/reviews?per_page=100"
+        )))?
+        .and_then(|value| value.as_array().cloned())
+        .unwrap_or_default();
         let reviewers = reviews
             .iter()
             .filter(|review| !bot(field(review, "user").unwrap_or(&json!({}))))
@@ -518,7 +558,8 @@ fn what(paths: &[String], all_files: &[String]) -> String {
 }
 
 pub fn build(root: &Path, url: &str, extra: &[String]) -> Result<Value> {
-    let (reference, repo_api, pr) = open(root, url)?;
+    let (reference, repo_api, pr, reader) = open(root, url)?;
+    let fetch = |url: &str| reader.get(url);
     let base = {
         let value = text(field(&pr, "base").and_then(|base| field(base, "ref")));
         if value.is_empty() {
@@ -529,20 +570,17 @@ pub fn build(root: &Path, url: &str, extra: &[String]) -> Result<Value> {
     };
     let author = text(field(&pr, "user").and_then(|user| field(user, "login")));
     let number = reference["number"].as_i64().unwrap_or_default();
-    let files = careerbrew_sources::http::get_json(
-        &fixtures()?,
-        &format!("{repo_api}/pulls/{number}/files?per_page=100"),
-        None,
-    )?
-    .as_array()
-    .cloned()
-    .unwrap_or_default()
-    .iter()
-    .map(|row| text(field(row, "filename")))
-    .collect::<Vec<_>>();
-    let required = required_approvals(&repo_api, &base)?;
+    let files = reader
+        .get(&format!("{repo_api}/pulls/{number}/files?per_page=100"))?
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .iter()
+        .map(|row| text(field(row, "filename")))
+        .collect::<Vec<_>>();
+    let required = required_approvals_from(&repo_api, &base, &fetch)?;
     let needed = (required["count"].as_i64().unwrap_or_default() as usize).max(MIN_PEOPLE);
-    let rules = codeowners(&repo_api, &base)?;
+    let rules = codeowners(&repo_api, &base, &fetch)?;
     let mut owned = Vec::<(String, Vec<String>)>::new();
     let mut groups = BTreeSet::new();
     for file in &files {
@@ -557,7 +595,7 @@ pub fn build(root: &Path, url: &str, extra: &[String]) -> Result<Value> {
         }
     }
     owned.sort_by_key(|left| std::cmp::Reverse(left.1.len()));
-    let recent = recent_reviewers(&repo_api, &base, number, &files)?;
+    let recent = recent_reviewers(&repo_api, &base, number, &files, &fetch)?;
     let requested = field(&pr, "requested_reviewers")
         .and_then(Value::as_array)
         .into_iter()
@@ -701,7 +739,7 @@ pub fn check(root: &Path, text_: &str, needed: usize, author: &str) -> Result<Va
 }
 
 pub fn check_pr(root: &Path, url: &str, text_: &str) -> Result<Value> {
-    let (_reference, repo_api, pr) = open(root, url)?;
+    let (_reference, repo_api, pr, reader) = open(root, url)?;
     let base = {
         let value = text(field(&pr, "base").and_then(|base| field(base, "ref")));
         if value.is_empty() {
@@ -710,7 +748,7 @@ pub fn check_pr(root: &Path, url: &str, text_: &str) -> Result<Value> {
             value
         }
     };
-    let required = required_approvals(&repo_api, &base)?;
+    let required = required_approvals_from(&repo_api, &base, &|url| reader.get(url))?;
     check(
         root,
         text_,

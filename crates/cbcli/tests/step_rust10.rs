@@ -14,6 +14,44 @@ use common::*;
 
 const NOW: &str = "2026-11-20T09:00:00";
 
+#[test]
+fn configured_graph_scan_keeps_interviews_out_of_stdout() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "native-graph-mail",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "mail.yaml",
+                "accounts: [{name: example, kind: graph, token: 'env:SYNTHETIC_MAIL_TOKEN'}]\n",
+            ),
+        ],
+    });
+    let fixtures = tempfile::tempdir().unwrap();
+    let graph = fixtures.path().join("graph.microsoft.com");
+    std::fs::create_dir(&graph).unwrap();
+    std::fs::write(
+        graph.join("v1.0_me_mailFolders_inbox_messages.json"),
+        r#"{"value":[{"id":"mail-demo-1","subject":"Sample interview invitation","receivedDateTime":"2026-11-19T10:00:00Z","from":{"emailAddress":{"address":"sam@example.com"}}}]}"#,
+    )
+    .unwrap();
+    with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.path().to_str().unwrap(),
+    );
+    with_env(&mut home, "SYNTHETIC_MAIL_TOKEN", "synthetic-mail-value");
+    let observed = observe(&home, &["mail", "scan"], &Side::Native);
+    assert_eq!(observed.code, Some(0), "{observed:?}");
+    assert!(observed.stdout.contains("interview=1"));
+    assert!(!observed.stdout.contains("Sample interview invitation"));
+    let inbox = std::fs::read_to_string(home.data.join("jobs/inbox.jsonl")).unwrap();
+    assert!(inbox.contains("mail-demo-1"));
+    assert!(!inbox.contains("synthetic-mail-value"));
+}
+
 /// A profile that is not a mapping: Python's `say` cannot read its terms
 /// and stops, so the native handler refuses.
 const ODD_PROFILE: (&str, &str) = ("profile.yaml", "- one\n- two\n");

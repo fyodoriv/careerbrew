@@ -3,6 +3,7 @@
 
 use crate::{field, resolve, text, Result, SourceError};
 use serde_json::{json, Value};
+use std::collections::BTreeSet;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Message {
@@ -17,6 +18,182 @@ impl Message {
     pub fn to_json(&self) -> Value {
         json!({"id": self.id, "sender": self.sender, "subject": self.subject, "received": self.received, "account": self.account})
     }
+}
+
+const MAIL_PAGE_SIZE: usize = 100;
+const MAIL_PAGE_LIMIT: usize = 5;
+
+pub struct MailboxRead {
+    pub messages: Vec<Message>,
+    pub cut_at: Option<usize>,
+}
+
+fn mailbox(messages: Vec<Message>, partial: bool) -> MailboxRead {
+    MailboxRead {
+        cut_at: partial.then_some(messages.len()),
+        messages,
+    }
+}
+
+fn field_array<'a>(value: &'a Value, key: &str) -> Result<&'a [Value]> {
+    value[key]
+        .as_array()
+        .map(Vec::as_slice)
+        .ok_or_else(|| SourceError::new("KeyError", format!("mail response missing {key}")))
+}
+
+/// Read the same bounded metadata pages as the mailbox command.
+pub fn scan_graph(
+    account: &Value,
+    since: &str,
+    transport: &crate::transport::Transport,
+    allowed: Option<&[String]>,
+) -> Result<MailboxRead> {
+    let api = account["api"]
+        .as_str()
+        .unwrap_or(crate::connectors::GRAPH_API)
+        .trim_end_matches('/');
+    let origin = crate::http::parse_url(api)?;
+    crate::http::check_host(api, allowed)?;
+    let token = crate::transport::outlook_bearer(transport, account, allowed)?;
+    let headers = [("Authorization", format!("Bearer {token}"))];
+    let mut url = format!("{api}/me/mailFolders/inbox/messages?$select=id,internetMessageId,from,subject,receivedDateTime&$top={MAIL_PAGE_SIZE}&$orderby=receivedDateTime%20desc&$filter=receivedDateTime%20ge%20{since}");
+    let mut messages = Vec::new();
+    for page in 0..MAIL_PAGE_LIMIT {
+        let data = transport.get_json(&url, &headers, allowed)?;
+        for row in field_array(&data, "value")? {
+            let id = row["internetMessageId"]
+                .as_str()
+                .filter(|id| !id.is_empty())
+                .or_else(|| row["id"].as_str())
+                .ok_or_else(|| SourceError::new("KeyError", "mail response missing id"))?;
+            messages.push(Message {
+                id: id.to_owned(),
+                sender: text(field(&row["from"]["emailAddress"], "address")).to_lowercase(),
+                subject: text(field(row, "subject")),
+                received: text(field(row, "receivedDateTime")),
+                account: account["name"].as_str().unwrap_or("graph").to_owned(),
+            });
+        }
+        let Some(next) = data["@odata.nextLink"]
+            .as_str()
+            .filter(|link| !link.is_empty())
+        else {
+            return Ok(mailbox(messages, false));
+        };
+        if page + 1 == MAIL_PAGE_LIMIT {
+            break;
+        }
+        let target = crate::http::parse_url(next)?;
+        if (target.scheme, target.host, target.port)
+            != (origin.scheme.clone(), origin.host.clone(), origin.port)
+        {
+            return Err(SourceError::new(
+                "RuntimeError",
+                "Mail page points to another origin",
+            ));
+        }
+        url = next.to_owned();
+    }
+    Ok(mailbox(messages, true))
+}
+
+/// Query one JMAP Inbox and reject pages whose IDs or position changed.
+pub fn scan_jmap(
+    account: &Value,
+    since: &str,
+    transport: &crate::transport::Transport,
+    allowed: Option<&[String]>,
+) -> Result<MailboxRead> {
+    let session_url = account["session_url"]
+        .as_str()
+        .unwrap_or("https://api.fastmail.com/jmap/session");
+    crate::http::check_host(session_url, allowed)?;
+    let token = crate::transport::secret(&text(field(account, "token")))?;
+    let headers = [("Authorization", format!("Bearer {token}"))];
+    let session = transport.get_json(session_url, &headers, allowed)?;
+    let id = session["primaryAccounts"]["urn:ietf:params:jmap:mail"]
+        .as_str()
+        .ok_or_else(|| SourceError::new("KeyError", "JMAP mail account missing"))?;
+    let api = session["apiUrl"]
+        .as_str()
+        .ok_or_else(|| SourceError::new("KeyError", "JMAP API URL missing"))?;
+    let using = ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:mail"];
+    let query = json!({"using": using, "methodCalls": [["Mailbox/query", {"accountId": id, "filter": {"role": "inbox"}}, "0"]]});
+    let boxes = transport.post_json(api, &headers, &query, allowed)?;
+    let inbox = field_array(&boxes, "methodResponses")?
+        .iter()
+        .find(|row| row[0] == "Mailbox/query")
+        .and_then(|row| row[1]["ids"].as_array())
+        .filter(|ids| ids.len() == 1)
+        .and_then(|ids| ids[0].as_str())
+        .ok_or_else(|| SourceError::new("RuntimeError", "Cannot identify the inbox"))?;
+    let mut messages = Vec::new();
+    let mut position = 0;
+    for _ in 0..MAIL_PAGE_LIMIT {
+        let request = json!({
+            "using": using, "methodCalls": [
+                ["Email/query", {"accountId": id, "filter": {"inMailbox": inbox, "after": since},
+                    "sort": [{"property": "receivedAt", "isAscending": false}], "limit": MAIL_PAGE_SIZE,
+                    "position": position, "calculateTotal": true}, "0"],
+                ["Email/get", {"accountId": id, "#ids": {"resultOf": "0", "name": "Email/query", "path": "/ids"},
+                    "properties": ["id", "messageId", "from", "subject", "receivedAt"]}, "1"],
+            ]
+        });
+        let response = transport.post_json(api, &headers, &request, allowed)?;
+        let answers = field_array(&response, "methodResponses")?;
+        let answer = |name: &str| {
+            answers
+                .iter()
+                .rev()
+                .find(|row| row[0] == name)
+                .map(|row| &row[1])
+        };
+        let (Some(query), Some(result)) = (answer("Email/query"), answer("Email/get")) else {
+            return Err(SourceError::new("RuntimeError", "Inbox read failed"));
+        };
+        let rows = field_array(result, "list")?;
+        let ids = field_array(query, "ids")?;
+        let requested = ids.iter().map(Value::as_str).collect::<BTreeSet<_>>();
+        let returned = rows
+            .iter()
+            .map(|row| row["id"].as_str())
+            .collect::<BTreeSet<_>>();
+        if requested != returned || query["position"].as_u64().unwrap_or(position) != position {
+            return Err(SourceError::new(
+                "RuntimeError",
+                "Inbox changed during read",
+            ));
+        }
+        for row in rows {
+            let id = row["messageId"][0]
+                .as_str()
+                .or_else(|| row["id"].as_str())
+                .ok_or_else(|| SourceError::new("KeyError", "mail response missing id"))?;
+            messages.push(Message {
+                id: id.to_owned(),
+                sender: text(field(&row["from"][0], "email")).to_lowercase(),
+                subject: text(field(row, "subject")),
+                received: text(field(row, "receivedAt")),
+                account: account["name"].as_str().unwrap_or("jmap").to_owned(),
+            });
+        }
+        position += ids.len() as u64;
+        if let Some(total) = query["total"].as_u64() {
+            if position >= total {
+                return Ok(mailbox(messages, false));
+            }
+            if ids.is_empty() {
+                return Err(SourceError::new(
+                    "RuntimeError",
+                    "Inbox page made no progress",
+                ));
+            }
+        } else if (ids.len() as u64) < query["limit"].as_u64().unwrap_or(MAIL_PAGE_SIZE as u64) {
+            return Ok(mailbox(messages, false));
+        }
+    }
+    Ok(mailbox(messages, true))
 }
 
 pub fn graph(account: &Value, fetch: crate::connectors::Fetch) -> Result<Vec<Message>> {
@@ -263,21 +440,34 @@ fn message_from_headers(raw: &str, fallback: &str, account: &str) -> Message {
     }
 }
 
+pub fn interview_message(message: &Message) -> bool {
+    use std::sync::OnceLock;
+    static PATTERN: OnceLock<regex::Regex> = OnceLock::new();
+    if matches!(
+        message.sender.as_str(),
+        "jobalerts-noreply@linkedin.com" | "jobs-noreply@linkedin.com"
+    ) {
+        return false;
+    }
+    PATTERN.get_or_init(|| {
+        regex::RegexBuilder::new(r"\b(interview(?:s|ing)?|phone screen|onsite|on-site|technical screen|recruiter (?:call|screen|chat)|(?:job|employment) offer|offer letter|coding challenge|take[- ]home|assessment)\b")
+            .case_insensitive(true)
+            .build()
+            .expect("the fixed Python interview regex is valid")
+    }).is_match(&message.subject)
+}
+
 pub fn classify(messages: &[Message]) -> Value {
     let mut linkedin_alert = Vec::new();
     let mut linkedin_application = Vec::new();
     let mut interview = Vec::new();
     let mut other = Vec::new();
-    let interview_pattern = regex::RegexBuilder::new(r"\b(interview(?:s|ing)?|phone screen|onsite|on-site|technical screen|recruiter (?:call|screen|chat)|(?:job|employment) offer|offer letter|coding challenge|take[- ]home|assessment)\b")
-        .case_insensitive(true)
-        .build()
-        .expect("the fixed Python interview regex is valid");
     for message in messages {
         if message.sender == "jobalerts-noreply@linkedin.com" {
             linkedin_alert.push(message.id.clone());
         } else if message.sender == "jobs-noreply@linkedin.com" {
             linkedin_application.push(message.id.clone());
-        } else if interview_pattern.is_match(&message.subject) {
+        } else if interview_message(message) {
             interview.push(message.id.clone());
         } else {
             other.push(message.id.clone());

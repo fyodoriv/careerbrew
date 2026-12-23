@@ -1912,7 +1912,7 @@ pub(super) fn serve_promo(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<
     use careerbrew_reports::charts::{Fmt, Report};
 
     let started = std::time::Instant::now();
-    if !ctx.root.is_absolute() || !same_knowledge() || ctx.team_defaults_present() {
+    if !ctx.root.is_absolute() || !same_knowledge() {
         return None;
     }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
@@ -1932,12 +1932,17 @@ pub(super) fn serve_promo(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<
     if !plain_map(&settings) {
         return None;
     }
+    let team = ctx.team_layers()?;
     let pick = |flag: &str, key: &str, default: &str| -> Option<String> {
         if let Some(text) = args.text(flag).filter(|t| !t.is_empty()) {
             return Some(text.to_owned());
         }
         match get(&settings, key) {
-            None => Some(default.to_owned()),
+            None => match team.get(key) {
+                Some((Canon::Str(value), _)) => Some(value.clone()),
+                Some(_) => None,
+                None => Some(default.to_owned()),
+            },
             Some(Canon::Str(text)) => Some(text.clone()),
             Some(_) => None,
         }
@@ -1958,8 +1963,8 @@ pub(super) fn serve_promo(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<
     if !plain_id(&ladder) || !plain_id(&level) {
         return None;
     }
-    // A plugin home returned above.
-    let ladders = ladder_hashes(&files, &[])?;
+    let plugins = careerbrew_setup::redaction::installed()?;
+    let ladders = ladder_hashes(&files, &plugins)?;
     let record = ladders
         .records
         .get(&ladder)

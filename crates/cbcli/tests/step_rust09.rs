@@ -1063,6 +1063,33 @@ fn plugin_terms_hide_words_in_the_feed_hint_and_draft_summary() {
 }
 
 #[test]
+fn plugin_ladder_is_used_for_promotion_validation() {
+    strict(NOW);
+    let h = empty_home(
+        "plugin-ladder-validation",
+        &[
+            (".plaintext", ""),
+            PLUGIN_LOCK,
+            ("plugins/example-plugin/careerbrew-plugin.yaml", "name: example-plugin\nversion: '1'\nprovides: {ladders: ladder.yaml}\npolicy: {agent_may_read_business: false}\n"),
+            ("plugins/example-plugin/ladder.yaml", "id: demo-steps\nname: Demo steps\nlevels: [senior]\ncompetencies: [{id: review, name: Review, weight: 1, signals: [review], expect: {senior: 1}}]\n"),
+        ],
+    );
+    compare_live(
+        &h,
+        &[
+            "work",
+            "promo",
+            "--ladder",
+            "demo-steps",
+            "--level",
+            "invalid",
+        ],
+        true,
+        "plugin ladder level",
+    );
+}
+
+#[test]
 fn plugin_sources_and_a_metrics_ban_hand_off_before_writing() {
     strict(NOW);
     let h = empty_home(

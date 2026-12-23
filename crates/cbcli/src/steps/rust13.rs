@@ -119,22 +119,15 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         {
             return None;
         }
-        if matches!(name, "work.promo" | "day.inbox") {
-            // The document builder reads only the local ladder files.
+        if name == "day.inbox" {
+            // These inputs can add candidates beyond the ladder proposal.
             let layers = ctx.team_layers()?;
-            if ["ladder", "target_level", "project_priority"]
-                .iter()
-                .any(|key| layers.contains_key(*key))
-            {
+            if layers.contains_key("project_priority") {
                 return None;
             }
             use careerbrew_setup::redaction::{installed, plugin_resources};
             let plugins = installed()?;
-            if name == "work.promo" {
-                if !plugin_resources(&plugins, "ladders")?.is_empty() {
-                    return None;
-                }
-            } else if !plugin_resources(&plugins, "evidence_sources")?.is_empty()
+            if !plugin_resources(&plugins, "evidence_sources")?.is_empty()
                 || !plugin_resources(&plugins, "proofs")?.is_empty()
             {
                 return None;
@@ -2125,7 +2118,13 @@ const INBOX_ABSENT: [&str; 9] = [
 
 /// The settings keys this handler reads as Python does. Any other key could
 /// change a `config.get` value (`inbox_expire_done`, `project_priority`).
-const INBOX_SETTINGS: [&str; 4] = ["backup_targets", "ladder", "target_level", "timezone"];
+const INBOX_SETTINGS: [&str; 5] = [
+    "backup_targets",
+    "ladder",
+    "selected_team",
+    "target_level",
+    "timezone",
+];
 
 /// One gap: its id, name and coverage.
 pub(super) type Gap = (String, String, f64);
@@ -2155,9 +2154,14 @@ fn top_gap(
     if settings.keys().any(|key| !keys.contains(&key.as_str())) {
         return None;
     }
+    let team = ctx.team_layers()?;
     let setting = |key: &str, default: &str| -> Option<String> {
         match settings.get(key) {
-            None => Some(default.to_owned()),
+            None => match team.get(key) {
+                Some((Canon::Str(value), _)) => Some(value.clone()),
+                Some(_) => None,
+                None => Some(default.to_owned()),
+            },
             Some(value) => value.as_str().map(str::to_owned),
         }
     };
@@ -3081,12 +3085,17 @@ fn work_promo(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let settings = super::rust18::read_map_yaml(&ctx.root.join("settings.yaml"))?;
+    let team = ctx.team_layers()?;
     let pick = |flag: &str, key: &str, default: &str| -> Option<String> {
         if let Some(text) = args.text(flag).filter(|t| !t.is_empty()) {
             return Some(text.to_owned());
         }
         match settings.get(key) {
-            None => Some(default.to_owned()),
+            None => match team.get(key) {
+                Some((Canon::Str(value), _)) => Some(value.clone()),
+                Some(_) => None,
+                None => Some(default.to_owned()),
+            },
             Some(value) => value.as_str().map(str::to_owned),
         }
     };

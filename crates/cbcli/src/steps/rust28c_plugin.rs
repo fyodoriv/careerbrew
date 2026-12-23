@@ -417,11 +417,18 @@ fn check_prior_plugins(
             || plugin.manifest.get("name")?.as_str()? != plugin.name
             || !plugin.entry.get("commands")?.as_array()?.is_empty()
             || !plugin.entry.get("extends")?.is_null()
-            || plugin
-                .manifest
-                .as_object()?
-                .keys()
-                .any(|key| !matches!(key.as_str(), "name" | "version" | TERMS_FIELD))
+            || plugin.manifest.as_object()?.keys().any(|key| {
+                !matches!(
+                    key.as_str(),
+                    "name"
+                        | "version"
+                        | "description"
+                        | "requires"
+                        | "provides"
+                        | "live"
+                        | TERMS_FIELD
+                )
+            })
         {
             return None;
         }
@@ -519,7 +526,6 @@ fn scaffold(
     for path in [
         installed.clone(),
         ctx.root.join("plugins/.staging"),
-        ctx.root.join("work/connectors.yaml"),
         ctx.root.join("agentbrew/Agentfile.yaml"),
     ] {
         if !absent(&path) {
@@ -702,8 +708,31 @@ fn scaffold(
         conns.push(map(c));
         todo.push(format!("careerbrew secret set {prefix}.{tool}"));
     }
-    let connectors_text =
-        crate::pyyaml::safe_dump(&Canon::Map(vec![(s("connectors"), Canon::List(conns))]))?;
+    let connectors_path = ctx.root.join("work/connectors.yaml");
+    if std::fs::symlink_metadata(&connectors_path).is_ok_and(|meta| !meta.is_file()) {
+        return None;
+    }
+    let Canon::Map(mut saved) = store
+        .read_yaml(&connectors_path, Canon::Map(Vec::new()), false)
+        .ok()?
+    else {
+        return None;
+    };
+    if let Some((_, value)) = saved.iter_mut().find(|(key, _)| *key == s("connectors")) {
+        let Canon::List(existing) = value else {
+            return None;
+        };
+        for row in existing.iter() {
+            super::rust14::string(row, "kind")?;
+        }
+        existing.retain(|row| {
+            !super::rust14::string(row, "kind").is_some_and(|kind| tools.contains(&kind))
+        });
+        existing.extend(conns);
+    } else {
+        saved.push((s("connectors"), Canon::List(conns)));
+    }
+    let connectors_text = crate::pyyaml::safe_dump(&Canon::Map(saved))?;
     let now = careerbrew_feed::now();
     let installed_at = now
         .with_timezone(&chrono::Utc)
@@ -758,9 +787,7 @@ fn scaffold(
     store.write_json(&lock_path, &lock).ok()?;
     emit_fields(&ctx.root, "plugin.add", &[("status", s("ok"))]);
     std::fs::create_dir_all(ctx.root.join("work")).ok()?;
-    store
-        .write_text(&ctx.root.join("work/connectors.yaml"), &connectors_text)
-        .ok()?;
+    store.write_text(&connectors_path, &connectors_text).ok()?;
 
     // From here `privacy.redact` reads the plugin's terms.
     let say = |text: &str| format!("{}\n", careerbrew_policy::outputs::redact(text, &terms));

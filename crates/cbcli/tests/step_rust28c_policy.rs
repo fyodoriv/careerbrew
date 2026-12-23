@@ -261,6 +261,17 @@ fn plugin_runs(h: &Home) {
 #[test]
 fn plugin_new_creates_the_plugin_like_python() {
     strict(NOW);
+    plugin_runs(&plugin_home(
+        "rust28c-plugin-existing-connectors",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (
+                "work/connectors.yaml",
+                "connectors: [{kind: zoom, token: 'env:SYNTHETIC_REFERENCE'}]\n",
+            ),
+        ],
+    ));
     plugin_runs(&home());
     plugin_runs(&plugin_home(
         "rust28c-plugin-sealed",

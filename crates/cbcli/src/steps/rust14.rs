@@ -990,17 +990,18 @@ fn live_start(args: &Parsed, ctx: &Ctx, started: Instant, terms: &[String]) -> O
     })
 }
 
-pub(super) fn recorded_review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+pub(super) fn configured_review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // The caller reads the terms and redacts the result.
-    if !inputs_ok(ctx)
+    if !context_ok(ctx)
         || !event_version_ok()
         || ctx.terminal()
-        || !Path::new(&std::env::var_os("CAREERBREW_HTTP_FIXTURES")?).is_dir()
-        || !ctx.root.join("work/connectors.yaml").is_file()
+        || ctx.plugins_grant_business()
+        || (ctx.plugins_present() && !ctx.root.join("plugins").is_dir())
     {
         return None;
     }
-    read_yaml(&ctx.root, "work/connectors.yaml")?;
+    let configs = careerbrew_feed::sources::inventory(&ctx.root).ok()?;
+    configs.iter().find(|row| row["kind"] == "github")?;
     let check = match args.text("check").filter(|name| !name.is_empty()) {
         Some(name) => Some(input_file(name)?),
         None => None,
@@ -1652,7 +1653,11 @@ mod tests {
         };
         let root = std::path::Path::new(&dir).join("records");
         fs::create_dir_all(root.join("work")).unwrap();
-        fs::write(root.join("work/connectors.yaml"), "connectors: []\n").unwrap();
+        fs::write(
+            root.join("work/connectors.yaml"),
+            "connectors: [{kind: github, token: 'env:SYNTHETIC_REFERENCE'}]\n",
+        )
+        .unwrap();
         let ctx = Ctx {
             reason: Default::default(),
             root,
@@ -1665,10 +1670,10 @@ mod tests {
         };
         let args = crate::args::parse(ctx.reg, "work.review-ask", &["invalid-url".into()]).unwrap();
         // Even a local URL validation error is a served review.
-        assert!(super::recorded_review(&args, &ctx).is_some());
+        assert!(super::configured_review(&args, &ctx).is_some());
         let lock = ctx.root.join("plugins.lock.json");
         fs::write(&lock, r#"{"plugins":{}}"#).unwrap();
-        assert!(super::recorded_review(&args, &ctx).is_none());
+        assert!(super::configured_review(&args, &ctx).is_none());
 
         let profile = ctx.root.join("profile.yaml");
         fs::write(&profile, "sensitive: [2026-11-20, '2026-11-21']\n").unwrap();

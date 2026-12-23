@@ -4,6 +4,10 @@ The [feature inventory](feature-inventory.md#connect) lists what connector setup
 
 ## Connectors
 
+Configured review asks use the connector's host policy and bounded native reads. Agent output shows approval counts and keeps the review draft hidden unless business reading is allowed.
+
+Mail scans support configured Graph and JMAP accounts, including bounded mailbox pages and the existing interview inbox. Graph paging stops when the next page points to a different origin.
+
 careerbrew reads your own activity from work tools and turns it into evidence (metadata only: title, date, link, tags). Evidence never holds message bodies or document text. The work feed is different: it keeps each event's original, a message's text included, encrypted for `feed_keep_days` days (default 30, see [Work feed](#work-feed)).
 
 `careerbrew connect <tool>` is guided: it prints where to create the token, what it looks like, and its scope; asks for missing fields (Jira needs your email); for Jira, GitHub, Outlook and PagerDuty it checks the token on a who-am-I endpoint (for example Jira `/rest/api/3/myself`, GitHub `/user`) and saves nothing when it fails (`--no-verify` skips the check). The other connectors (for example Slack, Google Docs and Zoom) have no check endpoint: the token is saved unchecked, and the first `careerbrew work collect` tests it. A scoped Atlassian token is moved to `https://api.atlassian.com/ex/jira/<cloudId>` automatically. With `--api https://<host>/api/v3`, the GitHub token page shown is that Enterprise host's; a company plugin's `connector_defaults` fill the site URL, API, and token page. The Setup view in the web app lists the steps for every connector that is not ready.
