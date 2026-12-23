@@ -51,7 +51,7 @@ pub struct Scenario {
 }
 
 /// One run's observable result.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Observed {
     pub code: Option<i32>,
     pub stdout: String,

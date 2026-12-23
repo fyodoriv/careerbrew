@@ -2629,7 +2629,7 @@ def cmd_research_stale(a: argparse.Namespace) -> int:
         flag = " [pipeline]" if r["in_pipeline"] else ""
         say(f"  {r['age_days']}d  {r['id']}{flag}  {r['url']}  ({', '.join(r['companies']) or 'strategy'})")
     if rows:
-        say("re-check with the browser-research skill, then rerun scripts/import-research.py")
+        say("re-check with the browser-research skill, then rerun cargo xtask import-research")
     return 0
 
 

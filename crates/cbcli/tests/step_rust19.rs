@@ -44,6 +44,20 @@ fn refused(home: &Home, args: &[&str], label: &str) {
     oracle::job_case(home, args, false, label);
 }
 
+/// The records hold the hint as it was before the importer moved to xtask.
+/// The second pair is the same hint after a term hides "research".
+const RENAMED_IMPORTER: &[(&str, &str)] = &[
+    ("cargo xtask import-research", "scripts/import-research.py"),
+    (
+        "cargo xtask import-[REDACTED]",
+        "scripts/import-[REDACTED].py",
+    ),
+];
+
+fn stale_same(home: &Home, args: &[&str], label: &str) {
+    oracle::job_case_renamed(home, args, true, label, RENAMED_IMPORTER);
+}
+
 /// A corporate home. `machine set corporate` refuses while job-hunt data is
 /// present, so it holds none.
 fn corporate(id: &'static str) -> Home {
@@ -338,13 +352,18 @@ fn research_stale_matches_python() {
         cli: &[],
         files: &[],
     });
-    same(&empty, &["research", "stale"], "research.stale none due");
-    same(
+    stale_same(&empty, &["research", "stale"], "research.stale none due");
+    stale_same(
         &empty,
         &["research", "stale", "--days", "10", "--top", "3"],
         "research.stale due",
     );
-    same(
+    let text = native(&empty, &["research", "stale", "--days", "10", "--top", "3"]);
+    assert!(
+        text.ends_with("skill, then rerun cargo xtask import-research\n"),
+        "{text}"
+    );
+    stale_same(
         &empty,
         &["research", "stale", "--days", "10", "--top", "0"],
         "research.stale top 0",
@@ -354,7 +373,7 @@ fn research_stale_matches_python() {
         cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
         files: &[PLAN],
     });
-    same(
+    stale_same(
         &planned,
         &["research", "stale", "--days", "30"],
         "research.stale pipeline first",
@@ -1174,7 +1193,7 @@ fn lines_are_redacted_as_say_does() {
         &["interview", "Acme Co!"],
         &["interview", "Acme Co!", "--show"],
     ] {
-        same(&home, args, "say-jobs readers");
+        stale_same(&home, args, "say-jobs readers");
     }
     let text = native(&home, &["interview-patterns"]);
     assert!(text.starts_with("shared across "), "{text}");
@@ -1240,7 +1259,7 @@ fn redaction_refuses_what_it_cannot_copy() {
         "a term across the count line and the hint line",
     );
     // With rows between the two lines, and with one line, it serves.
-    same(
+    stale_same(
         &across,
         &["research", "stale", "--days", "10", "--top", "3"],
         "say-across rows",
