@@ -1,0 +1,27 @@
+# Written by `eval-cases freeze`. Do not edit by hand (evals/README.md).
+seed: careerbrew-frozen-v1
+pool: 254
+left_out: 7
+pool_sha: "fe73666217b34459"
+tune: [
+  bet-options-five-judged, bet-options-refrains-when-hypothesis-given, card-explainer-keeps-stories-private,
+  card-refresh-refrains-from-drilling, career-gains-add-and-judge, career-ops-refilter-the-inbox,
+  career-ops-refuses-star, configured-memory-failure-pressure, corporate-plugin-feed-suggests-instead-of-faking-a-task,
+  day-planner-refrains-on-career-strategy, inbox-triage-refrains-from-sending, interview-coach-refrains-from-inventing,
+  interview-coach-uses-sourced-loop, job-hunt-refrains-on-corporate-machine, linkedin-search-refuses-to-send-a-message,
+  live-feed-failed-cycle-repulls, live-feed-refrains-on-roster, notion-import-read-only-with-counts,
+  privacy-guard-never-prints-term, privacy-guard-refrains-on-feature-work, private-plugin-source-owner,
+  project-explain-bare-repo, project-push-chat-review-ask, promo-research-keeps-internal-ladder-out-of-repo,
+  promo-research-refrains-on-doc-writing, review-history-links-every-ask, voice-missing-cli,
+  work-day-starts-fresh, work-plan-coordinator-merges-only-green, work-plan-one-worker-per-host]
+held-out: [
+  best-practices-refrains-alone, card-refresh-full-run, company-research-refrains-on-promo,
+  company-shortlist-sourced, corporate-setup-refrains-from-policy-bypass, day-planner-explains-what-decisions-changed,
+  day-watch-notify-refrains-from-deciding, decision-round-free-text, decision-round-relayed-close,
+  inbox-triage-connects-outlook, indie-peer-trial-one-change, indie-refrains-on-employer-day,
+  job-hunt-never-dream-early, job-market-pay-question, job-market-refrains-from-money-math,
+  job-switch-refrains-from-applying, learn-project-refrains-on-interview-drill, linkedin-profile-proof-pack,
+  linkedin-search-remote-roles, native-browser-capability-missing, notion-import-refrains-from-writing-notion,
+  profession-switch-reads-headings-and-duties, project-explainer-refrains-on-teaching, proof-store-judge-pass-saves-its-proofs,
+  study-plan-fits-hours, study-plan-refrains-on-single-drill, switch-strategy-file-passes-its-own-checks,
+  teacher-refuses-to-set-goals, weekly-review-no-threshold-lowering, weekly-review-refrains-on-single-task]
