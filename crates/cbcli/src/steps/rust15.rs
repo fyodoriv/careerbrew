@@ -1655,7 +1655,8 @@ fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             text.push('}');
         }
         text.push_str("}\n");
-        return Some(out(text, code));
+        // A finding names plugin paths and steps, so the text is redacted.
+        return super::said(out(text, code), terms, Said::One);
     }
     let limit = |step: &str| {
         limits

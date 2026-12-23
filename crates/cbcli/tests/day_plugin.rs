@@ -341,3 +341,86 @@ fn day_commands_in_a_plugin_home_are_native_and_match_python() {
     }
     assert!(failed.is_empty(), "{}", failed.join("\n\n"));
 }
+
+/// The recorded case of this name, its home on disk.
+fn served(name: &str, change: impl FnOnce(&mut Value)) -> (tempfile::TempDir, PathBuf, Value) {
+    let record: Value = serde_json::from_str(include_str!("fixtures/day_plugin.json")).unwrap();
+    let cases = record["cases"].as_array().unwrap();
+    let mut case = cases.iter().find(|c| c["name"] == name).unwrap().clone();
+    change(&mut case);
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    home_of(&case, &base);
+    (temp, base, case)
+}
+
+/// Puts the plugin's source checkout one commit behind its upstream and
+/// returns the checkout's commit.
+fn behind(base: &Path) -> String {
+    let source = base.join("src");
+    git(base, base, &["clone", "-q", "src", "upstream"]);
+    let upstream = base.join("upstream");
+    std::fs::write(upstream.join("NEWS.md"), "news\n").unwrap();
+    git(&upstream, base, &["add", "-A"]);
+    git(&upstream, base, &["commit", "-qm", "test: move upstream"]);
+    let url = upstream.display().to_string();
+    git(&source, base, &["remote", "add", "origin", &url]);
+    git(&source, base, &["fetch", "-q", "origin"]);
+    git(&source, base, &["branch", "-q", "-u", "origin/main"]);
+    git(&source, base, &["rev-parse", "HEAD"])
+}
+
+#[test]
+fn day_start_names_the_plugin_refresh_after_a_plugin_folder_moved() {
+    let (_temp, base, case) = served("start", |_| {});
+    let before = behind(&base);
+    let out = native(&base.join("data"), &base, &case).output().unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    assert_ne!(
+        git(&base.join("src"), &base, &["rev-parse", "HEAD"]),
+        before
+    );
+    let text = String::from_utf8_lossy(&out.stdout);
+    let line = "  a plugin's folder moved: careerbrew plugin refresh installs the new version\n";
+    assert!(text.contains(line), "{text}");
+}
+
+/// An installed `/work` folder with a symbolic link is one Python reads, so
+/// the native start refuses it, and it must do so before a checkout moves.
+#[test]
+fn day_start_refuses_a_linked_work_copy_before_it_moves_a_checkout() {
+    let (_temp, base, case) = served("start", |_| {});
+    let before = behind(&base);
+    let copy = base.join(".claude/commands/work");
+    std::fs::create_dir_all(&copy).unwrap();
+    std::os::unix::fs::symlink(base.join("src"), copy.join("linked")).unwrap();
+    let source = repo().join("commands/work.md").canonicalize().unwrap();
+    let report = json!({"version": 1, "commands": [{"sourcePath": source, "targets": [
+        {"agent": "claude-code", "ready": true, "status": "ready", "path": copy}
+    ]}]});
+    let tool = base.join("bin/agentbrew");
+    std::fs::write(&tool, format!("#!/bin/sh\nprintf '%s\\n' '{report}'\n")).unwrap();
+    std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let data = base.join("data");
+    let files = tree(&data);
+    let out = native(&data, &base, &case).output().unwrap();
+    assert_eq!(out.status.code(), Some(64));
+    assert!(out.stdout.is_empty());
+    assert!(tree(&data) == files, "the data folder changed");
+    assert_eq!(
+        git(&base.join("src"), &base, &["rev-parse", "HEAD"]),
+        before
+    );
+}
+
+/// A terminal shows the missing paths, so the JSON text passes the terms.
+#[test]
+fn day_check_json_hides_a_sensitive_term_in_a_finding() {
+    let (_temp, base, case) = served("check-json", |case| {
+        case["files"]["plugins/demo/terms.txt"] = json!("acmeterm\ndemo-missing\n");
+    });
+    let (_, text) = on_terminal(native(&base.join("data"), &base, &case));
+    assert!(text.contains("[REDACTED]"), "{text}");
+    assert!(!text.contains("demo-missing"), "{text}");
+    serde_json::from_str::<Value>(&text).unwrap();
+}

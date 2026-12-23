@@ -1910,6 +1910,9 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // the first write: a form only Python reads refuses with no fetch done.
     let mut checks = shell_rows(&shell_env)?;
     checks.extend(mcp_rows(&home)?);
+    // The folder rows run again after the fast-forwards, on the new files. A
+    // folder that only Python reads must refuse before a checkout moves.
+    workflow_rows(&repo, &home, &plan.steps, &agents, &plan.installed)?;
 
     // Writes start here: `pm_promises.reconcile` and `plan.build` take the
     // sent-day lock and the feed lock.
@@ -2059,6 +2062,13 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 format!(" (same remote as {dup}: not watched)")
             };
             say(&format!("  {}  {note}{dup}", jt(r, "path")));
+        }
+        let plugin_moved = jl(&got, "refresh").iter().any(|r| {
+            super::start::moved(jt(r, "status"))
+                && matches!(jl(r, "for").first(), Some(J::S(why)) if why.starts_with("plugin:"))
+        });
+        if plugin_moved {
+            say("  a plugin's folder moved: careerbrew plugin refresh installs the new version");
         }
         for row in jl(&got, "preflight") {
             if let Some((label, text)) = attention(row) {

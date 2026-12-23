@@ -10566,6 +10566,10 @@ These still hand over to Python:
 - an empty `{}` plugin lock;
 - every other condition the same command already hands over in a home with no plugin.
 
+`day start` checks the installed `/work` folders before it moves a checkout, so a hand-over moves nothing.
+When a plugin's folder moved, it prints Python's `careerbrew plugin refresh` line.
+`day check --json` redacts sensitive terms in its text, which Python does not.
+
 The census moves the five commands to native in the plugin home (5 rows).
 
 - **Hypothesis**: the five day commands need no Python in a home with a plugin.
