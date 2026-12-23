@@ -285,7 +285,7 @@ A native late catch-up that another pass already completed stays current. Loop s
 
 `careerbrew day next` can name a task that fits outside the saved plan. A terminal or an explicit plugin policy grant can show task titles, handoff text, focus details, and PM grade hints. A dated plan can use projects that have saved source links. Day next and Work focus list the oldest tracked sources before their planning advice.
 A PM email preview uses the owner's recipient and the team's subject and opens as a draft in the mail app. You can select email in saved settings or pass the route on the command line.
-A dated plan keeps its saved blocks when the work and duration stay the same. Closing a handoff promise preserves other project updates, and standup keeps notes saved while it builds the report.
+A dated day log keeps a saved log or builds the requested day if its log is missing. Its focus advice still uses today's plan. The terminal and permitted plugins can show the log text. A dated plan keeps its saved blocks when the work and duration stay the same. Closing a handoff promise preserves other project updates, and standup keeps notes saved while it builds the report.
 
 - **Actions** — `day.run`, `day.update`, `day.check`, `day.start`, `day.active`, `day.history`, `day.render`, `day.question.add`, `day.question.list`, `day.question.recheck`, `day.question.close`, `day.loop`
 - **Watch loop** — `day loop pass`, `run`, and `catch-up` use the Rust executor in [supported configurations](plugins.md#work-steps).

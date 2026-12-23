@@ -2490,7 +2490,7 @@ fn scanned_promise(
 }
 
 /// Normalize the calendar, compact, and week-date forms accepted by Python.
-fn iso_date(text: &str) -> Option<String> {
+pub(super) fn iso_date(text: &str) -> Option<String> {
     use chrono::Datelike;
 
     let (date, format) = match text.as_bytes() {

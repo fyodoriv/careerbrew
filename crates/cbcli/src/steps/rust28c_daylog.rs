@@ -21,6 +21,7 @@ use std::collections::BTreeSet;
 pub(in crate::steps) struct Saved {
     pub(in crate::steps) day: Value,
     pub(in crate::steps) text: String,
+    pub(super) kept: bool,
     pub(in crate::steps) work_days: [bool; 7],
     pub(in crate::steps) ranked: Vec<Value>,
     pub(in crate::steps) title: String,
@@ -235,7 +236,7 @@ pub(in crate::steps) fn save_today<T>(
     also: &dyn Fn(&str) -> bool,
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
-    save(ctx, wall, show, web, None, also, check)
+    save(ctx, wall, View::Standard { show, web }, also, check)
 }
 
 /// PM grading has already checked the effective schedule and ladder.
@@ -246,25 +247,37 @@ pub(super) fn save_for_grading<T>(
     also: &dyn Fn(&str) -> bool,
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
-    save(ctx, wall, false, false, Some(cfg), also, check)
+    save(ctx, wall, View::Grading(Box::new(cfg)), also, check)
+}
+
+pub(super) fn save_log(
+    ctx: &Ctx,
+    wall: i64,
+    day: Option<NaiveDate>,
+) -> Option<Option<(Saved, ())>> {
+    save(ctx, wall, View::Log(day), &|_| false, |_| Some(()))
+}
+
+enum View {
+    Standard { show: bool, web: bool },
+    Grading(Box<careerbrew_day::loader::Cfg>),
+    Log(Option<NaiveDate>),
 }
 
 fn save<T>(
     ctx: &Ctx,
     wall: i64,
-    show: bool,
-    web: bool,
-    grade_settings: Option<careerbrew_day::loader::Cfg>,
+    view: View,
     also: &dyn Fn(&str) -> bool,
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
-    // Only `--show` prints the log, and on a terminal Python prints all of it.
-    let served = if ctx.terminal() {
-        !show && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
-    } else if grade_settings.is_some() {
-        super::planner_hidden(ctx)?
-    } else {
-        hidden_view(ctx)?
+    let served = match &view {
+        View::Log(_) => std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none(),
+        View::Standard { show, .. } if ctx.terminal() => {
+            !show && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
+        }
+        View::Grading(_) => super::planner_hidden(ctx)?,
+        View::Standard { .. } => hidden_view(ctx)?,
     };
     if !served {
         return None;
@@ -272,46 +285,83 @@ fn save<T>(
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     let root = &ctx.root;
-    let cfg = match grade_settings {
-        Some(cfg) => cfg,
-        None if web => careerbrew_day::loader::web_settings(&store, root)?,
-        None => settings(&store, root, true)?,
+    let web = matches!(view, View::Standard { web: true, .. });
+    let log = matches!(view, View::Log(_));
+    let read_cfg = || {
+        if log {
+            super::planner_settings(ctx, &store, true)
+        } else if web {
+            careerbrew_day::loader::web_settings(&store, root)
+        } else {
+            settings(&store, root, true)
+        }
+    };
+    let requested = match &view {
+        View::Log(day) => *day,
+        _ => None,
+    };
+    let cfg = match view {
+        View::Grading(cfg) => *cfg,
+        _ => read_cfg()?,
     };
     let cfg_days = cfg.inputs.days;
     let today = DayPlan::new(wall);
-    let day = today.day.0;
-    let home = home(root, today.day, true, true, &|rel| {
-        matches!(rel, ".plaintext" | PROJECTS | GOALS | meetings::FILE)
+    let historical = requested.filter(|day| day.to_string() != today.day.to_string());
+    let report_clock = historical
+        .map(|day| {
+            day.and_hms_micro_opt(23, 59, 59, 999_999)
+                .map(|at| DayPlan::new(at.and_utc().timestamp_micros()))
+        })
+        .unwrap_or_else(|| Some(DayPlan::new(wall)))?;
+    let day = report_clock.day.0;
+    let load_home = |day| {
+        home(root, day, true, true, &|rel| {
+            matches!(rel, ".plaintext" | PROJECTS | GOALS | meetings::FILE)
             || output_terms_file(rel)
             || data_file(rel)
             || also(rel)
             // The empty lists `careerbrew init` writes.
             || crate::steps::rust15::initial_list_ok(root, rel)
-    })?;
+        })
+    };
+    let log_home = load_home(report_clock.day)?;
     let now = careerbrew_teacher::now_local(root);
-    let (planner, sources) = careerbrew_day::loader::planner_with_sources(
-        root,
-        crate::steps::rust21::repo().as_deref(),
-        &store,
-        &today,
-        home.files,
-        cfg.inputs,
-        &now,
-    )?;
+    let repo = crate::steps::rust21::repo();
+    let load_plan = |clock: &DayPlan, files, inputs| {
+        careerbrew_day::loader::planner_with_sources(
+            root,
+            repo.as_deref(),
+            &store,
+            clock,
+            files,
+            inputs,
+            &now,
+        )
+    };
+    let (planner, sources) = load_plan(&report_clock, log_home.files, cfg.inputs)?;
     let notes = match sources {
         Some(_) if web => careerbrew_web::focus_views::day_housekeeping(&context, &now)?,
         Some(file) => housekeeping(&file, now)?,
         None => Vec::new(),
     };
-    if root.join(PROJECTS).exists() && !week_gates_read(&ctx.root, &today, &planner) {
+    let other_focus;
+    let (focus_planner, focus_home) = if historical.is_some() {
+        let today_home = load_home(today.day)?;
+        let (today_plan, _) = load_plan(&today, today_home.files, read_cfg()?.inputs)?;
+        other_focus = (today_plan, today_home);
+        (&other_focus.0, &other_focus.1)
+    } else {
+        (&planner, &log_home)
+    };
+    if root.join(PROJECTS).exists() && !week_gates_read(&ctx.root, &today, focus_planner) {
         return None;
     }
-    let parts = focus_parts(root, &planner, &today, &home)?;
+    let parts = focus_parts(root, focus_planner, &today, focus_home)?;
 
-    let date = NaiveDate::parse_from_str(&today.day.to_string(), "%Y-%m-%d").ok()?;
+    let date = NaiveDate::parse_from_str(&report_clock.day.to_string(), "%Y-%m-%d").ok()?;
     let ahead = (1..=7).find(|n| planner.inputs.workday(day + n))?;
     let tomorrow = date.checked_add_signed(chrono::Duration::days(ahead))?;
-    let week = planner.week(day, today.now, ahead + 1);
+    let week = planner.week(day, report_clock.now, ahead + 1);
     let placed = |ri: &usize| {
         let task = &planner.tasks[planner.ranked[*ri].task];
         log_build::Placed {
@@ -353,16 +403,17 @@ fn save<T>(
         linked: &linked,
         of: &of,
         housekeeping: &notes,
-        questions: &home.questions,
+        questions: &log_home.questions,
         advice: &advice,
         zone: careerbrew_tutor::local_zone(root),
     })
     .ok()?;
     let text = log_view::render(&log_build::log_day(&built));
     let work_days = cfg_days;
-    let saved = Saved {
+    let mut saved = Saved {
         day: built,
         text,
+        kept: false,
         work_days,
         ranked: ranked.clone(),
         title: cfg.title,
@@ -374,20 +425,40 @@ fn save<T>(
         },
     };
     // Every refusal of this function comes before `check`, which may write.
-    let reads = week_reads(&planner, &today)?;
+    let reads = week_reads(focus_planner, &today)?;
     let items = i64::try_from(done_count(&saved.day)).ok()?;
     let days = usize::try_from(ahead + 1).ok()?;
+    let path = root.join(format!("day/log-{}.md", report_clock.day));
+    // A dated request must keep a log another writer saved while we built it.
+    let lock = if log {
+        let Ok(lock) = careerbrew_vault::lock::acquire_parent(&path) else {
+            return Some(None);
+        };
+        Some(lock)
+    } else {
+        None
+    };
+    if requested.is_some() {
+        use careerbrew_vault::atomic::StoreError;
+        match store.read_text_nofollow(&path, false) {
+            Ok(text) => {
+                saved.text = text;
+                saved.kept = true;
+                let checked = check(&saved)?;
+                return Some(Some((saved, checked)));
+            }
+            Err(StoreError::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return Some(None),
+        }
+    }
     let checked = check(&saved)?;
 
     // The writes and event rows, in Python's order: the week plan reads the
     // calendar each day, then the focus build, then the log.
-    let calendar = &planner.inputs.calendar;
-    calendar_errors(ctx, calendar.errors.len(), days);
-    let written = focus_writes(ctx, &store, &today, calendar, &parts).and_then(|()| {
-        store
-            .write_text_if_changed(&root.join(format!("day/log-{}.md", today.day)), &saved.text)
-            .ok()
-    });
+    let calendar = &focus_planner.inputs.calendar;
+    calendar_errors(ctx, planner.inputs.calendar.errors.len(), days);
+    let written = focus_writes(ctx, &store, &today, calendar, &parts, lock.is_some())
+        .and_then(|()| store.write_text_if_changed(&path, &saved.text).ok());
     if written.is_none() {
         return Some(None);
     }

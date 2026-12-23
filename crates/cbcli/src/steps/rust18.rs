@@ -51,23 +51,11 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let reads_team = name == "day.log" && !args.flag("list") && args.text("date").is_none();
-    if !same_repo()
-        || (reads_team && ctx.team_defaults_present())
-        || (name == "work.standup" && ctx.incomplete_feed_plugins())
+    if !same_repo() || (matches!(name, "day.log" | "work.standup") && ctx.incomplete_feed_plugins())
     {
         return None;
     }
     let terms = ctx.say_terms()?;
-    let reads_business = name == "day.log" && args.flag("show");
-    if reads_business
-        && careerbrew_setup::plugins::effective_policy()
-            .ok()?
-            .get("agent_may_read_business")?
-            .as_bool()?
-    {
-        return None;
-    }
     let out = match name {
         "work.note" => work_note(args, ctx),
         "work.gaps" => return work_gaps(args, ctx, &terms),
@@ -76,7 +64,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "ladder.import" => ladder_import(args, ctx),
         "work.plan" => return work_plan(args, ctx, &terms),
         "work.standup" => return work_standup(args, ctx, &terms),
-        "day.log" => day_log(args, ctx),
+        "day.log" => return day_log(args, ctx, &terms),
         _ => None,
     }?;
     let how = match name {
@@ -1499,36 +1487,7 @@ fn day_dir(ctx: &Ctx) -> Option<(std::path::PathBuf, bool)> {
         .then_some((dir, true))
 }
 
-/// `date.fromisoformat` for the plain `YYYY-MM-DD` form of a valid date
-/// only; any other form Python may read (or reject) goes to Python.
-fn iso_day(text: &str) -> Option<()> {
-    let b = text.as_bytes();
-    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
-        return None;
-    }
-    if ![0..4, 5..7, 8..10]
-        .into_iter()
-        .all(|r| b[r].iter().all(u8::is_ascii_digit))
-    {
-        return None;
-    }
-    let year: u32 = text[0..4].parse().ok()?;
-    let month: u32 = text[5..7].parse().ok()?;
-    let day: u32 = text[8..10].parse().ok()?;
-    let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
-    let last = match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 if leap => 29,
-        2 => 28,
-        _ => return None,
-    };
-    (year >= 1 && (1..=last).contains(&day)).then_some(())
-}
-
-/// `daylog.history()`: the kept log days, newest first, at most 60. A name
-/// Python could match or print differently (not UTF-8, a control character,
-/// a case variant of the pattern, a symlink) goes to Python.
+/// The newest kept log dates. Refuse names Python could read differently.
 pub(super) fn log_history(dir: &Path) -> Option<Vec<String>> {
     let mut days = Vec::new();
     for entry in std::fs::read_dir(dir).ok()? {
@@ -1557,11 +1516,8 @@ pub(super) fn log_history(dir: &Path) -> Option<Vec<String>> {
     Some(days)
 }
 
-/// `day log`: only `--list`, and `--date` for a day whose log is already
-/// kept (no rebuild: `daylog.save` builds the plan and stays Python). With
-/// `--show`, only the hidden-text line when stdout is not a terminal (no
-/// policy grants access: `run` checks it before calling this handler).
-fn day_log(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+/// Read a saved log for an explicit date, or build it when it is missing.
+fn day_log(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let (dir, there) = day_dir(ctx)?;
     let out = if args.flag("list") {
@@ -1570,54 +1526,81 @@ fn day_log(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         } else {
             Vec::new()
         };
-        let mut out = format!("{} kept log(s)", days.len());
+        let mut line = format!("{} kept log(s)", days.len());
         if !days.is_empty() {
             let head: Vec<&str> = days.iter().take(14).map(String::as_str).collect();
-            out.push_str(": ");
-            out.push_str(&head.join(", "));
+            line.push_str(": ");
+            line.push_str(&head.join(", "));
         }
-        out.push('\n');
-        out
-    } else if args.text("date").is_none() {
-        let (mut line, saved) = super::rust28c::log_today(ctx, args.flag("show"))?;
-        if !saved {
-            return Some(Outcome {
-                stdout: if line.is_empty() {
-                    "error: could not save today's log (breaks US-59)\n".into()
-                } else {
-                    line
-                },
-                stderr: String::new(),
-                code: 1,
-                emit_event: true,
-            });
+        std::fs::create_dir_all(&dir).ok()?;
+        super::say_text(&line, terms)
+    } else {
+        let requested = match given(args, "date") {
+            Some(text) => Some(
+                super::rust16::iso_date(text)?
+                    .parse::<chrono::NaiveDate>()
+                    .ok()?,
+            ),
+            None => None,
+        };
+        let show = args.flag("show") && ctx.business_visibility()?;
+        if show && !super::unowned::utf8_stdout() {
+            return None;
         }
-        if args.flag("show") {
-            line.push_str("log text hidden: stdout is not a terminal and no plugin policy allows agents to read business data (open it in the web app)\n");
+        let kept = if let Some(day) = requested {
+            let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
+            let path = dir.join(format!("log-{day}.md"));
+            match store_ctx.store().read_text_nofollow(&path, false) {
+                Ok(text) => Some(text),
+                Err(careerbrew_vault::atomic::StoreError::Io(error))
+                    if error.kind() == std::io::ErrorKind::NotFound =>
+                {
+                    None
+                }
+                Err(_) => {
+                    return super::said(
+                        super::rust16::fail(
+                            "cannot read the saved day log; restore it from a good backup",
+                            "US-59",
+                        ),
+                        terms,
+                        super::Said::One,
+                    );
+                }
+            }
+        } else {
+            None
+        };
+        let mut line = if let Some(text) = kept {
+            if show {
+                super::say_text(&text, terms)
+            } else {
+                String::new()
+            }
+        } else {
+            let (line, saved) = super::rust28c::rebuild_log(ctx, requested, show, terms)?;
+            if !saved {
+                return Some(Outcome {
+                    stdout: if line.is_empty() {
+                        "error: could not save today's log (breaks US-59)\n".into()
+                    } else {
+                        line
+                    },
+                    stderr: String::new(),
+                    code: 1,
+                    emit_event: true,
+                });
+            }
+            line
+        };
+        if args.flag("show") && !show {
+            line.push_str(&super::say_text(
+                "log text hidden: stdout is not a terminal and no plugin policy allows agents to read business data (open it in the web app)",
+                terms,
+            ));
         }
         line
-    } else {
-        let date = args.text("date")?;
-        iso_day(date)?;
-        if !there || (args.flag("show") && ctx.terminal()) {
-            return None;
-        }
-        let path = dir.join(format!("log-{date}.md"));
-        if !path.exists() {
-            return None;
-        }
-        let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
-        store_ctx.store().read_text(&path, None, false).ok()??;
-        if args.flag("show") {
-            "log text hidden: stdout is not a terminal and no plugin policy allows agents to read business data (open it in the web app)\n".to_owned()
-        } else {
-            String::new()
-        }
     };
-    // A new log already created the folder. Never refuse after saving it.
-    if args.flag("list") || args.text("date").is_some() {
-        std::fs::create_dir_all(&dir).ok()?;
-    }
     let quote = |text: &str| {
         let mut out = String::new();
         crate::render::py_string(text, &mut out);

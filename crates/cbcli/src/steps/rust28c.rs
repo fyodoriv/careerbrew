@@ -1309,32 +1309,51 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
     Some(report(line))
 }
 
-pub(super) fn log_today(ctx: &Ctx, show: bool) -> Option<(String, bool)> {
+pub(super) fn rebuild_log(
+    ctx: &Ctx,
+    requested: Option<chrono::NaiveDate>,
+    show: bool,
+    terms: &[String],
+) -> Option<(String, bool)> {
     let wall = wall_now(ctx)?;
-    let today = DayPlan::new(wall).day;
+    let day = requested.map_or_else(|| DayPlan::new(wall).day.to_string(), |day| day.to_string());
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
-    if let Some(record) =
-        daylog::invalid_log_record(&context.store(), &ctx.root, &today.to_string())
-    {
+    if let Some(record) = daylog::invalid_log_record(&context.store(), &ctx.root, &day) {
         return Some((
-            format!("error: cannot read {record}; restore it from a good backup before rebuilding (breaks US-59)\n"),
+            super::say_text(
+                &format!("error: cannot read {record}; restore it from a good backup before rebuilding (breaks US-59)"),
+                terms,
+            ),
             false,
         ));
     }
-    let Some((saved, ())) = daylog::save_today(ctx, wall, show, false, &|_| false, |_| Some(()))?
-    else {
+    let Some((saved, ())) = daylog::save_log(ctx, wall, requested)? else {
         return Some((String::new(), false));
     };
+    if saved.kept {
+        let line = if show {
+            super::say_text(&saved.text, terms)
+        } else {
+            String::new()
+        };
+        return Some((line, true));
+    }
     let built = &saved.day;
     let count = |key: &str| built[key].as_array().map_or(0, Vec::len);
-    let line = format!(
-        "log for {today}: {} done, {} planned for {}, {} blocker(s), {} question(s)\n",
-        daylog::done_count(built),
-        count("planned"),
-        built["tomorrow"].as_str()?,
-        count("blockers"),
-        count("questions")
+    let tomorrow = built["tomorrow"].as_str().unwrap_or_default();
+    let mut line = super::say_text(
+        &format!(
+            "log for {day}: {} done, {} planned for {tomorrow}, {} blocker(s), {} question(s)",
+            daylog::done_count(built),
+            count("planned"),
+            count("blockers"),
+            count("questions")
+        ),
+        terms,
     );
+    if show {
+        line.push_str(&super::say_text(&saved.text, terms));
+    }
     Some((line, true))
 }
 
@@ -1369,13 +1388,18 @@ fn focus_writes(
     day_plan: &DayPlan,
     calendar: &meetings::Calendar,
     parts: &focus::Build,
+    day_locked: bool,
 ) -> Option<()> {
     let (errors, meetings) = (calendar.errors.len(), calendar.day(day_plan.day.0).len());
     // `next_step` reads the day, and again when it builds a plan.
     // The write comes first: a failed one must leave no row.
     if let Some((canon, _)) = &parts.kept {
         let path = ctx.root.join(format!("day/plan-{}.json", day_plan.day));
-        let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
+        let _lock = if day_locked {
+            None
+        } else {
+            Some(careerbrew_vault::lock::acquire_parent(&path).ok()?)
+        };
         let current = store.read_json(&path, Canon::Null, false).ok()?;
         if current == Canon::Null {
             store.write_json_if_changed(&path, canon).ok()?;
@@ -1489,7 +1513,16 @@ fn focus_tasks(
 
     // No workday at all refuses, before a write.
     let reads = week_reads(planner, day_plan)?;
-    if focus_writes(ctx, store, day_plan, &planner.inputs.calendar, &parts).is_none() {
+    if focus_writes(
+        ctx,
+        store,
+        day_plan,
+        &planner.inputs.calendar,
+        &parts,
+        false,
+    )
+    .is_none()
+    {
         return Some(super::rust16::fail(
             "could not save the focus plan",
             "US-24",
@@ -1957,7 +1990,14 @@ fn save_core(
     log: &DayLog,
 ) -> Option<()> {
     // The day log's homes hold no calendar file (`home`).
-    focus_writes(ctx, store, day_plan, &meetings::Calendar::default(), parts)?;
+    focus_writes(
+        ctx,
+        store,
+        day_plan,
+        &meetings::Calendar::default(),
+        parts,
+        false,
+    )?;
     store
         .write_text_if_changed(
             &ctx.root.join(format!("day/log-{}.md", day_plan.day)),

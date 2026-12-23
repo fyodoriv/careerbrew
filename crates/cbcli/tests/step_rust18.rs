@@ -891,9 +891,7 @@ const LOG_A: (&str, &str) = (
 );
 const LOG_B: (&str, &str) = ("day/log-2026-11-18.md", "# Work log 2026-11-18\n");
 
-/// "day.log": today, `--list` and kept days are served; another day with no
-/// kept log (Python builds and writes it), other date forms and a home with
-/// unknown day files refuse.
+/// Logs can be listed, read from disk, or built for a current or past day.
 #[test]
 fn day_log_matches_python() {
     strict(NOW);
@@ -950,10 +948,30 @@ fn day_log_matches_python() {
         files: &[ZONE, PLAIN, LOG_A, LOG_B],
     });
     same(&dated, &["day", "log"], "day.log today");
-    refused(
+    same(
         &kept,
         &["day", "log", "--date", "20261119"],
         "day.log basic date form",
+    );
+    assert_same_tty(
+        &kept,
+        &["day", "log", "--date", "2026-11-19", "--show"],
+        "day.log kept owner text",
+    );
+    assert_same_tty(
+        &dated,
+        &["day", "log", "--show"],
+        "day.log current owner text",
+    );
+    same(
+        &dated,
+        &["day", "log", "--date", "2026-11-17"],
+        "day.log build a missing historical log",
+    );
+    same(
+        &dated,
+        &["day", "log", "--date", "2026-11-20"],
+        "day.log build an explicit current date",
     );
     refused(
         &kept,
@@ -1020,6 +1038,39 @@ fn day_log_matches_python() {
         &["day", "log", "--list"],
         "day.log redaction input",
     );
+}
+
+#[test]
+fn day_log_shows_saved_and_rebuilt_text_with_a_plugin_grant() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "daylog-policy",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-team"]],
+        files: &[
+            ZONE,
+            PLAIN,
+            LOG_A,
+            ("sensitive-terms.txt", "Synthetic thing\n"),
+        ],
+    });
+    native_checkout(&mut home);
+    let manifest = home
+        ._dir
+        .path()
+        .join("snap/data/plugins/demo-team/careerbrew-plugin.yaml");
+    let current = std::fs::read_to_string(&manifest).unwrap();
+    std::fs::write(
+        &manifest,
+        format!("{current}\npolicy:\n  agent_may_read_business: true\n"),
+    )
+    .unwrap();
+    for args in [
+        &["day", "log", "--show"][..],
+        &["day", "log", "--date", "2026-11-19", "--show"],
+        &["day", "log", "--date", "2026-11-17", "--show"],
+    ] {
+        same(&home, args, "daylog visible under policy");
+    }
 }
 
 /// Negative control for "day.log": another kept day changes the listing,
