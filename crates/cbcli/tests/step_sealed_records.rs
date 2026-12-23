@@ -116,8 +116,22 @@ fn an_unreadable_record_stays_intact() {
                 fs::remove_file(&h.key).unwrap();
             }
             let got = common::observe_current(&h, &args, &common::Side::Native);
-            assert_eq!(got.code, Some(64), "{args:?}");
-            assert!(got.stdout.is_empty() && got.events.is_empty());
+            if args[0] == "data" {
+                assert_eq!(got.code, Some(1), "{args:?}");
+                assert_eq!(
+                    got.stdout,
+                    "profile update failed; check the profile and encryption key, then use the editor if needed\n",
+                );
+                assert_eq!(got.events.len(), 1);
+                let events = fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+                let event: serde_json::Value = serde_json::from_str(&events).unwrap();
+                assert_eq!(event["event"], "data.set");
+                assert_eq!(event["status"], "fail");
+                assert!(!h.data.join(".profile-set.lock").exists());
+            } else {
+                assert_eq!(got.code, Some(64), "{args:?}");
+                assert!(got.stdout.is_empty() && got.events.is_empty());
+            }
             assert_eq!(fs::read(path).unwrap(), before);
             assert_eq!(std::path::Path::new(&h.key).exists(), !missing);
             if files.len() > 1 {
