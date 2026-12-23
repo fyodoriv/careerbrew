@@ -75,31 +75,74 @@ pub fn write_bytes_with(
     bytes: &[u8],
     mut at: impl FnMut(WritePoint) -> std::io::Result<()>,
 ) -> std::io::Result<()> {
+    let staged = stage_bytes(path, bytes, &mut at)?;
+    at(WritePoint::BeforeRename)?;
+    std::fs::rename(&staged.0, path)?;
+    at(WritePoint::AfterRename)
+}
+
+struct Staged(PathBuf);
+
+impl Drop for Staged {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn stage_bytes(
+    path: &Path,
+    bytes: &[u8],
+    mut at: impl FnMut(WritePoint) -> std::io::Result<()>,
+) -> std::io::Result<Staged> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
     let (tmp, mut file) = loop {
         let tmp = tmp_for(path);
         match OpenOptions::new().write(true).create_new(true).open(&tmp) {
-            Ok(file) => break (tmp, file),
+            Ok(file) => break (Staged(tmp), file),
             Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(e),
         }
     };
-    let result = at(WritePoint::BeforeTempWrite)
-        .and_then(|()| file.write_all(bytes))
-        .and_then(|()| file.flush())
-        .and_then(|()| at(WritePoint::AfterTempWrite))
-        .and_then(|()| at(WritePoint::BeforeRename))
-        .and_then(|()| {
-            drop(file);
-            std::fs::rename(&tmp, path)
-        })
-        .and_then(|()| at(WritePoint::AfterRename));
-    if result.is_err() {
-        let _ = std::fs::remove_file(&tmp);
+    at(WritePoint::BeforeTempWrite)?;
+    file.write_all(bytes)?;
+    file.flush()?;
+    at(WritePoint::AfterTempWrite)?;
+    Ok(tmp)
+}
+
+/// Stage both writes before publishing either. The caller holds both writer
+/// locks. If the second rename fails, recover the first file without writing
+/// its old contents back onto a full disk.
+pub(crate) fn write_pair(first: (&Path, &[u8]), second: (&Path, &[u8])) -> std::io::Result<()> {
+    let stage = |(path, bytes): (&Path, &[u8])| {
+        let temp = stage_bytes(path, bytes, |_| Ok(()))?;
+        OpenOptions::new().write(true).open(&temp.0)?.sync_all()?;
+        Ok::<Staged, std::io::Error>(temp)
+    };
+    let staged_first = stage(first)?;
+    let staged_second = stage(second)?;
+    let backup = tmp_for(first.0);
+    let backup = match std::fs::hard_link(first.0, &backup) {
+        Ok(()) => Some(Staged(backup)),
+        Err(e) if e.kind() == ErrorKind::NotFound => None,
+        Err(e) => return Err(e),
+    };
+    std::fs::rename(&staged_first.0, first.0)?;
+    if let Err(error) = std::fs::rename(&staged_second.0, second.0) {
+        if let Some(backup) = backup {
+            if let Err(restore_error) = std::fs::rename(&backup.0, first.0) {
+                // Keep the old inode for recovery if the filesystem refuses the rollback.
+                std::mem::forget(backup);
+                return Err(restore_error);
+            }
+        } else {
+            std::fs::remove_file(first.0)?;
+        }
+        return Err(error);
     }
-    result
+    Ok(())
 }
 
 /// Why a store write failed.
@@ -124,7 +167,7 @@ impl From<std::io::Error> for StoreError {
 }
 
 /// `vault.encode`: seal with the key, or keep the text as is.
-fn encode(key: Option<&str>, seal: bool, text: &str) -> Result<Vec<u8>, StoreError> {
+pub(crate) fn encode(key: Option<&str>, seal: bool, text: &str) -> Result<Vec<u8>, StoreError> {
     if !seal {
         return Ok(text.as_bytes().to_vec());
     }
@@ -273,6 +316,23 @@ mod tests {
         std::fs::create_dir_all(target.join("child")).unwrap();
         assert!(write_bytes(&target, b"x").is_err());
         assert_eq!(leftovers(&dir), 0);
+    }
+
+    #[test]
+    fn a_failed_second_rename_restores_the_first_file() {
+        let dir = scratch("pair");
+        let report = dir.join("report.json");
+        let inputs = dir.join("settings.yaml");
+        std::fs::create_dir(&inputs).unwrap();
+        for old in [None, Some(b"old report".as_slice())] {
+            if let Some(old) = old {
+                std::fs::write(&report, old).unwrap();
+            }
+            assert!(write_pair((&report, b"new report"), (&inputs, b"new settings")).is_err());
+            assert_eq!(std::fs::read(&report).ok().as_deref(), old);
+            assert!(inputs.is_dir());
+            assert_eq!(leftovers(&dir), 0);
+        }
     }
 
     #[test]

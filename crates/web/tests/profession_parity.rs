@@ -306,7 +306,7 @@ fn a_truncated_report_emits_a_read_error() {
         .write_text(&data.join(packet["path"].as_str().unwrap()), "{")
         .unwrap();
     assert_eq!(ask(&front, "GET", None).0, 500);
-    assert_eq!(event(&data, "web.api", "error")["error"], "JSONDecodeError");
+    assert_eq!(event(&data, "web.api", "error")["error"], "jsondecodeerror");
 }
 
 #[test]

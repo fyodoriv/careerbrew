@@ -126,6 +126,17 @@ fn read(ctx: &Context, path: &Path, post: bool) -> ApiResult<Value> {
     serde_json::from_str(&raw).map_err(|error| json_input_error(raw.as_bytes(), &error, post))
 }
 
+/// A malformed saved JSON document gets Python's read error without a handoff.
+pub fn damaged_report(ctx: &Context) -> Option<String> {
+    for path in paths(ctx).ok()? {
+        let raw = ctx.store().read_text(&path, None, false).ok()??;
+        if let Err(error) = crate::pyjson::loads(raw.as_bytes()) {
+            return Some(server_error(&error).1);
+        }
+    }
+    None
+}
+
 fn field_error(value: &Value, key: &str, post: bool) -> (u16, String) {
     if value.is_object() {
         return bad_input(&format!("'{key}'"), post);
@@ -612,14 +623,13 @@ fn save(
     let stored = serde_json::to_string_pretty(&value)
         .map_err(|_| server_error("invalid profession report"))?;
     let store = ctx.store();
-    if let Some((path, inputs)) = inputs {
-        store
-            .write_yaml(path, &Canon::Map(inputs))
-            .map_err(|error| storage_error(ctx, error))?;
+    match inputs {
+        Some((input_path, inputs)) => {
+            store.write_text_and_yaml((&path, &stored), (input_path, &Canon::Map(inputs)))
+        }
+        None => store.write_text(&path, &stored),
     }
-    store
-        .write_text(&path, &stored)
-        .map_err(|error| storage_error(ctx, error))?;
+    .map_err(|error| storage_error(ctx, error))?;
     crate::server::emit(
         &ctx.root,
         "jobs.profession",
@@ -653,7 +663,11 @@ from careerbrew import privacy
 from careerbrew.jobs import career_ops, profession
 try:
     result = {"report": profession.collect(*json.load(sys.stdin))}
-except (profession.ProfessionError, privacy.PrivacyError, career_ops.CareerOpsError) as exc:
+except privacy.PrivacyError:
+    result = {"error": "privacy"}
+except profession.ProfessionError as exc:
+    result = {"error": str(exc)}
+except career_ops.CareerOpsError as exc:
     result = {"error": str(exc)}
 json.dump(result, sys.stdout, allow_nan=False)
 "#;
@@ -691,7 +705,15 @@ fn public_facts(ctx: &Context, python: &Path, request: &Value) -> ApiResult<Valu
     let mut reply: Map<String, Value> =
         serde_json::from_slice(&output.stdout).map_err(|_| error())?;
     if let Some(message) = reply.get("error").and_then(Value::as_str) {
-        return Err(refuse(message));
+        return Err(refuse(match message {
+            "privacy" => "blocked: the public job search contains a sensitive term",
+            "give 1 to 5 meanings, each with a name"
+            | "two meanings have the same name"
+            | "use a valid O*NET 31.1 occupation code"
+            | "career-ops is not installed; run `careerbrew ops install`"
+            | "no job source could be read, so nothing was saved; check the network and try again" => message,
+            _ => "the public profession source reader could not finish",
+        }));
     }
     reply
         .remove("report")

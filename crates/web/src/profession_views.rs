@@ -2,9 +2,9 @@
 //! over `careerbrew_career::profession`.
 //!
 //! Native: the view, the `label` action and the answer to an unknown action.
-//! A new `check` uses the separate source reader. Unsupported files and
-//! request bodies go to Python. Every
-//! forward comes before the first write or event.
+//! A new `check` uses the separate source reader. The HTTP handler answers
+//! malformed report JSON and non-object bodies. Other unsupported cases
+//! can go to Python before a write or event.
 
 use crate::json::{self, J};
 use crate::views::Answer;
@@ -25,8 +25,8 @@ pub fn read(ctx: &Context) -> Option<Answer> {
 }
 
 /// The server runs one thread for each connection, and a mark reads the
-/// report and writes it back: one at a time, or a mark is lost. Python takes no
-/// lock, so a mark it saves at the same moment can still be lost.
+/// report and writes it back. Serialize native marks with other marks and
+/// checks in this server process.
 pub(crate) static MARKS: Mutex<()> = Mutex::new(());
 
 /// The `profession.act` branch of `server.post`; None forwards.

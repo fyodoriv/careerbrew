@@ -1,5 +1,6 @@
 //! The `career_ops` readers that the CLI and the web server share.
 use crate::stored::printable;
+use careerbrew_policy::text::{split, splitlines, strip};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -108,14 +109,6 @@ pub fn report_text(text: &str) -> bool {
     })
 }
 
-/// Tracker rows, ledger columns, and job names can use the spaces that
-/// Python and Rust both trim. Keep tabs and newlines as file delimiters.
-pub(crate) fn application_text(text: &str) -> bool {
-    text.chars().all(|c| {
-        matches!(c, '\n' | '\t') || !(c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
-    })
-}
-
 pub struct ReportFile {
     pub name: String,
     pub id: String,
@@ -199,8 +192,12 @@ impl TrackerRow<'_> {
 pub fn tracker_rows(text: &str) -> Option<Vec<TrackerRow<'_>>> {
     let mut rows = Vec::new();
     let mut header = std::collections::BTreeMap::new();
-    for line in text.lines().map(str::trim).filter(|s| s.starts_with('|')) {
-        let cells: Vec<_> = line.trim_matches('|').split('|').map(str::trim).collect();
+    for line in splitlines(text)
+        .into_iter()
+        .map(strip)
+        .filter(|s| s.starts_with('|'))
+    {
+        let cells: Vec<_> = line.trim_matches('|').split('|').map(strip).collect();
         if header.is_empty() {
             for (i, cell) in cells.iter().enumerate() {
                 let mut name = cell.to_ascii_lowercase();
@@ -403,7 +400,7 @@ pub fn tracker_stages(root: &Path, reports: &[ReportFile]) -> Option<Vec<Tracker
 
 /// Profession reports can use UTF-8 company names and ledger notes.
 pub fn tracker_stages_utf8(root: &Path, reports: &[ReportFile]) -> Option<Vec<TrackerStage>> {
-    read_tracker_stages(root, reports, application_text)
+    read_tracker_stages(root, reports, |_| true)
 }
 
 fn read_tracker_stages(
@@ -421,12 +418,12 @@ fn read_tracker_stages(
         if !accepts_text(&text) {
             return None;
         }
-        for line in text.lines() {
+        for line in splitlines(&text) {
             let cols: Vec<_> = line.split('\t').collect();
             if cols.len() >= 4 {
-                if let Some(id) = digits_id(cols[0].trim())? {
+                if let Some(id) = digits_id(strip(cols[0]))? {
                     history.entry(id).or_default().push((
-                        cols[1].trim().to_owned(),
+                        strip(cols[1]).to_owned(),
                         stage(cols[2]),
                         stage(cols[3]),
                     ));
@@ -487,11 +484,7 @@ fn read_tracker_stages(
 }
 
 fn stage(status: &str) -> Option<&'static str> {
-    let words = status
-        .replace('*', "")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
+    let words = split(&status.replace('*', "")).join(" ");
     match careerbrew_tutor::casefold(&words).as_str() {
         "applied" | "sent" | "aplicado" | "aplicada" | "enviada" => Some("applied"),
         "responded" | "assessment" | "respondido" | "respondida" | "contestada" | "screening"
@@ -652,20 +645,6 @@ mod tests {
                 ["Globex", "5", "rejected", "day-09"],
             ]
         );
-    }
-
-    #[test]
-    fn application_text_accepts_spaces_and_refuses_control_or_extra_line_breaks() {
-        for space in ['\u{a0}', '\u{2009}', '\u{202f}', '\u{3000}'] {
-            assert!(application_text(&format!("a{space}b")), "{space:?}");
-        }
-        assert!(application_text("company\tstage\n"));
-        for refused in [
-            '\0', '\u{b}', '\u{c}', '\r', '\u{1c}', '\u{1d}', '\u{1e}', '\u{1f}', '\u{7f}',
-            '\u{85}', '\u{2028}', '\u{2029}',
-        ] {
-            assert!(!application_text(&format!("a{refused}b")), "{refused:?}");
-        }
     }
 
     #[test]

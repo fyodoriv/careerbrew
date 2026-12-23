@@ -161,11 +161,6 @@ fn replay(name: &str, now: &str, case: &Value) {
         let method = str_of(&step["method"]);
         let since = event_lines(&home).len();
         let outcome = send(&state, method, step["body"].as_str().unwrap_or(""));
-        // A damaged report is Python's to report.
-        if step["status"] == json!(500) {
-            assert!(matches!(outcome, Outcome::Forward(_)), "{at}");
-            continue;
-        }
         let Outcome::Answer(response) = outcome else {
             panic!("{at}: forwarded");
         };
@@ -200,7 +195,6 @@ fn forwards(now: &str, case: &Value) {
         r#"{"action": "label", "rule": 4, "marks": {"a": "r"}}"#,
         r#"{"action": "label", "rule": "pay", "marks": ["r"]}"#,
         r#"{"action": "label", "rule": "pay", "marks": {"a": 1}}"#,
-        "[]",
         "{",
     ] {
         assert!(
@@ -327,7 +321,14 @@ fn hands_over(now: &str, case: &Value) {
         assert!(matches!(post, Outcome::Forward(_)), "{name}: POST");
         if view {
             let get = send(&state, "GET", "");
-            assert!(matches!(get, Outcome::Forward(_)), "{name}: GET");
+            if matches!(name, "a damaged report" | "a dotfile report") {
+                assert!(
+                    matches!(get, Outcome::Answer(reply) if reply.status == 500),
+                    "{name}: GET"
+                );
+            } else {
+                assert!(matches!(get, Outcome::Forward(_)), "{name}: GET");
+            }
         }
         assert_eq!(snapshot(&home), before, "{name}");
     }
