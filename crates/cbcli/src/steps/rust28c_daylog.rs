@@ -157,7 +157,7 @@ pub(in crate::steps) fn save_today<T>(
 }
 
 /// PM grading has already checked the effective schedule and ladder.
-pub(super) fn save_for_grading<T>(
+pub(in crate::steps) fn save_for_grading<T>(
     ctx: &Ctx,
     wall: i64,
     cfg: careerbrew_day::loader::Cfg,

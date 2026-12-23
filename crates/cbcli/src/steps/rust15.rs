@@ -61,6 +61,9 @@ use careerbrew_vault::canon::Canon;
 use std::path::Path;
 use std::time::Instant;
 
+#[path = "rust15_review.rs"]
+mod reviews;
+
 /// The route keys this module serves. Each one must be routed `native` in
 /// `config/native-routes.txt` and have a parity case in
 /// `crates/cbcli/tests/step_rust15.rs`.
@@ -118,12 +121,11 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 | "day.question.add"
                 | "day.question.recheck"
         ) {
-            // These serve a plugin home. A team setting or a plugin's
-            // ladder changes what `day end` writes: Python.
+            // A plugin ladder changes the PM draft grading.
             let ladders = plugins
                 .iter()
                 .any(|p| p.manifest["provides"].get("ladders").is_some());
-            if (name == "day.end" && (ladders || !ctx.team_layers()?.is_empty()))
+            if (name == "day.end" && ladders)
                 || (name.starts_with("day.question.") && !ctx.team_layers()?.is_empty())
             {
                 return None;
@@ -920,11 +922,21 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     }
     let recheck = recheck.trim_matches(py_space);
     let kind = careerbrew_workday::questions::kind(recheck);
-    match kind.as_str() {
-        "url" if !recheck.chars().any(char::is_whitespace) => {}
-        "command" => super::rust28b::day::rest::probe_ok(recheck)?,
+    let provider = match kind.as_str() {
+        "url" if !recheck.chars().any(char::is_whitespace) => None,
+        "command" => {
+            super::rust28b::day::rest::probe_ok(recheck)?;
+            None
+        }
+        "signin" | "review-pr" => {
+            if let Err(error) = careerbrew_workday::questions::check_recheck(recheck) {
+                lock_beside(root, "work", "projects.yaml")?;
+                return Some(cli_error(ctx, "work.session", "valueerror", &error.message));
+            }
+            Some(ask_provider(ctx, &kind)?)
+        }
         _ => return None,
-    }
+    };
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     if context.missing_key_with_sealed_data() {
         return None;
@@ -961,6 +973,36 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
                 "work.session",
                 "valueerror",
                 &format!("question {qid} already closed: recheck: closed ({why})"),
+            ));
+        }
+    }
+    if let Some(provider) = provider.as_deref() {
+        {
+            let Some(_projects) = lock_beside(root, "work", "projects.yaml") else {
+                return Some(day_write_recovery());
+            };
+            let Some(latest) = ask_sessions(root) else {
+                return Some(day_write_recovery());
+            };
+            if find(&latest, target) != Some(session) {
+                return refused_session(
+                    "session changed while the question was being saved; list sessions and retry"
+                        .into(),
+                );
+            }
+        }
+        let record = serde_json::json!({"recheck": recheck, "source": "agent"});
+        let Ok((state, why)) =
+            careerbrew_workday::questions::check_one(root, &record, provider, None)
+        else {
+            return Some(day_write_recovery());
+        };
+        if state == "closed" {
+            return Some(cli_error(
+                ctx,
+                "work.session",
+                "valueerror",
+                &format!("question {qid} already closed: {why}"),
             ));
         }
     }
@@ -1296,6 +1338,9 @@ fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
     map.iter().all(|(key, value)| match key.as_str() {
         "timezone" => true,
         "selected_team" if opts.team => value.is_null() || value.is_string(),
+        "pm_report_title" | "pm_send_via" | "pm_email" | "pm_slack" if opts.ending => {
+            value.is_string()
+        }
         // `day render` writes no page only with `run_pages` off.
         "run_pages" => {
             value.as_bool() == Some(true) || (opts.pages_off && value.as_bool() == Some(false))
@@ -1524,6 +1569,7 @@ fn writable_plan(ctx: &Ctx, team: bool) -> Option<Plan> {
         Opts {
             linked_day: true,
             team,
+            question_sources: !team,
             ..day_opts()
         },
     )
@@ -1570,6 +1616,8 @@ pub(super) struct Opts {
     pub(super) linked_day: bool,
     pub(super) extra_rows: bool,
     pub(super) team: bool,
+    pub(super) question_sources: bool,
+    pub(super) growth: bool,
 }
 
 impl Opts {
@@ -1606,11 +1654,16 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
     plan_home_with(root, root, linked_day.as_deref(), &|rel| {
         (opts.started && start_file_ok(rel))
             || (opts.daily && rel.starts_with("day/") && start_file_ok(rel))
-            || (opts.ending && end_first::end_file_ok(rel))
+            || (opts.ending && (end_first::end_file_ok(rel) || end_first::configured_file(rel)))
             || (opts.clock_end && end_first::clock_loop_file(rel))
             || (opts.sessions && session_file_ok(rel))
             || (opts.used && used_day_file(rel))
             || (opts.started && pm_plan_file(rel))
+            || (opts.question_sources && review_file(rel))
+            || (opts.growth && matches!(rel,
+                "goals.yaml" | "work/tasks.yaml" | "work/.tasks.yaml.lock"
+                | "day/inbox.json" | "day/inbox.lock" | "growth/days.jsonl"
+            ))
             || plugin_file(rel)
     })?;
     let installed = plan_plugins(ctx)?;
@@ -2315,11 +2368,14 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let recheck = recheck.trim_matches(py_space);
     let kind = careerbrew_workday::questions::kind(recheck);
-    if kind == "command" {
-        super::rust28b::day::rest::probe_ok(recheck)?;
-    } else if !matches!(kind.as_str(), "none" | "url") {
-        return None;
-    }
+    let provider = match kind.as_str() {
+        "command" => {
+            super::rust28b::day::rest::probe_ok(recheck)?;
+            None
+        }
+        "signin" | "review-pr" => Some(ask_provider(ctx, &kind)?),
+        _ => None,
+    };
     if !day_write_ready(root)? {
         return Some(day_write_recovery());
     }
@@ -2388,6 +2444,19 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     "question {} already closed: recheck: closed ({why})",
                     record["id"].as_str()?
                 ),
+                "US-104",
+            ));
+        }
+    }
+    if let Some(provider) = provider.as_deref() {
+        let Ok((state, why)) =
+            careerbrew_workday::questions::check_one(root, &record, provider, None)
+        else {
+            return Some(day_write_recovery());
+        };
+        if state == "closed" {
+            return Some(workday_fail(
+                &format!("question {} already closed: {why}", record_id(&record)),
                 "US-104",
             ));
         }
@@ -2618,6 +2687,33 @@ fn owner_asked_json(q: &Value, keys: &[String], text: &mut String) -> Option<()>
     Some(())
 }
 
+fn review_file(rel: &str) -> bool {
+    matches!(rel, "work/sources.yaml" | "work/connectors.yaml")
+}
+
+fn probe_preflight(settings: &Value) -> Option<()> {
+    match settings.get("work_signin_probe") {
+        None | Some(Value::Null) => Some(()),
+        Some(Value::String(probe)) if probe.is_empty() => Some(()),
+        Some(Value::String(probe)) => super::rust28b::day::rest::probe_ok(probe),
+        _ => None,
+    }
+}
+
+fn ask_provider(
+    ctx: &Ctx,
+    kind: &str,
+) -> Option<Box<dyn careerbrew_workday::questions::RecheckProvider>> {
+    if kind == "signin" {
+        let settings =
+            careerbrew_workday::read_yaml(&ctx.root, "settings.yaml", Value::Null).ok()?;
+        probe_preflight(&settings)?;
+        Some(Box::new(super::rust28b::day::rest::StartRechecks))
+    } else {
+        Some(Box::new(reviews::Reviews::prepare(ctx)?))
+    }
+}
+
 /// Run local rechecks through the same provider as day start.
 fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String], show: bool) -> Option<Outcome> {
     use careerbrew_workday::questions;
@@ -2625,7 +2721,9 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String], show: bool) -> O
     if !plan_store_ok(root)? {
         return None;
     }
-    plan_home_ok(root, root)?;
+    plan_home_with(root, root, None, &|rel| {
+        plugin_file(rel) || used_day_file(rel) || review_file(rel)
+    })?;
     let settings = pin_clock(root)?;
     if !init_settings_ok(&settings) {
         return None;
@@ -2641,6 +2739,7 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String], show: bool) -> O
     } else {
         (questions::open_records(root, day).ok()?, None)
     };
+    let mut has_reviews = false;
     for q in &open {
         if show {
             super::rust16::question_text(q)?;
@@ -2653,27 +2752,20 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String], show: bool) -> O
         }
         match questions::kind(recheck).as_str() {
             "command" => super::rust28b::day::rest::probe_ok(recheck)?,
-            "signin" => {
-                if let Some(probe) = settings["work_signin_probe"]
-                    .as_str()
-                    .filter(|probe| !probe.is_empty())
-                {
-                    super::rust28b::day::rest::probe_ok(probe)?;
-                }
-            }
-            // With no source, Python reports an unknown review without a request.
-            "review-pr"
-                if !ctx.plugins_present()
-                    && !root.join("work/sources.yaml").try_exists().ok()?
-                    && !root.join("work/connectors.yaml").try_exists().ok()? => {}
-            "review-pr" => return None,
+            "signin" => probe_preflight(&settings)?,
+            "review-pr" => has_reviews = true,
             _ => {}
         }
     }
+    let reviews;
+    let provider: &dyn questions::RecheckProvider = if has_reviews {
+        reviews = reviews::Reviews::prepare(ctx)?;
+        &reviews
+    } else {
+        &super::rust28b::day::rest::StartRechecks
+    };
     let failed = || workday_fail("could not recheck the saved questions", "US-104");
-    let Ok(got) =
-        questions::recheck_records(root, day, &super::rust28b::day::rest::StartRechecks, open)
-    else {
+    let Ok(got) = questions::recheck_records(root, day, provider, open) else {
         return Some(failed());
     };
     Some(
@@ -3121,6 +3213,8 @@ fn day_end(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         ctx,
         Opts {
             ended: true,
+            ending: true,
+            team: true,
             daily: true,
             used: true,
             stamped: true,
@@ -3134,17 +3228,19 @@ fn day_end(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let status = i32::from(!running.is_empty());
     let answer = if args.flag("json") {
         let json = super::rust28b::day::run::ended_json(end, running, hidden, &plan.steps)?;
-        out(json, status)
+        Some(out(json, status))
     } else if running.is_empty() {
-        out(
+        Some(out(
             say_text(
                 &format!("end of day: already ended at {at} (by {by}); nothing changed. The PM draft is on the Dashboard: careerbrew open --view dashboard"),
                 terms,
             ),
             0,
-        )
+        ))
+    } else if get(end, "pm").is_none() {
+        None
     } else {
-        end_first::ended_text(end, running, hidden, &plan.steps, terms)?
+        Some(end_first::ended_text(end, running, hidden, &plan.steps, terms)?)
     };
     if hidden {
         plan_locks_ready(root, &plan)?;
@@ -3155,7 +3251,11 @@ fn day_end(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         return Some(day_write_recovery());
     }
     let _ = crate::steps::rust30::record_day(ctx);
-    Some(answer)
+    Some(answer.unwrap_or_else(|| {
+        let mut error = cli_error(ctx, "day.end", "keyerror", "'edited'");
+        error.stdout.insert_str(0, &say_text(&end_first::waiting_text(at, running.len()), terms));
+        error
+    }))
 }
 
 fn session_pr_state(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {

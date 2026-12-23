@@ -1399,3 +1399,49 @@ fn local_plugin_with_team_settings_matches_python_day_plans() {
         );
     }
 }
+
+#[test]
+fn day_run_matches_python_with_extra_row_fields_and_a_business_grant() {
+    strict(NOW);
+    let home = team_day_home(
+        "timezone: Etc/UTC\nselected_team: sample-team\nrun_pages: false\n",
+        false,
+    );
+    let root = home._dir.path().join("snap/data");
+    let manifest = root.join("plugins/sample/careerbrew-plugin.yaml");
+    let mut plugin = std::fs::read_to_string(&manifest).unwrap();
+    plugin.push_str("policy:\n  agent_may_read_business: true\n");
+    std::fs::write(manifest, plugin).unwrap();
+    std::fs::create_dir_all(root.join("day")).unwrap();
+    std::fs::write(
+        root.join("day/work-2026-11-20.json"),
+        r#"{"day":"2026-11-20","handled":{},"rows":[{"step":"/careerbrew","status":"done","at":"2026-11-20T08:30:00+00:00","summary":"Synthetic private summary","verify":"pass","added_by_previous_version":"keep on disk"}]}"#,
+    )
+    .unwrap();
+
+    for args in [&["day", "run"][..], &["day", "run", "--json"]] {
+        let (out, _) = compare_live(&home, args, true, "business grant with a saved extra field");
+        assert!(out.stdout.contains("Synthetic private summary"));
+        assert!(!out.stdout.contains("added_by_previous_version"));
+    }
+}
+
+#[test]
+fn start_and_run_with_a_growth_goal_match_python() {
+    strict(NOW);
+    let mut home = start_home("day-grow-goal", &[PLAIN], "current", "0", false);
+    with_env(&mut home, "CAREERBREW_NATIVE_BIN", BIN);
+    let root = home._dir.path().join("snap/data");
+    std::fs::write(
+        root.join("goals.yaml"),
+        "queue:\n- id: g1\n  kind: grow\n  title: Grow into AI engineering\n  topics: [ai engineering]\n  minutes_per_day: 30\n  set_at: '2026-10-01T09:00:00+00:00'\n",
+    )
+    .unwrap();
+    let (start, _) = compare_live(&home, &["day", "start", "--json"], true, "growth upkeep");
+    assert_eq!(start.code, Some(0));
+    assert!(start.events.iter().any(|row| row.contains("work.growth")));
+    let (run, _) = compare_live(&home, &["day", "run", "--json"], true, "growth view");
+    assert_eq!(run.code, Some(0));
+    let view: serde_json::Value = serde_json::from_str(&run.stdout).unwrap();
+    assert!(view["growth"]["goal"].is_object());
+}

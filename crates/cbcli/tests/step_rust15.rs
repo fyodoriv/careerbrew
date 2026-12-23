@@ -2333,3 +2333,182 @@ fn a_plugin_that_grants_business_reading_refuses() {
         "plugin grant",
     );
 }
+
+#[test]
+fn live_question_checks_match_python_with_a_signin_probe_and_github_connector() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "questions-live-provider",
+        cli: OPEN,
+        files: PLAIN,
+    });
+    plant(&home, "settings.yaml", "work_signin_probe: 'false'\n");
+    plant(
+        &home,
+        "work/connectors.yaml",
+        "connectors:\n- kind: github\n  api: https://api.example.com\n  token: env:SYNTH_REVIEW_TOKEN\n",
+    );
+    let fixtures = home._dir.path().join("review-http");
+    let api = fixtures.join("api.example.com");
+    std::fs::create_dir_all(&api).unwrap();
+    let pull = api.join("repos_sample_widget_pulls_7.json");
+    let stem = r#"{"number":7,"html_url":"https://example.com/sample/widget/pull/7","merged":false,"state":"open","user":{"login":"author"},"requested_reviewers":[],"requested_teams":[]}"#;
+    std::fs::write(&pull, stem).unwrap();
+    let reviews = api.join("repos_sample_widget_pulls_7_reviews.json");
+    std::fs::write(&reviews, "[]").unwrap();
+    with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    with_env(&mut home, "SYNTH_REVIEW_TOKEN", "synthetic-review");
+    let review = "careerbrew:review-pr https://example.com/sample/widget/pull/7";
+    for (text, check) in [
+        ("check sign-in", "careerbrew:signin"),
+        ("ask for review", review),
+    ] {
+        for argv in [
+            &[
+                "day",
+                "question",
+                "add",
+                "/careerbrew",
+                text,
+                "--recheck",
+                check,
+            ][..],
+            &["work", "session", "ask", "sess-1", text, "--recheck", check],
+        ] {
+            let (out, _) = compare_live(&home, argv, true, "live question before saving");
+            assert_eq!(out.code, Some(0), "{argv:?} {out:?}");
+        }
+    }
+    plant(
+        &home,
+        "day/work-2026-11-20.json",
+        r#"{"day":"2026-11-20","rows":[],"handled":{},"questions":[{"id":"q-review","step":"/careerbrew","text":"Ask for review","options":[],"pick":"","createdAt":"2026-11-20T08:00:00+00:00","recheck":"careerbrew:review-pr https://example.com/sample/widget/pull/7","source":"agent","closed":"","closedAt":""}]}"#,
+    );
+    let argv = ["day", "question", "recheck", "--json"];
+    let (open, _) = compare_live(&home, &argv, true, "open GitHub review");
+    assert!(
+        open.stdout.contains("review recheck: still open"),
+        "{open:?}"
+    );
+    std::fs::write(
+        reviews,
+        r#"[{"state":"APPROVED","user":{"login":"reviewer","type":"User"},"submitted_at":"2026-11-20T08:30:00Z"}]"#,
+    )
+    .unwrap();
+    let (closed, _) = compare_live(&home, &argv, true, "submitted GitHub review");
+    assert!(
+        closed
+            .stdout
+            .contains("review recheck: reviewer has responded"),
+        "{closed:?}"
+    );
+}
+
+#[test]
+fn day_end_text_retry_after_only_the_claim_matches_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "end-claim-and-monitor",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/work-2026-11-20.json",
+                r#"{"day":"2026-11-20","handled":{},"rows":[],"end":{"at":"2026-11-20T08:30+00:00","by":"owner"}}"#,
+            ),
+            (
+                "day/loops.json",
+                r#"{"passes":[],"inputs":{},"loops":[{"kind":"monitor","id":"synth-monitor","step":"/careerbrew","day":"2026-11-20","started":"2026-11-20T08:10+00:00","stopped":""}]}"#,
+            ),
+        ],
+    });
+    let before = observe(&home, &["--version"], &Side::Native);
+    let (retry, _) = compare_live(&home, &["day", "end"], true, "retry after the end claim");
+    assert_eq!(retry.code, Some(2));
+    assert!(retry.stdout.contains("waiting for 1 loop(s)"));
+    let without_locks = |files: Vec<String>| {
+        files
+            .into_iter()
+            .filter(|line| !line.split_once(' ').unwrap().0.ends_with(".lock"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(without_locks(retry.files), without_locks(before.files));
+}
+
+#[test]
+fn first_day_end_matches_python_with_a_calendar_and_evidence_sources() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "end-local-calendar-and-connectors",
+        cli: &[],
+        files: PAGES_OFF,
+    });
+    let calendar = home._dir.path().join("work.ics");
+    std::fs::write(
+        &calendar,
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:synthetic\r\nBEGIN:VEVENT\r\nUID:synthetic\r\nDTSTART:20261120T140000Z\r\nDTEND:20261120T150000Z\r\nSUMMARY:Synthetic review\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+    )
+    .unwrap();
+    plant(
+        &home,
+        "day/calendars.yaml",
+        &format!(
+            "calendars:\n- kind: ics\n  path: '{}'\n",
+            calendar.display()
+        ),
+    );
+    plant(&home, "work/sources.yaml", "sources: [{kind: gh}]\n");
+    plant(
+        &home,
+        "work/connectors.yaml",
+        "connectors: [{kind: slack}]\n",
+    );
+    // A fixed wall clock also controls the day-log planner.
+    with_env(&mut home, "TZ", "Etc/UTC");
+    let (end, _) = compare_live(
+        &home,
+        &["day", "end", "--json"],
+        true,
+        "first end with calendar and sources",
+    );
+    assert_eq!(end.code, Some(0), "{end:?}");
+}
+
+#[test]
+fn first_day_end_uses_the_team_pm_title() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "end-team-pm-title",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "run_pages: false\nselected_team: sample-team\n",
+            ),
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"sample":{"name":"sample","version":"1","origin":"plugin:sample"}}}"#,
+            ),
+            (
+                "plugins/sample/careerbrew-plugin.yaml",
+                "name: sample\nversion: '1'\nteam_settings: teams.yaml\n",
+            ),
+            (
+                "plugins/sample/teams.yaml",
+                "sample-team:\n  pm_report_title: Synthetic team update\n",
+            ),
+        ],
+    });
+    let (end, _) = compare_live(
+        &home,
+        &["day", "end", "--json"],
+        true,
+        "first end with a team PM title",
+    );
+    assert_eq!(end.code, Some(0));
+}

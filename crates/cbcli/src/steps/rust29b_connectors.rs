@@ -202,7 +202,7 @@ impl Conn {
 
     // ---------- connectors.http_json ----------
 
-    fn http_json(&mut self, url: &str, headers: &[(&str, String)]) -> R<Value> {
+    pub(super) fn http_json(&mut self, url: &str, headers: &[(&str, String)]) -> R<Value> {
         let parts = split_url(url).ok_or(Fail::Refuse)?;
         if let Some(root) = &self.fixtures {
             let file = format!("{root}/{}/{}.json", parts.netloc, fixture_key(&parts.path));

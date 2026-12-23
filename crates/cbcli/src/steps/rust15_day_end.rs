@@ -51,6 +51,14 @@ pub(super) fn end_file_ok(rel: &str) -> bool {
         || dated(".handoff-", ".json.lock")
 }
 
+/// The planner reads the local calendar and connector lists for the PM draft.
+pub(super) fn configured_file(rel: &str) -> bool {
+    matches!(
+        rel,
+        "day/calendars.yaml" | "work/sources.yaml" | "work/connectors.yaml"
+    )
+}
+
 /// The watcher owns these files while it finishes the day.
 pub(super) fn clock_loop_file(rel: &str) -> bool {
     matches!(
@@ -315,6 +323,7 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Out
             ended: true,
             pages_off: !pages,
             ending: true,
+            team: true,
             clock_end: by_clock,
             daily: true,
             stamped: true,
@@ -354,6 +363,33 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Out
     let counts = [of("prs"), of("questions"), others];
     let counted = json!({"prs": counts[0], "questions": counts[1], "other": counts[2]});
 
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let store = vault.store();
+    let slack_source = super::super::rust28b2_collect::evidence_sources(
+        root, &store, &plan.installed,
+    )?
+    .iter()
+    .any(|(_, source)| matches!(super::get(source, "kind"), Some(Canon::Str(kind)) if kind == "slack"));
+    let team_cfg = if ctx.plugins_present() {
+        let layers = ctx.team_layers()?;
+        if layers.is_empty() {
+            None
+        } else {
+            let cfg = careerbrew_day::loader::settings_with_schedule(
+                &store,
+                root,
+                true,
+                Some(layers),
+                true,
+            )?;
+            if cfg.level != "senior" {
+                return None;
+            }
+            Some(cfg)
+        }
+    } else {
+        None
+    };
     let mut claim_failed = false;
     let check = |saved: &daylog::Saved| {
         let workday = |date| daylog::is_workday(&saved.work_days, date);
@@ -361,8 +397,7 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Out
             title: &saved.title,
             via: saved.via,
             to: &saved.to,
-            // `planner` accepts no Slack source: the source lists are empty.
-            slack_source: false,
+            slack_source,
             // `settings` accepts these values only.
             ladder: ("generic-swe", "senior"),
         };
@@ -381,9 +416,16 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Out
                 }
             }
         } else {
-            put(root, &iso, "end", json!({"at": at, "by": "owner"}), true)?
+            match put(root, &iso, "end", json!({"at": at, "by": "owner"}), true) {
+                Some(claimed) => claimed,
+                None => {
+                    claim_failed = true;
+                    return None;
+                }
+            }
         };
         if !claimed {
+            claim_failed = true;
             return None;
         }
         if by_clock {
@@ -408,8 +450,12 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Out
             crate::steps::Said::One,
         )
     };
-    let file_ok = |rel: &str| end_file_ok(rel) || (by_clock && clock_loop_file(rel));
-    let saved = daylog::save_today(ctx, wall, false, false, &file_ok, check);
+    let file_ok =
+        |rel: &str| end_file_ok(rel) || configured_file(rel) || (by_clock && clock_loop_file(rel));
+    let saved = match team_cfg {
+        Some(cfg) => daylog::save_for_grading(ctx, wall, cfg, &file_ok, check),
+        None => daylog::save_today(ctx, wall, false, false, &file_ok, check),
+    };
     if claim_failed {
         return failed();
     }
@@ -607,11 +653,12 @@ pub(super) fn ended_text(
         content: (!hidden).then_some(("", "")),
     };
     let at = super::string(end, "at")?;
-    let said = vec![format!(
-        "end of day: already requested at {at}; waiting for {} loop(s) or project reports before they can stop.",
-        running.len()
-    )];
+    let said = vec![waiting_text(at, running.len())];
     end_text(said, report, &[], running, hidden, steps, terms)
+}
+
+pub(super) fn waiting_text(at: &str, running: usize) -> String {
+    format!("end of day: already requested at {at}; waiting for {running} loop(s) or project reports before they can stop.")
 }
 
 fn end_text(
