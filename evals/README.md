@@ -85,6 +85,10 @@ own call). Code: `src/careerbrew/judge.py`.
 - **Trust**: judged failures fail the run only once the judge agrees with your
   labels on at least 85% of at least 20 labeled cases. Until then they are
   listed with `[judge not trusted yet]`. Below 70%, switch to code graders.
+- When `CAREERBREW_HOME` names a folder, `evals/run.sh` runs ordinary `show`,
+  `label` and `agreement` commands in Rust even with `EVALS_FROZEN=off`.
+  Use `EVALS_BIN` to select a built `eval-cases` binary. The wrapper otherwise
+  uses Cargo. The regression run without arguments still uses Python.
 - **Label** (you, the owner): `evals/run.sh show` prints the next unlabeled
   case, its criteria, and its answer. Read it, then run
   `evals/run.sh label <case> pass` (it meets every criterion) or `... fail`.

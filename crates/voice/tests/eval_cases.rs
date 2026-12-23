@@ -235,7 +235,17 @@ fn shown_answer_label_and_cached_agreement() {
     let mut python = Command::new(Path::new(ROOT).join(".venv/bin/python"));
     python.args(["-c", SCRIPT]);
     let id = "start-session-proposes-one-step";
-    let [a, b] = [python, Command::new(env!("CARGO_BIN_EXE_eval-cases"))].map(|mut base| {
+    let binary = env!("CARGO_BIN_EXE_eval-cases");
+    let tools = root.join("tools");
+    fs::create_dir(&tools).unwrap();
+    // Leave the wrapper its path helper, with no uv, Python or Cargo on PATH.
+    std::os::unix::fs::symlink("/usr/bin/dirname", tools.join("dirname")).unwrap();
+    let mut wrapper = Command::new("/bin/bash");
+    wrapper
+        .arg(Path::new(ROOT).join("evals/run.sh"))
+        .env("PATH", &tools)
+        .env("EVALS_BIN", binary);
+    let [a, b, via_shell] = [python, Command::new(binary), wrapper].map(|mut base| {
         let replies = [
             "synthetic answer",
             r#"{"verdict":"PASS","evidence":"fixture"}"#,
@@ -284,6 +294,7 @@ fn shown_answer_label_and_cached_agreement() {
         (results, row)
     });
     assert_eq!(a, b);
+    assert_eq!(a, via_shell);
 }
 
 #[test]
