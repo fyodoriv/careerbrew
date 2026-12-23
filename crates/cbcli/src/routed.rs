@@ -14,7 +14,7 @@
 //!   line and exit 2).
 //!
 //! Every routed command is read-only, so a refusal never follows a write.
-use crate::{events, say, say_terms, Env, Outcome, UNSUPPORTED};
+use crate::{events, handover::refuse, say, say_terms, Env, Outcome};
 
 /// The routed commands, as route-table keys. The parity test fails when a
 /// `native` route in `config/native-routes.txt` is not listed here.
@@ -26,15 +26,6 @@ pub const COMMANDS: &[&str] = &[
     "data.status",
     "backup.verify",
 ];
-
-fn refuse(name: &str) -> Outcome {
-    Outcome {
-        stdout: String::new(),
-        stderr: format!("native: unsupported {name}\n"),
-        code: UNSUPPORTED,
-        emit_event: false,
-    }
-}
 
 /// True when `pathlib.Path` prints `path` unchanged.
 fn plain_path(path: &str) -> bool {
@@ -62,12 +53,12 @@ const NO_BACKUP: &str = "no backup found (run `careerbrew backup create`)";
 pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
     let name = command_of(args)?;
     let Some(root) = env.caps.data_root() else {
-        return Some(refuse(name));
+        return Some(refuse(name, "home"));
     };
     // The domain crates read the data root from `CAREERBREW_HOME`, as the
     // synthetic components do. `main` sets it from `Caps` before `run`.
     if std::env::var_os("CAREERBREW_HOME").as_deref() != Some(root.as_os_str()) {
-        return Some(refuse(name));
+        return Some(refuse(name, "home"));
     }
     let result = match name {
         "machine.show" => careerbrew_setup::cli::cmd_machine_show().map(|out| (out, 0)),
@@ -82,10 +73,10 @@ pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
                 .iter()
                 .any(|key| std::env::var(key).is_ok_and(|value| !plain_path(&value)))
             {
-                return Some(refuse(name));
+                return Some(refuse(name, "home"));
             }
             let Ok(ctx) = careerbrew_vault::transfer::Context::from_env() else {
-                return Some(refuse(name));
+                return Some(refuse(name, "home"));
             };
             let out = if name == "data.status" {
                 ctx.cmd_data_status()
@@ -97,14 +88,14 @@ pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
                 Err(error) if error.message == NO_BACKUP => {
                     said(name, &root, format!("{NO_BACKUP}\n"), 1)
                 }
-                Err(_) => refuse(name),
+                Err(_) => refuse(name, "handler"),
             });
         }
-        _ => return Some(refuse(name)),
+        _ => return Some(refuse(name, "route")),
     };
     Some(match result {
         Ok((stdout, code)) => said(name, &root, stdout, code),
-        Err(_) => refuse(name),
+        Err(_) => refuse(name, "handler"),
     })
 }
 
@@ -124,7 +115,7 @@ fn said(name: &str, root: &std::path::Path, stdout: String, code: i32) -> Outcom
             code,
             emit_event: true,
         },
-        None => refuse(name),
+        None => refuse(name, "redaction"),
     }
 }
 

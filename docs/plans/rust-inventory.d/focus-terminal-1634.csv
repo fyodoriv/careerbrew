@@ -1,0 +1,2 @@
+crates/cbcli/src/steps/rust28c_shown.rs,keep-native,rust-00,Print work focus titles and reasons on the owner terminal (#1634)
+crates/cbcli/tests/step_focus_terminal.rs,keep-native,rust-00,Live-Python terminal parity and refusals for work focus (#1634)

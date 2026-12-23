@@ -157,7 +157,7 @@ fn jobs_log_matches_python() {
         ],
         "jobs.log bad date",
     );
-    refused(
+    same(
         &corporate("log-corporate"),
         &["jobs", "log", "Synthetic Co", "practice", "applied"],
         "jobs.log corporate",
@@ -221,7 +221,7 @@ fn prep_story_matches_python() {
         &["prep", "story", "Second synthetic story"],
         "prep.story second story",
     );
-    refused(
+    same(
         &corporate("story-corporate"),
         &["prep", "story", "Synthetic story"],
         "prep.story corporate",
@@ -302,7 +302,7 @@ fn interview_matches_python() {
         &["interview", "Caf\u{e9}"],
         "interview non-ASCII name",
     );
-    refused(
+    same(
         &corporate("interview-corporate"),
         &["interview", "Stripe"],
         "interview corporate",
@@ -323,7 +323,7 @@ fn interview_patterns_matches_python() {
         &["interview-patterns", "--json"],
         "interview-patterns json",
     );
-    refused(
+    same(
         &corporate("patterns-corporate"),
         &["interview-patterns"],
         "interview-patterns corporate",
@@ -466,7 +466,7 @@ fn jobs_interview_gaps_matches_python() {
         &["jobs", "interview-gaps"],
         "jobs.interview-gaps non-ASCII company",
     );
-    refused(
+    same(
         &corporate("gaps-corporate"),
         &["jobs", "interview-gaps"],
         "jobs.interview-gaps corporate",
@@ -623,7 +623,7 @@ fn prep_check_matches_python() {
         "prep.check missing answers",
     );
     refused(&home, &["prep", "check", " "], "prep.check empty name");
-    refused(
+    same(
         &corporate("prep-check-corporate"),
         &["prep", "check", "Stripe"],
         "prep.check corporate",
@@ -737,7 +737,7 @@ fn jobs_choose_matches_python() {
         &["jobs", "choose", "7", "dream"],
         "choose crlf report",
     );
-    refused(
+    same(
         &corporate("choose-corporate"),
         &["jobs", "choose", "7", "dream"],
         "choose corporate",
@@ -851,7 +851,7 @@ fn jobs_unchoose_matches_python() {
         files: &[("jobs/chosen.json", "[\"7\"]")],
     });
     refused(&odd, &["jobs", "unchoose", "7"], "unchoose list file");
-    refused(
+    same(
         &corporate("unchoose-corporate"),
         &["jobs", "unchoose", "7"],
         "unchoose corporate",
@@ -962,7 +962,7 @@ fn jobs_strategy_core_readiness() {
 fn jobs_strategy_refuses_before_writing() {
     strict(NOW);
     let args = ["jobs", "strategy"];
-    refused(&corporate("season-corp"), &args, "jobs.strategy corporate");
+    same(&corporate("season-corp"), &args, "jobs.strategy corporate");
     const CASES: &[&[(&str, &str)]] = &[
         &[("career-ops/reports/1-a.md", "# Société — Engineer\n**Score:** 4/5\n")],
         &[("career-ops/data/liveness-checks.tsv", "https://example.org/1\t2026-09-01\tactive\nhttps://example.org/1\t2026-09-02\texpired\n")],

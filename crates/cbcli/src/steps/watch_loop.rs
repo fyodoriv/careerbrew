@@ -83,8 +83,8 @@ extern "C" fn on_signal(signum: i32) {
     }
 }
 
-/// The command `day watch on` starts.
-fn loop_command(interval: Option<i64>) -> Option<Command> {
+/// The command `day watch on` and the bare start run.
+pub(super) fn loop_command(interval: Option<i64>) -> Option<Command> {
     let mut cmd = Command::new(std::env::current_exe().ok()?);
     cmd.arg("__day-watch")
         .env("CAREERBREW_NATIVE_STDOUT_TTY", "0");
@@ -188,7 +188,10 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
     let examples = super::examples()?;
-    unedited(&store, root, &examples)?;
+    // The watcher does not check its texts against an owner's profile.
+    if unedited(&store, root, &examples)?.1 {
+        return None;
+    }
     // No task or goal to suggest, and no result of today to ask a note for.
     let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
     let results = root.join(format!("day/{today}.jsonl"));
@@ -530,6 +533,7 @@ pub fn run_watcher(args: &[String]) -> i32 {
         env: &env,
         root: root.clone(),
         reg: &reg,
+        reason: Default::default(),
     };
     watch(&ctx, interval, turns).unwrap_or_else(|message| {
         log(&format!("error: {message}"));

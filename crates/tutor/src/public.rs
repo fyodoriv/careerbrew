@@ -44,7 +44,7 @@ pub fn qhash(question: &str) -> String {
     digest(&normalize(question))[..12].to_owned()
 }
 
-fn topic_file(public_dir: &Path, topic: &str) -> PathBuf {
+pub(crate) fn topic_file(public_dir: &Path, topic: &str) -> PathBuf {
     let slug = Regex::new(r"[^a-z0-9]+")
         .expect("public topic regex")
         .replace_all(&casefold(topic), "-")
@@ -643,7 +643,7 @@ const CARD_KEYS: [&str; 8] = [
 /// `yaml.safe_dump({"cards": cards}, sort_keys=False, allow_unicode=True,
 /// width=100)`: insertion key order and PyYAML's fold at 100 columns, so a
 /// native publish leaves an unchanged deck file byte for byte.
-fn public_yaml(cards: &[Value]) -> Result<String> {
+pub(crate) fn public_yaml(cards: &[Value]) -> Result<String> {
     let ordered = cards
         .iter()
         .map(|card| {

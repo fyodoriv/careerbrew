@@ -89,31 +89,8 @@ fn sha(raw: &[u8]) -> String {
         .collect()
 }
 
-fn any_sealed(folder: &Path) -> bool {
-    let Ok(entries) = std::fs::read_dir(folder) else {
-        return false;
-    };
-    entries.flatten().any(|entry| {
-        let path = entry.path();
-        let Ok(metadata) = std::fs::symlink_metadata(&path) else {
-            return false;
-        };
-        if metadata.file_type().is_symlink() {
-            return false;
-        }
-        if metadata.is_dir() {
-            any_sealed(&path)
-        } else {
-            metadata.is_file()
-                && std::fs::read(path)
-                    .ok()
-                    .is_some_and(|raw| raw.starts_with(crate::MAGIC))
-        }
-    })
-}
-
 pub fn load_key(root: &Path, path: &Path, create: bool) -> Result<String, BackupError> {
-    let has_sealed = || any_sealed(root);
+    let has_sealed = || keyfile::has_sealed_data(root);
     let facts = keyfile::KeyFacts {
         env_key_file: None,
         home: Path::new("/synthetic-home"),
