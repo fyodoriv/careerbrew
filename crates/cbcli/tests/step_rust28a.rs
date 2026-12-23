@@ -753,8 +753,8 @@ fn get(port: u16, path: &str) -> (String, String) {
     (head.lines().next().unwrap().to_owned(), body.to_owned())
 }
 
-/// The Rust server needs no interpreter to start. Today and Week do, and say
-/// so. It ends as Python's server does: 0 on Ctrl-C, the signal on SIGTERM.
+/// The Rust server needs no interpreter to start or to show Today and Week. A
+/// form only Python reads says so. It ends as Python's server does: 0 on Ctrl-C, the signal on SIGTERM.
 #[test]
 fn the_rust_server_runs_with_no_python() {
     use std::os::unix::process::ExitStatusExt;
@@ -774,10 +774,12 @@ fn the_rust_server_runs_with_no_python() {
         assert!(!body.contains("\"off\""), "a warmer runs: {body}");
         for path in ["/api/today", "/api/week"] {
             let (status, body) = get(port, path);
-            assert!(status.contains("502"), "{path}: {status}");
-            assert!(body.contains("needs Python"), "{path}: {body}");
-            assert!(body.contains("uv sync"), "{path}: {body}");
+            assert!(status.contains("200"), "{path}: {status} {body}");
         }
+        let (status, body) = get(port, "/api/week?days=x");
+        assert!(status.contains("502"), "{status}");
+        assert!(body.contains("needs Python"), "{body}");
+        assert!(body.contains("uv sync"), "{body}");
         let pid = child.0.id().to_string();
         assert!(Command::new("/bin/kill")
             .args([signal, &pid])

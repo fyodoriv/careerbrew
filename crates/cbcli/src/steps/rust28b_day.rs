@@ -1718,10 +1718,6 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let terms = ctx.say_terms()?;
     let json = args.flag("json");
     let root = ctx.root.as_path();
-    // The sweep after the start reads these two. A store it cannot read
-    // refuses here, before the first write.
-    careerbrew_sessions::sessions::load(root).ok()?;
-    careerbrew_sessions::agents::runs(root).ok()?;
     let plan = plan_with(
         ctx,
         Opts {
@@ -1913,6 +1909,12 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // The folder rows run again after the fast-forwards, on the new files. A
     // folder that only Python reads must refuse before a checkout moves.
     let folders = workflow_rows(&repo, &home, &plan.steps, &agents, &plan.installed)?;
+
+    // The sweep after the start reads these two. A store it cannot read
+    // refuses here. The agent store makes its folder, so every other refusal
+    // comes first.
+    careerbrew_sessions::sessions::load(root).ok()?;
+    careerbrew_sessions::agents::runs(root).ok()?;
 
     // Writes start here: `pm_promises.reconcile` and `plan.build` take the
     // sent-day lock and the feed lock.

@@ -1245,7 +1245,8 @@ fn to_yaml(value: &Canon) -> Result<Yaml, String> {
         // Real keeps the spelling unquoted and reads back as the same null.
         Canon::Null => Yaml::Real("null".into()),
         Canon::Bool(v) => Yaml::Boolean(*v),
-        Canon::Int(v) => Yaml::Integer(i64::try_from(v).map_err(|_| "int out of range")?),
+        // A larger integer keeps its digits, as in Python. `Real` is unquoted.
+        Canon::Int(v) => i64::try_from(v).map_or_else(|_| Yaml::Real(v.to_string()), Yaml::Integer),
         // `Real` is written as is, unquoted.
         Canon::Float(v) => Yaml::Real(yaml_float(*v)),
         Canon::Date(v) => Yaml::Real(v.clone()),
@@ -1315,4 +1316,27 @@ pub fn yaml_write(value: &Canon) -> Result<String, String> {
     let mut out = pyyaml_scalar_quotes(&out);
     out.push('\n');
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn yaml_keeps_the_digits_of_a_large_integer() {
+        for digits in [
+            "9223372036854775807",
+            "9223372036854775808",
+            "-9223372036854775809",
+            "12345678901234567890123456789012",
+        ] {
+            let value = Canon::Map(vec![(
+                Canon::Str("id".into()),
+                Canon::Int(digits.parse().unwrap()),
+            )]);
+            let written = yaml_write(&value).unwrap();
+            assert_eq!(written, format!("id: {digits}\n"));
+            assert_eq!(yaml_read(&written).unwrap(), value);
+        }
+    }
 }
