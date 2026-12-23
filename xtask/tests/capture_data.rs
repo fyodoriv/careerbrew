@@ -1792,14 +1792,14 @@ mod capture_data {
         let script = r#"import ast,sys
 m=ast.parse(open(sys.argv[1]).read())
 assert any(isinstance(n,ast.Import) and any(a.name=='copy' for a in n.names) for n in m.body), 'common copy import missing'
-assert any(isinstance(n,ast.ImportFrom) and n.module=='careerbrew' and any(a.name=='backup' for a in n.names) for n in m.body), 'common backup import missing'
+assert any(isinstance(n,ast.ImportFrom) and n.module=='careerbrew' and any(a.name=='keyfile' for a in n.names) for n in m.body), 'common keyfile import missing'
 f=next(n for n in m.body if isinstance(n,ast.FunctionDef) and n.name=='controlled_invoke')
 assert not any(isinstance(n,ast.Import) and any(a.name=='copy' for a in n.names) for n in ast.walk(f))
 profile=next(n for n in m.body if isinstance(n,ast.If) and any(isinstance(x,ast.Call) and isinstance(x.func,ast.Attribute) and x.func.attr=='setprofile' for x in ast.walk(n)))
 site=next(n for n in m.body if isinstance(n,ast.Import) and any(a.name=='site' for a in n.names))
-backup=next(n for n in m.body if isinstance(n,ast.ImportFrom) and n.module=='careerbrew' and any(a.name=='backup' for a in n.names))
+keyfile=next(n for n in m.body if isinstance(n,ast.ImportFrom) and n.module=='careerbrew' and any(a.name=='keyfile' for a in n.names))
 main=next(n for n in m.body if isinstance(n,ast.FunctionDef) and n.name=='main')
-assert profile.lineno < site.lineno < backup.lineno < main.lineno
+assert profile.lineno < site.lineno < keyfile.lineno < main.lineno
 bootstrap=next(n for n in m.body if isinstance(n,ast.FunctionDef) and n.name=='bootstrap_main')
 store_calls=[n for n in ast.walk(bootstrap) if isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute) and isinstance(n.func.value,ast.Name) and n.func.value.id=='store']
 assert len(store_calls)==1 and store_calls[0].func.attr=='digest'
