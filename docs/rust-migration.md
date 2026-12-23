@@ -12603,6 +12603,8 @@ A bad archive or a blocked destination stops with recovery instructions.
 Personal sync export keeps the saved ladder and target values, including JSON-compatible values an importer would ignore.
 Corporate import reads the base, plugin and user ladders through the shared ladder reader and keeps unrelated settings.
 The import rejects corporate exports and payloads that carry personal data.
+Corporate import retains finite decimal settings, and sync may read a linked pairing key outside the data root.
+A missing backup restore input reports the original file path and the file-not-found error class.
 
 ## Team settings and terminal secrets (#1834)
 
