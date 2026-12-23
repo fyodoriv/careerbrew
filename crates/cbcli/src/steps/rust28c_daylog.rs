@@ -2,8 +2,8 @@
 //! with tasks, results, the work feed, evidence and local calendars.
 //!
 //! It refuses (None, Python then runs it) before the first write on every
-//! home `rust28c` refuses for another file or setting, on a ranked project
-//! priority, and on a row only Python can read.
+//! home `rust28c` refuses for another file or setting, and on a row only
+//! Python can read.
 use super::{
     calendar_errors, focus_parts, focus_writes, hidden_view, home, output_terms_file, settings,
     week_gates_read, week_reads, Ctx, DayPlan, GOALS, PROJECTS,
@@ -37,6 +37,32 @@ pub(super) fn done_count(day: &Value) -> usize {
             .map(Vec::len)
             .sum()
     })
+}
+
+/// Guard the saved log and its evidence before rebuilding the plan.
+pub(super) fn invalid_log_record(
+    store: &careerbrew_vault::store::Store<'_>,
+    root: &std::path::Path,
+    day: &str,
+) -> Option<&'static str> {
+    use crate::steps::rust16::existing_record;
+    if existing_record(store, &root.join(format!("day/log-{day}.md")), |_| true).is_err() {
+        return Some("the saved day log");
+    }
+    if existing_record(store, &root.join("work/evidence.jsonl"), |text| {
+        text.lines().all(|line| {
+            line.trim().is_empty()
+                || matches!(
+                    careerbrew_vault::json_yaml::json_read(line),
+                    Ok(Canon::Map(_))
+                )
+        })
+    })
+    .is_err()
+    {
+        return Some("the evidence log");
+    }
+    None
 }
 
 /// The data files the log reads besides the ones the planner checks.
@@ -127,9 +153,34 @@ pub(in crate::steps) fn save_today<T>(
     also: &dyn Fn(&str) -> bool,
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
+    save(ctx, wall, show, web, None, also, check)
+}
+
+/// PM grading has already checked the effective schedule and ladder.
+pub(super) fn save_for_grading<T>(
+    ctx: &Ctx,
+    wall: i64,
+    cfg: careerbrew_day::loader::Cfg,
+    also: &dyn Fn(&str) -> bool,
+    check: impl FnOnce(&Saved) -> Option<T>,
+) -> Option<Option<(Saved, T)>> {
+    save(ctx, wall, false, false, Some(cfg), also, check)
+}
+
+fn save<T>(
+    ctx: &Ctx,
+    wall: i64,
+    show: bool,
+    web: bool,
+    grade_settings: Option<careerbrew_day::loader::Cfg>,
+    also: &dyn Fn(&str) -> bool,
+    check: impl FnOnce(&Saved) -> Option<T>,
+) -> Option<Option<(Saved, T)>> {
     // Only `--show` prints the log, and on a terminal Python prints all of it.
     let served = if ctx.terminal() {
         !show && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
+    } else if grade_settings.is_some() {
+        super::planner_hidden(ctx)?
     } else {
         hidden_view(ctx)?
     };
@@ -139,10 +190,10 @@ pub(in crate::steps) fn save_today<T>(
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     let root = &ctx.root;
-    let cfg = if web {
-        careerbrew_day::loader::web_settings(&store, root)?
-    } else {
-        settings(&store, root, true)?
+    let cfg = match grade_settings {
+        Some(cfg) => cfg,
+        None if web => careerbrew_day::loader::web_settings(&store, root)?,
+        None => settings(&store, root, true)?,
     };
     let cfg_days = cfg.inputs.days;
     let today = DayPlan::new(wall);

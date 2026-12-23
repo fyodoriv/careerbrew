@@ -1677,7 +1677,12 @@ fn plugin_business_grant_defers_work_views_before_writing() {
         &["day", "results", "--show"][..],
         &["work", "promise", "list"],
     ] {
-        refuses(&home, args, "plugin grants business reading");
+        assert_same(
+            &home,
+            args,
+            args[0] == "work",
+            "plugin grants business reading",
+        );
         restore(&home);
         let mut before = Vec::new();
         walk(&home.data, &home.data, &mut before);
@@ -1916,9 +1921,18 @@ fn a_terminal_defers_full_question_json_and_repeated_pm_labels() {
         assert_eq!(piped.code, Some(0), "{piped:?}");
         assert!(piped.stdout.contains(marker), "{piped:?}");
         let seen = native_terminal(&home, args);
-        assert_eq!(seen.code, Some(64), "{seen:?}");
-        assert_eq!(seen.stdout, format!("native: unsupported {route}\n"));
-        assert!(seen.events.is_empty(), "{seen:?}");
+        if route == "signals" {
+            assert_eq!(seen.code, Some(0), "{seen:?}");
+            assert!(
+                seen.stdout.contains("leaves out the Alpha line"),
+                "{seen:?}"
+            );
+            assert!(!piped.stdout.contains("Alpha"), "{piped:?}");
+        } else {
+            assert_eq!(seen.code, Some(64), "{seen:?}");
+            assert_eq!(seen.stdout, format!("native: unsupported {route}\n"));
+            assert!(seen.events.is_empty(), "{seen:?}");
+        }
     }
 }
 

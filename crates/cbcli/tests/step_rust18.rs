@@ -76,6 +76,86 @@ fn work_note_matches_python() {
 }
 
 #[test]
+fn work_note_keeps_existing_evidence_permissions() {
+    use std::{fs, os::unix::fs::PermissionsExt};
+
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "note-permissions",
+        cli: &[&["work", "note", "First synthetic note"]],
+        files: &[ZONE, (".plaintext", "")],
+    });
+    let args = ["work", "note", "Second synthetic note"];
+    for side in [Side::Python, Side::Native] {
+        restore(&home);
+        let record = home.data.join("work/evidence.jsonl");
+        let folder = record.parent().unwrap();
+        fs::set_permissions(&home.data, fs::Permissions::from_mode(0o700)).unwrap();
+        fs::set_permissions(folder, fs::Permissions::from_mode(0o750)).unwrap();
+        fs::set_permissions(&record, fs::Permissions::from_mode(0o600)).unwrap();
+        let seen = observe_current(&home, &args, &side);
+        assert_eq!(seen.code, Some(0), "{seen:?}");
+        assert_eq!(
+            fs::metadata(&home.data).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+        assert_eq!(
+            fs::metadata(folder).unwrap().permissions().mode() & 0o777,
+            0o750
+        );
+        assert_eq!(
+            fs::metadata(&record).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        assert_eq!(fs::read_to_string(&record).unwrap().lines().count(), 2);
+    }
+}
+
+#[test]
+fn work_note_does_not_append_to_a_half_written_evidence_row() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "half-written-evidence",
+        cli: &[],
+        files: &[ZONE, ("work/evidence.jsonl", "{")],
+    });
+    let args = ["work", "note", "Synthetic note"];
+    for side in [Side::Native, Side::Console] {
+        let got = observe(&home, &args, &side);
+        assert_eq!(got.code, Some(2), "{got:?}");
+        assert!(got.stdout.contains("restore work/evidence.jsonl"));
+        assert_eq!(
+            std::fs::read(home.data.join("work/evidence.jsonl")).unwrap(),
+            b"{"
+        );
+    }
+    let got = observe(&home, &["day", "log"], &Side::Native);
+    assert_eq!(got.code, Some(1), "{got:?}");
+    assert!(got.stdout.contains("cannot read the evidence log"));
+    assert!(!home.data.join("day/plan-2026-11-20.json").exists());
+}
+
+#[test]
+fn rebuilding_an_unreadable_day_log_stops_before_saving_a_plan() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "unreadable-day-log",
+        cli: &[],
+        files: &[ZONE, ("day/log-2026-11-20.md", "Synthetic day log\n")],
+    });
+    // A non-file at the saved log path must survive the attempted rebuild.
+    restore(&home);
+    let path = home.data.join("day/log-2026-11-20.md");
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    let got = observe_current(&home, &["day", "log"], &Side::Native);
+    assert_eq!(got.code, Some(1), "{got:?}");
+    assert!(got.stdout.contains("restore it from a good backup"));
+    assert!(path.is_dir());
+    assert!(!home.data.join("day/plan-2026-11-20.json").exists());
+}
+
+#[test]
 fn work_gaps_matches_python() {
     strict(NOW);
     let empty = prepare_setup(&Setup {
@@ -341,9 +421,13 @@ fn work_plan_matches_python() {
                 "timezone: Etc/UTC\nproject_priority: [synthetic]\n",
             ),
             TASKS,
+            (
+                "work/projects.yaml",
+                "projects: {synthetic: {tasks: [t1, t5]}}\n",
+            ),
         ],
     });
-    refused(&ranked, &["work", "plan"], "work.plan project priority");
+    same(&ranked, &["work", "plan"], "work.plan project priority");
     let old = prepare_setup(&Setup {
         id: "plan-old-link",
         cli: &[],
@@ -525,13 +609,24 @@ fn work_standup_saved_work_and_input_fallback() {
     let input = prepare_setup(&Setup {
         id: "standup-input",
         cli: &[],
-        files: &[ZONE, PLAIN, ("rows.json", "[]")],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("rows.json", "[]"),
+            ("rows.yaml", "rows:\n- title: Synthetic rollout\n  mine: true\n  project: synthetic\n  url: https://example.com/synthetic\n"),
+        ],
     });
     let file = input.data.join("rows.json").display().to_string();
     same(
         &input,
         &["work", "standup", "--rows", &file],
         "work.standup --rows",
+    );
+    let file = input.data.join("rows.yaml").display().to_string();
+    same(
+        &input,
+        &["work", "standup", "--rows", &file],
+        "work.standup YAML row with a project and source link",
     );
 }
 

@@ -4235,7 +4235,7 @@ fn telemetry_status_and_on_obey_the_plugin_denial() {
 }
 
 #[test]
-fn plugin_business_grant_displays_project_list_and_rules() {
+fn plugin_business_grant_displays_signals_and_project_views() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "rust24-business-grant",
@@ -4247,6 +4247,17 @@ fn plugin_business_grant_displays_project_list_and_rules() {
             ("day/pm-edits.jsonl", PM_EDITS),
         ],
     });
+    for args in [
+        &["signals"][..],
+        &["signals", "--json"],
+        &["signals", "reset", "cut", "Alpha"],
+    ] {
+        same(
+            &home,
+            args,
+            "signals with an explicit business reading grant",
+        );
+    }
     for args in [
         &["work", "project", "list"][..],
         &["work", "project", "list", "--json"],
@@ -4263,9 +4274,26 @@ fn plugin_business_grant_displays_project_list_and_rules() {
         };
         assert!(seen.stdout.contains(expected), "{seen:?}");
     }
-    for args in [&["signals"][..], &["work", "project", "sync"]] {
-        assert_plugin_refusal_before_writes(&home, args, "business reading grant");
-    }
+    assert_plugin_refusal_before_writes(
+        &home,
+        &["work", "project", "sync"],
+        "business reading grant",
+    );
+}
+
+#[test]
+fn a_plugin_without_a_business_grant_keeps_pm_signal_labels_hidden() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "signals-plugin-restricted",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[ZONE, PLAIN, ("day/pm-edits.jsonl", PM_EDITS)],
+    });
+    let args = ["signals", "--json"];
+    same(&home, &args, "PM signals with restricted plugin policy");
+    let got = observe(&home, &args, &Side::Native);
+    assert!(got.stdout.contains("(hidden)"));
+    assert!(!got.stdout.contains("Alpha"));
 }
 
 #[test]

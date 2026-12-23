@@ -112,24 +112,17 @@ fn the_recorded_runs_print_write_and_log_as_python_does() {
                 .unwrap();
             let label = format!("{name}, run {nth}");
             let stdout = String::from_utf8(out.stdout).unwrap();
-            // A second send and a send with no connector are Python's to
-            // word: it hands over and writes nothing. In `marked` only the
-            // check for an earlier send can stop the post: `marked-again`
-            // runs the same home with `--again` and sends.
-            if name == "not-connected" || name == "marked" || (name == "sent-twice" && nth == 1) {
+            // A missing connector still uses Python's full error path.
+            if name == "not-connected" {
                 assert_eq!(out.status.code(), Some(64), "{label}: {stdout}");
                 assert!(stdout.is_empty(), "{label}: {stdout}");
                 let mut held = Map::new();
                 files(&data, &data, &mut held);
-                if nth == 0 {
-                    assert_eq!(
-                        json!(held.len()),
-                        json!(case["home"].as_object().unwrap().len())
-                    );
-                    assert!(events(&data).is_empty(), "{label}");
-                } else {
-                    assert_eq!(Value::Object(held), case["runs"][0]["files"], "{label}");
-                }
+                assert_eq!(
+                    json!(held.len()),
+                    json!(case["home"].as_object().unwrap().len())
+                );
+                assert!(events(&data).is_empty(), "{label}");
                 continue;
             }
             assert_eq!(json!(out.status.code()), run["code"], "{label}: {stdout}");

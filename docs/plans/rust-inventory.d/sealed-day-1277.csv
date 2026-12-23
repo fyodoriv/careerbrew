@@ -1,1 +1,3 @@
 crates/cbcli/tests/step_sealed_day.rs,keep-native,rust-00,Compare day commands in an initialized encrypted home with recorded Python answers
+crates/cbcli/tests/common/sealed_day.rs,keep-native,rust-00,Shared synthetic encrypted home for the day comparisons
+crates/cbcli/tests/step_sealed_day_live.rs,keep-native,rust-00,Live Python comparisons for day commands in an encrypted home

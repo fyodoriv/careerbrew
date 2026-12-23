@@ -12761,6 +12761,7 @@ Git fetches use a private directory under the data root. A failed staging copy l
 Plugins that deploy commands still use the Python installer.
 Signed refresh hands over before checkout if the verifier search path is relative or Git overrides its tool directory.
 Unsigned remote sources outside the supported local Git transport use the Python installer.
+An unreadable sealed plugin lock leaves removal, refresh, update and team selection with Python. Team selection checks the sealed inputs before it takes the settings lock.
 Refresh checks the stored tag object ID again. A moved tag fails before the installed copy changes.
 A fresh Git-backed install and reinstallation of one compatible plugin reuse the local installer and keep the original installation timestamp.
 

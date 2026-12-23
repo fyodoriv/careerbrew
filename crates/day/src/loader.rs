@@ -112,6 +112,7 @@ pub struct Cfg {
     pub via: &'static str,
     pub email: String,
     pub slack: String,
+    pub level: String,
 }
 
 /// Settings these commands never read (`config.DEFAULTS` keys outside the
@@ -188,30 +189,55 @@ fn hhmm(text: &str) -> Option<i64> {
 /// Reads `settings.yaml` as `config.get` and `planner.settings` do; None
 /// refuses a setting this port does not serve or an odd value.
 pub fn settings(store: &Store, root: &Path, wide: bool) -> Option<Cfg> {
-    planner_settings(store, root, wide, false)
+    settings_with_schedule(store, root, wide, None, false)
 }
 
-/// Planner settings for authenticated web views, including project ranking.
+/// Planner settings for authenticated web views.
 pub fn web_settings(store: &Store, root: &Path) -> Option<Cfg> {
-    planner_settings(store, root, true, true)
+    settings(store, root, true)
 }
 
-fn planner_settings(store: &Store, root: &Path, wide: bool, web: bool) -> Option<Cfg> {
+/// Read planner settings with validated team schedule defaults. Local
+/// values take precedence, in the same order as `workflow_settings`.
+pub fn settings_with_schedule(
+    store: &Store,
+    root: &Path,
+    wide: bool,
+    layers: Option<careerbrew_setup::team_settings::Layers>,
+    grading: bool,
+) -> Option<Cfg> {
     let mut cfg = Cfg {
         inputs: plan::Inputs::default(),
         title: "Daily update".to_string(),
         via: "slack",
         email: String::new(),
         slack: String::new(),
+        level: "senior".into(),
     };
-    let pairs = match store
+    let mut pairs = match store
         .read_yaml(&root.join("settings.yaml"), Canon::Null, false)
         .ok()?
     {
-        Canon::Null => return Some(cfg),
+        Canon::Null => Vec::new(),
         Canon::Map(pairs) => pairs,
         _ => return None,
     };
+    let team = layers.is_some();
+    for (key, (value, _)) in layers.into_iter().flatten() {
+        if key == "work_wrap_minutes"
+            || pairs
+                .iter()
+                .any(|(saved, _)| matches!(saved, Canon::Str(saved) if *saved == key))
+        {
+            continue;
+        }
+        if !(matches!(key.as_str(), "work_start" | "work_end" | "work_days")
+            || (grading && matches!(key.as_str(), "target_level" | "pm_report_title")))
+        {
+            return None;
+        }
+        pairs.push((Canon::Str(key), value));
+    }
     for (key, value) in &pairs {
         let Canon::Str(key) = key else {
             return None;
@@ -221,6 +247,7 @@ fn planner_settings(store: &Store, root: &Path, wide: bool, web: bool) -> Option
             _ => None,
         };
         match key.as_str() {
+            "selected_team" if team && matches!(value, Canon::Str(_) | Canon::Null) => {}
             "work_start" => cfg.inputs.start_min = hhmm(text()?)?,
             "work_end" => cfg.inputs.end_min = hhmm(text()?)?,
             "work_days" => {
@@ -241,6 +268,7 @@ fn planner_settings(store: &Store, root: &Path, wide: bool, web: bool) -> Option
                 cfg.inputs.days = days;
             }
             "ladder" if text()? == "generic-swe" => {}
+            "target_level" if grading => cfg.level = text()?.to_owned(),
             "target_level" if text()? == "senior" => {}
             "pm_report_title" => cfg.title = text()?.to_string(),
             "pm_send_via" => {
@@ -256,12 +284,14 @@ fn planner_settings(store: &Store, root: &Path, wide: bool, web: bool) -> Option
             // alike by `calendar.local_tz()` and the native clock.
             "pm_slack" if wide => cfg.slack = text()?.to_string(),
             "timezone" if wide && zone_ok(text()?) => {}
-            "project_priority" if matches!(value, Canon::List(l) if l.is_empty()) => {}
-            "project_priority" if web => {
+            "project_priority" => {
                 let Canon::List(items) = value else {
                     return None;
                 };
-                if !items.iter().all(|item| matches!(item, Canon::Str(_))) {
+                if !items
+                    .iter()
+                    .all(|item| matches!(item, Canon::Str(text) if !text.contains(['\n', '\r'])))
+                {
                     return None;
                 }
                 use careerbrew_projects::project_priority;
@@ -643,33 +673,7 @@ pub fn planner_with_sources(
             inputs.gates.entry(d).or_default().extend(blocks);
         }
     }
-    let mut project_bonuses = std::collections::BTreeMap::new();
-    let entries = &inputs.project_priority;
-    if !entries.is_empty() && files.tasks {
-        let linked = inputs
-            .projects
-            .iter()
-            .map(|(id, project)| (id.clone(), serde_json::Value::String(project.clone())))
-            .collect();
-        for task in careerbrew_projects::priorities::load(root).ok()? {
-            if let Some(project) =
-                careerbrew_projects::project_priority::of_task(&task, &linked, entries)
-            {
-                let rank = project["rank"].as_u64()?.try_into().ok()?;
-                let bonus = careerbrew_projects::project_priority::bonus(rank, entries.len());
-                project_bonuses.insert(
-                    task["id"].as_str()?.to_owned(),
-                    plan::ProjectRank {
-                        name: project["name"].as_str()?.to_owned(),
-                        rank,
-                        bonus,
-                    },
-                );
-            }
-        }
-    }
-    let planner =
-        plan::Planner::with_project_bonuses(tasks, day_plan.day.0, at, inputs, &project_bonuses)?;
+    let planner = plan::Planner::new(tasks, day_plan.day.0, at, inputs)?;
     Some((planner, sources))
 }
 

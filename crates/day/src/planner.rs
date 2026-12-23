@@ -21,6 +21,7 @@
 //! `estimate_ratio` rows of `metrics.jsonl` (`load_ratios`; `calibration`
 //! with no projects: a task's source ratio, else everyone's).
 use crate::meetings::Calendar;
+use careerbrew_projects::project_priority;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
 use serde_json::Value;
@@ -45,6 +46,7 @@ pub struct Task {
     impact_n: f64,
     urgency: f64,
     competencies: Vec<String>,
+    links: Option<Value>,
     /// The raw `source` (None when absent).
     pub source: Option<String>,
     /// The raw `why` ("" when absent).
@@ -298,10 +300,10 @@ fn median(mut rows: Vec<&Ratio>) -> Calibration {
 }
 
 #[derive(Clone)]
-pub(crate) struct ProjectRank {
-    pub name: String,
-    pub rank: usize,
-    pub bonus: f64,
+struct ProjectRank {
+    name: String,
+    rank: usize,
+    bonus: f64,
 }
 
 /// A ranked open task: `priorities.rank` with its score and promotion bonus.
@@ -469,6 +471,7 @@ pub fn load(root: &Path) -> Option<Vec<Task>> {
             impact_n,
             urgency,
             competencies,
+            links: obj.get("links").cloned(),
             source,
             why,
         });
@@ -495,16 +498,6 @@ impl Planner {
         at: &chrono::DateTime<chrono::FixedOffset>,
         inputs: Inputs,
     ) -> Option<Planner> {
-        Self::with_project_bonuses(tasks, day, at, inputs, &BTreeMap::new())
-    }
-
-    pub(crate) fn with_project_bonuses(
-        tasks: Vec<Task>,
-        day: i64,
-        at: &chrono::DateTime<chrono::FixedOffset>,
-        inputs: Inputs,
-        project_bonuses: &BTreeMap<String, ProjectRank>,
-    ) -> Option<Planner> {
         let asm = careerbrew_career::promo::assess("generic-swe", "senior", at).ok()?;
         let gp: BTreeMap<String, f64> = careerbrew_career::promo::gaps(&asm)
             .into_iter()
@@ -519,6 +512,11 @@ impl Planner {
                 _ => 1.0,
             }
         };
+        let linked = inputs
+            .projects
+            .iter()
+            .map(|(task, project)| (task.clone(), Value::String(project.clone())))
+            .collect();
         let mut ranked = Vec::new();
         // (score with the goal off, due soon), for `growth::capped`.
         let mut soon = Vec::new();
@@ -567,9 +565,24 @@ impl Planner {
             } else {
                 ladder(&t.competencies)
             };
+            let project = if inputs.project_priority.is_empty() {
+                None
+            } else {
+                let task = serde_json::json!({"id": t.id, "title": t.title, "links": t.links});
+                match project_priority::of_task(&task, &linked, &inputs.project_priority) {
+                    Some(entry) => {
+                        let rank = usize::try_from(entry["rank"].as_u64()?).ok()?;
+                        Some(ProjectRank {
+                            name: entry["name"].as_str()?.to_owned(),
+                            rank,
+                            bonus: project_priority::bonus(rank, inputs.project_priority.len()),
+                        })
+                    }
+                    None => None,
+                }
+            };
+            let project_bonus = project.as_ref().map_or(0.0, |rank| rank.bonus);
             let size = t.est.max(0.25);
-            let project = project_bonuses.get(&t.id);
-            let project_bonus = project.map_or(0.0, |rank| rank.bonus);
             let s = (t.impact_n + urgency + bonus + project_bonus + grown) / size.sqrt();
             let reference = (t.impact_n + urgency + own + project_bonus) / size.sqrt();
             let due = t.due.as_ref().and_then(|due| due_days(due, day));
@@ -581,7 +594,7 @@ impl Planner {
                 task: i,
                 score: careerbrew_projects::python_round(s, 2),
                 promo_bonus: careerbrew_projects::python_round(bonus, 2),
-                project: project.cloned(),
+                project,
             });
         }
         let seen = ranked
