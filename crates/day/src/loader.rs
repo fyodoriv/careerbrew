@@ -234,11 +234,7 @@ pub fn settings_with_schedule(
         if !(matches!(
             key.as_str(),
             "work_start" | "work_end" | "work_days" | "project_priority" | "ladder"
-        ) || (grading
-            && matches!(
-                key.as_str(),
-                "target_level" | "pm_report_title" | "pm_email"
-            )))
+        ) || (grading && matches!(key.as_str(), "target_level" | "pm_report_title")))
         {
             return None;
         }

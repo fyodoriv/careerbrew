@@ -1061,7 +1061,7 @@ fn work_plan_shows_titles_on_a_terminal() {
         cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
         files: &[ZONE, TASKS],
     });
-    assert_refused_tty(&plugin, &["work", "plan"], "work.plan plugin");
+    assert_same_tty(&plugin, &["work", "plan"], "work.plan plugin");
 }
 
 #[test]
@@ -1256,7 +1256,7 @@ fn work_and_ladder_commands_use_installed_plugin_inputs() {
 }
 
 #[test]
-fn plugin_grant_defers_views_that_can_show_business_text() {
+fn plugin_grant_shows_work_plan_and_standup_titles() {
     strict(NOW);
     let h = prepare_setup(&Setup {
         id: "rust18-business-grant",
@@ -1270,16 +1270,13 @@ fn plugin_grant_defers_views_that_can_show_business_text() {
             ),
         ],
     });
-    for args in [
-        &["work", "plan"][..],
-        &["work", "standup", "--show"],
-        &["day", "log", "--show"],
-    ] {
-        refused(&h, args, "plugin grants business reading");
-        assert_refused(&h, args, "plugin grant before writes");
-        assert!(!h.data.join("out/standup.html").exists());
-        assert!(!h.data.join("day/log-2026-11-20.md").exists());
+    for args in [&["work", "plan"][..], &["work", "standup", "--show"]] {
+        same(&h, args, "business text with an explicit plugin grant");
     }
+    let args = &["day", "log", "--show"];
+    refused(&h, args, "day log still hands over with a plugin grant");
+    assert_refused(&h, args, "day log grant before writes");
+    assert!(!h.data.join("day/log-2026-11-20.md").exists());
 }
 
 #[test]

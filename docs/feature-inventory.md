@@ -282,7 +282,7 @@ The native handoff can read existing promise links in project files written in Y
 A native late catch-up that another pass already completed stays current.
 
 `careerbrew day next` can name a task that fits outside the saved plan. A terminal or an explicit plugin policy grant can show task titles, handoff text, focus details, and PM grade hints. A dated plan can use projects that have saved source links. Day next and Work focus list the oldest tracked sources before their planning advice.
-An explicit PM email preview uses the team's recipient and subject and opens as a draft in the mail app.
+An explicit PM email preview uses the owner's recipient and the team's subject and opens as a draft in the mail app.
 A dated plan keeps its saved blocks when the work and duration stay the same. Closing a handoff promise preserves other project updates, and standup keeps notes saved while it builds the report.
 
 - **Actions** — `day.run`, `day.update`, `day.check`, `day.start`, `day.active`, `day.history`, `day.render`, `day.question.add`, `day.question.list`, `day.question.recheck`, `day.question.close`, `day.loop`

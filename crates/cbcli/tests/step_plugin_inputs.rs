@@ -236,7 +236,6 @@ fn grant_and_unreadable_policy_defer_before_writing() {
         &["work", "feed", "open", "ev-1"][..],
         &["work", "live", "start"],
         &["day", "active"],
-        &["work", "promise", "scan"],
     ] {
         refuses(&h, args);
     }
@@ -254,6 +253,7 @@ fn grant_and_unreadable_policy_defer_before_writing() {
             &["work", "live", "start"],
             &["day", "active"],
             &["day", "wrap", "--hold"],
+            &["work", "promise", "scan"],
         ] {
             refuses(&h, args);
         }

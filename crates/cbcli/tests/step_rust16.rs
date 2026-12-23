@@ -1684,6 +1684,12 @@ fn promise_writers_on_a_terminal_with_a_plugin_match_python() {
         cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
         files: PROMISES.files,
     });
+    assert_same(
+        &home,
+        &["work", "promise", "scan"],
+        true,
+        "promise scan with a valid policy grant",
+    );
     for args in [
         &["work", "promise", "done", "promise-aaaa1111"][..],
         &["work", "promise", "dropped", "promise-aaaa1111"],
@@ -2042,6 +2048,88 @@ fn work_promise_add_normalizes_compact_and_week_dates() {
         assert_eq!(got_text, want_text, "{due}");
         assert!(got_text.contains("due: '2026-11-23'"), "{due}: {got_text}");
     }
+}
+
+#[test]
+fn work_promise_add_handles_a_space_at_the_title_and_recipient_limits() {
+    strict(NOW);
+    let home = prepare_setup(&PLAIN);
+    let title = format!("{} more", "x".repeat(199));
+    let to = format!("{} more", "y".repeat(79));
+    let args = &["work", "promise", "add", &title, "--to", &to];
+    let (want, want_text, _) = add_run(&home, args, &Side::Python);
+    let (got, got_text, _) = add_run(&home, args, &Side::Native);
+    assert_eq!(got.code, Some(0), "{got:?}");
+    assert_eq!(got.stdout, want.stdout);
+    assert_eq!(got.events, want.events);
+    assert_eq!(file_names(&got), file_names(&want));
+    assert_eq!(got_text, want_text);
+    let data = careerbrew_vault::json_yaml::yaml_read(&got_text).unwrap();
+    let value = careerbrew_setup::value::from_canon(&data);
+    let promise = value["projects"]
+        .as_object()
+        .unwrap()
+        .values()
+        .next()
+        .unwrap();
+    assert_eq!(promise["title"], "x".repeat(199));
+    assert_eq!(promise["promise"]["to"], format!("{} ", "y".repeat(79)));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn adding_a_promise_checks_its_parent_after_the_project_lock() {
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    strict(NOW);
+    let home = prepare_setup(&PROMISES);
+    let projects = home.data.join("work/projects.yaml");
+    let lock = careerbrew_vault::lock::lock_path(&projects);
+    let held = careerbrew_vault::lock::acquire_exact(&lock).unwrap();
+    let mut cmd = Command::new(common::BIN);
+    common::base(&mut cmd, &home);
+    let mut child = cmd
+        .args([
+            "work",
+            "promise",
+            "add",
+            "Synthetic review",
+            "--parent",
+            "new-parent",
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let fd = format!("/proc/{}/fd", child.id());
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !std::fs::read_dir(&fd).is_ok_and(|mut files| {
+        files.any(|entry| {
+            entry
+                .ok()
+                .and_then(|entry| std::fs::read_link(entry.path()).ok())
+                .as_ref()
+                == Some(&lock)
+        })
+    }) {
+        if child.try_wait().unwrap().is_some() || Instant::now() > deadline {
+            let _ = child.kill();
+            panic!("the promise writer did not open the project lock");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    std::fs::write(
+        &projects,
+        format!("{PROJECTS_YAML}  new-parent:\n    title: New parent\n"),
+    )
+    .unwrap();
+    drop(held);
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(std::fs::read_to_string(projects)
+        .unwrap()
+        .contains("    parent: new-parent"));
 }
 
 fn add_run(home: &Home, args: &[&str], side: &Side) -> (Observed, String, Vec<String>) {

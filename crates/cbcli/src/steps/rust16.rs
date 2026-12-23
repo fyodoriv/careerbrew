@@ -89,6 +89,15 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let started = std::time::Instant::now();
     let promise_write = name.starts_with("work.promise.");
+    if promise_write && ctx.plugins_present() {
+        if ctx.incomplete_feed_plugins() {
+            return None;
+        }
+        careerbrew_setup::plugins::effective_policy()
+            .ok()?
+            .get("agent_may_read_business")?
+            .as_bool()?;
+    }
     // These three actions return a redacted confirmation before Python's
     // business-visible promise list. Check the terminal before any lock.
     if matches!(
@@ -2473,7 +2482,6 @@ fn promise_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let title = args.text("text")?;
     let due = args.text("due").unwrap_or("");
     let link = args.text("link").unwrap_or("");
-    let parent = args.text("parent").unwrap_or("");
     let due_day = if due.is_empty() {
         String::new()
     } else if let Some(day) = promise_due(due.trim_matches(py_space)) {
@@ -2488,37 +2496,11 @@ fn promise_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !link.is_empty() && !(link.starts_with("https://") || link.starts_with("http://")) {
         return Some(fail("a promise's link is an http(s) link", "US-99"));
     }
-    // Python reads the clock and the projects, then takes the lock and fails
-    // inside `add_promise`.
     let root = ctx.root.as_path();
     pin_clock(root)?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let path = root.join("work/projects.yaml");
-    let projects = read_projects(&context.store(), &path, true)?;
-    let problem = if title.chars().all(py_space) {
-        "a promise needs one line of text: what you promised".to_owned()
-    } else if !parent.is_empty() && pget(&projects, parent).ok()?.is_none() {
-        let mut names: Vec<&str> = projects
-            .iter()
-            .filter_map(|(k, _)| match k {
-                Canon::Str(name) => Some(name.as_str()),
-                _ => None,
-            })
-            .collect();
-        names.sort_unstable();
-        let have = if names.is_empty() {
-            "none yet".to_owned()
-        } else {
-            names.join(", ")
-        };
-        format!(
-            "unknown project {parent} (fix: `careerbrew work project add {parent}`; have: {have})"
-        )
-    } else {
-        return promise_add_record(args, ctx, title, &due_day, &context, &path);
-    };
-    projects_lock(&path)?;
-    Some(fail(&problem, "US-99"))
+    promise_add_record(args, ctx, title, &due_day, &context, &path)
 }
 
 /// `" ".join(text.split())`.
@@ -2561,13 +2543,33 @@ fn promise_add_record(
         n += 1;
     };
     let words = py_words(title);
-    // Errors Python raises inside `add_promise`: the caller's error path
-    // above prints them; here they would mean the file changed under us.
-    if words.is_empty() || (!parent.is_empty() && pget(&projects, parent).ok()?.is_none()) {
-        return None;
+    if words.is_empty() {
+        return Some(fail(
+            "a promise needs one line of text: what you promised",
+            "US-99",
+        ));
     }
-    // `label(title[:TITLE_MAX], "a promise", TITLE_MAX)`: one line already.
+    if !parent.is_empty() && pget(&projects, parent).ok()?.is_none() {
+        let mut names: Vec<&str> = projects
+            .iter()
+            .filter_map(|(key, _)| match key {
+                Canon::Str(name) => Some(name.as_str()),
+                _ => None,
+            })
+            .collect();
+        names.sort_unstable();
+        let have = if names.is_empty() {
+            "none yet".to_owned()
+        } else {
+            names.join(", ")
+        };
+        return Some(fail(
+            &format!("unknown project {parent} (fix: `careerbrew work project add {parent}`; have: {have})"),
+            "US-99",
+        ));
+    }
     let title: String = words.chars().take(TITLE_MAX).collect();
+    // Python stores the cut recipient in the promise payload as given.
     let to: String = py_words(to).chars().take(80).collect();
     let source = (!link.is_empty()).then_some(("url", link));
     let record = new_promise_record(&title, &to, due, "", &made_at, parent, source)?;

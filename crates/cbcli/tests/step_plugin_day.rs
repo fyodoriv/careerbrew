@@ -469,8 +469,8 @@ fn a_teams_project_priority_matches_python() {
 #[test]
 fn a_team_email_preview_uses_the_saved_draft_and_settings() {
     let home = team_home(
-        "pm_email: team@example.com\n  pm_report_title: Team update",
-        "",
+        "pm_report_title: Team update",
+        "pm_email: owner@example.com\n",
         true,
     );
     let draft = home._dir.path().join("snap/data/day/pm-2026-12-03.md");
@@ -482,7 +482,10 @@ fn a_team_email_preview_uses_the_saved_draft_and_settings() {
         true,
         "a saved team PM draft becomes a mailto link",
     );
-    assert!(want.stdout.contains("team%40example.com") || want.stdout.contains("team@example.com"));
+    assert!(
+        want.stdout.contains("owner%40example.com") || want.stdout.contains("owner@example.com"),
+        "{want:?}"
+    );
     assert!(want.stdout.contains("Team%20update"));
 }
 
