@@ -299,6 +299,27 @@ fn work_answers_as_python_on_every_home() {
             assert_eq!(text.contains(TERM), filled, "{id}: {key}");
         }
 
+        if id == "work-empty" {
+            let settings = "timezone: Etc/UTC\nproject_priority: ['sync=sync**']\n";
+            let tasks = concat!(
+                "tasks:\n",
+                "- {id: t001, title: Ordinary follow-up, impact: 3, urgency: 3, estimate_h: 1}\n",
+                "- {id: t002, title: Sync queue follow-up, impact: 3, urgency: 3, estimate_h: 1}\n",
+            );
+            with_file(&home, ".plaintext", "", || {
+                with_file(&home, "settings.yaml", settings, || {
+                    with_file(&home, "work/tasks.yaml", tasks, || {
+                        let expected = include_str!("fixtures/web_work_wildcard.json").trim_end();
+                        assert_eq!(served(&home).as_deref(), Some(expected));
+                        assert_eq!(
+                            std::fs::read_to_string(home.data.join("work/tasks.yaml")).unwrap(),
+                            tasks,
+                        );
+                    });
+                });
+            });
+        }
+
         if id == "work-filled" {
             cached(&home);
             variants(&home);

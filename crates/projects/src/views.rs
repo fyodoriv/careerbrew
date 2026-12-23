@@ -779,7 +779,7 @@ pub fn rank(
     // plain text, `*` and `?`.
     for entry in entries {
         for pattern in crate::strings(entry.get("match")) {
-            if pattern.contains(['[', ']']) || pattern.contains("**") {
+            if pattern.contains(['[', ']']) {
                 return None;
             }
         }
