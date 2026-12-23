@@ -11233,3 +11233,11 @@ An offline report names the stalest source and flags a notes path that points to
 An online refresh, a policy-dependent reader, an ambiguous age or unreadable input goes to Python before collection.
 An error opening the evidence lock or saving coverage now fails that step and leaves the other checks in the report.
 The live comparisons in `step_checkup_records.rs` use synthetic homes.
+
+#### Review cases for checkup (#1715)
+
+- **Hypothesis**: Hand over an unchecked source with a plugin reader before writing coverage.
+- **Measurement**: Compare with Python on hosted native-cli using an offline checkup with an agent reader for repositories.
+- **Success**: 0 output, file or event differences on supported inputs and 0 writes before hand-over.
+- **Pivot**: On 1 difference, narrow the supported input before any write.
+- **Anchor**: Review of PR 1715 and the Python CLI in this checkout (2026).
