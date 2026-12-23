@@ -1670,3 +1670,279 @@ fn promise_outcomes_and_stats_redact_installed_plugin_terms() {
         assert!(!got.stdout.contains(term), "{got:?}");
     }
 }
+
+fn result_home(zone: &str, day: &str, rows: &str) -> Home {
+    prepare_step(
+        &Setup {
+            id: "local-result-times",
+            cli: &[],
+            files: &[(".plaintext", "")],
+        },
+        tempfile::tempdir().unwrap(),
+        |home, _| {
+            let dir = home.data.join("day");
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(
+                home.data.join("settings.yaml"),
+                format!("timezone: {zone}\n"),
+            )
+            .unwrap();
+            std::fs::write(dir.join(format!("{day}.jsonl")), rows).unwrap();
+        },
+    )
+}
+
+#[test]
+fn result_titles_use_the_configured_zone_on_a_terminal() {
+    strict(NOW);
+    for (zone, at, expected) in [
+        ("Etc/GMT+4", "2026-10-30T14:11:00Z", "10:11"),
+        ("Etc/GMT+3", "2026-12-01T14:11:00+00:00", "11:11"),
+        ("Asia/Kolkata", "2026-10-30T14:11:00Z", "19:41"),
+        ("Etc/GMT+4", "2026-10-30T10:11:00", "10:11"),
+        ("Etc/GMT+4", "2026-10-30T10:11:00-04:00", "10:11"),
+    ] {
+        let day = &at[..10];
+        let row = serde_json::json!({"id":"pr-1","kind":"pr","at":at,"title":"Synthetic change"});
+        let home = result_home(zone, day, &format!("{row}\n"));
+        let seen = native_terminal(&home, &["day", "results", "--date", day, "--show"]);
+        assert_eq!(seen.code, Some(0), "{zone} {at}");
+        assert!(
+            seen.stdout
+                .contains(&format!("- {expected} [pr] Synthetic change")),
+            "{seen:?}"
+        );
+    }
+}
+
+#[test]
+fn results_sort_by_instant_and_keep_undated_rows_private_on_a_pipe() {
+    strict(NOW);
+    let home = result_home(
+        "Etc/GMT+4",
+        "2026-10-30",
+        r#"{"id":"note-1","kind":"note","at":"2026-10-30T10:12:00","title":"Later note"}
+{"id":"pr-1","kind":"pr","at":"2026-10-30T14:11:00Z","title":"Earlier change"}
+{"id":"missing","kind":"note","title":"Undated result"}
+{"id":"bad","kind":"note","at":"not-a-date","title":"Malformed date result"}
+"#,
+    );
+    let args = ["day", "results", "--date", "2026-10-30", "--show"];
+    let hidden = observe(&home, &args, &Side::Native);
+    assert_eq!(hidden.code, Some(0));
+    assert!(hidden.stdout.contains("titles hidden"));
+    for title in [
+        "Earlier change",
+        "Later note",
+        "Undated result",
+        "Malformed date result",
+    ] {
+        assert!(!hidden.stdout.contains(title));
+    }
+    let shown = native_terminal(&home, &args);
+    assert_eq!(shown.code, Some(0));
+    assert_eq!(
+        shown.stdout.lines().skip(1).collect::<Vec<_>>(),
+        [
+            "-  [note] Undated result",
+            "-  [note] Malformed date result",
+            "- 10:11 [pr] Earlier change",
+            "- 10:12 [note] Later note",
+        ]
+    );
+}
+
+#[test]
+fn results_defer_local_gaps_folds_and_dates_outside_python_years() {
+    strict(NOW);
+    for (zone, at) in [
+        ("America/Toronto", "2026-11-01T01:30:00"),
+        ("America/Toronto", "2026-03-08T02:30:00"),
+        ("Etc/GMT-14", "9999-12-30T23:30:00-23:59"),
+        ("Etc/GMT+12", "0001-01-02T00:30:00+23:59"),
+    ] {
+        let day = &at[..10];
+        let row = serde_json::json!({"id":"note","kind":"note","title":"Synthetic title","at":at});
+        let home = result_home(zone, day, &format!("{row}\n"));
+        let seen = native_terminal(&home, &["day", "results", "--date", day, "--show"]);
+        assert_eq!(seen.code, Some(64), "{zone} {at} {seen:?}");
+        // The PTY joins stdout and stderr. The refusal prints only the
+        // route diagnostic, never a title or partial result.
+        assert_eq!(seen.stdout, "native: unsupported day.results\n");
+        assert!(seen.events.is_empty(), "{seen:?}");
+    }
+}
+
+#[test]
+fn results_sort_the_repeated_hour_by_instant() {
+    strict(NOW);
+    let home = result_home(
+        "America/Toronto",
+        "2026-11-01",
+        r#"{"kind":"note","title":"Later","at":"2026-11-01T01:15:00-05:00"}
+{"kind":"note","title":"Earlier","at":"2026-11-01T01:45:00-04:00"}
+"#,
+    );
+    let seen = native_terminal(&home, &["day", "results", "--date", "2026-11-01", "--show"]);
+    assert_eq!(seen.code, Some(0), "{seen:?}");
+    assert_eq!(
+        seen.stdout.lines().skip(1).collect::<Vec<_>>(),
+        ["- 01:45 [note] Earlier", "- 01:15 [note] Later"]
+    );
+}
+
+#[test]
+fn results_resolve_colon_like_empty_tz_and_warn_once_on_a_bad_zone() {
+    strict(NOW);
+    let run = |tz: &str| {
+        let mut home = result_home(
+            "''",
+            "2026-11-20",
+            r#"{"kind":"note","title":"Synthetic","at":"2026-11-20T08:00:00Z"}
+"#,
+        );
+        with_env(&mut home, "TZ", tz);
+        let seen = native_terminal(&home, &["day", "results", "--show"]);
+        assert_eq!(seen.code, Some(0), "{seen:?}");
+        seen.stdout
+    };
+    // The memory crate also runs the colon-only lookup with Toronto
+    // as the machine zone, even when the host itself is on UTC.
+    assert_eq!(run(":"), run(""));
+    assert!(run(":America/Toronto").contains("- 03:00 [note] Synthetic"));
+    let invalid = run("Invalid/Zone");
+    assert_eq!(
+        invalid
+            .matches("cannot read this machine's time zone")
+            .count(),
+        1,
+        "{invalid}"
+    );
+    assert!(invalid.contains("- 08:00 [note] Synthetic"));
+}
+
+#[test]
+fn successful_results_create_the_day_folder() {
+    strict(NOW);
+    let home = prepare_step(
+        &Setup {
+            id: "no-day-dir",
+            cli: &[],
+            files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+        },
+        tempfile::tempdir().unwrap(),
+        |_, _| {},
+    );
+    assert!(!home.data.join("day").exists());
+    let seen = observe(&home, &["day", "results"], &Side::Native);
+    assert_eq!(seen.code, Some(0), "{seen:?}");
+    assert!(home.data.join("day").is_dir());
+}
+
+#[test]
+fn a_terminal_defers_full_question_json_and_repeated_pm_labels() {
+    strict(NOW);
+    let home = prepare_step(
+        &Setup {
+            id: "terminal-full-records",
+            cli: &[],
+            files: &[
+                (".plaintext", ""),
+                ("settings.yaml", "timezone: Etc/UTC\n"),
+                (
+                    "day/work-2026-11-20.json",
+                    r#"{"day":"2026-11-20","handled":{},"rows":[],"questions":[{"id":"q-aaaa1111","step":"inbox","source":"agent","text":"Synthetic prompt","createdAt":"2026-11-20T08:10:00+00:00","closed":"","closedAt":"","options":[],"pick":"later","recheck":""}]}"#,
+                ),
+                (
+                    "day/pm-edits.jsonl",
+                    r#"{"day":"2026-11-17","draft":"Alpha: did a thing.\nBeta: other work.","shown":"Alpha: did a thing.\nBeta: other work.","body":"Beta: other work."}
+{"day":"2026-11-18","draft":"Alpha: did more.\nBeta: more work.","shown":"Alpha: did more.\nBeta: more work.","body":"Beta: more work."}
+"#,
+                ),
+            ],
+        },
+        tempfile::tempdir().unwrap(),
+        |_, _| {},
+    );
+    for (args, route, marker) in [
+        (
+            &["day", "question", "list", "--json"][..],
+            "day.question.list",
+            "q-aaaa1111",
+        ),
+        (&["signals"], "signals", "- PM update"),
+    ] {
+        // A pipe must reach the populated branch for both fixtures.
+        let piped = observe(&home, args, &Side::Native);
+        assert_eq!(piped.code, Some(0), "{piped:?}");
+        assert!(piped.stdout.contains(marker), "{piped:?}");
+        let seen = native_terminal(&home, args);
+        assert_eq!(seen.code, Some(64), "{seen:?}");
+        assert_eq!(seen.stdout, format!("native: unsupported {route}\n"));
+        assert!(seen.events.is_empty(), "{seen:?}");
+    }
+}
+
+#[test]
+fn a_linked_sealed_day_log_never_creates_a_replacement_key() {
+    linked_results(false);
+}
+
+#[test]
+fn linked_settings_cannot_create_a_key_during_clock_setup() {
+    linked_results(true);
+}
+
+fn linked_results(linked_settings: bool) {
+    use std::{fs, os::unix::fs::symlink, path::Path};
+
+    strict(NOW);
+    // Keep all sealed files outside the scanned tree. A regular sealed
+    // file gives the key provider a separate reason to refuse.
+    let disk = tempfile::tempdir().unwrap();
+    let original = disk.path().join("original.key");
+    let folder = disk.path().join("results");
+    fs::create_dir(&folder).unwrap();
+    let log = folder.join("2026-11-20.jsonl");
+    let settings = disk.path().join("settings.yaml");
+    let mut home = prepare_step(
+        &Setup {
+            id: "linked-results",
+            cli: &[],
+            files: &[],
+        },
+        tempfile::tempdir().unwrap(),
+        |h, _| {
+            fs::create_dir_all(&h.data).unwrap();
+            let key = careerbrew_vault::synthetic::key_for_data(&h.data, &original, true).unwrap();
+            let sealed = careerbrew_vault::seal(&key, RESULTS.as_bytes()).unwrap();
+            fs::write(&log, sealed).unwrap();
+            symlink(&folder, h.data.join("day")).unwrap();
+            let zone = b"timezone: Etc/UTC\n";
+            if linked_settings {
+                fs::write(&settings, careerbrew_vault::seal(&key, zone).unwrap()).unwrap();
+                symlink(&settings, h.data.join("settings.yaml")).unwrap();
+            } else {
+                fs::write(h.data.join("settings.yaml"), zone).unwrap();
+            }
+        },
+    );
+    let original_settings = fs::read(home.data.join("settings.yaml")).unwrap();
+    let before = fs::read(&log).unwrap();
+    let args = ["day", "results", "--date", "2026-11-20", "--show"];
+    let missing = native_terminal(&home, &args);
+    assert!(!Path::new(&home.key).exists(), "a read created a new key");
+    assert_eq!(missing.code, Some(2));
+    assert!(missing.stdout.contains("restore the key"));
+    assert!(!missing.stdout.contains("Synthetic"));
+    assert!(fs::read(&log).unwrap() == before);
+    assert!(fs::read(home.data.join("settings.yaml")).unwrap() == original_settings);
+
+    with_env(&mut home, "CAREERBREW_KEY_FILE", original.to_str().unwrap());
+    let restored = native_terminal(&home, &args);
+    assert_eq!(restored.code, Some(0));
+    assert!(restored.stdout.contains("Synthetic one"));
+    assert!(!Path::new(&home.key).exists());
+    assert!(fs::read(&log).unwrap() == before);
+    assert!(fs::read(home.data.join("settings.yaml")).unwrap() == original_settings);
+}
