@@ -222,7 +222,8 @@ impl<'a> Store<'a> {
         self.write_text_pair((first.0, &first_json), (second.0, &second_json))
     }
 
-    fn write_text_pair(
+    /// Stage both text records under the caller's writer locks before publishing either.
+    pub fn write_text_pair(
         &self,
         first: (&Path, &str),
         second: (&Path, &str),

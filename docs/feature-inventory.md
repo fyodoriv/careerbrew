@@ -148,6 +148,8 @@ Today's plan uses the time left in the workday, including when you approve a goa
 
 **Work · Rank 5.** `careerbrew work linkedin --pack`. [Workflow guide](privacy.md).
 
+The native LinkedIn draft uses the plugin’s public metrics policy.
+
 **Setup (3/5)** — Work evidence. A plugin can supply extra proof rows.
 
 - The public draft keeps ordinary phrases such as “help desk triage” and checks the result for sensitive terms before saving.
@@ -159,6 +161,8 @@ Today's plan uses the time left in the workday, including when you approve a goa
 ### Project registry, priorities and source checks
 
 **Work · Rank 5.** Work, `careerbrew work project list`, `careerbrew work priority show`. [Workflow guide](web.md).
+
+Native priority commands use saved project links and daily work results in their counts. A saved ranking takes precedence over a plugin or team default.
 `work project source --remove` prints a command that restores the last source removed from that project.
 On a pipe without a business access grant, `work project list --json` lists active sources without project titles, check messages or update text.
 
@@ -213,6 +217,7 @@ A dated count of plaintext results works even when linked settings need a key.
 
 `careerbrew work project update` keeps the latest 20 changes per project.
 The [native command](rust-migration.md#native-project-updates-1538-303) saves printable ASCII updates in plain and encrypted homes.
+Native project commands list populated records, report prep readiness, and apply saved gate and quiz results under the project lock. See [project tracking](integrations.md).
 
 **Setup (3/5)** — A tracked project, source links and any memory file or gate. Include the event's local start time for same-day prep.
 
@@ -226,6 +231,8 @@ The [native archive commands](rust-migration.md#project-archive-and-unarchive-15
 ### Promotion case and ladder gaps
 
 **Work · Rank 15.** Work, `careerbrew work promo`, `careerbrew work gaps`. [Workflow guide](plugins.md).
+
+Native gap and level views use the effective ladder and level from the selected team and local overrides.
 
 **Setup (4/5)** — Evidence and your actual promotion ladder.
 
@@ -444,7 +451,11 @@ The scan reads later inbox pages and names each account where the scan stopped e
 
 **Work · Rank 30.** `careerbrew work focus`, `careerbrew work task`, `careerbrew work impact`. [Workflow guide](feedback-signals.md).
 
+Native impact updates accept accented text and preserve the saved evidence links.
+
 **Setup (2/5)** — Tasks, project context and impact estimates.
+
+Native task changes report damaged records and invalid lock paths with a repair step. A task proposal and its inbox item are staged together. Finishing a task with actual hours stages the task and its estimate metric together. See [the task workflow](feedback-signals.md).
 
 - **Actions** — `work.focus`, `work.task-set`, `work.impact`, `work.task`, `work.done`
 - **Stories** — `US-10`, `US-87`

@@ -429,26 +429,32 @@ fn work_priority_refuses_what_it_does_not_port() {
         cli: &[&["config", "set", "project_priority", "acme=[ab]*"]],
         files: &[(".plaintext", "")],
     });
-    for home in [&projects, &results, &ticket, &bracket] {
+    for home in [&projects, &results, &ticket] {
         for (words, label) in [
             (
                 vec!["work", "priority", "show"],
-                "work.priority.show: refused",
+                "work.priority.show: populated",
             ),
             (
                 vec!["work", "priority", "set", "zeta"],
-                "work.priority.set: refused",
+                "work.priority.set: populated",
             ),
         ] {
-            assert!(!check(home, &words, false, label), "{label}: served");
+            check(home, &words, true, label);
         }
     }
-    assert!(!check(
+    for words in [
+        &["work", "priority", "show"][..],
+        &["work", "priority", "set", "zeta"],
+    ] {
+        assert!(!check(&bracket, words, false, "bracket glob"));
+    }
+    check(
         &projects,
         &["work", "priority", "remove", "notes"],
-        false,
-        "work.priority.remove: refused"
-    ));
+        true,
+        "work.priority.remove: populated",
+    );
 }
 
 /// Negative control: two rankings differ in stdout and settings.yaml.
@@ -697,12 +703,12 @@ fn work_impact_refuses_what_it_does_not_port() {
         "work.impact: refused"
     ));
     let home = impact_home("impact-unicode", &[]);
-    assert!(!check(
+    check(
         &home,
         &["work", "impact", "t001", "--result", "caf\u{e9}"],
-        false,
-        "work.impact: non-ASCII text refused"
-    ));
+        true,
+        "work.impact: non-ASCII text",
+    );
 }
 
 /// Negative control: two results print the same line but store different
@@ -1063,22 +1069,49 @@ fn plugin_terms_hide_words_in_the_feed_hint_and_draft_summary() {
 }
 
 #[test]
-fn plugin_sources_and_a_metrics_ban_hand_off_before_writing() {
+fn plugin_sources_keep_the_feed_guard_and_hide_linkedin_metrics() {
     strict(NOW);
-    let h = empty_home(
+    let mut h = empty_home(
         "plugin-policy",
         &[
             (".plaintext", ""),
             PLUGIN_LOCK,
             (
                 "plugins/example-plugin/careerbrew-plugin.yaml",
-                "name: example-plugin\nversion: '1'\nprovides:\n  evidence_sources: sources.yaml\npolicy:\n  public_metrics: false\n",
+                "name: example-plugin\nversion: '1'\nprovides:\n  evidence_sources: sources.yaml\npolicy:\n  public_metrics: false\n  agent_may_read_business: true\n",
             ),
             ("plugins/example-plugin/sources.yaml", "sources: []\n"),
+            (
+                "work/evidence.jsonl",
+                concat!(
+                    r#"{"at":"2026-11-20T08:00:00+00:00","id":"n1","kind":"note","tags":["impact"],"title":"Reduced response time by 30%"}"#,
+                    "\n"
+                ),
+            ),
         ],
     );
     assert_refused_unwritten(&h, &["work", "feed", "pull"], "plugin sources");
-    assert_refused_unwritten(&h, &["work", "linkedin"], "metrics hidden");
+    with_env(&mut h, "CAREERBREW_LLM", "off");
+    check(&h, &["work", "linkedin"], true, "metrics hidden");
+    check(
+        &h,
+        &["work", "linkedin", "--role", "Engineer on 3 teams"],
+        true,
+        "metrics hidden",
+    );
+
+    let (shown, _) = compare_live(
+        &h,
+        &["work", "linkedin", "--show"],
+        true,
+        "hidden evidence metrics",
+    );
+    assert_eq!(shown.code, Some(0));
+    let block = std::fs::read_to_string(h.data.join("out/linkedin.md")).unwrap();
+    for output in [&block, &shown.stdout] {
+        assert!(output.contains("Reduced response time"), "{output}");
+        assert!(!output.contains("30%"), "{output}");
+    }
 }
 
 #[test]
@@ -1121,7 +1154,7 @@ fn removed_plugin_terms_do_not_appear_in_a_refusal() {
 }
 
 #[test]
-fn draft_with_agent_access_hands_off_before_writing() {
+fn linkedin_with_agent_access_prints_the_scrubbed_draft() {
     strict(NOW);
     let mut h = empty_home(
         "draft-agent-grant",
@@ -1136,7 +1169,7 @@ fn draft_with_agent_access_hands_off_before_writing() {
         ],
     );
     with_env(&mut h, "CAREERBREW_LLM", "off");
-    assert_refused_unwritten(&h, &["work", "linkedin", "--show"], "agent access");
+    check(&h, &["work", "linkedin", "--show"], true, "agent access");
 }
 
 /// Use an IPv4-mapped loopback address outside the local route allowlist.
@@ -1193,10 +1226,8 @@ fn draft_refuses_a_remote_business_route_before_connecting() {
     assert_remote_business_refused(&["work", "linkedin"]);
 }
 
-/// A team-aware plugin that defaults `project_priority` gives the priority
-/// commands a value only Python reads.
 #[test]
-fn work_priority_refuses_a_plugin_priority_default() {
+fn work_priority_reads_and_overrides_a_plugin_priority_default() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "work-plugin-priority",
@@ -1212,7 +1243,13 @@ fn work_priority_refuses_a_plugin_priority_default() {
             ("plugins/example-plugin/teams.yaml", "team-a: {}\n"),
         ],
     });
-    assert_refused(&home, &["work", "priority", "show"], "plugin default");
+    for words in [
+        &["work", "priority", "show"][..],
+        &["work", "priority", "set", "notes", "--rank", "1"],
+        &["work", "priority", "remove", "parsers"],
+    ] {
+        check(&home, words, true, "plugin default");
+    }
 }
 
 #[test]

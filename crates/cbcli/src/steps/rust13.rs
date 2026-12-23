@@ -2886,6 +2886,7 @@ fn done_code(stdout: String, code: i32) -> Option<Outcome> {
 /// `--why` error. Every text
 /// must be printable ASCII. Anything else refuses before any write.
 fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    use super::record_state;
     use super::rust10::work;
     if ctx.owner_input() {
         return None;
@@ -2942,12 +2943,15 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let context = vault_context()?;
     let store = context.store();
     let root = ctx.root.as_path();
-    if !dirs_ok(root, &["work"]) || !dirs_ok(root, &["day"]) {
-        return None;
-    }
     let tasks_path = root.join("work/tasks.yaml");
-    if std::fs::symlink_metadata(&tasks_path).is_ok_and(|m| !m.is_file()) {
-        return None;
+    let task_error = || {
+        Some(record_state::refused(
+            "task records",
+            "check or restore work/tasks.yaml, then retry",
+        ))
+    };
+    if !record_state::usable(root, &tasks_path) {
+        return task_error();
     }
     let why = why.trim_matches(' ');
     if why.is_empty() {
@@ -2965,14 +2969,41 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let added_at = careerbrew_career::when::iso_seconds(&work::clock(&settings)?.at);
     let inbox = root.join("day/inbox.json");
     let lock = root.join("day/inbox.lock");
-    if !plain_or_absent(&lock) {
-        return None;
+    let task_lock = careerbrew_vault::lock::lock_path(&tasks_path);
+    let lock_error = |record| {
+        Some(record_state::refused(
+            record,
+            "check that the lock is a regular file and its directory is writable, then retry",
+        ))
+    };
+    if !record_state::usable(root, &lock) {
+        return lock_error("the task inbox lock");
     }
-    inbox_items(&store, &inbox)?;
+    if !record_state::usable(root, &task_lock) {
+        return lock_error("the task record lock");
+    }
     // Inbox decisions also take the inbox lock first, then the task lock.
-    let _inbox_lock = careerbrew_vault::lock::acquire_exact(&lock).ok()?;
-    let _task_lock = careerbrew_projects::priorities::lock_tasks(root).ok()?;
-    let mut tasks = task_list(&store, &tasks_path)?;
+    let Ok(_inbox_lock) = careerbrew_vault::lock::acquire_exact(&lock) else {
+        return lock_error("the task inbox lock");
+    };
+    let inbox_error = || {
+        Some(record_state::refused(
+            "the task inbox",
+            "check or restore day/inbox.json, then retry",
+        ))
+    };
+    if !record_state::usable(root, &inbox) || store.read_text(&inbox, None, false).is_err() {
+        return inbox_error();
+    }
+    let Some((_, stored)) = inbox_items(&store, &inbox) else {
+        return inbox_error();
+    };
+    let Ok(_task_lock) = careerbrew_projects::priorities::lock_tasks(root) else {
+        return lock_error("the task record lock");
+    };
+    let Some(mut tasks) = task_list(&store, &tasks_path) else {
+        return super::rust09::damaged_task_records(ctx);
+    };
     let tid =
         careerbrew_projects::priorities::next_id(tasks.iter().filter_map(|task| match work::get(
             task, "id",
@@ -3005,7 +3036,7 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         (ctext("due"), due.map_or(Canon::Null, ctext)),
         (ctext("status"), ctext("proposed")),
         (ctext("source"), ctext("agent")),
-        (ctext("added_at"), Canon::Str(added_at)),
+        (ctext("added_at"), ctext(&added_at)),
         (ctext("why"), Canon::Str(why.clone())),
         (ctext("links"), Canon::List(link_list)),
     ]);
@@ -3015,39 +3046,36 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     )]))?;
     let (iid, item) = inbox::agent_task_item(&tid, title, &why).ok()?;
     let web_links = links.iter().filter(|l| l.2).count();
-    // Never retry in Python after writing the task, even if the inbox write fails.
-    let result = (|| -> Option<&'static str> {
-        let (_, stored) = inbox_items(&store, &inbox)?;
-        let created = careerbrew_career::when::iso_seconds(&work::clock(&settings)?.at);
-        let (items, status) = inbox::offer(&stored, &item, &iid, created).ok()?;
+    let Ok((items, status)) = inbox::offer(&stored, &item, &iid, added_at) else {
+        return inbox_error();
+    };
+    let saved = if status == "decided" {
+        store.write_text(&tasks_path, &tasks_text)
+    } else {
         let body = careerbrew_vault::json_yaml::json_write(&Canon::Map(vec![(
             ctext("items"),
             Canon::List(items),
         )]))
         .ok()?;
-        store.write_text(&tasks_path, &tasks_text).ok()?;
-        emit(
-            ctx,
-            "work.task",
-            &[
-                ("links", Field::Int(links.len())),
-                ("source_kind", Field::Id("agent")),
-                ("status", Field::Id("proposed")),
-                ("story", Field::Id("us-70")),
-                ("web_links", Field::Int(web_links)),
-            ],
-        );
-        if status != "decided" {
-            store.write_text(&inbox, &body).ok()?;
-        }
-        Some(status)
-    })();
-    let Some(status) = result else {
-        return done_code(
-            "error: could not save the task and inbox (breaks US-70)\n".into(),
-            1,
-        );
+        store.write_text_pair((&tasks_path, &tasks_text), (&inbox, &body))
     };
+    if saved.is_err() {
+        return Some(record_state::refused(
+            "the task and its inbox proposal",
+            "check access to the task and inbox files, then retry (breaks US-70)",
+        ));
+    }
+    emit(
+        ctx,
+        "work.task",
+        &[
+            ("links", Field::Int(links.len())),
+            ("source_kind", Field::Id("agent")),
+            ("status", Field::Id("proposed")),
+            ("story", Field::Id("us-70")),
+            ("web_links", Field::Int(web_links)),
+        ],
+    );
     emit(
         ctx,
         "day.inbox.suggest",

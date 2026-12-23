@@ -304,8 +304,18 @@ pub fn compose(
     since: Option<&str>,
     polish: &mut dyn FnMut(&str) -> Result<String>,
 ) -> Result<Composed> {
+    compose_with_metrics(role_text, max_bullets, since, true, polish)
+}
+
+/// Compose a block with the caller's effective public metrics policy.
+pub fn compose_with_metrics(
+    role_text: &str,
+    max_bullets: usize,
+    since: Option<&str>,
+    public_metrics: bool,
+    polish: &mut dyn FnMut(&str) -> Result<String>,
+) -> Result<Composed> {
     let terms = private_terms()?;
-    let public_metrics = true;
     let items = evidence::load()?
         .into_iter()
         .filter(|e| match since {
@@ -349,7 +359,12 @@ pub fn compose(
             continue;
         }
         let bare = prefix().sub(&ticket().sub(&base, ""), "");
-        if (py::len(&line) as f64) < 0.5 * py::len(&bare) as f64 {
+        let said = if public_metrics {
+            bare
+        } else {
+            no_numbers(&bare)
+        };
+        if (py::len(&line) as f64) < 0.5 * py::len(&said) as f64 {
             continue;
         }
         seen.insert(key);
@@ -382,6 +397,12 @@ pub fn compose(
     let polished = polish(&focus_line)?;
     let cleaned = clean(&polished, &repos, &terms, public_metrics)?;
     let focus_line = if cleaned.is_empty() {
+        if !public_metrics && no_numbers(&focus_line) != focus_line {
+            return Err(Error::new(
+                "PrivacyError",
+                "LinkedIn block blocked: the focus line contains a number",
+            ));
+        }
         focus_line
     } else {
         cleaned

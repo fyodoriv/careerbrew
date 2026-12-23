@@ -55,7 +55,11 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if !matches!(name, "research.page" | "mail.scan") && ctx.plugins_grant_business() {
+    if !matches!(
+        name,
+        "research.page" | "mail.scan" | "work.agent.show" | "work.claim.list"
+    ) && ctx.plugins_grant_business()
+    {
         return None;
     }
     // Read before any write: a refusal here leaves the home as it was.
@@ -107,13 +111,15 @@ fn served(stdout: String, code: i32) -> Option<Outcome> {
     })
 }
 
-/// A character both Python and Rust read the same way in these commands.
-fn plain_char(ch: char) -> bool {
-    ch == '\n' || ch == '\t' || (' '..='~').contains(&ch)
+fn draft_text(text: &str) -> bool {
+    comparable(text)
+        && text
+            .chars()
+            .all(|ch| matches!(ch, '\n' | '\r' | '\t') || !ch.is_control())
 }
 
-fn plain_text(text: &str) -> bool {
-    text.chars().all(plain_char)
+fn universal_lines(text: String) -> String {
+    text.replace("\r\n", "\n").replace('\r', "\n")
 }
 
 /// A text `draft check` may compare: Python's `str.rstrip` and Rust's
@@ -232,7 +238,7 @@ fn plain_message(message: &Json) -> bool {
     }
     let text_ok = match message.get("text") {
         None => true,
-        Some(Json::Str(text)) => plain_text(text),
+        Some(Json::Str(text)) => draft_text(text),
         Some(_) => false,
     };
     let ts_ok = match message.get("ts") {
@@ -337,8 +343,7 @@ fn draft_fit(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     // Python reads `--draft ""` as no draft.
     let draft = args.text("draft").filter(|path| !path.is_empty());
     if let Some(path) = draft {
-        // `plain_text` also leaves out `\r`, which Python's read would rewrite.
-        if !plain_path(path) || !plain_text(&read_text(path)?) {
+        if !plain_path(path) || !draft_text(&read_text(path)?) {
             return None;
         }
     }
@@ -347,11 +352,7 @@ fn draft_fit(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         return None;
     }
     let major = args.text("major");
-    if major.is_some_and(|value| {
-        !value
-            .chars()
-            .all(|ch| ch == '\t' || (' '..='~').contains(&ch))
-    }) {
+    if major.is_some_and(|value| !draft_text(value)) {
         return None;
     }
     let (code, json) = careerbrew_sessions::cli::draft_fit(
@@ -362,7 +363,7 @@ fn draft_fit(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         major,
         true,
     );
-    if code != 0 || !json.is_ascii() {
+    if code != 0 {
         return None;
     }
     let row = registry::parse(&json).ok()?;
@@ -380,7 +381,19 @@ fn draft_fit(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         return None;
     }
     let stdout = if args.flag("json") {
-        json
+        // Serde emits raw Unicode inside strings. Python writes ASCII JSON.
+        let mut escaped = String::with_capacity(json.len());
+        for ch in json.chars() {
+            if ch.is_ascii() {
+                escaped.push(ch);
+            } else {
+                for unit in ch.encode_utf16(&mut [0; 2]) {
+                    use std::fmt::Write as _;
+                    write!(escaped, "\\u{unit:04x}").ok()?;
+                }
+            }
+        }
+        escaped
     } else {
         // One `say` per text, redacted here: no refusal may follow the
         // event row below.
@@ -424,11 +437,10 @@ fn draft_fit(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
 ///   holder (its text depends on `may_show_business`), and one Python does
 ///   not catch all refuse.
 ///
-/// Every refusal comes before any write. A store that changed between the
-/// first read and the read under its lock refuses after the lock file is
-/// made, a file Python makes too.
+/// Every handover comes before any record write. If records change before
+/// the writer takes its lock, ask the caller to retry the native command.
 pub(crate) mod work {
-    use super::super::Ctx;
+    use super::super::{record_state, Ctx};
     use crate::args::Parsed;
     use crate::Outcome;
     use careerbrew_career::when;
@@ -798,9 +810,35 @@ pub(crate) mod work {
         }
     }
 
-    /// Runs `f` under the fcntl lock Python takes on `lock`.
-    fn locked<T>(lock: &Path, f: impl FnOnce() -> Option<T>) -> Option<T> {
-        careerbrew_vault::lock::with_exact_lock(lock, f).ok()?
+    fn session_refusal() -> Option<Outcome> {
+        Some(record_state::refused(
+            "session records",
+            "check or restore work/sessions.json and check its lock, then retry (breaks US-107)",
+        ))
+    }
+
+    fn agent_log_refusal() -> Option<Outcome> {
+        Some(record_state::refused(
+            "the agent event log",
+            "check or restore work/agents/events.jsonl and check its lock, then retry (breaks US-91)",
+        ))
+    }
+
+    fn damaged_sessions(store: &Store, path: &Path) -> Option<Outcome> {
+        match store.read_text(path, None, false) {
+            Ok(Some(text)) if careerbrew_vault::json_yaml::json_read(&text).is_err() => {
+                session_refusal()
+            }
+            Err(_) => session_refusal(),
+            _ => None,
+        }
+    }
+
+    fn damaged_agent_log(store: &Store, path: &Path) -> Option<Outcome> {
+        match store.read_jsonl(path, false) {
+            Err(_) => agent_log_refusal(),
+            Ok(_) => None,
+        }
     }
 
     // ---- the session store ----
@@ -1061,7 +1099,13 @@ pub(crate) mod work {
             );
         }
         let path = ctx.root.join(SESSIONS);
-        let (raw, st) = load_sessions(&store, &path)?;
+        let lock = careerbrew_vault::lock::lock_path(&path);
+        if !record_state::usable(&ctx.root, &path) || !record_state::usable(&ctx.root, &lock) {
+            return session_refusal();
+        }
+        let Some((_, st)) = load_sessions(&store, &path) else {
+            return damaged_sessions(&store, &path);
+        };
         let known = list(&st, "sessions").iter().any(|s| {
             matches!(s, Canon::Map(s) if text(s, "ended") == Some("")
                 && [text(s, "id"), text(s, "project")].contains(&Some(session)))
@@ -1084,45 +1128,49 @@ pub(crate) mod work {
         let at = when::iso_seconds(&b.clock.at);
         let until = when::iso_seconds(&plus_minutes(&b.clock, minutes)?);
         let keep = keep_date(&b.today, b.keep_days)?;
-        let lock = ctx.root.join("work").join(".sessions.json.lock");
-        let renewed = locked(&lock, || {
-            let (again, mut st) = load_sessions(&store, &path)?;
-            if again != raw {
+        let Ok(write_lock) = careerbrew_vault::lock::acquire_exact(&lock) else {
+            return session_refusal();
+        };
+        let Some((_, mut st)) = load_sessions(&store, &path) else {
+            return damaged_sessions(&store, &path);
+        };
+        let before = st.clone();
+        let open = open_ids(&st);
+        if !open.contains(&sid) {
+            return session_refusal();
+        }
+        let held = list(&st, "claims")
+            .iter()
+            .find(|c| {
+                matches!(c, Canon::Map(c) if text(c, "resource") == Some(res.as_str()))
+                    && holds(c, now, &open)
+            })
+            .cloned();
+        if let Some(Canon::Map(c)) = &held {
+            // Another session holds it: Python's message shows the
+            // resource only where business data may show.
+            if text(c, "session") != Some(sid.as_str()) {
                 return None;
             }
-            let before = st.clone();
-            let open = open_ids(&st);
-            let held = list(&st, "claims")
-                .iter()
-                .find(|c| {
-                    matches!(c, Canon::Map(c) if text(c, "resource") == Some(res.as_str()))
-                        && holds(c, now, &open)
-                })
-                .cloned();
-            if let Some(Canon::Map(c)) = &held {
-                // Another session holds it: Python's message shows the
-                // resource only where business data may show.
-                if text(c, "session") != Some(sid.as_str()) {
-                    return None;
-                }
-            }
-            let claims = list_mut(&mut st, "claims")?;
-            claims.retain(
-                |c| !matches!(c, Canon::Map(c) if text(c, "resource") == Some(res.as_str())),
-            );
-            let s = |value: &str| Canon::Str(value.to_owned());
-            claims.push(Canon::Map(vec![
-                (s("resource"), s(&res)),
-                (s("session"), s(&sid)),
-                (s("at"), s(&at)),
-                (s("until"), s(&until)),
-            ]));
-            prune(&mut st, now, &keep)?;
-            if st != before {
-                store.write_json(&path, &Canon::Map(st)).ok()?;
-            }
-            Some(held.is_some())
-        })?;
+        }
+        let Some(claims) = list_mut(&mut st, "claims") else {
+            return session_refusal();
+        };
+        claims.retain(|c| !matches!(c, Canon::Map(c) if text(c, "resource") == Some(res.as_str())));
+        let s = |value: &str| Canon::Str(value.to_owned());
+        claims.push(Canon::Map(vec![
+            (s("resource"), s(&res)),
+            (s("session"), s(&sid)),
+            (s("at"), s(&at)),
+            (s("until"), s(&until)),
+        ]));
+        if prune(&mut st, now, &keep).is_none()
+            || (st != before && store.write_json(&path, &Canon::Map(st)).is_err())
+        {
+            return session_refusal();
+        }
+        let renewed = held.is_some();
+        drop(write_lock);
         let status = if renewed { "renewed" } else { "taken" };
         emit(
             ctx,
@@ -1147,30 +1195,35 @@ pub(crate) mod work {
         let store = vault.store();
         let b = base(&store, ctx)?;
         let path = ctx.root.join(SESSIONS);
-        let (raw, _) = load_sessions(&store, &path)?;
+        let lock = careerbrew_vault::lock::lock_path(&path);
+        if !record_state::usable(&ctx.root, &path) || !record_state::usable(&ctx.root, &lock) {
+            return session_refusal();
+        }
         let now = b.clock.at.timestamp();
         let keep = keep_date(&b.today, b.keep_days)?;
-        let lock = ctx.root.join("work").join(".sessions.json.lock");
-        let gone = locked(&lock, || {
-            let (again, mut st) = load_sessions(&store, &path)?;
-            if again != raw {
-                return None;
-            }
-            let before = st.clone();
-            let claims = list_mut(&mut st, "claims")?;
-            let n = claims.len();
-            claims.retain(|c| {
-                !matches!(c, Canon::Map(c)
-                    if text(c, "resource") == Some(res.as_str())
-                        && text(c, "session") == Some(ident.as_str()))
-            });
-            let gone = claims.len() < n;
-            prune(&mut st, now, &keep)?;
-            if st != before {
-                store.write_json(&path, &Canon::Map(st)).ok()?;
-            }
-            Some(gone)
-        })?;
+        let Ok(write_lock) = careerbrew_vault::lock::acquire_exact(&lock) else {
+            return session_refusal();
+        };
+        let Some((_, mut st)) = load_sessions(&store, &path) else {
+            return damaged_sessions(&store, &path);
+        };
+        let before = st.clone();
+        let Some(claims) = list_mut(&mut st, "claims") else {
+            return session_refusal();
+        };
+        let n = claims.len();
+        claims.retain(|c| {
+            !matches!(c, Canon::Map(c)
+                if text(c, "resource") == Some(res.as_str())
+                    && text(c, "session") == Some(ident.as_str()))
+        });
+        let gone = claims.len() < n;
+        if prune(&mut st, now, &keep).is_none()
+            || (st != before && store.write_json(&path, &Canon::Map(st)).is_err())
+        {
+            return session_refusal();
+        }
+        drop(write_lock);
         let status = if gone { "released" } else { "none" };
         emit(ctx, "work.claim", &[("status", quote(status))]);
         if !gone {
@@ -1291,7 +1344,13 @@ pub(crate) mod work {
         let b = base(&store, ctx)?;
         let (mut run, mut project) = (run.to_owned(), project.to_owned());
         if !session.is_empty() {
-            let (_, st) = load_sessions(&store, &ctx.root.join(SESSIONS))?;
+            let path = ctx.root.join(SESSIONS);
+            if !record_state::usable(&ctx.root, &path) {
+                return session_refusal();
+            }
+            let Some((_, st)) = load_sessions(&store, &path) else {
+                return damaged_sessions(&store, &path);
+            };
             match live(session, &st, &b.today, &store, &ctx.root)? {
                 Live::Refused(message) => {
                     return served(format!("error: {message} (breaks US-107)\n"), 2)
@@ -1339,7 +1398,10 @@ pub(crate) mod work {
         let at = when::iso_seconds(&utc);
         let cutoff = utc_iso(utc.timestamp() - b.keep_days * 86_400)?;
         let path = ctx.root.join(AGENT_LOG);
-        let (raw, _) = agent_rows(&store, &path)?;
+        let lock = ctx.root.join("work/agents/.lock");
+        if !record_state::usable(&ctx.root, &path) || !record_state::usable(&ctx.root, &lock) {
+            return agent_log_refusal();
+        }
         let s = |value: &str| Canon::Str(value.to_owned());
         let row = Canon::Map(vec![
             (s("at"), s(&at)),
@@ -1350,20 +1412,22 @@ pub(crate) mod work {
             (s("url"), s(url)),
             (s("project"), s(&project)),
         ]);
-        let lock = ctx.root.join("work").join("agents").join(".lock");
-        locked(&lock, || {
-            let (again, rows) = agent_rows(&store, &path)?;
-            if again != raw {
-                return None;
-            }
-            let mut kept: Vec<Canon> = rows
-                .into_iter()
-                .filter(|(at, _)| at.as_str() >= cutoff.as_str())
-                .map(|(_, row)| row)
-                .collect();
-            kept.push(row);
-            store.write_jsonl(&path, &kept).ok()
-        })?;
+        let Ok(write_lock) = careerbrew_vault::lock::acquire_exact(&lock) else {
+            return agent_log_refusal();
+        };
+        let Some((_, rows)) = agent_rows(&store, &path) else {
+            return damaged_agent_log(&store, &path);
+        };
+        let mut kept: Vec<Canon> = rows
+            .into_iter()
+            .filter(|(at, _)| at.as_str() >= cutoff.as_str())
+            .map(|(_, row)| row)
+            .collect();
+        kept.push(row);
+        if store.write_jsonl(&path, &kept).is_err() {
+            return agent_log_refusal();
+        }
+        drop(write_lock);
         emit(
             ctx,
             "work.agent.event",
@@ -1381,10 +1445,29 @@ pub(crate) mod work {
     }
     // ---------- work claim list ----------
 
+    fn show_work_records(ctx: &Ctx, json: bool) -> Option<bool> {
+        let business = ctx.terminal()
+            || (ctx.plugins_present()
+                && careerbrew_setup::plugins::effective_policy()
+                    .ok()?
+                    .get("agent_may_read_business")?
+                    .as_bool()?);
+        if !json && !super::super::unowned::utf8_stdout() {
+            return None;
+        }
+        Some(business)
+    }
+
+    fn output_line(value: &str) -> bool {
+        !value
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+    }
+
     /// `cmd_work_claim` with no action: the claims that hold now, their
     /// resources in full where business data shows and hidden elsewhere.
     pub(super) fn claim_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-        let show = ctx.shows_business()?;
+        let show = show_work_records(ctx, args.flag("json"))?;
         let vault = vault()?;
         let store = vault.store();
         let b = base(&store, ctx)?;
@@ -1404,7 +1487,7 @@ pub(crate) mod work {
                 text(c, "at")?,
                 text(c, "until")?,
             );
-            if ![res, session, at, until].iter().all(|t| plain(t)) {
+            if !args.flag("json") && ![res, session, at, until].iter().all(|t| output_line(t)) {
                 return None;
             }
             let kind = res.split(':').next().unwrap_or(res);
@@ -1436,7 +1519,7 @@ pub(crate) mod work {
             return served(out, 0);
         }
         for (i, [session, _, until, kind]) in rows.iter().enumerate() {
-            let hhmm = until.get(11..16).unwrap_or("");
+            let hhmm = until.chars().skip(11).take(5).collect::<String>();
             let resource = match resources.get(i) {
                 Some(resource) => (*resource).to_owned(),
                 None => format!("{kind}:(hidden)"),
@@ -1447,22 +1530,11 @@ pub(crate) mod work {
         served(out, 0)
     }
 
-    /// `json.dumps` of one stored row, keys in stored order. None for a
-    /// value this module does not spell as Python does.
+    /// Owner JSON keeps all fields of a stored claim in their saved order.
     fn stored_row(row: &Pairs) -> Option<String> {
-        let mut fields = Vec::new();
-        for (key, value) in row.iter() {
-            let Canon::Str(key) = key else {
-                return None;
-            };
-            let value = match value {
-                Canon::Str(text) => quote(text),
-                Canon::Int(n) => n.to_string(),
-                _ => return None,
-            };
-            fields.push(format!("{}: {value}", quote(key)));
-        }
-        Some(format!("{{{}}}", fields.join(", ")))
+        let mut out = String::new();
+        super::super::rust30::dumps(&Canon::Map(row.clone()), &mut out)?;
+        Some(out)
     }
 
     // ---------- work agent show ----------
@@ -1486,6 +1558,9 @@ pub(crate) mod work {
         match get(row, key) {
             None => Some(default.to_owned()),
             Some(Canon::Str(value)) => Some(value.clone()),
+            Some(Canon::Null) => Some("None".into()),
+            Some(Canon::Bool(value)) => Some(if *value { "True" } else { "False" }.into()),
+            Some(Canon::Int(value)) => Some(value.to_string()),
             Some(_) => None,
         }
     }
@@ -1514,12 +1589,6 @@ pub(crate) mod work {
             };
             if at.as_str() < cutoff.as_str() {
                 continue;
-            }
-            if ![&agent, &run, &status, &project, &at]
-                .iter()
-                .all(|t| plain(t))
-            {
-                return None;
             }
             let index = out.iter().position(|p| p.agent == agent && p.run == run);
             let prev = index.map(|i| &out[i]);
@@ -1580,7 +1649,7 @@ pub(crate) mod work {
     /// `cmd_work_agent` show, with titles and links where business data
     /// shows and hidden elsewhere.
     pub(super) fn agent_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-        let show = ctx.shows_business()?;
+        let show = show_work_records(ctx, args.flag("json"))?;
         let vault = vault()?;
         let store = vault.store();
         let b = base(&store, ctx)?;
@@ -1630,6 +1699,12 @@ pub(crate) mod work {
             runs.len()
         );
         for r in &runs {
+            if ![&r.agent, &r.run, &r.status, &r.project, &r.at]
+                .iter()
+                .all(|text| output_line(text))
+            {
+                return None;
+            }
             let run = if r.run != r.agent {
                 format!(" ({})", r.run)
             } else {
@@ -1646,7 +1721,7 @@ pub(crate) mod work {
             ));
             if show {
                 // A title or link that breaks a line would split Python's row.
-                if !plain(&r.title) || !plain(&r.url) {
+                if !output_line(&r.title) || !output_line(&r.url) {
                     return None;
                 }
                 out.push_str(&format!("  {}", r.title));
@@ -1752,7 +1827,7 @@ pub(crate) mod work {
         }
         // `_draft_text(a.file)` runs before `drafts.replace` checks the target.
         let body = match super::read(file)? {
-            super::Read::Text(body) if super::plain_text(&body) => body,
+            super::Read::Text(body) if super::draft_text(&body) => super::universal_lines(body),
             super::Read::Text(_) => return None,
             super::Read::Missing => {
                 let name = super::file_name(file)?;

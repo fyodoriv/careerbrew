@@ -1236,12 +1236,13 @@ fn task_proposals_survive_refresh_and_only_strong_evidence_expires_them() {
 }
 
 #[test]
-fn failed_inbox_write_does_not_replay_the_task() {
+fn failed_inbox_write_preserves_the_task_list() {
     use std::os::unix::fs::PermissionsExt;
     strict(NOW);
+    const TASKS: &str = "tasks:\n- id: t001\n  title: Existing task\n  status: open\n";
     let home = prepare_setup(&Setup {
         id: "no-inbox-write",
-        files: &[PLAIN, ("day/inbox.lock", "")],
+        files: &[PLAIN, ("day/inbox.lock", ""), ("work/tasks.yaml", TASKS)],
         cli: &[],
     });
     let day = home.data.join("day");
@@ -1254,10 +1255,15 @@ fn failed_inbox_write_does_not_replay_the_task() {
         .output()
         .unwrap();
     std::fs::set_permissions(&day, original).unwrap();
-    let tasks = std::fs::read_to_string(home.data.join("work/tasks.yaml")).unwrap();
-    assert_eq!(tasks.matches("title: One task").count(), 1);
-    assert_eq!(result.status.code(), Some(1), "{result:?}");
-    let log = std::fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(home.data.join("work/tasks.yaml")).unwrap(),
+        TASKS
+    );
+    assert!(!day.join("inbox.json").exists());
+    assert_eq!(result.status.code(), Some(2), "{result:?}");
+    assert!(String::from_utf8_lossy(&result.stderr).contains("the task and its inbox proposal"));
+    assert!(result.stdout.is_empty());
+    let log = std::fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap_or_default();
     assert!(!log.contains("cli.native_unsupported"));
 }
 
