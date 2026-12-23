@@ -447,7 +447,10 @@ fn plugin_files_and_team_defaults_defer_before_writes() {
         "example: {}\n",
     )
     .unwrap();
-    refuses(&h, &["day", "wrap", "--hold"]);
+    let args = ["day", "wrap", "--hold"];
+    let got = common::observe(&h, &args, &Side::Native);
+    assert_eq!(got.code, Some(0), "{got:?}");
+    assert!(got.stdout.contains("wrap-up: held"), "{got:?}");
     refuses(&h, &["notify", "check"]);
     refuses(&h, &["notify", "act", "n-1", "snooze"]);
     oracle::assert_same(

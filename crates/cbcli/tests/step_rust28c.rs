@@ -33,8 +33,51 @@ fn served_everywhere(id: &'static str, cli: &'static [&'static [&'static str]]) 
     }
 }
 
+fn damaged_send_marks_stop_before_the_day_log_is_saved() {
+    strict("2026-11-30T10:00:00");
+    const TODAY: &str = "day/pm-sending-2026-11-30.json";
+    const PRIOR: &str = "day/pm-sending-2026-11-29.json";
+    const SETTINGS: (&str, &str) = ("settings.yaml", "pm_slack: '#synthetic'\n");
+    for (record, files) in [
+        (TODAY, &[SETTINGS, (TODAY, "{")][..]),
+        (PRIOR, &[SETTINGS, (PRIOR, "{")][..]),
+    ] {
+        let home = prepare_setup(&Setup {
+            id: "damaged-send-marks",
+            cli: &[],
+            files,
+        });
+        for side in [Side::Native, Side::Console] {
+            let got = observe(&home, &["day", "send", "--yes", "--again"], &side);
+            assert_eq!(got.code, Some(2), "{got:?}");
+            assert!(got.stdout.contains("restore it from a good backup"));
+            assert_eq!(std::fs::read(home.data.join(record)).unwrap(), b"{");
+            assert!(!home.data.join("day/log-2026-11-30.md").exists());
+        }
+    }
+}
+
+fn damaged_shown_draft_stops_before_the_day_log_is_saved() {
+    strict("2026-11-30T10:00:00");
+    const SHOWN: &str = "day/pm-shown-2026-11-30.json";
+    let home = prepare_setup(&Setup {
+        id: "damaged-shown-draft",
+        cli: &[],
+        files: &[(SHOWN, "{")],
+    });
+    for side in [Side::Native, Side::Console] {
+        let seen = observe(&home, &["day", "send", "--via", "email"], &side);
+        assert_eq!(seen.code, Some(2), "{seen:?}");
+        assert!(seen.stdout.contains("restore it from a good backup"));
+        assert_eq!(std::fs::read(home.data.join(SHOWN)).unwrap(), b"{");
+        assert!(!home.data.join("day/log-2026-11-30.md").exists());
+    }
+}
+
 #[test]
 fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
+    damaged_send_marks_stop_before_the_day_log_is_saved();
+    damaged_shown_draft_stops_before_the_day_log_is_saved();
     // Monday inside work hours, before them, after them, a few seconds
     // before the end, a Saturday and a Sunday (the next and previous
     // workdays move), and a pin with no seconds.
@@ -90,7 +133,44 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
         files: &[],
     });
     for args in FORMS {
-        assert!(!assert_same(&home, args, false, "rust28c-note"));
+        let native = *args == ["work", "focus"] || args.get(1) == Some(&"pm-grade");
+        assert_eq!(assert_same(&home, args, native, "rust28c-note"), native);
+    }
+    let populated = prepare_setup(&Setup {
+        id: "rust28c-populated-grade",
+        cli: &[&["work", "note", "Synthetic design evidence"]],
+        files: &[
+            ("day/calendars.yaml", "calendars: []\n"),
+            (
+                "work/projects.yaml",
+                "projects: {synthetic: {title: Synthetic, sources: [], tasks: [t1]}}\n",
+            ),
+            (
+                "work/tasks.yaml",
+                "tasks: [{id: t1, title: Synthetic design, status: open, estimate_h: 1}]\n",
+            ),
+        ],
+    });
+    for args in [
+        &["day", "pm-grade", "--json"][..],
+        &["day", "pm-grade", "--record"],
+    ] {
+        assert_same(&populated, args, true, "grade a populated day");
+    }
+    let edited = prepare_setup(&Setup {
+        id: "rust28c-edited-pm-draft",
+        cli: &[],
+        files: &[(
+            "day/pm-2026-11-30.md",
+            "Today:\n- Shipped a synthetic fix.\n",
+        )],
+    });
+    for args in [
+        &["day", "send", "--via", "email"][..],
+        &["day", "send", "--via", "slack"],
+        &["day", "pm-grade", "--json"],
+    ] {
+        assert_same(&edited, args, true, "saved PM draft");
     }
 
     // A pin with an offset is refused: the work hours use the local zone.
@@ -447,10 +527,13 @@ fn the_owner_terminal_is_served_for_the_pm_grade() {
     );
     assert_refused_tty(&home, &["day", "pm-grade"], "extra knowledge");
 
-    // A team plugin can set another target level, so another ladder.
+    // The selected team's level applies to the base ladder in both views.
     let home = prepare_setup(&Setup {
         id: "rust28c-tty-team",
-        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-team"]],
+        cli: &[
+            &["plugin", "add", "tests/fixtures/plugin-1249-team"],
+            &["work", "note", "Synthetic team design evidence"],
+        ],
         files: &[
             (".plaintext", ""),
             (
@@ -460,14 +543,9 @@ fn the_owner_terminal_is_served_for_the_pm_grade() {
             ("work/tasks.yaml", DAY_TASKS),
         ],
     });
-    restore(&home);
-    let mut before = Vec::new();
-    walk_with(&home.data, &home.data, &mut before, &home.aliases);
-    before.sort();
     let args = &["day", "pm-grade", "--json", "--record"];
-    assert_refused_tty(&home, args, "team defaults");
-    let after = observe_tty(&home, args, &Side::Native);
-    assert_eq!(after.files, before, "team defaults: nothing is written");
+    assert_same_tty(&home, args, "team defaults on the terminal");
+    assert_same(&home, args, true, "team defaults through a pipe");
 }
 
 /// Called from the one test above: `strict` sets the clock for the whole

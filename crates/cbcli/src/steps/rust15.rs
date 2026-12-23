@@ -47,7 +47,7 @@
 //! The `day render` page keeps the owner's details. Its JSON summary
 //! and terminal output use the same terms, including plugin terms.
 #[path = "rust15_day_end.rs"]
-mod end_first;
+pub(super) mod end_first;
 use super::rust14::{
     cli_error, context_ok, event_version_ok, get, int, iso, list, printable, read_json, read_yaml,
     string, written,
@@ -1511,6 +1511,8 @@ pub(super) struct Opts {
     pub(super) stamped: bool,
     /// The folder may hold the files `end_first::end_file_ok` names.
     pub(super) ending: bool,
+    /// The watch pass already saved and locked its loop record.
+    pub(super) clock_end: bool,
     /// The home of a command that runs after `day start` in the same day:
     /// what the start wrote (its record, settings, sign-in question and
     /// handoffs).
@@ -1558,6 +1560,7 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
         (opts.started && start_file_ok(rel))
             || (opts.daily && rel.starts_with("day/") && start_file_ok(rel))
             || (opts.ending && end_first::end_file_ok(rel))
+            || (opts.clock_end && end_first::clock_loop_file(rel))
             || (opts.sessions && session_file_ok(rel))
             || (opts.used && used_day_file(rel))
             || (opts.started && pm_plan_file(rel))

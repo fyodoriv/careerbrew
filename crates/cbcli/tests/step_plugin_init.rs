@@ -482,6 +482,8 @@ fn removal_refuses_before_a_write_when_the_lock_cannot_be_used() {
         let h = home();
         install_acme(&h, "", &[]);
         let saved = h._dir.path().join("snap");
+        // Start each invocation without the successful install's events.
+        std::fs::remove_file(saved.join("data/logs/events.jsonl")).unwrap();
         let live = h.home.parent().unwrap();
         let key = saved.join(std::path::Path::new(&h.key).strip_prefix(live).unwrap());
         let lock = saved.join("data/plugins.lock.json");
@@ -496,7 +498,16 @@ fn removal_refuses_before_a_write_when_the_lock_cannot_be_used() {
             }
         }
         let before = std::fs::read(&lock).unwrap();
-        refused(&h, &["plugin", "remove", "acme"]);
+        common::assert_refused_unwritten(&h, &["plugin", "remove", "acme"], case);
+        if case == "missing key" {
+            for args in [
+                &["plugin", "refresh"][..],
+                &["plugin", "update", "acme", "v2"],
+                &["settings", "team", "crew"],
+            ] {
+                common::assert_refused_unwritten(&h, args, case);
+            }
+        }
         assert!(!assert_same(&h, &["plugin", "remove", "acme"], false, case));
         assert_eq!(
             std::fs::read(h.data.join("plugins.lock.json")).unwrap(),

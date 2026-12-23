@@ -93,7 +93,15 @@ pub fn note(
     if !links.is_empty() {
         item["links"] = json!(links);
     }
-    crate::append_jsonl(&path()?, &[careerbrew_setup::value::to_canon(&item)])?;
+    crate::context()?
+        .store()
+        .append_checked_jsonl(&path()?, &[careerbrew_setup::value::to_canon(&item)])
+        .map_err(|_| {
+            crate::Error::new(
+                "EvidenceWriteError",
+                "could not safely write the evidence log; check or restore work/evidence.jsonl before retrying",
+            )
+        })?;
     Ok(item)
 }
 

@@ -53,14 +53,6 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     // Read before any write: this refusal must come first.
     let terms = ctx.say_terms()?;
-    if name == "work.promise.list"
-        && careerbrew_setup::plugins::effective_policy()
-            .ok()?
-            .get("agent_may_read_business")?
-            .as_bool()?
-    {
-        return None;
-    }
     let json = args.flag("json");
     match name {
         // The readers print one `say` text per row: the guarded form.
@@ -506,7 +498,14 @@ fn row_of(name: &str, project: &Canon, today: &str, show: bool) -> Option<Option
 }
 
 fn promise_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let show = ctx.shows_business()?;
+    if super::rust28c::plugin_folder_missing(ctx) {
+        return None;
+    }
+    let show = ctx.terminal()
+        || careerbrew_setup::plugins::effective_policy()
+            .ok()?
+            .get("agent_may_read_business")?
+            .as_bool()?;
     // Python cannot print stored text where stdout is not UTF-8.
     if show && !super::unowned::utf8_stdout() {
         return None;

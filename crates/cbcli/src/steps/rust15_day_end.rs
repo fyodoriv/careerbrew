@@ -51,6 +51,14 @@ pub(super) fn end_file_ok(rel: &str) -> bool {
         || dated(".handoff-", ".json.lock")
 }
 
+/// The watcher owns these files while it finishes the day.
+pub(super) fn clock_loop_file(rel: &str) -> bool {
+    matches!(
+        rel,
+        "day/loops.json" | "day/.loops.json.lock" | "day/.loop.lock" | "day/watch.lock"
+    ) || careerbrew_workexec::watch::is_loop_file(rel)
+}
+
 fn shell(words: &[&str]) -> String {
     let quoted: Vec<String> = words
         .iter()
@@ -133,6 +141,110 @@ fn handoff_items(ctx: &Ctx, day: chrono::NaiveDate) -> Option<Vec<Value>> {
     Some(items)
 }
 
+/// Everything a due wrap needs before its first write. A desktop reminder
+/// still uses the legacy handler. This branch never delivers a notification.
+pub(in crate::steps) struct Wrap {
+    items: Vec<Value>,
+    reminded: &'static str,
+}
+
+impl Wrap {
+    pub(in crate::steps) fn prepare(
+        ctx: &Ctx,
+        at: chrono::DateTime<chrono::FixedOffset>,
+    ) -> Option<Self> {
+        let root = &ctx.root;
+        let settings = careerbrew_live::notify::settings(root).ok()?;
+        let reminded = if !settings["enabled"].as_bool()? {
+            "off"
+        } else if careerbrew_live::notify::in_quiet(at, settings["quiet_hours"].as_str()?) {
+            "quiet"
+        } else if careerbrew_live::notify::backend(root).ok()?.0 == "none" {
+            "none"
+        } else {
+            return None;
+        };
+        let day = at.date_naive();
+        let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+        let store = context.store();
+        for path in [
+            root.join(careerbrew_workexec::day_relative(day)),
+            careerbrew_sessions::sessions::path(root),
+        ] {
+            crate::steps::rust16::existing_record(&store, &path, |text| {
+                serde_json::from_str::<Value>(text).is_ok_and(|record| record.is_object())
+            })
+            .ok()?;
+        }
+        crate::steps::rust16::existing_record(&store, &root.join(handoff::relative(day)), |text| {
+            serde_json::from_str::<Value>(text).is_ok_and(|record| {
+                record.is_object()
+                    && record.get("items").is_none_or(|items| {
+                        items.as_array().is_some_and(|items| {
+                            items
+                                .iter()
+                                .all(|item| item.get("id").is_some_and(Value::is_string))
+                        })
+                    })
+            })
+        })
+        .ok()?;
+        let items = handoff_items(ctx, day)?;
+        handoff::load(root, day).ok()?;
+        careerbrew_sessions::sessions::load(root).ok()?;
+        Some(Self { items, reminded })
+    }
+
+    pub(in crate::steps) fn start(
+        self,
+        root: &Path,
+        at: chrono::DateTime<chrono::FixedOffset>,
+        starts: chrono::DateTime<chrono::FixedOffset>,
+    ) -> careerbrew_workexec::Result<Option<Value>> {
+        use careerbrew_workexec::end;
+        if !end::save_wrap(root, at, starts, None)? {
+            return Ok(None);
+        }
+        let day = at.date_naive();
+        let sessions = careerbrew_sessions::sessions::request_wrap(
+            root,
+            &careerbrew_workexec::iso_minutes(&starts),
+        )?;
+        let handoff_error = |error: careerbrew_day::DayError| {
+            careerbrew_workexec::error(error.class, error.message)
+        };
+        handoff::replace_owned(root, OWNER, &self.items, day).map_err(handoff_error)?;
+        let count = |section| {
+            self.items
+                .iter()
+                .filter(|item| item["section"] == section)
+                .count()
+        };
+        let prs = count("prs");
+        let questions = count("questions");
+        let other = handoff::load(root, day)
+            .map_err(handoff_error)?
+            .iter()
+            .filter(|item| item["owner"] != OWNER)
+            .count();
+        let counts = json!({"prs": prs, "questions": questions, "other": other});
+        end::save_wrap(root, at, starts, Some((self.reminded, &counts)))?;
+        careerbrew_workexec::emit(
+            root,
+            "workday.end",
+            json!({"status": "wrap-up", "action": "remind", "reminded": false, "prs": prs, "questions": questions}),
+        )?;
+        let (wrap_at, end_at) = end::times(root, at)?;
+        Ok(Some(json!({
+            "phase": end::phase(root, at)?,
+            "wrap_at": careerbrew_workexec::iso_minutes(&wrap_at),
+            "end_at": careerbrew_workexec::iso_minutes(&end_at),
+            "started": true, "reminded": self.reminded, "ended": false,
+            "sessions": sessions, "handoff": counts,
+        })))
+    }
+}
+
 /// `_put`: one key of the day file under its lock; every other key stays.
 fn put(root: &Path, day: &str, key: &str, value: Value, only_if_missing: bool) -> Option<bool> {
     let name = format!("work-{day}.json");
@@ -166,7 +278,34 @@ struct Ready {
 }
 
 pub(super) fn first_end(args: &Parsed, ctx: &Ctx, pages: bool) -> Option<Outcome> {
-    let json_out = args.flag("json");
+    run_end(ctx, pages, args.flag("json"), false)
+}
+
+/// The pass already owns its receipt. When native end declines before saving,
+/// let the caller run just the legacy tick.
+pub(in crate::steps) fn clock_end(
+    ctx: &Ctx,
+    pages: bool,
+) -> careerbrew_workexec::Result<Option<Outcome>> {
+    let failed = || careerbrew_workexec::error("WatchError", "could not finish the day");
+    let running = careerbrew_workexec::watch::status(&ctx.root)?;
+    if running["running"]
+        .as_array()
+        .ok_or_else(failed)?
+        .iter()
+        .any(|loop_| {
+            matches!(
+                loop_.get("kind").and_then(Value::as_str),
+                Some("live-feed" | "day-watcher")
+            )
+        })
+    {
+        return Ok(None);
+    }
+    Ok(run_end(ctx, pages, false, true))
+}
+
+fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Outcome> {
     let root = ctx.root.as_path();
     let terms = ctx.say_terms()?;
     let wall = wall_now(ctx)?;
@@ -176,6 +315,7 @@ pub(super) fn first_end(args: &Parsed, ctx: &Ctx, pages: bool) -> Option<Outcome
             ended: true,
             pages_off: !pages,
             ending: true,
+            clock_end: by_clock,
             daily: true,
             stamped: true,
             used: true,
@@ -214,6 +354,7 @@ pub(super) fn first_end(args: &Parsed, ctx: &Ctx, pages: bool) -> Option<Outcome
     let counts = [of("prs"), of("questions"), others];
     let counted = json!({"prs": counts[0], "questions": counts[1], "other": counts[2]});
 
+    let mut claim_failed = false;
     let check = |saved: &daylog::Saved| {
         let workday = |date| daylog::is_workday(&saved.work_days, date);
         let settings = pm_report::Settings {
@@ -225,14 +366,28 @@ pub(super) fn first_end(args: &Parsed, ctx: &Ctx, pages: bool) -> Option<Outcome
             // `settings` accepts these values only.
             ladder: ("generic-swe", "senior"),
         };
-        let pm = pm_report::draft(root, &saved.day, &settings, &[], &workday).ok()?;
+        let pm = pm_report::draft(root, &saved.day, &settings, &saved.ranked, &workday).ok()?;
         // `unlinked_refs` reads plain text as Python does.
         if !pm_checks::plain_text(pm.answer["body"].as_str()?) {
             return None;
         }
         // The first write of the run. A second caller finds `end` and leaves it.
-        if !put(root, &iso, "end", json!({"at": at, "by": "owner"}), true)? {
+        let claimed = if by_clock {
+            match careerbrew_workexec::end::claim_clock_end(root, now) {
+                Ok(claimed) => claimed,
+                Err(_) => {
+                    claim_failed = true;
+                    return None;
+                }
+            }
+        } else {
+            put(root, &iso, "end", json!({"at": at, "by": "owner"}), true)?
+        };
+        if !claimed {
             return None;
+        }
+        if by_clock {
+            let _ = crate::steps::rust30::record_day(ctx);
         }
         // No refusal from here: a failed write is reported, never replayed.
         let done = handoff::replace_owned(root, OWNER, &items, day).is_ok()
@@ -253,12 +408,16 @@ pub(super) fn first_end(args: &Parsed, ctx: &Ctx, pages: bool) -> Option<Outcome
             crate::steps::Said::One,
         )
     };
-    let Some((_, Some(ready))) = daylog::save_today(ctx, wall, false, false, &end_file_ok, check)?
-    else {
+    let file_ok = |rel: &str| end_file_ok(rel) || (by_clock && clock_loop_file(rel));
+    let saved = daylog::save_today(ctx, wall, false, false, &file_ok, check);
+    if claim_failed {
+        return failed();
+    }
+    let Some((_, Some(ready))) = saved? else {
         return failed();
     };
     finish(
-        ctx, ready, run, &plan, &outcomes, &iso, now, pages, json_out, &terms,
+        ctx, ready, run, &plan, &outcomes, &iso, now, pages, json_out, by_clock, &terms,
     )
     .map_or_else(failed, Some)
 }
@@ -276,6 +435,7 @@ fn finish(
     now: chrono::DateTime<chrono::FixedOffset>,
     pages: bool,
     json_out: bool,
+    by_clock: bool,
     terms: &[String],
 ) -> Option<Outcome> {
     let root = ctx.root.as_path();
@@ -330,14 +490,16 @@ fn finish(
     let [prs, questions, other] = ready.counts;
     let rec = json!({
         "at": at,
-        "by": "owner",
+        "by": if by_clock { "clock" } else { "owner" },
         "pm": {"edited": edited, "lines": lines, "checks": checks, "unlinked": unlinked, "updated_at": updated},
         "handoff": {"prs": prs, "questions": questions, "other": other},
         "loops": {"stopped": stopped.len(), "running": running.len()},
         "page": shown_page,
     });
     put(root, iso, "end", rec, false)?;
-    let _ = crate::steps::rust30::record_day(ctx); // never stops the day end
+    if !by_clock {
+        let _ = crate::steps::rust30::record_day(ctx); // never stops the day end
+    }
     let count = |key: &str| Canon::Int(outcomes[key].as_u64().unwrap_or(0).into());
     emit_fields(
         root,
@@ -345,7 +507,7 @@ fn finish(
         &[
             ("status", Canon::Str("ended".into())),
             ("action", Canon::Str("end".into())),
-            ("by_clock", Canon::Bool(false)),
+            ("by_clock", Canon::Bool(by_clock)),
             ("prs", canon_int(prs)),
             ("questions", canon_int(questions)),
             ("loops_left", canon_int(running.len())),
@@ -358,6 +520,9 @@ fn finish(
             ("needs_you", count("needs_you")),
         ],
     );
+    if by_clock {
+        return Some(out(String::new(), 0));
+    }
     if json_out {
         let quoted = |value: &str| {
             let mut out = String::new();
