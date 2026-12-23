@@ -31,6 +31,7 @@ import os
 import re
 import secrets as pysecrets
 import signal
+import socket
 import subprocess
 import threading
 import time
@@ -1590,10 +1591,14 @@ def _ping(port: int, token: str, timeout: float = 2) -> bool:
         return False
 
 
-def listening_pids(port: int) -> list[int]:
-    """Pids that listen on TCP `port` (lsof); empty when lsof is missing or finds none."""
+def listening_pids(port: int, local: bool = False) -> list[int]:
+    """Pids that listen on TCP `port` (lsof); empty when lsof is missing or finds none.
+
+    `local` names only the holder of 127.0.0.1:`port`: the process that answers a ping there.
+    """
+    where = f"-i4TCP@127.0.0.1:{port}" if local else f"-iTCP:{port}"
     try:
-        out = subprocess.run(["lsof", "-nP", "-t", f"-iTCP:{port}", "-sTCP:LISTEN"], capture_output=True, text=True, timeout=10, check=False).stdout  # noqa: S607
+        out = subprocess.run(["lsof", "-nP", "-t", where, "-sTCP:LISTEN"], capture_output=True, text=True, timeout=10, check=False).stdout  # noqa: S607
     except (OSError, subprocess.SubprocessError):
         return []
     return sorted({int(x) for x in out.split() if x.isdigit()})
@@ -1646,30 +1651,37 @@ def stop_untracked(port: int, only: set[int] | None = None) -> int:
 # How long a start waits for a new server to answer. A cold start took 1.5 to 2.4 s alone at load 84 and passed
 # the old 5 s wait in a parallel test run at load 125 (2026-10-25); a server that cannot bind its port exits at once.
 START_WAIT_SECONDS = 20
-_NATIVE_CMD = re.compile(r"(?:^|[\s/])(?:careerbrew-native|web-component)\s+serve(?:\s|$)")  # the Rust server, both builds
 
 
-def _wanted_server() -> str:
-    """The server a start launches now. `native` needs a built web app and no team defaults; else Python serves."""
-    from . import config_io, team_settings
+def _starts(command: list[str], env: dict[str, str], token: str) -> bool:
+    """True when `command` serves on a spare port and accepts `token`. The trial process group is stopped."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        spare = probe.getsockname()[1]
+    trial = list(command)
+    trial[trial.index("--port") + 1] = str(spare)
+    proc = subprocess.Popen(trial, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, start_new_session=True, env=env)  # noqa: S603
+    try:
+        deadline = time.monotonic() + START_WAIT_SECONDS
+        while time.monotonic() < deadline and proc.poll() is None:
+            if _ping(spare, token, timeout=1):
+                return True
+            time.sleep(0.1)
+        return False
+    finally:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(proc.pid, signal.SIGKILL)  # a native front has a Python child
+        proc.wait()
 
-    if config.get("web_server") != "native" or not dist_exists() or team_settings.layers(config_io.read_settings().get("selected_team")):
-        return "python"
-    return "native"
 
-
-def _other_server(state: dict[str, Any]) -> bool:
-    """True when the tracked server is not the one a start launches now (#1499), so the start replaces it."""
-    kind = state.get("kind")
-    if not kind:  # an older state, or a Python server the native CLI started: read the process
+def _port_is_free(port: int) -> bool:
+    with socket.socket() as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
-            cmd = subprocess.run(["ps", "-o", "command=", "-p", str(state.get("pid") or 0)], capture_output=True, text=True, timeout=10, check=False).stdout.strip()  # noqa: S607
-        except (OSError, subprocess.SubprocessError):
+            probe.bind(("127.0.0.1", port))
+        except OSError:
             return False
-        if not _SERVE_CMD.search(cmd):
-            return False
-        kind = "native" if _NATIVE_CMD.search(cmd) else "python"
-    return kind != _wanted_server()
+    return True
 
 
 def native_binary() -> Path | None:
@@ -1691,18 +1703,11 @@ def serve_command(port: int) -> tuple[list[str], dict[str, str]]:
     """
     import sys
 
-    if _wanted_server() == "python":
+    if config.get("web_server") != "native":
         return [sys.executable, "-m", "careerbrew", "serve", "--port", str(port)], {}
     binary = native_binary()
-    if binary is None:  # no separate front build: the CLI binary is the server itself
-        from .console import NATIVE_BIN
-
-        cli = Path(os.environ.get("CAREERBREW_NATIVE_BIN") or NATIVE_BIN)
-        if cli.is_file() and os.access(cli, os.X_OK):
-            env = {"CAREERBREW_HOME": str(paths.data_root()), "CAREERBREW_NATIVE_REPO": str(paths.REPO_ROOT), "CAREERBREW_NATIVE_PYTHON": sys.executable, "CAREERBREW_NATIVE_HANDOFF": "1"}
-            return [str(cli), "serve", "--port", str(port)], env
     if binary is None or not (binary.is_file() and os.access(binary, os.X_OK)):
-        raise RuntimeError("web_server is native, but no native web server is built (fix: cargo build --release -p careerbrew-cli, or set CAREERBREW_WEB_BIN; or careerbrew config set web_server python)")
+        raise RuntimeError("web_server is native, but CAREERBREW_WEB_BIN does not name a built native web server (fix: docs/web.md, Native front; or careerbrew config set web_server python)")
     return [str(binary), "serve", "--port", str(port), "--python", sys.executable, "--dist", str(DIST)], {"CAREERBREW_HOME": str(paths.data_root())}
 
 
@@ -1715,27 +1720,40 @@ def start_background(port: int) -> str:
     start reuses the tracked server only when it answers to the token, stops a careerbrew server
     that nothing tracks (a crash, a test run, another data folder) instead of failing, and writes
     the state before it waits, so no server it starts is left untracked.
+
+    A tracked server of another kind than `web_server` names (or of no saved kind) is replaced, only
+    when its pid holds the address that answered and the new server has started on a spare port (#1499).
     """
     with _web_lock():
         token = _token()
         st = store.read_json(web_state_path(), {}) or {}
+        kind = "native" if config.get("web_server") == "native" else "python"
+        old, sport = 0, 0
         if st.get("port"):
             sport = int(st["port"])
             # A busy machine can make the tracked server slow: when its pid still listens, wait longer before replacing it (open tabs keep their token).
-            if not _other_server(st):
-                if _ping(sport, token) or (st.get("pid") and int(st["pid"]) in listening_pids(sport) and _ping(sport, token, timeout=10)):
-                    return f"http://127.0.0.1:{sport}/#token={token}"
-            elif st.get("pid") and int(st["pid"]) in listening_pids(sport) and _ping(sport, token, timeout=10):
-                _stop([int(st["pid"])], sport)  # ours, whatever its file name: it listens there and holds our token
+            if _ping(sport, token) or (st.get("pid") and int(st["pid"]) in listening_pids(sport) and _ping(sport, token, timeout=10)):
+                url = f"http://127.0.0.1:{sport}/#token={token}"
+                old = int(st.get("pid") or 0)
+                if st.get("kind") == kind or old not in listening_pids(sport, local=True):
+                    return url  # the wanted server, or one this start cannot prove is ours to stop
+        command, extra = serve_command(port)  # raises before anything is stopped
+        # The server reads the token from the encrypted day/web-token.json, never from its environment (`ps` shows that);
+        # a test run's pinned token never reaches it.
+        env = {k: v for k, v in os.environ.items() if k != "CAREERBREW_SERVE_TOKEN"} | extra
+        if old:
+            holders = listening_pids(port)
+            # Another program on the port (also on IPv6 only) would fail the start after the old server is gone.
+            if any(p != old and not is_careerbrew_server(p) for p in holders) or (port != sport and not holders and not _port_is_free(port)):
+                raise RuntimeError(f"port {port} is taken, so the web app stays on port {sport} (fix: careerbrew config set serve_port <free port>)")
+            if not _starts(command, env, token):
+                raise RuntimeError(f"the new web server does not start, so the old one keeps running (see {paths.sub('logs', 'web.log')})")
+            if old in listening_pids(sport, local=True) and _ping(sport, token, timeout=10):  # the trial took time: prove it again
+                _stop([old], sport)
         if st.get("pid") and st.get("port") and int(st["port"]) != port:  # the port setting changed: stop the old one too
             stop_untracked(int(st["port"]), only={int(st["pid"])})
         stop_untracked(port)
-        kind = _wanted_server()
-        command, extra = serve_command(port)
-        log = paths.sub("logs", "web.log").open("a")
-        # The server reads the token from the encrypted day/web-token.json, never from its environment (`ps` shows that);
-        # a test run's pinned token never reaches it. Its stdout (the plain URL) goes nowhere.
-        env = {k: v for k, v in os.environ.items() if k != "CAREERBREW_SERVE_TOKEN"} | extra
+        log = paths.sub("logs", "web.log").open("a")  # the server's stdout (the plain URL) goes nowhere
         proc = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=log, stdin=subprocess.DEVNULL, start_new_session=True, env=env)  # noqa: S603
         store.write_json(web_state_path(), {"pid": proc.pid, "port": port, "kind": kind})
         deadline = time.monotonic() + START_WAIT_SECONDS

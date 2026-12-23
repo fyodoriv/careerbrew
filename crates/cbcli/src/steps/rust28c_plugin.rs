@@ -16,11 +16,8 @@
 //! that term (`careerbrew_policy::outputs::redact`); the page itself is not
 //! redacted, as in Python.
 //!
-//! It serves a plaintext or a sealed data folder with no redaction input
-//! before the run (no `profile.yaml`, `plugins.lock.json` or
-//! `sensitive-terms.txt`, checked by the caller), so this plugin is the only
-//! one and the company is the only term. It refuses (exit 64, Python runs
-//! it) when:
+//! A prior terms-only plugin keeps its lock entry and contributes terms.
+//! Python handles other plugin resources and policy. The scaffold refuses when:
 //! - a token prompt could run (stdin is a terminal and no `--no-prompt`);
 //! - a value is not plain printable ASCII (the company, an option, a path);
 //! - the plugin folder already exists, is relative, or sits in the data
@@ -45,6 +42,7 @@ use std::path::{Path, PathBuf};
 
 const KEEP_PER_RUN: usize = 20;
 const RUN: &str = "plugin-new";
+const TERMS_FIELD: &str = "sensitive_terms";
 const TITLE: &str = "New company plugin";
 const POLICY_LINE: &str =
     "policy: local model only, no export off this machine, agents may not read business data";
@@ -390,11 +388,74 @@ fn option<'a>(args: &'a Parsed, name: &str) -> Option<Option<&'a str>> {
     }
 }
 
+fn scaffold_entries(lock: &mut Canon) -> Option<&mut Vec<(Canon, Canon)>> {
+    let Canon::Map(top) = lock else {
+        return None;
+    };
+    let [(Canon::Str(key), Canon::Map(entries))] = top.as_mut_slice() else {
+        return None;
+    };
+    (key == "plugins").then_some(entries)
+}
+
+fn scaffold_yaml(value: &Canon) -> Option<String> {
+    // The wizard uses safe_dump without allow_unicode.
+    crate::pyyaml::safe_dump(value).filter(|text| text.is_ascii())
+}
+
+fn check_prior_plugins(
+    name: &str,
+    entry_count: usize,
+    plugins: &[careerbrew_setup::plugins::Installed],
+) -> Option<()> {
+    if entry_count != plugins.len() {
+        return None;
+    }
+    for plugin in plugins {
+        // Anything else can change conflict checks, defaults or deployment.
+        if plugin.name == name
+            || plugin.manifest.get("name")?.as_str()? != plugin.name
+            || !plugin.entry.get("commands")?.as_array()?.is_empty()
+            || !plugin.entry.get("extends")?.is_null()
+            || plugin
+                .manifest
+                .as_object()?
+                .keys()
+                .any(|key| !matches!(key.as_str(), "name" | "version" | TERMS_FIELD))
+        {
+            return None;
+        }
+    }
+    Some(())
+}
+
 pub(super) fn plugin_new(
     args: &Parsed,
     ctx: &Ctx,
     company: &str,
     tools: &[&str],
+    previous: &[String],
+) -> Option<Outcome> {
+    let mut writing = false;
+    scaffold(args, ctx, company, tools, previous, &mut writing).or_else(|| {
+        // Exit 64 after creating the folder would repeat the install in Python.
+        if !writing {
+            return None;
+        }
+        ok(
+            "plugin creation failed, check the installed copy before retrying\n".into(),
+            1,
+        )
+    })
+}
+
+fn scaffold(
+    args: &Parsed,
+    ctx: &Ctx,
+    company: &str,
+    tools: &[&str],
+    previous: &[String],
+    writing: &mut bool,
 ) -> Option<Outcome> {
     use std::io::IsTerminal;
     if !args.flag("no_prompt") && std::io::stdin().is_terminal() {
@@ -438,6 +499,22 @@ pub(super) fn plugin_new(
         return None;
     }
     let store = vault.store();
+    let lock_path = ctx.root.join(super::PLUGIN_LOCK);
+    // Keep Canon for the rewrite. Rebuilding installed entries through
+    // value::to_canon rounds integers outside the i64/u64 range to f64.
+    let mut lock = store
+        .read_json(
+            &lock_path,
+            map(vec![("plugins", Canon::Map(Vec::new()))]),
+            false,
+        )
+        .ok()?;
+    let entries = scaffold_entries(&mut lock)?;
+    check_prior_plugins(
+        &name,
+        entries.len(),
+        &careerbrew_setup::redaction::installed()?,
+    )?;
     let installed = ctx.root.join("plugins").join(&name);
     for path in [
         installed.clone(),
@@ -504,7 +581,7 @@ pub(super) fn plugin_new(
             None => ladder.push((s(key), s(&value))),
         }
     }
-    let ladder_text = crate::pyyaml::safe_dump(&Canon::Map(ladder))?;
+    let ladder_text = scaffold_yaml(&Canon::Map(ladder))?;
     let terms_text = format!(
         "# Names that must never leave careerbrew: codenames, customers, people.\n{company}\n"
     );
@@ -577,22 +654,18 @@ pub(super) fn plugin_new(
                 ("evidence_sources", s("evidence.yaml")),
             ]),
         ),
-        ("sensitive_terms", s("sensitive-terms.txt")),
+        (TERMS_FIELD, s("sensitive-terms.txt")),
         ("settings_defaults", map(vec![("ladder", s(&ladder_id))])),
         ("connector_defaults", map(defaults.clone())),
         ("policy", map(policy)),
     ]);
-    let manifest_text = crate::pyyaml::safe_dump(&manifest)?;
+    let manifest_text = scaffold_yaml(&manifest)?;
     let readme_text = format!(
         "# careerbrew-{name}\n\nPrivate careerbrew plugin for {company}. Keep this repo private.\n\n\
 1. Edit `ladders/{name}-eng.yaml` with the real promotion criteria (skill: promo-research).\n\
 2. Add codenames, customers, and people to `sensitive-terms.txt`.\n\
 3. Reinstall after edits: `careerbrew plugin add <this folder>`.\n"
     );
-    // `yaml.safe_dump` without `allow_unicode` escapes non-ASCII text.
-    if !ladder_text.is_ascii() || !manifest_text.is_ascii() {
-        return None;
-    }
 
     // `wizard.user_connectors`: the plugin's defaults (all but
     // `token_page`), then who this person is on the tool.
@@ -637,7 +710,13 @@ pub(super) fn plugin_new(
         .format("%Y-%m-%dT%H:%M:%S+00:00")
         .to_string();
 
-    // Writes start here, in Python's order.
+    let mut terms = previous.to_vec();
+    terms.extend(terms_of(&terms_text));
+    super::machine_facts::dedupe_longest_first(&mut terms);
+    if careerbrew_policy::canary::overlapping_ties(&terms) {
+        return None;
+    }
+    *writing = true;
     std::fs::create_dir_all(dest.join("ladders")).ok()?;
     std::fs::write(dest.join(format!("ladders/{name}-eng.yaml")), &ladder_text).ok()?;
     std::fs::write(dest.join("sensitive-terms.txt"), &terms_text).ok()?;
@@ -675,10 +754,8 @@ pub(super) fn plugin_new(
         ("commands", Canon::List(Vec::new())),
         ("origin", s(&format!("plugin:{name}"))),
     ]);
-    let lock = Canon::Map(vec![(s("plugins"), Canon::Map(vec![(s(&name), entry)]))]);
-    store
-        .write_json(&ctx.root.join("plugins.lock.json"), &lock)
-        .ok()?;
+    entries.push((s(&name), entry));
+    store.write_json(&lock_path, &lock).ok()?;
     emit_fields(&ctx.root, "plugin.add", &[("status", s("ok"))]);
     std::fs::create_dir_all(ctx.root.join("work")).ok()?;
     store
@@ -686,7 +763,6 @@ pub(super) fn plugin_new(
         .ok()?;
 
     // From here `privacy.redact` reads the plugin's terms.
-    let terms = terms_of(&terms_text);
     let say = |text: &str| format!("{}\n", careerbrew_policy::outputs::redact(text, &terms));
     let origin = format!("plugin:{name}");
     let joined = if tools.is_empty() {
@@ -868,4 +944,64 @@ pub(super) fn plugin_new(
         run.next.len()
     )));
     ok(printable(stdout)?, 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        check_prior_plugins, guide, map, s, scaffold_entries, scaffold_yaml, Canon, TERMS_FIELD,
+    };
+    use careerbrew_setup::plugins::Installed;
+    use serde_json::json;
+
+    #[test]
+    fn scaffold_checks_the_raw_lock_and_rendered_yaml_independently() {
+        assert!(guide("unknown").is_none());
+        // The dispatcher can already reject the lock or company name.
+        // Exercise the rewrite checks directly so neither masks the other.
+        for (key, accepted) in [("plugins", true), ("other", false)] {
+            let mut lock = map(vec![(key, Canon::Map(Vec::new()))]);
+            assert_eq!(scaffold_entries(&mut lock).is_some(), accepted);
+        }
+        for (description, accepted) in [("sample", true), ("échantillon", false)] {
+            let manifest = map(vec![("description", s(description))]);
+            assert_eq!(scaffold_yaml(&manifest).is_some(), accepted);
+        }
+    }
+
+    #[test]
+    fn only_independent_terms_only_plugins_can_share_the_lock() {
+        for case in [
+            "valid",
+            "name collision",
+            "different manifest name",
+            "commands",
+            "extends",
+            "policy",
+            "changed count",
+        ] {
+            let mut prior = Installed {
+                name: "demo".into(),
+                entry: json!({"commands": [], "extends": null}),
+                manifest: json!({"name":"demo","version":"1", (TERMS_FIELD):"terms.txt"}),
+                root: Default::default(),
+            };
+            let mut name = "samplekit";
+            let mut count = 1;
+            match case {
+                "name collision" => name = "demo",
+                "different manifest name" => prior.manifest["name"] = json!("other"),
+                "commands" => prior.entry["commands"] = json!(["demo.md"]),
+                "extends" => prior.entry["extends"] = json!("base"),
+                "policy" => prior.manifest["policy"] = json!({"public_metrics":false}),
+                "changed count" => count = 2,
+                _ => {}
+            }
+            assert_eq!(
+                check_prior_plugins(name, count, &[prior]).is_some(),
+                case == "valid",
+                "{case}"
+            );
+        }
+    }
 }

@@ -120,7 +120,7 @@ pub const ROUTES: &[Route] = &[
     get_prefix("/api/daylog/", Ported("rust-17")),
     get("/api/inbox", Ported("rust-17")),
     get("/api/jobs", Ported("rust-19")),
-    get("/api/jobs/search", Python("rust-19")),
+    get("/api/jobs/search", Ported("rust-19")),
     get("/api/jobs/profession", Python("rust-19")),
     get("/api/interviews", Ported("rust-19")),
     get_prefix("/api/interviews/", Ported("rust-19")),
@@ -158,7 +158,7 @@ pub const ROUTES: &[Route] = &[
     post_prefix("/api/inbox-group/", Python("rust-17")),
     post("/api/pm/draft", Ported("rust-17")),
     post("/api/pm/send", Python("rust-17")),
-    post_prefix("/api/watch/", Python("rust-17")),
+    post_prefix("/api/watch/", Ported("rust-17")),
     post_prefix("/api/notifications/", Ported("rust-14")),
     post_prefix("/api/promises/", Ported("rust-09")),
     post("/api/tasks", Ported("rust-09")),
@@ -969,6 +969,9 @@ impl State {
             "/api/drill/voice" => crate::drill_views::voice(&self.ctx, &parsed),
             p if crate::work_rest::posts(p) => crate::work_rest::post(&self.ctx, p),
             p if p.starts_with("/api/actions/") => crate::actions_run::post(p, &parsed),
+            p if p.starts_with("/api/watch/") && parsed.is_object() => {
+                crate::watch_acts::post(&self.ctx, p)
+            }
             "/api/jobs/choose" | "/api/jobs/unchoose" => {
                 crate::jobs_views::post(&self.ctx, &self.dist, path, &parsed)
             }
@@ -1240,6 +1243,8 @@ pub fn bind(port: u16) -> std::io::Result<TcpListener> {
         if fd < 0 {
             return Err(std::io::Error::last_os_error());
         }
+        // The Python child must not inherit the listener: it would hold the port too.
+        libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
         let one: libc::c_int = 1;
         libc::setsockopt(
             fd,

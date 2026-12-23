@@ -1,0 +1,24 @@
+# Mutants that answer like the reference solution. Each entry: the source line, the change, and why.
+# scripts/mutate-exercises.py leaves them out of the count and fails when an entry matches no mutant.
+average-by-group:
+- {line: "missing.append(1)", change: "1 -> 2", why: "only the length of the list is used"}
+- {line: "missing.append(1)", change: "1 -> 0", why: "only the length of the list is used"}
+bm25-score:
+- {line: "avg = sum(len(d) for d in docs) / total if total else 0", change: "0 -> 1", why: "with no documents the average is never read"}
+- {line: "avg = sum(len(d) for d in docs) / total if total else 0", change: "0 -> -1", why: "with no documents the average is never read"}
+spot-stuck-agent:
+- {line: "if all(c == window[0] for c in window):", change: "0 -> 1", why: "all equal to one item means all equal to any item"}
+- {line: "if all(c == window[0] for c in window):", change: "0 -> -1", why: "all equal to one item means all equal to any item"}
+- {line: "if window[0] != window[1] and all(window[j] == window[j - 2] for j in range(2, len(window))):", change: "2 -> 1 (#2)", why: "the extra comparison is implied by the alternation"}
+mask-private-data:
+- {line: "while i < len(parts):", change: "< -> <=", why: "i is even and the length is odd, so they are never equal"}
+- {line: "for j in range(len(parts) - 1, i - 1, -2):", change: "1 -> 2 (#2)", why: "j steps by two, so the loop visits the same values"}
+- {line: "digits = \"\".join(parts[i : j + 1 : 2])", change: "1 -> 2", why: "the step of two skips the added separator"}
+token-bucket:
+- {line: "if self.last is not None and now > self.last:", change: "> -> >=", why: "at the same time the refill adds zero"}
+- {line: "if self.last is None or now > self.last:", change: "> -> >=", why: "it stores the time it already holds"}
+latency-percentiles:
+- {line: "return {str(p): ordered[max(1, -(-p * n // 100)) - 1] if n else None for p in points}", change: "1 -> 0", why: "the rank is already 1 or more for every percentile from 1"}
+attention-by-hand:
+- {line: "scale = math.sqrt(len(k[0]))", change: "0 -> -1", why: "every key vector has the same length"}
+- {line: "out.append([round(sum(w * v[j][c] for j, w in enumerate(weights)) / total, 4) for c in range(len(v[0]))])", change: "0 -> -1", why: "every value vector has the same length"}
