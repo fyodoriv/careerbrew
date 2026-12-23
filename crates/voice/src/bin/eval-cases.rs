@@ -441,25 +441,31 @@ fn cli_case(binary: &Path, c: &Value, errors: &mut Vec<String>) -> Result<bool> 
     Ok(true)
 }
 
-fn run(binary: &Path, cases: &[Value]) -> Result<u8> {
+fn run(binary: &Path, mut cases: Vec<Value>) -> Result<u8> {
     let mut errors = vec![];
-    let n = skills(cases, &mut errors)?;
+    let n = skills(&cases, &mut errors)?;
     let mut ran = 0;
     let mut llm = 0;
-    for case in cases {
+    for case in &cases {
         if case.get("cli").is_none() {
             llm += 1;
         } else if cli_case(binary, case, &mut errors)? {
             ran += 1;
         }
     }
-    let (labels, issues) = judge::read_labels(None, None)?;
+    let (mut labels, issues) = judge::read_labels(None, None)?;
     errors.extend(issues);
-    errors.extend(judge::check_labels(&labels, cases));
+    errors.extend(judge::check_labels(&labels, &cases));
     let mut mode = "listed";
     if env::var("EVALS_LLM").as_deref() == Ok("1") {
+        // Only model requests and agreement exclude the frozen cases.
+        let skip = env::var("EVALS_SKIP").unwrap_or_default();
+        let skipped: std::collections::BTreeSet<_> = skip.split_whitespace().collect();
+        let keep = |id: &Value| id.as_str().is_none_or(|s| !skipped.contains(s));
+        cases.retain(|case| keep(&case["id"]));
+        labels.retain(|row| keep(&row["case"]));
         match Judge::from_config(None, None)
-            .and_then(|mut j| judge::run(cases, &mut j, &labels, &mut |line| eprintln!("{line}")))
+            .and_then(|mut j| judge::run(&cases, &mut j, &labels, &mut |line| eprintln!("{line}")))
         {
             Ok((lines, failed)) => {
                 println!("{}", lines.join("\n"));
@@ -471,7 +477,7 @@ fn run(binary: &Path, cases: &[Value]) -> Result<u8> {
     } else {
         println!(
             "labels: {}/{} owner labels; EVALS_LLM=1 runs the judge on the local route",
-            judge::current_labels(&labels, cases).len(),
+            judge::current_labels(&labels, &cases).len(),
             judge::MIN_LABELS
         );
     }
@@ -486,7 +492,7 @@ fn run(binary: &Path, cases: &[Value]) -> Result<u8> {
 fn main() -> ExitCode {
     let args = env::args().skip(1).collect::<Vec<_>>();
     let result=cases().and_then(|cases|match args.as_slice(){
-        [cmd,binary] if cmd=="--cli"=>run(Path::new(binary),&cases),
+        [cmd,binary] if cmd=="--cli"=>run(Path::new(binary),cases),
         [cmd] if cmd=="--list"=>{println!("{}",Value::Array(cases));Ok(0)},
         [cmd] if cmd=="freeze"=>{
             let picked=frozen::pick(&cases);
