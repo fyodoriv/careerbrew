@@ -73,9 +73,7 @@ impl View {
             | Self::Week
             | Self::Today
             | Self::Dashboard
-            | Self::Plan(_) => {
-                now.format("%Y-%m-%dT%H:%M%:z").to_string()
-            }
+            | Self::Plan(_) => now.format("%Y-%m-%dT%H:%M%:z").to_string(),
             Self::Projects | Self::Work | Self::Search | Self::Focus(_) => {
                 now.date_naive().to_string()
             }

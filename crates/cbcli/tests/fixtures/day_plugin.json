@@ -648,6 +648,7 @@
     {
      "action": "end",
      "event": "workday.end",
+     "needs_you": 0,
      "status": "ended"
     }
    ],
@@ -692,6 +693,10 @@
    "code": 1,
    "events": [
     {
+     "action": "add",
+     "event": "workday.question"
+    },
+    {
      "checkouts": 1,
      "event": "workday.start",
      "signin": "failed",
@@ -729,6 +734,10 @@
    "code": 0,
    "events": [
     {
+     "action": "add",
+     "event": "workday.question"
+    },
+    {
      "checkouts": 1,
      "event": "workday.start",
      "signin": "failed",
@@ -742,6 +751,7 @@
     {
      "action": "end",
      "event": "workday.end",
+     "needs_you": 0,
      "status": "ended"
     }
    ],
@@ -778,7 +788,15 @@
     "check"
    ],
    "code": 1,
-   "events": [],
+   "events": [
+    {
+     "changed": true,
+     "event": "workday.update",
+     "needs_you": false,
+     "status": "waiting",
+     "step_kind": "workflow"
+    }
+   ],
    "files": {
     "../src/Agentfile.yaml": "workSteps: [/demo-lost]\n",
     ".plaintext": "",
@@ -805,7 +823,15 @@
     "--json"
    ],
    "code": 1,
-   "events": [],
+   "events": [
+    {
+     "changed": true,
+     "event": "workday.update",
+     "needs_you": false,
+     "status": "waiting",
+     "step_kind": "workflow"
+    }
+   ],
    "files": {
     "../src/Agentfile.yaml": "workSteps: [/demo-lost]\n",
     ".plaintext": "",
@@ -1010,6 +1036,10 @@
     "\"rows\": [{\"at\": \"\", \"attempt\": 0, \"ended\": \"\", \"error_class\": \"\", \"link\": \"\", \"needs_you\": \"\", \"next\": \"\", \"retry\": false, \"seconds\": null, \"started\": \"\", \"status\": \"done\", \"step\": \"/careerbrew\", \"summary\": \"\", \"timed_out\": false, \"verify\": \"\"}]"
    ],
    "events": [
+    {
+     "action": "add",
+     "event": "workday.question"
+    },
     {
      "checkouts": 1,
      "event": "workday.start",
