@@ -665,3 +665,5 @@ __pycache__/
 !/crates/cbcli/tests/one_reader.rs
 !/crates/cbcli/tests/gone_terms.rs
 !/crates/cbcli/tests/web_build.rs
+!/xtask/src/mutate_exercises.rs
+!/xtask/tests/mutate_exercises.rs
