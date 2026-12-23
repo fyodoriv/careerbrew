@@ -224,6 +224,17 @@ fn save<T>(
         matches!(rel, ".plaintext" | PROJECTS | GOALS | meetings::FILE)
             || output_terms_file(rel)
             || data_file(rel)
+            || (web
+                && matches!(
+                    rel,
+                    "approvals.json"
+                        | "indie/bets.yaml"
+                        | "indie/days.jsonl"
+                        | "indie/facts.jsonl"
+                        | "indie/goal.yaml"
+                        | "indie/income.jsonl"
+                        | "indie/measures.jsonl"
+                ))
             || (today.remote_calendars && matches!(rel, "work/sources.yaml" | "work/connectors.yaml"))
             || also(rel)
             // The empty lists `careerbrew init` writes.

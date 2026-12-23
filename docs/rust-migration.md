@@ -12889,3 +12889,5 @@ When Today already decided a suggestion, Notifications compares the saved resolu
 An Inbox plugin suggestion without a task can be acknowledged natively. The acknowledgement keeps the task list and rebuilds the same day log.
 
 An analyzed feed task accepted from Notifications checks the current ask under the feed lock before adding the task. The refusal for changed analysis keeps the task and notification files intact.
+
+The web day log can rebuild in the same home as saved Indie records and approval receipts. It leaves those records alone.

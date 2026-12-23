@@ -142,13 +142,15 @@ fn api_daylog_is_native_and_matches_python() {
         serde_json::from_str(include_str!("fixtures/web_promotion_daylog.json")).unwrap();
     let outlook: Value =
         serde_json::from_str(include_str!("fixtures/web_outlook_daylog.json")).unwrap();
+    let mixed: Value =
+        serde_json::from_str(include_str!("fixtures/web_daylog_mixed_home.json")).unwrap();
     assert!(promotion["saved"]["day/log-2026-11-20.md"].is_string());
     assert!(promotion["saved"]["day/pm-shown-2026-11-20.json"].is_string());
     for case in record["cases"]
         .as_array()
         .unwrap()
         .iter()
-        .chain([&team, &plugin, &promotion, &outlook])
+        .chain([&team, &plugin, &promotion, &outlook, &mixed])
     {
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path().canonicalize().unwrap();
@@ -166,7 +168,7 @@ fn api_daylog_is_native_and_matches_python() {
                 .env("CAREERBREW_HTTP_FIXTURES", http);
         }
         let out = command.output().unwrap();
-        if case.get("http").is_some() {
+        if case.get("http").is_some() || case["web_effects"] == true {
             assert_eq!(json!(events(&root)), case["events"]);
             let today = &str_of(&case["now"])[..10];
             let plan = stored(&root, key.as_deref(), &format!("day/plan-{today}.json"))
