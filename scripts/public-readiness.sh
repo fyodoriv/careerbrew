@@ -48,7 +48,8 @@ unset OSS_READINESS_INTERNAL_PATTERN PUBLIC_READINESS_PATTERN PUBLIC_READINESS_P
 binary="${PUBLIC_READINESS_BIN:-}"
 if [ -z "$binary" ]; then
   target="${CARGO_TARGET_DIR:-target}"
-  cargo build --quiet --locked -p careerbrew-xtask --bin release-tree --target-dir "$target"
+  # The readiness binary runs on this host, even during a cross-build.
+  env -u CARGO_BUILD_TARGET cargo build --quiet --locked -p careerbrew-xtask --bin release-tree --target-dir "$target"
   binary="$target/debug/release-tree"
 fi
 [ "$release" = 1 ] || exec "$binary" --readiness "$@"

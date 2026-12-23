@@ -1702,7 +1702,7 @@ any check fails. The input checks apply to every revision.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
 `scripts/public-readiness.sh` runs the native `release-tree` command and still checks the committed tree.
-It builds the tool before loading the owner pattern and keeps the pattern off command lines and out of child environments.
+It builds the tool for the host before loading the owner pattern and keeps the pattern off command lines and out of child environments.
 S10 reads local Cargo sources, the web lock and package metadata from the checkout’s `.venv` without starting Python.
 The export accepts a parent alias such as the system temporary directory. It rejects a symlink destination and a parent alias into the checkout.
 S17 gives its subprocesses a scratch Git checkout, scratch home and per-step time limit.

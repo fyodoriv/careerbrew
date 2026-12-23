@@ -3249,14 +3249,45 @@ fn an_unexpected_failure_of_the_script_ends_with_status_2_and_one_summary_line()
 }
 
 #[test]
-fn an_indented_comment_in_the_allowlist_is_a_comment() {
+fn indented_comments_and_waivers_are_read_from_the_allowlist() {
     let repo = fixture();
+    repo.installed("samplelib", "License-Expression: GPL-3.0-only", "1.0");
+    let allow = "  # a note\n\t#another\npyproject.toml  \nREADME.md  \n";
+    repo.write(ALLOW, allow);
+    repo.commit();
+    assert_eq!(repo.public().at("S10"), ("fail", 1));
+
     repo.write(
         ALLOW,
-        "  # a note\n\t#another\npyproject.toml  \nREADME.md  \n",
+        format!("{allow}  S10 python:samplelib GPL-3.0-only a reason\n"),
     );
     repo.commit();
     repo.public().all(&["S3", "S10", "S22"], ("pass", 0));
+    assert!(repo.line("S10", &[]).contains("allowed=1"));
+}
+
+#[test]
+fn the_wrapper_builds_for_the_host_when_a_cargo_target_is_set() {
+    let mut repo = fixture();
+    let expected = repo.stdout(&["--tree-hash"]);
+    let native = repo.var("PUBLIC_READINESS_BIN");
+    repo.set("FIXTURE_RELEASE_TREE", native);
+    repo.unset("PUBLIC_READINESS_BIN");
+    repo.set("CARGO_BUILD_TARGET", "fixture-cross-target");
+    let target = repo.tmp.join("native-build");
+    repo.set("CARGO_TARGET_DIR", target);
+    repo.script(
+        "tools/cargo",
+        r#"#!/bin/sh
+set -eu
+test -z "${CARGO_BUILD_TARGET+x}"
+mkdir -p "$CARGO_TARGET_DIR/debug"
+ln -s "$FIXTURE_RELEASE_TREE" "$CARGO_TARGET_DIR/debug/release-tree"
+"#,
+    );
+    let path = prefixed(&repo.root.join("tools"), &repo.var("PATH"));
+    repo.set("PATH", path);
+    assert_eq!(repo.stdout(&["--tree-hash"]), expected);
 }
 
 #[test]
