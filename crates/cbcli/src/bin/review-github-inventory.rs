@@ -1,7 +1,7 @@
 //! `review-github-inventory OWNER/REPO`: print the review inventory of one
 //! GitHub.com repository for an approved work-day watch step.
 
-use careerbrew_xtask::review_inventory::{self, Limits, GROUP_OWNER_ENV};
+use careerbrew_cli::review_inventory::{self, Limits, GROUP_OWNER_ENV};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
