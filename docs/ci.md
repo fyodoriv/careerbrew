@@ -887,7 +887,8 @@ that a developer Mac used to draw was removed on 2026-12-02 (issue #494).
   No artifact, no trace. Decode a block with `base64 --decode`.
 - **Noise floor of a migration step**: the manual workflow
   [`noise-floor.yml`](../.github/workflows/noise-floor.yml) baselines one
-  step twice on each hosted OS and prints the proposed floors to the log:
+  step twice on each hosted OS and prints the proposed floors and the paired
+  A/A ratio of the two baselines to the log:
   `gh workflow run noise-floor.yml -f step=rust-03`.
 - **What drew the pictures** (the `visual-environment` lines of run
   43605737771, 2026-11-14): image `ubuntu24 20261111.127.1`, Playwright

@@ -8574,7 +8574,9 @@ Noise-floor runs (2026-11-20): the manual workflow
 noise-floor.yml -f step=rust-03`) runs the step's baseline twice on a clean
 checkout on `ubuntu-24.04` and `macos-15`, then `migration noise-floor` on each
 record, and prints the two proposals per OS with the run id and commit in the
-job summary. A local Mac run is not a source, because `decide` judges hosted
+job summary, plus the paired A/A ratio of the two baselines' oracle statistics
+(baseline 2 as the candidate, baseline 1 as the oracle; the ratio `decide`
+judges). A local Mac run is not a source, because `decide` judges hosted
 baselines. A proposal is registered only when the two baselines of an OS agree
 within 3x and each floor is at or under the oracle's own statistic
 (`registrable`); the larger floor of the pair is registered.
