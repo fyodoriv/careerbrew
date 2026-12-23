@@ -1,7 +1,6 @@
 //! `POST /api/watch/*` (#1280, `server.post`): pause, resume, stop and
 //! reload the day watcher through `watch.json` and a signal, as `day/watch.py`
-//! does. Every read and refusal comes before the first write. `on` with no
-//! running watcher goes to Python, which owns the process it starts.
+//! does. Cold startup uses the same native launcher as the CLI.
 
 use crate::acts::canon_j;
 use crate::json::{obj, J};
@@ -139,6 +138,7 @@ pub fn post(ctx: &Context, path: &str) -> Option<Answer> {
     let now = chrono::Local::now().format("%Y-%m-%dT%H:%M:%S").to_string();
     let (fields, number) = match action {
         "on" if running => (vec![("state", text("on"))], Some(libc::SIGUSR1)),
+        "on" => (Vec::new(), None),
         "off" => (vec![("state", text("off"))], Some(libc::SIGTERM)),
         "pause" => (
             vec![("state", text("paused")), ("paused_at", text(&now))],
@@ -158,6 +158,31 @@ pub fn post(ctx: &Context, path: &str) -> Option<Answer> {
     read_stored(ctx, "day/cursors.json", false)?;
     let today = Clock::now(&ctx.root)?.at.date_naive();
     careerbrew_day::results::summary(&ctx.root, today).ok()?;
+    if action == "on" && !running {
+        if std::env::var("CAREERBREW_ROUTE_DAY_WATCH")
+            .is_ok_and(|mode| mode.trim().eq_ignore_ascii_case("python"))
+        {
+            return None;
+        }
+        let repo = std::env::var_os("CAREERBREW_NATIVE_REPO").map_or_else(
+            || std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
+            std::path::PathBuf::from,
+        );
+        let status = std::process::Command::new(crate::actions_run::native_bin()?)
+            .arg("__day-watch-start")
+            .env("CAREERBREW_HOME", &ctx.root)
+            .env("CAREERBREW_NATIVE_REPO", repo)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .ok()?;
+        return match status.code() {
+            Some(64) => None,
+            Some(0) => Some(answer(ctx).ok_or_else(|| (500, UNFINISHED.into()))),
+            _ => Some(Err((500, UNFINISHED.into()))),
+        };
+    }
     let before = std::fs::read(ctx.root.join(STATE)).ok();
     if !fields.is_empty() && write_state(ctx, &fields)?.is_none() {
         // The write is atomic. With the file as it was, nothing changed, so

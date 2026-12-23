@@ -356,3 +356,142 @@ fn a_project_reuses_its_id_without_disclosing_another_project() {
     assert!(refused.contains(&error.message));
     only_session();
 }
+
+#[test]
+fn folded_command_descriptions_handle_valid_and_malformed_front_matter() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let scratch = tempfile::tempdir().unwrap();
+    let commands = scratch.path().join("commands");
+    std::fs::create_dir(&commands).unwrap();
+    let roots = [scratch.path().to_path_buf()];
+    let nested = format!("{}item{}", "[".repeat(700), "]".repeat(700));
+
+    for (name, content, expected) in [
+        (
+            "folded",
+            "description: >-\n  Read the\n  synthetic report. Then file it.\n".to_owned(),
+            "Read the synthetic report.",
+        ),
+        (
+            "malformed",
+            format!("description: >-\n  Read the report.\nnested: {nested}\n"),
+            ">-",
+        ),
+    ] {
+        std::fs::write(
+            commands.join(format!("{name}.md")),
+            format!("---\n{content}---\n"),
+        )
+        .unwrap();
+        assert_eq!(
+            steps::resolve(name, &roots).unwrap()["description"],
+            expected,
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn stage_layout_keeps_dependencies_and_exclusive_work_apart() {
+    for (first, second, expected) in [
+        (
+            json!({"step": "/a", "uses": "browser:sso"}),
+            json!({"step": "/b", "uses": "browser:sso"}),
+            json!([["/a"], ["/b"]]),
+        ),
+        (
+            json!({"step": "/a", "scope": "repo"}),
+            json!({"step": "/b", "scope": "repo/web"}),
+            json!([["/a"], ["/b"]]),
+        ),
+        (
+            json!({"step": "/a", "scope": "repo/api"}),
+            json!({"step": "/b", "scope": "repo/web"}),
+            json!([["/a", "/b"]]),
+        ),
+        (
+            json!({"step": "/b", "scope": "web", "after": "/a"}),
+            json!({"step": "/a", "scope": "api"}),
+            json!([["/a"], ["/b"]]),
+        ),
+    ] {
+        let declared = [first, second].map(|raw| steps::entry(&raw, "settings").unwrap());
+        let (_, stages) = stages::build(&declared, &BTreeSet::new()).unwrap();
+        let names: Vec<_> = stages
+            .into_iter()
+            .map(|stage| stage["steps"].clone())
+            .collect();
+        assert_eq!(json!(names), expected, "{declared:?}");
+    }
+
+    let declared = [
+        json!({"step": "/a", "scope": "api"}),
+        json!({"step": "/solo"}),
+        json!({"step": "/b", "scope": "web"}),
+    ]
+    .map(|raw| steps::entry(&raw, "settings").unwrap());
+    let (rows, stages) = stages::build(&declared, &BTreeSet::new()).unwrap();
+    let names: Vec<_> = stages
+        .into_iter()
+        .map(|stage| stage["steps"].clone())
+        .collect();
+    assert_eq!(json!(names), json!([["/a"], ["/solo"], ["/b"]]));
+    assert_eq!(rows[1]["ready_when"]["runs_alone"], true);
+}
+
+#[test]
+fn an_unavailable_plugin_step_does_not_take_the_owners_prompt() {
+    let _guard = ENV_LOCK.lock().unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    setup(scratch.path());
+    let root = scratch.path().join("data");
+    std::fs::create_dir_all(&root).unwrap();
+    let prompts = scratch.path().join("home/.codex/prompts");
+    std::fs::create_dir_all(&prompts).unwrap();
+    let prompt = prompts.join("external-checkup.md");
+    std::fs::write(&prompt, "---\ndescription: Inspect the sample.\n---\n").unwrap();
+
+    let owner = json!(["external-checkup"]);
+    let plugin = [(
+        "plugin:sample".to_owned(),
+        json!([{"step": "/external-checkup", "scope": ["plugin"]}]),
+    )];
+    let declared = steps::declared(&root, &owner, &plugin, 30).unwrap();
+    assert_eq!(declared.len(), 2);
+    assert_eq!(declared[1]["step"], "/external-checkup");
+    assert_eq!(declared[1]["from"], "settings");
+    let path = declared[1]["path"].as_str().unwrap();
+    assert!(
+        path.ends_with("/.codex/prompts/external-checkup.md"),
+        "{path}"
+    );
+
+    let declared = steps::declared(&root, &json!([]), &plugin, 30).unwrap();
+    assert_eq!(declared[1]["from"], "plugin:sample");
+    assert!(declared[1]["path"].is_null());
+    assert!(declared[1]["source_error"]
+        .as_str()
+        .unwrap()
+        .contains("plugin source unavailable"));
+}
+
+#[test]
+fn owner_step_resolution_prefers_the_skill_in_the_same_root() {
+    let scratch = tempfile::tempdir().unwrap();
+    let root = scratch.path();
+    let skill = root.join("skills/sample-step/SKILL.md");
+    let command = root.join("commands/sample-step.md");
+    for (path, description) in [(&skill, "Skill"), (&command, "Command")] {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, format!("---\ndescription: {description}\n---\n")).unwrap();
+    }
+
+    let roots = [root.to_path_buf()];
+    let selected = steps::resolve("/sample-step", &roots).unwrap();
+    assert_eq!(selected["description"], "Skill");
+    std::fs::remove_file(skill).unwrap();
+    let selected = steps::resolve("/sample-step", &roots).unwrap();
+    assert_eq!(selected["description"], "Command");
+}

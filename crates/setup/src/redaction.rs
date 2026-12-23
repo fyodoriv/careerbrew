@@ -106,6 +106,15 @@ pub fn term_lines(text: &str, min: usize) -> Vec<String> {
         .collect()
 }
 
+/// Whether a plugin adds only redaction terms and no workflow inputs.
+pub fn terms_only(plugin: &Installed) -> bool {
+    plugin.manifest.as_object().is_some_and(|manifest| {
+        manifest
+            .keys()
+            .all(|key| matches!(key.as_str(), "name" | "version" | "sensitive_terms"))
+    })
+}
+
 /// A plugin's terms file (`sensitive_terms_path`): `str(root / terms) if
 /// terms else None`. The outer None refuses a value that is not text.
 pub fn terms_path(plugin: &Installed) -> Option<Option<PathBuf>> {
