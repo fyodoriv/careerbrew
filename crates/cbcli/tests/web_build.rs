@@ -243,7 +243,9 @@ fn a_failed_build_does_not_stop_the_day(python: bool) {
     let f = Fixture::new();
     f.build();
     f.mark("break-build");
-    put(&f.checkout, "web/src/App.tsx", "new line\n");
+    // The change arrives by the pull: a local edit would make the refresh refuse the checkout.
+    put(&f.root.join("upstream"), "web/src/App.tsx", "new line\n");
+    f.commit_upstream();
     let report = f.refresh(python, false);
     assert_eq!(report["ok"], true, "{report}");
     let row = pages_row(&report);
