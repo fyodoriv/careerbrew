@@ -1675,6 +1675,60 @@ mod tests {
         );
     }
 
+    /// The body of `the_hand_over_count_needs_the_token`, in its own process:
+    /// the store reads its paths from the environment.
+    #[test]
+    #[ignore = "run by the_hand_over_count_needs_the_token with a synthetic home"]
+    fn handovers_token_child() {
+        let state = State::new(
+            Context::from_env().unwrap(),
+            8765,
+            Some("synthetic".into()),
+            PathBuf::from("web/dist"),
+        );
+        let status = |token: Option<&str>| {
+            let mut headers = vec![("Host".to_owned(), "127.0.0.1:8765".to_owned())];
+            headers.extend(token.map(|t| ("X-Careerbrew-Token".to_owned(), t.to_owned())));
+            let request = Request {
+                method: "GET".into(),
+                target: "/api/handovers".into(),
+                headers,
+                http09: false,
+            };
+            match state.handle(&request, b"") {
+                Outcome::Answer(response) => response.status,
+                Outcome::Forward(step) => panic!("forwarded to {step}"),
+            }
+        };
+        assert_eq!(status(None), 401);
+        assert_eq!(status(Some("wrong")), 401);
+        assert_eq!(status(Some("synthetic")), 200);
+    }
+
+    #[test]
+    fn the_hand_over_count_needs_the_token() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(tmp.path().join("data")).unwrap();
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "server::tests::handovers_token_child",
+                "--ignored",
+            ])
+            .env("HOME", tmp.path())
+            .env("CAREERBREW_HOME", tmp.path().join("data"))
+            .env("CAREERBREW_KEY_FILE", tmp.path().join("backup.key"))
+            .env("CAREERBREW_EVENTS", "off")
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            out.status.success() && text.contains("1 passed"),
+            "{text}{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
     #[test]
     fn the_listener_uses_the_large_backlog() {
         let listener = bind(0).unwrap();
