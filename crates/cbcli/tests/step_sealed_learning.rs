@@ -178,7 +178,7 @@ fn unreadable_destination_prevents_the_first_write() {
             if args[0] == "approvals" {
                 assert_eq!(got.code, Some(2), "{args:?}");
                 let message = if missing {
-                    "backup key missing"
+                    "is missing but data files are encrypted"
                 } else {
                     "cannot decrypt a data file"
                 };
@@ -188,6 +188,11 @@ fn unreadable_destination_prevents_the_first_write() {
                     let want = common::observe(&h, &args, &Side::Python);
                     assert_eq!(want.code, got.code, "{args:?}");
                     assert_eq!(want.stdout, got.stdout, "{args:?}");
+                    assert_eq!(want.events, got.events, "{args:?}");
+                    let lock = common::file_line(".approvals.json.lock", b"");
+                    let mut python_files = want.files;
+                    python_files.retain(|file| file != &lock);
+                    assert_eq!(python_files, got.files, "{args:?}");
                     assert_eq!(fs::read(&path).unwrap(), old);
                     assert_eq!(std::path::Path::new(&h.key).exists(), !missing);
                     assert!(want.events.iter().any(|event| event.contains("vaulterror")));
