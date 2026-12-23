@@ -20,10 +20,8 @@
 //! - `work feed mark` and `work feed research` with no feed events (their
 //!   `FeedError` lines).
 //!
-//! Wave 7 adds the `FeedError` lines Python prints before it reads or
-//! writes any feed data:
-//! - `work feed add FILE` with an input that has no events, or whose first
-//!   non-blank line can never be JSON (no `--plugin`, no `--source`),
+//! File ingest and early errors:
+//! - `work feed add FILE` with JSONL events or an early input error,
 //! - `work feed transcript` with no `feed_tool_sources`, or with a tool map
 //!   and no transcript file,
 //! - `work feed cycle` with no required source anywhere.
@@ -90,7 +88,10 @@ const HIDDEN: &str =
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if name == "work.promo" && ctx.plugins_present() && !ctx.root.join("plugins").is_dir() {
+    if matches!(name, "work.promo" | "work.feed.add")
+        && ctx.plugins_present()
+        && !ctx.root.join("plugins").is_dir()
+    {
         return None;
     }
     if !ctx.root.is_absolute() || ctx.plugins_grant_business() {
@@ -1441,17 +1442,11 @@ fn json_start(c: char) -> bool {
     matches!(c, '"' | '{' | '[' | 'n' | 't' | 'f' | 'N' | 'I' | '-') || c.is_ascii_digit()
 }
 
-/// `work feed add FILE` (no `--plugin`, no `--source`): Python reads the
-/// file, `json.loads` of the whole text fails, and then either no line has
-/// an event ("no events in the input") or the first non-blank line is not
-/// JSON. Any input that could hold an event goes to Python.
+/// Validate all lines before ingest. Stdin cannot be read twice on hand-over.
 fn feed_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let file = args.text("file")?;
-    if args.text("plugin").is_some_and(|p| !p.is_empty())
-        || args.text("source").is_some_and(|s| !s.is_empty())
-    {
-        return None;
-    }
+    let plugin = args.text("plugin").unwrap_or("");
+    let source = args.text("source").unwrap_or("");
     // `-` reads stdin; `~` is `expanduser`.
     if file.is_empty() || file == "-" || file.starts_with('~') {
         return None;
@@ -1483,10 +1478,13 @@ fn feed_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         let first = line.trim_start_matches([' ', '\t']).chars().next()?;
         if json_start(first) {
-            return None;
+            return ingest_file(ctx, &text, plugin, source);
         }
         verdict = Some(n + 1);
         break;
+    }
+    if !plugin.is_empty() || !source.is_empty() {
+        return None;
     }
     let message = match verdict {
         Some(n) => format!("line {n}: not JSON {LINE_FIX}"),
@@ -1494,6 +1492,71 @@ fn feed_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     make_dirs(&ctx.root, &[])?;
     cli_error(ctx, "work.feed", "feederror", &message)
+}
+
+fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outcome> {
+    use super::rust09::populated::{memory, ready, Ingest};
+    use careerbrew_feed::feed;
+    use serde_json::Value;
+    if !plugin.is_empty()
+        && (!ctx.plugins_present()
+            || !careerbrew_setup::redaction::installed()?
+                .iter()
+                .any(|p| p.name == plugin))
+    {
+        return None;
+    }
+    // Raw tool envelopes have their own schema. Only accept the JSONL
+    // form here, including a one-event file. Python coerces non-text
+    // fields differently from serde_json.
+    for line in text.lines().filter(|line| !line.trim().is_empty()) {
+        let row: Value = serde_json::from_str(line).ok()?;
+        for key in ["id", "at", "title"] {
+            row.get(key)?.as_str()?;
+        }
+        for key in [
+            "actor",
+            "actor_id",
+            "source",
+            "kind",
+            "title",
+            "text",
+            "url",
+            "thread",
+            "channel",
+            "from",
+            "status",
+            "importance",
+        ] {
+            if row.get(key).is_some_and(|v| !v.is_string() && !v.is_null()) {
+                return None;
+            }
+        }
+        if row.get("tags").is_some_and(|v| !v.is_array())
+            || row
+                .get("source")
+                .and_then(Value::as_str)
+                .is_some_and(|v| !v.is_empty() && v.trim().is_empty())
+        {
+            return None;
+        }
+        feed::clean(&row, "event").ok()?;
+    }
+    let allowed = ready(ctx)?;
+    let result = match feed::add_lines(&ctx.root, text, plugin, source, &Ingest(&ctx.root)) {
+        Ok(stats) => stats,
+        Err(e) => return cli_error(ctx, "work.feed", &e.class.to_ascii_lowercase(), &e.message),
+    };
+    let mut stdout = format!("added {} event(s), updated {}; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n",result["new"],result["updated"]);
+    if !memory(ctx, allowed, &mut stdout) {
+        return cli_error(
+            ctx,
+            "work.feed",
+            "oserror",
+            "could not update project memory",
+        );
+    }
+    done(stdout)
 }
 
 // ---------- wave 8: day inbox ----------

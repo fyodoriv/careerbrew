@@ -11207,3 +11207,8 @@ Once a pull starts, an error ends that attempt without another pull.
 - **Success**: At least 1 populated home served natively with 0 parity differences and 0 writes on refusal.
 - **Pivot**: At 1 mismatch narrow the input before any write. Stop at 1 repeated action.
 - **Anchor**: Python command implementation in `src/careerbrew/work/feed.py` (2026), issue #1675.
+
+`work feed add FILE` checks all JSON lines before storing a batch, including a plugin's namespaced events.
+Ingest uses the same stored-event reader, promise tracking and memory sync as a pull.
+A malformed later line hands over before the first row is written.
+Python still handles stdin, raw tool replies, unsupported field types and plugin-provided rosters.
