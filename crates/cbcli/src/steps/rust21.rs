@@ -1379,12 +1379,6 @@ fn field_of<'a>(value: &'a mut J, key: &str) -> Option<&'a mut J> {
 }
 
 // ---------- drill answer, speak, session ----------
-//
-// Private copies of `rust20.rs`'s item and rubric readers: step modules may
-// not share code outside their own file.
-
-/// `tutor.engine.CORE_TOPICS`.
-const CORE_TOPICS: &[&str] = &["data structures", "system design", "behavioral"];
 
 /// A repo file Python reads with a plain YAML load (no vault).
 fn repo_yaml(path: &Path) -> Option<Canon> {
@@ -1862,7 +1856,7 @@ fn drill_speak(
         && answer.is_none()
         && !aloud
     {
-        let mut out = print_item(&repo, item_id, item, &say)?;
+        let mut out = print_item(&repo, item_id, item, "learn", &say)?;
         out.push_str(&say(&format!(
             "Practice the question: careerbrew drill speak {item_id} --text \"<your answer>\""
         )));
@@ -1968,8 +1962,14 @@ fn stdin_is_null() -> bool {
     stdin.file_type().is_char_device() && stdin.rdev() == null.rdev()
 }
 
-/// `_print_item` for a new item (`mode` learn): four `say` texts at most.
-fn print_item(repo: &Path, id: &str, item: &Canon, say: &dyn Fn(&str) -> String) -> Option<String> {
+/// Show the lesson only when learning a new item.
+fn print_item(
+    repo: &Path,
+    id: &str,
+    item: &Canon,
+    mode: &str,
+    say: &dyn Fn(&str) -> String,
+) -> Option<String> {
     let topic = text(item, "topic")?;
     let round = text(item, "round")?;
     let prompt = text(item, "prompt")?;
@@ -1984,9 +1984,9 @@ fn print_item(repo: &Path, id: &str, item: &Canon, say: &dyn Fn(&str) -> String)
         .map(|(id, words)| format!("{id}: {words}"))
         .collect();
     let mut out = say(&format!(
-        "[learn] {id} \u{b7} topic: {topic} \u{b7} round: {round}"
+        "[{mode}] {id} \u{b7} topic: {topic} \u{b7} round: {round}"
     ));
-    if let Some(teach) = teach {
+    if let Some(teach) = teach.filter(|_| mode == "learn") {
         out.push_str(&say(&format!("Lesson: {teach}")));
     }
     out.push_str(&say(&format!("Question: {prompt}")));
@@ -1995,7 +1995,7 @@ fn print_item(repo: &Path, id: &str, item: &Canon, say: &dyn Fn(&str) -> String)
 }
 
 /// `careerbrew drill session` with nothing to grade: a count of 0 or less,
-/// or input that ends at the first prompt while no item has a card yet.
+/// or input that ends at the first prompt before any grade.
 fn drill_session(
     args: &Parsed,
     vault: &careerbrew_vault::transfer::Context,
@@ -2010,40 +2010,17 @@ fn drill_session(
     if !stdin_is_null() {
         return None;
     }
-    // `next_item` reads the clock first.
-    today(vault)?;
-    for name in ["tutor/cards.json", "tutor/attempts.jsonl"] {
-        if vault.root.join(name).symlink_metadata().is_ok() {
-            return None;
-        }
-    }
-    // `next_item` loads the goals: the AI engineering topic picks its drill
-    // topics in Python, and Python stops on a damaged file.
-    if upcoming_goal(vault)?
-        .is_some_and(|goal| format!("{:?}", goal.raw).contains("\"ai engineering\""))
-    {
-        return None;
+    match vault.root.join("tutor").symlink_metadata() {
+        Ok(meta) if meta.is_dir() => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        _ => return None,
     }
     let repo = repo()?;
     let items = drill_items(&repo, vault)?;
-    let settings = vault
-        .store()
-        .read_yaml(&vault.root.join("settings.yaml"), Canon::Null, false)
-        .ok()?;
-    if !super::rust20::core_target(&settings) {
-        return None;
-    }
-    // No card: every mastery is 0, so the next item is the new focus item
-    // with the smallest id (or any item when none is in focus).
-    let in_focus = |item: &Canon| text(item, "topic").is_some_and(|t| CORE_TOPICS.contains(&t));
-    let pool: Vec<&(String, Canon)> = if items.iter().any(|(_, item)| in_focus(item)) {
-        items.iter().filter(|(_, item)| in_focus(item)).collect()
-    } else {
-        items.iter().collect()
-    };
     let mut out = String::new();
-    if let Some((id, item)) = pool.into_iter().min_by(|a, b| a.0.cmp(&b.0)) {
-        out.push_str(&print_item(&repo, id, item, &say)?);
+    if let Some((id, mode)) = super::rust20::session_drill(vault, &items)? {
+        let (_, item) = items.iter().find(|(key, _)| *key == id)?;
+        out.push_str(&print_item(&repo, &id, item, &mode, &say)?);
         // `input()` writes its prompt as it is; `say("")` ends the line.
         out.push_str("Answer out loud or on paper, then press Enter to grade... ");
         out.push_str(&say(""));

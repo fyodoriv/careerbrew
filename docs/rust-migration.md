@@ -8463,6 +8463,13 @@ the lesson directly, even when a different card is due. It skips the
 strategy, goals and practice history. A missing ID prints the drill list
 hint and exits 1. An empty ID uses the scheduler as in Python.
 
+**Closed-input drill sessions (#1727).** Compare the session prompt
+with the [Python loop](../src/careerbrew/cli.py) (2026) in hosted
+`native-cli`. The native scheduler should match the due review, pre-due
+lesson, staff topic and AI track with zero grades saved. Keep any case
+that differs on the Python path. A malformed attempt must exit 64
+before any write. Interactive input still goes to Python.
+
 **Drill progress (#1719).** The native report reads cards, attempts and
 readiness together without creating a vault key. It keeps the bank order
 for tied topics and the first occurrence for tied missed criteria.
@@ -8478,8 +8485,7 @@ higher targets add staff topics to the focus list for new drills.
 `ops status`, `review`, `work feed pull`, `work review-ask` and
 `work team feed` now serve a home where `init` wrote the settings and source
 files. Each reads the keys that Python reads and ignores the rest. They still
-exit 64 before any write for a staff target level (`drill session`),
-a saved team (both drills), `jobs_scan_daily` (`ops status`), a listed source or connector (`work
+exit 64 before any write for a saved team (both drills), `jobs_scan_daily` (`ops status`), a listed source or connector (`work
 feed pull`, `work review-ask`), and `project_priority` or a saved team (`work
 team feed`). `ops status` and `work team feed` also exit 64 for a `timezone`
 that is not a known zone name, and the two drills for a plugin with team
