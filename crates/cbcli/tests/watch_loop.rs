@@ -135,7 +135,10 @@ impl Home {
         lock.lock().unwrap();
         let mut state = self.state();
         state["state"] = word.into();
-        self.write("day/watch.json", &state.to_string());
+        // A rename, so the loop never reads half a file.
+        self.write("day/watch.json.new", &state.to_string());
+        let day = self.data().join("day");
+        fs::rename(day.join("watch.json.new"), day.join("watch.json")).unwrap();
     }
 
     /// The event rows without their clock and usage values.
@@ -698,4 +701,17 @@ fn day_watch_on_hands_over_before_it_writes() {
         let after = fs::read_to_string(home.data().join("day/watch.json")).unwrap();
         assert_eq!(after, state, "{blocked}");
     }
+}
+
+#[test]
+fn day_watch_on_without_a_clock_hands_over_before_it_writes() {
+    let home = Home::new();
+    let state = "{\"state\": \"off\"}";
+    home.write("day/watch.json", state);
+    // No saved zone, and a zone name that no table holds.
+    let mut cmd = home.command(&["day", "watch", "on"]);
+    let out = cmd.env("TZ", "Not/AZone").output().unwrap();
+    assert_eq!(out.status.code(), Some(64), "{out:?}");
+    let after = fs::read_to_string(home.data().join("day/watch.json")).unwrap();
+    assert_eq!(after, state);
 }

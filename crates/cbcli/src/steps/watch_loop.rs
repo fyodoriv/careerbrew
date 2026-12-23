@@ -99,6 +99,9 @@ pub(in super::super::super) fn watch_on(args: &Parsed, ctx: &Ctx) -> Option<Outc
     let terms = ctx.say_terms()?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
+    // A turn needs the clock: with none here the loop would skip every turn,
+    // so Python, which falls back to UTC, takes the command before any write.
+    crate::steps::rust18::py_now(ctx)?;
     let running = watch_ready(&store, &ctx.root)?;
     let interval = args.int("interval");
     start_loop(&store, &ctx.root, running, loop_command(interval)?)?;

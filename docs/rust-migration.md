@@ -3832,6 +3832,8 @@ keeps locked (#1498).
 `logs/watcher.log` says `watcher: paused` at each paused pass, and says when a
 stop is waiting for a running step.
 The census counts the watcher as native only after a whole cycle of its own.
+`day watch on` hands over before any write when the native clock gives no
+answer (no saved zone, no `TZ`, and a plain-file `/etc/localtime`).
 `day watch once`, the bare `careerbrew` start and the web app still start the
 Python loop. `tests/oracles/day_watch_loop.py` records the expected answers.
 2 of the 3 watcher rows are native; the signed-plugin home still starts
