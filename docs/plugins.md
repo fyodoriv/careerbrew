@@ -81,7 +81,8 @@ Plain HTTP is allowed for `127.0.0.1` and `localhost`.
 Set `index` and `sourcetype` if your collector needs them. The default
 sourcetype is `careerbrew:event`. Only `splunk-hec` accepts collector
 settings, `consent: managed` or `error_logs: true`. Use `kind: posthog`
-for the default service and `kind: off` to stop sends. A plugin with
+for the default service and `kind: 'off'` to stop sends. Quote `off` so YAML
+reads it as a string. A plugin with
 `telemetry: false` also stops sends. If two plugins name different sinks,
 careerbrew stops sends and names the conflict.
 

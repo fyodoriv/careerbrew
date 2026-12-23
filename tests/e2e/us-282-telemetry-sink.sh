@@ -211,9 +211,9 @@ run send > "$SCRATCH/out" &
 sender=$!
 wait_for "$SCRATCH/held"
 expect "$(run send)" "another send is running" "simultaneous sender cannot read a stale cursor"
-manifest 'telemetry_sink: {kind: off}' > "$installed"
+manifest "telemetry_sink: {kind: 'off'}" > "$installed"
 touch "$SCRATCH/release"
-wait "$sender"
+wait "$sender" || fail "the sender must exit cleanly after policy turns sending off"
 expect "$(cat "$SCRATCH/out")" "sent 500 event(s)" "checkpoint the accepted in-flight batch"
 expect "$(cat "$SCRATCH/out")" "telemetry is off" "policy reload stops the next batch"
 [ "$(request_count)" = 5 ] || fail "policy change let the next batch through"
