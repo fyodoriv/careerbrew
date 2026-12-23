@@ -1882,3 +1882,67 @@ fn a_terminal_defers_full_question_json_and_repeated_pm_labels() {
         assert!(seen.events.is_empty(), "{seen:?}");
     }
 }
+
+#[test]
+fn a_linked_sealed_day_log_never_creates_a_replacement_key() {
+    linked_results(false);
+}
+
+#[test]
+fn linked_settings_cannot_create_a_key_during_clock_setup() {
+    linked_results(true);
+}
+
+fn linked_results(linked_settings: bool) {
+    use std::{fs, os::unix::fs::symlink, path::Path};
+
+    strict(NOW);
+    // Keep all sealed files outside the scanned tree. A regular sealed
+    // file gives the key provider a separate reason to refuse.
+    let disk = tempfile::tempdir().unwrap();
+    let original = disk.path().join("original.key");
+    let folder = disk.path().join("results");
+    fs::create_dir(&folder).unwrap();
+    let log = folder.join("2026-11-20.jsonl");
+    let settings = disk.path().join("settings.yaml");
+    let mut home = prepare_step(
+        &Setup {
+            id: "linked-results",
+            cli: &[],
+            files: &[],
+        },
+        tempfile::tempdir().unwrap(),
+        |h, _| {
+            fs::create_dir_all(&h.data).unwrap();
+            let key = careerbrew_vault::synthetic::key_for_data(&h.data, &original, true).unwrap();
+            let sealed = careerbrew_vault::seal(&key, RESULTS.as_bytes()).unwrap();
+            fs::write(&log, sealed).unwrap();
+            symlink(&folder, h.data.join("day")).unwrap();
+            let zone = b"timezone: Etc/UTC\n";
+            if linked_settings {
+                fs::write(&settings, careerbrew_vault::seal(&key, zone).unwrap()).unwrap();
+                symlink(&settings, h.data.join("settings.yaml")).unwrap();
+            } else {
+                fs::write(h.data.join("settings.yaml"), zone).unwrap();
+            }
+        },
+    );
+    let original_settings = fs::read(home.data.join("settings.yaml")).unwrap();
+    let before = fs::read(&log).unwrap();
+    let args = ["day", "results", "--date", "2026-11-20", "--show"];
+    let missing = native_terminal(&home, &args);
+    assert!(!Path::new(&home.key).exists(), "a read created a new key");
+    assert_eq!(missing.code, Some(2));
+    assert!(missing.stdout.contains("restore the key"));
+    assert!(!missing.stdout.contains("Synthetic"));
+    assert!(fs::read(&log).unwrap() == before);
+    assert!(fs::read(home.data.join("settings.yaml")).unwrap() == original_settings);
+
+    with_env(&mut home, "CAREERBREW_KEY_FILE", original.to_str().unwrap());
+    let restored = native_terminal(&home, &args);
+    assert_eq!(restored.code, Some(0));
+    assert!(restored.stdout.contains("Synthetic one"));
+    assert!(!Path::new(&home.key).exists());
+    assert!(fs::read(&log).unwrap() == before);
+    assert!(fs::read(home.data.join("settings.yaml")).unwrap() == original_settings);
+}

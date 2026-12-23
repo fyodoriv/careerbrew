@@ -4163,6 +4163,20 @@ for 08:00 UTC on November 20, even on a UTC runner.
 - **Pivot** — Keep Python coverage for any wrong order, lost row, leaked title or unexpected refusal.
 - **Anchor** — [Python daily results command](../src/careerbrew/cli.py) at `011bda764` (2026).
 
+#### Reading a linked sealed results log (#1608, #303)
+
+The reader checks linked settings without creating a key before it sets the clock.
+The native reader checks and parses the same log bytes. A linked day folder
+can be missing from the vault's scan for sealed files. With a missing key
+and a sealed log there, the reader returns exit 2 and asks for the key.
+Retrying through the Python launcher could otherwise create a new key.
+
+- **Hypothesis** — A results read that cannot create keys preserves a linked log when the original key is missing.
+- **Measurement** — Run the linked log regression in `step_rust17` on hosted `native-cli`. Check the key path, log bytes, terminal output and exit before and after restoring the key.
+- **Success** — Zero replacement keys, zero log changes and zero title disclosures without a key. One successful read with the original key.
+- **Pivot** — Stop before a second reader can create a key if any check fails.
+- **Anchor** — [Vault reader and key creation flag](../crates/vault/src/store.rs) at `2dfd133e6` (2026).
+
 ### rust-18: Port evidence, promotion, standup and work profiles
 
 - **Depends on:** `rust-09`, `rust-11`, `rust-17`.

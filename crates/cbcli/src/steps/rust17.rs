@@ -51,6 +51,22 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name.starts_with("learn.") {
         return learnw::run(name, args, ctx);
     }
+    if name == "day.results" {
+        // The clock reads settings before the log. A linked sealed file
+        // is invisible to the key provider's scan for existing data.
+        let settings = ctx.root.join("settings.yaml");
+        if settings.is_symlink() {
+            let vault = store_of()?;
+            if !vault.key_file.try_exists().ok()?
+                && matches!(
+                    vault.store().read_bytes(&settings, false),
+                    Err(careerbrew_vault::atomic::StoreError::Vault)
+                )
+            {
+                return missing_results_key(ctx);
+            }
+        }
+    }
     // Read before any write: this refusal must come first.
     let terms = ctx.say_terms()?;
     let reads_business =
@@ -67,8 +83,14 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     match name {
         // The readers print one `say` text per row: the guarded form.
         "day.results" => {
-            let result = super::said(results(args, ctx)?, &terms, Said::Unknown)?;
-            super::rust24::make_dirs(&ctx.root, &["day"])?;
+            let result = results(args, ctx)?;
+            if result.code != 0 {
+                return Some(result);
+            }
+            let result = super::said(result, &terms, Said::Unknown)?;
+            if !ctx.root.join("day").is_dir() {
+                super::rust24::make_dirs(&ctx.root, &["day"])?;
+            }
             Some(result)
         }
         "work.promise.list" => logged(
@@ -171,6 +193,14 @@ fn odd_breaks(text: &str) -> bool {
     })
 }
 
+fn missing_results_key(ctx: &Ctx) -> Option<Outcome> {
+    ctx.python_error(
+        "day.results",
+        "vaulterror",
+        "the key is missing but data files are encrypted (fix: restore the key from your password manager)",
+    )
+}
+
 fn results(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let show = ctx.shows_business()?;
     // Python cannot print a stored kind where stdout is not UTF-8.
@@ -191,7 +221,18 @@ fn results(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         None => careerbrew_workday::today().to_string(),
     };
-    let rows = result_rows(root, &day)?;
+    let vault = store_of()?;
+    let rows = match result_rows(&vault.store(), root, &day) {
+        Ok(rows) => rows,
+        // The key scan skips links. Retrying this read in Python can
+        // create a replacement key before it tries to open the log.
+        Err(careerbrew_vault::atomic::StoreError::Vault)
+            if root.join("day").is_symlink() && !vault.key_file.try_exists().ok()? =>
+        {
+            return missing_results_key(ctx);
+        }
+        Err(_) => return None,
+    };
     let (count, summary) = result_summary(&rows)?;
     let mut stdout = format!(
         "results of {day}: {} item(s): {}\n",
@@ -264,21 +305,27 @@ fn result_titles(rows: &[Canon], zone: chrono_tz::Tz, stdout: &mut String) -> Op
 }
 
 pub(super) fn summary(root: &std::path::Path, day: &str) -> Option<(usize, String)> {
-    result_summary(&result_rows(root, day)?)
+    result_summary(&result_rows(&store_of()?.store(), root, day).ok()?)
 }
 
-fn result_rows(root: &std::path::Path, day: &str) -> Option<Vec<Canon>> {
-    let context = store_of()?;
-    let store = context.store();
+fn result_rows(
+    store: &careerbrew_vault::store::Store<'_>,
+    root: &std::path::Path,
+    day: &str,
+) -> Result<Vec<Canon>, careerbrew_vault::atomic::StoreError> {
+    use careerbrew_vault::atomic::StoreError;
     let path = root.join(format!("day/{day}.jsonl"));
-    let text = store
-        .read_text(&path, Some(""), true)
-        .ok()?
-        .unwrap_or_default();
+    // Validate and decode the same read. A reader never provisions a key.
+    let text = store.read_text(&path, Some(""), false)?.unwrap_or_default();
     if odd_breaks(&text) {
-        return None;
+        return Err(StoreError::Codec("jsonl"));
     }
-    store.read_jsonl(&path, true).ok()
+    text.lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| {
+            careerbrew_vault::json_yaml::json_read(line).map_err(|_| StoreError::Codec("jsonl"))
+        })
+        .collect()
 }
 
 fn result_summary(rows: &[Canon]) -> Option<(usize, String)> {
