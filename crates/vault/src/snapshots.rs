@@ -598,7 +598,9 @@ fn vault_has_files(root: &Path) -> io::Result<bool> {
         for entry in entries {
             snapshot_stage::check()?;
             let entry = entry?;
-            if excluded_source(&entry.file_name(), at_root) {
+            let name = entry.file_name();
+            // Redaction settings alone do not make a fresh vault a data source.
+            if excluded_source(&name, at_root) || (at_root && name == "sensitive-terms.txt") {
                 continue;
             }
             let kind = entry.file_type()?;
