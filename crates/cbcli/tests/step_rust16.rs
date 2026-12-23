@@ -1749,6 +1749,23 @@ fn day_handoff_on_a_terminal_matches_python() {
 }
 
 #[test]
+fn day_handoff_on_a_terminal_refuses_with_a_plugin() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "handoff-tty-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[(".plaintext", "")],
+    });
+    for args in [
+        &["day", "handoff", "add", "waiting", "Synthetic wait"][..],
+        &["day", "handoff", "done", "h-absent"],
+        &["day", "handoff", "show"],
+    ] {
+        assert_refused_tty(&home, args, &format!("plugin {args:?}"));
+    }
+}
+
+#[test]
 fn day_handoff_add_and_done_match_python() {
     strict(NOW);
     let label = "day.handoff";

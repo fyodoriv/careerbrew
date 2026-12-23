@@ -2912,8 +2912,9 @@ fn with_live_promises(items: Vec<Canon>, promises: &[LivePromise]) -> Vec<Canon>
 }
 
 fn handoff(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
+    // A terminal with any plugin hands over, before `add` or `done` writes.
     // Python cannot print stored text where stdout is not UTF-8.
-    if ctx.terminal() && !super::unowned::utf8_stdout() {
+    if ctx.shows_business()? && !super::unowned::utf8_stdout() {
         return None;
     }
     let action = args.text("action")?;
