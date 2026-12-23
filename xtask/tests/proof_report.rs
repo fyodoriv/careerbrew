@@ -399,3 +399,73 @@ fn wrapper_stops_on_a_failed_stage() {
         assert_eq!(fs::read_to_string(root.join("calls")).unwrap(), expected);
     }
 }
+
+#[test]
+fn a_hosted_run_names_itself_and_fails_on_a_missing_input() {
+    let dir = fixture();
+    let root = dir.path();
+    stub(
+        root,
+        "bin/uname",
+        r#"case "$1" in -s) echo Linux;; -m) echo fixture;; esac"#,
+    );
+    stub(root, "bin/uv", "echo '17 tests collected'");
+    stub(
+        root,
+        "evals/run.sh",
+        r#"case "${1:-}" in agreement) echo '0/20 labels';; *) echo '4 CLI cases run, 1 LLM-judged cases listed, 0 failure';; esac"#,
+    );
+    stub(
+        root,
+        "scripts/leak-check.sh",
+        "echo 'privacy scan: 9 file(s), 0 finding(s)'",
+    );
+    fs::write(
+        root.join("docs/metrics.md"),
+        "| 1 | A | tests/e2e/us-01-a.sh |\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join(".metrics/e2e-results.json"),
+        r#"{"results":{"tests/e2e/us-01-a.sh":"ok"}}"#,
+    )
+    .unwrap();
+    let run = || {
+        Command::new(env!("CARGO_BIN_EXE_careerbrew-xtask"))
+            .args(["proof", "collect"])
+            .current_dir(root)
+            .env_clear()
+            .env("TZ", "UTC")
+            .env("PATH", root.join("bin"))
+            .env("GITHUB_RUN_ID", "4242")
+            .output()
+            .unwrap()
+    };
+    // No e2e step event yet: the run must fail and keep the committed report.
+    let before = fs::read(root.join("docs/proof/metrics.json")).unwrap();
+    assert!(!run().status.success());
+    assert_eq!(
+        fs::read(root.join("docs/proof/metrics.json")).unwrap(),
+        before
+    );
+    fs::write(
+        root.join(".metrics/events.jsonl"),
+        r#"{"ts":"2026-01-02T00:00:00Z","event":"check.step","name":"e2e","seconds":90,"ok":true}
+"#,
+    )
+    .unwrap();
+    let out = run();
+    assert!(out.status.success(), "{out:?}");
+    let data: Value =
+        serde_json::from_slice(&fs::read(root.join("docs/proof/metrics.json")).unwrap()).unwrap();
+    let metrics = data["metrics"].as_object().unwrap();
+    assert!(!metrics.contains_key("gate_step_pass_rate"));
+    assert_eq!(metrics["e2e_seconds"]["value"], 90);
+    for (name, metric) in metrics {
+        let kind = metric["kind"].as_str().unwrap();
+        assert!(
+            kind.starts_with("hosted CI run 4242, ") && kind.contains("Linux fixture"),
+            "{name}: {kind}"
+        );
+    }
+}

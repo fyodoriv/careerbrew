@@ -31,7 +31,7 @@ on:
       part:
         description: run one part only; it reports no local-gate
         type: choice
-        options: [all, checks, e2e, native, native-cli, xtask, transport-repeat, record-steps]
+        options: [all, checks, e2e, native, native-cli, xtask, transport-repeat, record-steps, proof]
         default: all
       suites:
         description: Space-separated Cargo test names for record-steps (e.g. step_one_reader)
@@ -214,6 +214,19 @@ jobs:
       cold: ${{ inputs.cold == true }}
       skip_release: ${{ matrix.part.skip_release == true }}
       rust_cache: ${{ github.event_name != 'workflow_dispatch' || inputs.rust_cache == true }}
+      gitleaks_sha256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+
+  # A manual run only: every story in one job, then the README proof numbers (docs/metrics.md).
+  proof:
+    if: github.event_name == 'workflow_dispatch' && inputs.part == 'proof'
+    name: README proof (ubuntu-24.04)
+    uses: ./.github/workflows/gate-part.yml
+    with:
+      os: ubuntu-24.04
+      steps: e2e
+      proof: true
+      gitleaks_asset: linux_x64
+      rust_cache: true
       gitleaks_sha256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 
   # A manual run only: 50 repeats of the transport tests (issue #1458).

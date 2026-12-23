@@ -49,6 +49,10 @@ on:
         description: reuse compiled Rust dependencies
         type: boolean
         default: false
+      proof:
+        description: after a green gate, print the README proof report to the log
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -269,6 +273,11 @@ jobs:
           # web/e2e/blocks.spec.ts appends its click-to-label timings here (docs/web.md).
           CAREERBREW_US58_RECORD: ${{ runner.temp }}/us-58-timings.txt
         run: scripts/check.sh
+
+      # Counts only, and no artifact: `scripts/metrics.sh proof <run-id>` reads them from the log.
+      - name: README proof report (scripts/metrics.sh proof print)
+        if: inputs.proof
+        run: scripts/metrics.sh proof print
 
       - name: Save locked Cargo downloads
         if: >-

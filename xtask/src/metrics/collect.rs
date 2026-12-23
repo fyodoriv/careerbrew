@@ -84,7 +84,20 @@ fn metric(value: Value, unit: &str, kind: &str, command: &str) -> Value {
     json!({"value":value,"unit":unit,"kind":kind,"command":command})
 }
 
-fn stories(metrics: &mut Value, today: &str, machine: &str) -> io::Result<()> {
+/// Where the numbers came from: a named hosted run, or this computer (a private copy).
+fn source(day: &str, machine: &str, hosted: Option<&str>) -> String {
+    match hosted {
+        Some(id) => format!("hosted CI run {id}, {day}, {machine}"),
+        None => format!("local run, {day}, {machine}"),
+    }
+}
+
+fn stories(
+    metrics: &mut Value,
+    today: &str,
+    machine: &str,
+    hosted: Option<&str>,
+) -> io::Result<()> {
     let file = Path::new(RESULTS);
     let (saved, day) = if file.is_file() {
         let stamp = DateTime::<Local>::from(file.metadata()?.modified()?);
@@ -98,7 +111,7 @@ fn stories(metrics: &mut Value, today: &str, machine: &str) -> io::Result<()> {
     let results = saved["results"]
         .as_object()
         .ok_or_else(|| io::Error::other("missing story results"))?;
-    let kind = format!("local run, {day}, {machine}, last `scripts/e2e.sh`");
+    let kind = format!("{}, last `scripts/e2e.sh`", source(&day, machine, hosted));
     let passed = |key: &str| results.get(key).is_some_and(|v| v == "ok");
     for &(name, stories) in CLAIMS {
         let ok = stories
@@ -264,7 +277,7 @@ fn field(
     Ok(())
 }
 
-fn events(metrics: &mut Value, machine: &str) -> io::Result<()> {
+fn events(metrics: &mut Value, machine: &str, hosted: Option<&str>) -> io::Result<()> {
     let extra = env::var_os("PROOF_EVENTS").unwrap_or_default();
     let mut days = BTreeMap::<String, (usize, usize)>::new();
     let (mut seconds, mut runs) = (0.0, 0usize);
@@ -299,11 +312,14 @@ fn events(metrics: &mut Value, machine: &str) -> io::Result<()> {
     if days.is_empty() {
         return Ok(());
     }
-    let span = format!(
-        "local runs, {} to {}, {machine}",
+    let (first, last) = (
         days.keys().next().unwrap(),
-        days.keys().next_back().unwrap()
+        days.keys().next_back().unwrap(),
     );
+    let span = match hosted {
+        Some(_) => source(last, machine, hosted),
+        None => format!("local runs, {first} to {last}, {machine}"),
+    };
     let percent = |good: usize, total: usize| {
         format!("{:.1}", 100.0 * good as f64 / total as f64)
             .parse::<f64>()
@@ -322,7 +338,10 @@ fn events(metrics: &mut Value, machine: &str) -> io::Result<()> {
     );
     rate["runs"] = json!(total);
     rate["by_day"] = json!(daily);
-    metrics["gate_step_pass_rate"] = rate;
+    // One hosted run holds no multi-day record, so it gives no pass rate (issue #310).
+    if hosted.is_none() {
+        metrics["gate_step_pass_rate"] = rate;
+    }
     if runs > 0 {
         metrics["e2e_seconds"] = metric(
             json!((seconds / runs as f64).round_ties_even() as i64),
@@ -352,9 +371,11 @@ pub(super) fn collect() -> io::Result<bool> {
     let old = old["metrics"]
         .as_object()
         .ok_or_else(|| io::Error::other("missing metrics"))?;
-    let kind = format!("local run, {today}, {machine}");
+    let run_id = env::var("GITHUB_RUN_ID").ok().filter(|v| !v.is_empty());
+    let hosted = run_id.as_deref();
+    let kind = source(&today, &machine, hosted);
     let mut metrics = json!({});
-    stories(&mut metrics, &today, &machine)?;
+    stories(&mut metrics, &today, &machine, hosted)?;
     checks(&mut metrics, &kind)?;
     if env::var_os("PROOF_FIELD").is_some_and(|v| v == "1") {
         field(&mut metrics, old, &today, &machine)?;
@@ -375,7 +396,15 @@ pub(super) fn collect() -> io::Result<bool> {
             "scripts/leak-check.sh",
         );
     }
-    events(&mut metrics, &machine)?;
+    events(&mut metrics, &machine, hosted)?;
+    // A hosted report never carries a gap: a missing input fails the run.
+    if hosted.is_some() {
+        for name in ["unit_tests", "eval_cases", "leak_findings", "e2e_seconds"] {
+            if metrics[name]["value"].is_null() {
+                return Err(io::Error::other(format!("no input for {name}")));
+            }
+        }
+    }
     for (name, row) in metrics.as_object_mut().unwrap() {
         let mut history = old
             .get(name)
