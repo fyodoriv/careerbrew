@@ -135,6 +135,9 @@ const OUTLOOK: &str = "{kind: outlook, token: 'env:SYNTHETIC_OUTLOOK'}";
 const GOAL: &str = "queue:\n- {id: g, kind: learn, title: Synthetic graphs, topics: [graphs], \
                     minutes_per_day: 30, date: '2026-11-01'}\n";
 
+/// No goal, so no study block fills the free time.
+const NO_GOAL: &str = "queue: []\n";
+
 fn cases() -> Vec<Case> {
     use Want::{NowPython, Python, Same, WeekPython};
     let team = |case: Case| {
@@ -295,11 +298,13 @@ fn cases() -> Vec<Case> {
             .file("work/projects.yaml", GATE),
         case("now-nothing-fits", Same)
             .file("work/tasks.yaml", "tasks: []\n")
-            .file("work/projects.yaml", "projects: {}\n"),
+            .file("work/projects.yaml", "projects: {}\n")
+            .file("goals.yaml", NO_GOAL),
         // The day's results can ask for a note: Python's.
         case("now-results", NowPython)
             .file("work/tasks.yaml", "tasks: []\n")
             .file("work/projects.yaml", "projects: {}\n")
+            .file("goals.yaml", NO_GOAL)
             .file("day/2026-11-20.jsonl", "{\"kind\": \"commit\"}\n"),
         case("now-odd-plan", NowPython).file(TODAY, r#"{"schedule": [7]}"#),
         // Refused late, after the planner reads the home.
@@ -649,6 +654,7 @@ fn an_open_ask_is_forwarded() {
     let case = case("now-open-ask", Want::NowPython)
         .file("work/tasks.yaml", "tasks: []\n")
         .file("work/projects.yaml", "projects: {}\n")
+        .file("goals.yaml", NO_GOAL)
         .file("work/feed/events.jsonl", ASK);
     let dir = tempfile::tempdir().unwrap();
     let (ours, theirs) = (dir.path().join("native"), dir.path().join("python"));
