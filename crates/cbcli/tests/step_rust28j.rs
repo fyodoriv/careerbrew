@@ -322,7 +322,7 @@ fn start_files(h: &Home) -> Vec<String> {
             out.push(format!("{rel}: sealed"));
         } else {
             // The recorded Python side predates the saved server kind (#1499).
-            let text = text.replace(",\n  \"kind\": \"python\"", "");
+            let text = text.replace("\"kind\": \"python\",\n  ", "");
             out.push(format!("{rel}: {}", hide(&text, &["pid", "token"])));
         }
     }
