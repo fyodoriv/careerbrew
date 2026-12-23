@@ -47,6 +47,11 @@ const BETS: (&str, &str) = (
     "indie/bets.yaml",
     "bets:\n  beta:\n    path: /nonexistent/beta\n    origin: ''\n    kind: ''\n    hypothesis: ''\n    metric: ''\n    success: null\n    pivot: null\n    higher_is_better: true\n    measure: ''\n    state: proposed\n    decided_at: ''\n  alpha:\n    path: /nonexistent/alpha\n    origin: ''\n    kind: product\n    hypothesis: synthetic devs pay for a widget\n    metric: users\n    success: 10.0\n    pivot: 2.0\n    higher_is_better: true\n    measure: ''\n    state: active\n    decided_at: '2026-11-01T09:00:00+00:00'\n    decided_readings: 1\n",
 );
+/// A bet with a stored measure command and both lines.
+const BETS_STORED: (&str, &str) = (
+    "indie/bets.yaml",
+    "bets:\n  alpha:\n    path: /nonexistent/alpha\n    origin: ''\n    kind: product\n    hypothesis: synthetic devs pay for a widget\n    metric: users\n    success: 10.0\n    pivot: 2.0\n    higher_is_better: true\n    measure: echo 5\n    state: active\n    decided_at: ''\n",
+);
 const MEASURES: (&str, &str) = (
     "indie/measures.jsonl",
     "{\"at\": \"2026-11-02T09:00:00+00:00\", \"bet\": \"alpha\", \"status\": \"KEEP\", \"value\": 12.0}\n{\"at\": \"2026-11-09T09:00:00+00:00\", \"bet\": \"alpha\", \"status\": \"PIVOT\", \"value\": 1.0}\n{\"at\": \"2026-11-16T09:00:00+00:00\", \"bet\": \"alpha\", \"status\": \"PIVOT\", \"value\": 1.5}\n{\"at\": \"2026-11-16T09:00:00+00:00\", \"bet\": \"gone\", \"status\": \"WATCH\", \"value\": 4}\n",
@@ -433,6 +438,54 @@ fn indie_bet_matches_python() {
         },
         &["indie", "bet", "alpha", "--json"],
         "indie.bet show",
+    );
+}
+
+/// Only the owner changes a stored command or line (issue #1230). Python
+/// refuses too, so each case requires the native binary itself to answer.
+#[test]
+fn indie_bet_change_without_yes_refuses_natively() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "bet-stored",
+        cli: &[],
+        files: &[BETS_STORED],
+    });
+    for (flag, value) in [
+        ("--measure", "echo 9"),
+        ("--success", "11"),
+        ("--pivot", "4"),
+    ] {
+        let args = [
+            "indie", "bet", "alpha", flag, value, "--users", "5", "--mrr", "20",
+        ];
+        assert_same(&home, &args, true, "indie.bet change without --yes");
+        let native = observe(&home, &args, &Side::Native);
+        assert_eq!(native.code, Some(2), "{flag}");
+        let bets = std::fs::read_to_string(home.data.join(BETS_STORED.0)).unwrap();
+        assert_eq!(bets, BETS_STORED.1, "{flag}: the bet changed");
+        assert!(
+            !home.data.join("indie/facts.jsonl").exists(),
+            "{flag}: a typed number was saved"
+        );
+    }
+    // An unchanged value is no change: the native binary leaves it to Python.
+    refuses(
+        &Setup {
+            id: "bet-unchanged",
+            cli: &[],
+            files: &[BETS_STORED],
+        },
+        &[
+            "indie",
+            "bet",
+            "alpha",
+            "--measure",
+            " echo  5 ",
+            "--success",
+            "10",
+        ],
+        "indie.bet unchanged",
     );
 }
 
