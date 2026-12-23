@@ -592,7 +592,8 @@ pub fn mastery(
     Ok(mastery_for(&items, &cards, attempts(root)?, at))
 }
 
-fn mastery_for(
+/// Compute topic scores from a single snapshot, without opening the vault.
+pub fn mastery_for(
     items: &BTreeMap<String, Value>,
     cards: &BTreeMap<String, CardState>,
     attempts: Vec<Value>,
@@ -639,6 +640,11 @@ pub fn readiness(
     at: DateTime<FixedOffset>,
 ) -> Result<f64> {
     let mastery = mastery(root, repo_root, plugin_knowledge, plugin_rubrics, at)?;
+    Ok(readiness_for(&mastery, topics))
+}
+
+/// Use the same rounded topic scores for a chart and its readiness total.
+pub fn readiness_for(mastery: &BTreeMap<String, Value>, topics: &[String]) -> f64 {
     let keys = if topics.is_empty() {
         mastery.keys().cloned().collect::<Vec<_>>()
     } else {
@@ -649,16 +655,13 @@ pub fn readiness(
             .collect::<Vec<_>>()
     };
     if keys.is_empty() {
-        return Ok(0.0);
+        return 0.0;
     }
     let sum = keys
         .iter()
         .filter_map(|topic| mastery.get(topic).and_then(Value::as_f64))
         .sum::<f64>();
-    Ok(careerbrew_projects::python_round(
-        sum / keys.len() as f64,
-        3,
-    ))
+    careerbrew_projects::python_round(sum / keys.len() as f64, 3)
 }
 
 pub fn feedback(

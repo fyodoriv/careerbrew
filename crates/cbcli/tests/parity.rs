@@ -610,6 +610,66 @@ fn separator_before_action_values_matches_python() {
 }
 
 #[test]
+fn drill_progress_matches_the_saved_report_for_returning_learners() {
+    const CARDS: (&str, &str) = (
+        "tutor/cards.json",
+        r#"{"beh-conflict-1":{"card_id":1,"state":2,"step":null,"stability":3.5,"difficulty":5.0,"due":"2026-11-20T09:00:00+00:00","last_review":"2026-11-19T09:00:00+00:00"}}"#,
+    );
+    const ANSWERS: (&str, &str) = (
+        "tutor/attempts.jsonl",
+        r#"{"item":"beh-conflict-1","at":"2026-11-18T09:00:00+00:00","score":0.4,"missed":["tradeoff","result","star"]}
+{"item":"beh-conflict-1","at":"2026-11-19T09:00:00+00:00","score":0.8,"missed":["result"]}
+"#,
+    );
+    const HISTORY: (&str, &str) = (
+        "tutor/readiness.jsonl",
+        r#"{"at":"2026-11-18T09:00:00+00:00","readiness":0.05}
+{"at":"2026-11-19T09:00:00+00:00","readiness":0.12}
+"#,
+    );
+    for setup in [
+        Setup {
+            id: "drill-progress-plain",
+            cli: &[],
+            files: &[(".plaintext", ""), CARDS, ANSWERS, HISTORY],
+        },
+        Setup {
+            id: "drill-progress-sealed",
+            cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
+            files: &[CARDS, ANSWERS, HISTORY],
+        },
+    ] {
+        let mut home = prepare_setup(&setup);
+        with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T09:00:00+00:00");
+        let (seen, _) = compare_live(&home, &["drill", "progress"], true, setup.id);
+        assert_eq!(seen.code, Some(0));
+        assert!(seen.stdout.contains("over 2 attempt(s)"));
+        let html = std::fs::read_to_string(home.data.join("out/progress.html")).unwrap();
+        assert!(html.contains("2026-11-19 09:00"));
+        assert!(html.contains("<b>1</b>due now"));
+        let (_, most) = html.split_once("Most-missed rubric criteria").unwrap();
+        assert!(most.find(">result<").unwrap() < most.find(">tradeoff<").unwrap());
+        assert!(most.find(">tradeoff<").unwrap() < most.find(">star<").unwrap());
+        if setup.id.ends_with("sealed") {
+            assert!(std::fs::read(home.data.join(CARDS.0))
+                .unwrap()
+                .starts_with(careerbrew_vault::MAGIC));
+        }
+    }
+    let bad = prepare_setup(&Setup {
+        id: "drill-progress-malformed",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            CARDS,
+            ANSWERS,
+            ("tutor/readiness.jsonl", "{\"readiness\":1}\n"),
+        ],
+    });
+    assert_refused_unwritten(&bad, &["drill", "progress"], "missing date");
+}
+
+#[test]
 fn ambiguous_lists_project_after_match() {
     assert_usage_error(&["work", "priority", "set", "--match", "x*", "acme"]);
 }

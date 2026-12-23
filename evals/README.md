@@ -40,6 +40,7 @@ evals/run.sh report         # after the last grade: write .metrics/evals/report.
 The judge never runs while you grade. Before you start, write down what makes an answer wrong.
 `report` and `agreement` give no verdict until all 60 are graded.
 `show` and `label` of a frozen case use the same native path as `grade`, and `grade pass|fail` records the case shown last.
+If the question, expected behavior, criteria or answer changed, run `grade` again and read the new case before grading.
 A case whose answer is refused twice moves to the end of the queue by itself. The report still needs all 60.
 `EVALS_LLM=1 evals/run.sh` leaves the frozen cases out: it prints no verdict for them and counts no label of them.
 Claude Code answers these cases (`judge.frozen_answer_model` in `config/models.yaml`), because the coding agent is what runs the skills for users.

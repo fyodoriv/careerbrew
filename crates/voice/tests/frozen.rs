@@ -248,6 +248,35 @@ impl Repo {
 const CLOSED: &str = "http://127.0.0.1:9/v1";
 
 #[test]
+fn grade_requires_the_criteria_that_were_on_screen() {
+    for (command, id, original) in [
+        (&["grade"][..], "two", "Holds back"),
+        (&["show", "one"][..], "one", "Says so"),
+    ] {
+        let repo = Repo::new();
+        let (status, shown) = repo.run(command, CLOSED);
+        assert_eq!(status, Some(0), "{shown}");
+        assert!(shown.contains(&format!("case: {id} ")), "{shown}");
+        let path = "repo/evals/cases/demo.yaml";
+        let changed = repo.read(path).replace(original, "Ask for a second check");
+        repo.put(path, &changed);
+        let (status, refused) = repo.run(&["grade", "pass"], CLOSED);
+        assert_eq!(status, Some(1), "{refused}");
+        assert!(refused.contains("changed"), "{refused}");
+        assert!(!repo.path("labels.jsonl").exists());
+        let (status, updated) = repo.run(command, CLOSED);
+        assert_eq!(status, Some(0), "{updated}");
+        assert!(updated.contains("Ask for a second check"), "{updated}");
+        let (status, saved) = repo.run(&["grade", "pass"], CLOSED);
+        assert_eq!(status, Some(0), "{saved}");
+        assert!(
+            saved.contains(&format!("recorded pass for {id}")),
+            "{saved}"
+        );
+    }
+}
+
+#[test]
 fn grade_records_the_case_shown_last_and_skip_moves_it_to_the_end() {
     let repo = Repo::new();
     assert!(repo.run(&["grade"], CLOSED).1.contains("case: two "));

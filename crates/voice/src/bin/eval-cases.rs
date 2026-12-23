@@ -104,7 +104,7 @@ fn owner(args: &[String], cases: &[Value]) -> Result<u8> {
             println!("{}", judge::show_text(&case, &answer, &j, &labels, cases)?);
             if in_list {
                 // `grade pass|fail` records the case shown last.
-                judge::write(&j.cache.join("shown"), &py_str(&case["id"]))?;
+                judge::write(&j.cache.join("shown"), &shown_case(&case, &answer))?;
             }
         } else {
             println!(
@@ -188,6 +188,17 @@ fn to_the_end(path: &Path, skipped: &mut Vec<String>, id: &str) -> Result<()> {
     judge::write(path, &skipped.join("\n"))
 }
 
+/// Keep the id first for named labels. Bind the verdict to what was shown,
+/// even when only a criterion changed and the answer cache still matches.
+fn shown_case(case: &Value, answer: &str) -> String {
+    format!(
+        "{}\n{}\n{}",
+        py_str(&case["id"]),
+        frozen::case_sha(case),
+        judge::digest(answer)
+    )
+}
+
 /// `grade` shows the next frozen case; `grade pass|fail` records the verdict
 /// on the case shown last and shows the one after it. The judge never runs.
 fn grade(verdict: Option<&str>, cases: &[Value]) -> Result<u8> {
@@ -199,7 +210,8 @@ fn grade(verdict: Option<&str>, cases: &[Value]) -> Result<u8> {
     let refused_file = j.cache.join("refused");
     let mut skipped = ids(&skipped_file)?;
     if let Some(verdict) = verdict {
-        let id = ids(&shown)?.into_iter().next().unwrap_or_default();
+        let screen = ids(&shown)?;
+        let id = screen.first().cloned().unwrap_or_default();
         let case = judge::llm_cases(cases).into_iter().find(|c| c["id"] == id);
         let answer = match &case {
             Some(case) => j.cached_answer(case)?,
@@ -209,6 +221,12 @@ fn grade(verdict: Option<&str>, cases: &[Value]) -> Result<u8> {
             println!("FAIL  no case is on screen; run `evals/run.sh grade` first");
             return Ok(1);
         };
+        if screen.join("\n") != shown_case(&case, &answer) {
+            println!(
+                "FAIL  the case or answer changed. Run `evals/run.sh grade` again before grading."
+            );
+            return Ok(1);
+        }
         if verdict == "skip" {
             to_the_end(&skipped_file, &mut skipped, &id)?;
             println!("skipped {id}; it comes back at the end\n");
@@ -248,10 +266,10 @@ fn grade(verdict: Option<&str>, cases: &[Value]) -> Result<u8> {
             Err(error) => return Err(error),
         }
     };
-    judge::write(&shown, &py_str(&case["id"]))?;
     let text = judge::show_text(&case, &answer, &j, &labels, cases)?;
     let body = text.split("\nlabel it: ").next().unwrap_or(&text);
     println!("{}\n{body}", progress(&list, &labels, cases));
+    judge::write(&shown, &shown_case(&case, &answer))?;
     println!("grade it: evals/run.sh grade pass   (or: grade fail, grade skip)");
     Ok(0)
 }
