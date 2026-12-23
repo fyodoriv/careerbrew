@@ -452,14 +452,20 @@ fn work_priority_refuses_what_it_does_not_port() {
             (".plaintext", ""),
             (
                 "work/tasks.yaml",
-                "tasks:\n- id: t001\n  title: Fix PROJ-12\n",
+                "tasks:\n- id: t001\n  title: Fix PROJ-12\u{301}\n",
             ),
         ],
     });
     let bracket = prepare_setup(&Setup {
         id: "priority-bracket",
         cli: &[&["config", "set", "project_priority", "acme=[ab]*"]],
-        files: &[(".plaintext", "")],
+        files: &[
+            (".plaintext", ""),
+            (
+                "work/tasks.yaml",
+                "tasks:\n- id: t001\n  title: Alpha synthetic task\n",
+            ),
+        ],
     });
     for home in [&projects, &results, &ticket] {
         for (words, label) in [
@@ -479,7 +485,7 @@ fn work_priority_refuses_what_it_does_not_port() {
         &["work", "priority", "show"][..],
         &["work", "priority", "set", "zeta"],
     ] {
-        assert!(!check(&bracket, words, false, "bracket glob"));
+        check(&bracket, words, true, "bracket glob");
     }
     check(
         &projects,

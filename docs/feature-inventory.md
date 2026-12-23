@@ -573,3 +573,5 @@ and hyphens, up to 64 characters in total.
 
 - **Actions** — `telemetry.status`, `telemetry.on`, `telemetry.off`, `telemetry.send`, `telemetry.users`, `telemetry.record-install`, `metrics.field`
 - **Stories** — `US-54`, `US-89`
+
+Native stored work forms include granted project lists and rules, project links and prep dates, shared claim conflicts, and ladder imports with Windows line endings.

@@ -74,7 +74,12 @@ pub fn github_item(reference: &str) -> Option<Vec<String>> {
 
 fn canonical_item(reference: &str, item: &[String]) -> String {
     let url = split_url(reference).expect("GitHub item is a URL");
-    format!("{}://{}/{}", url.scheme, url.authority, item.join("/"))
+    format!(
+        "{}://{}/{}",
+        url.scheme.to_ascii_lowercase(),
+        url.authority,
+        item.join("/")
+    )
 }
 
 pub fn detect(reference: &str) -> Result<(String, String)> {

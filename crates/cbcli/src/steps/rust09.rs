@@ -716,7 +716,7 @@ mod impact {
 /// - every argument is printable ASCII, and a project name the validator
 ///   rejects holds no quote or backslash (its error prints its `repr`);
 /// - the summary reads supported task and project records and ASCII globs
-///   without bracket classes or repeated `*`.
+///   with literal bracket classes. Complex classes stay with Python.
 mod priority {
     use super::super::rust05::{edit_setting, editable_settings};
     use super::super::rust10::work::{self, get, plain, quote, served, Pairs};
@@ -860,10 +860,13 @@ mod priority {
 
     fn summary(ctx: &Ctx, settings: &Settings, entries: &[Entry]) -> Option<Vec<(u64, u64)>> {
         use careerbrew_projects::project_priority::{day_result_counts, open_task_counts};
+        static SIMPLE_GLOB: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+            regex::Regex::new(r"^(?:[^\[]|\[[A-Za-z0-9]+\])*$").expect("glob shape")
+        });
         if entries
             .iter()
             .flat_map(|entry| &entry.globs)
-            .any(|glob| !plain(glob) || glob.contains('[') || glob.contains("**"))
+            .any(|glob| !plain(glob) || !SIMPLE_GLOB.is_match(glob))
         {
             return None;
         }

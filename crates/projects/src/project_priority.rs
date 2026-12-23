@@ -188,11 +188,23 @@ pub fn ticket_projects(entries: &[Value]) -> BTreeSet<String> {
 
 /// The project prefixes of the tracker links (`/browse/PROJ-1`) in `link`.
 pub fn tracker_prefixes(link: &str) -> BTreeSet<String> {
-    Regex::new(r"/browse/([A-Z][A-Z0-9]+)-\d+\b")
+    Regex::new(r"/browse/([A-Z][A-Z0-9]+)-\d+")
         .expect("tracker regex")
         .captures_iter(link)
+        .filter(|found| {
+            let end = found.get(0).expect("whole match").end();
+            !link[end..].chars().next().is_some_and(python_word)
+        })
         .map(|found| found[1].to_owned())
         .collect()
+}
+
+// Python's re word class includes alphanumerics and underscores, but not
+// combining marks. Keep regex matching and boundary checks separate.
+fn python_word(ch: char) -> bool {
+    static WORD: std::sync::LazyLock<Regex> =
+        std::sync::LazyLock::new(|| Regex::new(r"[\p{L}\p{N}_]").expect("Python word character"));
+    WORD.is_match(ch.encode_utf8(&mut [0; 4]))
 }
 
 fn ticket_matches(
@@ -200,10 +212,19 @@ fn ticket_matches(
     named: &BTreeSet<String>,
     linked: &BTreeSet<String>,
 ) -> Vec<(String, String)> {
-    let ticket = Regex::new(r"\b([A-Z][A-Z0-9]+)-(\d+)\b").expect("ticket regex");
+    let ticket = Regex::new(r"([A-Z][A-Z0-9]+)-(\d+)").expect("ticket regex");
     ticket
         .captures_iter(value)
         .filter_map(|found| {
+            let key = found.get(0)?;
+            if value[..key.start()]
+                .chars()
+                .next_back()
+                .is_some_and(python_word)
+                || value[key.end()..].chars().next().is_some_and(python_word)
+            {
+                return None;
+            }
             let prefix = found[1].to_owned();
             let accepted = if named.is_empty() {
                 (!STANDARDS.contains(&prefix.as_str())

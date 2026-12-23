@@ -1145,3 +1145,30 @@ fn a_settings_file_that_cannot_be_read_refuses() {
         refused(&home, args, "settings cannot be read");
     }
 }
+
+#[test]
+fn importing_a_windows_ladder_preserves_the_record() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "import-windows",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    let source = home._dir.path().join("windows.yaml");
+    std::fs::write(
+        &source,
+        format!("\u{feff}{}", IMPORT_LADDER.replace('\n', "\r\n")),
+    )
+    .unwrap();
+    let (seen, _) = compare_live(
+        &home,
+        &["ladder", "import", source.to_str().unwrap()],
+        true,
+        "Windows ladder with UTF-8 BOM and CRLF",
+    );
+    assert_eq!(seen.code, Some(0));
+    assert!(seen
+        .files
+        .iter()
+        .any(|file| file.starts_with("ladders/imported-ladder.yaml ")));
+}

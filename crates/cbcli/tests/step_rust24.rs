@@ -2091,16 +2091,33 @@ fn work_project_set_matches_python() {
     ] {
         same(&home, &args, label);
     }
-    refused(
+    same(
         &home,
         &["work", "project", "set", "beta", "--parent", "alpha"],
         "work.project.set parent",
     );
-    refused(
+    same(
         &home,
         &["work", "project", "set", "beta", "--link", "gamma"],
         "work.project.set link",
     );
+    for args in [
+        &[
+            "work",
+            "project",
+            "set",
+            "beta",
+            "--kind",
+            "prep",
+            "--event-on",
+            "2026-12-03",
+        ][..],
+        &["work", "project", "set", "gamma", "--parent", "none"],
+        &["work", "project", "set", "beta", "--unlink", "alpha"],
+        &["work", "project", "set", "beta", "--unlink", "gamma"],
+    ] {
+        same(&home, args, "routine project metadata");
+    }
 }
 
 #[test]
@@ -4201,7 +4218,7 @@ fn telemetry_status_and_on_obey_the_plugin_denial() {
 }
 
 #[test]
-fn plugin_business_grant_defers_signals_and_project_views_before_writes() {
+fn plugin_business_grant_displays_project_list_and_rules() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "rust24-business-grant",
@@ -4214,12 +4231,16 @@ fn plugin_business_grant_defers_signals_and_project_views_before_writes() {
         ],
     });
     for args in [
-        &["signals"][..],
-        &["work", "project", "list"],
+        &["work", "project", "list"][..],
         &["work", "project", "list", "--json"],
         &["work", "project", "rules", "alpha"],
-        &["work", "project", "sync"],
+        &["work", "project", "rules", "alpha", "--json"],
     ] {
+        let (seen, _) = compare_live(&home, args, true, "business reading grant");
+        assert_eq!(seen.code, Some(0));
+        assert!(seen.stdout.contains("Synthetic"), "{seen:?}");
+    }
+    for args in [&["signals"][..], &["work", "project", "sync"]] {
         assert_plugin_refusal_before_writes(&home, args, "business reading grant");
     }
 }
@@ -5047,5 +5068,36 @@ fn a_repeated_separator_keeps_project_import_inside_the_home_directory() {
         &home,
         &["work", "project", "import", "~//review.csv", "--dry-run"],
         "a repeated separator after the home prefix",
+    );
+}
+
+#[test]
+fn a_capitalized_github_scheme_matches_the_saved_reference() {
+    strict(NOW);
+    let home = shown_home(
+        "capitalized-ref",
+        "projects:\n  alpha:\n    sources:\n    - {kind: url, ref: 'https://github.com/example/synthetic/pull/7', checked_at: null, status: ''}\n",
+    );
+    let alias = "HTTPS://github.com/example/synthetic/pull/7?view=1";
+    let (checked, _) = compare_live(
+        &home,
+        &[
+            "work", "project", "check", "alpha", alias, "--status", "reviewed",
+        ],
+        true,
+        "check a GitHub alias",
+    );
+    assert_eq!(checked.code, Some(0));
+    let (seen, _) = compare_live(
+        &home,
+        &["work", "project", "reference", "alpha", alias],
+        true,
+        "capitalized GitHub scheme",
+    );
+    assert_eq!(seen.code, Some(0));
+    assert!(
+        std::fs::read_to_string(home.data.join("work/projects.yaml"))
+            .unwrap()
+            .contains("reference: true")
     );
 }

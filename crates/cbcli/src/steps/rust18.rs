@@ -605,6 +605,8 @@ fn ladder_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let text = String::from_utf8(raw).ok()?;
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    let text = text.replace("\r\n", "\n").replace('\r', "\n");
     if odd_yaml(&text) {
         return None;
     }
@@ -625,8 +627,14 @@ fn ladder_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if store.encryption_enabled() {
         store.read_bytes(&path, false).ok()?;
     }
-    std::fs::create_dir_all(&dir).ok()?;
-    store.write_text(&path, &dump).ok()?;
+    if store.write_text(&path, &dump).is_err() {
+        return Some(super::rust14::cli_error(
+            ctx,
+            "ladder.import",
+            "oserror",
+            "could not confirm the ladder write; check ladder list before retrying",
+        ));
+    }
     ok(format!("imported ladder {id}\n"), 0)
 }
 

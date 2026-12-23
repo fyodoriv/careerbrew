@@ -1150,7 +1150,20 @@ pub(crate) mod work {
             // Another session holds it: Python's message shows the
             // resource only where business data may show.
             if text(c, "session") != Some(sid.as_str()) {
-                return None;
+                let owner = text(c, "session")?;
+                let hhmm = text(c, "until")?.get(11..16)?;
+                if !plain(owner) {
+                    return None;
+                }
+                let resource = if show_work_records(ctx, false)? {
+                    res.clone()
+                } else {
+                    format!("{}:(hidden)", res.split(':').next()?)
+                };
+                emit(ctx, "work.claim", &[("status", quote("held"))]);
+                return served(format!(
+                    "error: {resource} is claimed by session {owner} until {hhmm}: skip it (the claim ends when that session releases it, ends, or at that time) (breaks US-107)\n"
+                ), 1);
             }
         }
         let Some(claims) = list_mut(&mut st, "claims") else {

@@ -151,10 +151,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if matches!(name, "work.project.quiz" | "work.project.gate") {
         return project_prep(name, args, ctx, &terms);
     }
-    let reads_business = matches!(
-        name,
-        "work.project.rules" | "work.project.show" | "work.project.sync"
-    ) || (name == "signals" && args.text("action") != Some("reset"));
+    let reads_business = matches!(name, "work.project.show" | "work.project.sync")
+        || (name == "signals" && args.text("action") != Some("reset"));
     if reads_business
         && careerbrew_setup::plugins::effective_policy()
             .ok()?
@@ -673,9 +671,9 @@ fn populated_project_list(
     records: &Pairs,
     args: &Parsed,
     allowed_hosts: Option<Vec<String>>,
+    business: bool,
 ) -> Option<Outcome> {
     use careerbrew_projects::views::{Projects, Reading};
-    let business = ctx.shows_business()?;
     if business && !super::unowned::utf8_stdout() {
         return None;
     }
@@ -721,9 +719,7 @@ fn project_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Use the same policy for field visibility and source classification.
     // The full business view includes titles, updates and source status.
     let policy = careerbrew_setup::plugins::effective_policy().ok()?;
-    if policy.get("agent_may_read_business")?.as_bool()? {
-        return None;
-    }
+    let business = ctx.terminal() || policy.get("agent_may_read_business")?.as_bool()?;
     if args.flag("active") && args.flag("all") {
         return None;
     }
@@ -754,7 +750,7 @@ fn project_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     .collect::<Option<Vec<_>>>()?,
             )
         };
-        return populated_project_list(ctx, plain_map(records)?, args, allowed_hosts);
+        return populated_project_list(ctx, plain_map(records)?, args, allowed_hosts, business);
     }
     make_dirs(&ctx.root, &["work"])?;
     if args.flag("json") {
@@ -789,7 +785,8 @@ fn project_rules(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Some(_) => return None,
     };
     if rules.is_some_and(|text| !text.is_empty()) {
-        if ctx.shows_business()? {
+        let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+        if ctx.terminal() || policy.get("agent_may_read_business")?.as_bool()? {
             if !super::unowned::utf8_stdout() {
                 return None;
             }
@@ -1283,28 +1280,26 @@ fn project_check(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let Canon::List(sources) = get_mut(record, "sources")? else {
             return None;
         };
-        let mut hits = 0_usize;
-        for source in sources.iter_mut() {
-            let Canon::Map(source) = source else {
+        let targets = match wanted {
+            Some(wanted) => match reference_targets(sources, wanted)? {
+                Ok(targets) if !targets.is_empty() => targets,
+                Ok(_) => return None,
+                Err(message) => return Some(Change::Error(message.into())),
+            },
+            None => (0..sources.len()).collect::<Vec<_>>(),
+        };
+        let hits = targets.len();
+        for index in targets {
+            let Canon::Map(source) = &mut sources[index] else {
                 return None;
             };
-            if let Some(wanted) = wanted {
-                if !matches!(get(source, "ref"), Some(Canon::Str(r)) if r == wanted) {
-                    continue;
-                }
-            }
             put(source, "checked_at", Canon::Str(stamp.clone()));
             pop(source, "stale_reason");
             if !status.is_empty() {
                 put(source, "status", Canon::Str(status.into()));
             }
-            hits += 1;
         }
         if hits == 0 {
-            // A ref with no literal match may be an alias: Python resolves it.
-            if wanted.is_some() {
-                return None;
-            }
             return Some(Change::Error(format!(
                 "{name} has no sources yet (fix: `careerbrew work project source {name} <kind> <ref>`)"
             )));
@@ -2190,23 +2185,32 @@ fn graph_clean(every: &[(String, Canon)]) -> Option<bool> {
     Some(true)
 }
 
-/// `work project set <name> [--title] [--group]`: `projects.edit` with no
-/// parent, link, kind, event day or quiet change (those go to Python).
+/// Set project details, graph links, and a prep event day. Quiet changes
+/// still need the session resume bookkeeping in Python.
 fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    for key in [
-        "parent",
-        "link",
-        "unlink",
-        "kind",
-        "event_on",
-        "quiet_until",
-    ] {
-        match args.get(key) {
-            Value::Missing => {}
-            Value::List(items) if items.is_empty() => {}
-            _ => return None,
-        }
+    if args.text("quiet_until").is_some() {
+        return None;
     }
+    let parent = args.text("parent");
+    let kind = args.text("kind");
+    let event_on = args.text("event_on");
+    let link = args.list("link");
+    let unlink = args.list("unlink");
+    if ![parent, kind, event_on]
+        .into_iter()
+        .flatten()
+        .chain(link.iter().map(String::as_str))
+        .chain(unlink.iter().map(String::as_str))
+        .all(printable)
+    {
+        return None;
+    }
+    let event_on = match event_on {
+        None => None,
+        Some("none") => Some(""),
+        Some(value) if super::rust28absorb::valid_day(value) => Some(value),
+        Some(_) => return None,
+    };
     let name = printable_name(args)?;
     let title = args.text("title");
     let group = args.text("group");
@@ -2231,12 +2235,66 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             };
             put_opt(record, key, &stored);
         }
-        // `_put(p, "links", links)`: an empty value leaves the record.
-        match get(record, "links") {
-            Some(value) if !truthy(value) => pop(record, "links"),
-            Some(Canon::List(items)) if items.iter().all(|i| matches!(i, Canon::Str(_))) => {}
-            None => {}
-            Some(_) => return None,
+        if let Some(value) = parent {
+            put_opt(
+                record,
+                "parent",
+                if value == "none" { "" } else { value.trim() },
+            );
+        }
+        let mut links = match get(record, "links") {
+            Some(Canon::List(items)) => items
+                .iter()
+                .map(|item| match item {
+                    Canon::Str(link) if printable(link) => Some(link.clone()),
+                    _ => None,
+                })
+                .collect::<Option<Vec<_>>>()?,
+            Some(value) if !truthy(value) => Vec::new(),
+            None => Vec::new(),
+            _ => return None,
+        };
+        for value in unlink {
+            let Some(index) = links.iter().position(|link| link == value) else {
+                let have = if links.is_empty() {
+                    "no links".into()
+                } else {
+                    links.join(", ")
+                };
+                return Some(Change::Error(format!(
+                    "the project does not link to {value} (have: {have})"
+                )));
+            };
+            links.remove(index);
+        }
+        for value in link {
+            if !links.contains(value) {
+                links.push(value.clone());
+            }
+        }
+        if links.is_empty() {
+            pop(record, "links");
+        } else {
+            put(
+                record,
+                "links",
+                Canon::List(links.into_iter().map(Canon::Str).collect()),
+            );
+        }
+        if let Some(value) = kind {
+            let stored = match value {
+                "none" => "",
+                "prep" => value,
+                _ => {
+                    return Some(Change::Error(format!(
+                        "unknown project kind {value}; use prep (or none to clear it)"
+                    )))
+                }
+            };
+            put_opt(record, "kind", stored);
+        }
+        if let Some(value) = event_on {
+            put_opt(record, "event_on", value);
         }
         let prep = matches!(get(record, "kind"), Some(Canon::Str(kind)) if kind == "prep");
         if get(record, "event_on").is_some_and(truthy) && !prep {
