@@ -779,7 +779,7 @@ open pull requests conflicted with `main` on the manifest (2026-12-15).
 | --- | --- | --- |
 | [activation manifest](plans/2026-11-04-rust-activation-manifest.tsv) | the config, vault, approvals and role rows of the table: 28 cross-module call sites (config 4, settings IO 2, key provider 2, vault 3, approvals 7, role and bridges 10) and 23 local bridge calls | 6 |
 | [activation providers](plans/2026-11-04-rust-activation-providers.tsv) | the changes, job strategy and tutor gap, and teacher and exercise rows: 48 more cross-module sites (21, 10 and 17) and 29 local rows | 13 in all |
-| [activation workday](plans/2026-11-04-rust-activation-workday.tsv) | work-day start, end, clock and the background watcher: 60 more cross-module sites and 22 local rows, 7 runtime boundaries | 20 in all |
+| [activation workday](plans/2026-11-04-rust-activation-workday.tsv) | work-day start, end, clock and the background watcher: 60 more cross-module sites and 23 local rows, 7 runtime boundaries | 20 in all |
 
 What the manifest records and checks:
 
