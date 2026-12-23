@@ -51,22 +51,6 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name.starts_with("learn.") {
         return learnw::run(name, args, ctx);
     }
-    if name == "day.results" {
-        // The clock reads settings before the log. A linked sealed file
-        // is invisible to the key provider's scan for existing data.
-        let settings = ctx.root.join("settings.yaml");
-        if settings.is_symlink() {
-            let vault = store_of()?;
-            if !vault.key_file.try_exists().ok()?
-                && matches!(
-                    vault.store().read_bytes(&settings, false),
-                    Err(careerbrew_vault::atomic::StoreError::Vault)
-                )
-            {
-                return missing_results_key(ctx);
-            }
-        }
-    }
     // Read before any write: this refusal must come first.
     let terms = ctx.say_terms()?;
     let reads_business =
@@ -208,7 +192,6 @@ fn results(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let root = ctx.root.as_path();
-    pin_clock(root)?;
     let day = match args.text("date") {
         // `date.fromisoformat` takes other forms too (`20261120`, a week
         // date); only the plain form is served. Year 0 too: chrono reads
@@ -219,13 +202,15 @@ fn results(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
             careerbrew_projects::date(text).ok()?.to_string()
         }
-        None => careerbrew_workday::today().to_string(),
+        None => {
+            pin_clock(root)?;
+            careerbrew_workday::today().to_string()
+        }
     };
     let vault = store_of()?;
     let rows = match result_rows(&vault.store(), root, &day) {
         Ok(rows) => rows,
-        // The key scan skips links. Retrying this read in Python can
-        // create a replacement key before it tries to open the log.
+        // Keep the recovery message for a linked log with a missing key.
         Err(careerbrew_vault::atomic::StoreError::Vault)
             if root.join("day").is_symlink() && !vault.key_file.try_exists().ok()? =>
         {
@@ -240,6 +225,9 @@ fn results(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         if summary.is_empty() { "none" } else { &summary }
     );
     if show && args.flag("show") {
+        if args.text("date").is_some() {
+            super::rust16::zone_settings(root)?;
+        }
         result_titles(&rows, careerbrew_tutor::local_zone(root), &mut stdout)?;
     } else if args.flag("show") {
         stdout.push_str("titles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n");

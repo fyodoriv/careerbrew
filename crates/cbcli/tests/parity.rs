@@ -679,3 +679,139 @@ fn python_day_readers_never_create_a_key_for_a_linked_log() {
         }
     }
 }
+
+#[test]
+fn linked_settings_do_not_provision_a_key_or_block_a_dated_count() {
+    use std::{fs, os::unix::fs::symlink, path::Path};
+    let disk = tempfile::tempdir().unwrap();
+    let key = disk.path().join("original.key");
+    let settings = disk.path().join("settings.yaml");
+    let mut h = prepare_step(
+        &Setup {
+            id: "linked-settings-only",
+            cli: &[],
+            files: &[("day/2026-11-20.jsonl", "{\"kind\":\"pr\"}\n")],
+        },
+        tempfile::tempdir().unwrap(),
+        |h, _| {
+            let old = careerbrew_vault::synthetic::key_for_data(&h.data, &key, true).unwrap();
+            fs::write(
+                &settings,
+                careerbrew_vault::seal(&old, b"timezone: Etc/UTC\n").unwrap(),
+            )
+            .unwrap();
+            symlink(&settings, h.data.join("settings.yaml")).unwrap();
+        },
+    );
+    with_env(&mut h, "CAREERBREW_NOW", "2026-11-20T09:00:00");
+    let before = fs::read(&settings).unwrap();
+    for side in [Side::Native, Side::Python, Side::Console] {
+        let count = observe(&h, &["day", "results", "--date", "2026-11-20"], &side);
+        assert_eq!(count.code, Some(0), "{count:?}");
+        assert!(count.stdout.contains("1 item(s): pr=1"));
+        assert!(!Path::new(&h.key).exists());
+        let watch = observe(&h, &["day", "watch", "status"], &side);
+        assert!(!Path::new(&h.key).exists(), "watch status created a key");
+        if matches!(side, Side::Native) {
+            assert_eq!(watch.code, Some(64));
+        } else {
+            assert_eq!(watch.code, Some(2), "{watch:?}");
+            assert!(watch.stdout.contains("restore"), "{watch:?}");
+        }
+        assert_eq!(fs::read(&settings).unwrap(), before);
+    }
+}
+
+#[test]
+fn key_providers_follow_linked_data_once_and_stop_on_cycles() {
+    use std::{fs, os::unix::fs::symlink, path::Path};
+    for layout in ["file", "folder", "duplicate", "cycle", "empty"] {
+        let disk = tempfile::tempdir().unwrap();
+        let h = prepare_setup(&Setup {
+            id: "linked-vault",
+            cli: &[],
+            files: &[("profile.yaml", "{}\n")],
+        });
+        let key = Path::new(&h.key);
+        let target = disk.path().join("outside");
+        fs::create_dir(&target).unwrap();
+        let sealed = target.join("note.md");
+        let old = careerbrew_vault::synthetic::key_for_data(
+            &h.data,
+            &disk.path().join("original.key"),
+            true,
+        )
+        .unwrap();
+        let bytes = careerbrew_vault::seal(&old, b"example").unwrap();
+        fs::write(&sealed, &bytes).unwrap();
+        if layout == "file" {
+            symlink(&sealed, h.data.join("note.md")).unwrap();
+        } else if layout != "empty" {
+            symlink(&target, h.data.join("notes")).unwrap();
+        }
+        if layout == "duplicate" {
+            symlink(&target, h.data.join("copy")).unwrap();
+        }
+        if matches!(layout, "empty" | "cycle") {
+            symlink(&h.data, h.data.join("loop")).unwrap();
+            symlink("self", h.data.join("self")).unwrap();
+        }
+        let fresh = layout == "empty";
+        assert_eq!(
+            careerbrew_vault::backup::load_key(&h.data, key, true).is_ok(),
+            fresh,
+            "{layout}"
+        );
+        assert_eq!(key.exists(), fresh);
+        if fresh {
+            fs::remove_file(key).unwrap();
+        }
+        assert_eq!(
+            careerbrew_vault::synthetic::key_for_data(&h.data, key, true).is_ok(),
+            fresh,
+            "{layout}"
+        );
+        assert_eq!(key.exists(), fresh);
+        if fresh {
+            fs::remove_file(key).unwrap();
+        }
+        // Do not use observe here. Its snapshot walker expects a tree.
+        let run = python(&h, &["data", "encrypt"])
+            .env("CAREERBREW_NATIVE", "off")
+            .output()
+            .unwrap();
+        assert_eq!(
+            run.status.code(),
+            Some(if fresh { 0 } else { 2 }),
+            "{layout}: {run:?}"
+        );
+        assert_eq!(key.exists(), fresh, "{layout}");
+        assert_eq!(fs::read(&sealed).unwrap(), bytes);
+    }
+}
+
+#[test]
+fn repeated_links_do_not_multiply_the_key_scan() {
+    use std::{fs, os::unix::fs::symlink, time::Instant};
+    let disk = tempfile::tempdir().unwrap();
+    let root = disk.path().join("records");
+    let folder = root.join("notes");
+    fs::create_dir_all(&folder).unwrap();
+    for i in 0..5000 {
+        fs::write(folder.join(i.to_string()), b"plain").unwrap();
+    }
+    let measure = || {
+        let key = disk.path().join("control.key");
+        let start = Instant::now();
+        careerbrew_vault::backup::load_key(&root, &key, true).unwrap();
+        let elapsed = start.elapsed();
+        fs::remove_file(key).unwrap();
+        elapsed
+    };
+    let plain = measure();
+    for i in 0..20 {
+        symlink(&folder, root.join(i.to_string())).unwrap();
+    }
+    let linked = measure();
+    eprintln!("5000 files, direct {plain:?}, 20 aliases {linked:?}");
+}
