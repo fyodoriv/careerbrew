@@ -1275,3 +1275,55 @@ fn work_feed_pull_makes_no_key_for_a_sealed_source_file() {
         assert!(!std::path::Path::new(&home.key).exists(), "{id}: a new key");
     }
 }
+
+#[test]
+fn feed_pull_keeps_stored_rows_and_obeys_the_connector_policy() {
+    strict(NOW);
+    const OLD: (&str, &str) = (
+        "work/feed/events.jsonl",
+        "{\"id\":\"prior\",\"at\":\"2026-10-20T12:00:00Z\",\"source\":\"mail\",\"title\":\"Earlier\",\"triage\":\"fyi\",\"personal\":false}\n",
+    );
+    const PAGES: (&str, &str) = (
+        "work/connectors.yaml",
+        "connectors:\n- kind: pagerduty\n  token: env:CB_PULL_TEST\n",
+    );
+    const CHAT: (&str, &str) = (
+        "work/connectors.yaml",
+        "connectors:\n- kind: slack\n  token: env:CB_PULL_TEST\n",
+    );
+    const PLAIN: (&str, &str) = (".plaintext", "");
+    const ARGS: &[&str] = &["work", "feed", "pull"];
+    let fixtures = repo().join("tests/fixtures/http/feed");
+    for (label, mut h) in [
+        ("page", empty_home("page", &[PLAIN, OLD, PAGES])),
+        ("chat", empty_home("chat", &[PLAIN, OLD, CHAT])),
+        ("denied", empty_home("denied", &[
+            PLAIN, OLD, PAGES, PLUGIN_LOCK,
+            ("plugins/example-plugin/careerbrew-plugin.yaml",
+             "name: example-plugin\nversion: '1'\nsensitive_terms: terms.txt\npolicy:\n  agent_may_read_business: false\n  allowed_connectors: []\n"),
+            ("plugins/example-plugin/terms.txt", "pagerduty\n"),
+        ])),
+    ] {
+        with_env(&mut h, "CAREERBREW_HTTP_FIXTURES", fixtures.to_str().unwrap());
+        with_env(&mut h, "CAREERBREW_NOW", "2026-10-22T09:00:00+00:00");
+        with_env(&mut h, "CB_PULL_TEST", "synthetic");
+        let (out, _) = compare_live(&h, ARGS, true, label);
+        let saved = std::fs::read_to_string(h.data.join(OLD.0)).unwrap();
+        assert!(saved.contains("prior"));
+        if label == "denied" {
+            assert_eq!(out.code, Some(1));
+            assert_eq!(saved, OLD.1);
+            assert!(out.stdout.contains("not allowed by plugin policy (allowed: [])"));
+            assert!(out.stdout.contains("[REDACTED]"));
+            assert!(!out.stdout.contains("pagerduty"));
+        } else {
+            assert_eq!(out.code, Some(0), "{}", out.stdout);
+            assert!(saved.lines().count() > 1);
+        }
+    }
+    let h = empty_home(
+        "bad-batch",
+        &[PLAIN, OLD, PAGES, ("work/feed/feed-cycle.json", "{")],
+    );
+    assert_refused_unwritten(&h, ARGS, "broken feed batch before connector read");
+}
