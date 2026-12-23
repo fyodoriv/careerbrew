@@ -216,6 +216,7 @@ work.feed.show,init,native,handled
 work.feed.transcript,init,native,handled
 work.focus,init,native,handled
 work.gaps,init,native,handled
+work.growth,init,native,handled
 work.impact,init,native,handled
 work.linkedin,init,native,handled
 work.live.cycle,init,native,handled
@@ -223,7 +224,6 @@ work.live.start,init,native,handled
 work.live.status,init,native,handled
 work.live.stop,init,native,handled
 work.note,init,native,handled
-work.growth,init,native,handled
 work.plan,init,native,handled
 work.priority.remove,init,native,handled
 work.priority.set,init,native,handled
@@ -568,6 +568,7 @@ work.feed.show,plugin,native,handled
 work.feed.transcript,plugin,native,handled
 work.focus,plugin,native,handled
 work.gaps,plugin,native,handled
+work.growth,plugin,native,handled
 work.impact,plugin,native,handled
 work.linkedin,plugin,native,handled
 work.live.cycle,plugin,native,handled
@@ -575,7 +576,6 @@ work.live.start,plugin,native,handled
 work.live.status,plugin,native,handled
 work.live.stop,plugin,native,handled
 work.note,plugin,native,handled
-work.growth,plugin,native,handled
 work.plan,plugin,native,handled
 work.priority.remove,plugin,native,handled
 work.priority.set,plugin,native,handled
@@ -920,6 +920,7 @@ work.feed.show,tty,native,handled
 work.feed.transcript,tty,native,handled
 work.focus,tty,native,handled
 work.gaps,tty,native,handled
+work.growth,tty,native,handled
 work.impact,tty,native,handled
 work.linkedin,tty,native,handled
 work.live.cycle,tty,native,handled
@@ -927,7 +928,6 @@ work.live.start,tty,native,handled
 work.live.status,tty,native,handled
 work.live.stop,tty,native,handled
 work.note,tty,native,handled
-work.growth,tty,native,handled
 work.plan,tty,native,handled
 work.priority.remove,tty,native,handled
 work.priority.set,tty,native,handled

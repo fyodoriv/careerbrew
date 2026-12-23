@@ -426,7 +426,7 @@ fn an_oversized_page_is_refused() {
     let _lock = lock();
     let dir = tempfile::tempdir().unwrap();
     let gh = script(dir.path(), "head -c 600000 /dev/zero");
-    assert!(MAX_PAGE_BYTES < 600_000);
+    const { assert!(MAX_PAGE_BYTES < 600_000) };
     assert_eq!(
         request(&gh, Duration::from_secs(20)).unwrap_err(),
         "page too large"

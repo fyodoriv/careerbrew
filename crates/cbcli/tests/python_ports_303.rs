@@ -169,8 +169,7 @@ fn expected_then_measured_impact_is_kept_on_the_task_and_in_the_daily_update() {
     let note = get(&h, "work/evidence.jsonl")
         .lines()
         .map(|line| serde_json::from_str::<Value>(line).unwrap())
-        .filter(|row| row["kind"] == "note")
-        .next_back()
+        .rfind(|row| row["kind"] == "note")
         .unwrap();
     assert_eq!(note["impact"], "failed exports 40 to 3 per day");
     assert_eq!(note["links"], json!(["https://example.com/pr/1"]));

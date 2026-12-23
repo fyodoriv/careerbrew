@@ -1097,15 +1097,14 @@ fn work_project_add_and_check_write_as_python() {
     let native = added(&home, file, &Side::Native);
     assert_eq!(native.0, Some(0), "{file:?}");
     assert_eq!(native, python, "{file:?}");
-    for args in [&["work", "project", "add", "zeta", "--kind", "prep"][..]] {
-        // Python saves these with a random id, so only the refusal is checked.
-        let direct = observe(&home, args, &Side::Native);
-        assert_eq!(direct.code, Some(64), "{args:?}");
-        assert!(
-            direct.stdout.is_empty() && direct.events.is_empty(),
-            "{args:?}"
-        );
-    }
+    // Python saves this with a random id, so only the refusal is checked.
+    let prep = &["work", "project", "add", "zeta", "--kind", "prep"];
+    let direct = observe(&home, prep, &Side::Native);
+    assert_eq!(direct.code, Some(64), "{prep:?}");
+    assert!(
+        direct.stdout.is_empty() && direct.events.is_empty(),
+        "{prep:?}"
+    );
     let sourced = prepare_setup(&Setup {
         id: "check-write",
         cli: &[

@@ -165,7 +165,8 @@ fn the_focus_build_matches_python() {
     // private word the same home is served, so the word is why it is refused.
     // This part has no Python: the homes with no private word only prove that
     // the word is why the other two are refused.
-    let split: [(&'static str, &'static [(&'static str, &'static str)], bool); 4] = [
+    type Files = &'static [(&'static str, &'static str)];
+    let split: [(&str, Files, bool); 4] = [
         ("focus-split-task", &[PLAIN, SETTINGS, SPLIT_TASK], true),
         (
             "focus-split-gate",
