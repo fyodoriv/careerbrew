@@ -606,6 +606,142 @@ fn ambiguous_lists_solved_across_option() {
 }
 
 #[test]
+fn drill_history_selects_a_review_then_a_weaker_topic() {
+    const CARDS: (&str, &str) = (
+        "tutor/cards.json",
+        r#"{"beh-conflict-1":{"card_id":1,"state":2,"step":null,"stability":3.5,"difficulty":5.0,"due":"2026-11-20T09:00:00+00:00","last_review":"2026-11-17T09:00:00+00:00"}}"#,
+    );
+    const ROW: (&str, &str) = (
+        "tutor/attempts.jsonl",
+        "{\"item\":\"beh-conflict-1\",\"score\":1.0}\n",
+    );
+    // The behavioral lesson would sort ahead of arrays on ID alone.
+    const GAP: (&str, &str) = ("tutor/gap-items.yaml", "items:\n- {id: aaa-gap, topic: behavioral, round: behavioral, rubric: behavioral, prompt: Explain}\n");
+    let mut home = prepare_setup(&Setup {
+        id: "drill-history",
+        cli: &[],
+        files: &[(".plaintext", ""), CARDS, ROW, GAP],
+    });
+    with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T09:00:00+00:00");
+    let next = &["drill", "next"];
+    let json = &["drill", "next", "--json"];
+    let (review, _) = compare_live(&home, next, true, "review at the due instant");
+    assert!(review.stdout.starts_with("[review] beh-conflict-1 "));
+    assert!(!review.stdout.contains("Lesson:"));
+    let (seen, _) = compare_live(&home, json, true, "review fields");
+    let item: serde_json::Value = serde_json::from_str(&seen.stdout).unwrap();
+    assert_eq!(item["mode"], "review");
+    assert_eq!(item["id"], "beh-conflict-1");
+
+    with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T08:59:59+00:00");
+    let (lesson, _) = compare_live(&home, next, true, "lesson before due");
+    assert!(lesson.stdout.starts_with("[learn] arrays-two-pointers-1 "));
+    assert!(lesson.stdout.contains("Lesson:"));
+    let (seen, _) = compare_live(&home, json, true, "lesson fields");
+    let item: serde_json::Value = serde_json::from_str(&seen.stdout).unwrap();
+    assert_eq!(item["mode"], "learn");
+    assert_eq!(item["topic"], "data structures");
+
+    let mut ai = prepare_setup(&Setup {
+        id: "drill-ai-review",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            CARDS,
+            ROW,
+            (
+                "goals.yaml",
+                "queue: [{id: g, kind: learn, title: Synthetic, topics: [ai engineering]}]\n",
+            ),
+        ],
+    });
+    with_env(&mut ai, "CAREERBREW_NOW", "2026-11-20T09:00:00+00:00");
+    let (seen, _) = compare_live(&ai, json, true, "due review before AI");
+    let item: serde_json::Value = serde_json::from_str(&seen.stdout).unwrap();
+    assert_eq!(item["id"], "beh-conflict-1");
+    assert_eq!(item["mode"], "review");
+
+    let mut sealed = prepare_setup(&Setup {
+        id: "sealed-drill-history",
+        cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
+        files: &[CARDS, ROW],
+    });
+    for name in [CARDS.0, ROW.0] {
+        let bytes = std::fs::read(sealed.data.join(name)).unwrap();
+        assert!(bytes.starts_with(careerbrew_vault::MAGIC), "{name}");
+    }
+    with_env(&mut sealed, "CAREERBREW_NOW", "2026-11-20T09:00:00+00:00");
+    let (seen, _) = compare_live(&sealed, json, true, "sealed review");
+    let item: serde_json::Value = serde_json::from_str(&seen.stdout).unwrap();
+    assert_eq!(item["id"], "beh-conflict-1");
+    assert_eq!(item["mode"], "review");
+
+    let explicit = ["drill", "next", "--item", "beh-conflict-1", "--json"];
+    let (seen, _) = compare_live(&sealed, &explicit, true, "learn a due item again");
+    let item: serde_json::Value = serde_json::from_str(&seen.stdout).unwrap();
+    assert_eq!(item["id"], "beh-conflict-1");
+    assert_eq!(item["mode"], "learn");
+
+    let (seen, _) = compare_live(
+        &ai,
+        &["drill", "next", "--item", "arrays-two-pointers-1"],
+        true,
+        "explicit item ahead of a due card and an AI goal",
+    );
+    assert!(seen.stdout.starts_with("[learn] arrays-two-pointers-1 "));
+    assert!(seen.stdout.contains("Lesson:"));
+    let broken = prepare_setup(&Setup {
+        id: "missing-drill-score",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            CARDS,
+            ("tutor/attempts.jsonl", "{\"item\":\"beh-conflict-1\"}\n"),
+        ],
+    });
+    assert_refused_unwritten(&broken, next, "invalid attempt");
+    compare_live(
+        &broken,
+        &explicit,
+        true,
+        "explicit item ignores a broken attempt",
+    );
+}
+
+#[test]
+fn requesting_a_drill_skips_scheduling_and_leaves_history_alone() {
+    let home = prepare_setup(&Setup {
+        id: "explicit-drill",
+        cli: &[],
+        files: &[(".plaintext", ""), ("tutor/cards.json", "unreadable")],
+    });
+    let args = ["drill", "next", "--item", "beh-conflict-1"];
+    let (lesson, _) = compare_live(&home, &args, true, "incomplete history");
+    assert!(lesson.stdout.starts_with("[learn] beh-conflict-1 "));
+    assert!(!home.data.join("jobs").exists());
+    assert_eq!(
+        std::fs::read(home.data.join("tutor/cards.json")).unwrap(),
+        b"unreadable"
+    );
+    let (missing, _) = compare_live(
+        &home,
+        &["drill", "next", "--item", "no-such-drill"],
+        true,
+        "unknown item",
+    );
+    assert_eq!(missing.code, Some(1));
+    assert_eq!(
+        missing.stdout,
+        "unknown item (see `careerbrew drill list`)\n"
+    );
+    assert_refused_unwritten(
+        &home,
+        &["drill", "next"],
+        "automatic selection needs history",
+    );
+}
+
+#[test]
 fn attached_options_match_python_including_writes_and_errors() {
     let mut home = prepare_setup(&Setup {
         id: "attached-options",

@@ -8097,12 +8097,29 @@ and `import`. `work gaps`, `work plan`, `work standup`,
 `ladder levels` and `day sessions-page` now refuse a saved team that Python
 cannot layer.
 
+**Returning learners (#1642, #303).** `drill next` reads saved cards and
+attempts together without creating a key. It shows the earliest due review
+without a lesson. Before that instant it teaches a new item from a weak
+topic. Text and JSON use the same choice. The native handler hands over
+if only one history file exists or a score is missing. Keep the study
+material tests while later grades still run in Python.
+
+**Requested drills (#1696).** A nonempty `drill next --item ID` looks up
+the lesson directly, even when a different card is due. It skips the
+strategy, goals and practice history. A missing ID prints the drill list
+hint and exits 1. An empty ID uses the scheduler as in Python.
+
+**Drill tracks (#1689).** After due reviews, `drill next` uses the current
+AI engineering goal to present new drills in file order within a mastery
+level. A promotion or expired goal does not select this track. Staff and
+higher targets add staff topics to the focus list for new drills.
+
 **Settings files that `init` writes (#1279).** `drill next`, `drill session`,
 `ops status`, `review`, `work feed pull`, `work review-ask` and
 `work team feed` now serve a home where `init` wrote the settings and source
 files. Each reads the keys that Python reads and ignores the rest. They still
-exit 64, before any write, for a staff target level or a saved team (the two
-drills), `jobs_scan_daily` (`ops status`), a listed source or connector (`work
+exit 64 before any write for a staff target level (`drill session`),
+a saved team (both drills), `jobs_scan_daily` (`ops status`), a listed source or connector (`work
 feed pull`, `work review-ask`), and `project_priority` or a saved team (`work
 team feed`). `ops status` and `work team feed` also exit 64 for a `timezone`
 that is not a known zone name, and the two drills for a plugin with team
