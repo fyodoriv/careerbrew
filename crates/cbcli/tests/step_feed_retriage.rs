@@ -74,3 +74,35 @@ fn missing_original_leaves_rows_alone_and_broken_inputs_refuse() {
     ]);
     assert_refused_unwritten(&h, ARGS, "damaged rules");
 }
+
+#[test]
+fn repeated_stars_match_channels_and_meeting_notes_are_not_launches() {
+    let h = home(&[
+        PLAIN,
+        (
+            EVENTS.0,
+            r#"{"id":"alert","at":"2026-11-19T16:00:00Z","source":"chat","kind":"message","channel":"alerts-api","title":"Notice","actor":"other","triage":"fyi"}
+{"id":"notes","at":"2026-11-19T17:00:00Z","source":"chat","kind":"meeting-notes","channel":"garden","title":"Notes","actor":"me","triage":"fyi"}
+"#,
+        ),
+        (
+            ORIGINAL.0,
+            r#"{"id":"alert","at":"2026-11-19T16:00:00Z","text":"Notice"}
+{"id":"notes","at":"2026-11-19T17:00:00Z","text":"Released today"}
+"#,
+        ),
+        (
+            RULE.0,
+            "rules: [{name: ignore, when: {channel: 'alerts-**'}, triage: noise}]\n",
+        ),
+    ]);
+    let (out, _) = compare_live(&h, ARGS, true, "channel and notes");
+    assert_eq!(out.code, Some(0));
+    let saved = std::fs::read_to_string(h.data.join(EVENTS.0)).unwrap();
+    let rows: Vec<serde_json::Value> = saved
+        .lines()
+        .map(|s| serde_json::from_str(s).unwrap())
+        .collect();
+    assert_eq!(rows[0]["triage"], "noise");
+    assert_ne!(rows[1]["signal"], "launch");
+}
