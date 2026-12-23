@@ -11165,6 +11165,7 @@ Gap until #1499: only the native CLI serves in-process. With
 ## The work feed with stored events (#1730)
 
 `work feed show` stays with Python when a plugin or the saved team sets the ask hours, the work hours or the ranked projects and `settings.yaml` does not.
+It also stays with Python when the time zone cannot be read.
 
 `work feed show` and `work feed links` now run natively when events are stored.
 `open_asks` now follows the agent review of an event, as Python does.

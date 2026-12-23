@@ -367,6 +367,9 @@ fn feed_show(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     {
         return None;
     }
+    // The summary counts work hours in this zone. Python reports a zone that
+    // cannot be read.
+    careerbrew_career::when::zone(&careerbrew_career::clock::zone_name(&ctx.root)?).ok()?;
     let summary = feed::summary(&ctx.root, &rows).ok()?;
     let triage = ["act", "fyi", "noise", "mine"]
         .map(|key| format!("{key}={}", summary["triage"][key]))

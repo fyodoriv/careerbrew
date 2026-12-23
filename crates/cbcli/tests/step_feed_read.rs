@@ -145,3 +145,48 @@ fn feed_show_with_plugin_work_hours_stays_with_python() {
     });
     assert_refused(&home, &["work", "feed", "show"], "plugin hours");
 }
+
+#[test]
+fn feed_show_with_a_saved_team_work_start_stays_with_python() {
+    strict("2026-11-20T15:00:00");
+    let home = prepare_setup(&Setup {
+        id: "feed-read-team",
+        cli: &[],
+        files: &[
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"example-plugin":{"name":"example-plugin","version":"1"}}}"#,
+            ),
+            (
+                "plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\nteam_settings: teams.yaml\n",
+            ),
+            (
+                "plugins/example-plugin/teams.yaml",
+                "team-a: {work_start: '07:00'}\n",
+            ),
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nselected_team: team-a\n",
+            ),
+            ("work/feed/events.jsonl", EVENTS),
+        ],
+    });
+    assert_refused(&home, &["work", "feed", "show"], "team work start");
+}
+
+#[test]
+fn feed_show_with_an_unreadable_zone_stays_with_python() {
+    strict("2026-11-20T15:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "feed-read-zone",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Europe/Pariss\n"),
+            ("work/feed/events.jsonl", EVENTS),
+        ],
+    });
+    assert_refused(&home, &["work", "feed", "show"], "unreadable zone");
+}

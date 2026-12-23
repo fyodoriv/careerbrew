@@ -1485,9 +1485,10 @@ pub fn summary(root: &Path, rows: &[Value]) -> Result<Value> {
     let hours = field(&settings, "feed_ask_overdue_hours")
         .and_then(Value::as_i64)
         .unwrap_or(8);
+    let at = now();
     let overdue = asks
         .iter()
-        .filter(|row| work_minutes(row, now(), &settings) > hours * 60)
+        .filter(|row| work_minutes(row, at, &settings) > hours * 60)
         .count();
     Ok(json!({
         "events": rows.len(), "personal": rows.len() - work.len(), "triage": triage,
