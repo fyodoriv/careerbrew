@@ -1283,7 +1283,7 @@ fn empty_plugin_roster_feed_mark_and_retriage_match_python() {
 }
 
 #[test]
-fn empty_plugin_sources_feed_cycle_matches_python() {
+fn empty_plugin_sources_feed_cycle_and_team_add_match_python() {
     strict("2026-11-20T09:00:00+00:00");
     let home = prepare_setup(&Setup {
         id: "empty-plugin-sources",
@@ -1300,12 +1300,12 @@ fn empty_plugin_sources_feed_cycle_matches_python() {
             ("work/note.txt", "synthetic business note\n"),
         ],
     });
-    assert_same(
-        &home,
-        &["work", "feed", "cycle"],
-        true,
-        "empty plugin sources",
-    );
+    for args in [
+        &["work", "feed", "cycle"][..],
+        &["work", "team", "add", "Demo", "--chat", "U0TEST"],
+    ] {
+        assert_same(&home, args, true, "empty plugin sources and roster");
+    }
 }
 
 #[test]
