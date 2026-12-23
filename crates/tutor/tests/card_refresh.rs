@@ -342,7 +342,26 @@ fn reimport_restores_deleted_and_rewritten_decisions() {
     );
     assert_eq!(fs::read(c.root.join(NOTION)).unwrap(), before);
     assert_eq!(c.refresh(&["check", "--list"], 1), needed);
-    c.refresh(&["reapply"], 0);
+    let ledger = fs::read(c.root.join(LEDGER)).unwrap();
+    let expected = c.refresh(&["reapply"], 0);
+    let restored = c.records(NOTION);
+    c.seed_private(NOTION, &rows);
+    let imported = fs::read(c.root.join(NOTION)).unwrap();
+    assert_eq!(
+        run(c.native().args(["reapply", "--dry-run"]), 0),
+        format!("dry run: {expected}"),
+    );
+    assert_eq!(fs::read(c.root.join(NOTION)).unwrap(), imported);
+    assert_eq!(run(c.native().arg("reapply"), 0), expected);
+    assert_eq!(c.records(NOTION), restored);
+    let sealed = fs::read(c.root.join(NOTION)).unwrap();
+    assert!(sealed.starts_with(careerbrew_vault::MAGIC));
+    assert_eq!(
+        run(c.native().arg("reapply"), 0).trim(),
+        "private cards removed again 0, rewritten again 0"
+    );
+    assert_eq!(fs::read(c.root.join(NOTION)).unwrap(), sealed);
+    assert_eq!(fs::read(c.root.join(LEDGER)).unwrap(), ledger);
     assert!(c.refresh(&["check"], 0).contains("0 change(s) needed"));
     let deck = c.records(NOTION);
     assert_eq!(deck["cards"].as_array().unwrap().len(), 1);
@@ -529,4 +548,41 @@ fn a_review_never_creates_a_key_for_a_linked_deck() {
     assert_eq!(output.status.code(), Some(2));
     assert!(output.stdout.is_empty());
     assert!(!c.key.exists());
+}
+
+#[test]
+fn reapply_checks_all_destinations_before_changing_the_first_deck() {
+    let c = Case::new();
+    let rows = json!([{"id":"fixture", "question":"How?", "answer":"Original cue."}]);
+    c.seed_private(MINE, &rows);
+    c.apply(json!([{"deck":"private", "action":"delete", "id":"fixture"}]));
+    c.seed_private(MINE, &rows);
+    let before = fs::read(c.root.join(MINE)).unwrap();
+    let target = c.home.path().join("linked.yaml");
+    fs::write(&target, &before).unwrap();
+    std::os::unix::fs::symlink(&target, c.root.join(NOTION)).unwrap();
+    run(c.native().arg("reapply"), 2);
+    assert_eq!(fs::read(c.root.join(MINE)).unwrap(), before);
+    assert_eq!(fs::read(&target).unwrap(), before);
+    assert!(c.root.join(NOTION).is_symlink());
+}
+
+#[test]
+fn a_restore_cannot_drop_an_unrelated_unfinished_card() {
+    let c = Case::new();
+    c.seed_private(
+        MINE,
+        &json!([{"id":"one", "question":"How?", "answer":"Cue."}]),
+    );
+    c.apply(json!([{"deck":"private", "action":"delete", "id":"one"}]));
+    c.seed_private(
+        MINE,
+        &json!([
+            {"id":"one", "question":"How?", "answer":"Cue."},
+            {"id":"two", "question":"Why?", "answer":""}
+        ]),
+    );
+    let before = fs::read(c.root.join(MINE)).unwrap();
+    run(c.native().arg("reapply"), 2);
+    assert_eq!(fs::read(c.root.join(MINE)).unwrap(), before);
 }

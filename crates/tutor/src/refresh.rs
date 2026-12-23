@@ -1,4 +1,4 @@
-//! Read-only US-125 commands. Count drift before filtering the export so
+//! US-125 review commands. Count drift before filtering the export so
 //! a duplicate in a different topic still counts.
 use crate::{casefold, context, digest, public, pyyaml, strings, truthy, Result, TutorError};
 use careerbrew_setup::value::{from_canon, to_canon};
@@ -50,7 +50,7 @@ fn invalid() -> TutorError {
     TutorError::value("invalid card review data")
 }
 
-fn read_cards(store: &Store<'_>, dir: &Path) -> Result<Vec<Value>> {
+fn deck_paths(dir: &Path) -> Result<Vec<PathBuf>> {
     let mut paths = Vec::new();
     match std::fs::read_dir(dir) {
         Ok(files) => {
@@ -65,8 +65,12 @@ fn read_cards(store: &Store<'_>, dir: &Path) -> Result<Vec<Value>> {
         Err(err) => return Err(err.into()),
     }
     paths.sort();
+    Ok(paths)
+}
+
+fn read_cards(store: &Store<'_>, dir: &Path) -> Result<Vec<Value>> {
     let mut rows = Vec::new();
-    for path in paths {
+    for path in deck_paths(dir)? {
         let mut data = from_canon(&store.read_yaml(&path, Canon::Null, false)?);
         if let Some(cards) = data.get_mut("cards") {
             rows.append(cards.as_array_mut().ok_or_else(invalid)?);
@@ -191,6 +195,9 @@ impl Deck {
 }
 
 pub enum Request<'a> {
+    Reapply {
+        dry_run: bool,
+    },
     Check {
         list: bool,
     },
@@ -202,8 +209,7 @@ pub enum Request<'a> {
     },
 }
 
-/// Produce the entire report before printing so a failed read exposes no partial result.
-pub fn run(request: Request) -> Result<(bool, String)> {
+fn load_decks() -> Result<(Deck, Deck, String)> {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let public_dir = std::env::var_os("CAREERBREW_PUBLIC_CARDS")
         .filter(|p| !p.is_empty())
@@ -235,8 +241,15 @@ pub fn run(request: Request) -> Result<(bool, String)> {
         need: review(&cards, version, Some((&ledger, &covered)))?,
         cards,
     };
+    Ok((public, personal, version.to_owned()))
+}
+
+/// Produce a complete report or restore the saved decisions after an import.
+pub fn run(request: Request) -> Result<(bool, String)> {
     match request {
+        Request::Reapply { dry_run } => reapply(dry_run).map(|summary| (true, summary)),
         Request::Check { list } => {
+            let (public, personal, version) = load_decks()?;
             let mut out = String::new();
             public.summary("public", list, &mut out);
             personal.summary("private", list, &mut out);
@@ -260,8 +273,99 @@ pub fn run(request: Request) -> Result<(bool, String)> {
             needs,
             explanations,
         } => {
+            let (public, personal, _) = load_decks()?;
             let deck = if private { &personal } else { &public };
             Ok((true, deck.export(topic, needs, explanations)?))
         }
     }
+}
+
+/// The deck writer normalizes file names. Reject a destination that would
+/// select a different file, and all links, before the first replacement.
+fn regular(path: &Path, directory: bool) -> Result<bool> {
+    match path.symlink_metadata() {
+        Ok(m) if (directory && m.is_dir()) || (!directory && m.is_file()) => Ok(true),
+        Ok(_) => Err(invalid()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e.into()),
+    }
+}
+
+fn reapply(dry_run: bool) -> Result<String> {
+    let ctx = context()?;
+    let root = &ctx.root;
+    let store = ctx.store();
+    let mut removed = 0;
+    let mut rewritten = 0;
+    let tutor = root.join("tutor");
+    let folder = tutor.join("decks");
+    if regular(&tutor, true)? && regular(&folder, true)? {
+        // Lock the existing directory so a dry run needs no side file.
+        let guard = std::fs::File::open(&tutor)?;
+        guard.lock()?;
+        let ledger = tutor.join("card-refresh.json");
+        regular(&ledger, false)?;
+        let saved = from_canon(&store.read_json(&ledger, Canon::Null, false)?);
+        let mut updates = Vec::new();
+        for path in deck_paths(&folder)? {
+            let name = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .ok_or_else(invalid)?;
+            if root.join(crate::cards::deck_path(name)) != path || !regular(&path, false)? {
+                return Err(invalid());
+            }
+            let data = from_canon(&store.read_yaml(&path, Canon::Null, false)?);
+            let Some(cards) = data.get("cards") else {
+                continue;
+            };
+            let cards = cards.as_array().ok_or_else(invalid)?;
+            let mut kept = Vec::new();
+            for card in cards {
+                let entry = &saved["cards"][card["id"].as_str().ok_or_else(invalid)?];
+                let mut next = card.clone();
+                match entry["action"].as_str() {
+                    Some("delete" | "merge") => {
+                        removed += 1;
+                        continue;
+                    }
+                    Some("rewrite") => {
+                        for key in ["question", "answer", "tags"] {
+                            if let Some(value) = entry.get(key) {
+                                next[key] = value.clone();
+                            }
+                        }
+                        if next != *card {
+                            rewritten += 1;
+                        }
+                    }
+                    _ => {}
+                }
+                kept.push(next);
+            }
+            if cards != &kept {
+                // write_deck skips incomplete rows. A restore must never drop an unrelated card.
+                if kept.iter().any(|card| {
+                    ["question", "answer"]
+                        .iter()
+                        .any(|&key| card[key].as_str().is_none_or(|v| v.trim().is_empty()))
+                }) {
+                    return Err(invalid());
+                }
+                updates.push((name.to_owned(), kept));
+            }
+        }
+        if !dry_run && !updates.is_empty() {
+            let overrides = root.join(crate::cards::overrides_path());
+            regular(&overrides, false)?;
+            store.read_json(&overrides, Canon::Null, false)?;
+            for (name, rows) in updates {
+                crate::cards::write_deck(root, &name, &rows)?;
+            }
+        }
+    }
+    let prefix = if dry_run { "dry run: " } else { "" };
+    Ok(format!(
+        "{prefix}private cards removed again {removed}, rewritten again {rewritten}\n"
+    ))
 }

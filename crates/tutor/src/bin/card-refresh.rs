@@ -1,4 +1,4 @@
-//! Read the study card review status or export the selected cards.
+//! Check, export or restore reviewed study cards.
 use careerbrew_tutor::refresh::{self, Request};
 use std::process::ExitCode;
 
@@ -7,6 +7,9 @@ fn parse(args: &[String]) -> Option<Request<'_>> {
     match command.as_str() {
         "check" if flags.iter().all(|s| s == "--list") => Some(Request::Check {
             list: !flags.is_empty(),
+        }),
+        "reapply" if flags.iter().all(|s| s == "--dry-run") => Some(Request::Reapply {
+            dry_run: !flags.is_empty(),
         }),
         "export" => {
             let (mut private, mut topic) = (None, None);
@@ -51,7 +54,7 @@ fn parse(args: &[String]) -> Option<Request<'_>> {
 fn main() -> ExitCode {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let Some(request) = parse(&args) else {
-        eprintln!("usage: card-refresh check [--list] | export --deck public|private [--topic TOPIC] [--needs] [--explanations]");
+        eprintln!("usage: card-refresh check [--list] | export --deck public|private [--topic TOPIC] [--needs] [--explanations] | reapply [--dry-run]");
         return ExitCode::from(2);
     };
     match refresh::run(request) {
@@ -64,7 +67,7 @@ fn main() -> ExitCode {
             }
         }
         Err(_) => {
-            eprintln!("card-refresh: cannot read the deck, rules or review decisions");
+            eprintln!("card-refresh: cannot process the deck, rules or review decisions");
             ExitCode::from(2)
         }
     }

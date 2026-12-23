@@ -41,11 +41,11 @@ fn meta_path() -> &'static str {
     "tutor/card-meta.json"
 }
 
-fn overrides_path() -> &'static str {
+pub(crate) fn overrides_path() -> &'static str {
     "tutor/card-overrides.json"
 }
 
-fn deck_path(name: &str) -> String {
+pub(crate) fn deck_path(name: &str) -> String {
     format!("tutor/decks/{}.yaml", slug(name))
 }
 

@@ -1,6 +1,6 @@
 //! Tutor cards, public decks and Notion imports (rust-20).
 //!
-//! The card refresh command reads decks and saved decisions. The component
+//! The card refresh command restores saved decisions on imported decks. The component
 //! driver exercises writes on synthetic homes.
 
 pub mod cards;
