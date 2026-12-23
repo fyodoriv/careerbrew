@@ -60,7 +60,7 @@ fn course(root: &Path, cards_each: usize, licence: &str) {
     write(
         root,
         "knowledge/rubrics/r.yaml",
-        "id: r\ncriteria: [{id: one}]\n",
+        "id: r\ncriteria: [{id: one, text: Named it}]\n",
     );
 }
 
@@ -231,11 +231,27 @@ fn a_platform_topic_without_a_graded_item_fails() {
     }
 }
 
+/// An area counts only the drills that something grades.
+#[test]
+fn an_area_drill_without_a_rubric_does_not_count() {
+    let dir = tempfile::tempdir().unwrap();
+    course(dir.path(), 5, "MIT");
+    let path = dir.path().join("knowledge/topics.yaml");
+    let body = fs::read_to_string(&path).unwrap();
+    fs::write(&path, body.replacen("id: d1-3, rubric: r", "id: d1-3", 1)).unwrap();
+    let (status, out) = run(dir.path());
+    assert_eq!(status, Some(1), "{out}");
+    assert!(out.contains("3 drill(s)"), "{out}");
+    assert!(out.contains("ready: 9 of 10 areas"), "{out}");
+}
+
 #[test]
 fn a_drill_without_a_real_rubric_grades_nothing() {
     for rubric in [
-        "id: other\ncriteria: [{id: one}]\n",
+        "id: other\ncriteria: [{id: one, text: Named it}]\n",
         "id: r\ncriteria: []\n",
+        "id: r\ncriteria: [{id: one}]\n",
+        "id: r\ncriteria: [{text: Named it}]\n",
     ] {
         let dir = tempfile::tempdir().unwrap();
         course(dir.path(), 5, "MIT");

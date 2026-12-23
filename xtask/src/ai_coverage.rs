@@ -161,6 +161,15 @@ fn check_platform(
     Ok((lines, ok))
 }
 
+/// A rubric grades an answer only when each criterion has an id and a text.
+fn has_criteria(rubric: &Value) -> bool {
+    let criteria = rows(&rubric["criteria"]);
+    !criteria.is_empty()
+        && criteria
+            .iter()
+            .all(|c| !text(&c["id"]).trim().is_empty() && !text(&c["text"]).trim().is_empty())
+}
+
 struct Report {
     lines: Vec<String>,
     ready: usize,
@@ -185,6 +194,16 @@ fn report(root: &Path) -> Result<Report, String> {
         ));
     }
     check_links(&guides, areas, &exercises)?;
+    let rubrics = folder(&root.join("knowledge/rubrics"))?;
+    let graded_drills = rows(&drills["items"])
+        .iter()
+        .filter(|drill| {
+            rubrics
+                .iter()
+                .any(|r| r["id"] == drill["rubric"] && has_criteria(r))
+        })
+        .cloned()
+        .collect::<Vec<_>>();
     let mut lines = Vec::new();
     let mut ready = 0;
     let mut area_ids = HashSet::new();
@@ -225,7 +244,11 @@ fn report(root: &Path) -> Result<Report, String> {
             worked |= text(&item["stage"]) == "worked";
         }
         let lesson = worked || own.first().is_some_and(|e| !text(&e["lesson"]).is_empty());
-        let drill_count = rows(&area["drills"]).len();
+        // Only a drill with a rubric can be graded, so only that one counts.
+        let drill_count = rows(&area["drills"])
+            .iter()
+            .filter(|id| graded_drills.iter().any(|drill| drill["id"] == **id))
+            .count();
         let card_count = cards
             .iter()
             .flat_map(|deck| rows(&deck["cards"]))
@@ -248,16 +271,6 @@ fn report(root: &Path) -> Result<Report, String> {
             if ok { "ready" } else { "not ready" },
         ));
     }
-    let rubrics = folder(&root.join("knowledge/rubrics"))?;
-    let graded_drills = rows(&drills["items"])
-        .iter()
-        .filter(|drill| {
-            rubrics
-                .iter()
-                .any(|r| r["id"] == drill["rubric"] && !rows(&r["criteria"]).is_empty())
-        })
-        .cloned()
-        .collect::<Vec<_>>();
     let (platform, graded) =
         check_platform(rows(&file["platform_topics"]), &exercises, &graded_drills)?;
     let (sources, sourced) = check_sources(areas, &cards);
