@@ -11933,3 +11933,15 @@ are replaced.
 - `work focus` and `day send` still run in Python on a terminal.
 - Live comparisons: `crates/cbcli/tests/step_day_run_tty.rs` and
   `crates/cbcli/tests/step_rust28c.rs`.
+
+### Collect evidence only once (#699)
+
+- **Hypothesis**: Checking report history before collection and ending retries at the first write keeps one collection from replacing its own new-evidence count.
+- **Measurement**: Run hosted native-cli with synthetic sources. Supply an unsupported report name, a tied report order and a failed latest page. Compare the stored files, source calls, evidence count and events. Repeat with pages off.
+- **Success**: Each refusal leaves 0 changes and starts 0 sources. A late page error leaves 1 collection, its original count and 0 retries.
+- **Pivot**: Stop on 1 repeated call, 1 changed file on refusal or 1 lost new item.
+- **Anchor**: Python's `report.write` and `report._new_id` in `src/careerbrew/report.py` (2026) and issue #699.
+
+With run pages enabled, `work collect` checks the report names, order and next sequence before it calls a source.
+It checks the page ID before writing the cache, evidence or events.
+A save error after that point ends the command with exit 1. It never starts a second collection in Python.
