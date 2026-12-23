@@ -16,10 +16,10 @@
 //! its two lines.
 //!
 //! `watch.start()`: a watcher that holds `day/watch.lock` gets `state: on`
-//! and a SIGUSR1; otherwise the binary writes `state: on`, starts the
-//! checkout's `python -m careerbrew.day.watch` (the watcher loop is still
-//! Python) in a new session with its output in `logs/watcher.log`, waits up
-//! to 5 s for its lock, and records its pid. `server.start_background()`:
+//! and a SIGUSR1; otherwise the binary writes `state: on`, starts the native
+//! loop (`__day-watch`) in a new session with its output in
+//! `logs/watcher.log`, waits up to 5 s for its lock, and records its pid. The
+//! loop's turns may still need the checkout's Python. `server.start_background()`:
 //! the first token when none is stored, then `rust28a::running_url` (reuse a
 //! tracked server that answers, or start the checkout's server).
 //!
@@ -841,16 +841,10 @@ fn state_word(pairs: &[(Canon, Canon)]) -> String {
     }
 }
 
-/// `watch.start()`: wake a running watcher, or start the checkout's
-/// `python -m careerbrew.day.watch` and record its pid. Returns the state.
+/// `watch.start()`: wake a running watcher, or start the native loop and
+/// record its pid. Returns the state.
 fn watch_start(store: &Store<'_>, root: &Path, running: bool) -> Option<String> {
-    let mut cmd = std::process::Command::new(if running {
-        PathBuf::new()
-    } else {
-        super::python()?
-    });
-    cmd.args(["-m", "careerbrew.day.watch"]);
-    start_loop(store, root, running, cmd)
+    start_loop(store, root, running, watch_loop::loop_command(None)?)
 }
 
 /// `watch_start` with the command that runs the loop.

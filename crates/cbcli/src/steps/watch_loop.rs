@@ -83,8 +83,8 @@ extern "C" fn on_signal(signum: i32) {
     }
 }
 
-/// The command `day watch on` starts.
-fn loop_command(interval: Option<i64>) -> Option<Command> {
+/// The command `day watch on` and the bare start run.
+pub(super) fn loop_command(interval: Option<i64>) -> Option<Command> {
     let mut cmd = Command::new(std::env::current_exe().ok()?);
     cmd.arg("__day-watch")
         .env("CAREERBREW_NATIVE_STDOUT_TTY", "0");
