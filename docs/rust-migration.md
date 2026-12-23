@@ -11212,3 +11212,11 @@ Once a pull starts, an error ends that attempt without another pull.
 Ingest uses the same stored-event reader, promise tracking and memory sync as a pull.
 A malformed later line hands over before the first row is written.
 Python still handles stdin, raw tool replies, unsupported field types and plugin-provided rosters.
+
+#### Review cases for feed import (#1714)
+
+- **Hypothesis**: Keep a whole number above 64 bits and fall back from a null project title to its name on a repeat import.
+- **Measurement**: Compare with Python on hosted native-cli using a repeated import with a null title and a nested large integer.
+- **Success**: 0 output, file or event differences on supported inputs and 0 writes before hand-over.
+- **Pivot**: On 1 difference, narrow the supported input before any write.
+- **Anchor**: Review of PR 1714 and the Python CLI in this checkout (2026).
