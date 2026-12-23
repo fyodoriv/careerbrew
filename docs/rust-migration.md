@@ -8591,6 +8591,7 @@ maximum (RSS).
 | 50798811106 (2026-12-21) | same | 30 | 526,060 / 686,310 | 12.2 M / 11.6 M | 2.10 M / 2.18 M | 114 M / 108 M |
 | 50802698659 (2026-12-21) | bootstrap interval of the judged statistic | 30 | 533,120 / 306,830 | 0.45 M / 7.17 M (16x apart) | 919,600 / 2,168,210 | 34.2 M / 31.0 M |
 | 50804386091 (2026-12-21) | same | 100 | 160,450 / 119,670 | 8.11 M / 8.03 M | 998,410 / 1,500,630 | 29.2 M / 28.8 M |
+| 51288566183 (2026-12-23) | same | 100 | 178,370 / 197,030 | 0.57 M / 0.82 M | 2.26 M / 4.33 M | 52.3 M / 35.2 M |
 
 - The old method gave floors at or above the whole oracle cost (Linux oracle
   p95 0.57 s to 0.61 s, macOS 1.0 s to 1.1 s), so it is retired.
@@ -8598,13 +8599,18 @@ maximum (RSS).
   pre-registered limit. With 100 runs both Linux pairs agree (CPU 1.34x, RSS
   1.01x) and sit under the oracle (CPU p95 0.80 s to 0.82 s, RSS maximum
   65.6 MB). Registered for `rust-03` on Linux: CPU floor 160,450 us (ceiling
-  176,495 us), RSS floor 8,110,080 bytes (ceiling 8,921,088 bytes).
-- macOS CPU pairs agree (1.50x) but the larger floor, 1,500,630 us, is above
-  the oracle p95 (0.79 s to 0.96 s). Registering it would let a candidate run
-  70% to 110% slower and still activate, so macOS stays `unmeasured` and the
-  1.10 ratio applies. The macOS runner is noisier than 10% of the oracle's
-  cost; a quieter runner or a cheaper oracle case is the next step (a task
-  issue).
+  176,495 us), RSS floor 8,110,080 bytes (ceiling 8,921,088 bytes). The
+  2026-12-23 run reproduces Linux (CPU 1.11x apart and `registrable`, RSS
+  1.43x apart); the registered floor stays the more conservative one.
+- macOS CPU pairs agree within 3x (1.50x, then 1.92x) but every floor is
+  above the oracle p95 (1.5 s against 0.79 s to 0.96 s at 2026-12-21; 2.26 s
+  and 4.33 s against 1.11 s to 1.27 s at 2026-12-23). Registering one would
+  let a candidate run 70% to 110% slower and still activate, so macOS stays
+  `unmeasured` and the 1.10 ratio applies. The 2026-12-23 paired A/A ratio
+  (baseline 2 against baseline 1, the ratio `decide` judges) is 1.151 for
+  CPU and 0.992 for RSS: on this runner even two pure baselines exceed the
+  ratio, so a registrable macOS floor waits for a quieter runner or a
+  cheaper oracle case (task `rust-00-measure-macos-noise-floor`, #1184).
 
 This section is the record of the step. It replaces the old continuation notes. Those notes and the old
 draft pull request are not on the public repository.
@@ -8977,8 +8983,9 @@ came from. The OS is the baseline record's `os`; another OS is refused.
   p95 minus p5 of single samples) is retired: its floors were larger than the
   whole oracle cost.
 - `rust-03` is `measured` on Linux and `unmeasured` on macOS (2026-12-21,
-  run 50804386091 of `.github/workflows/noise-floor.yml`, two 100-run
-  baselines per OS; see "Noise-floor runs"). Every other step is `unmeasured`.
+  run 50804386091 of `.github/workflows/noise-floor.yml`; the 2026-12-23 run
+  51288566183 keeps macOS `unmeasured`; two 100-run baselines per OS; see
+  "Noise-floor runs"). Every other step is `unmeasured`.
 
 **Normalization registry** (`xtask/src/normalize.rs`). One list of rule ids
 per step and case. Rules apply to both sides before the compare. One rule
