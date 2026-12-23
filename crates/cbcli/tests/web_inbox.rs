@@ -238,13 +238,21 @@ fn a_ranked_project_allows_a_current_inbox_decision() {
         "settings.yaml",
         "timezone: Etc/UTC\nproject_priority: [synthetic]\n",
     );
-    let projects = "projects:\n  synthetic: {kind: project, title: Synthetic project, sources: [], tasks: [t002]}\n";
+    let projects = concat!(
+        "projects:\n  synthetic:\n    kind: project\n    title: Synthetic project\n",
+        "    tasks: [t002]\n    sources:\n",
+        "    - {kind: url, ref: 'https://example.com/synthetic-source', reference: false}\n",
+    );
     home.write("work/projects.yaml", projects);
     let accept = format!("/api/inbox/{}/accept", ids[0]);
     let (status, answer) = served(&home.post(&accept, &json!({})));
     assert_eq!(status, 200);
     let answer: Value = serde_json::from_str(&answer).unwrap();
     assert_eq!(answer["item"]["status"], "accepted");
+    assert_eq!(
+        answer["log"]["housekeeping"],
+        json!(["synthetic: url https://example.com/synthetic-source not read for ever"])
+    );
     assert_eq!(
         std::fs::read_to_string(home.data().join("work/projects.yaml")).unwrap(),
         projects

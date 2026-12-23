@@ -12637,3 +12637,6 @@ to check and the saved choices stay intact.
 The web planner and daily log use the saved project ranking when scoring
 open tasks. Inbox decisions can rebuild the log in a home with supported
 project records and leave those records in place.
+
+The web day log takes its five oldest housekeeping entries from the same
+stale source reader as Focus.

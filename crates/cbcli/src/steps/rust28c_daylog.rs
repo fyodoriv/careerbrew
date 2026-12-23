@@ -166,6 +166,7 @@ pub(in crate::steps) fn save_today<T>(
         &now,
     )?;
     let notes = match sources {
+        Some(_) if web => careerbrew_web::focus_views::day_housekeeping(&context, &now)?,
         Some(file) => housekeeping(&file, now)?,
         None => Vec::new(),
     };
