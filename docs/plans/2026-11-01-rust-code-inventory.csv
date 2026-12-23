@@ -167,7 +167,6 @@ scripts/hosted-gate.sh,port,rust-27,Port each assertion/helper with its domain s
 scripts/checkup.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/doctor.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/e2e.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-scripts/import-research.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/input-key.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/install-launcher.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/install.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here

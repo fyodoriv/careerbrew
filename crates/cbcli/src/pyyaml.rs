@@ -40,8 +40,19 @@ pub fn safe_dump(value: &Canon) -> Option<String> {
 /// `yaml.safe_dump(value, sort_keys=False, allow_unicode=True, width=width)`,
 /// or None. PyYAML keeps its default of 80 for a width of `2 * indent` or less.
 pub fn safe_dump_width(value: &Canon, width: usize) -> Option<String> {
+    dump(value, width, false)
+}
+
+/// `yaml.safe_dump(value, sort_keys=False, width=width)`: PyYAML's default
+/// `allow_unicode=False`, which escapes everything outside ASCII.
+pub fn safe_dump_ascii_width(value: &Canon, width: usize) -> Option<String> {
+    dump(value, width, true)
+}
+
+fn dump(value: &Canon, width: usize, ascii: bool) -> Option<String> {
     let node = node(value, 0)?;
     let mut e = Emitter::new(if width > INDENT * 2 { width } else { WIDTH });
+    e.ascii = ascii;
     e.node(&node, Ctx::Root)?;
     // expect_document_end, then the stream end.
     e.write_indent();
@@ -608,6 +619,8 @@ struct Emitter {
     out: String,
     /// PyYAML's `best_width`: where plain and quoted scalars fold.
     width: usize,
+    /// PyYAML's `allow_unicode=False`.
+    ascii: bool,
     column: usize,
     whitespace: bool,
     indention: bool,
@@ -621,6 +634,7 @@ impl Emitter {
         Emitter {
             out: String::new(),
             width,
+            ascii: false,
             column: 0,
             whitespace: true,
             indention: true,
@@ -732,7 +746,12 @@ impl Emitter {
     }
 
     fn scalar(&mut self, text: &[char], tag: Tag, implicit: bool, ctx: Ctx) -> Option<()> {
-        let a = analyze(text);
+        let mut a = analyze(text);
+        let printable = |c: &char| *c == '\n' || (' '..='~').contains(c);
+        if self.ascii && !text.iter().all(printable) {
+            a.allow_block_plain = false;
+            a.allow_single_quoted = false;
+        }
         let simple = ctx == Ctx::SimpleKey;
         let plain = implicit && !(simple && (a.empty || a.multiline)) && a.allow_block_plain;
         let split = !simple;
@@ -855,13 +874,15 @@ impl Emitter {
 
     fn write_double_quoted(&mut self, text: &[char], split: bool) {
         self.write_indicator("\"", true, false, false);
+        let ascii = self.ascii;
         let mut start = 0;
         for end in 0..=text.len() {
             let ch = text.get(end).copied();
             let raw = |c: char| {
                 (' '..='~').contains(&c)
-                    || ('\u{A0}'..='\u{D7FF}').contains(&c)
-                    || ('\u{E000}'..='\u{FFFD}').contains(&c)
+                    || (!ascii
+                        && (('\u{A0}'..='\u{D7FF}').contains(&c)
+                            || ('\u{E000}'..='\u{FFFD}').contains(&c)))
             };
             let escape = match ch {
                 None => true,

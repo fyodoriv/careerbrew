@@ -54,7 +54,7 @@ __pycache__/
 *.cbsync
 .DS_Store
 # Your own company research stays on this machine (issue #779): the batch files and what
-# scripts/import-research.py builds from them. The base research files stay public.
+# cargo xtask import-research builds from them. The base research files stay public.
 /knowledge/research/interview-research-*.yaml
 /knowledge/research/ai-policy-research-*.yaml
 /knowledge/companies-extra/
@@ -612,3 +612,5 @@ __pycache__/
 !/crates/live/tests/private_terms.rs
 !/crates/cbcli/tests/one_reader.rs
 !/crates/cbcli/tests/gone_terms.rs
+!/xtask/src/import_research.rs
+!/xtask/tests/import_research.rs

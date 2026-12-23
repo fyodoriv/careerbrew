@@ -595,7 +595,7 @@ fn research_stale(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     }
     if !rows.is_empty() {
         out.push_str(
-            "re-check with the browser-research skill, then rerun scripts/import-research.py\n",
+            "re-check with the browser-research skill, then rerun cargo xtask import-research\n",
         );
     }
     ok(out, 0)
