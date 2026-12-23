@@ -12,6 +12,7 @@ use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 type Fields = Vec<(Canon, Canon)>;
@@ -89,10 +90,12 @@ enum Source {
     Graph(String),
 }
 
-fn graph_token(row: &Fields) -> Option<String> {
-    if matches!(field(row, "auth"), Some(Canon::Str(method)) if method == "device") {
-        return None;
-    }
+fn graph_token(
+    row: &Fields,
+    network: &Transport,
+    allowed: Option<&[String]>,
+    refresh_started: Option<&AtomicBool>,
+) -> Option<String> {
     match field(row, "api") {
         None => {}
         Some(Canon::Str(api)) if api.trim_end_matches('/') == GRAPH_API => {}
@@ -101,6 +104,16 @@ fn graph_token(row: &Fields) -> Option<String> {
     let Canon::Str(reference) = field(row, "token")? else {
         return None;
     };
+    if matches!(field(row, "auth"), Some(Canon::Str(method)) if method == "device") {
+        if network.proxied("login.microsoftonline.com")
+            || careerbrew_sources::http::check_host("login.microsoftonline.com", allowed).is_err()
+        {
+            return None;
+        }
+        refresh_started?.store(true, Ordering::Relaxed);
+        return transport::outlook_bearer(network, &Canon::Map(row.clone()).to_json(), allowed)
+            .ok();
+    }
     transport::secret(reference).ok()
 }
 
@@ -161,6 +174,7 @@ pub fn load(
     zone: &str,
     days: std::ops::Range<i64>,
     outlook: Option<Vec<Fields>>,
+    refresh_started: Option<&AtomicBool>,
 ) -> Option<Calendar> {
     let mut rows = configured(store, root)?;
     let remote = outlook.is_some();
@@ -226,7 +240,12 @@ pub fn load(
                     }
                     allowed_hosts = Some(allowed);
                 }
-                sources.push(Source::Graph(graph_token(&row)?));
+                sources.push(Source::Graph(graph_token(
+                    &row,
+                    &network,
+                    allowed_hosts.as_ref()?.as_deref(),
+                    refresh_started,
+                )?));
             }
             _ => return None,
         }

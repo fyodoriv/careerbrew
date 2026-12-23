@@ -573,14 +573,19 @@ pub fn no_plugin_outlook(store: &Store) -> Option<()> {
 
 /// Read local calendars and the web planner's supported Graph sources.
 fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::Calendar> {
-    no_plugin_outlook(store)?;
-    let mut outlook = Vec::new();
-    for (file, key) in [
-        ("work/sources.yaml", "sources"),
-        ("work/connectors.yaml", "connectors"),
-    ] {
-        outlook.extend(outlook_sources(store, &root.join(file), key)?);
-    }
+    let outlook = if let Some(config) = &plan.outlook {
+        config.sources.clone()
+    } else {
+        no_plugin_outlook(store)?;
+        let mut rows = Vec::new();
+        for (file, key) in [
+            ("work/sources.yaml", "sources"),
+            ("work/connectors.yaml", "connectors"),
+        ] {
+            rows.extend(outlook_sources(store, &root.join(file), key)?);
+        }
+        rows
+    };
     if !plan.remote_calendars && !outlook.is_empty() {
         return None;
     }
@@ -596,6 +601,9 @@ fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::Cale
         zone.name(),
         plan.day.0..plan.day.0 + plan.days,
         plan.remote_calendars.then_some(outlook),
+        plan.outlook
+            .as_ref()
+            .map(|config| config.refresh_started.as_ref()),
     )
 }
 
@@ -724,6 +732,13 @@ pub fn plan_time(root: &Path, wall: i64) -> Option<String> {
     ))
 }
 
+/// The day-end caller supplies its effective Outlook sources and tracks when
+/// a credential refresh may have written state.
+pub struct Outlook {
+    pub sources: Vec<Vec<(Canon, Canon)>>,
+    pub refresh_started: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
 /// The clock of one run.
 pub struct DayPlan {
     /// Local wall-clock microseconds since the epoch.
@@ -739,6 +754,7 @@ pub struct DayPlan {
     pub calendar_notes: bool,
     /// Read a configured Graph calendar while building the web planner.
     pub remote_calendars: bool,
+    pub outlook: Option<Outlook>,
 }
 
 impl DayPlan {
@@ -750,6 +766,7 @@ impl DayPlan {
             next_step: true,
             calendar_notes: true,
             remote_calendars: false,
+            outlook: None,
         }
     }
 }

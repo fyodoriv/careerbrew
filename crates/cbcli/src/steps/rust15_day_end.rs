@@ -15,6 +15,10 @@ use careerbrew_day::{handoff, page, pm_checks, pm_report};
 use careerbrew_vault::canon::Canon;
 use serde_json::{json, Map};
 use std::path::Path;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+};
 
 const OWNER: &str = "end-of-day";
 const DASHBOARD: &str = "careerbrew open --view dashboard";
@@ -55,7 +59,10 @@ pub(super) fn end_file_ok(rel: &str) -> bool {
 pub(super) fn configured_file(rel: &str) -> bool {
     matches!(
         rel,
-        "day/calendars.yaml" | "work/sources.yaml" | "work/connectors.yaml"
+        "day/calendars.yaml"
+            | "work/sources.yaml"
+            | "work/connectors.yaml"
+            | "work/outlook-auth.json"
     )
 }
 
@@ -412,11 +419,22 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Out
     let counts = [of("prs"), of("questions"), others];
     let counted = json!({"prs": counts[0], "questions": counts[1], "other": counts[2]});
 
-    let slack_source = super::super::rust28b2_collect::evidence_sources(
-        root, &store, &plan.installed,
-    )?
-    .iter()
-    .any(|(_, source)| matches!(super::get(source, "kind"), Some(Canon::Str(kind)) if kind == "slack"));
+    let sources = super::super::rust28b2_collect::evidence_sources(root, &store, &plan.installed)?;
+    let is_kind = |source: &Canon, wanted| matches!(super::get(source, "kind"), Some(Canon::Str(kind)) if kind == wanted);
+    let slack_source = sources.iter().any(|(_, source)| is_kind(source, "slack"));
+    let outlook = sources
+        .into_iter()
+        .filter(|(_, source)| is_kind(source, "outlook"))
+        .map(|(_, source)| match source {
+            Canon::Map(fields) => Some(fields),
+            _ => None,
+        })
+        .collect::<Option<_>>()?;
+    let refresh_started = Arc::new(AtomicBool::new(false));
+    let outlook = careerbrew_day::loader::Outlook {
+        sources: outlook,
+        refresh_started: Arc::clone(&refresh_started),
+    };
     let mut claim_failed = false;
     let check = |saved: &daylog::Saved| {
         let workday = |date| daylog::is_workday(&saved.work_days, date);
@@ -478,8 +496,8 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Out
     };
     let file_ok =
         |rel: &str| end_file_ok(rel) || configured_file(rel) || (by_clock && clock_loop_file(rel));
-    let saved = daylog::save_for_end(ctx, wall, cfg, &file_ok, check);
-    if claim_failed {
+    let saved = daylog::save_for_end(ctx, wall, cfg, outlook, &file_ok, check);
+    if claim_failed || (saved.is_none() && refresh_started.load(Ordering::Relaxed)) {
         return failed();
     }
     let Some((_, Some(ready))) = saved? else {

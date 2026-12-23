@@ -180,11 +180,13 @@ pub(in crate::steps) fn save_for_end<T>(
     ctx: &Ctx,
     wall: i64,
     cfg: Option<careerbrew_day::loader::Cfg>,
+    outlook: careerbrew_day::loader::Outlook,
     also: &dyn Fn(&str) -> bool,
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
     let mut today = DayPlan::new(wall);
     today.remote_calendars = true;
+    today.outlook = Some(outlook);
     save(ctx, today, false, false, cfg, also, check)
 }
 

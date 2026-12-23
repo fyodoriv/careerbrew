@@ -2678,4 +2678,52 @@ fn first_day_end_matches_python_with_a_recorded_outlook_calendar() {
         "first end reads Outlook calendar events",
     );
     assert_eq!(end.code, Some(0));
+    let login = fixtures.join("login.microsoftonline.com");
+    std::fs::create_dir_all(&login).unwrap();
+    std::fs::write(
+        login.join("organizations_oauth2_v2.0_token.json"),
+        r#"{"access_token":"synthetic-access","expires_in":3600}"#,
+    )
+    .unwrap();
+    plant(&home, "work/outlook-auth.json", "{\"reconnect\": true}");
+    plant(
+        &home,
+        "work/connectors.yaml",
+        "connectors:\n- {kind: outlook, auth: device, client_id: synthetic, token: 'env:SYNTHETIC_OUTLOOK'}\n",
+    );
+    let (device, _) = compare_live(&home, &args, true, "first end refreshes Outlook sign-in");
+    assert_eq!(device.code, Some(0));
+    std::fs::write(graph.join("v1.0_me_calendarView.json"), "invalid").unwrap();
+    let failed = observe(&home, &args, &Side::Native);
+    assert_eq!(failed.code, Some(2));
+    let state: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(home.data.join("work/outlook-auth.json")).unwrap())
+            .unwrap();
+    assert_eq!(state["reconnect"], false);
+    assert!(!home.data.join("day/work-2026-11-20.json").exists());
+
+    std::fs::write(graph.join("v1.0_me_calendarView.json"), r#"{"value":[]}"#).unwrap();
+    plant(&home, "work/connectors.yaml", "connectors: []\n");
+    plant(
+        &home,
+        "plugins.lock.json",
+        r#"{"plugins":{"sample":{"name":"sample","version":"1","origin":"plugin:sample"}}}"#,
+    );
+    plant(
+        &home,
+        "plugins/sample/careerbrew-plugin.yaml",
+        "name: sample\nversion: '1'\nprovides: {evidence_sources: sources.yaml}\n",
+    );
+    plant(
+        &home,
+        "plugins/sample/sources.yaml",
+        "sources: [{kind: outlook, token: 'env:SYNTHETIC_OUTLOOK'}]\n",
+    );
+    let (plugin, _) = compare_live(
+        &home,
+        &args,
+        true,
+        "first end reads a plugin Outlook calendar",
+    );
+    assert_eq!(plugin.code, Some(0));
 }
