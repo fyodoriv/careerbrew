@@ -209,8 +209,7 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
         files: &[],
     });
     for args in FORMS {
-        let native = *args == ["work", "focus"] || args.get(1) == Some(&"pm-grade");
-        assert_eq!(assert_same(&home, args, native, "rust28c-note"), native);
+        assert_same(&home, args, true, "rust28c-note");
     }
     let populated = prepare_setup(&Setup {
         id: "rust28c-populated-grade",

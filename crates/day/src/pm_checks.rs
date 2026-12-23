@@ -1,10 +1,8 @@
 //! The PM update's machine checks from `day/log.py`: `content_checks`
 //! (issue #226) and `unlinked_refs` (issue #227).
 //!
-//! `content_checks_for` reads any text with Python's `re` rules.
-//! `content_checks` and `unlinked_refs` serve `day send` for a day with no
-//! done rows. `unlinked_refs` uses ASCII rules: it is right only for text
-//! that `plain_text` accepts.
+//! `content_checks_for` and `unlinked_refs` use Python's text rules.
+//! `content_checks` serves `day send` for a day with no done rows.
 //! No state: every call reads only its arguments.
 use crate::pm_text::{is_draft, plain, Ticket, DRAFT_PREFIX};
 use crate::{casefold_full, field, splitlines, strip, text, words};
@@ -14,16 +12,16 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
-fn re(pattern: &str) -> Regex {
-    Regex::new(pattern).expect("static pattern")
-}
-
-static URL: LazyLock<Regex> = LazyLock::new(|| re(r"https?://\S+"));
-static LINKED: LazyLock<Regex> = LazyLock::new(|| {
-    re(r"\[[^\]\n]*\]\([^)\s]*\)|<(?:https?://|mailto:|[#@!])[^>\n]*>|https?://\S+")
+static URL: LazyLock<Re> = LazyLock::new(|| Re::new(r"https?://\S+", false));
+static LINKED: LazyLock<Re> = LazyLock::new(|| {
+    Re::new(
+        r"\[[^\]\n]*\]\([^)\s]*\)|<(?:https?://|mailto:|[#@!])[^>\n]*>|https?://\S+",
+        false,
+    )
 });
-static TICKET: LazyLock<Regex> = LazyLock::new(|| re(r"\b([A-Z][A-Z0-9]+)-\d+\b"));
-static TRACKER: LazyLock<Regex> = LazyLock::new(|| re(r"/browse/([A-Z][A-Z0-9]+)-\d+\b"));
+static PR: LazyLock<Re> = LazyLock::new(|| Re::new(r"(?<![\w&/#])#\d+\b", false));
+static TICKET: LazyLock<Re> = LazyLock::new(|| Re::new(r"\b([A-Z][A-Z0-9]+)-\d+\b", false));
+static TRACKER: LazyLock<Re> = LazyLock::new(|| Re::new(r"/browse/([A-Z][A-Z0-9]+)-\d+\b", false));
 
 /// `project_priority.STANDARDS`: key-shaped words that are never keys when
 /// no ranked project names a ticket project.
@@ -229,11 +227,6 @@ pub fn content_checks(value: &str) -> Vec<&'static str> {
         .collect()
 }
 
-/// Python's `\w` for a `plain_text` character.
-fn word(c: char) -> bool {
-    c.is_ascii_alphanumeric() || c == '_'
-}
-
 /// True when a reference could touch a character that is part of a word for
 /// Rust's `\b` and not for Python's: a combining mark, a join control or a
 /// connector other than `_`. The two then disagree on where a ticket ends.
@@ -241,27 +234,6 @@ pub fn reads_marks_apart(text: &str) -> bool {
     static APART: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"[[\p{M}\p{Join_Control}\p{Pc}]--_]").expect("fixed pattern"));
     text.chars().any(|c| c.is_ascii_digit()) && APART.is_match(text)
-}
-
-/// `_PR_REF.search(bare)`: `(?<![\w&/#])#\d+\b`.
-fn pr_ref(bare: &str) -> bool {
-    let chars: Vec<char> = bare.chars().collect();
-    for (i, &c) in chars.iter().enumerate() {
-        if c != '#' {
-            continue;
-        }
-        if i > 0 && (word(chars[i - 1]) || matches!(chars[i - 1], '&' | '/' | '#')) {
-            continue;
-        }
-        let mut j = i + 1;
-        while j < chars.len() && chars[j].is_ascii_digit() {
-            j += 1;
-        }
-        if j > i + 1 && (j == chars.len() || !word(chars[j])) {
-            return true;
-        }
-    }
-    false
 }
 
 /// `unlinked_refs(text)` with no ranked project: how many lines name a PR
@@ -280,26 +252,27 @@ pub fn unlinked_refs_for(text: &str, named: &BTreeSet<String>) -> usize {
 pub fn unlinked_lines_for(text: &str, named: &BTreeSet<String>) -> Vec<String> {
     let linked: BTreeSet<String> = URL
         .find_iter(text)
-        .flat_map(|url| {
-            TRACKER
-                .captures_iter(url.as_str())
-                .map(|m| m[1].to_owned())
-                .collect::<Vec<_>>()
-        })
+        .into_iter()
+        .flat_map(|(url, _)| TRACKER.find_iter(&url))
+        .filter_map(|(_, groups)| groups.into_iter().next().flatten())
         .collect();
     crate::splitlines(text)
         .into_iter()
         .filter(|line| {
-            let bare = LINKED.replace_all(line, " ");
-            pr_ref(&bare)
-                || TICKET.captures_iter(&bare).any(|m| {
-                    let prefix = &m[1];
-                    linked.contains(prefix)
-                        || if named.is_empty() {
-                            !STANDARDS.contains(&prefix)
-                        } else {
-                            named.contains(prefix)
-                        }
+            let bare = LINKED.sub(line, " ");
+            PR.search(&bare)
+                || TICKET.find_iter(&bare).iter().any(|(_, groups)| {
+                    groups
+                        .first()
+                        .and_then(Option::as_deref)
+                        .is_some_and(|prefix| {
+                            linked.contains(prefix)
+                                || if named.is_empty() {
+                                    !STANDARDS.contains(&prefix)
+                                } else {
+                                    named.contains(prefix)
+                                }
+                        })
                 })
         })
         .map(|line| crate::strip(&line).to_owned())

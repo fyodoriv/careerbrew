@@ -264,7 +264,10 @@ pub(crate) fn parse_command(
                 }
             };
             let signed_limit = name == "report.list" && flag == "--top" && spec.kind == "int";
-            if word.starts_with('-') && !signed_limit {
+            let standup_stream = name == "work.standup"
+                && matches!(flag, "--rows" | "--talk" | "--extra" | "--proof")
+                && word == "-";
+            if word.starts_with('-') && !signed_limit && !standup_stream {
                 return None;
             }
             let value = value_of(spec, word)?;

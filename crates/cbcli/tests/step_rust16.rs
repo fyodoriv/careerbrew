@@ -3865,10 +3865,14 @@ fn lines_are_redacted_as_say_does() {
         native(&plan, &["day", "plan"]),
         "[REDACTED] 2026-11-20: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0\n"
     );
-    // The reader refuses when a term could match across two `say` texts.
-    // The writer redacts each text on its own, so it never refuses.
+    // Read and write commands redact each say message separately.
     let running = prepare_setup(&SAY_LOOP);
-    refuses(&running, &["day", "loop", "status"], "say-loop status");
+    assert_same(
+        &running,
+        &["day", "loop", "status"],
+        true,
+        "say-loop status",
+    );
     assert!(assert_same(
         &running,
         &["day", "loop", "end"],

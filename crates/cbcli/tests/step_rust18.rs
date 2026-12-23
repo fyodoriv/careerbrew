@@ -439,7 +439,7 @@ fn work_plan_matches_python() {
             ),
         ],
     });
-    refused(&old, &["work", "plan"], "work.plan old link field");
+    same(&old, &["work", "plan"], "work.plan old link field");
 }
 
 /// Negative control: two homes that differ give different results, so the
@@ -514,7 +514,7 @@ fn work_plan_uses_legacy_links_and_week_dates_with_team_settings() {
     let existing = std::fs::read_to_string(&manifest).unwrap();
     std::fs::write(
         manifest,
-        format!("{existing}\nsettings_defaults:\n  work_start: '08:30'\n  project_priority: [synthetic/test]\n"),
+        format!("{existing}\nsettings_defaults:\n  work_start: '08:30'\n  project_priority: ['synthetic=synthetic/test']\n"),
     )
     .unwrap();
     same(
@@ -1182,6 +1182,7 @@ fn focus_and_recorded_pm_grade_use_a_custom_ladder() {
         ],
     });
     native_checkout(&mut home);
+    with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T09:00:00");
     same(&home, &["work", "focus"], "focus uses the custom target");
     assert_same_tty(&home, &["work", "focus"], "focus explains the missing note");
     let args = ["day", "pm-grade", "--json", "--record"];
@@ -1440,9 +1441,8 @@ fn plugin_grant_shows_work_plan_and_standup_titles() {
         same(&h, args, "business text with an explicit plugin grant");
     }
     let args = &["day", "log", "--show"];
-    refused(&h, args, "day log still hands over with a plugin grant");
-    assert_refused(&h, args, "day log grant before writes");
-    assert!(!h.data.join("day/log-2026-11-20.md").exists());
+    same(&h, args, "day log shows the report with a plugin grant");
+    assert!(h.data.join("day/log-2026-11-20.md").is_file());
 }
 
 #[test]
