@@ -1,289 +1,36 @@
 name: CI
-run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.part == 'record-steps' && 'Record step answers' || '' }}
-
-# The hosted copy of the local gate: `scripts/setup.sh`, then `scripts/check.sh`,
-# the same commands a contributor runs, split into parts that run in parallel
-# (gate-part.yml; docs/ci.md, "Parallel parts"). It runs on GitHub's standard runners,
-# which are free for a public repository. Read docs/ci.md before you change it.
-# Every job here runs on Linux (issue #880): no pull request or push waits for one
-# of the account's few macOS runners. macOS coverage is macos-nightly.yml and the
-# owner's local gate (xtask/tests/gate_parts.rs fails on a macOS runner here).
-#
-# Safety:
-# - No secrets are used. A fork pull request gets a read-only token.
-# - No `private/` data and no real `.env` exist on a runner. Tests use synthetic data.
-# - Only manual recording uploads changed synthetic step answers. Never upload logs or traces.
-# - The owner's private-pattern check cannot run here: its pattern file lives
-#   only on the owner's machine. The local pre-push hook stays the authority.
-# - Never change the trigger to `pull_request_target`.
+run-name: Record the #1357 Python census
 
 on:
-  pull_request:
-    branches: [main]
-    # A draft runs the short part only; marking it ready runs the whole gate (docs/ci.md, "Which event runs which jobs").
-    types: [opened, synchronize, reopened, ready_for_review]
-  push:
-    branches: [main]
-  schedule:
-    - cron: "23 4 * * *"
   workflow_dispatch:
-    inputs:
-      part:
-        description: run one part only; it reports no local-gate
-        type: choice
-        options: [all, checks, e2e, native, native-cli, xtask, transport-repeat, record-steps]
-        default: all
-      suites:
-        description: Space-separated Cargo test names for record-steps (e.g. step_one_reader)
-        type: string
-        default: ""
-      cold:
-        description: skip dependency caches (re-measure, docs/ci.md "Dependency caches")
-        type: boolean
-        default: false
-      rust_cache:
-        description: reuse compiled Rust dependencies (turn off for a control run)
-        type: boolean
-        default: true
 
 permissions:
   contents: read
 
-concurrency:
-  # Main pushes replace the pending run and let the running gate finish.
-  group: >-
-    ci-${{ github.event_name }}-${{ github.event_name == 'push' && github.ref
-    || github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name != 'push' }}
-
 jobs:
-  record-steps:
-    if: github.event_name == 'workflow_dispatch' && inputs.part == 'record-steps'
+  record-census:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    permissions:
-      contents: read
+    timeout-minutes: 25
     env:
       CAREERBREW_POSTHOG_KEY: ""
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          enable-cache: false
-          python-version: "3.12.16"
-      - name: Check for a process tracer
+      - name: Set up the pinned Rust compiler
         run: |
-          if ! command -v strace; then
-            sudo apt-get update -qq
-            sudo apt-get install -y strace
-          fi
-      - name: Record twice and replay the selected suites without Python
-        id: record
-        env:
-          STEP_SUITES: ${{ inputs.suites }}
-        run: scripts/step-oracle.sh hosted
-      - name: Upload changed answers only
-        if: steps.record.outputs.changed == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          rustc --version
+          dirname "$(rustup which rustc)" >> "$GITHUB_PATH"
+          cargo fetch --locked
+      - name: Record the census in the synthetic checkout
+        run: |
+          env -u GITHUB_ACTIONS CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 cargo xtask python-need --write
+          git diff --exit-code HEAD^ HEAD -- . ':!.github/workflows/ci.yml'
+          git diff --stat -- config/python-need.csv
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: step-answers
-          path: ${{ runner.temp }}/step-answers/step_*.json
+          name: python-census
+          path: config/python-need.csv
           if-no-files-found: error
-          retention-days: 7
-
-  readiness:
-    if: github.event_name == 'pull_request'
-    uses: ./.github/workflows/public-readiness.yml
-
-  # A draft's one quick job. It never satisfies the required check.
-  quick:
-    if: github.event.pull_request.draft
-    name: draft quick (ubuntu-24.04)
-    uses: ./.github/workflows/gate-part.yml
-    with:
-      os: ubuntu-24.04
-      steps: docs leaks format lint rust-fmt rust-inventory
-      skip_release: true
-      gitleaks_asset: linux_x64
-      gitleaks_sha256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
-
-  # A push whose tree already passed the whole gate on its pull request skips the
-  # heavy jobs. A missing or unreadable marker, or a changed cache input (only
-  # `main` saves those caches), runs everything.
-  marker:
-    if: github.event_name == 'push'
-    name: gate marker
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      hit: ${{ steps.marker.outputs.hit }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Look up the marker of this tree
-        id: marker
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          BEFORE: ${{ github.event.before }}
-        run: |
-          hit=false
-          if changed="$(git diff --name-only "$BEFORE" HEAD -- ':(glob)**/Cargo.lock' rust-toolchain.toml web/package-lock.json)" && [ -z "$changed" ]; then
-            key="gate-ok-$(git rev-parse 'HEAD^{tree}')"
-            query="[.actions_caches[] | select(.key == \"$key\" and (.ref | startswith(\"refs/pull/\")))] | length"
-            if found="$(gh api "repos/$REPO/actions/caches?key=$key&per_page=100" --jq "$query")" && [ "$found" -gt 0 ]; then
-              hit=true
-            fi
-          fi
-          echo "hit=$hit" >> "$GITHUB_OUTPUT"
-
-  linux:
-    needs: [readiness, marker]
-    if: >-
-      !cancelled() && !github.event.pull_request.draft && needs.marker.outputs.hit != 'true' &&
-      (github.event_name != 'pull_request' ||
-        (needs.readiness.result == 'success' && needs.readiness.outputs.docs_only == 'false'))
-    name: ${{ matrix.part.name }} (ubuntu-24.04)
-    strategy:
-      fail-fast: false
-      matrix:
-        part:
-          - name: checks
-            unit_jobs: 4
-            steps: docs python-growth activation-anchors learnings leaks sources handbook ai-coverage stories secrets tasks merges format lint types unit gate-tests registry public-cards card-code web-types web-lint web-unit web-build
-          - name: e2e-1
-            select: e2e
-            steps: e2e
-            shard: 1/2
-          - name: e2e-2
-            select: e2e
-            steps: e2e
-            shard: 2/2
-    uses: ./.github/workflows/gate-part.yml
-    with:
-      # Pinned standard images; never a larger runner. Only the Linux parts compare
-      # approved pictures: CAREERBREW_VISUAL_PICTURES in gate-part.yml (docs/ci.md).
-      os: ubuntu-24.04
-      selected: ${{ !inputs.part || inputs.part == 'all' || inputs.part == (matrix.part.select || matrix.part.name) }}
-      steps: ${{ matrix.part.steps }}
-      shard: ${{ matrix.part.shard || '' }}
-      unit_jobs: ${{ matrix.part.unit_jobs || 2 }}
-      gitleaks_asset: linux_x64
-      cold: ${{ inputs.cold == true }}
-      rust_cache: ${{ github.event_name != 'workflow_dispatch' || inputs.rust_cache == true }}
-      gitleaks_sha256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
-
-  linux-rust:
-    needs: [readiness, marker]
-    if: >-
-      !cancelled() && !github.event.pull_request.draft && needs.marker.outputs.hit != 'true' &&
-      (github.event_name != 'pull_request' ||
-        (needs.readiness.result == 'success' && needs.readiness.outputs.docs_only == 'false' &&
-          needs.readiness.outputs.web_only == 'false'))
-    name: ${{ matrix.part.name }} (ubuntu-24.04)
-    strategy:
-      fail-fast: false
-      matrix:
-        part:
-          - name: native
-            steps: exercises rust-fmt rust-clippy rust-test rust-inventory rust-policy-io
-            rust_group: workspace-libs
-            skip_release: true
-          - name: native-cli
-            steps: rust-test
-            rust_group: cli-nextest
-            skip_release: true
-          - name: xtask
-            steps: rust-test
-            rust_group: xtask-nextest
-    uses: ./.github/workflows/gate-part.yml
-    with:
-      os: ubuntu-24.04
-      selected: ${{ !inputs.part || inputs.part == 'all' || inputs.part == matrix.part.name }}
-      rust_group: ${{ matrix.part.rust_group }}
-      steps: ${{ matrix.part.steps }}
-      gitleaks_asset: linux_x64
-      cold: ${{ inputs.cold == true }}
-      skip_release: ${{ matrix.part.skip_release == true }}
-      rust_cache: ${{ github.event_name != 'workflow_dispatch' || inputs.rust_cache == true }}
-      gitleaks_sha256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
-
-  # A manual run only: 50 repeats of the transport tests (issue #1458).
-  transport-repeat:
-    if: github.event_name == 'workflow_dispatch' && inputs.part == 'transport-repeat'
-    name: transport repeat (ubuntu-24.04)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Rust toolchain (the pin in rust-toolchain.toml)
-        run: |
-          pin="$(sed -nE 's/^channel = "([0-9.]+)"$/\1/p' rust-toolchain.toml)"
-          [ -n "$pin" ] || { echo "no Rust pin found in rust-toolchain.toml" >&2; exit 1; }
-          rustup toolchain install "$pin" --profile minimal --no-self-update
-      - name: Transport tests, 50 times
-        run: scripts/transport-repeat.sh
-
-  # The required check is `local-gate`. GitHub counts a skipped required check as
-  # passed, so a draft and a one-part run must not carry that name at all.
-  gate-linux:
-    name: ${{ github.event.pull_request.draft && 'draft (no gate yet)' || (inputs.part && inputs.part != 'all' && 'one part (no gate)') || 'local-gate' }}
-    needs: [readiness, marker, linux, linux-rust]
-    if: ${{ !cancelled() && !github.event.pull_request.draft && (!inputs.part || inputs.part == 'all') }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Require the selected checks
-        env:
-          EVENT: ${{ github.event_name }}
-          GATED: ${{ needs.marker.outputs.hit }}
-          READY: ${{ needs.readiness.result }}
-          DOCS: ${{ needs.readiness.outputs.docs_only }}
-          WEB: ${{ needs.readiness.outputs.web_only }}
-          RESULT: ${{ needs.linux.result }}
-          RUST_RESULT: ${{ needs.linux-rust.result }}
-        run: |
-          if [ "$EVENT" = pull_request ]; then
-            [ "$READY" = success ] || exit 1
-            case "$DOCS:$WEB:$RESULT:$RUST_RESULT" in
-              true:false:skipped:skipped|false:true:success:skipped|false:false:success:success) exit 0 ;;
-              *) exit 1 ;;
-            esac
-          fi
-          if [ "$EVENT:$GATED" = push:true ]; then
-            [ "$RESULT:$RUST_RESULT" = skipped:skipped ]
-            exit
-          fi
-          [ "$RESULT" = success ] && [ "$RUST_RESULT" = success ]
-
-      # Only a run of every part marks its tree; the push to `main` looks it up.
-      - name: Name the marker of the tested tree
-        id: tree
-        if: github.event_name == 'pull_request' && needs.linux.result == 'success' && needs.linux-rust.result == 'success'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
-        run: |
-          tree="$(gh api "repos/$REPO/git/commits/$SHA" --jq .tree.sha)"
-          printf 1 > gate-ok
-          echo "key=gate-ok-$tree" >> "$GITHUB_OUTPUT"
-
-      - name: Save the marker
-        if: steps.tree.outputs.key != ''
-        continue-on-error: true
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: gate-ok
-          key: ${{ steps.tree.outputs.key }}
+          retention-days: 1
