@@ -12570,3 +12570,11 @@ Not ported yet: a plugin terminal, a terminal that is not UTF-8, and a stored ro
 - **Success**: 0 differences from Python in 7 forms, piped and on a terminal.
 - **Pivot**: if 1 or more form still differs after 2 fix rounds, that form stays not ported yet, with the reason named.
 - **Anchor**: census `config/python-need.csv`.
+
+## Setup and receipt recovery (#1834)
+
+- **Hypothesis**: A used home can keep its existing machine settings and report receipt and pairing failures without retrying a write in Python.
+- **Measurement**: Run `gh workflow run ci.yml --ref <branch> -f part=native-cli` and compare synthetic used-home output, status and files.
+- **Success**: 0 output or file differences on supported inputs and 0 changes to saved data on a recovery refusal.
+- **Pivot**: At 1 changed effect, keep the affected input class open.
+- **Anchor**: https://github.com/fyodoriv/careerbrew/issues/1834
