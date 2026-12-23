@@ -69,7 +69,10 @@ pub fn due_from(value: &str, said: NaiveDate) -> String {
     {
         return (said + Duration::days((4 - said.weekday() as i64).max(0))).to_string();
     }
-    if low.contains("next week") {
+    if Regex::new(r"\bnext\s+week\b")
+        .expect("next week regex")
+        .is_match(&low)
+    {
         return (said + Duration::days(7 - said.weekday() as i64)).to_string();
     }
     let weekday =

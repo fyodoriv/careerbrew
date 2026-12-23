@@ -62,6 +62,10 @@ With a study goal and no tasks yet, `day plan` and `day next` can schedule study
 
 Today's plan uses the time left in the workday, including when you approve a goal. An owner can use `goals set` to queue a later goal while the nearer one still drives today’s plan. `goals add-long-term` leaves that plan unchanged. The `day plan` report lists tasks that need to be split or moved.
 
+The native planner and work focus use the selected team's work hours and days when there is no personal override.
+
+The native PM grade uses the selected team's target level on the generic ladder and keeps the command's usual output visibility.
+
 **Setup (2/5)** — Projects and calendar improve the plan.
 
 - **Actions** — `day.plan`, `day.next`, `work.plan`
@@ -87,6 +91,8 @@ Today's plan uses the time left in the workday, including when you approve a goa
 **Work · Rank 5.** `careerbrew day wrap`, `careerbrew day handoff`, `careerbrew day sessions-page`. [Workflow guide](integrations.md).
 
 **Setup (2/5)** — Workday logs and session records.
+
+Native `day wrap` uses the selected team's end time and wrap duration when there is no personal override.
 
 - **Actions** — `day.handoff`, `day.end`, `day.wrap`, `day.sessions-page`
 - **Stories** — `US-85`, `US-106`, `US-115`
@@ -132,6 +138,8 @@ Today's plan uses the time left in the workday, including when you approve a goa
 
 **Setup (3/5)** — Tracked projects and approved message sources for detection.
 
+Native promise scan can add a promise from a retained outgoing message. It keeps the matching thread recipient and source link and skips an event that already has a promise. The promise list follows the installed plugin’s business-reading policy.
+
 - **Actions** — `work.promise.list`, `work.promise.scan`, `work.promise.add`, `work.promise.accept`, `work.promise.stats`, `work.promise.done`, `work.promise.dropped`, `work.promise.step`
 - **Stories** — `US-99`
 
@@ -143,6 +151,8 @@ If saved PM records are unreadable, restore them before recording what you sent 
 **Work · Rank 5.** Today, `careerbrew day send`, `careerbrew day pm-grade`, `careerbrew work promise outcomes`. [Workflow guide](integrations.md).
 
 **Setup (3/5)** — Projects, ladder and evidence improve the draft.
+
+Native PM send and PM grade use a saved edit when one exists. PM grade can build its draft from the supported saved calendar, project and evidence records used by the day log. Slack send checks for earlier attempts under the send lock. The native PM send checks the saved day log, shown draft and Slack send state before writing a new draft. If a record is unreadable, the command names the affected record and asks you to restore it before retrying.
 
 - **Actions** — `day.send`, `day.pm-sent`, `day.pm-grade`, `work.promise.outcomes`
 - **Stories** — `US-59`, `US-88`, `US-110`
@@ -264,6 +274,12 @@ Accepting a suggestion to mark a task done closes it without recording hours.
 **Work · Rank 15.** `/work`, `careerbrew day run --json`, `careerbrew day check --json`. [Workflow guide](agent-hosts.md).
 
 **Setup (4/5)** — Agent host, configured steps and any needed plugin access.
+
+If the native loop command reports an unreadable loop record, restore `day/loops.json` from a good backup. When the day watcher holds the shutdown lock, `careerbrew day loop end` uses the existing watcher shutdown path.
+
+The native handoff can read existing promise links in project files written in YAML flow style. Work plans and the daily schedule use saved project priority when ranking tasks. Standup accepts YAML row files with project fields and source links.
+
+A native late catch-up that another pass already completed stays current.
 
 - **Actions** — `day.run`, `day.update`, `day.check`, `day.start`, `day.active`, `day.history`, `day.render`, `day.question.add`, `day.question.list`, `day.question.recheck`, `day.question.close`, `day.loop`
 - **Watch loop** — `day loop pass`, `run`, and `catch-up` use the Rust executor in [supported configurations](plugins.md#work-steps).
