@@ -227,9 +227,33 @@ fn fake_collector() -> (String, mpsc::Receiver<String>) {
         let (mut stream, _) = listener.accept().unwrap();
         let mut bytes = Vec::new();
         let mut buffer = [0u8; 4096];
-        // One read is enough for the small test request: head + body in one send.
-        let read = stream.read(&mut buffer).unwrap();
-        bytes.extend_from_slice(&buffer[..read]);
+        // Read the head and the declared body: one read is not guaranteed to
+        // carry the whole request (the hosted Linux runner splits the send).
+        loop {
+            let read = stream.read(&mut buffer).unwrap();
+            if read == 0 {
+                break;
+            }
+            bytes.extend_from_slice(&buffer[..read]);
+            if let Some(end) = bytes.windows(4).position(|w| w == b"\r\n\r\n") {
+                let length = bytes[..end]
+                    .windows(15)
+                    .position(|w| w == b"Content-Length:")
+                    .and_then(|at| {
+                        let digits: String = bytes[at + 15..end]
+                            .iter()
+                            .skip_while(|b| !b.is_ascii_digit())
+                            .take_while(|b| b.is_ascii_digit())
+                            .map(|b| *b as char)
+                            .collect();
+                        digits.parse::<usize>().ok()
+                    })
+                    .unwrap_or(0);
+                if bytes.len() >= end + 4 + length {
+                    break;
+                }
+            }
+        }
         let text = String::from_utf8_lossy(&bytes).into_owned();
         stream
             .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
