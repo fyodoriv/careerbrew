@@ -25,12 +25,19 @@
 //! `--test-scope` is refused.
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output};
 
+// The HTTP request loop, built into this binary so its dead-server behavior is
+// checked without the verifier's own runtime.
 #[allow(dead_code)]
-mod catalog {
-    include!("fixtures/capture/catalog.rs");
+mod capture_actions {
+    include!("../src/capture_actions.rs");
 }
+#[allow(dead_code)]
+mod capture_http {
+    include!("../src/capture_http.rs");
+}
+use capture_actions::catalog;
 
 const XTASK: &str = env!("CARGO_BIN_EXE_careerbrew-xtask");
 
@@ -111,7 +118,14 @@ fn oracle_candidate(dir: &Path, extra: &str) -> PathBuf {
     )
 }
 
-fn read(out: &Path) -> serde_json::Value {
+/// The record of one verify run. A run that wrote none reports its own error.
+fn read(out: &Path, result: &Output) -> serde_json::Value {
+    assert!(
+        out.exists(),
+        "verify wrote no record ({}): {}",
+        result.status,
+        String::from_utf8_lossy(&result.stderr)
+    );
     serde_json::from_slice(&std::fs::read(out).unwrap()).unwrap()
 }
 
@@ -132,7 +146,7 @@ fn a_candidate_identical_to_the_oracle_passes() {
     );
     assert!(String::from_utf8_lossy(&result.stdout)
         .contains("step=rust-03 cases=47 passed=47 failed=none"));
-    let value = read(&out);
+    let value = read(&out, &result);
     assert_eq!(value["schema"], "careerbrew-migration-verify-v1");
     assert_eq!(value["step"], "rust-03");
     assert_eq!(value["case_count"], 47);
@@ -232,7 +246,7 @@ fn a_planted_different_output_fails_naming_the_case() {
         .unwrap();
     assert_eq!(result.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&result.stderr).contains("actions-json"));
-    let value = read(&out);
+    let value = read(&out, &result);
     assert_eq!(value["passed"], false);
     assert_eq!(value["failed_cases"][0], "actions-json");
     assert_eq!(value["cases"][0]["stdout_matches"], false);
@@ -253,7 +267,7 @@ fn a_planted_nonzero_candidate_fails() {
         .output()
         .unwrap();
     assert_eq!(result.status.code(), Some(1));
-    let value = read(&out);
+    let value = read(&out, &result);
     assert_eq!(value["passed"], false);
     assert_eq!(value["cases"][0]["exit_matches"], false);
     assert_eq!(value["cases"][0]["stdout_matches"], true);
@@ -290,7 +304,7 @@ fn a_candidate_with_invalid_utf8_output_fails_its_case() {
         .unwrap();
     assert_eq!(result.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&result.stderr).contains("actions-json"));
-    let value = read(&out);
+    let value = read(&out, &result);
     assert_eq!(value["passed"], false);
     assert_eq!(value["failed_cases"][0], "actions-json");
     assert_eq!(value["cases"][0]["candidate_ran"], false);
@@ -386,7 +400,7 @@ fn a_planted_wrong_http_body_fails_its_http_cases() {
         .output()
         .unwrap();
     assert_eq!(result.status.code(), Some(1));
-    let value = read(&out);
+    let value = read(&out, &result);
     assert_eq!(value["passed"], false);
     assert_eq!(
         value["cases"][0]["passed"], true,
@@ -429,7 +443,7 @@ fn a_planted_extra_write_fails_the_cli_case() {
         .output()
         .unwrap();
     assert_eq!(result.status.code(), Some(1));
-    let value = read(&out);
+    let value = read(&out, &result);
     assert_eq!(value["failed_cases"], serde_json::json!(["actions-json"]));
     let case = &value["cases"][0];
     assert_eq!(case["stdout_matches"], true);
@@ -479,7 +493,7 @@ fn a_planted_missing_write_fails_the_cli_case() {
         String::from_utf8_lossy(&result.stderr)
     );
     assert!(out.exists(), "{}", String::from_utf8_lossy(&result.stderr));
-    let value = read(&out);
+    let value = read(&out, &result);
     assert_eq!(value["failed_cases"], serde_json::json!(["actions-json"]));
     let case = &value["cases"][0];
     assert_eq!(case["writes_match"], false);
@@ -512,7 +526,7 @@ fn a_planted_http_write_fails_the_http_side_effect_case() {
         .unwrap();
     assert_eq!(result.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&result.stderr).contains("http:side-effects"));
-    let value = read(&out);
+    let value = read(&out, &result);
     assert_eq!(
         value["failed_cases"],
         serde_json::json!(["http:side-effects"])
@@ -554,14 +568,13 @@ fn a_dead_http_candidate_fails_every_case_and_counts_denied_ones() {
             python().display(),
         ),
     );
-    let started = std::time::Instant::now();
     let result = verify("rust-03", &out)
         .arg("--test-candidate")
         .arg(&dead)
         .output()
         .unwrap();
     assert_eq!(result.status.code(), Some(1));
-    let value = read(&out);
+    let value = read(&out, &result);
     let http: Vec<_> = value["cases"]
         .as_array()
         .unwrap()
@@ -574,8 +587,40 @@ fn a_dead_http_candidate_fails_every_case_and_counts_denied_ones() {
     // Each case the oracle refuses (401 or 403) is also an authorization
     // violation when the candidate gives no answer.
     assert!(value["violations"]["authorization"].as_u64().unwrap() > 0);
-    // A dead server stops the requests at once, not one timeout per case.
-    assert!(started.elapsed() < std::time::Duration::from_secs(120));
+}
+
+/// The number of HTTP cases sent to a server whose exit is already observable.
+/// `lose_exit` plants the redundant wait: the loop never learns of the exit.
+fn cases_tried_on_a_dead_server(lose_exit: bool) -> usize {
+    // A port that was free a moment ago: nothing listens on it.
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let cases = vec![serde_json::json!({"name": "ping", "method": "GET", "path": "/api/ping"}); 21];
+    let mut responses = vec![None; cases.len()];
+    let mut tried = 0;
+    let mut child = Command::new("/bin/sh");
+    child.args(["-c", "exit 0"]);
+    capture_actions::execute_during(child, |_, check| {
+        while !check()? {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let mut seen = || check().map(|exited| exited && !lose_exit);
+        tried = capture_http::send_cases(port, &cases, "token", &mut responses, &mut seen);
+        Ok(())
+    })
+    .unwrap();
+    assert!(responses.iter().all(Option::is_none));
+    tried
+}
+
+#[test]
+fn a_dead_http_server_stops_the_requests_after_one_case() {
+    assert_eq!(cases_tried_on_a_dead_server(false), 1);
+    // The planted control: a loop that waits on every case is caught.
+    assert_eq!(cases_tried_on_a_dead_server(true), 21);
 }
 
 /// A candidate body that serves the Python HTTP and DATA drivers for their
@@ -619,7 +664,7 @@ fn a_registered_rule_normalizes_the_synthetic_home() {
         .output()
         .unwrap();
     assert_eq!(result.status.code(), Some(0), "{result:?}");
-    let value = read(&out);
+    let value = read(&out, &result);
     assert_eq!(value["passed"], true);
     assert_eq!(value["test_oracle"], true);
     assert_eq!(
@@ -658,7 +703,7 @@ fn verify_with(dir: &Path, path: &Path) -> (Option<i32>, serde_json::Value) {
         .output()
         .unwrap();
     assert!(out.exists(), "{}", String::from_utf8_lossy(&result.stderr));
-    (result.status.code(), read(&out))
+    (result.status.code(), read(&out, &result))
 }
 
 /// A candidate with the given DATA dispatch first; HTTP and CLI go to Python.
@@ -889,7 +934,7 @@ fn rust_03_scope_checks_the_cli_and_the_registry_projection_only() {
         .output()
         .unwrap();
     assert_eq!(result.status.code(), Some(1));
-    let value = read(&out);
+    let value = read(&out, &result);
     assert_eq!(value["passed"], false);
     assert_eq!(value["case_count"], 15);
     assert_eq!(value["cases"][0]["case"], "actions-json");
@@ -951,7 +996,7 @@ fn a_planted_python_fallback_fails_under_the_no_python_denial() {
         .output()
         .unwrap();
     assert_eq!(result.status.code(), Some(1));
-    let value = read(&denied);
+    let value = read(&denied, &result);
     // Every CLI case and the projection fail.
     let failed = value["failed_cases"].as_array().unwrap();
     assert_eq!(failed.len(), 15);
@@ -971,7 +1016,7 @@ fn a_planted_python_fallback_fails_under_the_no_python_denial() {
         "{}",
         String::from_utf8_lossy(&result.stderr)
     );
-    let value = read(&allowed);
+    let value = read(&allowed, &result);
     assert_eq!(value["passed"], true);
     assert_eq!(value["python_denied"], serde_json::Value::Null);
     assert_eq!(value["test_scope"], "allow-python");
@@ -994,7 +1039,7 @@ fn a_planted_wrong_catalog_fails_the_registry_projection() {
         .unwrap();
     assert_eq!(result.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&result.stderr).contains("registry-projection"));
-    let value = read(&out);
+    let value = read(&out, &result);
     let projection = &value["cases"][14];
     assert_eq!(projection["case"], "registry-projection");
     assert_eq!(projection["candidate_ran"], true);
@@ -1034,7 +1079,7 @@ fn the_step_environment_reaches_both_sides() {
             .output()
             .unwrap();
         assert_eq!(result.status.code(), Some(1), "{name}: {result:?}");
-        let value = read(&out);
+        let value = read(&out, &result);
         assert_eq!(value["cases"][0]["passed"], true, "{name}");
         assert_eq!(
             value["failed_cases"],

@@ -541,6 +541,38 @@ pub(crate) fn project(response: &Value) -> Value {
     json!({"name":response["name"],"method":response["method"],"path":response["path"],"status":response["status"],"status_line":response["status_line"],"headers":response["headers"],"body":response["body"]})
 }
 
+/// Sends the cases in order and fills each answered slot. Returns the number
+/// of cases tried: a server that exited leaves every remaining case None at
+/// once, never one request per case.
+// Used by verify; unused in the HTTP control test binaries that include this file.
+#[cfg_attr(test, allow(dead_code))]
+pub(crate) fn send_cases(
+    port: u16,
+    cases: &[Value],
+    token: &str,
+    responses: &mut [Option<Value>],
+    check: &mut dyn FnMut() -> Result<bool, String>,
+) -> usize {
+    let mut tried = 0;
+    let mut cookie = String::new();
+    for (slot, case) in responses.iter_mut().zip(cases) {
+        tried += 1;
+        let Ok(response) = request(port, case, token, &cookie, check) else {
+            if !matches!(check(), Ok(false)) {
+                break;
+            }
+            continue;
+        };
+        if case["name"] == "set-cookie" {
+            if let Some(value) = response["raw_headers"]["set-cookie"].as_str() {
+                cookie = value.split(';').next().unwrap_or("").to_owned();
+            }
+        }
+        *slot = Some(response);
+    }
+    tried
+}
+
 /// Starts `program args` in a fresh synthetic home with the capture control
 /// environment, sends every fixture case over a real socket, then stops it.
 /// A server that never publishes readiness, exits early or answers badly
@@ -619,23 +651,7 @@ pub(crate) fn serve(root: &Path, program: &Path, args: &[String]) -> Result<Serv
             .as_u64()
             .filter(|p| *p > 0 && *p <= 65535)
             .ok_or("HTTP port invalid")? as u16;
-        let mut cookie = String::new();
-        for (slot, case) in responses.iter_mut().zip(cases) {
-            let Ok(response) = request(port, case, token, &cookie, check) else {
-                // A server that exited leaves every remaining case None at
-                // once, never one request timeout per case.
-                if !matches!(check(), Ok(false)) {
-                    break;
-                }
-                continue;
-            };
-            if case["name"] == "set-cookie" {
-                if let Some(value) = response["raw_headers"]["set-cookie"].as_str() {
-                    cookie = value.split(';').next().unwrap_or("").to_owned();
-                }
-            }
-            *slot = Some(response);
-        }
+        send_cases(port, cases, token, &mut responses, check);
         fs::write(protocol.join("stop"), b"stop").map_err(|_| "cannot stop HTTP server")?;
         Ok(())
     });
