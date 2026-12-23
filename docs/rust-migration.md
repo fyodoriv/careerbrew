@@ -12570,3 +12570,11 @@ Not ported yet: a plugin terminal, a terminal that is not UTF-8, and a stored ro
 - **Success**: 0 differences from Python in 7 forms, piped and on a terminal.
 - **Pivot**: if 1 or more form still differs after 2 fix rounds, that form stays not ported yet, with the reason named.
 - **Anchor**: census `config/python-need.csv`.
+
+## Native data visibility and storage recovery (#1834)
+
+- **Hypothesis**: Native data reads honor installed business visibility rules and storage failures stop before rewriting saved data.
+- **Measurement**: Run `gh workflow run ci.yml --ref refactor/1834-native-data-policy -f part=native-cli` on separate granted and denied synthetic homes.
+- **Success**: 0 business values in denied output and 0 changes to saved records from storage refusals.
+- **Pivot**: At 1 leaked value, changed record or unexpected dispatch, keep the affected row open.
+- **Anchor**: Setup and storage handover inventory (2026), issue #1834.
