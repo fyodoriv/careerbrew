@@ -362,6 +362,40 @@ fn bulk_encryption_skips_links() {
 }
 
 #[test]
+fn data_show_applies_the_target_policy_to_path_aliases() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "show-path-aliases",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("notes.txt", "synthetic personal note\n"),
+            ("work/Plan.yaml", "topic: synthetic business note\n"),
+        ],
+    });
+    let saved = h._dir.path().join("snap");
+    std::fs::write(saved.join("home/outside.txt"), "synthetic outside note\n").unwrap();
+    std::os::unix::fs::symlink("work/Plan.yaml", saved.join("data/alias.yaml")).unwrap();
+    std::os::unix::fs::symlink("../home/outside.txt", saved.join("data/outside.txt")).unwrap();
+    let absolute = h.data.join("notes.txt");
+    for (name, code) in [
+        ("./notes.txt", 0),
+        (absolute.to_str().unwrap(), 0),
+        ("alias.yaml", 3),
+        ("outside.txt", 1),
+    ] {
+        let args = ["data", "show", name];
+        let got = observe(&h, &args, &Side::Native);
+        assert_eq!(got.code, Some(code), "{got:?}");
+        assert!(!got.stdout.contains("synthetic business note"));
+        assert!(!got.stdout.contains("synthetic outside note"));
+        if common::repo().join(".venv/bin/python").is_file() {
+            assert_eq!(got, observe(&h, &args, &Side::Python));
+        }
+    }
+}
+
+#[test]
 fn data_show_matches_python() {
     strict(NOW);
     // Route key: "data.show".
