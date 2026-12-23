@@ -44,7 +44,7 @@ use std::time::Duration;
 #[path = "rust28a_start.rs"]
 mod start;
 pub use start::run_watcher;
-pub(super) use start::watch_on;
+pub(super) use start::{watch_on, watch_once};
 
 #[path = "rust28a_checkup.rs"]
 mod checkup;
@@ -956,6 +956,7 @@ fn native_serve_command(port: i64, ctx: &Ctx) -> Option<Command> {
         .arg("--dist")
         .arg(dist)
         .env("CAREERBREW_HOME", &ctx.root)
+        .env("CAREERBREW_NATIVE_BIN", std::env::current_exe().ok()?)
         // The front starts its own Python handler for forwarded routes.
         .env("CAREERBREW_NATIVE", "off")
         .env_remove("CAREERBREW_NATIVE_HANDOFF");
@@ -975,6 +976,17 @@ fn handoff(name: &str, args: &Parsed) -> Option<Outcome> {
         child
             .env("CAREERBREW_PYTHON_HANDOFF", name)
             .env_remove("CAREERBREW_NATIVE_REASON");
+    }
+    // Disable routing of this command in Python, but let watch.start use
+    // the native loop when global rollback did not request Python.
+    if matches!(name, "start" | "serve")
+        && !std::env::var("CAREERBREW_NATIVE")
+            .is_ok_and(|mode| mode.trim().eq_ignore_ascii_case("off"))
+    {
+        child.env("CAREERBREW_WATCH_NATIVE", "1");
+        if let Ok(binary) = std::env::current_exe() {
+            child.env("CAREERBREW_NATIVE_BIN", binary);
+        }
     }
     let _failed = child
         .arg("-m")

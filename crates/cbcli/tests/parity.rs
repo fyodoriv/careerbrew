@@ -29,6 +29,7 @@ fn editor_command_escapes_match_python_shlex() {
         "editor \"line\\\nnext\"",
         "editor line\\\nnext",
         r#"editor "a\"b\\c\q""#,
+        "editor\twide\u{a0}name\u{202f}with\u{2003}spaces\r\nnext",
     ];
     let home = prepare_setup(&Setup {
         id: "shlex-parity",
@@ -1718,4 +1719,125 @@ fn privacy_scan_compares_the_index_and_working_tree_of_an_explicit_checkout() {
         &["privacy", "scan", "--repo", name, "--show"],
         "terminal reveal",
     );
+}
+
+#[test]
+fn privacy_scan_only_refuses_a_refresh_of_the_index_it_reads() {
+    use std::{fs, os::unix::fs::PermissionsExt, process::Command};
+
+    let home = prepare_setup(&Setup {
+        id: "scan-index-refresh",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    let scratch = tempfile::tempdir().unwrap();
+    for name in ["selected", "other"] {
+        let repo = scratch.path().join(name);
+        fs::create_dir(&repo).unwrap();
+        fs::write(repo.join("clean.txt"), "Example document.\n").unwrap();
+        for args in [
+            &["init", "-q", "--template="][..],
+            &["add", "--", "clean.txt"],
+        ] {
+            let mut git = Command::new("/usr/bin/git");
+            base(&mut git, &home);
+            assert!(git
+                .current_dir(&repo)
+                .args(args)
+                .status()
+                .unwrap()
+                .success());
+        }
+    }
+
+    let wrapper = scratch.path().join("git");
+    fs::write(
+        &wrapper,
+        r#"#!/bin/sh
+set -eu
+if [ "${3-}" = diff ] && [ "${4-}" = --cached ] && [ ! -e "$REFRESH_MARKER" ]; then
+    /usr/bin/git -C "$REFRESH_REPO" update-index --force-write-index
+    : > "$REFRESH_MARKER"
+fi
+exec /usr/bin/git "$@"
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o700)).unwrap();
+    let path = format!("{}:{}", scratch.path().display(), home.path);
+    for (target, status) in [("other", 0), ("selected", 1)] {
+        let marker = scratch.path().join(format!("refreshed-{target}"));
+        let mut scan = Command::new(BIN);
+        base(&mut scan, &home);
+        let output = scan
+            .args(["privacy", "scan", "--repo"])
+            .arg(scratch.path().join("selected"))
+            .env("PATH", &path)
+            .env("REFRESH_REPO", scratch.path().join(target))
+            .env("REFRESH_MARKER", &marker)
+            .output()
+            .unwrap();
+        assert!(marker.is_file(), "the {target} index was not refreshed");
+        assert_eq!(output.status.code(), Some(status), "{target}: {output:?}");
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        assert_eq!(stdout.contains("scan-incomplete"), status == 1, "{stdout}");
+    }
+}
+
+#[test]
+fn staged_privacy_scan_reads_an_alternate_index_even_without_working_files() {
+    use std::{fs, os::unix::fs::symlink, process::Command};
+
+    let home = prepare_setup(&Setup {
+        id: "scan-alternate-index",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("sensitive-terms.txt", "SyntheticCanaryTerm\n"),
+        ],
+    });
+    let scratch = tempfile::tempdir().unwrap();
+    let repo = scratch.path().join("repo");
+    let index = scratch.path().join("alternate-index");
+    fs::create_dir(&repo).unwrap();
+    let git = |args: &[&str]| {
+        let mut git = Command::new("/usr/bin/git");
+        base(&mut git, &home);
+        let status = git
+            .current_dir(&repo)
+            .env("GIT_INDEX_FILE", &index)
+            .args(args)
+            .status()
+            .unwrap();
+        assert!(status.success(), "{args:?}");
+    };
+    git(&["init", "-q", "--template="]);
+    let unusual = "-odd\nname.txt";
+    fs::write(repo.join(unusual), "SyntheticCanaryTerm\n").unwrap();
+    fs::create_dir(repo.join("private")).unwrap();
+    fs::write(repo.join("private/record.txt"), "synthetic text\n").unwrap();
+    symlink("SyntheticCanaryTerm", repo.join("linked-draft")).unwrap();
+    git(&["add", "--", unusual, "private/record.txt", "linked-draft"]);
+    fs::remove_file(repo.join(unusual)).unwrap();
+    fs::remove_file(repo.join("linked-draft")).unwrap();
+
+    let mut scan = Command::new(BIN);
+    base(&mut scan, &home);
+    let output = scan
+        .args(["privacy", "scan", "--staged", "--repo"])
+        .arg(&repo)
+        .env("GIT_INDEX_FILE", &index)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    for marker in [
+        "linked-draft",
+        "name.txt",
+        "private/record.txt",
+        "3 finding(s)",
+    ] {
+        assert!(stdout.contains(marker), "missing {marker}: {stdout}");
+    }
+    assert!(!stdout.contains("SyntheticCanaryTerm"), "{stdout}");
 }

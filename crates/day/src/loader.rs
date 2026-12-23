@@ -127,6 +127,8 @@ const UNREAD: &[&str] = &[
     "web_server",
     "start_watch",
     "start_web",
+    "watch_interval_s",
+    "watch_weekends",
     "first_run_checklist",
     "run_pages",
     "metrics_share",
