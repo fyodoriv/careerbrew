@@ -594,7 +594,7 @@ fn vault_has_files(root: &Path) -> io::Result<bool> {
         Err(failure) if failure.kind() == io::ErrorKind::NotFound => return Ok(false),
         Err(failure) => return Err(failure),
     };
-    fn has_file(entries: fs::ReadDir, at_root: bool, event_log: &Path) -> io::Result<bool> {
+    fn has_file(entries: fs::ReadDir, at_root: bool) -> io::Result<bool> {
         for entry in entries {
             snapshot_stage::check()?;
             let entry = entry?;
@@ -604,17 +604,13 @@ fn vault_has_files(root: &Path) -> io::Result<bool> {
                 continue;
             }
             let kind = entry.file_type()?;
-            let path = entry.path();
-            // Verification can create this log on a fresh machine.
-            if (kind.is_file() && path != event_log)
-                || (kind.is_dir() && has_file(fs::read_dir(path)?, false, event_log)?)
-            {
+            if kind.is_file() || (kind.is_dir() && has_file(fs::read_dir(entry.path())?, false)?) {
                 return Ok(true);
             }
         }
         Ok(false)
     }
-    has_file(entries, true, &root.join("logs/events.jsonl"))
+    has_file(entries, true)
 }
 
 fn manifest(root: &Path, source: bool) -> Result<Manifest, TransferError> {
