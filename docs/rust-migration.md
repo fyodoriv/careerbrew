@@ -12694,6 +12694,7 @@ Receipt, profile, plugin and evidence recovery keep damaged files available for 
 An unreadable profile returns the existing recovery message before creating an update lock.
 The synthetic fixture compares the recovery output, stored bytes and failure events with Python when the hosted gate sets up Python.
 Encryption creates the configured private key when no encrypted records exist. Decryption preserves a sealed replay when its key is missing.
+The missing-key fixture compares the decryption message with Python and checks that both commands leave the records and mode marker intact.
 The terminal data reader applies the installed plugin's redaction terms.
 When more than one plugin is installed, new-user setup uses the first plugin in the same order as Python.
 New-user setup checks readiness inputs before it writes and stops locally if a later write fails.

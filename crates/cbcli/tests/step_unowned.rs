@@ -1070,18 +1070,21 @@ fn wrong_data_key_stops_encryption_changes() {
         cli: &[],
         files: &[(".plaintext", ""), ("notes.txt", "keep this record\n")],
     });
-    restore(&home);
     let path = home.data.join("sealed.txt");
     let sealed = careerbrew_vault::seal(
         "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
         b"synthetic record",
     )
     .unwrap();
-    std::fs::write(&path, &sealed).unwrap();
-    for args in [&["data", "encrypt"][..], &["data", "decrypt", "--yes"]] {
-        let result = observe_current(&home, args, &Side::Native);
+    let run = |args: &[&str], side: &Side| {
+        restore(&home);
+        std::fs::write(&path, &sealed).unwrap();
+        let mut before = Vec::new();
+        common::walk(&home.data, &home.data, &mut before);
+        before.sort();
+        let result = observe_current(&home, args, side);
         assert_eq!(result.code, Some(2), "{args:?}");
-        assert!(result.stdout.contains("restore the data key"), "{args:?}");
+        assert_eq!(result.files, before, "{args:?}");
         assert_eq!(std::fs::read(&path).unwrap(), sealed);
         assert_eq!(
             std::fs::read_to_string(home.data.join("notes.txt")).unwrap(),
@@ -1089,5 +1092,20 @@ fn wrong_data_key_stops_encryption_changes() {
         );
         assert_eq!(std::fs::read(home.data.join(".plaintext")).unwrap(), b"");
         assert!(!Path::new(&home.key).exists());
+        result
+    };
+    let encrypted = run(&["data", "encrypt"], &Side::Native);
+    assert!(encrypted.stdout.contains("restore the data key"));
+
+    let args = ["data", "decrypt", "--yes"];
+    let decrypted = run(&args, &Side::Native);
+    assert!(decrypted
+        .stdout
+        .contains("is missing but data files are encrypted"));
+    // Replay has no Python. The normal hosted suite compares the same restored home.
+    if common::repo().join(".venv/bin/python").is_file() {
+        let python = run(&args, &Side::Python);
+        assert_eq!(decrypted.code, python.code);
+        assert_eq!(decrypted.stdout, python.stdout);
     }
 }
