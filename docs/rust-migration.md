@@ -12550,3 +12550,17 @@ Not ported yet: a plugin terminal, a terminal that is not UTF-8, and a stored ro
 - **Success**: 0 differences from Python in 7 forms, piped and on a terminal.
 - **Pivot**: if 1 or more form still differs after 2 fix rounds, that form stays not ported yet, with the reason named.
 - **Anchor**: census `config/python-need.csv`.
+
+
+### Used day views (#1831)
+
+Saved day-log links decode before date validation. Calendar dates and ISO week
+dates select the same canonical filename as Python while preserving the input
+label in the response. Overview validates installed manifests and returns the
+lock's name, version and base plugin fields. Inbox uses the same plugin source
+inventory as the work feed and resolves inherited project ranks.
+
+The day-log rebuild accepts expired inbox suggestions and skips them when
+collecting open questions. The web reopen action uses the shared locked inbox
+decision, writes the keep flag, clears expiry fields and rebuilds the log.
+The `web.python_handoff` event tracks requests that still use Python.

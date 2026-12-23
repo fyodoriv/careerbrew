@@ -74,8 +74,7 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
         _ => return None,
     };
     let accept = *action == "accept";
-    // `reopen` is Python's: it brings back only what careerbrew hid itself.
-    if !(accept || *action == "dismiss" || (!group && *action == "answer")) {
+    if !(accept || *action == "dismiss" || (!group && matches!(*action, "answer" | "reopen"))) {
         return None;
     }
     let id = unquote(id)?;
@@ -203,6 +202,7 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
     let decision = match *action {
         "accept" => inbox::Action::Accept,
         "dismiss" => inbox::Action::Dismiss,
+        "reopen" => inbox::Action::Reopen,
         _ => inbox::Action::Answer(text),
     };
     let mut plan = match inbox::decide(&store, root, &now, &id, decision) {

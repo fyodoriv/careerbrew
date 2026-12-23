@@ -479,3 +479,15 @@ five times. The command ignores TERM and starts another process.
 within five seconds. **Pivot.** Any surviving process or missed timeout fails
 the check. **Anchor.** [POSIX.1-2024, kill](https://pubs.opengroup.org/onlinepubs/9799919799/functions/kill.html)
 defines group delivery.
+
+
+### Saved day links and inbox reopen
+
+The native server accepts compact calendar dates and ISO week dates in saved
+day-log links, including URL-escaped dates. It keeps the decoded label in the
+response and uses the calendar date to read the saved log. The Dashboard lists
+installed plugins and reads the inbox with the shared plugin source inventory.
+
+Reopening a suggestion hidden as done elsewhere saves the owner's choice to
+keep it open and rebuilds the day log. The same control rejects a suggestion
+that is already open.

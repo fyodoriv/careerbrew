@@ -268,6 +268,7 @@ pub(super) fn questions(store: &Store, root: &Path, wide: bool) -> Option<Vec<St
         };
         match status.as_str() {
             "open" => {}
+            "expired" if wide => continue,
             "accepted" | "answered" | "dismissed" => {
                 let dismissed = status == "dismissed";
                 if dismissed && !wide {

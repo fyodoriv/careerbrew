@@ -296,7 +296,7 @@ fn with_member(record: &Value, id: &str, change: impl Fn(&mut Value)) -> Home {
 }
 
 #[test]
-fn a_group_python_must_do_and_a_reopen_are_forwarded_unwritten() {
+fn a_group_python_must_do_is_forwarded_unwritten() {
     let record = fixture();
     let (ids, group) = plain(&record);
     let accept = format!("/api/inbox-group/{group}/accept");
@@ -322,13 +322,37 @@ fn a_group_python_must_do_and_a_reopen_are_forwarded_unwritten() {
         &json!({}),
         "an accepted task that is not plain",
     );
-    let home = Home::new(&record, "plain");
-    forwards(
-        &home,
-        &format!("/api/inbox/{}/reopen", ids[0]),
-        &json!({}),
-        "reopen",
-    );
+}
+
+#[test]
+fn an_expired_suggestion_reopens_and_rebuilds_the_day_log() {
+    let record = fixture();
+    let (ids, _) = plain(&record);
+    let id = &ids[0];
+    let home = with_member(&record, id, |item| {
+        item["status"] = json!("expired");
+        item["expired"] = json!({"at": record["now"]});
+        item["maybe_done"] = json!({"score": 1});
+    });
+    let path = format!("/api/inbox/{id}/reopen");
+    let (status, body) = served(&home.post(&path, &json!({})));
+    assert_eq!(status, 200);
+    let response: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(response["item"]["status"], "open");
+    assert_eq!(response["item"]["keep"], true);
+    assert!(response["item"].get("expired").is_none());
+    assert!(response["item"].get("maybe_done").is_none());
+    let files = home.files();
+    let saved: Value = serde_json::from_str(files["day/inbox.json"].as_str().unwrap()).unwrap();
+    assert!(saved["items"]
+        .as_array()
+        .unwrap()
+        .contains(&response["item"]));
+    assert_eq!(files["day/log-2026-11-20.md"], response["markdown"]);
+    assert_eq!(home.events()[0]["event"], "day.inbox.reopen");
+    assert_eq!(home.events()[0]["story"], "us-74");
+    assert_eq!(served(&home.post(&path, &json!({}))).0, 400);
+    assert_eq!(home.files(), files);
 }
 
 #[test]
