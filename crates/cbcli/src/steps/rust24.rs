@@ -14,7 +14,7 @@
 //! - `work project list` (text and `--json`) with no project at all;
 //! - `work project rules`: no rules, hidden rules (exit 3), or an unknown
 //!   project;
-//! - the confirmation lines of `rules-set` and `remove` without `--yes`;
+//! - confirmation for `rules-set` and `remove`, plus saving or clearing rules;
 //! - confirmed removal of a project, including the parent and link guard;
 //! - the `ProjectError` lines a writer raises before it changes anything
 //!   (an unknown project, a project that is not a prep project, a bad kind
@@ -704,11 +704,25 @@ fn project_rules_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let text = text.unwrap_or("");
     // `set_rules` loads first, then evaluates `label(...)`, then `_get`.
     let labelled = label(text, "standing rules", 1000)?;
-    writer_error(ctx, |every| {
-        if let Err(message) = &labelled {
-            return Some(message.clone());
+    project_write(ctx, |store| {
+        let mut every = writer_projects(store, ctx)?;
+        let value = match &labelled {
+            Ok(value) => value,
+            Err(message) => return Some(Change::Error(message.clone())),
+        };
+        if let Some(message) = unknown_text(&every, name)? {
+            return Some(Change::Error(message));
         }
-        unknown(every, name)
+        put(
+            record_mut(&mut every, name)?,
+            "standing_rules",
+            Canon::Str(value.clone()),
+        );
+        Some(Change::Save {
+            yaml: save_yaml(&every)?,
+            out: "standing rules saved\n".to_owned(),
+            event: Some(vec![("action", quoted("rules")), ("status", quoted("ok"))]),
+        })
     })
 }
 
@@ -5544,6 +5558,15 @@ mod competing_writer {
             "work.project.remove",
             &["alpha", "--yes"],
             "projects: {alpha: {}, beta: {links: [alpha]}}\n",
+        );
+    }
+
+    #[test]
+    fn changing_rules_preserves_another_project_edit() {
+        check(
+            "work.project.rules-set",
+            &["alpha", "--text", "Updated", "--yes"],
+            "projects: {alpha: {}, beta: {standing_rules: Concurrent}}\n",
         );
     }
 }

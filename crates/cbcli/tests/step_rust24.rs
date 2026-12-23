@@ -338,6 +338,95 @@ fn work_project_rules_matches_python() {
 }
 
 #[test]
+fn shared_rules_must_stay_with_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "rules-alias",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ZONE,
+            (
+                "work/projects.yaml",
+                "projects: {alpha: &entry {standing_rules: Prior}, beta: *entry}\n",
+            ),
+        ],
+    });
+    assert_refused_unwritten(
+        &home,
+        &[
+            "work",
+            "project",
+            "rules-set",
+            "alpha",
+            "--text",
+            "Updated",
+            "--yes",
+        ],
+        "shared project",
+    );
+}
+
+#[test]
+fn confirmed_rules_only_change_the_named_project() {
+    strict(NOW);
+    const FILE: &str = "work/projects.yaml";
+    const FIRST: &str = "projects:\n  alpha: {}\n  beta: {standing_rules: Other}\n";
+    const NEXT: &str =
+        "projects:\n  alpha: {standing_rules: Prior}\n  beta: {standing_rules: Other}\n";
+    let h = prepare_setup(&Setup {
+        id: "write-standing-rules",
+        cli: &[],
+        files: &[PLAIN, (FILE, FIRST)],
+    });
+    let limit = "x".repeat(1000);
+    for (before, value, expected) in [
+        (FIRST, Some("Synthetic rule"), "Synthetic rule"),
+        (NEXT, Some("  New  instruction  "), "New  instruction"),
+        (NEXT, None, ""),
+        (NEXT, Some(limit.as_str()), limit.as_str()),
+    ] {
+        plant(&h, FILE, before);
+        let mut args = vec!["work", "project", "rules-set", "alpha", "--yes"];
+        match value {
+            Some(text) => args.extend(["--text", text]),
+            None => args.push("--clear"),
+        }
+        let (seen, _) = compare_live(&h, &args, true, "standing rules");
+        assert_eq!(seen.code, Some(0));
+        assert_eq!(seen.stdout, "standing rules saved\n");
+        assert!(seen
+            .events
+            .iter()
+            .any(|line| line.contains("work.project") && line.contains("rules")));
+        for secret in [expected, "Other", "Prior"] {
+            if !secret.is_empty() {
+                assert!(!seen.events.iter().any(|line| line.contains(secret)));
+            }
+        }
+        let yaml = std::fs::read_to_string(h.data.join(FILE)).unwrap();
+        let saved = careerbrew_setup::value::from_canon(
+            &careerbrew_vault::json_yaml::yaml_read(&yaml).unwrap(),
+        );
+        assert_eq!(saved["projects"]["alpha"]["standing_rules"], expected);
+        assert_eq!(saved["projects"]["beta"]["standing_rules"], "Other");
+    }
+    for text in ["multiple\nlines", "non-ASCII é", "one\tline"] {
+        let args = [
+            "work",
+            "project",
+            "rules-set",
+            "alpha",
+            "--yes",
+            "--text",
+            text,
+        ];
+        assert_refused_unwritten(&h, &args, "unsupported text");
+        refused(&h, &args, "unsupported text");
+    }
+}
+
+#[test]
 fn removal_defers_a_team_priority_before_taking_the_lock() {
     strict(NOW);
     let home = prepare_setup(&Setup {
@@ -474,7 +563,7 @@ fn work_project_rules_set_matches_python() {
     ] {
         same(&home, &args, label);
     }
-    refused(
+    same(
         &home,
         &[
             "work",
