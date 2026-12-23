@@ -999,6 +999,11 @@ fn plugin_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let lock_path = ctx.root.join(super::PLUGIN_LOCK);
     let _guard = careerbrew_vault::lock::acquire_parent(&lock_path).ok()?;
     let prior = plugin_lock(&store, &ctx.root, &name)?;
+    // The clock can read the home time zone. Open its input without creating
+    // a key before the clock reader can try to load it.
+    store
+        .read_bytes(&ctx.root.join("settings.yaml"), false)
+        .ok()?;
     let now = super::plugin_install::install_stamp();
     let first = match &prior {
         None => now.clone(),

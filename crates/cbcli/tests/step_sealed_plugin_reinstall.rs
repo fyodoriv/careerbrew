@@ -76,6 +76,9 @@ fn lock_digest(home: &Home, sealed: bool) -> String {
 fn plugin_reinstall_in_an_encrypted_home_uses_the_live_clock() {
     let fixture = home(true, true);
     common::restore(&fixture);
+    let key = fs::read_to_string(&fixture.key).unwrap();
+    let settings = careerbrew_vault::seal(key.trim(), b"timezone: Etc/UTC\n").unwrap();
+    fs::write(fixture.data.join("settings.yaml"), &settings).unwrap();
     let start = chrono::Utc::now().timestamp();
     let result = common::observe_configured(&fixture, ARGS, &Side::Native, |command| {
         command.env_remove("CAREERBREW_NOW");
@@ -89,6 +92,10 @@ fn plugin_reinstall_in_an_encrypted_home_uses_the_live_clock() {
         chrono::DateTime::parse_from_rfc3339(entry["installed_at"].as_str().unwrap()).unwrap();
     assert_eq!(installed.offset().local_minus_utc(), 0);
     assert!((start..=end).contains(&installed.timestamp()));
+    assert_eq!(
+        fs::read(fixture.data.join("settings.yaml")).unwrap(),
+        settings
+    );
 }
 
 #[test]
