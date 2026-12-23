@@ -67,6 +67,8 @@ pub struct Inputs {
     pub gates: BTreeMap<i64, Vec<Gate>>,
     /// `projects.task_projects()`: task id to the first project linking it.
     pub projects: BTreeMap<String, String>,
+    /// Saved ranked project entries for the web planner and day log.
+    pub project_priority: Vec<Value>,
     /// `growth.push`: the bonus of an open AI task while a `grow` goal exists.
     pub growth: Option<careerbrew_projects::growth::Push>,
     /// The busy events of the local calendar files.
@@ -255,6 +257,7 @@ impl Default for Inputs {
             ratios: Vec::new(),
             gates: BTreeMap::new(),
             projects: BTreeMap::new(),
+            project_priority: Vec::new(),
             growth: None,
             calendar: Calendar::default(),
         }
@@ -484,6 +487,16 @@ impl Planner {
         at: &chrono::DateTime<chrono::FixedOffset>,
         inputs: Inputs,
     ) -> Option<Planner> {
+        Self::with_project_bonuses(tasks, day, at, inputs, &BTreeMap::new())
+    }
+
+    pub(crate) fn with_project_bonuses(
+        tasks: Vec<Task>,
+        day: i64,
+        at: &chrono::DateTime<chrono::FixedOffset>,
+        inputs: Inputs,
+        project_bonuses: &BTreeMap<String, f64>,
+    ) -> Option<Planner> {
         let asm = careerbrew_career::promo::assess("generic-swe", "senior", at).ok()?;
         let gp: BTreeMap<String, f64> = careerbrew_career::promo::gaps(&asm)
             .into_iter()
@@ -547,8 +560,9 @@ impl Planner {
                 ladder(&t.competencies)
             };
             let size = t.est.max(0.25);
-            let s = (t.impact_n + urgency + bonus + grown) / size.sqrt();
-            let reference = (t.impact_n + urgency + own) / size.sqrt();
+            let project = project_bonuses.get(&t.id).copied().unwrap_or_default();
+            let s = (t.impact_n + urgency + bonus + project + grown) / size.sqrt();
+            let reference = (t.impact_n + urgency + own + project) / size.sqrt();
             let due = t.due.as_ref().and_then(|due| due_days(due, day));
             soon.push((
                 careerbrew_projects::python_round(reference, 2),

@@ -247,7 +247,8 @@ pub(super) fn first_end(args: &Parsed, ctx: &Ctx, pages: bool) -> Option<Outcome
             crate::steps::Said::One,
         )
     };
-    let Some((_, Some(ready))) = daylog::save_today(ctx, wall, false, &end_file_ok, check)? else {
+    let Some((_, Some(ready))) = daylog::save_today(ctx, wall, false, false, &end_file_ok, check)?
+    else {
         return failed();
     };
     finish(

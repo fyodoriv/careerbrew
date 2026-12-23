@@ -12630,3 +12630,7 @@ the notice is resolved and the inbox stays the same.
 Job selection stages the updated choices and strategy snapshot together.
 If the snapshot path is blocked, the response names the strategy record
 to check and the saved choices stay intact.
+
+The web planner and daily log use the saved project ranking when scoring
+open tasks. Inbox decisions can rebuild the log in a home with supported
+project records and leave those records in place.

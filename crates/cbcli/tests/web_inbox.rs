@@ -223,6 +223,28 @@ fn an_empty_plugin_lock_allows_native_dismiss() {
 }
 
 #[test]
+fn a_ranked_project_allows_a_current_inbox_decision() {
+    let record = fixture();
+    let (ids, _) = plain(&record);
+    let home = Home::new(&record, "plain");
+    home.write(
+        "settings.yaml",
+        "timezone: Etc/UTC\nproject_priority: [synthetic]\n",
+    );
+    let projects = "projects: {}\n";
+    home.write("work/projects.yaml", projects);
+    let accept = format!("/api/inbox/{}/accept", ids[0]);
+    let (status, answer) = served(&home.post(&accept, &json!({})));
+    assert_eq!(status, 200);
+    let answer: Value = serde_json::from_str(&answer).unwrap();
+    assert_eq!(answer["item"]["status"], "accepted");
+    assert_eq!(
+        std::fs::read_to_string(home.data().join("work/projects.yaml")).unwrap(),
+        projects
+    );
+}
+
+#[test]
 fn what_python_must_do_is_forwarded_unwritten() {
     let record = fixture();
     let (ids, _) = plain(&record);
@@ -251,10 +273,6 @@ fn what_python_must_do_is_forwarded_unwritten() {
             kind,
         );
     }
-    let home = Home::new(&record, "plain");
-    home.write("work/projects.yaml", "projects: {}\n");
-    let accept = format!("/api/inbox/{}/accept", ids[0]);
-    forwards(&home, &accept, &json!({}), "a home with projects");
     let home = Home::new(&record, "plain");
     forwards(
         &home,
