@@ -151,7 +151,7 @@ def test_events_stay_queued_while_the_sink_guard_refuses(home, monkeypatch):
     monkeypatch.setattr(telemetry, "_state", lambda: {"offset": 0, "telemetry_consent_time": "2026-12-20T00:00:00Z", "install_id": "a" * 32})
     items, _ = telemetry.pending()
     assert len(items) == 1  # the event waits; the company sink delivers it
-    assert telemetry.send() == {"sent": 0, "status": "off", "why": telemetry.blocked()}
+    assert telemetry.send() == {"sent": 0, "status": "off", "why": telemetry.blocked(), "sink_refusal": True}
     assert posts == []  # and nothing reached the PostHog transport
     items, _ = telemetry.pending()
     assert len(items) == 1  # and still waits after the refused send
@@ -269,25 +269,25 @@ def test_the_gate_runs_again_between_the_first_and_the_locked_check(home, monkey
 
 
 def test_a_telemetry_false_between_the_two_checks_sends_nothing(home, monkeypatch):
-    """The sink guard passes at the first check; a telemetry: false plugin
-    appears before the locked check: zero posts."""
+    """The sink guard and enabled() pass at the first checks; a telemetry: false
+    plugin appears before the locked check: zero posts."""
     _switches_off(monkeypatch)
     _saved_yes_and_key(monkeypatch)
     none = []
     forbidden = _installed({"telemetry": False})
+    flipping = {"on": False}
 
     def installed_now(*args, **kwargs):
         return forbidden if flipping["on"] else none
 
-    flipping = {"on": False}
+    def pending_flips(*args, **kwargs):
+        flipping["on"] = True  # the plugin appears just before the locked check
+        return [({"event": "cli.run"}, 10)], 10
+
     monkeypatch.setattr(telemetry.plugins, "installed", installed_now)
-    monkeypatch.setattr(telemetry, "pending", lambda: ([({"event": "cli.run"}, 10)], 10))
-
-    def flip(payload, timeout=10):
-        flipping["on"] = True
-
+    monkeypatch.setattr(telemetry, "pending", pending_flips)
     posts: list[dict] = []
-    monkeypatch.setattr(telemetry, "_post", flip)
+    monkeypatch.setattr(telemetry, "_post", lambda payload, timeout=10: posts.append(payload))
     result = telemetry.send()
     assert posts == []
     assert result["status"] == "off" and result["why"] == "a plugin policy forbids telemetry on this machine"
