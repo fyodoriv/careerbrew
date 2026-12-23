@@ -812,7 +812,7 @@ fn live_start_accepts_a_home_relative_source_file() {
         files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
     });
     std::fs::write(
-        home._dir.path().join("snap/home/sources.yaml"),
+        home._dir.path().join("snap/home").join("sources.yaml"),
         SOURCES_YAML,
     )
     .unwrap();
