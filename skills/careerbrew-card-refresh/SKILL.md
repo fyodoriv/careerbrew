@@ -13,11 +13,11 @@ carries the hash of that file, so a rule change brings every card back.
 
 ## Steps
 
-1. **Dry run first.** `uv run python scripts/card-refresh.py check` prints, per deck, how many
+1. **Dry run first.** `scripts/card-refresh.sh check` prints, per deck, how many
    cards need review and why (reason codes only, never card text), and ends with
    `rules <hash>: N change(s) needed`. `--list` adds card ids. 0 changes means you are done.
 2. **Repair a Notion re-import.** A `drift-*` reason means an import rewrote the notion deck.
-   Run `uv run python scripts/card-refresh.py reapply --dry-run`, then `reapply`. It puts the
+   Run `scripts/card-refresh.sh reapply --dry-run`, then `reapply`. It puts the
    saved private decisions back.
 3. **Update the rules when sources move.** Check the judgment rules against current sources
    (use `careerbrew-browser-research` for a new source). Change a rule only with a source or a
@@ -26,7 +26,7 @@ carries the hash of that file, so a rule change brings every card back.
    group and one plan file each (computer science; frontend and web; behavioural and leadership;
    system design, tech lead and business; backend, network, security and the rest; leetcode).
    Each reviewer reads `prompts/card-rules.md`, exports its cards with
-   `uv run python scripts/card-refresh.py export --deck public --topic "<topic>"`, and writes one
+   `scripts/card-refresh.sh export --deck public --topic "<topic>"`, and writes one
    plan item per card: `keep`, `rewrite` (changed fields only; a new `explanation` when the old
    one no longer fits, at the `prompts/card-explainer.md` bar), `merge` with `into`, `delete`, or
    `add` (a real gap in the staff+ loop, with a full explanation). Behavioural public cards say
@@ -38,11 +38,11 @@ carries the hash of that file, so a rule change brings every card back.
    fewer (story name, the owner's action, the result with a number), clean the question, and merge
    question variants that point to the same story. Never invent a story; an empty answer stays a
    prompt for the owner. Write the private plan under `private/tutor/refresh/`; apply deletes it.
-6. **Validate each plan.** `uv run python scripts/card-refresh.py apply <plan> --dry-run --keep`
+6. **Validate each plan.** `scripts/card-refresh.sh apply <plan> --dry-run --keep`
    checks every item (hard rules, the explanation bar, personal data, company names) and writes
    nothing. It prints counts per action and how many removed cards had review history. Show the
    owner this diff before applying.
-7. **Apply, one plan at a time.** `uv run python scripts/card-refresh.py apply <plan>`. Apply the
+7. **Apply, one plan at a time.** `scripts/card-refresh.sh apply <plan>`. Apply the
    public plans before the private plan, so a private delete sees the final public deck. Merges
    keep the target's id, so its review history stays; the merged card's private matches move to
    the target.

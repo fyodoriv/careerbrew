@@ -139,3 +139,25 @@ fn reservation_matches_the_single_local_route() {
         &route.model
     ));
 }
+
+/// A script that reads cargo's JSON output must still print compile errors
+/// (#1681): plain `json` sends them into the pipe, and the filter drops them.
+#[test]
+fn scripts_that_read_cargo_json_keep_compile_errors_visible() {
+    let scripts = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts");
+    let plain = Regex::new(r"--message-format[= ]json([^-\w]|$)").expect("pattern");
+    let hidden: Vec<String> = std::fs::read_dir(scripts)
+        .expect("scripts folder")
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "sh"))
+        .filter(|path| {
+            std::fs::read_to_string(path)
+                .expect("script")
+                .lines()
+                .any(|line| plain.is_match(line))
+        })
+        .map(|path| path.display().to_string())
+        .collect();
+    assert_eq!(hidden, Vec::<String>::new());
+}

@@ -581,15 +581,7 @@ fn resolve_canonical(step: &str) -> Result<Value> {
                 }
             }
             if let Some(commands) = commands {
-                let path = if commands.is_file() {
-                    commands
-                } else {
-                    commands.join(format!("{name}.md"))
-                };
-                if path.is_file()
-                    && path.file_name().unwrap_or_default()
-                        == std::ffi::OsStr::new(&format!("{name}.md"))
-                {
+                if let Some(path) = command_file(commands, &name) {
                     return read_resolution(&path, false);
                 }
             }
@@ -603,20 +595,25 @@ fn resolve_canonical(step: &str) -> Result<Value> {
             }
         }
         if let Some(commands) = commands {
-            let path = if commands.is_file() {
-                commands
-            } else {
-                commands.join(format!("{name}.md"))
-            };
-            if path.is_file()
-                && path.file_name().unwrap_or_default()
-                    == std::ffi::OsStr::new(&format!("{name}.md"))
-            {
+            if let Some(path) = command_file(commands, &name) {
                 return read_resolution(&path, false);
             }
         }
     }
     Ok(resolution(None, false, String::new(), None))
+}
+
+/// The command file of `name` in a commands folder, a subfolder included, or
+/// the file itself when a source names one file.
+fn command_file(commands: PathBuf, name: &str) -> Option<PathBuf> {
+    let leaf = format!("{name}.md");
+    let path = if commands.is_file() {
+        let named = commands.file_name() == Some(std::ffi::OsStr::new(&leaf));
+        named.then_some(commands)?
+    } else {
+        commands.join(leaf)
+    };
+    path.is_file().then_some(path)
 }
 
 fn plugin_dirs(origin: &str) -> Result<Vec<(Option<PathBuf>, Option<PathBuf>)>> {

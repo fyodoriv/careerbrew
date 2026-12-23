@@ -1,4 +1,4 @@
-//! The generated action registry (`scripts/gen-registry.py`), compiled in.
+//! The generated action registry (`cargo xtask gen-registry`), compiled in.
 //!
 //! A small JSON reader keeps two things serde_json would lose without
 //! workspace-wide feature changes: object key order, and each number's

@@ -171,6 +171,8 @@ else
   fail "deployed commands check unavailable" "scripts/setup.sh"
 fi
 # End deployed commands check.
+# Real hand-overs to Python on this machine (#1682): counts only, kept outside the data folder.
+if [ -x target/release/careerbrew-native ]; then echo "note  $(target/release/careerbrew-native __handovers line 2>/dev/null)"; fi
 if git rev-parse --git-dir >/dev/null 2>&1; then
   [ -z "$(git ls-files private)" ] && ok "no private/ file tracked by git" || fail "private/ files are tracked" "git rm -r --cached private"
 fi

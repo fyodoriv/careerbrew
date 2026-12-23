@@ -110,6 +110,10 @@ finishes, and its last lines say what is missing. Then add Rust through the
 approved package manager and run `scripts/build-native.sh`. The daily refresh
 (`careerbrew day start --update-only`) rebuilds the program after a pull.
 
+The install and the daily refresh also build the web app's pages, when Node.js
+is installed (`scripts/build-web.sh`). A failed build keeps the old pages, and
+the install and the work day go on.
+
 Then check it: `scripts/doctor.sh` prints one line per check and ends with
 the failed count.
 

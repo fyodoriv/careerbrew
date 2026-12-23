@@ -169,6 +169,7 @@ for path in ("/api/today", "/api/changes"):
 }
 
 fn owner_action(home: &Home, now: &str, args: &[&str]) {
+    std::fs::write(home.path().join(".records.careerbrew-test-owner"), "").unwrap();
     Session::launch_at(
         home,
         home.command(python())

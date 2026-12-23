@@ -6,7 +6,9 @@
 //! still the same text as its example, or missing; `settings.yaml` may also
 //! set `serve_port`, `start_watch` and `start_web`), today's log and plan,
 //! the planner's own task list (`work/tasks.yaml`, plain tasks only), the
-//! watcher and web app state files, the event log and earlier run pages. In
+//! watcher and web app state files, the event log and earlier run pages. The
+//! owner may change `profile.yaml`, when no term it adds matches a text of
+//! this start. In
 //! that home the handoff, the promises and the stale sources are empty, the
 //! inbox holds at most one open goal proposal, the example profile adds no redaction term, run pages are on, and
 //! the step lines go to the page. So the run is: `cmd_init` when
@@ -16,19 +18,20 @@
 //! its two lines.
 //!
 //! `watch.start()`: a watcher that holds `day/watch.lock` gets `state: on`
-//! and a SIGUSR1; otherwise the binary writes `state: on`, starts the
-//! checkout's `python -m careerbrew.day.watch` (the watcher loop is still
-//! Python) in a new session with its output in `logs/watcher.log`, waits up
-//! to 5 s for its lock, and records its pid. `server.start_background()`:
+//! and a SIGUSR1; otherwise the binary writes `state: on`, starts the native
+//! loop (`__day-watch`) in a new session with its output in
+//! `logs/watcher.log`, waits up to 5 s for its lock, and records its pid. The
+//! loop's turns may still need the checkout's Python. `server.start_background()`:
 //! the first token when none is stored, then `rust28a::running_url` (reuse a
 //! tracked server that answers, or start the checkout's server).
 //!
-//! A terminal stdout still runs in Python.
+//! On a terminal the sign-in link prints first, as `cmd_start` says it. A
+//! start that could ask the one-time telemetry question runs in Python.
 //!
 //! Every other run returns None before its first write, and `rust28a`
 //! hands it over to Python:
-//! a refresh `rust29f_refresh` cannot plan, a terminal
-//! stdout (the telemetry question, the sign-in link), any other file in the
+//! a refresh `rust29f_refresh` cannot plan, a possible
+//! telemetry question, any other file in the
 //! data folder, an example file that was edited, another checkout, a clock
 //! or an earlier run page this port could read differently, an expired or
 //! adopted web token, a program on the web port, a tracked server that is
@@ -309,13 +312,14 @@ fn summary(run: &Run, page: &str, seq: i64) -> String {
 
 /// Each example file the home holds is still its example's text, so
 /// settings, profile and terms read as the defaults. Returns the examples
-/// the home lacks. None refuses.
+/// the home lacks, and whether the owner changed `profile.yaml`. None refuses.
 fn unedited(
     store: &Store<'_>,
     root: &Path,
     examples: &[(String, String)],
-) -> Option<Vec<(String, String)>> {
+) -> Option<(Vec<(String, String)>, bool)> {
     let mut missing = Vec::new();
+    let mut own_profile = false;
     for (rel, text) in examples {
         let path = root.join(rel);
         if std::fs::symlink_metadata(&path).is_err() {
@@ -326,11 +330,16 @@ fn unedited(
         if held.as_deref() == Some(text.as_str()) {
             continue;
         }
+        // The owner's profile only adds redaction terms to a start.
+        if rel == "profile.yaml" {
+            own_profile = true;
+            continue;
+        }
         if rel != "settings.yaml" || !start_settings(store, text)? {
             return None;
         }
     }
-    Some(missing)
+    Some((missing, own_profile))
 }
 
 /// The files a served home may hold besides the ones `prepare_save` knows.
@@ -345,14 +354,14 @@ fn served_extra(examples: &[(String, String)], rel: &str) -> bool {
 
 /// Serves the start, or None (nothing written) for `rust28a` to hand over.
 pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.terminal() || !super::super::rust18::same_repo() || !review_clock_ok() {
+    if !super::super::rust18::same_repo() || !review_clock_ok() {
         return None;
     }
     let root: PathBuf = ctx.root.clone();
     let examples = examples()?;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
-    let missing = unedited(&store, &root, &examples)?;
+    let (missing, own_profile) = unedited(&store, &root, &examples)?;
     let saved_settings = careerbrew_vault::settings::read_settings(&store).ok()?;
     let want_watch = !args.flag("no_watch") && setting_bool(&saved_settings, "start_watch")?;
     let want_web = !args.flag("no_web") && setting_bool(&saved_settings, "start_web")?;
@@ -374,6 +383,9 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // What `watch.start()` and `server.start_background()` will do, checked
     // before any write.
     let watch_plan = if want_watch {
+        // As `day watch on`: with no clock here the loop would skip every
+        // turn, so Python, which falls back to UTC, starts its own.
+        super::super::rust18::py_now(ctx)?;
         Some(watch_ready(&store, &root)?)
     } else {
         None
@@ -393,6 +405,20 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         None => refresh::stored_goal(&store, &root)?,
     };
     let proposals = usize::from(goal.is_some());
+
+    // On a terminal: what `say` redacts in the link, and Python's telemetry
+    // question.
+    let (link_terms, missing_key) = if ctx.terminal() {
+        let missing = no_question()?;
+        let terms = if want_web {
+            Some(ctx.say_terms()?)
+        } else {
+            None
+        };
+        (terms, missing)
+    } else {
+        (None, false)
+    };
 
     // `runs.start`.
     let tomorrow = saved.tomorrow().to_owned();
@@ -507,6 +533,21 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         run.next.len(),
         run.next[0].command
     ))?;
+    // Python redacts each of these texts with the profile's terms. A start
+    // whose texts it would change stays with Python.
+    if own_profile {
+        let terms = ctx.say_terms()?;
+        let items = run.done.iter().chain(&run.blockers).chain(&run.next);
+        let fields =
+            items.flat_map(|i| [&i.id, &i.label, &i.detail, &i.evidence, &i.why, &i.command]);
+        let changes = fields.chain([&run.headline, &stdout]).any(|text| {
+            let joined = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            careerbrew_policy::outputs::redact(&joined, &terms) != joined
+        });
+        if changes {
+            return None;
+        }
+    }
     let when = format!(
         "{} {}, {}",
         now.format("%a %b"),
@@ -534,19 +575,20 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         };
         run.done[watch_at].evidence = format!("state {state}");
     }
+    let mut link = String::new();
     if let Some(first) = new_token {
         if first && super::write_first_token(&vault, &root).is_none() {
             return crash(ctx, "web");
         }
         match super::start_url(ctx) {
-            Ok(_) => {}
-            // Python's RuntimeError: the server it started did not answer.
-            Err(true) => {
-                return cli_error(
-                    ctx,
-                    &format!("the web app did not start on port {port}: another program may use it (fix: careerbrew config set serve_port <free port>, or stop the other one)"),
-                );
+            Ok((_, url)) => {
+                if let Some(terms) = &link_terms {
+                    let line = format!("web app: {url}");
+                    link = careerbrew_policy::outputs::redact(&line, terms) + "\n";
+                }
             }
+            // Python's RuntimeError: the server it started did not answer.
+            Err(true) => return cli_error(ctx, &super::startup_message(port)),
             Err(false) => return crash(ctx, "web"),
         }
     }
@@ -591,6 +633,10 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             let _ = std::fs::remove_file(reports.join(format!("{old_id}.html")));
         }
     }
+    // Python's `key()` reports the Keychain secret it did not find.
+    if missing_key {
+        super::super::rust24::emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
+    }
     emit_fields(
         &root,
         "report.write",
@@ -603,11 +649,31 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ],
     );
     Some(Outcome {
-        stdout,
+        stdout: link + &stdout,
         stderr: String::new(),
         code: 0,
         emit_event: true,
     })
+}
+
+/// `telemetry.ask_on_start()` on a terminal stdout. None when it could ask:
+/// every stream is a terminal, no off switch is set and a key exists (saved
+/// answers, other files and limits are not read, so this hands over more
+/// often than Python asks). Otherwise whether the Keychain held no key.
+fn no_question() -> Option<bool> {
+    use super::super::rust24::{telemetry_env_off, telemetry_key, telemetry_keychain_key};
+    use std::io::IsTerminal;
+    if !(std::io::stdin().is_terminal() && std::io::stderr().is_terminal()) {
+        return Some(false);
+    }
+    if !telemetry_env_off()?.is_empty() {
+        return Some(false);
+    }
+    if std::env::var_os("CAREERBREW_POSTHOG_KEY").is_some() {
+        return (!telemetry_key()?.0).then_some(false);
+    }
+    let (has_key, missing) = telemetry_keychain_key()?;
+    (!has_key).then_some(missing)
 }
 
 /// The watcher and web app state files a served home may hold.
@@ -841,16 +907,10 @@ fn state_word(pairs: &[(Canon, Canon)]) -> String {
     }
 }
 
-/// `watch.start()`: wake a running watcher, or start the checkout's
-/// `python -m careerbrew.day.watch` and record its pid. Returns the state.
+/// `watch.start()`: wake a running watcher, or start the native loop and
+/// record its pid. Returns the state.
 fn watch_start(store: &Store<'_>, root: &Path, running: bool) -> Option<String> {
-    let mut cmd = std::process::Command::new(if running {
-        PathBuf::new()
-    } else {
-        super::python()?
-    });
-    cmd.args(["-m", "careerbrew.day.watch"]);
-    start_loop(store, root, running, cmd)
+    start_loop(store, root, running, watch_loop::loop_command(None)?)
 }
 
 /// `watch_start` with the command that runs the loop.
@@ -910,7 +970,7 @@ fn start_loop(
 /// `web.json` token to adopt, a tracked server that does not answer while
 /// its pid still listens, any program on the port, a new token with a
 /// tracked port, or an unavailable launcher for a server that must start.
-fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
+pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
     let root = &ctx.root;
     let state = vault
         .store()
@@ -940,7 +1000,16 @@ fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
                 return None;
             }
             if sport != 0 && super::ping(sport, &tok, 2) {
-                return Some(false);
+                let kind = get_pair(&pairs, "kind");
+                if !super::other_server(vault, ctx, kind, sport, spid)? {
+                    return Some(false);
+                }
+                // Python cannot launch the CLI's own server, so the switch to it
+                // happens here; every other switch is Python's, before any write.
+                let proven = super::wanted_native(vault, ctx)?
+                    && sport == port16
+                    && super::starts_on_a_spare_port(vault, ctx, &tok);
+                return proven.then_some(false);
             }
             false
         }
@@ -954,7 +1023,10 @@ fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
     if sport != 0 && spid != 0 && super::listening_pids(sport).contains(&spid) {
         return None;
     }
-    if !super::listening_pids(port16).is_empty() {
+    // `lsof` may be missing from PATH; the bind sees a busy port anyway.
+    if !super::listening_pids(port16).is_empty()
+        || std::net::TcpListener::bind(("127.0.0.1", port16)).is_err()
+    {
         return None;
     }
     super::background_serve_command(vault, ctx, port16)?;

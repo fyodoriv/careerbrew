@@ -458,6 +458,108 @@ pub fn write(
     })
 }
 
+/// `runs.MAX_NEXT`.
+const MAX_NEXT: usize = 12;
+
+/// `runs.day_plan` for the plan record the planner built. None refuses a
+/// record of another shape.
+pub fn day_plan(plan: &Value) -> Option<Run> {
+    let day = plan["day"].as_str()?;
+    let number = |key: &str| plan[key].as_i64();
+    let (free, focus) = (number("free_minutes")?, number("focus_minutes")?);
+    let calibration = &plan["calibration"];
+    if !calibration.is_number() {
+        return None;
+    }
+    let schedule = plan["schedule"].as_array()?;
+    let meetings = plan["meetings"].as_array()?.len();
+    let unplaced = plan["unplaced"].as_array()?;
+    let figures = format!(
+        "{meetings} meeting(s), {free} free min, {focus} focus min, estimates x{calibration}"
+    );
+    let mut done = vec![Item {
+        id: "plan".into(),
+        label: format!("Planned {day}"),
+        evidence: format!("{} block(s) placed, {figures}", schedule.len()),
+        command: format!("careerbrew day plan --date {day}"),
+        ..Item::default()
+    }];
+    let mut first = None;
+    for item in schedule {
+        let start = item["start"].as_str()?.get(11..16)?;
+        let end = item["end"].as_str()?.get(11..16)?;
+        let task = item["task"].as_str()?;
+        first.get_or_insert((task, start));
+        let carried = if item["carry_over"] == true {
+            " (carried over)"
+        } else {
+            ""
+        };
+        done.push(Item {
+            id: task.into(),
+            label: format!("{start}-{end} {task}{carried}"),
+            evidence: item["reason"].as_str()?.into(),
+            detail: item["title"].as_str()?.into(),
+            ..Item::default()
+        });
+    }
+    let mut blockers = Vec::new();
+    for (n, error) in plan["calendar_errors"].as_array()?.iter().enumerate() {
+        let error = error.as_str()?;
+        let name = error.split(':').next().unwrap_or(error);
+        blockers.push(Item {
+            id: format!("calendar-{}", n + 1),
+            label: format!("Calendar {name} could not be read"),
+            why: error.into(),
+            command: "careerbrew data edit day/calendars.yaml".into(),
+            ..Item::default()
+        });
+    }
+    let mut next = Vec::new();
+    if let Some((task, start)) = first {
+        next.push(Item {
+            id: "day-next".into(),
+            label: format!("Start {task} at {start}"),
+            command: "careerbrew day next".into(),
+            ..Item::default()
+        });
+    }
+    for task in unplaced {
+        let task = task.as_str()?;
+        next.push(Item {
+            id: format!("unplaced-{task}"),
+            label: format!("No room today for {task}: split it or move its due date"),
+            command: "careerbrew open --view week".into(),
+            ..Item::default()
+        });
+    }
+    if plan["calendar_connected"] == false {
+        next.push(Item {
+            id: "calendar".into(),
+            label: "Connect a calendar, so meetings block time".into(),
+            command: "careerbrew data edit day/calendars.yaml".into(),
+            ..Item::default()
+        });
+    }
+    next.truncate(MAX_NEXT);
+    Some(Run {
+        run: "day-plan",
+        title: format!("Plan for {day}"),
+        counts: vec![
+            ("blocks", i64::try_from(schedule.len()).ok()?),
+            ("meetings", i64::try_from(meetings).ok()?),
+            ("free_minutes", free),
+            ("focus_minutes", focus),
+            ("unplaced", i64::try_from(unplaced.len()).ok()?),
+        ],
+        done,
+        blockers,
+        next,
+        commands: vec!["careerbrew day plan".into()],
+        headline: format!("plan for {day}: {figures}"),
+    })
+}
+
 /// `runs.day_plan` for a plan with no event and no task, in a home with no
 /// calendar.
 pub fn empty_day_plan(day: &str, free: i64, focus: i64) -> Run {

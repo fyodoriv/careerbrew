@@ -1,4 +1,4 @@
-//! Component CLI adapters. Production dispatch remains unchanged.
+//! Component CLI adapters, and feed and team output shared with the native CLI.
 
 use crate::{feed, field, text, transcript, ComponentProvider, Result};
 use chrono::TimeDelta;
@@ -71,33 +71,36 @@ pub fn cycle_command(
     components: &dyn ComponentProvider,
 ) -> Value {
     match feed::mark_cycle(root, Some(required), components) {
-        Ok(result) => {
-            if json_output {
-                return match feed::cycle_json(&result) {
-                    Ok(json) => invocation(0, json + "\n"),
-                    Err(error) => invocation(2, format!("error: {}\n", error.message)),
-                };
-            }
-            let required = result["required"].as_array().cloned().unwrap_or_default();
-            let stored = result["stored"].as_array().cloned().unwrap_or_default();
-            let gaps = result["not_stored"].as_array().cloned().unwrap_or_default();
-            let mut out = format!(
-                "cycle: stored {} of {} required source(s); coverage {} of {}\n",
-                required
-                    .iter()
-                    .filter(|source| stored.contains(source))
-                    .count(),
-                required.len(),
-                required.len() - gaps.len(),
-                required.len(),
-            );
-            for source in &gaps {
-                out.push_str(&format!("not stored  {}: required acquisition coverage is missing or invalid (fix: pull it again, then careerbrew work feed add or transcript)\n", text(Some(source))));
-            }
-            invocation(if gaps.is_empty() { 0 } else { 1 }, out)
-        }
+        Ok(result) => cycle_output(&result, json_output),
         Err(error) => invocation(2, format!("error: {}\n", error.message)),
     }
+}
+
+pub fn cycle_output(result: &Value, json_output: bool) -> Value {
+    let required = result["required"].as_array().cloned().unwrap_or_default();
+    let stored = result["stored"].as_array().cloned().unwrap_or_default();
+    let gaps = result["not_stored"].as_array().cloned().unwrap_or_default();
+    let exit = i32::from(!gaps.is_empty());
+    if json_output {
+        return match feed::cycle_json(result) {
+            Ok(json) => invocation(exit, json + "\n"),
+            Err(error) => invocation(2, format!("error: {}\n", error.message)),
+        };
+    }
+    let mut out = format!(
+        "cycle: stored {} of {} required source(s); coverage {} of {}\n",
+        required
+            .iter()
+            .filter(|source| stored.contains(source))
+            .count(),
+        required.len(),
+        required.len() - gaps.len(),
+        required.len(),
+    );
+    for source in &gaps {
+        out.push_str(&format!("not stored  {}: required acquisition coverage is missing or invalid (fix: pull it again, then careerbrew work feed add or transcript)\n", text(Some(source))));
+    }
+    invocation(exit, out)
 }
 
 pub fn team_list_command(root: &Path) -> Value {
@@ -186,24 +189,26 @@ pub fn team_feed_command(root: &Path, days: i64) -> Value {
             if rows.is_empty() {
                 return invocation(0, format!("no kept teammate events in the last {days} day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"));
             }
-            let research = rows
-                .iter()
-                .map(|row| {
-                    row["to_research"]
-                        .as_array()
-                        .map(Vec::len)
-                        .unwrap_or_default()
-                })
-                .sum::<usize>();
-            let matched = rows
-                .iter()
-                .filter(|row| !row["projects"].as_array().is_none_or(Vec::is_empty))
-                .count();
-            invocation(
-                0,
-                format!("{} teammate event(s) in the last {days} day(s): {matched} match a project (with project memory sync on, their notes go to its memory file), {} match none; {research} link(s) to research\ntitles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n", rows.len(), rows.len() - matched),
-            )
+            invocation(0, format!("{}\ntitles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n", team_feed_summary(&rows, days)))
         }
         Err(error) => invocation(2, format!("error: {}\n", error.message)),
     }
+}
+
+/// Counts include every kept row, before the terminal's display limit.
+pub fn team_feed_summary(rows: &[Value], days: i64) -> String {
+    let research = rows
+        .iter()
+        .map(|row| {
+            row["to_research"]
+                .as_array()
+                .map(Vec::len)
+                .unwrap_or_default()
+        })
+        .sum::<usize>();
+    let matched = rows
+        .iter()
+        .filter(|row| !row["projects"].as_array().is_none_or(Vec::is_empty))
+        .count();
+    format!("{} teammate event(s) in the last {days} day(s): {matched} match a project (with project memory sync on, their notes go to its memory file), {} match none; {research} link(s) to research", rows.len(), rows.len() - matched)
 }

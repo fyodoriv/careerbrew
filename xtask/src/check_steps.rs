@@ -79,7 +79,7 @@ impl Gate {
         match name {
             "python-growth" | "format" | "lint" | "types" | "registry" | "unit" | "exercises"
             | "web-types" | "e2e" | "merges" | "leaks" | "rust-fmt" | "rust-clippy"
-            | "rust-test" | "rust-inventory" | "evals" | "native-evals" => None,
+            | "rust-test" | "rust-inventory" | "gate-tests" | "evals" | "native-evals" => None,
             // Optional knowledge may be ignored by Git. Never reuse a pass
             // for it. Base citations also change age at local midnight.
             "sources" if env::var("CAREERBREW_EXTRA_KNOWLEDGE").as_deref() != Ok("0") => None,
@@ -206,18 +206,7 @@ impl Gate {
                 .filter(|v| !v.is_empty())
                 .unwrap_or_else(|| "auto".into());
             self.cmd("unit", "uv", &["run", "pytest", "-q", "-n", &jobs])?;
-            self.cmd(
-                "registry",
-                "uv",
-                &[
-                    "run",
-                    "--quiet",
-                    "python",
-                    "-I",
-                    "scripts/gen-registry.py",
-                    "--check",
-                ],
-            )?;
+            self.cmd("registry", "cargo", &["xtask", "gen-registry", "--check"])?;
             self.cmd(
                 "public-cards",
                 "env",
@@ -251,6 +240,23 @@ impl Gate {
                     "--check",
                 ],
             )?;
+            if Path::new("xtask/tests/gate_parts.rs").is_file() {
+                self.cmd(
+                    "gate-tests",
+                    "cargo",
+                    &[
+                        "test",
+                        "--quiet",
+                        "--locked",
+                        "-p",
+                        "careerbrew-xtask",
+                        "--test",
+                        "gate_inputs",
+                        "--test",
+                        "gate_parts",
+                    ],
+                )?;
+            }
             self.cmd("rust-fmt", "cargo", &["fmt", "--all", "--check"])?;
             self.cmd(
                 "rust-clippy",

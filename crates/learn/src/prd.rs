@@ -219,6 +219,20 @@ pub fn check(text: &str) -> Vec<String> {
 
 pub fn scaffold(root: &Path, name: &str, slot: Option<f64>) -> Result<String> {
     let project = projects::show(root, name)?;
+    let locators = field(&project, "sources")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|source| text(field(source, "ref")));
+    Ok(outline(name, slot, locators))
+}
+
+/// Render the same project snapshot that the caller checked.
+pub fn outline(
+    name: &str,
+    slot: Option<f64>,
+    locators: impl IntoIterator<Item = String>,
+) -> String {
     let slot = slot.map(weeks).unwrap_or_else(|| "TODO dev weeks".into());
     let mut lines = vec![
         format!("# {name}: PRD"), String::new(),
@@ -230,17 +244,8 @@ pub fn scaffold(root: &Path, name: &str, slot: Option<f64>) -> Result<String> {
         "## Open questions".into(), String::new(), "- TODO Who: TODO".into(), String::new(),
         "## Sources".into(), String::new(), "| Id | Kind | Locator | Read |".into(), "|---|---|---|---|".into(),
     ];
-    for (index, source) in field(&project, "sources")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .enumerate()
-    {
-        lines.push(format!(
-            "| S{} | primary | {} | TODO |",
-            index + 1,
-            text(field(source, "ref"))
-        ));
+    for (index, locator) in locators.into_iter().enumerate() {
+        lines.push(format!("| S{} | primary | {locator} | TODO |", index + 1));
     }
-    Ok(lines.join("\n") + "\n")
+    lines.join("\n") + "\n"
 }

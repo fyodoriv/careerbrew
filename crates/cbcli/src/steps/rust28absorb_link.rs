@@ -325,7 +325,7 @@ pub(super) fn pages_link(reference: &str) -> Option<bool> {
 /// `projects.no_reader(ref, kind)` with no plugin installed (every host is
 /// allowed and no plugin reads for the agent): the sign-in host reason, or
 /// "" when careerbrew can try.
-pub(super) fn no_reader(reference: &str) -> Option<String> {
+pub(in crate::steps) fn no_reader(reference: &str) -> Option<String> {
     if !reference.contains("://") {
         return Some(String::new());
     }
@@ -339,4 +339,20 @@ pub(super) fn no_reader(reference: &str) -> Option<String> {
         }
     }
     Some(String::new())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pages_paths_stay_urls_even_when_they_look_like_issues() {
+        for url in [
+            "https://github.example.com/pages/sample/site/index.html?view=full#top",
+            "https://github.example.com/pages/demo/issues/42/report.html?q=1#section",
+        ] {
+            assert_eq!(github_item(url), Some(None));
+            assert_eq!(detect(url), Some(Ok(("url", url.to_owned()))));
+        }
+    }
 }

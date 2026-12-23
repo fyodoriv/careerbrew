@@ -1,6 +1,6 @@
 //! `careerbrew-native`: see the crate docs in `lib.rs`.
-use careerbrew_cli::{events, run, Env};
-use std::io::{IsTerminal, Write};
+use careerbrew_cli::{events, handovers, run, Env};
+use std::io::{IsTerminal, Read, Write};
 
 fn main() {
     let started = std::time::Instant::now();
@@ -24,10 +24,32 @@ fn main() {
         let written = std::io::stdout().write_all(body.as_bytes());
         std::process::exit(i32::from(written.is_err()));
     }
+    // The web front's inbox decisions: the status line, then the body.
+    // The body comes on stdin, so `ps` never shows the owner's text.
+    if let [command, path] = args.as_slice() {
+        if command == "__web-inbox" {
+            let mut body = String::new();
+            let answer = std::io::stdin()
+                .read_to_string(&mut body)
+                .ok()
+                .and_then(|_| careerbrew_cli::steps::rust28c::web_inbox(path, &body));
+            let Some((status, text)) = answer else {
+                std::process::exit(careerbrew_cli::UNSUPPORTED);
+            };
+            let written = write!(std::io::stdout(), "{status}\n{text}");
+            std::process::exit(i32::from(written.is_err()));
+        }
+    }
     // The watcher loop `day watch on` starts: it runs until `day watch off`,
     // so it has no `cli.run` row.
     if args.first().map(String::as_str) == Some("__day-watch") {
         std::process::exit(careerbrew_cli::steps::rust28a::run_watcher(&args[1..]));
+    }
+    // The hand-over report (#1682): no command of its own, so not counted.
+    if args.first().map(String::as_str) == Some("__handovers") {
+        let report = handovers::report(args.get(1).map(String::as_str) == Some("line"));
+        let written = std::io::stdout().write_all(report.as_bytes());
+        std::process::exit(i32::from(written.is_err()));
     }
     let get = |key: &str| std::env::var(key).ok();
     let env = Env {
@@ -59,6 +81,17 @@ fn main() {
             Some(command) => events::emit_command(&env.caps, command, outcome.code == 0, ms),
             None => events::emit(&env.caps, ms),
         }
+    }
+    // `--version` and `where` never reach Python, and launchers ask them often.
+    if args != ["--version"] && args != ["where"] {
+        let command = careerbrew_cli::command_name(&args).unwrap_or(
+            if args.first().map(String::as_str) == Some("actions") {
+                "actions"
+            } else {
+                "other"
+            },
+        );
+        handovers::record(command, outcome.code == careerbrew_cli::UNSUPPORTED);
     }
     std::process::exit(outcome.code);
 }

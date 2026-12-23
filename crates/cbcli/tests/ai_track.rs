@@ -4,7 +4,10 @@
 mod common;
 use careerbrew_teacher::seams::{catalog, AI_PATTERNS, PATTERNS};
 use careerbrew_teacher::teacher::lesson_name;
-use common::{assert_refused, assert_same, observe, prepare_setup, repo, strict, Setup, Side};
+use common::{
+    assert_refused_unwritten, assert_same, compare_live, observe, prepare_setup, repo, strict,
+    Setup, Side,
+};
 
 const NOW: &str = "2026-11-20T09:00:00";
 const PLAIN: &[(&str, &str)] = &[(
@@ -76,14 +79,52 @@ fn a_lesson_without_a_usable_course_title_keeps_the_pattern_name() {
 }
 
 #[test]
-fn drill_next_with_the_topic_is_picked_by_python() {
+fn drill_next_with_the_topic_starts_with_the_worked_example() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "ai-drill",
         cli: &[],
         files: AI_JOB,
     });
-    assert_refused(&home, &["drill", "next"], "AI drill topics");
+    let (next, _) = compare_live(&home, &["drill", "next"], true, "AI drill topics");
+    assert!(next.stdout.starts_with("[learn] ai-sd-support-1-worked "));
+}
+
+#[test]
+fn drill_tracks_use_only_the_current_goal_and_saved_target() {
+    strict(NOW);
+    const STAFF: &[(&str, &str)] = &[
+        ("settings.yaml", "target_level: Staff-Engineer\n"),
+        ("tutor/gap-items.yaml", "items:\n- {id: aaa-staff, topic: staff system design, round: system-design, rubric: behavioral, prompt: Explain}\n"),
+    ];
+    const PROMOTION: &[(&str, &str)] = &[(
+        "goals.yaml",
+        "queue: [{id: g, kind: promotion, title: Synthetic, topics: [ai engineering]}]\n",
+    )];
+    const EXPIRED: &[(&str, &str)] = &[("goals.yaml", "queue: [{id: g, kind: learn, title: Synthetic, date: '2026-11-19', topics: [ai engineering]}]\n")];
+    for (id, files, expected) in [
+        ("staff", STAFF, "aaa-staff"),
+        ("promotion", PROMOTION, "arrays-two-pointers-1"),
+        ("expired", EXPIRED, "arrays-two-pointers-1"),
+    ] {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        let (seen, _) = compare_live(&home, &["drill", "next", "--json"], true, id);
+        let item: serde_json::Value = serde_json::from_str(&seen.stdout).unwrap();
+        assert_eq!(item["id"], expected, "{id}");
+    }
+    let invalid = prepare_setup(&Setup {
+        id: "invalid-topic-list",
+        cli: &[],
+        files: &[(
+            "goals.yaml",
+            "queue: [{id: g, kind: learn, title: Synthetic, topics: ai engineering}]\n",
+        )],
+    });
+    assert_refused_unwritten(&invalid, &["drill", "next"], "invalid topic list");
 }
 
 #[test]

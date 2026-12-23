@@ -608,6 +608,7 @@ pub fn sync_in(root: &Path) -> Result<Value> {
     })
 }
 
+// The zone warning is printed once per process; that rule lives in `zone`.
 pub use careerbrew_projects::zone::{local_zone, system_zone};
 
 pub fn local_naive(
@@ -680,7 +681,7 @@ fn local_now(root: &Path) -> Result<DateTime<FixedOffset>> {
     Ok(chrono::Utc::now().with_timezone(&zone).fixed_offset())
 }
 
-fn aliases(id: &str) -> BTreeSet<String> {
+pub fn aliases(id: &str) -> BTreeSet<String> {
     Regex::new(r"^slack:[^:]+:(\d+\.\d+)$")
         .unwrap()
         .captures(id)
@@ -738,6 +739,10 @@ fn tickets(value: &str) -> BTreeSet<String> {
 }
 
 pub fn score_item(item: &Value, project: &Value, globs: &[String]) -> usize {
+    score_with_entries(item, project, globs, &[json!({"match": globs})])
+}
+
+fn score_with_entries(item: &Value, project: &Value, globs: &[String], entries: &[Value]) -> usize {
     let id = text(field(item, "id"));
     let url = text(field(item, "url"));
     let raw_title = text(field(item, "title"));
@@ -756,7 +761,7 @@ pub fn score_item(item: &Value, project: &Value, globs: &[String]) -> usize {
         .iter()
         .map(|ticket| ticket.split('-').next().unwrap_or_default().to_owned())
         .collect::<BTreeSet<_>>();
-    let keys = project_priority::keys(&title, &repo, &url, "", &[]);
+    let keys = project_priority::keys(&raw_title, &repo, &url, "", entries);
     let mut best = 0usize;
     for source in project["sources"].as_array().into_iter().flatten() {
         let kind = text(field(source, "kind"));
@@ -828,6 +833,11 @@ pub fn score_item(item: &Value, project: &Value, globs: &[String]) -> usize {
 }
 
 pub fn targets(item: &Value, every: &Value, globs: &BTreeMap<String, Vec<String>>) -> Vec<String> {
+    // All configured projects determine which prefixes identify tickets.
+    let entries = globs
+        .values()
+        .map(|patterns| json!({"match": patterns}))
+        .collect::<Vec<_>>();
     let scores = every
         .as_object()
         .into_iter()
@@ -835,10 +845,11 @@ pub fn targets(item: &Value, every: &Value, globs: &BTreeMap<String, Vec<String>
         .map(|(name, project)| {
             (
                 name.clone(),
-                score_item(
+                score_with_entries(
                     item,
                     project,
                     globs.get(name).map(Vec::as_slice).unwrap_or(&[]),
+                    &entries,
                 ),
             )
         })
@@ -1123,6 +1134,11 @@ fn drop_empty_sections(text: &str) -> String {
     out
 }
 
+/// Remove the notes for exactly the events marked personal by this command.
+pub fn forget(root: &Path, ids: &BTreeSet<String>) -> Result<usize> {
+    forget_with(root, ids, &mut |_| Ok(()))
+}
+
 fn forget_with(
     root: &Path,
     ids: &BTreeSet<String>,
@@ -1164,7 +1180,8 @@ fn forget_with(
             let path = PathBuf::from(&key);
             let result = (|| -> Result<bool> {
                 let Some(before) = read(root, &path)? else {
-                    return Ok(false);
+                    // No file means no line to remove. Forget the reference.
+                    return Ok(true);
                 };
                 catch_up(root, &key, Some(&before), &mut state)?;
                 if let Some(current) = state["files"].get(&key).cloned() {

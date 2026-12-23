@@ -23,13 +23,10 @@
 //! - `teach.complete`: every step, on a corporate machine too. It refuses
 //!   where the web view refuses, and for an exercise without the checkout's
 //!   Python. Standard input is read last, after every other refusal.
-//! - `goals.add-long-term` and `goals.set`: only the refusal for a caller
-//!   with no terminal (agents). The owner's own write replans the day
-//!   (`day.planner.build`, rust-24); that stays in Python.
-//! - `drill.answer`: only the two errors `tutor.record` raises before any
-//!   write (an unknown item, unknown criteria). A graded attempt writes
-//!   FSRS cards: py-fsrs takes a new card's id from the wall clock, fuzzes
-//!   review intervals and computes in f64, so those writes stay in Python.
+//! - Both goal writers refuse agents. Owner `goals.set` uses the same
+//!   queue and planner as the Goals page. Long-term edits leave the plan alone.
+//! - `drill.answer`: unknown items, unknown criteria and a first grade
+//!   for a base drill. Repeated items keep Python's review scheduling.
 //! - `drill.speak`: local audio and typed proposals use rust-23; a worked
 //!   lesson asked with no answer prints here and records nothing (#399).
 //!   `--aloud` runs `say` here (#299). Never retry a started speech
@@ -116,9 +113,14 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "teach.improvements" => (improvements(&vault)?, Said::Unknown),
         // `next: ...` and `why: ...` are one `say` text.
         "teach.next" => (teach_next(&vault)?, Said::One),
-        "goals.add-long-term" | "goals.set" => (not_owner()?, Said::One),
-        // Only the `error:` line of `cli.main` is served.
-        "drill.answer" => (drill_answer(args, ctx, &vault)?, Said::One),
+        "goals.set" | "goals.add-long-term" => (
+            match not_owner(ctx) {
+                Some(refusal) => refusal,
+                None => owner_goal(name, args, ctx, &vault)?,
+            },
+            Said::One,
+        ),
+        "drill.answer" => return drill_answer(args, ctx, &vault, &terms),
         // These two redact each `say` text inside.
         "drill.speak" => return drill_speak(args, &vault, &terms),
         "drill.session" => return drill_session(args, &vault, &terms),
@@ -361,17 +363,88 @@ fn improvements(vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> 
 }
 
 /// `_owner_terminal()` for a caller with no terminal: the fixed refusal.
-fn not_owner() -> Option<Outcome> {
-    use std::io::IsTerminal;
-    if std::io::stdin().is_terminal()
-        || std::env::var("CAREERBREW_TEST_OWNER").as_deref() == Ok("1")
-    {
+fn not_owner(ctx: &Ctx) -> Option<Outcome> {
+    if ctx.owner_input() {
         return None;
     }
     ok(
         "only you set goals: run this in your own terminal, or use Goals in the web app\n".into(),
         1,
     )
+}
+
+/// Keep the two writes inside an ordinary home. Do not create a key on
+/// a path that may still need the Python planner.
+fn owner_goal(
+    command: &str,
+    args: &Parsed,
+    ctx: &Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+) -> Option<Outcome> {
+    if ctx.plugins_present() || ctx.team_defaults_present() || !ctx.root.is_absolute() {
+        return None;
+    }
+    let day = today(vault)?;
+    zone_valid(vault)?;
+    for rel in [
+        ".plaintext",
+        "goals.yaml",
+        "day",
+        &format!("day/plan-{day}.json"),
+    ] {
+        match ctx.root.join(rel).symlink_metadata() {
+            Ok(meta) if (rel == "day" && meta.is_dir()) || (rel != "day" && meta.is_file()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            _ => return None,
+        }
+    }
+    if vault.store().encryption_enabled() {
+        careerbrew_vault::synthetic::key_for_data(&ctx.root, &vault.key_file, false).ok()?;
+    }
+    if command == "goals.add-long-term" {
+        return match careerbrew_web::goals_act::append_owner_goal(
+            vault,
+            args.text("text")?,
+            args.text("by"),
+            || {},
+            || {
+                #[cfg(test)]
+                competing_goal::before_save(&ctx.root);
+            },
+        )? {
+            Ok(count) => ok(format!("long-term goals: {count}\n"), 0),
+            Err(_) => ok("error: could not save long-term goals\n".to_owned(), 1),
+        };
+    }
+    let raw = args.text("topics").unwrap_or_default();
+    if raw.chars().any(|c| ('\u{1c}'..='\u{1f}').contains(&c)) {
+        return None;
+    }
+    let goal = serde_json::json!({
+        "title":args.text("title")?,
+        "kind":args.text("kind")?,
+        "date":args.text("date"),
+        "company":args.text("company"),
+        "topics":raw.split(',').map(str::trim).filter(|s|!s.is_empty()).collect::<Vec<_>>(),
+        "minutes_per_day":args.int("minutes")?,
+    });
+    match careerbrew_web::goals_act::set_owner_goal(
+        vault,
+        &repo()?,
+        &goal,
+        |_| {
+            #[cfg(test)]
+            competing_goal::before_save(&ctx.root);
+        },
+        || {},
+    )? {
+        Ok(line) => ok(format!("{line}\n"), 0),
+        // The queue may already be saved. Do not repeat this edit.
+        Err(_) => ok(
+            "error: could not save the goal and today's plan\n".to_owned(),
+            1,
+        ),
+    }
 }
 
 // ---------- goals show ----------
@@ -693,6 +766,21 @@ fn goals_show(vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
 /// way.
 pub(super) fn goals_readable(vault: &careerbrew_vault::transfer::Context) -> Option<()> {
     upcoming_goal(vault).map(|_| ())
+}
+
+/// Only the current goal selects the AI track. Let Python handle non-list
+/// topics because membership in a string is a substring check.
+pub(super) fn drill_ai_goal(vault: &careerbrew_vault::transfer::Context) -> Option<bool> {
+    let Some(goal) = upcoming_goal(vault)? else {
+        return Some(false);
+    };
+    match get(&goal.raw, "topics") {
+        None | Some(Canon::Null) => Some(false),
+        Some(Canon::List(items)) if items.iter().all(|t| matches!(t, Canon::Str(_))) => {
+            Some(teaches_ai_goal(&goal.raw))
+        }
+        _ => None,
+    }
 }
 
 /// `goals.load()["upcoming"]`: the queue (or a legacy `upcoming` goal) and
@@ -1096,6 +1184,7 @@ fn indented(out: &mut String, value: &J, depth: usize) {
         J::Int(n) => out.push_str(&n.to_string()),
         J::Num(n) => out.push_str(n),
         J::Str(text) => quoted(out, text),
+        J::Raw(text) => out.push_str(text),
         J::List(items) if items.is_empty() => out.push_str("[]"),
         J::Obj(items) if items.is_empty() => out.push_str("{}"),
         J::List(items) => {
@@ -1297,12 +1386,6 @@ fn field_of<'a>(value: &'a mut J, key: &str) -> Option<&'a mut J> {
 }
 
 // ---------- drill answer, speak, session ----------
-//
-// Private copies of `rust20.rs`'s item and rubric readers: step modules may
-// not share code outside their own file.
-
-/// `tutor.engine.CORE_TOPICS`.
-const CORE_TOPICS: &[&str] = &["data structures", "system design", "behavioral"];
 
 /// A repo file Python reads with a plain YAML load (no vault).
 fn repo_yaml(path: &Path) -> Option<Canon> {
@@ -1536,12 +1619,12 @@ fn tutor_dir(vault: &careerbrew_vault::transfer::Context) -> Option<()> {
     std::fs::create_dir_all(vault.root.join("tutor")).ok()
 }
 
-/// `careerbrew drill answer`, only where `tutor.record` raises before it
-/// writes: an unknown item (`KeyError`) or unknown criteria (`ValueError`).
+/// Validate the item and every criterion before starting a grade.
 fn drill_answer(
     args: &Parsed,
     ctx: &Ctx,
     vault: &careerbrew_vault::transfer::Context,
+    terms: &[String],
 ) -> Option<Outcome> {
     let item_id = args.text("item")?;
     let met_arg = match args.get("met") {
@@ -1570,7 +1653,11 @@ fn drill_answer(
             "unknown item {item_id} (see `careerbrew drill list`)"
         ))?;
         tutor_dir(vault)?;
-        return cli_error(ctx, vault, "drill.answer", "keyerror", &message);
+        return super::said(
+            cli_error(ctx, vault, "drill.answer", "keyerror", &message)?,
+            terms,
+            Said::One,
+        );
     };
     let ids: Vec<String> = criteria(&repo, item)?
         .into_iter()
@@ -1584,8 +1671,10 @@ fn drill_answer(
         .into_iter()
         .collect();
     if bad.is_empty() {
-        // A graded attempt writes FSRS cards: Python owns it.
-        return None;
+        if ctx.plugins_present() || ids.is_empty() || text(item, "origin")? != "base" {
+            return None;
+        }
+        return first_grade(vault, terms, &repo, item_id, &met, args.int("seconds"));
     }
     let message = format!(
         "unknown criteria {}; this rubric has {}",
@@ -1593,7 +1682,126 @@ fn drill_answer(
         py_list_repr(&ids)?
     );
     tutor_dir(vault)?;
-    cli_error(ctx, vault, "drill.answer", "valueerror", &message)
+    super::said(
+        cli_error(ctx, vault, "drill.answer", "valueerror", &message)?,
+        terms,
+        Said::One,
+    )
+}
+
+/// Only add a new card to a schedule that the tutor can read back intact.
+/// The tutor writes the card before it appends the attempt and readiness.
+/// Once recording starts an error must never trigger a second writer.
+fn first_grade(
+    vault: &careerbrew_vault::transfer::Context,
+    terms: &[String],
+    repo: &Path,
+    item: &str,
+    met: &[String],
+    seconds: Option<i64>,
+) -> Option<Outcome> {
+    use careerbrew_tutor::{engine, fsrs};
+    use voice::{Practice, TutorPractice};
+
+    if repo != careerbrew_voice::repo_root() || careerbrew_voice::data_root().ok()? != vault.root {
+        return None;
+    }
+    zone_valid(vault)?;
+    let root = &vault.root;
+    let dir = root.join("tutor");
+    if !grade_paths(&dir) {
+        return None;
+    }
+    let practice = TutorPractice::open().ok()?;
+    if !practice.items().ok()?.contains_key(item) {
+        return None;
+    }
+    // A different process may have graded this item while we waited.
+    // Check the current schedule before creating a key or writing any row.
+    let schedule = engine::lock_schedule(root).ok()?;
+    if !grade_paths(&dir) {
+        return None;
+    }
+    let store = vault.store();
+    let raw = store
+        .read_json(&dir.join("cards.json"), Canon::Map(Vec::new()), false)
+        .ok()?;
+    if !plain_map(&raw) {
+        return None;
+    }
+    let snapshot = careerbrew_setup::value::from_canon(&raw);
+    let cards = engine::cards_from_json(&snapshot).ok()?;
+    if cards.contains_key(item) || fsrs::states_json(&cards) != snapshot {
+        return None;
+    }
+    let attempts = store.read_jsonl(&dir.join("attempts.jsonl"), false).ok()?;
+    if !attempts.iter().all(valid_attempt) {
+        return None;
+    }
+    store.read_jsonl(&dir.join("readiness.jsonl"), false).ok()?;
+    store.prepare_write_key().ok()?;
+    careerbrew_tutor::pin_event_version(crate::events::version());
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let row = practice.record_locked(schedule, item, met, seconds, "self")?;
+        practice.feedback(&row)
+    }));
+    match result {
+        Ok(Ok(lines)) => ok(grade_feedback(&lines, terms), 0),
+        _ => ok(
+            super::say_text(
+                "error: could not finish the grade. Check drill progress before trying again.",
+                terms,
+            ),
+            1,
+        ),
+    }
+}
+
+fn grade_paths(dir: &Path) -> bool {
+    let safe = |path: &Path, folder: bool| match path.symlink_metadata() {
+        Ok(meta) if folder => meta.is_dir(),
+        Ok(meta) => meta.is_file(),
+        Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+    };
+    safe(dir, true)
+        && ["cards.json", "attempts.jsonl", "readiness.jsonl"]
+            .iter()
+            .all(|name| safe(&dir.join(name), false))
+}
+
+fn valid_attempt(row: &Canon) -> bool {
+    const TEXT_FIELDS: &[&str] = &[
+        "item",
+        "topic",
+        "round",
+        "rating",
+        "graded_by",
+        "at",
+        "due",
+        "origin",
+    ];
+    let criteria = |key| match get(row, key) {
+        Some(Canon::List(items)) => items.iter().all(|id| matches!(id, Canon::Str(_))),
+        _ => false,
+    };
+    plain_map(row)
+        && TEXT_FIELDS.iter().all(|key| text(row, key).is_some())
+        && criteria("met")
+        && criteria("missed")
+        && matches!(get(row, "seconds"), Some(Canon::Null | Canon::Int(_)))
+        && match get(row, "score") {
+            Some(Canon::Float(n)) => (0.0..=1.0).contains(n),
+            Some(Canon::Int(n)) => matches!(i64::try_from(n), Ok(0 | 1)),
+            _ => false,
+        }
+}
+
+// Python calls say once for each feedback message. A criterion can span lines.
+fn grade_feedback(messages: &[String], terms: &[String]) -> String {
+    messages
+        .iter()
+        .map(|message| super::say_text(message, terms))
+        .collect()
 }
 
 /// Resolve settings without creating a key or running a child on refusal.
@@ -1660,7 +1868,7 @@ fn drill_speak(
         && answer.is_none()
         && !aloud
     {
-        let mut out = print_item(&repo, item_id, item, &say)?;
+        let mut out = print_item(&repo, item_id, item, "learn", &say)?;
         out.push_str(&say(&format!(
             "Practice the question: careerbrew drill speak {item_id} --text \"<your answer>\""
         )));
@@ -1766,8 +1974,14 @@ fn stdin_is_null() -> bool {
     stdin.file_type().is_char_device() && stdin.rdev() == null.rdev()
 }
 
-/// `_print_item` for a new item (`mode` learn): four `say` texts at most.
-fn print_item(repo: &Path, id: &str, item: &Canon, say: &dyn Fn(&str) -> String) -> Option<String> {
+/// Show the lesson only when learning a new item.
+fn print_item(
+    repo: &Path,
+    id: &str,
+    item: &Canon,
+    mode: &str,
+    say: &dyn Fn(&str) -> String,
+) -> Option<String> {
     let topic = text(item, "topic")?;
     let round = text(item, "round")?;
     let prompt = text(item, "prompt")?;
@@ -1782,9 +1996,9 @@ fn print_item(repo: &Path, id: &str, item: &Canon, say: &dyn Fn(&str) -> String)
         .map(|(id, words)| format!("{id}: {words}"))
         .collect();
     let mut out = say(&format!(
-        "[learn] {id} \u{b7} topic: {topic} \u{b7} round: {round}"
+        "[{mode}] {id} \u{b7} topic: {topic} \u{b7} round: {round}"
     ));
-    if let Some(teach) = teach {
+    if let Some(teach) = teach.filter(|_| mode == "learn") {
         out.push_str(&say(&format!("Lesson: {teach}")));
     }
     out.push_str(&say(&format!("Question: {prompt}")));
@@ -1793,7 +2007,7 @@ fn print_item(repo: &Path, id: &str, item: &Canon, say: &dyn Fn(&str) -> String)
 }
 
 /// `careerbrew drill session` with nothing to grade: a count of 0 or less,
-/// or input that ends at the first prompt while no item has a card yet.
+/// or input that ends at the first prompt before any grade.
 fn drill_session(
     args: &Parsed,
     vault: &careerbrew_vault::transfer::Context,
@@ -1808,40 +2022,17 @@ fn drill_session(
     if !stdin_is_null() {
         return None;
     }
-    // `next_item` reads the clock first.
-    today(vault)?;
-    for name in ["tutor/cards.json", "tutor/attempts.jsonl"] {
-        if vault.root.join(name).symlink_metadata().is_ok() {
-            return None;
-        }
-    }
-    // `next_item` loads the goals: the AI engineering topic picks its drill
-    // topics in Python, and Python stops on a damaged file.
-    if upcoming_goal(vault)?
-        .is_some_and(|goal| format!("{:?}", goal.raw).contains("\"ai engineering\""))
-    {
-        return None;
+    match vault.root.join("tutor").symlink_metadata() {
+        Ok(meta) if meta.is_dir() => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        _ => return None,
     }
     let repo = repo()?;
     let items = drill_items(&repo, vault)?;
-    let settings = vault
-        .store()
-        .read_yaml(&vault.root.join("settings.yaml"), Canon::Null, false)
-        .ok()?;
-    if !super::rust20::core_target(&settings) {
-        return None;
-    }
-    // No card: every mastery is 0, so the next item is the new focus item
-    // with the smallest id (or any item when none is in focus).
-    let in_focus = |item: &Canon| text(item, "topic").is_some_and(|t| CORE_TOPICS.contains(&t));
-    let pool: Vec<&(String, Canon)> = if items.iter().any(|(_, item)| in_focus(item)) {
-        items.iter().filter(|(_, item)| in_focus(item)).collect()
-    } else {
-        items.iter().collect()
-    };
     let mut out = String::new();
-    if let Some((id, item)) = pool.into_iter().min_by(|a, b| a.0.cmp(&b.0)) {
-        out.push_str(&print_item(&repo, id, item, &say)?);
+    if let Some((id, mode)) = super::rust20::session_drill(vault, &items)? {
+        let (_, item) = items.iter().find(|(key, _)| *key == id)?;
+        out.push_str(&print_item(&repo, &id, item, &mode, &say)?);
         // `input()` writes its prompt as it is; `say("")` ends the line.
         out.push_str("Answer out loud or on paper, then press Enter to grade... ");
         out.push_str(&say(""));
@@ -1849,4 +2040,139 @@ fn drill_session(
     out.push_str(&done);
     tutor_dir(vault)?;
     ok(out, 0)
+}
+
+#[cfg(test)]
+mod grade_guards {
+    use super::*;
+
+    #[test]
+    fn grade_paths_reject_wrong_types_before_reading_any_records() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("tutor");
+        assert!(grade_paths(&dir));
+        std::fs::write(&dir, "file").unwrap();
+        assert!(!grade_paths(&dir));
+        std::fs::remove_file(&dir).unwrap();
+        std::fs::create_dir(&dir).unwrap();
+        for name in ["cards.json", "attempts.jsonl", "readiness.jsonl"] {
+            let path = dir.join(name);
+            std::fs::create_dir(&path).unwrap();
+            assert!(!grade_paths(&dir), "{name}");
+            std::fs::remove_dir(&path).unwrap();
+            std::fs::write(&path, "").unwrap();
+            assert!(grade_paths(&dir));
+        }
+    }
+
+    #[test]
+    fn redact_one_whole_message_per_missed_criterion() {
+        let messages = vec!["Score 0%".into(), "Practice: sample\nmarker".into()];
+        let rendered = grade_feedback(&messages, &["sample marker".into()]);
+        assert!(rendered.contains("[REDACTED]"), "{rendered}");
+        assert!(!rendered.contains("sample") && !rendered.contains("marker"));
+        assert_eq!(rendered.lines().count(), 2);
+    }
+
+    #[test]
+    fn every_attempt_field_must_have_its_recorded_type() {
+        let valid = serde_json::json!({
+            "item":"new","topic":"logic","round":"coding","met":["a"],"missed":[],
+            "score":0.5,"rating":"hard","seconds":null,"graded_by":"self",
+            "at":"2026-11-01","due":"2026-11-02","origin":"base"
+        });
+        let accepts =
+            |row: &serde_json::Value| valid_attempt(&careerbrew_setup::value::to_canon(row));
+        assert!(accepts(&valid));
+        for field in valid.as_object().unwrap().keys() {
+            let mut row = valid.clone();
+            row.as_object_mut().unwrap().remove(field);
+            assert!(!accepts(&row), "missing {field}");
+            row[field] = serde_json::json!(false);
+            assert!(!accepts(&row), "bad {field}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod competing_goal {
+    use std::{cell::Cell, env, fs, path::Path, process::Command};
+
+    thread_local! {
+        static REPLACE: Cell<Option<&'static str>> = const { Cell::new(None) };
+    }
+
+    // A writer that does not take the directory lock can still replace the file.
+    pub(super) fn before_save(root: &Path) {
+        if let Some(text) = REPLACE.take() {
+            fs::write(root.join("goals.yaml"), text).unwrap();
+        }
+    }
+
+    fn check(args: &[&str], changed: &'static str) {
+        if env::var_os("CB_GOAL_WRITER_TEST").is_none() {
+            let home = tempfile::tempdir().unwrap();
+            let root = home.path().join("records");
+            fs::create_dir(&root).unwrap();
+            fs::write(root.join(".plaintext"), "").unwrap();
+            fs::write(root.join("settings.yaml"), "{}\n").unwrap();
+            fs::write(root.join("goals.yaml"), "queue: []\nlong_term: []\n").unwrap();
+            // The test owner marker sits beside the records folder.
+            fs::write(home.path().join(".records.careerbrew-test-owner"), "").unwrap();
+            let result = Command::new(env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    std::thread::current().name().unwrap(),
+                    "--nocapture",
+                ])
+                .env_clear()
+                .env("HOME", home.path())
+                .env("CB_GOAL_WRITER_TEST", "1")
+                .env("CAREERBREW_HOME", &root)
+                .env("CAREERBREW_TEST_OWNER", "1")
+                .env("CAREERBREW_EVENTS", "on")
+                .env("DO_NOT_TRACK", "1")
+                .env("CAREERBREW_NOW", "2026-12-07T09:00:00+00:00")
+                .env("TZ", "UTC")
+                .output()
+                .unwrap();
+            assert!(result.status.success(), "{result:?}");
+            assert_eq!(
+                fs::read_to_string(root.join("goals.yaml")).unwrap(),
+                changed
+            );
+            assert_eq!(fs::read_dir(root).unwrap().count(), 3, "extra write");
+            return;
+        }
+        let args = args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();
+        REPLACE.set(Some(changed));
+        let result = crate::run(
+            &args,
+            &crate::Env {
+                columns: None,
+                stdout_is_terminal: false,
+                caps: crate::events::Caps::from_env(|key| env::var(key).ok()),
+            },
+        );
+        assert!(REPLACE.take().is_none(), "did not reach the final read");
+        assert_eq!(result.code, 64, "must hand over a competing edit");
+        assert!(result.stdout.is_empty() && !result.emit_event);
+    }
+
+    #[test]
+    fn changed_long_term_list_refuses_before_appending() {
+        // Replace the locked snapshot with the file a Python append leaves.
+        check(
+            &["goals", "add-long-term", "Learn graphs"],
+            "long_term:\n- id: teach\n  text: Teach\n  by: null\nqueue: []\nhistory: []\n",
+        );
+    }
+
+    #[test]
+    fn changed_queue_refuses_before_saving_or_replanning() {
+        check(
+            &["goals", "set", "Learn graphs", "--kind", "learn"],
+            "queue: [{id: later, title: Later review, kind: learn}]\nlong_term: []\n",
+        );
+    }
 }

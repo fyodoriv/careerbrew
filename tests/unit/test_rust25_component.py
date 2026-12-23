@@ -9,9 +9,11 @@ import re
 import select
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import time
+from collections.abc import Iterator
 from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
@@ -159,9 +161,20 @@ def test_every_changes_case_is_asked_again_when_the_two_reads_race() -> None:
     assert not any(oracle.is_racy(c) for c in FIXTURE["cases"] if not c["path"].startswith("/api/changes"))
 
 
+def _built_app(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """A built web app, without which the wanted server is python."""
+    from careerbrew import server
+
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("<!doctype html>")
+    monkeypatch.setattr(server, "DIST", dist)
+
+
 def test_the_default_server_stays_python_and_native_is_opt_in(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     from careerbrew import config, server
 
+    _built_app(monkeypatch, tmp_path)
     default, check, _help = config.DEFAULTS["web_server"]
     assert default == "python"
     assert check("native") == "native"
@@ -199,6 +212,163 @@ def test_a_tracked_restart_recognizes_the_native_server_and_nothing_else() -> No
     assert not server._SERVE_CMD.search("/repo/target/release/careerbrew-nativex serve")
     assert not server._SERVE_CMD.search("/repo/target/release/web-component --all")
     assert not server._SERVE_CMD.search("node web-server serve")
+
+
+def _command_of(pid: int) -> str:
+    """The command line of a process, from /proc or `ps`."""
+    proc = Path(f"/proc/{pid}/cmdline")
+    if proc.exists():
+        return proc.read_bytes().replace(b"\0", b" ").decode().strip()
+    return subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True, check=True).stdout.strip()
+
+
+@pytest.fixture
+def started() -> Iterator[list[tuple[int, int]]]:
+    """(pid, port) of each server a test started; only one that still listens there is killed."""
+    from careerbrew import server
+
+    servers: list[tuple[int, int]] = []
+    yield servers
+    for pid, port in servers:
+        if pid in server.listening_pids(port):
+            os.kill(pid, signal.SIGKILL)
+
+
+def _start(port: int, started: list[tuple[int, int]]) -> dict[str, Any]:
+    from careerbrew import server, store
+
+    server.start_background(port)
+    state = store.read_json(server.web_state_path(), {})
+    started.append((int(state["pid"]), int(state["port"])))
+    return state
+
+
+needs_lsof = pytest.mark.skipif(not shutil.which("lsof"), reason="needs lsof to prove which server answers")
+
+
+@needs_lsof
+@pytest.mark.parametrize("name", ["web-component", "my-front"])
+def test_a_start_replaces_the_server_when_web_server_changes(candidate: Path, home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, started: list[tuple[int, int]], name: str) -> None:
+    """Real processes, both directions, and a server whose kind was never saved (#1499)."""
+    from careerbrew import config, server, store
+
+    _built_app(monkeypatch, tmp_path)
+    front = tmp_path / name
+    shutil.copy2(candidate, front)
+    monkeypatch.setenv("CAREERBREW_WEB_BIN", str(front))
+    port = _oracle_module()._free_port()
+    pids: list[int] = []
+
+    def now_serves(kind: str) -> None:
+        state = _start(port, started)
+        pid = int(state["pid"])
+        assert state["kind"] == kind and pid not in pids
+        assert server.listening_pids(port, local=True) == [pid]
+        command = _command_of(pid)
+        assert (str(front) if kind == "native" else "-m careerbrew serve") in command, command
+        pids.append(pid)
+
+    for kind in ("python", "native", "python"):
+        config.set_value("web_server", kind)
+        now_serves(kind)
+    store.write_json(server.web_state_path(), {"pid": pids[-1], "port": port})  # as the version before wrote it
+    now_serves("python")
+
+
+@needs_lsof
+def test_a_failed_switch_leaves_the_old_server_running(home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, started: list[tuple[int, int]]) -> None:
+    from careerbrew import config, server
+
+    _built_app(monkeypatch, tmp_path)
+    oracle = _oracle_module()
+    port = oracle._free_port()
+    old = int(_start(port, started)["pid"])
+    token = server.web_token()
+    config.set_value("web_server", "native")
+    front = tmp_path / "web-component"
+    monkeypatch.setenv("CAREERBREW_WEB_BIN", str(front))
+
+    def old_still_serves() -> None:
+        assert server.listening_pids(port, local=True) == [old]
+        assert server._ping(port, token, timeout=10)
+
+    with pytest.raises(RuntimeError, match="CAREERBREW_WEB_BIN"):  # the front is not built
+        server.start_background(port)
+    old_still_serves()
+    front.write_text("#!/bin/sh\nexit 1\n")
+    front.chmod(0o755)
+    with pytest.raises(RuntimeError, match="does not start"):
+        server.start_background(port)
+    old_still_serves()
+    with socket.socket(socket.AF_INET6) as other:  # an IPv6-only listener on the same port blocks the switch too
+        other.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+        other.bind(("::1", port))
+        other.listen()
+        with pytest.raises(RuntimeError, match="is taken"):
+            server.start_background(port)
+    old_still_serves()
+    with socket.socket() as taken:
+        taken.bind(("127.0.0.1", 0))
+        taken.listen()
+        with pytest.raises(RuntimeError, match="is taken"):
+            server.start_background(taken.getsockname()[1])
+    old_still_serves()
+
+
+def test_a_team_plugin_keeps_one_python_server_over_two_starts(home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, started: list[tuple[int, int]]) -> None:
+    """The Rust CLI starts python under a team plugin; a start from Python must keep that server (#1499)."""
+    from careerbrew import config, plugins, server
+    from careerbrew.cli import main
+
+    plugin = tmp_path / "example-plugin"
+    plugin.mkdir()
+    (plugin / plugins.MANIFEST).write_text("name: example-plugin\nversion: '1'\nteam_settings: teams.yaml\n")
+    (plugin / "teams.yaml").write_text("team-a: {}\n")
+    assert main(["plugin", "add", str(plugin)]) == 0
+    _built_app(monkeypatch, tmp_path)
+    front = tmp_path / "web-component"
+    front.write_text("#!/bin/sh\nexit 1\n")
+    front.chmod(0o755)
+    monkeypatch.setenv("CAREERBREW_WEB_BIN", str(front))
+    config.set_value("web_server", "native")
+    assert server.wanted_kind() == "python"
+    port = _oracle_module()._free_port()
+    first = _start(port, started)
+    assert first["kind"] == "python"
+    assert _start(port, started)["pid"] == first["pid"]
+
+
+def test_a_start_stops_only_the_process_that_holds_the_answering_address(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A stale pid that now listens on the port over IPv6 is another program: the ping proves nothing about it."""
+    from careerbrew import server, store
+
+    store.write_json(server.web_state_path(), {"pid": 4242, "port": 50321, "kind": "native"})
+    monkeypatch.setattr(server, "_ping", lambda port, token, timeout=2: True)
+    monkeypatch.setattr(server, "listening_pids", lambda port, local=False: [] if local else [4242])
+    monkeypatch.setattr(server, "_stop", lambda pids, port: pytest.fail(f"stopped {pids}"))
+    monkeypatch.setattr(server.subprocess, "Popen", lambda *a, **k: pytest.fail("started a server"))
+    assert server.start_background(50321) == f"http://127.0.0.1:50321/#token={server.web_token()}"
+
+
+def test_a_process_that_lost_the_address_during_the_trial_is_not_signalled(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from careerbrew import server, store
+
+    class Started(Exception):
+        pass
+
+    def popen(*args: object, **kwargs: object) -> None:
+        raise Started
+
+    holders = [4242]
+    store.write_json(server.web_state_path(), {"pid": 4242, "port": 50322, "kind": "native"})
+    monkeypatch.setattr(server, "_ping", lambda port, token, timeout=2: True)
+    monkeypatch.setattr(server, "listening_pids", lambda port, local=False: list(holders))
+    monkeypatch.setattr(server, "_starts", lambda command, env, token: holders.clear() or True)  # the old server ends during the trial
+    monkeypatch.setattr(server, "stop_untracked", lambda *a, **k: 0)
+    monkeypatch.setattr(server, "_stop", lambda pids, port: pytest.fail(f"stopped {pids}"))
+    monkeypatch.setattr(server.subprocess, "Popen", popen)
+    with pytest.raises(Started):
+        server.start_background(50322)
 
 
 def test_the_native_server_never_prints_the_token(candidate: Path, tmp_path: Path) -> None:

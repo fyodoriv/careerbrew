@@ -267,7 +267,7 @@ replay|hosted)
     # Speech fixtures use cat and dirname. Plugin and readiness cases use Git.
     for tool in cat dirname git; do ln -s "$(command -v "$tool")" "$scratch/bin/$tool"; done
     for suite in "${suites[@]}"; do
-        binary="$(cargo test --locked --no-run -p careerbrew-cli --test "$suite" --message-format=json |
+        binary="$(cargo test --locked --no-run -p careerbrew-cli --test "$suite" --message-format=json-render-diagnostics |
             jq -er --arg name "$suite" 'select(.reason == "compiler-artifact" and .target.name == $name and .profile.test) | .executable')"
         # Run every suite and check that each successful suite used every answer.
         used="$scratch/used"
