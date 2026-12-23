@@ -442,7 +442,7 @@ fn funnel(ctx: &Context) -> ApiResult<[i64; 4]> {
     };
     let mut apps = search::applications(&io).ok_or_else(error)?;
     let reports = career_ops::report_files(&ctx.root).ok_or_else(error)?;
-    for row in career_ops::tracker_stages(&ctx.root, &reports).ok_or_else(error)? {
+    for row in career_ops::tracker_stages_utf8(&ctx.root, &reports).ok_or_else(error)? {
         apps.push(search::App {
             company: career_ops::company_key(&row.company),
             stage: Some(row.stage),

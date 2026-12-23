@@ -231,3 +231,30 @@ fn a_posting_deduplicates_when_anywhere_in_differs_only_in_case() {
     let report: Value = serde_json::from_str(&saved).unwrap();
     assert_eq!(report["result"]["checks"]["education"]["found"], 1);
 }
+
+#[test]
+fn a_new_check_counts_an_accented_tracker_and_status_ledger() {
+    let _env = ENV.lock().unwrap_or_else(|error| error.into_inner());
+    let (_tmp, data, ctx, front, packet) = fixture();
+    write(
+        &data,
+        "career-ops/data/applications.md",
+        "| # | Date | Company | Status | Notes |\n\
+         |---|---|---|---|---|\n\
+         | 1 | 2026-12-01 | Société Exemple | Applied | Envoyé |\n",
+    );
+    write(
+        &data,
+        "career-ops/data/status-log.tsv",
+        "1\t2026-12-02\tApplied\tResponded\tmanual\tRéponse reçue\n",
+    );
+    let (status, body) = ask(&front, "POST", Some(&packet["cases"][2]["request"]));
+    assert_eq!(status, 200, "{body}");
+    let path = data.join(packet["path"].as_str().unwrap());
+    let saved = ctx.store().read_text(&path, None, true).unwrap().unwrap();
+    let report: Value = serde_json::from_str(&saved).unwrap();
+    assert_eq!(
+        report["private"]["funnel"],
+        json!({"applied": 1, "screen": 1, "onsite": 0, "offer": 0})
+    );
+}

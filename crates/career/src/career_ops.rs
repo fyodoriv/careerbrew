@@ -388,7 +388,21 @@ pub struct TrackerStage {
 
 /// The tracker's rows, dated by the status ledger (`career_ops.applications`).
 /// A report link takes precedence over the tracker company.
+/// The strategy writer hands off non-ASCII files before saving a pick.
 pub fn tracker_stages(root: &Path, reports: &[ReportFile]) -> Option<Vec<TrackerStage>> {
+    read_tracker_stages(root, reports, str::is_ascii)
+}
+
+/// Profession reports can use UTF-8 company names and ledger notes.
+pub fn tracker_stages_utf8(root: &Path, reports: &[ReportFile]) -> Option<Vec<TrackerStage>> {
+    read_tracker_stages(root, reports, |_| true)
+}
+
+fn read_tracker_stages(
+    root: &Path,
+    reports: &[ReportFile],
+    accepts_text: impl Fn(&str) -> bool,
+) -> Option<Vec<TrackerStage>> {
     let Some(path) = tracker_paths(root).into_iter().find(|p| p.is_file()) else {
         return Some(Vec::new());
     };
@@ -396,7 +410,7 @@ pub fn tracker_stages(root: &Path, reports: &[ReportFile]) -> Option<Vec<Tracker
     let mut history = BTreeMap::<String, Vec<_>>::new();
     if ledger.is_file() {
         let text = std::fs::read_to_string(ledger).ok()?;
-        if !text.is_ascii() || !report_text(&text) {
+        if !accepts_text(&text) || !report_text(&text) {
             return None;
         }
         for line in text.lines() {
@@ -413,7 +427,7 @@ pub fn tracker_stages(root: &Path, reports: &[ReportFile]) -> Option<Vec<Tracker
         }
     }
     let text = std::fs::read_to_string(path).ok()?;
-    if !text.is_ascii() || !report_text(&text) {
+    if !accepts_text(&text) || !report_text(&text) {
         return None;
     }
     let mut apps = Vec::new();
@@ -465,14 +479,12 @@ pub fn tracker_stages(root: &Path, reports: &[ReportFile]) -> Option<Vec<Tracker
 }
 
 fn stage(status: &str) -> Option<&'static str> {
-    match status
+    let words = status
         .replace('*', "")
         .split_whitespace()
         .collect::<Vec<_>>()
-        .join(" ")
-        .to_ascii_lowercase()
-        .as_str()
-    {
+        .join(" ");
+    match careerbrew_tutor::casefold(&words).as_str() {
         "applied" | "sent" | "aplicado" | "aplicada" | "enviada" => Some("applied"),
         "responded" | "assessment" | "respondido" | "respondida" | "contestada" | "screening"
         | "online assessment" | "online screening" => Some("screen"),
@@ -632,5 +644,27 @@ mod tests {
                 ["Globex", "5", "rejected", "day-09"],
             ]
         );
+    }
+
+    #[test]
+    fn the_tracker_and_its_ledger_keep_strategy_fallback_for_unicode() {
+        let root = tempfile::tempdir().unwrap();
+        let data = root.path().join("career-ops/data");
+        let tracker = data.join("applications.md");
+        let ledger = data.join("status-log.tsv");
+        write(
+            &tracker,
+            "| # | Date | Company | Status |\n| 1 | 2026-12-01 | Société Exemple | Applied |\n",
+        );
+        assert!(tracker_stages(root.path(), &[]).is_none());
+        write(
+            &tracker,
+            "| # | Date | Company | Status |\n| 1 | 2026-12-01 | Example Company | Applied |\n",
+        );
+        write(
+            &ledger,
+            "1\t2026-12-02\tApplied\tResponded\tmanual\tRéponse reçue\n",
+        );
+        assert!(tracker_stages(root.path(), &[]).is_none());
     }
 }
