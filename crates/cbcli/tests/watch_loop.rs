@@ -484,6 +484,8 @@ fn a_code_change_reloads_only_when_the_check_passes() {
             }
         });
         assert_eq!(home.state()["pid"], pid);
+        assert_eq!(home.state()["state"], "paused");
+        assert!(home.python_starts().is_empty());
         // The process that answers now still obeys the state.
         let mut watcher = watcher;
         home.set_state("off");

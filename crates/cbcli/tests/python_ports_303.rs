@@ -360,6 +360,39 @@ fn a_repeated_id_with_a_new_title_replaces_the_stored_row() {
     assert_eq!(titles, ["Reviewed 4 pull requests"]);
 }
 
+#[test]
+fn results_keep_the_last_copy_and_ignore_time_only_replays() {
+    let h = home("2026-10-16T16:00:00+00:00", true);
+    let _guard = enter(&h);
+    let day = careerbrew_day::iso_day("2026-10-16").unwrap();
+    let file = "day/2026-10-16.jsonl";
+    let row =
+        |kind, title, at| json!({"id": "synthetic:1", "kind": kind, "title": title, "at": at});
+    let old = row("pr", "Earlier", "2026-10-16T08:00:00Z");
+    let fresh = row("review", "Reviewed", "2026-10-16T09:00:00Z");
+    let moved = row("review", "Reviewed", "2026-10-16T10:00:00Z");
+    let dup = format!("{old}\n{fresh}\n");
+    let single = format!("{fresh}\n");
+    for (prior, incoming, changes) in [
+        (&dup, vec![moved.clone()], 1),
+        (&single, vec![moved], 0),
+        (&single, vec![old, fresh.clone()], 0),
+    ] {
+        put(&h, file, prior);
+        assert_eq!(
+            careerbrew_day::results::append(&h.data, &incoming, day).unwrap(),
+            changes
+        );
+        assert_eq!(
+            careerbrew_day::results::load(&h.data, day).unwrap(),
+            [fresh.clone()]
+        );
+        if changes == 0 {
+            assert_eq!(&get(&h, file), prior);
+        }
+    }
+}
+
 fn pm_report(h: &Home, done: Value) -> Value {
     let day = json!({"day": "2026-10-16", "tomorrow": "2026-10-19", "done": done, "planned": [], "blockers": []});
     let settings = careerbrew_day::pm_report::Settings {
