@@ -134,7 +134,13 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
     let inbox_path = root.join("day/inbox.json");
     let revision = || {
         std::fs::symlink_metadata(&inbox_path).ok().map(|file| {
-            (file.dev(), file.ino(), file.len(), file.mtime(), file.mtime_nsec())
+            (
+                file.dev(),
+                file.ino(),
+                file.len(),
+                file.mtime(),
+                file.mtime_nsec(),
+            )
         })
     };
     let submitted_revision = revision();
@@ -157,7 +163,11 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
             .copied()
             .filter(|item| cstr(item, "status") == Some("open"));
         if accept {
-            if root.join("work/projects.yaml").try_exists().map_err(|_| unavailable.clone())? {
+            if root
+                .join("work/projects.yaml")
+                .try_exists()
+                .map_err(|_| unavailable.clone())?
+            {
                 return Err(unavailable);
             }
             let mut tasks = Vec::new();
@@ -170,9 +180,10 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
                 }
             }
             plain_once_open(root, &tasks).ok_or(unavailable)?;
-        } else if *action == "answer" && changes_log
-            .filter(|item| cstr(item, "type") == Some("question"))
-            .any(|item| cstr(item, "kind") != Some(ANSWERED))
+        } else if *action == "answer"
+            && changes_log
+                .filter(|item| cstr(item, "type") == Some("question"))
+                .any(|item| cstr(item, "kind") != Some(ANSWERED))
         {
             return Err(unavailable);
         }
