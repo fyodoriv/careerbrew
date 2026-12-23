@@ -53,3 +53,24 @@ fn short_window_empty_and_bad_feed_untouched() {
     let h = home(&[PLAIN, ("work/feed/events.jsonl", "{")]);
     assert_refused_unwritten(&h, &args, "broken events");
 }
+
+#[test]
+fn project_patterns_match_ticket_keys_inside_titles() {
+    let h = home(&[
+        PLAIN,
+        ("settings.yaml", "project_priority: ['garden=PROJ-*']\n"),
+        ("work/projects.yaml", "projects: {garden: {sources: []}}\n"),
+        (
+            EVENTS.0,
+            r#"{"id":"ticket","at":"2026-11-20T08:20:00Z","team":["T"],"title":"Fix PROJ-42"}
+"#,
+        ),
+    ]);
+    let args = ["work", "team", "feed", "--days", "7"];
+    let (out, _) = compare_live(&h, &args, true, "ticket key");
+    assert!(out.stdout.contains("1 match a project"));
+    assert_same_tty(&h, &args, "ticket key on terminal");
+    assert!(observe_tty(&h, &args, &Side::Native)
+        .stdout
+        .contains("Fix PROJ-42  [garden]"));
+}
