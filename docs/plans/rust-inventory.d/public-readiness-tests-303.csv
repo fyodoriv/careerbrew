@@ -1,0 +1,1 @@
+xtask/tests/public_readiness.rs,keep-native,rust-00,Run the public-readiness script on synthetic repositories with one planted defect per check

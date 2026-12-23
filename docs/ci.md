@@ -17,7 +17,7 @@ from the event base to the tested merge, including both sides of a rename.
 A PR whose changed paths are all under `web/` runs `checks`, `e2e-1`,
 and `e2e-2`. It skips `native`, `native-cli`, and `xtask`. A mixed or
 empty diff runs all six parts. Pushes to `main`, scheduled CI, manual
-dispatches, and macOS nightly retain full coverage. A missing decision
+`part=all` dispatches, and macOS nightly retain full coverage. A missing decision
 fails the required check.
 
 **CI is Linux only; macOS coverage is the local gate and the nightly job.**
@@ -30,7 +30,7 @@ five-part macOS matrix, including Darwin resource accounting, at 07:23 UTC and
 on demand. Its summary, `nightly (macos-15)`, is never a required check. For a
 change to macOS-specific behavior, run it on the branch before the merge:
 `gh workflow run macos-nightly.yml --ref <branch>`.
-`tests/unit/test_gate_parts.py` fails when a workflow with a `pull_request`,
+`xtask/tests/gate_parts.rs` fails when a workflow with a `pull_request`,
 `push` or `merge_group` trigger names a macOS runner anywhere: `runs-on`, a
 matrix, the `with` inputs of a called workflow, or a remote reusable workflow.
 
@@ -52,7 +52,7 @@ three rules:
   agentbrew 05:xx, careerbrew 07:xx, dotfiles 09:xx.
 
 `test_every_macos_workflow_stays_inside_its_share_of_the_slots` in
-`tests/unit/test_gate_parts.py` checks all three. It also counts a job whose
+`xtask/tests/gate_parts.rs` checks all three. It also counts a job whose
 runner comes from a matrix built at run time. The nightly with 2 slots takes
 about 90 minutes instead of 75; it is never a required check. Every macOS
 job left tests macOS behavior: the nightly is the hosted copy of the owner's
@@ -74,6 +74,8 @@ can follow.
 | Push to `main`, any other | `gate marker` and every part | Yes |
 | Schedule (nightly), or `workflow_dispatch` with `part=all` | every part | Yes |
 | `workflow_dispatch` with one `part` | that part only (`e2e` means both shares) | No |
+| `workflow_dispatch` with `part=transport-repeat` | `scripts/transport-repeat.sh`: the transport tests 50 times (issue #1458); `macos-nightly.yml` runs it too, after its parts | No |
+| `workflow_dispatch` with `part=record-steps` | [Record named suites on Linux](#record-step-answers-on-linux) | No |
 
 The jobs with `rust-fmt` also check the format of `crates/cbcli/src/steps/*.rs`,
 which `cargo fmt` cannot see. Fix a failure with
@@ -148,7 +150,7 @@ A full local gate on a loaded Mac once stopped on six tests that no change had t
 Each had a wall-clock limit that a paused run exceeds. The rules now are:
 
 - **Hang guards, not speed checks.** A test limit only fires on a hang. Every wait ends as soon as its condition holds, so a wide limit costs nothing on a fast run.
-  The guards are 600 s in `batch_gate.rs` and `test_gate_parts.py`, and 60 s, 30 s and 120 s (settle, grace, command) in `portable_hooks.rs`.
+  The guards are 600 s in `batch_gate.rs`, and 60 s, 30 s and 120 s (settle, grace, command) in `portable_hooks.rs`.
 - **Owned-command cap.** One capture child may run at most 30 s times `CAREERBREW_TIME_SCALE` (a whole number from 1 to 8; any other value means 1).
   `scripts/check.sh` sets 4 when `heavy-run` holds the run and the variable is not set. Hosted CI keeps 1.
   Tests use `owner_cap()`, never the literal 30.
@@ -325,6 +327,8 @@ On a pull request:
   Without a merged member it is judged as a normal pull request.
   A member is a fix when a commit of it is `fix:` or `security:` and none is `feat:`, `perf:` or breaking.
   The train's own commits that add Python must be fixes. The step prints the net total of the train.
+  When the merges together add lines that no commit holds, the train fails.
+  Only a net deletion by the train's own commits in the same file offsets such a line, and it counts once.
 - A change that was open at the decision has a row in `config/python-growth-allowed.csv`.
   A row names the number, the first own commit, the most net lines and the last day.
   The number alone allows nothing. Do not add a pull request opened after 22 December 2026.
@@ -363,7 +367,7 @@ build the release CLI.
 
 | Part | Steps | Rust tests |
 |---|---|---|
-| `checks` | `docs`, `python-growth`, `activation-anchors`, `learnings` to `tasks`, `merges`, `format`, `lint`, `types`, `unit`, `registry`, `public-cards`, `card-code`, the four `web-*` steps | None |
+| `checks` | `docs`, `python-growth`, `activation-anchors`, `learnings` to `tasks`, `merges`, `format`, `lint`, `types`, `unit`, `gate-tests` (the `gate_inputs` and `gate_parts` tests of `xtask`, so a web-only pull request runs them), `registry`, `public-cards`, `card-code`, the four `web-*` steps | None |
 | `native` | `exercises` and the five Rust steps | macOS runs `xtask` and `new-user`. Linux runs `workspace-libs`. |
 | `native-2` (macOS only) | `rust-test` | `workspace-rest` |
 | `native-cli` (Linux only) | `rust-test` | All tests in `careerbrew-cli`, including new-user |
@@ -374,10 +378,18 @@ Both checkup suites use one synthetic architecture probe. They compare the
 check name and outcome and replace only the matching CPU names in its detail.
 A missing probe or a failed check still changes the result.
 
-Before `scripts/setup.sh`, Linux `native-cli` runs `scripts/step-oracle.sh replay`.
+Before `scripts/setup.sh`, Linux `native-cli` runs `scripts/step-oracle.sh replay --trace`.
 It requires a checkout without `.venv`. Cargo builds the selected tests, then
 each test executable and its CLI children run with only `cat`, `dirname` and
-`git` on PATH for speech and repository fixtures. The ordinary nextest run still follows.
+`git` on PATH for speech and repository fixtures. The required replay checks
+each process tree with the recorder's tracer. With `CI` set, plain
+`replay` must exit 2. The job checks this before it runs the traced replay.
+The trace matches direct executable names such as `python`, `python3` or
+`python3.12`, including absolute paths. A launch fails the suite even if
+the parent ignores the result. A planted child tests this rule. A script
+that selects Python through a shebang appears under the script's own name
+and can escape this check. A renamed interpreter can also escape it. The ordinary
+nextest run still follows and can run the separate live tests.
 See [recorded comparisons](rust-migration.md#recorded-step-comparisons-1236-package-1-303)
 for the pinned recorder.
 A former refusal may become native only when the result matches the recorded Python answer.
@@ -417,7 +429,7 @@ Without `RUST_TEST_GROUP`, the local gate still runs `cargo test --all`.
   restore before the first navigation. Its 15 s assertion reports the last
   observed sign-in state. To include earlier failures in a green rerun, use
   `gh run view <run-id> --attempt <number> --log-failed`.
-- `tests/unit/test_gate_parts.py` fails when the parts do not run every gate
+- `xtask/tests/gate_parts.rs` fails when the parts do not run every gate
   step, when a package group or story shard is missing, or when a pull-request
   or push job could ask for a macOS runner. Add a new gate step to one part in
   `ci.yml` and one part in `macos-nightly.yml`.
@@ -685,6 +697,52 @@ workflow for publication.
 Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/release.sh` and `tests/unit/test_version.py`. This component leaves dispatch unchanged.
 Resource measurements wait for the hosted migration batch.
 
+## Record step answers on Linux
+
+Push the test changes to a branch. Keep the pull request in draft.
+Supply one to five Cargo suite names, separated by spaces. To preserve
+Mac observations, the recorder refuses a Rust `cfg` branch on `target_os`
+or a Darwin or macOS marker in saved answers. Comments about the Mac are safe.
+The hosted controls use the suite selection loop and the staging step.
+Both platform examples must fail with exit 2. All four machine paths must
+stop staging before it reports a result. Stop recording on any missed case.
+
+```sh
+branch=$(git branch --show-current)
+gh workflow run ci.yml --ref "$branch" -f part=record-steps -f suites="step_one_reader step_rust28e_salt"
+```
+
+The **Record step answers** run uses a standard Linux runner and read-only
+repository access. It never pushes. It checks the names against the
+[recorded suites](rust-migration.md#adding-a-recorded-suite), runs the
+pinned Python recorder twice in fresh folders and compares the bytes.
+It then replays those suites without a virtual environment or Python on
+`PATH`. On Linux, `strace` checks child processes for direct Python calls,
+including absolute paths. Before replay, a synthetic Python child must
+trigger exit 64 with the control label. The trace stays in temporary storage.
+Before upload, the recorder scans JSON keys and values for Linux and Mac
+home paths and temporary folders. A match stops the entire batch. The error names only the file and
+the number of affected strings.
+
+Use the run ID from the dispatch link. Check that the run succeeded and
+that its head matches your checkout. An unchanged suite prints
+`<suite>: unchanged`. If all are unchanged, there is no artifact to fetch.
+Otherwise download the changed JSON files into an empty temporary folder.
+For example, to review one changed answer, set `run` to the run ID and use
+
+```sh
+gh run view "$run" --json headSha,conclusion
+answers=$(mktemp -d)
+gh run download "$run" -n step-answers -D "$answers"
+file=crates/cbcli/tests/common/oracle/step_one_reader.json
+diff -u "$file" "$answers/step_one_reader.json"
+```
+
+For a new suite compare against `/dev/null`. After review, copy only the
+approved files into `crates/cbcli/tests/common/oracle/`, stage each by
+name and commit. The artifact expires after seven days. If either pass
+differs or replay fails, fix the suite before recording again.
+
 ## Safety rules
 
 Keep every rule when you change a workflow.
@@ -693,10 +751,11 @@ Keep every rule when you change a workflow.
 - Use no repository secret.
 - Never use the `pull_request_target` trigger. A fork pull request must get a read-only token.
 - Keep workflow-level `permissions` read-only (`contents: read`, plus `actions: read` and `checks: read` where a gate reads runs). Only a job that publishes a release or files a drift issue gets the one write scope it needs (`contents: write` on `release-on-need`, `issues: write` on `career-ops drift`).
-- Upload no artifact. A log or a trace would be a public download. One
-  exception: `migration-measure.yml` uploads the four content-free migration
-  records of each step, and nothing else (see "Batched migration measurement";
-  `xtask/tests/migration_records.rs` fails when another workflow uploads one).
+- Never upload logs or traces. Only two manual jobs may upload artifacts.
+  `migration-measure.yml` uploads four content-free records per step.
+  The [step recorder](#record-step-answers-on-linux) in `ci.yml` uploads
+  changed synthetic answers only. `xtask/tests/migration_records.rs`
+  checks both limits.
 - Never copy `private/`, a real `.env`, or the owner's private-pattern file to a runner.
 - Pin every action to a full 40-character commit SHA, with the version in a trailing comment.
 - Install a tool from a release only with a pinned version and a checked SHA-256. Never `curl | sh`.
@@ -734,6 +793,14 @@ without executing them. The JSON contains each status, count and note.
 Exit 0 means both passed, 1 means a check did not pass and 2 means a request
 or tree error. This mode cannot approve a release. The hosted gate stays unchanged.
 
+### Native plugin-name and owner-place checks (#303)
+
+`release-tree --owner-words` answers S16 and S20 on the owner's Mac.
+It runs the checkout's CLI and prints counts only, never a word it searched for.
+With `CAREERBREW_HOME` set both are `unmeasured`; `--allow-home-override` reads that folder on purpose.
+The hosted workflow stays on the script.
+The port status is in [rust-migration.md](rust-migration.md#public-readiness-port-planted-faults-303-2026-12-22).
+
 ### Native release tree (#303)
 
 From the repository root, try `cargo run -p careerbrew-xtask --bin release-tree -- --released --list-dangling` to list files that refer to excluded paths. Use `--tree <commit>` to select a committed snapshot. Omit `--released` only for an input that still contains excluded files.
@@ -747,6 +814,7 @@ Other actions are `--tree-hash`, `--release-tree-id`, `--list-binaries` and `--w
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
 Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/public-readiness.sh` and `tests/unit/test_public_readiness.py`. This component leaves dispatch unchanged.
+The tests now live in `xtask/tests/public_readiness.rs` and drive the same script.
 Resource measurements wait for the hosted migration batch.
 
 ### Native release tree checks (#303)
@@ -1181,7 +1249,7 @@ gh api repos/<owner>/<action>/commits/<tag> --jq .sha
 ## Runner allocation: Linux only (issue #880, 2026-12-15)
 
 - Hypothesis: when no job on a `pull_request`, `push` or `merge_group` trigger asks for a macOS runner, pull-request runs never queue on the account's 5 macOS slots, and the time from push to all checks finished drops below 15 minutes at the median.
-- Measurement: `tests/unit/test_gate_parts.py::test_no_pr_or_push_job_names_a_macos_runner` (0 offending jobs); the runner labels of a pull-request or push run (`gh run view <run-id> --json jobs -q '.jobs[].labels'`); `gh api -X GET repos/{owner}/{repo}/actions/runs -f status=queued --jq .total_count` in a busy hour.
+- Measurement: `no_pr_or_push_job_names_a_macos_runner` in `xtask/tests/gate_parts.rs` (0 offending jobs); the runner labels of a pull-request or push run (`gh run view <run-id> --json jobs -q '.jobs[].labels'`); `gh api -X GET repos/{owner}/{repo}/actions/runs -f status=queued --jq .total_count` in a busy hour.
 - Success: 0 macOS jobs on the pull-request and push path; queued runs stay under 20 with 10 pull requests open; no required check names a macOS runner.
 - Pivot: if the nightly job catches a macOS-only regression on `main` more than once a week, add a narrow Darwin test to the local gate. Do not put macOS back on the pull-request or push path.
 - Anchor: GitHub Docs, "Usage limits, billing, and administration" for GitHub Actions, 2025, https://docs.github.com/en/actions/administering-github-actions/usage-limits-billing-and-administration (macOS: 5 concurrent jobs, 10x minute multiplier).
@@ -1403,7 +1471,7 @@ cost 132 seconds and raised the median combined time by 62.03 seconds.
 ### Web-only pull request routing experiment (#1040)
 
 - **Hypothesis** — A change wholly under `web/` needs the checks and browser jobs. Skipping the three dedicated Rust parts saves runner time while changes outside `web/` retain full coverage.
-- **Measurement** — Run `uv run pytest tests/unit/test_gate_parts.py`. Exercise the real diff classifier and required check on synthetic Git trees and job results. Compare scheduled parts with the full Linux path.
+- **Measurement** — Run `cargo test --locked -p careerbrew-xtask --test gate_parts`. Exercise the real diff classifier and required check on synthetic Git trees and job results. Compare scheduled parts with the full Linux path.
 - **Success** — Schedule 3 fewer Linux parts for web-only pull requests, with 0 dropped parts for mixed changes, pushes to `main`, scheduled CI, and macOS nightly.
 - **Pivot** — Keep the full PR gate if a failed diff or an outside path can skip a Rust part, or if skipped required jobs can produce a green summary on a full run.
 - **Anchor** — Issue #1040, step 6.

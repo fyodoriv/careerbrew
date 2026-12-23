@@ -207,6 +207,7 @@ dependencies = [
  "chrono-tz",
  "libc",
  "proc-macro2",
+ "regex",
  "serde_json",
  "syn 2.0.119",
  "tempfile",
@@ -385,6 +386,7 @@ dependencies = [
  "careerbrew-setup",
  "careerbrew-vault",
  "chrono",
+ "chrono-tz",
  "glob",
  "regex",
  "serde_json",
@@ -419,6 +421,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "unicode-normalization",
 ]
 
 [[package]]
@@ -567,6 +570,7 @@ dependencies = [
  "careerbrew-tutor",
  "careerbrew-vault",
  "careerbrew-voice",
+ "careerbrew-workexec",
  "chrono",
  "chrono-tz",
  "libc",

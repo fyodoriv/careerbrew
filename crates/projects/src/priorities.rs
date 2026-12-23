@@ -37,10 +37,12 @@ pub fn estimate(task: &Value) -> f64 {
 
 pub fn is_web(url: &str) -> bool {
     let url = url.trim();
-    url.strip_prefix("http://")
-        .or_else(|| url.strip_prefix("https://"))
-        .and_then(|rest| rest.split('/').next())
-        .is_some_and(|host| !host.is_empty())
+    url.split_once("://").is_some_and(|(scheme, rest)| {
+        ["http", "https"]
+            .iter()
+            .any(|known| scheme.eq_ignore_ascii_case(known))
+            && rest.split('/').next().is_some_and(|host| !host.is_empty())
+    })
 }
 
 pub fn parse_link(value: &str) -> Value {
@@ -57,32 +59,26 @@ pub fn parse_link(value: &str) -> Value {
 }
 
 /// `priorities._short`: the host and the last path part, as `urlsplit` reads
-/// them. The query, the fragment, a user name and a port are left out.
+/// them. The query, the fragment, a user name and a port are left out. A URL
+/// with no host stays as written.
 fn short(url: &str) -> String {
-    let web = url.trim().split_once("://").filter(|(scheme, _)| {
-        scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")
-    });
-    let Some((_, rest)) = web else {
+    if !is_web(url) {
         return url.into();
-    };
-    let rest = rest.split(['?', '#']).next().unwrap_or_default();
-    let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
-    let host = authority
-        .rsplit_once('@')
-        .map_or(authority, |(_, host)| host);
-    let host = match host.strip_prefix('[') {
-        Some(inside) => inside.split(']').next(),
-        None => host.split(':').next(),
     }
-    .unwrap_or_default()
-    .to_lowercase();
+    let rest = url.split_once("://").map(|(_, rest)| rest).unwrap_or(url);
+    let rest = rest.split(['?', '#']).next().unwrap_or_default();
+    let mut parts = rest.split('/');
+    let netloc = parts.next().unwrap_or_default();
+    let host = netloc.rsplit_once('@').map_or(netloc, |(_, host)| host);
+    let host = match host.strip_prefix('[') {
+        Some(address) => address.split(']').next(),
+        None => host.split(':').next(),
+    };
+    let host = host.unwrap_or_default().to_lowercase();
     if host.is_empty() {
         return url.into();
     }
-    let path = path
-        .split('/')
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>();
+    let path = parts.filter(|part| !part.is_empty()).collect::<Vec<_>>();
     match path.as_slice() {
         [] => host,
         [one] => format!("{host}/{one}"),
@@ -212,9 +208,22 @@ pub fn insert_task(root: &Path, mut task: Value) -> Result<Value> {
 }
 
 pub fn rank(root: &Path, day: NaiveDate) -> Result<Vec<Value>> {
+    rank_with(root, day, &|_, _| 0.0)
+}
+
+/// `priorities.rank`, with the caller's promotion bonus for a task's title and
+/// ladder tags (the career crate has the ladder).
+pub fn rank_with(
+    root: &Path,
+    day: NaiveDate,
+    promo: &dyn Fn(&str, &[String]) -> f64,
+) -> Result<Vec<Value>> {
+    let push = crate::growth::push(root, day)?;
     let entries = project_priority::entries(root)?;
     let linked = projects::task_projects(root)?;
     let mut out = Vec::new();
+    // Each score with the goal off, for `growth::capped`.
+    let mut references = Vec::new();
     for task in load(root)? {
         if !is_open(&task) {
             continue;
@@ -249,23 +258,54 @@ pub fn rank(root: &Path, day: NaiveDate) -> Result<Vec<Value>> {
                 )
             })
             .unwrap_or(0.0);
-        let score = crate::python_round((impact + urgency + project_bonus) / size.sqrt(), 2);
+        let own = field(&task, "competencies")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .map(|tag| text(Some(tag)))
+            .collect::<Vec<_>>();
+        let tags = crate::growth::ladder_tags(own.iter().cloned(), push.is_some());
+        let title = text(field(&task, "title"));
+        let promo_bonus = promo(&title, &tags);
+        let goal_off_bonus = if tags == own {
+            promo_bonus
+        } else {
+            promo(&title, &own)
+        };
+        let area = push.as_ref().and_then(|p| p.area_of(&task));
+        let growth_bonus = match (&push, &area) {
+            (Some(push), Some(_)) => push.bonus,
+            _ => 0.0,
+        };
+        let score = crate::python_round(
+            (impact + urgency + promo_bonus + project_bonus + growth_bonus) / size.sqrt(),
+            2,
+        );
         let mut row = task.clone();
         row["score"] = json!(score);
-        row["promo_bonus"] = json!(0.0);
+        row["promo_bonus"] = json!(crate::python_round(promo_bonus, 2));
         row["parts"] = json!({
             "impact": impact,
             "urgency": urgency,
             "due_days": due_days,
-            "bonus": 0.0,
+            "bonus": crate::python_round(promo_bonus, 2),
             "size_h": size,
             "project": project.as_ref().map(|entry| text(field(entry, "name"))),
             "project_rank": project.as_ref().and_then(|entry| field(entry, "rank")).cloned().unwrap_or(Value::Null),
             "projects": entries.len(),
             "project_bonus": project_bonus,
         });
+        references.push(crate::python_round(
+            (impact + urgency + goal_off_bonus + project_bonus) / size.sqrt(),
+            2,
+        ));
+        if let Some(area) = area {
+            row["parts"]["growth_bonus"] = json!(growth_bonus);
+            row["parts"]["growth_area"] = json!(area);
+        }
         out.push(row);
     }
+    cap(&mut out, &references);
     out.sort_by(|a, b| {
         b["score"]
             .as_f64()
@@ -274,6 +314,32 @@ pub fn rank(root: &Path, day: NaiveDate) -> Result<Vec<Value>> {
             .then_with(|| text(field(a, "id")).cmp(&text(field(b, "id"))))
     });
     Ok(out)
+}
+
+/// `growth::capped` over ranked rows; a lowered bonus is shown as lowered.
+fn cap(rows: &mut [Value], references: &[f64]) {
+    let ids = rows
+        .iter()
+        .map(|row| text(field(row, "id")))
+        .collect::<Vec<_>>();
+    let score = |row: &Value| row["score"].as_f64().unwrap_or(0.0);
+    let seen = rows
+        .iter()
+        .enumerate()
+        .map(|(i, row)| {
+            let due = row["parts"]["due_days"].as_i64().is_some_and(|d| d <= 2);
+            (ids[i].as_str(), references[i], score(row), due)
+        })
+        .collect::<Vec<_>>();
+    for (i, new) in crate::growth::capped(&seen).into_iter().enumerate() {
+        if new != score(&rows[i]) {
+            let size = rows[i]["parts"]["size_h"].as_f64().unwrap_or(1.0);
+            let had = rows[i]["parts"]["growth_bonus"].as_f64().unwrap_or(0.0);
+            let bonus = crate::python_round(had + (new - score(&rows[i])) * size.sqrt(), 2);
+            rows[i]["score"] = json!(new);
+            rows[i]["parts"]["growth_bonus"] = json!(bonus);
+        }
+    }
 }
 
 pub fn regrade(

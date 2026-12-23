@@ -6,12 +6,17 @@
 //! design, like the Python modules. The standup report is a later slice.
 
 pub mod career_ops;
+pub mod center;
 pub mod clock;
 pub mod evidence;
 pub mod ladder_grade;
 pub mod linkedin;
+pub mod profession;
+pub mod profession_rules;
 pub mod promo;
 pub mod py;
+pub mod ranking;
+pub mod search;
 pub mod standup;
 pub mod stored;
 pub mod strategy;

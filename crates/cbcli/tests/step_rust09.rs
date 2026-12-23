@@ -945,13 +945,252 @@ fn work_commands_match_python_in_a_plugin_home() {
         &Side::Native,
     );
     assert!(native.stdout.contains("[REDACTED]"), "{}", native.stdout);
-    // Feed sources and connector policy are the plugin's: Python reads them.
-    for words in [
-        &["work", "feed", "pull"][..],
+    assert_same(&home, &["work", "feed", "pull"], true, "terms only");
+    assert_same(
+        &home,
         &["work", "review-ask", "https://example.com/acme/shop/pull/7"],
+        true,
+        "plugin with no connector",
+    );
+}
+
+#[test]
+fn missing_plugin_folder_stays_missing_for_promo_and_review() {
+    strict(NOW);
+    let h = empty_home("promo-no-folder", &[(".plaintext", ""), PLUGIN_LOCK]);
+    for args in [
+        &["work", "promo"][..],
+        &["work", "review-ask", "https://example.com/test/repo/pull/1"],
     ] {
-        assert_refused(&home, words, "plugin home");
+        assert_refused_unwritten(&h, args, "missing plugin folder");
     }
+}
+
+#[test]
+fn promo_refuses_a_remote_business_route_before_connecting() {
+    strict(NOW);
+    assert_remote_business_refused(&["work", "promo"]);
+}
+
+#[test]
+fn promotion_and_review_policy_redact_their_reports() {
+    strict(NOW);
+    let mut h = empty_home(
+        "plugin-promo-review",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            PLUGIN_LOCK,
+            (
+                "plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\nsensitive_terms: terms.txt\npolicy:\n  allowed_connectors: []\n  agent_may_read_business: false\n",
+            ),
+            ("plugins/example-plugin/terms.txt", "overall coverage\nplugin policy\n"),
+        ],
+    );
+    with_env(&mut h, "CAREERBREW_LLM", "off");
+    for (args, term, code) in [
+        (&["work", "promo"][..], "overall coverage", 0),
+        (&["work", "promo", "--show"], "overall coverage", 3),
+        (
+            &["work", "review-ask", "https://example.com/test/repo/pull/1"],
+            "plugin policy",
+            2,
+        ),
+    ] {
+        let (out, _) = compare_live(&h, args, true, term);
+        assert_eq!(out.code, Some(code));
+        assert!(out.stdout.contains("[REDACTED]"), "{}", out.stdout);
+        assert!(!out.stdout.contains(term));
+    }
+    assert_same(
+        &h,
+        &["work", "review-ask", "bad link"],
+        true,
+        "parse before policy",
+    );
+}
+
+#[test]
+fn plugin_ladder_and_review_source_defer_without_writes() {
+    strict(NOW);
+    let h = empty_home(
+        "plugin-ladder-review",
+        &[
+            (".plaintext", ""),
+            PLUGIN_LOCK,
+            (
+                "plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\nprovides:\n  ladders: ladder.yaml\n  evidence_sources: inputs.yaml\n",
+            ),
+            ("plugins/example-plugin/ladder.yaml", "id: demo\n"),
+            ("plugins/example-plugin/inputs.yaml", "sources: []\n"),
+        ],
+    );
+    assert_refused_unwritten(&h, &["work", "promo"], "plugin ladder");
+    assert_refused_unwritten(
+        &h,
+        &["work", "review-ask", "https://example.com/test/repo/pull/1"],
+        "plugin source",
+    );
+}
+
+#[test]
+fn plugin_terms_hide_words_in_the_feed_hint_and_draft_summary() {
+    strict(NOW);
+    let h = empty_home(
+        "plugin-outputs",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            PLUGIN_LOCK,
+            (
+                "plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\nsensitive_terms: terms.txt\npolicy:\n  agent_may_read_business: false\n  allowed_routes: []\n  allowed_connectors: []\n",
+            ),
+            ("plugins/example-plugin/terms.txt", "connectors\npublic metrics\n"),
+        ],
+    );
+    for (args, term) in [
+        (&["work", "feed", "pull"][..], "connectors"),
+        (&["work", "linkedin", "--show"], "public metrics"),
+    ] {
+        let (out, _) = compare_live(&h, args, true, term);
+        assert_eq!(out.code, Some(0));
+        assert!(out.stdout.contains("[REDACTED]"), "{}", out.stdout);
+        assert!(!out.stdout.contains(term));
+    }
+}
+
+#[test]
+fn plugin_sources_and_a_metrics_ban_hand_off_before_writing() {
+    strict(NOW);
+    let h = empty_home(
+        "plugin-policy",
+        &[
+            (".plaintext", ""),
+            PLUGIN_LOCK,
+            (
+                "plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\nprovides:\n  evidence_sources: sources.yaml\npolicy:\n  public_metrics: false\n",
+            ),
+            ("plugins/example-plugin/sources.yaml", "sources: []\n"),
+        ],
+    );
+    assert_refused_unwritten(&h, &["work", "feed", "pull"], "plugin sources");
+    assert_refused_unwritten(&h, &["work", "linkedin"], "metrics hidden");
+}
+
+#[test]
+fn missing_plugin_folder_stays_missing_for_feed_and_draft() {
+    strict(NOW);
+    let h = empty_home("feed-no-folder", &[(".plaintext", ""), PLUGIN_LOCK]);
+    for args in [&["work", "feed", "pull"][..], &["work", "linkedin"]] {
+        assert_refused_unwritten(&h, args, "missing plugin folder");
+    }
+}
+
+#[test]
+fn removed_plugin_terms_do_not_appear_in_a_refusal() {
+    strict(NOW);
+    let h = empty_home(
+        "removed-plugin",
+        &[
+            (".plaintext", ""),
+            PLUGIN_LOCK,
+            (
+                "plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\nsensitive_terms: terms.txt\n",
+            ),
+            PLUGIN_TERMS,
+        ],
+    );
+    // Keep the lock but take away the entire installation, including the
+    // term "parser". A refusal must never copy the role into its message.
+    std::fs::rename(h.data.join("plugins"), h._dir.path().join("removed")).unwrap();
+    let mut cmd = std::process::Command::new(BIN);
+    base(&mut cmd, &h);
+    let out = cmd
+        .args(["work", "linkedin", "--role", "parser"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(64));
+    assert!(out.stdout.is_empty());
+    assert_eq!(out.stderr, b"native: unsupported work.linkedin\n");
+    assert!(!h.data.join("plugins").exists());
+}
+
+#[test]
+fn draft_with_agent_access_hands_off_before_writing() {
+    strict(NOW);
+    let mut h = empty_home(
+        "draft-agent-grant",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            PLUGIN_LOCK,
+            (
+                "plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\npolicy:\n  agent_may_read_business: true\n",
+            ),
+        ],
+    );
+    with_env(&mut h, "CAREERBREW_LLM", "off");
+    assert_refused_unwritten(&h, &["work", "linkedin", "--show"], "agent access");
+}
+
+/// Use an IPv4-mapped loopback address outside the local route allowlist.
+/// Even a broken guard can only reach the test listener.
+fn assert_remote_business_refused(args: &[&str]) {
+    let mut h = empty_home(
+        "plugin-business-route",
+        &[
+            (".plaintext", ""),
+            ("machine.yaml", "role: personal\n"),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            PLUGIN_LOCK,
+            (
+                "plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\npolicy:\n  allowed_routes: [local]\n  agent_may_read_business: false\n",
+            ),
+        ],
+    );
+    let checkout = h._dir.path().join("checkout");
+    std::fs::create_dir_all(checkout.join("config")).unwrap();
+    let built = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    std::os::unix::fs::symlink(built.join("knowledge"), checkout.join("knowledge")).unwrap();
+    std::fs::copy(
+        built.join("pyproject.toml"),
+        checkout.join("pyproject.toml"),
+    )
+    .unwrap();
+    with_env(&mut h, "CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap());
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let configure = |host: &str| {
+        std::fs::write(
+            checkout.join("config/models.yaml"),
+            format!("routes:\n  - name: local\n    private_data: true\n    base_url: http://{host}:{port}/v1\n"),
+        ).unwrap();
+    };
+    // Rule out an earlier refusal caused by the synthetic checkout.
+    configure("127.0.0.1");
+    with_env(&mut h, "CAREERBREW_LLM", "off");
+    assert_eq!(observe(&h, args, &Side::Native).code, Some(0));
+    configure("[::ffff:127.0.0.1]");
+    with_env(&mut h, "CAREERBREW_LLM", "on");
+    assert_refused_unwritten(&h, args, "non-local business route");
+    assert_eq!(
+        listener.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+}
+
+#[test]
+fn draft_refuses_a_remote_business_route_before_connecting() {
+    strict(NOW);
+    assert_remote_business_refused(&["work", "linkedin"]);
 }
 
 /// A team-aware plugin that defaults `project_priority` gives the priority
@@ -1035,4 +1274,170 @@ fn work_feed_pull_makes_no_key_for_a_sealed_source_file() {
         assert_refused_unwritten(&home, &["work", "feed", "pull"], id);
         assert!(!std::path::Path::new(&home.key).exists(), "{id}: a new key");
     }
+}
+
+#[test]
+fn feed_pull_keeps_stored_rows_and_obeys_the_connector_policy() {
+    strict(NOW);
+    const OLD: (&str, &str) = (
+        "work/feed/events.jsonl",
+        "{\"id\":\"prior\",\"at\":\"2026-10-20T12:00:00Z\",\"source\":\"mail\",\"title\":\"Earlier\",\"triage\":\"fyi\",\"personal\":false}\n",
+    );
+    const PAGES: (&str, &str) = (
+        "work/connectors.yaml",
+        "connectors:\n- kind: pagerduty\n  token: env:CB_PULL_TEST\n",
+    );
+    const CHAT: (&str, &str) = (
+        "work/connectors.yaml",
+        "connectors:\n- kind: slack\n  token: env:CB_PULL_TEST\n",
+    );
+    const PLAIN: (&str, &str) = (".plaintext", "");
+    const ARGS: &[&str] = &["work", "feed", "pull"];
+    const ORIGINAL: (&str, &str) = (
+        "work/feed/originals.jsonl",
+        r#"{"id":"prior","at":"2026-10-20T12:00:00Z","original":{"counter":18446744073709551617}}
+"#,
+    );
+    const EMPTY_QUERIES: (&str, &str) = (
+        "work/connectors.yaml",
+        "connectors: [{kind: slack, token: 'env:CB_PULL_TEST', feed_queries: []}]",
+    );
+    let fixtures = repo().join("tests/fixtures/http/feed");
+    for (label, mut h) in [
+        ("page", empty_home("page", &[PLAIN, OLD, ORIGINAL, PAGES])),
+        ("default searches", empty_home("default-searches", &[PLAIN, OLD, EMPTY_QUERIES])),
+        ("chat", empty_home("chat", &[PLAIN, OLD, CHAT])),
+        ("denied", empty_home("denied", &[
+            PLAIN, OLD, PAGES, PLUGIN_LOCK,
+            ("plugins/example-plugin/careerbrew-plugin.yaml",
+             "name: example-plugin\nversion: '1'\nsensitive_terms: terms.txt\npolicy:\n  agent_may_read_business: false\n  allowed_connectors: []\n"),
+            ("plugins/example-plugin/terms.txt", "pagerduty\n"),
+        ])),
+    ] {
+        with_env(&mut h, "CAREERBREW_HTTP_FIXTURES", fixtures.to_str().unwrap());
+        with_env(&mut h, "CAREERBREW_NOW", "2026-10-22T09:00:00+00:00");
+        with_env(&mut h, "CB_PULL_TEST", "synthetic");
+        let (out, _) = compare_live(&h, ARGS, true, label);
+        let saved = std::fs::read_to_string(h.data.join(OLD.0)).unwrap();
+        assert!(saved.contains("prior"));
+        if label == "page" {
+            let originals = std::fs::read_to_string(h.data.join(ORIGINAL.0)).unwrap();
+            assert!(originals.contains("18446744073709551617"));
+        }
+        if label == "denied" {
+            assert_eq!(out.code, Some(1));
+            assert_eq!(saved, OLD.1);
+            assert!(out.stdout.contains("not allowed by plugin policy (allowed: [])"));
+            assert!(out.stdout.contains("[REDACTED]"));
+            assert!(!out.stdout.contains("pagerduty"));
+        } else {
+            assert_eq!(out.code, Some(0), "{}", out.stdout);
+            assert!(saved.lines().count() > 1);
+        }
+    }
+    let revoked = tempfile::tempdir().unwrap();
+    let chat = revoked.path().join("slack.com");
+    std::fs::create_dir(&chat).unwrap();
+    std::fs::write(
+        chat.join("api_auth.test.json"),
+        r#"{"ok":false,"error":"token_revoked"}"#,
+    )
+    .unwrap();
+    let mut h = empty_home("revoked", &[PLAIN, OLD, CHAT]);
+    with_env(
+        &mut h,
+        "CAREERBREW_HTTP_FIXTURES",
+        revoked.path().to_str().unwrap(),
+    );
+    with_env(&mut h, "CB_PULL_TEST", "synthetic");
+    let (out, _) = compare_live(&h, ARGS, true, "revoked");
+    assert_eq!(out.code, Some(1));
+    assert!(out
+        .stdout
+        .contains("slack error: token_revoked (fix: a user token with search:read)"));
+    let h = empty_home(
+        "bad-batch",
+        &[PLAIN, OLD, PAGES, ("work/feed/feed-cycle.json", "{")],
+    );
+    assert_refused_unwritten(&h, ARGS, "broken feed batch before connector read");
+}
+
+#[test]
+fn proxy_hands_over_before_recording_a_failed_pull() {
+    strict(NOW);
+    // There is no token. Even a regression cannot make a network call.
+    let mut h = empty_home(
+        "proxy-pull",
+        &[
+            (".plaintext", ""),
+            (
+                "work/connectors.yaml",
+                "connectors: [{kind: slack, token: 'env:UNSET_SYNTHETIC_TOKEN'}]",
+            ),
+        ],
+    );
+    with_env(&mut h, "HTTPS_PROXY", "http://proxy.example.invalid:8080");
+    assert_refused_unwritten(&h, &["work", "feed", "pull"], "proxy before source read");
+}
+
+#[test]
+fn a_promise_due_today_uses_the_local_day_of_the_message() {
+    strict(NOW);
+    let mut h = empty_home(
+        "local-promise",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: America/Toronto\n"),
+            (
+                "work/connectors.yaml",
+                "connectors: [{kind: slack, token: 'env:CB_PULL_TEST'}]",
+            ),
+        ],
+    );
+    let fixtures = tempfile::tempdir().unwrap();
+    let chat = fixtures.path().join("slack.com");
+    std::fs::create_dir(&chat).unwrap();
+    std::fs::write(
+        chat.join("api_auth.test.json"),
+        r#"{"ok":true,"user_id":"U1"}"#,
+    )
+    .unwrap();
+    std::fs::write(chat.join("api_search.messages.json"),
+        r#"{"ok":true,"messages":{"matches":[{"ts":"1797904800.000001","user":"U1","text":"I'll send the draft today","channel":{"id":"D1","is_im":true}}]}}"#).unwrap();
+    with_env(
+        &mut h,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.path().to_str().unwrap(),
+    );
+    with_env(&mut h, "CAREERBREW_NOW", "2026-12-22T14:00:00+00:00");
+    with_env(&mut h, "CB_PULL_TEST", "synthetic");
+    let run = |side| {
+        let mut out = observe(&h, &["work", "feed", "pull"], &side);
+        assert_eq!(out.code, Some(0), "{out:?}");
+        // Each new project has its own random incarnation. Compare the
+        // complete parsed record after removing that one value.
+        let yaml = std::fs::read_to_string(h.data.join("work/projects.yaml")).unwrap();
+        let mut data = careerbrew_setup::value::yaml_read(&yaml).unwrap();
+        let projects = data["projects"].as_object_mut().unwrap();
+        assert_eq!(projects.len(), 1);
+        let project = projects.values_mut().next().unwrap();
+        assert_eq!(project["promise"]["due"], "2026-12-21");
+        assert_eq!(
+            project
+                .as_object_mut()
+                .unwrap()
+                .remove("incarnation_id")
+                .unwrap()
+                .as_str()
+                .unwrap()
+                .len(),
+            32
+        );
+        out.files
+            .retain(|file| !file.starts_with("work/projects.yaml "));
+        (out, data)
+    };
+    let python = run(Side::Python);
+    assert_eq!(run(Side::Native), python);
+    assert_eq!(run(Side::Console), python);
 }

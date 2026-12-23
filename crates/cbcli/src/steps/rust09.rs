@@ -48,9 +48,11 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // A plugin adds feed sources, connector policy and the right to show
-    // business data: these two commands read them.
-    if matches!(name, "work.feed.pull" | "work.review-ask") && ctx.plugins_present() {
+    // The installer would create a missing plugin folder while reading the lock.
+    if matches!(name, "work.feed.pull" | "work.review-ask")
+        && ctx.plugins_present()
+        && !ctx.root.join("plugins").is_dir()
+    {
         return None;
     }
     // `project_priority` is a workflow setting a plugin or team can default.
@@ -67,7 +69,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "work.task-set" => task_set(args, ctx)?,
         "work.done" => done(args, ctx)?,
         "work.impact" => impact::run(args, ctx)?,
-        "work.feed.pull" => no_sources::feed_pull(ctx)?,
+        "work.feed.pull" => no_sources::feed_pull(ctx).or_else(|| populated::pull(ctx))?,
         "work.review-ask" => super::rust14::recorded_review(args, ctx)
             .or_else(|| no_sources::review_ask(args, ctx))?,
         "work.priority.show" | "work.priority.set" | "work.priority.remove" => {
@@ -1028,9 +1030,8 @@ mod priority {
 }
 
 /// `work feed pull` and `work review-ask` where Python never reaches the
-/// network: no plugin, no base evidence files, and neither
-/// `work/sources.yaml` nor `work/connectors.yaml` exists, so
-/// `evidence.sources_list()` is empty.
+/// network. With no base or plugin evidence files and no entries in the
+/// owner's source and connector lists, `evidence.sources_list()` is empty.
 /// - `work feed pull` prints its "no feed connectors" line after one
 ///   `work.feed.pull` row with zero counts.
 /// - `work review-ask URL` (no `--check`) stops at `parse_url` or at
@@ -1059,20 +1060,14 @@ mod no_sources {
         }
     }
 
-    /// True only when `evidence.sources_list()` is surely empty and no
-    /// plugin policy applies.
+    /// With no evidence sources Python never consults a connector or a roster.
     fn nothing(ctx: &Ctx) -> Option<()> {
-        if !ctx.root.to_str()?.starts_with('/') {
+        if !ctx.root.is_absolute() || !absent(&repo_root()?.join("knowledge/evidence_sources"))? {
             return None;
         }
-        let empty = [
-            ctx.root.join("plugins.lock.json"),
-            ctx.root.join("plugins"),
-            ctx.root.join("agentbrew"),
-            repo_root()?.join("knowledge/evidence_sources"),
-        ];
-        for path in &empty {
-            if !absent(path)? {
+        if ctx.plugins_present() {
+            use careerbrew_setup::redaction::{installed, plugin_resources};
+            if !plugin_resources(&installed()?, "evidence_sources")?.is_empty() {
                 return None;
             }
         }
@@ -1147,9 +1142,16 @@ mod no_sources {
         if !plain(url) {
             return None;
         }
-        nothing(ctx)?;
         let message = if is_pr_url(url) {
-            "no github connector (fix: careerbrew connect github)".to_owned()
+            // _connector checks policy before reading files or resolving a token.
+            let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+            let allowed = policy.get("allowed_connectors")?;
+            if !allowed.is_null() && !allowed.as_array()?.iter().any(|v| v == "github") {
+                "github is not in the plugin policy allowed_connectors".to_owned()
+            } else {
+                nothing(ctx)?;
+                "no github connector (fix: careerbrew connect github)".to_owned()
+            }
         } else {
             let head: String = url.chars().take(80).collect();
             format!(
@@ -1157,5 +1159,254 @@ mod no_sources {
             )
         };
         served(format!("error: {message} (breaks US-90)\n"), 2)
+    }
+}
+
+/// A pull and a file import both ingest originals, track promises and
+/// publish project notes. The live provider alone does not track promises.
+pub(super) mod populated {
+    use super::super::{rust14, rust18};
+    use super::{cli_error, quote, served, work, Canon, Ctx, Outcome};
+    use careerbrew_feed::{feed, sources, ComponentProvider, Declaration, Result};
+    use careerbrew_live::live::Provider;
+    use serde_json::Value;
+    use std::path::Path;
+
+    pub(crate) struct Ingest<'a>(pub(crate) &'a Path);
+
+    impl ComponentProvider for Ingest<'_> {
+        fn declaration(&self, root: &Path) -> Result<Declaration> {
+            Provider.declaration(root)
+        }
+
+        fn complete(&self, root: &Path, required: &[String], batch: &Value) -> Result<()> {
+            Provider.complete(root, required, batch)
+        }
+
+        fn required_gaps(&self, root: &Path) -> Result<Vec<String>> {
+            Provider.required_gaps(root)
+        }
+
+        fn track_fresh(&self, fresh: &[(Value, String)]) -> Result<()> {
+            if !fresh
+                .iter()
+                .any(|(row, text)| row["actor"] == "me" && !text.is_empty())
+            {
+                return Ok(());
+            }
+            let result = feed::load(self.0).and_then(|rows| {
+                Ok(careerbrew_projects::promises::track_in_zone(
+                    self.0,
+                    &rows,
+                    fresh,
+                    Some(&careerbrew_memory::memory_sync::local_zone(self.0)),
+                )?)
+            });
+            // Like promises.track_safely, a failed follow-up cannot retry ingest.
+            let mut fields = vec![("action", Canon::Str("track".into()))];
+            match result {
+                Ok(made) if made.is_empty() => return Ok(()),
+                Ok(made) => fields.extend([
+                    ("status", Canon::Str("ok".into())),
+                    ("count", Canon::Int(made.len().into())),
+                ]),
+                Err(error) => fields.extend([
+                    ("status", Canon::Str("error".into())),
+                    ("error", Canon::Str(error.class.into())),
+                    ("story", Canon::Str("us-99".into())),
+                ]),
+            }
+            careerbrew_feed::emit(self.0, "work.promise", fields)
+        }
+    }
+
+    /// Check persisted inputs without creating a key or taking a lock.
+    pub(crate) fn ready(ctx: &Ctx) -> Option<bool> {
+        let root = &ctx.root;
+        let context = careerbrew_feed::context().ok()?;
+        if context.root != *root || !rust14::context_ok(ctx) || !rust14::event_version_ok() {
+            return None;
+        }
+        let settings = rust18::peek_map_yaml(&root.join("settings.yaml"))?;
+        if settings
+            .get("feed_keep_days")
+            .is_some_and(|v| !matches!(v.as_i64(), Some(1..=365)))
+        {
+            return None;
+        }
+        if ctx.plugins_present() {
+            if !root.join("plugins").is_dir()
+                || !careerbrew_live::live::plugin_files("team").ok()?.is_empty()
+                || ctx.team_layers()?.contains_key("project_priority")
+            {
+                return None;
+            }
+            let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+            if let Some(names) = policy
+                .get("allowed_connectors")
+                .filter(|names| !names.is_null())
+            {
+                for name in names.as_array()? {
+                    if !name
+                        .as_str()?
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || b"_-.".contains(&c))
+                    {
+                        return None;
+                    }
+                }
+            }
+        }
+        let store = context.store();
+        for path in [feed::events_path(root), feed::originals_path(root)] {
+            for row in store.read_jsonl(&path, false).ok()? {
+                rust14::string(&row, "id")?;
+                rust14::string(&row, "at")?;
+            }
+        }
+        for path in [feed::cycle_path(root), root.join("work/memory-sync.json")] {
+            if !matches!(
+                store.read_json(&path, Canon::Map(vec![]), false).ok()?,
+                Canon::Map(_)
+            ) {
+                return None;
+            }
+        }
+        for path in [
+            "work/live-sources.yaml",
+            "work/feed-rules.yaml",
+            "work/team.yaml",
+            "work/projects.yaml",
+        ] {
+            rust14::read_yaml(root, path)?;
+        }
+        feed::rules(root).ok()?;
+        Provider.declaration(root).ok()?;
+        Some(ctx.shows_business()? || ctx.plugins_grant_business())
+    }
+
+    pub(crate) fn memory(ctx: &Ctx, allowed: bool, stdout: &mut String) -> bool {
+        let Ok(stats) = careerbrew_memory::memory_sync::sync_out(&ctx.root, allowed) else {
+            return false;
+        };
+        let count = |key: &str| stats[key].as_u64().unwrap_or_default();
+        let (notes, projects, removed, errors) = (
+            count("notes"),
+            count("projects"),
+            count("removed"),
+            count("errors"),
+        );
+        if removed > 0 {
+            work::emit(
+                ctx,
+                "work.memory.forget",
+                &[("dropped", removed.to_string()), ("status", quote("ok"))],
+            );
+        }
+        if notes > 0 || errors > 0 {
+            work::emit(
+                ctx,
+                "work.memory.out",
+                &[
+                    ("errors", errors.to_string()),
+                    ("notes", notes.to_string()),
+                    ("projects", projects.to_string()),
+                    ("status", quote(if errors == 0 { "ok" } else { "error" })),
+                ],
+            );
+        }
+        if notes > 0 {
+            stdout.push_str(&format!(
+                "project memory: {notes} note(s) written to {projects} project(s)\n"
+            ));
+        }
+        if removed > 0 {
+            stdout.push_str(&format!(
+                "project memory: {removed} note(s) of events now personal removed\n"
+            ));
+        }
+        true
+    }
+
+    pub(super) fn pull(ctx: &Ctx) -> Option<Outcome> {
+        use careerbrew_setup::redaction::{installed, plugin_resources};
+        let root = &ctx.root;
+        // Read the user lists without creating a key. Plugin globs and
+        // concurrent reads still need the Python source scheduler.
+        if ctx.plugins_present() && !plugin_resources(&installed()?, "evidence_sources")?.is_empty()
+        {
+            return None;
+        }
+        let mut configs = Vec::new();
+        for (file, key) in [
+            ("work/sources.yaml", "sources"),
+            ("work/connectors.yaml", "connectors"),
+        ] {
+            let map = rust18::peek_map_yaml(&root.join(file))?;
+            if let Some(rows) = map.get(key) {
+                for row in rows.as_array()? {
+                    match row.get("kind")?.as_str()? {
+                        "slack" | "pagerduty" => {
+                            let mut cfg = row.clone();
+                            cfg["origin"] = Value::from("user");
+                            configs.push(cfg);
+                        }
+                        "outlook" => return None,
+                        _ => (),
+                    }
+                }
+            }
+        }
+        let [cfg] = configs.as_slice() else {
+            return None;
+        };
+        if std::env::var_os("CAREERBREW_RUST13_SOURCE_FAILURE").is_some()
+            || !cfg["token"].as_str()?.starts_with("env:")
+            || cfg.get("api").is_some()
+            || cfg.get("feed_queries").is_some_and(|queries| {
+                !queries.is_null()
+                    && queries
+                        .as_array()
+                        .is_none_or(|items| items.iter().any(|item| !item.is_string()))
+            })
+            || cfg
+                .get("feed_days")
+                .is_some_and(|v| !matches!(v.as_i64(), Some(1..=365)))
+        {
+            return None;
+        }
+        let host = match cfg["kind"].as_str()? {
+            "slack" => "slack.com",
+            "pagerduty" => "api.pagerduty.com",
+            _ => return None,
+        };
+        if careerbrew_sources::transport::Transport::from_env().proxied(host) {
+            return None;
+        }
+        let allowed = ready(ctx)?;
+        let stats = match sources::pull_configured(root, &configs, &Ingest(root)) {
+            Ok(stats) => stats,
+            Err(e) => {
+                return cli_error(ctx, "work.feed", &e.class.to_ascii_lowercase(), &e.message)
+            }
+        };
+        let mut out = format!(
+            "pulled {} source(s): {} new, {} updated, {} error(s)\n",
+            stats["sources"], stats["new"], stats["updated"], stats["errors"]
+        );
+        if let Some(reasons) = stats["reasons"].as_array() {
+            for reason in reasons.iter().filter_map(Value::as_str) {
+                out.push_str(&format!("  {reason}\n"));
+            }
+        }
+        if !memory(ctx, allowed, &mut out) {
+            return cli_error(
+                ctx,
+                "work.feed",
+                "oserror",
+                "could not update project memory",
+            );
+        }
+        served(out, i32::from(stats["errors"] != 0))
     }
 }

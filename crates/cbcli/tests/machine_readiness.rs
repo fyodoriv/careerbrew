@@ -53,19 +53,47 @@ fn reader_leftovers(h: &Home) {
     assert!(!folder.exists());
 }
 
-fn plugin_after_encryption(h: &Home) {
+fn install_plugin(h: &Home, terms: &str) {
     let source = h._dir.path().join("source");
     fs::create_dir_all(source.join("ladders")).unwrap();
     fs::write(source.join("ladders/fixture.yaml"),
         "id: fixture-eng\nlevels: [senior]\ncompetencies:\n  - {id: d, name: D, weight: 1, signals: {}, expect: {senior: 1}}\n").unwrap();
-    let suffix = h._dir.path().file_name().unwrap().to_str().unwrap();
-    let terms = format!("SampleOne{suffix}\nSampleTwo{suffix}\n");
-    fs::write(source.join("terms.txt"), &terms).unwrap();
+    fs::write(source.join("terms.txt"), terms).unwrap();
     fs::write(source.join(plugins::MANIFEST),
         "name: fixture\nversion: 0.1.0\nprovides: {ladders: ladders/*.yaml}\nsensitive_terms: terms.txt\n").unwrap();
     run(h, &["plugin", "add", source.to_str().unwrap()], 0);
     // The native encrypt command requires an existing key outside the home.
     careerbrew_vault::backup::load_key(&h.data, h.key.as_ref(), true).unwrap();
+}
+
+#[test]
+fn overlapping_plugin_terms_refuse_encryption_without_writes() {
+    common::strict("2026-11-30T09:00:00");
+    // Force a possible old tempdir suffix. The final 5 matches the other
+    // term's initial S, so the order of equal-length replacements matters.
+    let suffix = ".tmpabc125";
+    let terms = [format!("SampleOne{suffix}"), format!("SampleTwo{suffix}")];
+    assert!(careerbrew_policy::canary::overlapping_ties(&terms));
+    let h = common::prepare_step(
+        &Setup {
+            id: "machine-overlapping-terms",
+            cli: &[],
+            files: &[
+                (".plaintext", ""),
+                ("machine.yaml", "role: corporate\n"),
+                ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            ],
+        },
+        tempfile::tempdir().unwrap(),
+        |h, _| install_plugin(h, &format!("{}\n", terms.join("\n"))),
+    );
+    common::assert_refused_unwritten(&h, &["data", "encrypt"], "overlapping terms");
+}
+
+fn plugin_after_encryption(h: &Home) {
+    // Fixed, distinct lengths. Assemble the terms outside the scanned text.
+    let terms = concat!("SampleOne", "Qzk\n", "SampleTwo", "Vjqk\n");
+    install_plugin(h, terms);
     run(h, &["data", "encrypt"], 0);
     assert!(!h.data.join(".plaintext").exists());
     assert_eq!(plugins::verify().unwrap(), [("fixture".to_owned(), true)]);
@@ -137,6 +165,8 @@ fn encrypt_without_a_key_forwards_without_changing_files() {
         .env("CAREERBREW_HOME", &data)
         .env("CAREERBREW_KEY_FILE", &key)
         .env("TZ", "UTC")
+        // The hand-over count would land under HOME (#1682).
+        .env("XDG_STATE_HOME", "/dev/null")
         .args(["data", "encrypt"])
         .output()
         .unwrap();

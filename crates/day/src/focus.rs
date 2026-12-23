@@ -26,6 +26,8 @@ pub struct Build {
     pub today_first: Option<String>,
     /// This week's first item: id and title.
     pub week_first: Option<(String, String)>,
+    /// The day that item is planned on.
+    pub week_day: Option<i64>,
     /// This month's first item, by ranked index.
     pub month_first: Option<usize>,
     /// This quarter's first item: competency id and title.
@@ -153,6 +155,7 @@ pub fn build(
     let today_first = used.first().cloned();
     // This week: the week plan from now, minus Today's items, three at most.
     let mut week_first = None;
+    let mut week_day = None;
     let mut week_count = 0;
     for (d, built) in (day..).zip(planner.week_built(day, now, 7)) {
         let titles = built
@@ -170,6 +173,7 @@ pub fn build(
                 continue;
             }
             week_count += 1;
+            week_day.get_or_insert(d);
             week_first.get_or_insert_with(|| (id.clone(), title.to_string()));
             used.push(id);
         }
@@ -190,10 +194,363 @@ pub fn build(
         today_n: today.len(),
         today_first,
         week_first,
+        week_day,
         month_first,
         quarter_first: ladder.quarter,
         year_first: ladder.year,
         company_first: ladder.company,
+    })
+}
+
+/// One item of a Dashboard horizon: the title, why it is there and its task,
+/// gate or study block.
+pub struct Item {
+    pub title: String,
+    pub why: String,
+    pub id: String,
+}
+
+/// The This week horizon's inputs: Today's items, This week's and This
+/// month's, three at most each, none twice (`focus.Build`).
+pub struct Horizons {
+    pub today: Vec<Item>,
+    pub week: Vec<Item>,
+    pub month: Vec<Item>,
+    /// The blocks of the Today build, for its `day.plan` row.
+    pub today_n: usize,
+}
+
+/// `(minutes after midnight)` of a local wall-clock time, as `HH:MM`.
+fn clock_text(wall: i64) -> String {
+    let minutes = wall.rem_euclid(DAY_US) / 60_000_000;
+    format!("{:02}:{:02}", minutes / 60, minutes % 60)
+}
+
+/// A ranked task's why, or the block's own reason.
+fn why_of(planner: &plan::Planner, item: &plan::WeekItem, day: i64) -> String {
+    planner
+        .ranked_of(&item.id)
+        .map_or_else(|| item.reason.clone(), |ri| planner.why(ri, day))
+}
+
+/// The Today, This week and This month horizons at `now`.
+pub fn planned(planner: &plan::Planner, now: i64) -> Option<Horizons> {
+    let day = now.div_euclid(DAY_US);
+    let built = planner.build(day, now);
+    let mut used = Vec::new();
+    let mut today = Vec::new();
+    for block in planner.items(day, &built, false).into_iter().take(3) {
+        used.push(block.id.clone());
+        today.push(Item {
+            title: format!(
+                "{} ({}–{})",
+                block.title,
+                clock_text(block.start),
+                clock_text(block.end)
+            ),
+            why: why_of(planner, &block, day),
+            id: block.id,
+        });
+    }
+    let mut week = Vec::new();
+    for planned in planner.plan_week(day, now, 7).days {
+        let date =
+            chrono::NaiveDate::parse_from_str(&plan::iso_day(planned.day), "%Y-%m-%d").ok()?;
+        for block in planned.items {
+            if used.contains(&block.id) || week.len() >= 3 {
+                continue;
+            }
+            used.push(block.id.clone());
+            week.push(Item {
+                why: format!(
+                    "planned for {} {date}, the first workday with room; {}",
+                    date.format("%a"),
+                    why_of(planner, &block, day)
+                ),
+                title: block.title,
+                id: block.id,
+            });
+        }
+    }
+    let mut month = Vec::new();
+    for (ri, ranked) in planner.ranked.iter().enumerate() {
+        let task = &planner.tasks[ranked.task];
+        if used.contains(&task.id) || month.len() >= 3 {
+            continue;
+        }
+        let due = task.due.as_deref().and_then(|d| plan::due_days(d, day));
+        let soon = due.filter(|&d| d <= 31);
+        if soon.is_none() && task.est < 4.0 {
+            continue;
+        }
+        let reason = match soon {
+            Some(d) => format!("{} ({})", plan::due_text(d), task.due.as_deref()?),
+            None => format!(
+                "{}h is too big for one day: split it and book focus blocks",
+                careerbrew_projects::python_g(task.est)
+            ),
+        };
+        used.push(task.id.clone());
+        month.push(Item {
+            title: task.title.clone(),
+            why: format!("{reason}; {}", planner.why(ri, day)),
+            id: task.id.clone(),
+        });
+    }
+    Some(Horizons {
+        today,
+        week,
+        month,
+        today_n: built.len(),
+    })
+}
+
+/// `focus._tomorrow`: the next workday of the week plan from `now`.
+pub struct Tomorrow {
+    pub day: i64,
+    /// The day's task blocks: each id, title, start and end.
+    pub items: Vec<(String, String, String, String)>,
+    pub empty: &'static str,
+}
+
+/// The planner must hold the next eight days.
+pub fn tomorrow(planner: &plan::Planner, now: i64) -> Option<Tomorrow> {
+    let today = now.div_euclid(DAY_US);
+    let day = (today + 1..today + 8).find(|&d| planner.inputs.workday(d))?;
+    let ahead = usize::try_from(day - today).ok()?;
+    let days = planner.plan_week(today, now, (day - today + 1).max(7)).days;
+    let work = |planned: &plan::WeekDay| {
+        planned
+            .items
+            .iter()
+            .filter(|b| !b.id.starts_with("goal:") && !b.id.starts_with("gate:"))
+            .map(|b| {
+                (
+                    b.id.clone(),
+                    b.title.clone(),
+                    clock_text(b.start),
+                    clock_text(b.end),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let items = work(days.get(ahead)?);
+    let empty = if !items.is_empty() {
+        ""
+    } else if days[..ahead].iter().any(|d| !work(d).is_empty()) {
+        "Today's plan holds every open task: add a task with hours (Week view) to plan more."
+    } else {
+        "Add a task with hours (Week view) and tomorrow gets a proposed plan."
+    };
+    Some(Tomorrow { day, items, empty })
+}
+
+/// Right now: the one item `focus.Build._now` shows.
+pub struct NowItem {
+    pub title: String,
+    pub why: String,
+    /// The task, gate or study block; None for advice about the clock.
+    pub id: Option<String>,
+}
+
+/// `planner.next_step` as the Dashboard shows it.
+pub struct Now {
+    /// None when no planned task fits: the caller still has to rule out the
+    /// day's results and open asks (`nothing_fits`).
+    pub item: Option<NowItem>,
+    /// The plan `next_step` builds and keeps, and its item count.
+    pub built: Option<(Canon, usize)>,
+    /// Free minutes; None in a meeting, just before one and after work, when
+    /// `next_step` reads no plan.
+    pub window: Option<i64>,
+    /// The minutes an open ask may take (`feed_window`).
+    pub ask_window: i64,
+}
+
+/// What `next_step` reads from one schedule block.
+struct Slot {
+    id: String,
+    title: Option<String>,
+    reason: Option<String>,
+    end: Option<String>,
+}
+
+fn entry<'a>(map: &'a Canon, name: &str) -> Option<&'a Canon> {
+    let Canon::Map(pairs) = map else {
+        return None;
+    };
+    crate::loader::field(pairs, name)
+}
+
+fn text(map: &Canon, name: &str) -> Option<String> {
+    match entry(map, name)? {
+        Canon::Str(text) => Some(text.clone()),
+        _ => None,
+    }
+}
+
+/// `plan.get("schedule", [])`; None for a shape Python reads another way.
+fn slots(plan: &Canon) -> Option<Vec<Slot>> {
+    let items = match entry(plan, "schedule") {
+        None => return Some(Vec::new()),
+        Some(Canon::List(items)) => items,
+        Some(_) => return None,
+    };
+    items
+        .iter()
+        .map(|item| {
+            Some(Slot {
+                id: text(item, "task")?,
+                title: text(item, "title"),
+                reason: text(item, "reason"),
+                end: text(item, "end"),
+            })
+        })
+        .collect()
+}
+
+/// A step that names no task.
+fn advice(title: String, why: &str) -> NowItem {
+    NowItem {
+        title,
+        why: why.to_string(),
+        id: None,
+    }
+}
+
+fn named(lead: String, title: &str) -> String {
+    if title.is_empty() {
+        lead
+    } else {
+        format!("{lead}: {title}")
+    }
+}
+
+/// The item when no planned task fits and there is nothing to log or answer.
+pub fn nothing_fits(window: i64) -> NowItem {
+    advice(
+        format!("{window} min free and nothing fits: review a PR or clear your inbox"),
+        "No planned task fits the free window; small tasks use it without breaking focus later.",
+    )
+}
+
+/// `next_step(now)` over the saved plan (a non-empty map), or over a fresh
+/// build when there is none. `at` is the same instant as `now`.
+pub fn now_step(
+    planner: &plan::Planner,
+    now: i64,
+    at: &DateTime<FixedOffset>,
+    saved: Option<&Canon>,
+    offset: &dyn Fn(i64) -> Option<String>,
+) -> Option<Now> {
+    let day = now.div_euclid(DAY_US);
+    let clock = |item| {
+        Some(Now {
+            item: Some(item),
+            built: None,
+            window: None,
+            ask_window: 0,
+        })
+    };
+    let window = match planner.moment(day, now) {
+        plan::Moment::Meeting => return clock(advice(
+            "You are in a meeting. Afterwards, log any decision with `careerbrew work note`"
+                .to_string(),
+            "You are in a meeting until it ends; the best use is to capture decisions while fresh.",
+        )),
+        plan::Moment::Prepare(minutes) => {
+            return clock(advice(
+                format!("Meeting in {minutes} min: skim its agenda and write one question"),
+                "A meeting starts soon; a 5-minute prep beats starting deep work you must drop.",
+            ))
+        }
+        plan::Moment::Free(window) if window <= 0 => {
+            return clock(advice(
+                "Work hours are over. Run `careerbrew day results` to review the day".to_string(),
+                "Your work hours are over; reviewing the day keeps tomorrow's plan honest.",
+            ))
+        }
+        plan::Moment::Free(window) => window,
+    };
+    let meeting_next = planner
+        .inputs
+        .calendar
+        .day(day)
+        .iter()
+        .any(|e| e.start > now);
+    let work_left = (plan::at(day, 0, planner.inputs.end_min) - now).div_euclid(60_000_000);
+    let ask_window = if meeting_next {
+        window.min(work_left)
+    } else {
+        window
+    };
+    let (slots, built) = match saved {
+        Some(saved) => (slots(saved)?, None),
+        None => {
+            let built = planner.build(day, now);
+            let canon = planner.plan_canon(day, &built, offset)?;
+            (slots(&canon)?, Some((canon, built.len())))
+        }
+    };
+    // `_study_open`: a study block is open until its planned end.
+    let mut ids = Vec::new();
+    for slot in &slots {
+        if slot.id.starts_with("goal:") {
+            let end = DateTime::parse_from_str(slot.end.as_deref()?, "%Y-%m-%dT%H:%M%:z").ok()?;
+            if end <= *at {
+                continue;
+            }
+        }
+        ids.push(slot.id.clone());
+    }
+    let item = match planner.next_task(&ids, day, now, window) {
+        None => None,
+        Some(plan::NextTask::Gate { index, free }) => {
+            let gate = &planner.gates(day)[index];
+            let slot = slots.iter().find(|slot| slot.id == gate.id)?;
+            let (lead, why, fallback) = if gate.project.is_some() {
+                (
+                    format!("Close this prep gate now ({free} min free)"),
+                    gate.reason.clone(),
+                    "An event is near and its prep is not done: an open readiness gate comes before other work.",
+                )
+            } else {
+                (
+                    format!("Study now ({window} min free): open Teach me for the step"),
+                    slot.reason.clone()?,
+                    "Your upcoming goal's study block comes first in today's plan.",
+                )
+            };
+            Some(NowItem {
+                title: named(lead, slot.title.as_deref()?),
+                why: if why.is_empty() {
+                    fallback.to_string()
+                } else {
+                    why
+                },
+                id: Some(slot.id.clone()),
+            })
+        }
+        Some(next) => {
+            let ri = next.task()?;
+            let task = &planner.tasks[planner.ranked[ri].task];
+            let lead = if matches!(next, plan::NextTask::Fallback(_)) {
+                format!("{window} min free: this task fits")
+            } else {
+                format!("Work on it now ({window} min free)")
+            };
+            Some(NowItem {
+                title: named(lead, &task.title),
+                why: planner.why(ri, day),
+                id: Some(task.id.clone()),
+            })
+        }
+    };
+    Some(Now {
+        item,
+        built,
+        window: Some(window),
+        ask_window,
     })
 }
 

@@ -338,6 +338,322 @@ fn work_project_rules_matches_python() {
 }
 
 #[test]
+fn shared_rules_must_stay_with_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "rules-alias",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ZONE,
+            (
+                "work/projects.yaml",
+                "projects: {alpha: &entry {standing_rules: Prior}, beta: *entry}\n",
+            ),
+        ],
+    });
+    assert_refused_unwritten(
+        &home,
+        &[
+            "work",
+            "project",
+            "rules-set",
+            "alpha",
+            "--text",
+            "Updated",
+            "--yes",
+        ],
+        "shared project",
+    );
+}
+
+#[test]
+fn project_editor_rejects_a_stale_save() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "project-editor-race",
+        cli: &[],
+        files: &[PLAIN, ("work/projects.yaml", "projects: {alpha: {}}\n")],
+    });
+    let script = home._dir.path().join("editor.sh");
+    with_env(
+        &mut home,
+        "EDITOR",
+        &format!("/bin/sh '{}'", script.display()),
+    );
+    let args = ["data", "edit", "work/projects.yaml"];
+    for side in [Side::Python, Side::Console] {
+        // Interleave a second complete replacement while the first editor is open.
+        std::fs::write(
+            &script,
+            r#"set -eu
+printf 'projects: {beta: {}}\n' > "$CAREERBREW_HOME/work/other"
+mv "$CAREERBREW_HOME/work/other" "$CAREERBREW_HOME/work/projects.yaml"
+printf 'projects: {gamma: {}}\n' > "$1"
+"#,
+        )
+        .unwrap();
+        let stale = observe_tty(&home, &args, &side);
+        assert_eq!(stale.code, Some(1), "{stale:?}");
+        assert!(stale.stdout.contains("projects changed"));
+        let file = home.data.join("work/projects.yaml");
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            "projects: {beta: {}}\n"
+        );
+        assert!(home.data.join("work/.projects.yaml.lock").is_file());
+        assert_eq!(
+            std::fs::read_dir(home.data.join(".edit")).unwrap().count(),
+            0
+        );
+
+        std::fs::write(&script, "printf 'projects: {gamma: {}}\\n' > \"$1\"\n").unwrap();
+        let fresh = observe_tty(&home, &args, &side);
+        assert_eq!(fresh.code, Some(0), "{fresh:?}");
+        assert_eq!(
+            std::fs::read_to_string(file).unwrap(),
+            "projects: {gamma: {}}\n"
+        );
+    }
+}
+
+#[test]
+fn an_empty_project_lock_alone_does_not_advance_the_web_version() {
+    use careerbrew_web::version::{files_version, CHANGE_DIRS};
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "project-lock-version",
+        cli: &[],
+        files: &[PLAIN, ("work/projects.yaml", "projects: {alpha: {}}\n")],
+    });
+    let version = || {
+        let mut cmd = std::process::Command::new(repo().join(".venv/bin/python"));
+        base(&mut cmd, &home);
+        let output = cmd
+            .args([
+                "-c",
+                "from careerbrew import server; print(server.files_version(('work', 'day')))",
+            ])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let token = files_version(&home.data, CHANGE_DIRS);
+        assert_eq!(String::from_utf8(output.stdout).unwrap().trim(), token);
+        token
+    };
+    let lock = home.data.join("work/.projects.yaml.lock");
+    let before = version();
+    std::fs::write(&lock, "").unwrap();
+    assert_eq!(version(), before);
+    std::fs::write(home.data.join("work/projects.yaml"), "projects: {}\n").unwrap();
+    let after = version();
+    assert_ne!(after, before);
+    std::fs::write(lock, "unexpected content").unwrap();
+    assert_ne!(version(), after);
+}
+
+#[test]
+fn a_read_only_project_save_reports_permission_denied() {
+    use std::os::unix::fs::PermissionsExt;
+    strict(NOW);
+    const PROJECTS: &str = "projects:\n  alpha:\n    standing_rules: Prior\n";
+    let home = prepare_setup(&Setup {
+        id: "project-read-only",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ("work/projects.yaml", PROJECTS),
+            ("work/.projects.yaml.lock", ""),
+        ],
+    });
+    let work = home.data.join("work");
+    for value in ["New", "Prior"] {
+        let args = [
+            "work",
+            "project",
+            "rules-set",
+            "alpha",
+            "--yes",
+            "--text",
+            value,
+        ];
+        for side in [Side::Python, Side::Native] {
+            restore(&home);
+            std::fs::set_permissions(&work, std::fs::Permissions::from_mode(0o555)).unwrap();
+            let seen = observe_current(&home, &args, &side);
+            std::fs::set_permissions(&work, std::fs::Permissions::from_mode(0o755)).unwrap();
+            assert_eq!(seen.code, Some(2), "{seen:?}");
+            assert!(
+                seen.events
+                    .iter()
+                    .any(|row| row.contains("cli.error") && row.contains("permissionerror")),
+                "{seen:?}"
+            );
+            assert_eq!(
+                std::fs::read_to_string(work.join("projects.yaml")).unwrap(),
+                PROJECTS
+            );
+        }
+    }
+}
+
+#[test]
+fn confirmed_rules_only_change_the_named_project() {
+    strict(NOW);
+    const FILE: &str = "work/projects.yaml";
+    const FIRST: &str = "projects:\n  alpha: {}\n  beta: {standing_rules: Other}\n";
+    const NEXT: &str =
+        "projects:\n  alpha: {standing_rules: Prior}\n  beta: {standing_rules: Other}\n";
+    let h = prepare_setup(&Setup {
+        id: "write-standing-rules",
+        cli: &[],
+        files: &[PLAIN, (FILE, FIRST)],
+    });
+    let limit = "x".repeat(1000);
+    for (before, value, expected) in [
+        (FIRST, Some("Synthetic rule"), "Synthetic rule"),
+        (NEXT, Some("  New  instruction  "), "New  instruction"),
+        (NEXT, None, ""),
+        (NEXT, Some(limit.as_str()), limit.as_str()),
+    ] {
+        plant(&h, FILE, before);
+        let mut args = vec!["work", "project", "rules-set", "alpha", "--yes"];
+        match value {
+            Some(text) => args.extend(["--text", text]),
+            None => args.push("--clear"),
+        }
+        let (seen, _) = compare_live(&h, &args, true, "standing rules");
+        assert_eq!(seen.code, Some(0));
+        assert_eq!(seen.stdout, "standing rules saved\n");
+        assert!(seen
+            .events
+            .iter()
+            .any(|line| line.contains("work.project") && line.contains("rules")));
+        for secret in [expected, "Other", "Prior"] {
+            if !secret.is_empty() {
+                assert!(!seen.events.iter().any(|line| line.contains(secret)));
+            }
+        }
+        let yaml = std::fs::read_to_string(h.data.join(FILE)).unwrap();
+        let saved = careerbrew_setup::value::from_canon(
+            &careerbrew_vault::json_yaml::yaml_read(&yaml).unwrap(),
+        );
+        assert_eq!(saved["projects"]["alpha"]["standing_rules"], expected);
+        assert_eq!(saved["projects"]["beta"]["standing_rules"], "Other");
+    }
+    for text in ["multiple\nlines", "non-ASCII é", "one\tline"] {
+        let args = [
+            "work",
+            "project",
+            "rules-set",
+            "alpha",
+            "--yes",
+            "--text",
+            text,
+        ];
+        assert_refused_unwritten(&h, &args, "unsupported text");
+        refused(&h, &args, "unsupported text");
+    }
+}
+
+#[test]
+fn removal_defers_a_team_priority_before_taking_the_lock() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "remove-team-priority",
+        cli: &[],
+        files: &[
+            PLAIN, ZONE,
+            ("work/projects.yaml", "projects:\n  alpha: {}\n  beta: {}\n"),
+            ("plugins.lock.json", r#"{"plugins":{"demo":{"name":"demo","version":"1"}}}"#),
+            ("plugins/demo/careerbrew-plugin.yaml", "name: demo\nversion: '1'\nteam_settings: teams.yaml\nsettings_defaults: {project_priority: [alpha]}\n"),
+            ("plugins/demo/teams.yaml", "team-a: {}\n"),
+        ],
+    });
+    let args = ["work", "project", "remove", "alpha", "--yes"];
+    assert_refused_unwritten(&home, &args, "priority from team settings");
+    // The same plugin with a local value must get past the guard.
+    plant(&home, "settings.yaml", "project_priority: [alpha]\n");
+    let local = observe(&home, &args, &Side::Native);
+    assert_eq!(local.code, Some(0), "{local:?}");
+    assert!(local.stdout.contains("still ranked"), "{local:?}");
+}
+
+#[test]
+fn removal_keeps_the_notes_tasks_and_priority_entry() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "remove-ranked",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ("settings.yaml", "project_priority: [alpha=aa*|bb*, beta]\n"),
+            (
+                "work/projects.yaml",
+                "projects:\n  alpha:\n    memory: work/notes.md\n  beta: {}\n",
+            ),
+            ("work/notes.md", "# Synthetic notes\n"),
+            ("work/tasks.yaml", "tasks: [{id: t001, project: alpha}]\n"),
+        ],
+    });
+    let args = ["work", "project", "remove", "alpha", "--yes"];
+    let (out, _) = compare_live(&h, &args, true, "confirmed removal");
+    assert_eq!(out.code, Some(0));
+    assert_eq!(out.stdout,"alpha removed; its memory file stays: work/notes.md (it is still ranked: careerbrew work priority remove alpha)\n");
+    assert!(out
+        .events
+        .iter()
+        .any(|row| row.contains("work.project") && row.contains("remove")));
+    let read = |file: &str| std::fs::read_to_string(h.data.join(file)).unwrap();
+    assert_eq!(read("work/projects.yaml"), "projects:\n  beta: {}\n");
+    assert_eq!(read("work/notes.md"), "# Synthetic notes\n");
+    assert_eq!(
+        read("work/tasks.yaml"),
+        "tasks: [{id: t001, project: alpha}]\n"
+    );
+    assert_eq!(
+        read("settings.yaml"),
+        "project_priority: [alpha=aa*|bb*, beta]\n"
+    );
+}
+
+#[test]
+fn removal_names_each_referrer_once_and_refuses_uncertain_records() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "remove-used",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    let args = ["work", "project", "remove", "alpha", "--yes"];
+    let path = "work/projects.yaml";
+    let linked = "projects:\n  alpha: {}\n  zeta: {parent: alpha, links: [alpha]}\n  gamma: {links: [alpha]}\n  beta: {parent: alpha}\n";
+    plant(&h, path, linked);
+    let (out, _) = compare_live(&h, &args, true, "referring projects");
+    assert_eq!(out.code, Some(2));
+    assert!(out
+        .stdout
+        .contains("beta, gamma, zeta name alpha as a parent or link"));
+    assert_eq!(std::fs::read_to_string(h.data.join(path)).unwrap(), linked);
+    plant(
+        &h,
+        path,
+        "projects: {alpha: {}, beta: {links: &links [gamma]}, gamma: {}, delta: {links: *links}}\n",
+    );
+    assert_refused_unwritten(&h, &args, "shared links on surviving projects");
+    for (file, contents) in [
+        (path, "projects: {alpha: {}, beta: {links: alpha}}\n"),
+        (path, "projects: {alpha: {memory: [bad]}}\n"),
+        ("settings.yaml", "project_priority: [42]\n"),
+    ] {
+        plant(&h, path, "projects: {alpha: {}}\n");
+        plant(&h, file, contents);
+        assert_refused_unwritten(&h, &args, file);
+        refused(&h, &args, file);
+    }
+}
+
+#[test]
 fn work_project_rules_set_matches_python() {
     strict(NOW);
     let home = projects_home("rules-set");
@@ -377,7 +693,7 @@ fn work_project_rules_set_matches_python() {
     ] {
         same(&home, &args, label);
     }
-    refused(
+    same(
         &home,
         &[
             "work",
@@ -406,6 +722,40 @@ fn work_project_rules_set_matches_python() {
 }
 
 #[test]
+fn archive_keeps_the_first_date_and_unarchive_restores_watching() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "archive-dates",
+        cli: &[],
+        files: &[ZONE, PLAIN, (
+            "work/projects.yaml",
+            "projects:\n  alpha:\n    archived_at: '2026-10-01T08:00:00+00:00'\n    status_reason: Earlier reason\n    title: Saved title\n",
+        )],
+    });
+    for action in ["archive", "unarchive"] {
+        let args = ["work", "project", action, "alpha"];
+        same(&home, &args, action);
+        let result = observe(&home, &args, &Side::Native);
+        assert_eq!(result.code, Some(0));
+        let yaml = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+        let saved = careerbrew_setup::value::yaml_read(&yaml).unwrap();
+        let project = &saved["projects"]["alpha"];
+        assert_eq!(project["title"], "Saved title");
+        if action == "archive" {
+            assert_eq!(project["archived_at"], "2026-10-01T08:00:00+00:00");
+            assert_eq!(project["status_since"], "2026-10-01");
+            assert_eq!(project["status_reason"], "archived");
+            assert_eq!(project["status"], "inactive");
+        } else {
+            assert!(project.get("archived_at").is_none());
+            assert_eq!(project["status_since"], "2026-11-20");
+            assert_eq!(project["status_reason"], "");
+            assert_eq!(project["status"], "active");
+        }
+    }
+}
+
+#[test]
 fn work_project_remove_and_archive_match_python() {
     strict(NOW);
     let home = projects_home("remove");
@@ -419,17 +769,22 @@ fn work_project_remove_and_archive_match_python() {
         &["work", "project", "remove", "nope", "--yes"],
         "work.project.remove unknown",
     );
-    refused(
+    same(
         &home,
         &["work", "project", "remove", "beta", "--yes"],
         "work.project.remove real delete",
+    );
+    refused(
+        &home,
+        &["work", "project", "archive", "prepper"],
+        "open prep gates stay with Python",
     );
     same(
         &home,
         &["work", "project", "archive", "nope"],
         "work.project.archive unknown",
     );
-    refused(
+    same(
         &home,
         &["work", "project", "archive", "beta"],
         "work.project.archive real write",
@@ -444,7 +799,7 @@ fn work_project_remove_and_archive_match_python() {
         &["work", "project", "unarchive", "nope"],
         "work.project.unarchive no projects",
     );
-    refused(
+    same(
         &home,
         &["work", "project", "unarchive", "beta"],
         "work.project.unarchive real write",
@@ -545,18 +900,144 @@ fn work_project_update_source_check_and_prd_match_python() {
     ] {
         same(&home, &args, label);
     }
-    for (args, label) in [
-        (
-            vec!["work", "project", "update", "alpha", "team", "Synthetic"],
-            "work.project.update real write",
-        ),
-        (
-            vec!["work", "project", "prd", "alpha", "--slot", "2"],
-            "work.project.prd scaffold",
-        ),
-    ] {
-        refused(&home, &args, label);
+    same(
+        &home,
+        &["work", "project", "update", "alpha", "team", "Synthetic"],
+        "work.project.update real write",
+    );
+    same(
+        &home,
+        &["work", "project", "prd", "alpha", "--slot", "2"],
+        "work.project.prd scaffold",
+    );
+}
+
+#[test]
+fn project_update_leaves_a_non_list_history_to_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "update-history-shape",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ZONE,
+            (
+                "work/projects.yaml",
+                "projects:\n  alpha:\n    updates: old\n",
+            ),
+        ],
+    });
+    let args = ["work", "project", "update", "alpha", "team", "Ready"];
+    assert_refused_unwritten(&home, &args, "updates is a scalar");
+    refused(&home, &args, "updates is a scalar");
+}
+
+#[test]
+fn project_update_forwards_a_naive_clock_on_an_offset_change_day() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "update-offset-change",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ("settings.yaml", "timezone: America/Toronto\n"),
+            (
+                "work/projects.yaml",
+                "projects:\n  alpha:\n    updates: []\n",
+            ),
+        ],
+    });
+    let args = ["work", "project", "update", "alpha", "team", "Ready"];
+    // Toronto changes offset on November 1. Use the same wall time on
+    // both days to isolate the clock guard from the project record.
+    home.env
+        .push(("CAREERBREW_NOW".into(), "2026-11-01T09:00:00".into()));
+    assert_refused_unwritten(&home, &args, "two offsets in one day");
+    refused(&home, &args, "two offsets in one day");
+    home.env.last_mut().unwrap().1 = "2026-11-02T09:00:00".into();
+    let (saved, _) = compare_live(&home, &args, true, "one offset all day");
+    assert_eq!(saved.code, Some(0));
+    assert!(
+        saved.stdout.contains("2026-11-02T14:00:00+00:00"),
+        "{}",
+        saved.stdout
+    );
+}
+
+#[test]
+fn project_updates_drop_only_the_oldest_row() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "full-update-history",
+        cli: &[],
+        files: &[PLAIN, ZONE],
+    });
+    let mut file = String::from("projects:\n  alpha:\n    updates:\n");
+    for i in 0..20 {
+        file.push_str(&format!(
+            "    - at: '2026-11-19T08:00:00+00:00'\n      kind: team\n      text: entry {i}\n"
+        ));
     }
+    plant(&home, "work/projects.yaml", &file);
+    let args = [
+        "work",
+        "project",
+        "update",
+        "alpha",
+        "project",
+        "  Ready: checked  ",
+    ];
+    same(&home, &args, "work.project.update full history");
+    let result = observe(&home, &args, &Side::Native);
+    assert_eq!(result.code, Some(0));
+    assert_eq!(
+        result
+            .events
+            .iter()
+            .filter(|row| row.contains("event\": \"work.project\""))
+            .count(),
+        1
+    );
+    assert!(!result.stdout.contains("Ready: checked"));
+    assert!(result
+        .events
+        .iter()
+        .all(|row| !row.contains("Ready: checked")));
+    let saved = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+    let saved = careerbrew_setup::value::yaml_read(&saved).unwrap();
+    let rows = saved["projects"]["alpha"]["updates"].as_array().unwrap();
+    assert_eq!(rows.len(), 20);
+    for (i, row) in rows[..19].iter().enumerate() {
+        assert_eq!(row["text"], format!("entry {}", i + 1));
+    }
+    assert_eq!(
+        rows[19],
+        serde_json::json!({"at":"2026-11-20T09:00:00+00:00","kind":"project","text":"Ready: checked"})
+    );
+}
+
+#[test]
+fn project_update_checks_sealed_and_unsupported_inputs() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "update-sealed",
+        cli: &[
+            &["machine", "set", "personal"],
+            &["data", "encrypt"],
+            &["work", "project", "add", "alpha"],
+        ],
+        files: &[ZONE],
+    });
+    same(
+        &home,
+        &["work", "project", "update", "alpha", "approval", "Ready"],
+        "sealed project update",
+    );
+    refused(
+        &home,
+        &["work", "project", "update", "alpha", "other", "révision"],
+        "non-ASCII label",
+    );
 }
 
 /// What one side did, with the new record's random id masked.
@@ -610,18 +1091,20 @@ fn work_project_add_and_check_write_as_python() {
         assert_eq!(native.0, Some(0), "{args:?}");
         assert_eq!(native, python, "{args:?}");
     }
-    for args in [
-        &["work", "project", "add", "zeta", "--memory", "notes.md"][..],
-        &["work", "project", "add", "zeta", "--kind", "prep"],
-    ] {
-        // Python saves these with a random id, so only the refusal is checked.
-        let direct = observe(&home, args, &Side::Native);
-        assert_eq!(direct.code, Some(64), "{args:?}");
-        assert!(
-            direct.stdout.is_empty() && direct.events.is_empty(),
-            "{args:?}"
-        );
-    }
+    // A file path is kept as typed, as Python keeps it.
+    let file = &["work", "project", "add", "zeta", "--memory", "notes.md"];
+    let python = added(&home, file, &Side::Python);
+    let native = added(&home, file, &Side::Native);
+    assert_eq!(native.0, Some(0), "{file:?}");
+    assert_eq!(native, python, "{file:?}");
+    // Python saves this with a random id, so only the refusal is checked.
+    let prep = &["work", "project", "add", "zeta", "--kind", "prep"];
+    let direct = observe(&home, prep, &Side::Native);
+    assert_eq!(direct.code, Some(64), "{prep:?}");
+    assert!(
+        direct.stdout.is_empty() && direct.events.is_empty(),
+        "{prep:?}"
+    );
     let sourced = prepare_setup(&Setup {
         id: "check-write",
         cli: &[
@@ -654,6 +1137,657 @@ fn work_project_add_and_check_write_as_python() {
         &["work", "project", "check", "alpha", "synthetic-three"],
         "work.project.check an unknown ref may be an alias",
     );
+}
+
+const WATCH_URL: &str = "https://example.com/doc?q='abc'&version=1";
+
+fn mask_uuid(yaml: &str, token: &str) -> String {
+    // A UUID made only of digits needs quotes in YAML. They belong
+    // to the generated value, not to the rest of the saved document.
+    yaml.replace(&format!("'{token}'"), "<token>")
+        .replace(token, "<token>")
+}
+
+#[test]
+fn quoted_numeric_and_plain_uuid_tokens_compare_equally() {
+    let numeric = "12345678901240008012345678901234";
+    assert_eq!(
+        mask_uuid(&format!("token: '{numeric}'"), numeric),
+        "token: <token>"
+    );
+}
+
+const SOURCE_FILE: (&str, &str) = (
+    "work/projects.yaml",
+    "projects:\n  demo:\n    sources: [{kind: doc, ref: abc}]\n",
+);
+const REMOVE_DOC: &[&str] = &["work", "project", "source", "demo", "--remove", "abc"];
+
+#[test]
+fn trace_failure_after_removal_still_prints_a_working_undo() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "source-trace",
+        cli: &[],
+        files: &[PLAIN, ZONE, SOURCE_FILE],
+    });
+    with_env(&mut home, "CAREERBREW_RUST13_WRITE_TRACE", ".");
+    for side in [Side::Native, Side::Console] {
+        restore(&home);
+        let (command, _, _) = take_removal(&home, REMOVE_DOC, &side);
+        let undo: Vec<_> = command[1..].iter().map(String::as_str).collect();
+        let seen = observe_current(&home, &undo, &side);
+        assert_eq!(seen.code, Some(0), "{seen:?}");
+        let text = std::fs::read_to_string(home.data.join(SOURCE_FILE.0)).unwrap();
+        let saved = careerbrew_setup::value::yaml_read(&text).unwrap();
+        assert_eq!(saved["projects"]["demo"]["sources"][0]["ref"], "abc");
+    }
+}
+
+#[test]
+fn failed_project_lock_does_not_create_a_key() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "source-lock",
+        cli: &[],
+        files: &[ZONE, SOURCE_FILE],
+    });
+    restore(&home);
+    assert!(!std::path::Path::new(&home.key).exists());
+    std::fs::create_dir(home.data.join("work/.projects.yaml.lock")).unwrap();
+    let seen = observe_current(&home, REMOVE_DOC, &Side::Native);
+    assert_eq!(seen.code, Some(64), "{seen:?}");
+    assert!(!std::path::Path::new(&home.key).exists());
+    assert_eq!(
+        std::fs::read_to_string(home.data.join(SOURCE_FILE.0)).unwrap(),
+        SOURCE_FILE.1
+    );
+}
+
+#[test]
+fn source_edits_leave_shared_or_incomplete_rows_to_python() {
+    strict(NOW);
+    const FILES: &[&[(&str,&str)]] = &[
+        &[ZONE,PLAIN,("work/projects.yaml","projects:\n  demo: {sources: &watch [{kind: doc, ref: abc}]}\n  other: {sources: *watch}\n")],
+        &[ZONE,PLAIN,("work/projects.yaml","projects:\n  demo: {sources: &watch [{kind: doc, ref: abc}]}\n")],
+        &[ZONE,PLAIN,("work/projects.yaml","projects:\n  demo: {sources: [{kind: doc, ref: abc}, {kind: doc, ref: abc}, {kind: doc}]}\n")],
+    ];
+    for &files in FILES {
+        let home = prepare_setup(&Setup {
+            id: "source-shape",
+            cli: &[],
+            files,
+        });
+        assert_refused_unwritten(&home, REMOVE_DOC, "unsafe project source edit");
+    }
+}
+
+fn take_removal(home: &Home, args: &[&str], side: &Side) -> (Vec<String>, Observed, String) {
+    let mut seen = observe_current(home, args, side);
+    assert_eq!(seen.code, Some(0), "{args:?}: {seen:?}");
+    let line = seen
+        .stdout
+        .lines()
+        .find_map(|l| l.strip_prefix("undo: "))
+        .unwrap();
+    let command = careerbrew_voice::shlex::split(line).unwrap();
+    assert_eq!(
+        &command[..5],
+        ["careerbrew", "work", "project", "source", "--undo-remove"]
+    );
+    let token = command[5].clone();
+    assert_eq!(token.len(), 32);
+    assert!(token
+        .bytes()
+        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)));
+    assert_eq!(token.as_bytes()[12], b'4');
+    assert!(b"89ab".contains(&token.as_bytes()[16]));
+    let yaml = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+    assert!(yaml.contains(&token));
+    seen.stdout = seen.stdout.replace(&token, "<token>");
+    seen.files.retain(|f| !f.starts_with("work/projects.yaml "));
+    (command, seen, mask_uuid(&yaml, &token))
+}
+
+#[test]
+fn the_printed_undo_restores_the_checked_source_once() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "project-source-undo",
+        cli: &[
+            &["work", "project", "add", "demo"],
+            &["work", "project", "source", "demo", "url", WATCH_URL],
+            &[
+                "work",
+                "project",
+                "check",
+                "demo",
+                WATCH_URL,
+                "--status",
+                "synthetic status",
+            ],
+            &["work", "project", "reference", "demo", WATCH_URL],
+            &["work", "project", "source", "demo", "tracker", "PROJ-12"],
+        ],
+        files: &[ZONE, PLAIN],
+    });
+    let read = || std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+    let original = read();
+    assert!(original.contains("synthetic status") && original.contains("reference: true"));
+    let run = |side| {
+        restore(&home);
+        let (command, removed, yaml) = take_removal(
+            &home,
+            &["work", "project", "source", "demo", "--remove", WATCH_URL],
+            &side,
+        );
+        let saved = careerbrew_setup::value::yaml_read(&yaml).unwrap();
+        let project = &saved["projects"]["demo"];
+        assert_eq!(project["sources"][0]["ref"], "PROJ-12");
+        assert_eq!(project["sources"].as_array().unwrap().len(), 1);
+        assert_eq!(project["removed_source"]["index"], 0);
+        assert_eq!(project["removed_source"]["source"]["ref"], WATCH_URL);
+        let args: Vec<_> = command[1..].iter().map(String::as_str).collect();
+        let restored = observe_current(&home, &args, &side);
+        assert_eq!(restored.code, Some(0), "{restored:?}");
+        assert_eq!(read(), original);
+        let repeated = observe_current(&home, &args, &side);
+        assert_eq!(repeated.code, Some(2));
+        assert!(repeated.stdout.contains("no longer available"));
+        assert_eq!(read(), original);
+        (removed, yaml, restored, repeated)
+    };
+    let python = run(Side::Python);
+    assert_eq!(run(Side::Native), python);
+    assert_eq!(run(Side::Console), python);
+}
+
+#[test]
+fn a_removal_cannot_overwrite_a_later_removal_or_a_readded_source() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "source-collisions",
+        cli: &[
+            &["work", "project", "add", "demo"],
+            &["work", "project", "source", "demo", "repo", "sample/site"],
+            &["work", "project", "source", "demo", "url", "sample/site"],
+        ],
+        files: &[ZONE, PLAIN],
+    });
+    let read = || std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+    let run = |side| {
+        restore(&home);
+        let refuse = |args: &[&str], msg: &str| {
+            let before = read();
+            let seen = observe_current(&home, args, &side);
+            assert_eq!(seen.code, Some(2), "{seen:?}");
+            assert!(seen.stdout.contains(msg), "{seen:?}");
+            assert_eq!(read(), before);
+            (seen.stdout, seen.events)
+        };
+        let ambiguous = refuse(
+            &[
+                "work",
+                "project",
+                "source",
+                "demo",
+                "--remove",
+                "sample/site",
+            ],
+            "multiple sources",
+        );
+        let remove = |kind| {
+            take_removal(
+                &home,
+                &[
+                    "work",
+                    "project",
+                    "source",
+                    "demo",
+                    kind,
+                    "--remove",
+                    "sample/site",
+                ],
+                &side,
+            )
+        };
+        let (first, one, yaml_one) = remove("repo");
+        let (second, two, yaml_two) = remove("url");
+        assert_ne!(first[5], second[5]);
+        let undo = |cmd: &[String], msg| {
+            refuse(
+                &cmd[1..].iter().map(String::as_str).collect::<Vec<_>>(),
+                msg,
+            )
+        };
+        let stale = undo(&first, "no longer available");
+        let added = observe_current(
+            &home,
+            &["work", "project", "source", "demo", "url", "sample/site"],
+            &side,
+        );
+        assert_eq!(added.code, Some(0), "{added:?}");
+        let duplicate = undo(&second, "already been added");
+        (
+            ambiguous,
+            one,
+            yaml_one,
+            two,
+            yaml_two,
+            stale,
+            added.stdout,
+            duplicate,
+            mask_uuid(&read(), &second[5]),
+        )
+    };
+    let python = run(Side::Python);
+    assert_eq!(run(Side::Native), python);
+    assert_eq!(run(Side::Console), python);
+}
+
+#[test]
+fn source_edits_preserve_the_file_on_bad_arguments_and_missing_refs() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "source-errors",
+        cli: &[&["work", "project", "add", "demo"]],
+        files: &[ZONE, PLAIN],
+    });
+    for tail in [
+        &["demo", "--remove", "unknown"][..],
+        &["absent", "--remove", "unknown"],
+        &["demo", "url", "extra", "--remove", "unknown"],
+        &["demo", "url", "--undo-remove", "missing"],
+        &["demo", "--undo-remove", "missing"],
+    ] {
+        let args = [&["work", "project", "source"][..], tail].concat();
+        same(&home, &args, "invalid removal or undo");
+        let seen = observe(&home, &args, &Side::Native);
+        assert_eq!(seen.code, Some(2), "{args:?}");
+    }
+    let malformed = prepare_setup(&Setup {
+        id: "bad-undo-record",
+        cli: &[],
+        files: &[ZONE, PLAIN, ("work/projects.yaml", "projects:\n  demo:\n    sources: []\n    removed_source: {token: old, index: bad, source: {kind: doc, ref: abc}}\n")],
+    });
+    assert_refused_unwritten(
+        &malformed,
+        &["work", "project", "source", "demo", "--undo-remove", "old"],
+        "bad stored index",
+    );
+}
+
+#[test]
+fn the_project_watch_list_preserves_pages_links_and_other_sources() {
+    strict(NOW);
+    const URL: &str = "https://github.example.com/pages/sample/site/index.html?view=full#top";
+    let home = prepare_setup(&Setup {
+        id: "repair-pages",
+        cli: &[
+            &["work", "project", "add", "demo"],
+            &["work", "project", "source", "demo", "repo", "pages/sample"],
+            &["work", "project", "source", "demo", "tracker", "PROJ-12"],
+        ],
+        files: &[ZONE, PLAIN],
+    });
+    let run = |side| {
+        restore(&home);
+        let (undo, removed, yaml) = take_removal(
+            &home,
+            &[
+                "work",
+                "project",
+                "source",
+                "demo",
+                "--remove",
+                "pages/sample",
+            ],
+            &side,
+        );
+        let added = observe_current(
+            &home,
+            &["work", "project", "source", "demo", "repo", URL],
+            &side,
+        );
+        assert_eq!(added.code, Some(0), "{added:?}");
+        let list = observe_current(&home, &["work", "project", "list", "--json"], &side);
+        assert_eq!(list.code, Some(0), "{list:?}");
+        let rows: Vec<serde_json::Value> = serde_json::from_str(&list.stdout).unwrap();
+        assert_eq!(rows.len(), 1);
+        let sources = rows[0]["sources"].as_array().unwrap();
+        assert_eq!(sources.len(), 2);
+        assert_eq!(sources[0]["kind"], "tracker");
+        assert_eq!(sources[0]["ref"], "PROJ-12");
+        assert_eq!(sources[1]["kind"], "url");
+        assert_eq!(sources[1]["ref"], URL);
+        let saved = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+        (
+            removed,
+            yaml,
+            added.stdout,
+            list.stdout,
+            list.events,
+            mask_uuid(&saved, &undo[5]),
+        )
+    };
+    let python = run(Side::Python);
+    assert_eq!(run(Side::Native), python);
+    assert_eq!(run(Side::Console), python);
+
+    let empty = prepare_setup(&Setup {
+        id: "pages-absorb",
+        cli: &[&["work", "project", "add", "demo"]],
+        files: &[ZONE, PLAIN],
+    });
+    let link = "https://github.example.com/pages/demo/issues/42/report.html?q=1#section";
+    let args = ["work", "project", "absorb", "demo", link];
+    same(&empty, &args, "an item-shaped Pages link");
+    let added = observe(&empty, &args, &Side::Native);
+    assert_eq!(added.code, Some(0), "{added:?}");
+    let yaml = std::fs::read_to_string(empty.data.join("work/projects.yaml")).unwrap();
+    let saved = careerbrew_setup::value::yaml_read(&yaml).unwrap();
+    let source = &saved["projects"]["demo"]["sources"][0];
+    assert_eq!(source["kind"], "url");
+    assert_eq!(source["ref"], link);
+}
+
+#[test]
+fn only_active_projects_and_permitted_watch_fields_reach_the_pipe() {
+    strict(NOW);
+    const RECORDS: &str = r#"projects:
+  waiting:
+    status: inactive
+    sources: []
+  saved:
+    archived_at: '2026-11-12T09:00:00+00:00'
+    sources: []
+  promise:
+    kind: promise
+    sources: []
+  demo:
+    title: Private title
+    status_reason: Private reason
+    sources:
+    - kind: tracker
+      ref: PROJ-12
+      checked_at: '2026-11-19T07:00:00+00:00'
+      status: Private status
+    updates:
+    - at: '2026-11-18T12:00:00+00:00'
+      kind: change
+      text: Private update
+"#;
+    let home = prepare_setup(&Setup {
+        id: "restricted-watch",
+        cli: &[],
+        files: &[ZONE, PLAIN, ("work/projects.yaml", RECORDS)],
+    });
+    for args in [
+        &["work", "project", "list", "--json"][..],
+        &["work", "project", "list", "--active", "--json"],
+        &["work", "project", "list", "--status", "active", "--json"],
+    ] {
+        let (seen, _) = compare_live(&home, args, true, "restricted watch list");
+        assert_eq!(seen.code, Some(0));
+        assert!(!seen.stdout.contains("Private"));
+        let rows: Vec<serde_json::Value> = serde_json::from_str(&seen.stdout).unwrap();
+        assert_eq!(rows.len(), 1);
+        let row = &rows[0];
+        assert_eq!(row["name"], "demo");
+        assert!(row.get("title").is_none());
+        assert_eq!(row["status_reason"], "");
+        assert!(row["sources"][0].get("status").is_none());
+        assert_eq!(row["sources"][0]["stale"], false);
+        assert_eq!(row["latest_update"]["kind"], "change");
+        assert!(row["latest_update"].get("text").is_none());
+    }
+    let all = ["work", "project", "list", "--all", "--json"];
+    assert_refused_unwritten(&home, &all, "all projects");
+    assert_refused_tty(&home, &["work", "project", "list", "--json"], "owner list");
+}
+
+#[test]
+fn inactive_watch_list_leaves_the_active_project_out() {
+    strict(NOW);
+    let home=prepare_setup(&Setup{
+        id:"inactive-watch", cli:&[],
+        files:&[ZONE,PLAIN,("work/projects.yaml","projects:\n  waiting: {status: inactive, sources: []}\n  demo: {status: active, sources: []}\n")],
+    });
+    let inactive = ["work", "project", "list", "--status", "inactive", "--json"];
+    assert_refused_unwritten(&home, &inactive, "inactive projects");
+    let (seen, served) = compare_live(&home, &inactive, false, "inactive projects");
+    assert!(!served);
+    assert_eq!(seen.code, Some(0));
+    let rows: Vec<serde_json::Value> = serde_json::from_str(&seen.stdout).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["name"], "waiting");
+}
+
+#[test]
+fn the_watch_list_hands_over_instead_of_dropping_prep_gates() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "watch-prep",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            (
+                "work/projects.yaml",
+                "projects:\n  demo: {kind: prep, sources: []}\n",
+            ),
+        ],
+    });
+    let args = ["work", "project", "list", "--json"];
+    assert_refused_unwritten(&home, &args, "prep gates");
+    let (seen, served) = compare_live(&home, &args, false, "prep gates on a pipe");
+    assert!(!served);
+    assert_eq!(seen.code, Some(0), "{seen:?}");
+    let rows: Vec<serde_json::Value> = serde_json::from_str(&seen.stdout).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["name"], "demo");
+    let prep = &rows[0]["prep"];
+    assert_eq!(prep["ready"], false);
+    assert_eq!(prep["done"], 0);
+    let gates = prep["gates"].as_array().unwrap();
+    assert!(!gates.is_empty());
+    assert_eq!(prep["total"], gates.len());
+}
+
+#[test]
+fn plugin_watch_list_uses_readers_host_policy_and_redaction_on_a_pipe() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "watch-agent-reader",
+        cli: &[
+            &["plugin", "add", "tests/fixtures/plugin-policy-1249"],
+            &["plugin", "add", "tests/fixtures/plugin-1249-company"],
+        ],
+        files: &[
+            ZONE,
+            PLAIN,
+            (
+                "work/projects.yaml",
+                "projects:
+  demo:
+    title: Private title
+    sources:
+    - {kind: repo, ref: sample/rehearsal, status: Private state}
+    - {kind: url, ref: 'https://outside.example.org/doc'}
+    - {kind: url, ref: 'https://sub.jira.example.com/item'}
+",
+            ),
+        ],
+    });
+    let args = ["work", "project", "list", "--json"];
+    let (seen, _) = compare_live(&home, &args, true, "plugin watch list");
+    assert_eq!(seen.code, Some(0));
+    assert!(!seen.stdout.contains("Private"));
+    assert!(!seen.stdout.contains("rehearsal"));
+    let rows: Vec<serde_json::Value> = serde_json::from_str(&seen.stdout).unwrap();
+    assert_eq!(rows.len(), 1);
+    let sources = &rows[0]["sources"];
+    assert_eq!(sources[0]["reader"], "agent");
+    assert_eq!(sources[0]["ref"], "sample/[REDACTED]");
+    assert_eq!(sources[1]["reader"], "you");
+    assert_eq!(sources[1]["reference"], true);
+    assert_eq!(sources[1]["stale"], false);
+    assert_eq!(sources[2]["reader"], "careerbrew");
+    assert_eq!(sources[2]["reference"], false);
+    assert_eq!(sources[2]["stale"], true);
+    plant(
+        &home,
+        "plugins/demo-route-policy/careerbrew-plugin.yaml",
+        "policy: [",
+    );
+    assert_refused_unwritten(&home, &args, "damaged plugin policy");
+}
+
+#[test]
+fn project_list_refuses_before_the_plugin_reader_can_create_a_folder() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "watch-missing-plugin",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("work/projects.yaml", "projects: {demo: {sources: []}}"),
+        ],
+    });
+    plant(&home, "plugins.lock.json", r#"{"plugins":{"demo":{}}}"#);
+    assert_refused_unwritten(
+        &home,
+        &["work", "project", "list", "--json"],
+        "missing plugin folder",
+    );
+}
+
+#[test]
+fn project_since_reports_only_what_the_saved_rows_can_answer() {
+    strict(NOW);
+    let home = shown_home(
+        "source-report",
+        r#"projects:
+  bare: {sources: []}
+  alpha:
+    sources:
+      - {kind: repo, ref: demo/new}
+      - {kind: url, ref: 'https://example.com/guide', reference: true}
+      - {kind: repo, ref: demo/seen, checked_at: '2026-11-18T12:00:00+00:00'}
+  auto:
+    sources:
+      - {kind: url, ref: 'https://example.com/policy'}
+  tracked:
+    sources:
+      - {kind: url, ref: 'https://example.com/status', reference: false, checked_at: '2026-11-18T12:00:00+00:00'}
+  local:
+    sources:
+      - {kind: doc, ref: notes.md, checked_at: '2026-11-18T12:00:00+00:00'}
+"#,
+    );
+    let all = ["work", "project", "check", "alpha", "--since"];
+    let (report, _) = compare_live(&home, &all, true, "read-off report");
+    assert_eq!(report.code, Some(0));
+    for detail in [
+        "never checked",
+        "skipped: marked as a reference",
+        "reading business data is off",
+        "read these 2 of 2",
+    ] {
+        assert!(report.stdout.contains(detail), "{report:?}");
+    }
+    assert!(report
+        .events
+        .iter()
+        .any(|row| row.contains("work.project") && row.contains("since")));
+    for reference in ["demo/new", "https://example.com/guide"] {
+        let args = ["work", "project", "check", "alpha", reference, "--since"];
+        same(&home, &args, "one literal source");
+        assert_same_tty(&home, &args, "a terminal needs no reader for this source");
+    }
+    for name in ["bare", "missing"] {
+        let args = ["work", "project", "check", name, "--since"];
+        let (error, _) = compare_live(&home, &args, true, "cannot select any source");
+        assert_eq!(error.code, Some(2));
+    }
+    same(
+        &home,
+        &["work", "project", "check", "tracked", "--since"],
+        "explicitly tracked URL",
+    );
+    assert_refused_unwritten(
+        &home,
+        &["work", "project", "check", "auto", "--since"],
+        "host policy",
+    );
+    native_tty_refusal(&home, &all, "a terminal can read the checked repo");
+    assert_refused_unwritten(
+        &home,
+        &["work", "project", "check", "local", "--since"],
+        "local change time",
+    );
+    assert_refused_unwritten(
+        &home,
+        &["work", "project", "check", "alpha", "other", "--since"],
+        "possible alias",
+    );
+}
+
+#[test]
+fn project_since_hands_over_before_splitting_a_sensitive_reference() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "source-report-line-break",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("sensitive-terms.txt", "mintglow\n"),
+            (
+                "work/projects.yaml",
+                r#"projects:
+  alpha:
+    sources:
+      - {kind: memory, ref: "mint\nglow.md"}
+"#,
+            ),
+        ],
+    });
+    let args = ["work", "project", "check", "alpha", "--since"];
+    assert_refused_unwritten(&home, &args, "term spans two lines");
+    let (answer, served) = compare_live(&home, &args, false, "redact the whole reference");
+    assert!(!served);
+    assert_eq!(answer.code, Some(0));
+    assert!(answer.stdout.contains("[REDACTED].md"));
+    assert!(!answer.stdout.contains("mint"));
+    assert!(!answer.stdout.contains("glow"));
+}
+
+#[test]
+fn project_since_keeps_sealed_records_and_defers_plugin_reads() {
+    strict(NOW);
+    const ROWS: (&str, &str) = (
+        "work/projects.yaml",
+        "projects:\n  alpha:\n    sources: [{kind: repo, ref: demo/new}]\n",
+    );
+    let args = ["work", "project", "check", "alpha", "--since"];
+    let sealed = prepare_setup(&Setup {
+        id: "source-report-sealed",
+        cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
+        files: &[ZONE, ROWS],
+    });
+    same(
+        &sealed,
+        &args,
+        "report leaves the sealed project file intact",
+    );
+    let plugin = prepare_setup(&Setup {
+        id: "source-report-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: &[ZONE, PLAIN, ROWS],
+    });
+    assert_refused_unwritten(&plugin, &args, "plugin controls reading");
 }
 
 /// Negative controls: the comparison sees a real difference between two
@@ -882,7 +2016,6 @@ fn work_project_memory_matches_python() {
         "work.project.memory unknown project",
     );
     for (path, label) in [
-        ("/tmp", "work.project.memory a folder"),
         (
             "/nonexistent-synthetic/MEMORY.md",
             "work.project.memory an index",
@@ -891,6 +2024,27 @@ fn work_project_memory_matches_python() {
     ] {
         refused(&home, &["work", "project", "memory", "gamma", path], label);
     }
+    // A folder gets the research log: the same answer and the same bytes.
+    let notes = tempfile::tempdir().unwrap();
+    let folder = notes.path().canonicalize().unwrap();
+    let log = folder.join("gamma-research-log.md");
+    let args = &[
+        "work",
+        "project",
+        "memory",
+        "gamma",
+        folder.to_str().unwrap(),
+    ];
+    let written = |side: Side| {
+        let seen = observe(&home, args, &side);
+        let body = std::fs::read(&log).unwrap();
+        std::fs::remove_file(&log).unwrap();
+        (seen, body)
+    };
+    let python = written(Side::Python);
+    let native = written(Side::Native);
+    assert_eq!(native.0.code, Some(0));
+    assert_eq!(native, python);
 }
 
 #[test]
@@ -2950,6 +4104,20 @@ fn route302_project_status() {
     kind: prep
 "#,
     );
+    for action in ["archive", "unarchive"] {
+        for project in ["training", "commitment"] {
+            assert_refused_unwritten(
+                &home,
+                &["work", "project", action, project],
+                "prep and promise state",
+            );
+        }
+    }
+    assert_refused_unwritten(
+        &home,
+        &["work", "project", "archive", "training", "--force"],
+        "forced prep archive",
+    );
     for project in ["current", "paused", "missing", "commitment"] {
         same(
             &home,
@@ -3043,6 +4211,7 @@ fn plugin_business_grant_defers_signals_and_project_views_before_writes() {
     for args in [
         &["signals"][..],
         &["work", "project", "list"],
+        &["work", "project", "list", "--json"],
         &["work", "project", "rules", "alpha"],
         &["work", "project", "sync"],
     ] {
@@ -3051,7 +4220,7 @@ fn plugin_business_grant_defers_signals_and_project_views_before_writes() {
 }
 
 #[test]
-fn plugin_resources_defer_drill_progress_and_checklist_before_writes() {
+fn plugin_resources_defer_drill_progress_and_count_for_the_checklist() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "rust24-plugin-resources",
@@ -3059,7 +4228,12 @@ fn plugin_resources_defer_drill_progress_and_checklist_before_writes() {
         files: &[ZONE, PLAIN],
     });
     assert_plugin_refusal_before_writes(&home, &["drill", "progress"], "plugin knowledge");
-    assert_plugin_refusal_before_writes(&home, &["checklist"], "plugin evidence sources");
+    // The plugin lists one evidence source, so "Connect a work tool" is done.
+    same(
+        &home,
+        &["checklist"],
+        "checklist with plugin evidence sources",
+    );
 }
 
 fn assert_plugin_refusal_before_writes(home: &Home, args: &[&str], reason: &str) {
@@ -3074,6 +4248,494 @@ fn assert_plugin_refusal_before_writes(home: &Home, args: &[&str], reason: &str)
         "{reason}: {got:?}"
     );
     assert_eq!(got.files, before, "{reason}");
+}
+
+/// Python's `sum` corrects rounding errors and a plain sum does not. Two huge
+/// synthetic run times that cancel out show the difference: the exact total is
+/// 33.0 minutes, and a plain sum gives 34.0.
+#[test]
+fn metrics_time_saved_sums_as_python_does() {
+    strict(NOW);
+    let rows = |stamps: [&str; 3]| {
+        format!(
+            "{{\"event\": \"cli.run\", \"status\": \"ok\", \"saves\": \"day_log\", \"ms\": -5.7e20, \"ts\": \"{}\"}}\n{{\"event\": \"cli.run\", \"status\": \"ok\", \"saves\": \"pm_update\", \"ms\": 120000, \"ts\": \"{}\"}}\n{{\"event\": \"cli.run\", \"status\": \"ok\", \"saves\": \"standup\", \"ms\": 5.7e20, \"ts\": \"{}\"}}\n",
+            stamps[0], stamps[1], stamps[2]
+        )
+    };
+    // One week sums its actions; three weeks sum the week totals.
+    for (id, stamps) in [
+        ("time-saved-one-week", ["2026-11-17T10:00:00Z"; 3]),
+        (
+            "time-saved-three-weeks",
+            [
+                "2026-11-03T10:00:00Z",
+                "2026-11-10T10:00:00Z",
+                "2026-11-17T10:00:00Z",
+            ],
+        ),
+    ] {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: &[ZONE, PLAIN],
+        });
+        plant(&home, "logs/events.jsonl", &rows(stamps));
+        let args = ["metrics", "time-saved", "--json"];
+        same(&home, &args, id);
+        let native = observe(&home, &args, &Side::Native);
+        assert!(
+            native.stdout.contains("\"minutes_saved_total\": 33.0"),
+            "{id}: {}",
+            native.stdout
+        );
+    }
+}
+
+#[test]
+fn project_requirements_match_python() {
+    strict(NOW);
+    let fresh = prepare_setup(&Setup {
+        id: "requirements-new",
+        cli: &[&["init"], &["work", "project", "add", "billing"]],
+        files: &[ZONE],
+    });
+    let (first, _) = compare_live(
+        &fresh,
+        &["work", "project", "prd", "billing", "--slot", "2"],
+        true,
+        "first outline",
+    );
+    assert_eq!(first.code, Some(0));
+    assert!(first.stdout.contains("prd-billing.md"));
+    let file = fresh.data.join("out/prd-billing.md");
+    let doc = std::fs::read_to_string(&file).unwrap();
+    plant(&fresh, "out/prd-billing.md", &doc);
+    let (empty, _) = compare_live(
+        &fresh,
+        &[
+            "work",
+            "project",
+            "prd",
+            "billing",
+            "--check",
+            file.to_str().unwrap(),
+        ],
+        true,
+        "unfinished first outline",
+    );
+    assert_eq!(empty.code, Some(1));
+    assert!(empty.stdout.contains("prd check:"));
+    same(
+        &fresh,
+        &["work", "project", "prd", "billing"],
+        "blank plan slot",
+    );
+    let home = prepare_setup(&Setup {
+        id: "requirements",
+        cli: &[
+            &["work", "project", "add", "billing"],
+            &["work", "project", "source", "billing", "tracker", "PROJ-1"],
+        ],
+        files: &[ZONE, PLAIN],
+    });
+    let rel = "out/prd-billing.md";
+    let path = home.data.join(rel);
+    let path = path.to_str().unwrap();
+    let write = ["work", "project", "prd", "billing", "--slot", "4"];
+    let (written, _) = compare_live(&home, &write, true, "requirements outline");
+    assert_eq!(written.code, Some(0));
+    assert!(written.stdout.contains("prd-billing.md"));
+    let doc = std::fs::read_to_string(path).unwrap();
+    assert!(doc.contains("Plan slot: 4 dev weeks"));
+    assert!(doc.contains("| S1 | primary | PROJ-1 | TODO |"));
+    assert!(!careerbrew_learn::prd::check(&doc).is_empty());
+    plant(&home, rel, &doc);
+    let check = |file: &str| {
+        compare_live(
+            &home,
+            &["work", "project", "prd", "billing", "--check", file],
+            true,
+            "requirements check",
+        )
+        .0
+    };
+    let bad = check(path);
+    assert_eq!(bad.code, Some(1));
+    assert!(bad.stdout.contains("prd check:"));
+    let good = check("skills/careerbrew-project-explainer/references/example-prd.md");
+    assert_eq!(good.code, Some(0));
+    assert!(good.stdout.contains("prd check: pass"));
+
+    let many = prepare_setup(&Setup {
+        id: "requirements-source-order",
+        cli: &[
+            &["work", "project", "add", "billing"],
+            &["work", "project", "source", "billing", "tracker", "PROJ-1"],
+            &["work", "project", "source", "billing", "tracker", "PROJ-2"],
+        ],
+        files: &[ZONE, PLAIN],
+    });
+    let forwarded = observe(&many, &write, &Side::Native);
+    assert_eq!(forwarded.code, Some(64));
+    assert!(!many.data.join(rel).exists());
+    refused(&many, &write, "requirements with multiple sources");
+}
+
+fn skill_file(name: &str) -> String {
+    std::fs::read_to_string(
+        repo()
+            .join("skills/careerbrew-project-explainer")
+            .join(name),
+    )
+    .unwrap()
+}
+
+#[test]
+fn project_explainer_stays_in_core_and_uses_public_examples() {
+    let skill = skill_file("SKILL.md");
+    let description = skill
+        .strip_prefix("---\nname: careerbrew-project-explainer\ndescription: ")
+        .unwrap();
+    let (line, _) = description.split_once("\n---\n").unwrap();
+    assert!(!line.contains('\n') && line.split_once("Use when").unwrap().1.contains("Don't use"));
+    for mode in ["## Base", "## Deep mode", "## PRD rules"] {
+        assert!(skill.contains(mode));
+    }
+    let learn =
+        std::fs::read_to_string(repo().join("skills/careerbrew-learn-project/SKILL.md")).unwrap();
+    assert!(learn.contains("project-explainer"));
+    let allowed = [
+        "example.com",
+        "github.com",
+        "lucid.co",
+        "matklad.github.io",
+        "www.diataxis.fr",
+        "learn.chatgpt.com",
+        "www.computingatschool.org.uk",
+        "platform.claude.com",
+        "www.construx.com",
+    ];
+    let mut folders = vec![repo().join("skills/careerbrew-project-explainer")];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let entry = entry.unwrap();
+            let path = entry.path();
+            if entry.file_type().unwrap().is_dir() {
+                folders.push(path);
+            } else if path.extension().is_some_and(|ext| ext == "md") {
+                let text = std::fs::read_to_string(&path).unwrap();
+                for prefix in ["http://", "https://"] {
+                    for (start, _) in text.match_indices(prefix) {
+                        let host = text[start + prefix.len()..]
+                            .split(|c: char| !c.is_alphanumeric() && !matches!(c, '_' | '.' | '-'))
+                            .next()
+                            .unwrap();
+                        assert!(
+                            host.is_empty()
+                                || allowed.contains(&host)
+                                || host.ends_with(".example.com"),
+                            "{path:?} has an unexpected host"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn deep_explanation_requires_a_command() {
+    use careerbrew_learn::explain::check;
+    let example = skill_file("references/example-careerbrew.md");
+    let heading = "## Invariants and boundaries";
+    let run = "## How it runs\n\n- Start everything with `uv run careerbrew`: it starts the watcher and the web app [S1].\n\n";
+    let deep = example.replace(heading, &format!("{run}{heading}"));
+    assert!(check(&example, false, false).is_empty());
+    assert!(check(&deep, false, true).is_empty());
+    assert!(check(&example, false, true)
+        .iter()
+        .any(|p| p.contains("How it runs") && p.contains("headings")));
+    let vague = deep.replace("with `uv run careerbrew`", "with the start command");
+    assert!(check(&vague, false, true)
+        .iter()
+        .any(|p| p.contains("How it runs: name the command")));
+}
+
+#[test]
+fn requirements_need_estimates_decisions_and_sources() {
+    use careerbrew_learn::prd::check;
+    let doc = skill_file("references/example-prd.md");
+    assert!(check(&doc).is_empty());
+    let missing = doc
+        .replace("## Requirements", "## Asks")
+        .replace("## Decisions", "## Choices");
+    assert!(check(&missing)
+        .iter()
+        .any(|p| p.contains("headings must be")
+            && p.contains("Requirements")
+            && p.contains("Decisions")));
+    let expect = |text: String, reason: &str| {
+        let problems = check(&text);
+        assert!(
+            problems.iter().any(|p| p.contains(reason)),
+            "{reason} in {problems:?}"
+        );
+    };
+    expect(
+        doc.replace(
+            "| decided | the owner | 2026-10-27 | [S1] |\n| Estimates",
+            "| maybe | the owner | 2026-10-27 | [S1] |\n| Estimates",
+        ),
+        "Decisions: State must be decided or proposed",
+    );
+    expect(
+        doc.replace(
+            "| Decision | State | Who | When | Source |",
+            "| Decision | State | Owner | When | Source |",
+        ),
+        "Decisions: the table needs State, Who, and When columns",
+    );
+    for unit in ["3 days", "2 sprints", "5 points", "40 hours", "2 weeks"] {
+        expect(
+            doc.replace("| 0.5 dev weeks |", &format!("| {unit} |")),
+            "R1: estimate in dev weeks",
+        );
+    }
+    expect(doc.replace("Plan slot: 1 dev week [S1]\n", ""), "Plan slot");
+    expect(
+        doc.replace("Plan slot: 1 dev week", "Plan slot: 1 sprint"),
+        "Plan slot",
+    );
+    let (before, after) = doc.split_once("## Pushback\n\n").unwrap();
+    let no_pushback = format!("{before}## {}", after.split_once("\n\n## ").unwrap().1);
+    expect(
+        no_pushback.clone(),
+        "Pushback: the requirements need 2.5 dev weeks but the plan slot is 1 dev week",
+    );
+    assert!(
+        check(&no_pushback.replace("Plan slot: 1 dev week", "Plan slot: 3 dev weeks")).is_empty()
+    );
+    let gap = doc
+        .lines()
+        .find(|line| line.starts_with("- The requirements add up"))
+        .unwrap();
+    expect(
+        doc.replace(gap, "- The plan is too big: cut something [S1]."),
+        "Pushback: name the gap",
+    );
+    expect(
+        doc.replace("Who: the owner", "ask around"),
+        "Open questions: each question names who can answer",
+    );
+    expect(
+        doc.replace(
+            "| Cut R2 when the slot stays 1 dev week | proposed | the owner | 2026-10-27 | [S1] |",
+            "| Cut R2 when the slot stays 1 dev week | proposed | the owner | 2026-10-27 | |",
+        ),
+        "no citation",
+    );
+    expect(doc.replace(" [S2]", " [S1]"), "S2: unused");
+}
+
+#[test]
+fn unsupported_documents_and_outlines_reach_python_without_a_native_write() {
+    use std::{fs, os::unix::fs::symlink};
+    strict(NOW);
+    for case in [
+        "checked",
+        "ref-control",
+        "out-link",
+        "out-directory",
+        "slot",
+        "non-ascii",
+        "cr",
+        "vertical-tab",
+        "form-feed",
+        "separator",
+        "escape",
+        "doc-link",
+        "explain-control",
+        "explain-inside",
+        "explain-short",
+    ] {
+        let home = prepare_step(
+            &Setup {
+                id: case,
+                cli: &[&["work", "project", "add", "alpha"]],
+                files: &[ZONE, PLAIN],
+            },
+            tempfile::tempdir().unwrap(),
+            |home, setup| {
+                python_setup(home, setup);
+                let root = &home.data;
+                let doc = root.join("draft.md");
+                let out = root.join("out");
+                match case {
+                    "checked" | "ref-control" => {
+                        let (reference, checked) = if case == "checked" {
+                            ("PROJ-1", "'2026-11-01T10:00:00+00:00'")
+                        } else {
+                            ("PROJ-\\t1", "null")
+                        };
+                        fs::write(root.join("work/projects.yaml"),format!(
+                            "projects:\n  alpha:\n    tasks: []\n    sources:\n    - kind: tracker\n      ref: \"{reference}\"\n      checked_at: {checked}\n"
+                        )).unwrap();
+                    }
+                    "out-link" => {
+                        if out.exists() {
+                            fs::rename(&out, root.join("export")).unwrap();
+                        } else {
+                            fs::create_dir(root.join("export")).unwrap();
+                        }
+                        symlink("export", out).unwrap();
+                    }
+                    "out-directory" => fs::create_dir_all(out.join("prd-alpha.md")).unwrap(),
+                    "doc-link" => {
+                        fs::write(root.join("real.md"), "## Problem\n- TODO\n").unwrap();
+                        symlink("real.md", doc).unwrap();
+                    }
+                    "slot" => {}
+                    _ => {
+                        let split = match case {
+                            "non-ascii" => "é",
+                            "cr" => "\r\n",
+                            "vertical-tab" => "\x0b",
+                            "form-feed" => "\x0c",
+                            "separator" => "\x1e",
+                            "escape" => "\x1b",
+                            "explain-inside" | "explain-short" => "\n",
+                            "explain-control" => "\x0c",
+                            _ => unreachable!(),
+                        };
+                        fs::write(doc, format!("## Problem{split}- TODO\n")).unwrap();
+                    }
+                }
+            },
+        );
+        let inside = home.data.join("draft.md");
+        let command = if case.starts_with("explain") {
+            "explain"
+        } else {
+            "prd"
+        };
+        let mut args = vec!["work", "project", command, "alpha"];
+        match case {
+            "checked" | "ref-control" | "out-link" | "out-directory" => {}
+            "slot" => args.extend(["--slot", "1.2345678"]),
+            "explain-control" => {
+                let path = home._dir.path().join("outside.md");
+                std::fs::write(&path, "## Problem\x0c- TODO\n").unwrap();
+                let args = [
+                    "work",
+                    "project",
+                    "explain",
+                    "alpha",
+                    "--check",
+                    path.to_str().unwrap(),
+                    "--deep",
+                ];
+                refused(&home, &args, case);
+                continue;
+            }
+            _ => args.extend(["--check", inside.to_str().unwrap()]),
+        }
+        if case == "explain-short" {
+            args.push("--short");
+        }
+        assert_refused_unwritten(&home, &args, case);
+        refused(&home, &args, case);
+    }
+}
+
+#[test]
+fn checking_a_sealed_document_reads_the_plaintext_only_through_the_store() {
+    strict(NOW);
+    let home = prepare_step(
+        &Setup {
+            id: "sealed-requirements",
+            cli: &[],
+            files: &[ZONE],
+        },
+        tempfile::tempdir().unwrap(),
+        |home, _| {
+            let doc = skill_file("references/example-prd.md");
+            let key = careerbrew_vault::synthetic::key_for_data(
+                &home.data,
+                std::path::Path::new(&home.key),
+                true,
+            )
+            .unwrap();
+            let bytes = careerbrew_vault::seal(&key, doc.as_bytes()).unwrap();
+            std::fs::write(home.data.join("draft.md"), bytes).unwrap();
+        },
+    );
+    let file = home.data.join("draft.md");
+    let command = [
+        "work",
+        "project",
+        "prd",
+        "alpha",
+        "--check",
+        file.to_str().unwrap(),
+    ];
+    let (answer, _) = compare_live(&home, &command, true, "sealed requirements");
+    assert_eq!(answer.code, Some(0));
+    assert!(answer.stdout.contains("prd check: pass"));
+    assert!(std::fs::read(file)
+        .unwrap()
+        .starts_with(careerbrew_vault::MAGIC));
+}
+
+#[test]
+fn an_update_waiting_for_the_lock_uses_the_commit_time() {
+    use std::{
+        process::{Command, Stdio},
+        time::Duration,
+    };
+    use wait_timeout::ChildExt;
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "queued-update",
+        cli: &[&["work", "project", "add", "alpha"]],
+        files: &[ZONE, PLAIN],
+    });
+    let lock =
+        careerbrew_vault::lock::acquire_exact(&home.data.join("work/.projects.yaml.lock")).unwrap();
+    let mut cmd = Command::new(BIN);
+    base(&mut cmd, &home);
+    let mut child = cmd
+        .env_remove("CAREERBREW_NOW")
+        .args(["work", "project", "update", "alpha", "team", "Ready"])
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    // The saved stamp has one-second resolution. Hold the writer across a tick.
+    std::thread::sleep(Duration::from_millis(1100));
+    let released = chrono::Utc::now().timestamp();
+    drop(lock);
+    if child
+        .wait_timeout(Duration::from_secs(20))
+        .unwrap()
+        .is_none()
+    {
+        let _ = child.kill();
+        let _ = child.wait();
+        panic!("project update still waiting after release");
+    }
+    let result = child.wait_with_output().unwrap();
+    assert!(result.status.success(), "{result:?}");
+    let saved = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+    let saved = careerbrew_setup::value::yaml_read(&saved).unwrap();
+    let at = saved["projects"]["alpha"]["updates"][0]["at"]
+        .as_str()
+        .unwrap();
+    assert!(
+        chrono::DateTime::parse_from_rfc3339(at)
+            .unwrap()
+            .timestamp()
+            >= released
+    );
+    assert!(String::from_utf8(result.stdout).unwrap().contains(at));
 }
 
 #[test]

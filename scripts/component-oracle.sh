@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # rust-tooling: Build only the selected component drivers and their parity test.
 set -euo pipefail
-pin=7363a3d4d85b62670c01dbb6e08377a82ee50a29
+pin=83eeb6a752cd7cbaa07261ca3b637347eedf256f
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 # Run the real teacher component. Only the first case of the planted
@@ -47,7 +47,7 @@ SH
 mode=${1:-}
 verify=xtask/tests/fixtures/oracle/verify.json
 if [[ $mode == record-verify ]]; then
-    revision=7363a3d4d85b62670c01dbb6e08377a82ee50a29
+    revision=83eeb6a752cd7cbaa07261ca3b637347eedf256f
     git archive "$revision" -- . ':!private/**' ':!data/**' ':!**/private/**' ':!**/data/**' | tar -x -C "$scratch"
     uv sync --locked --group dev --directory "$scratch" --quiet
     printf '%s\n' "$revision" > "$scratch/revision"
@@ -103,7 +103,7 @@ if [[ $mode != record ]]; then
     phase_controls
     if [[ $mode == replay-verify ]]; then exit 0; fi
 fi
-binary=$(cargo test --locked --no-run -p careerbrew-xtask --test component_parity --message-format=json |
+binary=$(cargo test --locked --no-run -p careerbrew-xtask --test component_parity --message-format=json-render-diagnostics |
     jq -er 'select(.reason == "compiler-artifact" and .target.name == "component_parity" and .profile.test) | .executable')
 file=xtask/tests/fixtures/oracle/components.json
 if [[ "$mode" == record ]]; then

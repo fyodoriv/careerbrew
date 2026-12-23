@@ -211,8 +211,13 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
     ),
     (
         "crates/cbcli/src/steps/mod.rs",
-        [0, 0, 0, 1, 0],
-        "refuses a home with plugins",
+        [0, 0, 0, 3, 0],
+        "declares the plugin lock path and checks its presence",
+    ),
+    (
+        "crates/career/src/profession.rs",
+        [0, 0, 0, 0, 1],
+        "reads the profile skills for the profession page",
     ),
     (
         "crates/career/src/strategy.rs",
@@ -232,12 +237,7 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
     (
         "crates/cbcli/src/steps/rust07.rs",
         [3, 1, 1, 4, 4],
-        "init and refresh preconditions",
-    ),
-    (
-        "crates/cbcli/src/steps/rust09.rs",
-        [0, 0, 0, 1, 0],
-        "refuses a home with plugins",
+        "init and refresh preconditions, including the raw single-plugin lock entry",
     ),
     (
         "crates/cbcli/src/steps/rust13.rs",
@@ -251,13 +251,18 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
     ),
     (
         "crates/cbcli/src/steps/rust15.rs",
-        [1, 0, 0, 0, 1],
-        "list of known data files",
+        [1, 0, 0, 1, 1],
+        "allow the lock path and plugin files when checking the plan home",
+    ),
+    (
+        "crates/cbcli/src/steps/rust15_day_end.rs",
+        [0, 0, 0, 1, 0],
+        "allow the lock path and plugin files when checking the day-end home",
     ),
     (
         "crates/cbcli/src/steps/rust16.rs",
-        [2, 0, 0, 0, 2],
-        "list of known data files",
+        [2, 0, 0, 1, 2],
+        "list of known data files, and the lock file name",
     ),
     (
         "crates/cbcli/src/steps/rust20.rs",
@@ -276,7 +281,7 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
     ),
     (
         "crates/cbcli/src/steps/rust28a_start.rs",
-        [0, 0, 0, 0, 1],
+        [0, 0, 0, 0, 2],
         "start page checks the profile",
     ),
     (
@@ -312,17 +317,17 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
     (
         "crates/cbcli/src/steps/rust28c_plugin.rs",
         [2, 1, 0, 1, 0],
-        "writes a new plugin",
+        "check the terms-only manifest and read the raw lock to preserve large integers",
     ),
     (
         "crates/cbcli/src/steps/rust28m_linkedin.rs",
-        [1, 0, 0, 1, 0],
-        "refuses plugins, names the file",
+        [1, 0, 0, 0, 0],
+        "names the file for rejected terms",
     ),
     (
         "crates/cbcli/src/steps/unowned.rs",
-        [1, 0, 0, 0, 3],
-        "list of known data files",
+        [1, 0, 0, 1, 3],
+        "list of known data files, and the lock file name in the review home check",
     ),
     (
         "crates/day/src/bin/pm-sent-coverage.rs",
@@ -419,6 +424,11 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
         [0, 0, 0, 1, 0],
         "gate checks the plugin lock",
     ),
+    (
+        "xtask/src/bin/release-tree/words.rs",
+        [0, 0, 0, 0, 1],
+        "asks the CLI whether the data folder has a profile",
+    ),
 ];
 
 /// Fixture writers: they make the inputs and read no term list.
@@ -452,7 +462,10 @@ fn second_reader(path: &str, text: &str) -> Vec<String> {
         .find(|(name, _, _)| *name == path)
         .map_or([0; 5], |(_, counts, _)| *counts);
     for (input, allowed) in INPUTS.iter().zip(allowed) {
-        let found = text.matches(input).count();
+        let mut found = text.matches(input).count();
+        if *input == "\"plugins.lock.json\"" {
+            found += text.matches("PLUGIN_LOCK").count();
+        }
         if found > allowed {
             bad.push(format!("{path}: {input} {found} times, {allowed} allowed"));
         }
@@ -489,6 +502,11 @@ fn a_planted_reader_is_found() {
         assert_eq!(second_reader(new, &planted).len(), 1, "{input}");
     }
     assert_eq!(second_reader(new, "fn sensitive_terms() {}").len(), 1);
+    let by_constant = "read(root.join(super::PLUGIN_LOCK))";
+    assert_eq!(second_reader(new, by_constant).len(), 1);
+    let scaffold = "crates/cbcli/src/steps/rust28c_plugin.rs";
+    assert!(second_reader(scaffold, by_constant).is_empty());
+    assert_eq!(second_reader(scaffold, &by_constant.repeat(2)).len(), 1);
     // A second use in a file that may name the input once.
     let once = "profile.get(\"sensitive\")";
     let allow = "crates/policy/src/allow.rs";

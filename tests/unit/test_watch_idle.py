@@ -96,10 +96,10 @@ def test_no_cached_or_live_view_reads_a_file_the_versions_skip(seeded, monkeypat
     read: list[str] = []
     real = store.read_text
 
-    def tracing(path, default=None):
+    def tracing(path, default=None, **options):
         if sys._getframe(1).f_code.co_name != "write_text_if_changed":  # a writer comparing its own file is no view input
             read.append(Path(path).name)
-        return real(path, default)
+        return real(path, default, **options)
 
     monkeypatch.setattr(store, "read_text", tracing)
     srv, _t = server.serve_in_thread(0, "tok")

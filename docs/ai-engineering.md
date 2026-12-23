@@ -23,11 +23,21 @@ The text is our own. No guide is copied.
 
 ## What is in it
 
-- **Cards**: [`ai-engineering.yaml`](../knowledge/cards/ai-engineering.yaml), 6 per area, tagged `ai-<area id>`.
+- **Cards**: [`ai-engineering.yaml`](../knowledge/cards/ai-engineering.yaml), at least 6 per area, tagged `ai-<area id>`.
+  Context and agents have 8 and production has 10: the extra cards teach MCP servers, agent memory, LLM gateways and cloud AI hosting.
   With the topic `ai engineering` on your goal, Teach me shows one new card after each exercise you solve.
 - **Drills**: topics `llm system design`, `ai debugging` and `ai project deep-dive` in [`topics.yaml`](../knowledge/topics.yaml).
   The design drills use the rubric [`llm-system-design`](../knowledge/rubrics/llm-system-design.yaml).
 - **Reading course**: [`concepts.yaml`](../knowledge/curricula/ai-engineering/concepts.yaml), cited concepts for `careerbrew learn` ([learn.md](learn.md)).
+  It has 68 concepts. Seven of them teach the platform around an agent:
+
+| Topic | Concepts |
+|---|---|
+| MCP server and tool permissions | `ag-mcp`, `ag-tool-permissions` |
+| Agent memory, per user and deleted on time | `cx-memory`, `cx-memory-scope` |
+| LLM gateway: routing, limits, cost, backup model | `pr-gateway` |
+| Cloud AI host: what it runs and what stays your job | `pr-host` |
+| Continue after a crash without doing a step twice | `ag-resume` |
 
 ## The text is also read at work
 

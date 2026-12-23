@@ -1,0 +1,739 @@
+//! The native day watcher loop (#1421). The expected answers are Python's,
+//! recorded by `tests/oracles/day_watch_loop.py`. Every home is synthetic,
+//! and the only "Python" is a script that counts its starts.
+use careerbrew_day::watch::{in_work_hours, next_wait};
+use serde_json::Value;
+use std::fs;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Output, Stdio};
+use std::time::{Duration, Instant};
+
+const BIN: &str = env!("CARGO_BIN_EXE_careerbrew-native");
+
+fn record() -> Value {
+    serde_json::from_str(include_str!("fixtures/watch_loop.json")).unwrap()
+}
+
+fn repo() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap()
+}
+
+/// What `careerbrew init` writes, as plain files.
+struct Home {
+    dir: tempfile::TempDir,
+}
+
+impl Home {
+    fn new() -> Self {
+        let home = Home {
+            dir: tempfile::tempdir().unwrap(),
+        };
+        home.write(".plaintext", "");
+        for name in [
+            "day/calendars.yaml",
+            "mail.yaml",
+            "profile.yaml",
+            "sensitive-terms.txt",
+            "settings.yaml",
+            "work/sources.yaml",
+        ] {
+            let example = repo().join("profile/examples").join(name);
+            home.write(name, &fs::read_to_string(example).unwrap());
+        }
+        home.write("day/watch.json", "{\"state\": \"on\"}");
+        // Each start appends one line and saves a new cycle, as a turn does.
+        let script = home.dir.path().join("python");
+        fs::write(
+            &script,
+            "#!/bin/sh\necho \"$*\" >> \"$HOME/python.log\"\n\
+             echo $$ > \"$HOME/child.pid\"\n\
+             [ -f \"$HOME/spawn\" ] && { sleep 30 & echo $! > \"$HOME/grandchild.pid\"; }\n\
+             while [ -f \"$HOME/hold\" ]; do sleep 0.05; done\n\
+             n=$(wc -l < \"$HOME/python.log\")\n\
+             a=$(cat \"$HOME/added\" 2>/dev/null || echo 0)\n\
+             printf '{\"state\": \"on\", \"last_cycle\": {\"at\": \"%s\", \"added\": %s}}' \"$n\" \"$a\" > \"$CAREERBREW_HOME/day/watch.json\"\n\
+             echo >> \"$HOME/done.log\"\n",
+        )
+        .unwrap();
+        fs::set_permissions(script, fs::Permissions::from_mode(0o700)).unwrap();
+        home
+    }
+
+    fn data(&self) -> PathBuf {
+        self.dir.path().join("data")
+    }
+
+    fn write(&self, name: &str, text: &str) {
+        let path = self.data().join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+
+    fn command(&self, args: &[&str]) -> Command {
+        self.command_at(Path::new(BIN), args)
+    }
+
+    fn command_at(&self, program: &Path, args: &[&str]) -> Command {
+        let record = record();
+        let mut cmd = Command::new(program);
+        cmd.args(args)
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", self.dir.path())
+            .env("CAREERBREW_HOME", self.data())
+            .env("CAREERBREW_NATIVE_REPO", repo())
+            .env("CAREERBREW_NATIVE_PYTHON", self.dir.path().join("python"))
+            .env("CAREERBREW_NOTIFY", "off")
+            .env("CAREERBREW_NOW", record["now"].as_str().unwrap())
+            .env("TZ", record["zone"].as_str().unwrap())
+            .env("COLUMNS", "80")
+            .stdin(Stdio::null());
+        cmd
+    }
+
+    fn run(&self, args: &[&str]) -> Output {
+        self.command(args).output().unwrap()
+    }
+
+    /// One turn of the loop, then it stops.
+    fn turn(&self) {
+        let out = self.run(&["__day-watch", "--interval=1", "--turns=1"]);
+        assert!(out.status.success(), "{out:?}");
+    }
+
+    fn python_starts(&self) -> Vec<String> {
+        fs::read_to_string(self.dir.path().join("python.log"))
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    }
+
+    fn state(&self) -> Value {
+        // A reader can meet a write in progress.
+        fs::read_to_string(self.data().join("day/watch.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default()
+    }
+
+    fn cycles(&self) -> usize {
+        fs::read_to_string(self.data().join("logs/events.jsonl"))
+            .unwrap_or_default()
+            .matches("\"day.cycle\"")
+            .count()
+    }
+
+    /// Change the state word under the watcher's state lock, as the CLI does.
+    fn set_state(&self, word: &str) {
+        let lock = fs::File::create(self.data().join("day/watch.state.lock")).unwrap();
+        lock.lock().unwrap();
+        let mut state = self.state();
+        state["state"] = word.into();
+        // A rename, so the loop never reads half a file.
+        self.write("day/watch.json.new", &state.to_string());
+        let day = self.data().join("day");
+        fs::rename(day.join("watch.json.new"), day.join("watch.json")).unwrap();
+    }
+
+    /// The event rows without their clock and usage values.
+    fn events(&self) -> Vec<Value> {
+        fs::read_to_string(self.data().join("logs/events.jsonl"))
+            .unwrap_or_default()
+            .lines()
+            .map(|line| {
+                let mut row: Value = serde_json::from_str(line).unwrap();
+                let fields = row.as_object_mut().unwrap();
+                for name in ["ts", "v", "cpu_ms", "rss_mb", "ms", "via"] {
+                    fields.remove(name);
+                }
+                row
+            })
+            .collect()
+    }
+}
+
+/// A running loop. It is killed when the test ends.
+struct Watcher(Child);
+
+impl Drop for Watcher {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+impl Watcher {
+    fn signal(&self, name: &str) {
+        let sent = Command::new("/bin/kill")
+            .args([name, &self.0.id().to_string()])
+            .status()
+            .unwrap();
+        assert!(sent.success());
+    }
+}
+
+fn until(what: &str, mut done: impl FnMut() -> bool) {
+    let end = Instant::now() + Duration::from_secs(30);
+    while !done() {
+        assert!(Instant::now() < end, "timeout: {what}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn start(home: &Home, env: &[(&str, &str)]) -> Watcher {
+    let mut cmd = home.command(&["__day-watch"]);
+    cmd.envs(env.iter().copied()).stdout(Stdio::null());
+    let watcher = Watcher(cmd.spawn().unwrap());
+    let pid = u64::from(watcher.0.id());
+    until("the watcher starts", || {
+        home.state()["pid"].as_u64() == Some(pid)
+    });
+    watcher
+}
+
+fn start_logged(home: &Home, log: &Path) -> Watcher {
+    let mut cmd = home.command(&["__day-watch"]);
+    cmd.stdout(fs::File::create(log).unwrap());
+    let watcher = Watcher(cmd.spawn().unwrap());
+    let pid = u64::from(watcher.0.id());
+    until("the watcher starts", || {
+        home.state()["pid"].as_u64() == Some(pid)
+    });
+    watcher
+}
+
+/// How many times the log has `line`.
+fn said(log: &Path, line: &str) -> usize {
+    fs::read_to_string(log).unwrap().matches(line).count()
+}
+
+#[test]
+fn work_hours_and_waits_are_pythons() {
+    let record = record();
+    for row in record["work_hours"].as_array().unwrap() {
+        let text = |name: &str| row[name].as_str().unwrap();
+        let now = chrono::NaiveDateTime::parse_from_str(text("now"), "%Y-%m-%dT%H:%M:%S").unwrap();
+        let weekends = row["weekends"].as_bool().unwrap();
+        assert_eq!(
+            in_work_hours(now, text("start"), text("end"), weekends),
+            row["work"].as_bool(),
+            "{row}"
+        );
+    }
+    let waits = &record["waits"];
+    let base = waits["base"].as_u64().unwrap();
+    let mut wait = base;
+    let seconds: Vec<u64> = waits["added"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|added| {
+            wait = next_wait(base, wait, added.as_u64().unwrap());
+            wait
+        })
+        .collect();
+    assert_eq!(serde_json::json!(seconds), waits["seconds"]);
+}
+
+#[test]
+fn two_quiet_turns_leave_what_python_leaves() {
+    let home = Home::new();
+    home.write("day/watch.loop.999999.lock", "999999");
+    // The second turn also meets the first one's `watch.loop.lock`.
+    home.turn();
+    home.turn();
+    assert_eq!(home.python_starts(), Vec::<String>::new());
+    let want = &record()["quiet_turns"];
+    let events: Vec<Value> = home
+        .events()
+        .into_iter()
+        .filter(|row| !row["event"].as_str().unwrap().starts_with("day.watch."))
+        .collect();
+    assert_eq!(serde_json::json!(events), want["events"]);
+    let state = home.state();
+    assert_eq!(state["last_plan_day"], want["state"]["last_plan_day"]);
+    assert_eq!(state["last_inbox"], want["state"]["last_inbox"]);
+    assert_eq!(state["last_cycle"]["added"], want["state"]["added"]);
+    for file in want["files"].as_array().unwrap() {
+        let file = file.as_str().unwrap();
+        assert!(home.data().join(file).exists(), "missing {file}");
+    }
+}
+
+#[test]
+fn a_scripted_day_starts_python_at_most_once_a_turn() {
+    // A quiet home: no start in 20 turns.
+    let quiet = Home::new();
+    for _ in 0..20 {
+        quiet.turn();
+    }
+    assert_eq!(quiet.python_starts().len(), 0);
+    let cycles = |home: &Home| {
+        home.events()
+            .iter()
+            .filter(|row| row["event"] == "day.cycle")
+            .count()
+    };
+    assert_eq!(cycles(&quiet), 20);
+    // A home with a task list: one start a turn, and the log names the steps.
+    let busy = Home::new();
+    busy.write("work/tasks.yaml", "tasks: []\n");
+    let mut logged = 0;
+    for turn in 1..=20 {
+        let out = busy.run(&["__day-watch", "--interval=1", "--turns=1"]);
+        assert!(out.status.success(), "{out:?}");
+        let text = String::from_utf8(out.stdout).unwrap();
+        logged += text
+            .matches("steps not native here: feed, evidence")
+            .count();
+        assert_eq!(busy.python_starts().len(), turn);
+    }
+    assert_eq!(logged, 20);
+    assert!(busy
+        .python_starts()
+        .iter()
+        .all(|argv| argv == "-m careerbrew.day.watch --turn --interval=1"));
+}
+
+#[test]
+fn a_second_watcher_is_refused_and_signals_stop_the_first() {
+    for stop in ["-TERM", "-INT"] {
+        let home = Home::new();
+        home.write("day/watch.json", "{\"state\": \"paused\"}");
+        let mut first = start(&home, &[]);
+        let second = home.run(&["__day-watch"]);
+        assert_eq!(second.status.code(), Some(1));
+        assert_eq!(
+            String::from_utf8(second.stdout).unwrap(),
+            "error: another watcher is already running (see `careerbrew day watch status`)\n"
+        );
+        first.signal(stop);
+        until("the watcher stops", || {
+            first.0.try_wait().unwrap().is_some()
+        });
+        assert!(first.0.wait().unwrap().success(), "{stop}");
+        assert_eq!(home.state()["pid"], Value::Null);
+        assert_eq!(home.events().last().unwrap()["event"], "day.watch.stop");
+    }
+}
+
+#[test]
+fn a_code_change_reloads_only_when_the_check_passes() {
+    for (precheck, passes) in [("true", true), ("false", false)] {
+        let home = Home::new();
+        home.write("day/watch.json", "{\"state\": \"paused\"}");
+        let code = home.dir.path().join("code");
+        fs::create_dir(&code).unwrap();
+        fs::write(code.join("a.py"), "a = 1\n").unwrap();
+        let watcher = start(
+            &home,
+            &[
+                ("CAREERBREW_CODE_DIR", code.to_str().unwrap()),
+                ("CAREERBREW_RELOAD_PRECHECK", precheck),
+            ],
+        );
+        let pid = home.state()["pid"].clone();
+        fs::write(code.join("b.py"), "b = 2\n").unwrap();
+        watcher.signal("-USR1");
+        until("the reload", || {
+            let state = home.state();
+            if passes {
+                // The new image logs its start once it handles signals.
+                state["reloads"] == 1
+                    && home.events().iter().any(|event| {
+                        event["event"] == "day.watch.start" && event["status"] == "reloaded"
+                    })
+            } else {
+                state["reload_error"].is_string()
+            }
+        });
+        assert_eq!(home.state()["pid"], pid);
+        // The process that answers now still obeys the state.
+        let mut watcher = watcher;
+        home.set_state("off");
+        watcher.signal("-USR1");
+        until("the watcher stops", || {
+            watcher.0.try_wait().unwrap().is_some()
+        });
+        assert!(watcher.0.wait().unwrap().success());
+    }
+}
+
+#[test]
+fn day_watch_on_starts_the_native_loop_once() {
+    let home = Home::new();
+    home.write("day/watch.json", "{\"state\": \"off\"}");
+    let on = || {
+        let out = home.run(&["day", "watch", "on"]);
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let first = on();
+    let pid = home.state()["pid"].as_u64().unwrap();
+    let announced = home.data().join("day/watch.loop.lock");
+    until("the loop names itself", || {
+        fs::read_to_string(announced.as_path()).is_ok_and(|text| text == pid.to_string())
+    });
+    let again = on();
+    // The loop is not this test's child: stop it before the asserts.
+    let stopped = Command::new("/bin/kill").arg(pid.to_string()).status();
+    assert!(stopped.unwrap().success());
+    until("the loop stops", || home.state()["pid"].is_null());
+    let pause = "Pause any time: careerbrew day watch pause\n";
+    assert_eq!(first, format!("day watcher on (pid {pid}). {pause}"));
+    assert_eq!(
+        again,
+        format!("day watcher on (pid {pid}) \u{2014} already running. {pause}")
+    );
+    assert_eq!(home.python_starts(), Vec::<String>::new());
+}
+
+/// A home whose turns need Python, which waits while `hold` exists.
+fn held() -> Home {
+    let home = Home::new();
+    home.write("work/tasks.yaml", "tasks: []\n");
+    fs::write(home.dir.path().join("hold"), "").unwrap();
+    home
+}
+
+#[test]
+fn another_odd_setting_does_not_lose_the_saved_interval() {
+    let home = Home::new();
+    home.write("settings.yaml", "watch_interval_s: 1\nwork_start: 900\n");
+    fs::write(home.dir.path().join("added"), "1").unwrap();
+    let mut cmd = home.command(&["__day-watch", "--turns=2"]);
+    let mut watcher = Watcher(cmd.stdout(Stdio::null()).spawn().unwrap());
+    // With the default of 300 s the second turn would not come.
+    until("the second turn", || {
+        watcher.0.try_wait().unwrap().is_some()
+    });
+    assert_eq!(home.python_starts().len(), 2);
+}
+
+#[test]
+fn a_binary_without_the_watcher_is_not_started() {
+    let home = Home::new();
+    home.write("day/watch.json", "{\"state\": \"paused\"}");
+    let code = home.dir.path().join("code");
+    fs::create_dir(&code).unwrap();
+    let binary = home.dir.path().join("native");
+    fs::copy(BIN, &binary).unwrap();
+    let mut cmd = home.command_at(&binary, &["__day-watch"]);
+    cmd.env("CAREERBREW_CODE_DIR", &code)
+        .env("CAREERBREW_RELOAD_PRECHECK", "true")
+        .stdout(Stdio::null());
+    let mut watcher = Watcher(cmd.spawn().unwrap());
+    let pid = u64::from(watcher.0.id());
+    until("the watcher starts", || {
+        home.state()["pid"].as_u64() == Some(pid)
+    });
+    let older = home.dir.path().join("older");
+    fs::write(&older, "#!/bin/sh\nexit 2\n").unwrap();
+    fs::set_permissions(&older, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::rename(older, &binary).unwrap();
+    watcher.signal("-USR1");
+    until("the refused reload", || {
+        home.state()["reload_error"].is_string()
+    });
+    assert_eq!(
+        home.state()["reload_error"],
+        "the updated binary cannot run the watcher; still running the previous version"
+    );
+    assert!(watcher.0.try_wait().unwrap().is_none());
+}
+
+#[test]
+fn an_install_without_python_takes_a_binary_update() {
+    let home = Home::new();
+    home.write("day/watch.json", "{\"state\": \"paused\"}");
+    let code = home.dir.path().join("code");
+    fs::create_dir(&code).unwrap();
+    let watcher = start(
+        &home,
+        &[
+            ("CAREERBREW_CODE_DIR", code.to_str().unwrap()),
+            ("CAREERBREW_NATIVE_PYTHON", "none"),
+        ],
+    );
+    fs::write(code.join("b.py"), "b = 2\n").unwrap();
+    watcher.signal("-USR1");
+    until("the reload", || home.state()["reloads"] == 1);
+}
+
+#[test]
+fn a_turn_that_finds_no_python_says_so() {
+    let home = Home::new();
+    home.write("work/tasks.yaml", "tasks: []\n");
+    let log = home.dir.path().join("watcher.log");
+    let mut cmd = home.command(&["__day-watch", "--interval=1"]);
+    cmd.env("CAREERBREW_NATIVE_PYTHON", "none")
+        .stdout(fs::File::create(&log).unwrap());
+    let _watcher = Watcher(cmd.spawn().unwrap());
+    until("the log line", || {
+        fs::read_to_string(&log)
+            .unwrap()
+            .contains("needs Python and none was found")
+    });
+}
+
+#[test]
+fn a_killed_watcher_leaves_the_lock_to_its_python_turn() {
+    let home = held();
+    let mut first = start(&home, &[]);
+    until("the Python turn", || home.python_starts().len() == 1);
+    first.0.kill().unwrap();
+    first.0.wait().unwrap();
+    home.write("day/watch.json", "{\"state\": \"paused\"}");
+    let mut second = Watcher(
+        home.command(&["__day-watch"])
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    until("the second watcher is refused", || {
+        second.0.try_wait().unwrap().is_some()
+    });
+    assert_eq!(second.0.wait().unwrap().code(), Some(1));
+    fs::remove_file(home.dir.path().join("hold")).unwrap();
+    until("the turn ends", || {
+        home.dir.path().join("done.log").exists()
+    });
+    let lock = fs::File::open(home.data().join("day/watch.lock")).unwrap();
+    until("the turn frees the lock", || lock.try_lock().is_ok());
+    lock.unlock().unwrap();
+    home.write("day/watch.json", "{\"state\": \"paused\"}");
+    start(&home, &[]);
+}
+
+#[test]
+fn sigterm_during_a_python_turn_lets_the_turn_end() {
+    let home = held();
+    let log = home.dir.path().join("watcher.log");
+    let mut watcher = start_logged(&home, &log);
+    until("the Python turn", || home.python_starts().len() == 1);
+    watcher.signal("-TERM");
+    until("the watcher hears the stop", || {
+        said(&log, "stopping once the running step ends") == 1
+    });
+    assert!(watcher.0.try_wait().unwrap().is_none());
+    fs::remove_file(home.dir.path().join("hold")).unwrap();
+    until("the watcher stops", || {
+        watcher.0.try_wait().unwrap().is_some()
+    });
+    assert!(watcher.0.wait().unwrap().success());
+    assert!(home.dir.path().join("done.log").exists());
+    assert_eq!(home.state()["pid"], Value::Null);
+}
+
+#[test]
+fn pause_and_off_take_effect_in_a_running_loop() {
+    let home = Home::new();
+    let log = home.dir.path().join("watcher.log");
+    let mut watcher = start_logged(&home, &log);
+    // A paused pass says so in the log.
+    let wake = |watcher: &Watcher| {
+        let before = said(&log, "watcher: paused");
+        watcher.signal("-USR1");
+        until("a paused pass", || said(&log, "watcher: paused") > before);
+    };
+    until("the first cycle", || home.cycles() >= 1);
+    home.set_state("paused");
+    wake(&watcher);
+    let paused = home.cycles();
+    wake(&watcher);
+    assert_eq!(home.cycles(), paused);
+    home.set_state("on");
+    watcher.signal("-USR1");
+    until("a cycle after resume", || home.cycles() > paused);
+    home.set_state("off");
+    watcher.signal("-USR1");
+    until("the watcher stops", || {
+        watcher.0.try_wait().unwrap().is_some()
+    });
+    assert!(watcher.0.wait().unwrap().success());
+}
+
+#[test]
+fn a_broken_state_file_ends_the_watcher_without_a_write() {
+    // Python's `read_state` raises on it too.
+    let home = Home::new();
+    home.write("day/watch.json", "{");
+    let out = home.run(&["__day-watch"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        "error: cannot read or write the watcher state (breaks US-26)\n"
+    );
+    assert_eq!(
+        fs::read_to_string(home.data().join("day/watch.json")).unwrap(),
+        "{"
+    );
+}
+
+fn alive(pid: &str) -> bool {
+    Command::new("/bin/kill")
+        .args(["-0", pid])
+        .stderr(Stdio::null())
+        .status()
+        .unwrap()
+        .success()
+}
+
+#[test]
+fn day_watch_on_signals_no_stranger() {
+    let home = Home::new();
+    // It names SIGUSR1 if it gets one, and ends on a line of input.
+    let mut other = Watcher(
+        Command::new("/bin/sh")
+            .args(["-c", "trap 'echo usr1' USR1; echo ready; read x; echo end"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let mut out = BufReader::new(other.0.stdout.take().unwrap());
+    let mut said = String::new();
+    out.read_line(&mut said).unwrap();
+    let pid = other.0.id();
+    home.write(
+        "day/watch.json",
+        &format!("{{\"state\": \"on\", \"pid\": {pid}}}"),
+    );
+    // A killed loop: its turn still holds the lock, its own file is free.
+    home.write("day/watch.loop.lock", &pid.to_string());
+    let held = fs::File::create(home.data().join("day/watch.lock")).unwrap();
+    held.lock().unwrap();
+    let done = home.run(&["day", "watch", "on"]);
+    assert!(done.status.success(), "{done:?}");
+    // A signal sent above reaches the child before this line.
+    // A shell whose `read` the signal ended is already gone, so this may fail.
+    let _ = other.0.stdin.take().unwrap().write_all(b"\n");
+    out.read_to_string(&mut said).unwrap();
+    assert_eq!(said, "ready\nend\n", "it got a signal");
+}
+
+#[test]
+fn a_turn_over_its_limit_is_stopped_with_all_it_started() {
+    let home = held();
+    fs::write(home.dir.path().join("spawn"), "").unwrap();
+    let log = home.dir.path().join("watcher.log");
+    let mut cmd = home.command(&["__day-watch", "--interval=600"]);
+    cmd.env("CAREERBREW_TURN_LIMIT_S", "1")
+        .stdout(fs::File::create(&log).unwrap());
+    let _watcher = Watcher(cmd.spawn().unwrap());
+    until("the log line", || {
+        fs::read_to_string(&log)
+            .unwrap()
+            .contains("ran over 1 s and was stopped")
+    });
+    for name in ["child.pid", "grandchild.pid"] {
+        let pid = fs::read_to_string(home.dir.path().join(name)).unwrap();
+        until(name, || !alive(pid.trim()));
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_full_disk_under_the_log_does_not_end_the_watcher() {
+    let home = Home::new();
+    home.write("work/tasks.yaml", "tasks: []\n");
+    let full = fs::OpenOptions::new()
+        .write(true)
+        .open("/dev/full")
+        .unwrap();
+    let mut cmd = home.command(&["__day-watch", "--interval=1", "--turns=1"]);
+    let status = cmd.stdout(full).status().unwrap();
+    assert!(status.success(), "{status:?}");
+    assert_eq!(home.python_starts().len(), 1);
+}
+
+#[test]
+fn linked_folders_in_the_code_are_not_followed() {
+    let home = Home::new();
+    home.write("day/watch.json", "{\"state\": \"paused\"}");
+    let code = home.dir.path().join("code");
+    fs::create_dir(&code).unwrap();
+    // Two loops: following them would take 2^40 steps.
+    for name in ["a", "b"] {
+        std::os::unix::fs::symlink(&code, code.join(name)).unwrap();
+    }
+    start(&home, &[("CAREERBREW_CODE_DIR", code.to_str().unwrap())]);
+}
+
+#[test]
+fn a_check_that_prints_a_lot_does_not_hang() {
+    let home = Home::new();
+    home.write("day/watch.json", "{\"state\": \"paused\"}");
+    let code = home.dir.path().join("code");
+    fs::create_dir(&code).unwrap();
+    let noisy = home.dir.path().join("noisy");
+    fs::write(&noisy, "#!/bin/sh\nhead -c 200000 /dev/zero\n").unwrap();
+    fs::set_permissions(&noisy, fs::Permissions::from_mode(0o700)).unwrap();
+    let watcher = start(
+        &home,
+        &[
+            ("CAREERBREW_CODE_DIR", code.to_str().unwrap()),
+            ("CAREERBREW_RELOAD_PRECHECK", noisy.to_str().unwrap()),
+        ],
+    );
+    fs::write(code.join("b.py"), "b = 2\n").unwrap();
+    watcher.signal("-USR1");
+    until("the reload", || home.state()["reloads"] == 1);
+}
+
+#[test]
+fn day_watch_on_hands_over_before_it_writes() {
+    for blocked in ["day/watch.loop.lock", "logs/watcher.log"] {
+        let home = Home::new();
+        let state = "{\"state\": \"off\"}";
+        home.write("day/watch.json", state);
+        fs::create_dir_all(home.data().join(blocked)).unwrap();
+        let out = home.run(&["day", "watch", "on"]);
+        // 64 hands the command to Python, which the caller then starts.
+        assert_eq!(out.status.code(), Some(64), "{blocked}: {out:?}");
+        assert!(home.python_starts().is_empty(), "{blocked}");
+        let after = fs::read_to_string(home.data().join("day/watch.json")).unwrap();
+        assert_eq!(after, state, "{blocked}");
+    }
+}
+
+#[test]
+fn day_watch_on_without_a_clock_hands_over_before_it_writes() {
+    let home = Home::new();
+    let state = "{\"state\": \"off\"}";
+    home.write("day/watch.json", state);
+    // No saved zone, and a zone name that no table holds.
+    let mut cmd = home.command(&["day", "watch", "on"]);
+    let out = cmd.env("TZ", "Not/AZone").output().unwrap();
+    assert_eq!(out.status.code(), Some(64), "{out:?}");
+    let after = fs::read_to_string(home.data().join("day/watch.json")).unwrap();
+    assert_eq!(after, state);
+}
+
+#[test]
+fn start_without_a_clock_leaves_the_watcher_to_python() {
+    let home = Home::new();
+    let state = "{\"state\": \"off\"}";
+    home.write("day/watch.json", state);
+    // No saved zone, no pinned time, and a zone name that no table holds.
+    let run = |args: &[&str]| {
+        let mut cmd = home.command(args);
+        cmd.env_remove("CAREERBREW_NOW").env("TZ", "Not/AZone");
+        cmd.output().unwrap()
+    };
+    // `start` runs Python itself, so the exit code is the fake Python's.
+    let out = run(&["start", "--no-web", "--no-refresh"]);
+    let handed = ["-m careerbrew start --no-web --no-refresh"];
+    assert_eq!(home.python_starts(), handed, "{out:?}");
+    assert!(!home.data().join("out/reports").exists(), "{out:?}");
+    // Only the watcher needs the clock.
+    let served = run(&["start", "--no-watch", "--no-web", "--no-refresh"]);
+    assert_eq!(served.status.code(), Some(0), "{served:?}");
+    assert_eq!(home.python_starts(), handed, "{served:?}");
+}

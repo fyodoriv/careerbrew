@@ -34,6 +34,8 @@
 //! - a component returns an error Python does not print as `error: ...`.
 //!
 //! The helpers marked `pub(crate)` are shared with `rust17`.
+#[path = "rust16_suggest.rs"]
+mod suggest;
 use super::{Ctx, Said};
 use crate::args::Parsed;
 use crate::Outcome;
@@ -80,7 +82,23 @@ pub const STEP: super::Step = super::Step {
 /// Each `say` text is redacted as Python does it. The terms are read first,
 /// so that this refusal comes before any write.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if name == "day.question.close" {
+        ctx.terminal_write()?;
+    }
     let started = std::time::Instant::now();
+    // These three actions return a redacted confirmation before Python's
+    // business-visible promise list. Check the terminal before any lock.
+    if matches!(
+        name,
+        "work.promise.done" | "work.promise.dropped" | "work.promise.step"
+    ) {
+        ctx.terminal_write()?;
+    }
+    if matches!(name, "day.history" | "day.next" | "day.plan")
+        && super::rust28c::plugin_folder_missing(ctx)
+    {
+        return None;
+    }
     if ctx.plugins_grant_business() {
         return None;
     }
@@ -93,6 +111,13 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         {
             return None;
         }
+    }
+    // Python dates the PM lock by the team's work days.
+    if name == "day.history"
+        && ctx.plugins_present()
+        && ctx.team_layers()?.contains_key("work_days")
+    {
+        return None;
     }
     // Competency answers use workflow_settings before editing the task.
     // The native inbox reads only the saved ladder. Check before its lock.
@@ -146,7 +171,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "day.accept" | "day.dismiss" | "day.answer" | "day.reopen" => {
             day_decide(name, args, ctx, &terms, started)
         }
-        "day.suggest" => one(inbox_suggest(args, ctx)?),
+        "day.suggest" => suggest::run(args, ctx, &terms),
         "day.suggestions" => super::said(inbox_suggestions(args, ctx)?, &terms, Said::Unknown),
         "day.accept-all" | "day.dismiss-all" => day_group(name, args, ctx, &terms),
         "day.handoff" => handoff(args, ctx, &terms),
@@ -260,7 +285,7 @@ fn clock_form(text: &str) -> bool {
 /// the same way: `YYYY-MM-DDTHH:MM`, optional `:SS` and `.ffffff`, then
 /// nothing (naive) or, after seconds, `Z` or `+HH:MM`. Some(true) when it
 /// has an offset.
-fn stamp_form(text: &str) -> Option<bool> {
+pub(super) fn stamp_form(text: &str) -> Option<bool> {
     let b = text.as_bytes();
     if b.len() < 16 || !day_form(text.get(..10)?) || b[10] != b'T' {
         return None;
@@ -734,7 +759,7 @@ fn question_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 /// The business half of `cli._question_line`: the text, the options and the
 /// pick. None for a value that is not plain one-line text.
-fn question_text(q: &Value) -> Option<String> {
+pub(super) fn question_text(q: &Value) -> Option<String> {
     let line = |value: &Value| {
         value
             .as_str()
@@ -742,14 +767,14 @@ fn question_text(q: &Value) -> Option<String> {
             .map(str::to_owned)
     };
     let pick = match q.get("pick") {
-        None => String::new(),
-        Some(value) => line(value)?,
+        None => None,
+        Some(value) => Some(line(value)?),
     };
     let mut options = Vec::new();
     if let Some(value) = q.get("options") {
         for option in value.as_array()? {
             let option = line(option)?;
-            options.push(if option == pick {
+            options.push(if pick.as_ref() == Some(&option) {
                 format!("{option} (pick)")
             } else {
                 option
@@ -757,9 +782,10 @@ fn question_text(q: &Value) -> Option<String> {
         }
     }
     let mut out = format!("  {}", line(q.get("text")?)?);
+    let options = options.join(", ");
     if !options.is_empty() {
-        out += &format!("  [{}]", options.join(", "));
-    } else if !pick.is_empty() {
+        out += &format!("  [{options}]");
+    } else if let Some(pick) = pick.filter(|s| !s.is_empty()) {
         out += &format!("; pick: {pick}");
     }
     Some(out)
@@ -767,9 +793,6 @@ fn question_text(q: &Value) -> Option<String> {
 
 fn question_close(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if args.flag("already_done") {
-        return None;
-    }
-    if ctx.terminal() {
         return None;
     }
     let ident = args.text("id")?;
@@ -1303,13 +1326,59 @@ fn loop_stop(args: &Parsed, root: &Path) -> Option<Outcome> {
     }
 }
 
+// ---------- plugin homes ----------
+
+/// What `careerbrew plugin add` writes. These are not the user's records.
+/// A caller first checks what its command reads from the installed plugins.
+fn plugin_file(rel: &str) -> bool {
+    rel == super::PLUGIN_LOCK || rel.starts_with("plugins/")
+}
+
+/// Whether `day history` may meet plugin files. Python names a plugin's
+/// declared step by its plugin and number, and Rust reads no plugin steps,
+/// so a plugin with `work_steps` is Python's.
+fn history_plugins(ctx: &Ctx) -> Option<bool> {
+    if !ctx.plugins_present() {
+        return Some(false);
+    }
+    // Python raises on team settings it cannot read.
+    ctx.team_layers()?;
+    careerbrew_setup::redaction::installed()?
+        .iter()
+        .all(|plugin| {
+            // Python reads `origin` to name the plugin's steps.
+            plugin
+                .entry
+                .get("origin")
+                .is_some_and(serde_json::Value::is_string)
+                && plugin
+                    .manifest
+                    .get("work_steps")
+                    .is_none_or(serde_json::Value::is_null)
+        })
+        .then_some(true)
+}
+
+/// Whether `day next` and `day plan` may meet plugin files. Python's
+/// planner reads two plugin resources: evidence sources, where an Outlook
+/// connector adds a calendar, and ladders.
+fn planner_plugins(ctx: &Ctx) -> Option<bool> {
+    if !ctx.plugins_present() {
+        return Some(false);
+    }
+    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+    careerbrew_day::loader::no_plugin_outlook(&context.store())?;
+    careerbrew_career::promo::ladders().ok()?;
+    Some(true)
+}
+
 // ---------- day history ----------
 
 /// True when every data-root file is one `day history` may meet here.
 /// With nothing else, Python's `plan.build()` declares only careerbrew's
 /// own step, raises nothing, and writes only two empty lock files. Python
 /// reads the profile and the terms file only to redact (`say`).
-fn history_home_ok(root: &Path, dir: &Path) -> Option<()> {
+fn history_home_ok(root: &Path, dir: &Path, plugins: bool) -> Option<()> {
     for entry in std::fs::read_dir(dir).ok()? {
         let path = entry.ok()?.path();
         let kind = std::fs::symlink_metadata(&path).ok()?.file_type();
@@ -1318,7 +1387,7 @@ fn history_home_ok(root: &Path, dir: &Path) -> Option<()> {
             return None;
         }
         if kind.is_dir() {
-            history_home_ok(root, &path)?;
+            history_home_ok(root, &path, plugins)?;
             continue;
         }
         let known = rel.starts_with("logs/")
@@ -1334,7 +1403,8 @@ fn history_home_ok(root: &Path, dir: &Path) -> Option<()> {
                     | "work/feed/.lock"
             )
             || (rel.starts_with("day/.pm-sent-") && rel.ends_with(".lock"))
-            || super::rust15::initial_list_ok(root, &rel);
+            || super::rust15::initial_list_ok(root, &rel)
+            || (plugins && plugin_file(&rel));
         if !known {
             return None;
         }
@@ -1424,7 +1494,7 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     {
         return None;
     }
-    history_home_ok(root, root)?;
+    history_home_ok(root, root, history_plugins(ctx)?)?;
     if root.join("machine.yaml").exists() {
         super::rust14::read_yaml(root, "machine.yaml")?;
     }
@@ -1833,9 +1903,6 @@ struct PromiseFiles {
 }
 
 fn promise_files(ctx: &Ctx) -> Option<PromiseFiles> {
-    if ctx.terminal() {
-        return None;
-    }
     let root = ctx.root.as_path();
     pin_clock(root)?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
@@ -2281,7 +2348,7 @@ fn cstr<'a>(value: &'a Canon, key: &str) -> Option<&'a str> {
 
 /// The vault context when the key path resolves as Python's
 /// `keyfile.key_path` does (copied from `rust24`).
-fn inbox_vault() -> Option<careerbrew_vault::transfer::Context> {
+pub(crate) fn inbox_vault() -> Option<careerbrew_vault::transfer::Context> {
     if std::env::var("HOME").map_or(true, |home| home.is_empty()) {
         return None;
     }
@@ -2301,7 +2368,7 @@ fn local_stamp() -> String {
 }
 
 /// One event of a written inbox decision.
-fn inbox_event(ctx: &Ctx, event: &inbox::Event) {
+pub(crate) fn inbox_event(ctx: &Ctx, event: &inbox::Event) {
     let fields = event
         .fields
         .iter()
@@ -2352,7 +2419,7 @@ fn inbox_not_saved(ctx: &Ctx, command: &str, kind: ErrorKind, terms: &[String]) 
 }
 
 /// The local time and the same instant in UTC, after `pin_clock`.
-fn inbox_now(root: &Path) -> Option<(String, chrono::DateTime<chrono::Utc>)> {
+pub(crate) fn inbox_now(root: &Path) -> Option<(String, chrono::DateTime<chrono::Utc>)> {
     pin_clock(root)?;
     let now = local_stamp();
     let utc = chrono::DateTime::parse_from_rfc3339(&now)
@@ -2488,24 +2555,6 @@ fn day_group(command: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Optio
         stdout.push_str(&say_one(&format!("  {id}: {error}"), terms)?);
     }
     Some(out(stdout, i32::from(!result.failed.is_empty())))
-}
-
-/// Only the missing-plugin error is native. Python stores real suggestions.
-fn inbox_suggest(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let plugin = args.text("plugin")?;
-    if careerbrew_setup::redaction::installed()?
-        .iter()
-        .any(|p| p.name == plugin)
-    {
-        return None;
-    }
-    pin_clock(&ctx.root)?;
-    Some(super::rust14::cli_error(
-        ctx,
-        "day.suggest",
-        "inboxerror",
-        &format!("plugin {plugin} is not installed (see `careerbrew plugin list`)"),
-    ))
 }
 
 /// The characters `str.splitlines()` breaks on besides `\n`.
@@ -3079,6 +3128,9 @@ fn handoff_promise_done(
     path: &Path,
     name: &str,
 ) -> Option<Outcome> {
+    if ctx.terminal() {
+        return None;
+    }
     let files = promise_files(ctx)?;
     let projects = match promise_record(&files.projects, name) {
         Ok(mut p) => {
@@ -3478,18 +3530,25 @@ fn stored_plan(store: &careerbrew_vault::store::Store, path: &Path) -> Option<bo
     }
 }
 
+/// Study blocks can fill today's plan before the owner adds a first task.
+fn has_planner_inputs(ctx: &Ctx) -> bool {
+    ctx.root.join("work/tasks.yaml").exists()
+        || ctx.root.join(careerbrew_day::loader::GOALS).exists()
+}
+
 /// `day next`: "Work hours are over" from a minute before work end, else
 /// "<n> min free and nothing fits" (building and saving today's empty plan
 /// first when there is none): the only answers `next_step` gives in a
 /// home `planner_home` allows.
 fn day_next(ctx: &Ctx) -> Option<Outcome> {
-    if ctx.root.join("work/tasks.yaml").exists() {
+    if has_planner_inputs(ctx) {
         return super::rust28c::task_next(ctx);
     }
     let plan = plan_ctx(ctx, false)?;
     let rel = format!("day/plan-{}.json", plan.today);
     let root = ctx.root.as_path();
-    planner_home(root, root, &rel, &|_| false)?;
+    let plugins = planner_plugins(ctx)?;
+    planner_home(root, root, &rel, &|rel| plugins && plugin_file(rel))?;
     let end = plan.midnight() + plan.end;
     // `int(td.total_seconds() // 60)`: a float of whole microseconds,
     // exact enough at this size that its floor is the integer floor.
@@ -3518,8 +3577,14 @@ fn day_next(ctx: &Ctx) -> Option<Outcome> {
 /// empty plan and prints its one line. `cli.main` logs this command with
 /// `saves=day_plan`, so the `cli.run` row is written here.
 fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Outcome> {
-    if ctx.root.join("work/tasks.yaml").exists() && args.text("date").is_none() {
-        let (day, record, n) = super::rust28c::task_plan(ctx)?;
+    if has_planner_inputs(ctx) && args.text("date").is_none() {
+        let super::rust28c::TaskPlan {
+            day,
+            record,
+            tasks,
+            titles,
+            pages,
+        } = super::rust28c::task_plan(ctx)?;
         let data = careerbrew_setup::value::from_canon(&record);
         let meetings = data["meetings"].as_array()?.len();
         let errors = data["calendar_errors"].as_array()?;
@@ -3537,7 +3602,17 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
                 ""
             };
             let reason = item["reason"].as_str()?;
-            line.push_str(&format!("  {start}-{end}  {task}  (title hidden; run in your terminal){carry}  ({reason})\n"));
+            let title = if titles {
+                // One `say` text is redacted as a whole: keep it one line.
+                item["title"]
+                    .as_str()
+                    .filter(|t| !t.contains(['\n', '\r']))?
+            } else {
+                "(title hidden; run in your terminal)"
+            };
+            line.push_str(&format!(
+                "  {start}-{end}  {task}  {title}{carry}  ({reason})\n"
+            ));
         }
         let unplaced = data["unplaced"]
             .as_array()?
@@ -3550,6 +3625,18 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         for error in errors {
             line.push_str(&format!("  calendar error {}\n", error.as_str()?));
         }
+        // The page, its terms and its time, checked before the first write.
+        let root = ctx.root.as_path();
+        let page = if !pages {
+            None
+        } else if careerbrew_day::page::writable(root) {
+            // The page carries the run's time: pin it as `plan_ctx` does.
+            pin_clock(root)?;
+            let run = careerbrew_day::page::day_plan(&data)?;
+            Some((run, ctx.say_terms()?, careerbrew_workday::now()))
+        } else {
+            return None;
+        };
         let context = careerbrew_vault::transfer::Context::from_env().ok()?;
         let path = ctx.root.join(format!("day/plan-{day}.json"));
         if context
@@ -3563,7 +3650,11 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
             ));
         }
         super::rust28c::calendar_errors(ctx, errors.len(), 1);
-        super::rust28c::plan_event(ctx, meetings, n);
+        super::rust28c::plan_event(ctx, meetings, tasks);
+        if let Some((run, terms, now)) = page {
+            // The page holds the step lines.
+            line = finish_page(root, &run, &terms, now)?;
+        }
         return Some(plan_output(ctx, started, line));
     }
     let plan = plan_ctx(ctx, false)?;
@@ -3583,7 +3674,8 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
     }
     let rel = format!("day/plan-{day}.json");
     let root = ctx.root.as_path();
-    planner_home(root, root, &rel, &|_| false)?;
+    let plugins = planner_plugins(ctx)?;
+    planner_home(root, root, &rel, &|rel| plugins && plugin_file(rel))?;
     let path = root.join(&rel);
     if std::fs::symlink_metadata(&path).is_ok_and(|meta| !meta.is_file()) {
         return None;
@@ -3604,27 +3696,8 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         .ok()?;
     plan_event(ctx, DAY_PLAN_EVENT, "");
     if let Some((terms, now)) = pages {
-        let redact = |text: &str| careerbrew_policy::outputs::redact(text, &terms);
         let run = careerbrew_day::page::empty_day_plan(&day, free, focus(free));
-        let written =
-            careerbrew_day::page::write(root, &run, now, crate::events::version(), &redact)?;
-        super::unowned::emit_fields(
-            root,
-            "report.write",
-            &[
-                ("command", Canon::Str(run.run.into())),
-                ("status", Canon::Str(written.status.into())),
-                ("done", super::unowned::canon_int(run.done.len())),
-                ("blockers", super::unowned::canon_int(run.blockers.len())),
-                ("next", super::unowned::canon_int(run.next.len())),
-            ],
-        );
-        let line = format!("{} (agents: careerbrew report latest --json)", written.line);
-        let text = format!(
-            "{}\n{}\n",
-            redact(&format!("page: {}", written.page.display())),
-            redact(&line)
-        );
+        let text = finish_page(root, &run, &terms, now)?;
         return Some(plan_output(ctx, started, text));
     }
     Some(plan_output(
@@ -3634,6 +3707,34 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
             "plan for {day}: 0 meeting(s), {free} free min, {} focus min, estimates x1.0\n",
             focus(free)
         ),
+    ))
+}
+
+/// `report.finish`: writes the page, logs it, and returns the two lines.
+fn finish_page(
+    root: &std::path::Path,
+    run: &careerbrew_day::page::Run,
+    terms: &[String],
+    now: chrono::DateTime<chrono::FixedOffset>,
+) -> Option<String> {
+    let redact = |text: &str| careerbrew_policy::outputs::redact(text, terms);
+    let written = careerbrew_day::page::write(root, run, now, crate::events::version(), &redact)?;
+    super::unowned::emit_fields(
+        root,
+        "report.write",
+        &[
+            ("command", Canon::Str(run.run.into())),
+            ("status", Canon::Str(written.status.into())),
+            ("done", super::unowned::canon_int(run.done.len())),
+            ("blockers", super::unowned::canon_int(run.blockers.len())),
+            ("next", super::unowned::canon_int(run.next.len())),
+        ],
+    );
+    let line = format!("{} (agents: careerbrew report latest --json)", written.line);
+    Some(format!(
+        "{}\n{}\n",
+        redact(&format!("page: {}", written.page.display())),
+        redact(&line)
     ))
 }
 

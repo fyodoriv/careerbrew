@@ -477,7 +477,7 @@ pub fn plugin_resources(plugins: &[Installed], kind: &str) -> Option<Vec<(String
 
 /// True when every entry under `dir` is a plain file or folder with a
 /// UTF-8 name: then the setup crate's `tree_hash` reads it as Python does.
-fn plain_tree(dir: &Path) -> bool {
+pub fn plain_tree(dir: &Path) -> bool {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return false;
     };

@@ -36,6 +36,9 @@ pub fn to_canon(value: &Value) -> Canon {
             .as_i64()
             .map(|number| Canon::Int(number.into()))
             .or_else(|| value.as_u64().map(|number| Canon::Int(number.into())))
+            // serde_json keeps the decimal spelling of larger integers.
+            // A round trip through f64 would change stored originals.
+            .or_else(|| value.as_str().parse().ok().map(Canon::Int))
             .or_else(|| value.as_f64().map(Canon::Float))
             .unwrap_or(Canon::Null),
         Value::String(value) => Canon::Str(value.clone()),

@@ -97,9 +97,29 @@ pub fn fake_tools(home: &mut Home, tools: &[(&str, &str)]) {
     home.path = format!("{}:{}", bin.display(), home.path);
 }
 
+/// Mark only this temporary CLI fixture, outside its saved records.
+pub fn mark_test_owner(data: &Path) {
+    std::fs::write(data.with_file_name(".data.careerbrew-test-owner"), "").unwrap();
+}
+
 /// Sets one extra environment variable for every side.
 pub fn with_env(home: &mut Home, key: &str, value: &str) {
     home.env.push((key.to_owned(), value.to_owned()));
+}
+
+/// The model servers a test declares, as `host:port` with commas. `base`
+/// sets it empty: no command a test starts reaches a model (#1382). The
+/// native client and the Python guard both read it.
+pub const MODEL_SERVERS: &str = "CAREERBREW_MODEL_SERVERS";
+
+/// The folder whose `sitecustomize` guards the Python side. It comes from
+/// this checkout, also while the recorder runs a pinned tree.
+pub fn model_guard() -> String {
+    concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/oracles/model_guard"
+    )
+    .to_owned()
 }
 
 pub fn base(cmd: &mut Command, home: &Home) {
@@ -112,7 +132,9 @@ pub fn base(cmd: &mut Command, home: &Home) {
         .env("CAREERBREW_EVENTS", "on")
         .env("DO_NOT_TRACK", "1")
         .env("COLUMNS", "80")
-        .env("LINES", "24");
+        .env("LINES", "24")
+        .env(MODEL_SERVERS, "")
+        .env("PYTHONPATH", model_guard());
     if let Some(now) = pinned_now() {
         cmd.env("CAREERBREW_NOW", now);
     }
@@ -120,7 +142,11 @@ pub fn base(cmd: &mut Command, home: &Home) {
         cmd.env("TZ", zone);
     }
     for (key, value) in &home.env {
-        cmd.env(key, value);
+        if key == "PYTHONPATH" {
+            cmd.env(key, format!("{}:{value}", model_guard()));
+        } else {
+            cmd.env(key, value);
+        }
     }
     // A step test that needs a PostHog read key value (empty: no key) sets
     // `CAREERBREW_TEST_POSTHOG_PERSONAL_KEY`; both sides then see it.
@@ -547,10 +573,8 @@ pub fn argv(name: &str) -> Vec<&str> {
 /// `\r\n` as `\n`); exits with its exit code.
 pub const PTY: &str = "import os, pty, sys\npid, fd = pty.fork()\nif pid == 0:\n    os.execv(sys.argv[1], sys.argv[1:])\nout = b''\nwhile True:\n    try:\n        chunk = os.read(fd, 65536)\n    except OSError:\n        break\n    if not chunk:\n        break\n    out += chunk\n_, status = os.waitpid(pid, 0)\nsys.stdout.write(out.decode().replace('\\r\\n', '\\n'))\nsys.exit(os.waitstatus_to_exitcode(status))\n";
 
-/// Capture the native binary through a real terminal in Python-free suites.
-pub fn native_terminal(home: &Home, args: &[&str]) -> Observed {
-    use std::{fs::File, io::Read, os::fd::FromRawFd, process::Command, ptr};
-    restore(home);
+pub fn terminal_pair() -> (std::fs::File, std::fs::File) {
+    use std::{fs::File, os::fd::FromRawFd, ptr};
     let (mut master, mut slave) = (-1, -1);
     // SAFETY: both descriptors are writable. Request default terminal settings.
     let opened = unsafe {
@@ -564,7 +588,14 @@ pub fn native_terminal(home: &Home, args: &[&str]) -> Observed {
     };
     assert_eq!(opened, 0, "{}", std::io::Error::last_os_error());
     // SAFETY: openpty returned two fresh descriptors. Transfer each exactly once.
-    let (mut reader, terminal) = unsafe { (File::from_raw_fd(master), File::from_raw_fd(slave)) };
+    unsafe { (File::from_raw_fd(master), File::from_raw_fd(slave)) }
+}
+
+/// Capture the native binary through a real terminal in Python-free suites.
+pub fn native_terminal(home: &Home, args: &[&str]) -> Observed {
+    use std::{io::Read, process::Command};
+    restore(home);
+    let (mut reader, terminal) = terminal_pair();
     let mut cmd = Command::new(BIN);
     base(&mut cmd, home);
     let mut child = cmd

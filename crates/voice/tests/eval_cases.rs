@@ -27,16 +27,23 @@ else:
 "#;
 
 fn run(root: &Path, tmp: &Path, args: &[&str]) -> [Output; 2] {
+    run_with_env(root, tmp, args, &[])
+}
+
+fn run_with_env(root: &Path, tmp: &Path, args: &[&str], vars: &[(&str, &str)]) -> [Output; 2] {
     let mut python = Command::new(Path::new(ROOT).join(".venv/bin/python"));
     python.args(["-c", SCRIPT]);
     [python, Command::new(env!("CARGO_BIN_EXE_eval-cases"))].map(|mut cmd| {
         cmd.current_dir(ROOT)
             .args(args)
+            .envs(vars.iter().copied())
             .env("CAREERBREW_RUST23_REPO", root)
             .env("CAREERBREW_HOME", tmp.join("private"))
             .env("HOME", tmp)
             .env("EVALS_LABELS", tmp.join("labels.jsonl"))
             .env("EVALS_CACHE", tmp.join("cache"))
+            // The Python reference has no frozen list.
+            .env("EVALS_FROZEN", "off")
             .env_remove("EVALS_LLM")
             .env_remove("EVALS_LLM_URL")
             .output()
@@ -173,15 +180,71 @@ fn label_and_agreement_refusals() {
     assert_eq!(a, b);
 }
 
-#[test]
-fn synthetic_cli_setup_safety_and_failure_output() {
-    let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path();
+fn cli_fixture(root: &Path) {
     fs::create_dir_all(root.join("evals/cases")).unwrap();
     let folder = root.join("skills/careerbrew-best-practices");
     fs::create_dir_all(&folder).unwrap();
     fs::write(folder.join("SKILL.md"),"---\nname: careerbrew-best-practices\ndescription: Use when needed. Don't use otherwise.\n---\n## Iterate\n").unwrap();
     fs::write(folder.join("LESSONS.md"), "").unwrap();
+}
+
+#[test]
+fn privacy_scan_uses_only_the_synthetic_git_checkout() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    cli_fixture(root);
+    let stub = root.join("probe");
+    fs::write(
+        &stub,
+        r#"#!/bin/sh
+set -eu
+echo called >> "$HOME/calls"
+test -z "${GIT_DIR-}${GIT_WORK_TREE-}"
+test "$GIT_CONFIG_GLOBAL" = /dev/null
+test "$GIT_CONFIG_NOSYSTEM" = 1
+if [ "$1" = init ]; then exit 0; fi
+test "$#" = 4
+test "$1 $2 $3" = "privacy scan --repo"
+test "$4" = "${CAREERBREW_HOME%/data}/repo"
+test "$(git -C "$4" ls-files)" = clean.txt
+test "$(cat "$4/clean.txt")" = "Example document."
+echo clean
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&stub, fs::Permissions::from_mode(0o700)).unwrap();
+    for (overrides, inherited, status) in [
+        ("{}", &[][..], 0),
+        (
+            "{GIT_DIR: forbidden, GIT_CONFIG_GLOBAL: forbidden}",
+            &[("GIT_WORK_TREE", "forbidden")][..],
+            0,
+        ),
+        ("{PATH: /no-such-git}", &[][..], 1),
+    ] {
+        let yaml = format!("id: scan\nskill: careerbrew-best-practices\nshould: act\nenv: {overrides}\nsetup: [init]\ncli: [privacy, scan]\nexpect_regex: '^clean$'\n---\nid: refrain\nskill: careerbrew-best-practices\nshould: refrain\ninput: synthetic\nexpect: [stop]\n");
+        fs::write(root.join("evals/cases/example.yaml"), yaml).unwrap();
+        let calls = root.join("calls");
+        fs::write(&calls, "").unwrap();
+        let [a, b] = run_with_env(root, root, &["--cli", stub.to_str().unwrap()], inherited);
+        assert_eq!(a.status.code(), Some(status), "{a:?}");
+        assert_eq!(a, b, "{overrides}");
+        assert_eq!(
+            fs::read_to_string(calls).unwrap().lines().count(),
+            if status == 0 { 4 } else { 0 }
+        );
+        if status != 0 {
+            assert!(String::from_utf8_lossy(&b.stdout)
+                .contains("could not create the synthetic Git checkout"));
+        }
+    }
+}
+
+#[test]
+fn synthetic_cli_setup_safety_and_failure_output() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    cli_fixture(root);
     let stub = root.join("stub");
     fs::write(&stub,"#!/bin/sh\nset -eu\ntest \"$CAREERBREW_EVENTS\" = off\ntest \"$CAREERBREW_LLM\" = off\nif [ \"$1\" = init ]; then mkdir \"$CAREERBREW_HOME\"; else test -d \"$CAREERBREW_HOME\"; fi\necho \"$1\"\n").unwrap();
     fs::set_permissions(&stub, fs::Permissions::from_mode(0o700)).unwrap();
@@ -233,7 +296,17 @@ fn shown_answer_label_and_cached_agreement() {
     let mut python = Command::new(Path::new(ROOT).join(".venv/bin/python"));
     python.args(["-c", SCRIPT]);
     let id = "start-session-proposes-one-step";
-    let [a, b] = [python, Command::new(env!("CARGO_BIN_EXE_eval-cases"))].map(|mut base| {
+    let binary = env!("CARGO_BIN_EXE_eval-cases");
+    let tools = root.join("tools");
+    fs::create_dir(&tools).unwrap();
+    // Leave the wrapper its path helper, with no uv, Python or Cargo on PATH.
+    std::os::unix::fs::symlink("/usr/bin/dirname", tools.join("dirname")).unwrap();
+    let mut wrapper = Command::new("/bin/bash");
+    wrapper
+        .arg(Path::new(ROOT).join("evals/run.sh"))
+        .env("PATH", &tools)
+        .env("EVALS_BIN", binary);
+    let [a, b, via_shell] = [python, Command::new(binary), wrapper].map(|mut base| {
         let replies = [
             "synthetic answer",
             r#"{"verdict":"PASS","evidence":"fixture"}"#,
@@ -257,6 +330,7 @@ fn shown_answer_label_and_cached_agreement() {
             .env("CAREERBREW_NOW", "2026-10-22T10:00")
             .env("EVALS_LABELS", &labels)
             .env("EVALS_CACHE", &cache)
+            .env("EVALS_FROZEN", "off")
             .env("EVALS_LLM_URL", server.url());
         let mut results = vec![];
         for args in [
@@ -281,6 +355,7 @@ fn shown_answer_label_and_cached_agreement() {
         (results, row)
     });
     assert_eq!(a, b);
+    assert_eq!(a, via_shell);
 }
 
 #[test]

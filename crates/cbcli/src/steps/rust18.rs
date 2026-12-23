@@ -402,10 +402,16 @@ fn work_gaps(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
 /// `cli._assessment(a)`, when every value it reads has a shape Rust reads
 /// as Python does.
 pub(super) fn assessment(args: &Parsed, ctx: &Ctx) -> Option<promo::Assessment> {
-    // Long-term goal words come from `goals.load()`; that reader stays Python.
+    // Commands that show the ranked gaps still hand goal weighting to Python.
     if ctx.root.join("goals.yaml").exists() {
         return None;
     }
+    coverage_assessment(args, ctx)
+}
+
+/// Checkup shows only overall coverage. Its caller checks the goal records
+/// before promo reads the words used to rank individual gaps.
+pub(super) fn coverage_assessment(args: &Parsed, ctx: &Ctx) -> Option<promo::Assessment> {
     let settings = read_map_yaml(&ctx.root.join("settings.yaml"))?;
     let setting = |key: &str, default: &str| -> Option<String> {
         match settings.get(key) {
@@ -628,7 +634,7 @@ fn ladder_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 /// `f"{value:g}"`: six significant digits, trailing zeros dropped, and the
 /// exponent form outside 1e-4 to 1e6.
-fn py_g(value: f64) -> Option<String> {
+pub(super) fn py_g(value: f64) -> Option<String> {
     if !value.is_finite() {
         return None;
     }
@@ -752,7 +758,9 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
         return None;
     }
     let lid = target(ctx)?.0;
-    let today = civil_days(&when::strftime(&py_now(ctx)?, "%Y-%m-%d"))??;
+    let day = when::strftime(&py_now(ctx)?, "%Y-%m-%d");
+    let today = civil_days(&day)??;
+    let push = careerbrew_projects::growth::push(&ctx.root, day.parse().ok()?).ok()?;
     let top = py_max(gaps.iter().map(|(_, p)| *p));
     let top = if top == 0.0 { 1.0 } else { top };
     let file = read_map_yaml(&ctx.root.join("work").join("tasks.yaml"))?;
@@ -761,6 +769,7 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
         Some(value) => value.as_array()?.clone(),
     };
     let mut out = Vec::new();
+    let mut soon = Vec::new();
     for task in &tasks {
         let task = task.as_object()?;
         // `_migrate` rewrites an old `link`; that path stays Python.
@@ -791,6 +800,7 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
             }
         }
         let mut urgency = py_num(task.get("urgency"), 3.0)?;
+        let mut due_soon = false;
         if let Some(due) = task.get("due") {
             if careerbrew_career::truthy(Some(due)) {
                 let days = match due.as_str() {
@@ -801,35 +811,54 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
                 };
                 if days.is_some_and(|d| d - today <= 2) {
                     urgency += 3.0;
+                    due_soon = true;
                 }
             }
         }
-        let dims: Vec<String> = match task.get("competencies") {
+        let tags: Vec<String> = match task.get("competencies") {
             Some(value) if careerbrew_career::truthy(Some(value)) => value
                 .as_array()?
                 .iter()
                 .map(|c| c.as_str().map(str::to_owned))
                 .collect::<Option<_>>()?,
-            _ => ladder_grade::dims_of(&title, Some(&lid))
+            _ => Vec::new(),
+        };
+        let grown = push
+            .as_ref()
+            .filter(|push| push.area(&title, &tags).is_some())
+            .map_or(0.0, |push| push.bonus);
+        let own = tags.clone();
+        let mut dims = careerbrew_projects::growth::ladder_tags(tags, push.is_some());
+        if dims.is_empty() {
+            dims = ladder_grade::dims_of(&title, Some(&lid))
                 .ok()?
                 .iter()
                 .map(|c| c.as_str().map(str::to_owned))
-                .collect::<Option<_>>()?,
+                .collect::<Option<_>>()?;
+        }
+        let ladder = |dims: &[String]| {
+            let best = py_max(dims.iter().map(|c| {
+                gaps.iter()
+                    .rev()
+                    .find(|(id, _)| id == c)
+                    .map_or(0.0, |(_, p)| *p)
+            }));
+            3.0 * best / top
         };
-        let best = py_max(dims.iter().map(|c| {
-            gaps.iter()
-                .rev()
-                .find(|(id, _)| id == c)
-                .map_or(0.0, |(_, p)| *p)
-        }));
-        let bonus = 3.0 * best / top;
+        let bonus = ladder(&dims);
+        // The goal drops `ai-*` tags; the goal-off score keeps them.
+        let goal_off = if own.is_empty() { bonus } else { ladder(&own) };
         let impact = py_num(task.get("impact"), 3.0)?;
         let estimate = py_estimate(task)?;
         let size = if estimate > 0.25 { estimate } else { 0.25 };
-        let score = (impact + urgency + bonus + 0.0) / size.sqrt();
+        let score = (impact + urgency + bonus + grown) / size.sqrt();
         if !score.is_finite() || !bonus.is_finite() {
             return None;
         }
+        soon.push((
+            py::round((impact + urgency + goal_off) / size.sqrt(), 2),
+            due_soon,
+        ));
         out.push(Ranked {
             id,
             title: task.contains_key("title").then_some(title),
@@ -837,6 +866,15 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
             bonus: py::round(bonus, 2),
             estimate,
         });
+    }
+    let seen = out
+        .iter()
+        .zip(&soon)
+        .map(|(r, (base, due))| (r.id.as_str(), *base, r.score, *due))
+        .collect::<Vec<_>>();
+    let scores = careerbrew_projects::growth::capped(&seen);
+    for (r, score) in out.iter_mut().zip(scores) {
+        r.score = score;
     }
     out.sort_by(|a, b| {
         b.score
@@ -848,7 +886,7 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
 }
 
 /// `repr(value)` for a value Rust prints as Python does (no exponent).
-fn plain_repr(value: f64) -> Option<String> {
+pub(super) fn plain_repr(value: f64) -> Option<String> {
     (value == 0.0 || (value.abs() >= 1e-4 && value.abs() < 1e15)).then(|| py::float_repr(value))
 }
 

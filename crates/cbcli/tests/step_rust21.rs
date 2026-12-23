@@ -24,8 +24,8 @@ fn may_refuse(setup: &Setup, args: &[&str], label: &str) {
     assert_same(&home, args, false, label);
 }
 
-/// Require refusal when the Python run writes a new FSRS card. Its
-/// `card_id` is the wall clock in milliseconds, so two Python runs differ.
+/// Require refusal without asking Python to rewrite a malformed card or
+/// generate an answer that depends on the wall clock.
 fn refuses_natively(setup: &Setup, args: &[&str], label: &str) {
     let home = prepare_setup(setup);
     assert_refused(&home, args, label);
@@ -690,6 +690,7 @@ const LONG_SPENT: &[(&str, &str)] = &[
 /// refuse it. A claim after today's time is spent is still refused.
 #[test]
 fn teach_complete_recognises_a_long_step() {
+    strict(NOW);
     let cases = [
         (
             "long-card",
@@ -717,12 +718,12 @@ fn teach_complete_recognises_a_long_step() {
         ),
     ];
     for (id, now, files, step, seconds, code) in cases {
-        strict(now);
-        let home = prepare_setup(&Setup {
+        let mut home = prepare_setup(&Setup {
             id,
             cli: &[],
             files,
         });
+        common::with_env(&mut home, "CAREERBREW_NOW", now);
 
         let args = [
             "teach",
@@ -735,6 +736,7 @@ fn teach_complete_recognises_a_long_step() {
         ];
         let seen = common::observe(&home, &args, &common::Side::Native);
 
+        assert_eq!(common::pinned_now().as_deref(), Some(NOW), "{id}");
         assert_eq!(seen.code, Some(code), "{id}: {}", seen.stdout);
     }
 }
@@ -860,12 +862,12 @@ fn drill_answer_matches_python() {
         true,
         "drill.answer unknown criteria on a gap item",
     );
-    // Negative control: a valid grade writes FSRS cards, which stay Python.
+    // An unreadable card must never be replaced with a new schedule.
     refuses_natively(
         &Setup {
             id: "drill-answer-grade",
             cli: &[],
-            files: &[PLAIN],
+            files: &[PLAIN, ("tutor/cards.json", r#"{"old":{}}"#)],
         },
         &[
             "drill",
@@ -874,7 +876,7 @@ fn drill_answer_matches_python() {
             "--met",
             "clarify",
         ],
-        "drill.answer grade",
+        "drill.answer malformed card",
     );
     may_refuse(
         &Setup {

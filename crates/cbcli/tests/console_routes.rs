@@ -103,6 +103,124 @@ fn run(cmd: &mut Command, code: i32) -> Output {
     out
 }
 
+// A failed native start must finish here. If the console falls back, the
+// second invocation appends another line to the same launch log.
+fn failed_open(args: &[&str], port: u16, native: bool, hang: bool) -> (Vec<u8>, Value) {
+    let case = Case::new("");
+    let h = &case.0;
+    fs::create_dir_all(h.data.join("day")).unwrap();
+    fs::write(h.data.join(".plaintext"), "").unwrap();
+    fs::write(
+        h.data.join("settings.yaml"),
+        format!("serve_port: {port}\nweb_server: native\n"),
+    )
+    .unwrap();
+    fs::write(
+        h.data.join("day/web-token.json"),
+        r#"{"token":"synthetic-open-token-0123456789","created":"2026-11-20T09:00:00+00:00"}"#,
+    )
+    .unwrap();
+    if args[0] == "notify" {
+        fs::write(h.data.join("sensitive-terms.txt"), "another program\n").unwrap();
+    }
+    fs::create_dir_all(h.home.join("web/dist")).unwrap();
+    fs::write(h.home.join("web/dist/index.html"), "").unwrap();
+    let front = h.home.join("front");
+    let browser = h.home.join("browser");
+    for (path, script) in [
+        (
+            h.home.join("native"),
+            r#"echo routed >> "$HOME/routed"
+export CAREERBREW_NATIVE_REPO="$HOME"
+exec "$REAL_NATIVE" "$@""#,
+        ),
+        (
+            front.clone(),
+            r#"echo start >> "$HOME/starts"
+if [ "$HANG" = yes ]; then exec /bin/sleep 55; fi
+exit 1"#,
+        ),
+        (browser.clone(), r#"echo opened >> "$HOME/links""#),
+    ] {
+        fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let mut cmd = case.python();
+    cmd.args(["-m", "careerbrew"])
+        .args(args)
+        .env("CAREERBREW_NATIVE", if native { "on" } else { "off" })
+        .env("CAREERBREW_NOW", "2026-11-20T10:00:00+00:00")
+        .env("CAREERBREW_WEB_BIN", front)
+        .env("CAREERBREW_NATIVE_PYTHON", repo().join(".venv/bin/python"))
+        .env("REAL_NATIVE", common::BIN)
+        .env("HANG", if hang { "yes" } else { "no" })
+        .env("BROWSER", browser);
+    let start = std::time::Instant::now();
+    let out = run(&mut cmd, 2);
+    let elapsed = start.elapsed();
+    assert_eq!(h.home.join("routed").exists(), native);
+    assert_eq!(
+        fs::read_to_string(h.home.join("starts")).unwrap(),
+        "start\n"
+    );
+    assert!(elapsed.as_secs() < 25, "{elapsed:?}");
+    if hang {
+        assert!(elapsed.as_secs() >= 20, "{elapsed:?}");
+    }
+    assert!(out.stderr.is_empty());
+    assert!(!h.home.join("links").exists());
+    let saved: Value =
+        serde_json::from_slice(&fs::read(h.data.join("day/web.json")).unwrap()).unwrap();
+    assert_eq!(saved, serde_json::json!({}));
+    let mut rows = case.events();
+    assert_eq!(rows.len(), 1);
+    let mut row = rows.pop().unwrap();
+    assert_eq!(row["event"], "cli.error");
+    assert_eq!(row["command"], args.join("."));
+    assert_eq!(row["error"], "runtimeerror");
+    row.as_object_mut().unwrap().remove("ts");
+    (out.stdout, row)
+}
+
+#[test]
+fn a_failed_web_start_is_never_repeated_by_the_console() {
+    for args in [&["open"][..], &["notify", "open"]] {
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        // Python uses the same error for an early exit and a timeout.
+        let expected = failed_open(args, port, false, false);
+        assert!(expected
+            .0
+            .starts_with(b"error: the web app did not start on port "));
+        if args[0] == "notify" {
+            assert!(!String::from_utf8_lossy(&expected.0).contains("another program"));
+        }
+        assert_eq!(failed_open(args, port, true, args[0] == "open"), expected);
+    }
+}
+
+#[test]
+fn open_checks_error_redaction_before_starting_a_server() {
+    for args in [&["open"][..], &["notify", "open"]] {
+        let case = Case::new("");
+        let h = &case.0;
+        fs::create_dir_all(&h.data).unwrap();
+        fs::write(h.data.join("sensitive-terms.txt"), [0xff]).unwrap();
+        let mut cmd = Command::new(common::BIN);
+        base(&mut cmd, h);
+        run(
+            cmd.args(args)
+                .env("CAREERBREW_NATIVE_PYTHON", h.home.join("missing")),
+            64,
+        );
+        assert!(!h.data.join("day/web.lock").exists());
+        assert!(case.events().is_empty());
+    }
+}
+
 #[test]
 fn every_command_matches_the_console_route_table() {
     let case = Case::new("");
@@ -277,6 +395,11 @@ fn launch_failures_and_refusals_emit_one_content_free_event_and_no_output() {
         assert_eq!(events.len(), 1);
         assert_eq!(events[0]["command"], "actions");
         assert_eq!(
+            events[0]["reason"],
+            if refused { "legacy" } else { "binary" }
+        );
+        assert!(!events[0].to_string().contains("fake stderr"));
+        assert_eq!(
             events[0]["event"],
             if refused {
                 "cli.native_unsupported"
@@ -380,4 +503,190 @@ fn only_a_supported_server_argv_replaces_the_original_process() {
     let text = String::from_utf8(out.stdout).unwrap();
     let (pid, child) = text.split_once('\n').unwrap();
     assert_eq!(child, format!("{pid} 1 serve --port 8999\n"));
+}
+
+#[test]
+fn native_refusals_carry_only_a_fixed_reason_to_the_local_table() {
+    let case = Case::new("actions native\nconnect native\nmetrics.field native");
+    let probe = |args: &[&str]| {
+        let mut cmd = case.probe(ROUTE, args);
+        cmd.env("CAREERBREW_NATIVE_BIN", common::BIN);
+        cmd
+    };
+    let refused = ["actions", "--json=secret_argument"];
+    for _ in 0..2 {
+        let out = run(&mut probe(&refused), SKIPPED);
+        assert!(out.stdout.is_empty() && out.stderr.is_empty());
+    }
+    run(
+        &mut probe(&["connect", "outlook", "--client-id", "synthetic"]),
+        SKIPPED,
+    );
+    run(probe(&refused).env("CAREERBREW_EVENTS", "off"), SKIPPED);
+    run(&mut probe(ACTIONS), 0);
+    let rows = case.events();
+    let handovers: Vec<_> = rows
+        .iter()
+        .filter(|row| row["event"] == "cli.native_unsupported")
+        .collect();
+    assert_eq!(handovers.len(), 3);
+    assert_eq!(handovers[0]["reason"], "arguments");
+    assert_eq!(handovers[2]["reason"], "handler");
+    assert!(!serde_json::to_string(&rows)
+        .unwrap()
+        .contains("secret_argument"));
+    let out = run(&mut probe(&["metrics", "field", "--handovers"]), 0);
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(
+        text.matches("actions arguments 2\nconnect handler 1\n")
+            .count(),
+        2
+    );
+    assert_eq!(case.events(), rows);
+}
+
+// A projects file makes Rust exec Python for checkup. The replacement
+// interpreter enters the real console again but stops at the CLI boundary.
+// Only Rust can set the delegation marker in this path.
+fn delegated_checkup(case: &Case) {
+    let home = &case.0;
+    fs::create_dir_all(home.data.join("work")).unwrap();
+    fs::write(home.data.join("work/projects.yaml"), "projects: {}\n").unwrap();
+    let interpreter = home.home.join("interpreter");
+    fs::write(
+        &interpreter,
+        r#"#!/bin/sh
+[ "$1" = -m ] && [ "$2" = careerbrew ] || exit 11
+shift 2
+exec "$INTERPRETER" -c "$AT_ENTRY" "$@"
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&interpreter, fs::Permissions::from_mode(0o755)).unwrap();
+    let out = run(
+        case.probe(
+            "sys.executable = str(Path.home() / 'interpreter'); sys.exit(console.main())",
+            &["checkup", "--offline"],
+        )
+        .env("CAREERBREW_NATIVE_BIN", common::BIN)
+        .env("INTERPRETER", repo().join(".venv/bin/python"))
+        .env("AT_ENTRY", PYTHON_ENTRY),
+        0,
+    );
+    assert_eq!(out.stdout, b"python checkup --offline\n");
+    assert!(out.stderr.is_empty());
+}
+
+// The command itself must not need to write the log in the failure test.
+const PYTHON_ENTRY: &str = r#"
+from careerbrew import cli, console
+cli.main = lambda args: print("python", *args)
+raise SystemExit(console.main())
+"#;
+
+#[test]
+fn a_failed_handover_log_cannot_suppress_python() {
+    let case = Case::new("actions native\ncheckup native");
+    let path = case.0.data.join("logs/events.jsonl");
+    fs::create_dir_all(&path).unwrap();
+    delegated_checkup(&case);
+    for args in [ACTIONS, &["checkup", "--offline"]] {
+        let out = run(case.probe(PYTHON_ENTRY, args).env("FAKE_RC", "64"), 0);
+        assert!(out
+            .stdout
+            .ends_with(format!("python {}\n", args.join(" ")).as_bytes()));
+    }
+    let out = run(
+        case.probe(PYTHON_ENTRY, ACTIONS)
+            .env("CAREERBREW_NATIVE_BIN", case.0.home.join("missing")),
+        0,
+    );
+    assert_eq!(out.stdout, b"python actions --json\n");
+    assert!(path.is_dir());
+}
+
+#[test]
+fn streamed_refusals_and_delegated_runs_are_counted_once() {
+    let case = Case::new("checkup native");
+    let args = ["checkup", "--offline"];
+    fs::write(case.0.home.join("native"), "#!/bin/sh\nexit 64\n").unwrap();
+    run(&mut case.probe(ROUTE, &args), SKIPPED);
+    delegated_checkup(&case);
+    run(
+        case.probe(ROUTE, &args)
+            .env("CAREERBREW_NATIVE", "off")
+            .env("CAREERBREW_PYTHON_HANDOFF", "private_word"),
+        SKIPPED,
+    );
+    let rows = case.events();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["reason"], "stream");
+    assert_eq!(rows[1]["reason"], "delegate");
+    assert!(rows.iter().all(|r| r["command"] == "checkup"));
+}
+
+#[test]
+fn server_launch_and_state_errors_never_ask_python_to_retry() {
+    for state_error in [false, true] {
+        let case = Case::new("");
+        let h = &case.0;
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let day = h.data.join("day");
+        fs::create_dir_all(&day).unwrap();
+        fs::write(h.data.join(".plaintext"), "").unwrap();
+        fs::write(
+            h.data.join("settings.yaml"),
+            format!("serve_port: {port}\nweb_server: python\n"),
+        )
+        .unwrap();
+        let launcher = h.home.join("launcher");
+        let mut cmd = Command::new(common::BIN);
+        base(&mut cmd, h);
+        cmd.env("CAREERBREW_NATIVE_PYTHON", &launcher)
+            .env("CAREERBREW_NOW", "2026-11-20T10:00:00+00:00")
+            .env("BROWSER", "/bin/false");
+        if state_error {
+            fs::write(day.join("web-token.json"),
+                r#"{"token":"synthetic-open-token-0123456789","created":"2026-11-20T09:00:00+00:00"}"#).unwrap();
+            fs::write(&launcher, "#!/bin/sh\nexec /bin/sleep 30\n").unwrap();
+            // The write receipt fails after the rename. We can still check
+            // that the exact child recorded in the state file was reaped.
+            cmd.env("CAREERBREW_RUST13_WRITE_TRACE", &day);
+            cmd.args(["notify", "open"]);
+        } else {
+            // This executable passes preflight but its interpreter is missing.
+            fs::write(&launcher, "#!/missing-synthetic-interpreter\n").unwrap();
+            cmd.arg("open");
+        }
+        fs::set_permissions(&launcher, fs::Permissions::from_mode(0o755)).unwrap();
+        let out = run(&mut cmd, 2);
+        assert!(String::from_utf8_lossy(&out.stdout).contains("the web app did not start"));
+        assert!(day.join("web-token.json").is_file());
+        let events = case.events();
+        assert_eq!(
+            events
+                .iter()
+                .filter(|row| row["event"] == "cli.error")
+                .count(),
+            1
+        );
+        if state_error {
+            let state: Value =
+                serde_json::from_slice(&fs::read(day.join("web.json")).unwrap()).unwrap();
+            let pid = i32::try_from(state["pid"].as_i64().unwrap()).unwrap();
+            assert!(pid > 0);
+            // SAFETY: signal zero only checks whether the process exists.
+            assert_eq!(unsafe { libc::kill(pid, 0) }, -1);
+            assert_eq!(
+                std::io::Error::last_os_error().raw_os_error(),
+                Some(libc::ESRCH)
+            );
+        } else {
+            assert!(!day.join("web.json").exists());
+        }
+    }
 }

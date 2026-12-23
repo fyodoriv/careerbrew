@@ -147,7 +147,8 @@ fn startup_flags_alone_use_the_start_route_once_and_respect_rollback() {
             let result = python
                 .env("CAREERBREW_NATIVE_BIN", BIN)
                 .args([
-                    "-I",
+                    "-P",
+                    "-s",
                     "-c",
                     r#"
 import json, os, sys

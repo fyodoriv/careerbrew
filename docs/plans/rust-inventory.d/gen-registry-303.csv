@@ -1,0 +1,4 @@
+xtask/src/gen_registry.rs,keep-native,rust-00,Native registry and route generator; replaces scripts/gen-registry.py
+xtask/src/gen_registry/export.rs,keep-native,rust-00,Argparse read that the registry generator runs until rust-26 generates the parser
+xtask/src/gen_policy_tables.rs,keep-native,rust-00,Native policy table generator from CPython Unicode data; replaces crates/policy/gen_tables.py
+xtask/tests/gen_registry.rs,keep-native,rust-00,Recorded-output tests of both generators

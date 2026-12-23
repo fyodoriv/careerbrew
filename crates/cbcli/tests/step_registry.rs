@@ -22,7 +22,9 @@ use std::fs;
 use std::process::{Command, Output};
 
 const KEPT: &str = include_str!("../../../tests/fixtures/frozen-native-routes.txt");
-const FIX: &str = "uv run python scripts/gen-registry.py";
+const FIX: &str = "cargo xtask gen-registry";
+#[path = "../../../xtask/src/gen_registry/export.rs"]
+mod export;
 
 // Each probe gets a new process. All generator writes go to its test home.
 fn home() -> Home {
@@ -39,19 +41,25 @@ fn live_probe(home: &Home, code: &str, args: &[&str]) -> Output {
     cmd.env("COLUMNS", "200")
         .env("CAREERBREW_EVENTS", "off")
         .env("CAREERBREW_NATIVE", "off")
-        .args(["-I", "-c"])
+        .env("GEN_EXPORT", export::EXPORT)
+        .args(["-P", "-s", "-c"])
         .arg(format!(
             r#"
-import argparse, contextlib, importlib.util, io, json, os, sys
+import argparse, contextlib, io, json, os, sys, types
 from pathlib import Path
 from careerbrew import actions
-spec = importlib.util.spec_from_file_location("gen_registry", "scripts/gen-registry.py")
-gen = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(gen)
+gen = types.ModuleType("gen_registry")
+exec(os.environ["GEN_EXPORT"], gen.__dict__)
 root = Path.home()
-gen.ROOT = root
 gen.REGISTRY = root / "registry.json"
 gen.ROUTES = root / "native-routes.txt"
+gen.read_routes = lambda text: dict(line.split() for line in text.splitlines() if line and not line.startswith(chr(35)))
+def write(argv):
+    fresh = gen.export()
+    gen.REGISTRY.write_text(gen.render(fresh))
+    gen.ROUTES.write_text("".join(f"{{r['name']}} python\n" for r in fresh["rows"] if "route" not in r))
+    return 0
+gen.main = write
 {code}
 "#
         ))
@@ -252,40 +260,6 @@ print(json.dumps(len(rejected)))
 }
 
 #[test]
-fn fresh_export_matches_every_byte_and_restores_the_terminal_width() {
-    let h = home();
-    fs::write(h.home.join("registry.json"), REGISTRY).unwrap();
-    fs::copy(
-        repo().join("config/native-routes.txt"),
-        h.home.join("native-routes.txt"),
-    )
-    .unwrap();
-    let result = observe(
-        &h,
-        r#"
-fresh = gen.export()
-print(json.dumps([gen.render(fresh), os.environ["COLUMNS"],
-    gen.stale(gen.REGISTRY.read_text(), gen.ROUTES.read_text()),
-    "%d.%d" % sys.version_info[:2]]))
-"#,
-        &[],
-    );
-    assert!(result[0].as_str() == Some(REGISTRY), "{FIX}");
-    assert_eq!(result[1], "200");
-    assert_eq!(result[2], json!([]), "{FIX}");
-    let meta = &committed()["meta"];
-    let pinned = include_str!("../../../.python-version")
-        .trim()
-        .split('.')
-        .take(2)
-        .collect::<Vec<_>>()
-        .join(".");
-    assert_eq!(meta["columns"], 80);
-    assert_eq!(meta["python"], pinned);
-    assert_eq!(meta["python"], result[3]);
-}
-
-#[test]
 fn live_parser_catalog_and_compiled_rows_match_the_current_frozen_pair() {
     let result = observe(
         &home(),
@@ -379,45 +353,6 @@ fn adding_a_route_is_safe_but_retirement_requires_evidence() {
     assert_eq!(retired(kept, &rows), BTreeSet::from(["init"]));
     rows.remove(1);
     assert_eq!(retired(kept, &rows), BTreeSet::from(["init"]));
-}
-
-#[test]
-fn stale_check_reports_the_row_page_route_file_and_repair() {
-    let h = home();
-    let mut registry = committed();
-    registry["rows"][0]["help"] = json!("changed by hand");
-    registry["help"]
-        .as_object_mut()
-        .unwrap()
-        .remove("config set")
-        .unwrap();
-    fs::write(h.home.join("registry.json"), registry.to_string()).unwrap();
-    fs::write(h.home.join("native-routes.txt"), "init native\n").unwrap();
-    let out = probe(&h, "sys.exit(gen.main(['--check']))", &[]);
-    assert_eq!(out.status.code(), Some(1));
-    let err = String::from_utf8(out.stderr).unwrap();
-    let row = format!("rows.{}", registry["rows"][0]["name"].as_str().unwrap());
-    for needle in [row.as_str(), "help['config set']", "native-routes.txt", FIX] {
-        assert!(err.contains(needle), "missing {needle} in {err}");
-    }
-}
-
-#[test]
-fn regeneration_preserves_native_routes_and_defaults_new_ones_to_python() {
-    let h = home();
-    let path = h.home.join("native-routes.txt");
-    fs::write(&path, "actions native\ngone.away native\n").unwrap();
-    let out = probe(&h, "sys.exit(gen.main([]))", &[]);
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let text = fs::read_to_string(path).unwrap();
-    assert!(text.lines().any(|line| line == "actions native"));
-    assert!(text.lines().any(|line| line == "init python"));
-    assert!(!text.contains("gone.away"));
-    assert!(fs::read_to_string(h.home.join("registry.json")).unwrap() == REGISTRY);
 }
 
 #[test]

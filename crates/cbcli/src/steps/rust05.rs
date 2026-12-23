@@ -27,7 +27,7 @@ use careerbrew_vault::canon::Canon;
 use careerbrew_vault::receipts::{ReceiptError, Receipts, Runtime};
 use careerbrew_vault::store::Store;
 use careerbrew_vault::transfer::Context;
-use std::io::{IsTerminal, Write};
+use std::io::Write;
 use std::path::Path;
 
 /// The route keys this module serves. Each one must be routed `native` in
@@ -378,7 +378,12 @@ fn config_show(ctx: &Ctx, store: &Store, terms: &[String]) -> Option<Outcome> {
     if vault.root != ctx.root {
         return None;
     }
-    let rows = careerbrew_setup::team_settings::effective_rows(&vault, &settings, rows)?;
+    let rows = careerbrew_setup::team_settings::effective_rows(
+        &vault,
+        &settings,
+        rows,
+        ctx.team_defaults_present(),
+    )?;
     let mut out = String::new();
     for row in &rows {
         let key = map_text(row, "key")?;
@@ -815,9 +820,7 @@ pub(super) fn approvals_request_lines(args: &Parsed, ctx: &Ctx) -> Option<Vec<St
 
 fn approvals_decide(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
     // `cli._owner_terminal`; `actions.OWNER_UI` is set only in the web app.
-    let owner = std::io::stdin().is_terminal()
-        || std::env::var("CAREERBREW_TEST_OWNER").as_deref() == Ok("1");
-    if !owner {
+    if !ctx.owner_input() {
         return ok(
             "only you set goals: run this in your own terminal, or use Goals in the web app\n"
                 .into(),

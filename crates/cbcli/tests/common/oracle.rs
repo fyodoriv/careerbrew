@@ -4,10 +4,10 @@ use crate::common::{self, Home, Observed, Setup, Side};
 use serde_json::{json, Value};
 use std::{cell::Cell, fs, path::PathBuf, process::Command, sync::Mutex};
 
-const PIN: &str = "7a3aa98ffb12d28af038aab77113b62b2bfed486";
+const PIN: &str = "fcdc6b83870db7791602c9866eb8ec6fedec2421";
 // Recording always uses PIN. Replay may use a reviewed older tree while
 // independent suites move to the current Python revision.
-const REPLAY_PINS: &[&str] = &[PIN];
+const REPLAY_PINS: &[&str] = &[PIN, "7a3aa98ffb12d28af038aab77113b62b2bfed486"];
 const ZONE: &str = "UTC";
 
 fn accepts_revision(revision: &str, writing: bool) -> bool {
@@ -154,9 +154,23 @@ pub fn start_with(home: &Home, args: &[&str], mask: fn(&str, String) -> String) 
     // checkout override is part of the signature on both sides.
     let env: Vec<_> = cmd
         .get_envs()
-        .filter(|(key, _)| !matches!(key.to_str(), Some("BUILD_ROOT" | "STEP_BIN" | "STEP_EXEC")))
-        .map(|(key, value)| {
+        .filter(|(key, _)| {
+            !matches!(key.to_str(), Some("BUILD_ROOT" | "STEP_BIN" | "STEP_EXEC"))
+                && *key != common::MODEL_SERVERS
+        })
+        // The model guard is no input of a case: a value without it is.
+        .filter_map(|(key, value)| {
             let value = value.unwrap().to_str().unwrap();
+            let value = if key == "PYTHONPATH" {
+                value
+                    .strip_prefix(&common::model_guard())?
+                    .strip_prefix(':')?
+            } else {
+                value
+            };
+            Some((key, value))
+        })
+        .map(|(key, value)| {
             let value = if key == "PATH" {
                 value.replace(&tools, "<tools>")
             } else {
@@ -402,13 +416,36 @@ pub fn prepare_setup(setup: &Setup) -> Home {
     home
 }
 
+// Recorded answers are older than US-133: drop the `day run --json` key a home
+// without a `grow` goal prints, the two new pass-through words, and the
+// `growth_share_max` setting (its `config show` line and its name in the list).
+fn before_us133(stdout: &str) -> String {
+    const GROWTH: &str = r#", "growth": {"goal": null, "suggest": "careerbrew goals set \"Grow into AI engineering\" --kind grow --topics \"ai engineering\" --minutes 30", "lane": null}"#;
+    stdout
+        .replace(GROWTH, "")
+        .replace(r#""review", "teach", "lesson"]"#, r#""review"]"#)
+        .replace("growth_share_max, ", "")
+        .split_inclusive('\n')
+        .filter(|line| !line.starts_with("growth_share_max "))
+        .collect()
+}
+
+#[test]
+fn recorded_answers_drop_only_what_us133_added() {
+    let now = "a 1\ngrowth_share_max   50  default\nwork_claim_minutes 30\nkeys: x, growth_share_max, y\n";
+    assert_eq!(
+        before_us133(now),
+        "a 1\nwork_claim_minutes 30\nkeys: x, y\n"
+    );
+}
+
 pub fn result(observed: &Observed) -> Value {
     // The new-user help includes the public feedback destination. Compare
     // the exact bytes without duplicating an account name in each record.
     let stdout = if observed.stdout.contains("gh issue create -R ") {
         json!({"sha256": careerbrew_day::sha256_hex(&observed.stdout)})
     } else {
-        json!(observed.stdout)
+        json!(before_us133(&observed.stdout))
     };
     json!({"code": observed.code, "stdout": stdout, "files": observed.files, "events": observed.events})
 }
