@@ -1754,7 +1754,7 @@ fn project_since_reports_only_what_the_saved_rows_can_answer() {
         &["work", "project", "check", "auto", "--since"],
         "host policy",
     );
-    native_tty_refusal(&home, &all, "a terminal can read the checked repo");
+    assert_same_tty(&home, &all, "a terminal reports a missing repo connector");
     same(
         &home,
         &["work", "project", "check", "local", "--since"],
@@ -3020,11 +3020,40 @@ fn work_project_sync_refuses_what_it_cannot_prove() {
     );
     let feed = projects_home("sync-feed");
     plant(&feed, "work/feed/events.jsonl", "");
-    refused(
+    same(
         &feed,
         &["work", "project", "sync"],
-        "work.project.sync with feed events",
+        "work.project.sync with an empty feed",
     );
+}
+
+#[test]
+fn project_sync_reads_a_local_memory_file_with_feed_records() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "sync-with-memory-and-feed",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            (
+                "work/projects.yaml",
+                "projects: {alpha: {sources: [], memory: notes.md}}\n",
+            ),
+            ("notes.md", "# Synthetic working notes\n"),
+            (
+                "work/feed/events.jsonl",
+                r#"{"id":"ev-1","source":"slack","triage":"ask","title":"Synthetic question","at":"2026-11-20T08:00:00+00:00"}"#,
+            ),
+        ],
+    });
+    let (seen, _) = compare_live(
+        &home,
+        &["work", "project", "sync"],
+        true,
+        "read a changed memory file with a populated feed",
+    );
+    assert!(seen.stdout.contains("1 changed file"), "{seen:?}");
 }
 
 #[test]
@@ -4712,6 +4741,7 @@ fn unsupported_documents_and_outlines_reach_python_without_a_native_write() {
         "doc-link",
         "explain-control",
         "explain-inside",
+        "explain-link",
         "explain-short",
     ] {
         let home = prepare_step(
@@ -4746,7 +4776,7 @@ fn unsupported_documents_and_outlines_reach_python_without_a_native_write() {
                         symlink("export", out).unwrap();
                     }
                     "out-directory" => fs::create_dir_all(out.join("prd-alpha.md")).unwrap(),
-                    "doc-link" => {
+                    "doc-link" | "explain-link" => {
                         fs::write(root.join("real.md"), "## Problem\n- TODO\n").unwrap();
                         symlink("real.md", doc).unwrap();
                     }
@@ -4796,8 +4826,11 @@ fn unsupported_documents_and_outlines_reach_python_without_a_native_write() {
         if case == "explain-short" {
             args.push("--short");
         }
-        if case == "checked" {
-            same(&home, &args, "PRD with a checked source");
+        if matches!(
+            case,
+            "checked" | "explain-inside" | "explain-short" | "explain-link"
+        ) {
+            same(&home, &args, case);
         } else {
             assert_refused_unwritten(&home, &args, case);
             refused(&home, &args, case);
@@ -5426,4 +5459,86 @@ fn a_new_quiet_project_matches_python_except_for_the_generated_id() {
     let expected = observe_quiet(&Side::Python);
     assert_eq!(expected.0, Some(0));
     assert_eq!(observe_quiet(&Side::Native), expected);
+}
+
+#[test]
+fn adding_a_source_also_normalizes_and_merges_saved_aliases() {
+    strict(NOW);
+    let home = shown_home(
+        "source-repairs-aliases",
+        "projects:\n  alpha:\n    tasks: []\n    sources:\n    - {kind: tracker, ref: 'https://example.com/browse/DEMO-1', checked_at: '2026-11-19T09:00:00+00:00'}\n    - {kind: tracker, ref: DEMO-1, reference: true}\n",
+    );
+    same(
+        &home,
+        &[
+            "work",
+            "project",
+            "source",
+            "alpha",
+            "repo",
+            "example/synthetic",
+        ],
+        "add a source with one existing tracker alias",
+    );
+    let saved = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+    let records = careerbrew_setup::value::yaml_read(&saved).unwrap();
+    let sources = records["projects"]["alpha"]["sources"].as_array().unwrap();
+    assert_eq!(sources.len(), 2);
+    assert_eq!(sources[0]["ref"], "DEMO-1");
+    assert_eq!(sources[0]["reference"], true);
+}
+
+#[test]
+fn project_since_compares_a_repository_read_in_a_terminal() {
+    strict(NOW);
+    let provider = tempfile::tempdir().unwrap();
+    let api = provider.path().join("api.github.com");
+    std::fs::create_dir(&api).unwrap();
+    std::fs::write(
+        api.join("repos_demo_sample_pulls.json"),
+        r#"[{"number":1,"updated_at":"2026-11-20T08:00:00Z"},{"number":2,"updated_at":"2026-11-19T09:00:00Z"}]"#,
+    )
+    .unwrap();
+    let mut home = prepare_setup(&Setup {
+        id: "terminal-since-repo",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("work/projects.yaml", "projects: {alpha: {sources: [{kind: repo, ref: demo/sample, checked_at: '2026-11-20T07:00:00+00:00'}]}}\n"),
+            ("work/connectors.yaml", "connectors: [{kind: github, token: 'env:CB_SYNTHETIC_TOKEN'}]\n"),
+        ],
+    });
+    with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        provider.path().to_str().unwrap(),
+    );
+    with_env(&mut home, "CB_SYNTHETIC_TOKEN", "synthetic");
+    assert_same_tty(
+        &home,
+        &["work", "project", "check", "alpha", "--since"],
+        "a stamped repository",
+    );
+}
+
+#[test]
+fn a_terminal_absorbs_a_note_by_the_project_named_in_its_content() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "absorb-by-document-name",
+        cli: &[&["work", "project", "add", "alpha"]],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("note.md", "Decision: alpha ships this week.\n"),
+        ],
+    });
+    let note = home.data.join("note.md");
+    let path = note.to_str().unwrap();
+    assert_same_tty(
+        &home,
+        &["work", "project", "absorb", path],
+        "match a project from the file text",
+    );
 }

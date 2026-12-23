@@ -1092,7 +1092,12 @@ fn wave4_commands_refuse_what_they_do_not_port() {
         ),
     ];
     for (words, label) in refused {
-        check(&home, &words, false, label);
+        check(
+            &home,
+            &words,
+            label == "draft.replace: a session claims first",
+            label,
+        );
     }
     let sealed = prepare_setup(&Setup {
         id: "draft-sealed",
@@ -1471,4 +1476,64 @@ fn a_plugin_that_grants_business_reading_refuses() {
         files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
     });
     assert_same(&home, &["work", "agent", "show"][..], true, "plugin grant");
+}
+
+#[test]
+fn draft_fit_reads_a_home_relative_thread_with_a_fractional_timestamp() {
+    strict(NOW);
+    let home = common::prepare_step(
+        &Setup {
+            id: "draft-home-thread",
+            cli: &[],
+            files: &[(".plaintext", "")],
+        },
+        tempfile::tempdir().unwrap(),
+        |home, _| {
+            std::fs::write(
+                home.home.join("thread.json"),
+                r#"[{"ts":1234.25,"text":"Thanks for the synthetic review."}]"#,
+            )
+            .unwrap();
+        },
+    );
+    let (seen, _) = common::compare_live(
+        &home,
+        &["draft", "fit", "--thread", "~/thread.json", "--json"],
+        true,
+        "home-relative thread with decimal timestamp",
+    );
+    assert_eq!(seen.code, Some(0));
+    assert!(seen.stdout.contains("1234.25"));
+}
+
+#[test]
+fn a_plugin_grant_shows_a_saved_draft_through_a_pipe() {
+    strict(NOW);
+    let home = common::prepare_step(
+        &Setup {
+            id: "draft-plugin-business-grant",
+            cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+            files: &[(".plaintext", "")],
+        },
+        tempfile::tempdir().unwrap(),
+        |home, setup| {
+            common::python_setup(home, setup);
+            std::fs::write(home.home.join("reply.txt"), "Synthetic draft reply.\n").unwrap();
+            let done = common::python(
+                home,
+                &["draft", "replace", "chat:sample", "--file", "~/reply.txt"],
+            )
+            .env("CAREERBREW_NATIVE", "off")
+            .output()
+            .unwrap();
+            assert!(done.status.success(), "{done:?}");
+        },
+    );
+    let (seen, _) = common::compare_live(
+        &home,
+        &["draft", "show", "chat:sample"],
+        true,
+        "plugin grants saved draft access",
+    );
+    assert!(seen.stdout.contains("Synthetic draft reply."));
 }

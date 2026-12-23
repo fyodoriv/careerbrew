@@ -57,7 +57,7 @@ pub const STEP: super::Step = super::Step {
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !matches!(
         name,
-        "research.page" | "mail.scan" | "work.agent.show" | "work.claim.list"
+        "research.page" | "mail.scan" | "work.agent.show" | "work.claim.list" | "draft.show"
     ) && ctx.plugins_grant_business()
     {
         return None;
@@ -80,7 +80,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "draft.show" => {
             let out = work::draft_show(args, ctx)?;
             // The draft's text is a plain `print`; an error line is `say`.
-            if ctx.terminal() && out.code == 0 {
+            if work::show_work_records(ctx, false)? && out.code == 0 {
                 return Some(out);
             }
             (out, Said::One)
@@ -228,6 +228,16 @@ fn plain_ts_number(text: &str) -> bool {
         && (text == "0" || !text.starts_with('0'))
 }
 
+/// The number's shortest JSON spelling must match Python's float spelling.
+fn plain_fractional_ts(text: &str) -> bool {
+    text.contains('.')
+        && plain_ts_text(text)
+        && text.parse::<f64>().ok().is_some_and(|value| {
+            serde_json::to_string(&value)
+                .is_ok_and(|shown| shown == careerbrew_vault::json_yaml::python_json_float(value))
+        })
+}
+
 /// One thread message whose reading is certain on both sides.
 fn plain_message(message: &Json) -> bool {
     let Json::Object(pairs) = message else {
@@ -244,7 +254,7 @@ fn plain_message(message: &Json) -> bool {
     let ts_ok = match message.get("ts") {
         None => true,
         Some(Json::Str(text)) => plain_ts_text(text),
-        Some(Json::Number(text)) => plain_ts_number(text),
+        Some(Json::Number(text)) => plain_ts_number(text) || plain_fractional_ts(text),
         Some(_) => false,
     };
     let mine_ok = matches!(message.get("mine"), None | Some(Json::Bool(_)));
@@ -325,10 +335,12 @@ fn thread_error(path: &str) -> Option<&'static str> {
 
 fn draft_fit(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let thread = args.text("thread")?;
-    if !plain_path(thread) {
+    if thread.is_empty() {
         return None;
     }
-    if let Some(class) = thread_error(thread) {
+    let home = || std::env::var("HOME").ok();
+    let thread = crate::events::expand_user(thread, home())?;
+    if let Some(class) = thread_error(&thread) {
         let failed = Outcome {
             stdout: format!("error: could not read the thread file: {class} (breaks US-98)\n"),
             stderr: String::new(),
@@ -337,16 +349,20 @@ fn draft_fit(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         };
         return super::said(failed, terms, super::Said::One);
     }
-    if !plain_thread(&read_text(thread)?) {
+    if !plain_thread(&read_text(&thread)?) {
         return None;
     }
     // Python reads `--draft ""` as no draft.
-    let draft = args.text("draft").filter(|path| !path.is_empty());
-    if let Some(path) = draft {
-        if !plain_path(path) || !draft_text(&read_text(path)?) {
-            return None;
+    let draft = match args.text("draft").filter(|path| !path.is_empty()) {
+        Some(path) => {
+            let path = crate::events::expand_user(path, home())?;
+            if !draft_text(&read_text(&path)?) {
+                return None;
+            }
+            Some(path)
         }
-    }
+        None => None,
+    };
     let seen = args.text("seen");
     if seen.is_some_and(|value| !plain_ts_text(value)) {
         return None;
@@ -357,8 +373,8 @@ fn draft_fit(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     let (code, json) = careerbrew_sessions::cli::draft_fit(
         &ctx.root,
-        Path::new(thread),
-        draft.map(Path::new),
+        Path::new(&thread),
+        draft.as_deref().map(Path::new),
         seen,
         major,
         true,
@@ -1080,23 +1096,42 @@ pub(crate) mod work {
     // ---------- work claim take ----------
 
     pub(super) fn claim_take(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-        let session = args.text("session")?;
+        take_claim(
+            args.text("resource")?,
+            args.text("session")?,
+            args.int("minutes"),
+            ctx,
+            false,
+        )
+    }
+
+    fn take_claim(
+        resource_arg: &str,
+        session: &str,
+        requested_minutes: Option<i64>,
+        ctx: &Ctx,
+        for_draft: bool,
+    ) -> Option<Outcome> {
+        let session_error = |message: &str| {
+            if for_draft {
+                draft_fail(message, 2)
+            } else {
+                served(format!("error: {message} (breaks US-107)\n"), 2)
+            }
+        };
         if !plain(session) {
             return None;
         }
-        let res = resource(args.text("resource")?)?;
+        let res = resource(resource_arg)?;
         let vault = vault()?;
         let store = vault.store();
         let b = base(&store, ctx)?;
-        let minutes = match args.int("minutes") {
+        let minutes = match requested_minutes {
             Some(minutes) => minutes,
             None => setting_int(&b.settings, "work_claim_minutes", 30)?,
         };
         if !(1..=480).contains(&minutes) {
-            return served(
-                "error: --minutes: a claim lasts 1 to 480 minutes (breaks US-107)\n".into(),
-                2,
-            );
+            return session_error("--minutes: a claim lasts 1 to 480 minutes");
         }
         let path = ctx.root.join(SESSIONS);
         let lock = careerbrew_vault::lock::lock_path(&path);
@@ -1111,17 +1146,18 @@ pub(crate) mod work {
                 && [text(s, "id"), text(s, "project")].contains(&Some(session)))
         });
         if !known {
-            let terms = ctx.say_terms()?;
             let message = super::super::rust15::no_session(session)?;
+            if for_draft {
+                return session_error(&message);
+            }
+            let terms = ctx.say_terms()?;
             let line = format!("error: {message} (breaks US-107)");
             let line = careerbrew_policy::outputs::redact(&line, &terms);
             return served(format!("{line}\n"), 2);
         }
         let s = match live(session, &st, &b.today, &store, &ctx.root)? {
             Live::Session(s) => s,
-            Live::Refused(message) => {
-                return served(format!("error: {message} (breaks US-107)\n"), 2)
-            }
+            Live::Refused(message) => return session_error(&message),
         };
         let sid = text(&s, "id")?.to_owned();
         let Ok(write_lock) = careerbrew_vault::lock::acquire_exact(&lock) else {
@@ -1163,9 +1199,14 @@ pub(crate) mod work {
                     format!("{}:(hidden)", res.split(':').next()?)
                 };
                 emit(ctx, "work.claim", &[("status", quote("held"))]);
-                return served(format!(
-                    "error: {resource} is claimed by session {owner} until {hhmm}: skip it (the claim ends when that session releases it, ends, or at that time) (breaks US-107)\n"
-                ), 1);
+                let message = format!(
+                    "{resource} is claimed by session {owner} until {hhmm}: skip it (the claim ends when that session releases it, ends, or at that time)"
+                );
+                if for_draft {
+                    emit(ctx, "draft.replace", &[("status", quote("claimed"))]);
+                    return draft_fail(&message, 1);
+                }
+                return served(format!("error: {message} (breaks US-107)\n"), 1);
             }
         }
         let Some(claims) = list_mut(&mut st, "claims") else {
@@ -1192,6 +1233,9 @@ pub(crate) mod work {
             "work.claim",
             &[("status", quote(status)), ("minutes", minutes.to_string())],
         );
+        if for_draft {
+            return served(String::new(), 0);
+        }
         let verb = if renewed { "renewed" } else { "claimed" };
         let hhmm = until.get(11..16)?;
         served(
@@ -1468,7 +1512,7 @@ pub(crate) mod work {
     }
     // ---------- work claim list ----------
 
-    fn show_work_records(ctx: &Ctx, json: bool) -> Option<bool> {
+    pub(super) fn show_work_records(ctx: &Ctx, json: bool) -> Option<bool> {
         let business = ctx.terminal()
             || (ctx.plugins_present()
                 && careerbrew_setup::plugins::effective_policy()
@@ -1812,7 +1856,7 @@ pub(crate) mod work {
     /// `cmd_draft_show`: the saved text where business data shows, else its
     /// length.
     pub(super) fn draft_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-        let show = ctx.shows_business()?;
+        let show = show_work_records(ctx, false)?;
         // Python cannot print the stored text where stdout is not UTF-8.
         if show && !super::super::unowned::utf8_stdout() {
             return None;
@@ -1841,19 +1885,20 @@ pub(crate) mod work {
         )
     }
 
-    /// `cmd_draft_replace` without `--session`,
-    /// for a draft file of printable ASCII lines.
+    /// Replace one draft after checking or taking the session's claim.
     pub(super) fn draft_replace(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-        let file = args.text("file")?;
-        if !super::plain_path(file) || !args.text("session").unwrap_or("").is_empty() {
+        let raw_file = args.text("file")?;
+        let session = args.text("session").unwrap_or("");
+        if raw_file.is_empty() {
             return None;
         }
         // `_draft_text(a.file)` runs before `drafts.replace` checks the target.
-        let body = match super::read(file)? {
+        let file = crate::events::expand_user(raw_file, std::env::var("HOME").ok())?;
+        let body = match super::read(&file)? {
             super::Read::Text(body) if super::draft_text(&body) => super::universal_lines(body),
             super::Read::Text(_) => return None,
             super::Read::Missing => {
-                let name = super::file_name(file)?;
+                let name = super::file_name(raw_file)?;
                 return draft_fail(&format!("could not read {name}: FileNotFoundError"), 2);
             }
         };
@@ -1869,41 +1914,64 @@ pub(crate) mod work {
         }
         let vault = vault()?;
         let store = vault.store();
-        // `drafts._claim(target, "")`: `sessions.holder(res)`.
-        let res = resource(&format!("slack-draft:{target}"))?;
-        let b = base(&store, ctx)?;
-        let (_, st) = load_sessions(&store, &ctx.root.join(SESSIONS))?;
-        let now = b.clock.at.timestamp();
-        let open = open_ids(&st);
-        let held = list(&st, "claims").iter().find(|c| {
-            matches!(c, Canon::Map(c) if text(c, "resource") == Some(res.as_str()))
-                && holds(c, now, &open)
-        });
-        if let Some(Canon::Map(c)) = held {
-            let session = text(c, "session")?;
-            let hhmm = text(c, "until")?.get(11..16)?;
-            if !plain(session) {
-                return None;
-            }
-            emit(ctx, "draft.replace", &[("status", quote("claimed"))]);
-            return draft_fail(&format!("slack-draft:(hidden) is claimed by session {session} until {hhmm}: skip it, or pass that session's --session"), 1);
-        }
         let path = draft_path(&ctx.root, &target);
-        // A missing or incorrect key must not discard the saved draft.
+        let uses = format!("slack-draft:{target}");
+        // Validate the draft store before taking a claim that may be saved.
         if store.encryption_enabled() {
             store.read_bytes(&path, false).ok()?;
         }
-        let lock = careerbrew_sessions::drafts::locked(
+        if session.is_empty() {
+            let res = resource(&uses)?;
+            let b = base(&store, ctx)?;
+            let (_, st) = load_sessions(&store, &ctx.root.join(SESSIONS))?;
+            let now = b.clock.at.timestamp();
+            let open = open_ids(&st);
+            let held = list(&st, "claims").iter().find(|c| {
+                matches!(c, Canon::Map(c) if text(c, "resource") == Some(res.as_str()))
+                    && holds(c, now, &open)
+            });
+            if let Some(Canon::Map(c)) = held {
+                let session = text(c, "session")?;
+                let hhmm = text(c, "until")?.get(11..16)?;
+                if !plain(session) {
+                    return None;
+                }
+                emit(ctx, "draft.replace", &[("status", quote("claimed"))]);
+                return draft_fail(&format!("slack-draft:(hidden) is claimed by session {session} until {hhmm}: skip it, or pass that session's --session"), 1);
+            }
+        } else {
+            let claim = take_claim(&uses, session, None, ctx, true)?;
+            if claim.code != 0 {
+                return Some(claim);
+            }
+        }
+        let lock = match careerbrew_sessions::drafts::locked(
             &target,
             std::time::Duration::from_secs(10),
             &ctx.root.join("drafts"),
-        )
-        .ok()?;
-        // Recheck under the draft lock and replace atomically through Store.
-        if store.encryption_enabled() {
-            store.read_bytes(&path, false).ok()?;
+        ) {
+            Ok(lock) => lock,
+            Err(_) if session.is_empty() => return None,
+            Err(error) => {
+                if error.class == "DraftBusy" {
+                    emit(ctx, "draft.replace", &[("status", quote("busy"))]);
+                }
+                return draft_fail(&error.message, 2);
+            }
+        };
+        // Recheck under the draft lock and never hand over after a claim.
+        if store.encryption_enabled() && store.read_bytes(&path, false).is_err() {
+            if session.is_empty() {
+                return None;
+            }
+            return draft_fail("could not read the saved draft", 1);
         }
-        store.write_text(&path, &body).ok()?;
+        if store.write_text(&path, &body).is_err() {
+            return draft_fail(
+                "could not confirm the draft write; check the saved draft before retrying",
+                1,
+            );
+        }
         let Ok(back) = store.read_text(&path, None, false) else {
             return draft_fail("could not read the saved draft", 1);
         };
@@ -1925,7 +1993,6 @@ pub(crate) mod work {
             "draft.replace",
             &[("chars", sent.to_string()), ("status", quote("ok"))],
         );
-        let uses = format!("slack-draft:{target}");
         if args.flag("json") {
             return served(
                 format!("{{\"same\": true, \"sent_chars\": {sent}, \"uses\": {}, \"storage\": \"local\", \"chat_tool_saved\": false}}\n", quote(&uses)),

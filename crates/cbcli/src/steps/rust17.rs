@@ -1332,8 +1332,7 @@ fn accept_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             },
         );
     }
-    let mut updated = initial.clone();
-    for (name, record) in &mut updated {
+    for (index, (name, record)) in initial.iter().enumerate() {
         let Canon::Map(row) = record else {
             return None;
         };
@@ -1341,8 +1340,8 @@ fn accept_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let Some(promise) = lookup(row, "promise").ok()? else {
             continue;
         };
-        let mut fields = map_or_empty(Some(promise))?.to_vec();
-        let obs = map_or_empty(lookup(&fields, "pm_observation").ok()?)?;
+        let stored = map_or_empty(Some(promise))?;
+        let obs = map_or_empty(lookup(stored, "pm_observation").ok()?)?;
         if obs.is_empty() {
             continue;
         }
@@ -1354,55 +1353,72 @@ fn accept_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         if day.is_empty() {
             return Some(stale());
         }
-        let sent = std::fs::File::open(ctx.root.join(format!("day/.pm-sent-{day}.lock"))).ok()?;
-        sent.lock().ok()?;
-        let feed = std::fs::File::open(ctx.root.join("work/feed/.lock")).ok()?;
-        feed.lock().ok()?;
-        let revision = careerbrew_day::pm_learn::outcome_revision_locked(&ctx.root, &day).ok()?;
-        let decision = map_or_empty(lookup(&fields, "pm_decision").ok()?)?;
-        let state = stored_text(lookup(obs, "state").ok()?)?.to_owned();
-        if revision.is_empty()
-            || !is_str(lookup(obs, "revision").ok()?, &revision)
-            || is_str(lookup(decision, "revision").ok()?, &revision)
-            || truthy(lookup(row, "archived_at").ok()?)?
-            || !matches!(state.as_str(), "done" | "moved")
+        let sent_lock = ctx.root.join(format!("day/.pm-sent-{day}.lock"));
+        let feed_lock = ctx.root.join("work/feed/.lock");
+        if [&sent_lock, &feed_lock]
+            .iter()
+            .any(|lock| !super::record_state::usable(&ctx.root, lock))
         {
-            return Some(stale());
+            return None;
         }
-        let due = lookup(obs, "due").ok()??.clone();
-        let stamp = utc_stamp();
-        let accepted = Canon::Map(vec![
-            (ckey("revision"), ckey(&revision)),
-            (ckey("state"), ckey(&state)),
-            (ckey("day"), ckey(&day)),
-            (ckey("due"), due.clone()),
-            (ckey("accepted_at"), ckey(&stamp)),
-        ]);
-        pset(&mut fields, "pm_decision", accepted);
-        if state == "moved" {
-            if lookup(&fields, "original_due").ok()?.is_none() {
-                let original = lookup(&fields, "due").ok()??.clone();
-                pset(&mut fields, "original_due", original);
-            }
-            pset(&mut fields, "due", due);
-            pset(&mut fields, "pm_moved", Canon::Bool(true));
-        } else {
-            pset(&mut fields, "closed", ckey("done"));
-            pset(row, "archived_at", ckey(&stamp));
-        }
-        pset(row, "promise", Canon::Map(fields));
-        let text =
-            crate::pyyaml::safe_dump(&Canon::Map(vec![(ckey("projects"), Canon::Map(updated))]))?;
-        // From the first possible file creation, return a final status even
-        // if a later store operation fails. A second writer must never run.
-        let result = careerbrew_vault::lock::with_lock(&path, || {
-            if projects_load(&store, &path).as_ref() != Some(&initial) {
+        let apply = || -> Option<Outcome> {
+            let _sent = careerbrew_vault::lock::acquire_exact(&sent_lock).ok()?;
+            let _feed = careerbrew_vault::lock::acquire_exact(&feed_lock).ok()?;
+            let revision =
+                careerbrew_day::pm_learn::outcome_revision_locked(&ctx.root, &day).ok()?;
+            let decision = map_or_empty(lookup(stored, "pm_decision").ok()?)?;
+            let state = stored_text(lookup(obs, "state").ok()?)?.to_owned();
+            if revision.is_empty()
+                || !is_str(lookup(obs, "revision").ok()?, &revision)
+                || is_str(lookup(decision, "revision").ok()?, &revision)
+                || truthy(lookup(row, "archived_at").ok()?)?
+                || !matches!(state.as_str(), "done" | "moved")
+            {
                 return Some(stale());
             }
-            store.write_text(&path, &text).ok()?;
-            Some(out("PM promise outcome accepted\n".into(), 0))
-        });
-        return Some(result.ok().flatten().unwrap_or_else(|| {
+            let due = lookup(obs, "due").ok()??.clone();
+            let mut updated = initial.clone();
+            let Canon::Map(row) = &mut updated[index].1 else {
+                return None;
+            };
+            let mut fields = stored.to_vec();
+            let stamp = utc_stamp();
+            let accepted = Canon::Map(vec![
+                (ckey("revision"), ckey(&revision)),
+                (ckey("state"), ckey(&state)),
+                (ckey("day"), ckey(&day)),
+                (ckey("due"), due.clone()),
+                (ckey("accepted_at"), ckey(&stamp)),
+            ]);
+            pset(&mut fields, "pm_decision", accepted);
+            if state == "moved" {
+                if lookup(&fields, "original_due").ok()?.is_none() {
+                    let original = lookup(&fields, "due").ok()??.clone();
+                    pset(&mut fields, "original_due", original);
+                }
+                pset(&mut fields, "due", due);
+                pset(&mut fields, "pm_moved", Canon::Bool(true));
+            } else {
+                pset(&mut fields, "closed", ckey("done"));
+                pset(row, "archived_at", ckey(&stamp));
+            }
+            pset(row, "promise", Canon::Map(fields));
+            let text = crate::pyyaml::safe_dump(&Canon::Map(vec![(
+                ckey("projects"),
+                Canon::Map(updated),
+            )]))?;
+            // From the first possible file creation, return a final status even
+            // if a later store operation fails. A second writer must never run.
+            let result = careerbrew_vault::lock::with_lock(&path, || {
+                if projects_load(&store, &path).as_ref() != Some(&initial) {
+                    return Some(stale());
+                }
+                store.write_text(&path, &text).ok()?;
+                Some(out("PM promise outcome accepted\n".into(), 0))
+            });
+            result.ok().flatten()
+        };
+        return Some(apply().unwrap_or_else(|| {
             out(
                 "error: could not save the promise (breaks US-99)\n".into(),
                 1,

@@ -110,10 +110,22 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Ok(found) => found,
         Err(()) => return rest29::read_error(ctx, reference),
     };
-    // A terminal run reads a local file to match its project.
-    if terminal && kind == "doc" && named.is_none() {
-        return None;
-    }
+    let document = if terminal && kind == "doc" && named.is_none() {
+        // Python uses only the first 20,000 characters to match a name.
+        // The ASCII subset has the same name boundaries on both sides.
+        let path = std::path::Path::new(&norm);
+        let meta = path.symlink_metadata().ok()?;
+        if !meta.is_file() || meta.len() > 1024 * 1024 {
+            return None;
+        }
+        let text = std::fs::read_to_string(path).ok()?;
+        if !text.is_ascii() {
+            return None;
+        }
+        Some(text)
+    } else {
+        None
+    };
     let vault = vault_context()?;
     let store = vault.store();
     let work = ctx.root.join("work");
@@ -129,7 +141,7 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let every = load_projects(&store, &ctx.root)?;
         let name = match named {
             Some(name) => name.to_owned(),
-            None => match matched(&every, kind, &norm)? {
+            None => match matched(&every, kind, &norm, document.as_deref())? {
                 Ok(name) => name,
                 Err(message) => {
                     return Some(Plan::Error {
@@ -167,7 +179,12 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     return None;
                 }
                 if let Plan::Save { yaml, .. } = &again {
-                    store.write_text(&file, yaml).ok()?;
+                    if store.write_text(&file, yaml).is_err() {
+                        return Some(Plan::Error {
+                            message: "could not confirm the project write; check work project show before trying again".into(),
+                            locked: true,
+                        });
+                    }
                 }
                 Some(again)
             })??;
@@ -414,6 +431,53 @@ fn normalized_already(every: &[(String, Canon)]) -> Option<()> {
     Some(())
 }
 
+/// Normalize and merge the source rows in stored order before adding one.
+fn normalize_for_add(every: &mut [(String, Canon)]) -> Option<()> {
+    for (_, record) in every {
+        let Canon::Map(fields) = record else {
+            return None;
+        };
+        let Some(Canon::List(sources)) = fields.iter_mut().find_map(|(key, value)| {
+            matches!(key, Canon::Str(key) if key == "sources").then_some(value)
+        }) else {
+            return None;
+        };
+        let mut normalized: Vec<(String, String, Pairs)> = Vec::new();
+        for source in sources.iter() {
+            let row = plain_map(source)?;
+            let (kind, reference) = kind_ref(source)?;
+            let marked = get(row, "reference") == Some(&Canon::Bool(true));
+            let saved = if marked && kind != "tracker" {
+                reference.to_owned()
+            } else {
+                refs::source_ref(kind, reference)?.unwrap_or_else(|()| reference.to_owned())
+            };
+            if let Some((_, _, earlier)) = normalized
+                .iter_mut()
+                .find(|(k, r, _)| k == kind && r == &saved)
+            {
+                if marked {
+                    careerbrew_projects::views::set(earlier, "reference", Canon::Bool(true));
+                }
+                continue;
+            }
+            let mut row = row.to_vec();
+            if saved != reference {
+                careerbrew_projects::views::set(&mut row, "ref", Canon::Str(saved.clone()));
+                careerbrew_projects::views::set(&mut row, "checked_at", Canon::Null);
+                careerbrew_projects::views::set(&mut row, "status", Canon::Str(String::new()));
+                row.retain(|(key, _)| key != &Canon::Str("stale_reason".into()));
+            }
+            normalized.push((kind.to_owned(), saved, row));
+        }
+        *sources = normalized
+            .into_iter()
+            .map(|(_, _, row)| Canon::Map(row))
+            .collect();
+    }
+    Some(())
+}
+
 /// `add_source`'s change to one record: the new source last, and the same
 /// kind and ref dropped from its proposals.
 fn append_source(every: &mut [(String, Canon)], name: &str, kind: &str, norm: &str) -> Option<()> {
@@ -487,16 +551,17 @@ pub(super) fn source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let plan = || -> Option<Plan> {
         let mut every = load_projects(&store, &ctx.root)?;
-        normalized_already(&every)?;
+        let old = every.clone();
+        normalize_for_add(&mut every)?;
         if let Some(message) = unknown_text(&every, name)? {
-            return Some(Plan::Error {
+            return (old == every).then_some(Plan::Error {
                 message,
                 locked: true,
             });
         }
         let sources = sources_of(&every.iter().find(|(n, _)| n == name)?.1)?;
         if sources.iter().any(|s| kind_ref(s) == Some((kind, &norm))) {
-            return Some(Plan::Error {
+            return (old == every).then_some(Plan::Error {
                 message: format!("{kind} {norm} is already a source of {name}"),
                 locked: true,
             });
@@ -516,7 +581,12 @@ pub(super) fn source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return None;
         }
         if let Plan::Save { yaml, .. } = &again {
-            store.write_text(&file, yaml).ok()?;
+            if store.write_text(&file, yaml).is_err() {
+                return Some(Plan::Error {
+                    message: "could not confirm the project write; check work project show before trying again".into(),
+                    locked: true,
+                });
+            }
         }
         Some(again)
     })??;
@@ -547,7 +617,12 @@ fn channel_id(reference: &str) -> bool {
 
 /// `research.match_project(kind, norm)`: Ok(name), or Err with the
 /// `ProjectError` text of no match or a tie.
-fn matched(every: &[(String, Canon)], kind: &str, norm: &str) -> Option<Result<String, String>> {
+fn matched(
+    every: &[(String, Canon)],
+    kind: &str,
+    norm: &str,
+    document: Option<&str>,
+) -> Option<Result<String, String>> {
     let mine = refs::tokens(kind, norm)?;
     let lower = norm.to_ascii_lowercase();
     let mut scores: Vec<(&str, usize)> = Vec::new();
@@ -564,7 +639,12 @@ fn matched(every: &[(String, Canon)], kind: &str, norm: &str) -> Option<Result<S
             let theirs = refs::tokens(k, r)?;
             score += mine.iter().filter(|t| theirs.contains(t)).count();
         }
-        if lower.contains(name.as_str()) {
+        let mentions = document.is_some_and(|text| {
+            let pattern = format!(r"(?i-u:\b{}\b)", regex::escape(name));
+            regex::Regex::new(&pattern)
+                .is_ok_and(|pattern| pattern.is_match(&text[..text.len().min(20_000)]))
+        });
+        if lower.contains(name.as_str()) || mentions {
             score += 1;
         }
         if score > 0 {

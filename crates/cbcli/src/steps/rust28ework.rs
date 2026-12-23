@@ -149,7 +149,10 @@ const COLUMNS: &str = "name, title, group, parent, links, trackers";
 
 fn project_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let source = args.text("source")?;
-    if source.is_empty() || !printable(source) || source.trim() != source {
+    if source.is_empty()
+        || !source.chars().all(careerbrew_policy::text::is_printable)
+        || (!source.is_ascii() && !super::unowned::utf8_stdout())
+    {
         return None;
     }
     if source.starts_with("https://docs.google.com/spreadsheets/d/") {
@@ -188,16 +191,10 @@ fn project_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let message = if is_link(source) {
         "import reads a .csv or .json file, or a Google Sheets link (https://docs.google.com/spreadsheets/d/<id>/...); for another site, download the sheet as CSV and import the file".to_owned()
     } else {
-        let path = if source == "~" || source.starts_with("~/") {
-            let home = PathBuf::from(std::env::var_os("HOME")?);
-            source
-                .strip_prefix("~/")
-                .map_or(home.clone(), |path| home.join(path.trim_start_matches('/')))
-        } else if source.starts_with('~') {
-            return None;
-        } else {
-            PathBuf::from(source)
-        };
+        let path = PathBuf::from(crate::events::expand_user(
+            source,
+            std::env::var("HOME").ok(),
+        )?);
         if std::fs::symlink_metadata(&path).is_err() {
             format!("no file {source} (fix: give a .csv or .json file, or a Google Sheets link)")
         } else if path.is_file() {
@@ -590,7 +587,7 @@ fn read_rows(path: &Path, ctx: &Ctx) -> Option<ReadRows> {
     };
     let text = if real.starts_with(ctx.root.canonicalize().ok()?) {
         // `store.read_text`: a sealed file opens, and no newline changes.
-        match vault_context()?.store().read_text(path, None, true) {
+        match vault_context()?.store().read_text(path, None, false) {
             Ok(text) => text.unwrap_or_default(),
             Err(StoreError::Utf8) => return not_text(),
             Err(_) => return None,

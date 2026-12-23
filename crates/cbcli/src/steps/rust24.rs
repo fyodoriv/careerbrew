@@ -1162,6 +1162,79 @@ fn edit_source(ctx: &Ctx, name: &str, edit: SourceEdit<'_>) -> Option<Outcome> {
 
 /// Report only states determined by the saved record. A checked local
 /// file needs a stat, and a terminal may need to call an external reader.
+/// Read the standard GitHub connector for a non-plugin home. A custom API,
+/// proxy, or authentication error still uses the existing CLI path.
+fn repo_since(vault: &Context, reference: &str, stamp: &str) -> Option<Result<usize, String>> {
+    let valid_part = |part: &str| {
+        !part.is_empty()
+            && part != "."
+            && part != ".."
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+    };
+    let (owner, repo) = reference.split_once('/')?;
+    if !valid_part(owner) || !valid_part(repo) {
+        return None;
+    }
+    let store = vault.store();
+    let mut token = None;
+    for (path, key) in [
+        ("sources.yaml", "sources"),
+        ("connectors.yaml", "connectors"),
+    ] {
+        let map = read_map(&store, &vault.root.join("work").join(path))?;
+        let rows = match get(&map, key) {
+            None => &[][..],
+            Some(Canon::List(rows)) => rows,
+            _ => return None,
+        };
+        for row in rows {
+            let fields = plain_map(row)?;
+            if get(fields, "kind") != Some(&Canon::Str("github".into())) {
+                continue;
+            }
+            if get(fields, "api")
+                .is_some_and(|api| api != &Canon::Str("https://api.github.com".into()))
+            {
+                return None;
+            }
+            let Some(Canon::Str(reference)) = get(fields, "token") else {
+                return None;
+            };
+            token = Some(careerbrew_sources::resolve(reference).ok()?);
+            break;
+        }
+        if token.is_some() {
+            break;
+        }
+    }
+    let Some(token) = token else {
+        return Some(Err(
+            "no github connector (fix: careerbrew connect github)".into()
+        ));
+    };
+    let transport = careerbrew_sources::transport::Transport::from_env()
+        .within(std::time::Duration::from_secs(30));
+    if transport.proxied("api.github.com") {
+        return None;
+    }
+    let auth = format!("Bearer {token}");
+    let url = format!("https://api.github.com/repos/{reference}/pulls?state=all&sort=updated&direction=desc&per_page=50");
+    let pulls = transport
+        .get_json(&url, &[("Authorization", auth)], None)
+        .ok()?;
+    let mut count = 0;
+    for pull in pulls.as_array()? {
+        let updated = match pull.as_object()?.get("updated_at") {
+            None => "",
+            Some(value) => value.as_str()?,
+        };
+        count += usize::from(updated > stamp);
+    }
+    Some(Ok(count))
+}
+
 fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome> {
     if ctx.plugins_present() || !ctx.root.join("work").is_dir() {
         return None;
@@ -1230,6 +1303,13 @@ fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome>
                     "unknown",
                     format!("why: {}", careerbrew_memory::research::READING_OFF),
                 )
+            } else if kind == "repo" {
+                let when = || Some(format!("since {} UTC", stamp.get(..16)?.replace('T', " ")));
+                match repo_since(&vault, reference, stamp)? {
+                    Ok(0) => ("unchanged", when()?),
+                    Ok(count) => ("changed", format!("{count} change(s) {}", when()?)),
+                    Err(reason) => ("unknown", format!("why: {reason}")),
+                }
             } else {
                 return None;
             }
@@ -2529,13 +2609,14 @@ fn check_document(ctx: &Ctx, check: &str, doc: Document) -> Option<Outcome> {
     let real = std::fs::canonicalize(file).ok()?;
     let root = std::fs::canonicalize(&ctx.root).ok()?;
     let text = if real.starts_with(&root) {
-        if !matches!(doc, Document::Prd(_)) || root.join(file.strip_prefix(&ctx.root).ok()?) != real
+        let inside = real.strip_prefix(&root).ok()?;
+        if matches!(doc, Document::Prd(_)) && root.join(file.strip_prefix(&ctx.root).ok()?) != real
         {
             return None;
         }
         vault_context()?
             .store()
-            .read_text_nofollow(file, false)
+            .read_text_nofollow(&ctx.root.join(inside), false)
             .ok()?
     } else {
         std::fs::read_to_string(real).ok()?
@@ -4614,12 +4695,17 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
             return None;
         }
     }
-    // `feed.personal_ids()` reads every feed event: none here.
-    if !absent(&work.join("feed").join("events.jsonl")) {
+    let feed = store
+        .read_jsonl(&work.join("feed/events.jsonl"), false)
+        .ok()?;
+    if feed.iter().any(|row| {
+        plain_map(row).is_none_or(|fields| {
+            get(fields, "personal").is_some_and(truthy)
+                || !matches!(get(fields, "id"), Some(Canon::Str(_)))
+        })
+    }) {
         return None;
     }
-    // Python reads the evidence and the priority list before it writes
-    // notes; neither is ported here.
     if show
         && (!absent(&work.join("evidence.jsonl"))
             || !matches!(
@@ -4630,13 +4716,27 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let every = load_projects(&store, &ctx.root)?;
+    let mut has_memory = false;
     for (_, record) in &every {
         let pairs = plain_map(record)?;
-        // `normalize_sources` rewrites old refs; with no source it is a no-op.
-        if !matches!(get(pairs, "sources"), Some(Canon::List(items)) if items.is_empty()) {
+        let Some(Canon::List(sources)) = get(pairs, "sources") else {
             return None;
-        }
-        if get(pairs, "memory").is_some_and(truthy) {
+        };
+        if let Some(memory) = get(pairs, "memory").filter(|value| truthy(value)) {
+            let Canon::Str(memory) = memory else {
+                return None;
+            };
+            let expanded = crate::events::expand_user(memory, std::env::var("HOME").ok())?;
+            let file = ctx.root.join(expanded);
+            if !file.starts_with(&ctx.root) {
+                return None;
+            }
+            if !seal_is_certain(&ctx.root, &file) || !file.is_file() {
+                return None;
+            }
+            store.read_text_nofollow(&file, false).ok()?;
+            has_memory = true;
+        } else if !sources.is_empty() {
             return None;
         }
     }
@@ -4648,6 +4748,27 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
         if truthy(&state) {
             plain_map(&state)?;
         }
+    }
+    if has_memory {
+        super::rust16::pin_clock(&ctx.root)?;
+        let result = careerbrew_memory::memory_sync::run(&ctx.root, show);
+        return match result {
+            Ok(result) => sync_result(ctx, &result),
+            Err(error) => cli_error(
+                ctx,
+                "work.project",
+                &error.class.to_ascii_lowercase(),
+                &error.message,
+            )
+            .or_else(|| {
+                cli_error(
+                    ctx,
+                    "work.project",
+                    "runtimeerror",
+                    "could not complete project memory sync",
+                )
+            }),
+        };
     }
     under_lock(ctx, || ())?;
     if enabled {
@@ -4661,6 +4782,77 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
     } else {
         said(format!("{SYNC_OFF}\n"), 0)
     }
+}
+
+fn sync_result(ctx: &Ctx, result: &serde_json::Value) -> Option<Outcome> {
+    if result["enabled"] != true {
+        return said(format!("{SYNC_OFF}\n"), 0);
+    }
+    let input = &result["in"];
+    let output = &result["out"];
+    let counts = |row: &serde_json::Value, key: &str| row[key].as_u64().unwrap_or(0);
+    let (files, sources, proposed, links, status, unreadable) = (
+        counts(input, "files"),
+        counts(input, "sources"),
+        counts(input, "proposed"),
+        counts(input, "links"),
+        counts(input, "status"),
+        counts(input, "errors"),
+    );
+    let (notes, projects, removed, errors) = (
+        counts(output, "notes"),
+        counts(output, "projects"),
+        counts(output, "removed"),
+        counts(output, "errors"),
+    );
+    if files != 0 || unreadable != 0 {
+        emit_json(
+            ctx,
+            "work.memory.in",
+            &[
+                (
+                    "status",
+                    quoted(if unreadable == 0 { "ok" } else { "error" }),
+                ),
+                ("files", files.to_string()),
+                ("sources", sources.to_string()),
+                ("proposed", proposed.to_string()),
+                ("links", links.to_string()),
+                ("count", status.to_string()),
+                ("errors", unreadable.to_string()),
+            ],
+        );
+    }
+    if notes != 0 || errors != 0 {
+        emit_json(
+            ctx,
+            "work.memory.out",
+            &[
+                ("status", quoted(if errors == 0 { "ok" } else { "error" })),
+                ("notes", notes.to_string()),
+                ("projects", projects.to_string()),
+                ("errors", errors.to_string()),
+            ],
+        );
+    }
+    let mut shown = format!("memory in: {files} changed file(s): {sources} new source(s), {proposed} proposed, {links} link(s), {status} status line(s)");
+    if unreadable != 0 {
+        shown.push_str(&format!(", {unreadable} unreadable"));
+    }
+    shown.push_str(&format!(
+        "\nmemory out: {notes} new note(s) in {projects} project(s)"
+    ));
+    if removed != 0 {
+        shown.push_str(&format!(", {removed} note(s) of personal events removed"));
+    }
+    shown.push('\n');
+    if let Some(reason) = output["reason"]
+        .as_str()
+        .filter(|reason| !reason.is_empty())
+    {
+        shown.push_str(&format!("note: {reason}\n"));
+    }
+    said(shown, 0)
 }
 
 // ---------- wave 7: drill progress ----------

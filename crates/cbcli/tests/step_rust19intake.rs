@@ -68,3 +68,52 @@ fn route302_new_proofs() {
         assert_same(&h, &import, false, "snapshot");
     }
 }
+
+#[test]
+fn proof_yaml_and_home_cache_merge_with_the_existing_store() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = common::prepare_step(
+        &Setup {
+            id: "proof-yaml-cache",
+            cli: &[],
+            files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+        },
+        tempfile::tempdir().unwrap(),
+        |home, _| {
+            let cache = home.home.join("cache");
+            fs::create_dir(&cache).unwrap();
+            fs::write(home.home.join("seed.json"), format!("[{CLAIM}]")).unwrap();
+            let seed = common::python(home, &["work", "proofs", "save", "--file", "~/seed.json"])
+                .env("CAREERBREW_NATIVE", "off")
+                .output()
+                .unwrap();
+            assert!(seed.status.success(), "{seed:?}");
+            fs::write(
+                home.home.join("proofs.yaml"),
+                "claims:\n- claim: Built a test suite!\n  project: Sample\n  date: '2026-11-19'\n  status: merged\n  role: led\n  verdict: pass\n  round: 2\n",
+            )
+            .unwrap();
+            fs::write(cache.join("index.yaml"), format!("items: [{LINK}]\n")).unwrap();
+            fs::write(cache.join("next.jsonl"), format!("{CLAIM}\n")).unwrap();
+        },
+    );
+    common::assert_same(
+        &home,
+        &[
+            "work",
+            "proofs",
+            "save",
+            "--file",
+            "~/proofs.yaml",
+            "--json",
+        ],
+        true,
+        "save YAML against existing proof",
+    );
+    common::assert_same(
+        &home,
+        &["work", "proofs", "import", "~/cache", "--json"],
+        true,
+        "import from a home-relative indexed cache",
+    );
+}

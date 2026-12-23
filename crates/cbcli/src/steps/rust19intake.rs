@@ -1,5 +1,5 @@
-//! US-129. Save and merge proofs in one locked write. Snapshot creation,
-//! cache indexes and other input formats use their existing handover.
+//! US-129. Save and merge proofs in one locked write. Source snapshots
+//! and cache indexes that reference separate source files still hand over.
 use super::rust16::{out, pin_clock};
 use super::rust24::{emit_json, quoted};
 use super::Ctx;
@@ -18,19 +18,25 @@ pub const STEP: super::Step = super::Step {
 
 fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Intake reports counts and ids. Only the display commands show business text.
+    let argument = if name == "work.proofs.save" {
+        args.text("file").filter(|file| *file != "-")?
+    } else {
+        args.text("folder")?
+    };
+    let path_arg = crate::events::expand_user(argument, std::env::var("HOME").ok())?;
     let terms = ctx.say_terms()?;
     let vault = Context::from_env().ok()?;
     if vault.root != ctx.root {
         return None;
     }
     let store = vault.store();
-    if let Some(message) = bad_input(name, args)? {
+    if let Some(message) = bad_input(name, &path_arg)? {
         let failed = out(format!("error: {message} (breaks US-129)\n"), 2);
         return super::said(failed, &terms, super::Said::One);
     }
     let (action, verb, items) = match name {
-        "work.proofs.save" => ("save", "saved", save_file(args.text("file")?)?),
-        "work.proofs.import" => ("import", "imported", cache(&store, args.text("folder")?)?),
+        "work.proofs.save" => ("save", "saved", save_file(&path_arg)?),
+        "work.proofs.import" => ("import", "imported", cache(&store, &path_arg)?),
         _ => return None,
     };
     if items.is_empty() {
@@ -103,9 +109,9 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 /// `Some(message)` when Python refuses the input before it reads any proof.
 /// `Some(None)` means the input goes on to the save.
-fn bad_input(name: &str, args: &Parsed) -> Option<Option<&'static str>> {
+fn bad_input(name: &str, path: &str) -> Option<Option<&'static str>> {
     if name == "work.proofs.import" {
-        let folder = args.text("folder")?;
+        let folder = path;
         if folder.is_empty() || folder.starts_with('~') {
             return Some(None);
         }
@@ -117,7 +123,7 @@ fn bad_input(name: &str, args: &Parsed) -> Option<Option<&'static str>> {
         };
         return Some(missing.then_some("the evidence cache folder does not exist"));
     }
-    let file = args.text("file")?;
+    let file = path;
     if file == "-" || file.is_empty() || file.starts_with('~') {
         return Some(None);
     }
@@ -139,13 +145,19 @@ fn save_file(file: &str) -> Option<Vec<Value>> {
         return None;
     }
     let text = std::fs::read_to_string(file).ok()?;
-    let mut data: Value = serde_json::from_str(&text).ok()?;
-    // The save command reads JSON through the YAML loader.
-    if careerbrew_setup::value::yaml_read(&text).ok()? != data {
-        return None;
-    }
-    if data.is_object() {
-        data = data.get_mut("proofs")?.take();
+    let data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
+    list_entries(from_canon(&data))
+}
+
+const LIST_KEYS: &[&str] = &["proofs", "claims", "entries", "items"];
+const INDEX_NAMES: &[&str] = &["index.json", "index.yaml", "index.yml", "index.jsonl"];
+
+fn list_entries(mut data: Value) -> Option<Vec<Value>> {
+    if let Some(fields) = data.as_object_mut() {
+        let key = LIST_KEYS
+            .iter()
+            .find(|&&name| fields.get(name).is_some_and(Value::is_array))?;
+        data = fields.remove(*key)?;
     }
     match data {
         Value::Array(items) => Some(items),
@@ -162,8 +174,8 @@ fn cache(store: &Store, folder: &str) -> Option<Vec<Value>> {
         let entry = entry.ok()?;
         let name = entry.file_name();
         let name = name.to_str()?;
-        if matches!(name, "index.json" | "index.yaml" | "index.yml") {
-            return None;
+        if INDEX_NAMES.contains(&name) {
+            continue;
         }
         if name.ends_with(".jsonl") {
             if !entry.file_type().ok()?.is_file() {
@@ -173,12 +185,25 @@ fn cache(store: &Store, folder: &str) -> Option<Vec<Value>> {
         }
     }
     paths.sort();
+    if let Some(index) = INDEX_NAMES
+        .iter()
+        .map(|name| Path::new(folder).join(name))
+        .find(|path| path.is_file())
+    {
+        paths.insert(0, index);
+    }
     let mut items = Vec::new();
     for path in paths {
-        for line in store.read_text_nofollow(&path, false).ok()?.lines() {
-            if !line.trim().is_empty() {
-                items.push(serde_json::from_str(line).ok()?);
+        let text = store.read_text_nofollow(&path, false).ok()?;
+        if path.extension().is_some_and(|ext| ext == "jsonl") {
+            for line in careerbrew_policy::text::splitlines(&text) {
+                if !careerbrew_policy::text::strip(line).is_empty() {
+                    items.push(serde_json::from_str(line).ok()?);
+                }
             }
+        } else {
+            let data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
+            items.extend(list_entries(from_canon(&data))?);
         }
     }
     Some(items)
