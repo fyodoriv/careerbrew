@@ -942,15 +942,8 @@ fn open_refuses_a_busy_port_for_the_rust_server() {
         assert!(!h.data.join("day/web-token.json").exists());
         assert!(!h.data.join("day/web.json").exists());
     }
-    // `start` ends the same way, never with a start that reports success.
-    let out = run(&h, &browser, &["start", "--no-watch", "--no-refresh"], true);
-    assert_eq!(out.code, Some(2), "{}", out.stdout);
-    assert!(
-        out.stdout
-            .contains("error: the web app did not start on port "),
-        "{}",
-        out.stdout
-    );
+    // This home is not one the native `start` serves; `step_rust28j` has that case.
+    assert_refused(&h, &["start", "--no-watch", "--no-refresh"], "busy port");
 }
 
 /// A careerbrew server that nothing tracks is stopped and replaced (#118).
