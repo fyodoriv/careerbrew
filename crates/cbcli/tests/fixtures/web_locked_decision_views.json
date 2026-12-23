@@ -211,5 +211,106 @@
     "files": {
       "work/projects.yaml": "projects:\n  late:\n    title: Send a synthetic update\n    kind: promise\n    promise: {due: 2026-11-19, to: Synthetic reader, steps: {research: true}}\n    sources: [{kind: url, ref: 'https://example.com/follow-up'}]\n  later:\n    title: Review a synthetic draft\n    kind: promise\n    promise: {due: '2026-11-25'}\n"
     }
+  },
+  {
+    "route": "/api/tasks",
+    "body": "{\"title\":\"Synthetic follow-up\",\"impact\":4,\"hours\":1.25}",
+    "before": {
+      ".plaintext": "",
+      "settings.yaml": "timezone: Etc/UTC\n",
+      "work/tasks.yaml": "tasks:\n- {id: t007, title: Previous synthetic task, impact: 3, estimate_h: 1, status: open}\n"
+    },
+    "status": 200,
+    "answer": {
+      "task": {
+        "id": "t008",
+        "title": "Synthetic follow-up",
+        "impact": 4,
+        "urgency": 3,
+        "estimate_h": 1.25,
+        "competencies": [],
+        "due": null,
+        "status": "open",
+        "source": "user",
+        "added_at": "2026-11-20T10:00:00+00:00",
+        "why": "",
+        "links": []
+      }
+    },
+    "files": {
+      "work/tasks.yaml": "tasks:\n- id: t007\n  title: Previous synthetic task\n  impact: 3\n  estimate_h: 1\n  status: open\n- id: t008\n  title: Synthetic follow-up\n  impact: 4\n  urgency: 3\n  estimate_h: 1.25\n  competencies: []\n  due: null\n  status: open\n  source: user\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: ''\n  links: []\n"
+    },
+    "events": [
+      {
+        "event": "work.task",
+        "links": 0,
+        "source_kind": "user",
+        "status": "open",
+        "story": "us-70",
+        "web_links": 0
+      },
+      {
+        "event": "web.act",
+        "route": "tasks",
+        "status": "ok"
+      }
+    ]
+  },
+  {
+    "route": "/api/approvals/pending/decide",
+    "body": "{\"decision\":\"approved\",\"note\":\"  Leave a note  \"}",
+    "before": {
+      ".plaintext": "",
+      "settings.yaml": "timezone: Etc/UTC\n",
+      "approvals.json": "[{\"id\": \"done\", \"status\": \"approved\", \"title\": \"Earlier synthetic approval\", \"at\": \"2026-11-19T15:00:00+00:00\", \"decided_at\": \"2026-11-19T15:00:00+00:00\", \"note\": \"Keep this note\"}, {\"id\": \"pending\", \"status\": \"pending\", \"title\": \"Synthetic approval\", \"at\": \"2026-11-19T15:00:00+00:00\"}]"
+    },
+    "status": 200,
+    "answer": {
+      "approval": {
+        "id": "pending",
+        "status": "approved",
+        "title": "Synthetic approval",
+        "at": "2026-11-19T15:00:00+00:00",
+        "note": "Leave a note",
+        "decided_at": "2026-11-20T10:00:00+00:00"
+      }
+    },
+    "files": {
+      "approvals.json": "[\n  {\n    \"at\": \"2026-11-19T15:00:00+00:00\",\n    \"decided_at\": \"2026-11-19T15:00:00+00:00\",\n    \"id\": \"done\",\n    \"note\": \"Keep this note\",\n    \"status\": \"approved\",\n    \"title\": \"Earlier synthetic approval\"\n  },\n  {\n    \"at\": \"2026-11-19T15:00:00+00:00\",\n    \"decided_at\": \"2026-11-20T10:00:00+00:00\",\n    \"id\": \"pending\",\n    \"note\": \"Leave a note\",\n    \"status\": \"approved\",\n    \"title\": \"Synthetic approval\"\n  }\n]"
+    },
+    "events": [
+      {
+        "event": "approvals.decide",
+        "status": "approved"
+      },
+      {
+        "event": "web.act",
+        "route": "approvals.decide",
+        "status": "ok"
+      }
+    ]
+  },
+  {
+    "route": "/api/approvals/done/decide",
+    "body": "{\"decision\":\"rejected\",\"note\":\"A replay\"}",
+    "before": {
+      ".plaintext": "",
+      "settings.yaml": "timezone: Etc/UTC\n",
+      "approvals.json": "[{\"id\": \"done\", \"status\": \"approved\", \"title\": \"Earlier synthetic approval\", \"at\": \"2026-11-19T15:00:00+00:00\", \"decided_at\": \"2026-11-19T15:00:00+00:00\", \"note\": \"Keep this note\"}, {\"id\": \"pending\", \"status\": \"pending\", \"title\": \"Synthetic approval\", \"at\": \"2026-11-19T15:00:00+00:00\"}]"
+    },
+    "status": 400,
+    "answer": {
+      "error": "bad request: already approved"
+    },
+    "files": {
+      "approvals.json": "[{\"id\": \"done\", \"status\": \"approved\", \"title\": \"Earlier synthetic approval\", \"at\": \"2026-11-19T15:00:00+00:00\", \"decided_at\": \"2026-11-19T15:00:00+00:00\", \"note\": \"Keep this note\"}, {\"id\": \"pending\", \"status\": \"pending\", \"title\": \"Synthetic approval\", \"at\": \"2026-11-19T15:00:00+00:00\"}]"
+    },
+    "events": [
+      {
+        "event": "web.act",
+        "route": "approvals.decide",
+        "status": "refused"
+      }
+    ]
   }
 ]

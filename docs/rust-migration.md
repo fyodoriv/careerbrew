@@ -12879,3 +12879,5 @@ A saved Standup time with no offset uses the calendar zone. Commitments format a
 The interview guide resolves a saved id directly and reports sorted ids when several companies share the requested name. Career-ops history inputs outside the native reader remain in the saved Jobs and source history row.
 
 The Work and Standup comparisons cover installed ladders, project rank and source policies, typed Commitment dates, and a clock-change window. Damaged ranking, quiet and evidence fields have their own refusal entries.
+
+The task and approval comparisons preserve existing records when adding a task or deciding a pending receipt. A repeated approval is refused before a write and keeps the first answer.

@@ -55,7 +55,7 @@ POST /api/notifications/*;POST /api/promises/*,Existing notice or open promise c
 POST /api/pm/draft;POST /api/pm/send,"A draft or send with valid linked content, plugin settings or configured delivery route",crates/web/src/acts.rs::pm_draft;crates/web/src/pm_send.rs::decide;crates/web/src/pm_send.rs::decide_live,normal,done,#1923
 POST /api/pm/send,"A saved PM mark or connector entry is invalid, so repair it before sending.",crates/web/src/pm_send.rs::decide;crates/web/src/pm_send.rs::slack_token,rare,refuse,
 POST /api/pm/send,"Slack is not connected with a usable token, so run careerbrew connect slack with a user token that has chat:write.",crates/web/src/pm_send.rs::decide,state,refuse,
-POST /api/tasks;POST /api/tasks/*;POST /api/approvals/*,Existing task or receipt state prevents saving the decision,crates/web/src/acts.rs::task_add;crates/web/src/acts.rs::task_done;crates/web/src/acts.rs::approval_decide,state,port,#1831
+POST /api/tasks;POST /api/tasks/*;POST /api/approvals/*,Existing task or receipt state prevents saving the decision,crates/web/src/acts.rs::task_add;crates/web/src/acts.rs::task_done;crates/web/src/acts.rs::approval_decide,state,done,#1923
 POST /api/tasks;POST /api/tasks/*;POST /api/approvals/*,"The task or receipt request contains invalid fields, so reload the form and correct them.",crates/web/src/acts.rs::task_add;crates/web/src/acts.rs::task_done;crates/web/src/acts.rs::approval_decide,rare,refuse,
 POST /api/watch/*,"The watcher state is unavailable, so check the running watcher before trying again.",crates/web/src/watch_acts.rs::post,state,refuse,
 POST /api/watch/*,Watch on when no watcher is running,crates/web/src/watch_acts.rs::post,normal,done,#1808
@@ -283,3 +283,5 @@ GET /api/work;GET /api/priority,"Project priority is saved as text, so set it ag
 GET /api/work;GET /api/work/projects,"A saved quiet date is invalid, so set the project quiet date again.",crates/projects/src/views.rs::Projects::read,rare,refuse,
 GET /api/work,"An evidence timestamp has no offset, so restore the timestamp with its local offset.",crates/web/src/work_page.rs::evidence,rare,refuse,
 GET /api/work,"The selected team is saved as a number, so select the team again in Settings.",crates/web/src/work_page.rs::view,rare,refuse,
+POST /api/tasks;POST /api/tasks/*,"The saved task list is unreadable, so repair or restore it before changing a task.",crates/web/src/acts.rs::read_tasks,rare,refuse,
+POST /api/approvals/*,"The approval records are unreadable, so restore a valid copy before deciding a receipt.",crates/web/src/acts.rs::approval_decide,rare,refuse,

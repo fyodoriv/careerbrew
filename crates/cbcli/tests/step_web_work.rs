@@ -385,7 +385,7 @@ fn saved_activity() {
 fn locked_decision_views() {
     let cases: Vec<Value> =
         serde_json::from_str(include_str!("fixtures/web_locked_decision_views.json")).unwrap();
-    assert_eq!(cases.len(), 4);
+    assert_eq!(cases.len(), 7);
     for case in cases {
         let home = tempfile::tempdir().unwrap();
         let root = home.path().join("data");
