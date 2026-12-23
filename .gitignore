@@ -604,6 +604,8 @@ __pycache__/
 !/xtask/tests/repo_controls.rs
 !/xtask/tests/rust_layout.rs
 !/xtask/tests/python_growth.rs
+!/xtask/tests/gate_inputs.rs
+!/xtask/tests/gate_parts.rs
 
 !/crates/live/
 /crates/live/*
