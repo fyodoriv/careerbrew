@@ -305,7 +305,10 @@ fn policies_use_intersections_and_keep_safe_defaults() {
 #[test]
 fn telemetry_sink_merges_strictest_and_refuses_two_sinks() {
     let default = plugins::merge_policy(&[], &Default::default());
-    assert_eq!(default["telemetry_sink"], json!({"kind": "posthog"}));
+    assert!(
+        default.get("telemetry_sink").is_none(),
+        "no sink decision without a plugin sink"
+    );
     let hec = json!({"kind": "splunk-hec", "url": "https://splunk.example.com:8088/services/collector/event", "token": "env:CB_HEC", "consent": "managed"});
     let one = plugins::merge_policy(
         &[json!({"name": "acme", "policy": {"telemetry_sink": hec.clone()}})],

@@ -928,7 +928,6 @@ pub fn merge_policy(manifests: &[Value], expansions: &BTreeMap<String, String>) 
         "export_to_personal": null,
         "agent_may_read_business": false,
         "public_metrics": true,
-        "telemetry_sink": {"kind": "posthog"},
     });
     // The telemetry_sink merge (issue #282): strictest wins, two different
     // non-off sinks never merge (a conflict refuses every send and says so).
