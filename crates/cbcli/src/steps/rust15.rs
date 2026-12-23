@@ -1630,13 +1630,6 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
     } else {
         Default::default()
     };
-    if !layers.is_empty()
-        && installed
-            .iter()
-            .any(|plugin| !local_path(plugin).is_empty())
-    {
-        return None;
-    }
     let days = settings.get("work_days").cloned().or_else(|| {
         layers
             .get("work_days")

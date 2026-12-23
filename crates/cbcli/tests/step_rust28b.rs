@@ -1337,3 +1337,65 @@ fn day_run_reads_sessions_that_appear_while_the_feed_is_locked() {
     let result: serde_json::Value = serde_json::from_str(&native.stdout).unwrap();
     assert_eq!(result["pm_promises"]["items"][0]["covered"], true);
 }
+
+#[test]
+fn local_plugin_with_team_settings_matches_python_day_plans() {
+    strict(NOW);
+    let fixtures: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/day_plugin.json")).unwrap();
+    let case = fixtures["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|case| case["name"] == "start")
+        .unwrap();
+    let home = start_home("local-plugin-team-day", &[PLAIN], "current", "0", false);
+    let root = home._dir.path().join("snap/data");
+    let source = home._dir.path().join("source");
+    std::fs::create_dir_all(&source).unwrap();
+    for (name, contents) in case["files"].as_object().unwrap() {
+        let path = if let Some(rel) = name.strip_prefix("../src/") {
+            source.join(rel)
+        } else {
+            root.join(name)
+        };
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let contents = contents
+            .as_str()
+            .unwrap()
+            .replace("<base>/src", source.to_str().unwrap());
+        std::fs::write(path, contents).unwrap();
+    }
+    let manifest = root.join("plugins/demo/careerbrew-plugin.yaml");
+    let mut plugin: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&manifest).unwrap()).unwrap();
+    plugin["team_settings"] = serde_json::json!("teams.yaml");
+    plugin["settings_defaults"] = serde_json::json!({"feed_ask_overdue_hours": 5});
+    std::fs::write(manifest, plugin.to_string()).unwrap();
+    std::fs::write(
+        root.join("plugins/demo/teams.yaml"),
+        "sample-team: {work_days: [2]}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("settings.yaml"),
+        "timezone: Etc/UTC\nwork_checkouts: []\nrun_pages: false\nselected_team: sample-team\n",
+    )
+    .unwrap();
+
+    for args in [
+        &["day", "start"][..],
+        &["day", "start", "--json"],
+        &["day", "run"],
+        &["day", "run", "--json"],
+        &["day", "check", "--json"],
+        &["day", "render"],
+        &["day", "update", "/demo-notes", "--status", "running"],
+    ] {
+        assert_same(&home, args, true, "local plugin with team settings");
+        assert!(
+            home.data.join("day/.pm-sent-2026-11-18.lock").is_file(),
+            "{args:?}"
+        );
+    }
+}
