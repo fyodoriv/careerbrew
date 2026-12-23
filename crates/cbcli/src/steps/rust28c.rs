@@ -110,6 +110,9 @@ const WHY: &str = "  why: run in your terminal or open the Dashboard view";
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if matches!(name, "day.pm-grade" | "day.send") && plugin_folder_missing(ctx) {
+        return None;
+    }
     if !hidden_view(ctx)? {
         return None;
     }
@@ -117,16 +120,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let terms = ctx.say_terms()?;
-    let plugin_lock = ctx.root.join("plugins.lock.json");
-    if plugin_lock.is_file()
-        && careerbrew_career::promo::ladders()
-            .ok()?
-            .get("generic-swe")?["origin"]
-            .as_str()?
-            != "base"
-    {
-        return None;
-    }
+    own_ladder(ctx)?;
     let started = std::time::Instant::now();
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
@@ -143,10 +137,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let home = home(&ctx.root, day, true, true, &|rel| {
         (focus && (rel == PROJECTS || rel == GOALS || rel == meetings::FILE))
             || output_terms_file(rel)
-            // A plugin may set the title or the hours (team settings): Python.
-            || (!focus
-                && !plugin_lock.exists()
-                && super::rust15::initial_list_ok(&ctx.root, rel))
+            // A plugin that may set the title or the hours (team settings)
+            // is already Python's: `hidden_view` refuses it above.
+            || (!focus && super::rust15::initial_list_ok(&ctx.root, rel))
     })?;
     let planner = planner(
         ctx,
@@ -514,6 +507,22 @@ fn hidden_view(ctx: &Ctx) -> Option<bool> {
     Some(!policy.get("agent_may_read_business")?.as_bool()? && !ctx.team_defaults_present())
 }
 
+/// A lock with no `plugins/` folder. Reading the plugins would create it
+/// and set the data root to 0700, so hand over before any read.
+pub(super) fn plugin_folder_missing(ctx: &Ctx) -> bool {
+    ctx.plugins_present() && !ctx.root.join("plugins").is_dir()
+}
+
+/// None when a plugin replaces the `generic-swe` ladder: Python then ranks
+/// and grades with the plugin's.
+fn own_ladder(ctx: &Ctx) -> Option<()> {
+    if !ctx.plugins_present() {
+        return Some(());
+    }
+    let ladders = careerbrew_career::promo::ladders().ok()?;
+    (ladders.get("generic-swe")?["origin"].as_str()? == "base").then_some(())
+}
+
 /// These files are inputs to redaction and policy, not the planner.
 fn output_terms_file(rel: &str) -> bool {
     matches!(
@@ -542,6 +551,7 @@ pub(super) fn task_plan(ctx: &Ctx) -> Option<(String, Canon, usize)> {
     if !hidden_view(ctx)? {
         return None;
     }
+    own_ladder(ctx)?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     let root = &ctx.root;
@@ -610,6 +620,7 @@ fn today_focus(
 }
 
 pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
+    own_ladder(ctx)?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     let (today, home, planner, parts) = today_focus(ctx, &store, false)?;

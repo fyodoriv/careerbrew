@@ -92,6 +92,11 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     ) {
         ctx.terminal_write()?;
     }
+    if matches!(name, "day.history" | "day.next" | "day.plan")
+        && super::rust28c::plugin_folder_missing(ctx)
+    {
+        return None;
+    }
     if ctx.plugins_grant_business() {
         return None;
     }
@@ -104,6 +109,13 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         {
             return None;
         }
+    }
+    // Python dates the PM lock by the team's work days.
+    if name == "day.history"
+        && ctx.plugins_present()
+        && ctx.team_layers()?.contains_key("work_days")
+    {
+        return None;
     }
     // Competency answers use workflow_settings before editing the task.
     // The native inbox reads only the saved ladder. Check before its lock.
@@ -1312,13 +1324,59 @@ fn loop_stop(args: &Parsed, root: &Path) -> Option<Outcome> {
     }
 }
 
+// ---------- plugin homes ----------
+
+/// What `careerbrew plugin add` writes. These are not the user's records.
+/// A caller first checks what its command reads from the installed plugins.
+fn plugin_file(rel: &str) -> bool {
+    rel == super::PLUGIN_LOCK || rel.starts_with("plugins/")
+}
+
+/// Whether `day history` may meet plugin files. Python names a plugin's
+/// declared step by its plugin and number, and Rust reads no plugin steps,
+/// so a plugin with `work_steps` is Python's.
+fn history_plugins(ctx: &Ctx) -> Option<bool> {
+    if !ctx.plugins_present() {
+        return Some(false);
+    }
+    // Python raises on team settings it cannot read.
+    ctx.team_layers()?;
+    careerbrew_setup::redaction::installed()?
+        .iter()
+        .all(|plugin| {
+            // Python reads `origin` to name the plugin's steps.
+            plugin
+                .entry
+                .get("origin")
+                .is_some_and(serde_json::Value::is_string)
+                && plugin
+                    .manifest
+                    .get("work_steps")
+                    .is_none_or(serde_json::Value::is_null)
+        })
+        .then_some(true)
+}
+
+/// Whether `day next` and `day plan` may meet plugin files. Python's
+/// planner reads two plugin resources: evidence sources, where an Outlook
+/// connector adds a calendar, and ladders.
+fn planner_plugins(ctx: &Ctx) -> Option<bool> {
+    if !ctx.plugins_present() {
+        return Some(false);
+    }
+    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+    careerbrew_day::loader::no_plugin_outlook(&context.store())?;
+    careerbrew_career::promo::ladders().ok()?;
+    Some(true)
+}
+
 // ---------- day history ----------
 
 /// True when every data-root file is one `day history` may meet here.
 /// With nothing else, Python's `plan.build()` declares only careerbrew's
 /// own step, raises nothing, and writes only two empty lock files. Python
 /// reads the profile and the terms file only to redact (`say`).
-fn history_home_ok(root: &Path, dir: &Path) -> Option<()> {
+fn history_home_ok(root: &Path, dir: &Path, plugins: bool) -> Option<()> {
     for entry in std::fs::read_dir(dir).ok()? {
         let path = entry.ok()?.path();
         let kind = std::fs::symlink_metadata(&path).ok()?.file_type();
@@ -1327,7 +1385,7 @@ fn history_home_ok(root: &Path, dir: &Path) -> Option<()> {
             return None;
         }
         if kind.is_dir() {
-            history_home_ok(root, &path)?;
+            history_home_ok(root, &path, plugins)?;
             continue;
         }
         let known = rel.starts_with("logs/")
@@ -1343,7 +1401,8 @@ fn history_home_ok(root: &Path, dir: &Path) -> Option<()> {
                     | "work/feed/.lock"
             )
             || (rel.starts_with("day/.pm-sent-") && rel.ends_with(".lock"))
-            || super::rust15::initial_list_ok(root, &rel);
+            || super::rust15::initial_list_ok(root, &rel)
+            || (plugins && plugin_file(&rel));
         if !known {
             return None;
         }
@@ -1433,7 +1492,7 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     {
         return None;
     }
-    history_home_ok(root, root)?;
+    history_home_ok(root, root, history_plugins(ctx)?)?;
     if root.join("machine.yaml").exists() {
         super::rust14::read_yaml(root, "machine.yaml")?;
     }
@@ -3463,7 +3522,8 @@ fn day_next(ctx: &Ctx) -> Option<Outcome> {
     let plan = plan_ctx(ctx, false)?;
     let rel = format!("day/plan-{}.json", plan.today);
     let root = ctx.root.as_path();
-    planner_home(root, root, &rel, &|_| false)?;
+    let plugins = planner_plugins(ctx)?;
+    planner_home(root, root, &rel, &|rel| plugins && plugin_file(rel))?;
     let end = plan.midnight() + plan.end;
     // `int(td.total_seconds() // 60)`: a float of whole microseconds,
     // exact enough at this size that its floor is the integer floor.
@@ -3557,7 +3617,8 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
     }
     let rel = format!("day/plan-{day}.json");
     let root = ctx.root.as_path();
-    planner_home(root, root, &rel, &|_| false)?;
+    let plugins = planner_plugins(ctx)?;
+    planner_home(root, root, &rel, &|rel| plugins && plugin_file(rel))?;
     let path = root.join(&rel);
     if std::fs::symlink_metadata(&path).is_ok_and(|meta| !meta.is_file()) {
         return None;

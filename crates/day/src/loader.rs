@@ -463,16 +463,32 @@ fn has_sources(value: &serde_json::Value) -> bool {
     }
 }
 
-/// The local calendar files of the home; None refuses a source Python reads
-/// and this port cannot: a remote one, or a plugin's Outlook connector.
-fn calendar(root: &Path, store: &Store, day: i64) -> Option<meetings::Calendar> {
+/// None when a plugin's evidence source names Outlook, or cannot be read.
+/// The parsed values count, not the file text: YAML can escape a letter.
+pub fn no_plugin_outlook(store: &Store) -> Option<()> {
+    fn names_outlook(value: &Canon) -> bool {
+        match value {
+            Canon::Str(text) => text.contains("outlook"),
+            Canon::List(items) => items.iter().any(names_outlook),
+            Canon::Map(items) => items.iter().any(|(_, value)| names_outlook(value)),
+            _ => false,
+        }
+    }
     // No lock file means no plugin here.
     let plugins = careerbrew_setup::redaction::installed()?;
     for (_, path) in careerbrew_setup::redaction::plugin_resources(&plugins, "evidence_sources")? {
-        if std::fs::read_to_string(path).ok()?.contains("outlook") {
+        let source = store.read_yaml(&path, Canon::Null, false).ok()?;
+        if names_outlook(&source) {
             return None;
         }
     }
+    Some(())
+}
+
+/// The local calendar files of the home; None refuses a source Python reads
+/// and this port cannot: a remote one, or a plugin's Outlook connector.
+fn calendar(root: &Path, store: &Store, day: i64) -> Option<meetings::Calendar> {
+    no_plugin_outlook(store)?;
     if !root.join(meetings::FILE).exists() {
         return Some(meetings::Calendar::default());
     }

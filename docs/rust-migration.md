@@ -11223,3 +11223,38 @@ Gap until #1499: only the native CLI serves in-process. With
   the separate `web-component` front only.
 - **Anchor**: Humble and Farley (2010), Continuous Delivery: release a switch
   separately from the code behind it.
+
+## Day reads in a company plugin home (#1248)
+
+`day history`, `day next`, `day plan`, `day pm-grade` and `day send` run natively when a company plugin is installed.
+Their file checks now accept what `careerbrew plugin add` writes.
+Before this, `day next` and `day plan` did so only in a plugin home with a task list (#1359).
+
+A plugin goes to Python where Python would read something the binary does not:
+
+| Command | Goes to Python when a plugin |
+|---|---|
+| all five | grants agents business reading (`agent_may_read_business`) |
+| `day history` | declares `work_steps`: Python shows those steps by plugin and number |
+| `day next`, `day plan` | sets team work hours, has an Outlook evidence source, or has a ladder the binary cannot load |
+| `day next`, `day plan` with a task list | has `team_settings`, or replaces the `generic-swe` ladder (#1483) |
+| `day pm-grade`, `day send` | has `team_settings`, an Outlook evidence source, or replaces the `generic-swe` ladder |
+
+`day send --yes` still goes to Python.
+
+A plugin that Python cannot read goes to Python too: a broken lock or manifest, or a bad team default.
+An unknown `selected_team` goes to Python as well, although Python answers it.
+A lock with no `plugins/` folder goes to Python before Rust creates anything.
+`day history` also goes to Python for a team's `work_days` or a lock entry with no `origin`.
+
+Rust does not merge team work hours with the user's own settings.
+It sends every home with a team work-hour default to Python, also when a personal setting sits beside the team one.
+
+`crates/cbcli/tests/step_plugin_day.rs` compares both sides live.
+It also holds the refusal cases for a team's settings (#1483) and for plugin files that cannot be read.
+
+- **Hypothesis**: a company-plugin user needs Python for five fewer day commands.
+- **Measurement**: `cargo xtask python-need`, rows with home `plugin`, and `cargo test --locked -p careerbrew-cli --test step_plugin_day` on hosted CI.
+- **Success**: the five rows move from `python` to `native` and no comparison differs.
+- **Pivot**: keep a command in Python when one plugin case differs.
+- **Anchor**: McKeeman, "Differential Testing for Software", Digital Technical Journal 10(1), 1998.
