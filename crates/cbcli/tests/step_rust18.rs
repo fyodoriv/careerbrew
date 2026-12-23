@@ -1056,7 +1056,7 @@ fn work_plan_shows_titles_on_a_terminal() {
         cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
         files: &[ZONE, TASKS],
     });
-    assert_refused_tty(&plugin, &["work", "plan"], "work.plan plugin");
+    assert_same_tty(&plugin, &["work", "plan"], "work.plan plugin");
 }
 
 #[test]
@@ -1089,7 +1089,7 @@ fn work_standup_on_a_terminal_matches_python() {
 
 /// Python names a failed proof row by its title on a terminal.
 #[test]
-fn work_standup_show_with_a_failed_proof_stays_with_python_on_a_terminal() {
+fn work_standup_show_names_a_failed_proof_only_with_business_visibility() {
     strict(NOW);
     const NOTES: &str = r#"{"window":"2026-11-19T10:00:00+00:00","talk":{},"extra":[],"proof":{"Export":{"verdict":"fail","reason":"synthetic reason","proofs":[]}}}"#;
     let home = prepare_setup(&Setup {
@@ -1110,8 +1110,11 @@ fn work_standup_show_with_a_failed_proof_stays_with_python_on_a_terminal() {
         "{}",
         piped.stdout
     );
-    assert_refused_tty(&home, args, "a failed row title");
-    assert!(!home.data.join("out/standup.html").exists());
+    assert!(!piped.stdout.contains("failed row 1 Export"));
+    assert_same_tty(&home, args, "a failed row title");
+    let terminal = common::native_terminal(&home, args);
+    assert!(terminal.stdout.contains("failed row 1 Export"));
+    assert!(home.data.join("out/standup.html").exists());
     let notes = std::fs::read_to_string(home.data.join("work/standup-notes.json")).unwrap();
     assert_eq!(notes, NOTES);
 }
@@ -1248,7 +1251,7 @@ fn work_and_ladder_commands_use_installed_plugin_inputs() {
 }
 
 #[test]
-fn plugin_grant_defers_views_that_can_show_business_text() {
+fn plugin_grant_shows_work_plan_and_standup_titles() {
     strict(NOW);
     let h = prepare_setup(&Setup {
         id: "rust18-business-grant",
@@ -1262,16 +1265,13 @@ fn plugin_grant_defers_views_that_can_show_business_text() {
             ),
         ],
     });
-    for args in [
-        &["work", "plan"][..],
-        &["work", "standup", "--show"],
-        &["day", "log", "--show"],
-    ] {
-        refused(&h, args, "plugin grants business reading");
-        assert_refused(&h, args, "plugin grant before writes");
-        assert!(!h.data.join("out/standup.html").exists());
-        assert!(!h.data.join("day/log-2026-11-20.md").exists());
+    for args in [&["work", "plan"][..], &["work", "standup", "--show"]] {
+        same(&h, args, "business text with an explicit plugin grant");
     }
+    let args = &["day", "log", "--show"];
+    refused(&h, args, "day log still hands over with a plugin grant");
+    assert_refused(&h, args, "day log grant before writes");
+    assert!(!h.data.join("day/log-2026-11-20.md").exists());
 }
 
 #[test]

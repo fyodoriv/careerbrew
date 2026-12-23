@@ -710,6 +710,13 @@ fn actions_html(actions: &[Action], w: &Window) -> String {
     html + "</ul>"
 }
 
+pub struct FailedProof {
+    pub row: usize,
+    pub title: String,
+    pub errors: Vec<String>,
+    pub reason: Option<String>,
+}
+
 #[derive(Default)]
 pub struct Report {
     pub sections: Vec<String>,
@@ -719,7 +726,7 @@ pub struct Report {
     pub yours: usize,
     pub hidden: usize,
     pub gated: bool,
-    pub failed: Vec<String>,
+    pub failed: Vec<FailedProof>,
     pub groups: Vec<(String, usize)>,
     /// The shown rows and the groups as `GET /api/standup` sends them.
     pub rows: Vec<Value>,
@@ -910,9 +917,12 @@ pub fn build(w: &Window, input: Inputs<'_>) -> Option<Report> {
             let mut errors = vec![];
             proofs = w.gate(check, &mut errors)?;
             if !errors.is_empty() {
-                report
-                    .failed
-                    .push(format!("  failed row {}: {}\n", i + 1, errors.join("; ")));
+                report.failed.push(FailedProof {
+                    row: i + 1,
+                    title: t.title.clone(),
+                    errors,
+                    reason: field(&check["reason"]).map(str::to_owned),
+                });
                 continue;
             }
             for p in list(&check["proofs"])? {
