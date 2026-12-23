@@ -12277,6 +12277,8 @@ to reload and review the suggestion again before saving a decision.
 Group actions skip members already decided while the request waited.
 The inbox reads the decision clock under the lock, including decisions
 started in Notifications.
+An inbox source suggestion can be accepted after the project already has
+that source. The lock check leaves the project record as it is.
 An empty lock left after the last plugin was removed allows the day log
 to rebuild without the plugin folder.
 

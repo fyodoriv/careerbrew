@@ -1856,6 +1856,11 @@ impl<'s> Plan<'s> {
         &self.items
     }
 
+    /// Whether committing this decision would also rewrite a project.
+    pub fn changes_projects(&self) -> bool {
+        self.projects_changed
+    }
+
     pub fn decision_stamp(&self) -> &str {
         &self.now
     }

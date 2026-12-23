@@ -257,3 +257,4 @@ GET /api/week,Build a two-day Week without a promotion bonus when the saved ladd
 GET /api/daylog,Rebuild the full day log and grade the PM draft using a replacement company ladder declared by an installed plugin.,crates/cbcli/src/steps/rust28c_daylog_web.rs::ready;crates/cbcli/src/steps/rust28c_daylog.rs::save_today,normal,done,#1911
 GET /api/standup,Read a saved Standup window with team days and a personal Standup time.,crates/day/src/standup.rs::cfg;crates/web/src/standup_view.rs::read,normal,done,#1911
 GET /api/interviews;GET /api/interviews/*,Match an accented company name and show its saved prep score and stale marker.,crates/web/src/jobs_views.rs::read,normal,done,#1911
+POST /api/inbox/*,Accept a source suggestion for a source already attached to its project.,crates/cbcli/src/steps/rust28c_inbox_web.rs::web_inbox,normal,done,#1911
