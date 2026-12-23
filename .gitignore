@@ -366,6 +366,7 @@ __pycache__/
 !/xtask/src/bin/wait-for-apt.rs
 !/xtask/src/resources.rs
 !/xtask/src/python_growth.rs
+!/xtask/src/handover_ledger.rs
 !/xtask/src/gen_policy_tables.rs
 !/xtask/src/gen_registry.rs
 !/xtask/src/gen_registry/
