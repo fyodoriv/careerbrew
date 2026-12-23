@@ -450,7 +450,7 @@ fn choose_and_unchoose_match_the_python_handler() {
             ("settings.yaml", "target_level: staff\n"),
         ],
     );
-    for home in [&damaged, &accented, &staff, &team] {
+    for home in [&accented, &staff, &team] {
         forwards(
             home,
             &[
@@ -458,5 +458,19 @@ fn choose_and_unchoose_match_the_python_handler() {
                 (UNCHOOSE, r#"{"posting_id": "1"}"#),
             ],
         );
+    }
+    // The web server owns this refusal and leaves the damaged selection alone.
+    restore(&damaged);
+    let before = files(&damaged);
+    for path in [CHOOSE, UNCHOOSE] {
+        let body = r#"{"posting_id": "1", "tier": "dream"}"#;
+        let (status, answer) = native_post(&damaged, "UTC", path, body).expect("native refusal");
+        assert_eq!(status, 409, "{path}: {answer}");
+        assert!(
+            answer.contains("the saved job choices are unavailable"),
+            "{answer}"
+        );
+        assert_eq!(files(&damaged), before, "{path}: wrote");
+        assert!(events(&damaged).is_empty(), "{path}: logged");
     }
 }

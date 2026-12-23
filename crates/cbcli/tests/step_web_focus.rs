@@ -250,7 +250,7 @@ fn the_focus_blocks_answer_as_python() {
                     &home,
                     "quarter",
                     "settings.yaml",
-                    "selected_team: synthetic\n",
+                    "selected_team: [synthetic]\n",
                 );
                 forwards(&home, "year", "settings.yaml", "ladder: missing\n");
                 forwards(
