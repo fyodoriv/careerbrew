@@ -2183,8 +2183,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             signals.as_ref(),
             &created,
             args,
-            terms,
-            show,
+            (terms, show),
         )
     };
     let checked = merge(stored)?;
@@ -2242,8 +2241,7 @@ fn merge_inbox(
     signals: Option<&careerbrew_day::done_elsewhere::Signals>,
     created: &str,
     args: &Parsed,
-    terms: &[String],
-    show: bool,
+    (terms, show): (&[String], bool),
 ) -> Option<Refresh> {
     let mut items = Vec::new();
     let asks = fresh
