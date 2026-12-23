@@ -549,23 +549,6 @@ fn work_session_list_matches_python() {
 fn work_session_list_refuses_what_it_cannot_copy() {
     strict("2026-11-20T09:00:00");
     let homes = [
-        // Agent activity and open questions stay with Python.
-        Setup {
-            id: "sessions-agent-events",
-            cli: &[],
-            files: &[
-                ("work/sessions.json", SESSIONS),
-                ("work/agents/events.jsonl", AGENT_ROW),
-            ],
-        },
-        Setup {
-            id: "sessions-work-day",
-            cli: &[],
-            files: &[
-                ("work/sessions.json", SESSIONS),
-                ("day/work-2026-11-20.json", "{\"questions\": []}\n"),
-            ],
-        },
         Setup {
             id: "sessions-redaction",
             cli: &[],
@@ -615,16 +598,78 @@ fn work_session_end_argument_error_matches_python() {
         ] {
             assert_same(&home, argv, true, &format!("{SESSION_END} {id}"));
         }
-        // A real end reads and writes the session store: Python.
-        for argv in [
-            &["work", "session", "end", "sess-1"][..],
-            &["work", "session", "end", "--all"][..],
-        ] {
-            assert!(
-                !assert_same(&home, argv, false, &format!("{SESSION_END} {id}")),
-                "{argv:?} must refuse"
-            );
-        }
+    }
+}
+
+#[test]
+fn work_session_list_includes_saved_activity_and_questions() {
+    strict("2026-11-20T09:00:00");
+    let home = prepare_setup(&Setup {
+        id: "sessions-used",
+        cli: &[],
+        files: &[
+            ("work/sessions.json", SESSIONS),
+            ("work/agents/events.jsonl", AGENT_ROW),
+            (
+                "day/work-2026-11-20.json",
+                r#"{"questions":[{"id":"q-synthetic","step":"session:sess-live"}]}"#,
+            ),
+        ],
+    });
+    for argv in LIST_SESSION_FORMS {
+        assert_same(&home, argv, true, SESSION_LIST);
+    }
+}
+
+#[test]
+fn work_session_end_stops_its_owned_loop_to_the_minute() {
+    strict("2026-11-20T09:00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "session-end-owned-loop",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "work/sessions.json",
+                r#"{"sessions":[{"id":"sess-1","record_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","project":"current","project_incarnation":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","day":"2026-11-20","started":"2026-11-20T08:00:00+00:00","ended":"","handoff":"Current pass"}],"claims":[]}"#,
+            ),
+            (
+                "day/loops.json",
+                r#"{"passes":[],"inputs":{},"loops":[{"kind":"session","id":"sess-1","step":"","day":"2026-11-20","started":"2026-11-20T08:00+00:00","stopped":"","session_record":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}"#,
+            ),
+        ],
+    });
+    with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T09:04:59");
+    assert_same(
+        &home,
+        &["work", "session", "end", "sess-1", "--json"],
+        true,
+        SESSION_END,
+    );
+    let loops: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(home.data.join("day/loops.json")).unwrap()).unwrap();
+    assert_eq!(loops["loops"][0]["stopped"], "2026-11-20T09:04+00:00");
+}
+
+#[test]
+fn work_session_end_keeps_archive_and_unverified_loops() {
+    strict("2026-11-20T09:00:00");
+    const REUSED: &str = r#"{"sessions":[
+        {"id":"sess-1","project":"previous","day":"2026-11-19","started":"2026-11-19T08:00:00+00:00","ended":"2026-11-19T17:00:00+00:00","handoff":"Earlier pass"},
+        {"id":"sess-1","project":"current","day":"2026-11-20","started":"2026-11-20T08:00:00+00:00","ended":"","handoff":"Current pass"},
+        {"id":"sess-2","project":"other","day":"2026-11-20","started":"2026-11-20T08:00:00+00:00","ended":""}
+    ],"claims":[{"resource":"thread:test","session":"sess-1","until":"2026-11-20T16:00:00+00:00"}]}"#;
+    let home = prepare_setup(&Setup {
+        id: "session-end-reused",
+        cli: &[],
+        files: &[("work/sessions.json", REUSED)],
+    });
+    for argv in [
+        &["work", "session", "end", "sess-1"][..],
+        &["work", "session", "end", "current", "--json"][..],
+        &["work", "session", "end", "--all", "--json"][..],
+    ] {
+        assert_same(&home, argv, true, SESSION_END);
     }
 }
 

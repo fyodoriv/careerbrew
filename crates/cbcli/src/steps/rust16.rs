@@ -344,7 +344,7 @@ pub(super) fn stamp_form(text: &str) -> Option<bool> {
 /// `calendar.now()` for the current `CAREERBREW_NOW`, as (RFC 3339 text,
 /// the local day, the UTC offset in seconds), or None when it panics (a
 /// date or local time that does not exist).
-fn local_now(root: &Path) -> Option<(String, String, i32)> {
+pub(super) fn local_now(root: &Path) -> Option<(String, String, i32)> {
     let hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(|_| {}));
     let got = std::panic::catch_unwind(|| {

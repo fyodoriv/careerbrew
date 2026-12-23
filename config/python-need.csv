@@ -702,7 +702,7 @@ POST /api/jobs/profession,plugin,native,ported
 POST /api/approvals/*,plugin,native,ported
 POST /api/cards/*,plugin,native,ported
 POST /api/explanations/*,plugin,native,ported
-watcher,plugin,native,handled
+watcher,plugin,native,python-with-saved-goals
 actions,tty,native,handled
 approvals.decide,tty,native,handled
 approvals.guidance,tty,native,handled

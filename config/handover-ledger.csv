@@ -219,7 +219,7 @@ work.proofs.save;work.proofs.import,Proof intake that matches an existing record
 work.review-ask,Review request needs configured sources or an unrecorded live review decision,crates/cbcli/src/steps/rust09.rs::review_ask;crates/cbcli/src/steps/rust14.rs::recorded_review,normal,port,#1833
 work.session.handoff;work.session.open;work.session.ask,Supported agent or stored chat state beyond the native session runner,crates/cbcli/src/steps/rust15.rs::handoff;crates/cbcli/src/steps/rust15.rs::session_open;crates/cbcli/src/steps/rust15.rs::session_ask,normal,port,#1829
 work.session.list;work.session.end,Existing agent session or output outside the native session provider,crates/cbcli/src/steps/rust14.rs::session_list;crates/cbcli/src/steps/rust14.rs::session_end,normal,port,#1829
-work.session.pr-state,Current PR state outside the native session reader,crates/cbcli/src/steps/rust15.rs::session_pr_state,normal,port,#1829
+work.session.pr-state,Current PR state outside the native session reader,crates/cbcli/src/steps/rust15.rs::session_pr_state,normal,done,#1849
 work.task,Task or inbox lock or a write error can leave the task proposal unsaved,crates/cbcli/src/steps/rust13.rs::work_task,state,port,#1832
 work.task-set;work.done,Existing plan and task records or their files prevent safe task updates,crates/cbcli/src/steps/rust09.rs::task_set;crates/cbcli/src/steps/rust09.rs::done,state,port,#1832
 work.team.add;work.team.remove;work.feed.retriage;work.feed.mark,The installed plugin contributes roster files,crates/cbcli/src/steps/rust13.rs::run,normal,port,#1833

@@ -1,7 +1,7 @@
 //! Native CLI handlers owned by `rust-14` (see `steps/mod.rs`): the live
 //! feed's `work live stop`, `notify list`, `notify status` and `notify act`
 //! over `careerbrew_live`, and the project sessions' `work session list`
-//! and the argument error of `work session end`. Configured live starts,
+//! and `work session end`. Configured live starts,
 //! status, recorded review asks and idle notification checks share the
 //! domain adapters. Active cycles still need the external providers.
 //!
@@ -83,8 +83,14 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "notify.act" => (notify_act(args, ctx, started)?, Said::One),
         // The JSON forms are plain `print` calls: not redacted.
         "work.session.list" if json => return session_list(args, ctx),
-        "work.session.list" => (session_list(args, ctx)?, Said::Unknown),
-        "work.session.end" => (session_end(args)?, Said::One),
+        "work.session.list" => (session_list(args, ctx)?, Said::Lines),
+        "work.session.end" => {
+            let out = session_end(args, ctx)?;
+            if json && out.code <= 1 {
+                return Some(out);
+            }
+            (out, Said::Lines)
+        }
         // One `say` per line; `live_start` checks that before it writes.
         "work.live.start" => (live_start(args, ctx, started, &terms)?, Said::Lines),
         "work.live.cycle" => (live_cycle(ctx)?, Said::One),
@@ -1337,10 +1343,14 @@ fn session_ok(session: &Canon) -> bool {
         && !project.is_empty()
         && paired
         && record_ok
-        && get(session, "session_start_actual").is_none()
         && matches!(iso(started), Some(Some(_)))
         && plain_day(string(session, "day").unwrap_or(""))
         && (ended.is_empty() || iso(ended).is_some())
+        && get(session, "session_start_actual").is_none_or(|actual| {
+            matches!(actual, Canon::Map(pairs) if pairs.len() == 2
+                && string(actual, "model").is_some()
+                && string(actual, "effort").is_some())
+        })
         && ["handoff", "wrap_requested_at", "handoff_at"]
             .iter()
             .all(|key| matches!(get(session, key), None | Some(Canon::Str(_))))
@@ -1386,22 +1396,6 @@ fn int_setting(settings: &Canon, key: &str, default: i64) -> Option<i64> {
     }
 }
 
-/// True when a day file `day/work-<day>.json` (the work-day questions) may
-/// exist: the listing counts their open questions, which stay with Python.
-fn work_day_files(root: &Path) -> bool {
-    let Ok(entries) = std::fs::read_dir(root.join("day")) else {
-        return root.join("day").exists();
-    };
-    entries.into_iter().any(|entry| match entry {
-        Ok(entry) => {
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
-            name.starts_with("work-") || name.starts_with(".work-")
-        }
-        Err(_) => true,
-    })
-}
-
 fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
     // `run` ruled out a business grant. A terminal with no plugin shows
@@ -1411,14 +1405,10 @@ fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if show && !super::unowned::utf8_stdout() {
         return None;
     }
-    // Agent activity and open questions stay with Python.
-    if root.join("work/agents/events.jsonl").exists() || work_day_files(root) {
-        return None;
-    }
     let settings = read_yaml(root, "settings.yaml")?;
     let cap = int_setting(&settings, "work_session_cap", 3)?;
     let keep_days = int_setting(&settings, "agent_keep_days", 7)?;
-    int_setting(&settings, "agent_quiet_minutes", 0)?;
+    int_setting(&settings, "agent_quiet_minutes", 60)?;
     let store = if root.join("work/sessions.json").exists() {
         read_json(root, "work/sessions.json")?
     } else {
@@ -1448,7 +1438,8 @@ fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if records.len() != count {
         return None;
     }
-    let now = careerbrew_feed::now();
+    super::rust16::pin_local_clock(root)?;
+    let now = careerbrew_sessions::now();
     let today = now.date_naive().to_string();
     let keep = day_text(day_number(&today)?.checked_sub(keep_days)?)?;
     let open_ids: Vec<&str> = sessions
@@ -1478,11 +1469,13 @@ fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         inputs.push(input);
     }
+    let questions = careerbrew_workday::questions::open_records(root, now.date_naive()).ok()?;
+    let runs = careerbrew_sessions::agents::runs_at(root, now).ok()?;
     let rows = careerbrew_workday::work_session::listing_rows(
         &inputs,
         &held,
-        &[],
-        &[],
+        &runs,
+        &questions,
         now.date_naive(),
         keep.parse().ok()?,
         args.flag("all"),
@@ -1504,8 +1497,7 @@ fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 /// `json.dumps({"cap": ..., "sessions": rows})`, the owner's form: the keys in
-/// the order `sessions.listing` builds them. Agent events and work-day
-/// questions were ruled out, so a row has no activity and no question.
+/// the order `sessions.listing` builds them.
 fn owner_session_json(cap: i64, rows: &[serde_json::Value]) -> Option<String> {
     let mut list = Vec::new();
     for row in rows {
@@ -1525,10 +1517,7 @@ fn owner_session_json(cap: i64, rows: &[serde_json::Value]) -> Option<String> {
         ] {
             pairs.push(format!("\"{key}\": {}", text(row, key)?));
         }
-        pairs.push(
-            "\"activity\": {\"status\": \"none\", \"at\": \"\", \"events\": 0, \"title\": \"\"}"
-                .to_owned(),
-        );
+        pairs.push(format!("\"activity\": {}", activity_json(row, true)?));
         let claims = row
             .get("claims")?
             .as_array()?
@@ -1542,11 +1531,18 @@ fn owner_session_json(cap: i64, rows: &[serde_json::Value]) -> Option<String> {
             })
             .collect::<Option<Vec<_>>>()?;
         pairs.push(format!("\"claims\": [{}]", claims.join(", ")));
-        pairs.push("\"questions\": 0".to_owned());
+        pairs.push(format!("\"questions\": {}", row["questions"].as_u64()?));
         pairs.push(format!(
             "\"has_handoff\": {}",
             row["has_handoff"].as_bool()?
         ));
+        if let Some(actual) = row.get("session_start_actual") {
+            pairs.push(format!(
+                "\"session_start_actual\": {{\"effort\": {}, \"model\": {}}}",
+                quote(actual["effort"].as_str()?),
+                quote(actual["model"].as_str()?)
+            ));
+        }
         if row.get("pr_state").is_some() {
             pairs.push(format!("\"pr_state\": {}", text(row, "pr_state")?));
         }
@@ -1565,6 +1561,27 @@ fn quote(text: &str) -> String {
     out
 }
 
+fn json_value(value: &serde_json::Value) -> Option<String> {
+    let mut out = String::new();
+    super::rust16::py_json(value, &mut out)?;
+    Some(out)
+}
+
+fn activity_json(row: &serde_json::Value, show: bool) -> Option<String> {
+    let activity = &row["activity"];
+    let status = quote(activity["status"].as_str()?);
+    let at = quote(activity["at"].as_str()?);
+    let events = activity["events"].as_u64()?;
+    let title = if show {
+        format!(", \"title\": {}", quote(activity["title"].as_str()?))
+    } else {
+        String::new()
+    };
+    Some(format!(
+        "{{\"status\": {status}, \"at\": {at}, \"events\": {events}{title}}}"
+    ))
+}
+
 /// `json.dumps({"cap": ..., "sessions": [public(row), ...]})`.
 fn session_json(cap: i64, rows: &[serde_json::Value]) -> Option<String> {
     use crate::render::py_string;
@@ -1574,7 +1591,30 @@ fn session_json(cap: i64, rows: &[serde_json::Value]) -> Option<String> {
         if n > 0 {
             out.push_str(", ");
         }
-        out.push_str("{\"id\": ");
+        out.push('{');
+        if let Some(actual) = row.get("session_start_actual") {
+            if let Some(effort) = actual["effort"]
+                .as_str()
+                .filter(|effort| careerbrew_sessions::sessions::EFFORTS.contains(effort))
+            {
+                let models = careerbrew_setup::value::yaml_read(include_str!(
+                    "../../../../config/models.yaml"
+                ))
+                .ok()?;
+                let model = actual["model"].as_str().unwrap_or("");
+                let known = models["session_models"].as_object()?.values().any(|value| {
+                    value
+                        .as_str()
+                        .is_some_and(|name| !name.trim().is_empty() && name.trim() == model)
+                });
+                out.push_str(&format!(
+                    "\"session_start_actual\": {{\"model\": {}, \"effort\": {}}}, ",
+                    quote(if known { model } else { "(hidden)" }),
+                    quote(effort)
+                ));
+            }
+        }
+        out.push_str("\"id\": ");
         py_string(s("id")?, &mut out);
         out.push_str(", \"project\": ");
         let hash = careerbrew_sessions::digest(s("project")?);
@@ -1585,7 +1625,10 @@ fn session_json(cap: i64, rows: &[serde_json::Value]) -> Option<String> {
         }
         out.push_str(", \"state\": ");
         py_string(s("state")?, &mut out);
-        out.push_str(", \"questions\": 0, \"has_handoff\": ");
+        out.push_str(&format!(
+            ", \"questions\": {}, \"has_handoff\": ",
+            row["questions"].as_u64()?
+        ));
         out.push_str(if row["has_handoff"].as_bool()? {
             "true"
         } else {
@@ -1597,9 +1640,10 @@ fn session_json(cap: i64, rows: &[serde_json::Value]) -> Option<String> {
         }
         out.push_str(", \"attention\": ");
         py_string(s("attention")?, &mut out);
-        out.push_str(
-            ", \"activity\": {\"status\": \"none\", \"at\": \"\", \"events\": 0}, \"claims\": ",
-        );
+        out.push_str(&format!(
+            ", \"activity\": {}, \"claims\": ",
+            activity_json(row, false)?
+        ));
         out.push_str(&row["claims"].as_array()?.len().to_string());
         out.push('}');
     }
@@ -1609,21 +1653,35 @@ fn session_json(cap: i64, rows: &[serde_json::Value]) -> Option<String> {
 
 // ---------- work session end ----------
 
-/// Only the argument error (no id and no `--all`, or both): Python raises
-/// it before it reads the session store. Every real end stays with Python.
-fn session_end(args: &Parsed) -> Option<Outcome> {
-    let id = args.text("id")?;
-    // Python raises when `bool(id) == bool(all)`.
-    if id.is_empty() == args.flag("all") {
+fn session_end(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let id = args.text("id").unwrap_or("");
+    let every = args.flag("all");
+    if id.is_empty() == !every {
+        return super::rust15::refused_session(
+            "end needs a session id (or its project) or --all".into(),
+        );
+    }
+    if !event_version_ok() {
         return None;
     }
-    Some(Outcome {
-        stdout: "error: end needs a session id (or its project) or --all (breaks US-107)\n"
-            .to_owned(),
-        stderr: String::new(),
-        code: 2,
-        emit_event: true,
-    })
+    let root = &ctx.root;
+    super::rust16::pin_local_clock(root)?;
+    super::rust15::ask_sessions(root)?;
+    int_setting(&read_yaml(root, "settings.yaml")?, "agent_keep_days", 7)?;
+    let result = careerbrew_workday::work_session::end_cli(root, id, every, args.flag("json"));
+    let code = result["exit"].as_i64()? as i32;
+    let stdout = if code <= 1 && args.flag("json") {
+        let value = &result["value"];
+        format!(
+            "{{\"ended\": {}, \"missing\": {}, \"unverified_loops\": {}}}\n",
+            json_value(&value["ended"])?,
+            json_value(&value["missing"])?,
+            json_value(&value["unverified_loops"])?,
+        )
+    } else {
+        result["stdout"].as_str()?.to_owned()
+    };
+    Some(super::rust16::out(stdout, code))
 }
 
 #[cfg(test)]

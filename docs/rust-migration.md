@@ -185,6 +185,8 @@ each method and path marked `Owner::Python` in the server table. A ported
 route may still forward some requests. The watcher row measures
 `day watch on` separately from the CLI status request: it waits for the
 loop's first turn, reads its Python starts, then stops the loop.
+The plugin row reports the first turn without saved goals in the result column.
+Its `python-with-saved-goals` reason records a second fixture that starts Python.
 
 An improvement passes and prints the command, home and refresh command.
 Run `cargo xtask python-need --write` to record reductions. State the
