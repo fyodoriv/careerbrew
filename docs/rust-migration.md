@@ -11161,6 +11161,8 @@ could apply the edit twice.
 
 After cleaning the entries, the writer rereads the file under the directory lock.
 It keeps any newer queue and history. If the long-term list itself changed, it hands the command to Python before saving.
+The conflict test replaces the list after the locked read and requires exit 64.
+The other writer’s file must survive byte for byte.
 
 - **Hypothesis** — The existing Goals page writer can append a long-term goal for a terminal owner while preserving the upcoming queue, history and daily plan.
 - **Measurement** — Run `gh workflow run ci.yml --ref feat/303-goal-long-term -f part=native-cli`. Compare output, exits, events and files for a new list, an existing list, a blank entry and an encrypted home.

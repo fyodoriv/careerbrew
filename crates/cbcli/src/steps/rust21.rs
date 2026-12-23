@@ -413,7 +413,10 @@ fn owner_goal(
             args.text("text")?,
             args.text("by"),
             || {},
-            || {},
+            || {
+                #[cfg(test)]
+                competing_goal::before_save(&ctx.root);
+            },
         )? {
             Ok(count) => ok(format!("long-term goals: {count}\n"), 0),
             Err(_) => ok("error: could not save long-term goals\n".to_owned(), 1),
@@ -1987,6 +1990,15 @@ mod competing_goal {
         assert!(REPLACE.take().is_none(), "did not reach the final read");
         assert_eq!(result.code, 64, "must hand over a competing edit");
         assert!(result.stdout.is_empty() && !result.emit_event);
+    }
+
+    #[test]
+    fn changed_long_term_list_refuses_before_appending() {
+        // Replace the locked snapshot with the file a Python append leaves.
+        check(
+            &["goals", "add-long-term", "Learn graphs"],
+            "long_term:\n- id: teach\n  text: Teach\n  by: null\nqueue: []\nhistory: []\n",
+        );
     }
 
     #[test]
