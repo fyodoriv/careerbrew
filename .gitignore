@@ -283,7 +283,6 @@ __pycache__/
 !/crates/cbcli/tests/
 /crates/cbcli/tests/*
 !/crates/cbcli/tests/start_profile.rs
-!/crates/cbcli/tests/setup_recovery.rs
 !/crates/cbcli/tests/cli.rs
 !/crates/cbcli/tests/handovers.rs
 !/crates/cbcli/tests/checkup_history.rs

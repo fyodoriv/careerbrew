@@ -12577,7 +12577,7 @@ Not ported yet: a plugin terminal, a terminal that is not UTF-8, and a stored ro
 - **Measurement**: Run `gh workflow run ci.yml --ref <branch> -f part=native-cli` and compare synthetic used-home output, status and files.
 - **Success**: 0 output or file differences on supported inputs and 0 changes to saved data on a recovery refusal.
 - **Pivot**: At 1 changed effect, keep the affected input class open.
-- **Anchor**: https://github.com/fyodoriv/careerbrew/issues/1834
+- **Anchor**: Setup and storage handover inventory (2026), issue #1834.
 
 Personal role updates keep existing machine fields and accept labels that need YAML quoting.
 If initialization hits a storage error, `init` stops and tells the user to check the data folder and key.

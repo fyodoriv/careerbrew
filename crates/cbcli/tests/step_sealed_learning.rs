@@ -168,10 +168,16 @@ fn unreadable_destination_prevents_the_first_write() {
                 fs::remove_file(&h.key).unwrap();
             }
             let got = common::observe_current(&h, &args, &Side::Native);
-            assert_eq!(got.code, Some(64), "{args:?}");
+            if args[0] == "approvals" {
+                assert_eq!(got.code, Some(2), "{args:?}");
+                assert!(got.stdout.contains("check the receipt file"), "{args:?}");
+            } else {
+                assert_eq!(got.code, Some(64), "{args:?}");
+                assert!(got.stdout.is_empty(), "{args:?}");
+            }
             assert_eq!(fs::read(path).unwrap(), old);
             assert_eq!(std::path::Path::new(&h.key).exists(), !missing);
-            assert!(got.stdout.is_empty() && got.events.is_empty());
+            assert!(got.events.is_empty());
             if case.records.len() > 1 {
                 assert!(!h.data.join(case.records[0]).exists());
             }
