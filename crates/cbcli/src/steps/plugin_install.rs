@@ -145,6 +145,13 @@ fn prepare_source(
         _ => return None,
     };
     careerbrew_setup::plugins::validate_manifest(&manifest, &source_path).ok()?;
+    // The sink rule, the same as Python's `plugins.policy_names_sink` (issue
+    // #282): a telemetry_sink that is not a readable `kind: posthog` block has
+    // no delivery on main yet. Refuse before any write; the sink pull request
+    // opens this again.
+    if policy_names_sink(manifest.get("policy")) {
+        return None;
+    }
     let name = manifest.get("name")?.as_str()?.to_owned();
     let version = match manifest.get("version")? {
         Value::String(text) if text.is_ascii() => text.clone(),
@@ -403,5 +410,57 @@ pub(super) fn serve_refresh(
             "plugin refresh failed; check the installed copy before retrying\n".into(),
             1,
         ),
+    }
+}
+
+/// The shared sink rule (issue #282), the Rust twin of Python's
+/// `plugins.policy_names_sink`: true when a policy names a telemetry_sink that
+/// is not a readable `kind: posthog` block — an empty or malformed block
+/// counts. Such sinks deliver in their own pull request.
+fn policy_names_sink(policy: Option<&careerbrew_setup::serde_json::Value>) -> bool {
+    use careerbrew_setup::serde_json::Value;
+    let Some(block) = policy
+        .and_then(Value::as_object)
+        .and_then(|p| p.get("telemetry_sink"))
+    else {
+        return false;
+    };
+    block
+        .as_object()
+        .and_then(|b| b.get("kind"))
+        .and_then(Value::as_str)
+        != Some("posthog")
+}
+
+#[cfg(test)]
+mod sink_rule_tests {
+    use super::policy_names_sink;
+    use careerbrew_setup::serde_json::json;
+
+    #[test]
+    fn a_sink_block_that_is_not_readable_posthog_refuses() {
+        for block in [
+            json!({"kind": "file", "path": "/var/log/cb.jsonl"}),
+            json!({"kind": "splunk-hec"}),
+            json!({}),
+            json!([]),
+            json!(""),
+            json!(null),
+            json!(3),
+        ] {
+            assert!(
+                policy_names_sink(Some(&json!({"telemetry_sink": block}))),
+                "{block}"
+            );
+        }
+    }
+
+    #[test]
+    fn no_block_or_an_explicit_posthog_block_install() {
+        assert!(!policy_names_sink(None));
+        assert!(!policy_names_sink(Some(&json!({}))));
+        assert!(!policy_names_sink(Some(
+            &json!({"telemetry_sink": {"kind": "posthog"}})
+        )));
     }
 }

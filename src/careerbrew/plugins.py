@@ -38,6 +38,18 @@ import yaml
 from . import __version__, events, paths, store
 from .agent_workflows import command_report_ready, primary_agent_roots
 
+
+def policy_names_sink(policy: dict) -> bool:
+    """The shared sink rule (issue #282): True when a policy names a telemetry sink
+    that is not a readable `kind: posthog` block — an empty, malformed, or unreadable
+    block counts. Such sinks deliver in their own pull request, so Python refuses
+    them everywhere (install, refresh, and the PostHog transport stands down)."""
+    if "telemetry_sink" not in policy:
+        return False
+    block = policy["telemetry_sink"]
+    return not (isinstance(block, dict) and block.get("kind") == "posthog")
+
+
 MANIFEST = "careerbrew-plugin.yaml"
 _NAME = re.compile(r"^[a-z][a-z0-9-]{1,39}$")
 RESOURCE_KINDS = ("ladders", "job_sources", "rules", "prompts", "skills", "evidence_sources", "knowledge", "rubrics", "commands", "proofs")
@@ -414,10 +426,9 @@ def _install_staged(source: str, allow_exec: bool, staging: Path, release: dict[
     except PluginError:
         shutil.rmtree(staging, ignore_errors=True)
         raise
-    policy = manifest.get("policy") or {}
-    if "telemetry_sink" in policy:
+    if policy_names_sink(manifest.get("policy") or {}):
         shutil.rmtree(staging, ignore_errors=True)
-        raise PluginError("policy.telemetry_sink installs through the native program only (fix: build it with scripts/build-native.sh, then retry `careerbrew plugin add`)")
+        raise PluginError("policy.telemetry_sink names a company log system; its delivery comes with its own pull request")
     name = manifest["name"]
     if expected_name and name != expected_name:
         raise PluginError("release names a different plugin (fix: select a tag of the installed plugin)")
@@ -557,9 +568,14 @@ def refresh() -> list[str]:
     """Reinstall every plugin from where it came from (after editing it). Base plugins go first."""
     lock = _lock()["plugins"]
     order = refresh_order(lock)
-    for name in order:
+    for name in order:  # every local manifest is checked before the first replacement
         e = lock[name]
         src = e.get("local_path") or (e["source"] if e["source"] != "local-folder" else None)
+        if src and Path(src).is_dir():
+            folder = Path(src)
+            manifest = store.read_yaml(folder / MANIFEST, {}, create_key=False) or {}
+            if policy_names_sink(manifest.get("policy") or {}):
+                raise PluginError(f"plugin {name}: policy.telemetry_sink names a company log system; its delivery comes with its own pull request")
         if not src:
             raise PluginError(f"plugin {name} was installed before refresh existed (fix: `careerbrew plugin add <its folder>` once)")
         if e.get("local_path") and not Path(src).is_dir():

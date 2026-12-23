@@ -322,17 +322,17 @@ def consent() -> str:
 
 
 def _plugin_sink_guard() -> str:
-    """Why Python's transport stands down (issue #282): an installed plugin names a
-    telemetry_sink and the native program delivers it. Fail closed — an empty or
-    unreadable block and an unreadable plugin list refuse too, so PostHog never
+    """Why the PostHog transport stands down (issue #282): an installed plugin names
+    a telemetry_sink. Fail closed — an empty or unreadable block and an unreadable
+    plugin list refuse too (see `plugins.policy_names_sink`), so PostHog never
     receives an event meant for a company log system. `kind: posthog` names the
     default service and stays allowed."""
     try:
         policies = [p["manifest"].get("policy") or {} for p in plugins.installed()]
     except Exception:  # noqa: BLE001 (an unreadable policy must not open the default sink)
         return "the plugin policy is unreadable, so telemetry stays off (fix: careerbrew plugin verify)"
-    if any("telemetry_sink" in policy and not (isinstance(policy["telemetry_sink"], dict) and policy["telemetry_sink"].get("kind") == "posthog") for policy in policies):
-        return "a plugin telemetry sink is set; the native program delivers it and Python keeps the events queued (fix: scripts/build-native.sh)"
+    if any(plugins.policy_names_sink(policy) for policy in policies):
+        return "a plugin telemetry sink is set; careerbrew sends nothing to PostHog while it is set (delivery to a company system comes with its own pull request)"
     return ""
 
 
@@ -622,9 +622,12 @@ def send(timeout: float = MANUAL_TIMEOUT_S, total: float | None = None) -> dict[
     """Send every pending event now; with `total`, stop once that many seconds have passed in all (the rest waits).
     Returns {sent, status}; never raises."""
     try:
-        ok, why = enabled()
-        if not ok:
+        if why := env_off():
             return {"sent": 0, "status": "off", "why": why}
+        if not _plugin_sink_guard():  # a clear path: the usual checks decide
+            ok, why = enabled()
+            if not ok:
+                return {"sent": 0, "status": "off", "why": why}
         with _lock() as held:
             if not held:
                 return {"sent": 0, "status": "off", "why": "another send is running"}
@@ -637,6 +640,10 @@ def send(timeout: float = MANUAL_TIMEOUT_S, total: float | None = None) -> dict[
 
 def _send_locked(timeout: float, deadline: float | None = None) -> dict[str, Any]:
     api_key = key()
+    state = _state()
+    floor = int(state.get("posthog_floor") or 0)  # events logged while a sink was set never reach PostHog
+    if floor > int(state.get("offset") or 0):
+        _patch(offset=floor)
     items, end = pending()  # read under the lock: a send that just ended has moved the cursor
     sent = 0
     for i in range(0, len(items), BATCH_SIZE):
@@ -645,6 +652,7 @@ def _send_locked(timeout: float, deadline: float | None = None) -> dict[str, Any
         if wait <= 0:
             break  # out of time: the cursor stays after the last batch sent, so the rest goes next time
         if why := _plugin_sink_guard():  # a sink can appear between batches: check again before each one
+            _patch(posthog_floor=end)  # everything pending was logged while a sink was set: never send it to PostHog later
             return {"sent": sent, "status": "off", "why": why}
         _post(body([ev for ev, _ in chunk], api_key), wait)
         sent += len(chunk)
@@ -742,10 +750,12 @@ def maybe_send() -> dict[str, Any] | None:
     a yes and with a key, AUTO_TIMEOUT_S in all. Never raises."""
     try:
         today = calendar.now().date().isoformat()
-        if _state().get("last_attempt_day") == today or blocked():
+        if _state().get("last_attempt_day") == today:
+            return None
+        if blocked() and not _plugin_sink_guard():
             return None
         _patch(last_attempt_day=today)  # before the key: a missing key costs one Keychain look a day
-        if not key():
+        if not _plugin_sink_guard() and not key():
             return None
         _record_upgrade()
         _record_week()
