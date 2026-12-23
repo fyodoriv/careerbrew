@@ -12296,6 +12296,9 @@ project ranks and the user's proposal grouping setting.
 Closing a promise or deciding a notification builds the changed view under
 the lock before it saves. A notification can use the staged Inbox rows when
 that decision also edits the Inbox.
+Notifications can read older local timestamps without an offset and snooze
+into the repeated hour after clocks change. The agent view accepts saved
+event files with either standard line ending.
 An empty lock left after the last plugin was removed allows the day log
 to rebuild without the plugin folder.
 

@@ -20,7 +20,7 @@ use crate::work_views::{clock_ok, make_dirs, read_stored, truthy, unique};
 use careerbrew_day::inbox;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
-use chrono::{DateTime, Datelike, Duration, FixedOffset, TimeZone, Utc};
+use chrono::{DateTime, Datelike, Duration, FixedOffset, Utc};
 use serde_json::Value;
 
 use crate::acts::pyyaml;
@@ -472,8 +472,8 @@ fn notify_state(ctx: &Context) -> Option<(Vec<Pairs>, Vec<Canon>)> {
 }
 
 /// `now + timedelta(minutes=m)` as Python adds it to `calendar.now()`: on a
-/// fixed offset for a pinned clock with one, else wall time in the zone.
-/// None when the wall time falls in a gap or a fold.
+/// fixed offset for a pinned clock with one, else local wall time.
+/// In a gap or fold, use the same offset as Python's zoneinfo.
 fn later(ctx: &Context, now: DateTime<FixedOffset>, minutes: i64) -> Option<DateTime<FixedOffset>> {
     let fixed = std::env::var("CAREERBREW_NOW")
         .ok()
@@ -485,9 +485,7 @@ fn later(ctx: &Context, now: DateTime<FixedOffset>, minutes: i64) -> Option<Date
     }
     let zone: chrono_tz::Tz = crate::token::zone_name(ctx).parse().ok()?;
     let wall = now.naive_local() + Duration::minutes(minutes);
-    zone.from_local_datetime(&wall)
-        .single()
-        .map(|at| at.fixed_offset())
+    Some(careerbrew_career::when::attach(wall, zone))
 }
 
 /// `notify.act(nid, action, via="ui")`, then `notify.view()`.

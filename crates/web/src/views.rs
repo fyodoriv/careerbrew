@@ -285,9 +285,13 @@ fn read_rows(ctx: &Context, rel: &str) -> Option<Vec<Canon>> {
     }
     let text = ctx.store().read_text(&path, Some(""), true).ok()??;
     let odd = [
-        '\r', '\x0b', '\x0c', '\x1c', '\x1d', '\x1e', '\u{85}', '\u{2028}', '\u{2029}',
+        '\x0b', '\x0c', '\x1c', '\x1d', '\x1e', '\u{85}', '\u{2028}', '\u{2029}',
     ];
-    if text.contains(&odd[..]) {
+    if text.contains(&odd[..])
+        || text
+            .lines()
+            .any(|line| line.trim_end_matches('\r').contains('\r'))
+    {
         return None;
     }
     text.lines()
@@ -919,8 +923,8 @@ fn as_map(value: &Canon) -> Option<&[(Canon, Canon)]> {
     }
 }
 
-/// `notify._dt` for an aware ISO stamp; naive and other shapes return None.
-fn aware_at(value: &Canon) -> Option<chrono::DateTime<chrono::FixedOffset>> {
+/// `notify._dt`: attach the local zone to an older stamp with no offset.
+fn notice_time(ctx: &Context, value: &Canon) -> Option<chrono::DateTime<chrono::FixedOffset>> {
     use chrono::TimeZone;
     let Canon::Str(text) = value else {
         return None;
@@ -932,7 +936,11 @@ fn aware_at(value: &Canon) -> Option<chrono::DateTime<chrono::FixedOffset>> {
         return None;
     }
     let (naive, offset) = crate::token::parse_iso(&text.replace('Z', "+00:00"))?;
-    offset?.from_local_datetime(&naive).single()
+    if let Some(offset) = offset {
+        return offset.from_local_datetime(&naive).single();
+    }
+    let zone = careerbrew_career::when::zone(&crate::token::zone_name(ctx)).ok()?;
+    Some(careerbrew_career::when::attach(naive, zone))
 }
 
 /// A stored file the view reads as JSON (`store.read_json(path, {}) or {}`):
@@ -1008,6 +1016,7 @@ struct NoticeTargets<'a> {
 
 /// `notify.view` projects a local title and controls from the current target.
 fn note_row(
+    ctx: &Context,
     r: &[(Canon, Canon)],
     unconfirmed: &[String],
     targets: &NoticeTargets<'_>,
@@ -1100,7 +1109,7 @@ fn note_row(
         return None;
     };
     let priority: i64 = priority.to_string().parse().ok()?;
-    let at = aware_at(mget(r, "at")?)?;
+    let at = notice_time(ctx, mget(r, "at")?)?;
     let popup = match mget(r, "popup_id") {
         Some(Canon::Str(id)) if unconfirmed.contains(id) => "delivery not confirmed",
         None | Some(Canon::Null) | Some(Canon::Str(_)) => match mget(r, "popup") {
@@ -1195,7 +1204,7 @@ pub(crate) fn notifications_in(
             live,
         };
         for r in &items {
-            if let Some(row) = note_row(r, &unconfirmed, &targets)? {
+            if let Some(row) = note_row(ctx, r, &unconfirmed, &targets)? {
                 rows.push(row);
             }
         }
@@ -1217,7 +1226,7 @@ pub(crate) fn notifications_in(
     let today = crate::token::local_now(ctx).date_naive();
     let mut sent_today = 0;
     for p in &popups {
-        let at = aware_at(mget(p, "at")?)?;
+        let at = notice_time(ctx, mget(p, "at")?)?;
         sent_today += i64::from(crate::token::local_date_of(ctx, at) == today);
     }
     let values = effective_values(ctx)?;
