@@ -188,6 +188,9 @@ fn main() -> ExitCode {
     if args.first().is_some_and(|a| a == "mutate-exercises") {
         return careerbrew_xtask::mutate_exercises::command(&args[1..]);
     }
+    if args.first().is_some_and(|a| a == "import-research") {
+        return careerbrew_xtask::import_research::command(&args[1..]);
+    }
     if args == ["ai-coverage"] {
         return careerbrew_xtask::ai_coverage::command(std::path::Path::new("."));
     }
@@ -525,6 +528,7 @@ fn main() -> ExitCode {
     eprintln!("       cargo xtask check-sources | check-stories | ai-coverage | handbook [--gaps | manifest | generate [--ref SHA] [--check]]");
     eprintln!("       cargo xtask check-docs [--repo <dir>]");
     eprintln!("       cargo xtask mutate-exercises [--root <dir>] [exercise-id ...]");
+    eprintln!("       cargo xtask import-research [--root <dir>]");
     eprintln!("       cargo xtask e2e | capability-coverage");
     eprintln!("       cargo xtask input-key [--repo <dir>] [--] [pathspec...]");
     eprintln!("       cargo xtask leak-check [--staged] [--repo <dir>] (--terms-file <file> | --configured)");

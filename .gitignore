@@ -54,11 +54,13 @@ __pycache__/
 *.cbsync
 .DS_Store
 # Your own company research stays on this machine (issue #779): the batch files and what
-# scripts/import-research.py builds from them. The base research files stay public.
+# cargo xtask import-research builds from them. The base research files stay public.
 /knowledge/research/interview-research-*.yaml
 /knowledge/research/ai-policy-research-*.yaml
 /knowledge/companies-extra/
 /knowledge/sources-extra.yaml
+# The temporary file of a stopped import holds the same text.
+/knowledge/.*.tmp
 
 # Allow the Rust migration workspace and its explicit source files.
 !/Cargo.toml
@@ -667,3 +669,5 @@ __pycache__/
 !/crates/cbcli/tests/web_build.rs
 !/xtask/src/mutate_exercises.rs
 !/xtask/tests/mutate_exercises.rs
+!/xtask/src/import_research.rs
+!/xtask/tests/import_research.rs
