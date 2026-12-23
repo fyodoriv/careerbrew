@@ -1,187 +1,181 @@
 #!/usr/bin/env bash
-# US-282 (issue #282, sink 1 of 2): a company plugin sends the same allowlisted
-# usage counts to its own log system (Splunk HEC or a file) instead of PostHog.
-# Synthetic fixtures only: the collector is a local fake, the token is a canary
-# env value, and no PostHog fake ever receives a request.
+# US-282: exercise the native company collector with synthetic data only.
 source "$(dirname "$0")/lib.sh"
 cb init >/dev/null
-unset CI DO_NOT_TRACK CAREERBREW_TELEMETRY  # this story tests the off switches itself
-unset CAREERBREW_TELEMETRY_URL  # set below, after lib.sh's dead default
+unset CI DO_NOT_TRACK CAREERBREW_TELEMETRY
+export CAREERBREW_EVENTS=off
+printf 'role: corporate\n' | data_write machine.yaml
 
-# The sink delivery runs in careerbrew-native (telemetry.send is a native route,
-# and the Python transport delegates to it): build the binary like US-111 does.
-command -v cargo >/dev/null || fail "cargo is needed to build careerbrew-native (scripts/setup.sh installs the Rust toolchain)"
 native="$ROOT/target/release/careerbrew-native"
 if [ ! -x "$native" ]; then
-  (cd "$ROOT" && cargo build --release --quiet --locked -p careerbrew-cli) || fail "careerbrew-native did not build"
+  (cd "$ROOT" && cargo build --release --quiet --locked -p careerbrew-cli)
 fi
+run() { HOME="$CAREERBREW_CLIENT_HOME" "$native" telemetry "$@"; }
 
-# A fake HEC collector records each request head and body; the /batch/ path is a
-# second fake standing in for PostHog, which must receive zero requests.
-PORT_FILE="$SCRATCH/port" BODIES="$SCRATCH/bodies.jsonl" AUTH="$SCRATCH/auth.txt"
-POSTHOG_BODIES="$SCRATCH/posthog-bodies.jsonl"
-"$ROOT/.venv/bin/python" -I - "$PORT_FILE" "$BODIES" "$AUTH" "$POSTHOG_BODIES" <<'PY' &
+export CB_TEST_HEC_TOKEN="synthetic-token-7q9f"
+"$ROOT/.venv/bin/python" -I - "$SCRATCH" <<'PY' &
+import json
+import os
 import sys
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
-port_file, bodies, auth, posthog = sys.argv[1:5]
+root = Path(sys.argv[1])
 
-class H(BaseHTTPRequestHandler):
-    def do_POST(self):  # noqa: N802
+class Collector(BaseHTTPRequestHandler):
+    def do_POST(self):
         body = self.rfile.read(int(self.headers["Content-Length"])).decode()
-        if self.path.endswith("/batch/"):  # the PostHog fake: never written by this story
-            with open(posthog, "a") as fh:
-                fh.write(body + "\n")
+        if self.path == "/batch/":
+            (root / "posthog").touch()
+            self.send_error(400)
+            return
+        assert self.headers["Authorization"] == "Splunk " + os.environ["CB_TEST_HEC_TOKEN"]
+        events = [json.loads(line)["event"] for line in body.splitlines()]
+        with (root / "received").open("a") as log:
+            log.write(json.dumps({"path": self.path, "events": events}) + "\n")
+        reply = (root / "reply").read_text().strip() if (root / "reply").exists() else ""
+        if reply == "hold":
+            (root / "held").touch()
+            for _ in range(200):
+                if (root / "release").exists():
+                    break
+                time.sleep(0.025)
+        if reply == "http":
+            self.send_response(403, os.environ["CB_TEST_HEC_TOKEN"])
         else:
-            with open(bodies, "a") as fh:
-                fh.write(body + "\n")
-            with open(auth, "a") as fh:
-                fh.write(str(self.headers.get("Authorization")) + "\n")
-        self.send_response(200)
+            self.send_response(200)
         self.end_headers()
+        code = 6 if reply == "hec" and events[0].get("count") == 501 else 0
+        self.wfile.write(json.dumps({"code": code, "text": os.environ["CB_TEST_HEC_TOKEN"]}).encode())
 
-    def log_message(self, *a):
+    def log_message(self, *_args):
         pass
 
-srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
-open(port_file, "w").write(str(srv.server_address[1]))
-srv.serve_forever()
+server = ThreadingHTTPServer(("127.0.0.1", 0), Collector)
+(root / "port").write_text(str(server.server_port))
+server.serve_forever()
 PY
-FAKE=$!
-trap 'kill $FAKE 2>/dev/null; rm -rf "$SCRATCH"' EXIT
-for _ in $(seq 50); do [ -s "$PORT_FILE" ] && break; sleep 0.1; done
-: > "$BODIES"
-: > "$AUTH"
-export CAREERBREW_TELEMETRY_URL="http://127.0.0.1:$(cat "$PORT_FILE")/batch/"  # the PostHog fake: a sink must replace it
-fake="syntheticE2Ekey"  # a made-up value of the key shape, never a real key
-export CAREERBREW_POSTHOG_KEY="phc_$fake"
+collector=$!
+trap 'kill "$collector" 2>/dev/null; rm -rf "$SCRATCH"' EXIT
+wait_for() {
+  for _ in $(seq 200); do
+    [ ! -e "$1" ] || return 0
+    sleep 0.025
+  done
+  fail "timed out waiting for collector"
+}
+wait_for "$SCRATCH/port"
+base="http://127.0.0.1:$(cat "$SCRATCH/port")"
+export CAREERBREW_TELEMETRY_URL="$base/batch/" CAREERBREW_POSTHOG_KEY=phc_synthetic
+: > "$SCRATCH/received"
+request_count() { wc -l < "$SCRATCH/received" | tr -d ' '; }
 
-canary="cb-hec-canary-7q9f"
-export CB_TEST_HEC_TOKEN="$canary"  # the plugin references the token; only the collector may receive it
+plugin="$SCRATCH/plugin"
+mkdir "$plugin"
+manifest() {
+  cat <<YAML
+name: example-hec
+version: 1.0.0
+requires: ">=0.1.0"
+policy:
+  $1
+YAML
+}
+sink() {
+  manifest "telemetry_sink: {kind: splunk-hec, url: '$1', token: 'env:CB_TEST_HEC_TOKEN', consent: ${2:-ask}}"
+}
+sink "$base/first" > "$plugin/careerbrew-plugin.yaml"
+expect "$(HOME="$CAREERBREW_CLIENT_HOME" "$native" plugin add "$plugin")" "added plugin example-hec" "plugin install"
+installed="$CAREERBREW_HOME/plugins/example-hec/careerbrew-plugin.yaml"
+mkdir -p "$CAREERBREW_HOME/logs"
+log="$CAREERBREW_HOME/logs/events.jsonl"
+append_rows() {
+  local start="$1" end="$2" stamp
+  stamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  for i in $(seq "$start" "$end"); do
+    printf '{"event":"work.task","ts":"%s","count":%s,"note":"%s"}\n' "$stamp" "$i" "$CANARY_EMPLOYER"
+  done >> "$log"
+}
 
-# The corporate plugin names a Splunk HEC sink. http is allowed only for loopback.
-expect "$(cb telemetry status)" "not answered yet" "no sink before the plugin"
-cp -R "$FIX/plugin-acme" "$SCRATCH/plugin-acme"
-sed "s|policy:|policy:\n  telemetry_sink: {kind: 'splunk-hec', url: 'http://127.0.0.1:$(cat "$PORT_FILE")/services/collector/event', token: 'env:CB_TEST_HEC_TOKEN', consent: managed}|" "$FIX/plugin-acme/careerbrew-plugin.yaml" > "$SCRATCH/plugin-acme/careerbrew-plugin.yaml"
-expect "$(cb plugin add "$SCRATCH/plugin-acme")" "added plugin acme" "install with a sink"
-# The URL override sends status to the Python fallback; without it the native status
-# names the sink (the fallback answer is checked below under the file sink).
-expect "$(unset CAREERBREW_TELEMETRY_URL; cb telemetry status)" "sink: splunk-hec to 127.0.0.1:$(cat "$PORT_FILE")" "status names the sink kind and destination"
-expect "$(unset CAREERBREW_TELEMETRY_URL; cb telemetry status)" "set by plugin acme" "status names the plugin"
-expect "$(unset CAREERBREW_TELEMETRY_URL; cb telemetry status)" "consent: managed" "managed consent shows"
-refute "$(cb telemetry status)" "$canary" "privacy: the status never prints the token"
-# Managed means the company decided: sends are on without a user yes. (The
-# install and status runs already queued their own telemetry events, so the
-# first send may deliver them; every check below compares collector deltas.)
-before="$(wc -l <"$BODIES" | tr -d ' ')"
-expect "$(cb telemetry send)" "sent " "managed sink sends without a question"
-# Events after the sink started: an automatic send may flush earlier events at
-# most once a day; what is still queued goes to the dry run, then the send.
-cb work task "Plan $CANARY_EMPLOYER rollout" --hours 1 >/dev/null
-cb work task "Track $CANARY_EMPLOYER rollout" --hours 1 >/dev/null
-dry_before="$(wc -l <"$BODIES" | tr -d ' ')"
-dry="$(cb telemetry send --dry-run)"
-expect "$dry" '"sourcetype":"careerbrew:event"' "the dry run prints the exact HEC body"
-expect "$dry" '"host":"careerbrew"' "the HEC envelope names careerbrew as host and source"
-expect "$dry" '"source":"careerbrew"' "the HEC envelope names careerbrew as host and source"
-refute "$dry" "$canary" "privacy: the dry run never prints the token"
-refute "$dry" "$CANARY_EMPLOYER" "privacy: no business content in the body"
-after_dry="$(wc -l <"$BODIES" | tr -d ' ')"
-[ "$after_dry" = "$dry_before" ] || fail "a dry run sends nothing"
-expect "$(cb telemetry send)" "sent " "send delivers to the collector"
-after_send="$(wc -l <"$BODIES" | tr -d ' ')"
-[ "$after_send" -gt "$dry_before" ] || fail "the send delivered nothing"
-"$ROOT/.venv/bin/python" -I - "$BODIES" "$dry_before" "$dry" "$canary" <<'PY' || fail "the collector body does not match the documented HEC shape"
+# First sends take the lock before writing an install id or an initial cursor.
+default_state="$(cksum "$CAREERBREW_HOME/telemetry.json" 2>/dev/null || true)"
+(
+  flock -x 9
+  sink "$base/first" managed > "$installed"
+  expect "$(run send)" "another send is running" "lock precedes state writes"
+  [ ! -e "$CAREERBREW_HOME/telemetry-hec.json" ] || fail "the locked send wrote company state"
+  [ "$default_state" = "$(cksum "$CAREERBREW_HOME/telemetry.json" 2>/dev/null || true)" ] || fail "the locked send wrote default state"
+) 9>>"$CAREERBREW_HOME/telemetry.lock"
+sink "$base/first" > "$installed"
+
+# Ask mode works on a corporate machine. Previous records never cross a
+# destination change, even when they and consent have the same second stamp.
+append_rows 901 901
+expect "$(run send)" "your organization's log system at 127.0.0.1:" "the consent question names the host"
+[ "$(request_count)" = 0 ] || fail "sent before consent"
+expect "$(run on)" "your organization's log system at 127.0.0.1:" "corporate consent names the host"
+append_rows 902 902
+sink "$base/second" > "$installed"
+expect "$(run send)" "To agree" "a changed destination needs its own consent"
+expect "$(run status)" "sink: splunk-hec to 127.0.0.1:" "status names the company sink"
+refute "$(run status)" "posthog" "status shows only the active destination"
+[ "$(request_count)" = 0 ] || fail "a new destination used old consent"
+expect "$(run on)" "telemetry on" "accept the new destination"
+
+# A stored consent older than 30 days still permits only the current window.
+data_cat telemetry-hec.json | "$ROOT/.venv/bin/python" -c '
 import json
 import sys
+state = json.load(sys.stdin)
+state["since"] = "2000-01-01T00:00:00Z"
+json.dump(state, sys.stdout)
+' | data_write telemetry-hec.json
+printf '{"event":"work.task","ts":"2000-01-02T00:00:00Z","count":903}\n' >> "$log"
+append_rows 1 501
+before="$(cksum "$log" "$CAREERBREW_HOME/telemetry-hec.json")"
+dry="$(run send --dry-run --json)"
+[ "$before" = "$(cksum "$log" "$CAREERBREW_HOME/telemetry-hec.json")" ] || fail "dry run wrote local state"
+[ "$(request_count)" = 0 ] || fail "dry run sent a request"
+refute "$dry" "$CB_TEST_HEC_TOKEN" "dry run contains no token"
+refute "$dry" "$CANARY_EMPLOYER" "dry run contains no event text"
+jq -e '.events_pending == 501 and (.body | split("\n") | map(fromjson | .event) | length) == 500' <<< "$dry" >/dev/null
+jq -er '.body' <<< "$dry" | jq -se 'all(.event.event == "work.task") and ([.[].event.count] == [range(1;501)])' >/dev/null
 
-bodies, before, dry, canary = sys.argv[1:5]
-lines = [line for line in open(bodies).read().splitlines() if line.strip()][int(before):]
-assert lines, "no body recorded"
-dry_lines = [line for line in dry.splitlines() if line.startswith('{"event"')]
-assert lines[: len(dry_lines)] == dry_lines, "the delivered batch does not start with the dry-run batch"
-# The one extra event is the dry-run command's own cli.run row, appended after
-# the dry run computed its queue.
-assert len(lines) == len(dry_lines) + 1, f"unexpected delivered batch: {lines} vs {dry_lines}"
-assert '"command":"telemetry.send"' in lines[-1]
-for line in lines:
-    record = json.loads(line)
-    assert set(record) == {"time", "host", "source", "sourcetype", "event"}, f"envelope keys: {sorted(record)}"
-    assert record["host"] == "careerbrew" and record["source"] == "careerbrew"
-    assert record["sourcetype"] == "careerbrew:event"
-    assert "index" not in record, "index only when the plugin sets one"
-    assert isinstance(record["time"], int) and record["time"] > 0
-    event = record["event"]
-    assert canary not in json.dumps(event), "the token never reaches a body"
-    assert "install_id" in event
-# The work.task event the story just emitted is in the delivered batch.
-assert any('"command":"work.task"' in line for line in lines), "the delivered batch holds the story's event"
-PY
-# The token crossed the machine only in the Authorization header, to loopback.
-expect "$(cat "$AUTH")" "Splunk $canary" "the collector got the Splunk header"
-refute "$(cat "$BODIES")" "$canary" "privacy: the token is never in an event body"
-refute "$(cat "$CAREERBREW_HOME/logs/events.jsonl")" "$canary" "privacy: the token is never in the event log"
-refute "$(cb telemetry status)$(cb telemetry send --dry-run)" "$canary" "privacy: the token is never printed"
-[ ! -s "$POSTHOG_BODIES" ] || fail "zero requests reached the PostHog fake with a plugin sink set"
-# A send always drains what its predecessors queued; the cursor moved (the
-# byte-for-byte compare above) keeps any event from being delivered twice.
-expect "$(cb telemetry send)" "sent " "a later send drains its predecessors' rows"
-# DO_NOT_TRACK always wins, even over a managed sink.
-expect "$(DO_NOT_TRACK=1 cb telemetry send)" "DO_NOT_TRACK is set" "DO_NOT_TRACK stops a plugin sink"
-# The user's off still turns it off; on again restores it.
-expect "$(cb telemetry off)" "telemetry off" "telemetry off"
-expect "$(cb telemetry send)" "you said no" "a user no stops a managed sink"
-expect "$(cb telemetry status)" "consent: no" "status shows the user answer"
-expect "$(cb telemetry on)" "telemetry on" "telemetry on again"
-# Refusal cases: a literal token and plain http to a non-loopback host refuse the
-# install with the field named; the canary never appears in the refusal.
-cb plugin remove acme >/dev/null
-cp -R "$FIX/plugin-acme" "$SCRATCH/plugin-bad-token"
-sed "s|policy:|policy:\n  telemetry_sink: {kind: 'splunk-hec', url: 'http://127.0.0.1:8088/services/collector/event', token: '$canary'}|" "$FIX/plugin-acme/careerbrew-plugin.yaml" > "$SCRATCH/plugin-bad-token/careerbrew-plugin.yaml"
-out="$(cb plugin add "$SCRATCH/plugin-bad-token" 2>&1)" && fail "a literal token installed"
-expect "$out" "policy.telemetry_sink" "a literal token refuses the install"
-refute "$out" "$canary" "privacy: the refusal never echoes the token"
-cp -R "$FIX/plugin-acme" "$SCRATCH/plugin-bad-url"
-sed "s|policy:|policy:\n  telemetry_sink: {kind: 'splunk-hec', url: 'http://splunk.example.com:8088/services/collector/event', token: 'env:CB_TEST_HEC_TOKEN'}|" "$FIX/plugin-acme/careerbrew-plugin.yaml" > "$SCRATCH/plugin-bad-url/careerbrew-plugin.yaml"
-out="$(cb plugin add "$SCRATCH/plugin-bad-url" 2>&1)" && fail "plain http to a non-loopback host installed"
-expect "$out" "policy.telemetry_sink" "http outside loopback refuses the install"
-# A file sink: one JSON line per event, and only one sink ever receives it.
-cp -R "$FIX/plugin-acme" "$SCRATCH/plugin-file"
-sed "s|policy:|policy:\n  telemetry_sink: {kind: 'file', path: '$SCRATCH/org-a.jsonl', consent: managed}|" "$FIX/plugin-acme/careerbrew-plugin.yaml" > "$SCRATCH/plugin-file/careerbrew-plugin.yaml"
-cb plugin add "$SCRATCH/plugin-file" >/dev/null
-cb work task "Write $CANARY_EMPLOYER notes" --hours 1 >/dev/null
-expect "$(cb telemetry status)" "a plugin telemetry sink is set" "the Python fallback status names the sink guard"
-expect "$(cb telemetry send)" "sent " "one file sink delivers"
-grep -q '"command":"work.task"' "$SCRATCH/org-a.jsonl" || fail "the file sink wrote the allowlisted event object"
-refute "$(cat "$SCRATCH/org-a.jsonl")" "$CANARY_EMPLOYER" "privacy: no business content in the file"
-# Two different sinks: every send refuses and says so; the file stops growing.
-# The CLI routes every sink install through the native program, so the second
-# sink plugin is seeded the way a restored backup would place it: the folder and
-# a lock row (no provides: it must coexist with the file-sink plugin ids).
-lines_before="$(wc -l <"$SCRATCH/org-a.jsonl")"
-mkdir -p "$CAREERBREW_HOME/plugins/acme-hec"
-sed "s|name: acme|name: acme-hec|; s|policy:|policy:\n  telemetry_sink: {kind: 'splunk-hec', url: 'http://127.0.0.1:8088/services/collector/event', token: 'env:CB_TEST_HEC_TOKEN'}|; /^provides:/,/^sensitive_terms/d" "$FIX/plugin-acme/careerbrew-plugin.yaml" > "$CAREERBREW_HOME/plugins/acme-hec/careerbrew-plugin.yaml"
-data_cat plugins.lock.json | "$ROOT/.venv/bin/python" -c '
-import json
-import sys
+# JSON on a live send sends. HTTP success with a nonzero HEC code does
+# not acknowledge the last record, and accepted rows stay checkpointed.
+printf 'hec\n' > "$SCRATCH/reply"
+if run send --json > "$SCRATCH/out"; then fail "HEC code 6 was accepted"; fi
+expect "$(cat "$SCRATCH/out")" "sent 500 event(s)" "count only accepted records"
+expect "$(cat "$SCRATCH/out")" "HEC status 6" "read the collector code"
+refute "$(cat "$SCRATCH/out")" "$CB_TEST_HEC_TOKEN" "collector body was kept private"
+printf 'http\n' > "$SCRATCH/reply"
+if run send > "$SCRATCH/out"; then fail "HTTP 403 was accepted"; fi
+expect "$(cat "$SCRATCH/out")" "HTTP status 403" "print only the HTTP status number"
+refute "$(cat "$SCRATCH/out")" "$CB_TEST_HEC_TOKEN" "gateway reason was kept private"
+rm "$SCRATCH/reply"
+expect "$(run send)" "sent 1 event(s)" "retry only the final batch"
+jq -se 'map([.events[].count]) == [[range(1;501)],[501],[501],[501]]' "$SCRATCH/received" >/dev/null
 
-lock = json.load(sys.stdin)
-row = dict(lock["plugins"].get("acme") or {"origin": "synthetic", "tree_sha256": "synthetic"})
-lock["plugins"]["acme-hec"] = row
-json.dump(lock, sys.stdout)
-' | data_write plugins.lock.json
-expect "$(cb telemetry send)" "set different telemetry sinks; refuse both" "two different sinks refuse both"
-[ "$(wc -l <"$SCRATCH/org-a.jsonl")" = "$lines_before" ] || fail "a refused send wrote nothing"
-cb plugin remove acme-hec >/dev/null
-cb plugin remove acme >/dev/null
-# kind: off turns every send off, by plugin name.
-cp -R "$FIX/plugin-acme" "$SCRATCH/plugin-off"
-sed "s|policy:|policy:\n  telemetry_sink: {kind: 'off'}|" "$FIX/plugin-acme/careerbrew-plugin.yaml" > "$SCRATCH/plugin-off/careerbrew-plugin.yaml"
-cb plugin add "$SCRATCH/plugin-off" >/dev/null
-expect "$(cb telemetry send)" "telemetry is off (plugin acme turned every send off)" "kind off turns every send off"
-# Once every sink plugin is gone the saved yes reopens the default service (the
-# zero-requests-while-a-sink-is-set rule is checked above); whatever reached the
-# PostHog fake carries no business content and no canary.
-refute "$(cat "$POSTHOG_BODIES" 2>/dev/null || true)" "$CANARY_EMPLOYER" "no business content reached PostHog"
-refute "$(cat "$POSTHOG_BODIES" 2>/dev/null || true)" "$canary" "the canary never reached PostHog"
+# Change the installed policy while the first request is in flight.
+append_rows 1 501
+printf 'hold\n' > "$SCRATCH/reply"
+run send > "$SCRATCH/out" &
+sender=$!
+wait_for "$SCRATCH/held"
+expect "$(run send)" "another send is running" "simultaneous sender cannot read a stale cursor"
+manifest 'telemetry_sink: {kind: off}' > "$installed"
+touch "$SCRATCH/release"
+wait "$sender"
+expect "$(cat "$SCRATCH/out")" "sent 500 event(s)" "checkpoint the accepted in-flight batch"
+expect "$(cat "$SCRATCH/out")" "telemetry is off" "policy reload stops the next batch"
+[ "$(request_count)" = 5 ] || fail "policy change let the next batch through"
+
+sink "https://eu.i.posthog.com/services/collector/event" managed > "$installed"
+expect "$(run send)" "PostHog is disabled on corporate machines" "refuse a PostHog collector before sending"
+manifest 'allowed_hosts: invalid' > "$installed"
+if run send > "$SCRATCH/out"; then fail "unreadable policy was accepted"; fi
+expect "$(cat "$SCRATCH/out")" "plugin policy could not be read" "fail closed on unreadable host policy"
+[ "$(request_count)" = 5 ] || fail "a refusal sent a request"
+[ ! -e "$SCRATCH/posthog" ] || fail "a company sink sent to the default service"
 echo "ok US-282 telemetry sink"

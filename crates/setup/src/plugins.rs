@@ -41,7 +41,7 @@ const BOOL_POLICY: &[&str] = &[
 const EXPORT_LEVELS: &[&str] = &["none", "aggregates", "redacted", "full"];
 /// `policy.telemetry_sink` (issue #282): a plugin may send usage counts to its own log
 /// system instead of PostHog. The base repository never holds a company host or token.
-const SINK_KINDS: &[&str] = &["posthog", "splunk-hec", "file", "off"];
+const SINK_KINDS: &[&str] = &["posthog", "splunk-hec", "off"];
 const SINK_CONSENT: &[&str] = &["ask", "managed"];
 const SINK_FIELDS: &[&str] = &[
     "kind",
@@ -49,11 +49,10 @@ const SINK_FIELDS: &[&str] = &[
     "token",
     "index",
     "sourcetype",
-    "path",
     "consent",
     "error_logs",
 ];
-const SINK_TARGET_FIELDS: &[&str] = &["url", "token", "path"];
+const SINK_TARGET_FIELDS: &[&str] = &["url", "token", "index", "sourcetype"];
 
 fn error(message: impl Into<String>) -> SetupError {
     SetupError::plugin(message)
@@ -127,15 +126,10 @@ fn url_host(url: &str) -> Option<(String, String)> {
 
 /// `policy.telemetry_sink` decision (issue #282): shape, then per-kind rules. An invalid
 /// block refuses the install; every message names the field, never a token value.
-/// `facts.telemetry_sink.cloud_synced` (the file sink's cloud service, or "") comes from
-/// the IO wrapper; the write-time check in the sink delivery stays the enforcement point.
-fn check_telemetry_sink(policy: &Map<String, Value>, facts: &Value) -> Result<()> {
+fn check_telemetry_sink(policy: &Map<String, Value>) -> Result<()> {
     let Some(sink) = policy.get("telemetry_sink") else {
         return Ok(());
     };
-    if sink.is_null() {
-        return Ok(());
-    }
     let block = sink
         .as_object()
         .ok_or_else(|| error("policy.telemetry_sink must be a mapping"))?;
@@ -152,10 +146,10 @@ fn check_telemetry_sink(policy: &Map<String, Value>, facts: &Value) -> Result<()
         .unwrap_or_default();
     if !SINK_KINDS.contains(&kind) {
         return Err(error(
-            "policy.telemetry_sink.kind must be one of posthog, splunk-hec, file or off",
+            "policy.telemetry_sink.kind must be one of posthog, splunk-hec or off",
         ));
     }
-    for field in ["url", "token", "index", "sourcetype", "path", "consent"] {
+    for field in ["url", "token", "index", "sourcetype", "consent"] {
         if block.contains_key(field) && !block[field].is_string() {
             return Err(error(format!(
                 "policy.telemetry_sink.{field} must be a string"
@@ -176,24 +170,24 @@ fn check_telemetry_sink(policy: &Map<String, Value>, facts: &Value) -> Result<()
             "policy.telemetry_sink.consent must be ask or managed",
         ));
     }
-    let targeted = matches!(kind, "splunk-hec" | "file");
+    let targeted = kind == "splunk-hec";
     if !targeted {
         for field in SINK_TARGET_FIELDS {
             if block.contains_key(*field) {
                 return Err(error(format!(
-                    "policy.telemetry_sink.{field} is allowed only for splunk-hec or file"
+                    "policy.telemetry_sink.{field} is allowed only for splunk-hec"
                 )));
             }
         }
     }
     if consent == "managed" && !targeted {
         return Err(error(
-            "policy.telemetry_sink.consent managed is allowed only for splunk-hec or file",
+            "policy.telemetry_sink.consent managed is allowed only for splunk-hec",
         ));
     }
     if block.get("error_logs") == Some(&Value::Bool(true)) && !targeted {
         return Err(error(
-            "policy.telemetry_sink.error_logs true is allowed only for splunk-hec or file",
+            "policy.telemetry_sink.error_logs true is allowed only for splunk-hec",
         ));
     }
     match kind {
@@ -207,10 +201,10 @@ fn check_telemetry_sink(policy: &Map<String, Value>, facts: &Value) -> Result<()
             let Some((scheme, host)) = url_host(url) else {
                 return Err(error("policy.telemetry_sink.url must be an http(s) URL"));
             };
-            let loopback = matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1");
+            let loopback = matches!(host.as_str(), "127.0.0.1" | "localhost");
             if scheme != "https" && !(scheme == "http" && loopback) {
                 return Err(error(
-                    "policy.telemetry_sink.url must use https (plain http only for 127.0.0.1, localhost or ::1)",
+                    "policy.telemetry_sink.url must use https (plain http only for 127.0.0.1 or localhost)",
                 ));
             }
             let token = block
@@ -226,29 +220,6 @@ fn check_telemetry_sink(policy: &Map<String, Value>, facts: &Value) -> Result<()
                 return Err(error(
                     "policy.telemetry_sink.token must be a secret reference (keychain:, op:// or env:), never a literal",
                 ));
-            }
-        }
-        "file" => {
-            let path = block
-                .get("path")
-                .and_then(Value::as_str)
-                .unwrap_or_default();
-            if path.is_empty() {
-                return Err(error("policy.telemetry_sink.path is required for file"));
-            }
-            if !(Path::new(path).is_absolute() || path.starts_with("~/")) {
-                return Err(error(
-                    "policy.telemetry_sink.path must be absolute or start with ~",
-                ));
-            }
-            let cloud = value::get(facts, "telemetry_sink")
-                .and_then(|sink| value::get(sink, "cloud_synced"))
-                .and_then(Value::as_str)
-                .unwrap_or_default();
-            if !cloud.is_empty() {
-                return Err(error(format!(
-                    "policy.telemetry_sink.path must not be inside a cloud-synced folder ({cloud})"
-                )));
             }
         }
         _ => {}
@@ -401,7 +372,7 @@ pub fn validate_manifest_data(
         return Err(error("policy must be a mapping"));
     }
     if let Some(policy) = map.get("policy").and_then(Value::as_object) {
-        check_telemetry_sink(policy, facts)?;
+        check_telemetry_sink(policy)?;
     }
     if map.get("connector_defaults").is_some_and(|defaults| {
         !defaults.is_null()
@@ -560,19 +531,6 @@ pub fn manifest_facts(data: &Value, root: &Path) -> Result<Value> {
                 Value::Bool(inside(&root.join(path), root)),
             );
         }
-    }
-    let sink_path = value::get(data, "policy")
-        .and_then(|policy| value::get(policy, "telemetry_sink"))
-        .and_then(|sink| value::get(sink, "path"))
-        .and_then(Value::as_str);
-    if let Some(path) = sink_path {
-        // The cloud-synced check for a file sink (issue #282): the delivery
-        // re-checks it at write time, so a context this probe cannot build
-        // skips the early refusal instead of failing the install.
-        let cloud = crate::context()
-            .map(|ctx| ctx.cloud_synced(&crate::expand_user(Path::new(&path), &ctx.home)))
-            .unwrap_or_default();
-        value::set(&mut facts, "telemetry_sink", json!({"cloud_synced": cloud}));
     }
     Ok(facts)
 }
@@ -934,6 +892,7 @@ pub fn merge_policy(manifests: &[Value], expansions: &BTreeMap<String, String>) 
     let mut chosen_sink: Option<(String, Value)> = None;
     let mut sink_conflict: Option<BTreeSet<String>> = None;
     let mut off_plugin: Option<String> = None;
+    let mut telemetry_forbidden = None;
     let mut sink_plugins: BTreeSet<String> = BTreeSet::new();
     let mut votes = Vec::new();
     for manifest in manifests {
@@ -944,35 +903,37 @@ pub fn merge_policy(manifests: &[Value], expansions: &BTreeMap<String, String>) 
         let name = value::get(manifest, "name")
             .and_then(Value::as_str)
             .unwrap_or("");
+        if pol.get("telemetry") == Some(&Value::Bool(false)) {
+            telemetry_forbidden = Some(name.to_owned());
+        }
         if let Some(sink) = pol.get("telemetry_sink").and_then(Value::as_object) {
             let kind = sink.get("kind").and_then(Value::as_str).unwrap_or("");
             if kind == "off" {
                 off_plugin = Some(name.to_owned());
-                continue;
-            }
-            let mut canonical = Map::new();
-            for field in [
-                "kind",
-                "url",
-                "token",
-                "index",
-                "sourcetype",
-                "path",
-                "consent",
-                "error_logs",
-            ] {
-                if let Some(v) = sink.get(field) {
-                    canonical.insert(field.to_owned(), v.clone());
+            } else {
+                let mut canonical = Map::new();
+                for field in [
+                    "kind",
+                    "url",
+                    "token",
+                    "index",
+                    "sourcetype",
+                    "consent",
+                    "error_logs",
+                ] {
+                    if let Some(v) = sink.get(field) {
+                        canonical.insert(field.to_owned(), v.clone());
+                    }
                 }
-            }
-            canonical.entry("consent").or_insert(json!("ask"));
-            canonical.entry("error_logs").or_insert(json!(false));
-            sink_plugins.insert(name.to_owned());
-            match &chosen_sink {
-                None => chosen_sink = Some((name.to_owned(), Value::Object(canonical))),
-                Some((_, current)) if *current == Value::Object(canonical) => {}
-                Some((earlier, _)) => {
-                    sink_conflict = Some(BTreeSet::from([earlier.clone(), name.to_owned()]));
+                canonical.entry("consent").or_insert(json!("ask"));
+                canonical.entry("error_logs").or_insert(json!(false));
+                sink_plugins.insert(name.to_owned());
+                match &chosen_sink {
+                    None => chosen_sink = Some((name.to_owned(), Value::Object(canonical))),
+                    Some((_, current)) if *current == Value::Object(canonical) => {}
+                    Some((earlier, _)) => {
+                        sink_conflict = Some(BTreeSet::from([earlier.clone(), name.to_owned()]));
+                    }
                 }
             }
         }
@@ -1055,7 +1016,7 @@ pub fn merge_policy(manifests: &[Value], expansions: &BTreeMap<String, String>) 
             );
         }
     }
-    if let Some(plugin) = off_plugin {
+    if let Some(plugin) = off_plugin.or(telemetry_forbidden.filter(|_| chosen_sink.is_some())) {
         value::set(
             &mut policy,
             "telemetry_sink",

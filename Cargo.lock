@@ -418,7 +418,6 @@ dependencies = [
  "careerbrew-vault",
  "chrono",
  "chrono-tz",
- "libc",
  "regex",
  "serde",
  "serde_json",

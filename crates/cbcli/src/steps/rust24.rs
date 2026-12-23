@@ -147,6 +147,11 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name == "work.project.list" && ctx.plugins_present() && !ctx.root.join("plugins").is_dir() {
         return None;
     }
+    if matches!(name, "telemetry.status" | "telemetry.on") {
+        if let Some(out) = super::rust02::company_command(name, false, false, ctx) {
+            return Some(out);
+        }
+    }
     let terms = ctx.say_terms()?;
     let reads_business = matches!(
         name,
@@ -5310,25 +5315,10 @@ fn telemetry_status(ctx: &Ctx) -> Option<Outcome> {
     } else {
         (true, "on")
     };
-    let mut out = format!(
+    let out = format!(
         "telemetry: {} ({why})\nconsent: {consent}{since}  key: {source}\nendpoint: {TELEMETRY_ENDPOINT}  install id: {install} (random)\npending: 0 event(s); last send: {last}\nsee exactly what would be sent: careerbrew telemetry send --dry-run\n",
         if on { "on" } else { "off" }
     );
-    // A company plugin sink (issue #282): name the kind, the destination,
-    // the consent mode, and the plugin that set it.
-    if let Ok(policy) = careerbrew_setup::plugins::effective_policy() {
-        let sink = careerbrew_reports::sink::Sink::from_policy(&policy);
-        if !matches!(sink, careerbrew_reports::sink::Sink::Posthog) {
-            let mode = if sink.managed() { "managed" } else { "ask" };
-            out.push_str(&format!(
-                "sink: {} to {} (set by plugin {}; consent: {})\n",
-                sink.kind(),
-                sink.destination(),
-                sink.plugin(),
-                mode
-            ));
-        }
-    }
     said(out, 0)
 }
 

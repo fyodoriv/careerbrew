@@ -56,64 +56,48 @@ policy:
 
 ## Company log sink
 
-A company that forbids third-party analytics still sees usage counts: a plugin
-names its own log system under `policy.telemetry_sink`, and every send goes
-there instead of PostHog (issue #282, US-282). The block, and the rule that
-only a plugin may set it:
+A plugin can send careerbrew's anonymous usage counts to a Splunk HEC
+collector (US-282). Set `policy.telemetry_sink` in the plugin manifest.
 
 ```yaml
 policy:
   telemetry_sink:
-    kind: posthog | splunk-hec | file | off   # posthog keeps the default service
-    url: https://splunk.example.com:8088/services/collector/event   # splunk-hec only: the full collector URL
-    token: keychain:hec-token                 # splunk-hec only: a secret reference (keychain:, op:// or env:), never a literal
-    index: main                               # optional, splunk-hec only
-    sourcetype: careerbrew:event              # optional, splunk-hec only; the default value is shown
-    path: /var/log/careerbrew.jsonl           # file only: absolute or ~; never a cloud-synced folder
-    consent: ask | managed                    # optional; default ask. managed: the company decided, no question
-    error_logs: false                         # optional; default false. true: a failed web control may also carry the error class
+    kind: splunk-hec
+    url: https://splunk.example.com:8088/services/collector/event
+    token: keychain:hec-token
+    consent: ask
+    error_logs: false
 ```
 
-Validation at `plugin add` and `plugin verify` refuses the install and names
-the field: `splunk-hec` needs `url` (https only; plain http is accepted for a
-loopback host — `127.0.0.1`, `localhost` or `::1` — so tests and a local
-forwarder work and no token crosses a network in clear text) and `token`
-(a secret reference, never a literal); `file` needs `path` (absolute or `~`,
-never inside a cloud-synced folder); `posthog` and `off` take no `url`,
-`token` or `path`; `consent: managed` and `error_logs: true` are allowed only
-for `splunk-hec` and `file`. The merge is strictest-wins: any plugin with
-`telemetry: false` or `kind: off` turns every send off; two plugins with
-different non-off sinks refuse both and say so — careerbrew never sends to two
-places and never picks one silently.
+Use the full collector URL and a `keychain:`, `op://`, or `env:` token
+reference. Plain HTTP is allowed for `127.0.0.1` and `localhost`.
+Set `index` and `sourcetype` if your collector needs them. The default
+sourcetype is `careerbrew:event`. Only `splunk-hec` accepts collector
+settings, `consent: managed` or `error_logs: true`. Use `kind: posthog`
+for the default service and `kind: off` to stop sends. A plugin with
+`telemetry: false` also stops sends. If two plugins name different sinks,
+careerbrew stops sends and names the conflict.
 
-Sending: the same allowlisted event objects that PostHog would get (see
-`docs/observability.md`, "Field telemetry") go to the plugin sink, one Splunk
-HEC JSON object per event, newline-joined:
+`careerbrew telemetry status` names the active host and the plugin that
+set it. With `consent: ask`, run `careerbrew telemetry on` to accept that
+destination. With `consent: managed`, the first send sets the starting point
+and names the plugin. Either mode starts at the current end of the event log
+for a new destination. `careerbrew telemetry off` and `DO_NOT_TRACK=1` stop
+sends. The native program must be built (`scripts/build-native.sh`).
 
-```json
-{"time": 1766448000, "host": "careerbrew", "source": "careerbrew", "sourcetype": "careerbrew:event", "index": "main", "event": {"command": "start", "status": "ok", "app_version": "1.2.3", "os": "darwin", "arch": "arm64", "runtime": "python", "install_id": "…"}}
-```
+`careerbrew telemetry send --dry-run --json` previews the first batch
+without resolving a token or updating telemetry state. A send posts
+newline-separated HEC objects with `Authorization: Splunk <token>`.
+Each object's `event` contains the event name, allowlisted properties and a
+random install ID. The envelope includes the event time in epoch seconds,
+`host` and `source` set to `careerbrew`, `sourcetype`, and `index` when set.
+`error_logs: true` includes the exception class of a failed web control.
 
-`index` appears only when the plugin sets one. The request carries
-`Authorization: Splunk <token>`; the token resolves at send time from the
-secret reference and is never stored, logged, or printed — the dry run shows
-`<token>`. The send goes through the policy-aware opener: a host outside
-`allowed_hosts` sends nothing, a redirect to another origin sends nothing, and
-a failed send keeps the events queued and never fails a command. The `file`
-sink appends one JSON line per event, creates the file with mode 600, and
-rotates to `<path>.1` past 5 MB; it refuses a symlinked file, rotation target
-or parent folder, and a cloud-synced folder.
-
-Consent: `ask` keeps the user's one-time question, naming the destination
-"your organization's log system at <host>". `managed` means the company
-decided: no question, sends are on, and `careerbrew telemetry status` names
-the sink, where it goes, and which plugin set it. `careerbrew telemetry off`
-still turns sends off for the user, and `DO_NOT_TRACK=1` always wins. With a
-plugin sink of kind `splunk-hec`, `file` or `off` set, nothing reaches
-PostHog. `careerbrew telemetry send --dry-run` prints the exact body for the
-active sink. The sink code lives in the native program
-(`crates/reports/src/sink.rs`); a machine with a plugin sink needs the native
-program built (`scripts/build-native.sh`, part of corporate readiness).
+The sender checks the host policy again before every batch. It refuses
+redirects and PostHog collectors on corporate machines. It reads up to the
+newest 2,000 eligible events from the last 30 days, in batches of up to 500.
+An HTTP success with HEC code zero advances the cursor. On a refusal, the
+sender stops and keeps the unaccepted events queued.
 
 A nonempty variable in `detect.env` or an existing path in
 `detect.paths` suggests the corporate role. An empty path means the current directory.
