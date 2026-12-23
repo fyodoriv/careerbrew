@@ -106,7 +106,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     if matches!(name, "day.loop" | "day.next" | "day.plan") {
         let team = team_work_hours(ctx)?;
-        if team && (name == "day.loop" || args.text("date").is_some()) {
+        if team && name == "day.loop" {
             return None;
         }
     }
@@ -3847,14 +3847,14 @@ fn day_next(ctx: &Ctx) -> Option<Outcome> {
 /// empty plan and prints its one line. `cli.main` logs this command with
 /// `saves=day_plan`, so the `cli.run` row is written here.
 fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Outcome> {
-    if has_planner_inputs(ctx) && args.text("date").is_none() {
+    if has_planner_inputs(ctx) {
         let super::rust28c::TaskPlan {
             day,
             record,
             tasks,
             titles,
             pages,
-        } = super::rust28c::task_plan(ctx)?;
+        } = super::rust28c::task_plan(ctx, args.text("date"))?;
         let data = careerbrew_setup::value::from_canon(&record);
         let meetings = data["meetings"].as_array()?.len();
         let errors = data["calendar_errors"].as_array()?;
@@ -3923,7 +3923,10 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         super::rust28c::plan_event(ctx, meetings, tasks);
         if let Some((run, terms, now)) = page {
             // The page holds the step lines.
-            line = finish_page(root, &run, &terms, now)?;
+            let Some(page_output) = finish_page(root, &run, &terms, now) else {
+                return Some(out("error: could not write the plan page (breaks US-24)\n".into(), 1));
+            };
+            line = page_output;
         }
         return Some(plan_output(ctx, started, line));
     }

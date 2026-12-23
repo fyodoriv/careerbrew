@@ -1016,8 +1016,8 @@ pub(super) struct TaskPlan {
     pub(super) pages: bool,
 }
 
-/// A standalone plan uses the remaining time in today's work hours.
-pub(super) fn task_plan(ctx: &Ctx) -> Option<TaskPlan> {
+/// A standalone plan uses all work hours on a date other than today.
+pub(super) fn task_plan(ctx: &Ctx, date: Option<&str>) -> Option<TaskPlan> {
     let titles = ctx.shows_business()?;
     let readable = if titles {
         super::unowned::utf8_stdout() && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
@@ -1040,8 +1040,19 @@ pub(super) fn task_plan(ctx: &Ctx) -> Option<TaskPlan> {
         Some(_) => return None,
     };
     let cfg = planner_settings(ctx, &store, false)?;
-    let today = DayPlan::new(local_now(root)?);
-    let home = home(root, today.day, true, true, &|rel| {
+    let now = local_now(root)?;
+    let mut clock = DayPlan::new(now);
+    if let Some(date) = date.filter(|date| !date.is_empty()) {
+        let day = chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok()?;
+        if day.to_string() != date {
+            return None;
+        }
+        let requested = DayPlan::new(day.and_hms_opt(0, 0, 0)?.and_utc().timestamp_micros());
+        if requested.day != clock.day {
+            clock = requested;
+        }
+    }
+    let home = home(root, clock.day, true, true, &|rel| {
         rel == ".plaintext"
             || rel == PROJECTS
             || rel == GOALS
@@ -1049,16 +1060,16 @@ pub(super) fn task_plan(ctx: &Ctx) -> Option<TaskPlan> {
             || planner_records(rel)
             || output_terms_file(rel)
     })?;
-    let planner = planner(ctx, &store, &today, &home, cfg.inputs, false)?;
-    let day = today.day.0;
-    let built = planner.build(day, today.now);
+    let planner = planner(ctx, &store, &clock, &home, cfg.inputs, false)?;
+    let day = clock.day.0;
+    let built = planner.build(day, clock.now);
     // The caller redacts line by line. Legacy task IDs can span lines.
     if planner.tasks.iter().any(|task| task.id.contains('\n')) && !ctx.say_terms()?.is_empty() {
         return None;
     }
     let record = planner.plan_canon(day, &built, &|wall| plan_time(root, wall))?;
     Some(TaskPlan {
-        day: today.day.to_string(),
+        day: clock.day.to_string(),
         record,
         tasks: built.len(),
         titles,

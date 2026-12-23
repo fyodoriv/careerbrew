@@ -51,7 +51,7 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let reads_team = matches!(name, "work.plan" | "work.standup")
+    let reads_team = name == "work.standup"
         || (name == "day.log" && !args.flag("list") && args.text("date").is_none());
     if !same_repo() || (reads_team && ctx.team_defaults_present()) {
         return None;
@@ -761,13 +761,22 @@ fn py_max(values: impl Iterator<Item = f64>) -> f64 {
 fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
     use careerbrew_projects::{project_priority, projects};
     let settings = read_map_yaml(&ctx.root.join("settings.yaml"))?;
-    if let Some(value) = settings
-        .get("project_priority")
-        .filter(|v| careerbrew_career::truthy(Some(v)))
-    {
-        strings(Some(value))?;
+    let layers = ctx.team_layers()?;
+    if layers.keys().any(|key| key != "project_priority") {
+        return None;
     }
-    let ranked_projects = project_priority::entries(&ctx.root).ok()?;
+    let priority = settings.get("project_priority").cloned().or_else(|| {
+        layers
+            .get("project_priority")
+            .map(|(value, _)| careerbrew_setup::value::from_canon(value))
+    });
+    let ranked_projects = match priority.as_ref() {
+        Some(value) if careerbrew_career::truthy(Some(value)) => {
+            strings(Some(value))?;
+            project_priority::entries_from(value)
+        }
+        _ => Vec::new(),
+    };
     let linked = if ranked_projects.is_empty() {
         Map::new()
     } else {

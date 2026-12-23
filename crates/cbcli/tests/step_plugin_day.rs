@@ -404,10 +404,6 @@ fn planner_refuses(h: &Home, label: &str) {
     }
 }
 
-fn team_refuses(default: &str, personal: &str) {
-    planner_refuses(&team_home(default, personal, true), default);
-}
-
 fn team_matches(default: &str, personal: &str) {
     let home = team_home(default, personal, true);
     for args in PLANNER.iter().copied().chain([&["day", "pm-grade"][..]]) {
@@ -442,13 +438,43 @@ fn a_personal_start_beside_a_teams_end_matches_python() {
 }
 
 #[test]
-fn a_teams_ladder_stays_pythons_plan() {
-    team_refuses("ladder: generic-swe", "");
+fn a_team_using_the_builtin_ladder_matches_python() {
+    team_matches("ladder: generic-swe", "");
+}
+
+#[test]
+fn a_team_plan_for_another_date_matches_python() {
+    let home = team_home(HOURS[0].0, HOURS[0].1, true);
+    for date in ["2026-12-02", "2026-12-03", "2026-12-04"] {
+        assert_same(
+            &home,
+            &["day", "plan", "--date", date],
+            true,
+            "a dated plan with team hours and a task",
+        );
+    }
 }
 
 #[test]
 fn a_teams_project_priority_matches_python() {
     team_matches("project_priority: ['alpha=*task*']", "");
+}
+
+#[test]
+fn a_teams_work_plan_uses_inherited_project_priority() {
+    let home = team_home("project_priority: ['alpha=*task**']", "", true);
+    assert_same(&home, &["work", "plan"], true, "team work plan");
+    let personal = team_home(
+        "project_priority: ['alpha=*task**']",
+        "project_priority: []\n",
+        true,
+    );
+    assert_same(
+        &personal,
+        &["work", "plan"],
+        true,
+        "personal project priority overrides the team",
+    );
 }
 
 #[test]
