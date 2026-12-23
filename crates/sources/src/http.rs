@@ -181,6 +181,19 @@ pub fn get_json(root: &Path, url: &str, allowed: Option<&[String]>) -> Result<Va
     Ok(value)
 }
 
+/// The recorded answer to a POST as bytes, with `__status` as an HTTP error.
+pub fn posted(root: &Path, url: &str, allowed: Option<&[String]>) -> Result<Vec<u8>> {
+    check_host(url, allowed)?;
+    let bytes = bounded_read(&fixture_path(root, url, ".json")?)?;
+    let status = serde_json::from_slice::<Value>(&bytes)
+        .ok()
+        .and_then(|value| value.get("__status").and_then(Value::as_u64));
+    match status {
+        Some(status) => Err(SourceError::http(status.clamp(100, 599) as u16)),
+        None => Ok(bytes),
+    }
+}
+
 /// A request's allowed header names, used by synthetic credential controls.
 pub fn secret_header_names(headers: &[String]) -> BTreeSet<String> {
     headers

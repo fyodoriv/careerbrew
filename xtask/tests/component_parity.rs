@@ -630,7 +630,7 @@ impl Step<'_> {
 #[path = "support/component_replay.rs"]
 mod component_replay;
 
-const PIN: &str = "64e65972f36452473d2ed99577927876f69bf6d3";
+const PIN: &str = "95bf47768af97ba54b7d96dd28d97593ee558329";
 const RECORDS: &str = "xtask/tests/fixtures/oracle/components.json";
 const RECORDED: &[&str] = &[
     "rust05", "rust06", "rust07", "rust08", "rust09", "rust10", "rust11", "rust12", "rust13",
