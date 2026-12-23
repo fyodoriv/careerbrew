@@ -22,6 +22,7 @@ Native commands that use the generated argument parser accept both
 | Install | `uv sync` |
 | One test (hosted CI only; the `block-local-tests` hook blocks it here) | `uv run pytest tests/test_file.py::test_name -q` |
 | Select Python tests while iterating | `cargo run --quiet --locked -p careerbrew-xtask --bin tests-affected -- [<ref>]` lists modules. Add `--run` in a trusted checkout and Python environment. The hosted checks run the full gate for the pull request. |
+| Check that the exercise tests refuse a nearly right answer | `cargo xtask mutate-exercises [--root <dir>] [exercise-id ...]`; controls: `xtask/tests/mutate_exercises.rs` |
 | Several related test files (hosted CI only) | `heavy-run uv run pytest -q -n 8 <files>` |
 | Lint and format | `uv run ruff check --fix . && uv run ruff format .` |
 | Type check | `uv run pyright` |
@@ -49,6 +50,7 @@ Native commands that use the generated argument parser accept both
 | Native browser-test receipt check (rust-27b slice 4; US-72 runs it from `tests/e2e/lib.sh`) | `cargo xtask browser-test-receipts <discovery.json> <execution.json>`; compares exact identities and passed-once results; optional `CAREERBREW_BROWSER_RECEIPT` writes a no-clobber mode-0600 receipt; controls: `xtask/tests/browser_test_receipts.rs`, `story_controls.rs` |
 | Native learnings table and check (rust-27b slice 5; the `learnings` gate step) | `cargo xtask learnings-table [--repo <dir>] [--check]`; the retired `scripts/learnings-table.py` output is pinned in `xtask/tests/fixtures/oracle/learnings_table.json`; controls: `xtask/tests/learnings_table.rs` |
 | Native gate checks (rust-27b; the `sources`, `stories` and `handbook` gate steps) | `cargo xtask check-sources`, `cargo xtask check-stories`, `cargo xtask handbook [--gaps \| manifest]`; the retired Python output is pinned in `xtask/tests/fixtures/oracle/`; controls: `xtask/tests/check_sources.rs`, `check_stories.rs`, `handbook.rs` |
+| Rebuild the knowledge files from the research files | `cargo xtask import-research [--root <dir>]`; builds every file before the first write; controls: `xtask/tests/import_research.rs` |
 | Regenerate the action registry and the native route table after a CLI change (a command, an argument, a help string, or a terminal-only, confirm or agent note) | `cargo xtask gen-registry` (the `registry` gate step runs it with `--check`) |
 | Regenerate the policy Unicode tables after a Python upgrade | `cargo xtask gen-policy-tables crates/policy/src/tables.rs` |
 | Fix a merge conflict in `crates/cbcli/registry/registry.json` or `config/native-routes.txt` after merging `main` | Never merge the generated files by hand. Take main's copy (`git checkout --theirs -- crates/cbcli/registry/registry.json config/native-routes.txt`), run `cargo xtask gen-registry`, and stage both files. The command rebuilds them from the CLI parser, so the result holds main's actions and yours. |

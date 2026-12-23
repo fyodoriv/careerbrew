@@ -97,9 +97,9 @@ filesystem.statSync = (...args) => {
   return realStat(...args);
 };
 const sinkError = Object.assign(new Error('synthetic diagnostic sink failure'), { code: 'EIO' });
-let snapshotArgs, armed = false, group, snapshots = 0, sinkAttempts = 0, attemptedDiagnostic, launcherExit, termSent = false;
+let snapshotArgs, armed = false, group, snapshots = 0, refusals = 0, sinkAttempts = 0, attemptedDiagnostic, launcherExit, termSent = false;
 process.kill = (pid, signal) => {
-  if (armed && pid < 0 && signal === 0) throw primary;
+  if (armed && pid < 0 && signal === 0 && (variant !== 'transient' || refusals++ < 3)) throw primary;
   if (armed && pid < 0 && signal === 'SIGTERM') group = -pid;
   const result = realKill(pid, signal);
   if (armed && pid < 0 && signal === 'SIGTERM') termSent = true;
@@ -138,7 +138,7 @@ childProcess.spawnSync = (...args) => {
 };
 syncBuiltinESMExports();
 const { repairServer } = await import(pathToFileURL(file));
-const fixture = await repairServer(repo);
+const fixture = await repairServer(repo, undefined, variant === 'transient' ? 3000 : 100);
 const child = Number(readFileSync(join(repo, 'child.pid'), 'utf8'));
 const home = readFileSync(join(repo, 'fixture-home'), 'utf8').trim();
 let caught;
@@ -167,7 +167,7 @@ for (const pid of [child, group]) {
   absenceChecks.push({ pid, errno: lastErrno });
 }
 if (existsSync(dirname(home))) rmSync(dirname(home), { recursive: true });
-console.log(JSON.stringify({ group, snapshotArgs, reason: attemptedDiagnostic?.reason, expected_worker: expectedWorker, same_primary: variant === 'absent' ? caught === undefined : caught === primary, primary_code: caught?.code, sink_error_escaped: caught === sinkError, snapshots, sink_attempts: sinkAttempts, term_sent: termSent, launcher_exit: launcherExit, absence_checks: absenceChecks, owned_child_absent: absenceChecks[0].errno === 'ESRCH', launcher_absent: absenceChecks[1].errno === 'ESRCH' }));
+console.log(JSON.stringify({ group, snapshotArgs, reason: attemptedDiagnostic?.reason, expected_worker: expectedWorker, same_primary: ['absent', 'transient'].includes(variant) ? caught === undefined : caught === primary, primary_code: caught?.code, sink_error_escaped: caught === sinkError, snapshots, sink_attempts: sinkAttempts, term_sent: termSent, launcher_exit: launcherExit, absence_checks: absenceChecks, owned_child_absent: absenceChecks[0].errno === 'ESRCH', launcher_absent: absenceChecks[1].errno === 'ESRCH' }));
 "##;
 
 const PREFIX: &str = "repair-fixture-cleanup: ";
@@ -218,7 +218,7 @@ fn observe(variant: &str, reason: Option<&str>) -> (Value, Value) {
     assert_eq!(result["same_primary"], true, "{variant}");
     assert_eq!(
         result["snapshots"],
-        u8::from(!matches!(variant, "absent" | "other-error"))
+        u8::from(!matches!(variant, "absent" | "other-error" | "transient"))
     );
     if result["snapshots"] == 1 {
         assert_eq!(
@@ -313,6 +313,12 @@ fn permission_diagnostics_are_bounded_and_exclude_untrusted_output() {
             _ => {}
         }
     }
+}
+
+#[test]
+fn a_short_permission_refusal_settles_without_a_snapshot() {
+    let (evidence, _) = observe("transient", None);
+    assert_eq!(evidence["term_sent"], true);
 }
 
 #[test]
