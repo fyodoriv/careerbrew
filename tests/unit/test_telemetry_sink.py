@@ -55,7 +55,7 @@ def test_with_a_sink_set_python_never_sends_to_posthog(home, monkeypatch, kind):
     posts = _record_posts(monkeypatch)
     assert "a plugin telemetry sink is set" in telemetry.blocked()
     assert telemetry.enabled() == (False, telemetry.blocked())
-    assert telemetry.send() == {"sent": 0, "status": "off", "why": telemetry.blocked()}
+    assert telemetry.send() == {"sent": 0, "status": "off", "why": telemetry.blocked(), "sink_refusal": True}
     assert posts == []  # zero requests reach the PostHog transport
 
 
