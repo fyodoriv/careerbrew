@@ -1090,13 +1090,13 @@ pub(super) fn configured_review(args: &Parsed, ctx: &Ctx, terms: &[String]) -> O
     {
         return None;
     }
+    let check_name = args.text("check").filter(|name| !name.is_empty());
     let grant = ctx.plugins_grant_business();
-    // The Python draft itself is raw. Keep its existing dispatch when an
-    // agent may read business data but the installed plugin specifies terms.
-    if grant && !terms.is_empty() {
+    // A draft may include sensitive text. Checking a draft reports only counts.
+    if check_name.is_none() && grant && !terms.is_empty() {
         return None;
     }
-    let show = grant || ctx.shows_business()?;
+    let show = check_name.is_none() && (grant || ctx.shows_business()?);
     if show && !super::unowned::utf8_stdout() {
         return None;
     }
@@ -1105,7 +1105,7 @@ pub(super) fn configured_review(args: &Parsed, ctx: &Ctx, terms: &[String]) -> O
     if careerbrew_sources::transport::Transport::from_env().requires_proxy_handoff() {
         return None;
     }
-    let check = match args.text("check").filter(|name| !name.is_empty()) {
+    let check = match check_name {
         Some("-") => Some(Ok(super::stdin_text()?)),
         Some(name) => Some(careerbrew_live::read_plain(&input_file(name)?)),
         None => None,

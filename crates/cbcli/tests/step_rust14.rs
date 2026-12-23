@@ -2290,6 +2290,49 @@ fn notifications_use_the_installed_team_priority_and_business_grant() {
 }
 
 #[test]
+fn review_check_reports_only_counts_with_an_installed_business_grant() {
+    strict("2026-11-20T09:00:00+00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "plugin-review-check",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            DEMO_PLUGIN_LOCK,
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\npolicy: {agent_may_read_business: true}\nsensitive_terms: terms.txt\n",
+            ),
+            ("plugins/demo/terms.txt", "syntheticdetail\n"),
+            (
+                "work/connectors.yaml",
+                "connectors: [{kind: github, token: 'env:CB_T', user: me}]\n",
+            ),
+            ("draft.txt", "syntheticdetail @ana-dev @ben-dev\n"),
+        ],
+    });
+    with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        repo().join("tests/fixtures/http").to_str().unwrap(),
+    );
+    with_env(&mut home, "CB_T", "synthetic-token");
+    let draft = home.data.join("draft.txt");
+    let args = [
+        "work",
+        "review-ask",
+        "https://github.com/example/shop/pull/7",
+        "--check",
+        draft.to_str().unwrap(),
+    ];
+    let (want, _) = compare_live(&home, &args, true, "review check with installed policy");
+    assert_eq!(want.code, Some(0), "{want:?}");
+    assert_eq!(
+        want.stdout,
+        "ok: the draft names 2 person(s) for 2 required approvals\n"
+    );
+}
+
+#[test]
 fn promotion_and_inbox_match_python_with_installed_proofs_and_priorities() {
     strict("2026-11-20T09:00:00+00:00");
     let mut home = prepare_setup(&Setup {
