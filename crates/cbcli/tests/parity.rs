@@ -1719,3 +1719,66 @@ fn privacy_scan_compares_the_index_and_working_tree_of_an_explicit_checkout() {
         "terminal reveal",
     );
 }
+
+#[test]
+fn privacy_scan_only_refuses_a_refresh_of_the_index_it_reads() {
+    use std::{fs, os::unix::fs::PermissionsExt, process::Command};
+
+    let home = prepare_setup(&Setup {
+        id: "scan-index-refresh",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    let scratch = tempfile::tempdir().unwrap();
+    for name in ["selected", "other"] {
+        let repo = scratch.path().join(name);
+        fs::create_dir(&repo).unwrap();
+        fs::write(repo.join("clean.txt"), "Example document.\n").unwrap();
+        for args in [
+            &["init", "-q", "--template="][..],
+            &["add", "--", "clean.txt"],
+        ] {
+            let mut git = Command::new("/usr/bin/git");
+            base(&mut git, &home);
+            assert!(git
+                .current_dir(&repo)
+                .args(args)
+                .status()
+                .unwrap()
+                .success());
+        }
+    }
+
+    let wrapper = scratch.path().join("git");
+    fs::write(
+        &wrapper,
+        r#"#!/bin/sh
+set -eu
+if [ "${3-}" = diff ] && [ "${4-}" = --cached ] && [ ! -e "$REFRESH_MARKER" ]; then
+    /usr/bin/git -C "$REFRESH_REPO" update-index --force-write-index
+    : > "$REFRESH_MARKER"
+fi
+exec /usr/bin/git "$@"
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o700)).unwrap();
+    let path = format!("{}:{}", scratch.path().display(), home.path);
+    for (target, status) in [("other", 0), ("selected", 1)] {
+        let marker = scratch.path().join(format!("refreshed-{target}"));
+        let mut scan = Command::new(BIN);
+        base(&mut scan, &home);
+        let output = scan
+            .args(["privacy", "scan", "--repo"])
+            .arg(scratch.path().join("selected"))
+            .env("PATH", &path)
+            .env("REFRESH_REPO", scratch.path().join(target))
+            .env("REFRESH_MARKER", &marker)
+            .output()
+            .unwrap();
+        assert!(marker.is_file(), "the {target} index was not refreshed");
+        assert_eq!(output.status.code(), Some(status), "{target}: {output:?}");
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        assert_eq!(stdout.contains("scan-incomplete"), status == 1, "{stdout}");
+    }
+}

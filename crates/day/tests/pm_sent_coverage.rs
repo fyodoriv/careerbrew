@@ -420,3 +420,18 @@ fn invalid_receipts_and_unrelated_sources_do_not_identify_an_edit() {
     c.lines(ORIGINALS, &[json!({"id":ID,"text":"xxx"})]);
     assert_eq!(c.check(0, 0)["excluded"]["unidentified_source"], 1);
 }
+
+#[test]
+fn an_added_pm_line_becomes_a_lesson_after_two_updates() {
+    let case = Case::empty();
+    let draft = "sample: delivered an example change.";
+    let sent = format!("{draft}\nLed the planning meeting with design.");
+    let rows = [1, 2].map(
+        |i| json!({"day": day(i), "from": "sent", "draft": draft, "shown": draft, "body": sent}),
+    );
+
+    for (count, expected) in [(1, json!({})), (2, json!({"meeting": 2}))] {
+        let learned = careerbrew_day::pm_learn::rules(&case.root, Some(&rows[..count])).unwrap();
+        assert_eq!(learned["added"], expected);
+    }
+}
