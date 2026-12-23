@@ -573,10 +573,14 @@ dependencies = [
  "careerbrew-workexec",
  "chrono",
  "chrono-tz",
+ "indexmap",
  "libc",
  "num-bigint",
+ "regex",
+ "serde",
  "serde_json",
  "sha2",
+ "shlex",
  "tempfile",
 ]
 

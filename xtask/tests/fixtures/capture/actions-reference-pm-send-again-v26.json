@@ -9303,6 +9303,16 @@
     "default": null
    },
    {
+    "name": "yes",
+    "flag": "--yes",
+    "kind": "flag",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "the owner agreed to change the measure command or a line the bet already has",
+    "default": null
+   },
+   {
     "name": "json",
     "flag": "--json",
     "kind": "flag",
@@ -9315,8 +9325,8 @@
   ],
   "ui": true,
   "terminal_only": null,
-  "confirm": null,
-  "agent_note": null
+  "confirm": "changes a bet; a new measure command or line decides what its readings mean",
+  "agent_note": "agents: change the stored measure command, success line, or pivot line of a bet only with --yes after the owner says so; never change one to probe a reading"
  },
  {
   "name": "indie.decide",

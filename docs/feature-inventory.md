@@ -384,6 +384,8 @@ After practice, `drill progress` can build the readiness chart from saved attemp
 - **Skills** — `careerbrew-switch-strategy`, `careerbrew-company-shortlist`, `careerbrew-study-plan`, `careerbrew-profession-switch`
 - The job-switch skill uses the local Rust helper `switch-report` to check each week and render the ranked stage board. Before saving, the same helper names practice gaps, lines that send you to your employer, and job-search words in text for work.
 
+- The native Job hunt view reads and labels saved profession reports in Rust. A new check starts one child for public sources.
+
 <a name="notice"></a>
 ### Actionable notifications
 

@@ -16,6 +16,7 @@ pub mod json;
 pub mod mime;
 pub mod plan_views;
 pub mod pm_send;
+mod profession;
 mod profession_views;
 pub mod pyjson;
 pub mod reads;
