@@ -66,12 +66,6 @@ pub(super) fn cache(
     at: DateTime<FixedOffset>,
 ) -> Option<Cache> {
     let gh = gh_path();
-    if ["users_command", "mrr_command", "mrr_stripe"]
-        .iter()
-        .any(|key| has(bet, key))
-    {
-        return None;
-    }
     let string = |s: &str| Canon::Str(s.into());
     let saved = |key| mget(bet, key).cloned().unwrap_or_else(|| string(""));
     let key = [
@@ -101,9 +95,6 @@ pub(super) fn cache(
         };
         if now - written < 6.0 * 3600.0 {
             let value = super::fields(mget(fields, "value")?)?;
-            if ["users", "mrr"].iter().any(|key| has(value, key)) {
-                return None;
-            }
             let github = match mget(value, "github") {
                 Some(Canon::Map(pairs)) if !pairs.is_empty() => {
                     Some(careerbrew_setup::value::from_canon(mget(value, "github")?))
@@ -119,6 +110,14 @@ pub(super) fn cache(
                 pending: None,
             });
         }
+    }
+    // A warm entry already has its samples in facts.jsonl. The native
+    // reader still hands over before a cold command or connector read.
+    if ["users_command", "mrr_command", "mrr_stripe"]
+        .iter()
+        .any(|key| has(bet, key))
+    {
+        return None;
     }
     let read_at = at
         .with_timezone(&Utc)

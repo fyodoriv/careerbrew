@@ -175,6 +175,38 @@ cat "$shell_dir/reply.json"
     fs::write(&bets, data.to_string()).unwrap();
     fs::write(repo.join("Agentfile.yaml"), "task_backend: github-issues\n").unwrap();
     compare_active(state, request, root, &fixture);
+    let warm: Value = serde_json::from_str(include_str!("fixtures/web_indie_warm.json")).unwrap();
+    data["bets"]["sample-live"]["users_command"] = json!("measure synthetic-users");
+    data["bets"]["sample-live"]["mrr_stripe"] = json!("env:SYNTHETIC_STRIPE");
+    fs::write(&bets, data.to_string()).unwrap();
+    fs::write(
+        root.join("indie/facts.jsonl"),
+        warm["facts"].as_str().unwrap(),
+    )
+    .unwrap();
+    let head = careerbrew_sources::transport::git_read(&repo, &["rev-parse", "HEAD"]).unwrap();
+    let cache_key = [
+        json!("indie-dashboard"),
+        json!(1),
+        json!("sample-live"),
+        json!("https://github.com/sample/work.git"),
+        json!(repo),
+        json!(head),
+        json!("measure synthetic-users"),
+        json!(""),
+        json!("env:SYNTHETIC_STRIPE"),
+        json!(true),
+    ]
+    .map(|value| careerbrew_setup::value::to_canon(&value));
+    let cache_path = careerbrew_vault::helpers::cache_path(root, &cache_key).unwrap();
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let saved = json!({"at": seconds, "value": warm["cache"]}).to_string();
+    fs::write(&cache_path, &saved).unwrap();
+    compare_active(state, request, root, &warm);
+    assert_eq!(fs::read_to_string(cache_path).unwrap(), saved);
     std::env::set_var("PATH", old_path);
     assert_eq!(fs::read_to_string(tools.join("calls")).unwrap(), "1\n");
 }
