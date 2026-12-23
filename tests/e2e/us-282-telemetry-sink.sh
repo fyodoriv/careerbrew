@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# US-282: a company plugin sends the same allowlisted usage counts to its own log
-# system (Splunk HEC or a file) instead of PostHog. Synthetic fixtures only: the
-# collector is a local fake, the token is a canary env value, and no PostHog fake
-# ever receives a request.
+# US-282 (issue #282, sink 1 of 2): a company plugin sends the same allowlisted
+# usage counts to its own log system (Splunk HEC or a file) instead of PostHog.
+# Synthetic fixtures only: the collector is a local fake, the token is a canary
+# env value, and no PostHog fake ever receives a request.
 source "$(dirname "$0")/lib.sh"
 cb init >/dev/null
 unset CI DO_NOT_TRACK CAREERBREW_TELEMETRY  # this story tests the off switches itself
