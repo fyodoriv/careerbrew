@@ -1701,21 +1701,25 @@ def native_binary() -> Path | None:
     return Path(value) if value else None
 
 
+def team_keeps_python() -> bool:
+    """A team plugin, or a team file that does not read: python serves, also with `web_server` native (#1499)."""
+    from . import config_io, plugins, team_settings
+
+    try:
+        team_settings.layers(config_io.read_settings().get("selected_team"))  # raises where the Rust CLI reads "team"
+        return plugins.lock_path().is_file() and any("team_settings" in p["manifest"] for p in plugins.installed())
+    except (plugins.PluginError, ValueError):
+        return True
+
+
 def wanted_kind() -> str:
     """The web server a start launches, "native" or "python": the rule of the Rust CLI's `wanted_kind` (#1499).
 
     A team plugin, or a web app that is not built, means python also with `web_server` native.
     """
-    from . import config_io, plugins, team_settings
-
-    if config.get("web_server") != "native" or not dist_exists():
+    if config.get("web_server") != "native" or not dist_exists() or team_keeps_python():
         return "python"
-    try:
-        team_settings.layers(config_io.read_settings().get("selected_team"))  # raises where the Rust CLI reads "team"
-        team = plugins.lock_path().is_file() and any("team_settings" in p["manifest"] for p in plugins.installed())
-    except (plugins.PluginError, ValueError):
-        return "python"
-    return "python" if team else "native"
+    return "native"
 
 
 def serve_command(port: int) -> tuple[list[str], dict[str, str]]:

@@ -89,7 +89,8 @@ fn effective_rows(ctx: &Context, settings: &Canon) -> Option<Vec<Canon>> {
         .iter()
         .map(|row| Canon::from_json(row).ok())
         .collect::<Option<Vec<_>>>()?;
-    careerbrew_setup::team_settings::effective_rows(ctx, settings, rows)
+    let team = careerbrew_career::strategy::team_defaults_present(&ctx.root);
+    careerbrew_setup::team_settings::effective_rows(ctx, settings, rows, team)
 }
 
 /// `{"settings": config.effective()}` for a settings map.
