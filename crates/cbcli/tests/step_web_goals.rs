@@ -306,7 +306,7 @@ fn plan_uses_first_occurrence_of_repeated_hour() {
             PERSONAL,
             (
                 "settings.yaml",
-                "timezone: America/New_York\nwork_start: '01:00'\nwork_end: '08:00'\nwork_days: [6]\n",
+                "work_start: '01:00'\nwork_end: '08:00'\nwork_days: [6]\n",
             ),
         ],
     );
