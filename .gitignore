@@ -290,6 +290,7 @@ __pycache__/
 !/crates/cbcli/tests/day_end.rs
 !/crates/cbcli/tests/day_plugin.rs
 !/crates/cbcli/tests/repository_contracts.rs
+!/crates/cbcli/tests/session_admission_lock.rs
 !/crates/cbcli/tests/day_log.rs
 !/crates/cbcli/tests/web_backend.rs
 !/crates/cbcli/tests/handover.rs
