@@ -1,0 +1,37 @@
+//! The order of the open tasks as `priorities.rank` gives it: the projects
+//! crate scores, this crate adds the ladder's promotion bonus.
+use crate::{ladder_grade, promo};
+use chrono::{DateTime, FixedOffset};
+use std::path::Path;
+
+/// Open task ids, best first. None when the ladder or the tasks cannot be read.
+pub fn open_ids(root: &Path, now: DateTime<FixedOffset>) -> Option<Vec<String>> {
+    let (ladder, level) = ladder_grade::target().ok()?;
+    let gaps = promo::assess(&ladder, &level, &now)
+        .map(|a| promo::gaps(&a))
+        .unwrap_or_default();
+    let top = gaps.iter().map(|g| g.priority).fold(0.0_f64, f64::max);
+    let top = if top == 0.0 { 1.0 } else { top };
+    let bonus = |title: &str, tags: &[String]| {
+        let dims = if tags.is_empty() {
+            ladder_grade::dims_of(title, Some(&ladder))
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|v| v.as_str().map(str::to_owned))
+                .collect()
+        } else {
+            tags.to_vec()
+        };
+        let best = dims
+            .iter()
+            .filter_map(|d| gaps.iter().find(|g| g.id == *d).map(|g| g.priority))
+            .fold(0.0_f64, f64::max);
+        3.0 * best / top
+    };
+    let rows = careerbrew_projects::priorities::rank_with(root, now.date_naive(), &bonus).ok()?;
+    Some(
+        rows.iter()
+            .filter_map(|r| r["id"].as_str().map(str::to_owned))
+            .collect(),
+    )
+}
