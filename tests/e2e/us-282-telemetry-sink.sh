@@ -256,5 +256,11 @@ printf 'redirect\n' > "$SCRATCH/reply"
 if run send > "$SCRATCH/out"; then fail "redirect was accepted"; fi
 expect "$(cat "$SCRATCH/out")" "HTTP status 302" "a collector redirect is refused"
 [ ! -e "$SCRATCH/redirect-hit" ] || fail "a redirect reached the second server"
+# Give the legacy transport a saved yes, an eligible backlog and a key.
+# A command that uses Python still cannot contact the default service.
+printf 'telemetry_consent: "yes"\n' | data_write settings.yaml
+printf '{"install_id":"11111111111111111111111111111111","telemetry_consent_time":"2000-01-01T00:00:00Z","offset":0}\n' | data_write telemetry.json
+fallback="$(CAREERBREW_NATIVE=off cb telemetry send)"
+expect "$fallback" "a plugin telemetry sink is set" "the Python fallback stops before contacting PostHog"
 [ ! -e "$SCRATCH/posthog" ] || fail "a company sink sent to the default service"
 echo "ok US-282 telemetry sink"

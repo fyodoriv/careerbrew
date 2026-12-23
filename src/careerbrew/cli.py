@@ -3229,7 +3229,10 @@ def cmd_telemetry(a: argparse.Namespace) -> int:
         if res["status"] == "fail":
             say(f"send failed ({res['why']}); the events stay queued for the next send")
             return 1
-        say(f"sent {res['sent']} event(s)" if res["status"] == "ok" else f"nothing sent: {res['why']}")
+        if telemetry._plugin_sink_guard():
+            print(f"nothing sent: {res['why']}")  # the plugin list may be unreadable: say() would read it again
+        else:
+            say(f"sent {res['sent']} event(s)" if res["status"] == "ok" else f"nothing sent: {res['why']}")
         return 0
     st = telemetry.status()
     say(f"telemetry: {'on' if st['on'] else 'off'} ({st['why']})")
