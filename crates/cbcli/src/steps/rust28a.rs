@@ -575,7 +575,9 @@ fn clear_port(ctx: &Ctx, port: u16, tracked: i64) -> Result<(), String> {
     // `lsof` may be missing from PATH, or the holder another user's. The
     // server's own socket options: a closed connection of the stopped server
     // does not hold the port.
-    server::bind(port).map(drop).map_err(|_| startup_message(i64::from(port)))
+    server::bind(port)
+        .map(drop)
+        .map_err(|_| startup_message(i64::from(port)))
 }
 
 /// Stops these careerbrew servers and writes Python's `web.untracked` row.
