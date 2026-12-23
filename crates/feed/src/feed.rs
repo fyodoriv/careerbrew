@@ -1391,10 +1391,25 @@ pub fn thread_key(row: &Value, entries: &[Value]) -> String {
         return thread;
     }
     let url = text(field(row, "url"));
-    let Ok(parsed) = careerbrew_sources::http::parse_url(&url) else {
+    // Match urlsplit for grouping only. The HTTP transport still validates
+    // the whole URL before sending a request.
+    let url = url
+        .trim_start_matches(|c: char| c <= ' ')
+        .replace(['\t', '\n', '\r'], "");
+    let Some((scheme, host_and_path)) = url.split_once("://") else {
         return String::new();
     };
-    let path = parsed.path.split(['?', '#']).next().unwrap_or_default();
+    let authority_end = host_and_path
+        .find(['/', '?', '#'])
+        .unwrap_or(host_and_path.len());
+    let origin_end = scheme.len() + "://".len() + authority_end;
+    let Ok(parsed) = careerbrew_sources::http::parse_url(&url[..origin_end]) else {
+        return String::new();
+    };
+    let path = url[origin_end..]
+        .split(['?', '#'])
+        .next()
+        .unwrap_or_default();
     let item = Regex::new(r"^(/.+?/(?:pulls?|pull-requests|merge_requests|issues)/\d+)")
         .expect("item regex")
         .captures(path)

@@ -12591,6 +12591,9 @@ inventory as the work feed and resolves inherited project ranks.
 The day-log rebuild accepts expired inbox suggestions and skips them when
 collecting open questions. The web reopen action uses the shared locked inbox
 decision, writes the keep flag, clears expiry fields and rebuilds the log.
+Before saving a reopen, Rust checks whether the log can read the suggestion
+in its new open state. A suggestion that needs Python hands over before any
+record changes.
 The `web.python_handoff` event tracks requests that still use Python.
 
 
@@ -12600,9 +12603,9 @@ Inbox decisions read the rebuild inputs and confirm the current suggestions
 under the inbox lock. A request that waited for another writer checks the
 saved state it will act on. If the native day-log child cannot finish after a
 write, the web server stops with an error. A clean refusal can still hand off.
-An unreadable or malformed PM delivery record returns HTTP 409 before the
-server attempts to send. The owner can check the earlier delivery first.
-
+An unreadable or malformed PM delivery record returns HTTP 503 before the
+server attempts to send. The page asks for a second send only when the server
+reports a duplicate with HTTP 409.
 
 Configured source health uses the shared Rust reader for validated receipts.
 Notifications resolve titles and actions against current feed and inbox

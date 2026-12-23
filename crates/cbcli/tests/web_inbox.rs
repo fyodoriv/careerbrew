@@ -214,12 +214,19 @@ fn an_empty_plugin_lock_allows_native_dismiss() {
     let home = Home::new(&record, "plain");
     let lock = "{\"plugins\": {}}\n";
     home.write("plugins.lock.json", lock);
-    let (status, _) = served(&home.post(&format!("/api/inbox/{}/dismiss", ids[0]), &json!({})));
-    assert_eq!(status, 200);
-    assert_eq!(
-        std::fs::read_to_string(home.data().join("plugins.lock.json")).unwrap(),
-        lock
-    );
+    let case = record["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|case| case["name"] == "plain/dismiss")
+        .unwrap();
+    let (status, body) = served(&home.post(&format!("/api/inbox/{}/dismiss", ids[0]), &json!({})));
+    assert_eq!(json!(status), case["status"]);
+    assert_eq!(body, case["answer"].as_str().unwrap());
+    let mut expected = case["files"].clone();
+    expected["plugins.lock.json"] = json!(lock);
+    assert_eq!(home.files(), expected);
+    assert_eq!(home.events(), case["events"]);
 }
 
 #[test]
@@ -402,6 +409,11 @@ fn an_expired_suggestion_reopens_and_rebuilds_the_day_log() {
     let path = format!("/api/inbox/{id}/reopen");
     let (status, body) = served(&home.post(&path, &json!({})));
     assert_eq!(status, 200);
+    let expected = &record["reopen"];
+    assert_eq!(json!(status), expected["status"]);
+    assert_eq!(body, expected["answer"].as_str().unwrap());
+    assert_eq!(home.files(), expected["files"]);
+    assert_eq!(home.events(), expected["events"]);
     let response: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(response["item"]["status"], "open");
     assert_eq!(response["item"]["keep"], true);
@@ -418,6 +430,25 @@ fn an_expired_suggestion_reopens_and_rebuilds_the_day_log() {
     assert_eq!(home.events()[0]["story"], "us-74");
     assert_eq!(served(&home.post(&path, &json!({}))).0, 400);
     assert_eq!(home.files(), files);
+}
+
+#[test]
+fn reopening_a_new_task_hands_over_before_the_first_write() {
+    let record = fixture();
+    let (ids, _) = plain(&record);
+    let id = &ids[0];
+    let home = with_member(&record, id, |item| {
+        item["kind"] = json!("new-task");
+        item["status"] = json!("expired");
+        item["data"] = json!({"title":"Read the synthetic ticket","event":"jira:SYN-1"});
+        item["expired"] = json!({"at": record["now"]});
+    });
+    forwards(
+        &home,
+        &format!("/api/inbox/{id}/reopen"),
+        &json!({}),
+        "an open new-task needs the Python day log",
+    );
 }
 
 #[test]

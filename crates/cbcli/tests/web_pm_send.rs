@@ -291,21 +291,32 @@ fn an_unavailable_delivery_record_refuses_without_a_send_or_write() {
             (".plaintext", ""),
             ("settings.yaml", SETTINGS),
             ("work/connectors.yaml", SLACK),
-            (file, r#"{"synthetic": "incomplete"}"#),
         ]);
+        let first = if file.contains("2026-11-19") {
+            "2026-11-19T23:59"
+        } else {
+            "2026-11-20T09:59"
+        };
+        let mut calls = 0;
+        assert_eq!(post_once(dir.path(), first, &mut calls).0, 200);
+        let path = dir.path().join(file);
+        let saved = std::fs::read(&path).unwrap();
+        std::fs::write(&path, r#"{"synthetic": "incomplete"}"#).unwrap();
         let mut before = Map::new();
         files(dir.path(), dir.path(), &mut before);
+        let prior_events = events(dir.path());
 
-        let mut calls = 0;
         let (status, message) = post_once(dir.path(), "2026-11-20T10:00", &mut calls);
-        assert_eq!(status, 409);
+        assert_eq!(status, 503);
         assert!(message.contains("PM delivery record"), "{message}");
-        assert_eq!(calls, 0);
-
         let mut after = Map::new();
         files(dir.path(), dir.path(), &mut after);
         assert_eq!(after, before);
-        assert!(events(dir.path()).is_empty());
+        assert_eq!(events(dir.path()), prior_events);
+
+        std::fs::write(&path, saved).unwrap();
+        assert_eq!(post_once(dir.path(), "2026-11-20T10:01", &mut calls).0, 409);
+        assert_eq!(calls, 1);
     }
 }
 
