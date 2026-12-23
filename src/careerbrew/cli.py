@@ -4567,6 +4567,8 @@ def _indie(a: argparse.Namespace, indie: Any, report: Any, runs: Any) -> int:
         fields = {k: getattr(a, k) for k in ("kind", "hypothesis", "metric", "success", "pivot", "measure", "first_reading", "deadline", "goal", "users_command", "mrr_command", "mrr_stripe")}
         if a.lower_is_better:
             fields["higher_is_better"] = False
+        if not a.yes and (changed := indie.owner_changes(a.id, fields)):
+            raise indie.IndieError(f"changing {', '.join(changed)} of bet {a.id} is the owner's call: add --yes after the owner says so")
         b = indie.set_bet(a.id, **fields) if any(v is not None for v in fields.values()) else indie.bet(a.id)
         from . import indie_dashboard
 
@@ -5837,6 +5839,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--mrr", type=float, help="monthly recurring revenue, typed by you (stays local)")
     sp.add_argument("--mrr-command", dest="mrr_command", help="a command that prints the MRR on its last line (a read-only payment script)")
     sp.add_argument("--mrr-stripe", dest="mrr_stripe", help="read MRR from Stripe with a read-only key: a secret reference such as keychain:<item>")
+    sp.add_argument("--yes", action="store_true", help="the owner agreed to change the measure command or a line the bet already has")
     sp.add_argument("--json", action="store_true")
     sp = add(ind, "decide", cmd_indie, "the owner's call on a bet: activate, persevere, pause, pivot, or kill")
     sp.add_argument("id")
