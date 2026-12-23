@@ -25,8 +25,8 @@ Installs that answered yes send content-free counts (US-89, [`observability.md`]
 
 `docs/proof/metrics.json` holds the README's claims (value, unit, date, data kind, command, and a history per metric), and the README Proof section is written from it. Every committed number comes from hosted CI and names its run id and runner OS. Refresh them (weekly, [`RECURRING.md`](../RECURRING.md)):
 
-1. `gh workflow run ci.yml --ref <branch> -f part=proof`: one Linux job runs every story, then `scripts/metrics.sh proof print` puts the report in its log. A red story or a missing input fails the job.
-2. `scripts/metrics.sh proof <run-id>`: reads that log, writes `docs/proof/metrics.json` and the README section, and checks them.
+1. `gh workflow run ci.yml --ref <branch> -f part=proof`: one Linux job runs every story, then `scripts/metrics.sh proof print` puts the report in its log. A red story, a failed command or a missing input fails the job.
+2. `scripts/metrics.sh proof <run-id>`: takes a report only from a run that succeeded, parses it, writes `docs/proof/metrics.json` and the README section, and checks them.
 3. Commit both files.
 
 `cargo xtask proof check` fails if the README differs from the report or a required field is missing. The multi-day gate pass rate is gone (issue #310): one hosted run holds no record of earlier days. Counts and rates only: never anything from `private/`. `scripts/metrics.sh proof` with no argument still collects on your own computer, and `PROOF_FIELD=1` adds your real-use totals there: that copy is yours, do not commit it.

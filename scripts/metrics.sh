@@ -21,10 +21,17 @@ if [ "${1:-}" = proof ]; then
   fi
   if [ -n "${2:-}" ]; then
     [[ "$2" =~ ^[0-9]+$ ]] || { echo "usage: scripts/metrics.sh proof [<run-id>|print]" >&2; exit 2; }
+    conclusion="$(gh run view "$2" --json conclusion --jq .conclusion)"
+    [ "$conclusion" = success ] || { echo "metrics: run $2 did not succeed (${conclusion:-not finished}); take a report only from a green run" >&2; exit 1; }
     # A log line is "job<TAB>step<TAB>time PROOF-JSON text".
     report="$(gh run view "$2" --log | sed -n 's/^.*Z PROOF-JSON //p')"
     [[ "$report" == *"hosted CI run $2,"* ]] || { echo "metrics: run $2 printed no proof report (fix: gh workflow run ci.yml -f part=proof)" >&2; exit 1; }
-    printf '%s\n' "$report" > docs/proof/metrics.json
+    # A cut log must not replace the report: parse a new file first, then move it.
+    new="$(mktemp docs/proof/.metrics.XXXXXX)"
+    trap 'rm -f "$new"' EXIT
+    printf '%s\n' "$report" > "$new"
+    jq -e '.metrics | length > 0' "$new" >/dev/null || { echo "metrics: the report of run $2 is not whole" >&2; exit 1; }
+    mv "$new" docs/proof/metrics.json
     cargo xtask proof render
     exec cargo xtask proof check
   fi

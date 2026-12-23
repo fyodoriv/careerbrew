@@ -251,7 +251,7 @@ esac"#,
             root,
             "evals/run.sh",
             r#"case "$*" in
-"") echo '5 CLI cases run, 3 LLM-judged cases listed, 1 failure' >&2; exit 1 ;;
+"") echo '5 CLI cases run, 3 LLM-judged cases listed, 1 failure' >&2 ;;
 agreement) echo '2/3 labels' ;;
 *) exit 2 ;;
 esac"#,
@@ -259,7 +259,7 @@ esac"#,
         stub(
             root,
             "scripts/leak-check.sh",
-            "echo 'privacy scan: 8 file(s), 1 finding(s)'; exit 1",
+            "echo 'privacy scan: 8 file(s), 1 finding(s)'",
         );
         fs::write(root.join("docs/metrics.md"),"| 1 | tests/e2e/us-04-strategy.sh |\n| 2 | tests/e2e/us-04-strategy.sh |\n| 3 | tests/e2e/us-05-drill.sh |\n").unwrap();
         let results = root.join(".metrics/e2e-results.json");
@@ -334,6 +334,7 @@ fn empty_field_and_unavailable_counts_stay_unmeasured() {
     );
     fs::remove_file(root.join("docs/proof/metrics.json")).unwrap();
     fs::write(root.join("docs/metrics.md"), "").unwrap();
+    fs::write(root.join(".metrics/e2e-results.json"), r#"{"results":{}}"#).unwrap();
     let data = collect(root, Some("1"));
     let m = &data["metrics"];
     for name in [
@@ -400,8 +401,15 @@ fn wrapper_stops_on_a_failed_stage() {
     }
 }
 
-#[test]
-fn a_hosted_run_names_itself_and_fails_on_a_missing_input() {
+const UV: &str = "echo '17 tests collected'";
+// The real `agreement` refuses without a data folder (run 51269193397 gave no label count).
+const EVALS: &str = r#"case "${1:-}" in agreement) [ -n "${CAREERBREW_HOME:-}" ] || exit 1; echo '0/20 labels';; *) echo '4 CLI cases run, 1 LLM-judged cases listed, 0 failure';; esac"#;
+const SCAN: &str = "echo 'privacy scan: 9 file(s), 0 finding(s)'";
+const E2E_EVENT: &str = r#"{"ts":"2026-01-02T00:00:00Z","event":"check.step","name":"e2e","seconds":90,"ok":true}
+"#;
+
+/// A hosted run with every input present and every command green.
+fn hosted() -> tempfile::TempDir {
     let dir = fixture();
     let root = dir.path();
     stub(
@@ -409,17 +417,9 @@ fn a_hosted_run_names_itself_and_fails_on_a_missing_input() {
         "bin/uname",
         r#"case "$1" in -s) echo Linux;; -m) echo fixture;; esac"#,
     );
-    stub(root, "bin/uv", "echo '17 tests collected'");
-    stub(
-        root,
-        "evals/run.sh",
-        r#"case "${1:-}" in agreement) echo '0/20 labels';; *) echo '4 CLI cases run, 1 LLM-judged cases listed, 0 failure';; esac"#,
-    );
-    stub(
-        root,
-        "scripts/leak-check.sh",
-        "echo 'privacy scan: 9 file(s), 0 finding(s)'",
-    );
+    stub(root, "bin/uv", UV);
+    stub(root, "evals/run.sh", EVALS);
+    stub(root, "scripts/leak-check.sh", SCAN);
     fs::write(
         root.join("docs/metrics.md"),
         "| 1 | A | tests/e2e/us-01-a.sh |\n",
@@ -430,31 +430,35 @@ fn a_hosted_run_names_itself_and_fails_on_a_missing_input() {
         r#"{"results":{"tests/e2e/us-01-a.sh":"ok"}}"#,
     )
     .unwrap();
-    let run = || {
-        Command::new(env!("CARGO_BIN_EXE_careerbrew-xtask"))
-            .args(["proof", "collect"])
-            .current_dir(root)
-            .env_clear()
-            .env("TZ", "UTC")
-            .env("PATH", root.join("bin"))
-            .env("GITHUB_RUN_ID", "4242")
-            .output()
-            .unwrap()
-    };
-    // No e2e step event yet: the run must fail and keep the committed report.
-    let before = fs::read(root.join("docs/proof/metrics.json")).unwrap();
-    assert!(!run().status.success());
-    assert_eq!(
-        fs::read(root.join("docs/proof/metrics.json")).unwrap(),
-        before
-    );
-    fs::write(
-        root.join(".metrics/events.jsonl"),
-        r#"{"ts":"2026-01-02T00:00:00Z","event":"check.step","name":"e2e","seconds":90,"ok":true}
-"#,
-    )
-    .unwrap();
-    let out = run();
+    fs::write(root.join(".metrics/events.jsonl"), E2E_EVENT).unwrap();
+    dir
+}
+
+fn hosted_collect(root: &Path) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_careerbrew-xtask"))
+        .args(["proof", "collect"])
+        .current_dir(root)
+        .env_clear()
+        .env("TZ", "UTC")
+        .env("PATH", root.join("bin"))
+        .env("GITHUB_RUN_ID", "4242")
+        .output()
+        .unwrap()
+}
+
+fn assert_refused(root: &Path, case: &str) {
+    let report = root.join("docs/proof/metrics.json");
+    let before = fs::read(&report).unwrap();
+    let out = hosted_collect(root);
+    assert!(!out.status.success(), "{case}: {out:?}");
+    assert_eq!(fs::read(&report).unwrap(), before, "{case}");
+}
+
+#[test]
+fn a_hosted_run_names_itself() {
+    let dir = hosted();
+    let root = dir.path();
+    let out = hosted_collect(root);
     assert!(out.status.success(), "{out:?}");
     let data: Value =
         serde_json::from_slice(&fs::read(root.join("docs/proof/metrics.json")).unwrap()).unwrap();
@@ -467,5 +471,89 @@ fn a_hosted_run_names_itself_and_fails_on_a_missing_input() {
             kind.starts_with("hosted CI run 4242, ") && kind.contains("Linux fixture"),
             "{name}: {kind}"
         );
+    }
+}
+
+#[test]
+fn a_hosted_run_without_an_e2e_time_is_refused() {
+    let dir = hosted();
+    fs::remove_file(dir.path().join(".metrics/events.jsonl")).unwrap();
+    assert_refused(dir.path(), "no e2e event");
+}
+
+#[test]
+fn a_failed_command_gives_no_number() {
+    let agreement_fails = r#"case "${1:-}" in agreement) echo '0/20 labels'; exit 1;; *) echo '4 CLI cases run, 1 LLM-judged cases listed, 0 failure';; esac"#;
+    for (file, script) in [
+        (
+            "bin/uv",
+            "echo '17 tests collected, 1 error'; exit 2".to_owned(),
+        ),
+        ("evals/run.sh", format!("{EVALS}; exit 1")),
+        ("evals/run.sh", agreement_fails.to_owned()),
+        ("scripts/leak-check.sh", format!("{SCAN}; exit 1")),
+    ] {
+        let dir = hosted();
+        stub(dir.path(), file, &script);
+        assert_refused(dir.path(), &script);
+    }
+}
+
+#[test]
+fn a_missing_story_results_file_is_refused() {
+    let dir = hosted();
+    fs::remove_file(dir.path().join(".metrics/e2e-results.json")).unwrap();
+    assert_refused(dir.path(), "no results file");
+}
+
+#[test]
+fn an_import_takes_only_a_whole_report_of_a_successful_run() {
+    let line = |text: &str| format!("part\tstep\t2026-01-02T00:00:00Z PROOF-JSON {text}\n");
+    let whole = [
+        "{",
+        r#"  "metrics": {"e2e_stories": {"kind": "hosted CI run 4242, x"}}"#,
+        "}",
+    ];
+    let complete: String = whole.iter().map(|t| line(t)).collect();
+    let cut: String = whole.iter().take(2).map(|t| line(t)).collect();
+    for (conclusion, log, taken) in [
+        ("failure", &complete, false),
+        ("cancelled", &complete, false),
+        ("", &complete, false),
+        ("success", &cut, false),
+        ("success", &complete, true),
+    ] {
+        let dir = fixture();
+        let root = dir.path();
+        stub(
+            root,
+            "bin/gh",
+            r#"case "$*" in *conclusion*) echo "$CONCLUSION" ;; *--log*) cat log ;; *) exit 2 ;; esac"#,
+        );
+        stub(root, "bin/cargo", r#"echo "$*" >> calls"#);
+        fs::write(root.join("log"), log).unwrap();
+        let report = root.join("docs/proof/metrics.json");
+        let before = fs::read_to_string(&report).unwrap();
+        let out = Command::new("/bin/bash")
+            .args(["scripts/metrics.sh", "proof", "4242"])
+            .current_dir(root)
+            .env_clear()
+            .env("HOME", root)
+            .env("PATH", format!("{}/bin:/usr/bin:/bin", root.display()))
+            .env("CONCLUSION", conclusion)
+            .output()
+            .unwrap();
+        let after = fs::read_to_string(&report).unwrap();
+        assert_eq!(out.status.success(), taken, "{conclusion}: {out:?}");
+        if taken {
+            assert_eq!(after, whole.join("\n") + "\n");
+            assert_eq!(
+                fs::read_to_string(root.join("calls")).unwrap(),
+                "xtask proof render\nxtask proof check\n"
+            );
+        } else {
+            assert_eq!(after, before, "{conclusion}");
+            assert!(!root.join("calls").exists(), "{conclusion}");
+        }
     }
 }
