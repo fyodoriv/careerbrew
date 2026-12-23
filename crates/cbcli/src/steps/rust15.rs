@@ -2727,9 +2727,12 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String], show: bool) -> O
     if !plan_store_ok(root)? {
         return None;
     }
-    plan_home_with(root, root, None, &|rel| {
-        plugin_file(rel) || used_day_file(rel) || review_file(rel)
-    })?;
+    let ordinary_home = plan_home_ok(root, root).is_some();
+    if !ordinary_home {
+        plan_home_with(root, root, None, &|rel| {
+            plugin_file(rel) || used_day_file(rel) || review_file(rel)
+        })?;
+    }
     let settings = pin_clock(root)?;
     if !init_settings_ok(&settings) {
         return None;
@@ -2762,6 +2765,9 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String], show: bool) -> O
             "review-pr" => has_reviews = true,
             _ => {}
         }
+    }
+    if !ordinary_home && !has_reviews {
+        return None;
     }
     let reviews;
     let provider: &dyn questions::RecheckProvider = if has_reviews {
