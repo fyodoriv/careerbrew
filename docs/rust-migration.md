@@ -11696,6 +11696,9 @@ missing strategy can be rebuilt in memory from these inputs without saving
 a strategy or emitting a strategy event. The route also reads the job-hunt
 skill’s plain HTML news reports, with the same freshness action. Job-switch
 plans, tutor clocks and input shapes that Rust cannot match use Python.
+For example, a posting URL with a query and a liveness ledger uses Python’s
+URL comparison. The route replay pins file times after sealing and verifies
+a cache miss with updated bytes when a report changes.
 
 **Hypothesis.** Porting the search view as a library first moves the route with
 no copied logic in the web crate.

@@ -11,7 +11,6 @@ the pinned `jobs/search.py` is older than this view.
 """
 
 import json
-import os
 import subprocess
 import sys
 import tempfile
@@ -23,14 +22,30 @@ NOW = "2026-11-20T10:00:00"
 ZONE = "America/Toronto"
 ASK = """\
 import json, os, sys
+from pathlib import Path
 from urllib.parse import urlsplit
 from careerbrew import server, vault
 if sys.argv[1] == "sealed":
     vault.encrypt_all()
+data = Path(os.environ["CAREERBREW_HOME"])
+inputs = json.load(sys.stdin)
+for name, mtime in inputs["mtimes"].items():
+    path = data / name
+    if path.exists():
+        os.utime(path, (mtime, mtime))
 cache = server.ResponseCache()
 url = urlsplit("/api/jobs/search")
 first, second = server.respond(cache, url), server.respond(cache, url)
-print(json.dumps({"body": first[0].decode(), "cache": [first[1], second[1]], "same": first[0] == second[0]}))
+assert [first[1], second[1]] == ["miss", "hit"] and first[0] == second[0]
+answer = {"body": first[0].decode()}
+if change := inputs["change"]:
+    path = data / change["path"]
+    path.write_text(change["text"], encoding="utf-8")
+    os.utime(path, (change["mtime"], change["mtime"]))
+    third, fourth = server.respond(cache, url), server.respond(cache, url)
+    assert [third[1], fourth[1]] == ["miss", "hit"] and third[0] == fourth[0] != first[0]
+    answer["changed_body"] = third[0].decode()
+print(json.dumps(answer))
 """
 
 
@@ -149,6 +164,12 @@ LIVENESS = {
     "career-ops/data/liveness-checks.tsv": "url\tchecked_at\tresult\nhttps://example.com/1\t2026-11-10T08:00:00-05:00\tactive\nhttp://example.com/1/\t2026-11-10T14:00:00+00:00\texpired\n",
 }
 
+REPORT = "career-ops/reports/001-quibble.md"
+REPORT_EDIT = {"path": REPORT, "text": REPORTS[REPORT].replace("4.2/5", "3.25/5"), "mtime": 1794600000}
+SPACE_AFTER_FENCE = REPORTS[REPORT].removesuffix("```\n") + "``` \n"
+CASE_MTIMES = {"career-ops refreshes a stale strategy": {"jobs/strategy.json": 1794400000}}
+
+
 # A UTC stamp on 20 November that is still the 19th in Toronto.
 NIGHT = lines(app("Zorblatt Labs", "screen", "2026-11-20T04:30:00+00:00"))
 
@@ -159,6 +180,12 @@ CASES = {
     "plugin": ({**FILLED, **PLUGIN}, False),
     "career-ops reports": (variant({**REPORTS, **LIVENESS}), False),
     "career-ops encrypted tracker": (variant({**REPORTS, **TRACKER}), True),
+    "career-ops summary with a space after the closing fence": (variant({**REPORTS, REPORT: SPACE_AFTER_FENCE}), False),
+    "career-ops posting URL with a query": (
+        variant({**REPORTS, **LIVENESS, REPORT: REPORTS[REPORT].replace("https://example.com/1", "https://example.com/1?utm_source=board")}),
+        False,
+    ),
+    "career-ops refreshes a stale strategy": (variant({**REPORTS, "jobs/applications.jsonl": None}), True),
     "career-ops with a plugin": (variant({**REPORTS, **PLUGIN}), False),
     "career-ops rebuilds the strategy": (variant({**REPORTS, "jobs/strategy.json": None, "jobs/applications.jsonl": None}), False),
     "career-ops report dates the scan": (variant({**REPORTS, "career-ops/data/pipeline.md": None, "career-ops/data/scan-history.tsv": None}), False),
@@ -210,12 +237,12 @@ CASES = {
 }
 
 # The native front must forward these; Python's answer is recorded all the same.
-FORWARDED = {"baseline funnel", "accented company in the strategy", "accented company applied"}
+FORWARDED = {"baseline funnel", "accented company in the strategy", "accented company applied", "career-ops posting URL with a query"}
 # Cases that ask at another time than NOW.
 NOWS = {"just after midnight": "2026-11-20T00:00:30"}
 
 
-def record(files, sealed, now, scratch):
+def record(files, sealed, now, scratch, *, mtimes, change):
     home, data = scratch / "home", scratch / "data"
     home.mkdir()
     files = dict(files)
@@ -225,10 +252,6 @@ def record(files, sealed, now, scratch):
         path = data / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
-    for name, mtime in MTIMES.items():
-        path = data / name
-        if path.exists():
-            os.utime(path, (mtime, mtime))
     env = {
         "PATH": "/usr/bin:/bin",
         "PYTHONPATH": str(ROOT / "src"),
@@ -240,21 +263,26 @@ def record(files, sealed, now, scratch):
         "DO_NOT_TRACK": "1",
         "TZ": ZONE,
     }
-    run = subprocess.run([sys.executable, "-c", ASK, "sealed" if sealed else "plain"], env=env, capture_output=True, text=True, check=False, cwd=home)
+    run = subprocess.run([sys.executable, "-c", ASK, "sealed" if sealed else "plain"], env=env, input=json.dumps({"mtimes": mtimes, "change": change}), capture_output=True, text=True, check=False, cwd=home)
     if run.returncode:
         raise SystemExit(run.stderr)
-    answer = json.loads(run.stdout)
-    assert answer["same"] and answer["cache"] == ["miss", "hit"], answer["cache"]
-    return answer["body"]
+    return json.loads(run.stdout)
 
 
 def main():
     cases = []
     for name, (files, sealed) in CASES.items():
         now = NOWS.get(name, NOW)
+        overrides = CASE_MTIMES.get(name, {})
+        change = REPORT_EDIT if name == "career-ops reports" else None
         with tempfile.TemporaryDirectory() as scratch:
-            body = record(files, sealed, now, Path(scratch))
-        cases.append({"name": name, "sealed": sealed, "native": name not in FORWARDED, "now": now, "files": files, "want": body})
+            answer = record(files, sealed, now, Path(scratch), mtimes=MTIMES | overrides, change=change)
+        case = {"name": name, "sealed": sealed, "native": name not in FORWARDED, "now": now, "files": files, "want": answer["body"]}
+        if overrides:
+            case["mtimes"] = overrides
+        if change:
+            case["change"] = {**change, "want": answer["changed_body"]}
+        cases.append(case)
     FIXTURE.parent.mkdir(parents=True, exist_ok=True)
     FIXTURE.write_text(json.dumps({"zone": ZONE, "mtimes": MTIMES, "cases": cases}, indent=1) + "\n", encoding="utf-8")
     print(f"{len(cases)} cases")

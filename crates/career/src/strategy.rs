@@ -125,10 +125,15 @@ fn report_summary(text: &str) -> (String, Option<String>) {
     let mut location = String::new();
     let mut compensation = None;
     if let Some((_, summary)) = text.rsplit_once("\n## Machine Summary\n") {
-        if let Some((block, _)) = summary
+        if let Some(block) = summary
             .trim_start()
             .strip_prefix("```yaml\n")
-            .and_then(|block| block.split_once("\n```"))
+            .and_then(|body| {
+                body.match_indices("\n```").find_map(|(index, fence)| {
+                    let after = &body[index + fence.len()..];
+                    (after.is_empty() || after.starts_with('\n')).then(|| &body[..index])
+                })
+            })
         {
             for line in block.lines() {
                 let Some((field, value)) = line.split_once(':') else {
