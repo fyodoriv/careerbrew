@@ -11682,6 +11682,28 @@ The key file has mode 600 before it holds the key.
 - A day row with a summary, link or step text that is not a string goes to Python.
 - A promotion plan keeps its own ladder and level, and again needs the machine's own time zone.
 
+## Sending the PM update on the web (#1280)
+
+The web front answers `POST /api/pm/send` itself (`crates/web/src/pm_send.rs`).
+
+A request goes to Python, before anything is sent, when:
+
+- a plugin is installed, a project is ranked, or `work/projects.yaml` exists;
+- the text names a PR or ticket with no link, so Python words the refusal;
+- a proxy or a host policy applies to `slack.com`, or the token does not resolve;
+- a combining mark or a join control stands in a text with a digit, where Rust and Python end a ticket differently;
+- a source or connector list does not read as Python reads it.
+
+After the send call nothing forwards, so one request is never posted by both servers.
+The guards of `send_pm` are ported.
+A request that names no destination is refused, and so is a destination that changed.
+A second post of the same update today or the day before needs `again`.
+Each attempt has its own mark, so a refused resend keeps the earlier one.
+The receipt is saved before the events, and a failed save answers "sent, but the receipt was not saved".
+The request body is what `json.dumps` writes, so non-ASCII text goes as `\uXXXX`.
+`tests/oracles/record_web_pm_send.py` records Python's answers, files, events and sent bytes, with a fake opener in place of the network.
+The Rust tests replay them with a fake sender and count its calls.
+
 
 **Job search measure as a library (#1356, part 1):** `search.compute` moved from
 `crates/cbcli/src/steps/rust28f.rs` to `crates/career/src/search.rs`, with the

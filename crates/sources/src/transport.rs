@@ -101,20 +101,32 @@ impl Transport {
         body: &Value,
         allowed: Option<&[String]>,
     ) -> Result<Value> {
+        let data = self.post_text(url, headers, &body.to_string(), allowed)?;
+        Ok(serde_json::from_slice(&data)?)
+    }
+
+    /// `post_json` for a caller that writes the JSON text itself and reads
+    /// the response bytes.
+    pub fn post_text(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        text: &str,
+        allowed: Option<&[String]>,
+    ) -> Result<Vec<u8>> {
         match self {
-            Self::Recorded(root) => http::get_json(root, url, allowed),
+            Self::Recorded(root) => http::posted(root, url, allowed),
             Self::Network { deadline } => {
                 let mut all = vec![
                     ("Accept", "application/json".to_owned()),
                     ("Content-Type", "application/json".to_owned()),
                 ];
                 all.extend(headers.iter().cloned());
-                let text = body.to_string();
-                let (code, reason, data) = request(url, &all, Some(&text), *deadline, allowed)?;
+                let (code, reason, data) = request(url, &all, Some(text), *deadline, allowed)?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
-                Ok(serde_json::from_slice(&data)?)
+                Ok(data)
             }
         }
     }
