@@ -132,7 +132,7 @@ fn configured_rules_and_plugin_roster_stay_native() {
             ("plugins.lock.json", r#"{"plugins":{"demo-feed":{"name":"demo-feed","version":"1","origin":"plugin:demo-feed"}}}"#),
             ("plugins/demo-feed/careerbrew-plugin.yaml", "name: demo-feed\nversion: '1'\npolicy:\n  agent_may_read_business: false\nlive:\n  team: team.yaml\n  sources: sources.yaml\n"),
             ("plugins/demo-feed/team.yaml", TEAM),
-            ("plugins/demo-feed/sources.yaml", "sources:\n- name: chat\n  kind: chat\n  adapter: file\n  inbox: /nonexistent/synthetic-demo.json\n"),
+            ("plugins/demo-feed/sources.yaml", "sources:\n- name: chat\n  kind: chat\n  adapter: file\n  required: true\n  inbox: /nonexistent/synthetic-demo.json\n"),
             ("work/team.yaml", "team:\n- {name: Synthetic Reader, email: reader@example.com}\n"),
             ("work/feed-rules.yaml", "rules:\n- name: demo\n  when: {to_me: true, kind: [dm, mention]}\n  triage: fyi\n"),
         ],
