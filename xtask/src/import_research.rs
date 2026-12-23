@@ -29,7 +29,9 @@ use careerbrew_vault::{atomic, canon::Canon, json_yaml::yaml_read};
 use chrono::NaiveDate;
 use std::{
     collections::{HashMap, HashSet},
-    fs, io,
+    fs,
+    io::{self, Write},
+    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     process::ExitCode,
 };
@@ -863,11 +865,39 @@ fn build(root: &Path) -> Result<Outputs> {
     Ok(Outputs { files, summary })
 }
 
+/// Replace `path` in one rename. An old file keeps its mode, as the script's
+/// write in place did, and the temporary file has that mode before it has text.
+fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let old = match fs::metadata(path) {
+        Ok(found) => Some(found.permissions()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e),
+    };
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let tmp = atomic::tmp_for(path);
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    if old.is_some() {
+        options.mode(0o600);
+    }
+    let mut file = options.open(&tmp)?;
+    let done = old
+        .map_or(Ok(()), |mode| file.set_permissions(mode))
+        .and_then(|()| file.write_all(bytes))
+        .and_then(|()| fs::rename(&tmp, path));
+    if done.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    done
+}
+
 fn apply(root: &Path, files: &[(PathBuf, Option<String>)]) -> io::Result<()> {
     fs::create_dir_all(root.join("knowledge/companies"))?;
     for (path, body) in files {
         match body {
-            Some(body) => atomic::write_bytes(path, body.as_bytes())?,
+            Some(body) => replace(path, body.as_bytes())?,
             None => match fs::remove_file(path) {
                 Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
                 _ => {}

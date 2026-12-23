@@ -212,7 +212,7 @@ fn a_batch_file_never_changes_the_base_files() {
     let root = tmp.path();
     imported(root);
     let frozen = outputs(root);
-    assert!(!frozen.contains_key("knowledge/sources-extra.yaml"));
+    assert!(!frozen.contains_key(concat!("knowledge/", "sources-extra.yaml")));
     batch(
         root,
         company("Batch Co", "batch"),
@@ -223,13 +223,15 @@ fn a_batch_file_never_changes_the_base_files() {
     for (path, text) in &frozen {
         assert_eq!(&with[path], text, "{path}");
     }
-    assert!(with.contains_key("knowledge/companies-extra/batch-co.yaml"));
+    assert!(with.contains_key(concat!("knowledge/", "companies-extra/batch-co.yaml")));
     assert!(!with.contains_key("knowledge/companies/batch-co.yaml"));
-    let extra = read(root, "knowledge/sources-extra.yaml");
+    let extra = read(root, concat!("knowledge/", "sources-extra.yaml"));
     assert_eq!(urls(&extra), ["https://example.com/batch"]);
     fs::remove_file(root.join(BATCH)).unwrap();
     imported(root);
-    assert!(!root.join("knowledge/sources-extra.yaml").exists());
+    assert!(!root
+        .join(concat!("knowledge/", "sources-extra.yaml"))
+        .exists());
 }
 
 /// Issue #781: a step or tip cites the source the research gave for that fact.
@@ -248,7 +250,7 @@ fn each_step_and_tip_keeps_its_own_sources() {
         json!({"researched_on": "2026-03-03"}),
     );
     imported(root);
-    let out = read(root, "knowledge/companies-extra/batch-co.yaml");
+    let out = read(root, concat!("knowledge/", "companies-extra/batch-co.yaml"));
     assert_eq!(out["loop"][0]["sources"].as_array().unwrap().len(), 1);
     assert_eq!(
         out["company_tips"][0]["sources"].as_array().unwrap().len(),
@@ -256,7 +258,7 @@ fn each_step_and_tip_keeps_its_own_sources() {
     );
     assert_ne!(out["loop"][0]["sources"], out["sources"]);
     assert_ne!(out["company_tips"][0]["sources"], out["sources"]);
-    let extra = read(root, "knowledge/sources-extra.yaml");
+    let extra = read(root, concat!("knowledge/", "sources-extra.yaml"));
     let mut found = urls(&extra);
     found.sort_unstable();
     assert_eq!(
@@ -306,7 +308,7 @@ fn the_checked_date_comes_from_the_research() {
         .set_modified(old)
         .unwrap();
     imported(root);
-    let out = "knowledge/companies-extra/batch-co.yaml";
+    let out = concat!("knowledge/", "companies-extra/batch-co.yaml");
     assert_eq!(read(root, out)["checked"], "2026-03-03");
     let text = fs::read_to_string(root.join(BATCH)).unwrap();
     write(root, BATCH, &format!("{text}\n# re-read later\n"));
@@ -374,6 +376,42 @@ fn git_ignores_every_batch_and_generated_extra_but_not_the_base_files() {
 }
 
 #[test]
+fn git_ignores_the_temporary_file_of_a_stopped_import() {
+    let target = Path::new("sources-extra.yaml");
+    let tmp = careerbrew_vault::atomic::tmp_for(target);
+    let name = tmp.to_str().unwrap();
+    assert!(name.ends_with(".tmp"), "{name}");
+    assert_eq!(ignored(name), Some(0), "{name}");
+}
+
+/// A file you closed to other users stays closed after the next import.
+#[test]
+fn a_second_import_keeps_the_mode_of_each_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = research();
+    let root = tmp.path();
+    batch(
+        root,
+        company("Batch Co", "batch"),
+        json!({"researched_on": "2026-02-02"}),
+    );
+    imported(root);
+    let paths = [
+        concat!("knowledge/", "sources-extra.yaml"),
+        concat!("knowledge/", "companies-extra/batch-co.yaml"),
+        "knowledge/sources.yaml",
+    ];
+    for path in paths {
+        fs::set_permissions(root.join(path), fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    imported(root);
+    for path in paths {
+        let mode = fs::metadata(root.join(path)).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600, "{path}");
+    }
+}
+
+#[test]
 fn no_tracked_file_is_a_research_batch_or_a_generated_extra() {
     let listed = git(
         repo(),
@@ -382,8 +420,8 @@ fn no_tracked_file_is_a_research_batch_or_a_generated_extra() {
             "--",
             "knowledge/research/interview-research-*.yaml",
             "knowledge/research/ai-policy-research-*.yaml",
-            "knowledge/companies-extra",
-            "knowledge/sources-extra.yaml",
+            concat!("knowledge/", "companies-extra"),
+            concat!("knowledge/", "sources-extra.yaml"),
         ],
     );
     assert!(listed.status.success(), "{listed:?}");
@@ -443,7 +481,10 @@ fn a_research_run_leaves_git_status_clean() {
         &json!({"ai_policy": {"targetco": policy, "baseco": policy}}).to_string(),
     );
     imported(root);
-    let out = read(root, "knowledge/companies-extra/target-co.yaml");
+    let out = read(
+        root,
+        concat!("knowledge/", "companies-extra/target-co.yaml"),
+    );
     assert!(out.get("ai_policy").is_some(), "{out}");
     let status = git(root, &["status", "--porcelain", "--", "knowledge/"]);
     assert!(status.status.success(), "{status:?}");

@@ -59,6 +59,8 @@ __pycache__/
 /knowledge/research/ai-policy-research-*.yaml
 /knowledge/companies-extra/
 /knowledge/sources-extra.yaml
+# The temporary file of a stopped import holds the same text.
+/knowledge/.*.tmp
 
 # Allow the Rust migration workspace and its explicit source files.
 !/Cargo.toml
