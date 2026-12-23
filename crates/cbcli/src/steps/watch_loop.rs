@@ -137,7 +137,8 @@ fn start(ctx: &Ctx, store: &Store<'_>, interval: Option<i64>) -> Option<Result<b
     crate::steps::rust18::py_now(ctx)?;
     let running = watch_ready(store, &ctx.root)?;
     let cmd = loop_command(interval)?;
-    Some(start_loop(store, &ctx.root, running, cmd).map(|_| running).ok_or(()))
+    let launched = start_loop(store, &ctx.root, running, cmd);
+    Some(launched.map(|_| running).ok_or(()))
 }
 
 fn now_stamp() -> String {
@@ -595,7 +596,8 @@ pub fn run_watcher(args: &[String]) -> i32 {
         let Ok(vault) = careerbrew_vault::transfer::Context::from_env() else {
             return crate::UNSUPPORTED;
         };
-        return match start(&ctx, &vault.store(), interval.and_then(|n| i64::try_from(n).ok())) {
+        let interval = interval.and_then(|n| i64::try_from(n).ok());
+        return match start(&ctx, &vault.store(), interval) {
             Some(Ok(_)) => 0,
             Some(Err(())) => 1,
             None => crate::UNSUPPORTED,
