@@ -470,23 +470,37 @@ fn a_teams_project_priority_matches_python() {
 fn a_team_email_preview_uses_the_saved_draft_and_settings() {
     let home = team_home(
         "pm_report_title: Team update",
-        "pm_email: owner@example.com\n",
+        "pm_email: owner@example.com\npm_send_via: email\n",
         true,
     );
     let draft = home._dir.path().join("snap/data/day/pm-2026-12-03.md");
     fs::create_dir_all(draft.parent().unwrap()).unwrap();
     fs::write(draft, "Today:\n- Shipped a synthetic fix.\n").unwrap();
-    let (want, _) = common::compare_live(
-        &home,
-        &["day", "send", "--via", "email"],
-        true,
-        "a saved team PM draft becomes a mailto link",
-    );
-    assert!(
-        want.stdout.contains("owner%40example.com") || want.stdout.contains("owner@example.com"),
-        "{want:?}"
-    );
-    assert!(want.stdout.contains("Team%20update"));
+    for args in [&["day", "send", "--via", "email"][..], &["day", "send"][..]] {
+        let (want, _) = common::compare_live(
+            &home,
+            args,
+            true,
+            "a saved team PM draft becomes a mailto link",
+        );
+        assert!(
+            want.stdout.contains("owner%40example.com")
+                || want.stdout.contains("owner@example.com"),
+            "{want:?}"
+        );
+        assert!(want.stdout.contains("Team%20update"));
+    }
+}
+
+#[test]
+fn standup_uses_the_teams_saved_window() {
+    let home = team_home("standup_time: '08:30'", "", false);
+    let args = &["work", "standup"];
+    let (want, _) = common::compare_live(&home, args, true, "team standup time");
+    assert!(want.stdout.contains("08:30"), "{want:?}");
+    let personal = team_home("standup_time: '08:30'", "standup_time: '09:15'\n", false);
+    let (want, _) = common::compare_live(&personal, args, true, "personal standup time");
+    assert!(want.stdout.contains("09:15"), "{want:?}");
 }
 
 #[test]

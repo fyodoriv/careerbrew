@@ -91,15 +91,18 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let show_name = name == "work.team.add" && ctx.terminal_write()?;
-    if !ctx.root.is_absolute() || ctx.plugins_grant_business() {
+    if !ctx.root.is_absolute() || (name != "day.inbox" && ctx.plugins_grant_business()) {
         return None;
     }
     if ctx.plugins_present() && name == "day.inbox" {
-        // These inputs can add candidates beyond the ladder proposal.
-        let layers = ctx.team_layers()?;
-        if layers.contains_key("project_priority") {
+        if ctx.incomplete_feed_plugins() {
             return None;
         }
+        careerbrew_setup::plugins::effective_policy()
+            .ok()?
+            .get("agent_may_read_business")?
+            .as_bool()?;
+        // These inputs can add candidates beyond the ladder proposal.
         use careerbrew_setup::redaction::{installed, plugin_resources};
         let plugins = installed()?;
         if !plugin_resources(&plugins, "evidence_sources")?.is_empty()
@@ -2260,9 +2263,10 @@ const INBOX_ABSENT: [&str; 8] = [
 
 /// The settings keys this handler reads as Python does. Any other key could
 /// change a `config.get` value (`inbox_expire_done`, `project_priority`).
-const INBOX_SETTINGS: [&str; 5] = [
+const INBOX_SETTINGS: [&str; 6] = [
     "backup_targets",
     "ladder",
+    "project_priority",
     "selected_team",
     "target_level",
     "timezone",
@@ -2426,8 +2430,7 @@ fn complete_proposals(
 /// Refresh the promotion goal and ungrouped agent proposals.
 /// Leave unsupported sources, grouping and learned order to Python.
 fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
-    // A terminal with no plugin prints the suggestion texts.
-    let show = ctx.shows_business()?;
+    let show = ctx.business_visibility()?;
     if (show && !super::unowned::utf8_stdout()) || !super::rust18::same_repo() {
         return None;
     }
@@ -2594,8 +2597,13 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         merge(latest)?
     };
     make_dirs(root, &["work", "feed"])?;
-    store.prepare_write_key().ok()?;
-    store.write_text(&path, &body).ok()?;
+    if store
+        .prepare_write_key()
+        .and_then(|()| store.write_text(&path, &body))
+        .is_err()
+    {
+        return Some(super::rust16::fail("could not save the inbox", "US-74"));
+    }
     emit(
         ctx,
         "day.inbox",

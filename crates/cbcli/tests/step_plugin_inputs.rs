@@ -254,6 +254,9 @@ fn grant_and_unreadable_policy_defer_before_writing() {
             &["day", "active"],
             &["day", "wrap", "--hold"],
             &["work", "promise", "scan"],
+            &["day", "inbox"],
+            &["day", "accept-all", "grp-0000000000"],
+            &["day", "dismiss-all", "grp-0000000000"],
         ] {
             refuses(&h, args);
         }
@@ -826,8 +829,6 @@ fn direct_decisions_use_saved_items_even_with_team_priority() {
             oracle::compare_live(&h, args, true, "single decision with project priority");
         assert_eq!(out.code, Some(0), "{args:?}: {}", out.stdout);
     }
-    refuses(&h, &["day", "accept-all", "grp-0000000000"]);
-    refuses(&h, &["day", "dismiss-all", "grp-0000000000"]);
 }
 
 fn output_home() -> Home {

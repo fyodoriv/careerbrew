@@ -158,9 +158,19 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     // A terminal or an explicit plugin grant can see titles and grade hints.
     let focus_or_grade = matches!(name, "work.focus" | "day.pm-grade");
-    // An explicit email route only prepares a local draft.
-    let team_email =
-        name == "day.send" && args.text("via") == Some("email") && ctx.team_defaults_present();
+    // Email only prepares a local draft. A flag overrides the saved route.
+    let team_email = name == "day.send"
+        && ctx.team_defaults_present()
+        && match args.text("via") {
+            Some(route) => route == "email",
+            None => {
+                careerbrew_career::peek_yaml(&ctx.root.join("settings.yaml"), Value::Null)
+                    .ok()?
+                    .get("pm_send_via")
+                    .and_then(Value::as_str)
+                    == Some("email")
+            }
+        };
     let owner = focus_or_grade && ctx.business_visibility()?;
     let local_defaults =
         || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none() && !ctx.team_defaults_present();

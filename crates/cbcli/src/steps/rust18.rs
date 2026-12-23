@@ -51,9 +51,11 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let reads_team = name == "work.standup"
-        || (name == "day.log" && !args.flag("list") && args.text("date").is_none());
-    if !same_repo() || (reads_team && ctx.team_defaults_present()) {
+    let reads_team = name == "day.log" && !args.flag("list") && args.text("date").is_none();
+    if !same_repo()
+        || (reads_team && ctx.team_defaults_present())
+        || (name == "work.standup" && ctx.incomplete_feed_plugins())
+    {
         return None;
     }
     let terms = ctx.say_terms()?;

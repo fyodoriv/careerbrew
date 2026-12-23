@@ -268,6 +268,8 @@ Accepting a suggestion to mark a task done closes it without recording hours.
 - **Actions** — `approvals.request`, `approvals.list`, `approvals.guidance`, `approvals.show`, `approvals.decide`, `day.inbox`, `day.accept-all`, `day.dismiss-all`, `day.reopen`, `day.accept`, `day.dismiss`, `day.answer`, `day.suggest`, `day.suggestions`, `signals`
 - **Stories** — `US-74`, `US-84`
 
+Inbox groups use saved or inherited project priorities. Group previews show suggestion details when the current output can show business text.
+
 <a name="workday"></a>
 ### Role-aware runner and workday orchestration
 
@@ -277,12 +279,12 @@ Accepting a suggestion to mark a task done closes it without recording hours.
 
 If the native loop command reports an unreadable loop record, restore `day/loops.json` from a good backup. When the day watcher holds the shutdown lock, `careerbrew day loop end` uses the existing watcher shutdown path.
 
-The native handoff can read existing promise links in project files written in YAML flow style. Promise scans and plugin suggestions accept the line breaks used in saved feeds. Promise writers accept checked flow-style project files and can record a step or close a promise while a plugin is installed. A manual promise accepts compact and ISO week dates. Work plans and the daily schedule use saved or inherited project priority when ranking tasks. Work plans also use the team's promotion target and show titles when the plugin policy allows them. A dated day plan uses the selected team's schedule. Standup accepts YAML row files with project fields and source links and clears notes from the previous standup window. The `--show` flag includes failed proof titles and agent reasons when business text is visible.
+The native handoff can read existing promise links in project files written in YAML flow style. Promise scans and plugin suggestions accept the line breaks used in saved feeds. Promise writers accept checked flow-style project files and can record a step or close a promise while a plugin is installed. A manual promise accepts compact and ISO week dates. Work plans and the daily schedule use saved or inherited project priority when ranking tasks. Work plans also use the team's promotion target and show titles when the plugin policy allows them. A dated day plan uses the selected team's schedule. Standup accepts YAML row files with project fields and source links and clears notes from the previous standup window. The `--show` flag includes failed proof titles and agent reasons when business text is visible. The standup window uses the selected team's schedule when the owner has not set one.
 
-A native late catch-up that another pass already completed stays current.
+A native late catch-up that another pass already completed stays current. Loop status and registration work with an inherited team schedule.
 
 `careerbrew day next` can name a task that fits outside the saved plan. A terminal or an explicit plugin policy grant can show task titles, handoff text, focus details, and PM grade hints. A dated plan can use projects that have saved source links. Day next and Work focus list the oldest tracked sources before their planning advice.
-An explicit PM email preview uses the owner's recipient and the team's subject and opens as a draft in the mail app.
+A PM email preview uses the owner's recipient and the team's subject and opens as a draft in the mail app. You can select email in saved settings or pass the route on the command line.
 A dated plan keeps its saved blocks when the work and duration stay the same. Closing a handoff promise preserves other project updates, and standup keeps notes saved while it builds the report.
 
 - **Actions** — `day.run`, `day.update`, `day.check`, `day.start`, `day.active`, `day.history`, `day.render`, `day.question.add`, `day.question.list`, `day.question.recheck`, `day.question.close`, `day.loop`

@@ -88,8 +88,12 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ctx.terminal_write()?;
     }
     let started = std::time::Instant::now();
-    let promise_write = name.starts_with("work.promise.");
-    if promise_write && ctx.plugins_present() {
+    let checked_plugin = name.starts_with("work.promise.")
+        || matches!(
+            name,
+            "day.suggest" | "day.suggestions" | "day.accept-all" | "day.dismiss-all"
+        );
+    if checked_plugin && ctx.plugins_present() {
         if ctx.incomplete_feed_plugins() {
             return None;
         }
@@ -111,17 +115,14 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     {
         return None;
     }
-    if !promise_write
+    if !checked_plugin
         && !matches!(name, "day.handoff" | "day.next" | "day.plan")
         && ctx.plugins_grant_business()
     {
         return None;
     }
-    if matches!(name, "day.loop" | "day.next" | "day.plan") {
-        let team = team_work_hours(ctx)?;
-        if team && name == "day.loop" {
-            return None;
-        }
+    if matches!(name, "day.next" | "day.plan") {
+        team_work_hours(ctx)?;
     }
     // Python dates the PM lock by the team's work days.
     if name == "day.history"
@@ -133,13 +134,6 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Competency answers use workflow_settings before editing the task.
     // The native inbox reads only the saved ladder. Check before its lock.
     if name == "day.answer" && ctx.plugins_present() && ctx.team_layers()?.contains_key("ladder") {
-        return None;
-    }
-    // The inbox view ranks projects from saved settings only.
-    if matches!(name, "day.accept-all" | "day.dismiss-all")
-        && ctx.plugins_present()
-        && ctx.team_layers()?.contains_key("project_priority")
-    {
         return None;
     }
     let terms = ctx.say_terms()?;
@@ -1080,7 +1074,20 @@ fn loop_line(lp: &Canon) -> String {
 fn day_loop(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let root = ctx.root.as_path();
     let original_pin = std::env::var("CAREERBREW_NOW").ok();
-    let settings = pin_clock(root)?;
+    let mut settings = pin_clock(root)?;
+    if ctx.plugins_present() {
+        let layers = ctx.team_layers()?;
+        if settings.is_null() {
+            settings = serde_json::json!({});
+        }
+        let map = settings.as_object_mut()?;
+        for key in ["work_start", "work_end", "work_days", "work_wrap_minutes"] {
+            if let Some((value, _)) = layers.get(key) {
+                map.entry(key.to_owned())
+                    .or_insert_with(|| careerbrew_setup::value::from_canon(value));
+            }
+        }
+    }
     let action = args.text("action")?;
     if matches!(
         action,
@@ -2797,6 +2804,10 @@ fn day_decide(
 /// `cmd_day_group`.
 fn day_group(command: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let group = args.text("group")?;
+    let show = ctx.business_visibility()?;
+    if show && !super::unowned::utf8_stdout() {
+        return None;
+    }
     let accept = command == "day.accept-all";
     let action = if accept { "accept" } else { "dismiss" };
     let root = ctx.root.as_path();
@@ -2828,7 +2839,7 @@ fn day_group(command: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Optio
     let count = ids.len();
     if !args.flag("yes") {
         let mut stdout = String::new();
-        if ctx.terminal() {
+        if show {
             let line = format!(
                 "would {action} all {count}: {}\n{}",
                 cstr(row, "label")?,
@@ -2853,6 +2864,9 @@ fn day_group(command: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Optio
     let done = inbox::decide_group(&store, root, &now, utc, group, accept, &ids, &mut emit);
     let (result, saved) = match done {
         Ok(done) => done,
+        Err(_) if careerbrew_vault::write_mark::started() => {
+            return inbox_not_saved(ctx, command, ErrorKind::Other, terms);
+        }
         Err(stop) => return inbox_stopped(ctx, command, stop, terms),
     };
     if let Err(kind) = saved {

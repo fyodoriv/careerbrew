@@ -306,6 +306,9 @@ fn selected_team_schedule_matches_python() {
             &["day", "next"],
             &["day", "plan"],
             &["work", "focus"],
+            &["day", "loop", "status", "--json"],
+            &["day", "loop", "add", "--kind", "cron", "--id", "synthetic"],
+            &["day", "loop", "stop", "--id", "synthetic"],
         ] {
             assert_same(&home, args, true, setup.id);
         }
@@ -2662,6 +2665,82 @@ fn day_accept_all_and_dismiss_all_match_python() {
             ],
             true,
             "day.dismiss-all",
+        );
+    }
+}
+
+#[test]
+fn plugin_inbox_groups_use_inherited_priorities_and_business_visibility() {
+    use std::process::Command;
+
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "inbox-groups-team-priority",
+        cli: &[
+            &["plugin", "add", "tests/fixtures/plugin-1249-team"],
+            &["day", "inbox"],
+        ],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\n",
+            ),
+            (
+                "work/tasks.yaml",
+                "tasks:
+- {id: t001, title: Synthetic release notes, estimate_h: 1, source: agent, status: proposed, why: Synthetic reason}
+- {id: t002, title: Synthetic release tests, estimate_h: 1, source: agent, status: proposed, why: Synthetic reason}
+- {id: t003, title: Synthetic release checks, estimate_h: 1, source: agent, status: proposed, why: Synthetic reason}
+",
+            ),
+        ],
+    });
+    let path = home
+        ._dir
+        .path()
+        .join("snap/data/plugins/demo-team/careerbrew-plugin.yaml");
+    let manifest = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(
+        path,
+        format!("{manifest}\nsettings_defaults:\n  project_priority: ['alpha=*release*']\npolicy:\n  agent_may_read_business: true\n"),
+    )
+    .unwrap();
+    common::restore(&home);
+    let mut probe = Command::new(common::repo().join(".venv/bin/python"));
+    common::base(&mut probe, &home);
+    let result = probe
+        .args([
+            "-c",
+            "from careerbrew.day import inbox; print(inbox.view()['groups'][0]['id'])",
+        ])
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{result:?}");
+    let group = String::from_utf8_lossy(&result.stdout);
+    let group = group.trim();
+    assert!(group.starts_with("grp-"), "{result:?}");
+    assert_same(
+        &home,
+        &["day", "inbox"],
+        true,
+        "a plugin grant shows the inbox",
+    );
+    for sub in ["accept-all", "dismiss-all"] {
+        let preview = &["day", sub, group];
+        assert_same(&home, preview, true, "team-priority group preview");
+        assert_same_tty(&home, preview, "team-priority preview on a terminal");
+        assert_same(
+            &home,
+            &["day", sub, group, "--yes", "--count", "2"],
+            true,
+            "the approved count is stale",
+        );
+        assert_same(
+            &home,
+            &["day", sub, group, "--yes", "--count", "3"],
+            true,
+            "group decision with inherited project priority",
         );
     }
 }
