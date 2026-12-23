@@ -16,7 +16,10 @@ fn all_fresh(events: &HashMap<String, bool>) {
 fn reused(events: &HashMap<String, bool>) {
     assert!(!events["leaks"]);
     for (name, cached) in events {
-        if !matches!(name.as_str(), "leaks" | "merges" | "python-growth") {
+        if !matches!(
+            name.as_str(),
+            "leaks" | "merges" | "python-growth" | "handover-ledger"
+        ) {
             assert!(*cached, "{events:?}");
         }
     }

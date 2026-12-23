@@ -26,6 +26,7 @@ const VECTORS: &[Vector] = &[
         "activation-anchors",
     ),
     ("cargo", "xtask python-growth", "python-growth"),
+    ("cargo", "xtask handover-ledger", "handover-ledger"),
     ("cargo", "xtask learnings-table --check", "learnings"),
     ("cargo", "xtask check-sources", "sources"),
     ("cargo", "xtask handbook", "handbook"),

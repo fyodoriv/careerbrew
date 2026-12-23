@@ -12122,6 +12122,41 @@ After the write nothing forwards.
 If the day log cannot be read then, the answer is 500 and says the decision is saved.
 `crates/cbcli/tests/web_inbox.rs` replays the answers that `tests/oracles/record_web_inbox.py` records from Python.
 
+## Input handover ledger (#1828)
+
+[The handover ledger](../config/handover-ledger.csv) records which inputs
+still need Python after the first native port. The dependency census probes
+one argument list per command. Use the ledger to track the branches those
+probes miss, and the handover counts below to see which ones run on a real
+machine.
+
+- `command` names a CLI command or an HTTP method and route. Semicolons
+  group commands that share a cause. A trailing `*` covers a family or
+  a route with a variable suffix.
+- `where` points to the Rust functions that reject the input or propagate
+  that decision. On the CLI, a step returning `None` means exit 64.
+  On the web, the equivalent is `Outcome::Forward`. A helper can return
+  `None` to let another native handler try, so follow the caller to the
+  actual handover before adding a row.
+- `class` is `normal` for supported inputs, `rare` for damaged or unusual
+  inputs, or `state` for a condition such as a busy lock or missing key.
+  Use `port` for normal inputs and for machine states where work could be
+  lost. Use `refuse` for rare inputs and states that can stop safely.
+- For each refusal, `input` holds one sentence that states the problem and
+  tells the person what to do. `cargo xtask handover-ledger --refusals`
+  lists those sentences. They are migration notes. The current CLI and web
+  continue to follow their existing handover paths.
+- For each port, `issue` names its work package under #1236. Remove the
+  row when the native route handles the input and hosted parity checks
+  pass. Run `git fetch origin main` then `cargo xtask handover-ledger`
+  to count and check the remaining rows.
+
+The first census uses the audit heads
+[#1821](https://github.com/fyodoriv/careerbrew/pull/1821) for retained
+data, [#1824](https://github.com/fyodoriv/careerbrew/pull/1824) for
+leak checks, and [#1826](https://github.com/fyodoriv/careerbrew/pull/1826)
+for wrong targets. Preserve those controls when replacing the handover.
+
 ## Real hand-overs to Python (#1602)
 
 **Hypothesis.** Fewer than 15 command and reason pairs account for at
