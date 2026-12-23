@@ -1456,10 +1456,10 @@
       "on": "6fe1dfc1ee6b72b60fa490ebed208b7249e189f13b12b794a679d4f1c2a3fb2a"
     }
   },
-  "revision": "7363a3d4d85b62670c01dbb6e08377a82ee50a29",
+  "revision": "0a07c1c97a13e0fbdc699a3a1d0f910fcbcce043",
   "seed": "496c7c7cf4da059e4a3ea063b0f5ad16e249d9b167fee76bed7ed1294fe7da85",
   "sources": {
-    "src/careerbrew/server.py": "e4f8fd9ce91211677920a6e759a5f4f274dfc9159080c220a0ab26fed9b12900",
+    "src/careerbrew/server.py": "053cc824d06bb6f8c1120a881231803ef1fc6b0f55c50d0a30f9439e8e88bec6",
     "tests/oracles/rust25.py": "927c522f20e539b24a669bd2b160655b912baf8aeb264d77e6a4ecbf0b9c1083"
   },
   "version": "0.1.0"

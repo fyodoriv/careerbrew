@@ -5,7 +5,7 @@
 //!
 //! Each handler refuses (exit 64, Python runs it) before any write when a
 //! case could differ from Python:
-//! - a business grant on data show, plugin history on review, or unreadable redaction terms;
+//! - a business grant on data show, or unreadable redaction terms;
 //! - a run page summary Python would read, sort or print differently (an
 //!   unsure JSON form, a duplicate key, a number Python re-spells, a tie in
 //!   the sort, a missing field Python would crash on);
@@ -50,11 +50,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name == "data.decrypt" && args.flag("yes") {
         return data_decrypt(args, ctx);
     }
-    // The restricted display cannot render a grant. The fresh-home review
-    // cannot account for plugin setup time.
-    if (name == "data.show" && ctx.plugins_grant_business())
-        || (name == "review" && !careerbrew_setup::redaction::installed()?.is_empty())
-    {
+    // The restricted display cannot render a grant.
+    if name == "data.show" && ctx.plugins_grant_business() {
         return None;
     }
     let terms = ctx.say_terms()?;
@@ -694,9 +691,9 @@ fn plain_name(root: &Path, name: &str) -> bool {
 }
 
 fn data_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // `--keys` parses YAML; that outline stays Python. A terminal may show
-    // business text (`may_show_business`).
-    if args.flag("keys") || ctx.terminal() || !utf8_stdout() {
+    // `--keys` parses YAML; that outline stays Python.
+    let show = ctx.shows_business()?;
+    if args.flag("keys") || !utf8_stdout() {
         return None;
     }
     let file = args.text("file")?;
@@ -708,7 +705,7 @@ fn data_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let first = name.split('/').next().unwrap_or("");
     let personal = !name.contains('/') || matches!(first, "jobs" | "tutor" | "prep" | "linkedin");
     let target = ctx.root.join(name);
-    if personal && target.is_file() {
+    if (personal || show) && target.is_file() {
         let raw = std::fs::read(&target).ok()?;
         if raw.starts_with(careerbrew_vault::MAGIC) {
             let key = usable_key(&context)?;
@@ -720,7 +717,7 @@ fn data_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         &store,
         file,
         false,
-        false,
+        show,
         std::env::var("CAREERBREW_EVENTS").ok().as_deref(),
         &NowClock,
     )
@@ -1462,8 +1459,9 @@ const REVIEW_DIRS: &[&str] = &[
     "out/reports",
 ];
 
-/// True when the data folder holds only `REVIEW_FILES` and `REVIEW_DIRS`
-/// (no symlink, no other entry).
+/// True when the data folder holds only `REVIEW_FILES`, `REVIEW_DIRS` and
+/// installed plugins (no symlink, no other entry). A plugin adds no outcome
+/// data: its setup time needs evidence, which such a folder lacks.
 fn fresh_review_home(root: &Path) -> bool {
     fn walk(root: &Path, dir: &Path) -> bool {
         let Ok(entries) = std::fs::read_dir(dir) else {
@@ -1480,11 +1478,14 @@ fn fresh_review_home(root: &Path) -> bool {
             let Ok(meta) = std::fs::symlink_metadata(&path) else {
                 return false;
             };
+            let plugin = rel == "plugins" || rel.starts_with("plugins/");
             if meta.is_dir() {
-                if !REVIEW_DIRS.contains(&rel) || !walk(root, &path) {
+                if !(plugin || REVIEW_DIRS.contains(&rel)) || !walk(root, &path) {
                     return false;
                 }
-            } else if !(meta.is_file() && REVIEW_FILES.contains(&rel)) {
+            } else if !(meta.is_file()
+                && (plugin || rel == super::PLUGIN_LOCK || REVIEW_FILES.contains(&rel)))
+            {
                 return false;
             }
         }
