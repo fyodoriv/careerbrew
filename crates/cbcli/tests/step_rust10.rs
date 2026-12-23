@@ -1411,18 +1411,12 @@ fn a_plugin_without_a_business_grant_is_served() {
 }
 
 #[test]
-fn a_plugin_that_grants_business_reading_refuses() {
+fn a_plugin_that_grants_business_reading_is_served() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "guard-10-grant",
         cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
         files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
     });
-    assert!(!assert_same(
-        &home,
-        &["work", "agent", "show"][..],
-        false,
-        "plugin grant"
-    ));
-    assert_refused_unwritten(&home, &["work", "agent", "show"], "plugin grant");
+    assert_same(&home, &["work", "agent", "show"][..], true, "plugin grant");
 }

@@ -55,7 +55,11 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if !matches!(name, "research.page" | "mail.scan") && ctx.plugins_grant_business() {
+    if !matches!(
+        name,
+        "research.page" | "mail.scan" | "work.agent.show" | "work.claim.list"
+    ) && ctx.plugins_grant_business()
+    {
         return None;
     }
     // Read before any write: a refusal here leaves the home as it was.
@@ -1437,10 +1441,29 @@ pub(crate) mod work {
     }
     // ---------- work claim list ----------
 
+    fn show_work_records(ctx: &Ctx, json: bool) -> Option<bool> {
+        let business = ctx.terminal()
+            || (ctx.plugins_present()
+                && careerbrew_setup::plugins::effective_policy()
+                    .ok()?
+                    .get("agent_may_read_business")?
+                    .as_bool()?);
+        if !json && !super::super::unowned::utf8_stdout() {
+            return None;
+        }
+        Some(business)
+    }
+
+    fn output_line(value: &str) -> bool {
+        !value
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+    }
+
     /// `cmd_work_claim` with no action: the claims that hold now, their
     /// resources in full where business data shows and hidden elsewhere.
     pub(super) fn claim_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-        let show = ctx.shows_business()?;
+        let show = show_work_records(ctx, args.flag("json"))?;
         let vault = vault()?;
         let store = vault.store();
         let b = base(&store, ctx)?;
@@ -1460,7 +1483,7 @@ pub(crate) mod work {
                 text(c, "at")?,
                 text(c, "until")?,
             );
-            if ![res, session, at, until].iter().all(|t| plain(t)) {
+            if !args.flag("json") && ![res, session, at, until].iter().all(|t| output_line(t)) {
                 return None;
             }
             let kind = res.split(':').next().unwrap_or(res);
@@ -1492,7 +1515,7 @@ pub(crate) mod work {
             return served(out, 0);
         }
         for (i, [session, _, until, kind]) in rows.iter().enumerate() {
-            let hhmm = until.get(11..16).unwrap_or("");
+            let hhmm = until.chars().skip(11).take(5).collect::<String>();
             let resource = match resources.get(i) {
                 Some(resource) => (*resource).to_owned(),
                 None => format!("{kind}:(hidden)"),
@@ -1503,22 +1526,11 @@ pub(crate) mod work {
         served(out, 0)
     }
 
-    /// `json.dumps` of one stored row, keys in stored order. None for a
-    /// value this module does not spell as Python does.
+    /// Owner JSON keeps all fields of a stored claim in their saved order.
     fn stored_row(row: &Pairs) -> Option<String> {
-        let mut fields = Vec::new();
-        for (key, value) in row.iter() {
-            let Canon::Str(key) = key else {
-                return None;
-            };
-            let value = match value {
-                Canon::Str(text) => quote(text),
-                Canon::Int(n) => n.to_string(),
-                _ => return None,
-            };
-            fields.push(format!("{}: {value}", quote(key)));
-        }
-        Some(format!("{{{}}}", fields.join(", ")))
+        let mut out = String::new();
+        super::super::rust30::dumps(&Canon::Map(row.clone()), &mut out)?;
+        Some(out)
     }
 
     // ---------- work agent show ----------
@@ -1542,6 +1554,9 @@ pub(crate) mod work {
         match get(row, key) {
             None => Some(default.to_owned()),
             Some(Canon::Str(value)) => Some(value.clone()),
+            Some(Canon::Null) => Some("None".into()),
+            Some(Canon::Bool(value)) => Some(if *value { "True" } else { "False" }.into()),
+            Some(Canon::Int(value)) => Some(value.to_string()),
             Some(_) => None,
         }
     }
@@ -1570,12 +1585,6 @@ pub(crate) mod work {
             };
             if at.as_str() < cutoff.as_str() {
                 continue;
-            }
-            if ![&agent, &run, &status, &project, &at]
-                .iter()
-                .all(|t| plain(t))
-            {
-                return None;
             }
             let index = out.iter().position(|p| p.agent == agent && p.run == run);
             let prev = index.map(|i| &out[i]);
@@ -1636,7 +1645,7 @@ pub(crate) mod work {
     /// `cmd_work_agent` show, with titles and links where business data
     /// shows and hidden elsewhere.
     pub(super) fn agent_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-        let show = ctx.shows_business()?;
+        let show = show_work_records(ctx, args.flag("json"))?;
         let vault = vault()?;
         let store = vault.store();
         let b = base(&store, ctx)?;
@@ -1686,6 +1695,12 @@ pub(crate) mod work {
             runs.len()
         );
         for r in &runs {
+            if ![&r.agent, &r.run, &r.status, &r.project, &r.at]
+                .iter()
+                .all(|text| output_line(text))
+            {
+                return None;
+            }
             let run = if r.run != r.agent {
                 format!(" ({})", r.run)
             } else {
@@ -1702,7 +1717,7 @@ pub(crate) mod work {
             ));
             if show {
                 // A title or link that breaks a line would split Python's row.
-                if !plain(&r.title) || !plain(&r.url) {
+                if !output_line(&r.title) || !output_line(&r.url) {
                     return None;
                 }
                 out.push_str(&format!("  {}", r.title));

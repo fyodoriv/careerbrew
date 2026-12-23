@@ -703,12 +703,12 @@ fn work_impact_refuses_what_it_does_not_port() {
         "work.impact: refused"
     ));
     let home = impact_home("impact-unicode", &[]);
-    assert!(!check(
+    check(
         &home,
         &["work", "impact", "t001", "--result", "caf\u{e9}"],
-        false,
-        "work.impact: non-ASCII text refused"
-    ));
+        true,
+        "work.impact: non-ASCII text",
+    );
 }
 
 /// Negative control: two results print the same line but store different

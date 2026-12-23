@@ -444,6 +444,8 @@ The scan reads later inbox pages and names each account where the scan stopped e
 
 **Work · Rank 30.** `careerbrew work focus`, `careerbrew work task`, `careerbrew work impact`. [Workflow guide](feedback-signals.md).
 
+Native impact updates accept accented text and preserve the saved evidence links.
+
 **Setup (2/5)** — Tasks, project context and impact estimates.
 
 Native task changes report damaged records and invalid lock paths with a repair step. A task proposal and its inbox item are staged together. Finishing a task with actual hours stages the task and its estimate metric together. See [the task workflow](feedback-signals.md).
