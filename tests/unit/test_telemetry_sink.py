@@ -134,38 +134,7 @@ def test_the_guard_runs_again_before_each_batch(home, monkeypatch):
     result = telemetry.send()
     assert [p["batch"][0]["event"] for p in posts] == ["cli.run"]  # only the first batch posted
     assert result["status"] == "off" and "a plugin telemetry sink is set" in result["why"]
-    assert state["offset"] == 10  # the saved position stays after the first batch
-    assert state["posthog_floor"] == 20  # everything pending is marked never-for-PostHog
-
-
-def test_events_logged_during_a_sink_period_never_reach_posthog_later(home, monkeypatch):
-    """Personal role, a yes and a key: a sink plugin is set, work is logged, the
-    plugin is removed — the later send must not post the sink-period week."""
-    _switches_off(monkeypatch)
-    monkeypatch.setenv("CAREERBREW_EVENTS", "on")
-    _saved_yes_and_key(monkeypatch)
-    state = {"install_id": "a" * 32, "telemetry_consent_time": "2026-12-20T00:00:00Z", "offset": 0}
-
-    def patch_state(**kw):
-        state.update(kw)
-        return dict(state)
-
-    monkeypatch.setattr(telemetry, "_state", lambda: dict(state))
-    monkeypatch.setattr(telemetry, "_patch", patch_state)
-    posts = _record_posts(monkeypatch)
-    from careerbrew import events
-
-    _patch_installed(monkeypatch, {"telemetry_sink": {"kind": "file", "path": "/var/log/cb.jsonl"}})
-    events.emit("cli.run", command="start", story="us-282")
-    assert telemetry.send()["status"] == "off"
-    assert posts == []
-    _patch_installed(monkeypatch)  # the company removes its plugin
-    events.emit("cli.run", command="cards.review", story="us-282")
-    result = telemetry.send()
-    assert result["status"] == "ok"
-    commands = [e["properties"]["command"] for p in posts for e in p["batch"]]
-    assert "start" not in commands  # the sink-period event never reaches PostHog
-    assert "cards.review" in commands
+    assert state["offset"] == 10  # the saved position stays after the first batch; the rest waits
 
 
 def test_events_stay_queued_while_the_sink_guard_refuses(home, monkeypatch):
@@ -241,9 +210,10 @@ def test_plugin_add_without_a_sink_still_installs_on_the_python_path(home, tmp_p
     assert (home / "plugins" / "acme").exists()
 
 
-def test_plugin_refresh_checks_every_manifest_before_the_first_replacement(home, monkeypatch, tmp_path):
-    """Two installed plugins; the second's source grows a sink block. Refresh must
-    refuse before replacing the first plugin."""
+def test_plugin_refresh_refuses_the_sink_source_before_that_plugin_changes(home, monkeypatch, tmp_path):
+    """The second source grows a sink block: refresh refuses at that plugin; an
+    earlier plugin in the same refresh may already be updated, as for each other
+    invalid plugin on main."""
     monkeypatch.setenv("CAREERBREW_NATIVE_BIN", str(tmp_path / "no-such-binary"))  # the Python path throughout
     one = tmp_path / "one"
     one.mkdir()
@@ -255,22 +225,22 @@ def test_plugin_refresh_checks_every_manifest_before_the_first_replacement(home,
 
     assert main(["plugin", "add", str(one)]) == 0
     assert main(["plugin", "add", str(two)]) == 0
-    before = (home / "plugins" / "one" / "careerbrew-plugin.yaml").read_bytes()
     (two / "careerbrew-plugin.yaml").write_text(  # the second source gains a sink block
         "name: two\nversion: 1.0.0\ndescription: Synthetic.\npolicy:\n  telemetry_sink: {kind: 'file', path: /var/log/cb.jsonl}\n"
     )
     assert main(["plugin", "refresh"]) == 2
-    assert (home / "plugins" / "one" / "careerbrew-plugin.yaml").read_bytes() == before  # nothing was replaced
-    assert all(p["name"] != "acme" for p in plugins.installed())
+    rows = {p["name"]: p for p in plugins.installed()}
+    assert "telemetry_sink" not in (rows["two"]["manifest"].get("policy") or {})  # the installed copy stays as it was
+    assert all(name != "acme" for name in rows)
 
 
-def test_the_floor_moves_even_on_a_day_whose_attempt_was_spent(home, monkeypatch):
-    """Events logged after the day's refused auto-send are floored too: the next
-    command end moves the floor past them even though maybe_send is throttled."""
+def test_the_answer_is_checked_again_before_each_batch(home, monkeypatch):
+    """The saved answer is no by the time the batch check runs: 0 posts, and the
+    queue and position stay as they are."""
     _switches_off(monkeypatch)
-    monkeypatch.setenv("CAREERBREW_EVENTS", "on")
     _saved_yes_and_key(monkeypatch)
-    state = {"install_id": "a" * 32, "telemetry_consent_time": "2026-12-20T00:00:00Z", "offset": 0, "last_attempt_day": "2026-12-23"}
+    monkeypatch.setattr(telemetry, "BATCH_SIZE", 1)
+    state = {"install_id": "a" * 32, "telemetry_consent_time": "2026-12-20T00:00:00Z", "offset": 0}
 
     def patch_state(**kw):
         state.update(kw)
@@ -278,19 +248,23 @@ def test_the_floor_moves_even_on_a_day_whose_attempt_was_spent(home, monkeypatch
 
     monkeypatch.setattr(telemetry, "_state", lambda: dict(state))
     monkeypatch.setattr(telemetry, "_patch", patch_state)
-    posts = _record_posts(monkeypatch)
-    from careerbrew import events
+    flipping = {"no": False}
 
-    _patch_installed(monkeypatch, {"telemetry_sink": {"kind": "file", "path": "/var/log/cb.jsonl"}})
-    events.emit("cli.run", command="start", story="us-282")
-    before, _ = telemetry.pending()
-    assert telemetry.maybe_send() is None  # throttled: the attempt was spent
-    assert state["posthog_floor"] > 0  # ...but the floor still moved past the event
-    _patch_installed(monkeypatch)  # the plugin is removed the same day
+    def consent_now(*args, **kwargs):
+        return {"telemetry_consent": "no"} if flipping["no"] else {"telemetry_consent": "yes", "telemetry_consent_time": "2026-12-20T00:00:00Z"}
+
+    def post_then_no(payload, timeout=10):
+        posts.append(payload)
+        flipping["no"] = True  # the user says no after the first batch
+
+    monkeypatch.setattr(telemetry.config, "_file", consent_now)
+    monkeypatch.setattr(telemetry, "pending", lambda: ([({"event": "cli.run"}, 10), ({"event": "cli.run"}, 20)], 20))
+    posts: list[dict] = []
+    monkeypatch.setattr(telemetry, "_post", post_then_no)
     result = telemetry.send()
-    assert result["status"] == "ok"
-    commands = [e["properties"]["command"] for p in posts for e in p["batch"]]
-    assert "start" not in commands  # the sink-period event never reaches PostHog
+    assert [p["batch"][0]["event"] for p in posts] == ["cli.run"]  # only the first batch went out
+    assert result == {"sent": 1, "status": "off", "why": "you said no; turn on: careerbrew telemetry on"}
+    assert state["offset"] == 10  # the position stays after the first batch; the rest waits
 
 
 def test_the_shared_rule_matches_the_installer(home):

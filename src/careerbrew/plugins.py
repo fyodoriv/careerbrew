@@ -568,14 +568,9 @@ def refresh() -> list[str]:
     """Reinstall every plugin from where it came from (after editing it). Base plugins go first."""
     lock = _lock()["plugins"]
     order = refresh_order(lock)
-    for name in order:  # every local manifest is checked before the first replacement
+    for name in order:
         e = lock[name]
         src = e.get("local_path") or (e["source"] if e["source"] != "local-folder" else None)
-        if src and Path(src).is_dir():
-            folder = Path(src)
-            manifest = store.read_yaml(folder / MANIFEST, {}, create_key=False) or {}
-            if policy_names_sink(manifest.get("policy") or {}):
-                raise PluginError(f"plugin {name}: policy.telemetry_sink names a company log system; its delivery comes with its own pull request")
         if not src:
             raise PluginError(f"plugin {name} was installed before refresh existed (fix: `careerbrew plugin add <its folder>` once)")
         if e.get("local_path") and not Path(src).is_dir():

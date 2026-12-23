@@ -295,6 +295,14 @@ impl Prepared {
                 std::fs::copy(self.source.join(relative), &target).ok()?;
             }
         }
+        // The sink rule again, on the staged copy: a source that changed during
+        // the copy cannot pass (issue #282, same rule as `prepare`).
+        let staged_manifest =
+            std::fs::read_to_string(staging.join("careerbrew-plugin.yaml")).ok()?;
+        let staged: Value = serde_json::from_str(&staged_manifest).ok()?;
+        if policy_names_sink(staged.get("policy")) {
+            return None;
+        }
         let dest = plugins.join(&self.name);
         if self.refresh_first_install.is_some() {
             // Do not replace the installed copy if the source changed

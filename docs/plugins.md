@@ -51,8 +51,6 @@ policy:
   metrics_share: false             # forbid the opt-in weekly metrics file on this machine
 ```
 
-## Company log sink
-
 A company plugin may name its own log system with `policy.telemetry_sink`.
 careerbrew sends nothing to PostHog while a plugin names a sink, and delivery to
 a company system comes with its own pull request.
