@@ -154,6 +154,7 @@ Each had a wall-clock limit that a paused run exceeds. The rules now are:
 - **Owned-command cap.** One capture child may run at most 30 s times `CAREERBREW_TIME_SCALE` (a whole number from 1 to 8; any other value means 1).
   `scripts/check.sh` sets 4 when `heavy-run` holds the run and the variable is not set. Hosted CI keeps 1.
   Tests use `owner_cap()`, never the literal 30.
+  `xtask/tests/rust07.rs` also sets 4 under a direct `heavy-run cargo test`, and a run with no record fails with the verifier's reason (#1197, #1131).
 - **Stall report.** `data_contract_control_groups` runs under a progress guard. If no phase changes for 30 minutes, it fails and names the phase.
   It also lists each child process with its state; `T` means stopped, so a run paused by `heavy-run` no longer looks like a hang.
 - **Vitest worker timeout.** vitest fixes its worker-to-main RPC limit at 60 s and has no setting for it.
