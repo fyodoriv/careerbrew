@@ -364,6 +364,39 @@ fn bare_start_launches_the_native_watcher() {
 }
 
 #[test]
+fn concurrent_cli_and_web_starts_keep_the_live_watchers_pid() {
+    let home = Home::new();
+    home.write("day/watch.json", r#"{"state":"off"}"#);
+    let lock = fs::File::create(home.data().join("day/watch.state.lock")).unwrap();
+    lock.lock().unwrap();
+    let cli = home
+        .command(&["day", "watch", "on"])
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    let web = home
+        .command(&["__day-watch-start"])
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    lock.unlock().unwrap();
+    let mut cli = Watcher(cli);
+    let mut web = Watcher(web);
+    let cli_done = cli.0.wait().unwrap();
+    let web_done = web.0.wait().unwrap();
+    let pid = fs::read_to_string(home.data().join("day/watch.loop.lock")).unwrap();
+    let saved = home.state()["pid"].as_u64();
+    assert!(Command::new("/bin/kill")
+        .arg(&pid)
+        .status()
+        .unwrap()
+        .success());
+    until("the loop stops", || home.state()["pid"].is_null());
+    assert!(cli_done.success() && web_done.success());
+    assert_eq!(saved, pid.parse().ok());
+}
+
+#[test]
 fn a_second_watcher_is_refused_and_signals_stop_the_first() {
     for stop in ["-TERM", "-INT"] {
         let home = Home::new();

@@ -4010,7 +4010,8 @@ expected answers.
 - **Anchor**: [Fowler, Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html).
 
 Bare `careerbrew`, `day watch on` and the web app's Turn on control can start
-the same native loop. `day watch once` runs one eligible cycle in Rust even
+the same native loop. If two requests start it together, the process that
+holds the loop lock records its PID. `day watch once` runs one eligible cycle in Rust even
 outside work hours or with the watcher off. It records the same checkpoints
 and cycle stats without sending the loop's plan or next-step notices.
 

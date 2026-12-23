@@ -969,16 +969,22 @@ fn start_loop(
             Ok(())
         });
     }
-    let child = cmd.spawn().ok()?;
+    let mut child = cmd.spawn().ok()?;
     for _ in 0..WATCH_WAIT_TRIES {
-        if watch_running(root) == Some(true) {
-            break;
+        let _ = child.try_wait();
+        let state = read_state(store, root)?;
+        let mut announced = false;
+        careerbrew_workexec::watch::signal_loop(root, |pid| {
+            announced = get_pair(&state, "pid") == Some(&Canon::Int(pid.into()));
+        });
+        // Only the child holding the loop lock records its PID. A
+        // simultaneous startup may meet that same child.
+        if announced {
+            return Some(state_word(&state));
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    let pid = i64::from(child.id());
-    let st = update_state(store, root, vec![("pid", Canon::Int(pid.into()))])?;
-    Some(state_word(&st))
+    None
 }
 
 /// `server.start_background()`'s checks before any write: Some(true) when
