@@ -1163,6 +1163,7 @@ fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String,
         return None;
     }
     let updated = assembly::updated(
+        &ctx.root,
         match saved.get("saved_at") {
             None | Some(Value::Null) => "",
             Some(v) => v.as_str()?,

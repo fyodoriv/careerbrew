@@ -394,7 +394,7 @@ fn pm_draft(ctx: &Context, body: &Body) -> Option<Answer> {
     let day = text_field(body, "day")?;
     let note = text_field(body, "text")?;
     if crate::day_views::iso_day(&day).is_none() {
-        return Some(bad_request("send {day: YYYY-MM-DD, text: ...}"));
+        return Some(Err((400, "send {day: YYYY-MM-DD, text: ...}".into())));
     }
     let settings = crate::views::effective_values(ctx)?;
     let (_, ranked) = settings.iter().find(|(key, _)| key == "project_priority")?;

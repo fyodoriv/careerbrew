@@ -206,13 +206,17 @@ fn jsonl(path: &Path) -> Option<Vec<Value>> {
     )
 }
 
-/// `standup.updated(saved_at, w)`, for a saved time with an offset.
-pub fn updated(saved_at: &str, w: &StandupWindow, cfg: &StandupCfg) -> Option<String> {
+/// `standup.updated(saved_at, w)` interprets a local saved time in the calendar zone.
+pub fn updated(root: &Path, saved_at: &str, w: &StandupWindow, cfg: &StandupCfg) -> Option<String> {
     if saved_at.is_empty() {
         return Some(String::new());
     }
-    let (naive, offset) = when::parse(saved_at).ok()?;
-    let at = when::into(&when::fixed(naive, offset?), when::zone(&cfg.tz).ok()?);
+    let (naive, offset) = when::parse(crate::strip(saved_at)).ok()?;
+    let stamp = match offset {
+        Some(offset) => when::fixed(naive, offset),
+        None => when::attach(naive, when::zone(&zone_name(root)?).ok()?),
+    };
+    let at = when::into(&stamp, when::zone(&cfg.tz).ok()?);
     Some(if at.date_naive().to_string() == w.end_day {
         format!("updated {}", when::strftime(&at, "%H:%M"))
     } else {
@@ -284,7 +288,7 @@ pub fn view(root: &Path) -> Option<Value> {
     let start = when::iso(&w.range.start);
     let notes = load_notes(root, &start)?;
     let saved_at = saved["saved_at"].as_str().unwrap_or("");
-    let updated = updated(saved_at, &w, &cfg)?;
+    let updated = updated(root, saved_at, &w, &cfg)?;
     let report = report(root, &cfg, &w, &saved, &notes)?;
     let rows = saved["rows"].as_array();
     let yours = report.yours;

@@ -385,7 +385,7 @@ fn saved_activity() {
 fn locked_decision_views() {
     let cases: Vec<Value> =
         serde_json::from_str(include_str!("fixtures/web_locked_decision_views.json")).unwrap();
-    assert_eq!(cases.len(), 3);
+    assert_eq!(cases.len(), 4);
     for case in cases {
         let home = tempfile::tempdir().unwrap();
         let root = home.path().join("data");
@@ -408,7 +408,8 @@ fn locked_decision_views() {
         );
         let route = case["route"].as_str().unwrap();
         let body = case["body"].as_str().unwrap_or_default();
-        let (status, answer) = decision_request(&state, "POST", route, body.as_bytes());
+        let method = case["method"].as_str().unwrap_or("POST");
+        let (status, answer) = decision_request(&state, method, route, body.as_bytes());
         assert_eq!(serde_json::json!(status), case["status"], "{route}");
         assert_eq!(answer, case["answer"], "{route}");
         for (name, content) in case["files"].as_object().unwrap() {
@@ -418,7 +419,7 @@ fn locked_decision_views() {
                 "{route} {name}"
             );
         }
-        let log = std::fs::read_to_string(root.join("logs/events.jsonl")).unwrap();
+        let log = std::fs::read_to_string(root.join("logs/events.jsonl")).unwrap_or_default();
         let events: Vec<Value> = log
             .lines()
             .filter_map(|line| {

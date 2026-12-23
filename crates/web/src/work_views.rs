@@ -270,8 +270,7 @@ fn promise_row(name: &str, p: &Pairs, today: &str) -> Option<Row> {
         String::new()
     };
     let due = match mget(pr, "due") {
-        Some(Canon::Str(s)) => s.clone(),
-        Some(other) if truthy(other) => return None,
+        Some(value) if truthy(value) => careerbrew_career::stored::py_text(value)?,
         _ => String::new(),
     };
     let made_at = match mget(pr, "made_at") {

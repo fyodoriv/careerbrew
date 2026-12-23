@@ -237,7 +237,7 @@ POST /api/tasks;POST /api/tasks/*;POST /api/approvals/*,"The saved task list or 
 GET /api/week,Apply the installed team promotion target and repeated-wildcard ranks while reading Week.,crates/web/src/plan_views.rs::week,normal,done,#1900
 GET /api/work,Read a task with a legacy single link alongside tasks with both link formats.,crates/web/src/work_page.rs::work,normal,done,#1900
 GET /api/standup,Read saved Standup rows with a fractional UTC timestamp.,crates/web/src/standup_view.rs::read,normal,done,#1900
-GET /api/standup;GET /api/promises,Read remaining supported Standup windows or open promise fields outside the native readers.,crates/web/src/work_page.rs::work;crates/web/src/work_views.rs::get;crates/web/src/standup_view.rs::read,normal,port,#1831
+GET /api/standup;GET /api/promises,Read remaining supported Standup windows or open promise fields outside the native readers.,crates/web/src/work_page.rs::work;crates/web/src/work_views.rs::get;crates/web/src/standup_view.rs::read,normal,done,#1923
 GET /api/focus/stale,Show stale project sources with a query or fragment directly after the host.,crates/web/src/focus_views.rs::block,normal,done,#1900
 GET /api/focus/stale,Show stale project sources with IPv6 or non-ASCII hosts.,crates/web/src/focus_views.rs::block,normal,done,#1900
 GET /api/interviews/*,Open a saved interview guide by a company alias and show its tip and trap citations.,crates/web/src/jobs_views.rs::read,normal,done,#1900

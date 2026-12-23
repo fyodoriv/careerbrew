@@ -158,5 +158,58 @@
         "status": "ok"
       }
     ]
+  },
+  {
+    "route": "/api/promises",
+    "method": "GET",
+    "before": {
+      ".plaintext": "",
+      "settings.yaml": "timezone: Etc/UTC\n",
+      "work/projects.yaml": "projects:\n  late:\n    title: Send a synthetic update\n    kind: promise\n    promise: {due: 2026-11-19, to: Synthetic reader, steps: {research: true}}\n    sources: [{kind: url, ref: 'https://example.com/follow-up'}]\n  later:\n    title: Review a synthetic draft\n    kind: promise\n    promise: {due: '2026-11-25'}\n"
+    },
+    "status": 200,
+    "events": [],
+    "answer": {
+      "promises": [
+        {
+          "name": "late",
+          "due": "2026-11-19",
+          "overdue": true,
+          "made_at": "",
+          "event": "",
+          "url": "https://example.com/follow-up",
+          "parent": "",
+          "steps": {
+            "research": true
+          },
+          "next": "draft",
+          "closed": "",
+          "title": "Send a synthetic update",
+          "to": "Synthetic reader"
+        },
+        {
+          "name": "later",
+          "due": "2026-11-25",
+          "overdue": false,
+          "made_at": "",
+          "event": "",
+          "url": "",
+          "parent": "",
+          "steps": {},
+          "next": "research",
+          "closed": "",
+          "title": "Review a synthetic draft",
+          "to": ""
+        }
+      ],
+      "steps": {
+        "research": "research what the promise needs (the thread, the links, the code)",
+        "draft": "draft the follow-up message (a draft only; the owner sends it)",
+        "status": "report status to the owner"
+      }
+    },
+    "files": {
+      "work/projects.yaml": "projects:\n  late:\n    title: Send a synthetic update\n    kind: promise\n    promise: {due: 2026-11-19, to: Synthetic reader, steps: {research: true}}\n    sources: [{kind: url, ref: 'https://example.com/follow-up'}]\n  later:\n    title: Review a synthetic draft\n    kind: promise\n    promise: {due: '2026-11-25'}\n"
+    }
   }
 ]

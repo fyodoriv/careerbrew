@@ -12873,3 +12873,5 @@ Bulk encryption skips symlinks. Damaged installed files can still go through the
 A memory question for a regular project can use a file path in the native Inbox. The handler checks the updated project and Inbox before saving.
 
 Closing a saved task can read a numeric text estimate and migrate a legacy link. The request compares the selected task under the write lock and returns 409 if it changed while waiting.
+
+A saved Standup time with no offset uses the calendar zone. Commitments format a typed due date as the same date string as Python, then use that string for the due-day sort and overdue flag.
