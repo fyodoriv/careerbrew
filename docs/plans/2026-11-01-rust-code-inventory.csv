@@ -431,7 +431,6 @@ tests/unit/test_goals.py,port,rust-27,Port each assertion/helper with its domain
 tests/unit/test_grader_findings.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_hot_reload.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_import_memory_questions.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_install_prompt.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_interview_prep.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_101.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_110.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -786,7 +785,6 @@ xtask/src/bin/store_supervisor_fixture.rs,keep-native,rust-00,Synthetic fixed wo
 scripts/public-readiness.py,port,rust-27,Port the public-readiness surface checks with their count-only output
 scripts/public-readiness.sh,port,rust-27,Port the public-readiness entry point and its private pattern loading
 scripts/visual-pictures.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_public_readiness.py,port,rust-27,Check each planted public-readiness defect fails its surface
 tests/unit/test_redirect_host_policy.py,port,rust-27,Check a redirect obeys the host policy and keeps a token on its origin
 scripts/telemetry-install.sh,port,rust-24,Setup's local install numbers for the telemetry capability; ports with it
 scripts/release.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here

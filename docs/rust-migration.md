@@ -6926,6 +6926,22 @@ call log. The tests exercise the real shell entrypoints. The doctor
 still uses Python to read metadata and check the Node version.
 See [the prediction and commands](agent-hosts.md#install-and-doctor-regression-tests-303-2026-12-16).
 
+#### Readiness and install tests in Rust (#303, 2026-12-22)
+
+`xtask/tests/public_readiness.rs` replaces `tests/unit/test_public_readiness.py`.
+It runs the unchanged `scripts/public-readiness.sh` on synthetic repositories.
+`install_prompt_and_steps` in `xtask/tests/repo_controls.rs` already covers `tests/unit/test_install_prompt.py`, so that file is deleted.
+
+The script stays Python for now.
+`release-tree` has no licence, dispatcher or output code, and not all content surfaces.
+The black-box tests are the oracle for that port, which must land before 8 February 2027.
+
+- **Hypothesis**: Rust tests reject each planted defect that the Python tests rejected.
+- **Measurement**: the hosted `xtask` part, and `git ls-files '*.py' | wc -l` before and after.
+- **Success**: every Python test function has a Rust test, all pass on hosted CI, and both Python files are gone (-100%).
+- **Pivot**: 1 Python assertion without a Rust owner keeps its Python file.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 #### Small test twins (#452, 2026-12-16)
 
 Nine `tests/unit` files retired. Their checks run in Rust against the
