@@ -54,8 +54,6 @@ enum Want {
     Same,
     /// Every route goes to Python.
     Python,
-    /// Today, Right now and the full Dashboard still hand over.
-    TodayPython,
     /// Only `now`, and the whole Dashboard that holds it, go to Python.
     NowPython,
 }
@@ -146,7 +144,7 @@ const GOAL: &str = "queue:\n- {id: g, kind: learn, title: Synthetic graphs, topi
 const NO_GOAL: &str = "queue: []\n";
 
 fn cases() -> Vec<Case> {
-    use Want::{NowPython, Python, Same, TodayPython};
+    use Want::{NowPython, Python, Same};
     let team = |case: Case| {
         case.file("plugins.lock.json", LOCK)
             .file(
@@ -193,19 +191,19 @@ fn cases() -> Vec<Case> {
         case("skipped-pin", Python).pin("2026-03-08T02:30"),
         case("doubled-pin", Same).pin("2026-11-01T01:30"),
         // A schedule time that is skipped or doubled.
-        case("skipped-block", TodayPython)
+        case("skipped-block", Same)
             .pin("2026-03-08T00:30")
             .file("settings.yaml", NIGHT),
-        case("doubled-block", TodayPython)
+        case("doubled-block", Same)
             .pin("2026-11-01T00:30")
             .file("settings.yaml", NIGHT),
         // The free time left on each change day. With no offset on the pin
         // Python counts wall-clock minutes (270), and the blocks answer. With
         // one it counts elapsed minutes (210 and 330): those are Python's.
-        case("march-night", TodayPython)
+        case("march-night", Same)
             .pin("2026-03-08T00:30")
             .file("settings.yaml", MIDNIGHT),
-        case("november-night", TodayPython)
+        case("november-night", Same)
             .pin("2026-11-01T00:30")
             .file("settings.yaml", MIDNIGHT),
         case("march-night-offset", Python)
@@ -301,8 +299,8 @@ fn cases() -> Vec<Case> {
             .bare()
             .file("settings.yaml", selected),
         team(case("bare-team-plugin", Same).bare()),
-        // The plan-writing routes still refuse before reading gaps.
-        case("bare-doubled-goal", TodayPython)
+        // A typed goal can be scheduled in the repeated hour.
+        case("bare-doubled-goal", Same)
             .bare()
             .pin("2026-11-01T00:30")
             .file("settings.yaml", NIGHT)
@@ -488,7 +486,6 @@ fn check(case: &Case, paths: &[&str]) {
     let native = |path: &str| match case.want {
         Want::Same => true,
         Want::Python => false,
-        Want::TodayPython => path != TODAY && !keeps(path),
         Want::NowPython => !keeps(path),
     };
     let served: Vec<&str> = paths.iter().copied().filter(|p| native(p)).collect();

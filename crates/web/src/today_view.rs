@@ -7,12 +7,11 @@
 //! read before saving a plan.
 
 use crate::json::{self, J};
-use crate::plan_views::{load, Labels, Loaded};
+use crate::plan_views::{load, plan_wall_time, Labels, Loaded};
 use crate::server::emit;
 use crate::tutor_views::cj;
 use crate::{focus_views, goals_act, views, work_views};
 use careerbrew_day::focus::NowItem;
-use careerbrew_day::loader;
 use careerbrew_day::planner::{self, Moment, NextTask};
 use careerbrew_policy::text::{is_printable, is_space};
 use careerbrew_vault::canon::Canon;
@@ -344,7 +343,7 @@ pub fn today(ctx: &Context, dist: &Path) -> Option<J> {
     let iso = planner::iso_day(day);
 
     let built = planner.build(day, now);
-    let file = planner.plan_canon(day, &built, &|wall| loader::plan_time(&ctx.root, wall))?;
+    let file = planner.plan_canon(day, &built, &|wall| plan_wall_time(&ctx.root, wall))?;
     let path = ctx.root.join(format!("day/plan-{iso}.json"));
     // An unreadable saved plan is rebuilt, as Python does.
     let same = match ctx.store().read_json(&path, Canon::Null, false) {
