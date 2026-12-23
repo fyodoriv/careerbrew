@@ -11216,3 +11216,5 @@ Channel comparisons still use the lowercase title.
 - **Success**: 0 output, file or event differences on supported inputs and 0 writes before hand-over.
 - **Pivot**: On 1 difference, narrow the supported input before any write.
 - **Anchor**: Review of PR 1713 and the Python CLI in this checkout (2026).
+
+Team feed uses all configured project patterns to recognize ticket prefixes. A standard such as ISO-42 counts as a ticket when a project names ISO-*.
