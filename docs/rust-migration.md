@@ -11576,3 +11576,25 @@ A request goes to Python, before any write, when:
 After the write nothing forwards.
 If the day log cannot be read then, the answer is 500 and says the decision is saved.
 `crates/cbcli/tests/web_inbox.rs` replays the answers that `tests/oracles/record_web_inbox.py` records from Python.
+
+## Real hand-overs to Python (#1602)
+
+**Hypothesis.** Fewer than 15 command and reason pairs account for at
+least 90% of hand-overs in seven days of normal use. The census covers
+one argument list per command and cannot measure this distribution.
+
+**Measurement.** Run `careerbrew metrics field --handovers` after seven
+days of use. Compare the top 14 counts with the seven-day total.
+For the implementation check, use synthetic homes on hosted CI only.
+Exercise CLI refusal, actual web forwarding, native success, logging off,
+old records, both window boundaries and untrusted input.
+
+**Success.** Each hand-over has one fixed reason. The two windows count
+each hand-over once and expose zero user values. The table takes less
+than one second to produce on the synthetic event log.
+
+**Pivot.** A single leaked value or incorrect count stops the change.
+More than 40 real pairs in seven days calls for a new estimate before
+the January migration decision.
+
+**Anchor.** Martin Fowler, [Strangler Fig Application](https://martinfowler.com/bliki/StranglerFigApplication.html), 2024.

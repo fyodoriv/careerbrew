@@ -72,6 +72,41 @@ pub struct Route {
     pub owner: Owner,
 }
 
+impl Route {
+    /// Only the static route pattern contributes to this identifier.
+    pub fn handover_name(&self) -> String {
+        let stem = self
+            .path
+            .trim_start_matches("/api/")
+            .trim_end_matches('/')
+            .replace('/', ".");
+        let suffix = if self.prefix { ".item" } else { "" };
+        format!("web.{}.{stem}{suffix}", self.method.to_ascii_lowercase())
+    }
+}
+
+fn record_forward(root: &Path, req: &Request) {
+    let (name, reason) = match route(&req.method, req.path()) {
+        Some(r) => (
+            r.handover_name(),
+            if matches!(r.owner, Python(_)) {
+                "webroute"
+            } else {
+                "webguard"
+            },
+        ),
+        None => (String::from("web.other"), "unmapped"),
+    };
+    emit(
+        root,
+        "web.python_handoff",
+        vec![
+            ("command", Canon::Str(name)),
+            ("reason", Canon::Str(reason.into())),
+        ],
+    );
+}
+
 const fn get(path: &'static str, owner: Owner) -> Route {
     Route {
         method: "GET",
@@ -183,10 +218,16 @@ pub const ROUTES: &[Route] = &[
 /// The owner of `method path`: an exact route first, then the longest prefix.
 /// An unknown POST still goes to Python, which checks the body before its 404.
 pub fn owner(method: &str, path: &str) -> Option<Owner> {
+    route(method, path)
+        .map(|r| r.owner)
+        .or_else(|| (method == "POST").then_some(Python("rust-25")))
+}
+
+fn route(method: &str, path: &str) -> Option<&'static Route> {
     let mut best: Option<&Route> = None;
     for route in ROUTES.iter().filter(|r| r.method == method) {
         if !route.prefix && route.path == path {
-            return Some(route.owner);
+            return Some(route);
         }
         if route.prefix
             && path.starts_with(route.path)
@@ -195,8 +236,7 @@ pub fn owner(method: &str, path: &str) -> Option<Owner> {
             best = Some(route);
         }
     }
-    best.map(|r| r.owner)
-        .or_else(|| (method == "POST").then_some(Python("rust-25")))
+    best
 }
 
 struct ApiError {
@@ -1135,6 +1175,10 @@ const HOP: &[&str] = &["host", "connection", "keep-alive", "proxy-connection"];
 
 /// Relay one request to the Python handler on `port` and return its raw answer.
 pub fn forward(port: u16, req: &Request, body: &[u8]) -> std::io::Result<Vec<u8>> {
+    relay(port, req, body, || {})
+}
+
+fn relay(port: u16, req: &Request, body: &[u8], sent: impl FnOnce()) -> std::io::Result<Vec<u8>> {
     let mut up = TcpStream::connect(("127.0.0.1", port))?;
     up.set_read_timeout(Some(Duration::from_secs(600)))?;
     let mut head = format!("{} {} HTTP/1.0\r\n", req.method, req.target);
@@ -1147,6 +1191,7 @@ pub fn forward(port: u16, req: &Request, body: &[u8]) -> std::io::Result<Vec<u8>
     let mut bytes: Vec<u8> = head.chars().map(|c| c as u32 as u8).collect();
     bytes.extend_from_slice(body);
     up.write_all(&bytes)?;
+    sent();
     if body.len() < body_len(req) {
         // Relay the client's EOF so Python's rfile.read(length) can finish.
         up.shutdown(Shutdown::Write)?;
@@ -1156,7 +1201,8 @@ pub fn forward(port: u16, req: &Request, body: &[u8]) -> std::io::Result<Vec<u8>
     Ok(out)
 }
 
-fn serve_one(state: &State, stream: TcpStream) {
+/// Serve a single accepted connection through the same dispatch as the listener.
+pub fn serve_one(state: &State, stream: TcpStream) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(60)));
     let Ok(read_half) = stream.try_clone() else {
         return;
@@ -1187,7 +1233,7 @@ fn serve_one(state: &State, stream: TcpStream) {
             let answer = if port == 0 {
                 Err(std::io::Error::other("no backend"))
             } else {
-                forward(port, &req, &body)
+                relay(port, &req, &body, || record_forward(&state.ctx.root, &req))
             };
             match answer {
                 Ok(raw) => {

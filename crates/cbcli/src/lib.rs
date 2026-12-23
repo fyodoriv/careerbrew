@@ -6,6 +6,7 @@
 //! script runs it in Python and logs `cli.native_unsupported`.
 pub mod args;
 pub mod events;
+mod handover;
 pub mod help;
 pub mod pyyaml;
 pub mod registry;
@@ -43,12 +44,14 @@ fn unsupported(args: &[String], reg: &registry::Registry) -> Outcome {
     } else {
         "argv"
     };
-    Outcome {
-        stdout: String::new(),
-        stderr: format!("native: unsupported {shown}\n"),
-        code: UNSUPPORTED,
-        emit_event: false,
-    }
+    handover::refuse(
+        shown,
+        if shown == "actions" {
+            "arguments"
+        } else {
+            "route"
+        },
+    )
 }
 
 /// The environment one run reads.
@@ -188,24 +191,24 @@ fn actions(args: &[String], reg: &registry::Registry, env: &Env) -> Outcome {
     // Python writes the event row into the data root after printing; a root
     // it cannot resolve would crash it there, so such a run goes to Python.
     if env.caps.events_on && env.caps.home.is_none() {
-        return unsupported(&["actions".to_owned()], reg);
+        return handover::refuse("actions", "home");
     }
     let rows = render::select(&reg.rows, name);
     let stdout = if json {
         render::json_listing(&rows)
     } else {
         let Some(root) = env.caps.data_root() else {
-            return unsupported(&["actions".to_owned()], reg);
+            return handover::refuse("actions", "home");
         };
         // Each row and the count line are one `say` call in Python. A field
         // with a line break would print more lines than that.
         let listing = render::text_listing(&rows);
         if listing.lines().count() != rows.len() + 1 {
-            return unsupported(&["actions".to_owned()], reg);
+            return handover::refuse("actions", "handler");
         }
         match say_terms(&root) {
             Some(terms) => say_lines(&listing, &terms),
-            None => return unsupported(&["actions".to_owned()], reg),
+            None => return handover::refuse("actions", "redaction"),
         }
     };
     Outcome {
@@ -277,6 +280,9 @@ fn keep_gone_terms(args: &[String], outcome: Outcome) -> Outcome {
 }
 
 fn serve(args: &[String], env: &Env) -> Outcome {
+    if args == ["metrics", "field", "--handovers"] {
+        return handover::report(env);
+    }
     // Like console.main, both exact queries bypass parsing and event emission.
     if args == ["--version"] {
         return done(format!("careerbrew {}\n", events::version()));
@@ -288,14 +294,7 @@ fn serve(args: &[String], env: &Env) -> Outcome {
     }
     let reg = match registry::Registry::load() {
         Ok(reg) => reg,
-        Err(_) => {
-            return Outcome {
-                stdout: String::new(),
-                stderr: "native: the compiled-in registry does not parse\n".to_owned(),
-                code: UNSUPPORTED,
-                emit_event: false,
-            }
-        }
+        Err(_) => return handover::refuse("registry", "registry"),
     };
     if args.first().map(String::as_str) == Some("actions") {
         return actions(&args[1..], &reg, env);

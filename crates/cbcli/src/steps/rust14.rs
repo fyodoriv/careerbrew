@@ -1572,6 +1572,7 @@ mod tests {
         fs::create_dir_all(root.join("work")).unwrap();
         fs::write(root.join("work/connectors.yaml"), "connectors: []\n").unwrap();
         let ctx = Ctx {
+            reason: Default::default(),
             root,
             env: &crate::Env {
                 columns: None,
