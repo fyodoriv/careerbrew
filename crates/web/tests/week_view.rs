@@ -137,7 +137,7 @@ fn kept(task: &str, reason: &str) -> String {
 /// Working hours from midnight, so a pin half an hour in is before a change.
 const MIDNIGHT: &str = "timezone: America/Toronto\nwork_start: '00:00'\nwork_end: '05:00'\n\
                         work_days: [0, 1, 2, 3, 4, 5, 6]\n";
-/// A calendar source that only Python reads.
+/// An Outlook source using a synthetic token reference.
 const OUTLOOK: &str = "{kind: outlook, token: 'env:SYNTHETIC_OUTLOOK'}";
 /// A goal whose block, in `NIGHT` hours, starts at the doubled 01:00.
 const GOAL: &str = "queue:\n- {id: g, kind: learn, title: Synthetic graphs, topics: [graphs], \
@@ -238,7 +238,19 @@ fn cases() -> Vec<Case> {
         // A link with a user, a port, a query and an upper-case scheme has
         // Python's short label.
         case("link-port", Same).file("work/tasks.yaml", tasks + linked),
-        // Calendar sources that only Python reads.
+        case("outlook-recorded", Same)
+            .file("work/sources.yaml", format!("sources:\n- {OUTLOOK}\n"))
+            .file(
+                "http/graph.microsoft.com/v1.0_me_calendarView.json",
+                r#"{"value":[{"id":"test-event","subject":"Synthetic calendar review",
+                    "start":{"dateTime":"2026-11-20T14:30:00.0000000"},
+                    "end":{"dateTime":"2026-11-20T15:00:00.0000000"},"showAs":"busy"},
+                    {"id":"test-free","subject":"Synthetic free time",
+                    "start":{"dateTime":"2026-11-20T15:00:00.0000000"},
+                    "end":{"dateTime":"2026-11-20T15:30:00.0000000"},"showAs":"free"}]}"#,
+            )
+            .env("SYNTHETIC_OUTLOOK", "synthetic"),
+        // A source with no token value still hands over for Python's error.
         case("outlook-source", Python)
             .file("work/sources.yaml", format!("sources:\n- {OUTLOOK}\n")),
         case("outlook-connector", Python).file(
@@ -376,6 +388,7 @@ fn vars(case: &Case, top: &Path) -> Vec<(&'static str, String)> {
         ("HOME", at("home")),
         ("CAREERBREW_HOME", at("data")),
         ("CAREERBREW_KEY_FILE", at("absent")),
+        ("CAREERBREW_HTTP_FIXTURES", at("data/http")),
         ("CAREERBREW_NOW", case.pin.to_owned()),
         ("CAREERBREW_EVENTS", "off".to_owned()),
         ("TZ", "UTC".to_owned()),
@@ -419,6 +432,7 @@ for path in sys.argv[1:]:
 fn front(vars: &[(&str, String)]) -> State {
     std::env::remove_var("CAREERBREW_EXTRA_KNOWLEDGE");
     std::env::remove_var("CAREERBREW_NATIVE_REPO");
+    std::env::remove_var("SYNTHETIC_OUTLOOK");
     for (key, value) in vars {
         std::env::set_var(key, value);
     }

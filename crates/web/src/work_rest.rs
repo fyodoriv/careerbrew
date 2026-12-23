@@ -9,8 +9,7 @@
 //! - `POST /api/promises/<name>/done|dropped` (`promises.close`), then the
 //!   Commitments view;
 //! - `POST /api/notifications/<id>/<action>` (`notify.act` from the browser)
-//!   when the notifications view itself is native (no suggestion, a feed with
-//!   no events), then that view.
+//!   for native feed and inbox targets, then the current notifications view.
 //!
 //! Any other data shape returns None, and the request goes to the Python
 //! handler unchanged. Every write happens only after every check passed, so
@@ -19,6 +18,7 @@
 use crate::json::{self, J};
 use crate::views::{effective_values, Answer};
 use crate::work_views::{clock_ok, make_dirs, read_stored, truthy, unique};
+use careerbrew_day::inbox;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use chrono::{DateTime, Datelike, Duration, FixedOffset, TimeZone, Utc};
@@ -525,7 +525,7 @@ fn notify_act(ctx: &Context, nid: &str, action: &str) -> Option<Answer> {
     let path = ctx.root.join(NOTIFICATIONS);
     let outcome = careerbrew_vault::lock::with_exact_lock(
         &ctx.root.join("day/notifications.lock"),
-        || -> Option<Result<(), String>> {
+        || -> Option<Result<(), (u16, String)>> {
             crate::views::notifications_get(ctx)?;
             let (mut items, popups) = notify_state(ctx)?;
             for item in &items {
@@ -537,8 +537,9 @@ fn notify_act(ctx: &Context, nid: &str, action: &str) -> Option<Answer> {
                 .iter()
                 .position(|x| matches!(mget(x, "id"), Some(Canon::Str(id)) if id == nid))
             else {
-                return Some(Err(format!(
-                    "no notification {nid} (see: careerbrew notify list)"
+                return Some(Err((
+                    400,
+                    format!("no notification {nid} (see: careerbrew notify list)"),
                 )));
             };
             let r = &mut items[index];
@@ -548,16 +549,14 @@ fn notify_act(ctx: &Context, nid: &str, action: &str) -> Option<Answer> {
             let Some(Canon::Str(kind)) = mget(r, "kind") else {
                 return None;
             };
-            if kind == "suggestion" && matches!(action, "accept" | "dismiss") {
-                return None;
-            }
             let open = OPEN.contains(&status.as_str());
             if action != "read" && !open {
-                return Some(Err(format!("{nid} is already {status}")));
+                return Some(Err((400, format!("{nid} is already {status}"))));
             }
-            if action == "accept" {
-                return Some(Err(format!(
-                    "{nid} is not a suggestion: open it, snooze it, or dismiss it"
+            if action == "accept" && kind != "suggestion" {
+                return Some(Err((
+                    400,
+                    format!("{nid} is not a suggestion: open it, snooze it, or dismiss it"),
                 )));
             }
             // `set(r.get("held_refs") or []) | set(r.get("snoozed_until_by_ref") or {})`
@@ -573,6 +572,17 @@ fn notify_act(ctx: &Context, nid: &str, action: &str) -> Option<Answer> {
                 Some(other) if !truthy(other) => {}
                 Some(_) => return None,
             }
+            let stale = if kind == "suggestion" && matches!(action, "accept" | "dismiss") {
+                let Canon::Str(item) = mget(r, "item")? else {
+                    return None;
+                };
+                match decide_notice(ctx, &stamp, item, action)? {
+                    Ok(stale) => stale,
+                    Err(failure) => return Some(Err(failure)),
+                }
+            } else {
+                false
+            };
             match action {
                 "read" => {
                     if open {
@@ -593,8 +603,13 @@ fn notify_act(ctx: &Context, nid: &str, action: &str) -> Option<Answer> {
                     set(r, "snoozes", Canon::List(snoozes.split_off(keep)));
                 }
                 _ => {
-                    set(r, "status", text("dismissed"));
-                    set(r, "resolved", text("dismissed"));
+                    let (status, resolved) = match (stale, action) {
+                        (true, _) => ("done", "decided"),
+                        (false, "accept") => ("done", "accepted"),
+                        _ => ("dismissed", "dismissed"),
+                    };
+                    set(r, "status", text(status));
+                    set(r, "resolved", text(resolved));
                 }
             }
             set(r, "acted_at", text(&stamp));
@@ -606,13 +621,17 @@ fn notify_act(ctx: &Context, nid: &str, action: &str) -> Option<Answer> {
                 ),
                 (text("popups"), Canon::List(popups)),
             ]);
-            ctx.store().write_json_if_changed(&path, &state).ok()?;
-            Some(Ok(()))
+            let saved = ctx.store().write_json_if_changed(&path, &state);
+            Some(match saved {
+                Err(_) => Err((500, "the notification could not be saved; open Notifications and check its current state".into())),
+                Ok(_) if stale => Err((400, format!("{nid}: the suggestion is already decided in the inbox; nothing changed"))),
+                Ok(_) => Ok(()),
+            })
         },
     )
     .ok()??;
-    if let Err(message) = outcome {
-        return Some(Err((400, message)));
+    if let Err(failure) = outcome {
+        return Some(Err(failure));
     }
     emit(
         ctx,
@@ -624,6 +643,75 @@ fn notify_act(ctx: &Context, nid: &str, action: &str) -> Option<Answer> {
         None => Err((
             500,
             "the notification changed, but its view did not build".into(),
+        )),
+    })
+}
+
+/// A native inbox decision. True means the inbox already held a decision.
+fn decide_notice(
+    ctx: &Context,
+    stamp: &str,
+    id: &str,
+    action: &str,
+) -> Option<Result<bool, (u16, String)>> {
+    let action = if action == "accept" {
+        inbox::Action::Accept
+    } else {
+        inbox::Action::Dismiss
+    };
+    let store = ctx.store();
+    let mut stale = false;
+    let check = |item: Option<&Canon>| {
+        let status = item.and_then(|item| inbox::cstr(item, "status"));
+        if status != Some("open") {
+            stale = true;
+            return Err(inbox::Stop::Refuse(
+                "a suggestion already decided in the inbox",
+            ));
+        }
+        // The UI can approve a goal, which the terminal decision does not apply.
+        if action == inbox::Action::Accept
+            && item.and_then(|item| inbox::cstr(item, "kind")) == Some("goal")
+        {
+            return Err(inbox::Stop::Refuse("a suggestion approving a goal"));
+        }
+        Ok(())
+    };
+    let decision = inbox::decide_checked(&store, &ctx.root, stamp, id, action, check);
+    if stale {
+        return Some(Ok(true));
+    }
+    let mut plan = match decision {
+        Ok(plan) => plan,
+        Err(inbox::Stop::Raise {
+            class: "InboxError",
+            message,
+        }) => {
+            return Some(Err((400, message)));
+        }
+        Err(_) => return None,
+    };
+    let committed = plan
+        .commit(&mut |event| {
+            let fields = event
+                .fields
+                .iter()
+                .map(|(key, value)| {
+                    let value = match value {
+                        inbox::Field::Text(value) => text(value),
+                        inbox::Field::Int(value) => Canon::Int((*value as u64).into()),
+                    };
+                    (*key, value)
+                })
+                .collect();
+            emit(ctx, event.name, fields);
+        })
+        .ok()?;
+    Some(match committed {
+        Ok(()) => Ok(false),
+        Err(_) => Err((
+            500,
+            "the inbox update could not finish; check Today before you retry".into(),
         )),
     })
 }

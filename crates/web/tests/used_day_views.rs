@@ -323,6 +323,45 @@ fn saved_day_links_and_plugin_dashboard_stay_native() {
     assert!(tasks.contains("url: https://example.com/item"), "{tasks}");
     assert!(!tasks.contains("link:"), "{tasks}");
 
+    write(
+        "day/inbox.json",
+        r#"{"items":[{"id":"new-synthetic-task","type":"proposal","kind":"new-task",
+             "status":"open","text":"Add synthetic task","why":"Synthetic ticket",
+             "data":{"title":"Read the synthetic ticket"}}]}"#,
+    );
+    let notice = r#"{"items":[{"id":"notice-synthetic","kind":"suggestion","source":"inbox",
+        "item":"new-synthetic-task","headline":"Synthetic suggestion","why":"Synthetic reason",
+        "next":"Decide","priority":2,"priority_why":"Synthetic","count":1,
+        "at":"2026-11-20T09:45:00+00:00","status":"new","snooze_until":"","resolved":""}],"popups":[]}"#;
+    write("day/notifications.json", notice);
+    let (status, body) = request(&state, "POST", "/api/notifications/notice-synthetic/accept");
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["items"][0]["status"], "done");
+    assert_eq!(body["items"][0]["resolved"], "accepted");
+    let inbox_path = root.join("day/inbox.json");
+    let task_path = root.join("work/tasks.yaml");
+    let inbox = std::fs::read(&inbox_path).unwrap();
+    let tasks = std::fs::read(&task_path).unwrap();
+    let stored: Value = serde_json::from_slice(&inbox).unwrap();
+    assert_eq!(stored["items"][0]["status"], "accepted");
+    assert!(std::str::from_utf8(&tasks)
+        .unwrap()
+        .contains("Read the synthetic ticket"));
+
+    write("day/notifications.json", notice);
+    let (status, body) = request(
+        &state,
+        "POST",
+        "/api/notifications/notice-synthetic/dismiss",
+    );
+    assert_eq!(status, 400);
+    assert!(body["error"].as_str().unwrap().contains("already decided"));
+    let (status, body) = get(&state, "/api/notifications");
+    assert_eq!(status, 200);
+    assert_eq!(body["items"][0]["resolved"], "decided");
+    assert_eq!(std::fs::read(inbox_path).unwrap(), inbox);
+    assert_eq!(std::fs::read(task_path).unwrap(), tasks);
+
     write("work/tasks.yaml", "tasks: [\n");
     let (status, _) = request_with_body(
         &state,
@@ -348,6 +387,27 @@ fn saved_day_links_and_plugin_dashboard_stay_native() {
         std::fs::read_to_string(root.join("jobs/chosen.json")).unwrap(),
         "[1]\n"
     );
+    let chosen = r#"{"1":"target"}"#;
+    write("jobs/chosen.json", chosen);
+    let strategy = root.join("jobs/strategy.json");
+    std::fs::create_dir(&strategy).unwrap();
+    let (status, body) = request_with_body(
+        &state,
+        "POST",
+        "/api/jobs/unchoose",
+        br#"{"posting_id":"1"}"#,
+    );
+    assert_eq!(status, 409);
+    assert!(body["error"]
+        .as_str()
+        .unwrap()
+        .contains("strategy is unavailable"));
+    assert_eq!(
+        std::fs::read_to_string(root.join("jobs/chosen.json")).unwrap(),
+        chosen
+    );
+    assert!(strategy.is_dir());
+
     write(
         "settings.yaml",
         "timezone: Etc/UTC\nproject_priority: ['Synthetic=PLAN-*']\n",

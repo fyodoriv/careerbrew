@@ -12617,3 +12617,16 @@ project priority when it orders its tree and ranks tasks.
 The Interviews list and detail read company loops from supported installed
 plugin knowledge files. They join the loop to saved prep scores and
 source-change warnings.
+
+Today, Week and Focus can read a configured Microsoft Graph calendar with
+a stored static token. The Rust transport checks the permitted host and
+keeps the token on that origin. Device sign-in, custom Graph hosts, plugin
+Outlook sources and proxy routes still use the existing handover.
+
+The notice buttons can accept or dismiss a supported inbox suggestion.
+They check its status under the inbox lock. If it was already decided,
+the notice is resolved and the inbox stays the same.
+
+Job selection stages the updated choices and strategy snapshot together.
+If the snapshot path is blocked, the response names the strategy record
+to check and the saved choices stay intact.

@@ -370,6 +370,7 @@ pub(crate) fn load(
     day_plan.days = days;
     day_plan.next_step = false;
     day_plan.calendar_notes = false;
+    day_plan.remote_calendars = true;
     let exists = |rel: &str| root.join(rel).try_exists().ok();
     let yesterday = format!("day/plan-{}.json", day_plan.day.plus(-1));
     let files = Files {

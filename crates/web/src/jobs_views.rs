@@ -163,6 +163,19 @@ pub fn post(ctx: &Context, dist: &Path, path: &str, body: &Value) -> Option<Answ
         _ => return unavailable(),
     }
 
+    let snapshot = root.join("jobs/strategy.json");
+    let available = match std::fs::symlink_metadata(&snapshot) {
+        Ok(meta) => meta.is_file(),
+        Err(error) => error.kind() == ErrorKind::NotFound,
+    };
+    if !available {
+        return Some(Err((
+            409,
+            "the saved job strategy is unavailable; check the strategy record before you retry"
+                .into(),
+        )));
+    }
+
     let (file, picks) = match tier {
         Some(tier) => match strategy::choose(root, ctx, &posting, tier)? {
             Choice::Unknown(message) => return Some(Err((404, message))),
@@ -187,14 +200,16 @@ pub fn post(ctx: &Context, dist: &Path, path: &str, body: &Value) -> Option<Answ
     let knowledge = repo(dist)?.join("knowledge");
     let plan = strategy::prepare(root, ctx, &knowledge, report_files(root)?, Some(saved))?;
 
-    ctx.store().write_json(&file, &Canon::Map(picks)).ok()?;
+    if plan.save_with_choice(root, ctx, &file, picks).is_err() {
+        return Some(Err((
+            500,
+            "the job choice could not be saved; check the saved choices before you retry".into(),
+        )));
+    }
     if let Some(tier) = tier {
         emit(root, "jobs.choose", tier);
     }
-    // A failure here has no error text Python could repeat: its message names
-    // a temporary file.
     let started = Instant::now();
-    plan.save_plan(root, ctx).ok()?;
     if let Err(error) = plan.save_page(root) {
         return Some(Err(page_failed(root, path, started, &error)));
     }
