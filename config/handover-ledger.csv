@@ -254,7 +254,7 @@ GET /api/daylog,"Rebuild with a live Outlook calendar or a company ladder and ra
 POST /api/inbox-group/*,Dismiss the remaining confirmed suggestions when one member was already dismissed.,crates/cbcli/src/steps/rust28c_inbox_web.rs::web_inbox,normal,done,#1900
 GET /api/week,Rank a two-day Week with a replacement promotion ladder from an installed plugin file or folder.,crates/web/src/plan_views.rs::week;crates/career/src/promo.rs::ladder_files,normal,done,#1911
 GET /api/week,Build a two-day Week without a promotion bonus when the saved ladder or level is missing.,crates/web/src/plan_views.rs::week;crates/day/src/planner.rs::new,normal,done,#1911
-GET /api/daylog,Rebuild the full day log and grade the PM draft using a replacement company ladder declared by an installed plugin.,crates/cbcli/src/steps/rust28c_daylog_web.rs::ready;crates/cbcli/src/steps/rust28c_daylog.rs::save_today,normal,done,#1911
-GET /api/standup,Read a saved Standup window with team days and a personal Standup time.,crates/day/src/standup.rs::cfg;crates/web/src/standup_view.rs::read,normal,done,#1911
+GET /api/daylog,Rebuild and save the day log and shown PM draft using the team's nondefault ladder and target level.,crates/cbcli/src/steps/rust28c_daylog_web.rs::ready;crates/cbcli/src/steps/rust28c_daylog.rs::save_today,normal,done,#1911
+GET /api/standup,Read a saved Standup window with team days and project ranks and a personal Standup time.,crates/day/src/standup.rs::cfg;crates/web/src/standup_view.rs::read,normal,done,#1911
 GET /api/interviews;GET /api/interviews/*,Match an accented company name and show its saved prep score and stale marker.,crates/web/src/jobs_views.rs::read,normal,done,#1911
 POST /api/inbox/*,Accept a source suggestion for a source already attached to its project.,crates/cbcli/src/steps/rust28c_inbox_web.rs::web_inbox,normal,done,#1911

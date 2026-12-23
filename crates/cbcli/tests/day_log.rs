@@ -140,6 +140,8 @@ fn api_daylog_is_native_and_matches_python() {
         serde_json::from_str(include_str!("fixtures/web_plugin_daylog.json")).unwrap();
     let promotion: Value =
         serde_json::from_str(include_str!("fixtures/web_promotion_daylog.json")).unwrap();
+    assert!(promotion["saved"]["day/log-2026-11-20.md"].is_string());
+    assert!(promotion["saved"]["day/pm-shown-2026-11-20.json"].is_string());
     for case in record["cases"]
         .as_array()
         .unwrap()
@@ -148,7 +150,7 @@ fn api_daylog_is_native_and_matches_python() {
     {
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path().canonicalize().unwrap();
-        let (root, _key) = home_of(case, &base);
+        let (root, key) = home_of(case, &base);
         let out = native(&root, &base, str_of(&case["now"]), &["__web-daylog"])
             .output()
             .unwrap();
@@ -160,6 +162,17 @@ fn api_daylog_is_native_and_matches_python() {
                 str_of(&case["name"]),
                 out.status.code()
             ));
+        }
+        if let Some(files) = case["saved"].as_object() {
+            for (name, expected) in files {
+                let actual = stored(&root, key.as_deref(), name);
+                if actual.as_deref() != expected.as_str() {
+                    failed.push(format!(
+                        "{}: {name}\n got: {actual:?}\nwant: {expected}",
+                        str_of(&case["name"])
+                    ));
+                }
+            }
         }
     }
     assert!(failed.is_empty(), "{}", failed.join("\n\n"));
