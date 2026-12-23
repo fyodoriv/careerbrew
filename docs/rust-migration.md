@@ -7303,7 +7303,7 @@ within the run. Stop on one fallback or one timestamp outside that interval.
 Review checks for #1798
 
 - **Hypothesis**: Checking the staged manifest and reading settings without creating a key will protect native reinstalls when the source changes or settings cannot be read. Copying directory modes will preserve Python's permissions.
-- **Measurement**: Run `gh workflow run ci.yml -R fyodoriv/careerbrew --ref fix/1277-sealed-plugin-reinstall -f part=native-cli`. The staged manifest unit test and the reinstall suite check refusal, stored bytes and permissions.
+- **Measurement**: From this checkout, run `gh workflow run ci.yml --ref "$(git branch --show-current)" -f part=native-cli`. The staged manifest unit test and the reinstall suite check refusal, stored bytes and permissions.
 - **Success**: All 4 regression checks pass. The 2 settings refusals change 0 records and the staged manifest check returns 0 confirmation lines for changed input.
 - **Pivot**: Stop on 1 unexpected write, confirmation or permission difference.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
