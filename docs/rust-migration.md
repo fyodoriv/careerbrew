@@ -4452,7 +4452,8 @@ and the static help pages. It runs no study or job command.
 
 `scripts/card-refresh.sh` runs the tutor binary for check, export, apply and reapply.
 The writer validates the plan before it saves a deck. The reviewed plan stays on disk after a refusal or a dry run.
-Public cards use the same privacy checks as the publisher and also check names from the application log.
+Public cards use the publishing checks and check names from the application log.
+The writer checks changed topics for sensitive terms before using them as filenames.
 An unreadable application log stops the plan. Each deck is replaced separately, so an I/O failure can leave earlier changes saved.
 The historical script name in `prompts/card-rules.md` remains part of the review hash. The commands in the skill use the native entry point.
 

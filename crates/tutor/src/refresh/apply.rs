@@ -180,7 +180,12 @@ impl Plan {
                 .into_iter()
                 .map(str::to_owned),
         );
-        if !public::personal_hits(root, &card)?.is_empty() {
+        // A changed topic also becomes a public file name. The publisher's
+        // normal check covers the question, answer, explanation and tags.
+        if !public::personal_hits(root, &card)?.is_empty()
+            || (item.get("topic").is_some()
+                && !public::personal_hits(root, &json!({"question": card["topic"]}))?.is_empty())
+        {
             bad.push("personal data".to_owned());
         }
         bad.extend(public::company_hits(&card, &self.samples));

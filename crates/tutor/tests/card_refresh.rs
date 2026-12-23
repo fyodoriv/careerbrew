@@ -601,6 +601,18 @@ fn an_application_name_or_private_term_stops_the_whole_plan() {
         assert!(!c.root.join(LEDGER).exists());
         assert!(!c.root.join(MINE).exists());
     }
+    let output = c.plan(
+        json!([
+            {"deck":"public","action":"rewrite","id":current["id"],"topic":term}
+        ]),
+        false,
+        1,
+    );
+    assert!(!output.contains(&term));
+    assert!(output.contains("personal data"));
+    assert_eq!(fs::read(c.public_file()).unwrap(), before);
+    assert_eq!(fs::read_dir(&c.public).unwrap().count(), 1);
+    assert!(!c.root.join(LEDGER).exists());
 }
 
 #[test]
