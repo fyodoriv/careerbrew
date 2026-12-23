@@ -466,11 +466,7 @@ fn plugin_files_and_team_defaults_defer_before_writes() {
     );
 
     let h = plugin_policy_home("work_steps: [/synthetic]");
-    let update = ["day", "update", "/careerbrew", "--status", "running"];
-    assert_eq!(
-        common::observe_current(&h, &update, &Side::Native).code,
-        Some(0)
-    );
+    refuses(&h, &["day", "update", "/careerbrew", "--status", "running"]);
     oracle::assert_same(
         &h,
         &["day", "active"],
