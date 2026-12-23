@@ -11040,6 +11040,13 @@ The row is for the route prefix: five of its nine blocks still forward.
 - **Pivot**: more than 3 input groups that need a new refusal after one fix round. Then stop and report the list.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+## Study before the first work task (#1620, #303)
+
+The CLI calls the day library planner for a home with goals and no task file (#1620).
+With piped output, a study block can lead today's plan and supply the next step.
+The same checks for calendar inputs, goal shape, output policy and run pages apply.
+The watcher and web assertions in the Python suite for #811 still cover separate paths.
+
 ## The planner loader in the day library (#1256)
 
 `crates/day/src/loader.rs` now holds what the planner reads from a data folder: the clock, the planner's settings, the calendar, prep gates, study blocks and tasks.

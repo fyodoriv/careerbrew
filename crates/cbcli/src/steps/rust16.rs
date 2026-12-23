@@ -3511,12 +3511,18 @@ fn stored_plan(store: &careerbrew_vault::store::Store, path: &Path) -> Option<bo
     }
 }
 
+/// Study blocks can fill today's plan before the owner adds a first task.
+fn has_planner_inputs(ctx: &Ctx) -> bool {
+    ctx.root.join("work/tasks.yaml").exists()
+        || ctx.root.join(careerbrew_day::loader::GOALS).exists()
+}
+
 /// `day next`: "Work hours are over" from a minute before work end, else
 /// "<n> min free and nothing fits" (building and saving today's empty plan
 /// first when there is none): the only answers `next_step` gives in a
 /// home `planner_home` allows.
 fn day_next(ctx: &Ctx) -> Option<Outcome> {
-    if ctx.root.join("work/tasks.yaml").exists() {
+    if has_planner_inputs(ctx) {
         return super::rust28c::task_next(ctx);
     }
     let plan = plan_ctx(ctx, false)?;
@@ -3552,7 +3558,7 @@ fn day_next(ctx: &Ctx) -> Option<Outcome> {
 /// empty plan and prints its one line. `cli.main` logs this command with
 /// `saves=day_plan`, so the `cli.run` row is written here.
 fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Outcome> {
-    if ctx.root.join("work/tasks.yaml").exists() && args.text("date").is_none() {
+    if has_planner_inputs(ctx) && args.text("date").is_none() {
         let (day, record, n) = super::rust28c::task_plan(ctx)?;
         let data = careerbrew_setup::value::from_canon(&record);
         let meetings = data["meetings"].as_array()?.len();
