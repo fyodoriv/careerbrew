@@ -51,7 +51,7 @@ fn a_local_document_gets_a_checked_stamp_without_printing_its_body() {
             ),
             (
                 "work/local-notes.md",
-                "- Decision: use the synthetic canary.\nThis is ordinary text.\n",
+                "- Decided to use the synthetic canary.\nThis is ordinary text.\n",
             ),
         ],
     });
