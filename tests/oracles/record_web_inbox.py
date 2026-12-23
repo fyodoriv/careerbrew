@@ -95,6 +95,50 @@ def write(data: Path, held: dict[str, str]) -> None:
         (data / name).write_text(text, encoding="utf-8")
 
 
+def ranked_accepts(base: Path, home: dict[str, object]) -> list[dict[str, object]]:
+    settings = "timezone: Etc/UTC\nproject_priority: ['sync=sync**']\n"
+    projects = "projects:\n  sync-queue:\n    kind: project\n    title: Synthetic project\n    tasks: [t002]\n    sources:\n    - {kind: url, ref: 'https://example.com/synthetic-source', reference: false}\n"
+    path = f"/api/inbox/{home['ids'][0]}/accept"  # type: ignore[index]
+    cases = []
+    for name, changes in (
+        ("ranked-project", {"settings.yaml": settings, "work/projects.yaml": projects}),
+        ("empty-projects", {"work/projects.yaml": "projects: {}\n"}),
+    ):
+        root = base / name
+        env = environment(root)
+        data = root / "data"
+        write(data, home["files"])  # type: ignore[arg-type]
+        write(data, changes)
+        status, _, answer = python(POST, env, path, "{}").partition("\n")
+        cases.append(
+            {
+                "name": name,
+                "path": path,
+                "before": changes,
+                "status": int(status),
+                "answer": still(answer),
+                "files": files(data),
+                "events": events(data),
+            }
+        )
+    return cases
+
+
+def reopen_case(base: Path, home: dict[str, object]) -> dict[str, object]:
+    root = base / "reopen"
+    env = environment(root)
+    data = root / "data"
+    write(data, home["files"])  # type: ignore[arg-type]
+    item_id = home["ids"][0]  # type: ignore[index]
+    path = data / "day" / "inbox.json"
+    inbox = json.loads(path.read_text(encoding="utf-8"))
+    item = next(item for item in inbox["items"] if item["id"] == item_id)
+    item.update(status="expired", expired={"at": NOW}, maybe_done={"score": 1})
+    path.write_text(json.dumps(inbox), encoding="utf-8")
+    status, _, answer = python(POST, env, f"/api/inbox/{item_id}/reopen", "{}").partition("\n")
+    return {"status": int(status), "answer": still(answer), "files": files(data), "events": events(data)}
+
+
 def main() -> None:
     record: dict[str, object] = {"now": NOW, "homes": {}, "cases": []}
     with tempfile.TemporaryDirectory() as folder:
@@ -140,6 +184,9 @@ def main() -> None:
                         "events": events(root / "data"),
                     }
                 )
+        plain = record["homes"]["plain"]  # type: ignore[index]
+        record["ranked_accepts"] = ranked_accepts(base, plain)
+        record["reopen"] = reopen_case(base, plain)
     FIXTURE.write_text(json.dumps(record, indent=1, sort_keys=True) + "\n", encoding="utf-8")
 
 

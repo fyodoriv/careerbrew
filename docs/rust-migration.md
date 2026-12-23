@@ -12684,8 +12684,10 @@ If the snapshot path is blocked, the response names the strategy record
 to check and the saved choices stay intact.
 
 The web planner and daily log use the saved project ranking when scoring
-open tasks. Inbox decisions can rebuild the log in a home with supported
-project records and leave those records in place.
+open tasks. Consecutive wildcards match as a single wildcard, as in Python.
+The native planner hands over a pattern it cannot read before an inbox
+decision saves a plan. The inbox fixture compares the full response, saved
+files, and events for ranked projects and for an empty project map.
 
 The web day log takes its five oldest housekeeping entries from the same
 stale source reader as Focus.
