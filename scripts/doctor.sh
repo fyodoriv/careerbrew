@@ -165,7 +165,7 @@ elif [ "$rust_ready" = 1 ]; then
       case "$line" in FAIL*) fails=$((fails + 1)) ;; esac
     done <<< "$out"
   else
-    fail "deployed commands check crashed (exit $code)" "cargo run --locked --offline -p careerbrew-xtask --bin deployment-doctor -- check ~/.config/agentbrew/state.yaml ~/.config/agentbrew/manifest.json ."
+    fail "deployed commands check crashed (exit $code)" "cargo fetch --locked && cargo run --locked --offline -p careerbrew-xtask --bin deployment-doctor -- check ~/.config/agentbrew/state.yaml ~/.config/agentbrew/manifest.json ."
   fi
 else
   fail "deployed commands check unavailable" "scripts/setup.sh"
