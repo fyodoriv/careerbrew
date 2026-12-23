@@ -42,7 +42,8 @@
 //! - the inbox has a dismissed item, an item of another status or type, or
 //!   an open proposal of a kind other than `agent-task` and `goal`;
 //! - stdout is a terminal or plugin policy grants business reading;
-//!   both forms can show business text;
+//!   both forms can show business text. `work focus` also serves a terminal
+//!   with no plugin and UTF-8 output (`rust28c_shown.rs`, #1634);
 //! - `CAREERBREW_EXTRA_KNOWLEDGE` is set (it can add ladders);
 //! - `CAREERBREW_NOW` is a form this port does not read, or has an offset
 //!   (the work hours are read in the local zone);
@@ -71,6 +72,9 @@ use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
 use std::io::Write;
 use std::path::Path;
+
+#[path = "rust28c_shown.rs"]
+mod shown;
 
 #[path = "rust28c_daylog.rs"]
 pub(super) mod daylog;
@@ -116,7 +120,14 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if matches!(name, "day.pm-grade" | "day.send") && plugin_folder_missing(ctx) {
         return None;
     }
-    if !hidden_view(ctx)? {
+    // The owner's terminal gets `work focus` with its titles (#1634).
+    let owner = name == "work.focus" && ctx.terminal();
+    let served = if owner {
+        owner_view(ctx)?
+    } else {
+        hidden_view(ctx)?
+    };
+    if !served {
         return None;
     }
     if name == "day.send" && args.flag("yes") {
@@ -158,7 +169,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         if !week_gates_read(&ctx.root, &day_plan, &planner) {
             return None;
         }
-        return focus_tasks(ctx, &store, &day_plan, &home, &planner, &terms);
+        return focus_tasks(ctx, &store, &day_plan, &home, &planner, &terms, owner);
     }
     let parts = focus_parts(&ctx.root, &planner, &day_plan, &home)?;
     let log = day_log(&planner, &day_plan, &parts, &home.questions);
@@ -291,6 +302,8 @@ struct Home {
     questions: Vec<String>,
     /// Today's kept study blocks: each id and its planned end.
     study_ends: Vec<(String, i64)>,
+    /// The stored title of each kept gate and study block, by id.
+    block_titles: Vec<(String, String)>,
 }
 
 /// Bookkeeping files these commands never read: the watcher's state and
@@ -373,6 +386,7 @@ fn home(
             },
             questions: Vec::new(),
             study_ends: Vec::new(),
+            block_titles: Vec::new(),
         });
     }
     let mut files = Vec::new();
@@ -443,6 +457,7 @@ fn home(
             },
             questions,
             study_ends: Vec::new(),
+            block_titles: Vec::new(),
         });
     }
     let path = root.join(format!("day/plan-{day}.json"));
@@ -455,6 +470,7 @@ fn home(
     let mut ids = Vec::new();
     let mut reasons = Vec::new();
     let mut study_ends = Vec::new();
+    let mut block_titles = Vec::new();
     for (key, value) in &pairs {
         if !matches!(key, Canon::Str(k) if k == "schedule") {
             continue;
@@ -490,6 +506,11 @@ fn home(
                 };
                 study_ends.push((task.clone(), study_end(root, end)?));
             }
+            if task.starts_with("goal:") || task.starts_with("gate:") {
+                if let Some(Canon::Str(title)) = get("title") {
+                    block_titles.push((task.clone(), title.clone()));
+                }
+            }
             ids.push(task.clone());
         }
     }
@@ -502,7 +523,18 @@ fn home(
         },
         questions,
         study_ends,
+        block_titles,
     })
+}
+
+/// A terminal with no plugin shows business text, when Python could print
+/// it there.
+fn owner_view(ctx: &Ctx) -> Option<bool> {
+    Some(
+        ctx.shows_business()?
+            && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
+            && super::unowned::utf8_stdout(),
+    )
 }
 
 /// The served views hide business text and use local workflow defaults.
@@ -811,8 +843,8 @@ fn focus_writes(
     Some(())
 }
 
-/// `work focus` for a non-owner (stdout is not a terminal): `focus.build`
-/// over the native planner, then each horizon's top ref, never its title.
+/// `work focus`: `focus.build` over the native planner, then each horizon's
+/// top title and why for the owner, else its ref and never its title.
 /// Everything is computed before the first write, so a refusal leaves
 /// nothing behind.
 fn focus_tasks(
@@ -822,6 +854,7 @@ fn focus_tasks(
     home: &Home,
     planner: &plan::Planner,
     terms: &[String],
+    owner: bool,
 ) -> Option<Outcome> {
     let parts = focus_parts(&ctx.root, planner, day_plan, home)?;
 
@@ -840,7 +873,7 @@ fn focus_tasks(
         .into_iter()
         .flatten()
         .any(|ref_| ref_.contains('\n'));
-    if spans && !terms.is_empty() {
+    if spans && !owner && !terms.is_empty() {
         return None;
     }
     let say = |text: &str| format!("{text}\n");
@@ -879,6 +912,23 @@ fn focus_tasks(
     line("This year", Some(parts.year_first.clone()?), "");
     line("This company", Some(parts.company_first.clone()?), "");
 
+    // The owner's lines are one `say` text each, redacted whole.
+    if owner {
+        out = String::new();
+        for h in shown::horizons(&ctx.root, planner, day_plan, home, &parts)? {
+            match h.item {
+                Some((title, why)) => {
+                    out.push_str(&super::say_text(&format!("{}: {title}", h.label), terms));
+                    out.push_str(&super::say_text(&format!("  why: {why}"), terms));
+                }
+                None => {
+                    let line = format!("{}: nothing yet. {}", h.label, h.empty);
+                    out.push_str(&super::say_text(&line, terms));
+                }
+            }
+        }
+    }
+
     // No workday at all refuses, before a write.
     let reads = week_reads(planner, day_plan)?;
     focus_writes(ctx, store, day_plan, &planner.inputs.calendar, &parts)?;
@@ -888,7 +938,11 @@ fn focus_tasks(
         "work.focus",
         &[("horizons", F::I(horizons)), ("status", F::S("ok"))],
     );
-    super::said(done(out, 0, true), terms, super::Said::Lines)
+    let out = done(out, 0, true);
+    if owner {
+        return Some(out);
+    }
+    super::said(out, terms, super::Said::Lines)
 }
 
 /// The calendar days `focus.build` reads after `focus_writes`: the week plan

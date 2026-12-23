@@ -301,6 +301,17 @@ pub struct Ranked {
     promo_bonus: f64,
 }
 
+/// The numbers `priorities.rank` keeps beside one task (`parts`).
+pub struct Parts<'a> {
+    pub score: f64,
+    pub bonus: f64,
+    pub impact: f64,
+    /// The stored urgency, without the 3 a near due date adds.
+    pub urgency: f64,
+    /// The stored competencies.
+    pub competencies: &'a [String],
+}
+
 #[derive(Clone, Copy)]
 pub enum NextTask {
     Planned(usize),
@@ -645,6 +656,19 @@ impl Planner {
         }
         bits.push(format!("impact {}", t.impact));
         bits.join("; ")
+    }
+
+    /// The rank numbers of the task at ranked index `ri`.
+    pub fn parts(&self, ri: usize) -> Parts<'_> {
+        let r = &self.ranked[ri];
+        let t = &self.tasks[r.task];
+        Parts {
+            score: r.score,
+            bonus: r.promo_bonus,
+            impact: t.impact_n,
+            urgency: t.urgency,
+            competencies: &t.competencies,
+        }
     }
 
     /// The gates of `day`, in the order they are placed.

@@ -916,7 +916,7 @@ work.feed.retriage,tty,native,handled
 work.feed.rules,tty,native,handled
 work.feed.show,tty,native,handled
 work.feed.transcript,tty,native,handled
-work.focus,tty,python,exit-64
+work.focus,tty,native,handled
 work.gaps,tty,native,handled
 work.impact,tty,native,handled
 work.linkedin,tty,native,handled

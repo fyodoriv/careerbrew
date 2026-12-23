@@ -628,7 +628,7 @@ fn ladder_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 /// `f"{value:g}"`: six significant digits, trailing zeros dropped, and the
 /// exponent form outside 1e-4 to 1e6.
-fn py_g(value: f64) -> Option<String> {
+pub(super) fn py_g(value: f64) -> Option<String> {
     if !value.is_finite() {
         return None;
     }
@@ -880,7 +880,7 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
 }
 
 /// `repr(value)` for a value Rust prints as Python does (no exponent).
-fn plain_repr(value: f64) -> Option<String> {
+pub(super) fn plain_repr(value: f64) -> Option<String> {
     (value == 0.0 || (value.abs() >= 1e-4 && value.abs() < 1e15)).then(|| py::float_repr(value))
 }
 
