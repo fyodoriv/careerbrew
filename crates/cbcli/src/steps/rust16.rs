@@ -80,6 +80,9 @@ pub const STEP: super::Step = super::Step {
 /// Each `say` text is redacted as Python does it. The terms are read first,
 /// so that this refusal comes before any write.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if name == "day.question.close" {
+        ctx.terminal_write()?;
+    }
     let started = std::time::Instant::now();
     // These three actions return a redacted confirmation before Python's
     // business-visible promise list. Check the terminal before any lock.
@@ -742,7 +745,7 @@ fn question_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 /// The business half of `cli._question_line`: the text, the options and the
 /// pick. None for a value that is not plain one-line text.
-fn question_text(q: &Value) -> Option<String> {
+pub(super) fn question_text(q: &Value) -> Option<String> {
     let line = |value: &Value| {
         value
             .as_str()
@@ -750,14 +753,14 @@ fn question_text(q: &Value) -> Option<String> {
             .map(str::to_owned)
     };
     let pick = match q.get("pick") {
-        None => String::new(),
-        Some(value) => line(value)?,
+        None => None,
+        Some(value) => Some(line(value)?),
     };
     let mut options = Vec::new();
     if let Some(value) = q.get("options") {
         for option in value.as_array()? {
             let option = line(option)?;
-            options.push(if option == pick {
+            options.push(if pick.as_ref() == Some(&option) {
                 format!("{option} (pick)")
             } else {
                 option
@@ -765,9 +768,10 @@ fn question_text(q: &Value) -> Option<String> {
         }
     }
     let mut out = format!("  {}", line(q.get("text")?)?);
+    let options = options.join(", ");
     if !options.is_empty() {
-        out += &format!("  [{}]", options.join(", "));
-    } else if !pick.is_empty() {
+        out += &format!("  [{options}]");
+    } else if let Some(pick) = pick.filter(|s| !s.is_empty()) {
         out += &format!("; pick: {pick}");
     }
     Some(out)
@@ -775,9 +779,6 @@ fn question_text(q: &Value) -> Option<String> {
 
 fn question_close(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if args.flag("already_done") {
-        return None;
-    }
-    if ctx.terminal() {
         return None;
     }
     let ident = args.text("id")?;
