@@ -1284,9 +1284,14 @@ def test_a_step_rust_is_not_sure_of_goes_to_python_unwritten(candidate: Path, tm
 
 # A stand-in for the day watcher: it holds the watcher's lock and names each signal it gets.
 _WATCHER = """
-import fcntl, signal, sys, time
+import fcntl, os, signal, sys, time
 lock = open(sys.argv[1], "a+")
 fcntl.flock(lock, fcntl.LOCK_EX)
+if sys.argv[1].endswith("watch.lock"):  # a watcher also announces its pid (#1498)
+    loop = open(sys.argv[1].replace("watch.lock", "watch.loop.lock"), "w")
+    fcntl.flock(loop, fcntl.LOCK_EX)
+    loop.write(str(os.getpid()))
+    loop.flush()
 def got(number, frame):
     print(signal.Signals(number).name, flush=True)
     if number == signal.SIGTERM:
@@ -1331,7 +1336,8 @@ def test_a_watch_control_answers_writes_and_signals_as_python_does(candidate: Pa
             if watcher:
                 assert watcher.stdout and watcher.stdout.readline() == "ready\n"
             state: dict[str, object] = {"state": "paused", "reloads": 3, "cpu_history": [5], "last_cycle": {"rss_mb": 41.5, "added": 0}, "version": 2}
-            _watch_state(env, state | ({"pid": watcher.pid} if watcher else {}))
+            # With no watcher the file still names a pid, as after a hard kill (#1498).
+            _watch_state(env, state | {"pid": watcher.pid if watcher else 999_999_999})
             path = f"/api/watch/{action}"
             body = run([sys.executable, "-B", "-c", answer, path], env) if side == "python" else _teach_native(candidate, env, sent="{}", path=path)
             stored = _watch_state(env)
@@ -1341,7 +1347,11 @@ def test_a_watch_control_answers_writes_and_signals_as_python_does(candidate: Pa
                 if action != "off":
                     time.sleep(0.5)  # the signal is on its way
                     watcher.kill()
-                got = watcher.communicate(timeout=10)[0].split()
+                try:
+                    got = watcher.communicate(timeout=10)[0].split()
+                except subprocess.TimeoutExpired:  # no signal came: stop it, then let the assert say so
+                    watcher.kill()
+                    got = watcher.communicate()[0].split()
         if watcher:
             stored = stored.replace(f'"pid": {watcher.pid}', '"pid": 0')
         seen.append((body, re.sub(r'"paused_at": "[^"]*"', '"paused_at": "<now>"', stored), got))
@@ -1411,6 +1421,17 @@ def test_a_pid_left_behind_gets_no_signal_from_either_side(candidate: Path, tmp_
             other.kill()
             got = other.communicate(timeout=10)[0].split()
         assert got == [], side
+
+
+def test_a_folder_as_the_loop_file_is_left_to_python_unwritten(candidate: Path, tmp_path: Path) -> None:
+    """#1498: Python words the refusal, so Rust writes nothing (here the forward fails: there is no Python)."""
+    env = synthetic_env(tmp_path)
+    _watch_state(env, {"state": "on", "version": 2})
+    (Path(env["CAREERBREW_HOME"]) / "day" / "watch.loop.lock").mkdir()
+    before = _watch_state(env)
+    for action in ("off", "pause", "resume", "reload"):
+        assert _teach_native(candidate, env, status=True, sent="{}", path=f"/api/watch/{action}") == "502", action
+    assert _watch_state(env) == before
 
 
 def test_an_old_state_file_is_served_as_python_serves_it(candidate: Path, tmp_path: Path) -> None:

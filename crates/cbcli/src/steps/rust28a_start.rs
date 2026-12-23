@@ -346,6 +346,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         rel == ".plaintext"
             || rel == ".settings.yaml.lock"
             || STATE_FILES.contains(&rel)
+            || careerbrew_workexec::watch::is_loop_file(rel)
             || known.contains(&rel)
             || report_file(rel)
     };
@@ -742,6 +743,10 @@ fn watch_running(root: &Path) -> Option<bool> {
 /// `watch.start()`'s checks: Some(running). A watcher that must start
 /// needs the checkout's Python (the loop is still Python).
 fn watch_ready(store: &Store<'_>, root: &Path) -> Option<bool> {
+    // Python words the refusal; nothing is written first (#1498).
+    if root.join(careerbrew_workexec::watch::LOOP_LOCK).is_dir() {
+        return None;
+    }
     let day = root.join("day");
     if std::fs::symlink_metadata(&day).is_ok_and(|m| !m.is_dir()) {
         return None;
@@ -803,20 +808,12 @@ extern "C" {
     fn setsid() -> i32;
 }
 
-/// `watch._signal(SIGUSR1)`: the recorded pid, when it is alive.
-fn wake_watcher(pairs: &[(Canon, Canon)]) {
-    let Some(Canon::Int(n)) = get_pair(pairs, "pid") else {
-        return;
-    };
-    let Some(pid) = n.to_string().parse::<i32>().ok().filter(|pid| *pid > 0) else {
-        return;
-    };
-    // SAFETY: kill only sends a signal; signal 0 checks that the pid lives.
-    unsafe {
-        if kill(pid, 0) == 0 {
-            let _ = kill(pid, SIGUSR1);
-        }
-    }
+/// `watch._signal(SIGUSR1)`.
+fn wake_watcher(root: &Path) {
+    careerbrew_workexec::watch::signal_loop(root, |pid| {
+        // SAFETY: kill only sends a signal; `pid` is positive, so no group.
+        let _ = unsafe { kill(pid, SIGUSR1) };
+    });
 }
 
 /// `state` as `cmd_start` shows it: `st.get("state", "on")`.
@@ -834,8 +831,7 @@ fn watch_start(store: &Store<'_>, root: &Path, running: bool) -> Option<String> 
     use std::process::{Command, Stdio};
     let st = update_state(store, root, vec![("state", key("on"))])?;
     if running {
-        let now = read_state(store, root).unwrap_or_else(|| st.clone());
-        wake_watcher(&now);
+        wake_watcher(root);
         return Some(state_word(&st));
     }
     let python = super::python()?;
