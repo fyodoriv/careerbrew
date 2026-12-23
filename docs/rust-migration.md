@@ -11204,3 +11204,11 @@ Gap until #1499: only the native CLI serves in-process. With
   the separate `web-component` front only.
 - **Anchor**: Humble and Farley (2010), Continuous Delivery: release a switch
   separately from the code behind it.
+
+### Launch and report errors after a write (#743, #741)
+
+- **Hypothesis**: Ending hand-over eligibility before saving the token also prevents a retry when starting the child or recording its pid fails. The browser can open the full view without printing a sensitive term. Checkup can retain the OS error without starting a second run.
+- **Measurement**: Run the hosted native-cli part on the combined branch. Break the executable, the state write and the latest page in separate synthetic homes. Compare browser and console output with a synthetic term.
+- **Success**: Each failed launch gives exit 2, 1 error, 0 running children and 0 retries. Only the browser sees the term. The failed checkup prints 1 OS reason.
+- **Pivot**: Stop on 1 repeat, 1 leaked term or 1 missing error.
+- **Anchor**: The launch and checkup reviews in PRs 1630 and 1632 (2026).
