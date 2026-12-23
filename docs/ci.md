@@ -142,7 +142,7 @@ When installed, `heavy-run` takes one slot per direct invocation of
 `scripts/check.sh` or `scripts/e2e.sh`. A nested gate with `HEAVY_RUN_HELD`
 set uses the same slot. Help and `scripts/check.sh inputs`
 run outside the queue. Without `heavy-run`, both scripts run directly.
-The hosted unit gate checks these counts in `tests/unit/test_gate_queue.py`.
+The hosted xtask suite checks these counts in `xtask/tests/gate_queue.rs`.
 
 ### Load-sensitive tests on a shared Mac (#794)
 
