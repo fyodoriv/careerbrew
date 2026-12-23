@@ -5491,6 +5491,24 @@ redaction inputs and estimate calibration rows. To roll back this
 capability, restore the plaintext-marker check in `plan_ctx` for the
 promotion case.
 
+#### Confirmed project removal (#1576, #303)
+
+- **Hypothesis** — Rechecking references under the project lock lets Rust remove a confirmed project without deleting notes or leaving a broken link.
+- **Measurement** — Run `gh workflow run ci.yml --ref feat/303-project-remove -f part=native-cli`. Compare messages, exits, files and events against Python for a missing confirmation, a missing project, a ranked project with notes, an unranked project and a project in use.
+- **Success** — Zero differences in the five cases. No task or note changes. No writes on an unsupported shape.
+- **Pivot** — Hand unsupported references or priority settings to Python before deleting anything. Keep any Python tests that still exercise a fallback.
+- **Anchor** — [Python project removal](../src/careerbrew/work/projects.py) at `011bda764` (2026).
+
+Rust checks the other records twice, including once under the project lock.
+If a team plugin can set priorities and there is no local list, Python
+handles removal before Rust creates the lock or changes a record.
+A test adds a reference between reads. The command must leave both
+projects and the new link intact. Aliases must reach Python without
+a write. A lost link or rewritten alias blocks the change.
+The command lists each referring project once. An unsupported link, memory
+field or priority setting goes to Python before the record changes.
+Keep the wider #172 suite while it also checks the watcher and inbox.
+
 #### Project activation and deactivation (#302)
 
 - **Hypothesis**: Native project activation and deactivation preserve the status history and emit the same archive events as Python.

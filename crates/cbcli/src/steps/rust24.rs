@@ -15,6 +15,7 @@
 //! - `work project rules`: no rules, hidden rules (exit 3), or an unknown
 //!   project;
 //! - the confirmation lines of `rules-set` and `remove` without `--yes`;
+//! - confirmed removal of a project, including the parent and link guard;
 //! - the `ProjectError` lines a writer raises before it changes anything
 //!   (an unknown project, a project that is not a prep project, a bad kind
 //!   or label), after taking the same `work/.projects.yaml.lock` Python's
@@ -711,6 +712,26 @@ fn project_rules_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     })
 }
 
+fn writer_projects(store: &Store, ctx: &Ctx) -> Option<Vec<(String, Canon)>> {
+    let work = ctx.root.join("work");
+    if work.is_symlink()
+        || work.join("projects.yaml").is_symlink()
+        || work.join(".projects.yaml.lock").is_symlink()
+    {
+        return None;
+    }
+    // PyYAML mutates an aliased list in every project that shares it.
+    // Use the edit parser on the very bytes we plan to rewrite.
+    let path = ctx.root.join("work/projects.yaml");
+    let text = store.read_text(&path, Some(""), false).ok()??;
+    let doc = careerbrew_vault::json_yaml::settings_for_edit(&text).ok()?;
+    Some(if truthy(&doc) {
+        project_pairs(plain_map(&doc)?)?
+    } else {
+        Vec::new()
+    })
+}
+
 fn project_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let name = printable_name(args)?;
     if !args.flag("yes") {
@@ -719,7 +740,70 @@ fn project_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             2,
         );
     }
-    writer_error(ctx, |every| unknown(every, name))
+    project_write(ctx, |store| {
+        let mut every = writer_projects(store, ctx)?;
+        if let Some(message) = unknown_text(&every, name)? {
+            return Some(Change::Error(message));
+        }
+        let index = every.iter().position(|(n, _)| n == name)?;
+        let (_, target) = every.remove(index);
+        let mut users = Vec::new();
+        for (other, record) in &every {
+            if parent_of(record)? == name || links_of(record)?.iter().any(|link| link == name) {
+                users.push(other.as_str());
+            }
+        }
+        if !users.is_empty() {
+            users.sort_unstable();
+            let names = users.join(", ");
+            return Some(Change::Error(format!(
+                "{names} name {name} as a parent or link (fix: `careerbrew work project set <name> --parent none --unlink {name}` first, or archive it)"
+            )));
+        }
+
+        let mut out = format!("{name} removed");
+        match get(plain_map(&target)?, "memory") {
+            None => {}
+            Some(value) if !truthy(value) => {}
+            Some(Canon::Str(path)) if printable(path) => {
+                out.push_str(&format!("; its memory file stays: {path}"))
+            }
+            _ => return None,
+        }
+        if project_ranked(ctx, store, name)? {
+            out.push_str(&format!(
+                " (it is still ranked: careerbrew work priority remove {name})"
+            ));
+        }
+        out.push('\n');
+        Some(Change::Save {
+            yaml: save_yaml(&every)?,
+            out,
+            event: Some(vec![("action", quoted("remove")), ("status", quoted("ok"))]),
+        })
+    })
+}
+
+/// Read the priority reminder before committing the deletion. A pattern
+/// after the first equals sign never forms part of the project name.
+fn project_ranked(ctx: &Ctx, store: &Store, name: &str) -> Option<bool> {
+    let settings = read_map(store, &ctx.root.join("settings.yaml"))?;
+    match get(&settings, "project_priority") {
+        None if ctx.team_defaults_present() => None,
+        None => Some(false),
+        Some(value) if !truthy(value) => Some(false),
+        Some(Canon::List(entries)) => {
+            let mut ranked = false;
+            for entry in entries {
+                let Canon::Str(text) = entry else {
+                    return None;
+                };
+                ranked |= text.split('=').next() == Some(name);
+            }
+            Some(ranked)
+        }
+        _ => None,
+    }
 }
 
 const UPDATE_KINDS: &[&str] = &["company", "project", "team", "other", "approval"];
@@ -856,16 +940,7 @@ enum SourceEdit<'a> {
 fn edit_source(ctx: &Ctx, name: &str, edit: SourceEdit<'_>) -> Option<Outcome> {
     use super::rust28absorb::kind_ref;
     project_write(ctx, |store| {
-        // PyYAML mutates an aliased list in every project that shares it.
-        // Use the edit parser on the very bytes we plan to rewrite.
-        let path = ctx.root.join("work/projects.yaml");
-        let text = store.read_text(&path, Some(""), false).ok()??;
-        let doc = careerbrew_vault::json_yaml::settings_for_edit(&text).ok()?;
-        let mut every = if truthy(&doc) {
-            project_pairs(plain_map(&doc)?)?
-        } else {
-            Vec::new()
-        };
+        let mut every = writer_projects(store, ctx)?;
         if let Some(message) = unknown_text(&every, name)? {
             return Some(Change::Error(message));
         }
@@ -1109,6 +1184,8 @@ fn project_write_after(
         return None;
     }
     let file = ctx.root.join("work").join("projects.yaml");
+    #[cfg(test)]
+    competing_writer::before_lock(&file);
     let done = under_lock(ctx, || -> Option<Change> {
         let again = plan(&store)?;
         if again != first {
@@ -5401,4 +5478,72 @@ fn indie_review_text(
         );
     }
     said(stdout, 0)
+}
+
+#[cfg(test)]
+mod competing_writer {
+    use super::*;
+    use std::{cell::Cell, env, fs, process::Command};
+
+    thread_local! {
+        static REPLACE: Cell<Option<&'static str>> = const { Cell::new(None) };
+    }
+
+    pub(super) fn before_lock(path: &Path) {
+        if let Some(text) = REPLACE.take() {
+            let next = path.with_extension("next");
+            fs::write(&next, text).unwrap();
+            fs::rename(next, path).unwrap();
+        }
+    }
+
+    fn check(command: &str, tail: &[&str], changed: &'static str) {
+        // Isolate the vault paths from the rest of the test binary.
+        if env::var_os("CB_PROJECT_WRITER_TEST").is_none() {
+            let home = tempfile::tempdir().unwrap();
+            let output = Command::new(env::current_exe().unwrap())
+                .args(["--exact", std::thread::current().name().unwrap()])
+                .env_clear()
+                .env("HOME", home.path())
+                .env("CB_PROJECT_WRITER_TEST", "1")
+                .env("CAREERBREW_HOME", home.path().join("records"))
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{output:?}");
+            assert_eq!(
+                fs::read_to_string(home.path().join("records/work/projects.yaml")).unwrap(),
+                changed
+            );
+            return;
+        }
+        let root = PathBuf::from(env::var_os("CAREERBREW_HOME").unwrap());
+        fs::create_dir_all(root.join("work")).unwrap();
+        fs::write(root.join(".plaintext"), "").unwrap();
+        let path = root.join("work/projects.yaml");
+        fs::write(&path, "projects: {alpha: {}, beta: {}}\n").unwrap();
+        let ctx = Ctx {
+            root,
+            env: &crate::Env {
+                columns: None,
+                stdout_is_terminal: false,
+                caps: crate::events::Caps::from_env(|_| None),
+            },
+            reg: &crate::registry::Registry::load().unwrap(),
+        };
+        let args: Vec<_> = tail.iter().map(|s| (*s).to_owned()).collect();
+        let parsed = crate::args::parse(ctx.reg, command, &args).unwrap();
+        REPLACE.set(Some(changed));
+        assert!(serve(command, &parsed, &ctx).is_none());
+        assert!(REPLACE.take().is_none(), "did not reach the lock");
+        assert_eq!(fs::read_to_string(path).unwrap(), changed);
+    }
+
+    #[test]
+    fn removal_preserves_a_new_reference() {
+        check(
+            "work.project.remove",
+            &["alpha", "--yes"],
+            "projects: {alpha: {}, beta: {links: [alpha]}}\n",
+        );
+    }
 }
