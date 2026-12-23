@@ -454,3 +454,41 @@ fn the_weekly_comparison_detects_a_planted_difference() {
     assert_ne!(a.stdout, b.stdout);
     assert_ne!(a.files, b.files);
 }
+
+#[test]
+fn weekly_metrics_export_keeps_its_file_private_and_replaces_a_hard_link() {
+    use std::{fs, os::unix::fs::PermissionsExt, process::Command};
+
+    strict(NOW);
+    let h = home("weekly-safe-write", &[SHARE_ON, PLAIN, ID], true);
+    let original = h.data.join("work/original.json");
+    fs::create_dir_all(original.parent().unwrap()).unwrap();
+    fs::write(&original, "synthetic original").unwrap();
+    let dir = h.home.join("export");
+    fs::create_dir(&dir).unwrap();
+    let output = dir.join("weekly-2026-W47.json");
+    fs::hard_link(&original, &output).unwrap();
+
+    let mut cmd = Command::new("/bin/sh");
+    base(&mut cmd, &h);
+    let run = cmd
+        .args([
+            "-c",
+            "umask 022; exec \"$@\"",
+            "sh",
+            BIN,
+            "metrics",
+            "weekly",
+        ])
+        .env("CAREERBREW_METRICS_DIR", &dir)
+        .output()
+        .unwrap();
+    assert!(run.status.success(), "{run:?}");
+    assert_eq!(fs::read_to_string(original).unwrap(), "synthetic original");
+    assert_eq!(
+        fs::metadata(&output).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    let payload: serde_json::Value = serde_json::from_slice(&fs::read(output).unwrap()).unwrap();
+    assert!(payload["metrics"].is_object());
+}
