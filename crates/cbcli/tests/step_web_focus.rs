@@ -255,6 +255,37 @@ fn check_installed_plugin_dashboard(home: &Home) {
     }
 }
 
+fn check_focus_projects() {
+    let case: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/web_focus_projects.json")).unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join("data");
+    for (name, text) in case["files"].as_object().unwrap() {
+        let path = root.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text.as_str().unwrap()).unwrap();
+    }
+    std::env::set_var("HOME", home.path());
+    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
+    std::env::set_var("CAREERBREW_NOW", case["now"].as_str().unwrap());
+    let state = State::new(
+        Context::from_env().unwrap(),
+        8765,
+        Some("synthetic".into()),
+        "web/dist".into(),
+    );
+    let answers = case["answer"].as_object().unwrap();
+    assert_eq!(answers.len(), 5);
+    for (route, answer) in answers {
+        let Outcome::Answer(served) = get(&state, route) else {
+            panic!("{route} forwarded");
+        };
+        assert_eq!(served.status, 200, "{route}");
+        assert_eq!(served.body, answer.as_str().unwrap().as_bytes(), "{route}");
+    }
+}
+
 fn check_plugin_ticket_links() {
     let cases: Vec<serde_json::Value> =
         serde_json::from_str(include_str!("fixtures/web_plugin_inbox_links.json")).unwrap();
@@ -635,6 +666,7 @@ fn the_focus_blocks_answer_as_python() {
         std::env::remove_var("CAREERBREW_NOW");
     }
     check_plugin_ticket_links();
+    check_focus_projects();
     check_team_schedule();
     check_replacement_ladders();
     check_local_calendar_text();

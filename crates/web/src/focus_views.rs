@@ -226,11 +226,7 @@ fn stale_sources_in(
         if !unique(record) {
             return None;
         }
-        let limit: i64 = match mget(record, "stale_after_days") {
-            None => 7,
-            Some(Canon::Int(days)) => days.to_string().parse().ok()?,
-            Some(_) => return None,
-        };
+        let limit = careerbrew_projects::views::stale_days(mget(record, "stale_after_days"))?;
         if mget(record, "archived_at").is_some_and(truthy) {
             continue;
         }

@@ -128,6 +128,16 @@ fn texts(items: &[Canon]) -> Option<Vec<String>> {
         .collect()
 }
 
+/// The saved project limit, including an older YAML number stored as text.
+pub fn stale_days(value: Option<&Canon>) -> Option<i64> {
+    match value {
+        None => Some(7),
+        Some(Canon::Int(days)) => days.to_string().parse().ok(),
+        Some(Canon::Str(days)) => days.trim().parse().ok(),
+        _ => None,
+    }
+}
+
 /// `date.fromisoformat` for the one spelling this port reads.
 fn day(value: &str) -> Option<NaiveDate> {
     (value.len() == 10)
@@ -350,6 +360,15 @@ pub fn prep(name: &str, pairs: &Pairs) -> Option<Canon> {
 impl<'a> Projects<'a> {
     /// `records` is the `projects` mapping of `work/projects.yaml`.
     pub fn read(records: &'a Pairs, reading: &Reading) -> Option<Self> {
+        Self::read_records(records, reading, true)
+    }
+
+    /// Watch lists skip promises before reading their details.
+    pub fn read_watched(records: &'a Pairs, reading: &Reading) -> Option<Self> {
+        Self::read_records(records, reading, false)
+    }
+
+    fn read_records(records: &'a Pairs, reading: &Reading, include_promises: bool) -> Option<Self> {
         let today = reading.now.date_naive();
         let mut every = Vec::new();
         for (name, record) in records {
@@ -357,6 +376,10 @@ impl<'a> Projects<'a> {
                 return None;
             };
             let pairs = map(record)?;
+            let kind = text(pairs, "kind")?;
+            if !include_promises && kind == "promise" {
+                continue;
+            }
             for key in ["title", "group", "parent"] {
                 if !matches!(get(pairs, key), None | Some(Canon::Null | Canon::Str(_))) {
                     return None;
@@ -371,12 +394,7 @@ impl<'a> Projects<'a> {
             ] {
                 stamp_text(pairs, key)?;
             }
-            let kind = text(pairs, "kind")?;
-            let limit = match get(pairs, "stale_after_days") {
-                None => 7,
-                Some(Canon::Int(days)) => days.to_string().parse().ok()?,
-                _ => return None,
-            };
+            let limit = stale_days(get(pairs, "stale_after_days"))?;
             let Canon::List(sources) = get(pairs, "sources")? else {
                 return None;
             };

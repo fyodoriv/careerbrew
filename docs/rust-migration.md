@@ -12244,6 +12244,8 @@ They also show its project, if one links to the task. Focus explains a
 missing ladder or level and reads stale HTTP links with either scheme case.
 The stale view also recognizes links with a query or fragment on the host
 root, and links with IPv6 addresses or international domain names.
+Focus and Work Projects read older source age limits stored as text.
+Work Projects uses the same project and prep gates as the Work dashboard.
 
 Today, Week, the day log and the planner parts of Focus read team work
 hours and work days when personal settings omit them. Today, Week and the
