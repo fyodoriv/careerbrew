@@ -249,26 +249,12 @@ fn py_list(items: &[String]) -> Option<String> {
     Some(format!("[{}]", out.join(", ")))
 }
 
-/// True when `out/reports` holds only plain files (Python unlinks each).
-fn reports_plain(ctx: &Ctx) -> Option<()> {
-    let Ok(entries) = std::fs::read_dir(reports_folder(ctx)) else {
-        return Some(());
-    };
-    for entry in entries {
-        let meta = std::fs::symlink_metadata(entry.ok()?.path()).ok()?;
-        if !meta.is_file() {
-            return None;
-        }
-    }
-    Some(())
-}
-
 /// `machine.yaml` as `set_role("corporate")` writes it: `{**info(), "role":
 /// "corporate", "label": info().get("label") or "corporate"}`; None for a
 /// file or label Python could read another way.
 fn machine_yaml(store: &careerbrew_vault::store::Store, ctx: &Ctx) -> Option<String> {
     let path = ctx.root.join("machine.yaml");
-    let mut pairs = match store.read_yaml(&path, Canon::Map(Vec::new()), true).ok()? {
+    let mut pairs = match store.read_yaml(&path, Canon::Map(Vec::new()), false).ok()? {
         Canon::Map(pairs) => pairs,
         Canon::Null => Vec::new(),
         _ => return None,
@@ -705,11 +691,13 @@ fn run_checked(args: &Parsed, ctx: &Ctx, writing: &mut bool) -> Option<Outcome> 
     )]);
     let sources_text = crate::pyyaml::safe_dump(&sources)?;
     let corporate = careerbrew_setup::machine::role().ok()? == "corporate";
-    let machine_text = if corporate {
+    let transition = if corporate {
         None
     } else {
-        reports_plain(ctx)?;
-        Some(machine_yaml(&store, ctx)?)
+        match super::super::rust07::corporate_transition(ctx, &store)? {
+            Ok(plan) => Some((plan, machine_yaml(&store, ctx)?)),
+            Err(message) => return ctx.python_error("machine.new-user", "roleerror", &message),
+        }
     };
 
     let prof_path = ctx.root.join("profile.yaml");
@@ -736,14 +724,11 @@ fn run_checked(args: &Parsed, ctx: &Ctx, writing: &mut bool) -> Option<Outcome> 
             .next()
             .unwrap_or_default(),
     };
-    if let Some(text) = &machine_text {
-        careerbrew_setup::machine::set_role("corporate", "").ok()?;
-        // The setup crate writes its keys sorted; Python keeps the file's
-        // order, then `role`, then `label`.
+    if let Some((plan, text)) = transition {
+        plan.apply(&ctx.root, &store)?;
         store
-            .write_text(&ctx.root.join("machine.yaml"), text)
+            .write_text(&ctx.root.join("machine.yaml"), &text)
             .ok()?;
-        // The corporate role change can replace an untouched example profile.
         prof = read_profile()?;
     }
     let placeholder = |v: Option<&Canon>, word: &str| match v {

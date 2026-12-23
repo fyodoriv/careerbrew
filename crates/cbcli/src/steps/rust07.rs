@@ -402,9 +402,9 @@ fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         value if !super::rust24::truthy(&value) => Vec::new(),
         _ => return None,
     };
-    let profile_change = if role == "corporate" {
-        match corporate_profile(ctx, &store)? {
-            Ok(profile) => profile,
+    let transition = if role == "corporate" {
+        match corporate_transition(ctx, &store)? {
+            Ok(plan) => Some(plan),
             Err(message) => return ctx.python_error("machine.set", "roleerror", &message),
         }
     } else {
@@ -423,12 +423,8 @@ fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let Some(text) = crate::pyyaml::safe_dump(&Canon::Map(pairs)) else {
         return failed();
     };
-    if let Some(profile) = profile_change {
-        if store.prepare_write_key().is_err()
-            || store
-                .write_text(&ctx.root.join(PROFILE_FILE), &profile)
-                .is_err()
-        {
+    if let Some(plan) = transition {
+        if plan.apply(&ctx.root, &store).is_none() {
             return failed();
         }
     }
@@ -443,11 +439,43 @@ fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     })
 }
 
-/// Plan a corporate transition that needs no job-hunt files removed.
-fn corporate_profile(
+pub(super) struct CorporateTransition {
+    profile: Option<String>,
+    templates: Vec<(PathBuf, String)>,
+    disposable: Vec<PathBuf>,
+    folders: Vec<PathBuf>,
+}
+
+impl CorporateTransition {
+    pub(super) fn apply(self, root: &Path, store: &careerbrew_vault::store::Store) -> Option<()> {
+        // Check again before deleting anything. Remove only named files,
+        // then empty folders, so a new file cannot vanish in a recursive delete.
+        for (path, expected) in &self.templates {
+            if store.read_text_nofollow(path, false).ok()? != *expected {
+                return None;
+            }
+        }
+        store.prepare_write_key().ok()?;
+        for (path, _) in self.templates {
+            std::fs::remove_file(path).ok()?;
+        }
+        for path in self.disposable {
+            std::fs::remove_file(path).ok()?;
+        }
+        for path in self.folders {
+            std::fs::remove_dir(path).ok()?;
+        }
+        if let Some(profile) = self.profile {
+            store.write_text(&root.join(PROFILE_FILE), &profile).ok()?;
+        }
+        Some(())
+    }
+}
+
+pub(super) fn corporate_transition(
     ctx: &Ctx,
     store: &careerbrew_vault::store::Store,
-) -> Option<Result<Option<String>, String>> {
+) -> Option<Result<CorporateTransition, String>> {
     use careerbrew_setup::machine;
 
     let profile = ctx.root.join(PROFILE_FILE);
@@ -474,9 +502,25 @@ fn corporate_profile(
     if goals > 0 {
         return Some(Err("job-hunt goals found in goals.yaml (interview or job-search, upcoming or past); move the file to your personal machine, then retry".into()));
     }
-    for folder in machine::PERSONAL_DIRS {
-        if !absent(&ctx.root.join(folder))? {
+    let examples = examples_dir()?;
+    let mut plan = CorporateTransition {
+        profile: untouched.then(|| machine::work_profile(&text)),
+        templates: Vec::new(),
+        disposable: Vec::new(),
+        folders: Vec::new(),
+    };
+    for name in machine::PERSONAL_DIRS {
+        let folder = ctx.root.join(name);
+        if absent(&folder)? {
+            continue;
+        }
+        if !std::fs::symlink_metadata(&folder).ok()?.is_dir() {
             return None;
+        }
+        if !corporate_templates(ctx, store, &examples, &folder, &mut plan)? {
+            return Some(Err(format!(
+                "job-hunt data found in {name}/; move it to your personal machine, then retry (a backup holds the whole data folder: move one only when this install holds no employer data)"
+            )));
         }
     }
     let out = ctx.root.join("out");
@@ -488,14 +532,66 @@ fn corporate_profile(
             let entry = entry.ok()?;
             let basename = entry.file_name();
             let name = basename.to_str()?;
-            if matches!(name, "strategy.md" | "progress.html" | "reports")
+            if name == "reports" {
+                if !entry.file_type().ok()?.is_dir() {
+                    return None;
+                }
+                for report in std::fs::read_dir(entry.path()).ok()? {
+                    let report = report.ok()?;
+                    if !report.file_type().ok()?.is_file() {
+                        return None;
+                    }
+                    plan.disposable.push(report.path());
+                }
+            } else if matches!(name, "strategy.md" | "progress.html")
                 || (name.starts_with("interview-") && name.ends_with(".md"))
             {
-                return None;
+                if !entry.file_type().ok()?.is_file() {
+                    return None;
+                }
+                plan.disposable.push(entry.path());
             }
         }
     }
-    Some(Ok(untouched.then(|| machine::work_profile(&text))))
+    Some(Ok(plan))
+}
+
+fn corporate_templates(
+    ctx: &Ctx,
+    store: &careerbrew_vault::store::Store,
+    examples: &Path,
+    folder: &Path,
+    plan: &mut CorporateTransition,
+) -> Option<bool> {
+    for entry in std::fs::read_dir(folder).ok()? {
+        let entry = entry.ok()?;
+        let path = entry.path();
+        let kind = entry.file_type().ok()?;
+        if kind.is_dir() {
+            if !corporate_templates(ctx, store, examples, &path, plan)? {
+                return Some(false);
+            }
+        } else if kind.is_file() {
+            let basename = entry.file_name();
+            let name = basename.to_str()?;
+            if name == ".DS_Store" || (name.starts_with('.') && name.ends_with(".lock")) {
+                plan.disposable.push(path);
+                continue;
+            }
+            let example = examples.join(path.strip_prefix(&ctx.root).ok()?);
+            let Ok(expected) = std::fs::read_to_string(example) else {
+                return Some(false);
+            };
+            if store.read_text_nofollow(&path, false).ok()? != expected {
+                return Some(false);
+            }
+            plan.templates.push((path, expected));
+        } else {
+            return None;
+        }
+    }
+    plan.folders.push(folder.to_path_buf());
+    Some(true)
 }
 
 /// True when `path` is absent: no file, folder or link (even a broken one).
@@ -1638,7 +1734,7 @@ fn select_team(ctx: &Ctx, name: &str) -> Option<Outcome> {
         Err(LayerError::Unsupported) => None,
         Err(LayerError::NoUniqueTeam) => Some(Err(())),
         Ok(_) => {
-            let mut fields = super::rust24::read_map(&store, &settings)?;
+            let mut fields = super::rust05::editable_settings(&ctx.root, &store)?;
             super::rust24::put(&mut fields, "selected_team", team.clone());
             let yaml = crate::pyyaml::safe_dump(&Canon::Map(fields))?;
             let line = said(ctx, &installed, "Team settings selected.")?;

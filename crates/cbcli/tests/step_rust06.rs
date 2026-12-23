@@ -239,6 +239,34 @@ fn sync_uses_a_standard_base64_key_saved_by_pair_join() {
     assert_eq!(import(&Side::Native), import(&Side::Python));
 }
 
+#[test]
+fn sync_export_accepts_a_normalized_relative_bundle_path() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "sync-relative-path",
+        cli: &[&["pair", "init"]],
+        files: &[("settings.yaml", SETTINGS)],
+    });
+    let file = "./exports//./bundle.enc";
+    let run = |side| {
+        restore(&home);
+        std::fs::create_dir(home.home.join("exports")).unwrap();
+        let got = observe_configured(&home, &["sync", "export", file], side, |cmd| {
+            cmd.current_dir(&home.home);
+        });
+        assert_eq!(got.code, Some(0), "{got:?}");
+        assert!(got.stdout.contains(file), "{got:?}");
+        (
+            got,
+            open_bundle(
+                &home,
+                home.home.join("exports/bundle.enc").to_str().unwrap(),
+            ),
+        )
+    };
+    assert_eq!(run(&Side::Native), run(&Side::Python));
+}
+
 /// The bundle's `at` is UTC, also for a pinned local time outside UTC.
 #[test]
 fn sync_export_stamps_a_local_time_in_utc() {

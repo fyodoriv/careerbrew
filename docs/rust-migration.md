@@ -12273,6 +12273,16 @@ A data alias uses the resolved record's visibility rules, and a link outside the
 
 The remaining ports cover command deployment, extensions and moving plugin evidence, role changes that need job-hunt cleanup, broader terminal renderers, and unsupported settings and data shapes.
 
+### Settings and role transition follow-up (#1834)
+
+A profile edit preserves unrelated nested values and comments while replacing the requested single-line field.
+Selecting a team preserves decimal settings and recomputes the update under the settings lock.
+Sync export accepts normalized relative paths and checks the resolved destination before saving the bundle.
+
+A corporate transition checks all job-hunt folders before cleanup.
+It removes matching examples and derived reports and keeps work records.
+New-user setup uses the same role-transition checks before it installs a plugin or changes the profile.
+
 ## Real hand-overs to Python (#1602)
 
 **Hypothesis.** Fewer than 15 command and reason pairs account for at

@@ -1068,149 +1068,88 @@ fn data_set_fail(ctx: &Ctx) -> Option<Outcome> {
     ok(PROFILE_FAIL.to_owned(), 1)
 }
 
-/// How PyYAML resolves a scalar this reader accepts.
-#[derive(PartialEq)]
-enum Tag {
-    Str,
-    Null,
-    Other,
-}
-
-/// One top-level profile entry: its key and, for a one-line scalar, the
-/// scalar's span (start, end) and tag; None for a block sequence.
-struct ProfileEntry {
-    key: String,
-    scalar: Option<(usize, usize, Tag)>,
-}
-
-const YAML_BOOLS: &[&str] = &[
-    "yes", "Yes", "YES", "no", "No", "NO", "true", "True", "TRUE", "false", "False", "FALSE", "on",
-    "On", "ON", "off", "Off", "OFF",
-];
-
-/// The length and tag of the scalar at the start of `v`, when the rest of
-/// the line after it is only spaces and a comment; None for any form this
-/// reader does not prove PyYAML reads the same way.
-fn yaml_scalar(v: &str) -> Option<(usize, Tag)> {
-    let (len, tag) = match v.as_bytes().first()? {
-        b'"' => {
-            let close = v[1..].find('"')? + 1;
-            if v[1..close].contains('\\') {
-                return None;
-            }
-            (close + 1, Tag::Str)
-        }
-        b'\'' => {
-            let close = v[1..].find('\'')? + 1;
-            if v.as_bytes().get(close + 1) == Some(&b'\'') {
-                return None;
-            }
-            (close + 1, Tag::Str)
-        }
-        first if first.is_ascii_alphanumeric() => {
-            let run = v
-                .bytes()
-                .take_while(|b| b.is_ascii_alphanumeric() || b" ._/@+(),'-".contains(b))
-                .count();
-            let value = v[..run].trim_end_matches(' ');
-            let tag = if first.is_ascii_digit() {
-                // A digit-led plain scalar may resolve to an int, a float or
-                // a timestamp; only a plain decimal int is certain.
-                if !value.bytes().all(|b| b.is_ascii_digit())
-                    || (value.len() > 1 && value.starts_with('0'))
-                {
-                    return None;
+/// Find the end of a single-line scalar before a YAML comment.
+fn profile_scalar_end(value: &str) -> Option<usize> {
+    let mut chars = value.char_indices().peekable();
+    let (_, first) = chars.next()?;
+    if matches!(first, '"' | '\'') {
+        while let Some((offset, ch)) = chars.next() {
+            if ch == '\\' && first == '"' {
+                chars.next()?;
+            } else if ch == first {
+                if first == '\'' && chars.peek().is_some_and(|(_, next)| *next == first) {
+                    chars.next();
+                } else {
+                    let end = offset + 1;
+                    let rest = &value[end..];
+                    let tail = rest.trim_start_matches(' ');
+                    return (tail.is_empty() || (tail.starts_with('#') && tail.len() < rest.len()))
+                        .then_some(end);
                 }
-                Tag::Other
-            } else if YAML_BOOLS.contains(&value) {
-                Tag::Other
-            } else if ["null", "Null", "NULL"].contains(&value) {
-                Tag::Null
-            } else {
-                Tag::Str
-            };
-            (value.len(), tag)
+            }
         }
-        _ => return None,
-    };
-    let rest = &v[len..];
-    let after = rest.trim_start_matches(' ');
-    let comment_ok = after.is_empty() || (after.starts_with('#') && after.len() < rest.len());
-    comment_ok.then_some((len, tag))
-}
-
-/// The top-level entries of a profile in the subset of YAML this reader
-/// knows PyYAML composes the same way: printable ASCII lines, `key: scalar`
-/// entries at column 0 with lowercase keys, one-line scalars, comments, and
-/// block sequences of scalars under an empty value. None for anything else.
-fn profile_entries(text: &str) -> Option<Vec<ProfileEntry>> {
-    if !text
-        .bytes()
-        .all(|b| b == b'\n' || (0x20..0x7f).contains(&b))
-    {
         return None;
     }
-    let mut entries: Vec<ProfileEntry> = Vec::new();
-    // True while the last entry's value is empty, so a sequence may follow;
-    // the sequence's indent once one item is seen.
-    let mut open_empty = false;
-    let mut seq_indent: Option<usize> = None;
+    if matches!(first, '|' | '>' | '!' | '&' | '*') {
+        return None;
+    }
+    let comment = value
+        .match_indices(" #")
+        .next()
+        .map_or(value.len(), |(offset, _)| offset);
+    Some(value[..comment].trim_end_matches(' ').len())
+}
+
+/// Locate only the requested scalar spans. The full YAML map is validated
+/// separately, so nested values and comments on other fields stay intact.
+fn profile_spans<'a>(
+    text: &str,
+    fields: &[(&'a str, &'a str)],
+) -> Option<Vec<(&'a str, usize, usize)>> {
+    let mut spans = Vec::new();
+    let mut target = false;
     let mut offset = 0;
     for line in text.split_inclusive('\n') {
         let start = offset;
         offset += line.len();
-        let body = line.strip_suffix('\n').unwrap_or(line);
-        let rest = body.trim_start_matches(' ');
-        let indent = body.len() - rest.len();
-        if rest.is_empty() || rest.starts_with('#') {
+        let body = line.trim_end_matches('\n');
+        let stripped = body.trim_start_matches(' ');
+        if stripped.is_empty() || stripped.starts_with('#') {
             continue;
         }
-        if let Some(item) = rest.strip_prefix("- ") {
-            if !open_empty || seq_indent.is_some_and(|at| at != indent) {
+        if stripped.len() != body.len() || stripped.starts_with("- ") {
+            if target {
                 return None;
             }
-            yaml_scalar(item.trim_start_matches(' '))?;
-            seq_indent = Some(indent);
-            entries.last_mut()?.scalar = None;
             continue;
         }
-        if indent > 0 {
-            return None;
+        let (raw_key, after) = body.split_once(':')?;
+        let spelling = raw_key.trim_end_matches(' ');
+        let spelling = spelling
+            .strip_prefix('"')
+            .and_then(|v| v.strip_suffix('"'))
+            .or_else(|| {
+                spelling
+                    .strip_prefix('\'')
+                    .and_then(|v| v.strip_suffix('\''))
+            })
+            .unwrap_or(spelling);
+        target = false;
+        if let Some((_, value)) = fields.iter().find(|(name, _)| *name == spelling) {
+            target = true;
+            let colon_end = start + raw_key.len() + 1;
+            let scalar = after.trim_start_matches(' ');
+            if scalar.is_empty() || (scalar.starts_with('#') && scalar.len() < after.len()) {
+                spans.push((*value, colon_end, colon_end));
+            } else if after.starts_with(' ') {
+                let at = colon_end + after.len() - scalar.len();
+                spans.push((*value, at, at + profile_scalar_end(scalar)?));
+            } else {
+                return None;
+            }
         }
-        let key_len = rest
-            .bytes()
-            .take_while(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'_')
-            .count();
-        let key = &rest[..key_len];
-        if key.is_empty()
-            || key.as_bytes()[0].is_ascii_digit()
-            || YAML_BOOLS.contains(&key)
-            || key == "null"
-            || entries.iter().any(|entry| entry.key == key)
-        {
-            return None;
-        }
-        let after = rest[key_len..].strip_prefix(':')?;
-        let colon_end = start + key_len + 1;
-        let value = after.trim_start_matches(' ');
-        open_empty = false;
-        seq_indent = None;
-        let scalar = if value.is_empty() || (value.starts_with('#') && value.len() < after.len()) {
-            open_empty = true;
-            (colon_end, colon_end, Tag::Null)
-        } else if after.starts_with(' ') {
-            let at = colon_end + (after.len() - value.len());
-            let (len, tag) = yaml_scalar(value)?;
-            (at, at + len, tag)
-        } else {
-            return None;
-        };
-        entries.push(ProfileEntry {
-            key: key.to_owned(),
-            scalar: Some(scalar),
-        });
     }
-    (!entries.is_empty()).then_some(entries)
+    Some(spans)
 }
 
 /// `json.dumps(value, ensure_ascii=False)` for printable ASCII.
@@ -1233,23 +1172,35 @@ fn profile_update(raw: &[u8], fields: &[(&str, &str)]) -> Option<String> {
         return None;
     }
     let mut text = std::str::from_utf8(raw).ok()?.to_owned();
-    let entries = profile_entries(&text)?;
-    let mut found = Vec::new();
+    let parse =
+        |text: &str| careerbrew_vault::json_yaml::settings_for_edit_with_decimals(text).ok();
+    let Canon::Map(mut expected) = parse(&text)? else {
+        return None;
+    };
+    let mut found = profile_spans(&text, fields)?;
     let mut missing = Vec::new();
+    let mut present = 0;
     for (name, value) in fields {
-        match entries.iter().find(|entry| entry.key == *name) {
-            None => missing.push((*name, *value)),
-            Some(entry) => {
-                let (start, end, tag) = entry.scalar.as_ref()?;
-                if *tag == Tag::Other {
-                    return None;
-                }
-                found.push((*start, *end, *value));
+        match expected
+            .iter_mut()
+            .find(|(key, _)| matches!(key, Canon::Str(key) if key == name))
+        {
+            None => {
+                missing.push((*name, *value));
+                expected.push((Canon::Str((*name).into()), Canon::Str((*value).into())));
             }
+            Some((_, old @ (Canon::Str(_) | Canon::Null))) => {
+                present += 1;
+                *old = Canon::Str((*value).into());
+            }
+            Some(_) => return None,
         }
     }
-    found.sort_by_key(|row| std::cmp::Reverse(row.0));
-    for (start, end, value) in found {
+    if found.len() != present {
+        return None;
+    }
+    found.sort_by_key(|row| std::cmp::Reverse(row.1));
+    for (value, start, end) in found {
         let separator = if start == end { " " } else { "" };
         text = format!(
             "{}{separator}{}{}",
@@ -1266,7 +1217,7 @@ fn profile_update(raw: &[u8], fields: &[(&str, &str)]) -> Option<String> {
         }
         text = grown;
     }
-    Some(text)
+    (parse(&text)? == Canon::Map(expected)).then_some(text)
 }
 
 fn data_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {

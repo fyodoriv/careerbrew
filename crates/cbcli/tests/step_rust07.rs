@@ -318,6 +318,59 @@ fn machine_set_corporate_preserves_a_used_work_home() {
     );
 }
 
+#[test]
+fn selecting_a_team_preserves_structured_settings_and_decimals() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "team-with-decimal-settings",
+        cli: &[&["plugin", "add", "~/team-plugin"]],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "retention: {ratio: 0.5, labels: [work, notes]}\n",
+            ),
+            (
+                "../home/team-plugin/careerbrew-plugin.yaml",
+                "name: team-plugin\nversion: '1'\nteam_settings: teams.yaml\n",
+            ),
+            (
+                "../home/team-plugin/teams.yaml",
+                "default-team: {work_end: '16:30'}\n",
+            ),
+        ],
+    });
+    assert_same(
+        &home,
+        &["settings", "team", "default-team"],
+        true,
+        "structured team settings",
+    );
+    let saved = std::fs::read_to_string(home.data.join("settings.yaml")).unwrap();
+    assert!(saved.contains("ratio: 0.5"));
+}
+
+#[test]
+fn corporate_transition_removes_only_sample_files_and_derived_reports() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "machine-set-initialized-home",
+        cli: &[&["init"]],
+        files: &[
+            (".plaintext", ""),
+            ("work/note.md", "keep this note\n"),
+            ("out/strategy.md", "synthetic generated strategy\n"),
+            ("out/reports/preview.html", "synthetic generated report\n"),
+            ("out/keep.md", "keep this file\n"),
+        ],
+    });
+    assert!(machine_set(&home, &["machine", "set", "corporate"], true));
+    assert!(!home.data.join("out/reports/preview.html").exists());
+    assert!(!home.data.join("out/strategy.md").exists());
+    assert!(home.data.join("out/keep.md").is_file());
+    assert!(home.data.join("work/note.md").is_file());
+}
+
 /// Negative controls: two labels give different files, an invalid role is
 /// refused by the argument reader, and a refusal writes nothing.
 #[test]
@@ -347,10 +400,13 @@ fn machine_set_negative_controls() {
         cli: &[],
         files: &[(".plaintext", ""), ("jobs/note.md", "keep")],
     });
-    common::assert_refused_unwritten(
-        &used,
-        &["machine", "set", "corporate"],
-        "job data needs a cleanup decision",
+    let args = ["machine", "set", "corporate"];
+    assert!(machine_set(&used, &args, true));
+    let denied = observe(&used, &args, &Side::Native);
+    assert_eq!(denied.code, Some(2));
+    assert_eq!(
+        std::fs::read(used.data.join("jobs/note.md")).unwrap(),
+        b"keep"
     );
 }
 
