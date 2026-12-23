@@ -1,11 +1,12 @@
-//! Saved Indie board rows that can be read without refreshing the checkout.
+//! Indie board rows from saved records and local checkout facts.
+mod local;
 use super::{indie_amount, mget, truthy, unique, Pairs};
 use crate::json::{self, J};
 use crate::views::canon_to_j;
 use careerbrew_projects::python_round;
-use careerbrew_vault::canon::Canon;
-use chrono::{Datelike, NaiveDate, TimeDelta};
-use std::path::Path;
+use careerbrew_vault::{canon::Canon, transfer::Context};
+use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, TimeDelta};
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 const WINDOW_DAYS: i64 = 28;
@@ -200,6 +201,8 @@ fn goal(bet: &Pairs, id: &str) -> Option<J> {
 }
 
 struct Snapshot<'a> {
+    ctx: &'a Context,
+    at: DateTime<FixedOffset>,
     today: NaiveDate,
     day_cutoff: String,
     month: String,
@@ -217,6 +220,11 @@ struct Project {
     revenue: Option<f64>,
     hours: Option<f64>,
     unknown: usize,
+    rust: bool,
+    open_tasks: i64,
+    outcomes: i64,
+    attention: u8,
+    cache: Option<(PathBuf, Canon)>,
 }
 
 fn saved_project(snapshot: &Snapshot<'_>, id: &str, bet: &Pairs) -> Option<Project> {
@@ -224,11 +232,11 @@ fn saved_project(snapshot: &Snapshot<'_>, id: &str, bet: &Pairs) -> Option<Proje
     if !path.is_absolute() {
         return None;
     }
-    match path.metadata() {
-        Ok(info) if !info.is_dir() => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+    let exists = match path.metadata() {
+        Ok(info) => info.is_dir(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
         _ => return None,
-    }
+    };
     let state = value(bet, "state", json::s("proposed"))?;
     let active = state == json::s("active");
     let proposed = state == json::s("proposed");
@@ -271,16 +279,65 @@ fn saved_project(snapshot: &Snapshot<'_>, id: &str, bet: &Pairs) -> Option<Proje
         .map(|row| indie_amount(mget(row, "hours")?))
         .collect::<Option<Vec<_>>>()?;
     let hours = total(hours.into_iter()).map(|value| python_round(value, 2));
-    let goal = goal(bet, id)?;
-    let github = OnceLock::get_or_init(&GITHUB, || {
-        regex::Regex::new(r"github\.com[:/][A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:\.git)?/?$").unwrap()
+    let github = GITHUB.get_or_init(|| {
+        regex::Regex::new(r"github\.com[:/]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?$")
+            .unwrap()
     });
-    let no_github = if string(bet, "origin").is_some_and(|origin| github.is_match(origin)) {
+    let repo = string(bet, "origin")
+        .and_then(|origin| github.captures(origin))
+        .and_then(|captures| captures.get(1))
+        .map(|repo| repo.as_str());
+    let no_github = if repo.is_some() {
         "gh is missing or signed out (gh auth login), or origin is not a GitHub repo: careerbrew indie dashboard --refresh after"
     } else {
         "origin is not a GitHub repo"
     };
-    let mut reasons = vec![json::s("its folder is gone")];
+    let (local, cache) = if exists {
+        let fixed = std::env::var("CAREERBREW_NOW")
+            .ok()
+            .is_some_and(|pin| DateTime::parse_from_rfc3339(&pin).is_ok());
+        let zone = if fixed {
+            None
+        } else {
+            Some(crate::token::zone_name(snapshot.ctx).parse().ok()?)
+        };
+        let red_first = crate::views::effective_values(snapshot.ctx)?
+            .into_iter()
+            .any(|(key, value)| key == "indie_red_first" && value == serde_json::Value::Bool(true));
+        (
+            Some(local::Facts::read(
+                path,
+                snapshot.at,
+                zone,
+                if active { id } else { "" },
+                no_github,
+                repo,
+                red_first,
+            )?),
+            Some(local::cache(
+                snapshot.ctx,
+                path,
+                bet,
+                id,
+                repo.is_some(),
+                snapshot.at,
+            )?),
+        )
+    } else {
+        (None, None)
+    };
+    let goal = if has(bet, "goal") {
+        goal(bet, id)?
+    } else {
+        local
+            .as_ref()
+            .and_then(|facts| facts.goal.clone())
+            .unwrap_or(goal(bet, id)?)
+    };
+    let mut reasons = Vec::new();
+    if !exists {
+        reasons.push(json::s("its folder is gone"));
+    }
     if held {
         reasons.push(json::s("its metric was under the pivot line twice: decide"));
     }
@@ -290,6 +347,7 @@ fn saved_project(snapshot: &Snapshot<'_>, id: &str, bet: &Pairs) -> Option<Proje
             -days
         )));
     }
+    let now = !reasons.is_empty();
     if proposed {
         reasons.push(json::s("no bet yet: say how it leads to income"));
     } else if active && !lacks.is_empty() {
@@ -305,31 +363,68 @@ fn saved_project(snapshot: &Snapshot<'_>, id: &str, bet: &Pairs) -> Option<Proje
     {
         reasons.push(json::s("no users or revenue source"));
     }
-    let unknown_count = 5
+    let attention = if now {
+        0
+    } else if reasons.is_empty() {
+        2
+    } else {
+        1
+    };
+    let (level, label) = [
+        ("now", "needs you now"),
+        ("soon", "look soon"),
+        ("ok", "fine"),
+    ][usize::from(attention)];
+    let license = local
+        .as_ref()
+        .and_then(|facts| facts.license)
+        .map_or(J::Null, json::s);
+    let workflow = local.as_ref().is_some_and(|facts| facts.workflow);
+    let rust = local.as_ref().is_some_and(|facts| facts.rust);
+    let unknown_count = 1
+        + usize::from(license == J::Null)
+        + usize::from(!workflow)
+        + usize::from(!rust)
+        + usize::from(!exists)
         + [users_amount, mrr_amount, income_amount]
             .iter()
             .filter(|n| n.is_none())
             .count()
         + usize::from(state == J::Null)
-        + usize::from(!has(bet, "goal"));
+        + usize::from(!has(bet, "goal") && local.as_ref().is_none_or(|facts| facts.goal.is_none()));
     let row = json::obj(vec![
         ("id", json::s(id)),
-        ("path_exists", J::Bool(false)),
-        ("read_at", json::s("")),
-        ("cached", J::Bool(true)),
+        ("path_exists", J::Bool(exists)),
+        (
+            "read_at",
+            json::s(cache.as_ref().map_or("", |cache| &cache.read_at)),
+        ),
+        (
+            "cached",
+            J::Bool(cache.as_ref().is_none_or(|cache| cache.pending.is_none())),
+        ),
         ("users", users),
         ("mrr", mrr),
         ("revenue", income),
         ("open_source", unknown(no_github)),
         (
             "license",
-            unknown("no license file, and gh could not read the repo"),
+            fact(
+                license,
+                "LICENSE file",
+                "no license file, and gh could not read the repo",
+                vec![],
+            ),
         ),
         (
             "ci",
             fact(
-                J::Null,
-                "",
+                if workflow {
+                    json::s("GitHub Actions")
+                } else {
+                    J::Null
+                },
+                ".github/workflows",
                 "no workflow folder, and gh could not read the repo",
                 vec![("status", json::s("unknown"))],
             ),
@@ -337,8 +432,8 @@ fn saved_project(snapshot: &Snapshot<'_>, id: &str, bet: &Pairs) -> Option<Proje
         (
             "rust",
             fact(
-                J::Null,
-                "",
+                if rust { J::Bool(true) } else { J::Null },
+                "Cargo.toml",
                 "no Cargo.toml, and gh could not read the language stats",
                 vec![("share_pct", J::Null)],
             ),
@@ -349,12 +444,17 @@ fn saved_project(snapshot: &Snapshot<'_>, id: &str, bet: &Pairs) -> Option<Proje
         ("release", unknown(no_github)),
         (
             "tasks",
-            fact(
-                J::Null,
-                "",
-                "the folder is gone",
-                vec![("open", unknown("no TASKS.md: add the first task"))],
-            ),
+            local
+                .as_ref()
+                .map(|facts| facts.tasks.clone())
+                .unwrap_or_else(|| {
+                    fact(
+                        J::Null,
+                        "",
+                        "the folder is gone",
+                        vec![("open", unknown("no TASKS.md: add the first task"))],
+                    )
+                }),
         ),
         (
             "bet",
@@ -381,20 +481,30 @@ fn saved_project(snapshot: &Snapshot<'_>, id: &str, bet: &Pairs) -> Option<Proje
         ("goal", goal),
         (
             "next",
-            json::obj(vec![
-                ("kind", json::s("decide")),
-                ("do", json::s("restore the folder or kill the bet")),
-            ]),
+            local
+                .as_ref()
+                .map(|facts| facts.next.clone())
+                .unwrap_or_else(|| {
+                    json::obj(vec![
+                        ("kind", json::s("decide")),
+                        ("do", json::s("restore the folder or kill the bet")),
+                    ])
+                }),
         ),
         (
             "last_commit",
-            fact(J::Null, "", "no commits", vec![("days", J::Null)]),
+            local
+                .as_ref()
+                .map(|facts| facts.last_commit.clone())
+                .unwrap_or_else(|| fact(J::Null, "", "no commits", vec![("days", J::Null)])),
         ),
         (
             "outcomes",
             fact(
-                J::Null,
-                "",
+                local
+                    .as_ref()
+                    .map_or(J::Null, |facts| J::Int(facts.outcomes)),
+                "git (feat, fix, perf)",
                 "the folder is gone",
                 vec![("days", J::Int(WINDOW_DAYS))],
             ),
@@ -405,14 +515,26 @@ fn saved_project(snapshot: &Snapshot<'_>, id: &str, bet: &Pairs) -> Option<Proje
                 optional(hours)?,
                 "indie end",
                 "no session recorded in 28 days",
-                vec![("days", J::Int(WINDOW_DAYS)), ("per_outcome", J::Null)],
+                vec![
+                    ("days", J::Int(WINDOW_DAYS)),
+                    (
+                        "per_outcome",
+                        optional(
+                            hours
+                                .zip(local.as_ref().filter(|facts| facts.outcomes > 0))
+                                .map(|(hours, facts)| {
+                                    python_round(hours / facts.outcomes as f64, 2)
+                                }),
+                        )?,
+                    ),
+                ],
             ),
         ),
         (
             "attention",
             json::obj(vec![
-                ("level", json::s("now")),
-                ("label", json::s("needs you now")),
+                ("level", json::s(level)),
+                ("label", json::s(label)),
                 ("reasons", J::List(reasons)),
             ]),
         ),
@@ -424,19 +546,34 @@ fn saved_project(snapshot: &Snapshot<'_>, id: &str, bet: &Pairs) -> Option<Proje
         revenue: income_amount,
         hours,
         unknown: unknown_count,
+        rust,
+        open_tasks: local.as_ref().map_or(0, |facts| facts.open_tasks),
+        outcomes: local.as_ref().map_or(0, |facts| facts.outcomes),
+        attention,
+        cache: cache.and_then(|cache| cache.pending),
     })
 }
 
 static GITHUB: OnceLock<regex::Regex> = OnceLock::new();
 
+pub(super) struct Board {
+    pub projects: Vec<J>,
+    pub totals: J,
+    pub unknown: i64,
+    pub cached: i64,
+    pub writes: Vec<(PathBuf, Canon)>,
+}
+
 pub(super) fn board(
-    today: NaiveDate,
+    ctx: &Context,
+    at: DateTime<FixedOffset>,
     bets: &Canon,
     measures: &[Canon],
     days: &[Canon],
     income: &[Canon],
     facts: impl FnOnce() -> Option<Vec<Canon>>,
-) -> Option<(Vec<J>, J, i64)> {
+) -> Option<Board> {
+    let today = at.date_naive();
     let entries = match bets {
         Canon::Map(top) if unique(top) => match mget(top, "bets") {
             Some(bets) => fields(bets)?.as_slice(),
@@ -466,6 +603,8 @@ pub(super) fn board(
         let last = today.with_day(1)?.pred_opt()?;
         let previous = last.with_day(1)?.pred_opt()?;
         let snapshot = Snapshot {
+            ctx,
+            at,
             today,
             day_cutoff: today
                 .checked_sub_signed(TimeDelta::days(WINDOW_DAYS))?
@@ -482,6 +621,7 @@ pub(super) fn board(
             projects.push(saved_project(&snapshot, id, bet)?);
         }
     }
+    projects.sort_by_key(|project| (project.attention, std::cmp::Reverse(project.outcomes)));
     let count = i64::try_from(projects.len()).ok()?;
     let unknown = i64::try_from(projects.iter().map(|p| p.unknown).sum::<usize>()).ok()?;
     let sum = |field: fn(&Project) -> Option<f64>| {
@@ -494,15 +634,43 @@ pub(super) fn board(
         ("revenue", sum(|p| p.revenue)?),
         ("open_source", J::Int(0)),
         ("ci_green", J::Int(0)),
-        ("rust", J::Int(0)),
-        ("open_tasks", J::Int(0)),
-        ("outcomes", J::Int(0)),
+        (
+            "rust",
+            J::Int(projects.iter().filter(|p| p.rust).count().try_into().ok()?),
+        ),
+        (
+            "open_tasks",
+            J::Int(projects.iter().map(|p| p.open_tasks).sum()),
+        ),
+        (
+            "outcomes",
+            J::Int(projects.iter().map(|p| p.outcomes).sum()),
+        ),
         ("agent_hours", sum(|p| p.hours)?),
-        ("needs_you", J::Int(count)),
+        (
+            "needs_you",
+            J::Int(
+                projects
+                    .iter()
+                    .filter(|p| p.attention == 0)
+                    .count()
+                    .try_into()
+                    .ok()?,
+            ),
+        ),
     ]);
-    Some((
-        projects.into_iter().map(|p| p.row).collect(),
+    let cached = projects
+        .iter()
+        .filter(|p| p.cache.is_none())
+        .count()
+        .try_into()
+        .ok()?;
+    let (rows, writes): (Vec<_>, Vec<_>) = projects.into_iter().map(|p| (p.row, p.cache)).unzip();
+    Some(Board {
+        projects: rows,
         totals,
         unknown,
-    ))
+        cached,
+        writes: writes.into_iter().flatten().collect(),
+    })
 }

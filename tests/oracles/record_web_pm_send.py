@@ -51,7 +51,7 @@ with server.make_server(0, "synthetic-token") as http_server:
         reply.update(post["reply"])
         sent.clear()
         client = http.client.HTTPConnection("127.0.0.1", http_server.server_address[1], timeout=30)
-        client.request("POST", "/api/pm/send", json.dumps(post["body"]), {"X-Careerbrew-Token": "synthetic-token", "Content-Type": "application/json"})
+        client.request("POST", post.get("path", "/api/pm/send"), json.dumps(post["body"]), {"X-Careerbrew-Token": "synthetic-token", "Content-Type": "application/json"})
         response = client.getresponse()
         out.append({**post, "status": response.status, "answer": response.read().decode(), "sent": list(sent)})
     http_server.shutdown()
@@ -111,6 +111,17 @@ def main() -> None:
     cases = [
         ("sent", plain, [one("  the synthetic update\n", SENT)]),
         ("non-ascii", plain, [one('Zo\u00eb said "done" \U0001f680\ttab \\ \x7f', SENT)]),
+        ("linked-localized-update", plain | {"settings.yaml": SETTINGS + "project_priority: null\n"}, [
+            one("\x1cZoë#42 checked [#١٢](https://example.com/12)\u2028Ready.\x1f", SENT),
+        ]),
+        ("draft-save-refuse-reset", plain, [
+            {"path": "/api/pm/draft", "body": {"day": "2026-11-20", "text": "Zoë#42 checked [#١٢](https://example.com/12)\u2028Ready."}, "reply": SENT},
+            {"path": "/api/pm/draft", "body": {"day": "2026-11-20", "text": "Ready.\u2028See #١٢"}, "reply": SENT},
+            {"path": "/api/pm/draft", "body": {"day": "2026-11-20", "text": "\x1f"}, "reply": SENT},
+        ]),
+        ("unlinked-localized-update", plain, [
+            one("Ready.\u2028  See #١٢", SENT) | {"path": "/api/pm/send"},
+        ]),
         ("no-receipt", plain, [one("update", {"json": {"ok": True}})]),
         ("refused-then-sent", plain, [one("update", refused), one("update", SENT)]),
         ("refused-without-error", plain, [one("update", {"json": {"ok": False}})]),

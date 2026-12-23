@@ -40,7 +40,7 @@ pub fn serves(path: &str) -> bool {
 /// The view of one served GET route; None forwards the request.
 pub fn get(ctx: &Context, path: &str) -> Option<Answer> {
     match path {
-        "/api/indie" => indie(ctx).map(Ok),
+        "/api/indie" => indie(ctx),
         _ => None,
     }
 }
@@ -229,7 +229,7 @@ pub(crate) fn feed_asks(ctx: &Context, target: &str) -> Option<J> {
 // ---------- GET /api/indie ----------
 
 /// `indie_dashboard.board()` over the saved records, with no refresh.
-fn indie(ctx: &Context) -> Option<J> {
+fn indie(ctx: &Context) -> Option<Answer> {
     if !clock_ok(ctx) {
         return None;
     }
@@ -239,29 +239,37 @@ fn indie(ctx: &Context) -> Option<J> {
     let bets = read_stored(ctx, "indie/bets.yaml", true)?;
     let income = jsonl(ctx, "indie/income.jsonl")?;
     let at = crate::token::local_now(ctx);
-    let (projects, totals, unknown) =
-        indie::board(at.date_naive(), &bets, &measures, &days, &income, || {
-            jsonl(ctx, "indie/facts.jsonl")
-        })?;
+    let board = indie::board(ctx, at, &bets, &measures, &days, &income, || {
+        jsonl(ctx, "indie/facts.jsonl")
+    })?;
     let goal = indie_goal(ctx, at, &income)?;
-    let count = i64::try_from(projects.len()).ok()?;
+    let count = i64::try_from(board.projects.len()).ok()?;
+    let store = ctx.store();
+    for (path, entry) in board.writes {
+        if store.write_json(&path, &entry).is_err() {
+            return Some(Err((
+                500,
+                "the Indie dashboard cache could not be saved".into(),
+            )));
+        }
+    }
     emit(
         ctx,
         "indie.dashboard",
         vec![
             ("projects", int(count)),
-            ("cached", int(count)),
-            ("unknown", int(unknown)),
+            ("cached", int(board.cached)),
+            ("unknown", int(board.unknown)),
             ("refresh", int(0)),
         ],
     );
-    Some(json::obj(vec![
+    Some(Ok(json::obj(vec![
         ("generated_at", json::s(iso_seconds(at))),
-        ("projects", J::List(projects)),
-        ("totals", totals),
+        ("projects", J::List(board.projects)),
+        ("totals", board.totals),
         ("cache_hours", J::Num("6.0".into())),
         ("goal", goal),
-    ]))
+    ])))
 }
 
 fn indie_amount(value: &Canon) -> Option<f64> {

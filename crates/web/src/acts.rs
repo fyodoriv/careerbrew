@@ -393,19 +393,19 @@ fn timing(ctx: &Context, body: &Body) -> Option<Answer> {
 fn pm_draft(ctx: &Context, body: &Body) -> Option<Answer> {
     let day = text_field(body, "day")?;
     let note = text_field(body, "text")?;
-    // Python reads more date forms, and `str.strip` more spaces.
-    if !iso_date(&day) || note.chars().any(|c| ('\u{1c}'..='\u{1f}').contains(&c)) {
+    // Python also reads compact and ISO week dates.
+    if !iso_date(&day) {
         return None;
     }
     let settings = crate::views::effective_values(ctx)?;
     let (_, ranked) = settings.iter().find(|(key, _)| key == "project_priority")?;
-    if !reads_like_python(&note) || !crate::pm_send::linked_content(&note, ranked)? {
-        return None;
+    if let Some(refusal) = crate::pm_send::check_refs(&note, ranked, Some(ctx))? {
+        return Some(Err((400, refusal)));
     }
     // The lesson reads these files: a shape it cannot read is Python's.
     careerbrew_day::pm_learn::rules(&ctx.root, None).ok()?;
     let path = sub(&ctx.root, &format!("day/pm-{day}.md"))?;
-    let edited = !note.trim().is_empty();
+    let edited = !careerbrew_day::strip(&note).is_empty();
     if edited {
         ctx.store().write_text(&path, &note).ok()?;
     } else if path.exists() {
@@ -429,19 +429,6 @@ fn pm_draft(ctx: &Context, body: &Body) -> Option<Answer> {
         ("saved", J::Bool(true)),
         ("edited", J::Bool(edited)),
     ])))
-}
-
-/// False when Python's reference check can see a line or a number that
-/// `unlinked_refs` cannot: `splitlines` breaks at more characters than
-/// `lines`, and `\d` matches digits outside ASCII.
-pub(crate) fn reads_like_python(text: &str) -> bool {
-    let line_break = |c| matches!(c, '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}');
-    !text.contains(line_break)
-        && !text.replace("\r\n", "").contains('\r')
-        && !text
-            .split('#')
-            .skip(1)
-            .any(|rest| rest.starts_with(|c: char| !c.is_ascii() && c.is_numeric()))
 }
 
 // ---------- /api/tasks ----------

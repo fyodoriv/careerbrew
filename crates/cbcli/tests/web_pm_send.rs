@@ -131,7 +131,7 @@ fn the_recorded_cases_answer_send_write_and_log_as_python_does() {
     let record: Value = serde_json::from_str(FIXTURE).unwrap();
     let now = record["now"].as_str().unwrap();
     let cases = record["cases"].as_array().unwrap();
-    assert_eq!(cases.len(), 20);
+    assert_eq!(cases.len(), 23);
     for case in cases {
         let name = case["name"].as_str().unwrap();
         let dir = home(
@@ -145,6 +145,9 @@ fn the_recorded_cases_answer_send_write_and_log_as_python_does() {
         for post in case["posts"].as_array().unwrap() {
             let mut sent = Vec::new();
             let answer = at(root, now, |ctx| {
+                if let Some(path) = post["path"].as_str() {
+                    return careerbrew_web::acts::post(ctx, path, &post["body"]).expect(name);
+                }
                 let body = post["body"].as_object().unwrap();
                 let decided = decide(ctx, body, &open_route(), &secret);
                 let message: Message = match decided.expect(name) {
@@ -214,21 +217,8 @@ fn what_python_must_do_is_handed_over() {
     let number = "connectors:\n- {kind: slack, token: 5}\n";
     let sources = "sources:\n- {kind: slack, token: 'env:CB_SYNTH_OTHER'}\n";
     for (extra, text) in [
-        (None, "shipped #12"),
-        (None, "a\u{2028}b"),
-        (None, "update\u{1c}"),
-        (None, "\u{1f}"),
-        (None, "Fixed AB-12\u{301}"),
-        (
-            Some((
-                "work/sources.yaml",
-                "sources:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n",
-            )),
-            "update\u{200d}1",
-        ),
         (Some(("plugins.lock.json", "{}")), "update"),
         (Some(("settings.yaml", "pm_slack: 5\n")), "update"),
-        (Some(("settings.yaml", "pm_slack: \"\\x1f\"\n")), "update"),
         (Some(("work/connectors.yaml", unset)), "update"),
         (Some(("work/connectors.yaml", number)), "update"),
         // A broken list is Python's even when the other one names Slack.
@@ -248,6 +238,18 @@ fn what_python_must_do_is_handed_over() {
             "{extra:?} {text:?}"
         );
     }
+}
+
+#[test]
+fn python_line_breaks_and_word_edges_are_checked_natively() {
+    for text in ["a\u{2028}b", "update\u{1c}", "update\u{200d}1"] {
+        assert_eq!(decided(&[], text, &open_route()), Some(true), "{text:?}");
+    }
+    for text in ["shipped #12", "\u{1f}", "Fixed AB-12\u{301}"] {
+        assert_eq!(decided(&[], text, &open_route()), Some(false), "{text:?}");
+    }
+    let target = [("settings.yaml", "pm_slack: \"\\x1f\"\n")];
+    assert_eq!(decided(&target, "update", &open_route()), Some(false));
 }
 
 #[test]

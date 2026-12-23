@@ -11784,12 +11784,11 @@ The web front answers `POST /api/pm/send` itself (`crates/web/src/pm_send.rs`).
 
 A request goes to Python, before anything is sent, when:
 
-- the text names a PR or ticket with no link, so Python words the refusal;
 - a proxy or a host policy applies to `slack.com`, or the token does not resolve;
-- a combining mark or a join control stands in a text with a digit, where Rust and Python end a ticket differently;
 - a source or connector list does not read as Python reads it.
 
 Draft and send check ticket links using the effective ranked project setting.
+Both use Python’s Unicode word and line break rules. An unlinked reference returns the same 400 and content-free refusal event before any draft or delivery write.
 Send checks the saved project data and uses the first Slack source in the
 shared inventory, including installed plugin sources. It checks the page's
 destination against current settings before it resolves a token.
@@ -12860,3 +12859,5 @@ The terminal data reader applies the installed plugin's redaction terms.
 When more than one plugin is installed, new-user setup uses the first plugin in the same order as Python.
 New-user setup checks readiness inputs before it writes and stops locally if a later write fails.
 Bulk encryption skips symlinks. Damaged installed files can still go through the Python plugin removal path.
+
+**Active local Indie checkouts (#1831).** The native Indie board reads Git history, task backend settings, TASKS.md, the goal, the license, workflow folders, and Cargo from a checked-out repository. It stages the same six-hour cache record as Python and writes it after building the board and goal. GitHub reads and configured metric commands or Stripe still hand over before the cache write.
