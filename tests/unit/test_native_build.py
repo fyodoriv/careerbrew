@@ -52,7 +52,8 @@ def checkout(tmp_path, monkeypatch):
     # make the build fail, produce nothing, or change the source while it runs.
     _tool(
         tools / "cargo",
-        f'case "$1" in --version) echo "cargo {PIN} (fixture)" ;; build)\n'
+        f'case "$1" in --version) echo "cargo {PIN} (fixture)" ;;\n'
+        f'fetch) echo "$*" >>"{tmp_path}/fetches"; [ ! -f "{tmp_path}/no-network" ] || exit 101 ;; build)\n'
         f'  echo build >>"{tmp_path}/builds"\n'
         f'  [ ! -f "{tmp_path}/break-build" ] || exit 101\n'
         f'  [ ! -f "{tmp_path}/no-output" ] || exit 0\n'
@@ -109,6 +110,23 @@ def test_build_puts_a_whole_program_in_place_and_leaves_a_current_one_alone(chec
     _old_rust(checkout)  # a machine with no usable cargo keeps a current program
     assert _run(checkout, "scripts/build-native.sh").returncode == 0
     assert _builds(checkout) == 1 and program.stat().st_ino == inode, "cargo not called, file not replaced"
+
+
+def test_the_libraries_of_the_doctor_checks_are_downloaded_and_tried_again(checkout):
+    """Issue #1868: the doctor runs careerbrew-xtask offline, so its libraries must be here already."""
+    fetches, no_network = checkout.parent / "fetches", checkout.parent / "no-network"
+    no_network.write_text("")
+    first = _run(checkout, "scripts/build-native.sh")
+    assert first.returncode == 0 and _check(checkout) == 0, "a failed download never costs the program"
+    assert "run: cargo fetch --locked" in first.stdout
+    no_network.unlink()
+    for _ in range(2):  # the program is current: the first run repairs the gap, the second has nothing to do
+        again = _run(checkout, "scripts/build-native.sh")
+        assert again.returncode == 0 and "cargo fetch" not in again.stdout
+    assert fetches.read_text() == "fetch --locked\n" * 2 and _builds(checkout) == 1
+    _pull(checkout)
+    assert _run(checkout, "scripts/build-native.sh").returncode == 0
+    assert fetches.read_text() == "fetch --locked\n" * 3, "a new Cargo.lock is downloaded again"
 
 
 def test_a_changed_file_with_an_old_time_is_old_and_compiled_again(checkout):
