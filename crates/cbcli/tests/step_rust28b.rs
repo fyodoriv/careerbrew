@@ -382,7 +382,7 @@ fn update_only_uses_the_cache_with_a_plugin_and_preserves_it_on_refusal() {
 }
 
 #[test]
-fn day_start_update_only_refuses_other_checkouts() {
+fn day_start_update_only_reads_configured_steps_and_checkouts() {
     strict(NOW);
     let args = ["day", "start", "--update-only", "--json"];
     for (id, files) in [
@@ -408,7 +408,7 @@ fn day_start_update_only_refuses_other_checkouts() {
         ),
     ] {
         let h = start_home(id, files, "current", "0", false);
-        assert_refused(&h, &args, id);
+        assert_same(&h, &args, true, id);
     }
 }
 
@@ -528,6 +528,57 @@ fn plain_home(
 }
 
 const PLAIN_FORMS: [&[&str]; 2] = [&["day", "start", "--json"], &["day", "start"]];
+
+const START_PM_FILES: &[(&str, &str)] = &[
+    ZONE,
+    PLAIN,
+    (
+        "day/pm-sent-2026-11-19.md",
+        "Tomorrow\n- Review the synthetic milestone\n",
+    ),
+];
+
+#[test]
+fn day_start_refuses_an_unopenable_feed_lock_before_reconciling_promises() {
+    strict(NOW);
+    let h = plain_home("start-feed-lock-directory", START_PM_FILES, "current");
+    let projects = h.data.join("work/projects.yaml");
+
+    restore(&h);
+    std::fs::create_dir_all(h.data.join("work/feed/.lock")).unwrap();
+    let direct = observe_current(&h, PLAIN_FORMS[0], &Side::Native);
+    assert_eq!(direct.code, Some(64));
+    assert!(!projects.exists());
+
+    let control = observe(&h, PLAIN_FORMS[0], &Side::Native);
+    assert_eq!(control.code, Some(0), "{control:?}");
+    assert!(std::fs::read_to_string(projects)
+        .unwrap()
+        .contains("Review the synthetic milestone"));
+}
+
+#[test]
+fn day_start_keeps_a_post_write_failure_in_the_native_handler() {
+    strict(NOW);
+    let h = plain_home("start-record-lock-directory", START_PM_FILES, "current");
+    for side in [Side::Native, Side::Console] {
+        restore(&h);
+        std::fs::create_dir_all(h.data.join("day/.work-2026-11-20.json.lock")).unwrap();
+        let result = observe_current(&h, PLAIN_FORMS[0], &side);
+        assert_eq!(result.code, Some(2), "{result:?}");
+        assert_eq!(
+            result.stdout,
+            "error: could not finish starting the work day; check the saved start record and retry (breaks US-102)\n"
+        );
+        assert!(result
+            .events
+            .iter()
+            .all(|event| !event.contains("cli.native_unsupported")));
+        let promises = std::fs::read_to_string(h.data.join("work/projects.yaml")).unwrap();
+        assert!(promises.contains("Review the synthetic milestone"));
+        assert!(!h.data.join("day/work-2026-11-20.json").exists());
+    }
+}
 
 #[test]
 fn day_start_plain_runs_natively() {
@@ -1017,4 +1068,32 @@ fn update_only_displays_the_failed_dependency_in_both_formats() {
     let text = observe(&h, &args[..3], &Side::Native);
     assert_eq!(text.code, Some(1));
     assert!(text.stdout.contains("  dependencies: failed; repair this before starting /work\n    exit code 2\n    no index in ~/private\n    retry later\n"));
+}
+
+#[test]
+fn day_run_reads_the_previous_scheduled_day_and_sent_promises() {
+    strict(NOW);
+    let home = start_home(
+        "rust29o-used-schedule",
+        &[
+            PLAIN,
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nwork_days: [0, 2, 4]\nwork_end: '18:30'\n",
+            ),
+            (
+                "day/pm-sent-2026-11-18.md",
+                "Tomorrow\n- Review the synthetic milestone\n",
+            ),
+        ],
+        "current",
+        "0",
+        false,
+    );
+    common::assert_same(
+        &home,
+        &["day", "run", "--json"],
+        true,
+        "scheduled PM promises",
+    );
 }

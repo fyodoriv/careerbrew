@@ -790,6 +790,14 @@ fn resets_map(root: &Path) -> Result<Map<String, Value>> {
 
 /// What the owner's edits teach: cut labels, renames, cut parts, an order.
 pub fn rules(root: &Path, rows: Option<&[Value]>) -> Result<Value> {
+    rules_with_rename_order(root, rows).map(|(rules, _)| rules)
+}
+
+/// The rule map plus the first insertion order of renamed labels for signals.
+pub fn rules_with_rename_order(
+    root: &Path,
+    rows: Option<&[Value]>,
+) -> Result<(Value, Vec<String>)> {
     let loaded;
     let rows = match rows {
         Some(rows) => rows,
@@ -867,8 +875,12 @@ pub fn rules(root: &Path, rows: Option<&[Value]>) -> Result<Value> {
     let mut sorted_renames = renames.clone();
     sorted_renames.sort_by_key(|(_, n)| *n);
     let mut rename = Map::new();
+    let mut rename_order = Vec::new();
     for ((old, new), n) in sorted_renames {
         if n >= MIN_TIMES {
+            if !rename.contains_key(&old) {
+                rename_order.push(old.clone());
+            }
             rename.insert(old, json!(new));
         }
     }
@@ -896,7 +908,7 @@ pub fn rules(root: &Path, rows: Option<&[Value]>) -> Result<Value> {
         .filter(|(_, n)| *n >= MIN_TIMES)
         .map(|(h, n)| (h, json!(n)))
         .collect::<Map<_, _>>();
-    Ok(json!({
+    let rules = json!({
         "cut": cut_labels,
         "rename": rename,
         "parts": part_list,
@@ -904,7 +916,8 @@ pub fn rules(root: &Path, rows: Option<&[Value]>) -> Result<Value> {
         "added": added_map,
         "days": rows.len(),
         "edit_rules": edit_rules(rows),
-    }))
+    });
+    Ok((rules, rename_order))
 }
 
 fn learned_cut(learned: &Value) -> Vec<String> {

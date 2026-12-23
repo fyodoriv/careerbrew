@@ -2,8 +2,8 @@
 //! `cmd_day_start`), owned by step rust28b: fast-forward careerbrew's own
 //! checkout, then run the same repair commands, and print the same JSON or
 //! text. It serves a home with no extra checkout or work step. A cached
-//! result can use installed plugin terms. A refresh that could reinstall
-//! plugins goes to Python before the cache stamp changes.
+//! result can use installed plugin terms. The refresh invokes the normal
+//! plugin command after refreshing the checkouts.
 //!
 //! Every git call matches `start._git`: the same argv, time limit and
 //! environment, stripped stdout, and `(1, "")` when git cannot start or
@@ -229,25 +229,6 @@ pub(crate) fn refresh_one(top: &str) -> Refresh {
 /// `start.moved`: a refresh moved the checkout, with or without local changes kept.
 pub(crate) fn moved(status: &str) -> bool {
     status == FAST_FORWARDED || status == FF_KEPT
-}
-
-/// The `work_checkouts` setting as `config.get` returns it: None refuses a
-/// value this port does not serve (another checkout path would need labels).
-fn wants_self(settings: &Canon) -> Option<bool> {
-    match get(settings, "work_checkouts") {
-        None => Some(true),
-        Some(Canon::List(items)) => {
-            let mut wants = false;
-            for item in items {
-                match item {
-                    Canon::Str(text) if text == "careerbrew" => wants = true,
-                    _ => return None,
-                }
-            }
-            Some(wants)
-        }
-        Some(_) => None,
-    }
 }
 
 /// The file `steps.resolve("/careerbrew")` finds in careerbrew's own
@@ -519,29 +500,42 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let force = args.flag("force");
     let terms = ctx.say_terms()?;
     let plugins = careerbrew_setup::redaction::installed()?;
-    // Extra plugin checkouts or steps change the cache's checkout set.
-    if plugins.iter().any(|plugin| {
-        let local_checkout = match plugin.entry.get("local_path") {
-            None | Some(serde_json::Value::Null) => false,
-            Some(serde_json::Value::String(path)) => !path.is_empty(),
-            _ => true,
-        };
-        let extra_steps = match plugin.manifest.get("work_steps") {
-            None | Some(serde_json::Value::Null) => false,
-            Some(serde_json::Value::Array(steps)) => !steps.is_empty(),
-            _ => true,
-        };
-        local_checkout || extra_steps
-    }) {
-        return None;
-    }
     let settings = read_yaml(&ctx.root, "settings.yaml")?;
-    match get(&settings, "work_steps") {
-        None => {}
-        Some(Canon::List(items)) if items.is_empty() => {}
+    let wanted = match get(&settings, "work_checkouts") {
+        None => vec!["careerbrew"],
+        Some(Canon::List(items)) => items
+            .iter()
+            .map(|item| match item {
+                Canon::Str(text) => Some(text.as_str()),
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>()?,
         _ => return None,
-    }
-    let wants_self = wants_self(&settings)?;
+    };
+    let wants_self = wanted.contains(&"careerbrew");
+    let has_steps = get(&settings, "work_steps")
+        .is_some_and(|value| !matches!(value, Canon::List(steps) if steps.is_empty()))
+        || plugins.iter().any(|plugin| {
+            plugin.manifest["work_steps"]
+                .as_array()
+                .is_some_and(|steps| !steps.is_empty())
+        });
+    let declared = if has_steps {
+        crate::steps::rust15::plan_with(
+            ctx,
+            crate::steps::rust15::Opts {
+                started: true,
+                used: true,
+                ended: true,
+                stamped: true,
+                pages_off: true,
+                ..Default::default()
+            },
+        )?
+        .steps
+    } else {
+        Vec::new()
+    };
     let repo = crate::steps::unowned::repo_root()?;
     let home = PathBuf::from(std::env::var("HOME").ok()?);
     if !home.is_absolute() {
@@ -559,49 +553,80 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // `start.checkouts(declared)`: careerbrew's own checkout, then the
     // `/careerbrew` step's source.
     let self_top = toplevel(&repo);
-    let mut top: Option<String> = None;
-    let mut reasons: Vec<String> = Vec::new();
-    if wants_self {
-        if let Some(found) = &self_top {
-            top = Some(found.clone());
-            reasons.push("careerbrew".to_owned());
+    let mut found: Vec<(String, Vec<String>)> = Vec::new();
+    let mut add = |top: Option<String>, reason: String| {
+        let Some(top) = top else { return };
+        if !wants_self && Some(&top) == self_top.as_ref() {
+            return;
+        }
+        match found.iter_mut().find(|(path, _)| *path == top) {
+            Some((_, why)) if !why.contains(&reason) => why.push(reason),
+            Some(_) => {}
+            None => found.push((top, vec![reason])),
+        }
+    };
+    for path in wanted {
+        if path == "careerbrew" {
+            add(self_top.clone(), "careerbrew".into());
+        } else {
+            let path = super::day::rest::checkout_path(path, &home)?;
+            add(toplevel(Path::new(&path)), "setting".into());
         }
     }
-    if let Some(file) = &step_file {
-        // `_copies` resolves both folders. Create the plugin folder only
-        // after the cache or refresh decision.
-        let plugins = ctx.root.join("plugins");
-        let commands = match std::env::var("CAREERBREW_COMMANDS_DIR") {
-            Ok(dir) if dir.starts_with('/') => PathBuf::from(dir),
-            Ok(dir) if dir.is_empty() => repo.join(".claude/commands"),
-            Ok(_) => return None,
-            Err(_) => repo.join(".claude/commands"),
-        };
-        let copies = [
-            careerbrew_setup::resolved(&plugins),
-            careerbrew_setup::resolved(&commands),
-        ];
-        if !copies.iter().any(|c| file.starts_with(c)) {
-            if let Some(found) = toplevel(file) {
-                if self_top.as_deref() != Some(found.as_str()) || wants_self {
-                    match &top {
-                        Some(t) if *t == found => {}
-                        Some(_) => return None, // a second checkout would need labels
-                        None => top = Some(found),
-                    }
-                    reasons.push("step:/careerbrew".to_owned());
-                }
+    for plugin in &plugins {
+        let path = crate::steps::rust15::local_path(plugin);
+        if !path.is_empty() {
+            add(toplevel(Path::new(path)), format!("plugin:{}", plugin.name));
+        }
+    }
+    if declared.is_empty() {
+        if let Some(file) = &step_file {
+            let commands = match std::env::var("CAREERBREW_COMMANDS_DIR") {
+                Ok(dir) if dir.starts_with('/') => PathBuf::from(dir),
+                Ok(dir) if dir.is_empty() => repo.join(".claude/commands"),
+                Ok(_) => return None,
+                Err(_) => repo.join(".claude/commands"),
+            };
+            let copies =
+                [ctx.root.join("plugins"), commands].map(|path| careerbrew_setup::resolved(&path));
+            if !copies.iter().any(|copy| file.starts_with(copy)) {
+                add(toplevel(file), "step:/careerbrew".into());
             }
         }
+    } else {
+        for step in &declared {
+            let name = step["step"].as_str()?;
+            for resource in step["uses"]
+                .as_array()?
+                .iter()
+                .filter_map(serde_json::Value::as_str)
+            {
+                if let Some(path) = resource.strip_prefix("checkout:") {
+                    let path = super::day::rest::checkout_path(path, &home)?;
+                    add(toplevel(Path::new(&path)), format!("uses:{name}"));
+                }
+            }
+            let source = crate::steps::rust15::step_source(&ctx.root, step, &plugins)?;
+            add(source, format!("step:{name}"));
+        }
     }
-    let own = self_top
-        .clone()
-        .unwrap_or_else(|| repo.display().to_string());
-    let found: Vec<(String, Vec<String>)> = match top {
-        Some(t) if t == own => vec![(t, reasons)],
-        Some(_) => return None,
-        None => vec![(own.clone(), vec!["careerbrew".to_owned()])],
-    };
+    let own = self_top.unwrap_or_else(|| repo.display().to_string());
+    if !found.iter().any(|(path, _)| path == &own) {
+        found.insert(0, (own.clone(), vec!["careerbrew".to_owned()]));
+    }
+    let mut labels = Vec::new();
+    if !ctx.shows_business()? {
+        for (top, reasons) in &found {
+            if top != &own
+                && reasons
+                    .first()
+                    .is_some_and(|reason| reason == "setting" || reason.starts_with("plugin:"))
+            {
+                labels.push((shown(top), reasons[0].clone()));
+            }
+        }
+        super::day::plugin_labels(&plugins, &mut labels);
+    }
 
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     if vault.root != ctx.root {
@@ -633,8 +658,11 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             });
         }
     }
-    // A refresh can reinstall a plugin and change the output terms.
-    if !plugins.is_empty() {
+    if plugins.iter().any(|plugin| {
+        !plugin.entry["tree_sha256"]
+            .as_str()
+            .is_some_and(|digest| !digest.is_empty())
+    }) {
         return None;
     }
     if step_file.is_some() {
@@ -741,6 +769,25 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
 
+    let mut terms = terms;
+    if let Some(current) = ctx.say_terms() {
+        terms.extend(current);
+    } else {
+        return Some(crate::steps::rust16::fail(
+            "could not read refreshed plugin privacy settings",
+            "US-102",
+        ));
+    }
+    let redact = |text: &str| super::day::rest::redact_paths(text, &labels);
+    for file in &mut changed {
+        *file = redact(file);
+    }
+    for (result, _) in &mut refresh {
+        result.path = redact(&result.path);
+    }
+    for (_, _, detail) in &mut repairs {
+        *detail = redact(detail);
+    }
     let mut stdout = String::new();
     if json {
         let mut out = format!("{{\"ok\": {ok}, \"updated\": {updated}, \"changed_files\": [");

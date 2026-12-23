@@ -50,10 +50,6 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name == "data.decrypt" && args.flag("yes") {
         return data_decrypt(args, ctx);
     }
-    // The restricted display cannot render a grant.
-    if name == "data.show" && ctx.plugins_grant_business() {
-        return None;
-    }
     let terms = ctx.say_terms()?;
     let result = match name {
         "report.public" => report_public(args, ctx, &terms),
@@ -73,6 +69,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "report.latest" | "report.list" if !args.flag("json") && result.code == 0 => {
             super::Said::Lines
         }
+        "data.show" if args.flag("keys") && result.code == 0 => super::Said::Lines,
         "review" => super::Said::Lines,
         _ => super::Said::One,
     };
@@ -548,55 +545,6 @@ fn vault_context(ctx: &Ctx) -> Option<careerbrew_vault::transfer::Context> {
     Some(context)
 }
 
-/// The backup key text when the key file holds exactly one Fernet key that
-/// lies outside the data root, as Python's `backup.load_key` reads it.
-fn usable_key(context: &careerbrew_vault::transfer::Context) -> Option<String> {
-    let meta = std::fs::symlink_metadata(&context.key_file).ok()?;
-    if !meta.is_file() {
-        return None;
-    }
-    let key_dir = context.key_file.parent()?.canonicalize().ok()?;
-    let root = context.root.canonicalize().ok()?;
-    if key_dir.starts_with(&root) {
-        return None;
-    }
-    let raw = std::fs::read(&context.key_file).ok()?;
-    let raw = raw.strip_suffix(b"\n").unwrap_or(&raw);
-    let key = std::str::from_utf8(raw).ok()?;
-    let shaped = key.len() == 44
-        && key.ends_with('=')
-        && key[..43]
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
-    if !shaped || careerbrew_vault::seal(key, b"").is_err() {
-        return None;
-    }
-    Some(key.to_owned())
-}
-
-/// True when the data root holds no symlink, so the native file list is
-/// Python's. The vault list leaves replay checkouts out, as Python does.
-fn plain_tree(root: &Path) -> bool {
-    fn walk(dir: &Path) -> bool {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return false;
-        };
-        for entry in entries {
-            let Ok(entry) = entry else {
-                return false;
-            };
-            let Ok(meta) = std::fs::symlink_metadata(entry.path()) else {
-                return false;
-            };
-            if meta.file_type().is_symlink() || (meta.is_dir() && !walk(&entry.path())) {
-                return false;
-            }
-        }
-        true
-    }
-    walk(root)
-}
-
 fn encrypt_line(context: &careerbrew_vault::transfer::Context, verb: &str, n: usize) -> String {
     if verb == "encrypted" {
         format!(
@@ -610,28 +558,45 @@ fn encrypt_line(context: &careerbrew_vault::transfer::Context, verb: &str, n: us
     }
 }
 
+const STORAGE_RECOVERY: &str =
+    "could not change data encryption; check the data files and restore the data key if needed, then retry";
+
 fn data_encrypt(ctx: &Ctx) -> Option<Outcome> {
+    use careerbrew_vault::bulk;
     let context = vault_context(ctx)?;
-    usable_key(&context)?;
-    if !plain_tree(&ctx.root) {
-        return None;
-    }
+    let fail = || ctx.python_error("data.encrypt", "vaulterror", STORAGE_RECOVERY);
     let store = context.store();
-    let targets = careerbrew_vault::bulk::files(&store).ok()?;
+    let Ok(targets) = bulk::files(&store) else {
+        return fail();
+    };
+    match bulk::check_encrypt_targets(&targets) {
+        Ok(()) => {}
+        Err(bulk::BulkError::Bundle) => {
+            return ctx.python_error(
+                "data.encrypt",
+                "vaulterror",
+                "move backup and sync bundles outside the data folder before encryption",
+            )
+        }
+        Err(_) => return fail(),
+    }
+    // Check existing sealed records before the marker can change. A new
+    // key is safe only when the store has no sealed records.
     for path in &targets {
-        let bundle = path
-            .extension()
-            .and_then(|s| s.to_str())
-            .map(str::to_ascii_lowercase)
-            .is_some_and(|s| s == "cbk" || s == "cbsync");
-        // A bundle is Python's `VaultError`; a file that starts like a
-        // Fernet token is decided by Python's own base64 reader.
-        let raw = std::fs::read(path).ok()?;
-        if bundle || raw.first() == Some(&b'g') {
-            return None;
+        if !matches!(store.read_bytes(path, false), Ok(Some(_))) {
+            return fail();
         }
     }
-    let n = careerbrew_vault::bulk::encrypt_all(&store).ok()?;
+    if !targets.is_empty()
+        && careerbrew_vault::backup::load_key(&ctx.root, &context.key_file, true)
+            .ok()
+            .is_none_or(|key| careerbrew_vault::seal(&key, b"").is_err())
+    {
+        return fail();
+    }
+    let Ok(n) = bulk::encrypt_all(&store) else {
+        return fail();
+    };
     emit(&ctx.root, "data.encrypt", "on", Some(n));
     ok(encrypt_line(&context, "encrypted", n), 0)
 }
@@ -644,17 +609,30 @@ fn data_decrypt(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         );
     }
     let context = vault_context(ctx)?;
-    usable_key(&context)?;
-    if !plain_tree(&ctx.root) {
-        return None;
-    }
-    let store = context.store();
-    // Every sealed file must open before the first one is rewritten.
-    for path in careerbrew_vault::bulk::files(&store).ok()? {
-        store.read_bytes(&path, false).ok()??;
-    }
     let terms = crate::say_terms(&ctx.root)?;
-    let n = careerbrew_vault::bulk::decrypt_all(&store).ok()?;
+    let fail = || ctx.python_error("data.decrypt", "vaulterror", STORAGE_RECOVERY);
+    let store = context.store();
+    let Ok(targets) = careerbrew_vault::bulk::decrypt_files(&store) else {
+        return fail();
+    };
+    for path in &targets {
+        match store.read_bytes(path, false) {
+            Ok(Some(_)) => {}
+            Err(careerbrew_vault::atomic::StoreError::Vault)
+                if matches!(context.key_file.try_exists(), Ok(false)) =>
+            {
+                return ctx.python_error(
+                    "data.decrypt",
+                    "vaulterror",
+                    &format!("the key at {} is missing but data files are encrypted (fix: restore the key from your password manager)", context.key_file.display()),
+                );
+            }
+            _ => return fail(),
+        }
+    }
+    let Ok(n) = careerbrew_vault::bulk::decrypt_all(&store) else {
+        return fail();
+    };
     emit(&ctx.root, "data.encrypt", "off", Some(n));
     super::said(
         ok(encrypt_line(&context, "decrypted", n), 0)?,
@@ -691,9 +669,8 @@ fn plain_name(root: &Path, name: &str) -> bool {
 }
 
 fn data_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // `--keys` parses YAML; that outline stays Python.
-    let show = ctx.shows_business()?;
-    if args.flag("keys") || !utf8_stdout() {
+    let show = ctx.business_visibility()?;
+    if !utf8_stdout() {
         return None;
     }
     let file = args.text("file")?;
@@ -702,27 +679,21 @@ fn data_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let context = vault_context(ctx)?;
-    let first = name.split('/').next().unwrap_or("");
-    let personal = !name.contains('/') || matches!(first, "jobs" | "tutor" | "prep" | "linkedin");
-    let target = ctx.root.join(name);
-    if (personal || show) && target.is_file() {
-        let raw = std::fs::read(&target).ok()?;
-        if raw.starts_with(careerbrew_vault::MAGIC) {
-            let key = usable_key(&context)?;
-            careerbrew_vault::open(Some(&key), &raw).ok()?;
-        }
-    }
-    let store = context.store();
-    let outcome = careerbrew_vault::cli::cmd_data_show(
-        &store,
+    match careerbrew_vault::cli::cmd_data_show(
+        &context.store(),
         file,
-        false,
+        args.flag("keys"),
         show,
         std::env::var("CAREERBREW_EVENTS").ok().as_deref(),
         &NowClock,
-    )
-    .ok()?;
-    ok(outcome.stdout, i32::from(outcome.code))
+    ) {
+        Ok(outcome) => ok(outcome.stdout, i32::from(outcome.code)),
+        Err(_) => ctx.python_error(
+            "data.show",
+            "vaulterror",
+            "could not read the data file; check the file and local data key",
+        ),
+    }
 }
 
 // ---------- the public repo health export (`repo_health.py`) ----------
@@ -1339,14 +1310,9 @@ fn data_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return data_set_fail(ctx);
     }
     for (_, value) in &fields {
-        if !value.is_ascii() {
-            return None;
-        }
-        // `not value.strip()`, the length and the control-character checks:
-        // in ASCII, a value of only spaces and controls is empty once stripped.
-        if value.bytes().all(|b| b <= b' ')
-            || value.len() > 256
-            || value.bytes().any(|b| b < 0x20 || b == 0x7f)
+        if value.chars().all(careerbrew_setup::redaction::py_space)
+            || value.chars().count() > 256
+            || value.chars().any(|ch| ch < ' ' || ch == '\u{7f}')
         {
             return data_set_fail(ctx);
         }
@@ -1355,40 +1321,37 @@ fn data_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = ctx.root.canonicalize().ok()?;
     let lock_path = root.join(".profile-set.lock");
     match std::fs::symlink_metadata(&lock_path) {
-        Ok(meta) if !meta.is_file() => return None,
+        Ok(meta) if !meta.is_file() => return data_set_fail(ctx),
         Ok(_) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(_) => return None,
+        Err(_) => return data_set_fail(ctx),
     }
     let target = root.join("profile.yaml");
-    let read = || -> Option<Option<Vec<u8>>> {
-        match std::fs::symlink_metadata(&target) {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(None),
-            Err(_) => None,
-            Ok(meta) if !meta.is_file() => None,
-            Ok(_) => context.store().read_bytes(&target, false).ok(),
-        }
-    };
-    if let Some(raw) = read()? {
-        profile_update(&raw, &fields)?;
+    let read = || context.store().read_text_nofollow(&target, false);
+    if let Ok(raw) = read() {
+        profile_update(raw.as_bytes(), &fields)?;
+    } else if target.symlink_metadata().is_ok() {
+        return data_set_fail(ctx);
     }
-    // Every refusal of a known profile is above; from here the run makes
-    // Python's writes.
-    let lock = std::fs::OpenOptions::new()
+    let Ok(lock) = std::fs::OpenOptions::new()
         .read(true)
         .append(true)
         .create(true)
         .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
         .open(&lock_path)
-        .ok()?;
-    lock.lock().ok()?;
-    // Read again under the lock, as Python reads. A profile changed in
-    // between is decided again; a form this reader cannot prove then goes
-    // to Python, which finds the same empty lock file it would create.
-    let Some(raw) = read()? else {
+    else {
         return data_set_fail(ctx);
     };
-    let text = profile_update(&raw, &fields)?;
+    if !lock.metadata().is_ok_and(|meta| meta.is_file()) || lock.lock().is_err() {
+        return data_set_fail(ctx);
+    }
+    let Ok(raw) = read() else {
+        return data_set_fail(ctx);
+    };
+    let Some(text) = profile_update(raw.as_bytes(), &fields) else {
+        return data_set_fail(ctx);
+    };
     if context.store().write_text(&target, &text).is_err() {
         return data_set_fail(ctx);
     }

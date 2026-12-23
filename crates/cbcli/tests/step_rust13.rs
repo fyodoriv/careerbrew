@@ -120,6 +120,54 @@ fn feed_commands_refuse_what_they_cannot_repeat() {
     );
 }
 
+#[test]
+fn configured_rules_and_plugin_roster_stay_native() {
+    strict(NOW);
+    const TEAM: &str = "team:\n- {name: Synthetic Reader, chat: U0SHARED}\n- {name: Synthetic Peer, login: demo-peer}\n";
+    let home = prepare_setup(&Setup {
+        id: "feed-policy-handover",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ("plugins.lock.json", r#"{"plugins":{"demo-feed":{"name":"demo-feed","version":"1","origin":"plugin:demo-feed"}}}"#),
+            ("plugins/demo-feed/careerbrew-plugin.yaml", "name: demo-feed\nversion: '1'\npolicy:\n  agent_may_read_business: false\nlive:\n  team: team.yaml\n  sources: sources.yaml\n"),
+            ("plugins/demo-feed/team.yaml", TEAM),
+            ("plugins/demo-feed/sources.yaml", "sources:\n- name: chat\n  kind: chat\n  adapter: file\n  required: true\n  inbox: /nonexistent/synthetic-demo.json\n"),
+            ("work/team.yaml", "team:\n- {name: Synthetic Reader, email: reader@example.com}\n"),
+            ("work/feed-rules.yaml", "rules:\n- name: demo\n  when: {to_me: true, kind: [dm, mention]}\n  triage: fyi\n"),
+        ],
+    });
+    let rules = observe(&home, &["work", "feed", "rules"], &Side::Native);
+    assert_eq!(rules.code, Some(0), "{rules:?}");
+    assert!(rules
+        .stdout
+        .lines()
+        .next()
+        .unwrap()
+        .contains("to_me=True, kind=['dm', 'mention'] -> triage=fyi"));
+
+    let team = observe(&home, &["work", "team", "list"], &Side::Native);
+    assert_eq!(team.code, Some(0), "{team:?}");
+    assert!(team.stdout.starts_with("2 teammate(s)"));
+    assert!(team.stdout.contains("(name hidden): email"));
+    assert!(!team.stdout.contains("Synthetic Peer"));
+
+    let added = observe(
+        &home,
+        &["work", "team", "add", "Synthetic Added"],
+        &Side::Native,
+    );
+    assert_eq!(added.code, Some(0), "{added:?}");
+    assert_eq!(
+        std::fs::read_to_string(home.data.join("plugins/demo-feed/team.yaml")).unwrap(),
+        TEAM
+    );
+
+    let cycle = observe(&home, &["work", "feed", "cycle"], &Side::Native);
+    assert_eq!(cycle.code, Some(1), "{cycle:?}");
+    assert!(cycle.stdout.contains("not stored  chat"));
+}
+
 const ADD_SAM: &[&str] = &["work", "team", "add", "Sam Lee", "--chat", "U0SAM"];
 const ADD_ALEX: &[&str] = &[
     "work",

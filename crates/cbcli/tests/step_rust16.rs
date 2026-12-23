@@ -184,6 +184,36 @@ fn refuses(home: &Home, args: &[&str], label: &str) {
 }
 
 #[test]
+fn day_inbox_refreshes_saved_structured_plugin_suggestions() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "inbox-saved-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-team"]],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/suggestions.jsonl",
+                concat!(
+                    r#"{"plugin":"demo-team","origin":"plugin:demo-team","ref":"synthetic","what":"Earlier words","why":"Synthetic evidence","accept":"Review the synthetic task","task":"","link":"https://example.com/action"}"#,
+                    "\n",
+                    r#"{"at":"2026-11-20T09:00:00+00:00","task":"t1"}"#,
+                    "\n",
+                    r#"{"plugin":"demo-team","origin":"plugin:demo-team","ref":"synthetic","what":"Updated words","why":"Synthetic evidence","accept":"Review the synthetic task","task":"","link":"https://example.com/action"}"#,
+                    "\n",
+                ),
+            ),
+        ],
+    });
+    native_checkout(&mut home);
+    assert_same(
+        &home,
+        &["day", "inbox"],
+        true,
+        "latest saved plugin suggestion",
+    );
+}
+
+#[test]
 fn day_wrap_matches_python() {
     strict(NOW);
     let label = "day.wrap";
@@ -200,6 +230,65 @@ fn day_wrap_matches_python() {
             &["day", "wrap", "--at", "9:5"],
         ] {
             assert_same(&home, args, true, &format!("{label} in {}", setup.id));
+        }
+    }
+}
+
+#[test]
+fn selected_team_schedule_matches_python() {
+    strict("2026-11-20T15:45:00");
+    const TASK: (&str, &str) = (
+        "work/tasks.yaml",
+        "tasks:\n- {id: t001, title: Synthetic task, estimate_h: 1}\n",
+    );
+    const HOMES: [Setup; 2] = [
+        Setup {
+            id: "inherited-clock",
+            cli: &[],
+            files: &[
+                (".plaintext", ""),
+                ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\nselected_team: sample\n"),
+                TASK,
+            ],
+        },
+        Setup {
+            id: "personal-clock",
+            cli: &[],
+            files: &[
+                (".plaintext", ""),
+                ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\nselected_team: sample\nwork_end: '17:00'\n"),
+                TASK,
+            ],
+        },
+    ];
+    for setup in &HOMES {
+        let home = prepare_step(setup, tempfile::tempdir().unwrap(), |home, _| {
+            let plugin = home.home.join("team-clock");
+            std::fs::create_dir(&plugin).unwrap();
+            std::fs::write(
+                    plugin.join("careerbrew-plugin.yaml"),
+                    "name: test-clock\nversion: 1.0.0\nrequires: '>=0.1.0'\ndescription: Synthetic workday times.\nteam_settings: teams.yaml\n",
+                )
+                .unwrap();
+            std::fs::write(
+                    plugin.join("teams.yaml"),
+                    "sample:\n  work_start: '08:30'\n  work_end: '15:30'\n  work_wrap_minutes: 15\n  work_days: [0, 1, 2, 3, 4]\n",
+                )
+                .unwrap();
+            let added = python(home, &["plugin", "add", plugin.to_str().unwrap()])
+                .env("CAREERBREW_NATIVE", "off")
+                .output()
+                .unwrap();
+            assert!(added.status.success(), "{added:?}");
+        });
+        for args in [
+            &["day", "wrap", "--json"][..],
+            &["day", "wrap", "--at", "16:30"],
+            &["day", "next"],
+            &["day", "plan"],
+            &["work", "focus"],
+        ] {
+            assert_same(&home, args, true, setup.id);
         }
     }
 }
@@ -533,14 +622,53 @@ fn day_loop_active_watcher_refuses_before_marking_stopped() {
     });
     let holder = std::fs::File::create(home.data.join("day/watch.lock")).unwrap();
     holder.lock().unwrap();
-    let got = observe_current(&home, &["day", "loop", "end"], &Side::Native);
+    let args = ["day", "loop", "end"];
+    let got = observe_current(&home, &args, &Side::Native);
     assert_eq!(got.code, Some(64));
-    assert!(got.events.is_empty() && got.stdout.is_empty());
-    assert_eq!(
-        std::fs::read_to_string(home.data.join("day/loops.json")).unwrap(),
-        ACTIVE
-    );
-    assert!(!home.data.join("day/watch.json").exists());
+    assert!(got.stdout.is_empty() && got.events.is_empty(), "{got:?}");
+    let loops = home.data.join("day/loops.json");
+    let watcher = home.data.join("day/watch.json");
+    assert_eq!(std::fs::read_to_string(&loops).unwrap(), ACTIVE);
+    assert!(!watcher.exists());
+
+    // Let the live watcher release the lock. The legacy path still has to
+    // stop the registered loop, update the watcher state and report success.
+    drop(holder);
+    let python = observe_current(&home, &args, &Side::Python);
+    assert_eq!(python.code, Some(0), "{python:?}");
+    let load =
+        |path| serde_json::from_slice::<serde_json::Value>(&std::fs::read(path).unwrap()).unwrap();
+    assert!(load(loops)["loops"][0]["stopped"]
+        .as_str()
+        .unwrap()
+        .starts_with("2026-11-20T09:00"));
+    assert_eq!(load(watcher)["state"], "off");
+}
+
+#[test]
+fn damaged_loop_store_stops_each_loop_operation_before_writing() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "damaged-loop-state",
+        cli: &[],
+        files: &[(".plaintext", ""), ("day/loops.json", "{")],
+    });
+    for args in [
+        &["day", "loop", "status"][..],
+        &["day", "loop", "add", "--kind", "cron", "--id", "synthetic"],
+        &["day", "loop", "stop", "--id", "synthetic"],
+        &["day", "loop", "end"],
+        &["day", "loop", "catch-up"],
+        &["day", "loop", "pass"],
+    ] {
+        let got = observe(&home, args, &Side::Native);
+        assert_eq!(got.code, Some(2), "{args:?}: {got:?}");
+        assert!(got.stdout.contains("restore day/loops.json"));
+        assert_eq!(
+            std::fs::read(home.data.join("day/loops.json")).unwrap(),
+            b"{"
+        );
+    }
 }
 
 #[test]
@@ -576,7 +704,18 @@ fn day_loop_catch_up_checks_the_five_minute_boundary() {
             ),
         ],
     };
-    for setup in [&PLAIN, &LOOPS, &boundary, &ended, &held] {
+    let claimed = Setup {
+        id: "catch-up-already-settled",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/loops.json",
+                r#"{"next_at":"2026-11-20T08:54:59","catchup":{"status":"done","due":"loop:2026-11-20T08:54:59+00:00"}}"#,
+            ),
+        ],
+    };
+    for setup in [&PLAIN, &LOOPS, &boundary, &ended, &held, &claimed] {
         let mut home = prepare_setup(setup);
         // The saved next_at is in UTC. Keep the naive test clock in that zone.
         with_env(&mut home, "TZ", "Etc/UTC");
@@ -979,6 +1118,206 @@ fn day_loop_runtime_failure_keeps_the_write_without_replaying_in_python() {
 }
 
 #[test]
+fn day_loop_writes_a_due_handoff_once_with_reminders_off() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "due-native-wrap",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nnotify_events: false\n"),
+            (
+                "day/work-2026-11-20.json",
+                r#"{"wrap_control":{"at":"08:50"},"questions":[{"id":"q-one","step":"/review","text":"Check the synthetic result"}],"handled":{"pr:demo/sample#1":"/review"}}"#,
+            ),
+            (
+                "work/sessions.json",
+                r#"{"claims":[],"sessions":[{"id":"agent1","project":"demo","day":"2026-11-20","started":"2026-11-20T08:00:00+00:00","ended":""}]}"#,
+            ),
+            (
+                "day/handoff-2026-11-20.json",
+                r#"{"items":[{"id":"h-example","section":"waiting","text":"Keep the synthetic item"}]}"#,
+            ),
+        ],
+    });
+    with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent");
+    let record = |file: &str| std::fs::read_to_string(home.data.join(file)).unwrap();
+    let measure = |side| {
+        restore(&home);
+        let pass = |started| {
+            let got = observe_current(&home, &["day", "loop", "pass", "--json"], &side);
+            // No live sources are configured, so the pass reports failed
+            // feed health even though the clock transition succeeds.
+            assert_eq!(got.code, Some(1), "{got:?}");
+            let output: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
+            assert_eq!(output["live"]["status"], "failed");
+            assert_eq!(output["wrap_up"]["started"], started);
+            let events: Vec<_> = got
+                .events
+                .into_iter()
+                .filter(|row| row.contains("workday.end"))
+                .collect();
+            (output["wrap_up"].clone(), events)
+        };
+        let (first, once) = pass(true);
+        assert_eq!(once.len(), 1);
+        assert_eq!(first["reminded"], "off");
+        assert_eq!(first["sessions"], serde_json::json!(["agent1"]));
+        assert_eq!(
+            first["handoff"],
+            serde_json::json!({"prs": 1, "questions": 1, "other": 1})
+        );
+        let saved = [
+            "day/work-2026-11-20.json",
+            "day/handoff-2026-11-20.json",
+            "work/sessions.json",
+        ]
+        .map(record);
+        let (repeat, events) = pass(false);
+        assert_eq!(once, events);
+        assert_eq!(
+            saved,
+            [
+                "day/work-2026-11-20.json",
+                "day/handoff-2026-11-20.json",
+                "work/sessions.json"
+            ]
+            .map(record)
+        );
+        (first, repeat, saved, once)
+    };
+    assert_eq!(measure(Side::Native), measure(Side::Python));
+}
+
+#[test]
+fn day_loop_ends_a_wrapped_day_by_clock() {
+    assert_clock_end(ClockEndHome::Empty);
+}
+
+#[test]
+fn day_loop_ends_a_wrapped_day_with_a_running_watcher() {
+    assert_clock_end(ClockEndHome::RunningWatcher);
+}
+
+#[test]
+fn day_loop_ends_a_wrapped_day_with_a_configured_cycle() {
+    assert_clock_end(ClockEndHome::ConfiguredCycle);
+}
+
+#[derive(PartialEq)]
+enum ClockEndHome {
+    Empty,
+    RunningWatcher,
+    ConfiguredCycle,
+}
+
+fn assert_clock_end(fixture: ClockEndHome) {
+    strict(NOW);
+    let watcher_running = fixture == ClockEndHome::RunningWatcher;
+    let mut home = prepare_setup(&Setup {
+        id: "due-native-end",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (
+                "day/work-2026-11-20.json",
+                r#"{"wrap_control":{"at":"08:25"},"wrapup":{"at":"2026-11-20T08:25+00:00","reminded":"off"},"rows":[],"handled":{}}"#,
+            ),
+        ],
+    });
+    match fixture {
+        ClockEndHome::Empty => with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent"),
+        ClockEndHome::RunningWatcher => {}
+        ClockEndHome::ConfiguredCycle => {
+            // A watch cycle is supported by the pass, but the end planner
+            // does not accept a cycle in its work step settings.
+            std::fs::write(
+                home._dir.path().join("snap/data/settings.yaml"),
+                "timezone: Etc/UTC\nrun_pages: false\nwork_steps:\n- step: /synthetic-cycle\n  cycle: /bin/true\n",
+            )
+            .unwrap();
+        }
+    }
+    let measure = |side| {
+        restore(&home);
+        let watch_state = home.data.join("day/watch.json");
+        let watcher = watcher_running.then(|| {
+            // An older watcher holds the lifetime lock and reads the stop
+            // state. Stand in for that watcher without signalling a process.
+            let lock = std::fs::File::create(home.data.join("day/watch.lock")).unwrap();
+            lock.lock().unwrap();
+            std::fs::write(&watch_state, r#"{"state":"on"}"#).unwrap();
+            let state = watch_state.clone();
+            std::thread::spawn(move || {
+                let _lock = lock;
+                let timeout = std::time::Instant::now() + std::time::Duration::from_secs(5);
+                while std::time::Instant::now() < timeout {
+                    let saved = std::fs::read_to_string(&state).unwrap();
+                    let row: serde_json::Value = serde_json::from_str(&saved).unwrap();
+                    if row["state"] == "off" {
+                        return true;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                false
+            })
+        });
+        let args = &["day", "loop", "pass", "--json"];
+        let got = observe_current(&home, args, &side);
+        let stopped = watcher.map(|handle| handle.join().unwrap());
+        assert_eq!(got.code, Some(1), "{got:?}");
+        assert_eq!(stopped, watcher_running.then_some(true));
+        let output: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
+        assert_eq!(output["live"]["status"], "failed");
+        assert_eq!(output["wrap_up"]["ended"], true);
+        let path = home.data.join("day/work-2026-11-20.json");
+        let saved = |name| std::fs::read_to_string(home.data.join(name)).unwrap();
+        let first = std::fs::read_to_string(&path).unwrap();
+        let mut day: serde_json::Value = serde_json::from_str(&first).unwrap();
+        assert_eq!(day["end"]["by"], "clock");
+        let log = home.data.join("day/log-2026-11-20.md");
+        let written: chrono::DateTime<chrono::Utc> =
+            std::fs::metadata(log).unwrap().modified().unwrap().into();
+        assert_eq!(
+            day["end"]["pm"]["updated_at"],
+            written.format("%Y-%m-%dT%H:%M%:z").to_string()
+        );
+        day["end"]["pm"]["updated_at"] = "log mtime".into();
+        let loops: serde_json::Value = serde_json::from_str(&saved("day/loops.json")).unwrap();
+        assert_eq!(loops["ended"], "2026-11-20T09:00+00:00");
+        assert_eq!(loops["passes"].as_array().unwrap().len(), 1);
+        if watcher_running {
+            let watcher = loops["loops"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["kind"] == "day-watcher")
+                .unwrap();
+            assert_eq!(watcher["stopped"], "2026-11-20T09:00+00:00");
+        }
+        let repeat = observe_current(&home, args, &side);
+        assert_eq!(repeat.code, Some(1), "{repeat:?}");
+        let events: Vec<_> = repeat
+            .events
+            .into_iter()
+            .filter(|row| row.contains("workday.end"))
+            .collect();
+        assert_eq!(events.len(), 1);
+        assert_eq!(std::fs::read_to_string(path).unwrap(), first);
+        (
+            day,
+            saved("day/handoff-2026-11-20.json"),
+            saved("day/log-2026-11-20.md"),
+            output["wrap_up"].clone(),
+            events,
+            watcher_running.then(|| std::fs::read_to_string(watch_state).unwrap()),
+        )
+    };
+    assert_eq!(measure(Side::Native), measure(Side::Python));
+}
+
+#[test]
 fn day_loop_refuses_unsupported_work_before_writing() {
     strict(NOW);
     for setup in [
@@ -1010,13 +1349,13 @@ fn day_loop_refuses_unsupported_work_before_writing() {
             ],
         },
         Setup {
-            id: "due-wrap-up",
+            id: "due-clock-end",
             cli: &[],
             files: &[
                 (".plaintext", ""),
                 (
                     "day/work-2026-11-20.json",
-                    r#"{"wrap_control":{"at":"08:50"}}"#,
+                    r#"{"wrap_control":{"at":"08:25"}}"#,
                 ),
             ],
         },
@@ -1077,13 +1416,30 @@ fn day_loop_refuses_what_it_cannot_match() {
         "day.loop",
     );
     refuses(&home, &["day", "loop", "stop", "--id", "it's"], "day.loop");
-    for setup in [&ODD_LOOP, &BAD_LOOPS, &REDACTION] {
+    for setup in [&ODD_LOOP, &REDACTION] {
         let home = prepare_setup(setup);
         refuses(&home, &["day", "loop", "status"], "day.loop");
         refuses(
             &home,
             &["day", "loop", "add", "--kind", "cron", "--id", "c2"],
             "day.loop",
+        );
+    }
+    let damaged = prepare_setup(&BAD_LOOPS);
+    for args in [
+        &["day", "loop", "status"][..],
+        &["day", "loop", "add", "--kind", "cron", "--id", "c2"],
+    ] {
+        let got = observe(&damaged, args, &Side::Native);
+        assert_eq!(got.code, Some(2), "{got:?}");
+        assert!(
+            got.stdout
+                .contains("saved loop records are invalid; repair the loop store"),
+            "{got:?}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(damaged.data.join("day/loops.json")).unwrap(),
+            r#"{"loops": {}}"#
         );
     }
 }
@@ -1325,9 +1681,10 @@ const FEED_EVENTS: &str = concat!(
 
 const FEED_ORIGINALS: &str = concat!(
     "{\"id\": \"ev-1\", \"text\": \"I'll send the synthetic report tomorrow\"}\n",
-    "{\"id\": \"ev-2\", \"text\": \"\"}\n",
+    "{\"id\": \"ev-2\", \"text\": \"I can review it next weekend\"}\n",
     "{\"id\": \"ev-3\", \"text\": \"I will look at it today\"}\n",
     "{\"id\": \"ev-4\", \"text\": \"I'll call home tomorrow\"}\n",
+    "{\"id\": \"ev-6\", \"text\": \"I can review it tomorrowish\"}\n",
 );
 
 /// `name_for("ev-1")` is tracked already; `safe_dump` writes exactly this.
@@ -1437,8 +1794,18 @@ fn work_promise_scan_refuses_what_it_cannot_match() {
     for setup in [&FEED_CRLF, &FEED_REDACTION] {
         refuses(&prepare_setup(setup), args, label);
     }
-    // A new promise: Python writes a record with a random id.
-    native_refuses(&prepare_setup(&FEED_NEW), args, label);
+    let home = prepare_setup(&FEED_NEW);
+    let (want, want_text, _) = add_run(&home, args, &Side::Python);
+    let (got, got_text, ids) = add_run(&home, args, &Side::Native);
+    assert_eq!(got.code, Some(0));
+    assert_eq!(got.stdout, want.stdout);
+    assert_eq!(got.events, want.events);
+    assert_eq!(file_names(&got), file_names(&want));
+    assert_eq!(got_text, want_text);
+    assert_eq!(ids.len(), 1);
+    let again = observe_current(&home, args, &Side::Native);
+    assert!(again.stdout.starts_with("promises: 0 new"));
+    assert_eq!(identities(&home), ids);
 }
 
 #[test]
@@ -2044,11 +2411,12 @@ fn day_suggestions_matches_python() {
 }
 
 #[test]
-fn day_suggestions_refuses_what_it_cannot_match() {
+fn day_suggestions_keep_decision_weights_and_refuse_unreadable_terms() {
     strict(NOW);
-    refuses(
+    assert_same(
         &prepare_setup(&SUGGESTED_DECIDED),
         &["day", "suggestions"],
+        true,
         "day.suggestions",
     );
     native_refuses(
@@ -2380,12 +2748,14 @@ fn day_handoff_refuses_what_it_cannot_match() {
         &["day", "handoff", "show"],
         label,
     );
-    // A project file `safe_dump` would not write back.
-    native_refuses(
-        &prepare_setup(&PROMISES_FLOW),
-        &["day", "handoff", "show"],
-        label,
-    );
+    // The read-only handoff accepts a project file written in flow style.
+    let flow = prepare_setup(&PROMISES_FLOW);
+    for args in [
+        &["day", "handoff", "show"][..],
+        &["day", "handoff", "show", "--json"],
+    ] {
+        assert_same(&flow, args, true, label);
+    }
     // A file name `date.fromisoformat` reads another way, and a float.
     let odd = Setup {
         id: "handoff-odd",
@@ -2732,6 +3102,34 @@ fn day_plan_matches_python() {
         &["day", "plan"],
         true,
         "scheduled task",
+    );
+    let linked = prepare_setup(&Setup {
+        id: "ranked-daily-plan",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nrun_pages: false\nproject_priority: [alpha]\n",
+            ),
+            (
+                "work/projects.yaml",
+                "projects: {alpha: {title: Synthetic, tasks: [t1], sources: []}}\n",
+            ),
+            (
+                "work/tasks.yaml",
+                "tasks: [{id: t1, title: Synthetic task, status: open, estimate_h: 1}]\n",
+            ),
+        ],
+    });
+    for args in [&["day", "plan"][..], &["day", "next"]] {
+        assert_same(&linked, args, true, "ranked linked task");
+    }
+    assert_same(
+        &linked,
+        &["day", "log"],
+        true,
+        "day log with a ranked project",
     );
     let label = "day.plan";
     for setup in [
@@ -3211,7 +3609,11 @@ fn terminal_lists_refuse_with_a_plugin_or_without_utf8() {
     });
     with_env(&mut latin, "LC_ALL", "en_US.ISO8859-1");
     for args in TERMINAL_LISTS {
-        assert_refused_tty(&plugin, args, &format!("plugin {args:?}"));
+        if args.starts_with(&["work", "promise", "list"]) {
+            assert_same_tty(&plugin, args, &format!("plugin {args:?}"));
+        } else {
+            assert_refused_tty(&plugin, args, &format!("plugin {args:?}"));
+        }
         assert_refused_tty(&latin, args, &format!("latin-1 {args:?}"));
     }
 }
@@ -3360,7 +3762,9 @@ fn terminal_proofs_refuse_with_a_plugin_or_without_utf8() {
     }
 }
 
-/// A plugin still limits the terminal reads without native policy support.
+/// Most terminal reads still refuse with a plugin. The claim and agent reads
+/// match Python, and data show uses the visibility policy and redacts the
+/// private terms of the plugin.
 #[test]
 fn terminal_reads_follow_plugin_support() {
     strict(NOW);
@@ -3374,15 +3778,26 @@ fn terminal_reads_follow_plugin_support() {
         &["work", "team", "list"],
         &["day", "question", "list"],
         &["day", "history"],
-        &["signals"],
         &["day", "results", "--date", "2026-11-20"],
-        &["data", "show", "work/team.yaml"],
     ] {
         assert_refused_tty(&plugin, args, &format!("plugin {args:?}"));
     }
+    assert_same_tty(&plugin, &["signals"], "signals in the owner terminal");
     for args in [&["work", "claim", "list"][..], &["work", "agent", "show"]] {
         assert_same_tty(&plugin, args, "plugin terminal work record");
     }
+    let term = concat!("PROJECT", "ZEBRA");
+    std::fs::write(
+        plugin._dir.path().join("snap/data/work/team.yaml"),
+        format!("team:\n- name: {term}\n"),
+    )
+    .unwrap();
+    let args = ["data", "show", "work/team.yaml"];
+    assert_same_tty(&plugin, &args, "plugin terms in terminal data show");
+    let shown = observe_tty(&plugin, &args, &Side::Native);
+    assert_eq!(shown.code, Some(0));
+    assert!(shown.stdout.contains("[REDACTED]"));
+    assert!(!shown.stdout.contains(term));
 }
 
 // Keep the process-wide clock, key and data folder out of sibling tests.

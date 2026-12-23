@@ -1059,6 +1059,18 @@ fn plugin_sources(
 
 /// The usual `work collect`; None refuses.
 pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
+    let mut refreshed = false;
+    collect(ctx, &mut refreshed).or_else(|| {
+        refreshed.then(|| Outcome {
+            stdout: String::new(),
+            stderr: "error: collection stopped after checking Outlook sign-in. Check the connector and collection inputs before retrying.\n".into(),
+            code: 2,
+            emit_event: false,
+        })
+    })
+}
+
+fn collect(ctx: &Ctx, refreshed: &mut bool) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let root = ctx.root.as_path();
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
@@ -1137,6 +1149,19 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
         .iter()
         .any(|want| matches!(want, Want::Connector(..)))
     {
+        let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+        if let Some(allowed) = policy.get("allowed_connectors")?.as_array() {
+            if wanted.iter().any(|want| {
+                matches!(want, Want::Connector(kind, _) if !allowed.iter().any(|entry| entry == kind.as_str()))
+            }) {
+                return None;
+            }
+        } else if !policy["allowed_connectors"].is_null() {
+            return None;
+        }
+        if careerbrew_sources::transport::Transport::from_env().requires_proxy_handoff() {
+            return None;
+        }
         Some(super::rust29b_connectors::Conn::new()?)
     } else {
         None
@@ -1202,7 +1227,7 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
             ),
             Want::Connector(kind, cfg) => {
                 let conn = conn.as_mut()?;
-                let result = conn.run(cfg, kind);
+                let result = conn.run(cfg, kind, refreshed);
                 source_events.append(&mut conn.events);
                 (
                     kind.as_str(),

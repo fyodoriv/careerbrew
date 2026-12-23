@@ -51,18 +51,69 @@ fn combine(at: DateTime<FixedOffset>, clock: NaiveTime) -> DateTime<FixedOffset>
         .expect("fixed offset")
 }
 
+/// A saved work clock overrides the selected team's validated defaults.
+fn inherited_clock(root: &Path, key: &str) -> Result<Option<Value>> {
+    if !careerbrew_setup::plugins::lock_path(root).is_file() {
+        return Ok(None);
+    }
+    let context = careerbrew_vault::transfer::Context::from_env()?;
+    if context.root != root {
+        return Err(value_error(
+            "cannot read team work hours for this data folder",
+        ));
+    }
+    use careerbrew_vault::canon::Canon;
+    let settings = context
+        .store()
+        .read_yaml(&root.join("settings.yaml"), Canon::Null, false)?;
+    let fields = match &settings {
+        Canon::Map(fields) => fields.as_slice(),
+        Canon::Null => &[],
+        _ => return Err(value_error("settings must be a map")),
+    };
+    let get = |name: &str| {
+        fields.iter().find_map(|(key, value)| {
+            matches!(key, Canon::Str(text) if text == name).then_some(value)
+        })
+    };
+    if get(key).is_some() {
+        return Ok(None);
+    }
+    let layers = careerbrew_setup::team_settings::layers(&context, get("selected_team"), false)
+        .map_err(|_| value_error("cannot read the selected team's work hours"))?;
+    Ok(layers
+        .get(key)
+        .map(|(value, _)| careerbrew_setup::value::from_canon(value)))
+}
+
+fn wrap_minutes(root: &Path) -> Result<i64> {
+    match inherited_clock(root, "work_wrap_minutes")? {
+        Some(value) => value
+            .as_i64()
+            .ok_or_else(|| value_error("invalid team wrap minutes")),
+        None => setting_int(root, "work_wrap_minutes", 30),
+    }
+}
+
 fn window(
     root: &Path,
     at: DateTime<FixedOffset>,
     control: &Value,
 ) -> Result<(DateTime<FixedOffset>, DateTime<FixedOffset>)> {
-    let wrap = setting_int(root, "work_wrap_minutes", 30)?;
+    let wrap = wrap_minutes(root)?;
     let chosen = text(field(control, "at"));
     if !chosen.is_empty() {
         let wrap_at = combine(at, clock_time(&chosen)?);
         return Ok((wrap_at, wrap_at + Duration::minutes(wrap)));
     }
-    let end_at = combine(at, clock_time(&setting_text(root, "work_end", "17:30")?)?);
+    let end = match inherited_clock(root, "work_end")? {
+        Some(value) => value
+            .as_str()
+            .ok_or_else(|| value_error("invalid team work end"))?
+            .to_owned(),
+        None => setting_text(root, "work_end", "17:30")?,
+    };
+    let end_at = combine(at, clock_time(&end)?);
     Ok((end_at - Duration::minutes(wrap), end_at))
 }
 
@@ -123,7 +174,7 @@ pub(crate) fn control_inner(
         }
         let chosen = clock_time(at_text)?;
         use chrono::Timelike;
-        let wrap = setting_int(root, "work_wrap_minutes", 30)?;
+        let wrap = wrap_minutes(root)?;
         if i64::from(chosen.hour() * 60 + chosen.minute()) + wrap >= 24 * 60 {
             return Err(value_error("wrap-up and clock ending belong to today's record: choose a same-day wrap time or hold, then use explicit careerbrew day end"));
         }
@@ -209,6 +260,77 @@ pub fn tick(root: &Path, at: DateTime<FixedOffset>, auto_end: bool) -> Result<Va
     out["wrap_at"] = json!(iso_minutes(&wrap_at));
     out["end_at"] = json!(iso_minutes(&end_at));
     Ok(out)
+}
+
+/// Claim or complete a wrap before clock end. Recheck the user's hold and
+/// schedule under the same lock used by `day wrap` to change them.
+pub fn save_wrap(
+    root: &Path,
+    at: DateTime<FixedOffset>,
+    expected_start: DateTime<FixedOffset>,
+    completed: Option<(&str, &Value)>,
+) -> Result<bool> {
+    let day = at.date_naive();
+    with_day_lock(root, day, || {
+        let data = day_data(root, day)?;
+        let control = control_of(&data);
+        let (starts, ends) = window(root, at, &control)?;
+        if truthy(field(&data, "end"))
+            || truthy(field(&control, "hold"))
+            || starts != expected_start
+            || at < starts
+            || at >= ends
+        {
+            return Ok(false);
+        }
+        let stamp = iso_minutes(&at);
+        let prior = field(&data, "wrapup");
+        let record = match completed {
+            Some((reminded, handoff))
+                if prior.and_then(|r| r["at"].as_str()) == Some(stamp.as_str()) =>
+            {
+                let mut record = prior.expect("claimed wrap").clone();
+                record["reminded"] = json!(reminded);
+                record["handoff"] = handoff.clone();
+                record
+            }
+            None if !truthy(prior) => json!({"at": stamp, "reminded": ""}),
+            _ => return Ok(false),
+        };
+        let mut document = json!({"rows": [], "handled": {}});
+        for (key, value) in data.as_object().expect("day data") {
+            document[key] = value.clone();
+        }
+        document["day"] = json!(iso_day(day));
+        document["wrapup"] = record;
+        write_json(root, &day_relative(day), &document)?;
+        Ok(true)
+    })
+}
+
+/// End by clock only after the wrap has been written. The day lock keeps a
+/// simultaneous owner end or hold authoritative.
+pub fn claim_clock_end(root: &Path, at: DateTime<FixedOffset>) -> Result<bool> {
+    let day = at.date_naive();
+    with_day_lock(root, day, || {
+        let data = day_data(root, day)?;
+        let control = control_of(&data);
+        if truthy(field(&data, "end"))
+            || !truthy(field(&data, "wrapup"))
+            || truthy(field(&control, "hold"))
+            || at < window(root, at, &control)?.1
+        {
+            return Ok(false);
+        }
+        let mut document = json!({"rows": [], "handled": {}});
+        for (key, value) in data.as_object().expect("day data") {
+            document[key] = value.clone();
+        }
+        document["day"] = json!(iso_day(day));
+        document["end"] = json!({"at": iso_minutes(&at), "by": "clock"});
+        write_json(root, &day_relative(day), &document)?;
+        Ok(true)
+    })
 }
 
 /// How the day's steps ended, as counts for `workday.end`.

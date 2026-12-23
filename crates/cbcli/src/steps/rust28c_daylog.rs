@@ -2,15 +2,15 @@
 //! with tasks, results, the work feed, evidence and local calendars.
 //!
 //! It refuses (None, Python then runs it) before the first write on every
-//! home `rust28c` refuses for another file or setting, on a ranked project
-//! priority, and on a row only Python can read.
+//! home `rust28c` refuses for another file or setting, and on a row only
+//! Python can read.
 use super::{
     calendar_errors, focus_parts, focus_writes, hidden_view, home, output_terms_file, settings,
     week_gates_read, week_reads, Ctx, DayPlan, GOALS, PROJECTS,
 };
 use careerbrew_career::py::Re;
 use careerbrew_day::{log_build, log_parts, log_view, meetings, results};
-use careerbrew_projects::{priorities, project_priority, projects};
+use careerbrew_projects::{priorities, projects};
 use careerbrew_vault::canon::Canon;
 use chrono::{DateTime, Datelike, FixedOffset, NaiveDate};
 use serde_json::Value;
@@ -22,6 +22,7 @@ pub(in crate::steps) struct Saved {
     pub(in crate::steps) day: Value,
     pub(in crate::steps) text: String,
     pub(in crate::steps) work_days: [bool; 7],
+    pub(in crate::steps) ranked: Vec<Value>,
     pub(in crate::steps) title: String,
     pub(in crate::steps) via: &'static str,
     pub(in crate::steps) to: String,
@@ -36,6 +37,32 @@ pub(super) fn done_count(day: &Value) -> usize {
             .map(Vec::len)
             .sum()
     })
+}
+
+/// Guard the saved log and its evidence before rebuilding the plan.
+pub(super) fn invalid_log_record(
+    store: &careerbrew_vault::store::Store<'_>,
+    root: &std::path::Path,
+    day: &str,
+) -> Option<&'static str> {
+    use crate::steps::rust16::existing_record;
+    if existing_record(store, &root.join(format!("day/log-{day}.md")), |_| true).is_err() {
+        return Some("the saved day log");
+    }
+    if existing_record(store, &root.join("work/evidence.jsonl"), |text| {
+        text.lines().all(|line| {
+            line.trim().is_empty()
+                || matches!(
+                    careerbrew_vault::json_yaml::json_read(line),
+                    Ok(Canon::Map(_))
+                )
+        })
+    })
+    .is_err()
+    {
+        return Some("the evidence log");
+    }
+    None
 }
 
 /// The data files the log reads besides the ones the planner checks.
@@ -121,13 +148,39 @@ pub(in crate::steps) fn save_today<T>(
     ctx: &Ctx,
     wall: i64,
     show: bool,
+    web: bool,
     // Files the caller reads or writes itself, which the log reads nothing of.
+    also: &dyn Fn(&str) -> bool,
+    check: impl FnOnce(&Saved) -> Option<T>,
+) -> Option<Option<(Saved, T)>> {
+    save(ctx, wall, show, web, None, also, check)
+}
+
+/// PM grading has already checked the effective schedule and ladder.
+pub(super) fn save_for_grading<T>(
+    ctx: &Ctx,
+    wall: i64,
+    cfg: careerbrew_day::loader::Cfg,
+    also: &dyn Fn(&str) -> bool,
+    check: impl FnOnce(&Saved) -> Option<T>,
+) -> Option<Option<(Saved, T)>> {
+    save(ctx, wall, false, false, Some(cfg), also, check)
+}
+
+fn save<T>(
+    ctx: &Ctx,
+    wall: i64,
+    show: bool,
+    web: bool,
+    grade_settings: Option<careerbrew_day::loader::Cfg>,
     also: &dyn Fn(&str) -> bool,
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
     // Only `--show` prints the log, and on a terminal Python prints all of it.
     let served = if ctx.terminal() {
         !show && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
+    } else if grade_settings.is_some() {
+        super::planner_hidden(ctx)?
     } else {
         hidden_view(ctx)?
     };
@@ -137,7 +190,11 @@ pub(in crate::steps) fn save_today<T>(
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     let root = &ctx.root;
-    let cfg = settings(&store, root, true)?;
+    let cfg = match grade_settings {
+        Some(cfg) => cfg,
+        None if web => careerbrew_day::loader::web_settings(&store, root)?,
+        None => settings(&store, root, true)?,
+    };
     let cfg_days = cfg.inputs.days;
     let today = DayPlan::new(wall);
     let day = today.day.0;
@@ -160,6 +217,7 @@ pub(in crate::steps) fn save_today<T>(
         &now,
     )?;
     let notes = match sources {
+        Some(_) if web => careerbrew_web::focus_views::day_housekeeping(&context, &now)?,
         Some(file) => housekeeping(&file, now)?,
         None => Vec::new(),
     };
@@ -183,11 +241,7 @@ pub(in crate::steps) fn save_today<T>(
     let held = before.iter().flatten().map(placed).collect::<Vec<_>>();
     let planned = last.iter().map(placed).collect::<Vec<_>>();
 
-    // The planner places no project bonus, so a ranked project stays Python.
-    let ranked = project_priority::entries(root).ok()?;
-    if !ranked.is_empty() {
-        return None;
-    }
+    let ranked = &planner.inputs.project_priority;
     let events = careerbrew_feed::feed::load(root).ok()?;
     let originals = careerbrew_feed::feed::originals(root).ok()?;
     let rows = results::load(root, date).ok()?;
@@ -210,7 +264,7 @@ pub(in crate::steps) fn save_today<T>(
         links: &log_parts::evidence_links(),
         events: &events,
         originals: &originals,
-        ranked: &ranked,
+        ranked,
         held: &held,
         planned: &planned,
         tasks: &tasks,
@@ -228,6 +282,7 @@ pub(in crate::steps) fn save_today<T>(
         day: built,
         text,
         work_days,
+        ranked: ranked.clone(),
         title: cfg.title,
         via: cfg.via,
         to: if cfg.via == "slack" {

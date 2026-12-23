@@ -204,7 +204,7 @@ pub fn outline_known(
     strict: bool,
     known: Option<&[&str]>,
 ) -> Result<Outline, OutlineError> {
-    let text = store.read_text(path, Some(""), true)?.unwrap_or_default();
+    let text = store.read_text(path, Some(""), false)?.unwrap_or_default();
     let kind = match path
         .extension()
         .and_then(|suffix| suffix.to_str())

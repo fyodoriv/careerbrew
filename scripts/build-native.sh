@@ -18,7 +18,7 @@ program=target/release/careerbrew-native
 # (include_str!; tests/unit/test_native_build.py keeps this list complete).
 sources=(crates Cargo.toml Cargo.lock rust-toolchain.toml pyproject.toml config/native-routes.txt
   src/careerbrew/agent-web-mirrors.txt src/careerbrew/tutor/exercises.py
-  config/plan-checks.yaml config/work-safe-words.yaml knowledge/curricula/ai-engineering/work.yaml
+  config/models.yaml config/plan-checks.yaml config/work-safe-words.yaml knowledge/curricula/ai-engineering/work.yaml
   tests/fixtures/web tests/fixtures/pm-promise-outcomes tests/fixtures/job-switch/sample-plan.json)
 
 key() { # The content of each input. A missing input or a failed scan is an error, so the program counts as old.

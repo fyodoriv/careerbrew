@@ -57,7 +57,7 @@ fn view(ctx: &Ctx, key: &str, head: &J) -> Answer {
         )
     };
     let saved = super::wall_now(ctx)
-        .and_then(|wall| daylog::save_today(ctx, wall, false, &|_| false, |_| Some(()))?);
+        .and_then(|wall| daylog::save_today(ctx, wall, false, true, &|_| false, |_| Some(()))?);
     let Some(view) = saved.and_then(|_| daylog_web::web_daylog()) else {
         return failed();
     };
@@ -163,13 +163,6 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
             .copied()
             .filter(|item| cstr(item, "status") == Some("open"));
         if accept {
-            if root
-                .join("work/projects.yaml")
-                .try_exists()
-                .map_err(|_| unavailable.clone())?
-            {
-                return Err(unavailable);
-            }
             let mut tasks = Vec::new();
             for item in changes_log.filter(|item| cstr(item, "type") == Some("proposal")) {
                 if cstr(item, "kind") != Some(ACCEPTED) {

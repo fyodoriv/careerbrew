@@ -48,11 +48,7 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // The installer would create a missing plugin folder while reading the lock.
-    if matches!(name, "work.feed.pull" | "work.review-ask")
-        && ctx.plugins_present()
-        && !ctx.root.join("plugins").is_dir()
-    {
+    if matches!(name, "work.feed.pull" | "work.review-ask") && ctx.incomplete_feed_plugins() {
         return None;
     }
     // Read before any write: `say` prints through `privacy.redact`.
@@ -62,7 +58,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "work.done" => done(args, ctx)?,
         "work.impact" => impact::run(args, ctx)?,
         "work.feed.pull" => no_sources::feed_pull(ctx).or_else(|| populated::pull(ctx))?,
-        "work.review-ask" => super::rust14::recorded_review(args, ctx)
+        "work.review-ask" => super::rust14::configured_review(args, ctx)
             .or_else(|| no_sources::review_ask(args, ctx))?,
         "work.priority.show" | "work.priority.set" | "work.priority.remove" => {
             priority::run(name, args, ctx)?
@@ -1437,12 +1433,11 @@ pub(super) mod populated {
             if let Some(rows) = map.get(key) {
                 for row in rows.as_array()? {
                     match row.get("kind")?.as_str()? {
-                        "slack" | "pagerduty" => {
+                        "slack" | "pagerduty" | "outlook" => {
                             let mut cfg = row.clone();
                             cfg["origin"] = Value::from("user");
                             configs.push(cfg);
                         }
-                        "outlook" => return None,
                         _ => (),
                     }
                 }
@@ -1452,8 +1447,7 @@ pub(super) mod populated {
             return None;
         };
         if std::env::var_os("CAREERBREW_RUST13_SOURCE_FAILURE").is_some()
-            || !cfg["token"].as_str()?.starts_with("env:")
-            || cfg.get("api").is_some()
+            || careerbrew_sources::secret_backend(cfg["token"].as_str()?).is_err()
             || cfg.get("feed_queries").is_some_and(|queries| {
                 !queries.is_null()
                     && queries
@@ -1466,12 +1460,24 @@ pub(super) mod populated {
         {
             return None;
         }
-        let host = match cfg["kind"].as_str()? {
+        let default = match cfg["kind"].as_str()? {
             "slack" => "slack.com",
             "pagerduty" => "api.pagerduty.com",
+            "outlook" => "graph.microsoft.com",
             _ => return None,
         };
-        if careerbrew_sources::transport::Transport::from_env().proxied(host) {
+        let host = match cfg.get("api") {
+            Some(value) => {
+                careerbrew_sources::http::parse_url(value.as_str()?)
+                    .ok()?
+                    .host
+            }
+            None => default.to_owned(),
+        };
+        let transport = careerbrew_sources::transport::Transport::from_env();
+        if transport.proxied(&host)
+            || (cfg["auth"] == "device" && transport.proxied("login.microsoftonline.com"))
+        {
             return None;
         }
         let allowed = ready(ctx)?;

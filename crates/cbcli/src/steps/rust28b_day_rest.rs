@@ -6,12 +6,12 @@ use super::{py_space, J};
 use careerbrew_workday::questions::{LocalRechecks, RecheckProvider};
 pub(super) use careerbrew_workexec::gate::run_verify as probe;
 use serde_json::{Map, Value};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// A probe command this module runs as Python does: ASCII with no control
 /// character but a tab, splitting into at least one word. None refuses
 /// (Python's `shlex` and `subprocess.run([])` differ from this reader there).
-pub(super) fn probe_ok(command: &str) -> Option<()> {
+pub(crate) fn probe_ok(command: &str) -> Option<()> {
     if !command.is_ascii()
         || command
             .chars()
@@ -26,7 +26,7 @@ pub(super) fn probe_ok(command: &str) -> Option<()> {
 /// The rechecks `end.morning` runs inside `day start`: the sign-in probe as
 /// `start.probe`, and a review link or a plugin's command as the local
 /// reader (no GitHub connector or plugin lives in a plan home).
-pub(super) struct StartRechecks;
+pub(crate) struct StartRechecks;
 
 impl RecheckProvider for StartRechecks {
     fn signin(&self, _root: &Path, command: &str) -> careerbrew_projects::Result<(bool, String)> {
@@ -86,30 +86,25 @@ pub(super) fn remote_key(top: &str) -> String {
     url.to_lowercase()
 }
 
-/// A `checkout:` path or a `work_checkouts` entry this module expands as
-/// `Path(raw).expanduser()` does, with no part pathlib would normalize.
-/// None refuses (a relative path, `~user`, `//`, `.` parts, a trailing `/`).
-pub(super) fn checkout_path(raw: &str, home: &Path) -> Option<String> {
-    let rest = match raw.strip_prefix("~/") {
-        Some(rest) => rest,
-        None => raw.strip_prefix('/')?,
-    };
-    if rest.is_empty()
-        || rest.ends_with('/')
-        || rest.split('/').any(|part| part.is_empty() || part == ".")
-        || raw.contains('\0')
-    {
+/// Expand an absolute or home-relative checkout path as Python's Path does.
+pub(crate) fn checkout_path(raw: &str, home: &Path) -> Option<String> {
+    if raw.contains('\0') {
         return None;
     }
-    let home = home.to_str()?;
-    if raw.starts_with('~') {
-        if home.is_empty() || home.ends_with('/') {
-            return None;
-        }
-        Some(format!("{home}/{rest}"))
+    let expanded = if raw == "~" {
+        home.to_path_buf()
+    } else if let Some(rest) = raw.strip_prefix("~/") {
+        home.join(rest.trim_start_matches('/'))
+    } else if raw.starts_with('/') {
+        PathBuf::from(raw)
     } else {
-        Some(raw.to_owned())
+        return None;
+    };
+    let normalized: PathBuf = expanded.components().collect();
+    if raw.starts_with("//") && !raw.starts_with("///") {
+        return Some(format!("/{}", normalized.to_str()?));
     }
+    normalized.to_str().map(str::to_owned)
 }
 
 /// One `re.sub(re.escape(path) + r"(?=$|[/\s,;:)\]'\"])(?:/[^\s,;)\]'\"]*)?",
@@ -147,21 +142,23 @@ fn sub_path(text: &str, path: &str, label: &str) -> String {
 /// `start.redact(obj, names)` over the labels, longest path first.
 pub(super) fn redact(value: &J, names: &[(String, String)]) -> J {
     match value {
-        J::S(text) => {
-            let mut order: Vec<&(String, String)> = names.iter().collect();
-            order.sort_by_key(|(path, _)| std::cmp::Reverse(path.chars().count()));
-            let mut text = text.clone();
-            for (path, label) in order {
-                if !path.is_empty() && text.contains(path.as_str()) {
-                    text = sub_path(&text, path, label);
-                }
-            }
-            J::S(text)
-        }
+        J::S(text) => J::S(redact_paths(text, names)),
         J::L(items) => J::L(items.iter().map(|v| redact(v, names)).collect()),
         J::M(pairs) => J::M(pairs.iter().map(|(k, v)| (*k, redact(v, names))).collect()),
         other => other.clone(),
     }
+}
+
+pub(crate) fn redact_paths(text: &str, names: &[(String, String)]) -> String {
+    let mut order: Vec<_> = names.iter().collect();
+    order.sort_by_key(|(path, _)| std::cmp::Reverse(path.chars().count()));
+    let mut text = text.to_owned();
+    for (path, label) in order {
+        if !path.is_empty() && text.contains(path.as_str()) {
+            text = sub_path(&text, path, label);
+        }
+    }
+    text
 }
 
 /// `str.partition(sep)`.
