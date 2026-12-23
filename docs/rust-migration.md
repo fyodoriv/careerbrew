@@ -11207,3 +11207,7 @@ Once a pull starts, an error ends that attempt without another pull.
 - **Success**: 0 output, file or event differences on supported inputs and 0 writes before hand-over.
 - **Pivot**: On 1 difference, narrow the supported input before any write.
 - **Anchor**: Review of PR 1683 and the Python CLI in this checkout (2026).
+
+The live cycle identity uses the same comma and colon separators as Python.
+Stored originals retain large integers. Empty search lists use the default searches.
+A rejected token reports the connector code and the user token hint.

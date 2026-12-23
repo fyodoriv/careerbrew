@@ -325,14 +325,19 @@ fn slack_replies(
     Ok(out)
 }
 
+fn slack_search_error(response: &Value) -> FeedError {
+    let code = slack_code(response);
+    FeedError::new(
+        "ConnectorError",
+        format!("slack error: {code} (fix: a user token with search:read)"),
+    )
+}
+
 pub fn slack(transport: &Transport, cfg: &Value) -> Result<Vec<Value>> {
     let auth = [bearer(&transport::secret(&text(field(cfg, "token")))?)];
     let who = get(transport, "https://slack.com/api/auth.test", &auth)?;
     if !truthy(field(&who, "ok")) {
-        return Err(FeedError::new(
-            "ConnectorError",
-            "slack authentication failed",
-        ));
+        return Err(slack_search_error(&who));
     }
     let me = text(field(&who, "user_id"));
     let (start, _) = window(cfg);
@@ -341,6 +346,7 @@ pub fn slack(transport: &Transport, cfg: &Value) -> Result<Vec<Value>> {
     let mut roots = BTreeMap::new();
     let queries = field(cfg, "feed_queries")
         .and_then(Value::as_array)
+        .filter(|items| !items.is_empty())
         .map(|items| {
             items
                 .iter()
@@ -358,7 +364,7 @@ pub fn slack(transport: &Transport, cfg: &Value) -> Result<Vec<Value>> {
             &auth,
         )?;
         if !truthy(field(&data, "ok")) {
-            return Err(FeedError::new("ConnectorError", "slack search failed"));
+            return Err(slack_search_error(&data));
         }
         keep_slack(&mut found, &mut roots, &data, &me)?;
     }
