@@ -1924,6 +1924,91 @@ fn unknown_notification_id_with_plugin_defaults_matches_python() {
 }
 
 #[test]
+fn roster_edits_with_a_business_grant_compare_with_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "team-edit-plugin-grant",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            DEMO_PLUGIN_LOCK,
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\npolicy: {agent_may_read_business: true}\nlive: {team: members.yaml}\n",
+            ),
+            (
+                "plugins/demo/members.yaml",
+                "team: [{name: Plugin Person, chat: U0PLUGIN}]\n",
+            ),
+            (
+                "work/team.yaml",
+                "team: [{name: Local Person, chat: U0LOCAL}]\n",
+            ),
+        ],
+    });
+    for args in [
+        &[
+            "work",
+            "team",
+            "add",
+            "Synthetic Teammate",
+            "--chat",
+            "U0DEMO",
+        ][..],
+        &["work", "team", "remove", "Local Person"],
+    ] {
+        let (want, _) = compare_live(&home, args, true, "roster edit with an installed grant");
+        assert_eq!(want.code, Some(0), "{want:?}");
+    }
+}
+
+#[test]
+fn inbox_reads_assignments_from_an_installed_jira_source() {
+    strict("2026-11-20T09:00:00+00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "inbox-plugin-jira-assignment",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            DEMO_PLUGIN_LOCK,
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\npolicy: {allowed_connectors: [jira], allowed_hosts: [jira.example.invalid]}\nprovides: {evidence_sources: sources.yaml}\n",
+            ),
+            (
+                "plugins/demo/sources.yaml",
+                "sources: [{kind: jira, base_url: 'https://jira.example.invalid', token: 'env:SYNTHETIC_JIRA'}]\n",
+            ),
+            (
+                "work/tasks.yaml",
+                "tasks: [{id: t001, title: 'DEMO-2: Already planned', status: open}]\n",
+            ),
+        ],
+    });
+    let fixtures = home._dir.path().join("http-fixtures");
+    let jira = fixtures.join("jira.example.invalid");
+    std::fs::create_dir_all(&jira).unwrap();
+    std::fs::write(
+        jira.join("rest_api_3_search_jql.json"),
+        r#"{"issues":[{"key":"DEMO-1","fields":{"summary":"Synthetic assigned work"}},{"key":"DEMO-2","fields":{"summary":"Already tracked"}}]}"#,
+    )
+    .unwrap();
+    with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    with_env(&mut home, "SYNTHETIC_JIRA", "synthetic-token");
+    let (want, _) = compare_live(&home, &["day", "inbox"], true, "installed Jira assignments");
+    assert_eq!(want.code, Some(0), "{want:?}");
+    let saved = std::fs::read_to_string(home.data.join("day/inbox.json")).unwrap();
+    assert!(saved.contains("DEMO-1: Synthetic assigned work"));
+    assert!(!saved.contains("DEMO-2"));
+}
+
+#[test]
 fn empty_plugin_roster_feed_mark_and_retriage_match_python() {
     strict("2026-11-20T09:00:00+00:00");
     let home = prepare_setup(&Setup {

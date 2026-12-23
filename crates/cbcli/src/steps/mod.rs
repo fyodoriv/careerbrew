@@ -241,7 +241,12 @@ impl Ctx<'_> {
     /// Check terminal writes before reading plugin policy or taking a lock.
     /// Off a terminal each writer keeps its existing policy and output.
     pub fn terminal_write(&self) -> Option<bool> {
-        if !self.shows_business()? {
+        self.visible_write(self.shows_business()?)
+    }
+
+    /// Validate the output and machine role before a write that names business data.
+    fn visible_write(&self, show: bool) -> Option<bool> {
+        if !show {
             return Some(false);
         }
         if !unowned::utf8_stdout() {

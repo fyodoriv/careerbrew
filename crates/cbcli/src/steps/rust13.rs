@@ -90,7 +90,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if matches!(name, "work.promo" | "work.feed.add") && ctx.incomplete_feed_plugins() {
         return None;
     }
-    let show_name = name == "work.team.add" && ctx.terminal_write()?;
+    let show_name = name == "work.team.add" && ctx.visible_write(ctx.business_visibility()?)?;
     let grant_supported = matches!(
         name,
         "day.inbox"
@@ -99,6 +99,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             | "work.feed.rules"
             | "work.team.list"
             | "work.team.feed"
+            | "work.team.add"
+            | "work.team.remove"
+            | "work.feed.cycle"
             | "work.feed.mark"
             | "work.feed.retriage"
     );
@@ -682,7 +685,7 @@ fn roster(root: &Path) -> Option<Vec<[String; 4]>> {
 /// `work team list`: the roster where business data shows, else names hidden
 /// and each field as true or false (`--json` is `json.dumps(..., indent=2)`).
 fn team_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let show = ctx.plugins_grant_business() || ctx.shows_business()?;
+    let show = ctx.business_visibility()?;
     let root = &ctx.root;
     let rows = roster(root)?;
     if show && !rows.iter().flatten().all(|text| printable(text)) {
@@ -2410,11 +2413,57 @@ fn complete_proposals(
     Some((expired, maybe))
 }
 
+/// The first installed Jira source provides assignments before inbox writes.
+fn assigned_ticket_candidates(config: &Canon, tracked: &str) -> Option<Vec<(String, Pairs)>> {
+    use careerbrew_sources::{allowed_hosts, connectors, http, transport};
+
+    let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+    if !policy["allowed_connectors"].is_null()
+        && !policy["allowed_connectors"]
+            .as_array()?
+            .iter()
+            .any(|kind| kind == "jira")
+    {
+        return None;
+    }
+    let transport = transport::Transport::from_env().within(std::time::Duration::from_secs(30));
+    if transport.requires_proxy_handoff() {
+        return None;
+    }
+    let base = cstr(config, "base_url")?.trim_end_matches('/');
+    let url = format!("{base}/rest/api/3/search/jql?jql=assignee%20=%20currentUser()%20AND%20statusCategory%20!=%20Done&fields=summary&maxResults=50");
+    let allowed = allowed_hosts().ok()?;
+    http::check_host(&url, allowed.as_deref()).ok()?;
+    let email = cstr(config, "email").unwrap_or_default();
+    let token = transport::secret(cstr(config, "token")?).ok()?;
+    let headers = [("Authorization", connectors::jira_auth(email, &token))];
+    let answer = match transport.get_json(&url, &headers, allowed.as_deref()) {
+        Ok(answer) => answer,
+        Err(_) => return Some(Vec::new()),
+    };
+    let issues = match answer.get("issues") {
+        Some(issues) => issues.as_array()?.as_slice(),
+        None => &[],
+    };
+    let mut candidates = Vec::new();
+    for issue in issues {
+        let key = issue["key"].as_str()?;
+        if !tracked.contains(key) {
+            let summary = match issue["fields"].get("summary") {
+                None | Some(serde_json::Value::Null) => "",
+                Some(summary) => summary.as_str()?,
+            };
+            candidates.push(inbox::assigned_ticket_item(key, summary).ok()?);
+        }
+    }
+    Some(candidates)
+}
+
 /// Refresh the promotion goal and ungrouped agent proposals.
 /// Leave unsupported sources, grouping and learned order to Python.
 fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     // A terminal with no plugin prints the suggestion texts.
-    let show = ctx.plugins_grant_business() || ctx.shows_business()?;
+    let show = ctx.business_visibility()?;
     if (show && !super::unowned::utf8_stdout()) || !super::rust18::same_repo() {
         return None;
     }
@@ -2439,18 +2488,19 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if !plain_or_absent(&lock) {
         return None;
     }
-    if ctx.plugins_present() {
-        // Python only fetches assigned tickets from Jira on this path.
-        // Other source records and installed proof files are read-only here.
+    let jira = if ctx.plugins_present() {
         let plugins = careerbrew_setup::redaction::installed()?;
         let sources = super::rust28b2_collect::plugin_sources(&store, &plugins)?;
-        if sources
-            .iter()
-            .any(|(_, row)| cstr(row, "kind").is_none_or(|kind| kind == "jira"))
-        {
-            return None;
+        let mut jira = None;
+        for (_, source) in sources {
+            if cstr(&source, "kind")? == "jira" && jira.is_none() {
+                jira = Some(source);
+            }
         }
-    }
+        jira
+    } else {
+        None
+    };
     let (before, stored) = inbox_items(&store, &path)?;
     let mut when = day;
     for _ in 0..90 {
@@ -2462,6 +2512,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let mut proposed = Vec::new();
     // Open tasks with no competency: (id, title, who added it).
     let mut unmapped = Vec::new();
+    let mut tracked = Vec::new();
     for task in task_list(&store, &root.join("work/tasks.yaml"))? {
         let task = Canon::Map(task);
         // No `status` is an open task, as in `priorities.is_open`.
@@ -2475,6 +2526,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             // Python joins the open titles, so each one must be text.
             if status == "open" {
                 let title = cstr(&task, "title")?;
+                tracked.push(title.to_owned());
                 if unmapped_task(&task)? {
                     let tid = cstr(&task, "id")?;
                     if !ids.insert(tid.to_owned()) {
@@ -2518,6 +2570,9 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             continue;
         }
         fresh.push(inbox::stored_plugin_item(&row).ok()?);
+    }
+    if let Some(config) = jira {
+        fresh.extend(assigned_ticket_candidates(&config, &tracked.join(" "))?);
     }
     use careerbrew_setup::value::from_canon;
     let evidence = store

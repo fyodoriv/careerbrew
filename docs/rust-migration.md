@@ -12848,14 +12848,16 @@ in its configured time zone. An unreadable standup file also hands over
 before the cycle writes.
 
 Team edits load the current roster under its lock, then retriage with the
-feed lock. Inbox refresh likewise merges against the decisions it reads
+feed lock. With an installed business-read grant, team add shows the name
+after saving the local roster. Inbox refresh likewise merges against the decisions it reads
 under the inbox lock. If a later operation fails, Rust reports the error
 without retrying the writes in Python.
 
-The inbox accepts installed proof files and inherited priorities. It leaves
-a plugin Jira source with Python before requesting assigned tickets. Feed
-pull accepts one configured plugin source, including an existing Outlook
-sign-in. Mail scan reads plugin Outlook through the Graph metadata reader
+The inbox accepts installed proof files and inherited priorities. It reads
+assignments from the first installed Jira source when plugin policy permits.
+An assignment already named in an open task does not create a proposal.
+Feed pull accepts one configured plugin source, including an existing
+Outlook sign-in. Mail scan reads plugin Outlook through the Graph metadata reader
 and keeps job-hunt writes disabled on corporate homes.
 
 Notification status, checks, and lists use installed team defaults when no

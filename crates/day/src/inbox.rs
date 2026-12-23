@@ -267,6 +267,32 @@ pub fn offer(
     Ok((items, "updated"))
 }
 
+/// A Jira issue assigned to the owner that has no task in the plan.
+pub fn assigned_ticket_item(key: &str, summary: &str) -> R<(String, Pairs)> {
+    let id = item_id("new-task", key)?;
+    let text = format!(
+        "Add a task for {key}, assigned to you: {}",
+        head(&join_words(summary), TEXT_MAX)
+    );
+    let title = head(&join_words(&format!("{key}: {summary}")), TEXT_MAX);
+    let why =
+        format!("{key} is assigned to you in Jira and still open, but no task in Week tracks it");
+    Ok((
+        id.clone(),
+        vec![
+            (ctext("id"), ctext(id)),
+            (ctext("type"), ctext("proposal")),
+            (ctext("kind"), ctext("new-task")),
+            (ctext("text"), ctext(text)),
+            (ctext("why"), ctext(why)),
+            (
+                ctext("data"),
+                map(vec![("title", ctext(title)), ("key", ctext(key))]),
+            ),
+        ],
+    ))
+}
+
 /// `inbox._agent_task_item` for a task an agent added: its id and fields.
 pub fn agent_task_item(tid: &str, title: &str, why: &str) -> R<(String, Pairs)> {
     let full = |text: &str| head(&join_words(text), TEXT_MAX);
