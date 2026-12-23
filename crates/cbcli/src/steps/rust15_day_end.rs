@@ -334,7 +334,8 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Out
             return None;
         }
         let layers = ctx.team_layers()?;
-        if layers.is_empty() {
+        let saved = careerbrew_workday::read_yaml(root, "settings.yaml", Value::Null).ok()?;
+        if layers.is_empty() && saved.get("selected_team").is_none() {
             None
         } else {
             let cfg = careerbrew_day::loader::settings_with_schedule(

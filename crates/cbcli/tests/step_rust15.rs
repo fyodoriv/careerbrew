@@ -2500,7 +2500,7 @@ fn first_day_end_uses_the_team_pm_title() {
             ),
             (
                 "plugins/sample/teams.yaml",
-                "sample-team:\n  pm_report_title: Synthetic team update\n",
+                "sample-team:\n  pm_report_title: Synthetic team update\n  pm_email: ignored@example.com\n",
             ),
         ],
     });
@@ -2511,4 +2511,37 @@ fn first_day_end_uses_the_team_pm_title() {
         "first end with a team PM title",
     );
     assert_eq!(end.code, Some(0));
+}
+
+#[test]
+fn first_day_end_uses_personal_pm_settings_when_the_team_declares_only_delivery() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "end-team-pm-delivery",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "run_pages: false\nselected_team: sample-team\npm_report_title: Personal update\npm_send_via: email\npm_email: personal@example.com\n"),
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"sample":{"name":"sample","version":"1","origin":"plugin:sample"}}}"#,
+            ),
+            (
+                "plugins/sample/careerbrew-plugin.yaml",
+                "name: sample\nversion: '1'\nteam_settings: teams.yaml\n",
+            ),
+            (
+                "plugins/sample/teams.yaml",
+                "sample-team:\n  pm_send_via: slack\n  pm_slack: synthetic-channel\n",
+            ),
+        ],
+    });
+    let (end, _) = compare_live(
+        &home,
+        &["day", "end", "--json"],
+        true,
+        "team delivery does not override personal PM settings",
+    );
+    assert_eq!(end.code, Some(0));
+    assert_same_tty(&home, &["day", "end"], "personal PM title on a terminal");
 }
