@@ -3609,7 +3609,8 @@ fn has_planner_inputs(ctx: &Ctx) -> bool {
     ctx.root.join("work/tasks.yaml").exists()
         || ctx.root.join(careerbrew_day::loader::GOALS).exists()
         || ctx.root.join(careerbrew_day::loader::PROJECTS).exists()
-        || ctx.root.join(careerbrew_day::meetings::FILE).exists()
+        || (ctx.root.join(careerbrew_day::meetings::FILE).exists()
+            && !super::rust15::initial_list_ok(&ctx.root, careerbrew_day::meetings::FILE))
         || team_work_hours(ctx) == Some(true)
 }
 
