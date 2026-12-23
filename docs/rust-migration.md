@@ -11219,3 +11219,5 @@ A rejected token reports the connector code and the user token hint.
 - **Success**: 0 output, file or event differences on supported inputs and 0 writes before hand-over.
 - **Pivot**: On 1 difference, narrow the supported input before any write.
 - **Anchor**: Review of PR 1683 and the Python CLI in this checkout (2026).
+
+Feed pull checks the proxy for the connector host before ingest. A promise due today uses the date of the message in the configured time zone.
