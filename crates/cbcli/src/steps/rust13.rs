@@ -1728,7 +1728,9 @@ fn complete_proposals(
 /// Refresh the promotion goal and ungrouped agent proposals.
 /// Leave unsupported sources, grouping and learned order to Python.
 fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
-    if !hidden(ctx) || !super::rust18::same_repo() {
+    // A terminal with no plugin prints the suggestion texts.
+    let show = ctx.shows_business()?;
+    if (show && !super::unowned::utf8_stdout()) || !super::rust18::same_repo() {
         return None;
     }
     let root = ctx.root.as_path();
@@ -1776,7 +1778,8 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             || !tid
                 .strip_prefix('t')
                 .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-            || !reasons.insert(one_line(why).chars().take(500).collect::<String>())
+            // Python's `str.split()`: a tab and a space are one reason.
+            || !reasons.insert(careerbrew_day::words(why).join(" ").chars().take(500).collect::<String>())
             || !ids.insert(tid.to_owned())
         {
             return None;
@@ -1839,6 +1842,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             &created,
             args,
             terms,
+            show,
         )
     };
     let checked = merge(stored)?;
@@ -1897,6 +1901,7 @@ fn merge_inbox(
     created: &str,
     args: &Parsed,
     terms: &[String],
+    show: bool,
 ) -> Option<Refresh> {
     let mut items = Vec::new();
     for item in stored {
@@ -1948,6 +1953,10 @@ fn merge_inbox(
         )),
         None => {
             for item in &open {
+                if show {
+                    stdout.push_str(&goal_lines(item, terms)?);
+                    continue;
+                }
                 let id = cstr(item, "id")?;
                 let label = if let Some((_, task)) = proposed.iter().find(|(key, _)| key == id) {
                     format!("agent-task {}", cstr(task, "id")?)
@@ -1979,6 +1988,34 @@ fn merge_inbox(
         expired_now,
         maybe,
     })
+}
+
+/// One open suggestion as a terminal prints it. Only a goal suggestion is
+/// repeated here: other kinds carry links and groups, which stay with Python.
+fn goal_lines(item: &Canon, terms: &[String]) -> Option<String> {
+    use super::rust14::{get, int};
+    if cstr(item, "kind") != Some("goal")
+        || cstr(item, "type") != Some("proposal")
+        || get(item, "group").is_some()
+        || get(item, "maybe_done").is_some()
+    {
+        return None;
+    }
+    let minutes = match get(get(item, "data")?, "minutes_per_day") {
+        None => 30,
+        value => int(value)?,
+    };
+    let (id, text, why) = (cstr(item, "id")?, cstr(item, "text")?, cstr(item, "why")?);
+    Some(
+        [
+            format!("proposal {id:<20} {text}  (accept or dismiss)"),
+            format!("         why: {why}\n         from: careerbrew: your promotion gaps"),
+            format!("         accept: Adds it to your upcoming goals (Goals view), with {minutes} minutes a day of practice.\n         dismiss: Nothing changes; this suggestion is hidden and does not come back. Your goals stay as they are."),
+        ]
+        .iter()
+        .map(|line| say_text(line, terms))
+        .collect(),
+    )
 }
 
 // ---------- wave 9: work task (an agent's proposal) ----------

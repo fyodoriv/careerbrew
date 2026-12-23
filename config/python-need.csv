@@ -746,7 +746,7 @@ day.dismiss-all,tty,native,handled
 day.end,tty,native,handled
 day.handoff,tty,native,handled
 day.history,tty,native,handled
-day.inbox,tty,python,exit-64
+day.inbox,tty,native,handled
 day.log,tty,native,handled
 day.loop,tty,native,handled
 day.next,tty,native,handled
