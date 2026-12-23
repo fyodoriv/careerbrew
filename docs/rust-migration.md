@@ -10693,15 +10693,15 @@ reason for each row and split the work by reason.
 **Anchor.** Fowler (2024),
 [Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html).
 
-`day inbox` prints a goal suggestion's full lines on a terminal (#1420). Any other open suggestion there, or a terminal that is not UTF-8, stays with Python before the inbox is written.
+`day inbox` prints a goal suggestion's full lines and a competency question on a terminal (#1420). Any other open item there, or a terminal that is not UTF-8, stays with Python before the inbox is written.
 
 `work project show` and `work project sync` also refuse a terminal that is not UTF-8 (#1420).
 
 **Terminal hand-overs not ported yet** (#1420), for the reads of the day, work and project commands:
 
 - `work project sync` with evidence or a priority list: not ported yet, because the note writer is not ported.
-- `day inbox` with a suggestion other than a goal: not ported yet, because links, groups and ranking are not ported.
+- `day inbox` with a suggestion other than a goal or a competency question: not ported yet, because links, groups and ranking are not ported.
 - `work standup --show` with a failed proof row: not ported yet, because the failed row is named by its title.
 - A terminal with a company plugin, or one that is not UTF-8: not ported yet, because the native answer refuses what it cannot prove.
 
-`day inbox` also runs natively with open tasks on a day with no results file (#1420). Results, tickets, projects and goals are not ported yet.
+`day inbox` also runs natively with open tasks on a day with no results file (#1420). It asks the competency question for each open task with no competency, up to 5 open questions, as Python does. Results, tickets, projects and goals are not ported yet.

@@ -3159,6 +3159,22 @@ const INBOX_TASKS: &str = "tasks:
 - id: t4
   title: Synthetic dismissed task
   status: dismissed
+- id: t5
+  title: Synthetic mapped task
+  competencies:
+  - delivery
+- id: t6
+  title: Synthetic unmapped task six
+  competencies: []
+  source: user
+- id: t7
+  title: Synthetic unmapped task seven
+- id: t8
+  title: Synthetic unmapped task eight
+- id: t9
+  title: Synthetic unmapped task nine
+- id: t10
+  title: Synthetic unmapped task over the budget
 ";
 
 #[test]

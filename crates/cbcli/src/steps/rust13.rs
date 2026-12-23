@@ -1755,6 +1755,8 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let mut reasons = std::collections::BTreeSet::new();
     let mut ids = std::collections::BTreeSet::new();
     let mut proposed = Vec::new();
+    // Open tasks with no competency: (id, title, who added it).
+    let mut unmapped = Vec::new();
     for task in task_list(&store, &root.join("work/tasks.yaml"))? {
         let task = Canon::Map(task);
         // No `status` is an open task, as in `priorities.is_open`.
@@ -1767,7 +1769,20 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             // or an assigned ticket, and `INBOX_ABSENT` ruled both out.
             // Python joins the open titles, so each one must be text.
             if status == "open" {
-                cstr(&task, "title")?;
+                let title = cstr(&task, "title")?;
+                if unmapped_task(&task)? {
+                    let tid = cstr(&task, "id")?;
+                    if !ids.insert(tid.to_owned()) {
+                        return None;
+                    }
+                    let source = match super::rust14::get(&task, "source") {
+                        None | Some(Canon::Null) => "user",
+                        Some(Canon::Str(s)) if s.is_empty() => "user",
+                        Some(Canon::Str(s)) => s,
+                        Some(_) => return None,
+                    };
+                    unmapped.push((tid.to_owned(), title.to_owned(), source.to_owned()));
+                }
             }
             continue;
         }
@@ -1809,6 +1824,8 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             ],
         ));
     }
+    // `inbox.candidates` asks these after the goal.
+    fresh.extend(competency_questions(ctx, &unmapped)?);
     let feed = store
         .read_jsonl(&careerbrew_feed::feed::events_path(root), false)
         .ok()?
@@ -1904,18 +1921,24 @@ fn merge_inbox(
     show: bool,
 ) -> Option<Refresh> {
     let mut items = Vec::new();
+    let asks = fresh
+        .iter()
+        .any(|(_, f)| cstr(&Canon::Map(f.clone()), "type") == Some("question"));
     for item in stored {
         let id = cstr(&item, "id")?;
         let status = cstr(&item, "status")?;
         if status != "open" {
-            // Prior decisions can reorder the fresh candidates.
-            if !proposed.is_empty() && careerbrew_day::signals::DECIDED.contains(&status) {
+            // Prior decisions can reorder the fresh candidates, and mute
+            // or spend the budget of the questions.
+            if (!proposed.is_empty() || asks) && careerbrew_day::signals::DECIDED.contains(&status)
+            {
                 return None;
             }
             items.push(item);
         } else if let Some((_, fields)) = fresh.iter().find(|(key, _)| key == id) {
-            if cstr(&item, "type") != Some("proposal")
-                || cstr(&item, "kind") != cstr(&Canon::Map(fields.clone()), "kind")
+            let fields = Canon::Map(fields.clone());
+            if cstr(&item, "type") != cstr(&fields, "type")
+                || cstr(&item, "kind") != cstr(&fields, "kind")
                 || super::rust14::get(&item, "group").is_some()
             {
                 return None;
@@ -1923,7 +1946,18 @@ fn merge_inbox(
             items.push(item);
         }
     }
+    let mut asked = items
+        .iter()
+        .filter(|i| cstr(i, "status") == Some("open") && cstr(i, "type") == Some("question"))
+        .count();
     for (id, fields) in fresh {
+        let new = !items.iter().any(|i| cstr(i, "id") == Some(id));
+        if new && cstr(&Canon::Map(fields.clone()), "type") == Some("question") {
+            if asked >= QUESTIONS_PER_DAY {
+                continue;
+            }
+            asked += 1;
+        }
         (items, _) = inbox::offer(&items, fields, id, created.to_owned()).ok()?;
     }
     let (expired_now, maybe) = match signals {
@@ -1954,10 +1988,18 @@ fn merge_inbox(
         None => {
             for item in &open {
                 if show {
-                    stdout.push_str(&goal_lines(item, terms)?);
+                    stdout.push_str(&shown_lines(item, terms)?);
                     continue;
                 }
                 let id = cstr(item, "id")?;
+                if cstr(item, "type") == Some("question") {
+                    let kind = cstr(item, "kind")?;
+                    stdout.push_str(&say_text(
+                        &format!("question {id:<20} {kind}  (answer)"),
+                        terms,
+                    ));
+                    continue;
+                }
                 let label = if let Some((_, task)) = proposed.iter().find(|(key, _)| key == id) {
                     format!("agent-task {}", cstr(task, "id")?)
                 } else {
@@ -1990,8 +2032,91 @@ fn merge_inbox(
     })
 }
 
-/// One open suggestion as a terminal prints it. Only a goal suggestion is
-/// repeated here: other kinds carry links and groups, which stay with Python.
+/// `questions_per_day` at its default: `INBOX_SETTINGS` refuses a set one.
+const QUESTIONS_PER_DAY: usize = 5;
+
+/// `not t.get("competencies")`. None refuses a value of another type.
+fn unmapped_task(task: &Canon) -> Option<bool> {
+    match super::rust14::get(task, "competencies") {
+        None | Some(Canon::Null) => Some(true),
+        Some(Canon::List(items)) => Some(items.is_empty()),
+        Some(Canon::Str(text)) => Some(text.is_empty()),
+        Some(_) => None,
+    }
+}
+
+/// The competency questions of `inbox.candidates`: one for each open task
+/// with no competency. `top_gap` has checked the ladder.
+fn competency_questions(
+    ctx: &Ctx,
+    tasks: &[(String, String, String)],
+) -> Option<Vec<(String, Pairs)>> {
+    if tasks.is_empty() {
+        return Some(Vec::new());
+    }
+    let settings = super::rust18::read_map_yaml(&ctx.root.join("settings.yaml"))?;
+    let ladder = match settings.get("ladder") {
+        None => "generic-swe",
+        Some(value) => value.as_str()?,
+    };
+    let lads = careerbrew_career::promo::ladders().ok()?;
+    let known = lads
+        .get(ladder)?
+        .get("competencies")?
+        .as_array()?
+        .iter()
+        .map(|c| c.get("id")?.as_str())
+        .collect::<Option<std::collections::BTreeSet<_>>>()?;
+    let known = known.into_iter().collect::<Vec<_>>().join(", ");
+    let mut out = Vec::new();
+    for (tid, title, source) in tasks {
+        let digest = careerbrew_vault::helpers::digest(&[ctext("competency"), ctext(tid)]).ok()?;
+        let id = format!("competency-{}", digest.get(..8)?);
+        // `_full`: whitespace collapsed, at most 500 characters.
+        let title: String = careerbrew_day::words(title)
+            .join(" ")
+            .chars()
+            .take(500)
+            .collect();
+        let text = format!(
+            "Which promotion competency does {tid} ({title}) show? Answer one or more of: {known} (comma-separated)"
+        );
+        let data = Canon::Map(vec![
+            (ctext("task"), ctext(tid)),
+            (ctext("source"), ctext(source)),
+        ]);
+        out.push((
+            id.clone(),
+            vec![
+                (ctext("id"), ctext(&id)),
+                (ctext("type"), ctext("question")),
+                (ctext("kind"), ctext("competency")),
+                (ctext("text"), ctext(&text)),
+                (ctext("data"), data),
+            ],
+        ));
+    }
+    Some(out)
+}
+
+/// One open item as a terminal prints it. A goal suggestion and a
+/// competency question only: other kinds carry links and groups, which are
+/// not ported yet.
+fn shown_lines(item: &Canon, terms: &[String]) -> Option<String> {
+    if cstr(item, "kind") == Some("competency")
+        && cstr(item, "type") == Some("question")
+        && super::rust14::get(item, "group").is_none()
+    {
+        let (id, text) = (cstr(item, "id")?, cstr(item, "text")?);
+        return Some(say_text(
+            &format!("question {id:<20} {text}  (answer)"),
+            terms,
+        ));
+    }
+    goal_lines(item, terms)
+}
+
+/// A goal suggestion with its texts.
 fn goal_lines(item: &Canon, terms: &[String]) -> Option<String> {
     use super::rust14::{get, int};
     if cstr(item, "kind") != Some("goal")
