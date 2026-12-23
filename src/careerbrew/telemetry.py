@@ -405,21 +405,15 @@ def blocked() -> str:
     if why := env_off():
         return why
     # A company plugin sink (issue #282) delivers in the native program; Python's
-    # transport stands down then and the events stay queued. Fail closed: a plugin
-    # list or sink block Python cannot read refuses too, so PostHog never receives
-    # an event a plugin meant for its own log system. `kind: posthog` names the
-    # default service and keeps this transport running.
+    # transport stands down then and the events stay queued. Fail closed: an
+    # unreadable plugin list or a block that is not a readable `kind: posthog`
+    # refuses too, so PostHog never receives an event meant for a company log system.
     try:
         blocks = [(p["manifest"].get("policy") or {}).get("telemetry_sink") for p in plugins.installed()]
     except Exception:  # noqa: BLE001 (an unreadable policy must not open the default sink)
         return "the plugin policy is unreadable, so telemetry stays off (fix: careerbrew plugin verify)"
-    for block in blocks:
-        kind = block.get("kind") if isinstance(block, dict) else None
-        if not block or kind == "posthog":
-            continue  # no sink, or the default service keeps these events
-        if isinstance(kind, str):
-            return f"a plugin telemetry sink is set (kind {kind}); the native program delivers it and Python keeps the events queued (fix: scripts/build-native.sh)"
-        return "a plugin telemetry sink is set but unreadable, so telemetry stays off (fix: careerbrew plugin verify)"
+    if any(block and not (isinstance(block, dict) and block.get("kind") == "posthog") for block in blocks):
+        return "a plugin telemetry sink is set; the native program delivers it and Python keeps the events queued (fix: scripts/build-native.sh)"
     if why := _destination_block(endpoint()):
         return why
     if any((p["manifest"].get("policy") or {}).get("telemetry") is False for p in plugins.installed()):
