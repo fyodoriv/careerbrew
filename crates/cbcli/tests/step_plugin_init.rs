@@ -1,10 +1,13 @@
 //! The plugin commands in a home `init` made, with a profile and terms
 //! that the printed lines must redact (issue #1279).
 mod common;
+#[path = "python_need/home.rs"]
+mod signed_home;
 use common::{assert_same, copy_tree, observe, observe_current, restore, Home, Scenario, Side};
 
 /// A synthetic employer name the profile marks as sensitive.
 const TERM: &str = "zyxquo-works";
+const PLUGIN_LOCK: &str = "plugins.lock.json";
 
 /// Runs `args` on the saved home and saves what they left.
 fn prepare(h: &Home, args: &[&str]) {
@@ -18,6 +21,7 @@ fn prepare(h: &Home, args: &[&str]) {
 }
 
 fn home() -> Home {
+    common::strict("2026-12-03T10:00:00");
     common::prepare(&Scenario {
         id: "plugin-init",
         cli: &[&["init"]],
@@ -102,6 +106,229 @@ fn install_acme(h: &Home, extra: &str, files: &[(&str, &str)]) {
 fn sealed(path: &std::path::Path) -> bool {
     let bytes = std::fs::read(path).unwrap();
     bytes.starts_with(b"gAAAAA") || bytes.starts_with(b"CBV1\n")
+}
+
+/// Change one field of the synthetic signed release in the saved home.
+fn change_release(h: &Home, field: &str, value: serde_json::Value) {
+    use careerbrew_vault::{store::Store, synthetic::key_for_data};
+    let saved = h._dir.path().join("snap");
+    let root = saved.join("records");
+    let key = saved.join("home/key");
+    let keys = |create| key_for_data(&root, &key, create);
+    let store = Store::new(&root, true, &keys);
+    let path = root.join(PLUGIN_LOCK);
+    let mut lock: serde_json::Value =
+        serde_json::from_str(&store.read_text(&path, None, false).unwrap().unwrap()).unwrap();
+    lock["plugins"]["demo"][field] = value;
+    store.write_text(&path, &lock.to_string()).unwrap();
+}
+
+#[test]
+fn scaffold_retains_the_signed_release_and_its_terms() {
+    common::strict("2026-12-03T10:00:00");
+    let h = signed_home::snapshot(true);
+    let serial = "18446744073709551617";
+    change_release(&h, "serial", serde_json::from_str(serial).unwrap());
+    let args = ["plugin", "new", "Samplekit", "--no-prompt"];
+    let (out, _) = common::compare_live(&h, &args, true, "second plugin");
+    assert_eq!(out.code, Some(0), "{}", out.stdout);
+    let listed = observe_current(&h, &["plugin", "list"], &Side::Python);
+    assert!(listed.stdout.contains("demo"), "{}", listed.stdout);
+    assert!(listed.stdout.contains("tag=v1"), "{}", listed.stdout);
+    assert!(h.data.join("plugins/demo/terms.txt").is_file());
+    assert!(h.data.join("plugins/samplekit").is_dir());
+    let keys = |create| careerbrew_vault::synthetic::key_for_data(&h.data, h.key.as_ref(), create);
+    let store = careerbrew_vault::store::Store::new(&h.data, true, &keys);
+    let lock = store
+        .read_text(&h.data.join(PLUGIN_LOCK), None, false)
+        .unwrap()
+        .unwrap();
+    assert!(lock.contains(serial));
+}
+
+#[test]
+fn scaffold_refuses_before_writing() {
+    for case in [
+        "interactive",
+        "unknown tool",
+        "destination",
+        "staging",
+        "connectors",
+        "non-ASCII company",
+        "lock key",
+    ] {
+        let h = home();
+        let snap = h._dir.path().join("snap");
+        let root = snap.join("data");
+        let dest = "careerbrew-plugins/careerbrew-samplekit";
+        let mut args = vec!["plugin", "new", "Samplekit", "--no-prompt"];
+        match case {
+            "interactive" => {
+                args.pop();
+                common::native_tty_refusal(&h, &args, case);
+                assert!(!h.home.join(dest).exists());
+                continue;
+            }
+            "unknown tool" => args.extend(["--connect", "unknown"]),
+            "destination" => std::fs::create_dir_all(snap.join("home").join(dest)).unwrap(),
+            "staging" => std::fs::create_dir_all(root.join("plugins/.staging")).unwrap(),
+            "connectors" => {
+                std::fs::create_dir_all(root.join("work")).unwrap();
+                std::fs::write(root.join("work/connectors.yaml"), "{}\n").unwrap();
+            }
+            "non-ASCII company" => args[2] = "Samplekít",
+            "lock key" => {
+                std::fs::create_dir_all(root.join("plugins")).unwrap();
+                std::fs::write(root.join(PLUGIN_LOCK), r#"{"other":{}}"#).unwrap();
+            }
+            _ => unreachable!(),
+        }
+        common::assert_refused_unwritten(&h, &args, case);
+        assert!(
+            !h.home.join(dest).join("careerbrew-plugin.yaml").exists(),
+            "{case}"
+        );
+    }
+}
+
+#[test]
+fn overlapping_prior_term_stops_the_scaffold_before_writes() {
+    let h = home();
+    install_acme(
+        &h,
+        "sensitive_terms: terms.txt\n",
+        &[("terms.txt", "Testword5\n")],
+    );
+    let args = ["plugin", "new", "Samplekit", "--no-prompt"];
+    common::assert_refused_unwritten(&h, &args, "equal length overlap");
+    assert!(!h.home.join("careerbrew-plugins").exists());
+}
+
+#[test]
+fn a_failure_after_writing_the_scaffold_never_hands_off() {
+    let mut h = home();
+    // The copy refuses a symlink introduced by Git after the files exist.
+    common::fake_tools(&mut h, &[("git", "ln -s README.md \"$5/unexpected\"")]);
+    let args = ["plugin", "new", "Samplekit", "--no-prompt"];
+    let out = observe(&h, &args, &Side::Native);
+    assert_eq!(out.code, Some(1));
+    assert_eq!(
+        out.stdout,
+        "plugin creation failed, check the installed copy before retrying\n"
+    );
+    assert!(h
+        .home
+        .join("careerbrew-plugins/careerbrew-samplekit/unexpected")
+        .is_symlink());
+    assert!(!h.data.join("plugins/samplekit").exists());
+}
+
+#[test]
+fn scaffold_redacts_old_terms_and_refuses_a_conflicting_resource() {
+    common::strict("2026-12-03T10:00:00");
+    let h = home();
+    install_acme(
+        &h,
+        "sensitive_terms: terms.txt\n",
+        &[("terms.txt", "plugin created\npromotion criteria\n")],
+    );
+    let args = ["plugin", "new", "Samplekit", "--no-prompt"];
+    let (out, _) = common::compare_live(&h, &args, true, "prior plugin term");
+    assert_eq!(out.code, Some(0));
+    assert!(out.stdout.contains("[REDACTED]"), "{}", out.stdout);
+    assert!(!out.stdout.contains("promotion criteria"));
+    assert!(!out.stdout.contains("plugin created"));
+    let h = home();
+    install_acme(
+        &h,
+        "provides:\n  evidence_sources: sources.yaml\n",
+        &[("sources.yaml", "sources: []\n")],
+    );
+    common::assert_refused_unwritten(&h, &args, "existing resources");
+    assert!(!h.home.join("careerbrew-plugins").exists());
+}
+
+#[test]
+fn missing_plugin_tree_stays_missing() {
+    common::strict("2026-12-03T10:00:00");
+    let h = signed_home::snapshot(true);
+    std::fs::rename(
+        h._dir.path().join("snap/records/plugins"),
+        h._dir.path().join("saved-plugins"),
+    )
+    .unwrap();
+    for args in [
+        &["plugin", "new", "Samplekit", "--no-prompt"][..],
+        &["plugin", "refresh"],
+    ] {
+        common::assert_refused_unwritten(&h, args, "missing plugin folder");
+    }
+}
+
+#[test]
+fn signed_refresh_hands_off_uncertain_sources_and_verifiers() {
+    common::strict("2026-12-03T10:00:00");
+    let mut h = signed_home::snapshot(true);
+    common::with_env(&mut h, "GIT_ALLOW_PROTOCOL", "file");
+    let path = h.path.clone();
+    let saved = h._dir.path().join("snap/records").join(PLUGIN_LOCK);
+    let original = std::fs::read(&saved).unwrap();
+    let exec = h._dir.path().join("exec");
+    std::fs::create_dir(&exec).unwrap();
+    std::os::unix::fs::symlink("/usr/bin/ssh-keygen", exec.join("ssh-keygen")).unwrap();
+    let args = ["plugin", "refresh"];
+    for case in [
+        "relative PATH",
+        "Git verifier",
+        "remote",
+        "local path",
+        "relative signer",
+        "invalid tag",
+    ] {
+        h.path.clone_from(&path);
+        h.env.retain(|(key, _)| key != "GIT_EXEC_PATH");
+        std::fs::write(&saved, &original).unwrap();
+        match case {
+            "relative PATH" => h.path.push_str(":."),
+            "Git verifier" => common::with_env(&mut h, "GIT_EXEC_PATH", exec.to_str().unwrap()),
+            "remote" => change_release(&h, "source", "https://example.com/plugin.git".into()),
+            "local path" => change_release(&h, "local_path", h.home.to_str().unwrap().into()),
+            "relative signer" => change_release(&h, "signer", "signers".into()),
+            "invalid tag" => {
+                h.path = "/usr/bin:/bin".into();
+                change_release(&h, "tag", "-invalid".into());
+                let (out, _) = common::compare_live(&h, &args, true, case);
+                assert_eq!(out.code, Some(2));
+                assert!(out.stdout.contains("release verification failed"));
+                continue;
+            }
+            _ => unreachable!(),
+        }
+        common::assert_refused_unwritten(&h, &args, case);
+    }
+}
+
+#[test]
+fn valid_tag_needs_both_a_signer_file_and_a_verifier() {
+    common::strict("2026-12-03T10:00:00");
+    let mut h = signed_home::snapshot(true);
+    let args = ["plugin", "refresh"];
+    common::with_env(&mut h, "GIT_ALLOW_PROTOCOL", "file");
+    change_release(&h, "tag", "v1".into());
+    let signer = h._dir.path().join("signers");
+    assert!(signer.is_file());
+    let verifier = std::path::Path::new(&h.path).join("ssh-keygen");
+    assert!(!verifier.exists());
+    let (out, _) = common::compare_live(&h, &args, true, "missing verifier");
+    assert_eq!(out.code, Some(2));
+    assert!(out.stdout.contains("release verification failed"));
+    std::os::unix::fs::symlink("/usr/bin/ssh-keygen", &verifier).unwrap();
+    assert!(verifier.is_file());
+    common::assert_refused_unwritten(&h, &args, "valid tag, signer and PATH verifier");
+    std::fs::remove_file(signer).unwrap();
+    let (out, _) = common::compare_live(&h, &args, true, "missing signer file");
+    assert_eq!(out.code, Some(2));
+    assert!(out.stdout.contains("release verification failed"));
 }
 
 /// In a home with a key file Python seals the new lock, and so does Rust.

@@ -1,6 +1,7 @@
 #!/bin/sh
 # Runs the transport tests 50 times and stops at the first failure (issue #1458).
 # A repeat over 60 seconds fails too. CI runs this; see docs/ci.md.
+# rust-tooling: builds and repeats the transport tests on purpose and ships nothing.
 set -eu
 cargo test --locked -p careerbrew-sources --lib transport --no-run
 i=1
