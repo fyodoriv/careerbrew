@@ -11205,3 +11205,6 @@ Rows with no origin use `user`, as in Python. A broken input or plugin roster st
 - **Success**: 0 output, file or event differences on supported inputs and 0 writes before hand-over.
 - **Pivot**: On 1 difference, narrow the supported input before any write.
 - **Anchor**: Review of PR 1711 and the Python CLI in this checkout (2026).
+
+Repeated stars in a channel rule match as one wildcard.
+Meeting notes cannot become a launch or a check-in.
