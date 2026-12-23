@@ -337,12 +337,11 @@ def _plugin_sink_guard() -> str:
 
 
 def _log_end() -> int:
-    """The byte offset just after the last whole line of the event log."""
-    log = events.log_path()
-    if not log.exists():
+    """The byte offset after all data written before consent, including an incomplete row."""
+    try:
+        return events.log_path().stat().st_size
+    except FileNotFoundError:
         return 0
-    data = log.read_bytes()
-    return data.rfind(b"\n") + 1
 
 
 def _accept() -> None:
@@ -719,11 +718,21 @@ def week_counts(start: date, end: date) -> dict[str, int]:
 
 def _record_week() -> None:
     """Write `careerbrew.week` for the last finished ISO week, once per install, before the send (so a failed send
-    neither loses the week nor records it twice). A week that ended before the yes is never recorded."""
-    start, end, week = _week_bounds(calendar.now().date())
+    neither loses the week nor records it twice). Record only a whole week after the current yes."""
+    now = calendar.now()
+    start, end, week = _week_bounds(now.date())
     state = _state()
-    yes_day = str(state.get("telemetry_consent_time") or "9999")[:10]
-    if state.get("week_recorded") == week or end.isoformat() <= yes_day or not _events_on():
+    if state.get("week_recorded") == week or not _events_on():
+        return
+    yes = state.get("telemetry_consent_time")
+    if not isinstance(yes, str):
+        return
+    try:
+        accepted = datetime.fromisoformat(yes)
+    except ValueError:
+        return
+    start_of_week = datetime.combine(start, datetime.min.time(), tzinfo=now.tzinfo)
+    if accepted.tzinfo is None or start_of_week < accepted:
         return
     counts = week_counts(start, end)  # a missing number is None, which emit drops
     events.emit(

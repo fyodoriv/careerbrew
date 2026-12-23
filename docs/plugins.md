@@ -59,7 +59,10 @@ policy:
 A plugin can send careerbrew's anonymous usage counts to a Splunk HEC
 collector (US-282). Set `policy.telemetry_sink` in the plugin manifest.
 The native CLI handles the company send. The Python telemetry path blocks
-PostHog while the company sink is configured.
+PostHog while the company sink is configured. Installing the sink ends
+any saved PostHog yes. After removal, run `careerbrew telemetry on` to
+give PostHog a new yes. Only events and whole weeks after that yes are
+eligible.
 
 ```yaml
 policy:

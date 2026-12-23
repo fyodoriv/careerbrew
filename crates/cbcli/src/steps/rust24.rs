@@ -5322,10 +5322,10 @@ fn telemetry_status(ctx: &Ctx) -> Option<Outcome> {
     said(out, 0)
 }
 
-/// Python's _log_end counts complete event lines in bytes.
+/// Skip all bytes written before consent, including an incomplete row.
 fn consent_offset(log: &Path) -> Option<usize> {
-    match std::fs::read(log) {
-        Ok(bytes) => Some(bytes.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1)),
+    match std::fs::metadata(log) {
+        Ok(meta) => usize::try_from(meta.len()).ok(),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(0),
         Err(_) => None,
     }

@@ -43,13 +43,15 @@ class Collector(BaseHTTPRequestHandler):
     def do_POST(self):
         body = self.rfile.read(int(self.headers["Content-Length"])).decode()
         if self.path == "/batch/":
-            (root / "posthog").touch()
-            self.send_error(400)
+            with (root / "posthog").open("a") as log:
+                log.write(body + "\n")
+            self.send_response(200)
+            self.end_headers()
             return
         assert self.headers["Authorization"] == "Splunk " + os.environ["CB_TEST_HEC_TOKEN"]
         events = [json.loads(line)["event"] for line in body.splitlines()]
         with (root / "received").open("a") as log:
-            log.write(json.dumps({"path": self.path, "events": events}) + "\n")
+            log.write(json.dumps({"path": self.path, "events": events, "body": body}) + "\n")
         reply = (root / "reply").read_text().strip() if (root / "reply").exists() else ""
         if reply == "hold":
             (root / "held").touch()
@@ -263,4 +265,56 @@ printf '{"install_id":"11111111111111111111111111111111","telemetry_consent_time
 fallback="$(CAREERBREW_NATIVE=off cb telemetry send)"
 expect "$fallback" "a plugin telemetry sink is set" "the Python fallback stops before contacting PostHog"
 [ ! -e "$SCRATCH/posthog" ] || fail "a company sink sent to the default service"
+
+# A real add/use/remove cycle ends the old PostHog consent.
+export CAREERBREW_HOME="$SCRATCH/lifecycle"
+cb init >/dev/null
+log="$CAREERBREW_HOME/logs/events.jsonl"
+mkdir -p "$(dirname "$log")"
+expect "$(cb telemetry on)" "telemetry on" "enable the default service before installing the sink"
+append_rows 910 910
+rm -f "$SCRATCH/reply"
+sink "$base/lifecycle" > "$plugin/careerbrew-plugin.yaml"
+expect "$(native_run plugin add "$plugin")" "added plugin example-hec" "install over saved PostHog consent"
+refute "$(data_cat settings.yaml)" 'telemetry_consent' "install removes the saved PostHog yes"
+refute "$(data_cat telemetry.json)" 'telemetry_consent_time' "install clears the PostHog consent time"
+
+expect "$(run status)" "sink: splunk-hec to 127.0.0.1:" "status names the installed sink"
+expect "$(run on)" "your organization's log system at 127.0.0.1:" "on names the installed sink"
+append_rows 911 911
+run send --dry-run --json > "$SCRATCH/lifecycle-preview.json"
+expect "$(run send)" "sent 1 event(s)" "send the previewed batch to HEC"
+jq -es --slurpfile preview "$SCRATCH/lifecycle-preview.json" \
+  '.[-1] | .path == "/lifecycle" and .body == $preview[0].body and [.events[].count] == [911]' \
+  "$SCRATCH/received" >/dev/null || fail "the next HEC request must match the preview byte for byte"
+
+# Leave an event no send has seen before removing the plugin.
+append_rows 912 912
+cb plugin remove example-hec >/dev/null
+expect "$(CAREERBREW_NATIVE=off cb telemetry send)" "nothing sent" "removal does not restore PostHog consent"
+[ ! -e "$SCRATCH/posthog" ] || fail "removal exposed company activity to PostHog before a new yes"
+printf '{"event":"work.task","ts":"2099-01-01T00:00:00Z","count":914}' >> "$log"
+expect "$(cb telemetry on)" "telemetry on" "give the default service a new yes"
+printf '\n' >> "$log"
+append_rows 913 913
+expect "$(CAREERBREW_NATIVE=off cb telemetry send)" "sent 1 event(s)" "PostHog sends new rows after the new yes"
+jq -es 'map([.batch[].properties.count]) == [[913]]' "$SCRATCH/posthog" >/dev/null ||
+  fail "PostHog must receive only the row after renewed consent"
+
+# A week that starts before the renewed yes must not include any counts.
+CAREERBREW_EVENTS=on "$ROOT/.venv/bin/python" - <<'PY'
+from datetime import datetime
+from unittest.mock import patch
+
+from careerbrew import telemetry
+
+telemetry._patch(telemetry_consent_time="2026-01-05T12:00:00Z")
+with patch.object(telemetry, "week_counts", return_value={"days_active": 3}) as counts:
+    with patch.object(telemetry.calendar, "now", return_value=datetime.fromisoformat("2026-01-12T00:00:00Z")):
+        telemetry._record_week()
+        assert counts.call_count == 0, "the week began before the renewed yes"
+    with patch.object(telemetry.calendar, "now", return_value=datetime.fromisoformat("2026-01-19T00:00:00Z")):
+        telemetry._record_week()
+        assert counts.call_count == 1, "the first whole week after the renewed yes is eligible"
+PY
 echo "ok US-282 telemetry sink"

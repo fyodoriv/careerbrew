@@ -273,6 +273,28 @@ impl Prepared {
     }
 
     /// The writes of `plugins.add`, in Python's order.
+    /// Revoke the default destination's consent before the plugin becomes active.
+    fn end_posthog_consent(
+        &self,
+        ctx: &Ctx,
+        store: &careerbrew_vault::store::Store,
+    ) -> Option<Option<String>> {
+        let saved = super::rust05::editable_settings(&ctx.root, store)?;
+        if matches!(super::rust24::get(&saved, "telemetry_consent"), Some(Canon::Str(answer)) if answer == "yes")
+        {
+            super::rust05::edit_setting(&ctx.root, store, &saved, "telemetry_consent", None)?;
+        }
+        let path = ctx.root.join("telemetry.json");
+        let mut state = super::rust24::json_map(store, &path)?;
+        if super::rust24::get(&state, "telemetry_consent_time").is_some() {
+            state.retain(|(key, _)| key != &s("telemetry_consent_time"));
+            store
+                .write_json_if_changed(&path, &Canon::Map(state))
+                .ok()?;
+        }
+        settings_after(ctx, store, &self.manifest)
+    }
+
     pub(super) fn apply(&self, ctx: &Ctx) -> Option<()> {
         let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
         let store = vault.store();
@@ -289,22 +311,41 @@ impl Prepared {
             }
         }
         let dest = plugins.join(&self.name);
-        if self.refresh_first_install.is_some() {
-            // Do not replace the installed copy if the source changed
-            // between preflight and staging.
-            let staged = store
-                .read_yaml(
-                    &staging.join(careerbrew_setup::plugins::MANIFEST),
-                    Canon::Null,
-                    false,
-                )
-                .ok()?;
-            if value::from_canon(&staged) != self.manifest
-                || careerbrew_setup::plugins::validate_manifest(&self.manifest, &staging).is_err()
-            {
+        let staged = store
+            .read_yaml(
+                &staging.join(careerbrew_setup::plugins::MANIFEST),
+                Canon::Null,
+                false,
+            )
+            .ok()
+            .map(|value| value::from_canon(&value));
+        if staged.as_ref() != Some(&self.manifest)
+            || careerbrew_setup::plugins::validate_manifest(&self.manifest, &staging).is_err()
+        {
+            let _ = std::fs::remove_dir_all(&staging);
+            return None;
+        }
+
+        let company_sink = matches!(
+            self.manifest["policy"]["telemetry_sink"]["kind"].as_str(),
+            Some("splunk-hec" | "off")
+        );
+        let mut telemetry_lock = None;
+        let mut settings_text = self.settings_text.clone();
+        if company_sink {
+            let revoke = || {
+                let lock =
+                    careerbrew_vault::lock::acquire_exact(&ctx.root.join("telemetry.lock")).ok()?;
+                Some((lock, self.end_posthog_consent(ctx, &store)?))
+            };
+            let Some((lock, settings)) = revoke() else {
                 let _ = std::fs::remove_dir_all(&staging);
                 return None;
-            }
+            };
+            telemetry_lock = Some(lock);
+            settings_text = settings;
+        }
+        if self.refresh_first_install.is_some() {
             // Like copytree, apply directory modes after copying children.
             for (relative, is_dir) in self.entries.iter().rev() {
                 if *is_dir {
@@ -319,7 +360,7 @@ impl Prepared {
         std::fs::rename(&staging, &dest).ok()?;
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o700)).ok()?;
-        if let Some(text) = &self.settings_text {
+        if let Some(text) = &settings_text {
             store
                 .write_text(&ctx.root.join("settings.yaml"), text)
                 .ok()?;
@@ -349,6 +390,7 @@ impl Prepared {
         store
             .write_json(&ctx.root.join("plugins.lock.json"), &lock)
             .ok()?;
+        drop(telemetry_lock);
         emit_fields(&ctx.root, "plugin.add", &[("status", s("ok"))]);
         Some(())
     }
