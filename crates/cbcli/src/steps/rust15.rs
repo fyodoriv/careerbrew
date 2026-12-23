@@ -1338,7 +1338,9 @@ fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
     map.iter().all(|(key, value)| match key.as_str() {
         "timezone" => true,
         "selected_team" if opts.team => value.is_null() || value.is_string(),
-        "pm_report_title" | "pm_send_via" | "pm_email" | "pm_slack" if opts.ending => {
+        "pm_report_title" | "pm_send_via" | "pm_email" | "pm_slack" | "target_level"
+            if opts.ending =>
+        {
             value.is_string()
         }
         // `day render` writes no page only with `run_pages` off.
@@ -1677,7 +1679,13 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
         super::rust28b::day::projects_ok(root)?;
     }
     let settings = pin_clock(root)?;
-    if !plan_settings_ok(&settings, opts) || !init_settings_ok(&settings) {
+    if !plan_settings_ok(&settings, opts)
+        || if opts.ending {
+            !init_zone_ok(&settings)
+        } else {
+            !init_settings_ok(&settings)
+        }
+    {
         return None;
     }
     let layers = if opts.team && !installed.is_empty() {

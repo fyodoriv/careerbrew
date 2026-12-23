@@ -290,7 +290,12 @@ pub(super) fn team_settings_ok(ctx: &Ctx) -> Option<bool> {
     Some(ctx.team_layers()?.keys().all(|key| {
         matches!(
             key.as_str(),
-            "work_days" | "work_start" | "work_end" | "work_wrap_minutes" | "pm_report_title"
+            "work_days"
+                | "work_start"
+                | "work_end"
+                | "work_wrap_minutes"
+                | "pm_report_title"
+                | "target_level"
         )
     }))
 }
@@ -329,30 +334,29 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Out
     let wall = wall_now(ctx)?;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
-    let team_cfg = if ctx.plugins_present() {
+    let saved = careerbrew_workday::read_yaml(root, "settings.yaml", Value::Null).ok()?;
+    let layers = if ctx.plugins_present() {
         if !team_settings_ok(ctx)? {
             return None;
         }
-        let layers = ctx.team_layers()?;
-        let saved = careerbrew_workday::read_yaml(root, "settings.yaml", Value::Null).ok()?;
-        if layers.is_empty() && saved.get("selected_team").is_none() {
-            None
-        } else {
-            let cfg = careerbrew_day::loader::settings_with_schedule(
-                &store,
-                root,
-                true,
-                Some(layers),
-                true,
-            )?;
-            if cfg.level != "senior" {
-                return None;
-            }
-            Some(cfg)
-        }
+        Some(ctx.team_layers()?)
     } else {
         None
     };
+    let cfg = if saved.get("target_level").is_some()
+        || saved.get("selected_team").is_some()
+        || layers.as_ref().is_some_and(|layers| !layers.is_empty())
+    {
+        Some(careerbrew_day::loader::settings_with_schedule(
+            &store, root, true, layers, true,
+        )?)
+    } else {
+        None
+    };
+    let level = cfg
+        .as_ref()
+        .map_or("senior", |cfg| cfg.level.as_str())
+        .to_owned();
     let plan = plan_with(
         ctx,
         Opts {
@@ -412,8 +416,7 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Out
             via: saved.via,
             to: &saved.to,
             slack_source,
-            // `settings` accepts these values only.
-            ladder: ("generic-swe", "senior"),
+            ladder: ("generic-swe", &level),
         };
         let pm = pm_report::draft(root, &saved.day, &settings, &saved.ranked, &workday).ok()?;
         // `unlinked_refs` reads plain text as Python does.
@@ -466,7 +469,7 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Out
     };
     let file_ok =
         |rel: &str| end_file_ok(rel) || configured_file(rel) || (by_clock && clock_loop_file(rel));
-    let saved = match team_cfg {
+    let saved = match cfg {
         Some(cfg) => daylog::save_for_grading(ctx, wall, cfg, &file_ok, check),
         None => daylog::save_today(ctx, wall, false, false, &file_ok, check),
     };

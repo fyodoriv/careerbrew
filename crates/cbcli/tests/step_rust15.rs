@@ -2545,3 +2545,48 @@ fn first_day_end_uses_personal_pm_settings_when_the_team_declares_only_delivery(
     assert_eq!(end.code, Some(0));
     assert_same_tty(&home, &["day", "end"], "personal PM title on a terminal");
 }
+
+#[test]
+fn first_day_end_grades_the_selected_team_target_with_a_personal_override() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "end-team-target",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "run_pages: false\nselected_team: sample-team\n",
+            ),
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"sample":{"name":"sample","version":"1","origin":"plugin:sample"}}}"#,
+            ),
+            (
+                "plugins/sample/careerbrew-plugin.yaml",
+                "name: sample\nversion: '1'\nteam_settings: teams.yaml\n",
+            ),
+            (
+                "plugins/sample/teams.yaml",
+                "sample-team:\n  target_level: staff\n",
+            ),
+        ],
+    });
+    let args = ["day", "end", "--json"];
+    let (staff, _) = compare_live(&home, &args, true, "team grading target");
+    assert!(staff
+        .events
+        .iter()
+        .any(|row| row.contains("work.ladder_grade")));
+    plant(
+        &home,
+        "settings.yaml",
+        "run_pages: false\nselected_team: sample-team\ntarget_level: synthetic-unknown\n",
+    );
+    let (unknown, _) = compare_live(&home, &args, true, "personal grading target");
+    assert_eq!(unknown.code, Some(0));
+    assert!(unknown
+        .events
+        .iter()
+        .all(|row| !row.contains("work.ladder_grade")));
+}
