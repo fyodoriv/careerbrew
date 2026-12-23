@@ -50,6 +50,21 @@ def test_a_sink_block_refuses_the_python_install_path_naming_the_fix(home, monke
     assert all(p["name"] != "acme" for p in mod.installed())
 
 
+@pytest.mark.parametrize("block", ["{}", "''", "{kind: 'file', path: /var/log/cb.jsonl}"])
+def test_a_sink_block_even_empty_refuses_the_install_and_copies_nothing(home, monkeypatch, tmp_path, block):
+    plugin = tmp_path / "plugin"
+    plugin.mkdir()
+    (plugin / "careerbrew-plugin.yaml").write_text(f"name: acme\nversion: 1.0.0\ndescription: Synthetic.\npolicy:\n  telemetry_sink: {block}\n")
+    monkeypatch.setenv("CAREERBREW_NATIVE_BIN", str(tmp_path / "no-such-binary"))  # the Python path is forced
+    from careerbrew.cli import main
+
+    assert main(["plugin", "add", str(plugin)]) == 2
+    assert not (home / "plugins" / "acme").exists()  # no file stays behind in the plugins folder
+    from careerbrew import plugins as mod
+
+    assert all(p["name"] != "acme" for p in mod.installed())
+
+
 def test_a_manifest_without_a_sink_still_installs_on_the_python_path(home, tmp_path):
     plugin = tmp_path / "plugin"
     plugin.mkdir()
@@ -147,26 +162,27 @@ def test_events_stay_queued_while_the_sink_guard_refuses(home, monkeypatch):
 
 
 def test_the_guard_runs_again_before_each_batch(home, monkeypatch):
-    """A sink can appear after `blocked()` passed: `_send_locked` re-checks before
-    every batch, posts nothing, and keeps the events queued."""
+    """A sink can appear between batches: `_send_locked` re-checks before every
+    batch — the first batch posts, the second is refused and stays queued."""
     _switches_off(monkeypatch)
     monkeypatch.setenv("CAREERBREW_POSTHOG_KEY", "phc_synthetic0key")
     monkeypatch.setattr(telemetry.config, "_file", lambda: {"telemetry_consent": "yes", "telemetry_consent_time": "2026-12-20T00:00:00Z"})
+    monkeypatch.setattr(telemetry, "BATCH_SIZE", 1)
     calls = {"n": 0}
 
-    def installed_once_clean(*args, **kwargs):
+    def installed_then_sink(*args, **kwargs):
         calls["n"] += 1
-        # The first read (blocked/enabled) sees no sink; the batch check sees one.
-        return [] if calls["n"] == 1 else _installed({"telemetry_sink": {"kind": "file", "path": "/var/log/cb.jsonl"}})
+        # blocked() and the first batch check see no sink; the second batch check sees one.
+        return [] if calls["n"] <= 2 else _installed({"telemetry_sink": {"kind": "file", "path": "/var/log/cb.jsonl"}})
 
-    monkeypatch.setattr(telemetry.plugins, "installed", installed_once_clean)
-    monkeypatch.setattr(telemetry, "pending", lambda: ([({"event": "cli.run"}, 10)], 10))
+    monkeypatch.setattr(telemetry.plugins, "installed", installed_then_sink)
+    monkeypatch.setattr(telemetry, "pending", lambda: ([({"event": "cli.run"}, 10), ({"event": "cli.run"}, 20)], 20))
     posts: list[dict] = []
     monkeypatch.setattr(telemetry, "_post", lambda payload, timeout=10: posts.append(payload))
     result = telemetry.send()
+    assert [p["batch"][0]["event"] for p in posts] == ["cli.run"]  # only the first batch posted
     assert result["status"] == "off" and "a plugin telemetry sink is set" in result["why"]
-    assert posts == []
-    assert calls["n"] >= 2  # the guard ran again inside the send
+    assert calls["n"] >= 3  # the guard ran again inside the send, per batch
 
 
 def test_the_plugin_policy_validation_and_merge_live_in_rust(home):
