@@ -1,12 +1,10 @@
 //! Cached native responses. Each server owns its entries and rebuild locks;
 //! requests and the warmer share them until that server stops.
 
-use crate::server::emit;
 use crate::{
     day_views, focus_views, jobs_views, json, plan_views, today_view, token, version, work_page,
     work_rest, work_views,
 };
-use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use chrono::{DateTime, FixedOffset};
 use std::collections::VecDeque;
@@ -279,15 +277,7 @@ impl ResponseCache {
                 return;
             }
         }
-        emit(
-            &ctx.root,
-            "day.plan",
-            vec![
-                ("status", Canon::Str("ok".into())),
-                ("tasks", Canon::Int(tasks.into())),
-                ("meetings", Canon::Int(meetings.into())),
-            ],
-        );
+        plan_views::plan_event(ctx, tasks, meetings);
     }
 
     pub(crate) fn clear(&self) {
