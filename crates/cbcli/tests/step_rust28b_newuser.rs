@@ -240,13 +240,15 @@ fn new_user_installs_a_remote_plugin_from_a_synthetic_checkout() {
     plant_repos(&h);
     fake_tools(
         &mut h,
-        &[(
-            "git",
-            r#"
+        &[
+            (
+                "git",
+                r#"
+set -eu
 case " $* " in
   *" clone "*)
     for folder do :; done
-    mkdir -p "$folder"
+    /bin/mkdir -p "$folder"
     printf 'name: remote-company
 version: 1.0.0
 ' > "$folder/careerbrew-plugin.yaml"
@@ -254,7 +256,19 @@ version: 1.0.0
   *) exec /usr/bin/git "$@" ;;
 esac
 "#,
-        )],
+            ),
+            // Debug Rust does not report release freshness. Give Python
+            // the same ready build state without creating a release.
+            (
+                "bash",
+                r#"
+case "${1:-}:${2:-}" in
+  */scripts/build-native.sh:--check) exit 0 ;;
+  *) exec /bin/bash "$@" ;;
+esac
+"#,
+            ),
+        ],
     );
     let args = args(&["--plugin", "https://example.com/plugin.git"]);
     let got = observe(&h, &args, &Side::Native);
