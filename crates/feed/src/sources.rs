@@ -653,9 +653,14 @@ pub fn read(transport: &Transport, cfg: &Value) -> Result<Vec<Value>> {
     let policy = careerbrew_setup::plugins::effective_policy()?;
     if let Some(allowed) = field(&policy, "allowed_connectors").and_then(Value::as_array) {
         if !allowed.iter().any(|allowed| text(Some(allowed)) == kind) {
+            let names = allowed
+                .iter()
+                .map(|v| format!("'{}'", text(Some(v))))
+                .collect::<Vec<_>>()
+                .join(", ");
             return Err(FeedError::new(
                 "ConnectorError",
-                format!("connector {kind} is not allowed by plugin policy"),
+                format!("connector {kind} is not allowed by plugin policy (allowed: [{names}])"),
             ));
         }
     }
@@ -810,11 +815,19 @@ fn unless_late<T>(late: bool, answer: Result<T>) -> Result<T> {
 }
 
 pub fn pull(root: &Path, components: &dyn ComponentProvider) -> Result<Value> {
-    let config = inventory(root)?;
+    pull_configured(root, &inventory(root)?, components)
+}
+
+/// Use exactly the source set checked before the first connector call.
+pub fn pull_configured(
+    root: &Path,
+    config: &[Value],
+    components: &dyn ComponentProvider,
+) -> Result<Value> {
     let transport = Transport::from_env();
     let mut not_stored: Vec<String> = Vec::new();
     let mut stats = json!({"sources": 0, "new": 0, "updated": 0, "errors": 0, "reasons": []});
-    for cfg in &config {
+    for cfg in config {
         let kind = text(field(cfg, "kind"));
         if !["slack", "pagerduty", "outlook"].contains(&kind.as_str()) {
             continue;

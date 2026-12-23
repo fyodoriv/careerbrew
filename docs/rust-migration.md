@@ -415,8 +415,8 @@ hand off before they print or write.
 ### `work feed pull` and `work linkedin` (#1515)
 
 A feed pull with no sources can print its redacted hint and log zero
-sources. Any plugin evidence file or configured local source still goes
-to Python before the pull event. The LinkedIn draft uses shared terms
+sources. Plugin evidence files still go to Python before the pull event.
+See #1672 for local connectors. The LinkedIn draft uses shared terms
 and the local business route policy. A ban on public metrics, permission
 to show business text to agents or a remote model route still needs Python.
 The live tests compare output, events and saved files with synthetic terms.
@@ -10453,7 +10453,7 @@ keeps the host and redirect rules, and gives each source 60 seconds.
 It differs from Python in two ways: it reads the sources one after another,
 and it uses no proxy, so it reads nothing through one.
 
-No command calls it yet. `work feed pull` belongs to #1279.
+`work feed pull` uses the native reader for one supported connector (#1672).
 Still open in #1281: `research.refresh`, the inbox steps, the lock, the re-exec,
 the loop around `run_cycle`, `start` and `serve`.
 
@@ -10505,7 +10505,7 @@ and a first request over plain HTTP outside loopback.
 `telemetry users` is the first command on the client.
 Rust waits 60 seconds for `security`, then lets Python, which has no limit, run it.
 It needed the least new code: one POST, and its argument checks were native already.
-`work feed pull` needs a native component provider first.
+`work feed pull` uses the live declaration and tracks new promises (#1672).
 
 Its rows in `config/python-need.csv`:
 
@@ -11193,3 +11193,9 @@ Gap until #1499: only the native CLI serves in-process. With
 - **Success**: At least 1 populated home served natively with 0 parity differences and 0 writes on refusal.
 - **Pivot**: At 1 mismatch narrow the input before any write. Stop at 1 repeated action.
 - **Anchor**: Python command implementation in `src/careerbrew/work/feed.py` (2026), issue #1672.
+
+A single Slack or PagerDuty connector with an environment reference and the default API can ingest into an existing feed.
+The CLI checks the stored rows, policy, batch and team inputs before starting the pull.
+It uses the live source declaration, tracks promises from new rows and runs project memory sync.
+Plugin evidence or team files, team ranking defaults, multiple feed connectors, a custom API, other secret backends and Outlook still go to Python.
+Once a pull starts, an error ends that attempt without another pull.
