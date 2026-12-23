@@ -255,7 +255,7 @@ Accepting a suggestion to mark a task done closes it without recording hours.
 
 **Setup (4/5)** — Agent host, configured steps and any needed plugin access.
 
-If the native loop command reports an unreadable loop record, restore `day/loops.json` from a good backup. If the day watcher holds the shutdown lock, stop it before you retry `careerbrew day loop end`.
+If the native loop command reports an unreadable loop record, restore `day/loops.json` from a good backup. When the day watcher holds the shutdown lock, `careerbrew day loop end` uses the existing watcher shutdown path.
 
 - **Actions** — `day.run`, `day.update`, `day.check`, `day.start`, `day.active`, `day.history`, `day.render`, `day.question.add`, `day.question.list`, `day.question.recheck`, `day.question.close`, `day.loop`
 - **Watch loop** — `day loop pass`, `run`, and `catch-up` use the Rust executor in [supported configurations](plugins.md#work-steps).
