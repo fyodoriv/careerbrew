@@ -653,8 +653,8 @@ const ASK: &str = "{\"id\": \"e1\", \"source\": \"github\", \"kind\": \"review_r
                    \"actor\": \"teammate\", \"triage\": \"act\", \
                    \"url\": \"https://github.example.com/o/r/pull/1\"}\n";
 
-/// No task fits and a review is asked: Python recommends it, so `now` goes to
-/// Python before it keeps a plan or logs a row.
+/// No task fits and a review is asked: Python recommends it, so `now` and the
+/// whole Dashboard go to Python before they keep a plan or log a row.
 fn an_open_ask_is_forwarded() {
     let case = case("now-open-ask", Want::NowPython)
         .file("work/tasks.yaml", "tasks: []\n")
@@ -673,6 +673,7 @@ fn an_open_ask_is_forwarded() {
     let state = front(&env);
     let data = ours.join("data");
     assert_eq!(get(&state, "/api/focus/now"), None);
+    assert_eq!(get(&state, "/api/focus"), None);
     assert!(!data.join(TODAY).exists(), "a plan was kept");
     assert_eq!(plan_rows(&data), 0);
     let asked = fs::read_to_string(data.join("work/feed/events.jsonl")).unwrap();
