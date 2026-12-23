@@ -4872,6 +4872,27 @@ Evidence limits (not observable as a differential case):
   `models.complete` returns `null` where Python returns the float.
 - Like the old client, `ureq` here reads no `HTTP_PROXY` or `HTTPS_PROXY`.
 
+#### Project source removal and undo (#1569, #303)
+
+- **Hypothesis** — Rust can remove one exact watch source and restore the same entry at its original position without losing a newer edit.
+- **Measurement** — In hosted `native-cli`, compare the real command with Python on synthetic project files. Check exit codes, messages, events and YAML after normalizing only the generated token. Replay the printed undo command.
+- **Success** — All four #424 cases agree. Each removal saves one version 4 token. Undo preserves the checked status, reference and order. Ambiguous, stale, repeated and duplicate requests make zero project changes.
+- **Pivot** — Keep Python assertions for any mismatch or command that still forwards. Refuse unsupported files before any write.
+- **Anchor** — [Python source removal and restoration](../src/careerbrew/work/projects.py#L510-L547) at `011bda764` (2026).
+
+The Rust handler for `work project source --remove` matches the exact saved
+reference. It asks for a kind if that reference occurs more than once.
+Check the whole source list before reporting ambiguity. Leave shared YAML
+nodes to Python. The project lock must precede key creation. A failed trace
+after a committed removal must still return one usable undo command. If
+either guard changes a file or the launcher retries, keep the change out
+of the train. Hosted `step_rust24` exercises both failure paths.
+The printed undo command restores the saved row at its old index. A later
+removal replaces the token. Re-adding the source prevents an overwrite.
+The [CLI checks](../crates/cbcli/tests/step_rust24.rs) compare the saved
+file and both command paths with Python. The remaining #424 tests still
+cover the populated JSON listing and the Python Pages link reader.
+
 ### rust-24: Port reports, metrics, checkups and remaining domain helpers
 
 - **Depends on:** `rust-06`, `rust-17`, `rust-18`, `rust-19`, `rust-23`.
@@ -5181,6 +5202,41 @@ home also refuses the inputs the plaintext route refuses: tasks, goals,
 redaction inputs and estimate calibration rows. To roll back this
 capability, restore the plaintext-marker check in `plan_ctx` for the
 promotion case.
+
+#### Project rules under the writer lock (#1582, #303)
+
+- **Hypothesis** — The native project writer can replace or clear one project's standing rules without showing their contents or changing another project.
+- **Measurement** — Run `gh workflow run ci.yml --ref feat/303-project-rules -f part=native-cli`. Compare the launcher, Rust and Python on create, replace, clear and the length boundary.
+- **Success** — All four edits match. Zero rule text in output or events, zero changes on handover and zero changes to other projects.
+- **Pivot** — Forward any text whose Python validation Rust cannot match before writing. Keep the #438 tests while session reuse and owner actions can call Python.
+- **Anchor** — [Python standing rules](../src/careerbrew/work/projects.py) at `011bda764` (2026).
+
+A concurrent edit to a second project must survive the rules change.
+Insert the edit between reads and expect zero overwrites. A shared YAML
+record must go to Python without any change to either project.
+
+The owner can replace or clear one line of standing rules with
+`work project rules-set --yes`. Rust accepts printable ASCII, trims
+outer spaces and enforces the 1,000-character limit. It hands other
+text to Python before saving. The confirmation and event omit the rule.
+
+#### Confirmed project removal (#1576, #303)
+
+- **Hypothesis** — Rechecking references under the project lock lets Rust remove a confirmed project without deleting notes or leaving a broken link.
+- **Measurement** — Run `gh workflow run ci.yml --ref feat/303-project-remove -f part=native-cli`. Compare messages, exits, files and events against Python for a missing confirmation, a missing project, a ranked project with notes, an unranked project and a project in use.
+- **Success** — Zero differences in the five cases. No task or note changes. No writes on an unsupported shape.
+- **Pivot** — Hand unsupported references or priority settings to Python before deleting anything. Keep any Python tests that still exercise a fallback.
+- **Anchor** — [Python project removal](../src/careerbrew/work/projects.py) at `011bda764` (2026).
+
+Rust checks the other records twice, including once under the project lock.
+If a team plugin can set priorities and there is no local list, Python
+handles removal before Rust creates the lock or changes a record.
+A test adds a reference between reads. The command must leave both
+projects and the new link intact. Aliases must reach Python without
+a write. A lost link or rewritten alias blocks the change.
+The command lists each referring project once. An unsupported link, memory
+field or priority setting goes to Python before the record changes.
+Keep the wider #172 suite while it also checks the watcher and inbox.
 
 #### Project activation and deactivation (#302)
 

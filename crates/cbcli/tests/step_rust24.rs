@@ -338,6 +338,192 @@ fn work_project_rules_matches_python() {
 }
 
 #[test]
+fn shared_rules_must_stay_with_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "rules-alias",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ZONE,
+            (
+                "work/projects.yaml",
+                "projects: {alpha: &entry {standing_rules: Prior}, beta: *entry}\n",
+            ),
+        ],
+    });
+    assert_refused_unwritten(
+        &home,
+        &[
+            "work",
+            "project",
+            "rules-set",
+            "alpha",
+            "--text",
+            "Updated",
+            "--yes",
+        ],
+        "shared project",
+    );
+}
+
+#[test]
+fn confirmed_rules_only_change_the_named_project() {
+    strict(NOW);
+    const FILE: &str = "work/projects.yaml";
+    const FIRST: &str = "projects:\n  alpha: {}\n  beta: {standing_rules: Other}\n";
+    const NEXT: &str =
+        "projects:\n  alpha: {standing_rules: Prior}\n  beta: {standing_rules: Other}\n";
+    let h = prepare_setup(&Setup {
+        id: "write-standing-rules",
+        cli: &[],
+        files: &[PLAIN, (FILE, FIRST)],
+    });
+    let limit = "x".repeat(1000);
+    for (before, value, expected) in [
+        (FIRST, Some("Synthetic rule"), "Synthetic rule"),
+        (NEXT, Some("  New  instruction  "), "New  instruction"),
+        (NEXT, None, ""),
+        (NEXT, Some(limit.as_str()), limit.as_str()),
+    ] {
+        plant(&h, FILE, before);
+        let mut args = vec!["work", "project", "rules-set", "alpha", "--yes"];
+        match value {
+            Some(text) => args.extend(["--text", text]),
+            None => args.push("--clear"),
+        }
+        let (seen, _) = compare_live(&h, &args, true, "standing rules");
+        assert_eq!(seen.code, Some(0));
+        assert_eq!(seen.stdout, "standing rules saved\n");
+        assert!(seen
+            .events
+            .iter()
+            .any(|line| line.contains("work.project") && line.contains("rules")));
+        for secret in [expected, "Other", "Prior"] {
+            if !secret.is_empty() {
+                assert!(!seen.events.iter().any(|line| line.contains(secret)));
+            }
+        }
+        let yaml = std::fs::read_to_string(h.data.join(FILE)).unwrap();
+        let saved = careerbrew_setup::value::from_canon(
+            &careerbrew_vault::json_yaml::yaml_read(&yaml).unwrap(),
+        );
+        assert_eq!(saved["projects"]["alpha"]["standing_rules"], expected);
+        assert_eq!(saved["projects"]["beta"]["standing_rules"], "Other");
+    }
+    for text in ["multiple\nlines", "non-ASCII é", "one\tline"] {
+        let args = [
+            "work",
+            "project",
+            "rules-set",
+            "alpha",
+            "--yes",
+            "--text",
+            text,
+        ];
+        assert_refused_unwritten(&h, &args, "unsupported text");
+        refused(&h, &args, "unsupported text");
+    }
+}
+
+#[test]
+fn removal_defers_a_team_priority_before_taking_the_lock() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "remove-team-priority",
+        cli: &[],
+        files: &[
+            PLAIN, ZONE,
+            ("work/projects.yaml", "projects:\n  alpha: {}\n  beta: {}\n"),
+            ("plugins.lock.json", r#"{"plugins":{"demo":{"name":"demo","version":"1"}}}"#),
+            ("plugins/demo/careerbrew-plugin.yaml", "name: demo\nversion: '1'\nteam_settings: teams.yaml\nsettings_defaults: {project_priority: [alpha]}\n"),
+            ("plugins/demo/teams.yaml", "team-a: {}\n"),
+        ],
+    });
+    let args = ["work", "project", "remove", "alpha", "--yes"];
+    assert_refused_unwritten(&home, &args, "priority from team settings");
+    // The same plugin with a local value must get past the guard.
+    plant(&home, "settings.yaml", "project_priority: [alpha]\n");
+    let local = observe(&home, &args, &Side::Native);
+    assert_eq!(local.code, Some(0), "{local:?}");
+    assert!(local.stdout.contains("still ranked"), "{local:?}");
+}
+
+#[test]
+fn removal_keeps_the_notes_tasks_and_priority_entry() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "remove-ranked",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ("settings.yaml", "project_priority: [alpha=aa*|bb*, beta]\n"),
+            (
+                "work/projects.yaml",
+                "projects:\n  alpha:\n    memory: work/notes.md\n  beta: {}\n",
+            ),
+            ("work/notes.md", "# Synthetic notes\n"),
+            ("work/tasks.yaml", "tasks: [{id: t001, project: alpha}]\n"),
+        ],
+    });
+    let args = ["work", "project", "remove", "alpha", "--yes"];
+    let (out, _) = compare_live(&h, &args, true, "confirmed removal");
+    assert_eq!(out.code, Some(0));
+    assert_eq!(out.stdout,"alpha removed; its memory file stays: work/notes.md (it is still ranked: careerbrew work priority remove alpha)\n");
+    assert!(out
+        .events
+        .iter()
+        .any(|row| row.contains("work.project") && row.contains("remove")));
+    let read = |file: &str| std::fs::read_to_string(h.data.join(file)).unwrap();
+    assert_eq!(read("work/projects.yaml"), "projects:\n  beta: {}\n");
+    assert_eq!(read("work/notes.md"), "# Synthetic notes\n");
+    assert_eq!(
+        read("work/tasks.yaml"),
+        "tasks: [{id: t001, project: alpha}]\n"
+    );
+    assert_eq!(
+        read("settings.yaml"),
+        "project_priority: [alpha=aa*|bb*, beta]\n"
+    );
+}
+
+#[test]
+fn removal_names_each_referrer_once_and_refuses_uncertain_records() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "remove-used",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    let args = ["work", "project", "remove", "alpha", "--yes"];
+    let path = "work/projects.yaml";
+    let linked = "projects:\n  alpha: {}\n  zeta: {parent: alpha, links: [alpha]}\n  gamma: {links: [alpha]}\n  beta: {parent: alpha}\n";
+    plant(&h, path, linked);
+    let (out, _) = compare_live(&h, &args, true, "referring projects");
+    assert_eq!(out.code, Some(2));
+    assert!(out
+        .stdout
+        .contains("beta, gamma, zeta name alpha as a parent or link"));
+    assert_eq!(std::fs::read_to_string(h.data.join(path)).unwrap(), linked);
+    plant(
+        &h,
+        path,
+        "projects: {alpha: {}, beta: {links: &links [gamma]}, gamma: {}, delta: {links: *links}}\n",
+    );
+    assert_refused_unwritten(&h, &args, "shared links on surviving projects");
+    for (file, contents) in [
+        (path, "projects: {alpha: {}, beta: {links: alpha}}\n"),
+        (path, "projects: {alpha: {memory: [bad]}}\n"),
+        ("settings.yaml", "project_priority: [42]\n"),
+    ] {
+        plant(&h, path, "projects: {alpha: {}}\n");
+        plant(&h, file, contents);
+        assert_refused_unwritten(&h, &args, file);
+        refused(&h, &args, file);
+    }
+}
+
+#[test]
 fn work_project_rules_set_matches_python() {
     strict(NOW);
     let home = projects_home("rules-set");
@@ -377,7 +563,7 @@ fn work_project_rules_set_matches_python() {
     ] {
         same(&home, &args, label);
     }
-    refused(
+    same(
         &home,
         &[
             "work",
@@ -419,7 +605,7 @@ fn work_project_remove_and_archive_match_python() {
         &["work", "project", "remove", "nope", "--yes"],
         "work.project.remove unknown",
     );
-    refused(
+    same(
         &home,
         &["work", "project", "remove", "beta", "--yes"],
         "work.project.remove real delete",
@@ -653,6 +839,284 @@ fn work_project_add_and_check_write_as_python() {
         &sourced,
         &["work", "project", "check", "alpha", "synthetic-three"],
         "work.project.check an unknown ref may be an alias",
+    );
+}
+
+const WATCH_URL: &str = "https://example.com/doc?q='abc'&version=1";
+
+fn mask_uuid(yaml: &str, token: &str) -> String {
+    // A UUID made only of digits needs quotes in YAML. They belong
+    // to the generated value, not to the rest of the saved document.
+    yaml.replace(&format!("'{token}'"), "<token>")
+        .replace(token, "<token>")
+}
+
+#[test]
+fn quoted_numeric_and_plain_uuid_tokens_compare_equally() {
+    let numeric = "12345678901240008012345678901234";
+    assert_eq!(
+        mask_uuid(&format!("token: '{numeric}'"), numeric),
+        "token: <token>"
+    );
+}
+
+const SOURCE_FILE: (&str, &str) = (
+    "work/projects.yaml",
+    "projects:\n  demo:\n    sources: [{kind: doc, ref: abc}]\n",
+);
+const REMOVE_DOC: &[&str] = &["work", "project", "source", "demo", "--remove", "abc"];
+
+#[test]
+fn trace_failure_after_removal_still_prints_a_working_undo() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "source-trace",
+        cli: &[],
+        files: &[PLAIN, ZONE, SOURCE_FILE],
+    });
+    with_env(&mut home, "CAREERBREW_RUST13_WRITE_TRACE", ".");
+    for side in [Side::Native, Side::Console] {
+        restore(&home);
+        let (command, _, _) = take_removal(&home, REMOVE_DOC, &side);
+        let undo: Vec<_> = command[1..].iter().map(String::as_str).collect();
+        let seen = observe_current(&home, &undo, &side);
+        assert_eq!(seen.code, Some(0), "{seen:?}");
+        let text = std::fs::read_to_string(home.data.join(SOURCE_FILE.0)).unwrap();
+        let saved = careerbrew_setup::value::yaml_read(&text).unwrap();
+        assert_eq!(saved["projects"]["demo"]["sources"][0]["ref"], "abc");
+    }
+}
+
+#[test]
+fn failed_project_lock_does_not_create_a_key() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "source-lock",
+        cli: &[],
+        files: &[ZONE, SOURCE_FILE],
+    });
+    restore(&home);
+    assert!(!std::path::Path::new(&home.key).exists());
+    std::fs::create_dir(home.data.join("work/.projects.yaml.lock")).unwrap();
+    let seen = observe_current(&home, REMOVE_DOC, &Side::Native);
+    assert_eq!(seen.code, Some(64), "{seen:?}");
+    assert!(!std::path::Path::new(&home.key).exists());
+    assert_eq!(
+        std::fs::read_to_string(home.data.join(SOURCE_FILE.0)).unwrap(),
+        SOURCE_FILE.1
+    );
+}
+
+#[test]
+fn source_edits_leave_shared_or_incomplete_rows_to_python() {
+    strict(NOW);
+    const FILES: &[&[(&str,&str)]] = &[
+        &[ZONE,PLAIN,("work/projects.yaml","projects:\n  demo: {sources: &watch [{kind: doc, ref: abc}]}\n  other: {sources: *watch}\n")],
+        &[ZONE,PLAIN,("work/projects.yaml","projects:\n  demo: {sources: &watch [{kind: doc, ref: abc}]}\n")],
+        &[ZONE,PLAIN,("work/projects.yaml","projects:\n  demo: {sources: [{kind: doc, ref: abc}, {kind: doc, ref: abc}, {kind: doc}]}\n")],
+    ];
+    for &files in FILES {
+        let home = prepare_setup(&Setup {
+            id: "source-shape",
+            cli: &[],
+            files,
+        });
+        assert_refused_unwritten(&home, REMOVE_DOC, "unsafe project source edit");
+    }
+}
+
+fn take_removal(home: &Home, args: &[&str], side: &Side) -> (Vec<String>, Observed, String) {
+    let mut seen = observe_current(home, args, side);
+    assert_eq!(seen.code, Some(0), "{args:?}: {seen:?}");
+    let line = seen
+        .stdout
+        .lines()
+        .find_map(|l| l.strip_prefix("undo: "))
+        .unwrap();
+    let command = careerbrew_voice::shlex::split(line).unwrap();
+    assert_eq!(
+        &command[..5],
+        ["careerbrew", "work", "project", "source", "--undo-remove"]
+    );
+    let token = command[5].clone();
+    assert_eq!(token.len(), 32);
+    assert!(token
+        .bytes()
+        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)));
+    assert_eq!(token.as_bytes()[12], b'4');
+    assert!(b"89ab".contains(&token.as_bytes()[16]));
+    let yaml = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+    assert!(yaml.contains(&token));
+    seen.stdout = seen.stdout.replace(&token, "<token>");
+    seen.files.retain(|f| !f.starts_with("work/projects.yaml "));
+    (command, seen, mask_uuid(&yaml, &token))
+}
+
+#[test]
+fn the_printed_undo_restores_the_checked_source_once() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "project-source-undo",
+        cli: &[
+            &["work", "project", "add", "demo"],
+            &["work", "project", "source", "demo", "url", WATCH_URL],
+            &[
+                "work",
+                "project",
+                "check",
+                "demo",
+                WATCH_URL,
+                "--status",
+                "synthetic status",
+            ],
+            &["work", "project", "reference", "demo", WATCH_URL],
+            &["work", "project", "source", "demo", "tracker", "PROJ-12"],
+        ],
+        files: &[ZONE, PLAIN],
+    });
+    let read = || std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+    let original = read();
+    assert!(original.contains("synthetic status") && original.contains("reference: true"));
+    let run = |side| {
+        restore(&home);
+        let (command, removed, yaml) = take_removal(
+            &home,
+            &["work", "project", "source", "demo", "--remove", WATCH_URL],
+            &side,
+        );
+        let saved = careerbrew_setup::value::yaml_read(&yaml).unwrap();
+        let project = &saved["projects"]["demo"];
+        assert_eq!(project["sources"][0]["ref"], "PROJ-12");
+        assert_eq!(project["sources"].as_array().unwrap().len(), 1);
+        assert_eq!(project["removed_source"]["index"], 0);
+        assert_eq!(project["removed_source"]["source"]["ref"], WATCH_URL);
+        let args: Vec<_> = command[1..].iter().map(String::as_str).collect();
+        let restored = observe_current(&home, &args, &side);
+        assert_eq!(restored.code, Some(0), "{restored:?}");
+        assert_eq!(read(), original);
+        let repeated = observe_current(&home, &args, &side);
+        assert_eq!(repeated.code, Some(2));
+        assert!(repeated.stdout.contains("no longer available"));
+        assert_eq!(read(), original);
+        (removed, yaml, restored, repeated)
+    };
+    let python = run(Side::Python);
+    assert_eq!(run(Side::Native), python);
+    assert_eq!(run(Side::Console), python);
+}
+
+#[test]
+fn a_removal_cannot_overwrite_a_later_removal_or_a_readded_source() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "source-collisions",
+        cli: &[
+            &["work", "project", "add", "demo"],
+            &["work", "project", "source", "demo", "repo", "sample/site"],
+            &["work", "project", "source", "demo", "url", "sample/site"],
+        ],
+        files: &[ZONE, PLAIN],
+    });
+    let read = || std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+    let run = |side| {
+        restore(&home);
+        let refuse = |args: &[&str], msg: &str| {
+            let before = read();
+            let seen = observe_current(&home, args, &side);
+            assert_eq!(seen.code, Some(2), "{seen:?}");
+            assert!(seen.stdout.contains(msg), "{seen:?}");
+            assert_eq!(read(), before);
+            (seen.stdout, seen.events)
+        };
+        let ambiguous = refuse(
+            &[
+                "work",
+                "project",
+                "source",
+                "demo",
+                "--remove",
+                "sample/site",
+            ],
+            "multiple sources",
+        );
+        let remove = |kind| {
+            take_removal(
+                &home,
+                &[
+                    "work",
+                    "project",
+                    "source",
+                    "demo",
+                    kind,
+                    "--remove",
+                    "sample/site",
+                ],
+                &side,
+            )
+        };
+        let (first, one, yaml_one) = remove("repo");
+        let (second, two, yaml_two) = remove("url");
+        assert_ne!(first[5], second[5]);
+        let undo = |cmd: &[String], msg| {
+            refuse(
+                &cmd[1..].iter().map(String::as_str).collect::<Vec<_>>(),
+                msg,
+            )
+        };
+        let stale = undo(&first, "no longer available");
+        let added = observe_current(
+            &home,
+            &["work", "project", "source", "demo", "url", "sample/site"],
+            &side,
+        );
+        assert_eq!(added.code, Some(0), "{added:?}");
+        let duplicate = undo(&second, "already been added");
+        (
+            ambiguous,
+            one,
+            yaml_one,
+            two,
+            yaml_two,
+            stale,
+            added.stdout,
+            duplicate,
+            mask_uuid(&read(), &second[5]),
+        )
+    };
+    let python = run(Side::Python);
+    assert_eq!(run(Side::Native), python);
+    assert_eq!(run(Side::Console), python);
+}
+
+#[test]
+fn source_edits_preserve_the_file_on_bad_arguments_and_missing_refs() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "source-errors",
+        cli: &[&["work", "project", "add", "demo"]],
+        files: &[ZONE, PLAIN],
+    });
+    for tail in [
+        &["demo", "--remove", "unknown"][..],
+        &["absent", "--remove", "unknown"],
+        &["demo", "url", "extra", "--remove", "unknown"],
+        &["demo", "url", "--undo-remove", "missing"],
+        &["demo", "--undo-remove", "missing"],
+    ] {
+        let args = [&["work", "project", "source"][..], tail].concat();
+        same(&home, &args, "invalid removal or undo");
+        let seen = observe(&home, &args, &Side::Native);
+        assert_eq!(seen.code, Some(2), "{args:?}");
+    }
+    let malformed = prepare_setup(&Setup {
+        id: "bad-undo-record",
+        cli: &[],
+        files: &[ZONE, PLAIN, ("work/projects.yaml", "projects:\n  demo:\n    sources: []\n    removed_source: {token: old, index: bad, source: {kind: doc, ref: abc}}\n")],
+    });
+    assert_refused_unwritten(
+        &malformed,
+        &["work", "project", "source", "demo", "--undo-remove", "old"],
+        "bad stored index",
     );
 }
 
