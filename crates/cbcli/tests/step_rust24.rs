@@ -4641,8 +4641,12 @@ fn unsupported_documents_and_outlines_reach_python_without_a_native_write() {
         if case == "explain-short" {
             args.push("--short");
         }
-        assert_refused_unwritten(&home, &args, case);
-        refused(&home, &args, case);
+        if case == "checked" {
+            same(&home, &args, "PRD with a checked source");
+        } else {
+            assert_refused_unwritten(&home, &args, case);
+            refused(&home, &args, case);
+        }
     }
 }
 
@@ -5018,4 +5022,25 @@ fn project_import_reads_recorded_sheets_with_the_same_merge_path() {
             "recorded sheet preview",
         );
     }
+}
+
+#[test]
+fn a_repeated_separator_keeps_project_import_inside_the_home_directory() {
+    strict(NOW);
+    let home = prepare_step(
+        &Setup {
+            id: "sheet-home-path",
+            cli: &[],
+            files: &[ZONE, PLAIN],
+        },
+        tempfile::tempdir().unwrap(),
+        |home, _| {
+            std::fs::write(home.home.join("review.csv"), "name\nsynthetic-project\n").unwrap();
+        },
+    );
+    same(
+        &home,
+        &["work", "project", "import", "~//review.csv", "--dry-run"],
+        "a repeated separator after the home prefix",
+    );
 }

@@ -1072,9 +1072,16 @@ fn plugin_sources_keep_the_feed_guard_and_hide_linkedin_metrics() {
             PLUGIN_LOCK,
             (
                 "plugins/example-plugin/careerbrew-plugin.yaml",
-                "name: example-plugin\nversion: '1'\nprovides:\n  evidence_sources: sources.yaml\npolicy:\n  public_metrics: false\n",
+                "name: example-plugin\nversion: '1'\nprovides:\n  evidence_sources: sources.yaml\npolicy:\n  public_metrics: false\n  agent_may_read_business: true\n",
             ),
             ("plugins/example-plugin/sources.yaml", "sources: []\n"),
+            (
+                "work/evidence.jsonl",
+                concat!(
+                    r#"{"at":"2026-11-20T08:00:00+00:00","id":"n1","kind":"note","tags":["impact"],"title":"Reduced response time by 30%"}"#,
+                    "\n"
+                ),
+            ),
         ],
     );
     assert_refused_unwritten(&h, &["work", "feed", "pull"], "plugin sources");
@@ -1086,6 +1093,19 @@ fn plugin_sources_keep_the_feed_guard_and_hide_linkedin_metrics() {
         true,
         "metrics hidden",
     );
+
+    let (shown, _) = compare_live(
+        &h,
+        &["work", "linkedin", "--show"],
+        true,
+        "hidden evidence metrics",
+    );
+    assert_eq!(shown.code, Some(0));
+    let block = std::fs::read_to_string(h.data.join("out/linkedin.md")).unwrap();
+    for output in [&block, &shown.stdout] {
+        assert!(output.contains("Reduced response time"), "{output}");
+        assert!(!output.contains("30%"), "{output}");
+    }
 }
 
 #[test]
