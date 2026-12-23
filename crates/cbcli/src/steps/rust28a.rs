@@ -187,13 +187,12 @@ fn running_url_into(ctx: &Ctx, view: &str, failed: &mut Failed) -> Option<(i64, 
         .open(&lock)
         .ok()?;
     let _held = Held::exclusive(fh)?;
+    let mut expired = false;
     let stored = match token::stored_token(&vault) {
-        // `server._token`: a token past `web_token_max_days` is renewed first.
-        // A running server reads the new one from the file.
-        Some((_, created)) if token::now(&vault) >= token::expires(&vault, created) => {
-            Some(write_token(&vault, &ctx.root, "age")?)
+        Some((tok, created)) => {
+            expired = token::now(&vault) >= token::expires(&vault, created);
+            Some(tok)
         }
-        Some((tok, _)) => Some(tok),
         // A token file that does not read is never overwritten here.
         None if std::fs::symlink_metadata(token::web_token_path(&ctx.root)).is_ok() => return None,
         None => None,
@@ -218,6 +217,19 @@ fn running_url_into(ctx: &Ctx, view: &str, failed: &mut Failed) -> Option<(i64, 
     if stored.is_none() && (sport != 0 || field(&state, "token").is_some()) {
         return None;
     }
+    // `server._token`: a token past `web_token_max_days` is renewed first.
+    // A running server reads the new one from the file.
+    let stored = if expired {
+        // A hand-over comes before the first write: with no tracked server
+        // listening, one must be able to start.
+        if !(sport != 0 && spid != 0 && listening_pids(sport).contains(&spid)) {
+            let port16 = u16::try_from(port).ok()?;
+            background_serve_command(&vault, ctx, port16)?;
+        }
+        Some(write_token(&vault, &ctx.root, "age")?)
+    } else {
+        stored
+    };
     // A busy machine can make the tracked server slow: while its pid still
     // listens, wait as long as Python does, so open tabs keep their server.
     let reused = stored.as_ref().filter(|tok| {
@@ -386,10 +398,10 @@ fn clear_port(ctx: &Ctx, port: u16, tracked: i64) -> Result<(), String> {
         }
         stop_servers(ctx, &ours, port);
     }
-    // `lsof` may be missing from PATH, or the holder another user's.
-    std::net::TcpListener::bind(("127.0.0.1", port))
-        .map(drop)
-        .map_err(|_| start_failed(port))
+    // `lsof` may be missing from PATH, or the holder another user's. The
+    // server's own socket options: a closed connection of the stopped server
+    // does not hold the port.
+    server::bind(port).map(drop).map_err(|_| start_failed(port))
 }
 
 /// Stops these careerbrew servers and writes Python's `web.untracked` row.
