@@ -1,0 +1,81 @@
+{
+  "cases": {
+    "plugin_reinstall_matches_python#0": {
+      "answer": {
+        "lock": "b5634828f60859034d79a953a534de5878981367093b0c1541577ae2e7e21815",
+        "result": {
+          "code": 0,
+          "events": [
+            "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "plugins.lock.json 785",
+            "plugins/synth-plugin/careerbrew-plugin.yaml 34 c6bafdb3971cefe2"
+          ],
+          "stdout": "added plugin synth-plugin 0.2.0 (plugin:synth-plugin), exec_allowed=False\n"
+        }
+      },
+      "start": "445794954fd52e6781bea58169ae919d4f6b08f561f975dc16a6e3092ea7d11f"
+    },
+    "plugin_reinstall_matches_python#1": {
+      "answer": {
+        "lock": "b5634828f60859034d79a953a534de5878981367093b0c1541577ae2e7e21815",
+        "result": {
+          "code": 0,
+          "events": [
+            "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "plugins.lock.json 785",
+            "plugins/synth-plugin/careerbrew-plugin.yaml 34 c6bafdb3971cefe2",
+            "sensitive-terms.txt 13 09a32271e4383c5f"
+          ],
+          "stdout": "added plugin [REDACTED] 0.2.0 (plugin:[REDACTED]), exec_allowed=False\n"
+        }
+      },
+      "start": "0614006418b257ec2bd7e6959633984e3bce12c6944b8c95193b26292386c4c4"
+    },
+    "plugin_reinstall_matches_python#2": {
+      "answer": {
+        "lock": "b5634828f60859034d79a953a534de5878981367093b0c1541577ae2e7e21815",
+        "result": {
+          "code": 0,
+          "events": [
+            "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "plugins.lock.json 481 8727354758be429e",
+            "plugins/synth-plugin/careerbrew-plugin.yaml 34 c6bafdb3971cefe2"
+          ],
+          "stdout": "added plugin synth-plugin 0.2.0 (plugin:synth-plugin), exec_allowed=False\n"
+        }
+      },
+      "start": "39265079e006a3a7df5dfa6308a0fa870c6412f93a1c793464fbbf68dc3261a5"
+    },
+    "plugin_reinstall_matches_python#3": {
+      "answer": {
+        "lock": "b5634828f60859034d79a953a534de5878981367093b0c1541577ae2e7e21815",
+        "result": {
+          "code": 0,
+          "events": [
+            "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "plugins.lock.json 481 8727354758be429e",
+            "plugins/synth-plugin/careerbrew-plugin.yaml 34 c6bafdb3971cefe2",
+            "sensitive-terms.txt 13 09a32271e4383c5f"
+          ],
+          "stdout": "added plugin [REDACTED] 0.2.0 (plugin:[REDACTED]), exec_allowed=False\n"
+        }
+      },
+      "start": "05121848e53dcc6893ea069635cf8c8e769a3a8e7cfd227c9b772580aff1c190"
+    }
+  },
+  "revision": "fcdc6b83870db7791602c9866eb8ec6fedec2421"
+}
