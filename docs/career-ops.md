@@ -288,7 +288,9 @@ work day, so it can run the scan for you. This is careerbrew's `extra:` on
   the time, in `<data root>/jobs/daily-scan.json` (encrypted, last 14
   runs). Never a URL, a title or a company.
 - When new postings passed your filters, a pop-up says how many (macOS).
-- Check it: `uv run careerbrew ops status` prints the last run, how many
+- Check it: the web app's Command center shows the last run in Latest openings
+  (a warning when it failed or has not run for 3 days), and
+  `uv run careerbrew ops status` prints the last run, how many
   new postings passed the filters, the ok and failed days of the last 7,
   and the median days from a posting's `posted_at` to its `first_seen`
   in career-ops's `data/scan-history.tsv`.

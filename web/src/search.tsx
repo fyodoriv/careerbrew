@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import type { ReactNode } from "react";
-import { api } from "./api";
+import { api, hhmm } from "./api";
 import type { CanadaWord, JobSearch, JobSwitch, SearchAction, SwitchCompany, SwitchWeek } from "./api";
 import { friendlyDay } from "./dates";
 import { useData } from "./useData";
@@ -34,6 +34,41 @@ function phaseHolds(weeks: string, week: number | null) {
 
 function postDateLabel(c: SwitchCompany) {
   return c.post_date ? `posted ${friendlyDay(c.post_date)}` : "Post date unavailable";
+}
+
+// The day watcher's daily career-ops scan (issue #650), read from `careerbrew ops status --json`: counts, times and
+// careerbrew's own error ids, never a posting. The command exits 1 when career-ops is not installed, and still prints.
+interface ScanRun { day: string; at: string; result: string; added?: number | null; error?: string | null }
+interface Scan { last: ScanRun | null; ok_days: number; failed_days: number }
+const SCAN_LATE_DAYS = 3; // a weekend may skip the watcher
+const SCAN_ERRORS: Record<string, string> = { "not-installed": "career-ops is not installed", timeout: "it took over 20 minutes", "cannot-start": "it could not start", "no-receipt": "it returned no receipt" };
+
+async function loadScan(): Promise<Scan> {
+  const { output } = await api.runAction("ops.status", { json: true });
+  const line = output.split("\n").find((l) => l.startsWith("{"));
+  const scan = line ? (JSON.parse(line) as { daily_scan?: Scan }).daily_scan : undefined;
+  if (!scan) throw new Error("no daily scan in ops status");
+  return scan;
+}
+
+function DailyScan({ today }: { today: string }) {
+  const q = useData(loadScan);
+  const check = <>Check it: <code>careerbrew ops status</code></>;
+  if (q.error) return <p className="callout callout-warn">Daily scan status could not be read. {check}</p>;
+  if (!q.data) return null;
+  const { last, ok_days, failed_days } = q.data;
+  const week = `Last 7 days: ${ok_days} ok, ${failed_days} failed.`;
+  if (!last) return <p className="callout callout-warn">Daily scan has not run yet: it runs on the day watcher's first cycle of each day. {check}</p>;
+  const when = `${friendlyDay(last.day)} at ${hhmm(last.at)}`;
+  if (last.result !== "ok") {
+    return <p className="callout callout-warn">Daily scan failed {when}{last.error ? `: ${SCAN_ERRORS[last.error] ?? last.error}` : ""}. {week} {check}</p>;
+  }
+  const added = last.added ?? 0;
+  const ran = `Daily scan ran ${when}: ${added} new posting${added === 1 ? "" : "s"} passed your filters.`;
+  const age = Math.round((Date.parse(today) - Date.parse(last.day)) / 86_400_000);
+  return age >= SCAN_LATE_DAYS
+    ? <p className="callout callout-warn">{ran} No run for {age} days: is the day watcher on? {week} {check}</p>
+    : <p className="muted small">{ran} {week}</p>;
 }
 
 function CanadaCell({ c }: { c: SwitchCompany }) {
@@ -243,6 +278,7 @@ function OpeningsTable({ rows }: { rows: JobSearch["openings"]["rows"] }) {
 
 export function JobSearchView() {
   const q = useData(api.jobSearch);
+  const scanOn = useData(api.config).data?.settings.some((s) => s.key === "jobs_scan_daily" && s.value === true);
   return (
     <State q={q} label="your job search">
       {(d: JobSearch) => (
@@ -312,6 +348,7 @@ export function JobSearchView() {
             ) : <Empty>No live applications. Log one with <code>careerbrew jobs log &lt;company&gt; &lt;tier&gt; applied</code>.</Empty>}
           </Section>
           <Section title="Latest openings" block="search-openings" action={<span className="count">{d.openings.total}</span>}>
+            {scanOn && <DailyScan today={d.today} />}
             {d.openings.rows.length ? (
               <>
                 <p className="muted small">From your career-ops reports{d.openings.scanned ? `, the newest on ${friendlyDay(d.openings.scanned)}` : ""}. Best score first. {Object.entries(d.openings.by_source).map(([s, n]) => `${s} ${n}`).join(" · ")}</p>

@@ -270,3 +270,50 @@ test("Command center: long remote text keeps a short table cell, and Study plan 
   await expect(plan).toContainText("Dunlosky et al. 2013");
   await expect(plan.getByRole("link", { name: "Dunlosky et al. 2013" })).toHaveCount(0);
 });
+
+// Issue #650: with jobs_scan_daily on, Latest openings shows the day watcher's last scan from `ops status --json`; a
+// failed or late scan warns. Off (the seed), the line hides and the page runs no action (the first test sees no write).
+test("Command center: the daily scan line shows while it is on, warns when late or failed, and hides off", async ({ page }) => {
+  let on = false;
+  let run: Record<string, unknown> | null = null;
+  let today = "";
+  const day = (n: number) => new Date(Date.parse(`${today}T00:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
+  await page.route("**/api/jobs/search", async (route) => {
+    const res = await route.fetch();
+    const d = await res.json();
+    today = d.today;
+    await route.fulfill({ response: res, json: d });
+  });
+  await page.route("**/api/config", async (route) => {
+    const res = await route.fetch();
+    const d = (await res.json()) as { settings: { key: string; value: unknown }[] };
+    await route.fulfill({ response: res, json: { settings: d.settings.map((s) => (s.key === "jobs_scan_daily" ? { ...s, value: on } : s)) } });
+  });
+  await page.route("**/api/actions/ops.status", async (route) => {
+    const daily_scan = { on: true, last: run, ok_days: 5, failed_days: 1 };
+    await route.fulfill({ json: { action: "ops.status", argv: [], exit: 1, output: `${JSON.stringify({ daily_scan })}\n` } });
+  });
+  await page.goto(`/#/search&token=${TOKEN}`);
+  const openings = page.getByRole("region", { name: "Latest openings", exact: true });
+  await expect(openings.locator("tbody tr").first()).toBeVisible();
+  await expect(openings).not.toContainText("Daily scan");
+
+  on = true;
+  run = { day: day(0), at: `${day(0)}T08:05:00`, result: "ok", added: 3 };
+  await page.reload();
+  await expect(openings).toContainText("3 new postings passed your filters. Last 7 days: 5 ok, 1 failed.");
+  await expect(openings.locator(".callout-warn")).toHaveCount(0);
+
+  run = { day: day(4), at: `${day(4)}T08:05:00`, result: "ok", added: 1 };
+  await page.reload();
+  await expect(openings.locator(".callout-warn")).toContainText("1 new posting passed your filters. No run for 4 days");
+
+  run = { day: day(0), at: `${day(0)}T08:05:00`, result: "failed", error: "not-installed" };
+  await page.reload();
+  await expect(openings.locator(".callout-warn")).toContainText("career-ops is not installed");
+  await expect(openings.locator(".callout-warn")).toContainText("careerbrew ops status");
+
+  run = null;
+  await page.reload();
+  await expect(openings.locator(".callout-warn")).toContainText("has not run yet");
+});
