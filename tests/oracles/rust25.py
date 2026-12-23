@@ -334,6 +334,11 @@ def run_forward(candidate: str) -> str:
     try:
         _wait(py_port, token, py)
         _wait(rs_port, token, rs)
+        # The front answers its ping before its Python helper has started. A helper that
+        # starts during an expired-token case would write a new token (#1724).
+        first = _ask_both(next(c for c in fx["cases"] if c["id"] == "forward-focus-unknown-block"), token, py_port, rs_port)
+        if first["python"] != first["native"]:
+            raise SystemExit(f"rust25 oracle: the Python helper did not start: {first['native']['status']}")
         for case in fx["cases"]:
             if "after" in case:
                 out.append(line({"case": case["id"], "owner": case["owner"], **_ask_each(root, case, token, py_port, rs_port)}))
@@ -344,6 +349,8 @@ def run_forward(candidate: str) -> str:
             finally:
                 clear_setup(root, case.get("setup"))
             out.append(line({"case": case["id"], "owner": case["owner"], **answers}))
+        if json.loads((root / "day" / "web-token.json").read_text()) != fx["seed"]["token"]:
+            raise SystemExit("rust25 oracle: a server replaced the web token during the run")
     finally:
         for proc in (rs, py):
             proc.terminate()
