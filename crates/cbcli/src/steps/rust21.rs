@@ -23,9 +23,8 @@
 //! - `teach.complete`: every step, on a corporate machine too. It refuses
 //!   where the web view refuses, and for an exercise without the checkout's
 //!   Python. Standard input is read last, after every other refusal.
-//! - `goals.add-long-term` and `goals.set`: only the refusal for a caller
-//!   with no terminal (agents). The owner's own write replans the day
-//!   (`day.planner.build`, rust-24); that stays in Python.
+//! - Both goal writers refuse agents. Owner `goals.set` uses the same
+//!   queue and planner as the Goals page. Long-term writes stay in Python.
 //! - `drill.answer`: unknown items, unknown criteria and a first grade
 //!   for a base drill. Repeated items keep Python's review scheduling.
 //! - `drill.speak`: local audio and typed proposals use rust-23; a worked
@@ -114,7 +113,14 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "teach.improvements" => (improvements(&vault)?, Said::Unknown),
         // `next: ...` and `why: ...` are one `say` text.
         "teach.next" => (teach_next(&vault)?, Said::One),
-        "goals.add-long-term" | "goals.set" => (not_owner(ctx)?, Said::One),
+        "goals.add-long-term" => (not_owner(ctx)?, Said::One),
+        "goals.set" => (
+            match not_owner(ctx) {
+                Some(refusal) => refusal,
+                None => owner_goal(args, ctx, &vault)?,
+            },
+            Said::One,
+        ),
         "drill.answer" => return drill_answer(args, ctx, &vault, &terms),
         // These two redact each `say` text inside.
         "drill.speak" => return drill_speak(args, &vault, &terms),
@@ -366,6 +372,64 @@ fn not_owner(ctx: &Ctx) -> Option<Outcome> {
         "only you set goals: run this in your own terminal, or use Goals in the web app\n".into(),
         1,
     )
+}
+
+/// Keep the two writes inside an ordinary home. Do not create a key on
+/// a path that may still need the Python planner.
+fn owner_goal(
+    args: &Parsed,
+    ctx: &Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+) -> Option<Outcome> {
+    if ctx.plugins_present() || ctx.team_defaults_present() || !ctx.root.is_absolute() {
+        return None;
+    }
+    let day = today(vault)?;
+    zone_valid(vault)?;
+    for rel in [
+        ".plaintext",
+        "goals.yaml",
+        "day",
+        &format!("day/plan-{day}.json"),
+    ] {
+        match ctx.root.join(rel).symlink_metadata() {
+            Ok(meta) if (rel == "day" && meta.is_dir()) || (rel != "day" && meta.is_file()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            _ => return None,
+        }
+    }
+    if vault.store().encryption_enabled() {
+        careerbrew_vault::synthetic::key_for_data(&ctx.root, &vault.key_file, false).ok()?;
+    }
+    let raw = args.text("topics").unwrap_or_default();
+    if raw.chars().any(|c| ('\u{1c}'..='\u{1f}').contains(&c)) {
+        return None;
+    }
+    let goal = serde_json::json!({
+        "title":args.text("title")?,
+        "kind":args.text("kind")?,
+        "date":args.text("date"),
+        "company":args.text("company"),
+        "topics":raw.split(',').map(str::trim).filter(|s|!s.is_empty()).collect::<Vec<_>>(),
+        "minutes_per_day":args.int("minutes")?,
+    });
+    match careerbrew_web::goals_act::set_owner_goal(
+        vault,
+        &repo()?,
+        &goal,
+        |_| {
+            #[cfg(test)]
+            competing_goal::before_save(&ctx.root);
+        },
+        || {},
+    )? {
+        Ok(line) => ok(format!("{line}\n"), 0),
+        // The queue may already be saved. Do not repeat this edit.
+        Err(_) => ok(
+            "error: could not save the goal and today's plan\n".to_owned(),
+            1,
+        ),
+    }
 }
 
 // ---------- goals show ----------
@@ -2014,5 +2078,79 @@ mod grade_guards {
             row[field] = serde_json::json!(false);
             assert!(!accepts(&row), "bad {field}");
         }
+    }
+}
+
+#[cfg(test)]
+mod competing_goal {
+    use std::{cell::Cell, env, fs, path::Path, process::Command};
+
+    thread_local! {
+        static REPLACE: Cell<Option<&'static str>> = const { Cell::new(None) };
+    }
+
+    // A writer that does not take the directory lock can still replace the file.
+    pub(super) fn before_save(root: &Path) {
+        if let Some(text) = REPLACE.take() {
+            fs::write(root.join("goals.yaml"), text).unwrap();
+        }
+    }
+
+    fn check(args: &[&str], changed: &'static str) {
+        if env::var_os("CB_GOAL_WRITER_TEST").is_none() {
+            let home = tempfile::tempdir().unwrap();
+            let root = home.path().join("records");
+            fs::create_dir(&root).unwrap();
+            fs::write(root.join(".plaintext"), "").unwrap();
+            fs::write(root.join("settings.yaml"), "{}\n").unwrap();
+            fs::write(root.join("goals.yaml"), "queue: []\nlong_term: []\n").unwrap();
+            // The test owner marker sits beside the records folder.
+            fs::write(home.path().join(".records.careerbrew-test-owner"), "").unwrap();
+            let result = Command::new(env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    std::thread::current().name().unwrap(),
+                    "--nocapture",
+                ])
+                .env_clear()
+                .env("HOME", home.path())
+                .env("CB_GOAL_WRITER_TEST", "1")
+                .env("CAREERBREW_HOME", &root)
+                .env("CAREERBREW_TEST_OWNER", "1")
+                .env("CAREERBREW_EVENTS", "on")
+                .env("DO_NOT_TRACK", "1")
+                .env("CAREERBREW_NOW", "2026-12-07T09:00:00+00:00")
+                .env("TZ", "UTC")
+                .output()
+                .unwrap();
+            assert!(result.status.success(), "{result:?}");
+            assert_eq!(
+                fs::read_to_string(root.join("goals.yaml")).unwrap(),
+                changed
+            );
+            assert_eq!(fs::read_dir(root).unwrap().count(), 3, "extra write");
+            return;
+        }
+        let args = args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();
+        REPLACE.set(Some(changed));
+        let result = crate::run(
+            &args,
+            &crate::Env {
+                columns: None,
+                stdout_is_terminal: false,
+                caps: crate::events::Caps::from_env(|_| None),
+            },
+        );
+        assert!(REPLACE.take().is_none(), "did not reach the final read");
+        assert_eq!(result.code, 64, "must hand over a competing edit");
+        assert!(result.stdout.is_empty() && !result.emit_event);
+    }
+
+    #[test]
+    fn changed_queue_refuses_before_saving_or_replanning() {
+        check(
+            &["goals", "set", "Learn graphs", "--kind", "learn"],
+            "queue: [{id: later, title: Later review, kind: learn}]\nlong_term: []\n",
+        );
     }
 }

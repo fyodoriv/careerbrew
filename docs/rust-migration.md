@@ -11678,6 +11678,33 @@ of 25 seconds or more.
 **Anchor.** Python's `server.start_background` and `cli.main` (2026),
 tracked in issue #743.
 
+#### Owner goal queue (#1574, #303)
+
+After validation the writer reads the file again under the lock. It keeps
+new long-term goals and history. If the queue changed, Rust hands over
+before saving. Keeping a nearer interview leaves the replacement empty.
+After saving, the planner reads the queue again. If another writer replaced
+it, the planner builds study blocks for the new queue. A failed read stops
+the command without retrying the edit.
+
+- **Hypothesis** — Sharing the queue decision and the web planner lets the native command keep a nearer goal when the owner sets a later one.
+- **Measurement** — Run `gh workflow run ci.yml --ref feat/303-goal-queue -f part=native-cli`. Compare CLI output, the saved queue, history, plan and events with Python for the six #828 cases.
+- **Success** — All six cases match, zero files change on hand-over and one Python test file retires.
+- **Pivot** — Keep the Python suite if any case still needs Python. Forward unsupported plans before writing.
+- **Anchor** — [Python queue decisions](../src/careerbrew/goals.py) at `011bda764` (2026).
+
+The native goal writers share the goals directory lock. Insert a task after
+the queue save in the hosted check. The new plan must include that task
+once. A failure after saving must never start another writer.
+
+The owner command shares the teacher's queue edit and the Goals page's planner.
+The [planner comparison](../crates/cbcli/tests/step_rust16.rs) covers all six
+#828 cases, a sealed queue and plan, and a calendar that requires Python.
+The native writer needs a personal home and either plaintext mode or an
+existing key. It hands unsupported calendars, plugins and project homes to
+Python before saving. It stops on a write error because a second attempt
+could apply the edit twice.
+
 ## The Rust web server inside the CLI (#1470)
 
 With `web_server: native`, `careerbrew-native` is the web server for `serve`,
