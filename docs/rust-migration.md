@@ -11036,7 +11036,11 @@ A request goes to Python, before anything is sent, when:
 - a source or connector list does not read as Python reads it.
 
 After the send call nothing forwards, so one request is never posted by both servers.
-The destination check and the "sending" mark of `send_pm` are ported: a second post of the same update needs `again`.
+The guards of `send_pm` are ported.
+A request that names no destination is refused, and so is a destination that changed.
+A second post of the same update today or the day before needs `again`.
+Each attempt has its own mark, so a refused resend keeps the earlier one.
+The receipt is saved before the events, and a failed save answers "sent, but the receipt was not saved".
 The request body is what `json.dumps` writes, so non-ASCII text goes as `\uXXXX`.
 `tests/oracles/record_web_pm_send.py` records Python's answers, files, events and sent bytes, with a fake opener in place of the network.
 The Rust tests replay them with a fake sender and count its calls.

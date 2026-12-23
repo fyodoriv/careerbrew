@@ -24,8 +24,10 @@ SLACK = "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n"
 SENT = {"json": {"ok": True, "channel": "C0SYNTH01", "ts": "1700000000.000100"}}
 
 
-def one(text: str, reply: dict[str, object], **more: object) -> dict[str, object]:
-    return {"body": {"text": text, **more}, "reply": reply}
+def one(text: str, reply: dict[str, object], to: object = "#synthetic", **more: object) -> dict[str, object]:
+    """One post; `to` is the destination the page showed, None for a page that sends none."""
+    named = {} if to is None else {"to": to}
+    return {"body": {"text": text, **named, **more}, "reply": reply}
 
 
 POST = """
@@ -120,6 +122,9 @@ def main() -> None:
         ("twice", plain, [one("update", SENT), one(" update ", SENT), one("another", SENT)]),
         ("shown-target", plain, [one("update", SENT, to=" #synthetic ")]),
         ("changed-target", plain, [one("update", SENT, to="#old-channel")]),
+        ("no-shown-target", plain, [one("update", SENT, to=None)]),
+        ("shown-target-number", plain, [one("update", SENT, to=5)]),
+        ("refused-resend-keeps-the-mark", plain, [one("update", SENT), one("update", refused, again=True), one("update", SENT)]),
         ("empty", plain, [one(" \n", SENT)]),
         ("no-target", {".plaintext": "", "work/connectors.yaml": SLACK}, [one("update", SENT)]),
         ("not-connected", {".plaintext": "", "settings.yaml": SETTINGS}, [one("update", SENT)]),

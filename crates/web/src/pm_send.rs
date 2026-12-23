@@ -152,16 +152,18 @@ pub fn decide(
     {
         return None;
     }
+    // A page from before this check would post to whatever the setting says now.
+    let Some(Value::String(to)) = body.get("to") else {
+        return refused("this page is old: reload the page, then send (nothing was sent)");
+    };
     let sent = text_field(body, "text")?;
     if !reads_like_python(&sent) || holds_separator(&sent) || pm_checks::reads_marks_apart(&sent) {
         return None;
     }
-    // `str(to)` of anything but a string is Python's to word.
-    let shown = match body.get("to") {
-        None | Some(Value::Null) => None,
-        Some(Value::String(to)) if !holds_separator(to) => Some(to.trim()),
-        _ => return None,
-    };
+    if holds_separator(to) {
+        return None;
+    }
+    let shown = to.trim();
     let text = sent.trim();
     if text.is_empty() {
         return refused("the update is empty");
@@ -202,7 +204,7 @@ pub fn decide(
             "no Slack destination (fix: careerbrew config set pm_slack <#channel or member id>)",
         );
     }
-    if let Some(shown) = shown.filter(|shown| *shown != target) {
+    if shown != target {
         return refused(format!(
             "the destination is now {target}, not {shown}; reload and check it (nothing was sent)"
         ));
@@ -215,7 +217,12 @@ pub fn decide(
     let token = secret(&reference)?;
     let day = today(ctx);
     // Python words the failure of a mark file it cannot read.
-    pm_learn::send_marks(&ctx.root, &day).ok()?;
+    for marked in [&day, &pm_learn::day_before(&day).ok()?] {
+        let marks = pm_learn::send_marks(&ctx.root, marked).ok()?;
+        if !marks.values().all(Value::is_object) {
+            return None;
+        }
+    }
     // `json.dumps`: non-ASCII goes as `\uXXXX`.
     let sent = json::dumps(&json::obj(vec![
         ("channel", json::s(target.as_str())),
@@ -237,12 +244,10 @@ pub fn deliver(ctx: &Context, message: &Message, send: Sender) -> Answer {
     let failed = |text: String| Err((400, text));
     careerbrew_vault::write_mark::mark();
     let (day, text) = (message.day.as_str(), message.text.as_str());
-    let Ok((key, earlier)) =
-        pm_learn::mark_send(&ctx.root, day, &message.target, text, message.again)
-    else {
+    let Ok(mark) = pm_learn::mark_send(&ctx.root, day, &message.target, text, message.again) else {
         return Err((500, "server error: the send could not be marked".into()));
     };
-    if let Some(finished) = earlier {
+    if let Some(finished) = mark.earlier {
         let done = if finished {
             format!("this update was already sent to {} today", message.target)
         } else {
@@ -280,7 +285,7 @@ pub fn deliver(ctx: &Context, message: &Message, send: Sender) -> Answer {
         Err(_) => return failed("bad request: Expecting value: line 1 column 1 (char 0)".into()),
     };
     if answer.get("ok").and_then(Value::as_bool) != Some(true) {
-        let _ = pm_learn::settle_send(&ctx.root, day, &key, false);
+        let _ = pm_learn::settle_send(&ctx.root, day, &mark.key, &mark.attempt, false);
         let error = answer
             .get("error")
             .and_then(Value::as_str)
@@ -289,38 +294,42 @@ pub fn deliver(ctx: &Context, message: &Message, send: Sender) -> Answer {
             "Slack refused the message: {error} (fix: check pm_slack and that the token has chat:write)"
         ));
     }
-    let settled = pm_learn::settle_send(&ctx.root, day, &key, true);
-    emit(
-        ctx,
-        "day.pm.send",
-        &[("status", "ok"), ("source_kind", "slack")],
-    );
     let held = |name: &str| answer.get(name).and_then(Value::as_str).unwrap_or("");
     let receipt = pm_learn::Receipt {
         channel: held("channel"),
         ts: held("ts"),
     };
-    // A send across midnight belongs to the day it arrived.
-    let day = today(ctx);
-    let day = day.as_str();
-    // The lesson is extra: a failure here never fails a send that worked.
-    if settled
-        .and_then(|()| pm_learn::save_sent(&ctx.root, day, text, Some(&receipt), &ProsePromises))
-        .and_then(|()| pm_learn::learn_sent(&ctx.root, day, &ProsePromises))
-        .is_err()
-    {
+    // The message is out: no failed write below may read as a failed send, and
+    // the mark stays. The receipt comes first.
+    let learning_failed = || {
         emit(
             ctx,
             "day.source.error",
             &[("source_kind", "pm-sent"), ("error", "OSError")],
         );
+    };
+    // A send across midnight belongs to the day it arrived.
+    let arrived = today(ctx);
+    let saved = pm_learn::save_sent(&ctx.root, &arrived, text, Some(&receipt), &ProsePromises);
+    if saved.is_err() {
+        learning_failed();
     }
-    Ok(json::obj(vec![(
-        "sent",
-        json::obj(vec![
-            ("via", json::s("slack")),
-            ("to", json::s(message.target.as_str())),
-            ("ts", J::Str(receipt.ts.to_owned())),
-        ]),
-    )]))
+    let _ = pm_learn::settle_send(&ctx.root, day, &mark.key, &mark.attempt, true);
+    emit(
+        ctx,
+        "day.pm.send",
+        &[("status", "ok"), ("source_kind", "slack")],
+    );
+    let mut sent = vec![
+        ("via", json::s("slack")),
+        ("to", json::s(message.target.as_str())),
+        ("ts", J::Str(receipt.ts.to_owned())),
+    ];
+    if saved.is_err() {
+        sent.push(("warning", json::s("sent, but the receipt was not saved")));
+    } else if pm_learn::learn_sent(&ctx.root, &arrived, &ProsePromises).is_err() {
+        // The lesson is extra: a failure here never fails a send that worked.
+        learning_failed();
+    }
+    Ok(json::obj(vec![("sent", json::obj(sent))]))
 }

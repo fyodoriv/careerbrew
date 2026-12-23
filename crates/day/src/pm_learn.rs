@@ -199,7 +199,8 @@ fn sending_relative(day: &str) -> String {
     format!("day/pm-sending-{day}.json")
 }
 
-/// The marks of the day's posts, by digest: true once the post finished.
+/// The marks of the day's posts: digest, then attempt, then true once the
+/// post finished.
 pub fn send_marks(root: &Path, day: &str) -> Result<Map<String, Value>> {
     match read_json_optional(root, &sending_relative(day))? {
         None => Ok(Map::new()),
@@ -208,44 +209,88 @@ pub fn send_marks(root: &Path, day: &str) -> Result<Map<String, Value>> {
     }
 }
 
-/// `pm_learn.mark_send`: write the "sending" mark before a post. Returns its
-/// key, and, unless `again`, what the mark of an earlier post of the same
-/// update says: true it finished, false it may have gone out. None: there was
-/// none, and it is marked now.
-pub fn mark_send(
-    root: &Path,
-    day: &str,
-    target: &str,
-    value: &str,
-    again: bool,
-) -> Result<(String, Option<bool>)> {
+/// The attempts of one update in a day's marks: attempt number to "it
+/// finished".
+fn attempts(marks: &Map<String, Value>, key: &str) -> Result<Map<String, Value>> {
+    match marks.get(key) {
+        None => Ok(Map::new()),
+        Some(Value::Object(attempts)) => Ok(attempts.clone()),
+        Some(_) => Err(value_error("unsupported send marks")),
+    }
+}
+
+/// The day whose marks also count: a send can cross midnight.
+pub fn day_before(day: &str) -> Result<String> {
+    chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d")
+        .ok()
+        .and_then(|day| day.pred_opt())
+        .map(|day| day.format("%Y-%m-%d").to_string())
+        .ok_or_else(|| value_error("unsupported send marks"))
+}
+
+/// One attempt to post an update.
+pub struct Mark {
+    /// The digest of the destination and the text.
+    pub key: String,
+    /// This attempt's number; empty when nothing was marked.
+    pub attempt: String,
+    /// What an earlier attempt today or the day before says: true it
+    /// finished, false it may have gone out.
+    pub earlier: Option<bool>,
+}
+
+/// `pm_learn.mark_send`: write the "sending" mark of one attempt before its
+/// post. With an earlier attempt and no `again`, nothing is written.
+pub fn mark_send(root: &Path, day: &str, target: &str, value: &str, again: bool) -> Result<Mark> {
     let key = careerbrew_vault::helpers::digest(&[
         Canon::Str("pm-sending-v1".into()),
-        Canon::Str(day.into()),
         Canon::Str(target.into()),
         Canon::Str(strip(value).into()),
     ])?;
-    let earlier = with_sent_lock(root, day, || {
-        let mut marks = send_marks(root, day)?;
-        if let Some(done) = marks.get(&key).filter(|_| !again) {
-            return Ok(Some(done.as_bool().unwrap_or(false)));
-        }
-        marks.insert(key.clone(), Value::Bool(false));
-        careerbrew_feed::write_json_if_changed(root, &sending_relative(day), &marks.into())?;
-        Ok(None)
-    })?;
-    Ok((key, earlier))
-}
-
-/// `pm_learn.settle_send`: mark a post as done, or drop its mark when Slack
-/// refused it.
-pub fn settle_send(root: &Path, day: &str, key: &str, sent: bool) -> Result<()> {
+    let before = day_before(day)?;
     with_sent_lock(root, day, || {
         let mut marks = send_marks(root, day)?;
+        let mut mine = attempts(&marks, &key)?;
+        let older = attempts(&send_marks(root, &before)?, &key)?;
+        let earlier: Vec<bool> = older
+            .values()
+            .chain(mine.values())
+            .map(|done| done.as_bool().unwrap_or(false))
+            .collect();
+        if !earlier.is_empty() && !again {
+            return Ok(Mark {
+                key: key.clone(),
+                attempt: String::new(),
+                earlier: Some(earlier.contains(&true)),
+            });
+        }
+        let last = mine.keys().filter_map(|n| n.parse::<u64>().ok()).max();
+        let attempt = (last.unwrap_or(0) + 1).to_string();
+        mine.insert(attempt.clone(), Value::Bool(false));
+        marks.insert(key.clone(), mine.into());
+        careerbrew_feed::write_json_if_changed(root, &sending_relative(day), &marks.into())?;
+        Ok(Mark {
+            key: key.clone(),
+            attempt,
+            earlier: None,
+        })
+    })
+}
+
+/// `pm_learn.settle_send`: mark one attempt as done, or drop its mark, and
+/// only its own, when Slack refused it.
+pub fn settle_send(root: &Path, day: &str, key: &str, attempt: &str, sent: bool) -> Result<()> {
+    with_sent_lock(root, day, || {
+        let mut marks = send_marks(root, day)?;
+        let mut mine = attempts(&marks, key)?;
+        marks.remove(key);
         if sent {
-            marks.insert(key.to_owned(), Value::Bool(true));
+            mine.insert(attempt.to_owned(), Value::Bool(true));
         } else {
-            marks.remove(key);
+            mine.remove(attempt);
+        }
+        if !mine.is_empty() {
+            marks.insert(key.to_owned(), mine.into());
         }
         careerbrew_feed::write_json_if_changed(root, &sending_relative(day), &marks.into())?;
         Ok(())

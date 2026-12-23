@@ -131,7 +131,7 @@ fn the_recorded_cases_answer_send_write_and_log_as_python_does() {
     let record: Value = serde_json::from_str(FIXTURE).unwrap();
     let now = record["now"].as_str().unwrap();
     let cases = record["cases"].as_array().unwrap();
-    assert_eq!(cases.len(), 17);
+    assert_eq!(cases.len(), 20);
     for case in cases {
         let name = case["name"].as_str().unwrap();
         let dir = home(
@@ -184,7 +184,7 @@ fn decided(extra: &[(&str, &str)], text: &str, route: &Route) -> Option<bool> {
     ];
     held.extend_from_slice(extra);
     let dir = home(held);
-    let body = json!({"text": text});
+    let body = json!({"text": text, "to": "#synthetic"});
     at(dir.path(), "2026-11-20T10:00", |ctx| {
         decide(ctx, body.as_object().unwrap(), route, &secret).map(|out| out.is_ok())
     })
@@ -260,7 +260,7 @@ fn a_send_across_midnight_is_recorded_on_the_day_it_arrived() {
         ("settings.yaml", SETTINGS),
         ("work/connectors.yaml", SLACK),
     ]);
-    let body = json!({"text": "update"});
+    let body = json!({"text": "update", "to": "#synthetic"});
     let sent = at(dir.path(), "2026-11-20T23:59", |ctx| {
         let message = decide(ctx, body.as_object().unwrap(), &open_route(), &secret)
             .unwrap()
@@ -276,6 +276,57 @@ fn a_send_across_midnight_is_recorded_on_the_day_it_arrived() {
     let day = dir.path().join("day");
     assert!(day.join("pm-sent-2026-11-21.md").exists());
     assert!(!day.join("pm-sent-2026-11-20.md").exists());
+}
+
+/// Send `update` once at `now` on `root`; the status, or 200 with the body.
+fn post_once(root: &Path, now: &str, calls: &mut usize) -> (u16, String) {
+    let body = json!({"text": "update", "to": "#synthetic"});
+    at(root, now, |ctx| {
+        let answer = match decide(ctx, body.as_object().unwrap(), &open_route(), &secret).unwrap() {
+            Ok(message) => deliver(ctx, &message, &mut |_, _, _| {
+                *calls += 1;
+                Ok(br#"{"ok":true}"#.to_vec())
+            }),
+            Err(refusal) => Err(refusal),
+        };
+        match answer {
+            Ok(body) => (200, json::dumps(&body)),
+            Err(refused) => refused,
+        }
+    })
+}
+
+#[test]
+fn a_send_around_midnight_is_not_posted_twice() {
+    let dir = home([
+        (".plaintext", ""),
+        ("settings.yaml", SETTINGS),
+        ("work/connectors.yaml", SLACK),
+    ]);
+    let mut calls = 0;
+    assert_eq!(post_once(dir.path(), "2026-11-20T23:59", &mut calls).0, 200);
+    assert_eq!(post_once(dir.path(), "2026-11-21T00:01", &mut calls).0, 409);
+    assert_eq!(calls, 1);
+}
+
+#[test]
+fn a_failed_receipt_write_after_the_post_still_reads_as_sent() {
+    let dir = home([
+        (".plaintext", ""),
+        ("settings.yaml", SETTINGS),
+        ("work/connectors.yaml", SLACK),
+    ]);
+    // A folder where the sent text belongs: the save fails.
+    std::fs::create_dir_all(dir.path().join("day/pm-sent-2026-11-20.md")).unwrap();
+    let mut calls = 0;
+    let (status, body) = post_once(dir.path(), "2026-11-20T10:00", &mut calls);
+    assert_eq!(status, 200, "{body}");
+    assert!(
+        body.contains("sent, but the receipt was not saved"),
+        "{body}"
+    );
+    assert_eq!(post_once(dir.path(), "2026-11-20T10:00", &mut calls).0, 409);
+    assert_eq!(calls, 1);
 }
 
 /// The real route: with a proxy the server hands the request over before it
@@ -311,7 +362,7 @@ fn the_route_hands_a_proxied_send_to_python() {
             ],
             http09: false,
         };
-        let out = state.handle(&request, br#"{"text":"update"}"#);
+        let out = state.handle(&request, br##"{"text":"update","to":"#synthetic"}"##);
         std::env::remove_var("HTTPS_PROXY");
         matches!(out, Outcome::Forward(_))
     });
