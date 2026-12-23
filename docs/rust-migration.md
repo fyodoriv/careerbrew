@@ -11513,3 +11513,22 @@ The test also damages one home 21 ways and checks that each mark goes to Python 
 **Pivot.** One difference left after two fix rounds keeps both routes in Python.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+
+## Inbox decisions on the web (#1280)
+
+The web front answers `POST /api/inbox/*` and `/api/inbox-group/*` itself.
+It runs `careerbrew-native __web-inbox`, as `GET /api/daylog` does, because the answer holds the rebuilt day log.
+The request body goes to it on stdin, so `ps` never shows the owner's text.
+Reopening a suggestion stays Python's, and so does an accept of a task whose title or fields the day log may not read.
+
+A request goes to Python, before any write, when:
+
+- the native day log cannot serve the home (for example an open `new-task` proposal);
+- it accepts a proposal other than an `agent-task`, or accepts anything in a home with `work/projects.yaml`;
+- it answers a question other than `impact`;
+- it names another action, or `text` is not a string.
+
+After the write nothing forwards.
+If the day log cannot be read then, the answer is 500 and says the decision is saved.
+`crates/cbcli/tests/web_inbox.rs` replays the answers that `tests/oracles/record_web_inbox.py` records from Python.

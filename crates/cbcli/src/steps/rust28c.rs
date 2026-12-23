@@ -76,7 +76,10 @@ use std::path::Path;
 pub(super) mod daylog;
 #[path = "rust28c_daylog_web.rs"]
 mod daylog_web;
+#[path = "rust28c_inbox_web.rs"]
+mod inbox_web;
 pub use daylog_web::web_daylog;
+pub use inbox_web::web_inbox;
 #[path = "rust29g_real.rs"]
 mod real;
 
@@ -893,6 +896,14 @@ fn week_reads(planner: &plan::Planner, day_plan: &DayPlan) -> Option<usize> {
 fn walk(root: &Path, dir: &Path, out: &mut Vec<String>, skip_plugins: bool) -> Option<()> {
     for entry in std::fs::read_dir(dir).ok()? {
         let path = entry.ok()?.path();
+        // Another writer's temp file holds no data yet, and may be gone next.
+        if path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(careerbrew_vault::atomic::is_tmp_name)
+        {
+            continue;
+        }
         let meta = std::fs::symlink_metadata(&path).ok()?;
         if meta.is_dir() {
             if !skip_plugins || path != root.join("plugins") {
@@ -1188,41 +1199,56 @@ fn plain(title: &str) -> String {
     }
 }
 
+/// The task fields the planner and the draft read the same way as Python.
+const PLAIN_KEYS: &[&str] = &[
+    "id",
+    "title",
+    "status",
+    "impact",
+    "urgency",
+    "estimate_h",
+    "due",
+    "competencies",
+    "source",
+    "why",
+    "added_at",
+    "done_at",
+    "actual_h",
+    "links",
+];
+
 /// Refuses (None) a task list this port could draft differently: a task
 /// with a field the planner does not read (links, a source, an impact
 /// record), or an open task whose title is not plain words.
 fn plain_tasks(root: &Path) -> Option<()> {
-    const KEYS: &[&str] = &[
-        "id",
-        "title",
-        "status",
-        "impact",
-        "urgency",
-        "estimate_h",
-        "due",
-        "competencies",
-        "source",
-        "why",
-        "added_at",
-        "done_at",
-        "actual_h",
-        "links",
-    ];
     for t in careerbrew_projects::priorities::load(root).ok()? {
         let obj = t.as_object()?;
-        if obj.keys().any(|k| !KEYS.contains(&k.as_str())) {
-            return None;
-        }
-        // A link can name a repo the PM line is labeled with.
-        match obj.get("links") {
-            None | Some(serde_json::Value::Null) => {}
-            Some(serde_json::Value::Array(items)) if items.is_empty() => {}
-            Some(_) => return None,
-        }
         let open = obj.get("status").is_none_or(|s| s.as_str() == Some("open"));
-        if open && !plain_title(obj.get("title")?.as_str()?) {
-            return None;
-        }
+        plain_task(obj, open)?;
+    }
+    Some(())
+}
+
+/// One task of `plain_tasks`; `open` when its title reaches the draft.
+fn plain_task(obj: &serde_json::Map<String, serde_json::Value>, open: bool) -> Option<()> {
+    if obj.keys().any(|k| !PLAIN_KEYS.contains(&k.as_str())) {
+        return None;
+    }
+    // A link can name a repo the PM line is labeled with.
+    match obj.get("links") {
+        None | Some(serde_json::Value::Null) => {}
+        Some(serde_json::Value::Array(items)) if items.is_empty() => {}
+        Some(_) => return None,
+    }
+    (!open || plain_title(obj.get("title")?.as_str()?)).then_some(())
+}
+
+/// None unless each of `ids` names a task the day log serves once it is open.
+pub(super) fn plain_once_open(root: &Path, ids: &[&str]) -> Option<()> {
+    let tasks = careerbrew_projects::priorities::load(root).ok()?;
+    for id in ids {
+        let task = tasks.iter().find(|task| task["id"].as_str() == Some(id))?;
+        plain_task(task.as_object()?, true)?;
     }
     Some(())
 }

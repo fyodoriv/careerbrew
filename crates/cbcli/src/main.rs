@@ -1,6 +1,6 @@
 //! `careerbrew-native`: see the crate docs in `lib.rs`.
 use careerbrew_cli::{events, run, Env};
-use std::io::{IsTerminal, Write};
+use std::io::{IsTerminal, Read, Write};
 
 fn main() {
     let started = std::time::Instant::now();
@@ -23,6 +23,22 @@ fn main() {
         };
         let written = std::io::stdout().write_all(body.as_bytes());
         std::process::exit(i32::from(written.is_err()));
+    }
+    // The web front's inbox decisions: the status line, then the body.
+    // The body comes on stdin, so `ps` never shows the owner's text.
+    if let [command, path] = args.as_slice() {
+        if command == "__web-inbox" {
+            let mut body = String::new();
+            let answer = std::io::stdin()
+                .read_to_string(&mut body)
+                .ok()
+                .and_then(|_| careerbrew_cli::steps::rust28c::web_inbox(path, &body));
+            let Some((status, text)) = answer else {
+                std::process::exit(careerbrew_cli::UNSUPPORTED);
+            };
+            let written = write!(std::io::stdout(), "{status}\n{text}");
+            std::process::exit(i32::from(written.is_err()));
+        }
     }
     let get = |key: &str| std::env::var(key).ok();
     let env = Env {

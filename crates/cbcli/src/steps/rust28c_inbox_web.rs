@@ -1,0 +1,239 @@
+//! `POST /api/inbox/*` and `/api/inbox-group/*` for the native web front
+//! (#1280): `server.post`. The front runs this binary for them, as for
+//! `GET /api/daylog`. None hands the request to Python, so every check runs
+//! before the decision is written. After it, a failure answers 500.
+use super::{daylog, daylog_web, Ctx};
+use crate::steps::rust16::{inbox_event, inbox_now, inbox_vault};
+use crate::steps::rust28c::plain_once_open;
+use crate::{events, registry::Registry, Env};
+use careerbrew_day::inbox::{self, cstr, Stop};
+use careerbrew_web::acts::{canon_j, unquote};
+use careerbrew_web::json::{self, J};
+use serde_json::Value;
+
+/// The one proposal kind accepted here and the one question kind answered here.
+/// The others change files the day log reads in ways `ready` cannot foresee,
+/// or are not ported, so Python takes them before any write.
+const ACCEPTED: &str = "agent-task";
+const ANSWERED: &str = "impact";
+/// The same words as the web front's, for a change that stopped half-way.
+const HALF: &str =
+    "server error: the change started but did not finish; check it before you repeat it";
+const NOT_SAVED: &str = "could not update the inbox (breaks US-74)";
+
+/// The status and, for 200, the body; else the error message.
+type Answer = (u16, String);
+
+fn refused(stop: Stop) -> Option<Answer> {
+    match stop {
+        Stop::Raise {
+            class: "InboxError",
+            message,
+        } => Some((400, message)),
+        _ => None,
+    }
+}
+
+/// A stop after a write never goes to Python: it would decide the rest in a
+/// second run.
+fn stopped(stop: Stop) -> Option<Answer> {
+    if careerbrew_vault::write_mark::started() {
+        return Some((500, HALF.into()));
+    }
+    refused(stop)
+}
+
+/// `{**head, **daylog_view()}` after the decision's two `daylog.save()` calls.
+fn view(ctx: &Ctx, key: &str, head: &J) -> Answer {
+    let failed = || {
+        (
+            500,
+            "the decision is saved, but the day log could not be read".to_owned(),
+        )
+    };
+    let saved = super::wall_now(ctx)
+        .and_then(|wall| daylog::save_today(ctx, wall, false, &|_| false, |_| Some(()))?);
+    let Some(view) = saved.and_then(|_| daylog_web::web_daylog()) else {
+        return failed();
+    };
+    let head = json::dumps(head);
+    match view.strip_prefix('{') {
+        Some(rest) => (200, format!("{{\"{key}\": {head}, {rest}")),
+        None => failed(),
+    }
+}
+
+pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
+    let parts = path.split('/').collect::<Vec<_>>();
+    let ["", "api", family, id, action] = parts.as_slice() else {
+        return None;
+    };
+    let group = match *family {
+        "inbox" => false,
+        "inbox-group" => true,
+        _ => return None,
+    };
+    let accept = *action == "accept";
+    // `reopen` is Python's: it brings back only what careerbrew hid itself.
+    if !(accept || *action == "dismiss" || (!group && *action == "answer")) {
+        return None;
+    }
+    let id = unquote(id)?;
+    let body: Value = serde_json::from_str(body).ok()?;
+    let body = body.as_object()?;
+    let mut shown = Vec::new();
+    if group {
+        if body.get("yes") != Some(&Value::Bool(true)) {
+            return Some((
+                400,
+                format!("{action} all decides every suggestion of the group: confirm it (send yes: true)"),
+            ));
+        }
+        let ids = body.get("ids").and_then(Value::as_array).and_then(|ids| {
+            ids.iter()
+                .map(|id| id.as_str().map(str::to_owned))
+                .collect::<Option<Vec<_>>>()
+        });
+        match ids {
+            Some(ids) if !ids.is_empty() => shown = ids,
+            _ => {
+                return Some((
+                    400,
+                    format!("{action} all decides the suggestions you confirmed: send their ids (the group's ids)"),
+                ))
+            }
+        }
+    }
+    let text = match body.get("text") {
+        None => "",
+        Some(Value::String(text)) => text,
+        Some(_) => return None,
+    };
+
+    let env = Env {
+        columns: None,
+        stdout_is_terminal: false,
+        caps: events::Caps::from_env(|key| std::env::var(key).ok()),
+    };
+    let reg = Registry::load().ok()?;
+    let root = env.caps.data_root()?;
+    let ctx = Ctx {
+        env: &env,
+        root,
+        reg: &reg,
+    };
+    // Every refusal of the day log comes before the decision.
+    daylog_web::ready()?;
+    let root = ctx.root.as_path();
+    let (now, utc) = inbox_now(root)?;
+    let context = inbox_vault()?;
+    let store = context.store();
+    if accept || *action == "answer" {
+        let (_, items) = inbox::load(&store, root).ok()?;
+        let python = items.iter().any(|item| {
+            let chosen = cstr(item, "id").is_some_and(|held| {
+                if group {
+                    shown.iter().any(|shown| shown == held)
+                } else {
+                    held == id
+                }
+            });
+            let kind = cstr(item, "kind");
+            chosen
+                && match cstr(item, "type") {
+                    Some("proposal") => accept && kind != Some(ACCEPTED),
+                    Some("question") => !accept && kind != Some(ANSWERED),
+                    _ => true,
+                }
+        });
+        // An accepted task with a project can change how the day is ranked.
+        if python || (accept && root.join("work/projects.yaml").try_exists().ok()?) {
+            return None;
+        }
+        if accept {
+            // The day log is read after the write, so an accepted task must be
+            // one it serves: `ready` above saw it as proposed.
+            let tasks: Vec<&str> = items
+                .iter()
+                .filter(|item| {
+                    cstr(item, "type") == Some("proposal")
+                        && cstr(item, "id").is_some_and(|held| {
+                            if group {
+                                shown.iter().any(|shown| shown == held)
+                            } else {
+                                held == id
+                            }
+                        })
+                })
+                .filter_map(|item| cstr(inbox::get(item, "data")?, "task"))
+                .collect();
+            plain_once_open(root, &tasks)?;
+        }
+    }
+    careerbrew_vault::write_mark::reset();
+    let mut emit = |event: &inbox::Event| inbox_event(&ctx, event);
+
+    if group {
+        std::fs::create_dir_all(root.join("day")).ok()?;
+        let done = inbox::decide_group(&store, root, &now, utc, &id, accept, &shown, &mut emit);
+        let (done, saved) = match done {
+            Ok(done) => done,
+            Err(stop) => return stopped(stop),
+        };
+        if saved.is_err() {
+            return Some((500, NOT_SAVED.into()));
+        }
+        let failed = done
+            .failed
+            .into_iter()
+            .map(|(id, error)| json::obj(vec![("id", json::s(id)), ("error", json::s(error))]))
+            .collect();
+        let result = json::obj(vec![
+            ("group", json::s(id.clone())),
+            ("action", json::s(*action)),
+            ("kind", json::s(done.kind)),
+            ("decided", J::Int(i64::try_from(done.decided).ok()?)),
+            ("failed", J::List(failed)),
+            ("left", J::Int(i64::try_from(done.left).ok()?)),
+        ]);
+        return Some(view(&ctx, "result", &result));
+    }
+
+    let decision = match *action {
+        "accept" => inbox::Action::Accept,
+        "dismiss" => inbox::Action::Dismiss,
+        _ => inbox::Action::Answer(text),
+    };
+    let mut plan = match inbox::decide(&store, root, &now, &id, decision) {
+        Ok(plan) => plan,
+        Err(stop) => return stopped(stop),
+    };
+    let item = canon_j(plan.item(&id)?)?;
+    if plan.commit(&mut emit).ok()?.is_err() {
+        return Some((500, NOT_SAVED.into()));
+    }
+    // The locks go before the day log reads the same files.
+    drop(plan);
+    Some(view(&ctx, "item", &item))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// No run from outside reaches a stop after a write, so the rule is
+    /// checked here.
+    #[test]
+    fn a_stop_after_a_write_answers_500_and_never_forwards() {
+        let stop = || Stop::Raise {
+            class: "InboxError",
+            message: "synthetic".into(),
+        };
+        careerbrew_vault::write_mark::reset();
+        assert_eq!(stopped(stop()), Some((400, "synthetic".into())));
+        assert_eq!(stopped(Stop::Refuse("synthetic")), None);
+        careerbrew_vault::write_mark::mark();
+        assert_eq!(stopped(stop()), Some((500, HALF.into())));
+        assert_eq!(stopped(Stop::Refuse("synthetic")), Some((500, HALF.into())));
+    }
+}

@@ -216,7 +216,7 @@ fn j_to_value(value: &J) -> Option<Value> {
         J::Num(n) => json!(n.parse::<i64>().ok()?),
         J::Str(s) => Value::String(s.clone()),
         J::List(items) => Value::Array(items.iter().map(j_to_value).collect::<Option<_>>()?),
-        J::Obj(_) => return None,
+        J::Obj(_) | J::Raw(_) => return None,
     })
 }
 
