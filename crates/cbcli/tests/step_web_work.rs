@@ -344,15 +344,23 @@ fn stored_inputs(home: &Home) {
         "- {id: t001, title: Ordinary follow-up, impact: 3, urgency: 3, estimate_h: 1}\n",
         "- {id: t002, title: Sync queue follow-up, impact: 3, urgency: 3, estimate_h: 1, link: '  https://example.com/brief  '}\n",
         "- {id: t003, title: Design review, link: 'https://example.com/design', links: [{url: 'https://example.com/design', label: Design}]}\n",
+        "- {id: t004, title: Review changes, link: 'https://github.com/example/relay/pull/1'}\n",
     );
-    with_file(home, "work/tasks.yaml", tasks, || {
-        let expected = include_str!("fixtures/web_work_legacy.json").trim_end();
-        assert_eq!(served(home).as_deref(), Some(expected));
-        assert_eq!(
-            std::fs::read_to_string(home.data.join("work/tasks.yaml")).unwrap(),
-            tasks
-        );
-    });
+    with_file(
+        home,
+        "settings.yaml",
+        "timezone: Etc/UTC\nproject_priority: ['sync=sync**', 'relay=relay']\n",
+        || {
+            with_file(home, "work/tasks.yaml", tasks, || {
+                let expected = include_str!("fixtures/web_work_legacy.json").trim_end();
+                assert_eq!(served(home).as_deref(), Some(expected));
+                assert_eq!(
+                    std::fs::read_to_string(home.data.join("work/tasks.yaml")).unwrap(),
+                    tasks
+                );
+            });
+        },
+    );
     let rows = "{\"rows\":[{\"title\":\"Synthetic update\"}],\"saved_at\":\"2026-11-20T08:57:12.123456Z\"}\n";
     with_file(home, "settings.yaml", "timezone: Etc/UTC\n", || {
         with_file(home, "work/standup.json", rows, || {
@@ -376,6 +384,8 @@ fn populated_views(home: &Home) {
         std::fs::write(path, text.as_str().unwrap()).unwrap();
     }
     let state = server(home);
+    let notify = std::env::var_os("CAREERBREW_NOTIFY");
+    std::env::set_var("CAREERBREW_NOTIFY", "off");
     for (route, expected) in fixture["answers"].as_object().unwrap() {
         let (body, _) = get_at(&state, route).unwrap_or_else(|| panic!("{route} handed over"));
         assert_eq!(
@@ -383,6 +393,10 @@ fn populated_views(home: &Home) {
             *expected,
             "{route}"
         );
+    }
+    match notify {
+        Some(value) => std::env::set_var("CAREERBREW_NOTIFY", value),
+        None => std::env::remove_var("CAREERBREW_NOTIFY"),
     }
 }
 

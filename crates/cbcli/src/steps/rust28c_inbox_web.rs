@@ -128,7 +128,7 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
         reason: Default::default(),
     };
     let root = ctx.root.as_path();
-    let (now, utc) = inbox_now(root)?;
+    let clock = || inbox_now(root).ok_or(Stop::Refuse("the inbox decision clock cannot be read"));
     let context = inbox_vault()?;
     let store = context.store();
     let inbox_path = root.join("day/inbox.json");
@@ -145,11 +145,6 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
     };
     let submitted_revision = revision();
     let submitted = inbox::load(&store, root).ok()?.1;
-    let selected = if group {
-        shown.as_slice()
-    } else {
-        std::slice::from_ref(&id)
-    };
     let check = |items: &[&careerbrew_vault::canon::Canon]| {
         // The inbox lock covers the preflight and the decision. A writer that
         // finished while this request waited may have changed the rebuild input.
@@ -162,11 +157,18 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
             )
             .into(),
         };
-        if selected.iter().any(|id| {
-            let has_id = |item: &careerbrew_vault::canon::Canon| cstr(item, "id") == Some(id);
-            submitted.iter().find(|item| has_id(item))
-                != items.iter().copied().find(|item| has_id(item))
-        }) {
+        let changed_target = |id: &str, current: Option<&careerbrew_vault::canon::Canon>| {
+            submitted.iter().find(|item| cstr(item, "id") == Some(id)) != current
+        };
+        // Only the open members retained under the lock can be decided.
+        let target_changed = if group {
+            items
+                .iter()
+                .any(|item| cstr(item, "id").is_some_and(|id| changed_target(id, Some(item))))
+        } else {
+            changed_target(&id, items.first().copied())
+        };
+        if target_changed {
             return Err(changed());
         }
         if daylog_web::ready().is_none() {
@@ -205,9 +207,8 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
 
     if group {
         std::fs::create_dir_all(root.join("day")).ok()?;
-        let done = inbox::decide_group_checked(
-            &store, root, &now, utc, &id, accept, &shown, check, &mut emit,
-        );
+        let done =
+            inbox::decide_group_checked(&store, root, clock, &id, accept, &shown, check, &mut emit);
         let (done, saved) = match done {
             Ok(done) => done,
             Err(stop) => return stopped(stop),
@@ -237,13 +238,17 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
         "reopen" => inbox::Action::Reopen,
         _ => inbox::Action::Answer(text),
     };
-    let mut plan = match inbox::decide_checked(&store, root, &now, &id, decision, |item| {
+    let stamp = || clock().map(|(stamp, _)| stamp);
+    let mut plan = match inbox::decide_checked(&store, root, stamp, &id, decision, |item| {
         check(item.as_slice())
     }) {
         Ok(plan) => plan,
         Err(stop) => return stopped(stop),
     };
     // The held lock covers the exact inbox rows the view will read on commit.
+    let utc = chrono::DateTime::parse_from_rfc3339(plan.decision_stamp())
+        .ok()?
+        .with_timezone(&chrono::Utc);
     let preview = inbox::view_rows(&store, root, plan.items(), utc).ok()?;
     careerbrew_web::views::canon_to_j(&preview)?;
     super::real::questions_in(&store, root, plan.items(), true)?;

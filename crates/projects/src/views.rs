@@ -793,12 +793,13 @@ pub fn rank(
             continue;
         }
         let migrated;
-        let pairs = if get(pairs, "link").is_some() {
-            migrated = migrate_rank_link(pairs)?;
-            migrated.as_slice()
+        let task = if get(pairs, "link").is_some() {
+            migrated = Canon::Map(migrate_rank_link(pairs)?);
+            &migrated
         } else {
-            pairs
+            task
         };
+        let pairs = map(task)?;
         let Some(Canon::Str(id)) = get(pairs, "id") else {
             return None;
         };

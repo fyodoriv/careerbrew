@@ -12259,12 +12259,16 @@ and does not run the Python handler again.
 
 The Work dashboard uses the same repeated-wildcard priority matching as
 Today. A saved rank such as `sync**` still applies to matching tasks.
-Work displays a legacy single task link without rewriting the task.
+Work displays a legacy single task link without rewriting the task. The
+link also counts when Work checks which project rank applies.
 Standup reads saved timestamps with a UTC suffix and fractional seconds.
 
 Inbox decisions compare the selected rows again under the inbox lock.
 If a selected row changed while the request waited, Today asks the user
 to reload and review the suggestion again before saving a decision.
+Group actions skip members already decided while the request waited.
+The inbox reads the decision clock under the lock, including decisions
+started in Notifications.
 An empty lock left after the last plugin was removed allows the day log
 to rebuild without the plugin folder.
 
