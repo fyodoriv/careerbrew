@@ -6,8 +6,8 @@
 //! The usual second run (a watcher that holds its lock and a tracked web
 //! app that answers) has no Python on the native side
 //! (`CAREERBREW_NATIVE_PYTHON` names a missing file). A run that must start
-//! the watcher loop or the server needs the checkout's Python for that
-//! child, as `open` does (`step_rust28a.rs`).
+//! the server needs the checkout's Python for that child, as `open` does
+//! (`step_rust28a.rs`). A watcher start needs it too, for the loop's turns.
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
@@ -426,6 +426,12 @@ fn start_starts_the_watcher_and_the_web_app_like_python() {
     assert_eq!(got.3, want.3, "event rows");
     assert_eq!(got.4, want.4, "files the start writes");
     assert!(!watcher_pid(&h.data).is_empty(), "a recorded watcher");
+    let shown = Command::new("/bin/ps")
+        .args(["-o", "command=", "-p", &watcher_pid(&h.data)])
+        .output()
+        .unwrap();
+    let shown = String::from_utf8(shown.stdout).unwrap();
+    assert!(shown.contains("__day-watch"), "the native loop: {shown}");
     assert!(
         std::net::TcpStream::connect(("127.0.0.1", port)).is_ok(),
         "the started server answers"
