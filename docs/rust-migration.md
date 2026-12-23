@@ -12238,6 +12238,25 @@ The first census uses the audit heads for retained data (#1821,
 `9cdcdcd7c`), leak checks (#1824, `dfdb0a61`) and wrong targets (#1826,
 `9972ba84`). Preserve those controls when replacing the handover.
 
+### Remaining setup and transfer inputs (#1834)
+
+- **Hypothesis**: Native setup and transfer handlers can serve more routine inputs while preserving Python output, stored data and the allowed destinations.
+- **Measurement**: Compare synthetic fixtures with Python in hosted `native-cli`. Use `cargo xtask handover-ledger` to check the preserved baseline and count the remaining ports.
+- **Success**: At most 6 open ports for #1834 and 0 output, file or event differences on promoted inputs.
+- **Pivot**: At 1 difference or a write before handover, keep the affected input open.
+- **Anchor**: Input handover ledger and setup contract (#1834, 2026).
+
+The ledger keeps the original input keys. The narrower rows record which supported inputs still hand over and which damaged inputs should stop before the first write. The launcher can still use Python for these inputs during migration.
+
+| Area | Verified or promoted inputs | Inputs still handed to Python |
+| --- | --- | --- |
+| Visibility and secrets | Terminal `data show` with plugin terms. Hidden terminal input with the synthetic Keychain, including the denied backend message. | Terminal commands whose own renderer or write policy still depends on a plugin grant. |
+| Receipts and pairing | A request with prior guidance, receipt reads and decisions, and a pairing key linked to an existing or missing file outside the data root. | Repair unreadable receipt files and locks. Restore the pairing key or fix the key path when it cannot be written safely. |
+| Configuration and data | Team time zones, edits that preserve finite decimals, bulk encryption recovery and key-only views. | Shared settings shapes and file aliases that a reader cannot represent. Repair malformed YAML or restore a missing key before changing data. |
+| Setup and plugins | Repeated initialization, the personal role, a configured company plugin, and signed add, refresh and update with one compatible plugin. | Corporate role changes on used homes, setup with unsupported plugin sources, command deployment, multiple plugins or extensions, and moving or purging existing evidence. |
+| Sync | Live UTC export with a saved time zone, export through a link outside the data folder, paired corporate import using a weighted ladder, standard Base64 pairing keys, and existing saved decimal settings. | Supported transfer settings and paths outside the native reader. Restore invalid keys and repair unreadable or unsafe bundle paths before transferring. |
+| Backup | The two rows still belong to #1840. | The backup work package owns the remaining decisions and tests. |
+
 ## Real hand-overs to Python (#1602)
 
 **Hypothesis.** Fewer than 15 command and reason pairs account for at
@@ -12662,7 +12681,8 @@ A bad archive or a blocked destination stops with recovery instructions.
 Personal sync export keeps the saved ladder and target values, including JSON-compatible values an importer would ignore.
 Corporate import reads the base, plugin and user ladders through the shared ladder reader and keeps unrelated settings.
 The import rejects corporate exports and payloads that carry personal data.
-Corporate import retains finite decimal settings, and sync may read a linked pairing key outside the data root.
+Corporate import retains finite decimal settings, and sync reads pairing keys stored in standard or URL-safe Base64.
+Sync export can update a file through a link when the target is outside the data folder.
 A missing backup restore input reports the original file path and the file-not-found error class.
 
 ## Team settings and terminal secrets (#1834)

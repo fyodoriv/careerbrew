@@ -188,8 +188,8 @@ fn read_pairing_key(path: &Path) -> Option<String> {
         && key.ends_with('=')
         && key.as_bytes()[..43]
             .iter()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')))
-    .then(|| key.to_owned())
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'+' | b'/')))
+    .then(|| key.replace('+', "-").replace('/', "_"))
 }
 
 fn save_bundle(path: &Path, token: &[u8]) -> bool {
@@ -240,6 +240,7 @@ fn export(file: &str, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let dest = std::env::current_dir().ok()?.join(file);
+    let dest = careerbrew_vault::keyfile::file_destination(&dest).ok()?;
     if careerbrew_vault::keyfile::require_outside_data_root(&dest, &ctx.root).is_err() {
         return ctx.python_error(
             "sync.export",
@@ -266,15 +267,14 @@ fn export(file: &str, ctx: &Ctx) -> Option<Outcome> {
     let at = match std::env::var("CAREERBREW_NOW") {
         Ok(value) if !value.is_empty() => pinned_at(&value)?,
         Ok(_) => return None,
-        Err(_) => {
-            // Unpinned, Python reads the `timezone` setting first, and an
-            // unknown zone is an error there.
-            if settings.iter().any(|(name, _)| name == "timezone") {
-                return None;
-            }
+        Err(std::env::VarError::NotPresent) => {
+            // Python reads the settings zone. A valid zone does not change
+            // the instant that goes into the UTC bundle stamp.
+            super::rust16::zone_settings(&ctx.root)?;
             let stamp = crate::events::stamp(now_secs());
             format!("{}+00:00", stamp.strip_suffix('Z')?)
         }
+        Err(_) => return None,
     };
     let pair = pair_key_path(&home)?;
     if careerbrew_vault::keyfile::require_outside_data_root(&pair, &ctx.root).is_err() {
@@ -477,16 +477,9 @@ fn import(file: &str, ctx: &Ctx) -> Option<Outcome> {
         _ => None,
     };
     let plugins = super::machine_facts::plugins()?;
-    let ladders = super::machine_facts::ladders(ctx, &plugins)?;
+    let ladders = super::machine_facts::ladders_for_sync(ctx, &plugins)?;
     let levels_of = |id: &str| ladders.get(id)?.get("levels")?.as_array();
-    let settings = store
-        .read_text(&ctx.root.join("settings.yaml"), Some(""), false)
-        .ok()??;
-    let mut pairs = match careerbrew_vault::json_yaml::settings_for_sync(&settings).ok()? {
-        Canon::Map(items) => items,
-        Canon::Null => Vec::new(),
-        _ => super::rust05::editable_settings(&ctx.root, &store)?,
-    };
+    let mut pairs = super::rust05::editable_settings(&ctx.root, &store)?;
     let mut applied: Vec<(&str, String)> = Vec::new();
     if let Some(ladder) = text_of("ladder").filter(|id| levels_of(id).is_some()) {
         applied.push(("ladder", ladder.to_owned()));

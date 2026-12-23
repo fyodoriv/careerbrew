@@ -158,7 +158,7 @@ pub(super) fn editable_settings(
 ) -> Option<Vec<(Canon, Canon)>> {
     let path = root.join("settings.yaml");
     let raw = store.read_text(&path, Some(""), false).ok()??;
-    let value = careerbrew_vault::json_yaml::settings_for_edit(&raw).ok()?;
+    let value = careerbrew_vault::json_yaml::settings_for_edit_with_decimals(&raw).ok()?;
     let items = match value {
         Canon::Map(items) => items,
         Canon::Null | Canon::Bool(false) => Vec::new(),
@@ -179,6 +179,16 @@ pub(super) fn edit_setting(
     key: &str,
     change: Option<Canon>,
 ) -> Option<()> {
+    edit_setting_checked(root, store, before, key, change)?.ok()
+}
+
+fn edit_setting_checked(
+    root: &std::path::Path,
+    store: &Store,
+    before: &[(Canon, Canon)],
+    key: &str,
+    change: Option<Canon>,
+) -> Option<Result<(), ()>> {
     let mut items = before.to_vec();
     let pos = items
         .iter()
@@ -201,23 +211,35 @@ pub(super) fn edit_setting(
         None
     };
     let path = root.join("settings.yaml");
-    careerbrew_vault::lock::with_lock(&path, || {
-        if editable_settings(root, store)? != before {
-            return None;
-        }
-        if let Some(text) = text {
-            store.write_text(&path, &text).ok()?;
-        }
-        Some(())
-    })
-    .ok()?
+    Some(
+        careerbrew_vault::lock::with_lock(&path, || {
+            if editable_settings(root, store).as_deref() != Some(before) {
+                return Err(());
+            }
+            if let Some(text) = text {
+                store.write_text(&path, &text).map_err(|_| ())?;
+            }
+            Ok(())
+        })
+        .unwrap_or(Err(())),
+    )
 }
+
+const SETTING_RETRY: &str =
+    "could not save settings.yaml; check the settings file and local data key, then retry";
 
 fn config_unset(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let key = args.text("key")?;
     let before = editable_settings(&ctx.root, store)?;
-    edit_setting(&ctx.root, store, &before, key, None)?;
+    if edit_setting_checked(&ctx.root, store, &before, key, None)?.is_err() {
+        return Some(super::rust14::cli_error(
+            ctx,
+            "config",
+            "oserror",
+            SETTING_RETRY,
+        ));
+    }
     // `cli.main` names this run `config` (the subparser's dest is `action`,
     // not `sub`), so the row is written here, not by `main`.
     let ms = started.elapsed().as_millis() as u64;
@@ -551,7 +573,14 @@ fn config_set(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
         return None;
     }
     let before = editable_settings(&ctx.root, store)?;
-    edit_setting(&ctx.root, store, &before, key, Some(value))?;
+    if edit_setting_checked(&ctx.root, store, &before, key, Some(value))?.is_err() {
+        return Some(super::rust14::cli_error(
+            ctx,
+            "config",
+            "oserror",
+            SETTING_RETRY,
+        ));
+    }
     append_row(ctx, &row(&[("event", "config.set"), ("status", "ok")], &[]));
     let ms = started.elapsed().as_millis() as u64;
     events::emit_command(&ctx.env.caps, "config", true, ms);
@@ -569,13 +598,22 @@ fn config_set(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
 fn telemetry_off(ctx: &Ctx, store: &Store) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let before = editable_settings(&ctx.root, store)?;
-    edit_setting(
+    if edit_setting_checked(
         &ctx.root,
         store,
         &before,
         "telemetry_consent",
         Some(Canon::Str("no".into())),
-    )?;
+    )?
+    .is_err()
+    {
+        return Some(super::rust14::cli_error(
+            ctx,
+            "telemetry.off",
+            "oserror",
+            SETTING_RETRY,
+        ));
+    }
     append_row(ctx, &row(&[("event", "config.set"), ("status", "ok")], &[]));
     let ms = started.elapsed().as_millis() as u64;
     events::emit_command(&ctx.env.caps, "telemetry.off", true, ms);

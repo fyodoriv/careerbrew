@@ -158,6 +158,87 @@ fn sync_export_bundle_plaintext_matches_python() {
     assert_eq!(mode.permissions().mode() & 0o777, 0o600);
 }
 
+#[test]
+fn sync_export_updates_a_link_target_without_replacing_the_link() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "sync-linked-bundle",
+        cli: &[&["pair", "init"]],
+        files: &[("settings.yaml", SETTINGS)],
+    });
+    let saved = home._dir.path().join("snap/home");
+    let target = home.home.join("bundle-target.enc");
+    std::fs::write(saved.join("bundle-target.enc"), "old bundle").unwrap();
+    symlink("bundle-target.enc", saved.join("bundle.enc")).unwrap();
+    let path = bundle(&home);
+    let run = |side| {
+        let got = observe(&home, &["sync", "export", &path], side);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        assert_eq!(
+            std::fs::read_link(&path).unwrap(),
+            Path::new("bundle-target.enc")
+        );
+        let mode = std::fs::metadata(&target).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+        (got, open_bundle(&home, target.to_str().unwrap()))
+    };
+    assert_eq!(run(&Side::Native), run(&Side::Python));
+
+    let inside = home.data.join("must-stay-missing.enc");
+    let saved_link = saved.join("bundle.enc");
+    std::fs::remove_file(&saved_link).unwrap();
+    symlink(&inside, &saved_link).unwrap();
+    assert!(export(&home, &path, true));
+    assert!(!inside.exists());
+}
+
+#[test]
+fn sync_uses_a_standard_base64_key_saved_by_pair_join() {
+    strict(NOW);
+    let personal = prepare_setup(&Setup {
+        id: "sync-standard-key-export",
+        cli: &[],
+        files: &[(
+            "settings.yaml",
+            "ladder: generic-swe\ntarget_level: senior\n",
+        )],
+    });
+    let corporate = prepare_setup(&Setup {
+        id: "sync-standard-key-import",
+        cli: &[&["machine", "set", "corporate"]],
+        files: &[(".plaintext", "")],
+    });
+    let key = format!("{}8=", "/".repeat(42));
+    let join = |home: &Home, side| {
+        let got = observe(home, &["pair", "join", &key], side);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        let saved = std::fs::read_to_string(home.home.join(".config/careerbrew/pair.key")).unwrap();
+        assert_eq!(saved.trim(), key);
+        got
+    };
+    let path = bundle(&personal);
+    let export = |side| {
+        let paired = join(&personal, side);
+        let exported = observe_current(&personal, &["sync", "export", &path], side);
+        assert_eq!(exported.code, Some(0), "{exported:?}");
+        (paired, exported, open_bundle(&personal, &path))
+    };
+    assert_eq!(export(&Side::Python), export(&Side::Native));
+    let input = bundle(&corporate);
+    let import = |side| {
+        let paired = join(&corporate, side);
+        std::fs::copy(&path, &input).unwrap();
+        let imported = observe_current(&corporate, &["sync", "import", &input], side);
+        assert_eq!(imported.code, Some(0), "{imported:?}");
+        let settings = std::fs::read_to_string(corporate.data.join("settings.yaml")).unwrap();
+        assert!(settings.contains("target_level: senior"), "{settings}");
+        (paired, imported)
+    };
+    assert_eq!(import(&Side::Native), import(&Side::Python));
+}
+
 /// The bundle's `at` is UTC, also for a pinned local time outside UTC.
 #[test]
 fn sync_export_stamps_a_local_time_in_utc() {
@@ -173,8 +254,10 @@ fn sync_export_stamps_a_local_time_in_utc() {
         cmd.env("TZ", "Asia/Tokyo")
             .env("CAREERBREW_NOW", "2026-11-20T09:00:00");
     };
+    restore(&home);
     observe_configured(&home, &args, &Side::Python, tokyo);
     let want = open_bundle(&home, &path);
+    restore(&home);
     let native = observe_configured(&home, &args, &Side::Native, tokyo);
     assert_eq!(native.code, Some(0), "{}", native.stdout);
     let got = String::from_utf8(open_bundle(&home, &path)).unwrap();
@@ -187,6 +270,7 @@ fn both_bundles(home: &Home, configure: fn(&mut Command)) -> (String, String) {
     let path = bundle(home);
     let args = ["sync", "export", path.as_str()];
     let run = |side| {
+        restore(home);
         let got = observe_configured(home, &args, &side, configure);
         assert_eq!(got.code, Some(0), "{}", got.stdout);
         String::from_utf8(open_bundle(home, &path)).unwrap()
@@ -255,20 +339,30 @@ fn sync_export_with_another_zone_setting() {
         let (want, got) = both_bundles(&home, pin);
         assert_eq!(got, want);
     }
-    // No time at all, or one that is not a time, stays with Python.
+    // A live clock still writes a UTC stamp when a non-UTC zone is set.
     let path = bundle(&home);
-    std::fs::remove_file(&path).unwrap();
     let args = ["sync", "export", path.as_str()];
-    for pin in [None, Some("not a time")] {
-        let got = observe_configured(&home, &args, &Side::Native, |cmd| {
-            match pin {
-                Some(pin) => cmd.env("CAREERBREW_NOW", pin),
-                None => cmd.env_remove("CAREERBREW_NOW"),
-            };
+    let live = |side| {
+        restore(&home);
+        let outcome = observe_configured(&home, &args, &side, |cmd| {
+            cmd.env_remove("CAREERBREW_NOW");
         });
-        assert_eq!(got.code, Some(64), "{pin:?}: {}", got.stdout);
-        assert!(!Path::new(&path).exists(), "{pin:?}");
-    }
+        assert_eq!(outcome.code, Some(0), "{outcome:?}");
+        let mut payload: serde_json::Value =
+            serde_json::from_slice(&open_bundle(&home, &path)).unwrap();
+        let at = payload.as_object_mut().unwrap().remove("at").unwrap();
+        let stamp = chrono::DateTime::parse_from_rfc3339(at.as_str().unwrap()).unwrap();
+        assert_eq!(stamp.offset().local_minus_utc(), 0);
+        assert!((chrono::Utc::now().timestamp() - stamp.timestamp()).abs() < 10);
+        (outcome, payload)
+    };
+    assert_eq!(live(Side::Native), live(Side::Python));
+    restore(&home);
+    let got = observe_configured(&home, &args, &Side::Native, |cmd| {
+        cmd.env("CAREERBREW_NOW", "not a time");
+    });
+    assert_eq!(got.code, Some(64), "{}", got.stdout);
+    assert!(!Path::new(&path).exists());
 }
 
 /// Negative controls: the comparison sees a planted difference (two homes
@@ -441,6 +535,47 @@ fn sync_import_keeps_other_settings_in_order() {
         ],
         true,
     );
+}
+
+#[test]
+fn sync_import_checks_levels_in_a_weighted_ladder() {
+    strict(NOW);
+    import_case(
+        "import-weighted-ladder",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "ladder: synthetic-ladder\n"),
+            ("ladders/weighted.yaml", "id: synthetic-ladder\nlevels: [senior, staff]\ncompetencies:\n- {id: delivery, name: Delivery, weight: 0.5, signals: [], expect: {senior: Deliver, staff: Guide}}\n"),
+            ("in.cbsync", LEVEL_ONLY),
+        ],
+        true,
+    );
+}
+
+#[test]
+fn config_edits_preserve_a_saved_decimal() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "config-finite-decimal",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "synthetic_ratio: 1.5\nwork_start: '08:00'\n",
+            ),
+        ],
+    });
+    for args in [
+        &["config", "set", "work_start", "09:00"][..],
+        &["config", "unset", "work_start"],
+        &["telemetry", "off"],
+    ] {
+        assert_same(&home, args, true, "preserve saved decimal");
+        assert!(std::fs::read_to_string(home.data.join("settings.yaml"))
+            .unwrap()
+            .contains("synthetic_ratio: 1.5"));
+    }
 }
 
 /// Every Python error case, and every input this port does not write the
