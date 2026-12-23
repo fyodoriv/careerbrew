@@ -804,3 +804,70 @@ fn a_numeric_review_decision_round_trips_through_the_plan_writer() {
     assert_eq!(c.records(MINE)["cards"][0]["answer"], "42");
     assert!(c.refresh(&["check"], 0).contains("0 change(s) needed"));
 }
+
+#[test]
+fn apply_help_needs_neither_a_plan_nor_a_home() {
+    let c = Case::new();
+    for flag in ["-h", "--help"] {
+        let help = run(
+            c.native()
+                .env_remove("CAREERBREW_HOME")
+                .args(["apply", flag]),
+            0,
+        );
+        for option in ["usage:", "apply", "plan", "--dry-run", "--keep"] {
+            assert!(help.contains(option), "{help}");
+        }
+    }
+    assert!(!c.key.exists());
+}
+
+#[test]
+fn apply_refuses_a_public_link_before_writing_either_deck() {
+    let c = Case::new();
+    let a = card(HEAP);
+    c.seed(std::slice::from_ref(&a));
+    let other = c.home.path().join("other-checkout");
+    fs::create_dir(&other).unwrap();
+    let target = other.join("computer-science.yaml");
+    fs::rename(c.public_file(), &target).unwrap();
+    let original = fs::read(&target).unwrap();
+    std::os::unix::fs::symlink(&target, c.public_file()).unwrap();
+    let plan = json!([
+        {"deck":"private","action":"add","question":"What day?","answer":"Today."},
+        {"deck":"public","action":"keep","id":a["id"]}
+    ]);
+    assert!(c.plan(plan, false, 2).is_empty());
+    assert!(c.public_file().is_symlink());
+    assert_eq!(fs::read(target).unwrap(), original);
+    assert!(!c.key.exists());
+    assert!(!c.root.join(MINE).exists());
+    assert!(!c.root.join(LEDGER).exists());
+}
+
+#[test]
+fn apply_keeps_boolean_decisions_and_saves_python_text_in_the_deck() {
+    for (yaml, value, answer) in [
+        ("yes", true, "True"),
+        ("true", true, "True"),
+        ("false", false, "False"),
+    ] {
+        let c = Case::new();
+        let old = json!([{"id":"one","question":"Is it ready?","answer":"Old."}]);
+        c.seed_private(MINE, &old);
+        let path = c.home.path().join("plan.yaml");
+        fs::write(
+            &path,
+            format!("- deck: private\n  action: rewrite\n  id: one\n  answer: {yaml}\n"),
+        )
+        .unwrap();
+        run(c.native().arg("apply").arg(&path), 0);
+        assert!(!path.exists());
+        assert_eq!(c.records(LEDGER)["cards"]["one"]["answer"], value);
+        assert_eq!(c.records(MINE)["cards"][0]["answer"], answer);
+        assert!(c.refresh(&["check"], 0).contains("0 change(s) needed"));
+        c.seed_private(MINE, &old);
+        c.refresh(&["reapply"], 0);
+        assert_eq!(c.records(MINE)["cards"][0]["answer"], answer);
+    }
+}
