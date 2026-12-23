@@ -58,7 +58,9 @@ event_seen() { grep -q "\"event\": \"$1\"" "$CAREERBREW_HOME/logs/events.jsonl" 
 xtask_tool() {
   command -v cargo >/dev/null || fail "cargo is needed to build $1 (scripts/setup.sh installs the Rust toolchain)"
   (cd "$ROOT" && cargo build --quiet --locked -p careerbrew-xtask --bin "$1") >&2 || fail "$1 did not build"
-  local bin="${CARGO_TARGET_DIR:-$ROOT/target}/debug/$1"
+  local target="${CARGO_TARGET_DIR:-target}"
+  [[ $target == /* ]] || target="$ROOT/$target"  # cargo ran in $ROOT, the story may not
+  local bin="$target/debug/$1"
   [ -x "$bin" ] || fail "no $bin after the build"
   printf '%s\n' "$bin"
 }
