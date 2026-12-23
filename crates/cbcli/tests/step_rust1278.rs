@@ -265,7 +265,11 @@ fn pair_join_writes_a_key_only_the_owner_reads() {
     assert_eq!(join(&Side::Native), (0o600, KEY.to_owned()), "a linked key");
     assert_eq!(fs::read_link(pair_key(&h)).unwrap(), target);
 
-    let link = h._dir.path().join("snap/home/.config/careerbrew/pair.key");
+    let link = h
+        ._dir
+        .path()
+        .join("snap/home")
+        .join(".config/careerbrew/pair.key");
     fs::create_dir_all(link.parent().unwrap()).unwrap();
     std::os::unix::fs::symlink(&target, link).unwrap();
     let fill_link = |side| {
