@@ -4,6 +4,8 @@
 //! explicit confirmation records an attempt. Synthetic cases exercise the
 //! model and judge transports without contacting an external service.
 
+pub mod frozen;
+pub mod host;
 pub mod http;
 pub mod judge;
 pub mod models;

@@ -1,2 +1,5 @@
 crates/voice/src/bin/eval-cases.rs,keep-native,rust-00,Native eval orchestration with isolated CLI inputs and owner commands
 crates/voice/tests/eval_cases.rs,keep-native,rust-00,Case parsing and orchestration differential controls
+crates/voice/src/frozen.rs,keep-native,rust-00,The frozen eval set: selection rule and report
+crates/voice/src/host.rs,keep-native,rust-00,Eval answers from the coding agent that runs the skills
+crates/voice/tests/frozen.rs,keep-native,rust-00,Frozen set grading and report controls

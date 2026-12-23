@@ -90,6 +90,9 @@ const HIDDEN: &str =
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if name == "work.promo" && ctx.plugins_present() && !ctx.root.join("plugins").is_dir() {
+        return None;
+    }
     if !ctx.root.is_absolute() || ctx.plugins_grant_business() {
         return None;
     }
@@ -115,8 +118,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return None;
         }
         if matches!(name, "work.promo" | "day.inbox") {
-            // promo::ladders already includes plugin ladders. The gap reader
-            // still assumes the default ranking and local evidence.
+            // The document builder reads only the local ladder files.
             let layers = ctx.team_layers()?;
             if ["ladder", "target_level", "project_priority"]
                 .iter()
@@ -124,14 +126,16 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             {
                 return None;
             }
-            if name == "day.inbox" {
-                use careerbrew_setup::redaction::{installed, plugin_resources};
-                let plugins = installed()?;
-                if !plugin_resources(&plugins, "evidence_sources")?.is_empty()
-                    || !plugin_resources(&plugins, "proofs")?.is_empty()
-                {
+            use careerbrew_setup::redaction::{installed, plugin_resources};
+            let plugins = installed()?;
+            if name == "work.promo" {
+                if !plugin_resources(&plugins, "ladders")?.is_empty() {
                     return None;
                 }
+            } else if !plugin_resources(&plugins, "evidence_sources")?.is_empty()
+                || !plugin_resources(&plugins, "proofs")?.is_empty()
+            {
+                return None;
             }
         }
     }
@@ -173,7 +177,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "day.inbox" => day_inbox(args, ctx, &terms),
         "work.task" => lines(work_task(args, ctx)?),
         "work.promo" => {
-            super::rust25::serve_promo(args, ctx).or_else(|| one(work_promo(args, ctx)?))
+            super::rust25::serve_promo(args, ctx, &terms).or_else(|| one(work_promo(args, ctx)?))
         }
         _ => None,
     }
@@ -442,14 +446,15 @@ fn team_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 /// One event field: a lowercase id or an int, as `events.clean` keeps them.
 #[derive(Clone, Copy)]
-enum Field<'a> {
+pub(super) enum Field<'a> {
     Id(&'a str),
     Int(usize),
+    Num(f64),
 }
 
 /// Appends one row as `events.emit` writes it: `ts`, `v` and the fields,
 /// sorted by key, in `json.dumps(sort_keys=True)` form.
-fn emit(ctx: &Ctx, event: &str, fields: &[(&str, Field)]) {
+pub(super) fn emit(ctx: &Ctx, event: &str, fields: &[(&str, Field)]) {
     if !ctx.env.caps.events_on {
         return;
     }
@@ -474,6 +479,7 @@ fn emit(ctx: &Ctx, event: &str, fields: &[(&str, Field)]) {
         match value {
             Field::Id(text) => crate::render::py_string(text, &mut line),
             Field::Int(n) => line.push_str(&n.to_string()),
+            Field::Num(n) => line.push_str(&careerbrew_projects::python_float(*n)),
         }
     }
     line.push_str("}\n");

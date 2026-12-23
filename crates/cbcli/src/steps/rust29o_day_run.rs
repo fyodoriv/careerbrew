@@ -41,6 +41,8 @@ enum O {
     S(String),
     B(bool),
     I(i64),
+    /// A float, already in Python's spelling.
+    F(String),
     L(Vec<O>),
     M(Vec<(String, O)>),
 }
@@ -64,6 +66,7 @@ fn dump(value: &O, out: &mut String) {
         O::S(text) => crate::render::py_string(text, out),
         O::B(b) => out.push_str(if *b { "true" } else { "false" }),
         O::I(n) => out.push_str(&n.to_string()),
+        O::F(text) => out.push_str(text),
         O::L(items) => {
             out.push('[');
             for (i, item) in items.iter().enumerate() {
@@ -102,6 +105,28 @@ fn from_j(value: &J) -> O {
                 .collect(),
         ),
     }
+}
+
+fn from_canon(value: &careerbrew_vault::canon::Canon) -> Option<O> {
+    use careerbrew_vault::canon::Canon;
+    Some(match value {
+        Canon::Null => O::N,
+        Canon::Bool(b) => O::B(*b),
+        Canon::Int(n) => O::I(n.to_string().parse().ok()?),
+        Canon::Float(f) => O::F(careerbrew_projects::python_float(*f)),
+        Canon::Str(text) => O::S(text.clone()),
+        Canon::List(items) => O::L(items.iter().map(from_canon).collect::<Option<_>>()?),
+        Canon::Map(pairs) => O::M(
+            pairs
+                .iter()
+                .map(|(k, v)| match k {
+                    Canon::Str(k) => Some((k.clone(), from_canon(v)?)),
+                    _ => None,
+                })
+                .collect::<Option<_>>()?,
+        ),
+        _ => return None,
+    })
 }
 
 /// A value read from a data file. Python writes every data file with
@@ -217,14 +242,6 @@ fn mode(role: &O, argument: &str) -> O {
             "work-day",
             "corporate machine: the work day runs the plugin's steps".to_owned(),
         ));
-        skipped.push((
-            "indie",
-            "corporate machine: personal projects never run here",
-        ));
-        skipped.push((
-            "job-switch",
-            "corporate machine: job-hunt data never goes on employer hardware",
-        ));
     } else {
         skipped.push(("corporate-setup", "personal machine"));
         skipped.push(("work-day", "personal machine: no company steps"));
@@ -238,7 +255,9 @@ fn mode(role: &O, argument: &str) -> O {
         ));
     }
     skipped.push(("learn", "runs only when asked: `/work learn <topic>`"));
-    skipped.push(("plan", "runs only when asked: `/work plan <plan>`"));
+    if !corporate {
+        skipped.push(("plan", "runs only when asked: `/work plan <plan>`"));
+    }
     let stripped = argument.trim_matches(py_space);
     let lower = stripped.to_lowercase();
     let first = lower
@@ -256,7 +275,7 @@ fn mode(role: &O, argument: &str) -> O {
     };
     let mut refused = String::new();
     if let Some(asked) = asked {
-        if matches!(asked, "job-switch" | "indie" | "plan") && corporate {
+        if PERSONAL_ONLY.contains(&asked) && corporate {
             refused = format!("`{first}` is personal-only and this machine's role is corporate");
         } else {
             chosen = vec![(asked, format!("asked for: `/work {stripped}`"))];
@@ -284,13 +303,18 @@ fn mode(role: &O, argument: &str) -> O {
         ("role", role.clone()),
         ("tracks", O::L(tracks)),
         ("skipped", O::L(skipped)),
-        ("argument", st(stripped)),
+        // A refused word stays in `refused` only.
+        (
+            "argument",
+            st(if refused.is_empty() { stripped } else { "" }),
+        ),
         ("refused", st(refused)),
         (
             "arguments",
             O::M(
                 ARGUMENTS
                     .iter()
+                    .filter(|(_, v)| !(corporate && PERSONAL_ONLY.contains(v)))
                     .map(|(k, v)| ((*k).to_owned(), st(*v)))
                     .collect(),
             ),
@@ -1129,11 +1153,17 @@ pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ("attention", attention),
         ("dashboard", dashboard),
     ]);
-    let got = if hidden {
+    let mut got = if hidden {
         redact(&plan_o, &labels)
     } else {
         plan_o
     };
+    // Computed on every run, so a goal change steers the next one (US-133).
+    let repo = crate::steps::unowned::repo_root()?;
+    let report = crate::steps::rust30::report(ctx, &repo, !hidden)?;
+    if let O::M(pairs) = &mut got {
+        pairs.push(("growth".to_owned(), from_canon(&report)?));
+    }
     let mut stdout = String::new();
     dump(&got, &mut stdout);
     stdout.push('\n');
@@ -1177,5 +1207,7 @@ const ARGUMENTS: &[(&str, &str)] = &[
     ("learn", "learn"),
     ("plan", "plan"),
 ];
-const PASS_THROUGH: &[&str] = &["end of day", "review"];
+/// Tracks a corporate machine never runs or names.
+const PERSONAL_ONLY: &[&str] = &["job-switch", "indie", "plan"];
+const PASS_THROUGH: &[&str] = &["end of day", "review", "teach", "lesson"];
 const PM_RULE: &str = "If needs_recording is true, run day start then read the plan again. For decision-needs-review, ask the owner to review work promise outcomes; do not start a session for that item. Cover other open PM promises before ranked or stale projects and count these first against work_session_cap. For an unmatched promise, use its session_project as the project. If sent text is missing, read the sent update with an authorized chat tool and record it with day pm-sent first.";

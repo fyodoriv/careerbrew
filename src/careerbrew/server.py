@@ -188,6 +188,12 @@ def drill_view() -> dict[str, Any]:
     return {"item": it, "criteria": criteria, "stt": stt}
 
 
+def growth_view() -> dict[str, Any]:
+    from .work import growth
+
+    return growth.summary(show=True)
+
+
 def goals_view() -> dict[str, Any]:
     from . import goals
 
@@ -887,6 +893,7 @@ def view(url: SplitResult, cache: ResponseCache | None = None) -> Any:
         "/api/teach": teach_view,
         "/api/drill": drill_view,
         "/api/goals": goals_view,
+        "/api/growth": growth_view,
         "/api/teach/improvements": improvements_view,
         "/api/mistakes": mistakes_view,
         "/api/exercises": exercises_view,
@@ -1599,7 +1606,7 @@ def listening_pids(port: int) -> list[int]:
     return sorted({int(x) for x in out.split() if x.isdigit()})
 
 
-_SERVE_CMD = re.compile(r"(?:^|[\s/])(?:careerbrew|web-component)\s+serve(?:\s|$)")  # web-component: the rust-25 native front
+_SERVE_CMD = re.compile(r"(?:^|[\s/])(?:careerbrew(?:-native)?|web-component)\s+serve(?:\s|$)")  # every careerbrew web server
 
 
 def is_careerbrew_server(pid: int) -> bool:

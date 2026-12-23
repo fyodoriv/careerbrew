@@ -66,6 +66,9 @@ fi
 # Role first, so a corporate install never writes job-hunt files, not even briefly.
 if [ -n "$role" ]; then cb machine set "$role" ${label:+--label "$label"}; fi
 cb init
+# The native program: new features live only there. An install without Rust still finishes.
+native=0
+if [ "${SETUP_SKIP_DEPS:-0}" != 1 ]; then bash scripts/build-native.sh || native=$?; fi
 # Company plugin first, then team plugins that extend it: install in the order given.
 for p in "${plugins[@]+"${plugins[@]}"}"; do cb plugin add "$p"; done
 cb plugin list
@@ -80,3 +83,9 @@ else
 fi
 # Issue #175: the feedback step, as in agentbrew and dotfiles (CONTRIBUTING.md, "Report problems and ideas").
 echo "Something wrong or confusing? Report it: agentbrew report --repo fyodoriv/careerbrew (it scrubs private details and shows the text first). Fixed it yourself? agentbrew contribute opens the PR."
+# Last, so it is read: what is missing without the native program.
+if [ "$native" != 0 ]; then
+  echo "Not available yet: features that exist only in the native program (for example the growth goal and lessons). The rest works, on Python."
+  pin="$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml 2>/dev/null || true)"
+  echo "To add them: install Rust $pin with clippy and rustfmt through your approved package manager, then run scripts/build-native.sh"
+fi
