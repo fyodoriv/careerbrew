@@ -132,6 +132,21 @@ fn company(
     let status = name == "telemetry.status";
     let enable = name == "telemetry.on";
     let read_only = dry || status;
+    let policy_failure = |sent| {
+        let code = if status {
+            0
+        } else if enable {
+            2
+        } else {
+            1
+        };
+        let message = if sent == 0 {
+            POLICY_ERROR.to_owned()
+        } else {
+            format!("sent {sent} event(s)\n{POLICY_ERROR}")
+        };
+        Some((message, code))
+    };
     // Use the existing plugins directory as the lock inode. A legacy
     // command or a preview can inspect policy without creating a file.
     // Plugin changes replace children of this directory, not the inode.
@@ -141,8 +156,10 @@ fn company(
             std::fs::File::open(&ctx.root)
         }
         Err(error) => Err(error),
-    }
-    .map_err(|_| "could not open the telemetry lock")?;
+    };
+    let Ok(lock) = lock else {
+        return Ok(policy_failure(0));
+    };
     let held = if read_only {
         lock.try_lock_shared()
     } else {
@@ -155,33 +172,20 @@ fn company(
     let mut initial = None;
     let mut limit = None;
     loop {
-        let policy = match careerbrew_setup::plugins::effective_policy() {
-            Ok(policy) => policy,
-            Err(_) => {
-                let code = if status {
-                    0
-                } else if enable {
-                    2
-                } else {
-                    1
-                };
-                let message = if sent == 0 {
-                    POLICY_ERROR.to_owned()
-                } else {
-                    format!("sent {sent} event(s)\n{POLICY_ERROR}")
-                };
-                return Ok(Some((message, code)));
-            }
+        let Ok(policy) = careerbrew_setup::plugins::effective_policy() else {
+            return Ok(policy_failure(sent));
         };
+        let selected = Sink::from_policy(&policy);
+        if matches!(selected, Sink::Posthog) && initial.is_none() {
+            return Ok(None);
+        }
         if terms.is_none() {
             *terms = Some(
                 ctx.say_terms()
                     .ok_or("the telemetry privacy settings could not be read")?,
             );
         }
-        let selected = Sink::from_policy(&policy);
         let hec = match selected {
-            Sink::Posthog if initial.is_none() => return Ok(None),
             Sink::Posthog => return stopped(sent, "the telemetry destination changed"),
             Sink::Off { plugin } => {
                 return stopped(sent, &format!("telemetry is off (set by plugin {plugin})"));
