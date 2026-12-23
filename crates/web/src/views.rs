@@ -1169,7 +1169,7 @@ mod tests {
     fn effective_rows_follow_the_settings_vectors() {
         // This data root holds no plugin lock.
         let ctx = context_at("/nonexistent-root".as_ref());
-        let J::Obj(top) = effective(&ctx, &Canon::Map(Vec::new())).unwrap() else {
+        let J::Obj(top) = effective(&ctx, &Canon::Map(Vec::new()), true).unwrap() else {
             panic!("not an object");
         };
         let J::List(rows) = &top[0].1 else {
