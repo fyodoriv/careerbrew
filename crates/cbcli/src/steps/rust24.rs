@@ -29,8 +29,9 @@
 //!   unchecked source and checks of ASCII requirements documents;
 //! - wave 4 writers in plaintext and encrypted homes, saved with
 //!   `pyyaml::safe_dump` under the project lock: `next` (`link_task`),
-//!   `reference` for a ref saved literally, `memory` for an empty path or
-//!   a path that names no folder or `MEMORY.md` index, and `set` with only
+//!   `reference` for a ref saved literally, `memory` (and `add --memory`)
+//!   for an empty path, a file path, or an absolute folder, which gets the
+//!   project's research log (never a `MEMORY.md` index), and `set` with only
 //!   `--title` and `--group` when the project graph has no problem; each
 //!   one's `ProjectError` lines too;
 //! - `work project explain`: the outline of a project with no source, the
@@ -89,7 +90,7 @@ use careerbrew_vault::store::Store;
 use careerbrew_vault::transfer::Context;
 use careerbrew_web::json::J;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 /// The route keys this module serves. Each one must be routed `native` in
 /// `config/native-routes.txt` and have a parity case in
@@ -1088,6 +1089,16 @@ enum Change {
 /// refusal leaves the folder alone), then take the lock, decide again from
 /// the records read under it, and save only when both agree.
 fn project_write(ctx: &Ctx, plan: impl Fn(&Store) -> Option<Change>) -> Option<Outcome> {
+    project_write_after(ctx, plan, |_| Some(()))
+}
+
+/// `project_write` for a writer that makes a file of its own: `make` runs
+/// only under the lock, just before the records are saved.
+fn project_write_after(
+    ctx: &Ctx,
+    plan: impl Fn(&Store) -> Option<Change>,
+    make: impl Fn(&Store) -> Option<()>,
+) -> Option<Outcome> {
     let vault = vault_context()?;
     let store = vault.store();
     if !(ctx.root.join("work").is_dir() || absent(&ctx.root.join("work"))) {
@@ -1104,6 +1115,7 @@ fn project_write(ctx: &Ctx, plan: impl Fn(&Store) -> Option<Change>) -> Option<O
             return None;
         }
         if let Change::Save { yaml, .. } = &again {
+            make(&store)?;
             // Only create a key under the lock. A trace receipt can fail
             // after the atomic rename. Check the committed text under this
             // same lock and never ask the launcher to repeat a write.
@@ -1387,50 +1399,115 @@ fn project_reference(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     })
 }
 
-/// What `projects.memory_path` returns for a path it keeps as typed: the
-/// empty path, or one that names no folder, no `MEMORY.md` index, and that
-/// `pathlib` prints unchanged. None for every other path.
-fn memory_value(path: &str) -> Option<String> {
+/// What `projects.memory_path` returns, and the research log it starts.
+struct Memory {
+    value: String,
+    log: Option<PathBuf>,
+}
+
+/// True when the store decides the seal of `log` as Python does: no `..`
+/// and no symlink on the way, and the data root spelled so that "inside
+/// it" reads the same from the text and from the real path. The log does
+/// not exist yet, so the store can only compare text.
+fn seal_is_certain(root: &Path, log: &Path) -> bool {
+    let real = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    !log.components().any(|part| part == Component::ParentDir)
+        && !log.ancestors().any(|step| {
+            std::fs::symlink_metadata(step).is_ok_and(|meta| meta.file_type().is_symlink())
+        })
+        && log.starts_with(root) == log.starts_with(&real)
+}
+
+/// The empty path, a file path kept as typed, or an absolute folder that
+/// gets `<project>-research-log.md`. None for every other path: a
+/// `MEMORY.md` index, `~`, a relative folder, a folder reached through
+/// `..` or a symlink, or a spelling `pathlib` prints another way.
+fn memory_target(root: &Path, name: &str, path: &str) -> Option<Memory> {
     if path.is_empty() {
-        return Some(String::new());
+        return Some(Memory {
+            value: String::new(),
+            log: None,
+        });
     }
-    let odd = path.contains("//")
-        || path.contains("/./")
-        || path.starts_with("./")
-        || path.ends_with("/.")
-        || path.ends_with('/')
-        || path == "."
-        || path.starts_with('~');
-    if odd || !printable(path) {
+    let folder = path.ends_with('/') || Path::new(path).is_dir();
+    let typed = match path.strip_suffix('/') {
+        Some(head) if folder => head,
+        _ => path,
+    };
+    let odd = typed.is_empty()
+        || typed.contains("//")
+        || typed.contains("/./")
+        || typed.starts_with("./")
+        || typed.ends_with("/.")
+        || typed.ends_with('/')
+        || typed == "."
+        || typed.starts_with('~');
+    if odd || !printable(typed) {
         return None;
     }
-    let last = path.rsplit('/').next()?;
-    if last == "MEMORY.md" || last == ".." || Path::new(path).is_dir() {
+    let last = typed.rsplit('/').next()?;
+    if last == "MEMORY.md" {
         return None;
     }
-    Some(path.to_owned())
+    if !folder {
+        return (last != "..").then(|| Memory {
+            value: typed.to_owned(),
+            log: None,
+        });
+    }
+    if !typed.starts_with('/') || !valid_name(name) {
+        return None;
+    }
+    let log = format!("{typed}/{name}-research-log.md");
+    if !seal_is_certain(root, Path::new(&log)) {
+        return None;
+    }
+    Some(Memory {
+        log: Some(PathBuf::from(&log)),
+        value: log,
+    })
+}
+
+/// Starts the research log when it is not there yet. The store seals it
+/// inside the data root. An existing log is never rewritten.
+fn start_log(store: &Store, name: &str, memory: &Memory) -> Option<()> {
+    let Some(log) = &memory.log else {
+        return Some(());
+    };
+    if log.exists() {
+        return Some(());
+    }
+    std::fs::create_dir_all(log.parent()?).ok()?;
+    let head = format!(
+        "# {name} research log\n\nDated notes written by careerbrew (work project absorb and checkup).\n"
+    );
+    store.write_text(log, &head).ok()
 }
 
 /// `work project memory <name> <path>`: `projects.set_memory`.
 fn project_memory(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let name = printable_name(args)?;
-    let memory = memory_value(args.text("path")?)?;
-    project_write(ctx, |store| {
-        let mut every = load_projects(store, &ctx.root)?;
-        if let Some(message) = unknown_text(&every, name)? {
-            return Some(Change::Error(message));
-        }
-        put(
-            record_mut(&mut every, name)?,
-            "memory",
-            Canon::Str(memory.clone()),
-        );
-        Some(Change::Save {
-            yaml: save_yaml(&every)?,
-            out: format!("memory for {name} set\n"),
-            event: None,
-        })
-    })
+    let memory = memory_target(&ctx.root, name, args.text("path")?)?;
+    project_write_after(
+        ctx,
+        |store| {
+            let mut every = load_projects(store, &ctx.root)?;
+            if let Some(message) = unknown_text(&every, name)? {
+                return Some(Change::Error(message));
+            }
+            put(
+                record_mut(&mut every, name)?,
+                "memory",
+                Canon::Str(memory.value.clone()),
+            );
+            Some(Change::Save {
+                yaml: save_yaml(&every)?,
+                out: format!("memory for {name} set\n"),
+                event: None,
+            })
+        },
+        |store| start_log(store, name, &memory),
+    )
 }
 
 /// A record's `parent`, as `p.get("parent") or ""`, when it is a string.
@@ -3139,8 +3216,7 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "a project name uses lowercase letters, digits, and dashes (max 40)",
         );
     }
-    // `--memory` may create a research log, which stays Python.
-    let memory = !text("memory").is_empty();
+    let memory = memory_target(&ctx.root, name, text("memory"));
     super::rust16::pin_clock(&ctx.root)?;
     let created = careerbrew_teacher::now_local(&ctx.root)
         .to_utc()
@@ -3150,45 +3226,65 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let id = careerbrew_projects::projects::new_record()["incarnation_id"]
         .as_str()?
         .to_owned();
-    project_write(ctx, |store| {
-        let mut every = load_projects(store, &ctx.root)?;
-        let fields = match add_record(
-            &every, name, stale, title, group, parent, links, kind, event_on,
-        )? {
-            Err(message) => return Some(Change::Error(message)),
-            Ok(fields) => fields,
-        };
-        // An inactive project may draw a warning first: Python decides.
-        let inactive = every.iter().any(|(_, record)| {
-            plain_map(record).is_none_or(|record| {
-                get(record, "archived_at").is_some_and(truthy)
-                    || get(record, "status")
-                        .is_some_and(|status| !matches!(status, Canon::Str(s) if s == "active"))
+    project_write_after(
+        ctx,
+        |store| {
+            let mut every = load_projects(store, &ctx.root)?;
+            let fields = match add_record(
+                &every, name, stale, title, group, parent, links, kind, event_on,
+            )? {
+                Err(message) => return Some(Change::Error(message)),
+                Ok(fields) => fields,
+            };
+            // An inactive project may draw a warning first: Python decides.
+            let inactive = every.iter().any(|(_, record)| {
+                plain_map(record).is_none_or(|record| {
+                    get(record, "archived_at").is_some_and(truthy)
+                        || get(record, "status")
+                            .is_some_and(|status| !matches!(status, Canon::Str(s) if s == "active"))
+                })
+            });
+            if inactive {
+                return None;
+            }
+            let days = parse_days(stale)?.ok()?;
+            let memory = memory.as_ref()?;
+            // `projects.add`: notes of its own are the project's first source.
+            let sources: Vec<Canon> = (!memory.value.is_empty())
+                .then(|| {
+                    Canon::Map(vec![
+                        (Canon::Str("kind".into()), Canon::Str("memory".into())),
+                        (Canon::Str("ref".into()), Canon::Str(memory.value.clone())),
+                        (Canon::Str("checked_at".into()), Canon::Null),
+                        (Canon::Str("status".into()), Canon::Str(String::new())),
+                    ])
+                })
+                .into_iter()
+                .collect();
+            let mut record: Pairs = vec![
+                (Canon::Str("incarnation_id".into()), Canon::Str(id.clone())),
+                (Canon::Str("created_at".into()), Canon::Str(created.clone())),
+                (
+                    Canon::Str("memory".into()),
+                    Canon::Str(memory.value.clone()),
+                ),
+                (
+                    Canon::Str("stale_after_days".into()),
+                    Canon::Int(days.into()),
+                ),
+                (Canon::Str("sources".into()), Canon::List(sources)),
+                (Canon::Str("tasks".into()), Canon::List(Vec::new())),
+            ];
+            record.extend(fields);
+            every.push((name.to_owned(), Canon::Map(record)));
+            Some(Change::Save {
+                yaml: save_yaml(&every)?,
+                out: format!("project {name} added (stale after {days}d)\n"),
+                event: Some(vec![("action", quoted("add")), ("status", quoted("ok"))]),
             })
-        });
-        if memory || inactive {
-            return None;
-        }
-        let days = parse_days(stale)?.ok()?;
-        let mut record: Pairs = vec![
-            (Canon::Str("incarnation_id".into()), Canon::Str(id.clone())),
-            (Canon::Str("created_at".into()), Canon::Str(created.clone())),
-            (Canon::Str("memory".into()), Canon::Str(String::new())),
-            (
-                Canon::Str("stale_after_days".into()),
-                Canon::Int(days.into()),
-            ),
-            (Canon::Str("sources".into()), Canon::List(Vec::new())),
-            (Canon::Str("tasks".into()), Canon::List(Vec::new())),
-        ];
-        record.extend(fields);
-        every.push((name.to_owned(), Canon::Map(record)));
-        Some(Change::Save {
-            yaml: save_yaml(&every)?,
-            out: format!("project {name} added (stale after {days}d)\n"),
-            event: Some(vec![("action", quoted("add")), ("status", quoted("ok"))]),
-        })
-    })
+        },
+        |store| start_log(store, name, memory.as_ref()?),
+    )
 }
 
 // ---------- wave 7: work project show ----------
