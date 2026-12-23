@@ -834,6 +834,44 @@ fn open_does_not_reuse_the_server_the_setting_no_longer_names() {
     assert_eq!(tracked_pid(&h.data), pid);
 }
 
+/// With a team plugin both CLIs start the Python server, also under
+/// `web_server native`: a plain `open` saves that kind, not the setting.
+#[test]
+fn open_with_team_defaults_saves_the_kind_that_runs() {
+    let port = free_port();
+    let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
+    let mut h = rust_home(
+        "rust28a-team",
+        vec![
+            ("settings.yaml", &*setting),
+            PLAIN,
+            NATIVE_TOKEN,
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"example-plugin":{"name":"example-plugin","version":"1"}}}"#,
+            ),
+            (
+                "plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\nteam_settings: teams.yaml\n",
+            ),
+            ("plugins/example-plugin/teams.yaml", "team-a: {}\n"),
+        ],
+    );
+    let child = server::launcher(&h);
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());
+    let browser = fake_browser(&h.home);
+    let _server = Server::of(&h);
+    let first = run(&h, &browser, &["open"], true);
+    assert_eq!(first.code, Some(0), "{}", first.stdout);
+    let pid = tracked_pid(&h.data);
+    let state = std::fs::read_to_string(h.data.join("day/web.json")).unwrap();
+    assert!(state.contains("\"kind\": \"python\""), "{state}");
+    let seen = command_line(&pid);
+    assert!(!seen.contains("careerbrew-native serve"), "{seen}");
+    assert_eq!(run(&h, &browser, &["open"], true).code, Some(0));
+    assert_eq!(tracked_pid(&h.data), pid);
+}
+
 /// `open --view` prints the view through `say`, which redacts the terms.
 #[test]
 fn open_redacts_the_view_it_names() {
