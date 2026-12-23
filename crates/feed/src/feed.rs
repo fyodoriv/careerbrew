@@ -128,6 +128,7 @@ pub fn project_label(value: Option<&Value>) -> String {
 pub fn utc(value: &Value) -> Result<String> {
     let raw = text(Some(value)).trim().replace("Z", "+00:00");
     let parsed = DateTime::parse_from_rfc3339(&raw)
+        .or_else(|_| DateTime::parse_from_str(&raw, "%Y-%m-%dT%H:%M:%S%.f%z"))
         .ok()
         .map(|value| value.with_timezone(&Utc))
         .or_else(|| {
