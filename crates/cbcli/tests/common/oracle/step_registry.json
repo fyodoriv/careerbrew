@@ -1173,6 +1173,7 @@
                   "draft.fit": "agents: read the thread to its newest message first, pass --seen <its ts>, and follow the kind: none (no reply), emoji (suggest the reaction), ack or stop (use its text), reply (write or keep yours)",
                   "draft.judge": "agents: run it on every draft before `draft replace`; on exit 1 fix the draft (link the open thread, drop a non-member mention, move it to the owning channel) and judge it again; never send",
                   "draft.replace": "agents: every draft goes through this (or `draft check` after a chat tool save); a step that writes drafts declares `uses: slack-draft:<target>`; on a mismatch, tell the owner before anyone sends",
+                  "indie.bet": "agents: change the stored measure command, success line, or pivot line of a bet only with --yes after the owner says so; never change one to probe a reading",
                   "indie.decide": "agents (/work indie): a bet's state is the owner's call; add --yes only after the owner says so in this session",
                   "indie.goal": "agents: never ask for the amount in chat and never pass --monthly yourself; give the owner the command to type",
                   "indie.income": "agents: never ask for the amount in chat and never pass --amount yourself; give the owner the command to type",
@@ -1206,6 +1207,7 @@
                   "day.send": "sends the PM update (Slack, or an email draft)",
                   "day.start": "fast-forwards clean checkouts; with --fix, changes Claude GitHub connector authentication to a connection-time helper (no GitHub token is saved)",
                   "exercises.submit": "runs the solution code on this machine",
+                  "indie.bet": "changes a bet; a new measure command or line decides what its readings mean",
                   "indie.decide": "records the owner's decision on a bet: it starts, keeps, pauses, or ends the bet's agent time",
                   "indie.goal": "changes the income target when you supply a monthly amount",
                   "indie.income": "records income when you supply an amount",
@@ -1257,6 +1259,7 @@
                   "day.dismiss-all",
                   "day.send",
                   "day.start",
+                  "indie.bet",
                   "indie.decide",
                   "indie.goal",
                   "indie.income",
@@ -1300,19 +1303,19 @@
         "stdout": {
           "items": [
             {
-              "digest": "e82befce12e6e9f5fcf43bbb23a60ccc115228889a4ffe4e69f10f015c21ce83",
+              "digest": "bb1e75c5657964642df77e16a09bd5fe81a6d9e61c0218f52692514fe41639cc",
               "fixture": "rows"
             },
             {
-              "digest": "e82befce12e6e9f5fcf43bbb23a60ccc115228889a4ffe4e69f10f015c21ce83",
+              "digest": "bb1e75c5657964642df77e16a09bd5fe81a6d9e61c0218f52692514fe41639cc",
               "fixture": "rows"
             },
             {
-              "digest": "e82befce12e6e9f5fcf43bbb23a60ccc115228889a4ffe4e69f10f015c21ce83",
+              "digest": "bb1e75c5657964642df77e16a09bd5fe81a6d9e61c0218f52692514fe41639cc",
               "fixture": "rows"
             },
             {
-              "digest": "82edc7258a1831b4358238cceefe30bae32f5aaf1d615adbbd332735f0a3a2fb",
+              "digest": "ddc363ae10fda1c7e1d68e8e49ccbcfe261b14dabec47b85f64e17350d581435",
               "fixture": "catalog"
             },
             {
@@ -1332,7 +1335,7 @@
           },
           "registry.json": {
             "append": ",\n  {\n   \"name\": \"jobs.synthetic-count\",\n   \"command\": \"POST /api/actions/jobs.synthetic-count\",\n   \"route\": \"/api/actions/jobs.synthetic-count\",\n   \"help\": \"Report a synthetic count\",\n   \"args\": [\n    {\n     \"name\": \"count\",\n     \"flag\": \"--count\",\n     \"kind\": \"int\",\n     \"choices\": null,\n     \"required\": true,\n     \"many\": false,\n     \"help\": \"\",\n     \"default\": null\n    }\n   ],\n   \"ui\": true,\n   \"terminal_only\": null,\n   \"confirm\": \"runs the synthetic handler\",\n   \"agent_note\": \"POST JSON with fields in \\\"values\\\". Include \\\"confirm\\\": true when confirmation is required.\"\n  }",
-            "digest": "2594ce2137d84bce62959504703bc47926b9a5c32f3ba6fdb19517002c764461"
+            "digest": "3652e02dd777102f6be56a025cc64af25708a03b573ff4f62fdfc43a3664a03e"
           }
         },
         "inputs": [
@@ -1365,5 +1368,5 @@
       "start": "dbb052e886e94611c3deddce2776293163a457af467cd0428110cc6ba7f5f081"
     }
   },
-  "revision": "fcdc6b83870db7791602c9866eb8ec6fedec2421"
+  "revision": "520cb935125e3ed26f654a6f5978736f15a79c9d"
 }

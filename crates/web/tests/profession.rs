@@ -394,6 +394,23 @@ fn answer_after_another_save(
     careerbrew_vault::json_yaml::json_write(&view).unwrap()
 }
 
+fn serves_with_an_unrelated_report_and_no_tracker(now: &str, case: &Value) {
+    let home = home(now, case);
+    let reports = home.data.join("career-ops/reports");
+    std::fs::create_dir_all(&reports).unwrap();
+    std::fs::write(
+        reports.join("01-synthetic.md"),
+        "# Synthetic Company - Engineer\r\n\r\nSynthetic report.\r\n",
+    )
+    .unwrap();
+    let Outcome::Answer(response) = send(&server(&home), "GET", "") else {
+        panic!("an unrelated report made the profession view forward");
+    };
+    assert_eq!(response.status, 200);
+    let body: Value = serde_json::from_slice(&response.body).unwrap();
+    assert!(body["report"]["id"].is_string(), "{body}");
+}
+
 /// One test: the process environment names the home.
 #[test]
 fn profession_routes_answer_as_python_does() {
@@ -416,4 +433,5 @@ fn profession_routes_answer_as_python_does() {
     }
     forwards(now, &homes["filled"]);
     hands_over(now, &homes["filled"]);
+    serves_with_an_unrelated_report_and_no_tracker(now, &homes["filled"]);
 }

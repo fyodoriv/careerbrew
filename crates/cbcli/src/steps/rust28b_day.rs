@@ -1751,7 +1751,10 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Some(_) => return None,
     };
 
-    // Every refusal before the first write.
+    let day = careerbrew_workday::today();
+    // Validate the handoff before step_source can create the plugins folder.
+    let handoff = morning_plan(root, day, &probe)?;
+
     let mut sources = Vec::new();
     let mut need_signin = Vec::new();
     for step in &plan.steps {
@@ -1801,8 +1804,6 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     projects_ok(root)?;
     machine_ok(root)?;
-    let day = careerbrew_workday::today();
-    let handoff = morning_plan(root, day, &probe)?;
     let agents = primary_agents(&home)?;
     let agentfile = home.join(".config/agentbrew/Agentfile.yaml");
     if agentfile.exists() {
