@@ -11170,4 +11170,9 @@ The web app starts before the mark, so a server that cannot start leaves the not
 An id the store does not hold, or a row with an unexpected shape, hands over before any write.
 The printed id is redacted like every printed line.
 A `BROWSER` entry with `%s` is a command line with arguments, as in Python.
+
+#### An expired web token (#1499)
+
+The native `open`, `notify open` and `start` renew a token past `web_token_max_days`, with the same file and the same `web.token` event (`age`) as Python.
+They did hand over to Python, which cannot start the Rust server.
 `cargo xtask python-need` still lists `notify.open` for a new home: the web server it starts is Python until `web_server` is `native`.

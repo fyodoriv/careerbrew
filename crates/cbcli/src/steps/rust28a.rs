@@ -167,12 +167,12 @@ fn running_url_into(ctx: &Ctx, view: &str, timed_out: &mut bool) -> Option<(i64,
         .ok()?;
     let _held = Held::exclusive(fh)?;
     let stored = match token::stored_token(&vault) {
-        Some((tok, created)) => {
-            if token::now(&vault) >= token::expires(&vault, created) {
-                return None;
-            }
-            Some(tok)
+        // `server._token`: a token past `web_token_max_days` is renewed first.
+        // A running server reads the new one from the file.
+        Some((_, created)) if token::now(&vault) >= token::expires(&vault, created) => {
+            Some(write_token(&vault, &ctx.root, "age")?)
         }
+        Some((tok, _)) => Some(tok),
         // A token file that does not read is never overwritten here.
         None if std::fs::symlink_metadata(token::web_token_path(&ctx.root)).is_ok() => return None,
         None => None,
@@ -220,7 +220,7 @@ fn running_url_into(ctx: &Ctx, view: &str, timed_out: &mut bool) -> Option<(i64,
             None => {
                 // Every refusal that can be known comes before the write.
                 background_serve_command(&vault, ctx, port16)?;
-                write_first_token(&vault, &ctx.root)?
+                write_token(&vault, &ctx.root, "first")?
             }
         };
         start_server(&vault, ctx, &state_path, port16, &tok, timed_out)?
@@ -232,8 +232,8 @@ fn running_url_into(ctx: &Ctx, view: &str, timed_out: &mut bool) -> Option<(i64,
     Some((port, url))
 }
 
-/// `server._write_token(token_urlsafe(32), "first")`; never printed.
-fn write_first_token(vault: &Context, root: &std::path::Path) -> Option<String> {
+/// `server._write_token(token_urlsafe(32), reason)`; never printed.
+fn write_token(vault: &Context, root: &std::path::Path, reason: &str) -> Option<String> {
     let tok = server::token_urlsafe();
     let created = token::local_now(vault)
         .format("%Y-%m-%dT%H:%M:%S%:z")
@@ -249,7 +249,7 @@ fn write_first_token(vault: &Context, root: &std::path::Path) -> Option<String> 
             ]),
         )
         .ok()?;
-    emit_fields(root, "web.token", &[("status", text("first"))]);
+    emit_fields(root, "web.token", &[("status", text(reason))]);
     Some(tok)
 }
 

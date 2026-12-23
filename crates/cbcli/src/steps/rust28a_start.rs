@@ -517,7 +517,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         run.done[watch_at].evidence = format!("state {state}");
     }
     if let Some(first) = new_token {
-        if first && super::write_first_token(&vault, &root).is_none() {
+        if first && super::write_token(&vault, &root, "first").is_none() {
             return crash(ctx, "web");
         }
         match super::start_url(ctx) {
@@ -907,9 +907,11 @@ fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
     let first = match token::stored_token(vault) {
         Some((tok, created)) => {
             if token::now(vault) >= token::expires(vault, created) {
-                return None;
-            }
-            if sport != 0 && super::ping(sport, &tok, 2) {
+                // The start renews it, so no ping can prove the server yet.
+                if sport != 0 && spid != 0 && super::listening_pids(sport).contains(&spid) {
+                    return Some(false);
+                }
+            } else if sport != 0 && super::ping(sport, &tok, 2) {
                 return Some(false);
             }
             false

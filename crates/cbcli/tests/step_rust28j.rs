@@ -172,6 +172,32 @@ fn start_refuses_a_missing_native_front_before_writing_a_token() {
     assert!(!h.data.join("day/web.json").exists());
 }
 
+/// `start` over a running server with an expired token renews it and keeps
+/// the server. This process holds the port, so `lsof` names it.
+#[test]
+fn start_renews_an_expired_token_and_keeps_the_server() {
+    strict(NOW);
+    let port = fake_web();
+    let mut h = home("rust28j-web", port, tracked(port));
+    with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
+    let pid = std::process::id();
+    let state = format!("{{\"kind\": \"python\", \"pid\": {pid}, \"port\": {port}}}");
+    std::fs::write(h.data.join("day/web.json"), &state).unwrap();
+    let file = h.data.join("day/web-token.json");
+    std::fs::write(&file, TOKEN.replace("2026-11-29", "2026-01-01")).unwrap();
+    let seen = observe_current(&h, &["start", "--no-watch", "--no-refresh"], &Side::Native);
+    assert_eq!(seen.code, Some(0), "{}", seen.stdout);
+    let saved = std::fs::read_to_string(&file).unwrap();
+    assert!(
+        !saved.contains("synthetic_token_0123456789abcdef"),
+        "not renewed"
+    );
+    assert_eq!(
+        std::fs::read_to_string(h.data.join("day/web.json")).unwrap(),
+        state
+    );
+}
+
 /// The usual second run: the watcher holds its lock (it gets `state: on`)
 /// and the web app answers. No Python on the native side.
 #[test]

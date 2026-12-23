@@ -1127,3 +1127,43 @@ fn notify_open_hands_over_once_when_the_front_stops_during_its_start() {
     let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap_or_default();
     assert!(!events.contains("\"notify.act\""), "{events}");
 }
+
+/// A token past `web_token_max_days` is renewed as `server._token` does, with
+/// and without a running server, and the link carries the new one.
+#[test]
+fn open_renews_an_expired_token() {
+    let port = free_port();
+    let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
+    let h = rust_home("rust28a-renew", vec![("settings.yaml", &*setting), PLAIN]);
+    let browser = fake_browser(&h.home);
+    let _server = RustServer(h.data.clone(), port);
+    let file = h.data.join("day/web-token.json");
+    let old = r#"{"token":"synthetic-old-token-0123456789","created":"2026-01-01T09:00:00+00:00"}"#;
+    std::fs::create_dir_all(h.data.join("day")).unwrap();
+    let mut pid = String::new();
+    // First with no server, then over the running one.
+    for round in 1..=2 {
+        std::fs::write(&file, old).unwrap();
+        let out = run(&h, &browser, &["open"], true);
+        assert_eq!(out.code, Some(0), "{round}: {}", out.stdout);
+        let saved: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        let token = saved["token"].as_str().unwrap();
+        assert_ne!(token, "synthetic-old-token-0123456789");
+        assert!(saved["created"]
+            .as_str()
+            .unwrap()
+            .starts_with("2026-11-20T"));
+        assert!(out.links[0].ends_with(&format!("token={token}")), "{round}");
+        if round == 2 {
+            assert_eq!(tracked_pid(&h.data), pid);
+        }
+        pid = tracked_pid(&h.data);
+    }
+    let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+    let renewed = events
+        .lines()
+        .filter(|row| row.contains("\"web.token\"") && row.contains("\"age\""))
+        .count();
+    assert_eq!(renewed, 2, "{events}");
+}
