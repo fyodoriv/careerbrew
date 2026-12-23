@@ -262,14 +262,6 @@ fn open_question(fields: &[(Canon, Canon)], wide: bool) -> Option<Option<OpenQue
     }
 }
 
-/// Test the item after a reopen, while its change is still only in memory.
-pub(super) fn readable_reopen(item: &Canon) -> Option<()> {
-    let Canon::Map(fields) = item else {
-        return None;
-    };
-    open_question(fields, true).map(|_| ())
-}
-
 /// `[i["text"] for i in inbox.open_items() if i["type"] == "question"]`.
 /// `wide` serves dismissed items and the signal weights; otherwise every
 /// weight is 1.0 and a dismissed item refuses. None refuses.
@@ -286,6 +278,16 @@ pub(super) fn questions(store: &Store, root: &Path, wide: bool) -> Option<Vec<St
         Some(Canon::List(items)) => items,
         Some(_) => return None,
     };
+    questions_in(store, root, items, wide)
+}
+
+/// The day log's open questions over the planned inbox, before commit.
+pub(super) fn questions_in(
+    store: &Store,
+    root: &Path,
+    items: &[Canon],
+    wide: bool,
+) -> Option<Vec<String>> {
     let mut open = Vec::new();
     let mut done: Vec<Decided> = Vec::new();
     for item in items {
