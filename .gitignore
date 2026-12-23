@@ -115,6 +115,9 @@ __pycache__/
 !/crates/tutor/src/
 /crates/tutor/src/*
 !/crates/tutor/src/refresh.rs
+!/crates/tutor/src/refresh/
+/crates/tutor/src/refresh/*
+!/crates/tutor/src/refresh/apply.rs
 !/crates/tutor/src/bin/
 /crates/tutor/src/bin/*
 !/crates/tutor/src/bin/card-refresh.rs

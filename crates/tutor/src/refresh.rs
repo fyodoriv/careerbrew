@@ -1,5 +1,7 @@
 //! US-125 review commands. Count drift before filtering the export so
 //! a duplicate in a different topic still counts.
+mod apply;
+
 use crate::{casefold, context, digest, public, pyyaml, strings, truthy, Result, TutorError};
 use careerbrew_setup::value::{from_canon, to_canon};
 use careerbrew_vault::{canon::Canon, store::Store};
@@ -99,9 +101,10 @@ fn review(
             }
             if entry["action"] == "rewrite"
                 && ["question", "answer"].iter().any(|&key| {
-                    entry
-                        .get(key)
-                        .is_some_and(|saved| crate::text(Some(saved)) != crate::text(card.get(key)))
+                    entry.get(key).is_some_and(|saved| {
+                        crate::cards::deck_text(Some(saved))
+                            != crate::cards::deck_text(card.get(key))
+                    })
                 })
             {
                 rows.insert(id.to_owned(), vec!["drift-rewrite-lost"]);
@@ -197,6 +200,11 @@ impl Deck {
 }
 
 pub enum Request<'a> {
+    Apply {
+        plan: &'a Path,
+        dry_run: bool,
+        keep: bool,
+    },
     Reapply {
         dry_run: bool,
     },
@@ -211,12 +219,17 @@ pub enum Request<'a> {
     },
 }
 
-fn load_decks() -> Result<(Deck, Deck, String)> {
+fn locations() -> (PathBuf, PathBuf) {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let public_dir = std::env::var_os("CAREERBREW_PUBLIC_CARDS")
         .filter(|p| !p.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| repo.join("knowledge/cards"));
+    (repo, public_dir)
+}
+
+fn load_decks() -> Result<(Deck, Deck, String)> {
+    let (repo, public_dir) = locations();
     let hash = digest(&std::fs::read_to_string(
         repo.join("prompts/card-rules.md"),
     )?);
@@ -249,6 +262,11 @@ fn load_decks() -> Result<(Deck, Deck, String)> {
 /// Produce a complete report or restore the saved decisions after an import.
 pub fn run(request: Request) -> Result<(bool, String)> {
     match request {
+        Request::Apply {
+            plan,
+            dry_run,
+            keep,
+        } => apply::run(plan, dry_run, keep),
         Request::Reapply { dry_run } => reapply(dry_run).map(|summary| (true, summary)),
         Request::Check { list } => {
             let (public, personal, version) = load_decks()?;
@@ -351,6 +369,7 @@ fn reapply(dry_run: bool) -> Result<String> {
                     ["question", "answer"].iter().any(|&key| match &card[key] {
                         Value::String(s) => s.trim().is_empty(),
                         Value::Number(_) => false, // write_deck converts it to text.
+                        Value::Bool(_) if key == "answer" => false,
                         _ => true,
                     })
                 }) {

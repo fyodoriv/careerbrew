@@ -70,6 +70,16 @@ fn apply_override(
     }
 }
 
+/// YAML resolves unquoted yes and no to booleans. The private deck stores
+/// Python's text spelling while the decision ledger retains the scalar.
+pub(crate) fn deck_text(value: Option<&Value>) -> String {
+    match value {
+        Some(Value::Bool(true)) => "True".into(),
+        Some(Value::Bool(false)) => "False".into(),
+        other => text(other),
+    }
+}
+
 pub fn write_deck(root: &Path, name: &str, deck: &[Value]) -> Result<usize> {
     let saved = read_json(root, overrides_path(), json!({}))?;
     let mut overrides = saved.as_object().cloned().unwrap_or_default();
@@ -77,7 +87,7 @@ pub fn write_deck(root: &Path, name: &str, deck: &[Value]) -> Result<usize> {
     let mut clean = Vec::new();
     for card in deck {
         let question = text(field(card, "question")).trim().to_owned();
-        let mut answer = text(field(card, "answer")).trim().to_owned();
+        let mut answer = deck_text(field(card, "answer")).trim().to_owned();
         if question.is_empty() || answer.is_empty() {
             continue;
         }

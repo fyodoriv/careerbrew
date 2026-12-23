@@ -12,6 +12,24 @@ fn parse(args: &[String]) -> Option<Request<'_>> {
         "reapply" if flags.iter().all(|s| s == "--dry-run") => Some(Request::Reapply {
             dry_run: !flags.is_empty(),
         }),
+        "apply" => {
+            let (mut plan, mut dry_run, mut keep) = (None, false, false);
+            for arg in flags {
+                match arg.as_str() {
+                    "--dry-run" => dry_run = true,
+                    "--keep" => keep = true,
+                    path if plan.is_none() && !path.starts_with('-') => {
+                        plan = Some(std::path::Path::new(path))
+                    }
+                    _ => return None,
+                }
+            }
+            Some(Request::Apply {
+                plan: plan?,
+                dry_run,
+                keep,
+            })
+        }
         "export" => {
             let (mut private, mut topic) = (None, None);
             let (mut needs, mut explanations) = (false, false);
@@ -84,8 +102,13 @@ fn main() -> ExitCode {
         println!("usage: card-refresh check [-h] [--list]\n\noptions:\n  -h, --help  show this help message and exit\n  --list      list card ids and reasons (no card text)");
         return ExitCode::SUCCESS;
     }
+    if matches!(args.as_slice(), [cmd, flags @ ..] if cmd == "apply" && flags.iter().any(|flag| matches!(flag.as_str(), "-h" | "--help")))
+    {
+        println!("usage: card-refresh apply [-h] [--dry-run] [--keep] plan\n\npositional arguments:\n  plan\n\noptions:\n  -h, --help  show this help message and exit\n  --dry-run\n  --keep      keep the plan file");
+        return ExitCode::SUCCESS;
+    }
     let Some(request) = parse(&args) else {
-        eprintln!("usage: card-refresh check [--list] | export --deck public|private [--topic TOPIC] [--needs] [--explanations] | reapply [--dry-run]");
+        eprintln!("usage: card-refresh check [--list] | export --deck public|private [--topic TOPIC] [--needs] [--explanations] | apply PLAN [--dry-run] [--keep] | reapply [--dry-run]");
         return ExitCode::from(2);
     };
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
