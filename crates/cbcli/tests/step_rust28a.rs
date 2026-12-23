@@ -1021,3 +1021,109 @@ fn notify_open_with_an_id_marks_it_read_and_opens_its_view() {
     let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
     assert_eq!(events.matches("\"notify.act\"").count(), 1);
 }
+
+/// The printed id goes through `say`; the link keeps it.
+#[test]
+fn notify_open_redacts_the_id_it_prints() {
+    let port = free_port();
+    let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
+    let h = rust_home(
+        "rust28a-notify-redact",
+        vec![
+            ("settings.yaml", &*setting),
+            PLAIN,
+            NATIVE_TOKEN,
+            ("sensitive-terms.txt", "cinderholt\n"),
+            (
+                "day/notifications.json",
+                r#"{"items":[{"id":"cinderholt","status":"new","kind":"mention"}],"popups":[]}"#,
+            ),
+        ],
+    );
+    let browser = fake_browser(&h.home);
+    let _server = RustServer(h.data.clone(), port);
+    let out = run(&h, &browser, &["notify", "open", "cinderholt"], true);
+    assert_eq!(out.code, Some(0), "{}", out.stdout);
+    assert_eq!(
+        out.stdout,
+        "opened the web app in your browser: #/notifications/[REDACTED]\n"
+    );
+    assert!(
+        out.links[0].contains("#/notifications/cinderholt&"),
+        "{:?}",
+        out.links
+    );
+}
+
+/// `BROWSER` with arguments and `%s`, as Python's `webbrowser` reads it.
+#[test]
+fn open_runs_a_browser_command_with_arguments() {
+    let port = free_port();
+    let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
+    let h = rust_home(
+        "rust28a-browser-args",
+        vec![("settings.yaml", &*setting), PLAIN, NATIVE_TOKEN],
+    );
+    let (bin, log) = fake_browser(&h.home);
+    std::fs::write(
+        &bin,
+        format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\n", log.display()),
+    )
+    .unwrap();
+    let _server = RustServer(h.data.clone(), port);
+    let mut cmd = Command::new(BIN);
+    cmd.arg("open");
+    base(&mut cmd, &h);
+    let out = cmd
+        .env("BROWSER", format!("{} --new-tab %s", bin.display()))
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    let links = lines(&log);
+    assert_eq!(links.len(), 1, "{links:?}");
+    let start = format!("--new-tab http://127.0.0.1:{port}/#/today&token=");
+    assert!(links[0].starts_with(&start), "{links:?}");
+}
+
+/// A web front that ends during its start: the native command starts it once
+/// and hands over once, and leaves the notification action to Python.
+#[test]
+fn notify_open_hands_over_once_when_the_front_stops_during_its_start() {
+    use std::os::unix::fs::PermissionsExt;
+    let port = free_port();
+    let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
+    let mut h = rust_home(
+        "rust28a-front-stops",
+        vec![
+            ("settings.yaml", &*setting),
+            PLAIN,
+            NATIVE_TOKEN,
+            (
+                "day/notifications.json",
+                r#"{"items":[{"id":"n1","status":"new","kind":"mention"}],"popups":[]}"#,
+            ),
+        ],
+    );
+    let starts = h._dir.path().join("front-starts");
+    let front = h._dir.path().join("front");
+    std::fs::write(
+        &front,
+        format!("#!/bin/sh\necho start >> '{}'\nexit 3\n", starts.display()),
+    )
+    .unwrap();
+    std::fs::set_permissions(&front, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let child = server::launcher(&h);
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());
+    with_env(&mut h, "CAREERBREW_WEB_BIN", front.to_str().unwrap());
+    let browser = fake_browser(&h.home);
+    let state = h.data.join("day/notifications.json");
+    let before = std::fs::read(&state).unwrap();
+
+    let got = run(&h, &browser, &["notify", "open", "n1"], true);
+    assert_eq!(got.code, Some(64), "{}", got.stdout);
+    assert!(got.stdout.is_empty() && got.links.is_empty());
+    assert_eq!(lines(&starts).len(), 1);
+    assert_eq!(std::fs::read(&state).unwrap(), before);
+    let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap_or_default();
+    assert!(!events.contains("\"notify.act\""), "{events}");
+}

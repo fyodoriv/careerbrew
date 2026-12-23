@@ -113,6 +113,8 @@ fn notify_open(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if let Some(id) = id {
         super::rust14::readable(ctx, id)?;
     }
+    // `say` redacts the printed id; a list Rust cannot read is Python's.
+    let terms = ctx.say_terms()?;
     let view = id.map_or_else(
         || "notifications".to_owned(),
         |id| format!("notifications/{id}"),
@@ -121,14 +123,14 @@ fn notify_open(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if let Some(id) = id {
         careerbrew_live::notify::act(&ctx.root, id, "read", "cli", None).ok()?;
     }
-    if !server::open_browser(&url) {
+    let (line, code) = if server::open_browser(&url) {
+        (format!("opened the web app in your browser: #/{view}\n"), 0)
+    } else {
         let again = id.map_or_else(String::new, |id| format!(" {id}"));
-        return outcome(
-            format!("could not open a browser here; run `careerbrew notify open{again}` on the machine with your desktop\n"),
-            1,
-        );
-    }
-    outcome(format!("opened the web app in your browser: #/{view}\n"), 0)
+        let line = format!("could not open a browser here; run `careerbrew notify open{again}` on the machine with your desktop\n");
+        (line, 1)
+    };
+    super::said(outcome(line, code)?, &terms, super::Said::One)
 }
 
 /// The configured port and `server.app_url(port, view)`. Under `day/web.lock`

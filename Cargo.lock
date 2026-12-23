@@ -575,6 +575,7 @@ dependencies = [
  "num-bigint",
  "serde_json",
  "sha2",
+ "shlex",
  "tempfile",
 ]
 

@@ -1075,27 +1075,54 @@ pub enum Outcome {
     Forward(&'static str),
 }
 
-/// Python `webbrowser.open`: each `BROWSER` entry is one program that gets the
-/// link; then the platform opener. True when one exits 0.
+/// Python `webbrowser.open`: each `BROWSER` entry gets the link, then the
+/// platform opener. True when one opens it.
 pub fn open_browser(url: &str) -> bool {
-    let mut programs = std::env::var("BROWSER")
-        .unwrap_or_default()
-        .split(':')
-        .filter(|p| !p.is_empty())
-        .map(str::to_owned)
-        .collect::<Vec<_>>();
-    programs.push(if cfg!(target_os = "macos") {
-        "open".into()
+    let entries = std::env::var("BROWSER").unwrap_or_default();
+    let platform = if cfg!(target_os = "macos") {
+        "open"
     } else {
-        "xdg-open".into()
-    });
-    programs.into_iter().any(|program| {
-        std::process::Command::new(program)
-            .arg(url)
-            .stdin(std::process::Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success())
-    })
+        "xdg-open"
+    };
+    entries
+        .split(':')
+        .filter(|entry| !entry.is_empty())
+        .chain([platform])
+        .any(|entry| open_with(entry, url))
+}
+
+/// One `BROWSER` entry. With `%s` it is a command line, split as a shell does,
+/// where a last `&` leaves the browser running; without, it is one program.
+fn open_with(entry: &str, url: &str) -> bool {
+    use std::os::unix::process::CommandExt;
+    let templated = entry.contains("%s");
+    let mut words = if templated {
+        match shlex::split(entry) {
+            Some(words) => words,
+            None => return false,
+        }
+    } else {
+        vec![entry.to_owned(), "%s".to_owned()]
+    };
+    let background = templated && words.last().is_some_and(|word| word == "&");
+    if background {
+        words.pop();
+    }
+    if words.is_empty() {
+        return false;
+    }
+    let mut command = std::process::Command::new(words.remove(0));
+    command
+        .args(words.iter().map(|word| word.replace("%s", url)))
+        .stdin(std::process::Stdio::null());
+    if background {
+        command
+            .process_group(0)
+            .spawn()
+            .is_ok_and(|mut child| matches!(child.try_wait(), Ok(None)))
+    } else {
+        command.status().is_ok_and(|status| status.success())
+    }
 }
 
 /// How many request body bytes the front reads before it answers or forwards:
