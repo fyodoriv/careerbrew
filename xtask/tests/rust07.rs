@@ -1,7 +1,52 @@
 //! Registration and evidence-identity controls for rust-07.
 
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Output};
+
+/// The owned `migration` command. A run that `heavy-run` holds can be paused,
+/// so it gets the same wider capture cap as `scripts/check.sh` sets (#1197).
+fn migration(action: &str) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_careerbrew-xtask"));
+    command
+        .args(["migration", action, "--step", "rust-07"])
+        .env_remove("CAREERBREW_HOME");
+    if std::env::var_os("HEAVY_RUN_HELD").is_some()
+        && std::env::var_os("CAREERBREW_TIME_SCALE").is_none()
+    {
+        command.env("CAREERBREW_TIME_SCALE", "4");
+    }
+    command
+}
+
+/// The JSON record of one run. A refused run writes no record, so the failure
+/// names the control and shows the reason from stderr (#1197, #1131).
+fn record_of(control: &str, path: &Path, run: &Output) -> serde_json::Value {
+    let bytes = std::fs::read(path).unwrap_or_else(|error| {
+        let stderr = String::from_utf8_lossy(&run.stderr);
+        let reason: String = stderr.chars().take(2000).collect();
+        panic!(
+            "{control}: no record ({:?}), {}: {reason}",
+            error.kind(),
+            run.status
+        )
+    });
+    serde_json::from_slice(&bytes).unwrap()
+}
+
+#[test]
+#[should_panic(expected = "refused: no record (NotFound), exit status: 1: migration verify: ")]
+fn a_refused_run_reports_the_verifier_reason() {
+    let scratch = tempfile::tempdir().unwrap();
+    let out = scratch.path().join("verify.json");
+    let run = migration("verify")
+        .arg("--out")
+        .arg(&out)
+        .arg("--test-candidate")
+        .arg(scratch.path().join("absent"))
+        .output()
+        .unwrap();
+    record_of("refused", &out, &run);
+}
 
 #[test]
 fn rust_07_registers_the_release_candidate_and_effective_inputs() {
@@ -87,40 +132,37 @@ fn rust_07_baseline_verify_measure_and_decide_share_identity() {
     let python = root.join(".venv/bin/python");
     let scratch = tempfile::tempdir().unwrap();
     let base = scratch.path().join("baseline.json");
-    let run = Command::new(env!("CARGO_BIN_EXE_careerbrew-xtask"))
-        .args(["migration", "baseline", "--step", "rust-07", "--python"])
+    let run = migration("baseline")
+        .arg("--python")
         .arg(&python)
         .arg("--out")
         .arg(&base)
         .args(["--runs", "1", "--test-allow-few-runs"])
-        .env_remove("CAREERBREW_HOME")
         .output()
         .unwrap();
     assert!(run.status.success(), "{run:?}");
     let verified = scratch.path().join("verify.json");
-    let run = Command::new(env!("CARGO_BIN_EXE_careerbrew-xtask"))
-        .args(["migration", "verify", "--step", "rust-07", "--python"])
+    let run = migration("verify")
+        .arg("--python")
         .arg(&python)
         .arg("--out")
         .arg(&verified)
-        .env_remove("CAREERBREW_HOME")
         .output()
         .unwrap();
     assert!(run.status.success(), "{run:?}");
     let measured = scratch.path().join("measure.json");
-    let run = Command::new(env!("CARGO_BIN_EXE_careerbrew-xtask"))
-        .args(["migration", "measure", "--step", "rust-07", "--python"])
+    let run = migration("measure")
+        .arg("--python")
         .arg(&python)
         .arg("--out")
         .arg(&measured)
         .args(["--pairs", "1", "--test-allow-few-pairs"])
-        .env_remove("CAREERBREW_HOME")
         .output()
         .unwrap();
     assert!(run.status.success(), "{run:?}");
     let out = scratch.path().join("decide.json");
-    let run = Command::new(env!("CARGO_BIN_EXE_careerbrew-xtask"))
-        .args(["migration", "decide", "--step", "rust-07", "--baseline"])
+    let run = migration("decide")
+        .arg("--baseline")
         .arg(&base)
         .arg("--verify")
         .arg(&verified)
@@ -131,7 +173,7 @@ fn rust_07_baseline_verify_measure_and_decide_share_identity() {
         .output()
         .unwrap();
     assert_eq!(run.status.code(), Some(1), "{run:?}");
-    let verdict: serde_json::Value = serde_json::from_slice(&std::fs::read(&out).unwrap()).unwrap();
+    let verdict = record_of("decide", &out, &run);
     assert_eq!(verdict["step"], "rust-07");
     assert_eq!(verdict["decision"], "keep-python");
     let reasons = verdict["reasons"].as_array().unwrap();
@@ -144,18 +186,16 @@ fn rust_07_baseline_verify_measure_and_decide_share_identity() {
         ("duplicate", "duplicate_writes", "component:managed-repair"),
     ] {
         let planted = scratch.path().join(format!("verify-{plant}.json"));
-        let run = Command::new(env!("CARGO_BIN_EXE_careerbrew-xtask"))
-            .args(["migration", "verify", "--step", "rust-07", "--python"])
+        let run = migration("verify")
+            .arg("--python")
             .arg(&python)
             .arg("--out")
             .arg(&planted)
             .args(["--test-plant-home-write", plant])
-            .env_remove("CAREERBREW_HOME")
             .output()
             .unwrap();
         assert_eq!(run.status.code(), Some(1), "{plant}: {run:?}");
-        let record: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(&planted).unwrap()).unwrap();
+        let record = record_of(plant, &planted, &run);
         assert!(!record["passed"].as_bool().unwrap());
         assert!(
             record["violations"][field].as_u64().unwrap() > 0,
@@ -164,8 +204,8 @@ fn rust_07_baseline_verify_measure_and_decide_share_identity() {
         let failed = record["failed_cases"].as_array().unwrap();
         assert!(failed.contains(&serde_json::json!(failed_case)));
         let verdict_path = scratch.path().join(format!("decide-{plant}.json"));
-        let run = Command::new(env!("CARGO_BIN_EXE_careerbrew-xtask"))
-            .args(["migration", "decide", "--step", "rust-07", "--baseline"])
+        let run = migration("decide")
+            .arg("--baseline")
             .arg(&base)
             .arg("--verify")
             .arg(&planted)
@@ -176,8 +216,7 @@ fn rust_07_baseline_verify_measure_and_decide_share_identity() {
             .output()
             .unwrap();
         assert_eq!(run.status.code(), Some(1), "{plant}: {run:?}");
-        let verdict: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(&verdict_path).unwrap()).unwrap();
+        let verdict = record_of(plant, &verdict_path, &run);
         assert_eq!(verdict["decision"], "keep-python");
         assert!(verdict["reasons"]
             .as_array()
