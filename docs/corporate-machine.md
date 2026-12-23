@@ -66,7 +66,8 @@ No Rust yet? The install still finishes. Add Rust later and type this once:
 cd ~/apps/careerbrew && scripts/build-native.sh
 ```
 
-After that, the daily refresh rebuilds the program after each pull. The first build
+After that, the daily refresh rebuilds the program and the web app's pages
+(`scripts/build-web.sh`) after each pull that changes them. The first build
 can take up to 30 minutes: run the refresh in the background, and go on when its
 top-level `ok` is true. A failed build runs again at the next refresh. A failed build never
 stops the work day: Python answers, and `scripts/doctor.sh` and

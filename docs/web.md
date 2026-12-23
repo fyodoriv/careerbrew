@@ -137,6 +137,19 @@ Nothing scrolls sideways at any width (issue #67): not the page, and not any par
 - All logic and privacy guards stay in the tested Python core (ADR 0006).
 - **Rust server (opt-in, rust-25):** `careerbrew config set web_server native` makes the native CLI (`careerbrew serve`, `careerbrew open`, `careerbrew notify open`, `careerbrew`) serve the web app itself. It needs a built web app and no Python to start. It starts a `careerbrew serve` on a private free port only when a request needs a view that Rust does not build. With no interpreter that view answers 502 and says to run `uv sync`. `GET /api/ping` answers in Rust. `careerbrew config set web_server python` switches back on the next start. The default stays `python` (#1499 covers the switch). To run a separate build of the front, also export `CAREERBREW_WEB_BIN=<checkout>/target/release/web-component`; without it every start uses `target/release/careerbrew-native` itself. A start replaces a running server that the setting no longer names. The server listens on the same port with the same backlog of 128 and answers the host check, the token and its expiry, the sign-in cookie and `/api/session*`, the corporate path block, the security headers, `/api/changes`, `/api/tab-key`, unknown GETs and the static files itself. For supported Actions requests it runs `careerbrew-native` next to the web binary. These include the machine role, plugin listing and verification, connectors, encryption status and latest backup verification. Other requests go to the private `careerbrew serve`. The table `ROUTES` in `crates/web/src/server.rs` names the migration step that will port each one. The parity checks are `cargo xtask migration verify --step rust-25` and `tests/unit/test_rust25_component.py` ([`rust-migration.md`](rust-migration.md), rust-25).
 
+## How the pages get built
+
+`scripts/build-web.sh` builds `web/dist`.
+The installer and the daily refresh (`careerbrew day start --update-only`) run it.
+
+- It builds only when the content that goes into the pages changed: `web/src` without tests, `web/public`, `web/index.html`, the package manifest and lockfile, the TypeScript and Vite settings, and `web/.env*`.
+- A deleted or cut page is built again, also inside the 30-minute window of a successful refresh.
+- The build goes to `web/.dist-build` and replaces `web/dist` only when it is whole. A failed or stopped build keeps the old pages.
+- A failed build does not stop the work day. The refresh reports it as the `web pages` repair and tries again at the next start.
+- `scripts/build-web.sh --check` exits 0 when the pages are current.
+
+The first refresh that pulls this script still runs the old update step, so it builds nothing. Run `scripts/build-web.sh` once, or wait for the next refresh.
+
 ## Develop
 
 ```bash
