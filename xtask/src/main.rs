@@ -9,6 +9,7 @@ mod capture_http;
 mod catalog_successor;
 mod check_docs;
 mod check_steps;
+mod check_unit_test_map;
 mod decide;
 mod depvec;
 mod exec_map;
@@ -240,6 +241,9 @@ fn main() -> ExitCode {
     }
     if args == ["python-growth"] {
         return python_growth::command();
+    }
+    if args == ["check-unit-test-map"] {
+        return check_unit_test_map::command();
     }
     if args.first().is_some_and(|a| a == "learnings-table") {
         return learnings_table_command(&args[1..]);
@@ -530,6 +534,7 @@ fn main() -> ExitCode {
     eprintln!("       cargo xtask handover-ledger [--refusals]");
     eprintln!("       cargo xtask python-need [--write]");
     eprintln!("       cargo xtask python-growth");
+    eprintln!("       cargo xtask check-unit-test-map");
     eprintln!("       cargo xtask check-sources | check-stories | ai-coverage | handbook [--gaps | manifest | generate [--ref SHA] [--check]]");
     eprintln!("       cargo xtask check-docs [--repo <dir>]");
     eprintln!("       cargo xtask mutate-exercises [--root <dir>] [exercise-id ...]");

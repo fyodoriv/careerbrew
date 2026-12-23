@@ -1,0 +1,211 @@
+file,verdict,rust_test,missing
+tests/unit/__init__.py,gone,,Empty Python package marker. Retain while pytest imports the package.
+tests/unit/conftest.py,gone,,Pytest-only isolation fixtures and canaries. Retain while Python tests use them.
+tests/unit/test_issue_186.py,covered,crates/cbcli/tests/story_outcomes.rs::story_outcomes_separate_planner_rows_and_keep_the_first_install,Both exclude plugin suggestions from the planner follow rate and exclude planner suggestions from the plugin metric.
+tests/unit/watch_gate_child.py,gone,,Python-only child fixture for repository gate tests. Retain while its callers remain.
+tests/unit/test_daylog.py,partly,crates/cbcli/tests/sealing_boundary.rs::an_existing_log_is_kept_and_an_outside_log_is_plain,"Lost data: Check next-day grouping, approved goal suggestions, question application and task-done proposals."
+tests/unit/test_hot_reload.py,partly,crates/cbcli/tests/watch_loop.rs::a_code_change_reloads_only_when_the_check_passes,Lost data: Check retained in-memory pause and state after replacement plus a signal arriving during the pass.
+tests/unit/test_issue_210.py,partly,crates/cbcli/tests/step_rust16.rs::day_handoff_add_and_done_match_python,"Lost data: Check latest earlier handoff in both Today and Start, malformed items and duplicate behavior."
+tests/unit/test_issue_254.py,partly,crates/cbcli/tests/step_feed_cycle.rs::cycle_counts_gaps_and_promotes_only_completed_work,"Lost data: Check health-version bookkeeping, configuration defaults, and the result of duplicate intake alongside a missing source."
+tests/unit/test_issue_259.py,gap,,"Lost data: Check verifier exit status, timeouts, retries, and final execution result and persisted state."
+tests/unit/test_issue_260.py,partly,crates/cbcli/tests/refresh_checkouts.rs::refresh_preserves_edits_and_counts_the_actual_upstream_commits,"Lost data: Check no repair for local or diverged repos, one checkout per remote and preflight changing executor order."
+tests/unit/test_issue_263.py,gap,,"Lost data: Check recording step start and finish, stable durations on summary edits, failed timeouts and daily history."
+tests/unit/test_issue_265.py,partly,crates/cbcli/tests/day_end.rs::a_refused_day_end_writes_no_data,"Lost data: Check timed wrap reminder, preserved step rows, edited draft and work-end state."
+tests/unit/test_issue_267.py,partly,crates/cbcli/tests/step_feed_cycle.rs::cycle_counts_gaps_and_promotes_only_completed_work,"Lost data: Check exact freshness proofs across sources, corrupt inbox isolation and quiet successful sources."
+tests/unit/test_issue_268.py,partly,crates/cbcli/tests/step_rust16.rs::work_promise_scan_matches_python,"Lost data: Check language extraction controls, deduplicated sent promises, no resurrection and per-item failure isolation."
+tests/unit/test_issue_330.py,partly,crates/cbcli/tests/step_rust28b.rs::update_only_keeps_the_detail_on_just_the_failed_repair,"Lost data: Check exact repair order, shell-only update and refusing to install from the wrong checkout."
+tests/unit/test_issue_331.py,partly,crates/day/tests/component.rs::sent_text_calls_the_promise_seam_inside_the_sent_day_lock,"Lost data: Check next-day promise ordering, replay identity, explicit missing receipts and restricted plan content."
+tests/unit/test_issue_339.py,partly,crates/cbcli/tests/step_rust16.rs::day_wrap_matches_python,"Lost data: Check hold across clock ticks, wrap rescheduling, prior handoff safeguards and explicit owner end."
+tests/unit/test_issue_389_outcomes.py,partly,crates/cbcli/tests/step_rust17.rs::corrected_decision_options_are_bound_to_the_current_receipt,"Lost data: Check moved identities, ambiguous revisions, interruption and confirmation in the web form."
+tests/unit/test_issue_389_resolution.py,partly,crates/cbcli/tests/step_rust17.rs::corrected_decision_options_are_bound_to_the_current_receipt,"Lost data: Check competing prior identities, ambiguous and missing receipts, and explicit keep-or-create resolutions."
+tests/unit/test_issue_406.py,gap,,"Lost data: Check receipt-backed setup completion, missing source and stopped adapter warnings, and valid action-to-done transitions."
+tests/unit/test_issue_408.py,gap,,"Lost data: Check freshness boundary, no renewal by polling, quiet reply and cross-source receipt failure cases."
+tests/unit/test_issue_423.py,partly,crates/cbcli/tests/sealing_boundary.rs::a_missing_key_for_a_sealed_replay_is_not_replaced; crates/cbcli/tests/sealing_boundary.rs::a_research_log_inside_the_data_root_is_sealed,Lost data: Check protected memory-index refusal leaves no log and alternate spellings of data paths preserve sealing.
+tests/unit/test_issue_477.py,partly,xtask/tests/hook_checks.rs::push_checks_context_then_worktree_then_ranges_then_recent_history,"Lost data: Check self-update cache age, forced repair invalidation and local or remote changes bypassing the cache."
+tests/unit/test_issue_72.py,partly,crates/cbcli/tests/step_feed_add.rs::file_import_updates_marked_rows_and_keeps_new_originals; crates/cbcli/tests/step_feed_read.rs::a_reply_on_a_tracker_link_outside_the_prefixes_closes_the_ask,Lost data: Check full triage fixtures and custom rule ordering and validation.
+tests/unit/test_issue_73.py,partly,crates/cbcli/tests/python_ports_303.rs::a_repeated_id_with_a_new_title_replaces_the_stored_row,"Lost data: Check time-only no-op, migration of duplicate saved IDs and concurrent writers for result and evidence records."
+tests/unit/test_issue_810.py,gap,,"Lost data: Check simultaneous task IDs, locking through load/save, late inbox decisions and lock visibility in web."
+tests/unit/test_issue_846.py,gap,,"Lost data: Check in-place correction, Notion reimport preserving or replacing overrides, review continuity and encrypted card updates."
+tests/unit/test_memory_sync.py,partly,crates/memory/tests/component.rs::sync_repairs_and_deduplicates_old_sources_and_keeps_the_reference_choice,"Lost data: Check bidirectional edit ownership, content-hash detection and exclusion of generated sections."
+tests/unit/test_native_build.py,gap,,"Lost data: Check Python launcher native build freshness, publication, interrupted build and missing input recovery."
+tests/unit/test_notion_import.py,gap,,"Lost data: Check all import categories, non-overwriting skills merge, leak-term intake and resumability."
+tests/unit/test_plugin_releases.py,gap,,"Lost data: Check signed release lifecycle, catalog deltas and failure atomicity."
+tests/unit/test_project_import.py,partly,crates/cbcli/tests/step_rust28ework.rs::work_project_import_a_data_root_file_natively,"Lost data: Check malformed-sheet fail-before-write, sparse reimport and dry-run state."
+tests/unit/test_proof_store.py,gap,,"Lost data: Check encrypted attribution and URLs, normalized claim dedup, merges and changes to reused proofs."
+tests/unit/test_regrade_notion.py,gap,,"Lost data: Check source manifest totals, unknown job stages, missing dates/titles and imported history retention."
+tests/unit/test_rust05d_key_interop.py,gap,,Lost data: Keep the live two-way Python key fixture until the Python reader and writer are removed.
+tests/unit/test_rust05e_mixed_writers.py,gap,,Lost data: Keep concurrent Python and Rust writer coverage for plaintext and sealed stores.
+tests/unit/test_rust05f_component.py,gap,,"Lost data: Keep live Python comparison for stateful sealed operations, interruptions, retry and corrupt input."
+tests/unit/test_rust_vault_base64_parity.py,gap,,"Lost data: Keep Python wrapper response and batch validation, including malformed and oversized payloads."
+tests/unit/test_rust_vault_interop.py,gap,,Lost data: Keep direct Python-to-Rust wire interoperability and error behavior for the active wrapper.
+tests/unit/test_split_plugin_evidence.py,partly,crates/cbcli/tests/step_rust07.rs::split_plugin_evidence_counts_private_sources_and_connectors,"Lost data: Check byte-preserving moves, dry-run, rerun idempotence and web confirmation."
+tests/unit/test_vault.py,gap,,"Lost data: Check legacy plaintext, encrypted replacement, logs outside sealing and encrypt/decrypt transitions in the same fixture."
+tests/unit/test_career_gains.py,partly,crates/cbcli/tests/step_rust28g.rs::career_gain_add_errors_match_python,"Leak: Check blind, cited voting, encrypted gain details, round limits and unattended output redaction."
+tests/unit/test_connect_wizard.py,gap,,"Leak: Check Jira gateway selection, failed credential probe with no save, missing email and interactive secret input."
+tests/unit/test_connectors_machines.py,gap,,"Leak: Check evidence mapping for each connector, Slack message omission, deduplication and role restrictions."
+tests/unit/test_corporate_exits.py,partly,crates/cbcli/tests/step_rust06.rs::backup_restore_refuses_what_python_must_run,"Leak: Check corporate sync export, cloud-root/backup refusals and hosted routes under corporate policy."
+tests/unit/test_corporate_ready.py,partly,crates/cbcli/tests/step_rust08.rs::pair_init_prints_the_corporate_line_first,"Leak: Check corporate profile fields, duplicate setup completion and readiness with the full synthetic tool set."
+tests/unit/test_data_show.py,partly,crates/cbcli/tests/step_unowned.rs::data_show_matches_python,"Leak: Add the protected folder matrix, symlinks and stdout redaction for unknown or restricted business paths."
+tests/unit/test_day_sessions_page.py,gap,,"Leak: Check host session document validation, error redaction, ordering, merge-by-ID and status lifting."
+tests/unit/test_grader_findings.py,gap,,"Leak: Check plugin removal cleanup, symlink rejection, corporate restore and protection of the machine role."
+tests/unit/test_issue_1123_eval_index.py,partly,crates/voice/tests/eval_cases.rs::privacy_scan_uses_only_the_synthetic_git_checkout,Leak: Check index refresh during the scan and that only a refresh of the synthetic index returns scan-incomplete.
+tests/unit/test_issue_141.py,partly,crates/cbcli/tests/step_rust28a.rs::open_and_notify_open_write_the_first_token_as_python_does,"Leak: Check restart token reuse, strict cookies, cookie page scope and the story pass-count contract."
+tests/unit/test_issue_199.py,gap,,"Leak: Check Outlook device sign-in, default client and tenant, refusal without a token save and refresh behavior."
+tests/unit/test_issue_238.py,partly,crates/day/tests/pm_sent_coverage.rs::unique_retained_channel_and_direct_messages_are_covered,Leak: Check recording an owner sent message from the hook and learning added lines only at the threshold.
+tests/unit/test_issue_261.py,partly,crates/cbcli/tests/step_rust15.rs::work_session_ask_saves_a_new_question_like_python,"Leak: Check timed rechecks, grant enforcement, terminal visibility and content-free child output."
+tests/unit/test_issue_266.py,partly,crates/live/tests/component.rs::listening_leaves_drafts_and_one_content_free_review_session,"Leak: Check classifications, reply and review drafts, read-policy rationale and the full live-cycle write sequence."
+tests/unit/test_issue_271.py,partly,crates/cbcli/tests/standup_contracts.rs::speaking_notes_cannot_publish_a_row_that_failed_proof,"Leak: Check stale, absent and unproved rows, proof links and implicit updates from overlay inputs."
+tests/unit/test_issue_312.py,gap,,"Leak: Check launchd environment handling, safe missing-tool diagnostics and unset-token redaction."
+tests/unit/test_issue_356.py,partly,crates/workday/tests/component.rs::a_step_without_about_uses_its_files_first_sentence,Leak: Check malformed front matter and withholding descriptions from untrusted plugin paths.
+tests/unit/test_issue_412.py,partly,crates/cbcli/tests/step_rust18.rs::multiline_profile_term_is_redacted_as_one_note_message,"Leak: Check encrypted noninteractive updates, rejected profile symlinks and no invalid input echo in web."
+tests/unit/test_issue_423_metrics_output.py,gap,,"Leak: Check export path protection across symlinks, hard links and changes during collection."
+tests/unit/test_issue_423_plugin_source.py,gap,,Leak: Check both protected-state refusal and allowed plugin source locations before a write.
+tests/unit/test_issue_432.py,partly,crates/live/tests/component.rs::listening_leaves_drafts_and_one_content_free_review_session,"Leak: Check private prior-day handoff, no resurrection from older sessions and complete session-loop lifecycle."
+tests/unit/test_issue_438.py,partly,crates/cbcli/tests/step_rust24.rs::confirmed_rules_only_change_the_named_project,Leak: Check reread during an existing session and absence of rule text in restricted output and events.
+tests/unit/test_issue_74.py,partly,crates/projects/tests/component.rs::project_bonus_keeps_rank_order_and_bounds,"Leak: Check disabled and personal notification suppression, time thresholds, delivery and settings validation."
+tests/unit/test_issue_804.py,partly,crates/sources/src/transport.rs::a_redirect_to_another_address_never_takes_the_token,"Leak: Check Graph continuation, JMAP ID paging and IMAP match-cap boundaries."
+tests/unit/test_issues_38_39.py,partly,crates/cbcli/tests/sealing_boundary.rs::a_research_log_stays_plain_when_encryption_is_off,Leak: Check rejecting a memory-index target and connector defaults plus enterprise token-page routing.
+tests/unit/test_learn.py,partly,crates/learn/tests/component.rs::short_explanation_keeps_every_cited_source_registered,"Leak: Check encrypted source intake, stale-source detection and the concept/deck validator."
+tests/unit/test_levels.py,gap,,"Leak: Check compensation tool allowlisting, response framing and prevention of owner-data egress."
+tests/unit/test_linkedin.py,gap,,"Leak: Check public-safe LinkedIn wording, policy-denied metrics and rendered length limits."
+tests/unit/test_linkedin_mcp.py,gap,,"Leak: Check the pinned LinkedIn tool allowlist, exact read-only classification and rejection of state-changing tools."
+tests/unit/test_mail_linkedin.py,partly,crates/cbcli/tests/python_ports_303.rs::a_null_subject_does_not_hide_the_interview_from_the_other_account,"Leak: Check all connector metadata field lists, classification and corporate account selection."
+tests/unit/test_metrics_share.py,gap,,"Leak: Check metric sharing opt-in, number-only file shape, timezone grouping, and denied writes to protected roots."
+tests/unit/test_model_redirects.py,partly,crates/sources/src/transport.rs::a_redirect_to_a_host_outside_the_policy_is_not_followed,Leak: Check model-specific redirect policy and key stays on the model origin.
+tests/unit/test_outlook_connector.py,gap,,"Leak: Check Outlook meeting evidence, organizer filtering and calendar fallback without local setup."
+tests/unit/test_plugins_privacy.py,partly,crates/cbcli/tests/step_rust07.rs::plugin_add_and_remove_refuse_what_python_must_run,"Leak: Check policy exits, tamper detection and installed plugin lifecycle without Python."
+tests/unit/test_privacy_index.py,partly,crates/cbcli/tests/parity.rs::privacy_scan_compares_the_index_and_working_tree_of_an_explicit_checkout,"Leak: Check staged-only mode with deleted and unusual paths, symlinks, alternate indexes and protected files."
+tests/unit/test_privacy_scan_file.py,gap,,"Leak: Check draft clean/denied paths, term IDs without values, and protected data directories."
+tests/unit/test_profession.py,gap,,"Leak: Check private profession term rejection before requests, empty data root and deduplicated employer counts across the full search."
+tests/unit/test_proof_pack.py,gap,,"Leak: Check public proof filtering, retained useful public terms and explanations for held items."
+tests/unit/test_public_cards.py,gap,,"Leak: Check matching card decode, publish quality/privacy refusal, merge and publication side effects."
+tests/unit/test_redirect_host_policy.py,partly,crates/sources/src/transport.rs::a_redirect_to_another_address_never_takes_the_token; crates/sources/src/transport.rs::a_redirect_to_a_host_outside_the_policy_is_not_followed,"Leak: Check allowed and refused redirect cases through the product HTTP and calendar helpers, including downgrade and no-auth requests."
+tests/unit/test_repo_health.py,gap,,"Leak: Check telemetry output allowlist, term filtering, gate and checkup counts without source text."
+tests/unit/test_run_pages.py,partly,crates/cbcli/tests/step_run_pages.rs::a_blocked_page_file_refuses_before_the_first_write,"Leak: Check report layout, plain dates, priority order and separation between rendered details and content-free events."
+tests/unit/test_rust25_component.py,gap,,"Leak: Keep live Python HTTP comparison, fallback routing, read races and warmup side-effect cases."
+tests/unit/test_server.py,gap,,"Leak: Check full Python API auth and view matrix, nonwriting week view, error handling and open-ask pagination."
+tests/unit/test_telemetry.py,partly,crates/cbcli/tests/step_rust24.rs::corporate_or_unreadable_role_blocks_posthog_even_after_a_yes,"Leak: Check consent boundary across unset and opt-out, old-event suppression, TTY and transport failure cases."
+tests/unit/test_v2_grader.py,gap,,"Leak: Check redacted notification output, corporate role cleanup and host policies across wizard and mail/calendar paths."
+tests/unit/test_watch_mail_plan.py,partly,crates/cbcli/tests/python_ports_303.rs::a_null_subject_does_not_hide_the_interview_from_the_other_account,"Leak: Check 15-minute mail throttle, suppression on corporate, one plan notification per day and interview gaps."
+tests/unit/test_wizard.py,gap,,"Leak: Check scaffolding install and secret steps, nonempty directories, piped secret refusal and corporate host policy."
+tests/unit/test_394_cycle_boundaries.py,partly,crates/cbcli/tests/review_github_inventory.rs::a_request_owns_its_descendants,Wrong target: Add a slow recheck against the shared cycle budget and a cleanup error that never waits in the child context manager.
+tests/unit/test_import_memory_questions.py,gap,,"Wrong target: Check one notes destination question per root, child overrides and termination on a parent cycle."
+tests/unit/test_indie.py,partly,crates/cbcli/tests/step_rust25.rs::indie_bets_matches_python,"Wrong target: Check discovery depth, repository allowlist, owner-only activation, daily caps and the full bet lifecycle."
+tests/unit/test_issue_101.py,partly,crates/cbcli/tests/step_checkup_records.rs::an_unchecked_url_outside_allowed_hosts_is_a_reference,"Wrong target: Check allowed-host classification, explicit owner intent and local/agent reader routing."
+tests/unit/test_issue_118.py,partly,crates/cbcli/tests/step_rust28a.rs::open_starts_the_rust_server_over_an_old_pid,"Wrong target: Check listener-discovery timeout, wrong-token replacement and concurrent startup on the same port."
+tests/unit/test_issue_1498.py,partly,crates/cbcli/tests/watch_signal.rs::only_the_live_loop_gets_the_signal; crates/cbcli/tests/watch_signal.rs::without_a_held_loop_file_no_pid_gets_a_signal,Wrong target: Check directory refusal and publication of the watcher's lock file and PID together.
+tests/unit/test_issue_172.py,partly,crates/cbcli/tests/step_rust24.rs::inactive_watch_list_leaves_the_active_project_out,"Wrong target: Check archive/unarchive across both list and stale-source views, plus add and invalid updates."
+tests/unit/test_issue_180_threads.py,gap,,"Wrong target: Check per-reply thread identity, nested link handling, mention search and graceful missing history scope."
+tests/unit/test_issue_184.py,partly,crates/cbcli/tests/step_rust24.rs::work_project_show_defers_only_for_a_matching_agent_reader,Wrong target: Check a local document is still fetched and recorded when the cloud reader is agent-only.
+tests/unit/test_issue_185_feed.py,partly,crates/cbcli/tests/python_ports_303.rs::a_review_survives_ingest_and_retriage_and_stays_encrypted,"Wrong target: Check reopen and reversals, rule proposal threshold and exact handling of wildcard-like sender names."
+tests/unit/test_issue_198.py,partly,crates/cbcli/tests/step_rust09.rs::work_priority_show_matches_python,"Wrong target: Check web move and remove dispatch, row rank and stable ordering without ranks."
+tests/unit/test_issue_258.py,gap,,"Wrong target: Check same use/scope exclusion, declared dependencies and unscoped steps running alone."
+tests/unit/test_issue_264.py,partly,crates/cbcli/tests/watch_loop.rs::a_turn_over_its_limit_is_stopped_with_all_it_started,"Wrong target: Check interval median, skip bookkeeping, next arm time and stopping all loops at day end."
+tests/unit/test_issue_269.py,gap,,"Wrong target: Check deploy-thread ordering, approval draft retention, rollback and limits on stop reasons."
+tests/unit/test_issue_270.py,gap,,"Wrong target: Check minimum named reviewers, fallback selection and CODEOWNERS precedence in the actual review ask draft."
+tests/unit/test_issue_274.py,partly,crates/cbcli/tests/step_rust15.rs::work_session_open_refuses_a_known_project,"Wrong target: Check daily reuse, conflict instructions, caps and the watch-loop record."
+tests/unit/test_issue_309.py,partly,crates/memory/tests/component.rs::a_malformed_legacy_link_does_not_abort_other_source_repairs; crates/memory/tests/component.rs::a_reference_only_chat_promise_keeps_its_exact_thread_link,Wrong target: Check channel-ID URL canonicalization in the CLI and mixed source-type classification.
+tests/unit/test_issue_313.py,partly,crates/live/tests/component.rs::listening_leaves_drafts_and_one_content_free_review_session,Wrong target: Check a re-review of the same PR creates no second session.
+tests/unit/test_issue_338.py,gap,,"Wrong target: Check exact saved source lookup versus aliases, ambiguous names and preservation of the chosen destination."
+tests/unit/test_issue_355_owner_steps.py,gap,,"Wrong target: Check external step ownership, list normalization, invalid setting preservation and absence of host fallback."
+tests/unit/test_issue_371.py,gap,,"Wrong target: Check inbox identity preservation across source keys, guard outcomes and receipt binding."
+tests/unit/test_issue_385.py,gap,,"Wrong target: Check linked worktree and symlink authority, malformed Git marker and checkout discovery on the next invocation."
+tests/unit/test_issue_394.py,partly,crates/cbcli/tests/step_terminal_updates.rs::recheck_refuses_control_text_before_emitting_an_event,"Wrong target: Check the old recheck path, direct transport and redirect leaving the review state unknown."
+tests/unit/test_issue_394_cycle.py,partly,crates/cbcli/tests/review_github_inventory.rs::missing_stale_or_ineligible_evidence_drops_the_row,"Wrong target: Check valid offer exactly once across cycles, incomplete inventory, plugin permissions and existing manual questions."
+tests/unit/test_issue_409.py,partly,crates/cbcli/tests/step_rust15.rs::work_session_handoff_matches_python,"Wrong target: Check quiet suppression, return day reopening, no unrelated notification change and recovery."
+tests/unit/test_issue_424.py,partly,crates/cbcli/tests/step_rust24.rs::the_project_watch_list_preserves_pages_links_and_other_sources,Wrong target: Check absorb of an item-shaped Pages URL itself rather than the later watch-list projection alone.
+tests/unit/test_issue_425.py,partly,crates/cbcli/tests/python_ports_303.rs::analyze_removes_only_the_reviewed_event_from_pending; crates/cbcli/tests/python_ports_303.rs::a_review_survives_ingest_and_retriage_and_stays_encrypted; crates/cbcli/tests/python_ports_303.rs::review_validation_and_the_restricted_queue_are_content_free,Wrong target: Check the reviewed ask becomes an inbox proposal and disappears from that inbox after retriage changes it to FYI.
+tests/unit/test_issue_426.py,gap,,"Wrong target: Check invocation-local checkout discovery caching, rediscovery on the next invocation and duplicate remote handling."
+tests/unit/test_issue_47.py,gap,,"Wrong target: Check session cap limits and errors, 13 live sessions, sweep behavior and handoffs that still count."
+tests/unit/test_issue_520.py,partly,crates/projects/tests/component.rs::project_status_fields_read_legacy_and_explicit_records,"Wrong target: Check archived session refusal, reactivation, reason access rules and unchanged promise closure."
+tests/unit/test_issue_526.py,gap,,"Wrong target: Check refusing an already-completed ask before saving, dedup by session/day and receipt display."
+tests/unit/test_issue_698.py,gap,,Wrong target: Check career-ops argument forwarding and web runner allowlist and timeout ownership together.
+tests/unit/test_issue_70.py,partly,crates/cbcli/tests/step_rust24.rs::project_since_reports_only_what_the_saved_rows_can_answer,"Wrong target: Check importing, inspecting, toggling and refreshing sign-in links without reading them."
+tests/unit/test_issue_71.py,partly,crates/cbcli/tests/checkup_history.rs::a_plugin_has_its_own_record_and_bad_requests_write_nothing,"Wrong target: Check immediate Today projection, accepting without a task, stable deduplication and persisted dismissal."
+tests/unit/test_mcp_fix.py,gap,,"Wrong target: Check MCP repair with launchd, explicit consent, failed probe behavior and safe rollback."
+tests/unit/test_plugin_commands.py,partly,crates/cbcli/tests/step_rust07.rs::plugin_refresh_replaces_the_copy_and_keeps_first_install_and_permission,"Wrong target: Check deployed command ownership, outside-plugin paths, conflicts and removal of only owned commands."
+tests/unit/test_pm_send.py,gap,,"Wrong target: Check configured post destination, exact text, failure reporting and refusal without a connector."
+tests/unit/test_pm_sent_reconciliation.py,partly,crates/day/tests/pm_sent_coverage.rs::unique_retained_channel_and_direct_messages_are_covered,"Wrong target: Check edit-only reconcile, exact direct-message recipient identity and no duplicate history on unchanged replay."
+tests/unit/test_project_research.py,gap,,"Wrong target: Check exact research kind and project matching, ties, permissioned read and dated notes."
+tests/unit/test_project_since.py,partly,crates/cbcli/tests/step_rust24.rs::project_since_reports_only_what_the_saved_rows_can_answer,"Wrong target: Check live source comparison, stamps, fetch errors and the read policy matrix."
+tests/unit/test_review_github_inventory.py,gap,,Wrong target: Check the retired helper setting selects the native executable as well as watch offer eligibility.
+tests/unit/test_slow_start.py,gap,,"Wrong target: Check Python launcher slow, immediate-exit and never-ready children and numeric bind resolution."
+tests/unit/test_task_links.py,gap,,"Wrong target: Check normalized labeled URLs, eight-link cap, bad URLs and legacy-field migration on save."
+tests/unit/test_team_settings.py,gap,,"Wrong target: Check nested settings reference validation, team switch and override precedence with the two-team fixture."
+tests/unit/test_watch_probe.py,partly,crates/cbcli/tests/watch_loop.rs::a_second_watcher_is_refused_and_signals_stop_the_first,Wrong target: Check that parallel in-flight probes never report a watcher and cannot block a real watcher from starting.
+tests/unit/test_work_mode.py,gap,,"Wrong target: Check role-aware work track selection, settings order and refusal without changing a corporate plan."
+tests/unit/test_workday.py,gap,,"Wrong target: Check step declaration precedence, invalid config, skill-before-command resolution and state updates."
+tests/unit/test_action_parity.py,partly,crates/web/src/actions_run.rs::long_action_output_marks_the_gap_and_keeps_both_ends,"Wrong answer: Add full CLI-to-agent-to-web catalog comparison, request field coercions, cancellation and timeout cases."
+tests/unit/test_api_cache.py,partly,crates/cbcli/tests/step_rust24.rs::an_empty_project_lock_alone_does_not_advance_the_web_version,"Wrong answer: Check cache hits, cross-process invalidation and lock-only feed changes across all views."
+tests/unit/test_career_ops.py,gap,,"Wrong answer: Check the pinned career-ops catalog, modes, runner status, script args and shell/web output contracts."
+tests/unit/test_checkup.py,partly,crates/cbcli/tests/checkup_history.rs::the_shell_prints_the_previous_run_and_counts_commits_before_recording,"Wrong answer: Check architecture mismatch guidance, permissioned plugin checks and pull-only checkout validation together."
+tests/unit/test_day.py,partly,crates/cbcli/tests/step_rust28c_calendar.rs::local_calendar_files_match_python,"Wrong answer: Check recurring calendar merge with Graph, minute rounding and safe open-feed guidance."
+tests/unit/test_drill_focus.py,partly,crates/tutor/tests/ai_drill.rs::the_ai_engineering_goal_serves_its_drill_topics_first,"Wrong answer: Check same-session exclusion, rubric selection and that only an approved voice grade schedules a review."
+tests/unit/test_exercise_complexity.py,partly,crates/exercises/tests/references.rs::longest_consecutive_tolerates_one_slow_endpoint_but_rejects_quadratic_growth,"Wrong answer: Check growth estimates on known slopes and handling of two input sizes, repeated samples and noisy timings."
+tests/unit/test_feed_parallel_pulls.py,partly,crates/feed/src/sources.rs::a_late_source_reads_as_a_timeout,"Wrong answer: Check three slow sources overlap, healthy results survive late responses and same-kind sources retain order."
+tests/unit/test_feedback_signals.py,gap,,"Wrong answer: Check regrading, calibration by scope, source attribution and the third-snooze threshold."
+tests/unit/test_focus.py,partly,crates/cbcli/tests/step_rust28c_focus.rs::the_focus_build_matches_python,"Wrong answer: Check horizon explanations, empty states, no future-plan write and plugin ladder provenance together."
+tests/unit/test_goals.py,partly,crates/cbcli/tests/step_web_goals.rs::goal_saves_match_the_python_handler,"Wrong answer: Check immediate schedule replan, study-first order, invalid goals and CLI past-goal behavior together."
+tests/unit/test_growth.py,partly,crates/projects/src/growth.rs::titles_nobody_tuned_the_words_for_stay_apart; crates/projects/tests/growth_rank.rs::a_due_task_stays_above_when_the_goal_takes_its_ai_tag,"Wrong answer: Check title classes and all goal, activity and local-day boundaries in the same aggregate."
+tests/unit/test_indie_dashboard.py,gap,,"Wrong answer: Check GitHub-to-local fallback, field provenance, dashboard refresh and zero GitHub calls on a cache hit."
+tests/unit/test_interview_prep.py,partly,crates/cbcli/tests/step_rust28f.rs::one_company_under_every_legal_form_matches_python,"Wrong answer: Check seeded loop tips, level defaults, rendering and deduplicated citations for all companies."
+tests/unit/test_issue_110.py,partly,crates/cbcli/tests/standup_contracts.rs::the_report_names_the_comparison_day_before_during_and_after_standup,"Wrong answer: Check all window boundaries, timezone, direct-vs-other attribution and rendered report cases."
+tests/unit/test_issue_147.py,gap,,"Wrong answer: Check full-title replacement, provenance, parent/link proposals and suggestion rank."
+tests/unit/test_issue_180.py,partly,crates/cbcli/tests/step_feed_retriage.rs::changed_rule_keeps_owner_decisions_links_and_review,"Wrong answer: Check team classification, exact word matching and retroactive handling of a roster edit."
+tests/unit/test_issue_185_pm.py,partly,crates/day/tests/pm_cut_seed.rs::real_app_reads_the_encrypted_seed_and_learns_one_cut,"Wrong answer: Check two-cut threshold, duplicate saves, and owner-written labels."
+tests/unit/test_issue_185_signals.py,gap,,"Wrong answer: Check feedback on plugin ranking, the three-skip threshold and adaptive question budgets."
+tests/unit/test_issue_185_teach.py,partly,crates/tutor/tests/ai_drill.rs::the_ai_engineering_goal_serves_its_drill_topics_first,"Wrong answer: Check dropping a card, forwarding goal topics through teacher and delayed exercise retry."
+tests/unit/test_issue_214.py,partly,crates/cbcli/tests/python_ports_303.rs::expected_then_measured_impact_is_kept_on_the_task_and_in_the_daily_update; crates/cbcli/tests/python_ports_303.rs::empty_or_unknown_impact_is_refused,Wrong answer: Check the impact question answered from the saved record.
+tests/unit/test_issue_214_why.py,partly,crates/cbcli/tests/python_ports_303.rs::expected_then_measured_impact_is_kept_on_the_task_and_in_the_daily_update,"Wrong answer: Check per-project line count, truncation, explicit unchecked labels and the extra impact endings."
+tests/unit/test_issue_226.py,gap,,"Wrong answer: Check draft verifier rules for time estimates, unsupported claims, done work in Next and per-line uncertainty."
+tests/unit/test_issue_227.py,gap,,"Wrong answer: Check draft validation for bare references, project ticket patterns and resetting an edited draft."
+tests/unit/test_issue_229.py,gap,,"Wrong answer: Check standup overlays, cases without a matching row, and expiry at the next window."
+tests/unit/test_issue_239.py,gap,,"Wrong answer: Check meeting ownership and recurrence exclusions, launch-post lead and owner group-thread check-ins."
+tests/unit/test_issue_272.py,gap,,"Wrong answer: Check web run grouping, change versions, silence, second done events and parallel run identities."
+tests/unit/test_issue_276.py,partly,crates/cbcli/tests/step_rust24.rs::work_project_quiz_and_gate_match_python,"Wrong answer: Check all four gates, link facts and non-prep refusal across edits and results."
+tests/unit/test_issue_315.py,gap,,"Wrong answer: Check scheduling before standup, matching new events, skipped fresh output and published timestamps."
+tests/unit/test_issue_336.py,gap,,"Wrong answer: Check no-action and unfinished work wording, consistency verifier and edit rules without self-confirmation."
+tests/unit/test_issue_373.py,partly,crates/day/tests/pm_cut_seed.rs::real_app_reads_the_encrypted_seed_and_learns_one_cut,Wrong answer: Check the broader receipt and date controls.
+tests/unit/test_issue_377_closed_today.py,partly,crates/day/tests/component.rs::edits_restore_only_automatic_removals_and_keep_manual_closures,"Wrong answer: Check local-day reply counts, manual done/undo, private and undated marks, and totals before pagination."
+tests/unit/test_issue_421.py,gap,,Wrong answer: Check that day checkup jointly reports dropped plan steps and stale source paths.
+tests/unit/test_issue_431.py,gap,,Wrong answer: Check the last-stone heap reference and its quadratic mutant under the slow-endpoint fixture.
+tests/unit/test_issue_52.py,partly,crates/cbcli/tests/python_ports_303.rs::review_count_uses_reviews_submitted_today; crates/cbcli/tests/python_ports_303.rs::a_repeated_id_with_a_new_title_replaces_the_stored_row; crates/cbcli/tests/python_ports_303.rs::edited_pm_draft_is_saved_per_day; crates/cbcli/tests/python_ports_303.rs::pm_draft_groups_done_work_by_ticket_prefix,Wrong answer: Check the inbox More count counts unseen items.
+tests/unit/test_issue_60.py,gap,,"Wrong answer: Check overdue, due soon and housekeeping classification and which labels appear in the PM draft."
+tests/unit/test_issue_68.py,gap,,"Wrong answer: Check priority reordering, one line per project, labeled completed work and allowed number formats."
+tests/unit/test_issue_708.py,partly,crates/reports/src/plan_checks.rs::a_good_plan_has_no_problem,"Wrong answer: Check findings for non-HTTPS proof, bad week values and invalid command/pivot together."
+tests/unit/test_issue_715.py,partly,crates/career/src/career_ops.rs::the_tracker_and_its_ledger_give_the_python_rows,"Wrong answer: Check tracker-only funnel and pipeline, no-ledger date fallback and spending a normalized company loop."
+tests/unit/test_issue_721.py,gap,,"Wrong answer: Check stale strategy suggestions from reports, no writes on read, and expired posting exclusions in the story harness."
+tests/unit/test_issue_801.py,partly,crates/cbcli/tests/python_ports_303.rs::null_subject_sender_and_date_read_as_empty_text; crates/cbcli/tests/python_ports_303.rs::a_null_subject_does_not_hide_the_interview_from_the_other_account,Wrong answer: Check the mail scan CLI reports the one interview from the other account as well as checking the message classification.
+tests/unit/test_issue_811.py,partly,crates/cbcli/tests/step_rust28c_study.rs::study_blocks_follow_the_gates,"Wrong answer: Check expired blocks, removed goals and watcher suggestions."
+tests/unit/test_issue_812.py,partly,crates/cbcli/tests/day_next_urgent.rs::only_an_eligible_due_task_overtakes_the_saved_plan,Wrong answer: Check the watcher and Today view use the same result and the saved plan bytes are unchanged.
+tests/unit/test_issue_835.py,partly,crates/reports/src/funnel.rs::the_practice_pass_rate_matches_python,"Wrong answer: Check candidate loop accounting before and after a screen, explicit dream choice and result grouping."
+tests/unit/test_issues_43_46.py,partly,crates/cbcli/tests/python_ports_303.rs::review_count_uses_reviews_submitted_today,Wrong answer: Check result dedup across PRs and commits and plan placement only after owner acceptance.
+tests/unit/test_job_market.py,gap,,"Wrong answer: Check posting sample and median rules, public fields, region filters and complete job market JSON."
+tests/unit/test_job_search.py,gap,,"Wrong answer: Check the dated job-search plan, budgets, bottleneck logic, practice mix and pipeline recalculation."
+tests/unit/test_job_search_center.py,gap,,"Wrong answer: Check target setup, backwards timeline, saved state transitions and job search center actions."
+tests/unit/test_peers.py,gap,,"Wrong answer: Check independent peer settings, detection of new source commits and serialized trial cadence."
+tests/unit/test_pinned_clock.py,gap,,"Wrong answer: Check pinning across pages, event ordering, watcher metrics and persisted report timestamps."
+tests/unit/test_pro_data_sample.py,gap,,"Wrong answer: Check sample plugin loading, dated changelogs, known references and default public data source policy."
+tests/unit/test_profession_rules.py,gap,,Wrong answer: Check full workplace and region precedence including ambiguously named places and unseen country combinations.
+tests/unit/test_projects.py,partly,crates/cbcli/tests/step_rust24.rs::the_project_watch_list_preserves_pages_links_and_other_sources,"Wrong answer: Check UTC stamps, stale checks by age, unknown projects and sorting."
+tests/unit/test_regrade.py,gap,,"Wrong answer: Check finite work estimates, legacy NaN and JSON behavior, and missing-task guidance."
+tests/unit/test_story_metrics.py,partly,crates/cbcli/tests/story_outcomes.rs::story_outcomes_separate_planner_rows_and_keep_the_first_install,Wrong answer: Check local-day boundary and nonnegative minutes after plugin refresh.
+tests/unit/test_study_material.py,gap,,"Wrong answer: Check all rubric shapes, cues, exercise identities and worked-to-faded-to-solo order."
+tests/unit/test_task_labels.py,gap,,Wrong answer: Check stable display labels and project names in both focus and task-plan outputs.
+tests/unit/test_teach_drills.py,partly,crates/cbcli/tests/icloud_backup_and_drafts.rs::an_approval_and_the_goal_title_stay_out_of_a_lesson_at_work,"Wrong answer: Check study scheduling after exercises, no duplicate scoring and drills skipped to the next day or week."
+tests/unit/test_teach_new_cards.py,gap,,"Wrong answer: Check new cards after exercises, learned topic ordering and first-review resurfacing."
+tests/unit/test_teacher.py,gap,,"Wrong answer: Check teacher setup, lesson and exercise sequencing, hint gates and progression for incorrect attempts."
+tests/unit/test_time_saved.py,gap,,"Wrong answer: Check measured versus estimated baselines, action IDs and refusal of unknown actions."
+tests/unit/test_tutor.py,gap,,"Wrong answer: Check rating thresholds, schedule order, mastery and invalid criterion effects through the tutor contract."
+tests/unit/test_voice.py,gap,,"Wrong answer: Check local transcription, typed fallback, punctuation cue grading and missing engine help."
+tests/unit/test_watch_idle.py,gap,,Wrong answer: Check idle-cycle change-version stability and isolated result and notification changes.
+tests/unit/test_web_blocks.py,gap,,"Wrong answer: Check per-block web parity, unknown block status and a shared build across simultaneous requests."
+tests/unit/test_web_grader.py,gap,,"Wrong answer: Check invalid due dates and hours, HTTP validation status and stale prep state after a pivot."
+tests/unit/test_work.py,gap,,"Wrong answer: Check Git evidence authorship, dedup, unreadable source counts and promotion gap weighting."
+tests/unit/test_ai_course.py,partly,crates/cbcli/tests/ai_track.rs::a_lesson_without_a_usable_course_title_keeps_the_pattern_name,"Other: Check unique course IDs and order, URL validation and the course script's directory ownership."
+tests/unit/test_exercise_diagnostics.py,gap,,"Other: Check wall timeout, signal, silent nonzero and malformed child response diagnostics on the same exercise protocol."
+tests/unit/test_exercises_cache.py,gap,,Other: Check that an unchanged exercise catalog parses once and a file edit invalidates that parse.
+tests/unit/test_gate_corporate.py,gap,,Other: Check that the repo content gate runs with a synthetic corporate role.
+tests/unit/test_issue_718.py,gap,,"Other: Check career-ops web versus terminal capture, child exit status and thread-local output interception."
+tests/unit/test_session_parity.py,gap,,"Other: Check shared session instructions, both command entry points and drift for each side of the shared block."
+tests/unit/test_web_server_in_use.py,gap,,Other: Check that the Python dependency census reports the team-setting web fallback.

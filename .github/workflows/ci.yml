@@ -158,7 +158,7 @@ jobs:
         part:
           - name: checks
             unit_jobs: 4
-            steps: docs python-growth handover-ledger activation-anchors learnings leaks sources handbook ai-coverage stories secrets tasks merges format lint types unit gate-tests registry public-cards card-code web-types web-lint web-unit web-build
+            steps: docs python-growth handover-ledger unit-test-map activation-anchors learnings leaks sources handbook ai-coverage stories secrets tasks merges format lint types unit gate-tests registry public-cards card-code web-types web-lint web-unit web-build
           - name: e2e-1
             select: e2e
             steps: e2e

@@ -677,3 +677,4 @@ __pycache__/
 !/xtask/tests/mutate_exercises.rs
 !/xtask/src/import_research.rs
 !/xtask/tests/import_research.rs
+!/xtask/src/check_unit_test_map.rs
