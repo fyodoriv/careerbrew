@@ -1100,15 +1100,12 @@ fn profile_scalar_end(value: &str) -> Option<usize> {
     Some(value[..comment].trim_end_matches(' ').len())
 }
 
-/// Split a single-line flow map at its own commas, not commas inside values.
+/// Split a flow map at its own commas, not commas inside values.
 fn flow_profile_spans<'a>(
     text: &str,
     fields: &[(&'a str, &'a str)],
 ) -> Option<Vec<(&'a str, usize, usize)>> {
     let map = text.trim_start().trim_end_matches('\n');
-    if map.contains('\n') {
-        return None;
-    }
     let base = text.len() - text.trim_start().len();
     let mut chars = map.char_indices().peekable();
     (chars.next()? == (0, '{')).then_some(())?;
@@ -1138,9 +1135,13 @@ fn flow_profile_spans<'a>(
                 if let Some((key, value)) = entry.split_once(':') {
                     let key = key.trim().trim_matches(['"', '\'']);
                     if let Some((_, replacement)) = fields.iter().find(|(name, _)| *name == key) {
-                        let scalar = value.trim_start_matches(' ');
-                        let offset = base + start + entry.len() - scalar.len();
-                        let len = if scalar.trim().is_empty() {
+                        let field = value.trim_start_matches([' ', '\n']);
+                        let scalar = field.trim_end_matches([' ', '\n']);
+                        if scalar.contains('\n') || (scalar.is_empty() && value.contains('\n')) {
+                            return None;
+                        }
+                        let offset = base + end - field.len();
+                        let len = if scalar.is_empty() {
                             0
                         } else {
                             profile_scalar_end(scalar)?

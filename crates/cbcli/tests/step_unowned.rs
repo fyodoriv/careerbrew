@@ -978,6 +978,32 @@ fn data_set_keeps_an_indented_profile_and_document_markers() {
     }
 }
 
+#[test]
+fn data_set_updates_a_single_line_field_in_a_multiline_flow_profile() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "set-multiline-flow-profile",
+        cli: &[],
+        files: &[
+            PLAIN,
+            (
+                "profile.yaml",
+                "{\n  skills: [Rust, Python],\n  name: Past Name\n}\n",
+            ),
+        ],
+    });
+    let args = ["data", "set", "profile.yaml", "--name", "Future Name"];
+    let got = observe(&home, &args, &Side::Native);
+    assert_eq!(got.code, Some(0), "{got:?}");
+    assert_eq!(
+        std::fs::read_to_string(home.data.join("profile.yaml")).unwrap(),
+        "{\n  skills: [Rust, Python],\n  name: \"Future Name\"\n}\n"
+    );
+    if common::repo().join(".venv/bin/python").is_file() {
+        assert_eq!(got, observe(&home, &args, &Side::Python));
+    }
+}
+
 // ---------- review ----------
 
 const PAGES_OFF: (&str, &str) = ("settings.yaml", "run_pages: false\n");
