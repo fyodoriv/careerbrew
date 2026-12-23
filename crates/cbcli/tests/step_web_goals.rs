@@ -297,32 +297,42 @@ fn plan_write_fails(home: &Home) {
     assert_eq!(count("day.plan"), 0, "{rows:?}");
 }
 
-fn plan_uses_first_occurrence_of_repeated_hour() {
-    let home = home(
-        "web-goals-repeated-hour",
-        &[],
-        &[
-            PLAIN,
-            PERSONAL,
-            (
-                "settings.yaml",
-                "work_start: '01:00'\nwork_end: '08:00'\nwork_days: [6]\n",
-            ),
-        ],
-    );
-    let state = front(&home, "America/New_York");
-    std::env::set_var("CAREERBREW_NOW", "2026-11-01T00:30:00-04:00");
-    let body = r#"{"queue":[{"title":"Review graphs","kind":"learn","date":"2026-11-01","minutes_per_day":30}]}"#;
-    let (status, answer) = ask(&state, GOALS, body).expect("goal save forwarded");
-    assert_eq!(status, 200, "{answer}");
-    let answer: Value = serde_json::from_str(&answer).unwrap();
-    let stored = std::fs::read_to_string(home.data.join("day/plan-2026-11-01.json")).unwrap();
-    let stored: Value = serde_json::from_str(&stored).unwrap();
-    assert_eq!(answer["plan"]["schedule"], stored["schedule"]);
-    let study = &stored["schedule"][0];
-    assert_eq!(study["goal"], true);
-    assert_eq!(study["start"], "2026-11-01T01:00-04:00");
-    assert_eq!(study["end"], "2026-11-01T01:30-04:00");
+fn plan_keeps_the_offset_from_before_the_clock_change() {
+    const FALL_BACK: &[(&str, &str)] = &[
+        PLAIN,
+        PERSONAL,
+        (
+            "settings.yaml",
+            "work_start: '01:00'\nwork_end: '08:00'\nwork_days: [6]\n",
+        ),
+    ];
+    const SPRING_FORWARD: &[(&str, &str)] = &[
+        PLAIN,
+        PERSONAL,
+        (
+            "settings.yaml",
+            "work_start: '01:45'\nwork_end: '08:00'\nwork_days: [6]\n",
+        ),
+    ];
+    for (day, start, end, settings) in [
+        ("2026-11-01", "01:00-04:00", "01:30-04:00", FALL_BACK),
+        ("2027-03-14", "01:45-05:00", "02:15-05:00", SPRING_FORWARD),
+    ] {
+        let home = home("web-goals-clock-change", &[], settings);
+        let state = front(&home, "America/New_York");
+        std::env::set_var("CAREERBREW_NOW", format!("{day}T00:30:00"));
+        let body = json!({"queue": [{"title": "Review graphs", "kind": "learn", "date": day, "minutes_per_day": 30}]});
+        let (status, answer) = ask(&state, GOALS, &body.to_string()).expect("goal save forwarded");
+        assert_eq!(status, 200, "{day}: {answer}");
+        let answer: Value = serde_json::from_str(&answer).unwrap();
+        let stored = std::fs::read_to_string(home.data.join(format!("day/plan-{day}.json"))).unwrap();
+        let stored: Value = serde_json::from_str(&stored).unwrap();
+        assert_eq!(answer["plan"]["schedule"], stored["schedule"]);
+        let study = &stored["schedule"][0];
+        assert_eq!(study["goal"], true);
+        assert_eq!(study["start"], format!("{day}T{start}"));
+        assert_eq!(study["end"], format!("{day}T{end}"));
+    }
 }
 
 #[test]
@@ -338,7 +348,7 @@ fn goal_saves_match_the_python_handler() {
     let sealed = home("web-goals-sealed", &[], FILLED);
     same(&sealed, "UTC", true, ALL);
     plan_write_fails(&filled);
-    plan_uses_first_occurrence_of_repeated_hour();
+    plan_keeps_the_offset_from_before_the_clock_change();
     let legacy = home("web-goals-legacy", &[], &[PLAIN, PERSONAL, LEGACY]);
     same(&legacy, "UTC", false, &[LONG, UP_LEARN]);
     same(&legacy, "UTC", false, &[UP_NONE]);

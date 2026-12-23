@@ -21,6 +21,36 @@ use careerbrew_cli::routed::COMMANDS;
 use careerbrew_cli::steps;
 use common::*;
 
+#[test]
+fn editor_command_escapes_match_python_shlex() {
+    let commands = [
+        r#"test "\$HOME" != '$HOME'"#,
+        "editor \"\\\x60\"",
+        "editor \"line\\\nnext\"",
+        "editor line\\\nnext",
+        r#"editor "a\"b\\c\q""#,
+    ];
+    let output = std::process::Command::new(repo().join(".venv/bin/python"))
+        .args([
+            "-I",
+            "-c",
+            "import json, shlex, sys; print(json.dumps([shlex.split(s) for s in sys.argv[1:]]))",
+        ])
+        .args(commands)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let expected: Vec<Vec<String>> = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(expected.len(), commands.len());
+    for (command, argv) in commands.into_iter().zip(expected) {
+        assert_eq!(
+            careerbrew_vault::cli::editor_argv(command).unwrap(),
+            argv,
+            "{command:?}"
+        );
+    }
+}
+
 const CONNECTORS: &str =
     "connectors:\n- kind: github\n  token: env:SYNTHETIC_GH\n- kind: jira\n  token: keychain:synthetic\n";
 
