@@ -12242,10 +12242,13 @@ The first census uses the audit heads for retained data (#1821,
 planner's task-link reader when a competency ID matches a stored task.
 They also show its project, if one links to the task. Focus explains a
 missing ladder or level and reads stale HTTP links with either scheme case.
+The stale view also recognizes links with a query or fragment on the host root.
 
 Today, Week, the day log and the planner parts of Focus read team work
 hours and work days when personal settings omit them. Today, Week and the
 planner in Focus also read the team's promotion target and project rankings.
+The web planner can use a plugin's Outlook calendar with the same
+supported token and transport as a personal Outlook connector.
 
 If a native dashboard rebuild has already written a record, the server
 returns an error when the rebuild cannot finish. It keeps the saved record
@@ -12259,6 +12262,9 @@ Standup reads saved timestamps with a UTC suffix and fractional seconds.
 Inbox decisions compare the selected rows again under the inbox lock.
 If a selected row changed while the request waited, Today asks the user
 to reload and review the suggestion again before saving a decision.
+
+Jobs opens an interview loop from a saved company alias or an equivalent
+company name. It includes the sources used by individual tips and traps.
 
 ## Real hand-overs to Python (#1602)
 

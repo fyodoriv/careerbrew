@@ -461,7 +461,7 @@ fn host(reference: &str) -> String {
     reference
         .split_once("://")
         .map(|(_, rest)| {
-            rest.split('/')
+            rest.split(['/', '?', '#'])
                 .next()
                 .unwrap_or_default()
                 .split('@')

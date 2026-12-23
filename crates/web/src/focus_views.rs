@@ -97,7 +97,7 @@ fn link_host(reference: &str) -> Option<String> {
     if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
         return None;
     }
-    let authority = rest.split('/').next()?;
+    let authority = rest.split(['/', '?', '#']).next()?;
     let plain = authority
         .bytes()
         .all(|b| b.is_ascii_alphanumeric() || b".-:_".contains(&b));

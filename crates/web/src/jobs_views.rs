@@ -956,6 +956,17 @@ impl Know<'_> {
             let Canon::Map(row) = row else { return None };
             add(get(row, "company_sources"))?;
             add(get(row, "sources"))?;
+            for key in ["tips", "traps"] {
+                let advice = match get(row, key) {
+                    None => continue,
+                    Some(Canon::List(advice)) => advice,
+                    _ => return None,
+                };
+                for note in advice {
+                    let Canon::Map(note) = note else { return None };
+                    add(get(note, "sources"))?;
+                }
+            }
         }
         add(get(&info, "sources"))?;
         if let Some(shared) = &ai_shared {
@@ -1181,17 +1192,45 @@ fn find_company<'a>(cs: &'a [(String, Pairs)], name: &str) -> Option<Option<&'a 
             return Some(Some(c));
         }
     }
-    for (_, c) in cs {
-        let folded = match get(c, "name") {
+    let normalized = |value: &str| {
+        careerbrew_career::career_ops::company_key(value)
+            .chars()
+            .filter(|c| careerbrew_policy::text::is_alnum(*c))
+            .collect::<String>()
+    };
+    let wanted = normalized(name);
+    let mut exact = Vec::new();
+    let mut matches = Vec::new();
+    for (id, company) in cs {
+        let folded = match get(company, "name") {
             None => String::new(),
             Some(Canon::Str(name)) => ascii_fold(name)?,
             _ => return None,
         };
         if key.as_deref() == Some(folded.as_str()) {
-            return Some(Some(c));
+            exact.push(company);
+        }
+        let aliases = match get(company, "aliases") {
+            Some(Canon::List(aliases)) => aliases.as_slice(),
+            _ => &[],
+        };
+        if !wanted.is_empty()
+            && (normalized(id) == wanted
+                || normalized(&folded) == wanted
+                || aliases
+                    .iter()
+                    .any(|alias| matches!(alias, Canon::Str(alias) if normalized(alias) == wanted)))
+        {
+            matches.push(company);
         }
     }
-    Some(None)
+    let preferred = if exact.is_empty() { matches } else { exact };
+    match preferred.as_slice() {
+        [company] => Some(Some(company)),
+        [] => Some(None),
+        // Python names the possible companies in its error.
+        _ => None,
+    }
 }
 
 #[cfg(test)]

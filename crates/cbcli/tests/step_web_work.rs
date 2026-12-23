@@ -324,6 +324,7 @@ fn work_answers_as_python_on_every_home() {
                         );
                     });
                     stored_inputs(&home);
+                    populated_views(&home);
                 });
             });
         }
@@ -364,6 +365,25 @@ fn stored_inputs(home: &Home) {
             );
         });
     });
+}
+
+fn populated_views(home: &Home) {
+    let fixture: Value =
+        serde_json::from_str(include_str!("fixtures/web_populated_views.json")).unwrap();
+    for (name, text) in fixture["files"].as_object().unwrap() {
+        let path = home.data.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text.as_str().unwrap()).unwrap();
+    }
+    let state = server(home);
+    for (route, expected) in fixture["answers"].as_object().unwrap() {
+        let (body, _) = get_at(&state, route).unwrap_or_else(|| panic!("{route} handed over"));
+        assert_eq!(
+            serde_json::from_str::<Value>(&body).unwrap(),
+            *expected,
+            "{route}"
+        );
+    }
 }
 
 fn variants(home: &Home) {

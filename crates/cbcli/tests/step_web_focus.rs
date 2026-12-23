@@ -333,6 +333,58 @@ fn check_saved_plan_does_not_forward() {
     assert!(root.join("day/plan-2026-11-20.json").is_file());
 }
 
+fn check_plugin_calendar() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join("data");
+    let fixtures = home.path().join("http");
+    let files = [
+        (".plaintext", ""),
+        ("settings.yaml", "timezone: Etc/UTC\n"),
+        (
+            "plugins.lock.json",
+            r#"{"plugins":{"sample":{"name":"sample","version":"1.0.0","origin":"local"}}}"#,
+        ),
+        (
+            "plugins/sample/careerbrew-plugin.yaml",
+            "name: sample\nversion: 1.0.0\nprovides: {evidence_sources: sources.yaml}\n",
+        ),
+        (
+            "plugins/sample/sources.yaml",
+            "connectors:\n- {kind: outlook, token: 'env:SYNTHETIC_OUTLOOK'}\n",
+        ),
+    ];
+    for (name, text) in files {
+        let path = root.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    std::fs::create_dir_all(fixtures.join("graph.microsoft.com")).unwrap();
+    std::fs::write(
+        fixtures.join("graph.microsoft.com/v1.0_me_calendarView.json"),
+        r#"{"value":[{"id":"sample","subject":"Sample planning review","start":{"dateTime":"2026-11-20T14:30:00.0000000"},"end":{"dateTime":"2026-11-20T15:00:00.0000000"},"showAs":"busy"}]}"#,
+    )
+    .unwrap();
+    std::env::set_var("HOME", home.path());
+    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
+    std::env::set_var("CAREERBREW_NOW", PINS[0].1);
+    std::env::set_var("CAREERBREW_HTTP_FIXTURES", fixtures);
+    std::env::set_var("SYNTHETIC_OUTLOOK", "synthetic");
+    let state = State::new(
+        Context::from_env().unwrap(),
+        8765,
+        Some("synthetic".into()),
+        "web/dist".into(),
+    );
+    let (_, answer) = cached(&state, "/api/week?days=2");
+    assert_eq!(
+        answer,
+        include_str!("fixtures/web_plugin_calendar.json").trim_end()
+    );
+    std::env::remove_var("CAREERBREW_HTTP_FIXTURES");
+    std::env::remove_var("SYNTHETIC_OUTLOOK");
+}
+
 /// One test: the view reads the data folder from the process environment.
 #[test]
 fn the_focus_blocks_answer_as_python() {
@@ -417,6 +469,15 @@ fn the_focus_blocks_answer_as_python() {
                     native("stale").as_deref(),
                     expected["uppercase_link"].as_str()
                 );
+                std::fs::write(
+                    home.data.join("work/projects.yaml"),
+                    "projects:\n  a:\n    sources:\n    - {kind: url, ref: 'https://example.com?view=sample#notes'}\n",
+                )
+                .unwrap();
+                assert_eq!(
+                    native("stale").as_deref(),
+                    expected["root_query_link"].as_str()
+                );
             }
             "focus-filled" => {
                 // 7 of zeta's and alpha's sources are stale tracked ones.
@@ -463,6 +524,7 @@ fn the_focus_blocks_answer_as_python() {
         std::env::remove_var("CAREERBREW_NOW");
     }
     check_team_schedule();
+    check_plugin_calendar();
     check_saved_plan_does_not_forward();
     // The planted files are read: without them these lines cannot appear.
     for seen in ["alpha", "1 of ", "tied with", "plugin", "acme-eng"] {

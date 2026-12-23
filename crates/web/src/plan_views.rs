@@ -546,7 +546,7 @@ fn day_parts(root: &Path, loaded: &Loaded, labels: &Labels, day: &WeekDay) -> Op
 /// hours goes to Python here, before the planner, which makes `work/`.
 fn one_offset_each(ctx: &Context, at: &DateTime<FixedOffset>, days: i64) -> Option<()> {
     const DAY_MINUTES: i64 = 24 * 60;
-    let inputs = loader::settings(&ctx.store(), &ctx.root, true)?.inputs;
+    let inputs = loader::web_planner_settings(&ctx.store(), &ctx.root)?.inputs;
     let midnight = at.date_naive().and_hms_opt(0, 0, 0)?.and_utc();
     for day in 0..days {
         let minutes = (inputs.start_min..inputs.end_min).step_by(15);

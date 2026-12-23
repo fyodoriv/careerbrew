@@ -124,4 +124,32 @@ fn only_study_focus_fills_the_gaps_in_a_partial_loop() {
         interview::uncovered(&patterns, &steps, 3),
         ["system-design"]
     );
+
+    install(
+        "sample-web",
+        "complete: true\naliases: [Sample Relay Ltd.]\n",
+    );
+    let path = "/api/interviews/Sample-Relay";
+    let state = careerbrew_web::server::State::new(
+        vault,
+        8765,
+        Some("synthetic".into()),
+        repo.join("web/dist"),
+    );
+    let request = careerbrew_web::http::Request {
+        method: "GET".into(),
+        target: path.into(),
+        headers: vec![
+            ("Host".into(), "127.0.0.1:8765".into()),
+            ("X-Careerbrew-Token".into(), "synthetic".into()),
+        ],
+        http09: false,
+    };
+    let careerbrew_web::server::Outcome::Answer(answer) = state.handle(&request, b"") else {
+        panic!("{path} handed over");
+    };
+    assert_eq!(answer.status, 200);
+    let body: Value = serde_json::from_slice(&answer.body).unwrap();
+    let expected = include_str!("fixtures/web_interview_alias.json");
+    assert_eq!(body, serde_json::from_str::<Value>(expected).unwrap());
 }

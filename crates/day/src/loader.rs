@@ -243,6 +243,12 @@ fn planner_settings(
     let team = layers.is_some();
     for (key, (value, _)) in layers.into_iter().flatten() {
         if key == "work_wrap_minutes"
+            || (web
+                && (UNREAD.contains(&key.as_str())
+                    || matches!(
+                        key.as_str(),
+                        "feed_ask_overdue_hours" | "pm_report_title" | "standup_me"
+                    )))
             || pairs
                 .iter()
                 .any(|(saved, _)| matches!(saved, Canon::Str(saved) if *saved == key))
@@ -572,13 +578,22 @@ pub fn no_plugin_outlook(store: &Store) -> Option<()> {
 
 /// Read local calendars and the web planner's supported Graph sources.
 fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::Calendar> {
-    no_plugin_outlook(store)?;
     let mut outlook = Vec::new();
     for (file, key) in [
         ("work/sources.yaml", "sources"),
         ("work/connectors.yaml", "connectors"),
     ] {
-        outlook.extend(outlook_sources(store, &root.join(file), key)?);
+        outlook.extend(outlook_sources(store, &root.join(file), &[key])?);
+    }
+    if plan.remote_calendars {
+        let plugins = careerbrew_setup::redaction::installed()?;
+        for (_, path) in
+            careerbrew_setup::redaction::plugin_resources(&plugins, "evidence_sources")?
+        {
+            outlook.extend(outlook_sources(store, &path, &["sources", "connectors"])?);
+        }
+    } else {
+        no_plugin_outlook(store)?;
     }
     if !plan.remote_calendars && !outlook.is_empty() {
         return None;
@@ -599,24 +614,26 @@ fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::Cale
 }
 
 /// The Outlook rows in a source file, or None for an unsupported shape.
-fn outlook_sources(store: &Store, path: &Path, key: &str) -> Option<Vec<Vec<(Canon, Canon)>>> {
+fn outlook_sources(store: &Store, path: &Path, keys: &[&str]) -> Option<Vec<Vec<(Canon, Canon)>>> {
     let top = match store.read_yaml(path, Canon::Null, false).ok()? {
         Canon::Null => return Some(Vec::new()),
         Canon::Map(top) => top,
         _ => return None,
     };
-    let rows = match field(&top, key) {
-        None => return Some(Vec::new()),
-        Some(Canon::List(rows)) => rows,
-        Some(_) => return None,
-    };
     let mut outlook = Vec::new();
-    for row in rows {
-        let Canon::Map(row) = row else {
-            return None;
+    for key in keys {
+        let rows = match field(&top, key) {
+            None => continue,
+            Some(Canon::List(rows)) => rows,
+            Some(_) => return None,
         };
-        if matches!(field(row, "kind"), Some(Canon::Str(kind)) if kind == "outlook") {
-            outlook.push(row.clone());
+        for row in rows {
+            let Canon::Map(row) = row else {
+                return None;
+            };
+            if matches!(field(row, "kind"), Some(Canon::Str(kind)) if kind == "outlook") {
+                outlook.push(row.clone());
+            }
         }
     }
     Some(outlook)
