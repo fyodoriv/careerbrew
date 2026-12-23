@@ -12188,6 +12188,7 @@ A read error or concurrent edit keeps the reference for a later attempt.
 It marks the notification read, records `notify.act`, and opens `#/notifications/<id>`.
 The web app starts before the mark, so a hand-over leaves the mark to Python.
 A web app that fails to start still leaves the notification read, as in Python.
+A second start waits for `day/web.lock`, as in Python, so two starts at once make one token.
 An id the store does not hold, or a row with an unexpected shape, hands over before any write.
 The printed id is redacted like every printed line.
 A `BROWSER` entry with `%s` is a command line with arguments, as in Python.

@@ -34,7 +34,7 @@ use crate::Outcome;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use careerbrew_web::{server, token};
-use std::fs::{File, OpenOptions, TryLockError};
+use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::PathBuf;
@@ -711,16 +711,14 @@ fn exchange(port: u16, tok: &str, secs: u64) -> Option<(String, String)> {
     Some((code.to_owned(), body.to_owned()))
 }
 
-/// An exclusive `flock` on `day/web.lock`, released on drop. A lock another
-/// process holds refuses instead of waiting.
+/// An exclusive `flock` on `day/web.lock`, released on drop. It waits for
+/// another start, as Python's `_web_lock` does.
 struct Held(File);
 
 impl Held {
     fn exclusive(fh: File) -> Option<Self> {
-        match fh.try_lock() {
-            Ok(()) => Some(Held(fh)),
-            Err(TryLockError::WouldBlock) | Err(TryLockError::Error(_)) => None,
-        }
+        fh.lock().ok()?;
+        Some(Held(fh))
     }
 }
 

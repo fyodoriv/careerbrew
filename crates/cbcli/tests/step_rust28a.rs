@@ -1039,20 +1039,29 @@ fn open_replaces_an_untracked_careerbrew_server() {
     assert_eq!(events.matches("\"web.untracked\"").count(), 1, "{events}");
 }
 
-/// A tracked server that answers after 3 s keeps its place, as in Python.
+/// A tracked server that leaves the first ping unanswered keeps its place, as
+/// in Python: the start asks again and waits longer.
 #[test]
 fn open_waits_for_a_slow_tracked_server() {
     use std::io::{Read, Write};
+    use std::sync::atomic::{AtomicUsize, Ordering};
     let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = held.local_addr().unwrap().port();
+    let pings = std::sync::Arc::new(AtomicUsize::new(0));
+    let seen = pings.clone();
     std::thread::spawn(move || {
         for stream in held.incoming() {
             let Ok(mut stream) = stream else {
                 continue;
             };
+            let first = seen.fetch_add(1, Ordering::SeqCst) == 0;
             std::thread::spawn(move || {
                 let _ = stream.read(&mut [0u8; 4096]);
-                std::thread::sleep(std::time::Duration::from_secs(3));
+                if first {
+                    // No answer: wait until the client gives up.
+                    let _ = stream.read(&mut [0u8; 4096]);
+                    return;
+                }
                 let _ =
                     stream.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{\"ok\": true}");
             });
@@ -1076,6 +1085,9 @@ fn open_waits_for_a_slow_tracked_server() {
         std::fs::read_to_string(h.data.join("day/web.json")).unwrap(),
         state
     );
+    // Before the start: the unanswered ping and the longer one. Under the
+    // lock: one more.
+    assert_eq!(pings.load(Ordering::SeqCst), 3);
 }
 
 /// A tracked server that never answers is stopped and replaced.

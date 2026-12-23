@@ -576,10 +576,8 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         run.done[watch_at].evidence = format!("state {state}");
     }
     let mut link = String::new();
-    if let Some(first) = new_token {
-        if first && super::write_token(&vault, &root, "first").is_none() {
-            return crash(ctx, "web");
-        }
+    // The first token is written under `day/web.lock`, by the start itself.
+    if new_token.is_some() {
         match super::start_url(ctx) {
             Ok((_, url)) => {
                 if let Some(terms) = &link_terms {

@@ -253,6 +253,57 @@ fn start_names_the_program_that_holds_the_web_port() {
     assert!(!h.data.join("day/web.json").exists());
 }
 
+/// Two starts on a home with no token: the second waits for `day/web.lock`, so
+/// one token is made. The test holds the lock until both starts wait for it.
+#[test]
+fn two_starts_at_once_make_one_token() {
+    strict(NOW);
+    let port = free_port();
+    let mut h = home("rust28j-dead-web", port, vec![PLAIN]);
+    with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
+    std::fs::create_dir_all(h.data.join("day")).unwrap();
+    let lock = h.data.join("day/web.lock");
+    let held = std::fs::File::create(&lock).unwrap();
+    held.lock().unwrap();
+    let _stop = Stop(&h, port);
+    let mut starts: Vec<_> = (0..2)
+        .map(|_| {
+            let mut cmd = Command::new(BIN);
+            cmd.args(["start", "--no-watch", "--no-refresh"]);
+            base(&mut cmd, &h);
+            cmd.env("CAREERBREW_NATIVE_PYTHON", children_only(&h))
+                .stdout(std::process::Stdio::piped())
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    let waits = |pid: u32| {
+        Command::new("/usr/bin/lsof")
+            .args(["-a", "-p", &pid.to_string()])
+            .arg(&lock)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    };
+    for _ in 0..600 {
+        if starts.iter().all(|start| waits(start.id())) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(starts.iter_mut().all(|s| s.try_wait().unwrap().is_none()));
+    assert!(!h.data.join("day/web-token.json").exists());
+    drop(held);
+    for start in starts {
+        let out = start.wait_with_output().unwrap();
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert_eq!(out.status.code(), Some(0), "{said}");
+    }
+    let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+    assert_eq!(events.matches("\"web.token\"").count(), 1, "{events}");
+}
+
 /// The usual second run: the watcher holds its lock (it gets `state: on`)
 /// and the web app answers. No Python on the native side.
 #[test]
