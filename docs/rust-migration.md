@@ -11409,6 +11409,16 @@ The live cycle identity uses the same comma and colon separators as Python.
 Stored originals retain large integers. Empty search lists use the default searches.
 A rejected token reports the connector code and the user token hint.
 
+#### Review cases for proxy and local dates (#1683)
+
+- **Hypothesis**: Hand proxied requests to Python before any write and resolve today on the local date of the message.
+- **Measurement**: Compare with Python on hosted native-cli using a synthetic HTTPS proxy and a Toronto promise made at 02:00 UTC.
+- **Success**: 0 output, file or event differences on supported inputs and 0 writes before hand-over.
+- **Pivot**: On 1 difference, narrow the supported input before any write.
+- **Anchor**: Review of PR 1683 and the Python CLI in this checkout (2026).
+
+Feed pull checks the proxy for the connector host before ingest. A promise due today uses the date of the message in the configured time zone.
+
 ### Native work feed add with stored records (#1675)
 
 - **Hypothesis**: Rust can ingest valid events alongside stored events and keep their originals without a second run in Python.
@@ -11431,3 +11441,13 @@ Python still handles stdin, raw tool replies, unsupported field types and plugin
 - **Anchor**: Review of PR 1714 and the Python CLI in this checkout (2026).
 
 Import keeps large integer fields in the original JSON. A missing, empty or null project title falls back to the project name.
+
+#### Review cases for imported meeting notes (#1714)
+
+- **Hypothesis**: Keep the signal empty for meeting notes that say a pilot is live.
+- **Measurement**: Compare with Python on hosted native-cli using a plugin import with the owner as author.
+- **Success**: 0 output, file or event differences on supported inputs and 0 writes before hand-over.
+- **Pivot**: On 1 difference, narrow the supported input before any write.
+- **Anchor**: Review of PR 1714 and the Python CLI in this checkout (2026).
+
+Imported meeting notes keep an empty signal even when the author writes that a pilot is live.

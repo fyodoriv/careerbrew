@@ -1194,8 +1194,14 @@ pub(super) mod populated {
             {
                 return Ok(());
             }
-            let result = feed::load(self.0)
-                .and_then(|rows| Ok(careerbrew_projects::promises::track(self.0, &rows, fresh)?));
+            let result = feed::load(self.0).and_then(|rows| {
+                Ok(careerbrew_projects::promises::track_in_zone(
+                    self.0,
+                    &rows,
+                    fresh,
+                    Some(&careerbrew_memory::memory_sync::local_zone(self.0)),
+                )?)
+            });
             // Like promises.track_safely, a failed follow-up cannot retry ingest.
             let mut fields = vec![("action", Canon::Str("track".into()))];
             match result {
@@ -1367,6 +1373,14 @@ pub(super) mod populated {
                 .get("feed_days")
                 .is_some_and(|v| !matches!(v.as_i64(), Some(1..=365)))
         {
+            return None;
+        }
+        let host = match cfg["kind"].as_str()? {
+            "slack" => "slack.com",
+            "pagerduty" => "api.pagerduty.com",
+            _ => return None,
+        };
+        if careerbrew_sources::transport::Transport::from_env().proxied(host) {
             return None;
         }
         let allowed = ready(ctx)?;

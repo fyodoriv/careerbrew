@@ -114,3 +114,43 @@ fn reimport_keeps_the_project_name_and_large_original_values() {
     let originals = std::fs::read_to_string(h.data.join("work/feed/originals.jsonl")).unwrap();
     assert!(originals.contains("18446744073709551617"));
 }
+
+#[test]
+fn plugin_meeting_notes_have_no_launch_signal() {
+    let h = home(&[
+        (".plaintext", ""),
+        OLD,
+        (
+            "in/notes.jsonl",
+            r#"{"id":"notes","at":"2026-11-20T08:20:00Z","actor":"me","channel":"garden","kind":"meeting-notes","title":"Review","text":"Pilot is live"}
+"#,
+        ),
+        (
+            "plugins.lock.json",
+            r#"{"plugins":{"example-plugin":{"name":"example-plugin","version":"1"}}}"#,
+        ),
+        (
+            "plugins/example-plugin/careerbrew-plugin.yaml",
+            "name: example-plugin\nversion: '1'\npolicy:\n  agent_may_read_business: false\n",
+        ),
+    ]);
+    let file = h.data.join("in/notes.jsonl");
+    let (out, _) = compare_live(
+        &h,
+        &[
+            "work",
+            "feed",
+            "add",
+            file.to_str().unwrap(),
+            "--plugin",
+            "example-plugin",
+        ],
+        true,
+        "meeting notes",
+    );
+    assert_eq!(out.code, Some(0));
+    let saved = std::fs::read_to_string(h.data.join(OLD.0)).unwrap();
+    let note: serde_json::Value = serde_json::from_str(saved.lines().last().unwrap()).unwrap();
+    assert_eq!(note["kind"], "meeting-notes");
+    assert_eq!(note["signal"], "");
+}
