@@ -1,13 +1,16 @@
 //! Replay synthetic HTTP responses recorded by tests/oracles/record_profession.py.
 
+use base64::Engine;
 use careerbrew_vault::transfer::Context;
 use careerbrew_web::http::Request;
 use careerbrew_web::server::{self, Outcome, Owner, State};
 use serde_json::{json, Value};
 use std::fs;
+#[cfg(target_os = "linux")]
 use std::io::{BufRead, BufReader};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+#[cfg(target_os = "linux")]
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
@@ -43,6 +46,10 @@ fn write(root: &Path, name: &str, text: &str) {
     let path = root.join(name);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, text).unwrap();
+}
+
+fn python() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.venv/bin/python")
 }
 
 fn fixture() -> (tempfile::TempDir, PathBuf, Context, State, Value) {
@@ -338,30 +345,36 @@ fn a_mark_without_a_report_creates_no_report_lock() {
     assert!(!data.join("jobs/profession/.reports.lock").exists());
 }
 
+// Linux exposes whether the native thread is actually blocked in flock.
+#[cfg(target_os = "linux")]
 #[test]
 fn the_python_setter_shares_the_native_check_lock() {
+    use std::os::unix::fs::MetadataExt;
+    use std::time::{Duration, Instant};
+
     let _env = ENV.lock().unwrap_or_else(|error| error.into_inner());
     let (_tmp, data, ctx, front, packet) = fixture();
     let path = data.join("jobs/profession.yaml");
-    let lock =
-        careerbrew_vault::lock::acquire_exact(&careerbrew_vault::lock::lock_path(&path)).unwrap();
-    let python = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.venv/bin/python");
-    let mut setter = Command::new(python)
+    let lock = careerbrew_vault::lock::lock_path(&path);
+    let mut setter = Command::new(python())
         .args([
             "-u",
             "-c",
             r#"
 import fcntl
+import sys
 from careerbrew.jobs import profession
 
 flock = fcntl.flock
-def notify(*args):
-    print("locking")
-    return flock(*args)
-fcntl.flock = notify
+def pause_under_lock(*args):
+    flock(*args)
+    print("locked")
+    sys.stdin.read()
+fcntl.flock = pause_under_lock
 profession.set_input("weeks=31")
 "#,
         ])
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
         .expect("run the Python setter with the project venv");
@@ -369,10 +382,41 @@ profession.set_input("weeks=31")
     BufReader::new(setter.stdout.take().unwrap())
         .read_line(&mut line)
         .unwrap();
-    drop(lock);
-    let (status, body) = ask(&front, "POST", Some(&packet["cases"][2]["request"]));
+    assert_eq!(line.trim(), "locked");
+
+    let metadata = fs::metadata(lock).unwrap();
+    let lock_id = format!(
+        "{:02x}:{:02x}:{}",
+        libc::major(metadata.dev()),
+        libc::minor(metadata.dev()),
+        metadata.ino(),
+    );
+    let (waited, (status, body)) = std::thread::scope(|scope| {
+        let worker = scope.spawn(|| ask(&front, "POST", Some(&packet["cases"][2]["request"])));
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let waited = loop {
+            if fs::read_to_string("/proc/locks").is_ok_and(|locks| {
+                locks.lines().any(|line| {
+                    let fields: Vec<_> = line.split_whitespace().collect();
+                    matches!(fields.as_slice(), [_, "->", "FLOCK", _, "WRITE", _, file, ..]
+                        if *file == lock_id)
+                })
+            }) {
+                break true;
+            }
+            if worker.is_finished() || Instant::now() >= deadline {
+                break false;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        drop(setter.stdin.take());
+        (waited, worker.join().unwrap())
+    });
     assert!(setter.wait().unwrap().success());
-    assert_eq!(line.trim(), "locking");
+    assert!(
+        waited,
+        "the native check never waited for the Python settings lock"
+    );
     assert_eq!(status, 200, "{body}");
     let inputs = ctx
         .store()
@@ -414,6 +458,64 @@ fn a_source_reader_error_does_not_echo_search_words() {
     assert!((400..600).contains(&status));
     assert!(!body.contains("AI engineer"), "{body}");
     assert!(!data.join("jobs/profession.yaml").exists());
+}
+
+#[test]
+fn posting_reader_refusals_keep_the_python_recovery_message() {
+    let _env = ENV.lock().unwrap_or_else(|error| error.into_inner());
+    for message in [
+        "the posting reader took more than 10 minutes; ask about fewer meanings, or try again later",
+        "the posting reader stopped with exit code 1",
+    ] {
+        let (tmp, data, _ctx, front, packet) = fixture();
+        write(tmp.path(), "source", &json!({"error": message}).to_string());
+        let (status, body) = ask(&front, "POST", Some(&packet["cases"][2]["request"]));
+        assert_eq!(status, 400);
+        assert_eq!(serde_json::from_str::<Value>(&body).unwrap()["error"], message);
+        assert!(!data.join("jobs/profession.yaml").exists());
+    }
+}
+
+#[test]
+fn the_python_source_reader_refuses_a_sensitive_term_without_echoing_it() {
+    let _env = ENV.lock().unwrap_or_else(|error| error.into_inner());
+    let (_tmp, data, ctx, _mock, packet) = fixture();
+    let term = "syntheticpostingcanary";
+    write(&data, "sensitive-terms.txt", term);
+    let front = State::new(ctx, PORT, Some(TOKEN.into()), "web/dist".into());
+    front.handler_on_demand(python());
+    let mut request = packet["cases"][2]["request"].clone();
+    request["to"] = json!(term);
+    let (status, body) = ask(&front, "POST", Some(&request));
+    assert_eq!(status, 400, "{body}");
+    assert!(
+        body.contains("the public job search contains a sensitive term"),
+        "{body}"
+    );
+    assert!(!body.contains(term));
+    event(&data, "web.act", "refused");
+    assert!(!data.join("jobs/profession.yaml").exists());
+}
+
+#[test]
+fn a_wrong_key_emits_both_profession_error_events() {
+    let _env = ENV.lock().unwrap_or_else(|error| error.into_inner());
+    let (_tmp, data, ctx, front, packet) = fixture();
+    let inputs = data.join("jobs/profession.yaml");
+    ctx.store()
+        .write_text(&inputs, "pay_floor: 100000.0\n")
+        .unwrap();
+    let before = fs::read(&inputs).unwrap();
+    let other_key = base64::engine::general_purpose::URL_SAFE.encode([1; 32]);
+    fs::write(&ctx.key_file, other_key).unwrap();
+
+    let (status, body) = ask(&front, "POST", Some(&packet["cases"][2]["request"]));
+    assert_eq!(status, 500, "{body}");
+    assert!(body.contains("cannot decrypt a data file"), "{body}");
+    assert_eq!(event(&data, "web.api", "error")["error"], "vaulterror");
+    event(&data, "web.act", "error");
+    assert_eq!(fs::read(inputs).unwrap(), before);
+    assert!(!data.join(packet["path"].as_str().unwrap()).exists());
 }
 
 #[test]

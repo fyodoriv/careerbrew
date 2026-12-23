@@ -6,7 +6,6 @@ mod rules;
 mod view;
 
 use crate::json::{self, J};
-use crate::views::Answer;
 use careerbrew_career::{career_ops, search};
 use careerbrew_vault::{atomic::StoreError, canon::Canon, lock, transfer::Context};
 use indexmap::IndexMap;
@@ -20,13 +19,23 @@ pub const PATH: &str = "/api/jobs/profession";
 const INPUTS: &str = "jobs/profession.yaml";
 const FOLDER: &str = "jobs/profession";
 
-type ApiResult<T> = Result<T, (u16, String)>;
-
-fn refuse(message: impl Into<String>) -> (u16, String) {
-    (400, message.into())
+pub struct Failure {
+    pub status: u16,
+    pub message: String,
+    pub class: Option<&'static str>,
 }
 
-fn bad_input(message: &str, post: bool) -> (u16, String) {
+type ApiResult<T> = Result<T, Failure>;
+
+fn refuse(message: impl Into<String>) -> Failure {
+    Failure {
+        status: 400,
+        message: message.into(),
+        class: None,
+    }
+}
+
+fn bad_input(message: &str, post: bool) -> Failure {
     if post {
         refuse(
             format!("bad request: {message}")
@@ -39,19 +48,23 @@ fn bad_input(message: &str, post: bool) -> (u16, String) {
     }
 }
 
-fn server_error(message: &str) -> (u16, String) {
-    (
-        500,
-        format!("server error: {message}")
+fn server_error(message: &str) -> Failure {
+    Failure {
+        status: 500,
+        message: format!("server error: {message}")
             .chars()
             .take(300)
             .collect(),
-    )
+        class: None,
+    }
 }
 
-fn storage_error(ctx: &Context, error: StoreError) -> (u16, String) {
+fn storage_error(ctx: &Context, error: StoreError) -> Failure {
     match error {
-        StoreError::Vault => server_error(&format!("cannot decrypt a data file: the key at {} is not the one it was written with (fix: restore the key from your password manager)", ctx.key_file.display())),
+        StoreError::Vault => Failure {
+            class: Some("VaultError"),
+            ..server_error(&format!("cannot decrypt a data file: the key at {} is not the one it was written with (fix: restore the key from your password manager)", ctx.key_file.display()))
+        },
         _ => server_error("could not read or save profession data"),
     }
 }
@@ -106,7 +119,7 @@ fn paths(ctx: &Context) -> ApiResult<Vec<PathBuf>> {
     Ok(paths)
 }
 
-fn json_input_error(raw: &[u8], error: &serde_json::Error, post: bool) -> (u16, String) {
+fn json_input_error(raw: &[u8], error: &serde_json::Error, post: bool) -> Failure {
     let message = if error.to_string().starts_with("recursion limit exceeded") {
         "maximum recursion depth exceeded while decoding a JSON object".into()
     } else {
@@ -131,13 +144,13 @@ pub fn damaged_report(ctx: &Context) -> Option<String> {
     for path in paths(ctx).ok()? {
         let raw = ctx.store().read_text(&path, None, false).ok()??;
         if let Err(error) = crate::pyjson::loads(raw.as_bytes()) {
-            return Some(server_error(&error).1);
+            return Some(server_error(&error).message);
         }
     }
     None
 }
 
-fn field_error(value: &Value, key: &str, post: bool) -> (u16, String) {
+fn field_error(value: &Value, key: &str, post: bool) -> Failure {
     if value.is_object() {
         return bad_input(&format!("'{key}'"), post);
     }
@@ -224,7 +237,7 @@ pub fn request_fields(raw: &[u8]) -> ApiResult<Vec<(String, J)>> {
     Ok(fields)
 }
 
-fn response(me: J, value: Option<&Value>, post: bool) -> Answer {
+fn response(me: J, value: Option<&Value>, post: bool) -> ApiResult<J> {
     let Some(value) = value else {
         return Ok(view::response(me, J::Null));
     };
@@ -479,7 +492,7 @@ fn mapping<'a>(body: &'a [(String, J)], name: &str) -> ApiResult<&'a [(String, J
     }
 }
 
-pub fn check(ctx: &Context, python: &Path, body: &[(String, J)]) -> Answer {
+pub fn check(ctx: &Context, python: &Path, body: &[(String, J)]) -> ApiResult<J> {
     let edits = input_edits(mapping(body, "me")?)?;
     let from = text(body, "from", "");
     let to = text(body, "to", "");
@@ -541,7 +554,7 @@ fn finish_check(
     inputs: Vec<(Canon, Canon)>,
     write_inputs: bool,
     mut value: Value,
-) -> Answer {
+) -> ApiResult<J> {
     let new = report(&value, true)?;
     new.validate().map_err(|error| bad_input(error, true))?;
     let report_path = report_path(folder, &new.id)?;
@@ -673,11 +686,10 @@ json.dump(result, sys.stdout, allow_nan=False)
 "#;
 
 fn public_facts(ctx: &Context, python: &Path, request: &Value) -> ApiResult<Value> {
-    let error = || {
-        (
-            502,
-            "the public profession source reader could not finish".into(),
-        )
+    let error = || Failure {
+        status: 502,
+        message: "the public profession source reader could not finish".into(),
+        class: None,
     };
     let mut child = Command::new(python)
         .args(["-c", SOURCE_READER])
@@ -712,6 +724,7 @@ fn public_facts(ctx: &Context, python: &Path, request: &Value) -> ApiResult<Valu
             | "use a valid O*NET 31.1 occupation code"
             | "career-ops is not installed; run `careerbrew ops install`"
             | "no job source could be read, so nothing was saved; check the network and try again" => message,
+            _ if posting_reader_failure(message) => message,
             _ => "the public profession source reader could not finish",
         }));
     }
@@ -719,4 +732,17 @@ fn public_facts(ctx: &Context, python: &Path, request: &Value) -> ApiResult<Valu
         .remove("report")
         .filter(Value::is_object)
         .ok_or_else(error)
+}
+
+/// These two bridge errors contain only a timeout or an exit status.
+fn posting_reader_failure(message: &str) -> bool {
+    message
+        .strip_prefix("the posting reader took more than ")
+        .and_then(|text| {
+            text.strip_suffix(" minutes; ask about fewer meanings, or try again later")
+        })
+        .is_some_and(|minutes| minutes.parse::<u32>().is_ok())
+        || message
+            .strip_prefix("the posting reader stopped with exit code ")
+            .is_some_and(|code| code.parse::<i32>().is_ok())
 }

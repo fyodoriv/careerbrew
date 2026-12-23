@@ -227,8 +227,8 @@ fn snapshot(home: &Home) -> (BTreeMap<PathBuf, Vec<u8>>, Vec<String>) {
     (files, event_lines(home))
 }
 
-/// A saved file that Python reads another way, or crashes on, is forwarded
-/// with the home and the log as they were.
+/// Forward unsupported files without changing the home or log. Malformed
+/// report JSON gets a native read error event, as in the recorded replay.
 fn hands_over(now: &str, case: &Value) {
     let (report, saved) = case["files"]
         .as_object()
@@ -330,7 +330,17 @@ fn hands_over(now: &str, case: &Value) {
                 assert!(matches!(get, Outcome::Forward(_)), "{name}: GET");
             }
         }
-        assert_eq!(snapshot(&home), before, "{name}");
+        let after = snapshot(&home);
+        assert!(after.0 == before.0, "{name}: data files changed");
+        if matches!(name, "a damaged report" | "a dotfile report") {
+            assert_eq!(
+                events(&home, before.1.len()),
+                vec![json!({"event": "web.api", "route": "jobs.profession", "status": "error"})],
+                "{name}: GET event"
+            );
+        } else {
+            assert_eq!(after.1, before.1, "{name}: event log");
+        }
     }
 
     // An id that is not text; then the same mark on the whole home is native.

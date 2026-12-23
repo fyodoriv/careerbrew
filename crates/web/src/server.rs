@@ -896,16 +896,7 @@ impl State {
                 let Some(message) = crate::profession::damaged_report(&self.ctx) else {
                     return Outcome::Forward("rust-19");
                 };
-                emit(
-                    self.root(),
-                    "web.api",
-                    vec![
-                        ("status", Canon::Str("error".into())),
-                        ("route", Canon::Str(route_name(path))),
-                        ("error", Canon::Str("JSONDecodeError".into())),
-                        ("ms", int(started.elapsed().as_millis() as i64)),
-                    ],
-                );
+                self.api_error(started, &route_name(path), "JSONDecodeError");
                 (500, json::error(message))
             }
         };
@@ -1066,7 +1057,14 @@ impl State {
             {
                 let python = self.on_demand.get().map(Backend::python)?;
                 let fields = crate::profession::request_fields(body).ok()?;
-                Some(crate::profession::check(&self.ctx, python, &fields))
+                Some(
+                    crate::profession::check(&self.ctx, python, &fields).map_err(|error| {
+                        if let Some(class) = error.class {
+                            self.api_error(t0, &act_route(path), class);
+                        }
+                        (error.status, error.message)
+                    }),
+                )
             }
             crate::profession::PATH => crate::profession_views::post(&self.ctx, &parsed),
             p if p.starts_with("/api/inbox/") || p.starts_with("/api/inbox-group/") => {
@@ -1094,6 +1092,19 @@ impl State {
             Ok(data) => send_json(200, &data, &[]),
             Err((code, message)) => send_json(code, &json::error(message), &[]),
         }))
+    }
+
+    fn api_error(&self, started: Instant, route: &str, class: &str) {
+        emit(
+            self.root(),
+            "web.api",
+            vec![
+                ("status", Canon::Str("error".into())),
+                ("route", Canon::Str(route.into())),
+                ("error", Canon::Str(class.into())),
+                ("ms", int(started.elapsed().as_millis() as i64)),
+            ],
+        );
     }
 
     fn api_act(&self, started: Instant, path: &str, status: &str) {
