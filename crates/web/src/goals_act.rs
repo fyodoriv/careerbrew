@@ -872,12 +872,12 @@ fn day_plan(
     let zone = careerbrew_tutor::local_zone(root);
     let file = planner.plan_canon(day, &built, &|wall| {
         let naive = DateTime::from_timestamp_micros(wall)?.naive_utc();
-        let secs = zone
-            .from_local_datetime(&naive)
-            .earliest()?
-            .offset()
-            .fix()
-            .local_minus_utc();
+        // Python's default fold uses the offset before a clock change.
+        let offset = match zone.offset_from_local_datetime(&naive).earliest() {
+            Some(offset) => offset,
+            None => chrono_tz::GapInfo::new(&naive, &zone)?.begin?.1,
+        };
+        let secs = offset.fix().local_minus_utc();
         let sign = if secs < 0 { '-' } else { '+' };
         (secs % 60 == 0).then(|| {
             format!(
