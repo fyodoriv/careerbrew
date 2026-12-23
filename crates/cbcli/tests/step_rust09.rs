@@ -1293,9 +1293,19 @@ fn feed_pull_keeps_stored_rows_and_obeys_the_connector_policy() {
     );
     const PLAIN: (&str, &str) = (".plaintext", "");
     const ARGS: &[&str] = &["work", "feed", "pull"];
+    const ORIGINAL: (&str, &str) = (
+        "work/feed/originals.jsonl",
+        r#"{"id":"prior","at":"2026-10-20T12:00:00Z","original":{"counter":18446744073709551617}}
+"#,
+    );
+    const EMPTY_QUERIES: (&str, &str) = (
+        "work/connectors.yaml",
+        "connectors: [{kind: slack, token: 'env:CB_PULL_TEST', feed_queries: []}]",
+    );
     let fixtures = repo().join("tests/fixtures/http/feed");
     for (label, mut h) in [
-        ("page", empty_home("page", &[PLAIN, OLD, PAGES])),
+        ("page", empty_home("page", &[PLAIN, OLD, ORIGINAL, PAGES])),
+        ("default searches", empty_home("default-searches", &[PLAIN, OLD, EMPTY_QUERIES])),
         ("chat", empty_home("chat", &[PLAIN, OLD, CHAT])),
         ("denied", empty_home("denied", &[
             PLAIN, OLD, PAGES, PLUGIN_LOCK,
@@ -1310,6 +1320,10 @@ fn feed_pull_keeps_stored_rows_and_obeys_the_connector_policy() {
         let (out, _) = compare_live(&h, ARGS, true, label);
         let saved = std::fs::read_to_string(h.data.join(OLD.0)).unwrap();
         assert!(saved.contains("prior"));
+        if label == "page" {
+            let originals = std::fs::read_to_string(h.data.join(ORIGINAL.0)).unwrap();
+            assert!(originals.contains("18446744073709551617"));
+        }
         if label == "denied" {
             assert_eq!(out.code, Some(1));
             assert_eq!(saved, OLD.1);
@@ -1321,6 +1335,26 @@ fn feed_pull_keeps_stored_rows_and_obeys_the_connector_policy() {
             assert!(saved.lines().count() > 1);
         }
     }
+    let revoked = tempfile::tempdir().unwrap();
+    let chat = revoked.path().join("slack.com");
+    std::fs::create_dir(&chat).unwrap();
+    std::fs::write(
+        chat.join("api_auth.test.json"),
+        r#"{"ok":false,"error":"token_revoked"}"#,
+    )
+    .unwrap();
+    let mut h = empty_home("revoked", &[PLAIN, OLD, CHAT]);
+    with_env(
+        &mut h,
+        "CAREERBREW_HTTP_FIXTURES",
+        revoked.path().to_str().unwrap(),
+    );
+    with_env(&mut h, "CB_PULL_TEST", "synthetic");
+    let (out, _) = compare_live(&h, ARGS, true, "revoked");
+    assert_eq!(out.code, Some(1));
+    assert!(out
+        .stdout
+        .contains("slack error: token_revoked (fix: a user token with search:read)"));
     let h = empty_home(
         "bad-batch",
         &[PLAIN, OLD, PAGES, ("work/feed/feed-cycle.json", "{")],
