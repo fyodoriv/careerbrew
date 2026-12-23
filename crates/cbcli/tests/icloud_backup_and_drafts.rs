@@ -74,7 +74,13 @@ fn opt_in(home: &Home) -> Context {
 /// `backup.create()`: one verified archive per target.
 fn create(home: &Home, context: &Context) -> Vec<PathBuf> {
     let targets = context.targets().unwrap();
-    backup::create(&home.root, &home.key, &targets, &backup_stamp()).unwrap()
+    careerbrew_vault::synthetic_transfer::write_legacy_fixture(
+        &home.root,
+        &home.key,
+        &targets,
+        &backup_stamp(),
+    )
+    .unwrap()
 }
 
 #[test]

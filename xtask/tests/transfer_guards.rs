@@ -3,6 +3,7 @@ use careerbrew_vault::{
     backup, bulk, open, seal,
     store::Store,
     sync,
+    synthetic_transfer::write_legacy_fixture,
     transfer::{Context, TransferError},
 };
 use std::{fs, os::unix::fs::symlink, path::Path, process::Command};
@@ -100,13 +101,13 @@ fn external_keys_and_bundles_round_trip() {
     let first = backup::load_key(&root, &key, true).unwrap();
     assert!(backup::load_key(&root, &key, false).unwrap() == first);
     assert_eq!(
-        backup::create(&root, &key, &targets, "clean")
+        write_legacy_fixture(&root, &key, &targets, "clean")
             .unwrap()
             .len(),
         1
     );
     fs::write(root.join("record.txt"), "synthetic").unwrap();
-    let paths = backup::create(&root, &key, &targets, "filled").unwrap();
+    let paths = write_legacy_fixture(&root, &key, &targets, "filled").unwrap();
     assert!(backup::verify(&paths[0], &key, &root, None).unwrap() > 0);
 
     let created = sync::pair_init(&pair, &root).unwrap();
@@ -172,7 +173,7 @@ fn a_bundle_blocks_bulk_encryption_before_any_mutation() {
         let key = base.join("backup.key");
         let saved = backup::load_key(&root, &key, true).unwrap();
         let source = if kind == "backup" {
-            backup::create(&root, &key, &[base.join("backups")], "test")
+            write_legacy_fixture(&root, &key, &[base.join("backups")], "test")
                 .unwrap()
                 .remove(0)
         } else {
@@ -224,7 +225,7 @@ fn a_missing_key_is_never_replaced_for_sealed_files() {
         fs::write(&path, &original).unwrap();
         fs::remove_file(&key).unwrap();
         let error =
-            backup::create(&root, &key, std::slice::from_ref(&backups), "test").unwrap_err();
+            write_legacy_fixture(&root, &key, std::slice::from_ref(&backups), "test").unwrap_err();
         assert_eq!(error.python_kind(), "VaultError");
         assert!(error.message(&path).contains("missing"));
         assert!(!key.try_exists().unwrap());

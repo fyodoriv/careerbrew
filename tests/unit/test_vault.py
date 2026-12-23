@@ -3,7 +3,7 @@ import os
 
 import pytest
 
-from careerbrew import backup, notion_import, privacy, store, vault
+from careerbrew import keyfile, notion_import, privacy, store, vault
 from careerbrew.cli import main
 
 from .conftest import CANARIES, FIXTURES
@@ -89,14 +89,14 @@ def test_notion_bundle_and_library_are_sealed_after_import(home):
 
 def test_the_key_lives_outside_the_data_root_with_owner_only_access(home):
     store.write_json(home / "jobs" / "a.json", {})
-    key = backup.key_path()
+    key = keyfile.key_path()
     assert home not in key.parents and oct(os.stat(key).st_mode)[-3:] == "600"
 
 
 def test_a_lost_key_is_never_silently_replaced(home):
     store.write_json(home / "jobs" / "a.json", {"k": 1})
-    backup.key_path().unlink()
+    keyfile.key_path().unlink()
     vault._fernet.cache_clear()
     with pytest.raises(vault.VaultError, match="missing"):
         store.write_json(home / "jobs" / "b.json", {"k": 2})
-    assert not backup.key_path().exists(), "no new key was made"
+    assert not keyfile.key_path().exists(), "no new key was made"

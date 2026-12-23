@@ -306,7 +306,7 @@ fn serve(args: &[String], env: &Env) -> Outcome {
             return done(page.to_owned());
         }
     }
-    if let Some(outcome) = routed::run(args, env) {
+    if let Some(outcome) = routed::run(args, env, &reg) {
         return outcome;
     }
     if let Some(outcome) = steps::run(args, env, &reg) {

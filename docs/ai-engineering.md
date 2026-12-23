@@ -60,6 +60,9 @@ The hosted tests (`xtask/tests/mutate_exercises.rs`) run the same check on every
 When one passes, add a test.
 If the change answers like the reference, list it with one line of why in `scripts/mutate-exercises-equivalent.yaml`.
 
+`tests/unit/test_ai_course.py` also grades an empty answer and one that always returns the first expected value.
+No exercise accepts either.
+
 ## How to start
 
 From the careerbrew repo, pick a folder outside it for the guides:

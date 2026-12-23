@@ -181,7 +181,6 @@ src/careerbrew/__main__.py,port,rust-26,Runtime capability; tests port with the 
 src/careerbrew/actions.py,port,rust-03,Runtime capability; tests port with the capability
 src/careerbrew/agent_workflows.py,port,rust-03,Runtime capability; tests port with the capability
 src/careerbrew/approvals.py,port,rust-04,Runtime capability; tests port with the capability
-src/careerbrew/backup.py,port,rust-06,Key lifecycle provider extracted rust-05; archives/restore rust-06
 src/careerbrew/calendar.py,port,rust-08,Runtime capability; tests port with the capability; pure clock helpers extracted in rust-02
 src/careerbrew/changes.py,port,rust-24,Full changes orchestration here; pure hash provider extracted in rust-02
 src/careerbrew/charts.py,port,rust-24,Runtime capability; tests port with the capability

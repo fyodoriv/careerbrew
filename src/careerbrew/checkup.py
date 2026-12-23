@@ -62,9 +62,7 @@ def _pushable(url: str) -> bool:
 def cloud_step() -> Step:
     if machine.role() != "corporate":
         return {"step": "no cloud-synced data or backups (personal role: not required)", "ok": True, "fix": ""}
-    from . import backup
-
-    found = [x for x in [machine.cloud_synced(paths.data_root()), *(machine.cloud_synced(t) for t in backup.configured_targets())] if x]
+    found = [x for x in [machine.cloud_synced(paths.data_root()), *(machine.cloud_synced(t) for t in config.configured_backup_targets(os.environ.get("RESTIC_REPOSITORY")))] if x]
     return {"step": f"no cloud-synced data or backups ({', '.join(sorted(set(found))) or 'none found'})", "ok": not found, "fix": "careerbrew machine ready" if found else ""}
 
 

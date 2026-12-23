@@ -55,7 +55,7 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("work_wrap_minutes", D::Int(30), P::Int(0, 240), "the /work day switches to wrap-up this many minutes before work_end: the loops keep running, tomorrow's handoff is written, and one reminder pops up (with notify_events on); at work_end the day ends by itself"),
     ("work_days", D::Ints(&[0, 1, 2, 3, 4]), P::Days, "workdays, Monday=0"),
     ("timezone", D::Str(""), P::Same, "IANA time zone; empty means the system one"),
-    ("backup_targets", D::Strs(&[]), P::List, "backup folders, comma-separated (empty: ~/Backups/careerbrew)"),
+    ("backup_targets", D::Strs(&[]), P::List, "local restic repositories, comma-separated (empty: ~/Backups/careerbrew)"),
     ("backup_icloud", D::Bool(false), P::Bool, "also write each encrypted backup to iCloud Drive/careerbrew (opt-in; refused on a corporate machine)"),
     ("serve_port", D::Int(8765), P::Int(1024, 65535), "port of the local web app"),
     ("web_cache_seconds", D::Int(300), P::Int(0, 3600), "web views answer a repeat from memory until a data file, a setting, or the clock changes, at most this long (calendar feeds); 0: off"),
