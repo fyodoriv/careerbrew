@@ -313,7 +313,7 @@ fn median(values: impl Iterator<Item = f64>) -> Option<f64> {
     values.sort_by(f64::total_cmp);
     match values.len() {
         0 => None,
-        n if n % 2 == 0 => Some((values[n / 2 - 1] + values[n / 2]) / 2.0),
+        n if n.is_multiple_of(2) => Some((values[n / 2 - 1] + values[n / 2]) / 2.0),
         n => Some(values[n / 2]),
     }
 }
@@ -358,7 +358,7 @@ pub fn grouped(text: String) -> String {
         .map_or((unsigned, ""), |(int, frac)| (int, frac));
     let mut out = negative.to_owned();
     for (index, ch) in whole.chars().enumerate() {
-        if index != 0 && (whole.len() - index) % 3 == 0 {
+        if index != 0 && (whole.len() - index).is_multiple_of(3) {
             out.push(',');
         }
         out.push(ch);
@@ -370,8 +370,8 @@ pub fn grouped(text: String) -> String {
     out
 }
 
-fn currency<'a>(me: &'a Private, country: &'a Country) -> &'a str {
-    me.currency
+fn currency<'a>(owner: &'a Private, country: &'a Country) -> &'a str {
+    owner.currency
         .as_deref()
         .filter(|s| !s.is_empty())
         .unwrap_or(country.currency)
@@ -385,8 +385,8 @@ fn convert(report: &Report, amount: f64, from: &str, to: &str) -> Option<f64> {
 }
 
 fn pay_facts(rows: &[&Row], report: &Report, country: &Country) -> Pay {
-    let me = &report.private;
-    let currency = currency(me, country);
+    let owner = &report.private;
+    let currency = currency(owner, country);
     let mut floor_share = None;
     let mut band = |basis, current: Option<f64>, own_currency: Option<&str>| {
         let names: BTreeMap<_, _> = rows
@@ -415,7 +415,7 @@ fn pay_facts(rows: &[&Row], report: &Report, country: &Country) -> Pay {
                 currency,
             )
         });
-        if let Some(floor) = me
+        if let Some(floor) = owner
             .pay_floor
             .filter(|n| *n != 0.0 && !bands.is_empty() && basis == "base")
         {
@@ -449,11 +449,11 @@ fn pay_facts(rows: &[&Row], report: &Report, country: &Country) -> Pay {
                 .map(|(m, c)| rounded((m / c - 1.0) * 100.0, 1)),
         }
     };
-    let base = band("base", me.current_base, me.current_base_currency.as_deref());
+    let base = band("base", owner.current_base, owner.current_base_currency.as_deref());
     let total = band(
         "total",
-        me.current_total,
-        me.current_total_currency.as_deref(),
+        owner.current_total,
+        owner.current_total_currency.as_deref(),
     );
     Pay {
         currency: currency.into(),
@@ -608,10 +608,10 @@ fn gaps(
     out
 }
 
-fn own_level(me: &Private) -> Option<usize> {
+fn own_level(owner: &Private) -> Option<usize> {
     LEVELS
         .iter()
-        .position(|level| Some(*level) == me.education.as_deref())
+        .position(|level| Some(*level) == owner.education.as_deref())
 }
 
 fn first_step(name: &str, gaps: &[Gap]) -> String {
@@ -664,8 +664,8 @@ pub struct Estimate {
 }
 
 impl Estimate {
-    fn new(me: &Private, jobs_low: usize, jobs_high: usize, offer: &Rate) -> Self {
-        let planned = (me.hours_week * me.weeks / me.hours_application).floor() as usize;
+    fn new(owner: &Private, jobs_low: usize, jobs_high: usize, offer: &Rate) -> Self {
+        let planned = (owner.hours_week * owner.weeks / owner.hours_application).floor() as usize;
         let n_low = planned.min(jobs_low);
         let n_high = planned.min(jobs_high);
         Self {
@@ -734,7 +734,7 @@ impl Computed<'_> {
 pub fn compute(report: &Report) -> Result<Computed<'_>, String> {
     report.validate().map_err(str::to_owned)?;
     let q = &report.question;
-    let me = &report.private;
+    let owner = &report.private;
     let country = rules::country(&q.country).unwrap();
     let rows = RowsByRule::new(report, country);
     let checks: BTreeMap<_, _> = report
@@ -747,8 +747,8 @@ pub fn compute(report: &Report) -> Result<Computed<'_>, String> {
             Ok((rule.clone(), Check::new(count, sample, rule)))
         })
         .collect::<Result<_, String>>()?;
-    let offer = Rate::new(me.funnel.offer, me.funnel.applied, (0.002, 0.02));
-    let screen = Rate::new(me.funnel.screen, me.funnel.applied, (0.02, 0.10));
+    let offer = Rate::new(owner.funnel.offer, owner.funnel.applied, (0.002, 0.02));
+    let screen = Rate::new(owner.funnel.screen, owner.funnel.applied, (0.02, 0.10));
     let p = (screen.low * SWITCH.0 + screen.high * SWITCH.1) / 2.0;
     let stop = (0.0 < p && p < 1.0).then(|| (0.1_f64.ln() / (1.0 - p).ln()).ceil() as u64);
     let at_ms = chrono::DateTime::parse_from_rfc3339(&report.at)
@@ -803,16 +803,16 @@ pub fn compute(report: &Report) -> Result<Computed<'_>, String> {
             .collect();
         let mut needed = vec![opening_rule];
         let mut inputs = json!({
-            "country": q.country, "place": q.place, "hours_week": me.hours_week, "weeks": me.weeks,
-            "hours_application": me.hours_application, "offer_rate_low": offer.low, "offer_rate_high": offer.high,
+            "country": q.country, "place": q.place, "hours_week": owner.hours_week, "weeks": owner.weeks,
+            "hours_application": owner.hours_application, "offer_rate_low": offer.low, "offer_rate_high": offer.high,
             "offer_rate_from": offer.source, "switch_low": SWITCH.0, "switch_high": SWITCH.1, "switch_from": "assumption",
         });
         let mut shares = Vec::new();
         let enough =
-            own_level(me).map(|own| texted.iter().filter(|r| r.education.level <= own).count());
+            own_level(owner).map(|own| texted.iter().filter(|r| r.education.level <= own).count());
         if let Some(enough) = enough.filter(|_| !texted.is_empty()) {
             needed.push("education".into());
-            inputs["education"] = json!(me.education);
+            inputs["education"] = json!(owner.education);
             shares.push(checks["education"].spread(enough as f64 / texted.len() as f64));
         }
         let mut pay = pay_facts(
@@ -826,7 +826,7 @@ pub fn compute(report: &Report) -> Result<Computed<'_>, String> {
         );
         if let Some((low, high)) = pay.floor_share {
             needed.push("pay".into());
-            inputs["pay_floor"] = json!(me.pay_floor);
+            inputs["pay_floor"] = json!(owner.pay_floor);
             shares.push((checks["pay"].spread(low).0, checks["pay"].spread(high).1));
         }
         let any_open = openings.found > 0 || !again.is_empty() || !asks.is_empty();
@@ -863,7 +863,7 @@ pub fn compute(report: &Report) -> Result<Computed<'_>, String> {
             BTreeMap::new()
         };
         let education = json!({
-            "own": me.education, "read": texted.len(), "enough": if read { enough } else { None },
+            "own": owner.education, "read": texted.len(), "enough": if read { enough } else { None },
             "levels": level_counts, "checked": read, "onet": report.occupations.get(&meaning.soc).map(|o| o.education.clone()).unwrap_or_else(|| json!({})),
         });
         let openings_text = openings.count_text(again.len(), asks.len());
@@ -893,7 +893,7 @@ pub fn compute(report: &Report) -> Result<Computed<'_>, String> {
                     .count() as f64
                     / here as f64
             };
-            let new = most as f64 * recent * me.weeks / (52.0 / 12.0);
+            let new = most as f64 * recent * owner.weeks / (52.0 / 12.0);
             let (low_share, high_share) = shares
                 .into_iter()
                 .fold((1.0, 1.0), |(a, b), (c, d)| (a * c, b * d));
@@ -913,7 +913,7 @@ pub fn compute(report: &Report) -> Result<Computed<'_>, String> {
             if most == 0 {
                 format!("{name}: every sample row was wrong, so no opening counts here. Change the job titles of this meaning and check again.")
             } else if high > 0 {
-                let value = Estimate::new(me, low, high, &offer);
+                let value = Estimate::new(owner, low, high, &offer);
                 let kind = match q.place.as_str() {
                     "any" => "any workplace",
                     "office" => "in an office",
@@ -921,7 +921,7 @@ pub fn compute(report: &Report) -> Result<Computed<'_>, String> {
                 };
                 let mut clauses = vec![
                     format!("{}, {kind}", country.name),
-                    format!("within {} weeks", general(me.weeks)),
+                    format!("within {} weeks", general(owner.weeks)),
                 ];
                 if !inputs["education"].is_null() {
                     clauses
@@ -1002,14 +1002,14 @@ pub fn compute(report: &Report) -> Result<Computed<'_>, String> {
 }
 
 fn may_fit(row: &Row, report: &Report, country: &Country) -> bool {
-    let me = &report.private;
-    if row.has_text && own_level(me).is_some_and(|own| row.education.level > own) {
+    let owner = &report.private;
+    if row.has_text && own_level(owner).is_some_and(|own| row.education.level > own) {
         return false;
     }
     let high = row
         .pay_here(country, "base")
-        .and_then(|p| convert(report, p.high.as_f64()?, &p.currency, currency(me, country)));
-    !me.pay_floor
+        .and_then(|p| convert(report, p.high.as_f64()?, &p.currency, currency(owner, country)));
+    !owner.pay_floor
         .zip(high)
         .is_some_and(|(floor, high)| floor != 0.0 && high < floor)
 }
@@ -1091,23 +1091,23 @@ fn unread(report: &Report, country: &Country, education: &[&Row], ask_count: usi
     } else {
         "No national job bank was read for this country. The counts come from tech company boards and Hacker News, so they are too low for most other jobs."
     }.into());
-    let me = &report.private;
-    if own_level(me).is_none() {
+    let owner = &report.private;
+    if own_level(owner).is_none() {
         out.push("Your education is not set, so no verdict says if it is enough: careerbrew jobs profession set --set education=bachelor".into());
     }
     let has_amount = |n: Option<f64>| n.is_some_and(|n| n != 0.0);
-    if me.currency.as_deref().is_none_or(str::is_empty)
-        && ((has_amount(me.current_total)
-            && me
+    if owner.currency.as_deref().is_none_or(str::is_empty)
+        && ((has_amount(owner.current_total)
+            && owner
                 .current_total_currency
                 .as_deref()
                 .is_none_or(str::is_empty))
-            || has_amount(me.current_base)
-            || has_amount(me.pay_floor))
+            || has_amount(owner.current_base)
+            || has_amount(owner.pay_floor))
     {
         out.push(format!("Your pay has no currency, so it was read as {}: careerbrew jobs profession set --set currency=CAD", country.currency));
     }
-    if !has_amount(me.pay_floor) {
+    if !has_amount(owner.pay_floor) {
         out.push("Your pay floor is not set, so no verdict includes pay: careerbrew jobs profession set --set pay_floor=100000".into());
     }
     out.extend([
