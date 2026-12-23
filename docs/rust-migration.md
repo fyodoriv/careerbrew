@@ -8109,6 +8109,13 @@ the lesson directly, even when a different card is due. It skips the
 strategy, goals and practice history. A missing ID prints the drill list
 hint and exits 1. An empty ID uses the scheduler as in Python.
 
+**Closed-input drill sessions (#1727).** Compare the session prompt
+with the [Python loop](../src/careerbrew/cli.py) (2026) in hosted
+`native-cli`. The native scheduler should match the due review, pre-due
+lesson, staff topic and AI track with zero grades saved. Keep any case
+that differs on the Python path. A malformed attempt must exit 64
+before any write. Interactive input still goes to Python.
+
 **Drill progress (#1719).** The native report reads cards, attempts and
 readiness together without creating a vault key. It keeps the bank order
 for tied topics and the first occurrence for tied missed criteria.
