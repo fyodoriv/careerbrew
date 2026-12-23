@@ -352,7 +352,28 @@ impl Prepared {
         Some(terms)
     }
 
-    /// The writes of `plugins.add`, in Python's order.
+    /// Revoke the default destination's consent before the plugin becomes active.
+    fn end_posthog_consent(
+        &self,
+        ctx: &Ctx,
+        store: &careerbrew_vault::store::Store,
+    ) -> Option<Option<String>> {
+        let saved = super::rust05::editable_settings(&ctx.root, store)?;
+        if matches!(super::rust24::get(&saved, "telemetry_consent"), Some(Canon::Str(answer)) if answer == "yes")
+        {
+            super::rust05::edit_setting(&ctx.root, store, &saved, "telemetry_consent", None)?;
+        }
+        let path = ctx.root.join("telemetry.json");
+        let mut state = super::rust24::json_map(store, &path)?;
+        if super::rust24::get(&state, "telemetry_consent_time").is_some() {
+            state.retain(|(key, _)| key != &s("telemetry_consent_time"));
+            store
+                .write_json_if_changed(&path, &Canon::Map(state))
+                .ok()?;
+        }
+        settings_after(ctx, store, &self.manifest)
+    }
+
     pub(super) fn apply(&self, ctx: &Ctx) -> Option<()> {
         self.apply_source(ctx, "local-folder", s(&self.local_text), std::iter::empty())
     }
@@ -366,7 +387,11 @@ impl Prepared {
         self.apply_source(ctx, source, Canon::Null, release_fields)
     }
 
-    fn stage_copy(&self, plugins: &Path) -> Option<tempfile::TempDir> {
+    fn stage_copy(
+        &self,
+        plugins: &Path,
+        store: &careerbrew_vault::store::Store,
+    ) -> Option<tempfile::TempDir> {
         // Older installers left a fixed staging tree after a copy failure.
         let old = plugins.join(".staging");
         match std::fs::symlink_metadata(&old) {
@@ -388,6 +413,20 @@ impl Prepared {
                 std::fs::copy(self.source.join(relative), &target).ok()?;
             }
         }
+        // Validate the copy before consent or the installed tree changes.
+        // Dropping the temporary directory also cleans up on refusal.
+        let staged = store
+            .read_yaml(
+                &staging.join(careerbrew_setup::plugins::MANIFEST),
+                Canon::Null,
+                false,
+            )
+            .ok()?;
+        if value::from_canon(&staged) != self.manifest
+            || careerbrew_setup::plugins::validate_manifest(&self.manifest, staging).is_err()
+        {
+            return None;
+        }
         Some(scratch)
     }
 
@@ -402,24 +441,21 @@ impl Prepared {
         let store = vault.store();
         let plugins = ctx.root.join("plugins");
         std::fs::create_dir_all(&plugins).ok()?;
-        let scratch = self.stage_copy(&plugins)?;
+        let scratch = self.stage_copy(&plugins, &store)?;
         let staging = scratch.path();
         let dest = plugins.join(&self.name);
+        let company_sink = matches!(
+            self.manifest["policy"]["telemetry_sink"]["kind"].as_str(),
+            Some("splunk-hec" | "off")
+        );
+        let (telemetry_lock, settings_text) = if company_sink {
+            let lock =
+                careerbrew_vault::lock::acquire_exact(&ctx.root.join("telemetry.lock")).ok()?;
+            (Some(lock), self.end_posthog_consent(ctx, &store)?)
+        } else {
+            (None, self.settings_text.clone())
+        };
         if self.refresh_first_install.is_some() {
-            // Do not replace the installed copy if the source changed
-            // between preflight and staging.
-            let staged = store
-                .read_yaml(
-                    &staging.join(careerbrew_setup::plugins::MANIFEST),
-                    Canon::Null,
-                    false,
-                )
-                .ok()?;
-            if value::from_canon(&staged) != self.manifest
-                || careerbrew_setup::plugins::validate_manifest(&self.manifest, staging).is_err()
-            {
-                return None;
-            }
             // Like copytree, apply directory modes after copying children.
             for (relative, is_dir) in self.entries.iter().rev() {
                 if *is_dir {
@@ -434,7 +470,7 @@ impl Prepared {
         std::fs::rename(staging, &dest).ok()?;
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o700)).ok()?;
-        if let Some(text) = &self.settings_text {
+        if let Some(text) = &settings_text {
             store
                 .write_text(&ctx.root.join("settings.yaml"), text)
                 .ok()?;
@@ -464,9 +500,36 @@ impl Prepared {
         store
             .write_json(&ctx.root.join("plugins.lock.json"), &lock)
             .ok()?;
+        drop(telemetry_lock);
         emit_fields(&ctx.root, "plugin.add", &[("status", s("ok"))]);
         Some(())
     }
+}
+
+/// Report an invalid sink before the native path copies any plugin files.
+fn sink_refusal(
+    ctx: &Ctx,
+    store: &careerbrew_vault::store::Store,
+    source: &str,
+) -> Option<Outcome> {
+    let source = crate::events::expand_user(source, std::env::var("HOME").ok())?;
+    let path = Path::new(&source).join(careerbrew_setup::plugins::MANIFEST);
+    if !std::fs::symlink_metadata(&path).ok()?.is_file() {
+        return None;
+    }
+    let manifest = value::from_canon(&store.read_yaml(&path, Canon::Null, false).ok()?);
+    let policy = manifest.get("policy")?.as_object()?;
+    let error = careerbrew_setup::plugins::check_telemetry_sink(policy).err()?;
+    let plain = match ctx.say_terms() {
+        Some(terms) => careerbrew_policy::outputs::redact(&error.message, &terms),
+        None => "invalid policy.telemetry_sink".to_owned(),
+    };
+    Some(Outcome {
+        stdout: format!("error: {plain}\n"),
+        stderr: String::new(),
+        code: 2,
+        emit_event: false,
+    })
 }
 
 /// `plugin add <folder> [--allow-exec]` (`cli.cmd_plugin_add`).
@@ -484,6 +547,9 @@ pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let allow_exec = args.flag("allow_exec");
     let source = crate::events::expand_user(args.text("source")?, std::env::var("HOME").ok())?;
     let source = std::env::current_dir().ok()?.join(source);
+    if let Some(refused) = sink_refusal(ctx, &store, source.to_str()?) {
+        return Some(refused);
+    }
     let prepared = prepare_source(
         ctx,
         &store,
@@ -526,6 +592,9 @@ pub(super) fn serve_refresh(
     allow_exec: bool,
     first: &str,
 ) -> Option<Outcome> {
+    if let Some(refused) = sink_refusal(ctx, store, source) {
+        return Some(refused);
+    }
     let prepared = prepare_source(
         ctx,
         store,
@@ -641,29 +710,52 @@ mod tests {
         std::fs::create_dir_all(plugins.join(".staging")).unwrap();
         std::fs::create_dir(&source).unwrap();
         std::fs::write(source.join("first"), "first").unwrap();
+        let manifest = careerbrew_setup::plugins::MANIFEST;
+        std::fs::write(source.join(manifest), "name: fixture\nversion: '1'\n").unwrap();
+        let store = careerbrew_vault::store::Store::new(scratch.path(), false, &|_| {
+            Err(careerbrew_vault::atomic::StoreError::NoKey)
+        });
         let prepared = Prepared {
             source: source.clone(),
             entries: vec![
                 (PathBuf::from("first"), false),
                 (PathBuf::from("second"), false),
+                (PathBuf::from(manifest), false),
             ],
             local_text: String::new(),
             name: "fixture".into(),
             version: "1".into(),
-            manifest: Value::Null,
+            manifest: careerbrew_setup::serde_json::json!({"name": "fixture", "version": "1"}),
             settings_text: None,
             allow_exec: false,
             refresh_first_install: None,
             prior_entries: Vec::new(),
             other_plugins: Vec::new(),
         };
-        assert!(prepared.stage_copy(&plugins).is_none());
+        assert!(prepared.stage_copy(&plugins, &store).is_none());
         assert_eq!(std::fs::read_dir(&plugins).unwrap().count(), 0);
         std::fs::write(source.join("second"), "second").unwrap();
-        let files = prepared.stage_copy(&plugins).unwrap();
+        let files = prepared.stage_copy(&plugins, &store).unwrap();
         assert_eq!(
             std::fs::read_to_string(files.path().join("second")).unwrap(),
             "second"
+        );
+        drop(files);
+
+        // Simulate the source gaining an unsupported sink after preflight.
+        let installed = plugins.join("fixture");
+        std::fs::create_dir(&installed).unwrap();
+        std::fs::write(installed.join(manifest), "name: fixture\nversion: '1'\n").unwrap();
+        std::fs::write(
+            source.join(manifest),
+            "name: fixture\nversion: '1'\npolicy:\n  telemetry_sink: {kind: 'file', path: /var/log/cb.jsonl}\n",
+        )
+        .unwrap();
+        assert!(prepared.stage_copy(&plugins, &store).is_none());
+        assert_eq!(std::fs::read_dir(&plugins).unwrap().count(), 1);
+        assert_eq!(
+            std::fs::read_to_string(installed.join(manifest)).unwrap(),
+            "name: fixture\nversion: '1'\n"
         );
     }
 }

@@ -429,6 +429,7 @@ dependencies = [
  "careerbrew-policy",
  "careerbrew-projects",
  "careerbrew-setup",
+ "careerbrew-sources",
  "careerbrew-teacher",
  "careerbrew-tutor",
  "careerbrew-vault",
