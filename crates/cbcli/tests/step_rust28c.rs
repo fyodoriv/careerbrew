@@ -115,7 +115,23 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
         files: &[],
     });
     for args in FORMS {
-        assert!(!assert_same(&home, args, false, "rust28c-note"));
+        let focus = *args == ["work", "focus"];
+        assert_eq!(assert_same(&home, args, focus, "rust28c-note"), focus);
+    }
+    let edited = prepare_setup(&Setup {
+        id: "rust28c-edited-pm-draft",
+        cli: &[],
+        files: &[(
+            "day/pm-2026-11-30.md",
+            "Today:\n- Shipped a synthetic fix.\n",
+        )],
+    });
+    for args in [
+        &["day", "send", "--via", "email"][..],
+        &["day", "send", "--via", "slack"],
+        &["day", "pm-grade", "--json"],
+    ] {
+        assert_same(&edited, args, true, "saved PM draft");
     }
 
     // A pin with an offset is refused: the work hours use the local zone.

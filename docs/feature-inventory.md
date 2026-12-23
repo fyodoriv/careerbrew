@@ -140,7 +140,7 @@ Today's plan uses the time left in the workday, including when you approve a goa
 
 **Setup (3/5)** — Projects, ladder and evidence improve the draft.
 
-The native PM send checks the saved day log, shown draft and Slack send state before writing a new draft. If a record is unreadable, the command names the affected record and asks you to restore it before retrying.
+Native PM send and PM grade use a saved edit when one exists. Slack send checks for earlier attempts under the send lock. The native PM send checks the saved day log, shown draft and Slack send state before writing a new draft. If a record is unreadable, the command names the affected record and asks you to restore it before retrying.
 
 - **Actions** — `day.send`, `day.pm-sent`, `day.pm-grade`, `work.promise.outcomes`
 - **Stories** — `US-59`, `US-88`, `US-110`
@@ -256,7 +256,7 @@ Accepting a suggestion to mark a task done closes it without recording hours.
 
 If the native loop command reports an unreadable loop record, restore `day/loops.json` from a good backup. If the day watcher holds the shutdown lock, stop it before you retry `careerbrew day loop end`.
 
-The native handoff can read existing promise links in project files written in YAML flow style. Work plans use saved project priority when ranking tasks. Standup accepts YAML row files with project fields and source links.
+The native handoff can read existing promise links in project files written in YAML flow style. Work plans and the daily schedule use saved project priority when ranking tasks. Standup accepts YAML row files with project fields and source links.
 
 - **Actions** — `day.run`, `day.update`, `day.check`, `day.start`, `day.active`, `day.history`, `day.render`, `day.question.add`, `day.question.list`, `day.question.recheck`, `day.question.close`, `day.loop`
 - **Stories** — `US-52`, `US-94`, `US-96`, `US-100`, `US-102`, `US-103`, `US-104`, `US-105`, `US-124`, `US-127`

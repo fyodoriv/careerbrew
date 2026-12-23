@@ -2263,6 +2263,28 @@ fn day_plan_matches_python() {
         true,
         "scheduled task",
     );
+    let linked = prepare_setup(&Setup {
+        id: "ranked-daily-plan",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nrun_pages: false\nproject_priority: [alpha]\n",
+            ),
+            (
+                "work/projects.yaml",
+                "projects: {alpha: {title: Synthetic, tasks: [t1], sources: []}}\n",
+            ),
+            (
+                "work/tasks.yaml",
+                "tasks: [{id: t1, title: Synthetic task, status: open, estimate_h: 1}]\n",
+            ),
+        ],
+    });
+    for args in [&["day", "plan"][..], &["day", "next"]] {
+        assert_same(&linked, args, true, "ranked linked task");
+    }
     let label = "day.plan";
     for setup in [
         &PLAN_PAGES_OFF,

@@ -245,7 +245,11 @@ pub fn settings(store: &Store, root: &Path, wide: bool) -> Option<Cfg> {
             // alike by `calendar.local_tz()` and the native clock.
             "pm_slack" if wide => cfg.slack = text()?.to_string(),
             "timezone" if wide && zone_ok(text()?) => {}
-            "project_priority" if matches!(value, Canon::List(l) if l.is_empty()) => {}
+            "project_priority" if matches!(value, Canon::List(items) if items.iter().all(|v| matches!(v, Canon::Str(s) if !s.contains(['\n', '\r'])))) =>
+            {
+                cfg.inputs.priorities =
+                    careerbrew_projects::project_priority::entries(root).ok()?;
+            }
             k if UNREAD.contains(&k) || k.starts_with("time_baseline_") => {}
             _ => return None,
         }

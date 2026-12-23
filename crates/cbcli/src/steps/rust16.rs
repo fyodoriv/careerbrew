@@ -3577,6 +3577,8 @@ fn stored_plan(store: &careerbrew_vault::store::Store, path: &Path) -> Option<bo
 fn has_planner_inputs(ctx: &Ctx) -> bool {
     ctx.root.join("work/tasks.yaml").exists()
         || ctx.root.join(careerbrew_day::loader::GOALS).exists()
+        || ctx.root.join(careerbrew_day::loader::PROJECTS).exists()
+        || ctx.root.join(careerbrew_day::meetings::FILE).exists()
 }
 
 /// `day next`: "Work hours are over" from a minute before work end, else
