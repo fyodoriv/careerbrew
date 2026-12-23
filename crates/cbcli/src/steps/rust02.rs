@@ -79,9 +79,7 @@ pub(super) fn company_command(
     json_only: bool,
     ctx: &Ctx,
 ) -> Option<Outcome> {
-    if ctx
-        .root
-        .join(super::PLUGIN_LOCK)
+    if careerbrew_setup::plugins::lock_path(&ctx.root)
         .symlink_metadata()
         .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
     {
