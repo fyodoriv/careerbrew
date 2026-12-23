@@ -10692,3 +10692,11 @@ The key file has mode 600 before it holds the key.
 - `day render` redacts its page lines once.
 - A day row with a summary, link or step text that is not a string goes to Python.
 - A promotion plan keeps its own ladder and level, and again needs the machine's own time zone.
+
+### Native work project list --json with stored records (#1698)
+
+- **Hypothesis**: Rust can list projects in a plugin home with the same redaction without a second run in Python.
+- **Measurement**: Run `gh workflow run ci.yml --ref <branch> -f part=native-cli` with a project, an installed plugin and a plugin term. Compare output, exit code, stored files and event rows with the Python command.
+- **Success**: At least 1 populated home served natively with 0 parity differences and 0 writes on refusal.
+- **Pivot**: At 1 mismatch narrow the input before any write. Stop at 1 repeated action.
+- **Anchor**: Python command implementation in `src/careerbrew/cli.py` (2026), issue #1698.
