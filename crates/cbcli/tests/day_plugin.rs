@@ -385,15 +385,26 @@ fn day_start_names_the_plugin_refresh_after_a_plugin_folder_moved() {
     assert!(text.contains(line), "{text}");
 }
 
-/// An installed `/work` folder with a symbolic link is one Python reads, so
-/// the native start refuses it, and it must do so before a checkout moves.
+/// Python skips a symbolic link in an installed `/work` folder, so the start
+/// serves it, the checkout moves and its result is kept.
 #[test]
-fn day_start_refuses_a_linked_work_copy_before_it_moves_a_checkout() {
+fn day_start_skips_a_link_in_an_installed_work_copy() {
     let (_temp, base, case) = served("start", |_| {});
     let before = behind(&base);
     let copy = base.join(".claude/commands/work");
     std::fs::create_dir_all(&copy).unwrap();
     std::os::unix::fs::symlink(base.join("src"), copy.join("linked")).unwrap();
+    report_for(&base, &copy);
+    let out = native(&base.join("data"), &base, &case).output().unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    assert_ne!(
+        git(&base.join("src"), &base, &["rev-parse", "HEAD"]),
+        before
+    );
+}
+
+/// A stand-in `agentbrew` that reports `copy` as the installed `/work`.
+fn report_for(base: &Path, copy: &Path) {
     let source = repo().join("commands/work.md").canonicalize().unwrap();
     let report = json!({"version": 1, "commands": [{"sourcePath": source, "targets": [
         {"agent": "claude-code", "ready": true, "status": "ready", "path": copy}
@@ -401,16 +412,42 @@ fn day_start_refuses_a_linked_work_copy_before_it_moves_a_checkout() {
     let tool = base.join("bin/agentbrew");
     std::fs::write(&tool, format!("#!/bin/sh\nprintf '%s\\n' '{report}'\n")).unwrap();
     std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let data = base.join("data");
-    let files = tree(&data);
-    let out = native(&data, &base, &case).output().unwrap();
-    assert_eq!(out.status.code(), Some(64));
-    assert!(out.stdout.is_empty());
-    assert!(tree(&data) == files, "the data folder changed");
-    assert_eq!(
-        git(&base.join("src"), &base, &["rev-parse", "HEAD"]),
-        before
-    );
+}
+
+/// The step list is read again after the refresh, so a skill that the refresh
+/// brought is not saved as unresolved.
+#[test]
+fn day_start_reads_a_step_that_the_refresh_brought() {
+    let (_temp, base, mut case) = served("start-json", |case| {
+        case["files"]["settings.yaml"] =
+            json!("timezone: Etc/UTC\nwork_checkouts: ['~/.claude']\nwork_steps: [/demo-new]\n");
+    });
+    case["args"] = json!(["start", "--json"]);
+    // The owner's skills folder is a checkout one commit behind.
+    let upstream = base.join("skills-upstream");
+    std::fs::create_dir_all(&upstream).unwrap();
+    git(&upstream, &base, &["init", "-q", "-b", "main"]);
+    std::fs::write(upstream.join("README.md"), "skills\n").unwrap();
+    git(&upstream, &base, &["add", "-A"]);
+    git(&upstream, &base, &["commit", "-qm", "test: create skills"]);
+    let url = upstream.display().to_string();
+    git(&base, &base, &["clone", "-q", &url, ".claude"]);
+    let skill = upstream.join("skills/demo-new");
+    std::fs::create_dir_all(&skill).unwrap();
+    std::fs::write(
+        skill.join("SKILL.md"),
+        "---\ndescription: New.\n---\nDo it.\n",
+    )
+    .unwrap();
+    git(&upstream, &base, &["add", "-A"]);
+    git(&upstream, &base, &["commit", "-qm", "test: add the skill"]);
+    let out = native(&base.join("data"), &base, &case).output().unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    assert!(base.join(".claude/skills/demo-new/SKILL.md").is_file());
+    let got: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let rows = got["preflight"].as_array().unwrap();
+    let files = rows.iter().find(|r| r["check"] == "step-files").unwrap();
+    assert_eq!(files["ok"], json!(true), "{files}");
 }
 
 /// A terminal shows the missing paths, so the JSON text passes the terms.

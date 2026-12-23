@@ -10936,6 +10936,7 @@ These still hand over to Python:
 - every other condition the same command already hands over in a home with no plugin.
 
 `day start` checks the installed `/work` folders before it moves a checkout, so a hand-over moves nothing.
+After the refresh it reads the steps again, as Python's preflight does, and it skips links in those folders.
 When a plugin's folder moved, it prints Python's `careerbrew plugin refresh` line.
 `day check --json` redacts sensitive terms in its `preflight` findings, which Python does not.
 

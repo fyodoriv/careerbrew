@@ -96,6 +96,14 @@ def inputs():
         case("suggest-missing", ["suggest", "--plugin", "demo", "--what", " ", "--why", "w", "--accept", " "]),
         case("suggest-unknown", ["suggest", "--plugin", "other", "--what", "w", "--why", "y", "--accept", "a"]),
     ]
+    # A plugin command in a subfolder, named by one of the owner's own steps.
+    nested = {
+        **home,
+        "settings.yaml": "timezone: Etc/UTC\nwork_checkouts: []\nwork_steps: ['/team:review']\n",
+        "plugins/demo/careerbrew-plugin.yaml": json.dumps({**manifest, "provides": {"skills": "skills", "commands": "commands"}}),
+        "plugins/demo/commands/team/review.md": "---\ndescription: Review the team queue.\n---\nReview the queue.\n",
+    }
+    first.append(case("run-subfolder", ["run", "--json"], nested))
     seeded = {**home, "day/suggestions.jsonl": rows}
     first.append(case("suggest-again", suggest, seeded))
     return first

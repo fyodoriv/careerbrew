@@ -986,14 +986,14 @@ fn report_ready(report: &Value, source: &str, required: &[&str]) -> bool {
     })
 }
 
-/// Every `*.md` under `dir` (`Path.rglob`). None refuses a symbolic link
-/// inside, or a folder it cannot list.
+/// Every `*.md` under `dir` (`Path.rglob`), symbolic links left out as
+/// Python leaves them out. None refuses a folder it cannot list.
 fn markdown_under(dir: &Path, out: &mut Vec<PathBuf>) -> Option<()> {
     for entry in std::fs::read_dir(dir).ok()? {
         let path = entry.ok()?.path();
         let meta = std::fs::symlink_metadata(&path).ok()?;
         if meta.file_type().is_symlink() {
-            return None;
+            continue;
         }
         if path
             .file_name()
@@ -1925,7 +1925,7 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     checks.extend(mcp_rows(&home)?);
     // The folder rows run again after the fast-forwards, on the new files. A
     // folder that only Python reads must refuse before a checkout moves.
-    workflow_rows(&repo, &home, &plan.steps, &agents, &plan.installed)?;
+    let folders = workflow_rows(&repo, &home, &plan.steps, &agents, &plan.installed)?;
 
     // Writes start here: `pm_promises.reconcile` and `plan.build` take the
     // sent-day lock and the feed lock.
@@ -1934,13 +1934,17 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     for (i, (top, why, _)) in found.iter().enumerate() {
         refresh.push((refresh_one(top), why.clone(), duplicate_of[i].clone()));
     }
-    checks.extend(workflow_rows(
-        &repo,
-        &home,
-        &plan.steps,
-        &agents,
-        &plan.installed,
-    )?);
+    // Python's preflight builds the plan again: a refresh may bring a step's
+    // file. A checkout has moved, so nothing refuses from here on.
+    let fresh = plan_with(
+        ctx,
+        Opts {
+            started: true,
+            ..Opts::default()
+        },
+    );
+    let steps = fresh.as_ref().map_or(&plan.steps, |p| &p.steps);
+    checks.extend(workflow_rows(&repo, &home, steps, &agents, &plan.installed).unwrap_or(folders));
     checks.push(cron_row(&goal));
     let (status, why) = if need_signin.is_empty() {
         ("none needed", String::new())
