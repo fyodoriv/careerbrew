@@ -134,8 +134,7 @@ pub fn cfg(root: &Path) -> Option<StandupCfg> {
     })
 }
 
-/// `standup.window(now)`, or None when Python would raise or when the
-/// start day has a UTC offset change (its wall time could read two ways).
+/// `standup.window(now)`, using the standup zone and the local schedule.
 pub fn window(root: &Path, cfg: &StandupCfg) -> Option<StandupWindow> {
     let tz = when::zone(&cfg.tz).ok()?;
     let end = when::into(&py_now(root)?, tz);
@@ -152,16 +151,6 @@ pub fn window(root: &Path, cfg: &StandupCfg) -> Option<StandupWindow> {
             let start_wall = start_naive.and_utc().timestamp();
             if start_wall + cfg.minutes * 60 <= end_wall {
                 let start = when::attach(start_naive, tz);
-                let offsets: Vec<i32> = [day.and_hms_opt(0, 0, 0)?, day.and_hms_opt(23, 59, 59)?]
-                    .into_iter()
-                    .map(|naive| when::attach(naive, tz).offset().local_minus_utc())
-                    .collect();
-                if offsets
-                    .iter()
-                    .any(|o| *o != start.offset().local_minus_utc())
-                {
-                    return None;
-                }
                 let label = "%a %b %d, %H:%M";
                 return Some(StandupWindow {
                     range: standup::Window {

@@ -336,7 +336,11 @@ fn work_answers_as_python_on_every_home() {
             queued_promise_close(&home);
         }
     }
-    team_standup();
+    recorded_standup(include_str!("fixtures/web_team_standup.json"), PINNED);
+    recorded_standup(
+        include_str!("fixtures/web_standup_clock.json"),
+        "2026-03-08T03:25:00-04:00",
+    );
     source_health();
     locked_decision_views();
     saved_activity();
@@ -459,9 +463,8 @@ fn source_health() {
     }
 }
 
-fn team_standup() {
-    let fixture: Value =
-        serde_json::from_str(include_str!("fixtures/web_team_standup.json")).unwrap();
+fn recorded_standup(fixture: &str, now: &str) {
+    let fixture: Value = serde_json::from_str(fixture).unwrap();
     let home = tempfile::tempdir().unwrap();
     let root = home.path().join("data");
     for (name, text) in fixture["files"].as_object().unwrap() {
@@ -472,7 +475,7 @@ fn team_standup() {
     std::env::set_var("HOME", home.path());
     std::env::set_var("CAREERBREW_HOME", &root);
     std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
-    clock(PINNED, "UTC");
+    clock(now, "UTC");
     let state = State::new(
         Context::from_env().unwrap(),
         PORT,
