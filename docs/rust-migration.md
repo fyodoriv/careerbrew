@@ -12614,3 +12614,15 @@ Team defaults and direct settings writes use the native IANA time zone validator
 The settings table shows nested values and uses UTF-8 for international text when the caller supports it.
 The terminal secret prompt reads from the controlling terminal with echo off.
 It sends the value to the Keychain tool through stdin without including the value in arguments or output.
+
+## Native plugin release sources (#1834)
+
+- **Hypothesis**: Native plugin installation, refresh and update can verify SSH-signed releases without changing plugin metadata or relaxing signature and pin checks.
+- **Measurement**: Run `gh workflow run ci.yml --ref refactor/1834-native-plugin-sources -f part=native-cli` on synthetic local Git repositories and release tags.
+- **Success**: 0 plugin file or metadata differences for supported releases and 0 changes to the installed plugin on a verification failure.
+- **Pivot**: At 1 mismatch or unverified install, keep the affected input class open.
+- **Anchor**: Setup and storage handover inventory (2026), issue #1834.
+
+The Git installer checks an SSH-signed annotated tag against the trusted signer before selecting its commit.
+Refresh checks the stored tag object ID again. A moved tag fails before the installed copy changes.
+A fresh Git-backed install and reinstallation of one compatible plugin reuse the local installer and keep the original installation timestamp.
