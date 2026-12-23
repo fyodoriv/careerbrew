@@ -1103,5 +1103,7 @@ fn team_feed_reads_project_priority_even_with_no_events() {
     fs::write(plugin.join("careerbrew-plugin.yaml"),
         "name: demo\nversion: '1'\npolicy:\n  agent_may_read_business: false\nteam_settings: teams.yaml\nsettings_defaults:\n  project_priority: [alpha]\n",
     ).unwrap();
-    refuses(&h, args);
+    let got = common::observe(&h, args, &Side::Native);
+    assert_eq!(got.code, Some(0), "{got:?}");
+    assert!(got.stdout.starts_with("no kept teammate events"));
 }

@@ -1635,6 +1635,40 @@ fn team_remove_changes_only_the_local_roster_with_plugin_members() {
 }
 
 #[test]
+fn plugin_team_priority_and_required_feed_source_match_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "plugin-feed-priority-source",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            DEMO_PLUGIN_LOCK,
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\npolicy:\n  agent_may_read_business: false\nteam_settings: teams.yaml\nsettings_defaults:\n  project_priority: [alpha]\nlive:\n  sources: inputs.yaml\n",
+            ),
+            ("plugins/demo/teams.yaml", "example: {}\n"),
+            (
+                "plugins/demo/inputs.yaml",
+                "sources:\n- name: chat\n  kind: chat\n  adapter: file\n  required: true\n  inbox: /nonexistent/synthetic-inbox.json\n",
+            ),
+        ],
+    });
+    let (feed, _) = compare_live(&home, &["work", "team", "feed"], true, "inherited priority");
+    assert_eq!(feed.code, Some(0), "{feed:?}");
+    assert!(feed.stdout.starts_with("no kept teammate events"));
+    let (cycle, _) = compare_live(
+        &home,
+        &["work", "feed", "cycle", "--json"],
+        true,
+        "required plugin input without a saved batch",
+    );
+    assert_eq!(cycle.code, Some(1), "{cycle:?}");
+    assert!(cycle.stdout.contains("\"not_stored\": [\"chat\"]"));
+}
+
+#[test]
 fn empty_plugin_sources_feed_cycle_and_team_add_match_python() {
     strict("2026-11-20T09:00:00+00:00");
     let home = prepare_setup(&Setup {

@@ -12825,3 +12825,8 @@ scaffold. A plugin registered while Git runs keeps its entry. Research waits
 on the feed lock when the first import is still saving its events. Live
 cycles keep the fractional time in the saved cycle and its state, and review
 asks continue to the next CODEOWNERS location if the first file is empty.
+
+The native team feed reads inherited project priorities before it reports an
+empty feed. The plugin source fixture also compares a first feed cycle that
+needs a required source from the plugin, including the missing-coverage output
+and saved receipts.

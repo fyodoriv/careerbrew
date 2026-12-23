@@ -1399,11 +1399,16 @@ fn team_feed(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         .get("project_priority")
         .map(|(value, _)| careerbrew_setup::value::from_canon(value));
     let priority = settings.get("project_priority").or(defaults.as_ref());
+    if let Some(priority) = priority {
+        if !priority.as_array()?.iter().all(Value::is_string) {
+            return None;
+        }
+    }
     let empty = format!("no kept teammate events in the last {days} day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)");
     let path = feed::events_path(root);
     if absent(&path) {
         if !absent(&root.join("work/projects.yaml"))
-            || priority.is_some()
+            || settings.contains_key("project_priority")
             || settings.contains_key("selected_team")
         {
             return None;
@@ -1413,11 +1418,6 @@ fn team_feed(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     if !plain_or_absent(&path) || !super::rust14::context_ok(ctx) {
         return None;
-    }
-    if let Some(priority) = priority {
-        if !priority.as_array()?.iter().all(Value::is_string) {
-            return None;
-        }
     }
     let projects = super::rust18::peek_map_yaml(&root.join("work/projects.yaml"))?;
     if let Some(records) = projects.get("projects") {
