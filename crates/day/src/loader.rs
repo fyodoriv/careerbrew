@@ -259,9 +259,11 @@ fn planner_settings(
         {
             continue;
         }
-        if !(matches!(key.as_str(), "work_start" | "work_end" | "work_days")
-            || (grading && matches!(key.as_str(), "target_level" | "pm_report_title"))
-            || (web && matches!(key.as_str(), "ladder" | "target_level" | "project_priority")))
+        if !(matches!(
+            key.as_str(),
+            "work_start" | "work_end" | "work_days" | "project_priority" | "ladder"
+        ) || ((grading || web) && key == "target_level")
+            || (grading && key == "pm_report_title"))
         {
             return None;
         }

@@ -21,7 +21,10 @@ import types
 from pathlib import Path
 from typing import Any
 
-from careerbrew import backup, cli, machine, store, sync, vault
+from careerbrew import cli, machine, store, sync, vault
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tests.oracles import legacy_archive as backup  # noqa: E402
 
 CANARY = "SYNTHETIC-RUST06-CANARY-7Q9"
 
@@ -519,10 +522,10 @@ def _cli_handlers(base: Path) -> dict[str, Any]:
         outputs[name] = {"exit": code, "stdout": text}
 
     invoke("data-status", cli.cmd_data_status, types.SimpleNamespace())
-    invoke("backup-create", cli.cmd_backup_create, types.SimpleNamespace())
+    invoke("backup-create", backup.cmd_backup_create, types.SimpleNamespace())
     archive = backup.latest()
-    invoke("backup-verify", cli.cmd_backup_verify, types.SimpleNamespace(file=str(archive)))
-    invoke("backup-restore", cli.cmd_backup_restore, types.SimpleNamespace(file=str(archive), dest=str(w.base / "restored")))
+    invoke("backup-verify", backup.cmd_backup_verify, types.SimpleNamespace(file=str(archive)))
+    invoke("backup-restore", backup.cmd_backup_restore, types.SimpleNamespace(file=str(archive), dest=str(w.base / "restored")))
     key = sync.pair_init()
     invoke("pair-join", cli.cmd_pair_join, types.SimpleNamespace(key=key))
     bundle = w.base / "handler.cbsync"

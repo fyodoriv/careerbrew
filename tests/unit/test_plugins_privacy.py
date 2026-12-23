@@ -4,9 +4,10 @@ import subprocess
 
 import pytest
 
-from careerbrew import backup, events, models, plugins, privacy
+from careerbrew import events, models, plugins, privacy
 from careerbrew.cli import main
 from careerbrew.work import evidence, promo
+from tests.oracles import legacy_archive as backup
 
 from .conftest import CANARIES
 

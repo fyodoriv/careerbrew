@@ -96,9 +96,20 @@ fn personal_ids(events: &[Value]) -> Option<BTreeSet<String>> {
     Some(out)
 }
 
-/// Never-read notes tie for oldest. Keep Python's file order and check
-/// every source, including those beyond the five displayed in the log.
-fn housekeeping(file: &Canon, now: DateTime<FixedOffset>) -> Option<Vec<String>> {
+struct StaleSource {
+    project: String,
+    kind: String,
+    reference: String,
+    age: Option<f64>,
+    limit: u64,
+}
+
+/// Projects keep their file order for tied ages. Reference sources are not stale.
+fn stale_sources(
+    file: &Canon,
+    now: DateTime<FixedOffset>,
+    memory_only: bool,
+) -> Option<Vec<StaleSource>> {
     let Canon::Map(top) = file else { return None };
     let Canon::Map(projects) = careerbrew_day::loader::field(top, "projects")? else {
         return None;
@@ -115,30 +126,101 @@ fn housekeeping(file: &Canon, now: DateTime<FixedOffset>) -> Option<Vec<String>>
             Some(value) => value.as_u64()?,
         };
         for source in project["sources"].as_array()? {
-            if source["reference"] == true {
+            let explicit = match source.get("reference") {
+                None | Some(Value::Null) => None,
+                Some(value) => Some(value.as_bool()?),
+            };
+            if explicit == Some(true) {
                 continue;
             }
-            let path = source["ref"].as_str()?;
-            if source["kind"] != "memory" || path.is_empty() || path.contains("://") {
+            let reference = source["ref"].as_str()?;
+            let kind = source["kind"].as_str()?;
+            if [name.as_str(), kind, reference]
+                .iter()
+                .any(|text| text.contains(['\n', '\r']))
+                || reference.is_empty()
+                || (memory_only && (kind != "memory" || reference.contains("://")))
+            {
                 return None;
             }
-            let (rank, age) = if careerbrew_day::truthy(source.get("checked_at")) {
+            if explicit.is_none() && reference.contains("://") {
+                if !projects::reference_reason(source).is_empty() {
+                    continue;
+                }
+                // An unmarked URL can depend on the plugin's allowed hosts and readers.
+                if kind == "url" {
+                    return None;
+                }
+            }
+            let age = if careerbrew_day::truthy(source.get("checked_at")) {
                 let checked = DateTime::parse_from_rfc3339(source["checked_at"].as_str()?).ok()?;
                 let elapsed = (now - checked).num_microseconds()? as f64 / 1_000_000.0 / 86_400.0;
-                // Compare the exact age. Python only rounds for display and sorting.
                 if elapsed <= limit as f64 {
                     continue;
                 }
-                let days = careerbrew_reports::py_round(elapsed, 1);
-                (days, format!("{days:.1} days"))
+                Some(careerbrew_reports::py_round(elapsed, 1))
             } else {
-                (f64::INFINITY, "ever".to_owned())
+                None
             };
-            notes.push((rank, format!("{name}: memory {path} not read for {age}")));
+            notes.push(StaleSource {
+                project: name.clone(),
+                kind: kind.to_owned(),
+                reference: reference.to_owned(),
+                age,
+                limit,
+            });
         }
     }
-    notes.sort_by(|a, b| b.0.total_cmp(&a.0));
-    Some(notes.into_iter().take(5).map(|(_, line)| line).collect())
+    notes.sort_by(|a, b| {
+        let age = |source: &StaleSource| source.age.unwrap_or(f64::INFINITY);
+        age(b).total_cmp(&age(a))
+    });
+    Some(notes)
+}
+
+/// The day log still uses its memory-source scope.
+fn housekeeping(file: &Canon, now: DateTime<FixedOffset>) -> Option<Vec<String>> {
+    Some(
+        stale_sources(file, now, true)?
+            .into_iter()
+            .take(5)
+            .map(|s| {
+                let age = s
+                    .age
+                    .map_or_else(|| "ever".to_owned(), |days| format!("{days:.1} days"));
+                format!(
+                    "{}: {} {} not read for {age}",
+                    s.project, s.kind, s.reference
+                )
+            })
+            .collect(),
+    )
+}
+
+pub(super) fn stale_warnings(file: Option<&Canon>, now: DateTime<FixedOffset>) -> Option<String> {
+    let Some(file) = file else {
+        return Some(String::new());
+    };
+    let notes = stale_sources(file, now, false)?;
+    let mut output = String::new();
+    for s in notes.iter().take(3) {
+        let age = match s.age {
+            None => "never checked".to_owned(),
+            Some(days) => format!("{}d ago", super::super::rust18::py_g(days)?),
+        };
+        use std::fmt::Write;
+        writeln!(output, "stale: {} {} {} ({age}, limit {}d) -> read it, then careerbrew work project check {} {}", s.project, s.kind, s.reference, s.limit, s.project, s.reference).ok()?;
+    }
+    if notes.len() > 3 {
+        use std::fmt::Write;
+        writeln!(
+            output,
+            "stale: {} more (careerbrew work project list)",
+            notes.len() - 3
+        )
+        .ok()?;
+    }
+    Some(output)
 }
 
 /// A cache record made by `store.cached`. The readers still decide which

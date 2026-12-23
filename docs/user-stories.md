@@ -288,9 +288,9 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Mode**: job helper
 - **As** an employee, **I want** an encrypted, verified backup, **so that** a lost laptop does not lose my case.
 - **Acceptance criteria**:
-  - Given my data, when I run `backup create`, then each target gets an encrypted file that verifies.
-  - Given a changed backup file, when I verify it, then verification fails.
-  - Given `backup_icloud` set to true, when I run `backup create`, then an encrypted copy also lands in iCloud Drive/careerbrew and restores (off by default; refused on a corporate machine).
+  - Given my data, when I run `backup create`, then each configured repository gets an encrypted snapshot that verifies.
+  - Given a damaged snapshot, when I verify it, then verification fails.
+  - Given `backup_icloud` set to true, when I run `backup create`, then an encrypted snapshot also lands in iCloud Drive/careerbrew and restores (off by default; refused on a corporate machine).
 - **Metric**: share of `backup.create` runs that verify. **Target**: 100%.
 - **Skill**: `skills/careerbrew-weekly-review`
 - **Web views**: none

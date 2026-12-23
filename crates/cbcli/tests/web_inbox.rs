@@ -304,20 +304,25 @@ fn an_unattached_source_for_a_prep_project_hands_over_unwritten() {
 }
 
 #[test]
-fn an_unsupported_priority_pattern_forwards_before_writing() {
+fn an_open_priority_bracket_is_literal_during_acceptance() {
     let record = fixture();
-    let (ids, _) = plain(&record);
     let home = Home::new(&record, "plain");
-    home.write(
-        "settings.yaml",
-        "timezone: Etc/UTC\nproject_priority: ['sync=sync[']\n",
-    );
-    forwards(
-        &home,
-        &format!("/api/inbox/{}/accept", ids[0]),
-        &json!({}),
-        "a priority pattern the native planner cannot read",
-    );
+    let settings = "timezone: Etc/UTC\nproject_priority: ['sync=sync[']\n";
+    home.write("settings.yaml", settings);
+    // No task contains this literal, so the saved Python acceptance still applies.
+    let case = record["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|case| case["name"] == "plain/accept")
+        .unwrap();
+    let (status, answer) = served(&home.post(case["path"].as_str().unwrap(), &case["body"]));
+    assert_eq!(json!(status), case["status"]);
+    assert_eq!(answer, case["answer"].as_str().unwrap());
+    let mut expected_files = case["files"].clone();
+    expected_files["settings.yaml"] = settings.into();
+    assert_eq!(home.files(), expected_files);
+    assert_eq!(home.events(), case["events"]);
 }
 
 #[test]

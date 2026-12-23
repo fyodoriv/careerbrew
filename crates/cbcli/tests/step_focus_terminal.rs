@@ -177,7 +177,7 @@ fn the_terminal_form_matches_python() {
         cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
         files: &[PLAIN, SETTINGS, TASKS],
     });
-    assert_refused_tty(&plugin, FOCUS, "a plugin");
+    assert_same_tty(&plugin, FOCUS, "a plugin on the owner's terminal");
 
     strict("2026-11-30T18:00:00");
     same("tty-focus-after-hours", &[PLAIN, SETTINGS, TASKS]);

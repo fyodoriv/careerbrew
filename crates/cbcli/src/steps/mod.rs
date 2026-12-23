@@ -223,7 +223,16 @@ impl Ctx<'_> {
     /// Check terminal writes before reading plugin policy or taking a lock.
     /// Off a terminal each writer keeps its existing policy and output.
     pub fn terminal_write(&self) -> Option<bool> {
-        if !self.shows_business()? {
+        self.check_terminal_write(self.shows_business()?)
+    }
+
+    /// Use for writers whose confirmation is safe with a plugin installed.
+    pub(super) fn terminal_write_with_plugins(&self) -> Option<bool> {
+        self.check_terminal_write(self.terminal())
+    }
+
+    fn check_terminal_write(&self, shown: bool) -> Option<bool> {
+        if !shown {
             return Some(false);
         }
         if !unowned::utf8_stdout() {

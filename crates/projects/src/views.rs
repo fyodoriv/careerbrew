@@ -178,22 +178,27 @@ fn hostname(reference: &str) -> Option<String> {
 }
 
 impl Reading {
-    /// `bool(no_reader(ref, kind))`.
-    fn no_reader(&self, reference: &str, kind: &str) -> Option<bool> {
+    /// Why this reference has no reader in the effective plugin policy.
+    pub fn unreadable_reason(&self, reference: &str, kind: &str) -> Option<String> {
         if !reference.contains("://") {
-            return Some(false);
+            return Some(String::new());
         }
         let host = hostname(reference)?;
         let on = |known: &str| host == known || host.ends_with(&format!(".{known}"));
         if projects::SIGN_IN_HOSTS.iter().any(|known| on(known)) {
-            return Some(true);
+            return Some(format!(
+                "careerbrew has no reader for {host} links (they open a sign-in page)"
+            ));
         }
         let allowed = ["127.0.0.1", "localhost", "::1"].contains(&host.as_str())
             || self
                 .allowed_hosts
                 .as_ref()
                 .is_none_or(|hosts| hosts.iter().any(|known| on(known)));
-        Some(kind == "url" && !allowed && !self.agent_reads(kind))
+        if kind == "url" && !allowed && !self.agent_reads(kind) {
+            return Some(format!("careerbrew may not read {host} links (not in the plugin policy allowed_hosts; a plugin with agent_reads: [url] hands them to the agent)"));
+        }
+        Some(String::new())
     }
 
     fn agent_reads(&self, kind: &str) -> bool {
@@ -225,6 +230,19 @@ impl Reading {
         Some(path.is_file())
     }
 
+    /// The reader label shown by project lists and individual project views.
+    pub fn reader(&self, kind: &str, reference: &str) -> Option<&'static str> {
+        Some(if !self.unreadable_reason(reference, kind)?.is_empty() {
+            "you"
+        } else if self.agent_reads(kind) && !self.local_file(kind, reference)? {
+            "agent"
+        } else if ["memory", "url", "tracker", "repo", "doc", "chat"].contains(&kind) {
+            "careerbrew"
+        } else {
+            "you"
+        })
+    }
+
     fn source<'a>(&self, value: &'a Canon) -> Option<Source<'a>> {
         let pairs = map(value)?;
         let (Some(Canon::Str(kind)), Some(Canon::Str(reference))) =
@@ -239,21 +257,13 @@ impl Reading {
             Canon::Str(t) => Some(DateTime::parse_from_rfc3339(t).ok()?),
             _ => return None,
         };
-        let unreadable = self.no_reader(reference, kind)?;
+        let unreadable = !self.unreadable_reason(reference, kind)?.is_empty();
         let is_reference = match get(pairs, "reference") {
             Some(Canon::Bool(marked)) => *marked,
             None | Some(Canon::Null) => unreadable,
             _ => return None,
         };
-        let reader = if unreadable {
-            "you"
-        } else if self.agent_reads(kind) && !self.local_file(kind, reference)? {
-            "agent"
-        } else if ["memory", "url", "tracker", "repo", "doc", "chat"].contains(&kind.as_str()) {
-            "careerbrew"
-        } else {
-            "you"
-        };
+        let reader = self.reader(kind, reference)?;
         Some(Source {
             kind,
             reference,
@@ -793,14 +803,8 @@ pub fn rank(
     linked: &Map<String, Value>,
     dims: &dyn Fn(&str) -> Option<Vec<String>>,
 ) -> Option<Vec<Canon>> {
-    // `of_task` reads patterns with `fnmatch`; Rust's globs agree only on
-    // plain text, `*` and `?`.
-    for entry in entries {
-        for pattern in crate::strings(entry.get("match")) {
-            if pattern.contains(['[', ']']) {
-                return None;
-            }
-        }
+    if !crate::project_priority::patterns_supported(entries) {
+        return None;
     }
     let top = gaps.iter().map(|(_, p)| *p).reduce(f64::max).unwrap_or(0.0);
     let top = if top == 0.0 { 1.0 } else { top };

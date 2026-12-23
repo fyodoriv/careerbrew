@@ -12237,6 +12237,25 @@ The first census uses the audit heads for retained data (#1821,
 `9cdcdcd7c`), leak checks (#1824, `dfdb0a61`) and wrong targets (#1826,
 `9972ba84`). Preserve those controls when replacing the handover.
 
+### Remaining setup and transfer inputs (#1834)
+
+- **Hypothesis**: Native setup and transfer handlers can serve more routine inputs while preserving Python output, stored data and the allowed destinations.
+- **Measurement**: Compare synthetic fixtures with Python in hosted `native-cli`. Use `cargo xtask handover-ledger` to check the preserved baseline and count the remaining ports.
+- **Success**: At most 6 open ports for #1834 and 0 output, file or event differences on promoted inputs.
+- **Pivot**: At 1 difference or a write before handover, keep the affected input open.
+- **Anchor**: Input handover ledger and setup contract (#1834, 2026).
+
+The ledger keeps the original input keys. The narrower rows record which supported inputs still hand over and which damaged inputs should stop before the first write. The launcher can still use Python for these inputs during migration.
+
+| Area | Verified or promoted inputs | Inputs still handed to Python |
+| --- | --- | --- |
+| Visibility and secrets | Terminal `data show` with plugin terms. Hidden terminal input with the synthetic Keychain, including the denied backend message. | Terminal commands whose own renderer or write policy still depends on a plugin grant. |
+| Receipts and pairing | A request with prior guidance, receipt reads and decisions, and a pairing key linked to an existing or missing file outside the data root. | Repair unreadable receipt files and locks. Restore the pairing key or fix the key path when it cannot be written safely. |
+| Configuration and data | Team time zones, edits that preserve finite decimals, bulk encryption recovery and key-only views. | Shared settings shapes and file aliases that a reader cannot represent. Repair malformed YAML or restore a missing key before changing data. |
+| Setup and plugins | Repeated initialization, the personal role, a configured company plugin, and signed add, refresh and update with one compatible plugin. | Corporate role changes on used homes, setup with unsupported plugin sources, command deployment, multiple plugins or extensions, and moving or purging existing evidence. |
+| Sync | Live UTC export with a saved time zone, export through a link outside the data folder, paired corporate import using a weighted ladder, standard Base64 pairing keys, and existing saved decimal settings. | Supported transfer settings and paths outside the native reader. Restore invalid keys and repair unreadable or unsafe bundle paths before transferring. |
+| Backup | The two rows still belong to #1840. | The backup work package owns the remaining decisions and tests. |
+
 **Focus promotion context (#1831).** Quarter, Year and Company use the
 planner's task-link reader when a competency ID matches a stored task.
 They also show its project, if one links to the task. Focus explains a
@@ -12736,7 +12755,8 @@ A bad archive or a blocked destination stops with recovery instructions.
 Personal sync export keeps the saved ladder and target values, including JSON-compatible values an importer would ignore.
 Corporate import reads the base, plugin and user ladders through the shared ladder reader and keeps unrelated settings.
 The import rejects corporate exports and payloads that carry personal data.
-Corporate import retains finite decimal settings, and sync may read a linked pairing key outside the data root.
+Corporate import retains finite decimal settings, and sync reads pairing keys stored in standard or URL-safe Base64.
+Sync export can update a file through a link when the target is outside the data folder.
 A missing backup restore input reports the original file path and the file-not-found error class.
 
 ## Team settings and terminal secrets (#1834)
@@ -12890,6 +12910,46 @@ An Inbox plugin suggestion without a task can be acknowledged natively. The ackn
 
 An analyzed feed task accepted from Notifications checks the current ask under the feed lock before adding the task. The refusal for changed analysis keeps the task and notification files intact.
 
-The web day log can rebuild in a home with saved Indie records, job selections, job strategy, approval receipts and cache entries. The comparison checks that it leaves those records alone. Outlook device sign-in and proxy reads remain on the shared calendar row. Inbox decisions that change more records remain on the Inbox decision row.
+The web day log can rebuild in a home with saved Indie records, job selections, job strategy, approval receipts and cache entries. The comparison checks that it leaves those records alone. Proxy reads remain on the shared calendar row. Inbox decisions that change more records remain on the Inbox decision row.
 
 The Jobs strategy ignores liveness rows without a supported timestamp or verdict. The newest valid verdict still controls the posting.
+
+## Feed and connector input audit (#1833)
+
+The train X baseline leaves 17 port rows on #1833. This table names the input
+boundaries to cover or keep open. A supported input must have a Python
+comparison before its ledger row can close. A missing plugin tree remains
+a handover while an interrupted install could leave records incomplete.
+
+| Area | Inputs to check |
+| --- | --- |
+| Connector setup and collection | Proxy-aware verification and collection, interactive Outlook device sign-in, and connector kinds without a native reader. |
+| Mail and review | IMAP and mixed mailboxes, Outlook sources declared by a plugin, configured proxies, and terminal review output. |
+| Notification queue | Accepting or dismissing an inbox suggestion, settings inherited from a plugin, and unreadable or unusual queue records. |
+| Plugin scaffolding | Interactive setup, prior plugins with resources that can conflict, and an interrupted installation. |
+| Feed import and analysis | Standard input, home-relative paths, ordinary tool replies, and malformed input or unavailable records. |
+| Feed views and roster | Research files and standard input, plugin policy grants, configured plugin rosters, and malformed saved rows. |
+| Coverage and live cycles | Explicit source requirements, plugin sources, setup files, and cycles with a saved standup. |
+| Promotion and inbox | Installed ladders, saved team priorities, plugin proof and evidence files, and inputs whose model route is unavailable natively. |
+
+The routine cases in this package include home-relative feed inputs and live
+source files, explicit first-cycle requirements, dismissal of a goal proposal
+from the notification queue, and invalid Unicode promotion levels.
+
+The draft ledger has 14 ports. The broader configured live cycle,
+promotion and inbox, plugin roster actions, and team priority and source rows
+stay open until their inputs have Python comparisons. The rows for an interrupted plugin install and
+a notification action that risks losing work stay open. The other ports name
+standard input, proxy settings, missing source adapters, initial Outlook
+device sign-in, installed plugin resource overrides, interactive scaffolding,
+notification settings and actions, and live acquisition or standup publishing.
+The refusal notes cover damaged notification and feed records and paths to
+another user's home. Research checks saved records before creating its lock.
+If the feed changes under the lock or the save fails, Rust reports the error
+without replaying the operation in Python.
+
+Plugin creation reloads the installed registrations after Git initializes the
+scaffold. A plugin registered while Git runs keeps its entry. Research waits
+on the feed lock when the first import is still saving its events. Live
+cycles keep the fractional time in the saved cycle and its state, and review
+asks continue to the next CODEOWNERS location if the first file is empty.
