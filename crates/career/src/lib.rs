@@ -6,6 +6,7 @@
 //! design, like the Python modules. The standup report is a later slice.
 
 pub mod career_ops;
+pub mod center;
 pub mod clock;
 pub mod evidence;
 pub mod ladder_grade;

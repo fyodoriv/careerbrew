@@ -531,7 +531,7 @@ fn apply_queue<T>(
         return None;
     }
     let after = current(&rows, now.date_naive())?;
-    let (day, inputs) = plan_inputs(ctx, teacher, &rows, now)?;
+    let validated = plan_inputs(ctx, teacher, &rows, now)?;
     let mut data = read_for_save()?;
     if let Some(before) = data.upcoming.as_ref().filter(|g| truthy(g)) {
         let replaced = match &after {
@@ -566,8 +566,20 @@ fn apply_queue<T>(
     }
     updated(ctx, "upcoming", count);
     after_save();
-    // From here on a refusal would repeat the edit. Read tasks and the
-    // saved plan after the queue replacement, like Python's replan.
+    // Python can replace the queue without taking this lock. Reuse the
+    // validated study blocks only if they still match the saved queue.
+    // A refusal after the save would repeat the edit.
+    let Some(saved) = load(ctx, &path, now.date_naive()) else {
+        return Some(Err(failed()));
+    };
+    let (day, inputs) = if saved.queue == data.queue {
+        validated
+    } else {
+        let Some(fresh) = plan_inputs(ctx, teacher, &saved.queue, now) else {
+            return Some(Err(failed()));
+        };
+        fresh
+    };
     let Some(plan) = day_plan(ctx, day, inputs, now) else {
         return Some(Err(failed()));
     };

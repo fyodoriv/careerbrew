@@ -8,9 +8,17 @@ cb config set work_session_cap 2 >/dev/null
 
 # 1. One session per project, reused all day, under the cap.
 expect "$(cb work session open billing --id sess-a1)" "session sess-a1 opened and recorded as a session loop" "the agent opens a project's session"
+# Try another project while a slot is still free. The id belongs to billing.
+code=0
+out="$(cb work session open ledger --id sess-a1 2>&1)" || code=$?
+[ "$code" -eq 2 ] || fail "a session id in use on another project must exit 2 (got $code)"
+expect "$out" "belongs to another open session" "a project cannot take another project's session id"
+expect "$out" "work session list" "the refusal tells the caller how to find open sessions"
+refute "$out" "billing" "the refusal must not name the project that owns the id"
 cb work session open ledger --id sess-b2 >/dev/null
 expect "$(cb work session open billing)" "session sess-a1 reused" "later the same day the project gets its live session back"
-expect "$(cb work session open billing --id sess-a1)" "session sess-a1 reused" "the same id again is a reuse with exit 0, not a refusal (#221)"
+out="$(cb work session open billing --id sess-a1)"
+expect "$out" "session sess-a1 reused" "the same id again is a reuse with exit 0, not a refusal (#221)"
 out="$(cb work session open billing --id sess-two 2>&1 || true)"
 expect "$out" "already has a live session today" "error case: a second session for one project"
 expect "$out" 'careerbrew work session handoff sess-a1 "<status and next step>"' "the conflict explains how to record a handoff"

@@ -431,7 +431,16 @@ fn owner_goal(
         "topics":raw.split(',').map(str::trim).filter(|s|!s.is_empty()).collect::<Vec<_>>(),
         "minutes_per_day":args.int("minutes")?,
     });
-    match careerbrew_web::goals_act::set_owner_goal(vault, &repo()?, &goal, |_| {}, || {})? {
+    match careerbrew_web::goals_act::set_owner_goal(
+        vault,
+        &repo()?,
+        &goal,
+        |_| {
+            #[cfg(test)]
+            competing_goal::before_save(&ctx.root);
+        },
+        || {},
+    )? {
         Ok(line) => ok(format!("{line}\n"), 0),
         // The queue may already be saved. Do not repeat this edit.
         Err(_) => ok(
@@ -1915,4 +1924,76 @@ fn drill_session(
     out.push_str(&done);
     tutor_dir(vault)?;
     ok(out, 0)
+}
+
+#[cfg(test)]
+mod competing_goal {
+    use std::{cell::Cell, env, fs, path::Path, process::Command};
+
+    thread_local! {
+        static REPLACE: Cell<Option<&'static str>> = const { Cell::new(None) };
+    }
+
+    // A writer that does not take the directory lock can still replace the file.
+    pub(super) fn before_save(root: &Path) {
+        if let Some(text) = REPLACE.take() {
+            fs::write(root.join("goals.yaml"), text).unwrap();
+        }
+    }
+
+    fn check(args: &[&str], changed: &'static str) {
+        if env::var_os("CB_GOAL_WRITER_TEST").is_none() {
+            let home = tempfile::tempdir().unwrap();
+            let root = home.path().join("records");
+            fs::create_dir(&root).unwrap();
+            fs::write(root.join(".plaintext"), "").unwrap();
+            fs::write(root.join("settings.yaml"), "{}\n").unwrap();
+            fs::write(root.join("goals.yaml"), "queue: []\nlong_term: []\n").unwrap();
+            let result = Command::new(env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    std::thread::current().name().unwrap(),
+                    "--nocapture",
+                ])
+                .env_clear()
+                .env("HOME", home.path())
+                .env("CB_GOAL_WRITER_TEST", "1")
+                .env("CAREERBREW_HOME", &root)
+                .env("CAREERBREW_TEST_OWNER", "1")
+                .env("CAREERBREW_EVENTS", "on")
+                .env("DO_NOT_TRACK", "1")
+                .env("CAREERBREW_NOW", "2026-12-07T09:00:00+00:00")
+                .env("TZ", "UTC")
+                .output()
+                .unwrap();
+            assert!(result.status.success(), "{result:?}");
+            assert_eq!(
+                fs::read_to_string(root.join("goals.yaml")).unwrap(),
+                changed
+            );
+            assert_eq!(fs::read_dir(root).unwrap().count(), 3, "extra write");
+            return;
+        }
+        let args = args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();
+        REPLACE.set(Some(changed));
+        let result = crate::run(
+            &args,
+            &crate::Env {
+                columns: None,
+                stdout_is_terminal: false,
+                caps: crate::events::Caps::from_env(|_| None),
+            },
+        );
+        assert!(REPLACE.take().is_none(), "did not reach the final read");
+        assert_eq!(result.code, 64, "must hand over a competing edit");
+        assert!(result.stdout.is_empty() && !result.emit_event);
+    }
+
+    #[test]
+    fn changed_queue_refuses_before_saving_or_replanning() {
+        check(
+            &["goals", "set", "Learn graphs", "--kind", "learn"],
+            "queue: [{id: later, title: Later review, kind: learn}]\nlong_term: []\n",
+        );
+    }
 }

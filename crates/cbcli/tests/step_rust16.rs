@@ -2466,6 +2466,317 @@ fn terminal_reads_redact_private_terms_as_python_does() {
     }
 }
 
+/// `work session list` and `work promise list` on a terminal (#1420).
+/// A home with these files for one terminal list case. `Setup` holds static
+/// slices, so each case leaks its own small list.
+fn list_home(id: &'static str, files: &[(&'static str, String)]) -> Home {
+    let mut all = vec![("settings.yaml", "timezone: Etc/UTC\n")];
+    for (name, text) in files {
+        all.push((*name, Box::leak(text.clone().into_boxed_str())));
+    }
+    prepare_setup(&Setup {
+        id,
+        cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
+        files: Box::leak(all.into_boxed_slice()),
+    })
+}
+
+fn tty_sessions(handoff: &str) -> (&'static str, String) {
+    // Two rows with one day and one start time: the stored order decides.
+    let rows: Vec<_> = ["sess-7", "sess-8"]
+        .iter()
+        .map(|id| {
+            serde_json::json!({"day": "2026-11-20", "ended": "", "handoff": handoff, "id": id,
+                "project": "synth-zeta", "started": "2026-11-20T08:00:00+00:00"})
+        })
+        .collect();
+    (
+        "work/sessions.json",
+        serde_json::json!({"claims": [], "sessions": rows}).to_string(),
+    )
+}
+
+fn tty_promise(title: &str, to: &str, project: &str, promise: &str) -> (&'static str, String) {
+    (
+        "work/projects.yaml",
+        format!(
+            "projects:\n  promise-synth:\n    kind: promise\n    title: {title}\n{project}    promise:\n      to: {to}\n      due: '2026-11-19'\n      made_at: '2026-11-10T09:00:00+00:00'\n{promise}"
+        ),
+    )
+}
+
+#[test]
+fn terminal_session_lists_keep_order_and_long_or_broken_handoffs() {
+    strict(NOW);
+    let long = "Synthetic zeta ".repeat(600);
+    for (id, handoff) in [
+        ("tty-sessions-long", long.as_str()),
+        (
+            "tty-sessions-break",
+            "Synthetic first line\nzeta second line",
+        ),
+    ] {
+        let home = list_home(id, &[tty_sessions(handoff)]);
+        assert_same_tty(&home, &["work", "session", "list"], id);
+        // The full JSON with rows stays with Python.
+        assert_refused_tty(&home, &["work", "session", "list", "--json"], id);
+    }
+    let empty = list_home("tty-sessions-none", &[]);
+    for args in [
+        &["work", "session", "list"][..],
+        &["work", "session", "list", "--json"],
+    ] {
+        assert_same_tty(&empty, args, &format!("no sessions {args:?}"));
+    }
+}
+
+#[test]
+fn terminal_promise_lists_refuse_control_characters() {
+    strict(NOW);
+    for (id, title, to) in [
+        ("tty-promise-break", "\"Synthetic\\npromise\"", "Sam"),
+        ("tty-promise-tab", "Synthetic", "\"Sam\\tExample\""),
+    ] {
+        let home = list_home(id, &[tty_promise(title, to, "", "")]);
+        assert_refused_tty(&home, &["work", "promise", "list"], id);
+        // JSON escapes them, so that form is served.
+        assert_same_tty(&home, &["work", "promise", "list", "--json"], id);
+    }
+}
+
+#[test]
+fn terminal_promise_lists_cover_odd_titles_closed_rows_and_none() {
+    strict(NOW);
+    let number = list_home("tty-promise-number", &[tty_promise("7", "Sam", "", "")]);
+    for args in [
+        &["work", "promise", "list"][..],
+        &["work", "promise", "list", "--json"],
+    ] {
+        assert_refused_tty(&number, args, &format!("number title {args:?}"));
+    }
+    let untitled = list_home("tty-promise-untitled", &[tty_promise("''", "Sam", "", "")]);
+    let closed = list_home(
+        "tty-promise-closed",
+        &[tty_promise(
+            "Synthetic zeta promise",
+            "Sam",
+            "    archived_at: '2026-11-18T09:00:00+00:00'\n",
+            "      closed: done\n",
+        )],
+    );
+    let none = list_home("tty-promise-none", &[]);
+    for (home, label) in [
+        (&untitled, "empty title"),
+        (&closed, "closed"),
+        (&none, "none"),
+    ] {
+        for args in [
+            &["work", "promise", "list"][..],
+            &["work", "promise", "list", "--json"],
+            &["work", "promise", "list", "--all"],
+            &["work", "promise", "list", "--all", "--json"],
+        ] {
+            assert_same_tty(home, args, &format!("{label} {args:?}"));
+        }
+    }
+}
+
+const TERMINAL_LIST_FILES: &[(&str, &str)] = &[
+    ("settings.yaml", "timezone: Etc/UTC\n"),
+    ("sensitive-terms.txt", "zeta\n"),
+    (
+        "work/sessions.json",
+        r#"{"claims": [], "sessions": [{"day": "2026-11-20", "ended": "", "handoff": "Synthetic zeta handoff", "id": "sess-7", "project": "synth-zeta", "started": "2026-11-20T08:00:00+00:00"}]}"#,
+    ),
+    (
+        "work/projects.yaml",
+        "projects:\n  promise-synth:\n    kind: promise\n    title: Synthetic zeta promise\n    promise:\n      to: Sam Example\n      due: '2026-11-19'\n      made_at: '2026-11-10T09:00:00+00:00'\n",
+    ),
+];
+
+const TERMINAL_LISTS: &[&[&str]] = &[
+    &["work", "session", "list"],
+    &["work", "promise", "list"],
+    &["work", "promise", "list", "--json"],
+];
+
+#[test]
+fn terminal_lists_print_pythons_full_form() {
+    strict(NOW);
+    let full = prepare_setup(&Setup {
+        id: "tty-lists",
+        cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
+        files: TERMINAL_LIST_FILES,
+    });
+    for args in TERMINAL_LISTS {
+        assert_same_tty(&full, args, &format!("lists {args:?}"));
+    }
+}
+
+#[test]
+fn terminal_lists_refuse_with_a_plugin_or_without_utf8() {
+    strict(NOW);
+    let plugin = prepare_setup(&Setup {
+        id: "tty-lists-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: TERMINAL_LIST_FILES,
+    });
+    let mut latin = prepare_setup(&Setup {
+        id: "tty-lists-latin",
+        cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
+        files: TERMINAL_LIST_FILES,
+    });
+    with_env(&mut latin, "LC_ALL", "en_US.ISO8859-1");
+    for args in TERMINAL_LISTS {
+        assert_refused_tty(&plugin, args, &format!("plugin {args:?}"));
+        assert_refused_tty(&latin, args, &format!("latin-1 {args:?}"));
+    }
+}
+
+const TERMINAL_PROOF_ROWS: &str = concat!(
+    r#"{"claim": "Synthetic zeta claim – café", "co_owners": ["Synthetic Peer", "Sam"], "end": "2026-09-02", "history": [], "id": "p1", "metric": "CPU fell 5%", "metric_scope": "one fixture", "project": "Beta", "role": "led", "round": 1, "sources": [{"fetched_at": "2026-09-03T09:30:00+00:00", "snapshot": "abc", "url": "https://example.com/a"}], "start": "2026-09-01", "status": "merged", "verdict": "pass"}"#,
+    "\n",
+    r#"{"claim": "Synthetic claim", "co_owners": [], "end": "", "history": [], "id": "p2", "metric": "", "metric_scope": "", "project": "Beta", "role": "co-led", "round": 1, "sources": [], "start": "", "status": "open", "verdict": "pass"}"#,
+    "\n",
+    r#"{"claim": "Synthetic claim", "co_owners": [], "end": "2026-11-02", "history": [], "id": "p3", "metric": "", "metric_scope": "", "project": "Alpha", "role": "executed", "round": 1, "sources": [], "start": "2026-10-22", "status": "shipped", "verdict": "pass"}"#,
+    "\n",
+    r#"{"claim": "Synthetic claim", "co_owners": [], "end": "2026-09-02", "history": [], "id": "p4", "metric": "", "metric_scope": "", "project": "", "role": "led", "round": 1, "sources": [], "start": "2026-09-01", "status": "shipped", "verdict": "pass"}"#,
+    "\n",
+    r#"{"claim": "Synthetic claim", "co_owners": [], "end": "2026-09-02", "history": [], "id": "p5", "metric": "", "metric_scope": "", "project": "Alpha", "retired": {"at": "2026-10-01", "reason": "old"}, "role": "led", "round": 1, "sources": [], "start": "2026-09-01", "status": "merged", "verdict": "unjudged"}"#,
+    "\n",
+);
+
+const TERMINAL_PROOF_FILES: &[(&str, &str)] = &[
+    ("settings.yaml", "timezone: Etc/UTC\n"),
+    ("sensitive-terms.txt", "zeta\n"),
+    ("work/proofs/records.jsonl", TERMINAL_PROOF_ROWS),
+];
+
+const TERMINAL_PROOFS: &[&[&str]] = &[
+    &["work", "proofs", "list"],
+    &["work", "proofs", "list", "--json", "--retired"],
+    &["work", "proofs", "view", "promo"],
+    &["work", "proofs", "view", "monthly"],
+    &["work", "proofs", "view", "monthly", "--json"],
+    &["work", "proofs", "view", "linkedin"],
+    &["work", "proofs", "view", "linkedin", "--json"],
+    &["work", "proofs", "view", "promo", "--json"],
+    &["work", "proofs", "list", "--month", "2026-09"],
+    &["work", "proofs", "view", "monthly", "--month", "2026-09"],
+];
+
+/// A home with these proof rows and terms for one terminal case.
+fn proof_home(id: &'static str, rows: &str, terms: &'static str) -> Home {
+    let files = Box::leak(Box::new([
+        ("settings.yaml", "timezone: Etc/UTC\n"),
+        ("sensitive-terms.txt", terms),
+        (
+            "work/proofs/records.jsonl",
+            &*Box::leak(rows.to_owned().into_boxed_str()),
+        ),
+    ]));
+    prepare_setup(&Setup {
+        id,
+        cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
+        files,
+    })
+}
+
+/// One well-formed proof with `field` replaced, or removed for null.
+fn proof_with(field: &str, value: serde_json::Value) -> String {
+    let mut row = serde_json::json!({"id": "p1", "claim": "Synthetic claim", "project": "Beta",
+        "status": "merged", "role": "led", "start": "2026-09-01", "end": "2026-09-02",
+        "verdict": "pass", "round": 1, "metric": "CPU fell 5%", "metric_scope": "one fixture",
+        "co_owners": [], "history": [],
+        "sources": [{"url": "https://example.com/a", "fetched_at": "2026-09-03T09:30:00+00:00"}]});
+    let map = row.as_object_mut().unwrap();
+    if value.is_null() {
+        map.remove(field);
+    } else {
+        map.insert(field.into(), value);
+    }
+    format!("{row}\n")
+}
+
+#[test]
+fn terminal_proofs_refuse_a_field_of_the_wrong_shape() {
+    strict(NOW);
+    use serde_json::json;
+    for (id, field, value) in [
+        ("tty-proof-no-claim", "claim", json!(null)),
+        ("tty-proof-no-scope", "metric_scope", json!(null)),
+        ("tty-proof-owner-text", "co_owners", json!("Sam")),
+        ("tty-proof-owner-number", "co_owners", json!([7])),
+        (
+            "tty-proof-url",
+            "sources",
+            json!([{"url": 7, "fetched_at": "2026-09-03T09:30:00+00:00"}]),
+        ),
+        (
+            "tty-proof-fetched",
+            "sources",
+            json!([{"url": "https://example.com/a"}]),
+        ),
+    ] {
+        let home = proof_home(id, &proof_with(field, value), "zeta\n");
+        assert_refused_tty(&home, &["work", "proofs", "list"], id);
+    }
+}
+
+#[test]
+fn terminal_proofs_cover_an_empty_store_and_a_term_across_lines() {
+    strict(NOW);
+    let empty = proof_home("tty-proof-none", "", "zeta\n");
+    for args in TERMINAL_PROOFS {
+        assert_same_tty(&empty, args, &format!("no proofs {args:?}"));
+    }
+    // Python redacts the whole row at once, and this term spans its lines.
+    let split = proof_home(
+        "tty-proof-split",
+        &proof_with("claim", serde_json::json!("Synthetic zeta\nomega")),
+        "zeta omega\n",
+    );
+    for args in [
+        &["work", "proofs", "list"][..],
+        &["work", "proofs", "view", "promo"],
+    ] {
+        assert_refused_tty(&split, args, &format!("split term {args:?}"));
+    }
+}
+
+#[test]
+fn terminal_proofs_print_pythons_full_form() {
+    strict(NOW);
+    let full = prepare_setup(&Setup {
+        id: "tty-proofs",
+        cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
+        files: TERMINAL_PROOF_FILES,
+    });
+    for args in TERMINAL_PROOFS {
+        assert_same_tty(&full, args, &format!("proofs {args:?}"));
+    }
+}
+
+#[test]
+fn terminal_proofs_refuse_with_a_plugin_or_without_utf8() {
+    strict(NOW);
+    let plugin = prepare_setup(&Setup {
+        id: "tty-proofs-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: TERMINAL_PROOF_FILES,
+    });
+    let mut latin = prepare_setup(&Setup {
+        id: "tty-proofs-latin",
+        cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
+        files: TERMINAL_PROOF_FILES,
+    });
+    with_env(&mut latin, "LC_ALL", "en_US.ISO8859-1");
+    for args in TERMINAL_PROOFS {
+        assert_refused_tty(&plugin, args, &format!("plugin {args:?}"));
+        assert_refused_tty(&latin, args, &format!("latin-1 {args:?}"));
+    }
+}
+
 /// A plugin's policy decides what shows, so a terminal with any plugin
 /// refuses each of the terminal reads (#1420).
 #[test]
@@ -2551,6 +2862,36 @@ fn keeping_the_onsite_preserves_a_late_long_term_goal() {
             assert_eq!(saved["queue"][0]["title"], "Onsite");
             assert_eq!(saved["queue"][1]["title"], "Learn graphs");
             assert_eq!(saved["history"], serde_json::json!([]));
+        },
+    );
+}
+
+#[test]
+fn goal_replan_uses_the_queue_saved_by_a_second_writer() {
+    in_goal_home(
+        "goal_replan_uses_the_queue_saved_by_a_second_writer",
+        |ctx| {
+            let path = ctx.root.join("goals.yaml");
+            let goal = serde_json::json!({"title":"Learn graphs","kind":"learn","topics":["graphs"],"minutes_per_day":30});
+            let other = "queue: [{id: later, title: Later review, kind: learn, date: '2026-12-07', minutes_per_day: 30}]\n";
+            careerbrew_web::goals_act::set_owner_goal(
+                ctx,
+                &repo(),
+                &goal,
+                |_| {},
+                || {
+                    assert!(std::fs::read_to_string(&path)
+                        .unwrap()
+                        .contains("Learn graphs"));
+                    std::fs::write(&path, other).unwrap();
+                },
+            )
+            .unwrap()
+            .unwrap();
+            assert_eq!(std::fs::read_to_string(path).unwrap(), other);
+            let text = std::fs::read_to_string(ctx.root.join("day/plan-2026-12-07.json")).unwrap();
+            let plan: serde_json::Value = serde_json::from_str(&text).unwrap();
+            assert_eq!(plan["schedule"][0]["task"], "goal:review", "{plan}");
         },
     );
 }
