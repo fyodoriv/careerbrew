@@ -290,3 +290,4 @@ POST /api/notifications/*,Accept a notification for a goal or feed proposal that
 POST /api/inbox/*,Acknowledge a plugin suggestion with no task and rebuild the day log.,crates/cbcli/src/steps/rust28c_inbox_web.rs::web_inbox;crates/day/src/inbox.rs::Plan::accept,normal,done,#1923
 POST /api/notifications/*,Accept a task from the current feed analysis and refuse when that analysis has changed.,crates/day/src/inbox.rs::Plan::accept_feed_task;crates/web/src/work_rest.rs::plan_notice,normal,done,#1923
 GET /api/daylog,Rebuild the log in a home with saved Indie records and approval receipts.,crates/cbcli/src/steps/rust28c_daylog.rs::save,normal,done,#1923
+GET /api/jobs;GET /api/jobs/search;POST /api/jobs/choose,Keep the newest supported liveness verdict when the ledger also holds broken rows.,crates/career/src/strategy.rs::reports,normal,done,#1923

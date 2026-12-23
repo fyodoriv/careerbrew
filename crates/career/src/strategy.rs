@@ -81,25 +81,32 @@ pub(crate) fn reports(root: &Path, files: Vec<ReportFile>) -> Option<Vec<Report>
                 continue;
             }
             let mut fields = line.split('\t');
-            let url = url_key(fields.next()?.trim())?;
-            let stamp = fields.next()?.trim();
-            let (date, offset) = when::parse(stamp).ok()?;
-            // Python only accepts a date or full seconds with an optional offset.
+            let raw_url = fields.next().unwrap_or_default().trim();
+            if raw_url.is_empty() || !raw_url.contains("://") {
+                continue;
+            }
+            let url = url_key(raw_url)?;
+            let stamp = fields.next().unwrap_or_default().trim();
+            let expired = match fields.next() {
+                Some("expired") => true,
+                Some("active") => false,
+                _ => continue,
+            };
+            // Career-ops liveness uses a date or whole seconds with an
+            // optional numeric offset. Other records do not give a verdict.
             if stamp.starts_with("0000")
                 || !matches!(stamp.len(), 10 | 19 | 25)
                 || (stamp.len() > 10 && stamp.as_bytes()[10] != b'T')
                 || (stamp.len() == 25 && stamp.as_bytes()[22] != b':')
             {
-                return None;
+                continue;
             }
+            let Ok((date, offset)) = when::parse(stamp) else {
+                continue;
+            };
             let at = match offset {
                 Some(offset) => when::fixed(date, offset),
                 None => when::attach(date, when::zone(&crate::clock::zone_name(root)?).ok()?),
-            };
-            let expired = match fields.next()? {
-                "expired" => true,
-                "active" => false,
-                _ => return None,
             };
             if verdicts.get(&url).is_none_or(|(old, _)| *old <= at) {
                 verdicts.insert(url, (at, expired));

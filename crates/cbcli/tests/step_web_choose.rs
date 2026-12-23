@@ -417,7 +417,7 @@ fn choose_and_unchoose_match_the_python_handler() {
             (UNCHOOSE, r#"{"posting_id": "é"}"#),
         ],
     );
-    same_effective_levels();
+    same_saved_inputs();
     let damaged = home(
         "web-choose-damaged",
         &[],
@@ -445,11 +445,11 @@ fn choose_and_unchoose_match_the_python_handler() {
     );
 }
 
-/// Replay saved choices with staff settings or an accented company name.
-fn same_effective_levels() {
+/// Replay selections with staff settings, company aliases, or source history.
+fn same_saved_inputs() {
     let cases: Vec<Value> =
         serde_json::from_str(include_str!("fixtures/web_choose_levels.json")).unwrap();
-    assert_eq!(cases.len(), 3);
+    assert_eq!(cases.len(), 4);
     for case in cases {
         let name = case["name"].as_str().unwrap();
         let home = home("web-choose-levels", &[], &[]);
