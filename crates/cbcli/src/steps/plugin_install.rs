@@ -31,43 +31,6 @@ fn s(text: &str) -> Canon {
     Canon::Str(text.to_owned())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn failed_copy_leaves_no_staging_and_can_retry() {
-        let scratch = tempfile::tempdir().unwrap();
-        let plugins = scratch.path().join("plugins");
-        let source = scratch.path().join("source");
-        std::fs::create_dir_all(plugins.join(".staging")).unwrap();
-        std::fs::create_dir(&source).unwrap();
-        std::fs::write(source.join("first"), "first").unwrap();
-        let prepared = Prepared {
-            source: source.clone(),
-            entries: vec![
-                (PathBuf::from("first"), false),
-                (PathBuf::from("second"), false),
-            ],
-            local_text: String::new(),
-            name: "fixture".into(),
-            version: "1".into(),
-            manifest: Value::Null,
-            settings_text: None,
-            allow_exec: false,
-            refresh_first_install: None,
-        };
-        assert!(prepared.stage_copy(&plugins).is_none());
-        assert_eq!(std::fs::read_dir(&plugins).unwrap().count(), 0);
-        std::fs::write(source.join("second"), "second").unwrap();
-        let files = prepared.stage_copy(&plugins).unwrap();
-        assert_eq!(
-            std::fs::read_to_string(files.path().join("second")).unwrap(),
-            "second"
-        );
-    }
-}
-
 /// Match the UTC timestamp written by Python's local plugin installer.
 pub(super) fn install_stamp() -> String {
     careerbrew_feed::now()
@@ -485,5 +448,42 @@ pub(super) fn serve_refresh(
             "plugin refresh failed; check the installed copy before retrying\n".into(),
             1,
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_copy_leaves_no_staging_and_can_retry() {
+        let scratch = tempfile::tempdir().unwrap();
+        let plugins = scratch.path().join("plugins");
+        let source = scratch.path().join("source");
+        std::fs::create_dir_all(plugins.join(".staging")).unwrap();
+        std::fs::create_dir(&source).unwrap();
+        std::fs::write(source.join("first"), "first").unwrap();
+        let prepared = Prepared {
+            source: source.clone(),
+            entries: vec![
+                (PathBuf::from("first"), false),
+                (PathBuf::from("second"), false),
+            ],
+            local_text: String::new(),
+            name: "fixture".into(),
+            version: "1".into(),
+            manifest: Value::Null,
+            settings_text: None,
+            allow_exec: false,
+            refresh_first_install: None,
+        };
+        assert!(prepared.stage_copy(&plugins).is_none());
+        assert_eq!(std::fs::read_dir(&plugins).unwrap().count(), 0);
+        std::fs::write(source.join("second"), "second").unwrap();
+        let files = prepared.stage_copy(&plugins).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(files.path().join("second")).unwrap(),
+            "second"
+        );
     }
 }

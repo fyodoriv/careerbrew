@@ -94,20 +94,18 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !ctx.root.is_absolute() || ctx.plugins_grant_business() {
         return None;
     }
-    if ctx.plugins_present() {
-        if name == "day.inbox" {
-            // These inputs can add candidates beyond the ladder proposal.
-            let layers = ctx.team_layers()?;
-            if layers.contains_key("project_priority") {
-                return None;
-            }
-            use careerbrew_setup::redaction::{installed, plugin_resources};
-            let plugins = installed()?;
-            if !plugin_resources(&plugins, "evidence_sources")?.is_empty()
-                || !plugin_resources(&plugins, "proofs")?.is_empty()
-            {
-                return None;
-            }
+    if ctx.plugins_present() && name == "day.inbox" {
+        // These inputs can add candidates beyond the ladder proposal.
+        let layers = ctx.team_layers()?;
+        if layers.contains_key("project_priority") {
+            return None;
+        }
+        use careerbrew_setup::redaction::{installed, plugin_resources};
+        let plugins = installed()?;
+        if !plugin_resources(&plugins, "evidence_sources")?.is_empty()
+            || !plugin_resources(&plugins, "proofs")?.is_empty()
+        {
+            return None;
         }
     }
     // Read before any write: this refusal must come first.

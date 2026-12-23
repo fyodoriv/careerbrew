@@ -90,7 +90,7 @@ pub fn cycle_output(rec: &Value, sources: &[Value]) -> (i32, String) {
     let mut out = format!(
         "cycle {} {}: {stored} event(s) stored; verdicts: {}\n",
         rec["n"].as_i64().unwrap_or_default(),
-        text(field(&rec, "status")),
+        text(field(rec, "status")),
         if verdicts.is_empty() {
             "none".into()
         } else {
@@ -98,7 +98,7 @@ pub fn cycle_output(rec: &Value, sources: &[Value]) -> (i32, String) {
         }
     );
     for source in sources {
-        let name = text(field(&source, "name"));
+        let name = text(field(source, "name"));
         let row = &rec["sources"][&name];
         let error_kind = text(field(row, "error_kind"));
         let error = if matches!(error_kind.as_str(), "LiveError" | "FeedError") {

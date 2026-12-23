@@ -266,7 +266,7 @@ fn planner_settings(store: &Store, root: &Path, wide: bool, web: bool) -> Option
                 }
                 use careerbrew_projects::project_priority;
                 let entries =
-                    project_priority::entries_from(careerbrew_setup::value::from_canon(value));
+                    project_priority::entries_from(&careerbrew_setup::value::from_canon(value));
                 if !project_priority::patterns_supported(&entries) {
                     return None;
                 }
