@@ -6,7 +6,7 @@ use super::{py_space, J};
 use careerbrew_workday::questions::{LocalRechecks, RecheckProvider};
 pub(super) use careerbrew_workexec::gate::run_verify as probe;
 use serde_json::{Map, Value};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// A probe command this module runs as Python does: ASCII with no control
 /// character but a tab, splitting into at least one word. None refuses
@@ -86,30 +86,25 @@ pub(super) fn remote_key(top: &str) -> String {
     url.to_lowercase()
 }
 
-/// A `checkout:` path or a `work_checkouts` entry this module expands as
-/// `Path(raw).expanduser()` does, with no part pathlib would normalize.
-/// None refuses (a relative path, `~user`, `//`, `.` parts, a trailing `/`).
+/// Expand an absolute or home-relative checkout path as Python's Path does.
 pub(super) fn checkout_path(raw: &str, home: &Path) -> Option<String> {
-    let rest = match raw.strip_prefix("~/") {
-        Some(rest) => rest,
-        None => raw.strip_prefix('/')?,
-    };
-    if rest.is_empty()
-        || rest.ends_with('/')
-        || rest.split('/').any(|part| part.is_empty() || part == ".")
-        || raw.contains('\0')
-    {
+    if raw.contains('\0') {
         return None;
     }
-    let home = home.to_str()?;
-    if raw.starts_with('~') {
-        if home.is_empty() || home.ends_with('/') {
-            return None;
-        }
-        Some(format!("{home}/{rest}"))
+    let expanded = if raw == "~" {
+        home.to_path_buf()
+    } else if let Some(rest) = raw.strip_prefix("~/") {
+        home.join(rest.trim_start_matches('/'))
+    } else if raw.starts_with('/') {
+        PathBuf::from(raw)
     } else {
-        Some(raw.to_owned())
+        return None;
+    };
+    let normalized: PathBuf = expanded.components().collect();
+    if raw.starts_with("//") && !raw.starts_with("///") {
+        return Some(format!("/{}", normalized.to_str()?));
     }
+    normalized.to_str().map(str::to_owned)
 }
 
 /// One `re.sub(re.escape(path) + r"(?=$|[/\s,;:)\]'\"])(?:/[^\s,;)\]'\"]*)?",

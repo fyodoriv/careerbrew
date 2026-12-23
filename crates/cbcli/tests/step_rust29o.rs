@@ -382,3 +382,29 @@ fn project_session_evals_cover_each_instruction() {
 
 #[path = "common/dispatch.rs"]
 mod dispatch;
+
+#[test]
+fn day_run_reads_the_previous_scheduled_day_and_sent_promises() {
+    strict(NOW);
+    let home = run_home(
+        "rust29o-used-schedule",
+        &[
+            PLAIN,
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nwork_days: [0, 2, 4]\nwork_end: '18:30'\n",
+            ),
+            (
+                "day/pm-sent-2026-11-18.md",
+                "Tomorrow\n- Review the synthetic milestone\n",
+            ),
+        ],
+    );
+    // Keep this as a live comparison until the Linux oracle is recorded.
+    common::assert_same(
+        &home,
+        &["day", "run", "--json"],
+        true,
+        "scheduled PM promises",
+    );
+}

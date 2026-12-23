@@ -1224,6 +1224,7 @@ fn the_work_day_plan_refuses_what_it_cannot_copy() {
     ] {
         assert_same(&sealed, args, true, "sealed workday");
     }
+    assert_same(&other, &["day", "check"], true, "work day with projects");
     let cases: &[(&str, &Home, &[&str])] = &[
         (
             "verify step",
@@ -1236,7 +1237,6 @@ fn the_work_day_plan_refuses_what_it_cannot_copy() {
             &home,
             &["day", "update", "/careerbrew", "--handled", "branch:synth"],
         ),
-        ("a project file", &other, &["day", "check"]),
         (
             "command recheck",
             &home,
@@ -1484,7 +1484,9 @@ fn day_end_on_an_ended_day_matches_python() {
         files: ENDED_BY_CLOCK,
     });
     for (label, at) in [("owner", &owner), ("clock", &clock)] {
-        assert_same(at, &["day", "end"], true, &format!("{END} {label}"));
+        for argv in [&["day", "end"][..], &["day", "end", "--json"][..]] {
+            assert_same(at, argv, true, &format!("{END} {label}"));
+        }
     }
 }
 
@@ -1533,11 +1535,6 @@ fn wave_nine_refuses_what_it_cannot_copy() {
         ]],
         files: PLAIN,
     });
-    let ended = prepare_setup(&Setup {
-        id: "wave9-refuse-ended",
-        cli: &[],
-        files: ENDED,
-    });
     let project = prepare_setup(&Setup {
         id: "wave9-refuse-project",
         cli: &[&["work", "project", "add", "synth-proj"]],
@@ -1554,21 +1551,31 @@ fn wave_nine_refuses_what_it_cannot_copy() {
         true,
         "sealed recheck",
     );
-    let cases: &[(&str, &Home, &[&str])] = &[
-        (
-            "a command recheck",
-            &command,
-            &["day", "question", "recheck"],
-        ),
-        ("a project file", &project, &["day", "question", "recheck"]),
-        ("a project file", &project, &["day", "render"]),
-        ("end --json", &ended, &["day", "end", "--json"]),
-    ];
-    for (label, at, argv) in cases {
-        assert!(
-            !assert_same(at, argv, false, &format!("wave 9 {label}")),
-            "{label} must refuse"
-        );
+    for argv in [&["day", "question", "recheck"][..], &["day", "render"][..]] {
+        assert_same(&project, argv, true, "work day with projects");
+    }
+    let argv = ["day", "question", "recheck"];
+    assert!(!assert_same(&command, &argv, false, "command recheck"));
+}
+
+#[test]
+fn work_day_turns_use_saved_schedule_and_session_questions() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "work-day-used-home",
+        cli: ASKED_ONCE,
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "work_end: '18:30'\nwork_wrap_minutes: 45\nwork_days: [0, 2, 4]\nrun_pages: false\n"),
+        ],
+    });
+    for argv in [
+        &["day", "check", "--json"][..],
+        &["day", "update", "/careerbrew", "--status", "running"][..],
+        &["day", "render"][..],
+        &["day", "question", "recheck", "--json"][..],
+    ] {
+        assert_same(&home, argv, true, "used work day");
     }
 }
 

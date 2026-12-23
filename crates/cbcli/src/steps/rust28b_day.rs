@@ -1356,7 +1356,7 @@ fn cron_row(goal: &str) -> J {
 
 /// `pm_promises.view` over `projects.records()` finds no PM promise and
 /// raises nothing. None refuses.
-fn projects_ok(root: &Path) -> Option<()> {
+pub(crate) fn projects_ok(root: &Path) -> Option<()> {
     let rel = "work/projects.yaml";
     if !root.join(rel).exists() {
         return Some(());
@@ -1723,6 +1723,10 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Opts {
             started: true,
             sessions: true,
+            used: true,
+            ended: true,
+            stamped: true,
+            pages_off: true,
             ..Opts::default()
         },
     )?;
@@ -1802,7 +1806,7 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         )
         .ok()?;
     }
-    projects_ok(root)?;
+    super::super::rust14::read_yaml(root, "work/projects.yaml")?;
     machine_ok(root)?;
     let agents = primary_agents(&home)?;
     let agentfile = home.join(".config/agentbrew/Agentfile.yaml");
@@ -1919,6 +1923,30 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
     // Writes start here: `pm_promises.reconcile` and `plan.build` take the
     // sent-day lock and the feed lock.
+    {
+        use careerbrew_day::{
+            pm_learn,
+            promises::{PromiseRecorder, WithWriter},
+        };
+        let reconcile = pm_learn::with_sent_lock(root, &plan.prior, || {
+            if let Some(sent) = pm_learn::pm_sent_text_locked(root, &plan.prior)? {
+                let revision = pm_learn::outcome_revision_locked(root, &plan.prior)?;
+                WithWriter(super::super::rust17::save_pm_projects).record(
+                    root,
+                    &plan.prior,
+                    &sent,
+                    &revision,
+                )?;
+            }
+            Ok(())
+        });
+        if reconcile.is_err() {
+            return Some(crate::steps::rust16::fail(
+                "could not read or reconcile the prior sent PM update",
+                "US-102",
+            ));
+        }
+    }
     plan_locks(root, &plan)?;
     let mut refresh = Vec::new();
     for (i, (top, why, _)) in found.iter().enumerate() {
@@ -1931,6 +1959,10 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Opts {
             started: true,
             sessions: true,
+            used: true,
+            ended: true,
+            stamped: true,
+            pages_off: true,
             ..Opts::default()
         },
     );

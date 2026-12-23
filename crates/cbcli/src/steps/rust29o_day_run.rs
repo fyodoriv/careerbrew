@@ -22,8 +22,8 @@
 //! - for a live preflight (no saved one): the forms the day start refuses.
 use super::rest;
 use super::{
-    cron_row, env_text, expand, machine_ok, mcp_rows, plugin_labels, projects_ok, py_name,
-    py_space, shell_rows, truthy, workflow_rows, J,
+    cron_row, env_text, expand, machine_ok, mcp_rows, plugin_labels, py_name, py_space, shell_rows,
+    truthy, workflow_rows, J,
 };
 use crate::args::Parsed;
 use crate::steps::rust15::{local_path, plan_locks, plan_with, plugin_steps, step_source, Opts};
@@ -128,6 +128,106 @@ fn from_canon(value: &careerbrew_vault::canon::Canon) -> Option<O> {
         ),
         _ => return None,
     })
+}
+
+pub(crate) fn ended_json(
+    end: &careerbrew_vault::canon::Canon,
+    running: &[Value],
+    hidden: bool,
+    steps: &[Value],
+) -> Option<String> {
+    let O::M(saved) = from_canon(end)? else {
+        return None;
+    };
+    let mut body = saved.clone();
+    body.retain(|(key, _)| !["pm", "loops"].contains(&key.as_str()));
+    let find = |name: &str| {
+        saved
+            .iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value)
+    };
+    body.push(("already".into(), O::B(true)));
+    if find("handoff").is_none() {
+        body.push((
+            "handoff".into(),
+            obj(vec![
+                ("prs", O::I(0)),
+                ("questions", O::I(0)),
+                ("other", O::I(0)),
+            ]),
+        ));
+    }
+    body.push(("dashboard".into(), st("careerbrew open --view dashboard")));
+    let mut pm = match find("pm") {
+        Some(O::M(items)) => items.clone(),
+        None => Vec::new(),
+        _ => return None,
+    };
+    pm.retain(|(key, _)| !["subject", "body"].contains(&key.as_str()));
+    body.push(("pm".into(), O::M(pm)));
+    body.push(("loops".into(), end_loops(&[], running, hidden, steps)?));
+    let mut out = String::new();
+    dump(&O::M(body), &mut out);
+    out.push('\n');
+    Some(out)
+}
+
+pub(crate) fn end_loop_labels(
+    running: &[Value],
+    hidden: bool,
+    steps: &[Value],
+) -> Map<String, Value> {
+    let names: Vec<_> = running
+        .iter()
+        .filter_map(|row| row["step"].as_str())
+        .filter(|step| !step.is_empty())
+        .map(str::to_owned)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    if hidden {
+        careerbrew_workexec::timing::labels(steps, &names)
+    } else {
+        Map::new()
+    }
+}
+
+fn end_loops(stopped: &[Value], running: &[Value], hidden: bool, steps: &[Value]) -> Option<O> {
+    let labels = end_loop_labels(running, hidden, steps);
+    let running = running
+        .iter()
+        .map(|row| {
+            let step = row["step"].as_str()?;
+            Some(obj(vec![
+                ("kind", st(row["kind"].as_str()?)),
+                ("id", st(row["id"].as_str()?)),
+                (
+                    "step",
+                    st(labels.get(step).and_then(Value::as_str).unwrap_or(step)),
+                ),
+            ]))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let stopped = stopped
+        .iter()
+        .map(|row| row["id"].as_str().map(st))
+        .collect::<Option<Vec<_>>>()?;
+    Some(obj(vec![
+        ("stopped", O::L(stopped)),
+        ("running", O::L(running)),
+    ]))
+}
+
+pub(crate) fn end_loops_json(
+    stopped: &[Value],
+    running: &[Value],
+    hidden: bool,
+    steps: &[Value],
+) -> Option<String> {
+    let mut out = String::new();
+    dump(&end_loops(stopped, running, hidden, steps)?, &mut out);
+    Some(out)
 }
 
 /// A value read from a data file. Python writes every data file with
@@ -549,18 +649,6 @@ fn question_public(q: &Value) -> Option<O> {
     Some(O::M(pairs))
 }
 
-/// `pm_promises.previous_workday` with the `work_days` default, Monday to
-/// Friday.
-fn previous_workday(day: chrono::NaiveDate) -> Option<chrono::NaiveDate> {
-    use chrono::Datelike;
-    let mut prior = day.pred_opt()?;
-    while prior.weekday().number_from_monday() > 5 {
-        prior = prior.pred_opt()?;
-    }
-    Some(prior)
-}
-
-/// `day run`, with or without `--json`.
 pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use chrono::Datelike;
     // `may_show_business()`: true on the owner's terminal.
@@ -574,6 +662,10 @@ pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ctx,
         Opts {
             started: true,
+            used: true,
+            ended: true,
+            stamped: true,
+            pages_off: true,
             ..Opts::default()
         },
     )?;
@@ -641,7 +733,6 @@ pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         names.push(name.clone());
         sources.push((name, outs, step_source(root, step, &plan.installed)?));
     }
-    projects_ok(root)?;
     machine_ok(root)?;
     let role = machine_role(root)?;
     let day = careerbrew_workday::today();
@@ -1053,12 +1144,59 @@ pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ("hold", from_value(wrap.get("hold")?)?),
         ("end_at", from_value(wrap.get("end_at")?)?),
     ]);
-    let prior = previous_workday(day)?;
+    let live = careerbrew_sessions::sessions::load(root).ok()?;
+    let live = live["sessions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|row| careerbrew_sessions::sessions::session_state(row, day) == "live")
+        .filter_map(|row| row["project"].as_str().map(str::to_owned))
+        .collect();
+    let is_workday = |date: chrono::NaiveDate| {
+        let weekday = date.weekday().num_days_from_monday();
+        settings
+            .get("work_days")
+            .and_then(Value::as_array)
+            .map_or(weekday < 5, |days| {
+                days.iter()
+                    .any(|day| day.as_u64() == Some(u64::from(weekday)))
+            })
+    };
+    let view = careerbrew_day::promises::view::view(root, day, &is_workday, &live).ok()?;
+    let view = if hidden {
+        careerbrew_day::promises::view::public(view)
+    } else {
+        view
+    };
+    let items = view["items"]
+        .as_array()?
+        .iter()
+        .map(|row| {
+            let mut fields = Vec::new();
+            for key in [
+                "promise",
+                "title",
+                "project",
+                "session_project",
+                "covered",
+                "due",
+                "weight",
+                "status",
+                "recorded",
+                "review_ids",
+            ] {
+                if let Some(value) = row.get(key) {
+                    fields.push((key.to_owned(), from_value(value)?));
+                }
+            }
+            Some(O::M(fields))
+        })
+        .collect::<Option<Vec<_>>>()?;
     let pm_promises = obj(vec![
-        ("missing", O::B(true)),
-        ("needs_recording", O::B(false)),
-        ("from", st(prior.to_string())),
-        ("items", O::L(Vec::new())),
+        ("missing", from_value(&view["missing"])?),
+        ("needs_recording", from_value(&view["needs_recording"])?),
+        ("from", from_value(&view["from"])?),
+        ("items", O::L(items)),
         ("rule", st(PM_RULE)),
     ]);
     let attention = O::M(

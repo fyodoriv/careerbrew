@@ -652,7 +652,7 @@ fn promise_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 // ---------- day pm-sent ----------
 
-fn save_pm_projects(
+pub(crate) fn save_pm_projects(
     root: &std::path::Path,
     every: &serde_json::Value,
 ) -> careerbrew_projects::Result<()> {

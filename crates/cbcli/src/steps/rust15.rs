@@ -150,6 +150,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "day.question.check-text" => one(question_check_text(args, ctx)?),
         "day.question.stamp" => one(question_stamp(args, ctx)?),
         "day.render" => one(day_render(ctx)?),
+        "day.end" if args.flag("json") => day_end(args, ctx),
         "day.end" => one(day_end(args, ctx)?),
         _ => None,
     }
@@ -1071,11 +1072,28 @@ pub(super) fn init_zone_ok(settings: &Value) -> bool {
 /// `plan_home_ok`: every file under the data root is one `plan_file_ok`
 /// names, with no symbolic link.
 fn plan_home_ok(root: &Path, dir: &Path) -> Option<()> {
-    plan_home_with(root, dir, &plugin_file)
+    plan_home_with(root, dir, &|rel| plugin_file(rel) || used_day_file(rel))
 }
 
 // The dispatcher checks plugin steps and resources. Keep the separate
 // day start and day run callers on their own original input set.
+fn used_day_file(rel: &str) -> bool {
+    session_file_ok(rel) || start_file_ok(rel) || end_first::end_file_ok(rel)
+}
+
+fn pm_plan_file(rel: &str) -> bool {
+    let Some(name) = rel.strip_prefix("day/") else {
+        return false;
+    };
+    name.strip_prefix("pm-sent-").is_some_and(|name| {
+        name.strip_prefix("receipt-")
+            .or_else(|| name.strip_prefix("outcome-"))
+            .and_then(|name| name.strip_suffix(".json"))
+            .or_else(|| name.strip_suffix(".md"))
+            .is_some_and(day_form)
+    })
+}
+
 fn plugin_file(rel: &str) -> bool {
     rel == super::PLUGIN_LOCK || rel.starts_with("plugins/")
 }
@@ -1175,8 +1193,19 @@ fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
     map.iter().all(|(key, value)| match key.as_str() {
         "timezone" => true,
         // `day render` writes no page only with `run_pages` off.
-        "run_pages" => opts.pages_off && value.as_bool() == Some(false),
+        "run_pages" => {
+            value.as_bool() == Some(true) || (opts.pages_off && value.as_bool() == Some(false))
+        }
         "work_step_timeout" => value.as_i64().is_some_and(|n| (1..=1440).contains(&n)),
+        "work_start" | "work_end" if opts.used => value.as_str().is_some_and(clock_shape),
+        "work_wrap_minutes" if opts.used => value.as_i64().is_some_and(|n| (0..1440).contains(&n)),
+        "work_days" if opts.used => value.as_array().is_some_and(|days| {
+            days.iter()
+                .all(|day| day.as_u64().is_some_and(|day| day < 7))
+        }),
+        "agent_keep_days" | "agent_quiet_minutes" | "work_session_cap" if opts.used => {
+            small_int(value)
+        }
         "work_steps" => value
             .as_array()
             .is_some_and(|items| items.iter().all(|item| work_step_ok(item, opts))),
@@ -1356,7 +1385,7 @@ pub(super) struct Plan {
     /// How many stages `stages.build` made (`len(plan["stages"])`).
     stages: usize,
     names: Vec<String>,
-    prior: String,
+    pub(super) prior: String,
     /// The installed plugins, whose steps the plan holds.
     pub(super) installed: Vec<Installed>,
 }
@@ -1364,7 +1393,17 @@ pub(super) struct Plan {
 /// Builds the plan's steps as Python does, or None when Python could read
 /// the home differently. Writes nothing (it pins the clock variables).
 fn plan(ctx: &Ctx) -> Option<Plan> {
-    plan_with(ctx, Opts::default())
+    plan_with(
+        ctx,
+        Opts {
+            used: true,
+            daily: true,
+            stamped: true,
+            ended: true,
+            pages_off: true,
+            ..Opts::default()
+        },
+    )
 }
 
 /// What a command lets `plan_with` accept beyond `plan`'s home.
@@ -1388,6 +1427,8 @@ pub(super) struct Opts {
     pub(super) daily: bool,
     /// The folder may hold the files `session_file_ok` names.
     pub(super) sessions: bool,
+    /// The work-day runner can read normal saved session and day outputs.
+    pub(super) used: bool,
 }
 
 impl Opts {
@@ -1413,9 +1454,14 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
             || (opts.daily && rel.starts_with("day/") && start_file_ok(rel))
             || (opts.ending && end_first::end_file_ok(rel))
             || (opts.sessions && session_file_ok(rel))
+            || (opts.used && used_day_file(rel))
+            || (opts.started && pm_plan_file(rel))
             || plugin_file(rel)
     })?;
     let installed = plan_plugins(ctx)?;
+    if opts.used && !opts.started {
+        super::rust28b::day::projects_ok(root)?;
+    }
     // `day start` and `day run` read settings a team may set.
     if opts.started && !installed.is_empty() && !ctx.team_layers()?.is_empty() {
         return None;
@@ -1479,12 +1525,17 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
         .iter()
         .map(|s| s.get("step").and_then(Value::as_str).map(str::to_owned))
         .collect::<Option<Vec<_>>>()?;
-    // `pm_promises.previous_workday` with the `work_days` default, Monday
-    // to Friday (`%u` is 6 and 7 at the weekend).
-    let mut prior = day.pred_opt()?;
-    while matches!(prior.format("%u").to_string().as_str(), "6" | "7") {
-        prior = prior.pred_opt()?;
-    }
+    let prior = careerbrew_day::promises::view::previous_workday(day, &|date| {
+        use chrono::Datelike;
+        let weekday = date.weekday().num_days_from_monday();
+        settings
+            .get("work_days")
+            .and_then(Value::as_array)
+            .map_or(weekday < 5, |days| {
+                days.iter()
+                    .any(|day| day.as_u64() == Some(u64::from(weekday)))
+            })
+    });
     Some(Plan {
         steps,
         stages,
@@ -1716,13 +1767,7 @@ fn value_names(value: Option<&Value>) -> Option<Vec<String>> {
 
 fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let root = ctx.root.as_path();
-    let plan = plan_with(
-        ctx,
-        Opts {
-            daily: true,
-            ..Opts::default()
-        },
-    )?;
+    let plan = plan(ctx)?;
     // `workflow_check.plugin_preflight`: before the gate's writes.
     let findings = super::rust28b::day::plugin_preflight(ctx, &plan.steps, &plan.installed)?;
     let day = careerbrew_workday::today();
@@ -2145,6 +2190,8 @@ fn carried_days_ok(root: &Path) -> Option<()> {
         root,
         Opts {
             ended: true,
+            stamped: true,
+            daily: true,
             pages_off: false,
             ..Opts::default()
         },
@@ -2243,11 +2290,18 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String], show: bool) -> O
         return None;
     }
     let mut ask = Vec::new();
+    let mut deferred = Vec::new();
     for q in &open {
         let text = |key: &str| q.get(key).and_then(Value::as_str);
         let (id, step, age) = (text("id")?, text("step")?, text("age")?);
-        if step.starts_with("session:") || !text("createdAt").is_some_and(aware_stamp) {
+        if !text("createdAt").is_some_and(aware_stamp) {
             return None;
+        }
+        if careerbrew_workday::questions::quiet_question(root, step, text("day")?, &day.to_string())
+            .ok()?
+        {
+            deferred.push(id.to_owned());
+            continue;
         }
         let (state, why) = match careerbrew_workday::questions::kind(text("recheck")?).as_str() {
             "none" => ("open", "no recheck: close it by hand"),
@@ -2291,7 +2345,9 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String], show: bool) -> O
         text.push_str("], \"dropped\": [], \"agent\": ");
         let names: Vec<String> = agent.iter().map(|id| (*id).to_owned()).collect();
         json_names(&names, &mut text);
-        text.push_str(", \"deferred\": []}\n");
+        text.push_str(", \"deferred\": ");
+        json_names(&deferred, &mut text);
+        text.push_str("}\n");
         emit()?;
         return Some(out(text, 0));
     }
@@ -2583,7 +2639,10 @@ fn day_render(ctx: &Ctx) -> Option<Outcome> {
     let plan = plan_with(
         ctx,
         Opts {
-            ended: false,
+            ended: true,
+            daily: true,
+            stamped: true,
+            used: true,
             pages_off: !pages,
             ..Opts::default()
         },
@@ -2631,53 +2690,55 @@ fn day_render(ctx: &Ctx) -> Option<Outcome> {
     ))
 }
 
-/// `day end`. A day with no `end` record is `end_first`. One that already
-/// ended, with no loop running, while business data is hidden: `finish`
-/// finds the record under the day file's lock and changes nothing, and the
-/// command prints one line (`--json` stays with Python there).
+/// Finish a new work day or read back the saved end result.
 fn day_end(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = ctx.root.as_path();
     let settings = pin_clock(root)?;
     let day = careerbrew_workday::today();
     let rel = format!("day/work-{day}.json");
-    let ended = careerbrew_workday::read_json(root, &rel, Value::Object(Default::default()))
-        .ok()?
-        .get("end")
-        .is_some_and(|end| end.as_object().is_none_or(|end| !end.is_empty()));
-    if !ended {
-        let pages = settings.get("run_pages").and_then(Value::as_bool) != Some(false);
+    let data = read_json(root, &rel)?;
+    let end = get(&data, "end");
+    let pages = settings.get("run_pages").and_then(Value::as_bool) != Some(false);
+    if end.is_none_or(|value| matches!(value, Canon::Map(items) if items.is_empty())) {
         return end_first::first_end(args, ctx, pages);
     }
-    if args.flag("json") || !business_hidden(ctx) {
+    let end = end?;
+    let at = string(end, "at")?;
+    let by = string(end, "by")?;
+    if !printable(at) || !printable(by) {
         return None;
     }
+    let hidden = business_hidden(ctx);
     let plan = plan_with(
         ctx,
         Opts {
             ended: true,
-            pages_off: false,
+            daily: true,
+            used: true,
+            stamped: true,
+            pages_off: !pages,
             ..Opts::default()
         },
     )?;
-    let data = careerbrew_workday::read_json(root, &rel, Value::Object(Default::default())).ok()?;
-    let end = data.get("end")?.as_object()?;
-    let at = end.get("at")?.as_str()?;
-    let by = end.get("by")?.as_str()?;
-    // `plan_home_ok` holds no loop store: `watch.status()` has no loop.
-    if end.is_empty() || !printable(at) || !printable(by) {
-        return None;
-    }
-    lock_beside(root, "day", &format!("work-{day}.json"))?;
-    plan_locks(root, &plan)?;
-    // A second end refreshes the day's growth counts. Last: past every guard
-    // that hands the command to Python, which records them too.
-    let _ = crate::steps::rust30::record_day(ctx); // never stops the day end
-    Some(out(
+    read_json(root, "day/loops.json")?;
+    let loops = careerbrew_workexec::watch::status(root).ok()?;
+    let running = loops["running"].as_array()?;
+    let stdout = if args.flag("json") {
+        super::rust28b::day::run::ended_json(end, running, hidden, &plan.steps)?
+    } else {
+        if !running.is_empty() {
+            return None;
+        }
         format!(
             "end of day: already ended at {at} (by {by}); nothing changed. The PM draft is on the Dashboard: careerbrew open --view dashboard\n"
-        ),
-        0,
-    ))
+        )
+    };
+    lock_beside(root, "day", &format!("work-{day}.json"))?;
+    if hidden {
+        plan_locks(root, &plan)?;
+    }
+    let _ = crate::steps::rust30::record_day(ctx);
+    Some(out(stdout, i32::from(!running.is_empty())))
 }
 
 fn session_pr_state(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
@@ -2781,6 +2842,7 @@ fn stamp_home_ok(ctx: &Ctx) -> Option<()> {
         Opts {
             ended: true,
             stamped: true,
+            daily: true,
             ..Opts::default()
         },
     )

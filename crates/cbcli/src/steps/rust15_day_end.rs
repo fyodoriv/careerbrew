@@ -26,7 +26,8 @@ const OPEN_PR_IN: &str = r#"s=$(gh pr view "$0" --repo "$1" --json state -q .sta
 /// the day log, the shown PM draft and the dated handoffs.
 pub(super) fn end_file_ok(rel: &str) -> bool {
     // The plugin lock and the plugins' own files: the plan reads them.
-    if matches!(rel, "machine.yaml" | "growth/days.jsonl")
+    if matches!(rel, "machine.yaml" | "growth/days.jsonl" | "day/.loop.lock")
+        || super::session_file_ok(rel)
         || rel == crate::steps::PLUGIN_LOCK
         || rel.starts_with("plugins/")
     {
@@ -176,6 +177,8 @@ pub(super) fn first_end(args: &Parsed, ctx: &Ctx, pages: bool) -> Option<Outcome
             pages_off: !pages,
             ending: true,
             daily: true,
+            stamped: true,
+            used: true,
             ..Opts::default()
         },
     )?;
@@ -196,6 +199,9 @@ pub(super) fn first_end(args: &Parsed, ctx: &Ctx, pages: bool) -> Option<Outcome
     if pages && !page::writable(root) {
         return None;
     }
+    super::ask_sessions(root)?;
+    super::read_json(root, "day/loops.json")?;
+    careerbrew_workexec::watch::status(root).ok()?;
     let outcomes = careerbrew_workexec::end::step_outcomes(&rows);
     let items = handoff_items(ctx, day)?;
     let kept = handoff::load(root, day).ok()?;
@@ -297,7 +303,11 @@ fn finish(
             ],
         );
     }
-    careerbrew_workexec::watch::end_loops_checked(root, |_| true).ok()?;
+    careerbrew_sessions::sessions::request_wrap(root, "").ok()?;
+    let loops = careerbrew_workexec::watch::end_loops(root).ok()?;
+    let stopped = loops["stopped"].as_array()?;
+    let running = loops["running"].as_array()?;
+    let status = i32::from(!running.is_empty());
     plan_locks(root, plan)?;
     let redact = |text: &str| careerbrew_policy::outputs::redact(text, terms);
     let mut shown_page = String::new();
@@ -322,7 +332,7 @@ fn finish(
         "by": "owner",
         "pm": {"edited": edited, "lines": lines, "checks": checks, "unlinked": unlinked, "updated_at": updated},
         "handoff": {"prs": prs, "questions": questions, "other": other},
-        "loops": {"stopped": 0, "running": 0},
+        "loops": {"stopped": stopped.len(), "running": running.len()},
         "page": shown_page,
     });
     put(root, iso, "end", rec, false)?;
@@ -337,7 +347,7 @@ fn finish(
             ("by_clock", Canon::Bool(false)),
             ("prs", canon_int(prs)),
             ("questions", canon_int(questions)),
-            ("loops_left", canon_int(0)),
+            ("loops_left", canon_int(running.len())),
             ("pm_edited", Canon::Bool(edited)),
             ("steps_waiting", count("steps_waiting")),
             ("steps_running", count("steps_running")),
@@ -348,20 +358,25 @@ fn finish(
         ],
     );
     if json_out {
-        // The loop store holds no loop: `plan_with` refuses one.
         let quoted = |value: &str| {
             let mut out = String::new();
             crate::render::py_string(value, &mut out);
             out
         };
+        let loops = super::super::rust28b::day::run::end_loops_json(
+            stopped,
+            running,
+            business_hidden(ctx),
+            &plan.steps,
+        )?;
         let text = format!(
-            "{{\"at\": {}, \"by\": \"owner\", \"handoff\": {{\"prs\": {prs}, \"questions\": {questions}, \"other\": {other}}}, \"page\": {}, \"dashboard\": {}, \"pm\": {{\"edited\": {edited}, \"lines\": {lines}, \"checks\": {checks}, \"unlinked\": {unlinked}, \"updated_at\": {}}}, \"loops\": {{\"stopped\": [], \"running\": []}}}}\n",
+            "{{\"at\": {}, \"by\": \"owner\", \"handoff\": {{\"prs\": {prs}, \"questions\": {questions}, \"other\": {other}}}, \"page\": {}, \"dashboard\": {}, \"pm\": {{\"edited\": {edited}, \"lines\": {lines}, \"checks\": {checks}, \"unlinked\": {unlinked}, \"updated_at\": {}}}, \"loops\": {loops}}}\n",
             quoted(at),
             quoted(&shown_page),
             quoted(DASHBOARD),
             quoted(&updated),
         );
-        return Some(out(text, 0));
+        return Some(out(text, status));
     }
     let state = if edited { "your edit" } else { "generated" };
     let mut said = vec![format!(
@@ -378,15 +393,55 @@ fn finish(
     said.push(format!(
         "  handoff for tomorrow: {prs} open PR(s), {questions} open question(s), {other} other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today"
     ));
+    let names = super::super::rust28b::day::run::end_loop_labels(
+        running,
+        business_hidden(ctx),
+        &plan.steps,
+    );
+    for lp in stopped {
+        said.push(format!(
+            "  stopped {}",
+            loop_line(lp, lp["step"].as_str()?)?
+        ));
+    }
+    for lp in running {
+        let step = lp["step"].as_str()?;
+        let label = names.get(step).and_then(Value::as_str).unwrap_or(step);
+        let id = lp["id"].as_str()?;
+        let loop_line = loop_line(lp, label)?;
+        let next = if lp["kind"] == "session" {
+            format!("send the graceful note once: Finish the current step, save work, update drafts, write the project handoff, then report. Do not start a new step. Keep the session running until the main session reads your report. Then careerbrew work session end {id} after its fresh report.")
+        } else {
+            format!("stop it with its own tool, then careerbrew day loop stop --id {id}")
+        };
+        said.push(format!("  still running {loop_line}: {next}"));
+    }
     if !shown_page.is_empty() {
         said.push(format!("page: {shown_page}"));
     }
     said.push(format!(
-        "end of day: PM draft ready (not sent), {} handoff item(s), 0 loop(s) stopped, 0 running",
-        prs + questions + other
+        "end of day: PM draft ready (not sent), {} handoff item(s), {} loop(s) stopped, {} running",
+        prs + questions + other,
+        stopped.len(),
+        running.len()
     ));
     Some(out(
         said.iter().map(|line| redact(line) + "\n").collect(),
-        0,
+        status,
+    ))
+}
+
+fn loop_line(row: &Value, step: &str) -> Option<String> {
+    let target = if step.is_empty() {
+        String::new()
+    } else {
+        format!(" for {step}")
+    };
+    let started: String = row["started"].as_str()?.chars().skip(11).take(5).collect();
+    Some(format!(
+        "{} {}{target} (since {started} on {})",
+        row["kind"].as_str()?,
+        row["id"].as_str()?,
+        row["day"].as_str()?
     ))
 }
