@@ -1,5 +1,6 @@
 command,input,where,class,decision,issue
 *,A terminal or installed plugin supplies the business visibility policy,crates/cbcli/src/steps/mod.rs::plugins_grant_business;crates/cbcli/src/steps/mod.rs::shows_business;crates/cbcli/src/steps/mod.rs::terminal_write,normal,port,#1834
+*,"An argument is not valid UTF-8, so re-enter it using a UTF-8 terminal.",crates/cbcli/src/main.rs::main,rare,refuse,
 *,Parser errors outside the native help width or with unsupported argument syntax,crates/cbcli/src/steps/mod.rs::run,normal,port,#1835
 *,"The data folder is unavailable, so set CAREERBREW_HOME to an accessible data folder and try again.",crates/cbcli/src/steps/mod.rs::run,state,refuse,
 *,"The installed command list is incomplete, so reinstall careerbrew.",crates/cbcli/src/steps/mod.rs::run,rare,refuse,
@@ -17,6 +18,7 @@ GET /api/feed/health;GET /api/notifications;GET /api/agents,"Live source, notifi
 GET /api/focus/*,"This dashboard block is unknown, so reload the dashboard and choose a current block.",crates/web/src/server.rs::handle;crates/web/src/response_cache.rs::build,rare,refuse,
 GET /api/focus;GET /api/focus/*,"Promotion, company or stale-source data outside the native dashboard",crates/web/src/focus_views.rs::block;crates/web/src/plan_views.rs::block,normal,port,#1831
 GET /api/focus;GET /api/focus/*;GET /api/today;GET /api/week,"The requested view could not be built, so check its data and reload the page.",crates/web/src/response_cache.rs::build;crates/web/src/server.rs::handle,state,refuse,
+GET /api/goals,"A saved goal has an invalid date, so correct it to YYYY-MM-DD and reload the view.",crates/web/src/tutor_views.rs::days_left,rare,refuse,
 GET /api/goals;GET /api/growth;GET /api/cards;GET /api/drill;GET /api/library;GET /api/library/*;GET /api/teach;GET /api/teach/improvements;GET /api/mistakes;GET /api/exercises,"Supported practice state, company-specific interview goals, plugin content or exercise data outside native tutor reads",crates/web/src/tutor_views.rs::read;crates/web/src/drill_views.rs::read;crates/web/src/teach_view.rs::read,normal,port,#1836
 GET /api/jobs/profession;POST /api/jobs/profession,"The saved profession check uses an unsupported record shape, so review its fields or start a fresh check.",crates/web/src/server.rs::profession_get;crates/web/src/profession_views.rs::post,rare,refuse,
 GET /api/jobs;GET /api/jobs/search;GET /api/interviews;GET /api/interviews/*,"Search or interview plan with saved jobs, career-ops application data or supported source history",crates/web/src/jobs_views.rs::read;crates/web/src/jobs_views.rs::search,normal,port,#1831
@@ -47,7 +49,7 @@ POST /api/jobs/profession,A new profession check with the Python public-facts re
 POST /api/notifications/*;POST /api/promises/*,Existing notice or open promise cannot be updated safely,crates/web/src/work_rest.rs::post,state,port,#1831
 POST /api/pm/draft;POST /api/pm/send,"A draft or send with valid linked content, plugin settings or configured delivery route",crates/web/src/acts.rs::pm_draft;crates/web/src/pm_send.rs::decide;crates/web/src/pm_send.rs::decide_live,normal,port,#1831
 POST /api/pm/send,"A saved PM mark or connector entry is invalid, so repair it before sending.",crates/web/src/pm_send.rs::decide;crates/web/src/pm_send.rs::slack_token,rare,refuse,
-POST /api/pm/send,The draft or its delivery state is unavailable before the send starts,crates/web/src/pm_send.rs::post;crates/web/src/server.rs::once,state,port,#1831
+POST /api/pm/send,"Slack is not connected with a usable token, so run careerbrew connect slack with a user token that has chat:write.",crates/web/src/pm_send.rs::decide,state,refuse,
 POST /api/tasks;POST /api/tasks/*;POST /api/approvals/*,Existing task or receipt state prevents saving the decision,crates/web/src/acts.rs::task_add;crates/web/src/acts.rs::task_done;crates/web/src/acts.rs::approval_decide,state,port,#1831
 POST /api/tasks;POST /api/tasks/*;POST /api/approvals/*,"The task or receipt request contains invalid fields, so reload the form and correct them.",crates/web/src/acts.rs::task_add;crates/web/src/acts.rs::task_done;crates/web/src/acts.rs::approval_decide,rare,refuse,
 POST /api/watch/*,"The watcher state is unavailable, so check the running watcher before trying again.",crates/web/src/watch_acts.rs::post,state,refuse,
@@ -75,6 +77,8 @@ day.loop,Current loop control or lock prevents a safe update,crates/cbcli/src/st
 day.next;day.plan,Planner input or project priorities outside native day planning,crates/cbcli/src/steps/rust16.rs::day_next;crates/cbcli/src/steps/rust16.rs::day_plan,normal,port,#1830
 day.pm-sent,Saving sent PM text or linked promises needs recovery of existing day files,crates/cbcli/src/steps/rust17.rs::pm_sent,state,port,#1829
 day.question.add;day.question.recheck;day.question.stamp;day.question.check-text,Supported question fields or recheck paths outside native workflow,crates/cbcli/src/steps/rust15.rs::question_add;crates/cbcli/src/steps/rust15.rs::question_recheck;crates/cbcli/src/steps/rust15.rs::question_stamp;crates/cbcli/src/steps/rust15.rs::question_check_text,normal,port,#1829
+day.question.close,Closing an open question with --already-done,crates/cbcli/src/steps/rust16.rs::question_close,normal,port,#1830
+day.question.list,Listing closed questions with --all,crates/cbcli/src/steps/rust16.rs::question_list,normal,port,#1830
 day.question.list;day.question.close;day.history,"The saved day history or question record has invalid fields, so recover the record before continuing.",crates/cbcli/src/steps/rust16.rs::question_list;crates/cbcli/src/steps/rust16.rs::question_close;crates/cbcli/src/steps/rust16.rs::history,rare,refuse,
 day.results,Existing result store is unreadable or outside its expected state,crates/cbcli/src/steps/rust17.rs::results,state,port,#1829
 day.run,Supported scheduled inputs outside the native run fixture and continuation paths,crates/cbcli/src/steps/rust15.rs::day_run;crates/cbcli/src/steps/rust29o_day_run.rs::day_run,normal,port,#1829
@@ -157,6 +161,7 @@ settings.team,Supported team settings outside native layer reader,crates/cbcli/s
 signals,Signal output needing plugin visibility or a reset outside native handling,crates/cbcli/src/steps/rust24.rs::signals,normal,port,#1830
 start,An existing or partial install needs recovery before startup can continue,crates/cbcli/src/steps/rust28a_start.rs::start,state,port,#1835
 start,First-run telemetry prompt or startup with configured refresh and watcher work,crates/cbcli/src/steps/rust28a_start.rs::start,normal,port,#1835
+start,The console runs a native program built from a different checkout,crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust18.rs::same_repo,state,port,#1835
 start;checkup;open;serve,"A setup path or file uses an unreadable form, so check the paths and restore the shipped files.",crates/cbcli/src/steps/rust28a_start.rs::walk;crates/cbcli/src/steps/rust28a_checkup.rs::run;crates/cbcli/src/steps/rust28a.rs::run,rare,refuse,
 sync.export,Supported settings or paths outside native personal export subset,crates/cbcli/src/steps/rust06.rs::export,normal,port,#1834
 sync.import,Corporate import with custom or plugin ladders or supported settings outside the native subset,crates/cbcli/src/steps/rust06.rs::import,normal,port,#1834
@@ -202,8 +207,9 @@ work.project.import,Supported project imports and records that require the full 
 work.project.list;work.project.show;work.project.rules,"Project views with links, prep data, owner output or project rules",crates/cbcli/src/steps/rust24.rs::project_list;crates/cbcli/src/steps/rust24.rs::project_show;crates/cbcli/src/steps/rust24.rs::project_rules,normal,port,#1832
 work.project.next;work.project.reference;work.project.memory,"Task links, path normalization or a memory index in a supported project",crates/cbcli/src/steps/rust24.rs::serve,normal,port,#1832
 work.project.quiz;work.project.gate,A project quiz or gate with live model or full source state,crates/cbcli/src/steps/rust24.rs::serve,normal,port,#1832
-work.project.source;work.project.sync;work.project.check;work.project.prd;work.project.explain,"Live project source reads and checks, or multiple unchecked sources",crates/cbcli/src/steps/rust24.rs::serve;crates/cbcli/src/steps/rust28absorb.rs::source,normal,port,#1832
+work.project.sync;work.project.check;work.project.prd;work.project.explain,"Live project source reads and checks, or multiple unchecked sources",crates/cbcli/src/steps/rust24.rs::serve,normal,port,#1832
 work.promise.*,Promises from supported saved messages or ledgers outside the native subset,crates/cbcli/src/steps/rust16.rs::promise_scan;crates/cbcli/src/steps/rust16.rs::promise_step;crates/cbcli/src/steps/rust16.rs::promise_add;crates/cbcli/src/steps/rust16.rs::promise_close;crates/cbcli/src/steps/rust17.rs::promise_list,normal,port,#1830
+work.promise.list,"A saved promise has a plain value in its sources list, so replace it with a source record.",crates/cbcli/src/steps/rust17.rs::row_of,rare,refuse,
 work.promise.outcomes;work.promise.stats;work.promise.accept,Supported decision receipts or saved outcomes outside the native representation,crates/cbcli/src/steps/rust17.rs::outcomes_cmd;crates/cbcli/src/steps/rust17.rs::stats_cmd;crates/cbcli/src/steps/rust17.rs::accept_cmd,normal,port,#1832
 work.promo;day.inbox,"Plugin ladders, priorities, proof files or evidence sources contribute to the view",crates/cbcli/src/steps/rust13.rs::run,normal,port,#1833
 work.proofs.list;work.proofs.view;work.proofs.correct;work.proofs.retire,"The proof record contains an unsupported value, so recover the original before editing the proof.",crates/cbcli/src/steps/rust19proofs.rs::run,rare,refuse,

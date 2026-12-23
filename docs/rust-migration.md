@@ -12185,10 +12185,15 @@ machine.
   tells the person what to do. `cargo xtask handover-ledger --refusals`
   lists those sentences. They are migration notes. The current CLI and web
   continue to follow their existing handover paths.
-- For each port, `issue` names its work package under #1236. Remove the
+- For each port, `issue` names its work package under #1236. Keep the
   row when the native route handles the input and hosted parity checks
-  pass. Run `git fetch origin main` then `cargo xtask handover-ledger`
-  to count and check the remaining rows.
+  pass. Change its decision to `done` and replace its work package number
+  with the closing PR number. Keep the original `command` and `input`,
+  which identify the row in the baseline. Use the same closure rule
+  when a native refusal replaces a Python handover.
+- Run `git fetch origin main` then `cargo xtask handover-ledger` to count
+  the remaining rows. The check rejects an empty ledger, any missing
+  baseline row and any increase in the count of open ports.
 
 The first census uses the audit heads for retained data (#1821,
 `9cdcdcd7c`), leak checks (#1824, `dfdb0a61`) and wrong targets (#1826,

@@ -24,6 +24,7 @@ enum Class {
 enum Decision {
     Port,
     Refuse,
+    Done,
 }
 
 #[derive(Deserialize)]
@@ -37,6 +38,12 @@ struct Row {
     issue: String,
 }
 
+impl Row {
+    fn key(&self) -> (&str, &str) {
+        (&self.command, &self.input)
+    }
+}
+
 fn read(input: impl Read) -> Result<Vec<Row>, String> {
     let mut csv = csv::Reader::from_reader(input);
     let header = csv.headers().map_err(|error| error.to_string())?;
@@ -44,7 +51,8 @@ fn read(input: impl Read) -> Result<Vec<Row>, String> {
         return Err(format!("expected header {HEADER}"));
     }
     let mut seen = BTreeSet::new();
-    csv.deserialize::<Row>()
+    let rows = csv
+        .deserialize::<Row>()
         .enumerate()
         .map(|(index, row)| {
             let row = row.map_err(|error| error.to_string())?;
@@ -55,7 +63,7 @@ fn read(input: impl Read) -> Result<Vec<Row>, String> {
                 .is_some_and(|number| number > 0);
             let valid = match (row.class, row.decision) {
                 (Class::Rare, Decision::Port) | (Class::Normal, Decision::Refuse) => false,
-                (_, Decision::Port) => valid_issue,
+                (_, Decision::Port | Decision::Done) => valid_issue,
                 (_, Decision::Refuse) => row.issue.is_empty() && row.input.ends_with('.'),
             };
             if !valid
@@ -71,7 +79,11 @@ fn read(input: impl Read) -> Result<Vec<Row>, String> {
             }
             Ok(row)
         })
-        .collect()
+        .collect::<Result<Vec<_>, String>>()?;
+    if rows.is_empty() {
+        return Err("ledger must contain at least one row".into());
+    }
+    Ok(rows)
 }
 
 fn open(rows: &[Row]) -> usize {
@@ -80,9 +92,20 @@ fn open(rows: &[Row]) -> usize {
         .count()
 }
 
-fn compare(current: usize, base: usize) -> Result<(), String> {
-    if current > base {
-        return Err(format!("open port rows grew from {base} to {current}"));
+fn compare(rows: &[Row], base: &[Row]) -> Result<(), String> {
+    let keys: BTreeSet<_> = rows.iter().map(Row::key).collect();
+    for row in base {
+        if !keys.contains(&row.key()) {
+            return Err(format!(
+                "missing baseline row '{}' / '{}'; keep it and record the closing PR as done",
+                row.command, row.input
+            ));
+        }
+    }
+    let current = open(rows);
+    let previous = open(base);
+    if current > previous {
+        return Err(format!("open port rows grew from {previous} to {current}"));
     }
     Ok(())
 }
@@ -134,14 +157,18 @@ fn check(refusals: bool) -> Result<(), String> {
             Class::State => state += 1,
         }
     }
-    let current = open(&rows);
+    let port = open(&rows);
+    let refuse = rows
+        .iter()
+        .filter(|row| row.decision == Decision::Refuse)
+        .count();
     println!(
-        "handover-ledger: {} rows, {normal} normal, {rare} rare, {state} state, {current} port, {} refuse",
+        "handover-ledger: {} rows, {normal} normal, {rare} rare, {state} state, {port} port, {refuse} refuse, {} done",
         rows.len(),
-        rows.len() - current
+        rows.len() - port - refuse
     );
     if let Some(base) = baseline()? {
-        compare(current, open(&base))?;
+        compare(&rows, &base)?;
     }
     Ok(())
 }
@@ -169,9 +196,34 @@ mod tests {
         let rows = read(text.as_bytes()).unwrap();
         assert_eq!(open(&rows), 1);
         assert_eq!(rows[1].input, "The file is damaged, so restore it.");
-        assert_eq!(compare(1, 2), Ok(()));
-        assert_eq!(compare(1, 1), Ok(()));
-        assert_eq!(compare(1, 0), Err("open port rows grew from 0 to 1".into()));
+    }
+
+    #[test]
+    fn header_only_ledger_fails() {
+        assert_eq!(
+            read(HEADER.as_bytes()).err().as_deref(),
+            Some("ledger must contain at least one row")
+        );
+    }
+
+    #[test]
+    fn baseline_rows_stay_after_their_ports_close() {
+        let rows = |entry: &str| {
+            read(format!("{HEADER}\n{entry}\nexample.other,Retained example,other.rs:1,state,port,#125\n").as_bytes()).unwrap()
+        };
+        let base = rows("example.read,Supported query,read.rs:1,normal,port,#123");
+        let closed = rows("example.read,Supported query,read.rs:2,normal,done,#124");
+        assert_eq!(compare(&base, &base), Ok(()));
+        assert_eq!(compare(&closed, &base), Ok(()));
+        assert_eq!(open(&closed), 1);
+        assert_eq!(
+            compare(&closed[1..], &base).unwrap_err(),
+            "missing baseline row 'example.read' / 'Supported query'; keep it and record the closing PR as done"
+        );
+        assert_eq!(
+            compare(&base, &closed).unwrap_err(),
+            "open port rows grew from 1 to 2"
+        );
     }
 
     #[test]
@@ -180,6 +232,7 @@ mod tests {
             "example,Fix it.,example.rs:1,normal,refuse,",
             "example,input,example.rs:1,rare,port,#123",
             "example,input,example.rs:1,state,port,",
+            "example,input,example.rs:1,state,done,",
             "example,input,example.rs:1,rare,refuse,",
             "example,input,example.rs:1,state,port,#123\nexample,input,example.rs:2,state,port,#123",
         ] {
