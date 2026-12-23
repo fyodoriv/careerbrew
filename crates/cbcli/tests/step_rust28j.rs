@@ -230,7 +230,8 @@ fn start_names_the_program_that_holds_the_web_port() {
     strict(NOW);
     let held = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let port = held.local_addr().unwrap().port();
-    let mut h = home("rust28j-web", port, vec![PLAIN]);
+    // A recorded setup: an id and its files must match one.
+    let mut h = home("rust28j-dead-web", port, vec![PLAIN]);
     with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
     let mut cmd = Command::new(BIN);
     cmd.args(["start", "--no-watch", "--no-refresh"]);
