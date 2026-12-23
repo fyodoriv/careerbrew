@@ -155,6 +155,7 @@ Today's plan uses the time left in the workday, including when you approve a goa
 ### Project registry, priorities and source checks
 
 **Work · Rank 5.** Work, `careerbrew work project list`, `careerbrew work priority show`. [Workflow guide](web.md).
+`work project source --remove` prints a command that restores the last source removed from that project.
 
 **Setup (2/5)** — Project names, priorities and optional linked sources.
 
