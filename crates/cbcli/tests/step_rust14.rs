@@ -480,6 +480,35 @@ fn notification_task_actions_change_the_same_records_as_python() {
 }
 
 #[test]
+fn accepting_an_already_done_task_notification_matches_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "notify-task-already-done",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("day/notifications.json", NOTIFICATIONS),
+            (
+                "day/inbox.json",
+                r#"{"items":[{"id":"in-2","type":"proposal","kind":"task-done","status":"open","data":{"task":"t1"}}]}"#,
+            ),
+            (
+                "work/tasks.yaml",
+                "tasks: [{id: t1, title: Synthetic completed task, status: done}]\n",
+            ),
+        ],
+    });
+    let (want, _) = compare_live(
+        &home,
+        &["notify", "act", "n-0003", "accept"],
+        true,
+        "accept a suggestion to finish an already done task",
+    );
+    assert_eq!(want.code, Some(2), "{want:?}");
+    assert_eq!(want.stdout, "error: task t1 is already done\n");
+}
+
+#[test]
 fn invalid_notification_queue_explains_recovery_before_writing() {
     strict("2026-11-20T09:00:00+00:00");
     const QUEUE: &str = r#"{"items":[{"id":"synthetic"}]}"#;
@@ -1132,6 +1161,64 @@ fn live_cycle_republishes_saved_standup_rows_like_python() {
 }
 
 #[test]
+fn live_cycle_uses_standup_zone_when_a_standup_is_near() {
+    strict("2026-11-20T09:00:00+00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "live-standup-time-zone",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nstandup_tz: America/Toronto\nstandup_time: '10:00'\n",
+            ),
+            (
+                "work/live/state.json",
+                r#"{"running":true,"cycles":4,"started_at":"2026-11-20T08:00:00Z","standup_at":"2026-11-20T14:40:00+00:00"}"#,
+            ),
+            ("work/live-sources.yaml", SOURCES_YAML),
+            (
+                "work/standup.json",
+                r#"{"rows":[{"title":"Synthetic standup row","status":"In progress"}],"groups":[]}"#,
+            ),
+        ],
+    });
+    with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T14:50:00+00:00");
+    let args = ["work", "live", "cycle"];
+    assert_same_tty(&home, &args, "standup in ten minutes in the standup zone");
+    let got = observe_tty(&home, &args, &Side::Native);
+    assert!(
+        got.stdout
+            .contains("standup: 0 rows published (standup next)"),
+        "{got:?}"
+    );
+}
+
+#[test]
+fn live_cycle_that_opens_real_links_hands_over_before_writing() {
+    strict("2026-11-20T09:00:00+00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "live-open-links-handover",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nlive_open_links: true\n",
+            ),
+            ("work/live/state.json", STARTED_NO_SOURCES),
+            ("work/live-sources.yaml", SOURCES_YAML),
+        ],
+    });
+    with_env(&mut home, "CAREERBREW_NATIVE_STDOUT_TTY", "1");
+    assert_refused_unwritten(
+        &home,
+        &["work", "live", "cycle"],
+        "live link opening on an authorized terminal",
+    );
+}
+
+#[test]
 fn live_cycle_with_saved_standup_defers_before_writes() {
     strict("2026-11-20T09:00:00+00:00");
     let home = prepare_setup(&Setup {
@@ -1659,6 +1746,65 @@ const DEMO_PLUGIN_LOCK: (&str, &str) = (
 const EMPTY_PLUGIN_ROSTER: (&str, &str) = ("plugins/demo/members.yaml", "team: []\n");
 
 #[test]
+fn team_list_with_a_plugin_roster_lists_only_local_members() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "team-list-local-only",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            DEMO_PLUGIN_LOCK,
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\nlive:\n  team: members.yaml\n",
+            ),
+            (
+                "plugins/demo/members.yaml",
+                "team: [{name: Plugin Person, chat: U0PLUGIN}]\n",
+            ),
+        ],
+    });
+    let (text, _) = compare_live(&home, &["work", "team", "list"], true, "local team text");
+    assert_eq!(text.code, Some(0));
+    assert!(text.stdout.starts_with("no teammates yet"), "{text:?}");
+    let (json, _) = compare_live(
+        &home,
+        &["work", "team", "list", "--json"],
+        true,
+        "local team JSON",
+    );
+    assert_eq!(json.code, Some(0));
+    assert_eq!(json.stdout, "[]\n");
+}
+
+#[test]
+fn unknown_notification_id_with_plugin_defaults_matches_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "notify-unknown-with-plugin-defaults",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("work/note.txt", "synthetic business note\n"),
+            DEMO_PLUGIN_LOCK,
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\nteam_settings: teams.yaml\nsettings_defaults:\n  work_end: '15:00'\n  notify_min_priority: 2\n",
+            ),
+            ("plugins/demo/teams.yaml", "example: {}\n"),
+        ],
+    });
+    let (want, _) = compare_live(
+        &home,
+        &["notify", "act", "n-1", "snooze"],
+        true,
+        "unknown notification ID with installed team defaults",
+    );
+    assert_eq!(want.code, Some(2), "{want:?}");
+    assert!(want.stdout.contains("no notification n-1"));
+}
+
+#[test]
 fn empty_plugin_roster_feed_mark_and_retriage_match_python() {
     strict("2026-11-20T09:00:00+00:00");
     let home = prepare_setup(&Setup {
@@ -1751,6 +1897,7 @@ fn notifications_use_the_installed_team_priority_and_business_grant() {
     assert!(status.stdout.contains("priority >= 2"));
     for args in [
         &["notify", "list", "--show"][..],
+        &["notify", "list"],
         &["notify", "check"],
         &["notify", "act", "n-0004", "snooze"],
     ] {

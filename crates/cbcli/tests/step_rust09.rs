@@ -1405,7 +1405,10 @@ fn feed_pull_reads_a_plugin_outlook_device_source_like_python() {
         "plugin-outlook-device-feed",
         &[
             (".plaintext", ""),
-            PLUGIN_LOCK,
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"example-plugin":{"name":"example-plugin","version":"1","origin":"plugin:example-plugin"}}}"#,
+            ),
             (
                 "plugins/example-plugin/careerbrew-plugin.yaml",
                 "name: example-plugin\nversion: '1'\nprovides: {evidence_sources: sources.yaml}\npolicy: {agent_may_read_business: false, allowed_connectors: [outlook]}\n",

@@ -620,6 +620,13 @@ impl Conn {
         };
         let api = opt_str(cfg, "api")?.unwrap_or_else(|| GRAPH_API.to_owned());
         let url = format!("{}{path}", api.trim_end_matches('/'));
+        let headers = |token| {
+            [
+                ("Authorization", format!("Bearer {token}")),
+                ("Prefer", "outlook.timezone=\"UTC\"".to_owned()),
+                ("Content-Type", "application/json".to_owned()),
+            ]
+        };
         let token = match get(cfg, "auth") {
             Some(Canon::Str(auth)) if auth == "device" => {
                 let allowed = careerbrew_sources::allowed_hosts().map_err(|_| Fail::Refuse)?;
@@ -633,19 +640,19 @@ impl Conn {
                 // reference. The caller must not replay this collection.
                 *refreshed = true;
                 let cfg = careerbrew_setup::value::from_canon(cfg);
-                transport::outlook_bearer(&transport, &cfg, allowed.as_deref())
-                    .map_err(|error| Fail::Reason(error.message))?
+                let token = transport::outlook_bearer(&transport, &cfg, allowed.as_deref())
+                    .map_err(|error| Fail::Reason(error.message))?;
+                if matches!(transport, Transport::Network { .. }) {
+                    return transport
+                        .get_json(&url, &headers(token), allowed.as_deref())
+                        .map_err(|error| Fail::Reason(error.message));
+                }
+                token
             }
             None | Some(Canon::Null | Canon::Str(_)) => self.resolve(&reference)?,
             Some(_) => return Err(Fail::Refuse),
         };
-        self.http_json(
-            &url,
-            &[
-                ("Authorization", format!("Bearer {token}")),
-                ("Prefer", "outlook.timezone=\"UTC\"".to_owned()),
-            ],
-        )
+        self.http_json(&url, &headers(token))
     }
 
     fn outlook(&mut self, cfg: &Canon, refreshed: &mut bool) -> R<Vec<Canon>> {

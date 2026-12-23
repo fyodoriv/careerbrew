@@ -2161,7 +2161,10 @@ mod hunt {
                     emit(
                         ctx,
                         "mail.error",
-                        &[("source_kind", quote(kind)), ("error", quote(error.class))],
+                        &[
+                            ("source_kind", quote(kind)),
+                            ("error", quote(&error.class.to_ascii_lowercase())),
+                        ],
                     );
                     let detail = if error.status == Some(401)
                         && kind == "graph"

@@ -687,22 +687,7 @@ fn roster(root: &Path) -> Option<Vec<[String; 4]>> {
 fn team_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let show = ctx.plugins_grant_business() || ctx.shows_business()?;
     let root = &ctx.root;
-    let rows = if ctx.plugins_present() {
-        careerbrew_feed::feed::roster(root)
-            .ok()?
-            .iter()
-            .map(|row| {
-                Some([
-                    row["name"].as_str()?.to_owned(),
-                    row["chat"].as_str()?.to_owned(),
-                    row["email"].as_str()?.to_owned(),
-                    row["login"].as_str()?.to_owned(),
-                ])
-            })
-            .collect::<Option<Vec<_>>>()?
-    } else {
-        roster(root)?
-    };
+    let rows = roster(root)?;
     if show && !rows.iter().flatten().all(|text| printable(text)) {
         return None;
     }

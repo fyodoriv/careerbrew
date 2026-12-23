@@ -864,10 +864,12 @@ fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         Err(error) => {
             // Under the queue lock, the action may have already saved a row.
             // Report the failure without asking the launcher to retry it.
-            if error.class == "NotifyError" {
-                return Some(cli_error(ctx, "notify.act", "notifyerror", &error.message));
-            }
-            return Some(invalid_state());
+            let class = match error.class {
+                "NotifyError" => "notifyerror",
+                "ValueError" => "valueerror",
+                _ => return Some(invalid_state()),
+            };
+            return Some(cli_error(ctx, "notify.act", class, &error.message));
         }
     };
     let done = careerbrew_setup::value::to_canon(&done);
@@ -1138,6 +1140,15 @@ fn live_cycle(ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                         || terms.iter().any(|term| term.contains('\n'))
                         || !plain(&state)
                         || sources.is_empty()
+                    {
+                        return None;
+                    }
+                    if show
+                        && matches!(
+                            careerbrew_sources::transport::Transport::from_env(),
+                            careerbrew_sources::transport::Transport::Network { .. }
+                        )
+                        && careerbrew_live::setting_bool(root, "live_open_links", false).ok()?
                     {
                         return None;
                     }

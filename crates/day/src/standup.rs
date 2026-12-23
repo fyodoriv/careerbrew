@@ -280,9 +280,10 @@ pub fn live_due(root: &Path, state: &Value, fresh: &[Value]) -> Option<Option<&'
     if previous.is_none_or(|last| now - last > Duration::minutes(60)) {
         return Some(Some("stale"));
     }
-    let day = i64::from(now.weekday().num_days_from_monday());
+    let local = when::into(&now, when::zone(&cfg.tz).ok()?);
+    let day = i64::from(local.weekday().num_days_from_monday());
     let start = NaiveTime::from_hms_opt(cfg.hh, cfg.mm, 0)?;
-    let until = start - now.time();
+    let until = start - local.time();
     Some(
         (cfg.days.contains(&day) && until > Duration::zero() && until <= Duration::minutes(20))
             .then_some("standup next"),

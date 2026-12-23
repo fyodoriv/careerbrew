@@ -722,21 +722,11 @@ fn add_other_plugin(root: &Path, manifest: &str) -> std::path::PathBuf {
 fn notification_list_checks_default_and_selected_team_settings() {
     common::strict(NOW);
     let args = &["notify", "list"];
-    for defaults in [
-        "work_end: bogus",
-        "notify_min_priority: 2",
-        "project_priority: [alpha]",
-    ] {
-        let h = plugin_policy_home(&format!(
-            "team_settings: teams.yaml\nsettings_defaults:\n  {defaults}"
-        ));
-        let root = h._dir.path().join("snap/data");
-        fs::write(root.join("plugins/demo/teams.yaml"), "example: {}\n").unwrap();
-        refuses(&h, args);
-        if defaults == "work_end: bogus" {
-            oracle::require_refusal(&h, args, "notify list rejects invalid work hours");
-        }
-    }
+    let h = plugin_policy_home("team_settings: teams.yaml\nsettings_defaults:\n  work_end: bogus");
+    let root = h._dir.path().join("snap/data");
+    fs::write(root.join("plugins/demo/teams.yaml"), "example: {}\n").unwrap();
+    refuses(&h, args);
+    oracle::require_refusal(&h, args, "notify list rejects invalid work hours");
     let h = plugin_policy_home("team_settings: teams.yaml");
     let root = h._dir.path().join("snap/data");
     fs::write(

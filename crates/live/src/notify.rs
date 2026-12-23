@@ -1996,8 +1996,13 @@ fn act_inner(
                 {
                     inbox_decide_ui(root, &item).map_err(|error| notify_error(error.message))?;
                 } else {
-                    inbox_decide_checked(root, &item, action, false, cli)
-                        .map_err(|error| notify_error(error.message))?;
+                    inbox_decide_checked(root, &item, action, false, cli).map_err(|error| {
+                        if cli && error.class == "ValueError" {
+                            error
+                        } else {
+                            notify_error(error.message)
+                        }
+                    })?;
                 }
             }
             let deferred_refs = row["held_refs"]
@@ -2371,8 +2376,8 @@ pub fn task_record(
         "due": Value::Null,
         "status": status,
         "source": source,
-        "added_at": stamp(),
-        "why": why,
+        "added_at": now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false),
+        "why": why.trim().chars().take(300).collect::<String>(),
         "links": careerbrew_projects::priorities::links(&json!({"links": links})),
     });
     Ok(careerbrew_projects::priorities::insert_task(root, task)?)
@@ -2385,7 +2390,24 @@ fn proposal_task(
     why: &str,
     links: &[String],
 ) -> Result<Value> {
-    task_record(root, title, source, why, "open", links)
+    let task = task_record(root, title, source, why, "open", links)?;
+    let links = careerbrew_projects::priorities::links(&task);
+    let web_links = links
+        .iter()
+        .filter(|link| careerbrew_projects::priorities::is_web(&text(field(link, "url"))))
+        .count();
+    emit(
+        root,
+        "work.task",
+        vec![
+            ("status", Canon::Str("open".into())),
+            ("source_kind", Canon::Str(source.into())),
+            ("links", Canon::Int(links.len().into())),
+            ("web_links", Canon::Int(web_links.into())),
+            ("story", Canon::Str("us-70".into())),
+        ],
+    )?;
+    Ok(task)
 }
 
 fn set_task_status(root: &Path, task_id: &str, status: &str) -> Result<()> {

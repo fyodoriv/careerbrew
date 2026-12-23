@@ -1,13 +1,17 @@
 //! Task estimates, ranking, impact records and completion.
 
 use crate::{
-    field, float, now, project_priority, projects, read_yaml, stamp, text, write_yaml,
-    ProjectError, Result,
+    field, float, now, project_priority, projects, read_yaml, stamp, text, ProjectError, Result,
 };
+use careerbrew_vault::canon::Canon;
 use chrono::NaiveDate;
 use serde_json::{json, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+
+#[allow(dead_code)]
+#[path = "../../cbcli/src/pyyaml.rs"]
+mod pyyaml;
 
 pub const MAX_HOURS: f64 = 200.0;
 pub const MAX_RATIO: f64 = 10.0;
@@ -151,7 +155,99 @@ pub fn load(root: &Path) -> Result<Vec<Value>> {
 }
 
 pub fn save(root: &Path, tasks: &[Value]) -> Result<()> {
-    write_yaml(root, "work/tasks.yaml", &json!({"tasks": tasks}))
+    let context = crate::context()?;
+    let store = context.store();
+    let path = root.join("work/tasks.yaml");
+    let current = store.read_yaml(&path, Canon::Null, false)?;
+    let key = Canon::Str("tasks".into());
+    let mut original = BTreeMap::new();
+    if let Canon::Map(fields) = &current {
+        if let Some((_, Canon::List(rows))) = fields.iter().find(|(name, _)| *name == key) {
+            for row in rows {
+                if let Canon::Map(fields) = row {
+                    if let Some((_, Canon::Str(id))) = fields
+                        .iter()
+                        .find(|(name, _)| *name == Canon::Str("id".into()))
+                    {
+                        original.entry(id.as_str()).or_insert(row);
+                    }
+                }
+            }
+        }
+    }
+    let rows = tasks
+        .iter()
+        .map(|task| {
+            let previous = task["id"].as_str().and_then(|id| original.get(id).copied());
+            if previous.is_some() {
+                return retain_yaml_order(previous, task);
+            }
+            const NEW_TASK_FIELDS: &[&str] = &[
+                "id",
+                "title",
+                "impact",
+                "urgency",
+                "estimate_h",
+                "competencies",
+                "due",
+                "status",
+                "source",
+                "added_at",
+                "why",
+                "links",
+            ];
+            let mut fields = Vec::new();
+            if let Some(task) = task.as_object() {
+                for name in NEW_TASK_FIELDS {
+                    if let Some(value) = task.get(*name) {
+                        fields.push((
+                            Canon::Str((*name).into()),
+                            careerbrew_setup::value::to_canon(value),
+                        ));
+                    }
+                }
+                for (name, value) in task {
+                    if !NEW_TASK_FIELDS.contains(&name.as_str()) {
+                        fields.push((
+                            Canon::Str(name.clone()),
+                            careerbrew_setup::value::to_canon(value),
+                        ));
+                    }
+                }
+            }
+            Canon::Map(fields)
+        })
+        .collect();
+    let text = pyyaml::safe_dump(&Canon::Map(vec![(key, Canon::List(rows))]))
+        .ok_or_else(|| ProjectError::value("could not write the task record"))?;
+    store.write_text(&path, &text)?;
+    Ok(())
+}
+
+/// A task edit uses JSON values. Keep unchanged YAML fields in their
+/// original order and keep the type of values such as calendar dates.
+fn retain_yaml_order(previous: Option<&Canon>, value: &Value) -> Canon {
+    if let Some(previous) = previous {
+        if careerbrew_setup::value::from_canon(previous) == *value {
+            return previous.clone();
+        }
+        if let (Canon::Map(old), Value::Object(new)) = (previous, value) {
+            let fields = old.iter().filter_map(|(name, before)| {
+                let Canon::Str(name) = name else { return None };
+                Some((
+                    Canon::Str(name.clone()),
+                    retain_yaml_order(Some(before), new.get(name)?),
+                ))
+            });
+            let additions = new.iter().filter_map(|(name, after)| {
+                let key = Canon::Str(name.clone());
+                (!old.iter().any(|(existing, _)| *existing == key))
+                    .then(|| (key, careerbrew_setup::value::to_canon(after)))
+            });
+            return Canon::Map(fields.chain(additions).collect());
+        }
+    }
+    careerbrew_setup::value::to_canon(value)
 }
 
 pub fn is_open(task: &Value) -> bool {
@@ -564,7 +660,7 @@ fn finish(root: &Path, id: &str, actual_h: Option<f64>) -> Result<Value> {
             continue;
         }
         if text(field(task, "status")) == "done" {
-            return Err(ProjectError::value("task is already done"));
+            return Err(ProjectError::value(format!("task {id} is already done")));
         }
         task["status"] = json!("done");
         if let Some(hours) = actual_h {
