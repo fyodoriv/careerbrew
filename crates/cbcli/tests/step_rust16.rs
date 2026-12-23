@@ -1130,7 +1130,8 @@ fn day_loop_refuses_what_it_cannot_match() {
         let got = observe(&damaged, args, &Side::Native);
         assert_eq!(got.code, Some(2), "{got:?}");
         assert!(
-            got.stdout.contains("saved loop records are invalid; repair the loop store"),
+            got.stdout
+                .contains("saved loop records are invalid; repair the loop store"),
             "{got:?}"
         );
         assert_eq!(
