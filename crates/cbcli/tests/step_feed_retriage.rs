@@ -106,3 +106,25 @@ fn repeated_stars_match_channels_and_meeting_notes_are_not_launches() {
     assert_eq!(rows[0]["triage"], "noise");
     assert_ne!(rows[1]["signal"], "launch");
 }
+
+#[test]
+fn an_unclosed_bracket_is_literal_in_a_personal_rule() {
+    let h = home(&[
+        PLAIN,
+        (
+            EVENTS.0,
+            r#"{"id":"e1","source":"mail","kind":"mail","at":"2026-11-19T16:00:00Z","title":"[External] Follow-up","actor":"other","triage":"fyi"}
+"#,
+        ),
+        ORIGINAL,
+        (
+            RULE.0,
+            "rules: [{name: outside, when: {title: '[External*'}, personal: true}]\n",
+        ),
+    ]);
+    let (out, _) = compare_live(&h, ARGS, true, "literal opening bracket");
+    assert_eq!(out.code, Some(0));
+    let saved = std::fs::read_to_string(h.data.join(EVENTS.0)).unwrap();
+    let row: serde_json::Value = serde_json::from_str(&saved).unwrap();
+    assert_eq!(row["personal"], true);
+}
