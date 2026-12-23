@@ -224,3 +224,8 @@ work.task,Task or inbox lock or a write error can leave the task proposal unsave
 work.task-set;work.done,Existing plan and task records or their files prevent safe task updates,crates/cbcli/src/steps/rust09.rs::task_set;crates/cbcli/src/steps/rust09.rs::done,state,port,#1832
 work.team.add;work.team.remove;work.feed.retriage;work.feed.mark,The installed plugin contributes roster files,crates/cbcli/src/steps/rust13.rs::run,normal,port,#1833
 work.team.feed;work.feed.cycle,Team priorities or plugin-declared feed sources,crates/cbcli/src/steps/rust13.rs::run,normal,port,#1833
+GET /api/today;GET /api/week;GET /api/focus;GET /api/focus/*,"The day or work folder is blocked by another file, so restore the missing folder before opening the planner.",crates/web/src/plan_views.rs::load,state,refuse,
+GET /api/focus;GET /api/focus/*,"A saved project lists a non-text task ID, so recover the project record before opening Focus.",crates/web/src/focus_views.rs::ladder_block,rare,refuse,
+GET /api/overview,"The watcher lock cannot be opened, so restore access to the day folder before reloading Overview.",crates/web/src/day_views.rs::overview_get,state,refuse,
+POST /api/pm/send,"The earlier PM send receipt cannot be read, so check whether Slack received the earlier send before retrying.",crates/web/src/pm_send.rs::decide,state,refuse,
+POST /api/tasks;POST /api/tasks/*;POST /api/approvals/*,"The saved task list or approval receipt cannot be read, so recover the saved record before submitting the decision again.",crates/web/src/acts.rs::task_add;crates/web/src/acts.rs::task_done;crates/web/src/acts.rs::approval_decide,state,refuse,
