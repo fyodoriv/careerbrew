@@ -29,7 +29,12 @@ fn home(sealed: bool, terms: bool) -> Home {
     if sealed {
         let key = careerbrew_vault::synthetic::key_for_data(
             &root,
-            &home._dir.path().join("snap/home/backup.key"),
+            &home
+                ._dir
+                .path()
+                .join("snap")
+                .join("home")
+                .join("backup.key"),
             true,
         )
         .unwrap();
@@ -87,25 +92,27 @@ fn plugin_reinstall_matches_python() {
 fn plugin_reinstall_with_a_missing_or_wrong_key_leaves_home_intact() {
     strict("2026-11-20T09:00:00+00:00");
     for wrong in [false, true] {
-        let home = home(true, false);
-        common::restore(&home);
-        let lock = home.data.join(LOCK);
+        let fixture = home(true, false);
+        common::restore(&fixture);
+        let lock = fixture.data.join(LOCK);
         let before = fs::read(&lock).unwrap();
-        let manifest = fs::read(home.data.join(INSTALLED)).unwrap();
-        fs::remove_file(&home.key).unwrap();
+        let manifest = fs::read(fixture.data.join(INSTALLED)).unwrap();
+        fs::remove_file(&fixture.key).unwrap();
         if wrong {
-            let other = tempfile::tempdir().unwrap();
-            let other_key = other.path().join("backup.key");
-            careerbrew_vault::synthetic::key_for_data(other.path(), &other_key, true).unwrap();
-            fs::copy(other_key, &home.key).unwrap();
+            let other = home(true, false);
+            common::restore(&other);
+            fs::copy(&other.key, &fixture.key).unwrap();
         }
-        let result = common::observe_current(&home, ARGS, &Side::Native);
+        let result = common::observe_current(&fixture, ARGS, &Side::Native);
         assert_eq!(result.code, Some(64));
         assert!(result.stdout.is_empty() && result.events.is_empty());
         assert_eq!(fs::read(lock).unwrap(), before);
-        assert_eq!(fs::read(home.data.join(INSTALLED)).unwrap(), manifest);
-        assert!(home.data.join("plugins/synth-plugin/old.md").is_file());
-        assert_eq!(fs::read_dir(home.data.join("plugins")).unwrap().count(), 1);
-        assert_eq!(Path::new(&home.key).exists(), wrong);
+        assert_eq!(fs::read(fixture.data.join(INSTALLED)).unwrap(), manifest);
+        assert!(fixture.data.join("plugins/synth-plugin/old.md").is_file());
+        assert_eq!(
+            fs::read_dir(fixture.data.join("plugins")).unwrap().count(),
+            1
+        );
+        assert_eq!(Path::new(&fixture.key).exists(), wrong);
     }
 }

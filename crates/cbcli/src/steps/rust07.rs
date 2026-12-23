@@ -17,8 +17,8 @@
 //! Evidence splitting counts local sources and connectors when no plugin
 //! supplies evidence. Python handles shared files and any reinstall.
 //!
-//! `plugin add <folder> [--allow-exec]` takes the narrow path below in a
-//! plaintext home with no `profile.yaml`, else `plugin_install`. A missing
+//! `plugin add <folder> [--allow-exec]` takes the narrow path below for a
+//! simple local plugin, else `plugin_install`. A missing
 //! local path prints git's clone error. `plugin remove <name>` serves the
 //! "not installed" error, and removes the only installed plugin when it
 //! owns no command and there is no agent command fragment; it refuses
@@ -815,23 +815,13 @@ fn plain_root(ctx: &Ctx) -> bool {
     })
 }
 
-/// A plaintext data root (no sealed write can be made identical) that the
-/// vault context reads as Python does, with no redaction input but the
-/// plugin lock: `privacy.sensitive_terms` then reads only plugin terms.
-fn plain_plugin_home(ctx: &Ctx) -> Option<careerbrew_vault::transfer::Context> {
-    if !env_is_plain() {
-        return None;
-    }
-    for file in ["sensitive-terms.txt", "profile.yaml"] {
-        if !absent(&ctx.root.join(file))? {
-            return None;
-        }
-    }
-    if !plain_root(ctx) {
+/// The vault for a local install with no agent command fragment.
+fn plugin_home(ctx: &Ctx) -> Option<careerbrew_vault::transfer::Context> {
+    if !env_is_plain() || !plain_root(ctx) {
         return None;
     }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
-    if vault.root != ctx.root || vault.store().encryption_enabled() {
+    if vault.root != ctx.root {
         return None;
     }
     // Python's `plugins._sync_command_sources` rewrites an existing agent
@@ -844,7 +834,7 @@ fn plain_plugin_home(ctx: &Ctx) -> Option<careerbrew_vault::transfer::Context> {
 
 /// The plugin lock when it is `{"plugins": {}}` or `{"plugins": {<name>:
 /// entry}}` with an entry that owns no command; None for any other shape
-/// (another plugin, other keys, a sealed or unreadable file). Holds the
+/// (another plugin, other keys, or an unreadable file). Holds the
 /// prior entry, if any.
 type Entry = Vec<(Canon, Canon)>;
 
@@ -1013,11 +1003,10 @@ fn refresh_installed(ctx: &Ctx) -> Option<Outcome> {
 }
 
 /// `plugins.add(source, allow_exec)` for a local folder holding a plain
-/// manifest (`strict_manifest`) and plain files, into a plaintext home
-/// with no other plugin, under a pinned clock. Git URLs, sealed homes,
-/// other plugins and any manifest beyond `name` and `version` go to Python.
+/// manifest (`strict_manifest`) and plain files, with no other plugin
+/// installed, under a pinned clock.
 fn plugin_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let vault = plain_plugin_home(ctx)?;
+    let vault = plugin_home(ctx)?;
     let store = vault.store();
     let now = pinned_utc()?;
     let allow_exec = args.flag("allow_exec");
@@ -1047,6 +1036,8 @@ fn plugin_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let (name, version) = strict_manifest(&std::fs::read_to_string(&manifest_file).ok()?)?;
+    let lock_path = ctx.root.join(super::PLUGIN_LOCK);
+    let _guard = careerbrew_vault::lock::acquire_parent(&lock_path).ok()?;
     let prior = plugin_lock(&store, &ctx.root, &name)?;
     let first = match &prior {
         None => now.clone(),
@@ -1070,9 +1061,8 @@ fn plugin_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !matches!(kind(&plugins)?, Kind::Absent | Kind::Dir) {
         return None;
     }
-    let staging = plugins.join(".staging");
     let dest = plugins.join(&name);
-    if !removable_tree(&staging)? || !removable_tree(&dest)? {
+    if !removable_tree(&dest)? {
         return None;
     }
     // `_migrate_legacy_commands` reads the old manifest when it is a file.
@@ -1084,47 +1074,77 @@ fn plugin_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         _ => return None,
     }
-    // Writes start here, in Python's order.
-    std::fs::create_dir_all(&plugins).ok()?;
-    let _ = std::fs::remove_dir_all(&staging);
-    std::fs::create_dir(&staging).ok()?;
-    for (relative, is_dir) in &tree {
-        let target = staging.join(relative);
-        if *is_dir {
-            std::fs::create_dir(&target).ok()?;
-        } else {
-            std::fs::copy(source_path.join(relative), &target).ok()?;
+    // The new manifest has no plugin terms. Apply the owner's terms to
+    // the success line before staging so a read error leaves the home intact.
+    let line = format!(
+        "added plugin {name} {version} (plugin:{name}), exec_allowed={}",
+        if allow_exec { "True" } else { "False" }
+    );
+    let terms = super::machine_facts::terms_for(ctx, &[])?;
+    let stdout = say_text(&line, &terms);
+    let error = say_text("error: could not install local plugin", &terms);
+    let had_previous = matches!(kind(&dest)?, Kind::Dir);
+    store.prepare_write_key().ok()?;
+    let install = || {
+        std::fs::create_dir_all(&plugins).ok()?;
+        let scratch = tempfile::tempdir_in(&plugins).ok()?;
+        let staging = scratch.path().join("plugin");
+        std::fs::create_dir(&staging).ok()?;
+        for (relative, is_dir) in &tree {
+            let target = staging.join(relative);
+            if *is_dir {
+                std::fs::create_dir(&target).ok()?;
+            } else {
+                std::fs::copy(source_path.join(relative), &target).ok()?;
+            }
         }
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&staging, std::fs::Permissions::from_mode(0o700)).ok()?;
+        let tree_sha = careerbrew_setup::plugins::tree_hash(&staging).ok()?;
+        let s = |text: &str| Canon::Str(text.to_owned());
+        let entry = Canon::Map(vec![
+            (s("name"), s(&name)),
+            (s("version"), s(&version)),
+            (s("source"), s("local-folder")),
+            (s("local_path"), s(&local_text)),
+            (s("tree_sha256"), s(&tree_sha)),
+            (s("installed_at"), s(&now)),
+            (s("first_installed_at"), s(&first)),
+            (s("exec_allowed"), Canon::Bool(allow_exec)),
+            (s("extends"), Canon::Null),
+            (s("commands"), Canon::List(Vec::new())),
+            (s("origin"), s(&format!("plugin:{name}"))),
+        ]);
+        let lock = Canon::Map(vec![(s("plugins"), Canon::Map(vec![(s(&name), entry)]))]);
+        let previous = scratch.path().join("previous");
+        if had_previous {
+            std::fs::rename(&dest, &previous).ok()?;
+        }
+        let replaced = std::fs::rename(&staging, &dest).is_ok();
+        if !replaced || store.write_json(&lock_path, &lock).is_err() {
+            if replaced {
+                let _ = std::fs::remove_dir_all(&dest);
+            }
+            if had_previous && std::fs::rename(&previous, &dest).is_err() {
+                // Keep the prior copy if the file system will not restore it.
+                let _ = scratch.keep();
+            }
+            return None;
+        }
+        Some(())
+    };
+    if install().is_none() {
+        super::rust04::error_row(ctx, "plugin.add", "pluginerror");
+        return Some(Outcome {
+            stdout: error,
+            stderr: String::new(),
+            code: 2,
+            emit_event: false,
+        });
     }
-    let _ = std::fs::remove_dir_all(&dest);
-    std::fs::rename(&staging, &dest).ok()?;
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o700)).ok()?;
-    let tree_sha = careerbrew_setup::plugins::tree_hash(&dest).ok()?;
-    let s = |text: &str| Canon::Str(text.to_owned());
-    let entry = Canon::Map(vec![
-        (s("name"), s(&name)),
-        (s("version"), s(&version)),
-        (s("source"), s("local-folder")),
-        (s("local_path"), s(&local_text)),
-        (s("tree_sha256"), s(&tree_sha)),
-        (s("installed_at"), s(&now)),
-        (s("first_installed_at"), s(&first)),
-        (s("exec_allowed"), Canon::Bool(allow_exec)),
-        (s("extends"), Canon::Null),
-        (s("commands"), Canon::List(Vec::new())),
-        (s("origin"), s(&format!("plugin:{name}"))),
-    ]);
-    let lock = Canon::Map(vec![(s("plugins"), Canon::Map(vec![(s(&name), entry)]))]);
-    store
-        .write_json(&ctx.root.join("plugins.lock.json"), &lock)
-        .ok()?;
     plugin_event(&ctx.root, "plugin.add", &[]);
     Some(Outcome {
-        stdout: format!(
-            "added plugin {name} {version} (plugin:{name}), exec_allowed={}\n",
-            if allow_exec { "True" } else { "False" }
-        ),
+        stdout,
         stderr: String::new(),
         code: 0,
         emit_event: true,
