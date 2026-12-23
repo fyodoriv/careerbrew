@@ -282,7 +282,10 @@ fn day_file_ok(root: &Path, day: &str) -> bool {
 }
 
 fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
-    if args.text("text").is_some_and(|text| one_line(text).is_empty()) {
+    if args
+        .text("text")
+        .is_some_and(|text| one_line(text).is_empty())
+    {
         return None;
     }
     let actual = match (args.text("actual_model"), args.text("actual_effort")) {
