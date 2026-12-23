@@ -186,7 +186,8 @@ fn run(dry: bool) -> Option<String> {
             // `settings` accepts these values only.
             ladder: ("generic-swe", "senior"),
         };
-        let pm = pm_report::draft(&ctx.root, &saved.day, &settings, &[], &workday).ok()?;
+        let pm =
+            pm_report::draft(&ctx.root, &saved.day, &settings, &saved.ranked, &workday).ok()?;
         let grade = grade_counts(&pm.answer["ladder"])?;
         let log = ordered(&saved.day, LOG_KEYS)?;
         let J::Obj(report) = ordered(&pm.answer, PM_KEYS)? else {

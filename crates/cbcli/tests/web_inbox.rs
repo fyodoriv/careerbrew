@@ -238,7 +238,7 @@ fn a_ranked_project_allows_a_current_inbox_decision() {
         "settings.yaml",
         "timezone: Etc/UTC\nproject_priority: [synthetic]\n",
     );
-    let projects = "projects: {}\n";
+    let projects = "projects:\n  synthetic: {kind: project, title: Synthetic project, sources: [], tasks: [t002]}\n";
     home.write("work/projects.yaml", projects);
     let accept = format!("/api/inbox/{}/accept", ids[0]);
     let (status, answer) = served(&home.post(&accept, &json!({})));

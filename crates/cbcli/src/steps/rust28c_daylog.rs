@@ -22,6 +22,7 @@ pub(in crate::steps) struct Saved {
     pub(in crate::steps) day: Value,
     pub(in crate::steps) text: String,
     pub(in crate::steps) work_days: [bool; 7],
+    pub(in crate::steps) ranked: Vec<Value>,
     pub(in crate::steps) title: String,
     pub(in crate::steps) via: &'static str,
     pub(in crate::steps) to: String,
@@ -229,6 +230,7 @@ pub(in crate::steps) fn save_today<T>(
         day: built,
         text,
         work_days,
+        ranked: ranked.clone(),
         title: cfg.title,
         via: cfg.via,
         to: if cfg.via == "slack" {
