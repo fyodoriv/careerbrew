@@ -356,6 +356,17 @@ fn missing_or_half_written_pages_are_built_again() {
     put(&f.checkout, "web/src/App.tsx", "new line\n");
     assert!(!f.script(&[]).status.success());
     assert_eq!(f.page(), "first line\n", "the old pages are back");
+    // A stop between the two renames: the pages are back before the script ends.
+    fs::remove_file(f.root.join("break-build")).unwrap();
+    tool(
+        &f.root.join("bin/mv"),
+        "#!/bin/sh\n/bin/mv \"$@\" || exit 1\n[ \"$2\" != web/.dist-build/old ] || kill -TERM \"$PPID\"\n",
+    );
+    assert_eq!(f.script(&[]).status.code(), Some(143));
+    assert_eq!(f.page(), "first line\n", "the old pages serve at once");
+    fs::remove_file(f.root.join("bin/mv")).unwrap();
+    f.build();
+    assert_eq!(f.page(), "new line\n");
 }
 
 #[test]
