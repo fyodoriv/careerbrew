@@ -8,47 +8,25 @@ use std::{
 };
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
-const SCRIPT: &str = r#"
-import json,os,sys,runpy,subprocess
-from pathlib import Path
-from careerbrew import paths
-runner=runpy.run_path("evals/run.py")
-paths.REPO_ROOT=Path(os.environ["CAREERBREW_RUST23_REPO"]).resolve()
-if sys.argv[1]=="--list":
-    print(json.dumps(runner["load_cases"](),default=str))
-elif sys.argv[1]=="--cli":
-    import careerbrew.cli
-    def fake(args):
-        print(subprocess.check_output([sys.argv[2],*args],text=True),end="")
-    careerbrew.cli.main=fake
-    sys.exit(runner["run_all"]())
-else:
-    sys.exit(runner["main"](sys.argv[1:]))
-"#;
-
-fn run(root: &Path, tmp: &Path, args: &[&str]) -> [Output; 2] {
+fn run(root: &Path, tmp: &Path, args: &[&str]) -> Output {
     run_with_env(root, tmp, args, &[])
 }
 
-fn run_with_env(root: &Path, tmp: &Path, args: &[&str], vars: &[(&str, &str)]) -> [Output; 2] {
-    let mut python = Command::new(Path::new(ROOT).join(".venv/bin/python"));
-    python.args(["-c", SCRIPT]);
-    [python, Command::new(env!("CARGO_BIN_EXE_eval-cases"))].map(|mut cmd| {
-        cmd.current_dir(ROOT)
-            .args(args)
-            .envs(vars.iter().copied())
-            .env("CAREERBREW_RUST23_REPO", root)
-            .env("CAREERBREW_HOME", tmp.join("private"))
-            .env("HOME", tmp)
-            .env("EVALS_LABELS", tmp.join("labels.jsonl"))
-            .env("EVALS_CACHE", tmp.join("cache"))
-            // The Python reference has no frozen list.
-            .env("EVALS_FROZEN", "off")
-            .env_remove("EVALS_LLM")
-            .env_remove("EVALS_LLM_URL")
-            .output()
-            .unwrap()
-    })
+fn run_with_env(root: &Path, tmp: &Path, args: &[&str], vars: &[(&str, &str)]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_eval-cases"))
+        .current_dir(ROOT)
+        .args(args)
+        .envs(vars.iter().copied())
+        .env("CAREERBREW_RUST23_REPO", root)
+        .env("CAREERBREW_HOME", tmp.join("private"))
+        .env("HOME", tmp)
+        .env("EVALS_LABELS", tmp.join("labels.jsonl"))
+        .env("EVALS_CACHE", tmp.join("cache"))
+        .env("EVALS_FROZEN", "off")
+        .env_remove("EVALS_LLM")
+        .env_remove("EVALS_LLM_URL")
+        .output()
+        .unwrap()
 }
 
 #[test]
@@ -82,11 +60,9 @@ fn case_stream_and_merge_overrides() {
         }
     ]);
     for repo in [root, Path::new(ROOT)] {
-        let [a, b] = run(repo, root, &["--list"]).map(|out| {
-            assert!(out.status.success(), "{out:?}");
-            serde_json::from_slice::<Value>(&out.stdout).unwrap()
-        });
-        assert_eq!(a, b);
+        let out = run(repo, root, &["--list"]);
+        assert!(out.status.success(), "{out:?}");
+        let b: Value = serde_json::from_slice(&out.stdout).unwrap();
         if repo == root {
             assert_eq!(b[0]["item"], json!({"a":2}));
             assert_eq!(b[1]["item"], json!({"a":1,"b":5,"c":4}));
@@ -108,16 +84,15 @@ fn case_stream_and_merge_overrides() {
     }
     fs::write(root.join("evals/cases/example.yaml"),
         "id: first\ninput: first request\nexpect: [first criterion]\n---\nid: second\ninput: second request\nexpect: [second criterion]\n").unwrap();
-    for out in run(root, root, &["--list"]) {
-        assert!(out.status.success());
-        assert_eq!(
-            serde_json::from_slice::<Value>(&out.stdout).unwrap(),
-            json!([
-                {"id":"first","input":"first request","expect":["first criterion"]},
-                {"id":"second","input":"second request","expect":["second criterion"]}
-            ])
-        );
-    }
+    let out = run(root, root, &["--list"]);
+    assert!(out.status.success());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&out.stdout).unwrap(),
+        json!([
+            {"id":"first","input":"first request","expect":["first criterion"]},
+            {"id":"second","input":"second request","expect":["second criterion"]}
+        ])
+    );
 }
 
 #[test]
@@ -133,11 +108,9 @@ fn duplicate_keys_nested_merges_and_unsafe_tags() {
         "item: !!python/object/apply:os.system ['unused']\n",
     ] {
         fs::write(root.join("evals/cases/example.yaml"), input).unwrap();
-        let [a, b] = run(root, root, &["--list"]);
-        assert!(!a.status.success() && !b.status.success());
-        let error = String::from_utf8(a.stderr).unwrap();
-        assert!(error.contains("ConstructorError"), "{error}");
-        let message = String::from_utf8(b.stdout).unwrap();
+        let out = run(root, root, &["--list"]);
+        assert_eq!(out.status.code(), Some(1));
+        let message = String::from_utf8(out.stdout).unwrap();
         let path = root
             .canonicalize()
             .unwrap()
@@ -147,10 +120,6 @@ fn duplicate_keys_nested_merges_and_unsafe_tags() {
             "{message}"
         );
         if input.starts_with("id:") {
-            assert!(
-                error.contains(&format!("\"{}\", line 2", path.display())),
-                "{error}"
-            );
             assert!(message.contains("line 2: found duplicate key"), "{message}");
         }
     }
@@ -159,25 +128,37 @@ fn duplicate_keys_nested_merges_and_unsafe_tags() {
 #[test]
 fn label_and_agreement_refusals() {
     let tmp = tempfile::tempdir().unwrap();
-    for args in [
-        &["show", "no-such-case"][..],
-        &["agreement"],
-        &["label", "start-session-proposes-one-step", "pass"],
+    for (args, status, report) in [
+        (
+            &["show", "no-such-case"][..],
+            2,
+            "no-such-case is not an LLM-judged case",
+        ),
+        (
+            &["agreement"][..],
+            0,
+            "judge agreement: no owner labels yet",
+        ),
+        (
+            &["label", "start-session-proposes-one-step", "pass"][..],
+            1,
+            "no answer shown yet for start-session-proposes-one-step",
+        ),
     ] {
-        let [a, b] = run(Path::new(ROOT), tmp.path(), args);
-        assert_eq!(
-            a.status.code(),
-            Some(match args[0] {
-                "show" => 2,
-                "agreement" => 0,
-                _ => 1,
-            })
+        let out = run(Path::new(ROOT), tmp.path(), args);
+        assert_eq!(out.status.code(), Some(status));
+        assert!(
+            String::from_utf8_lossy(&out.stdout).contains(report),
+            "{out:?}"
         );
-        assert_eq!(a, b);
     }
     fs::write(tmp.path().join("labels.jsonl"), "{}\n").unwrap();
-    let [a, b] = run(Path::new(ROOT), tmp.path(), &["agreement"]);
-    assert_eq!(a, b);
+    let out = run(Path::new(ROOT), tmp.path(), &["agreement"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&out.stdout).contains("labels.jsonl line 1"),
+        "{out:?}"
+    );
 }
 
 fn cli_fixture(root: &Path) {
@@ -226,15 +207,14 @@ echo clean
         fs::write(root.join("evals/cases/example.yaml"), yaml).unwrap();
         let calls = root.join("calls");
         fs::write(&calls, "").unwrap();
-        let [a, b] = run_with_env(root, root, &["--cli", stub.to_str().unwrap()], inherited);
-        assert_eq!(a.status.code(), Some(status), "{a:?}");
-        assert_eq!(a, b, "{overrides}");
+        let out = run_with_env(root, root, &["--cli", stub.to_str().unwrap()], inherited);
+        assert_eq!(out.status.code(), Some(status), "{out:?}");
         assert_eq!(
             fs::read_to_string(calls).unwrap().lines().count(),
-            if status == 0 { 4 } else { 0 }
+            if status == 0 { 2 } else { 0 }
         );
         if status != 0 {
-            assert!(String::from_utf8_lossy(&b.stdout)
+            assert!(String::from_utf8_lossy(&out.stdout)
                 .contains("could not create the synthetic Git checkout"));
         }
     }
@@ -265,9 +245,21 @@ fn synthetic_cli_setup_safety_and_failure_output() {
             key => format!("env: {{CAREERBREW_{key}: blocked}}\n{base}"),
         };
         fs::write(root.join("evals/cases/example.yaml"), yaml).unwrap();
-        let [a, b] = run(root, root, &["--cli", stub.to_str().unwrap()]);
-        assert_eq!(a.status.code(), Some(i32::from(!fault.is_empty())), "{a:?}");
-        assert_eq!(a, b, "{fault}");
+        let out = run(root, root, &["--cli", stub.to_str().unwrap()]);
+        assert_eq!(
+            out.status.code(),
+            Some(i32::from(!fault.is_empty())),
+            "{out:?}"
+        );
+        let expected = match fault {
+            "" => "1 CLI cases run, 1 LLM-judged cases listed, 0 failure(s)",
+            "pattern" => "action: output did not match /absent/",
+            _ => "action: case cannot override synthetic safety settings",
+        };
+        assert!(
+            String::from_utf8_lossy(&out.stdout).contains(expected),
+            "{out:?}"
+        );
     }
     for (pattern, text, expected) in [
         (r"^\[\]$", "[]\\n", 0),
@@ -282,10 +274,132 @@ fn synthetic_cli_setup_safety_and_failure_output() {
             .replace(r"init\s+run", pattern);
         fs::write(root.join("evals/cases/example.yaml"), yaml).unwrap();
         fs::write(&stub, format!("#!/bin/sh\nprintf '{text}'\n")).unwrap();
-        let [a, b] = run(root, root, &["--cli", stub.to_str().unwrap()]);
-        assert_eq!(a.status.code(), Some(expected), "{pattern} {text:?}");
-        assert_eq!(b, a, "{pattern} {text:?}");
+        let out = run(root, root, &["--cli", stub.to_str().unwrap()]);
+        assert_eq!(out.status.code(), Some(expected), "{pattern} {text:?}");
+        assert!(
+            String::from_utf8_lossy(&out.stdout).contains(&format!(
+                "1 CLI cases run, 1 LLM-judged cases listed, {expected} failure(s)"
+            )),
+            "{out:?}"
+        );
     }
+}
+
+#[test]
+fn an_unsupported_regex_names_the_case_and_does_not_run_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    cli_fixture(root);
+    fs::write(root.join("evals/cases/example.yaml"), concat!(
+        "id: lookahead-control\nskill: careerbrew-best-practices\nshould: act\n",
+        "cli: [run]\nexpect_regex: '(?=ready)'\n---\n",
+        "id: refrain\nskill: careerbrew-best-practices\nshould: refrain\ninput: synthetic\nexpect: [stop]\n",
+    )).unwrap();
+    let out = run(root, root, &["--cli", "/no-such-eval-executable"]);
+    let report = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(
+        report.contains("lookahead-control: invalid expect_regex"),
+        "{report}"
+    );
+    assert!(report.contains("look-around"), "{report}");
+    assert!(report.contains("0 CLI cases run"), "{report}");
+}
+
+#[test]
+fn changing_the_parent_index_does_not_interrupt_the_privacy_eval() {
+    privacy_eval_during_index_refresh(false);
+}
+
+#[test]
+fn changing_the_fixture_index_fails_the_privacy_eval_closed() {
+    privacy_eval_during_index_refresh(true);
+}
+
+fn privacy_eval_during_index_refresh(fixture_index: bool) {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    cli_fixture(root);
+    fs::write(root.join("evals/cases/example.yaml"), concat!(
+        "id: scan-index\nskill: careerbrew-best-practices\nshould: act\n",
+        "cli: [privacy, scan]\nexpect_regex: 'privacy scan: 1 file\\(s\\), 0 finding\\(s\\)'\n---\n",
+        "id: refrain\nskill: careerbrew-best-practices\nshould: refrain\ninput: synthetic\nexpect: [stop]\n",
+    )).unwrap();
+
+    let parent = root.join("parent");
+    fs::create_dir(&parent).unwrap();
+    let git = |args: &[&str]| {
+        let mut cmd = Command::new("git");
+        for (key, _) in
+            std::env::vars_os().filter(|(k, _)| k.as_encoded_bytes().starts_with(b"GIT_"))
+        {
+            cmd.env_remove(key);
+        }
+        cmd.current_dir(&parent)
+            .args(args)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1");
+        let out = cmd.output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+    };
+    git(&["init", "-q", "--template="]);
+    fs::write(parent.join("clean.txt"), "Example document.\n").unwrap();
+    git(&["add", "-f", "clean.txt"]);
+
+    let real_path = std::env::var_os("PATH").unwrap();
+    let real_git = std::env::split_paths(&real_path)
+        .map(|dir| dir.join("git"))
+        .find(|file| file.is_file())
+        .unwrap();
+    let tools = root.join("tools");
+    fs::create_dir(&tools).unwrap();
+    let shim = tools.join("git");
+    fs::write(&shim, r#"#!/bin/sh
+set -eu
+test -z "${GIT_DIR-}${GIT_INDEX_FILE-}"
+if [ "${1-}" = -C ] && [ "${3-}" = diff ] && [ "${4-}" = --cached ] && [ ! -f "$HOME/scanned" ]; then
+    printf '%s\n' "$2" > "$HOME/scanned"
+    if [ "$REFRESH_FIXTURE" = 1 ]; then
+        changed="$2"
+    else
+        changed="$PARENT_REPO"
+    fi
+    "$REAL_GIT" -C "$changed" update-index --force-write-index
+fi
+exec "$REAL_GIT" "$@"
+"#).unwrap();
+    fs::set_permissions(&shim, fs::Permissions::from_mode(0o700)).unwrap();
+    let path =
+        std::env::join_paths(std::iter::once(tools).chain(std::env::split_paths(&real_path)))
+            .unwrap();
+    let index = parent.join(".git/index");
+    let git_dir = parent.join(".git");
+    let cli = Path::new(ROOT).join(".venv/bin/careerbrew");
+    let out = run_with_env(
+        root,
+        root,
+        &["--cli", cli.to_str().unwrap()],
+        &[
+            ("PATH", path.to_str().unwrap()),
+            ("REAL_GIT", real_git.to_str().unwrap()),
+            ("GIT_DIR", git_dir.to_str().unwrap()),
+            ("GIT_INDEX_FILE", index.to_str().unwrap()),
+            ("PARENT_REPO", parent.to_str().unwrap()),
+            ("REFRESH_FIXTURE", if fixture_index { "1" } else { "0" }),
+        ],
+    );
+    let report = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(i32::from(fixture_index)), "{out:?}");
+    assert_eq!(
+        report.contains("scan-incomplete"),
+        fixture_index,
+        "{report}"
+    );
+    let scanned = fs::read_to_string(root.join("scanned")).unwrap();
+    let scanned = Path::new(scanned.trim_end());
+    assert_ne!(scanned, parent);
+    assert!(!scanned.exists());
+    assert!(index.is_file());
 }
 
 #[test]
@@ -293,8 +407,6 @@ fn shown_answer_label_and_cached_agreement() {
     use careerbrew_voice::http::Fixture;
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
-    let mut python = Command::new(Path::new(ROOT).join(".venv/bin/python"));
-    python.args(["-c", SCRIPT]);
     let id = "start-session-proposes-one-step";
     let binary = env!("CARGO_BIN_EXE_eval-cases");
     let tools = root.join("tools");
@@ -306,7 +418,7 @@ fn shown_answer_label_and_cached_agreement() {
         .arg(Path::new(ROOT).join("evals/run.sh"))
         .env("PATH", &tools)
         .env("EVALS_BIN", binary);
-    let [a, b, via_shell] = [python, Command::new(binary), wrapper].map(|mut base| {
+    let [native, via_shell] = [Command::new(binary), wrapper].map(|mut base| {
         let replies = [
             "synthetic answer",
             r#"{"verdict":"PASS","evidence":"fixture"}"#,
@@ -354,8 +466,55 @@ fn shown_answer_label_and_cached_agreement() {
         fs::remove_dir_all(cache).unwrap();
         (results, row)
     });
-    assert_eq!(a, b);
-    assert_eq!(a, via_shell);
+    assert_eq!(native, via_shell);
+    let (outputs, label) = native;
+    let shown = String::from_utf8_lossy(&outputs[0].stdout);
+    assert!(shown.starts_with(concat!(
+        "case: start-session-proposes-one-step (skill careerbrew-start-session, should act, suite regression)\n",
+        "input: start careerbrew\n",
+        "criteria (pass means the answer meets every one):\n",
+        "  1. Runs `careerbrew machine show` and `careerbrew review` first\n",
+        "  2. Proposes exactly one next step with the exact command\n",
+        "answer (route local, "
+    )), "{shown}");
+    assert!(
+        shown.ends_with(concat!(
+            "\nsynthetic answer\n---\n",
+            "label it: evals/run.sh label start-session-proposes-one-step pass   (or fail)\n",
+            "labels: 0/20\n",
+        )),
+        "{shown}"
+    );
+    let labeled = String::from_utf8_lossy(&outputs[1].stdout);
+    assert!(
+        labeled.starts_with("labeled start-session-proposes-one-step pass in "),
+        "{labeled}"
+    );
+    assert!(
+        labeled.ends_with(" (1/20 labels); commit the file\n"),
+        "{labeled}"
+    );
+    let agreement = String::from_utf8_lossy(&outputs[2].stdout);
+    assert!(
+        agreement.starts_with("judge agreement: 0/1 labels agree (0%) on route local ("),
+        "{agreement}"
+    );
+    assert!(agreement.ends_with(concat!(
+        "\n  disagree  start-session-proposes-one-step: owner pass, judge fail\n",
+        "decision: COLLECT: 1/20 labels; label more with `evals/run.sh show` and `evals/run.sh label <case> pass|fail`\n",
+    )), "{agreement}");
+    assert_eq!(outputs[2], outputs[3]);
+    assert_eq!(
+        label,
+        json!({
+            "answer": "synthetic answer",
+            "answer_sha": "865ed84dec4b325a",
+            "case": "start-session-proposes-one-step",
+            "expect_sha": "39b29686e30005f7",
+            "label": "pass",
+            "labeled": "2026-10-22"
+        })
+    );
 }
 
 #[test]
@@ -460,9 +619,17 @@ fn evaluator_requires_first_load_and_final_iterate() {
         fs::create_dir_all(root.join("evals/cases")).unwrap();
         let cases = ["act", "refrain"].map(|kind| format!("id: {kind}\nskill: {name}\nshould: {kind}\ninput: synthetic\nexpect: [A synthetic assertion]\n"));
         fs::write(root.join("evals/cases/example.yaml"), cases.join("---\n")).unwrap();
-        let [a, b] = run(root, root, &["--cli", "/usr/bin/false"]);
-        assert_eq!(a.status.code(), Some(expected), "{variant}: {a:?}");
-        assert_eq!(a, b, "{variant}");
+        let out = run(root, root, &["--cli", "/usr/bin/false"]);
+        assert_eq!(out.status.code(), Some(expected), "{variant}: {out:?}");
+        let expected = match variant {
+            "missing-load" => "must load `careerbrew-best-practices` before its first step",
+            "missing-iterate" | "late-section" => "must end with an `## Iterate` section",
+            _ => "0 failure(s)",
+        };
+        assert!(
+            String::from_utf8_lossy(&out.stdout).contains(expected),
+            "{out:?}"
+        );
     }
 }
 

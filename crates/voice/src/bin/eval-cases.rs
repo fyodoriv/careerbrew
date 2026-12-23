@@ -413,8 +413,19 @@ fn privacy_fixture(repo: &Path, command: &impl Fn(&Path) -> Command) -> std::io:
 }
 
 fn cli_case(binary: &Path, c: &Value, errors: &mut Vec<String>) -> Result<bool> {
-    let temp = tempfile::tempdir()?;
     let id = py_str(&c["id"]);
+    let Some(pattern) = c["expect_regex"].as_str() else {
+        errors.push(format!("{id}: missing expect_regex"));
+        return Ok(false);
+    };
+    let expected = match Regex::new(pattern) {
+        Ok(regex) => regex,
+        Err(reason) => {
+            errors.push(format!("{id}: invalid expect_regex: {reason}"));
+            return Ok(false);
+        }
+    };
+    let temp = tempfile::tempdir()?;
     let root = temp.path();
     let settings = [
         ("CAREERBREW_HOME", root.join("data")),
@@ -484,10 +495,6 @@ fn cli_case(binary: &Path, c: &Value, errors: &mut Vec<String>) -> Result<bool> 
             &String::from_utf8(result.stdout).map_err(|_| Error::llm("non-UTF8 CLI output"))?,
         );
     }
-    let pattern = c["expect_regex"]
-        .as_str()
-        .ok_or_else(|| Error::llm("missing expect_regex"))?;
-    let expected = Regex::new(pattern).map_err(|_| Error::llm("invalid expect_regex"))?;
     // Python's $ also matches immediately before a single final newline.
     // Try the intact output first for patterns that consume the newline.
     let before_newline = || {

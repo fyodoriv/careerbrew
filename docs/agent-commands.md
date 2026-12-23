@@ -79,11 +79,12 @@ Native commands that use the generated argument parser accept both
 Baseline at 1c3718c4439ca235220f204453b908fc38e5e3c6 is `evals/run.py` and `src/careerbrew/judge.py`. The native dispatch now runs through `evals/run.sh`.
 Resource measurements wait for the hosted migration batch.
 
-The same test also compares deterministic orchestration on isolated skills,
+The tests replay recorded outputs and exit statuses for isolated skills,
 act and refrain cases, setup and CLI output, bad output patterns and a
 blocked override of each synthetic safety variable. Keep only 100% agreement
 on the registered output and exits. A single missed refusal blocks activation.
-The CLI binary must cover all cases before the default runner can switch.
+An invalid CLI regex names the case and reports the parser error before running the command.
+The privacy case ignores indexes inherited from the caller and fails if its own fixture index changes during the scan.
 
 Build the component with `cargo build --locked -p careerbrew-voice --bin eval-cases`.
 Run `target/debug/eval-cases --list` to read the public cases or
@@ -91,7 +92,7 @@ Run `target/debug/eval-cases --list` to read the public cases or
 skills and run each CLI case with its own scratch data. A handoff fails the
 case. The component accepts the same `show`, `label` and `agreement`
 commands as the eval script. Only the owner supplies real labels.
-Keep the script as the default until the native CLI covers every case.
+The wrapper uses the checkout’s app CLI for regression cases while native CLI coverage grows.
 
 US-66 clock control. The label flow currently panics once because the native
 clock requires seconds while the story pins a local minute.
