@@ -144,7 +144,7 @@ local	workday.end.tick	workday.end._remind	18	_remind(
 local	workday.end.tick	workday.end.finish	23	finish(
 local	workday.end.finish	workday.end.write_handoff	28	write_handoff(
 local	workday.end.morning	workday.end.last_handoff_day	6	last_handoff_day(
-local	workday.watch.run	workday.watch.run_pass	6	run_pass(
+local	workday.watch.run	workday.watch.run_pass	8	run_pass(
 local	workday.watch.catch_up	workday.watch.run_pass	20	run_pass(
 local	workday.watch.run_pass	workday.watch._live_cycle	21	_live_cycle()
 local	day.watch.loop	day.watch.turn	36	turn(interval)
@@ -160,6 +160,6 @@ unresolved	day.watch.run_cycle	19	fn(day)	dispatch through SOURCES; the changes 
 unresolved	day.watch._rebuild	14	fn()	dispatch through rebuild steps; daylog.save is inside the log lambda
 unresolved	workday.watch.run_pass	42	runner(s["cycle"]	run the configured cycle after permission and fingerprint checks
 unresolved	workday.gate.run_verify	4	subprocess.run(argv	run the allowed proof command with output discarded
-unresolved	day.watch.start	9	subprocess.Popen(cmd	start the separate background watcher process
+unresolved	day.watch.start	22	subprocess.Popen(cmd	start the separate background watcher process
 unresolved	day.watch._reexec	4	os.execv(sys.executable, args)	replace the background watcher process image
 unresolved	workday.start.preflight	13	runner(["sed", "--version"])	preflight uses an injected or default subprocess runner
