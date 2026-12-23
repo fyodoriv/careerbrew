@@ -996,6 +996,18 @@ fn plugin_file(rel: &str) -> bool {
 
 /// The files only `day start` reads beyond the plan home: projects, the
 /// machine record and the dated handoffs (`rust28b_day.rs` checks them).
+fn session_file_ok(rel: &str) -> bool {
+    matches!(
+        rel,
+        "work/sessions.json"
+            | "work/.sessions.json.lock"
+            | "work/agents/events.jsonl"
+            | "work/agents/.lock"
+            | "day/loops.json"
+            | "day/.loops.json.lock"
+    )
+}
+
 fn start_file_ok(rel: &str) -> bool {
     if matches!(
         rel,
@@ -1288,6 +1300,8 @@ pub(super) struct Opts {
     /// what the start wrote (its record, settings, sign-in question and
     /// handoffs).
     pub(super) daily: bool,
+    /// The folder may hold the files `session_file_ok` names.
+    pub(super) sessions: bool,
 }
 
 impl Opts {
@@ -1312,6 +1326,7 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
         (opts.started && start_file_ok(rel))
             || (opts.daily && rel.starts_with("day/") && start_file_ok(rel))
             || (opts.ending && end_first::end_file_ok(rel))
+            || (opts.sessions && session_file_ok(rel))
             || plugin_file(rel)
     })?;
     let installed = plan_plugins(ctx)?;
@@ -1637,6 +1652,10 @@ fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let held = wrap_phase == "held";
     let mut limits = Vec::new();
     for step in &plan.steps {
+        // A long-running step never ends, so it has no timeout (`gate.check`).
+        if step.get("long_running").and_then(Value::as_bool)? {
+            continue;
+        }
         let name = step.get("step").and_then(Value::as_str)?;
         let minutes = step.get("timeout").and_then(Value::as_i64)?;
         limits.push((name.to_owned(), minutes));

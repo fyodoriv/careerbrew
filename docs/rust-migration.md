@@ -11456,6 +11456,7 @@ These still hand over to Python:
 `day start` checks the installed `/work` folders before it moves a checkout, so a hand-over moves nothing.
 After the refresh it reads the steps again, as Python's preflight does, and it skips links in those folders.
 After a native `day start`, `day check` and `day end` read its record, the sign-in question and the handoffs, so both stay native on that day.
+`day check` gives a long-running step no timeout, as Python does, so such a step no longer hands the command over.\n`day start` archives or lists the sessions of an earlier day, as Python's sweep does.
 When a plugin's folder moved, it prints Python's `careerbrew plugin refresh` line.
 `day check --json` redacts sensitive terms in its `preflight` findings, which Python does not.
 `day update` also runs natively in a plugin home; a team setting still hands it to Python.

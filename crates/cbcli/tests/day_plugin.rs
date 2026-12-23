@@ -9,6 +9,7 @@ use std::process::Command;
 
 const EVENTS: &[&str] = &[
     "day.inbox.suggest",
+    "work.session",
     "workday.start",
     "workday.update",
     "workday.verify",
@@ -31,6 +32,9 @@ const FIELDS: &[&str] = &[
     "error_class",
     "step_kind",
     "ok",
+    "action",
+    "ended",
+    "stale",
 ];
 
 fn str_of(value: &Value) -> &str {
