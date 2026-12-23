@@ -1069,9 +1069,9 @@ fn plugin_terms_hide_words_in_the_feed_hint_and_draft_summary() {
 }
 
 #[test]
-fn plugin_sources_and_a_metrics_ban_hand_off_before_writing() {
+fn plugin_sources_keep_the_feed_guard_and_hide_linkedin_metrics() {
     strict(NOW);
-    let h = empty_home(
+    let mut h = empty_home(
         "plugin-policy",
         &[
             (".plaintext", ""),
@@ -1084,7 +1084,13 @@ fn plugin_sources_and_a_metrics_ban_hand_off_before_writing() {
         ],
     );
     assert_refused_unwritten(&h, &["work", "feed", "pull"], "plugin sources");
-    assert_refused_unwritten(&h, &["work", "linkedin"], "metrics hidden");
+    with_env(&mut h, "CAREERBREW_LLM", "off");
+    check(
+        &h,
+        &["work", "linkedin", "--role", "Engineer on 3 teams"],
+        true,
+        "metrics hidden",
+    );
 }
 
 #[test]
@@ -1127,7 +1133,7 @@ fn removed_plugin_terms_do_not_appear_in_a_refusal() {
 }
 
 #[test]
-fn draft_with_agent_access_hands_off_before_writing() {
+fn linkedin_with_agent_access_prints_the_scrubbed_draft() {
     strict(NOW);
     let mut h = empty_home(
         "draft-agent-grant",
@@ -1142,7 +1148,7 @@ fn draft_with_agent_access_hands_off_before_writing() {
         ],
     );
     with_env(&mut h, "CAREERBREW_LLM", "off");
-    assert_refused_unwritten(&h, &["work", "linkedin", "--show"], "agent access");
+    check(&h, &["work", "linkedin", "--show"], true, "agent access");
 }
 
 /// Use an IPv4-mapped loopback address outside the local route allowlist.

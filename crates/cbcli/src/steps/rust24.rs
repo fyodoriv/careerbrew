@@ -2294,7 +2294,7 @@ fn valid_name(name: &str) -> bool {
 }
 
 /// `explain.scaffold` for a project with no source: the headings only.
-fn scaffold_text(name: &str, short: bool, deep: bool) -> String {
+fn scaffold_text(name: &str, short: bool, deep: bool, locators: &[String]) -> String {
     use careerbrew_learn::explain::{DEEP, FULL, SHORT};
     let headings = if short {
         SHORT
@@ -2320,6 +2320,9 @@ fn scaffold_text(name: &str, short: bool, deep: bool) -> String {
     lines.truncate(lines.len() - 2);
     lines.push("| Id | Kind | Locator | Read |".into());
     lines.push("|---|---|---|---|".into());
+    for (index, locator) in locators.iter().enumerate() {
+        lines.push(format!("| S{} | primary | {locator} | TODO |", index + 1));
+    }
     lines.join("\n") + "\n"
 }
 
@@ -2410,6 +2413,51 @@ fn check_document(ctx: &Ctx, check: &str, doc: Document) -> Option<Outcome> {
     said(out, i32::from(!problems.is_empty()))
 }
 
+/// Keep unchecked sources first, then older sources. Reference rows come last.
+/// The stable sort preserves the saved order when rounded ages tie.
+fn outline_locators(sources: &[Canon], settings: &Pairs, ctx: &Ctx) -> Option<Vec<String>> {
+    if !sources.is_empty() && ctx.plugins_present() {
+        return None;
+    }
+    let mut rows = Vec::new();
+    for source in sources {
+        let (_, locator) = super::rust28absorb::kind_ref(source)?;
+        if !printable(locator) {
+            return None;
+        }
+        let fields = plain_map(source)?;
+        let reference = match get(fields, "reference") {
+            Some(Canon::Bool(value)) => *value,
+            None | Some(Canon::Null) => !super::rust28absorb::no_reader(locator)?.is_empty(),
+            _ => return None,
+        };
+        let age = match get(fields, "checked_at") {
+            None | Some(Canon::Null) => None,
+            Some(Canon::Str(at)) if at.is_empty() => None,
+            Some(Canon::Str(at)) => {
+                let elapsed = pinned_utc(settings)?.checked_sub(stamp_secs(at)?)?;
+                Some(careerbrew_projects::python_round(
+                    elapsed as f64 / 86400.0,
+                    1,
+                ))
+            }
+            _ => return None,
+        };
+        rows.push((reference, age, locator));
+    }
+    rows.sort_by(|(a_ref, a_age, _), (b_ref, b_age, _)| {
+        a_ref.cmp(b_ref).then_with(|| match (a_age, b_age) {
+            (Some(a), Some(b)) => b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal),
+            _ => a_age.is_some().cmp(&b_age.is_some()),
+        })
+    });
+    Some(
+        rows.into_iter()
+            .map(|(_, _, locator)| locator.to_owned())
+            .collect(),
+    )
+}
+
 fn project_outline(ctx: &Ctx, name: &str, doc: Document) -> Option<Outcome> {
     if !valid_name(name) {
         return None;
@@ -2442,24 +2490,7 @@ fn project_outline(ctx: &Ctx, name: &str, doc: Document) -> Option<Outcome> {
     let Canon::List(sources) = get(record, "sources")? else {
         return None;
     };
-    // Python sorts by reference status and age. More than one source
-    // needs that sort, and a checked source needs a timestamp parser.
-    let locator = match (doc, sources.as_slice()) {
-        (_, []) => None,
-        (Document::Prd(_), [source]) => {
-            let fields = plain_map(source)?;
-            if !matches!(get(fields, "checked_at"), None | Some(Canon::Null))
-                || !matches!(get(fields, "kind"), Some(Canon::Str(_)))
-            {
-                return None;
-            }
-            match get(fields, "ref") {
-                Some(Canon::Str(value)) if printable(value) => Some(value.clone()),
-                _ => return None,
-            }
-        }
-        _ => return None,
-    };
+    let locators = outline_locators(sources, &settings, ctx)?;
     if !matches!(get(record, "tasks"), Some(Canon::List(items)) if items.iter().all(|t| matches!(t, Canon::Str(_))))
     {
         return None;
@@ -2480,9 +2511,8 @@ fn project_outline(ctx: &Ctx, name: &str, doc: Document) -> Option<Outcome> {
     }
     task_ids(&store, &ctx.root)?;
     let out = ctx.root.join("out").join(format!("{command}-{name}.md"));
-    if matches!(doc, Document::Prd(_))
-        && (ctx.root.join("out").is_symlink()
-            || !(absent(&out) || out.symlink_metadata().ok()?.is_file()))
+    if ctx.root.join("out").is_symlink()
+        || !(absent(&out) || out.symlink_metadata().ok()?.is_file())
     {
         return None;
     }
@@ -2495,9 +2525,9 @@ fn project_outline(ctx: &Ctx, name: &str, doc: Document) -> Option<Outcome> {
             } else {
                 ""
             };
-            (scaffold_text(name, short, deep), depth)
+            (scaffold_text(name, short, deep, &locators), depth)
         }
-        Document::Prd(slot) => (careerbrew_learn::prd::outline(name, slot, locator), ""),
+        Document::Prd(slot) => (careerbrew_learn::prd::outline(name, slot, locators), ""),
     };
     make_dirs(&ctx.root, &["out"])?;
     store.write_text(&out, &text).ok()?;

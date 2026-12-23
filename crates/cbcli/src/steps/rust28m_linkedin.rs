@@ -51,14 +51,17 @@ pub(super) fn usual(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     {
         return None;
     }
-    if ctx.plugins_present() {
-        // compose keeps metrics and the piped view hides business text.
+    let (public_metrics, show) = if ctx.plugins_present() {
         let policy = careerbrew_setup::plugins::effective_policy().ok()?;
-        if !policy.get("public_metrics")?.as_bool()?
-            || policy.get("agent_may_read_business")?.as_bool()?
-        {
-            return None;
-        }
+        (
+            policy.get("public_metrics")?.as_bool()?,
+            ctx.terminal() || policy.get("agent_may_read_business")?.as_bool()?,
+        )
+    } else {
+        (true, ctx.terminal())
+    };
+    if show && !crate::steps::unowned::utf8_stdout() {
+        return None;
     }
     let terms = ctx.say_terms()?;
     let repo = crate::steps::unowned::repo_root()?;
@@ -106,7 +109,7 @@ pub(super) fn usual(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
         }
     };
-    let composed = linkedin::compose(role, max, since, &mut polish);
+    let composed = linkedin::compose_with_metrics(role, max, since, public_metrics, &mut polish);
     let composed = match composed {
         Ok(composed) => composed,
         // Nothing was logged yet: Python runs it from the start.
@@ -138,9 +141,14 @@ pub(super) fn usual(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     );
     let chars = careerbrew_career::py::len(&block.text);
     let out_path = ctx.root.join("out").join("linkedin.md");
+    let metrics = if block.public_metrics {
+        "kept"
+    } else {
+        "removed by policy"
+    };
     let mut stdout = say(
         &format!(
-            "LinkedIn block: {} bullet(s), {chars}/{} chars, public metrics kept",
+            "LinkedIn block: {} bullet(s), {chars}/{} chars, public metrics {metrics}",
             block.bullets,
             linkedin::LIMIT
         ),
@@ -153,8 +161,6 @@ pub(super) fn usual(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ),
         &terms,
     ));
-    // A grant to show business text has already handed off.
-    let show = ctx.terminal();
     if !block.suspects.is_empty() {
         if show {
             stdout.push_str(&say(
