@@ -1019,3 +1019,85 @@ esac
         .contains("could not read the backup archive; choose a readable backup file"));
     assert!(!job_destination.exists());
 }
+
+#[test]
+fn backup_guards_match_the_python_entry_point() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "backup-entry-point-guards",
+        cli: &[],
+        files: &[
+            ("machine.yaml", "role: corporate\n"),
+            ("work/note.txt", "synthetic note\n"),
+        ],
+    });
+    with_env(&mut home, "CAREERBREW_NATIVE_BIN", BIN);
+    restore(&home);
+    let input = careerbrew_vault::synthetic_transfer::write_legacy_fixture(
+        &home.data,
+        Path::new(&home.key),
+        &[home.home.join("archives")],
+        "20261223T000000Z",
+    )
+    .unwrap()
+    .remove(0);
+    let used = home.home.join("used");
+    let unused = home.home.join("unused");
+    let cloud = home.home.join("Dropbox/repository");
+    let inside = home.data.join("repository");
+    std::fs::create_dir(&used).unwrap();
+    std::fs::write(used.join("note.txt"), "keep").unwrap();
+    let live = home.home.parent().unwrap();
+    let saved = home._dir.path().join("guards");
+    copy_tree(live, &saved);
+    let missing = home.home.join("missing.cbk");
+    let invalid = [
+        (
+            vec!["backup", "create"],
+            Some(&inside),
+            "configure a repository outside the vault",
+        ),
+        (
+            vec!["backup", "create"],
+            Some(&cloud),
+            "backup target is in a cloud-synced folder",
+        ),
+        (
+            vec![
+                "backup",
+                "restore",
+                missing.to_str().unwrap(),
+                unused.to_str().unwrap(),
+            ],
+            None,
+            "No such file or directory",
+        ),
+        (
+            vec![
+                "backup",
+                "restore",
+                input.to_str().unwrap(),
+                used.to_str().unwrap(),
+            ],
+            None,
+            "choose an empty folder",
+        ),
+    ];
+    for (args, target, line) in invalid {
+        let run = |side| {
+            std::fs::remove_dir_all(live).unwrap();
+            copy_tree(&saved, live);
+            let got = observe_configured(&home, &args, side, |cmd| {
+                if let Some(target) = target {
+                    cmd.env("RESTIC_REPOSITORY", target);
+                }
+            });
+            assert_eq!(got.code, Some(2), "{got:?}");
+            assert!(got.stdout.contains(line), "{got:?}");
+            assert_eq!(std::fs::read(used.join("note.txt")).unwrap(), b"keep");
+            assert!(!unused.exists() && !cloud.exists() && !inside.exists());
+            got
+        };
+        assert_eq!(run(&Side::Native), run(&Side::Python));
+    }
+}

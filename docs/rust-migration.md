@@ -12255,7 +12255,7 @@ The ledger keeps the original input keys. The narrower rows record which support
 | Configuration and data | Team time zones, edits that preserve finite decimals, bulk encryption recovery and key-only views. | Shared settings shapes and file aliases that a reader cannot represent. Repair malformed YAML or restore a missing key before changing data. |
 | Setup and plugins | Repeated initialization, the personal role, a configured company plugin, and signed add, refresh and update with one compatible plugin. | Corporate role changes on used homes, setup with unsupported plugin sources, command deployment, multiple plugins or extensions, and moving or purging existing evidence. |
 | Sync | Live UTC export with a saved time zone, export through a link outside the data folder, paired corporate import using a weighted ladder, standard Base64 pairing keys, and existing saved decimal settings. | Supported transfer settings and paths outside the native reader. Restore invalid keys and repair unreadable or unsafe bundle paths before transferring. |
-| Backup | The two rows still belong to #1840. | The backup work package owns the remaining decisions and tests. |
+| Backup | The Restic command validates repositories and enforces corporate backup and restore policy. The Python console calls the native backup command. | Choose an empty restore folder to protect the files already there. |
 
 ## Real hand-overs to Python (#1602)
 
