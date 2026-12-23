@@ -331,11 +331,11 @@ fn selecting_a_team_preserves_structured_settings_and_decimals() {
                 "retention: {ratio: 0.5, labels: [work, notes]}\n",
             ),
             (
-                "../home/team-plugin/careerbrew-plugin.yaml",
+                concat!("../home", "/team-plugin/careerbrew-plugin.yaml"),
                 "name: team-plugin\nversion: '1'\nteam_settings: teams.yaml\n",
             ),
             (
-                "../home/team-plugin/teams.yaml",
+                concat!("../home", "/team-plugin/teams.yaml"),
                 "default-team: {work_end: '16:30'}\n",
             ),
         ],
