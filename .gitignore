@@ -649,6 +649,8 @@ __pycache__/
 !/xtask/tests/public_readiness_faults.rs
 !/xtask/tests/fixtures/readiness/
 !/tests/oracles/record_readiness.py
+!/xtask/tests/gate_inputs.rs
+!/xtask/tests/gate_parts.rs
 
 !/crates/live/
 /crates/live/*

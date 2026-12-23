@@ -425,8 +425,6 @@ tests/unit/test_exercise_diagnostics.py,port,rust-27,Port owner-status and conte
 tests/unit/test_exercises_cache.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_focus.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_gate_corporate.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_gate_inputs.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_gate_parts.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_goals.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_grader_findings.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_hot_reload.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
