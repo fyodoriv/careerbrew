@@ -45,6 +45,8 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 
 **Setup (1/5)** — First setup. Backups and pairing have their own setup.
 
+The native privacy scanner can check an explicit checkout or just its staged changes.
+
 - **Actions** — `data.status`, `data.encrypt`, `data.decrypt`, `data.edit`, `data.set`, `data.show`, `privacy.scan`, `web.rotate-token`
 - **Stories** — `US-13`, `US-37`, `US-43`, `US-71`
 - **Skills** — `careerbrew-privacy-guard`

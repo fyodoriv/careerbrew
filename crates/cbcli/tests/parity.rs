@@ -1585,3 +1585,61 @@ fn day_log_saves_stale_notes_in_the_same_order_as_python() {
     let (answer, _) = compare_live(&home, &["day", "log"], true, "checked notes on Friday");
     assert_eq!(answer.code, Some(0));
 }
+
+#[test]
+fn privacy_scan_compares_the_index_and_working_tree_of_an_explicit_checkout() {
+    use std::{fs, process::Command};
+    let home = prepare_setup(&Setup {
+        id: "scan-checkout",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("sensitive-terms.txt", "SyntheticCanaryTerm\n"),
+        ],
+    });
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("sample repo");
+    let name = repo.to_str().unwrap();
+    let scan = ["privacy", "scan", "--repo", name];
+    let staged = ["privacy", "scan", "--repo", name, "--staged"];
+    let compare = |args: &[&str], status: i32, label: &str| {
+        let (result, _) = compare_live(&home, args, true, label);
+        assert_eq!(result.code, Some(status), "{label}");
+        assert!(!result.stdout.contains("SyntheticCanaryTerm"));
+        result.stdout
+    };
+    assert!(compare(&scan, 1, "missing checkout").contains("scan-incomplete"));
+    fs::create_dir(&repo).unwrap();
+    let git = |args: &[&str]| {
+        let status = Command::new("git")
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .current_dir(&repo)
+            .args(args)
+            .status()
+            .unwrap();
+        assert!(status.success());
+    };
+    git(&["init", "-q", "--template="]);
+    let file = repo.join("example.txt");
+    fs::write(&file, "Example document.\n").unwrap();
+    git(&["add", "--", "example.txt"]);
+    assert_eq!(
+        compare(&scan, 0, "clean"),
+        "privacy scan: 1 file(s), 0 finding(s)\n"
+    );
+    fs::write(&file, "Introduction\nSyntheticCanaryTerm\n").unwrap();
+    assert!(compare(&scan, 1, "working copy").contains("example.txt:2:"));
+    assert!(compare(&staged, 0, "index still clean").contains("0 finding(s)"));
+    git(&["add", "--", "example.txt"]);
+    fs::write(&file, "Example document.\n").unwrap();
+    assert!(compare(&staged, 1, "index only").contains("example.txt:2:"));
+    assert!(compare(&scan, 1, "staged finding survives working edit").contains("example.txt:2:"));
+    assert_refused_unwritten(
+        &home,
+        &["privacy", "scan", "--repo", name, "--show"],
+        "terminal reveal",
+    );
+}
