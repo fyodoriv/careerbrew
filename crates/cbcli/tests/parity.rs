@@ -1782,3 +1782,61 @@ exec /usr/bin/git "$@"
         assert_eq!(stdout.contains("scan-incomplete"), status == 1, "{stdout}");
     }
 }
+
+#[test]
+fn staged_privacy_scan_reads_an_alternate_index_even_without_working_files() {
+    use std::{fs, os::unix::fs::symlink, process::Command};
+
+    let home = prepare_setup(&Setup {
+        id: "scan-alternate-index",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("sensitive-terms.txt", "SyntheticCanaryTerm\n"),
+        ],
+    });
+    let scratch = tempfile::tempdir().unwrap();
+    let repo = scratch.path().join("repo");
+    let index = scratch.path().join("alternate-index");
+    fs::create_dir(&repo).unwrap();
+    let git = |args: &[&str]| {
+        let mut git = Command::new("/usr/bin/git");
+        base(&mut git, &home);
+        let status = git
+            .current_dir(&repo)
+            .env("GIT_INDEX_FILE", &index)
+            .args(args)
+            .status()
+            .unwrap();
+        assert!(status.success(), "{args:?}");
+    };
+    git(&["init", "-q", "--template="]);
+    let unusual = "-odd\nname.txt";
+    fs::write(repo.join(unusual), "SyntheticCanaryTerm\n").unwrap();
+    fs::create_dir(repo.join("private")).unwrap();
+    fs::write(repo.join("private/record.txt"), "synthetic text\n").unwrap();
+    symlink("SyntheticCanaryTerm", repo.join("linked-draft")).unwrap();
+    git(&["add", "--", unusual, "private/record.txt", "linked-draft"]);
+    fs::remove_file(repo.join(unusual)).unwrap();
+    fs::remove_file(repo.join("linked-draft")).unwrap();
+
+    let mut scan = Command::new(BIN);
+    base(&mut scan, &home);
+    let output = scan
+        .args(["privacy", "scan", "--staged", "--repo"])
+        .arg(&repo)
+        .env("GIT_INDEX_FILE", &index)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    for marker in [
+        "linked-draft",
+        "name.txt",
+        "private/record.txt",
+        "3 finding(s)",
+    ] {
+        assert!(stdout.contains(marker), "missing {marker}: {stdout}");
+    }
+    assert!(!stdout.contains("SyntheticCanaryTerm"), "{stdout}");
+}
