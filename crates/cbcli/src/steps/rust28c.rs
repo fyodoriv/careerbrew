@@ -384,7 +384,9 @@ fn home(
         // An empty lock file holds no data (`work/feed/.lock`,
         // `.settings.yaml.lock`, `day/.pm-sent-<day>.lock`, ...).
         let empty_lock = size == 0 && rel.ends_with(".lock");
-        if rel.starts_with("logs/") || empty_lock || rel == "settings.yaml" {
+        // The watcher loop's pid files hold no user data (#1498).
+        let loop_file = careerbrew_workexec::watch::is_loop_file(&rel);
+        if rel.starts_with("logs/") || empty_lock || loop_file || rel == "settings.yaml" {
             continue;
         }
         if rel == "metrics.jsonl" {
