@@ -130,7 +130,7 @@ Today's plan uses the time left in the workday, including when you approve a goa
 
 **Setup (3/5)** — Tracked projects and approved message sources for detection.
 
-Native promise scan can add a promise from a retained outgoing message. It keeps the matching thread recipient and source link and skips an event that already has a promise.
+Native promise scan can add a promise from a retained outgoing message. It keeps the matching thread recipient and source link and skips an event that already has a promise. The promise list follows the installed plugin’s business-reading policy.
 
 - **Actions** — `work.promise.list`, `work.promise.scan`, `work.promise.add`, `work.promise.accept`, `work.promise.stats`, `work.promise.done`, `work.promise.dropped`, `work.promise.step`
 - **Stories** — `US-99`

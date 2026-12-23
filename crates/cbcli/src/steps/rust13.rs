@@ -2429,8 +2429,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             signals.as_ref(),
             &created,
             args,
-            (terms, show, &view),
-            at.to_utc(),
+            (terms, show, &view, at.to_utc()),
         )
     };
     let checked = merge(stored)?;
@@ -2491,8 +2490,7 @@ fn merge_inbox(
     signals: Option<&careerbrew_day::done_elsewhere::Signals>,
     created: &str,
     args: &Parsed,
-    (terms, show, view): (&[String], bool, OpenView),
-    utc: chrono::DateTime<chrono::Utc>,
+    (terms, show, view, utc): (&[String], bool, OpenView, chrono::DateTime<chrono::Utc>),
 ) -> Option<Refresh> {
     use careerbrew_day::signals;
     let counts = signals::inbox_counts(&stored, None, utc).ok()?;
