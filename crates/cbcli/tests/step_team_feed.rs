@@ -74,3 +74,30 @@ fn project_patterns_match_ticket_keys_inside_titles() {
         .stdout
         .contains("Fix PROJ-42  [garden]"));
 }
+
+#[test]
+fn a_standard_becomes_a_ticket_only_for_a_named_prefix() {
+    const ISO: (&str, &str) = (
+        EVENTS.0,
+        r#"{"id":"ticket","at":"2026-11-20T08:20:00Z","team":["T"],"title":"Fix ISO-42"}
+"#,
+    );
+    const GARDEN: (&str, &str) = ("work/projects.yaml", "projects: {garden: {sources: []}}\n");
+    let args = ["work", "team", "feed", "--days", "7"];
+    let h = home(&[
+        PLAIN,
+        ISO,
+        GARDEN,
+        ("settings.yaml", "project_priority: ['garden=ISO-*']\n"),
+    ]);
+    let (out, _) = compare_live(&h, &args, true, "configured standard");
+    assert!(out.stdout.contains("1 match a project"));
+    let h = home(&[
+        PLAIN,
+        ISO,
+        GARDEN,
+        ("settings.yaml", "project_priority: ['garden=IS?-*']\n"),
+    ]);
+    let (out, _) = compare_live(&h, &args, true, "unnamed standard");
+    assert!(out.stdout.contains("0 match a project"));
+}
