@@ -263,12 +263,17 @@ fn plugin_evidence_with_outlook_allowed_defers() {
     let h = policy(
         "provides:\n  evidence_sources: sources.yaml\npolicy:\n  allowed_connectors: [outlook]",
     );
-    fs::write(
-        h._dir.path().join("snap/data/plugins/demo/sources.yaml"),
+    for sources in [
         "sources: []\n",
-    )
-    .unwrap();
-    refuses(&h, &["mail", "scan"]);
+        "sources:\n- kind: outlook\n  token: env:MISSING_SYNTHETIC\n",
+    ] {
+        fs::write(
+            h._dir.path().join("snap/data/plugins/demo/sources.yaml"),
+            sources,
+        )
+        .unwrap();
+        refuses(&h, &["mail", "scan"]);
+    }
 }
 
 #[test]
@@ -419,19 +424,6 @@ fn day_inbox_defers_for_plugin_evidence_or_proofs() {
 }
 
 #[test]
-fn feed_mark_and_retriage_defer_for_a_plugin_roster() {
-    common::strict(NOW);
-    let h = plugin_policy_home("live:\n  team: members.yaml");
-    fs::write(
-        h._dir.path().join("snap/data/plugins/demo/members.yaml"),
-        "team: []\n",
-    )
-    .unwrap();
-    refuses(&h, &["work", "feed", "mark", "ev-1", "done"]);
-    refuses(&h, &["work", "feed", "retriage"]);
-}
-
-#[test]
 fn plugin_files_and_team_defaults_defer_before_writes() {
     common::strict(NOW);
     let h = policy("live:\n  sources: inputs.yaml\n  team: members.yaml");
@@ -440,8 +432,6 @@ fn plugin_files_and_team_defaults_defer_before_writes() {
     fs::write(plugin.join("members.yaml"), "team: []\n").unwrap();
     refuses(&h, &["work", "live", "start"]);
     refuses(&h, &["work", "live", "status"]);
-    refuses(&h, &["work", "feed", "cycle"]);
-    refuses(&h, &["work", "team", "add", "Demo", "--chat", "U0TEST"]);
     oracle::assert_same(
         &h,
         &["work", "feed", "rules"],

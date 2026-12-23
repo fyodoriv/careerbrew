@@ -12366,7 +12366,8 @@ Saved standup rows still need Python to decide whether to publish. An unreadable
 `work feed mark` now re-reads the stored events under the feed lock for all five owner choices.
 A personal mark removes evidence and project notes for the event and its recognition alias.
 Rust checks the evidence and memory files before writing the mark. A later failure ends the attempt.
-Python still handles a plugin roster, a policy grant to read business data or an unsupported record.
+An empty plugin roster gives the same missing-event error as a home without a roster.
+Python still handles a policy grant to read business data or an unsupported record.
 
 #### Review cases for personal marks (#1712)
 
@@ -12507,7 +12508,7 @@ Team feed uses all configured project patterns to recognize ticket prefixes. A s
 
 `work feed retriage` checks both event files, the rules and the roster before acquiring the feed lock.
 It reclassifies only rows with retained originals. It keeps owner marks, reviews and research on links still present.
-Rows with no origin use `user`, as in Python. A broken input or plugin roster still hands over before locking.
+Rows with no origin use `user`, as in Python. A roster can include plugin members. A broken roster or other unsupported input still hands over before locking.
 
 #### Review cases for retriage (#1711)
 

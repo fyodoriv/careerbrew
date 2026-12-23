@@ -258,7 +258,7 @@ fn view(ctx: &Context) -> Option<J> {
     let level = text_setting("target_level", "senior")?;
     let entries = match setting("project_priority") {
         Some(value @ Canon::List(items)) if items.iter().all(|i| matches!(i, Canon::Str(_))) => {
-            project_priority::entries_from(from_canon(value))
+            project_priority::entries_from(&from_canon(value))
         }
         other if !views::truthy(other) => Vec::new(),
         _ => return None,

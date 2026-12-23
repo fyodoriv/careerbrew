@@ -17,13 +17,13 @@ pub fn entries(root: &Path) -> Result<Vec<Value>> {
     let raw = field(&settings, "project_priority")
         .cloned()
         .unwrap_or_else(|| json!([]));
-    Ok(entries_from(raw))
+    Ok(entries_from(&raw))
 }
 
-/// Build ranked entries from a resolved setting, including plugin defaults.
-pub fn entries_from(raw: Value) -> Vec<Value> {
+/// Parse a saved or inherited project priority setting.
+pub fn entries_from(raw: &Value) -> Vec<Value> {
     let values = match raw {
-        Value::Array(rows) => crate::strings(Some(&Value::Array(rows))),
+        Value::Array(_) => crate::strings(Some(raw)),
         Value::String(value) => value
             .split(',')
             .map(|item| item.trim().to_owned())

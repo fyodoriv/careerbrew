@@ -72,6 +72,13 @@ fn main() {
         stdout_is_terminal: std::io::stdout().is_terminal(),
         caps: events::Caps::from_env(get),
     };
+    if let [command, id] = args.as_slice() {
+        if command == "present" {
+            std::process::exit(i32::from(!careerbrew_cli::steps::present_notification(
+                id, &env,
+            )));
+        }
+    }
     careerbrew_cli::routed::export_home(&args, &env.caps);
     let outcome = run(&args, &env);
     let mut stdout = std::io::stdout().lock();

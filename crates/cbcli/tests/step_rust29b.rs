@@ -355,7 +355,7 @@ fn device_sign_in_and_feed_rules_stay_with_python() {
     );
     let mut h = home("rust29b-device", &[LINES, PLAIN, DEVICE]);
     with_env(&mut h, "SYNTH_TOKEN", "synthetic-token");
-    assert_same(&h, &COLLECT, false, "device sign-in");
+    assert_same(&h, &COLLECT, true, "device sign-in");
 
     const RULES: (&str, &str) = ("work/feed-rules.yaml", "rules: []\n");
     let mut h = home("rust29b-rules", &[LINES, PLAIN, PAGERDUTY, RULES]);
@@ -365,6 +365,42 @@ fn device_sign_in_and_feed_rules_stay_with_python() {
     );
     with_env(&mut h, "SYNTH_TOKEN", "synthetic-token");
     assert_same(&h, &COLLECT, false, "feed rules");
+}
+
+#[test]
+fn outlook_device_refresh_collects_calendar_evidence() {
+    strict(NOW);
+    let mut h = home(
+        "rust29b-device-refresh",
+        &[
+            LINES,
+            PLAIN,
+            ("work/connectors.yaml", "connectors: [{kind: outlook, auth: device, client_id: demo-client, token: 'env:SYNTH_TOKEN'}]\n"),
+        ],
+    );
+    with_env(&mut h, "SYNTH_TOKEN", "synthetic-refresh-value");
+    fixtures(
+        &mut h,
+        &[
+            (
+                "login.microsoftonline.com/organizations_oauth2_v2.0_token.json",
+                r#"{"access_token":"synthetic-access-value","expires_in":3600}"#,
+            ),
+            (
+                "graph.microsoft.com/v1.0_me_calendarView.json",
+                r#"{"value":[{"id":"meeting-demo","subject":"Synthetic review","start":{"dateTime":"2026-11-19T10:00:00Z"},"isOrganizer":true}]}"#,
+            ),
+        ],
+    );
+    let got = observe(&h, &COLLECT, &Side::Native);
+    assert_eq!(got.code, Some(0), "{got:?}");
+    assert!(got
+        .events
+        .iter()
+        .any(|row| row.contains("connector.run") && row.contains("outlook")));
+    let evidence = std::fs::read_to_string(h.data.join("work/evidence.jsonl")).unwrap();
+    assert!(evidence.contains("meeting-demo"));
+    assert!(!evidence.contains("synthetic-access-value"));
 }
 
 /// A team roster the feed reads cleanly changes no Slack or PagerDuty

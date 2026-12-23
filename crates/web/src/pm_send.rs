@@ -185,7 +185,7 @@ pub(crate) fn linked_content(text: &str, ranking: &Value) -> Option<bool> {
     if !projects.iter().all(Value::is_string) {
         return None;
     }
-    let entries = project_priority::entries_from(ranking.clone());
+    let entries = project_priority::entries_from(&ranking);
     let named = project_priority::ticket_projects(&entries);
     Some(pm_checks::unlinked_refs_for(text, &named) == 0)
 }

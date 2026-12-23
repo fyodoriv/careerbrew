@@ -644,7 +644,7 @@ impl Context {
                     .ok_or(rank_error)?
                     .remove("project_priority")
                 {
-                    ranked = project_priority::entries_from(careerbrew_setup::value::from_canon(
+                    ranked = project_priority::entries_from(&careerbrew_setup::value::from_canon(
                         &priority,
                     ));
                 }

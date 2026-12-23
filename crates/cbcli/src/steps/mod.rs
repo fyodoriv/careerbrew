@@ -156,6 +156,12 @@ impl Ctx<'_> {
         self.root.join(PLUGIN_LOCK).exists()
     }
 
+    /// An interrupted plugin install must be repaired before feed commands
+    /// can safely apply plugin policy or write records.
+    pub(super) fn incomplete_feed_plugins(&self) -> bool {
+        self.plugins_present() && !self.root.join("plugins").is_dir()
+    }
+
     /// True when a plugin may make `may_show_business()` true: its policy
     /// grants reading, or Rust cannot read the policy. A command that uses
     /// a plugin only for this and for its terms refuses on this alone.
@@ -275,6 +281,26 @@ pub struct Step {
     pub id: &'static str,
     pub commands: &'static [&'static str],
     pub run: fn(&str, &Parsed, &Ctx) -> Option<Outcome>,
+}
+
+/// The detached notifier child opens the same view as a waiting check.
+pub fn present_notification(id: &str, env: &Env) -> bool {
+    let Ok(reg) = Registry::load() else {
+        return false;
+    };
+    let Ok(root) = careerbrew_live::root() else {
+        return false;
+    };
+    let ctx = Ctx {
+        env,
+        root,
+        reg: &reg,
+        reason: Default::default(),
+    };
+    careerbrew_live::notify::present_with_browser(&ctx.root, id, &|view| {
+        rust28a::open_notification_view(&ctx, view);
+    })
+    .is_ok()
 }
 
 /// Every route key a step module serves.
