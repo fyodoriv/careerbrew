@@ -112,6 +112,7 @@ pub struct Cfg {
     pub via: &'static str,
     pub email: String,
     pub slack: String,
+    pub level: String,
 }
 
 /// Settings these commands never read (`config.DEFAULTS` keys outside the
@@ -188,7 +189,7 @@ fn hhmm(text: &str) -> Option<i64> {
 /// Reads `settings.yaml` as `config.get` and `planner.settings` do; None
 /// refuses a setting this port does not serve or an odd value.
 pub fn settings(store: &Store, root: &Path, wide: bool) -> Option<Cfg> {
-    settings_with_schedule(store, root, wide, None)
+    settings_with_schedule(store, root, wide, None, false)
 }
 
 /// Read planner settings with validated team schedule defaults. Local
@@ -198,6 +199,7 @@ pub fn settings_with_schedule(
     root: &Path,
     wide: bool,
     layers: Option<careerbrew_setup::team_settings::Layers>,
+    grading: bool,
 ) -> Option<Cfg> {
     let mut cfg = Cfg {
         inputs: plan::Inputs::default(),
@@ -205,6 +207,7 @@ pub fn settings_with_schedule(
         via: "slack",
         email: String::new(),
         slack: String::new(),
+        level: "senior".into(),
     };
     let mut pairs = match store
         .read_yaml(&root.join("settings.yaml"), Canon::Null, false)
@@ -223,7 +226,9 @@ pub fn settings_with_schedule(
         {
             continue;
         }
-        if !matches!(key.as_str(), "work_start" | "work_end" | "work_days") {
+        if !(matches!(key.as_str(), "work_start" | "work_end" | "work_days")
+            || (grading && matches!(key.as_str(), "target_level" | "ladder" | "pm_report_title")))
+        {
             return None;
         }
         pairs.push((Canon::Str(key), value));
@@ -258,6 +263,7 @@ pub fn settings_with_schedule(
                 cfg.inputs.days = days;
             }
             "ladder" if text()? == "generic-swe" => {}
+            "target_level" if grading => cfg.level = text()?.to_owned(),
             "target_level" if text()? == "senior" => {}
             "pm_report_title" => cfg.title = text()?.to_string(),
             "pm_send_via" => {

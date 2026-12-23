@@ -64,6 +64,8 @@ Today's plan uses the time left in the workday, including when you approve a goa
 
 The native planner and work focus use the selected team's work hours and days when there is no personal override.
 
+The native PM grade uses the selected team's target level on the generic ladder and keeps the command's usual output visibility.
+
 **Setup (2/5)** — Projects and calendar improve the plan.
 
 - **Actions** — `day.plan`, `day.next`, `work.plan`

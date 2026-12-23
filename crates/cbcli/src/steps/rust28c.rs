@@ -127,11 +127,17 @@ const WHY: &str = "  why: run in your terminal or open the Dashboard view";
 
 /// The native planner models inherited work hours and work days. Until its
 /// other inputs use team layers too, hand over for effective non-clock defaults.
-fn planner_settings(ctx: &Ctx, store: &Store) -> Option<careerbrew_day::loader::Cfg> {
-    if !ctx.plugins_present() {
-        return settings(store, &ctx.root, true);
-    }
-    careerbrew_day::loader::settings_with_schedule(store, &ctx.root, true, Some(ctx.team_layers()?))
+fn planner_settings(
+    ctx: &Ctx,
+    store: &Store,
+    grading: bool,
+) -> Option<careerbrew_day::loader::Cfg> {
+    let layers = if ctx.plugins_present() {
+        Some(ctx.team_layers()?)
+    } else {
+        None
+    };
+    careerbrew_day::loader::settings_with_schedule(store, &ctx.root, true, layers, grading)
 }
 
 fn planner_hidden(ctx: &Ctx) -> Option<bool> {
@@ -155,8 +161,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let owner = ctx.terminal() && matches!(name, "work.focus" | "day.pm-grade");
     let local_defaults =
         || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none() && !ctx.team_defaults_present();
+    let grading = name == "day.pm-grade";
     let hidden = !owner
-        && if name == "work.focus" {
+        && if name == "work.focus" || grading {
             planner_hidden(ctx)?
         } else {
             hidden_view(ctx)?
@@ -165,7 +172,10 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let send_owner = name == "day.send" && !hidden && local_defaults();
     let served = match (owner, name) {
         (true, "work.focus") => owner_view(ctx)?,
-        (true, _) => local_defaults(),
+        (true, _) => {
+            std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
+                && super::unowned::utf8_stdout()
+        }
         _ => hidden || send_owner,
     };
     if !served {
@@ -177,11 +187,14 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
-    let cfg = if name == "work.focus" {
-        planner_settings(ctx, &store)?
+    let cfg = if name == "work.focus" || grading {
+        planner_settings(ctx, &store, grading)?
     } else {
         settings(&store, &ctx.root, true)?
     };
+    if grading && cfg.level != "senior" {
+        careerbrew_career::ladder_grade::levels("generic-swe", &cfg.level).ok()?;
+    }
     let via = match args.text("via") {
         None => cfg.via,
         Some("slack") => "slack",
@@ -250,8 +263,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let focus = name == "work.focus";
     if !focus && !cfg.inputs.priorities.is_empty() {
-        return (name == "day.pm-grade")
-            .then(|| grade_saved_day(args, ctx, owner, &terms))
+        return grading
+            .then(|| grade_saved_day(args, ctx, owner, cfg, &terms))
             .flatten();
     }
     let draft_rel = format!("day/pm-{day}.md");
@@ -278,8 +291,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             || (!focus && super::rust15::initial_list_ok(&ctx.root, rel))
     });
     let Some(home) = home else {
-        return (name == "day.pm-grade")
-            .then(|| grade_saved_day(args, ctx, owner, &terms))
+        return grading
+            .then(|| grade_saved_day(args, ctx, owner, cfg, &terms))
             .flatten();
     };
     // Python words a connector list it cannot read.
@@ -321,7 +334,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "day.pm-grade" => {
             // The owner's view, built before the first write.
             let graded = if owner {
-                Some(owner_grade(body)?)
+                Some(owner_grade(body, &cfg.level)?)
             } else {
                 None
             };
@@ -332,7 +345,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 body,
                 &tagged,
                 &day.to_string(),
-                graded.as_ref(),
+                (&cfg.level, graded.as_ref()),
                 &terms,
             )
         }
@@ -505,9 +518,10 @@ fn finish_grade(
     body: &str,
     tagged: &[Vec<usize>],
     day: &str,
-    graded: Option<&Value>,
+    grade: (&str, Option<&Value>),
     terms: &[String],
 ) -> Option<Outcome> {
+    let (level, graded) = grade;
     grade_event(ctx, tagged);
     let recorded = if args.flag("record") {
         match real::record(ctx, body, tagged, day) {
@@ -527,10 +541,10 @@ fn finish_grade(
         0
     };
     let stdout = if args.flag("json") {
-        grade_json(tagged, recorded, graded)
+        grade_json(tagged, recorded, level, graded)
     } else {
-        let mut out = String::from(
-            "ladder generic-swe, next level senior (for you only: never part of the sent update)\n",
+        let mut out = format!(
+            "ladder generic-swe, next level {level} (for you only: never part of the sent update)\n",
         );
         for (i, (_, title)) in COMPETENCIES.iter().enumerate() {
             let n = shown(tagged, i);
@@ -559,16 +573,23 @@ fn finish_grade(
     super::said(out, terms, super::Said::Lines)
 }
 
-fn grade_saved_day(args: &Parsed, ctx: &Ctx, owner: bool, terms: &[String]) -> Option<Outcome> {
+fn grade_saved_day(
+    args: &Parsed,
+    ctx: &Ctx,
+    owner: bool,
+    cfg: careerbrew_day::loader::Cfg,
+    terms: &[String],
+) -> Option<Outcome> {
     use careerbrew_day::{pm_learn, pm_report};
     let wall = wall_now(ctx)?;
     let day = DayPlan::new(wall).day.to_string();
     let edited = format!("day/pm-{day}.md");
-    let ranked = careerbrew_projects::project_priority::entries(&ctx.root).ok()?;
-    let saved = daylog::save_today(
+    let level = cfg.level.clone();
+    let ranked = cfg.inputs.priorities.clone();
+    let saved = daylog::save_for_grading(
         ctx,
         wall,
-        false,
+        cfg,
         &|rel| rel == edited || matches!(rel, pm_learn::HISTORY | pm_learn::RESETS),
         |logged| {
             let settings = pm_report::Settings {
@@ -576,14 +597,14 @@ fn grade_saved_day(args: &Parsed, ctx: &Ctx, owner: bool, terms: &[String]) -> O
                 via: logged.via,
                 to: &logged.to,
                 slack_source: false,
-                ladder: ("generic-swe", "senior"),
+                ladder: ("generic-swe", &level),
             };
             let workday = |date| daylog::is_workday(&logged.work_days, date);
             let pm = pm_report::draft(&ctx.root, &logged.day, &settings, &ranked, &workday).ok()?;
             let body = pm.answer["body"].as_str()?.to_owned();
             let tagged = grade_lines(&body)?;
             let grade = if owner {
-                Some(owner_grade(&body)?)
+                Some(owner_grade(&body, &level)?)
             } else {
                 None
             };
@@ -604,7 +625,15 @@ fn grade_saved_day(args: &Parsed, ctx: &Ctx, owner: bool, terms: &[String]) -> O
         return failure("could not keep the draft for grading");
     }
     grade_event(ctx, &tagged);
-    finish_grade(args, ctx, &body, &tagged, &day, grade.as_ref(), terms)
+    finish_grade(
+        args,
+        ctx,
+        &body,
+        &tagged,
+        &day,
+        (&level, grade.as_ref()),
+        terms,
+    )
 }
 
 /// A send that failed, as `cli.main` ends Python's exception.
@@ -998,7 +1027,7 @@ pub(super) fn task_plan(ctx: &Ctx) -> Option<TaskPlan> {
         Some(serde_json::Value::Bool(on)) => *on,
         Some(_) => return None,
     };
-    let cfg = planner_settings(ctx, &store)?;
+    let cfg = planner_settings(ctx, &store, false)?;
     let today = DayPlan::new(local_now(root)?);
     let home = home(root, today.day, true, true, &|rel| {
         rel == ".plaintext"
@@ -1055,7 +1084,7 @@ fn today_focus(
     if !planner_hidden(ctx)? {
         return None;
     }
-    let cfg = planner_settings(ctx, store)?;
+    let cfg = planner_settings(ctx, store, false)?;
     let wall = wall_now(ctx)?;
     let today = DayPlan::new(wall);
     let home = home(&ctx.root, today.day, true, true, &|rel| {
@@ -1915,9 +1944,9 @@ fn touch(path: &Path) -> Option<()> {
 
 /// `ladder_grade.grade` of the draft: every line's text and the hints,
 /// which only the owner sees.
-fn owner_grade(draft: &str) -> Option<Value> {
+fn owner_grade(draft: &str, level: &str) -> Option<Value> {
     let lines: Vec<&str> = draft.lines().collect();
-    careerbrew_career::ladder_grade::grade(&lines, "generic-swe", "senior").ok()
+    careerbrew_career::ladder_grade::grade(&lines, "generic-swe", level).ok()
 }
 
 fn rows<'a>(value: &'a Value, key: &str) -> &'a [Value] {
@@ -1951,7 +1980,12 @@ fn json_field(key: &str, value: &str) -> String {
 
 /// `json.dumps({**g, "recorded": added}, indent=2)`; `owner` is the full
 /// grade, and without it the line texts and hints stay out.
-fn grade_json(tagged: &[Vec<usize>], recorded: usize, owner: Option<&Value>) -> String {
+fn grade_json(
+    tagged: &[Vec<usize>],
+    recorded: usize,
+    level: &str,
+    owner: Option<&Value>,
+) -> String {
     let list = |items: &[String], pad| json_block('[', ']', items, pad);
     let object = |fields: &[String]| json_block('{', '}', fields, 4);
     let texts = |values: &[Value], pad| {
@@ -2008,7 +2042,7 @@ fn grade_json(tagged: &[Vec<usize>], recorded: usize, owner: Option<&Value>) -> 
     };
     let top = [
         json_field("ladder", &json_text("generic-swe")),
-        json_field("level", &json_text("senior")),
+        json_field("level", &json_text(level)),
         json_field("lines", &list(&lines, 2)),
         json_field("coverage", &list(&table, 2)),
         json_field("suggestions", &list(&hints, 2)),
