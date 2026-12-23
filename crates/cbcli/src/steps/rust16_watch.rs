@@ -5,6 +5,7 @@ use super::{
     team_work_hours, Value,
 };
 use crate::args::Parsed;
+use crate::steps::rust15::end_first::Wrap;
 use crate::steps::{rust15, say_text, Ctx};
 use crate::Outcome;
 use careerbrew_workexec::{end, error, now, watch, Result};
@@ -19,6 +20,7 @@ struct Prepared {
     steps: Vec<Value>,
     prior: String,
     live: Value,
+    native_wrap: bool,
 }
 
 /// Read all capabilities before the loop record or a catch-up claim can change.
@@ -44,10 +46,15 @@ fn prepare(ctx: &Ctx, settings: &Value) -> Option<Prepared> {
     let data = careerbrew_workexec::day_data(root, day).ok()?;
     let phase = end::phase(root, at).ok()?;
     let (wrap, close) = end::times(root, at).ok()?;
-    if !matches!(phase, "held" | "ended")
-        && (at >= close || (at >= wrap && !careerbrew_projects::truthy(data.get("wrapup"))))
-    {
-        return None;
+    let mut native_wrap = false;
+    if !matches!(phase, "held" | "ended") {
+        if at >= close {
+            return None;
+        }
+        if at >= wrap && !careerbrew_projects::truthy(data.get("wrapup")) {
+            Wrap::prepare(ctx, at)?;
+            native_wrap = true;
+        }
     }
     let live = stopped_feed(root).ok()?;
 
@@ -107,7 +114,12 @@ fn prepare(ctx: &Ctx, settings: &Value) -> Option<Prepared> {
         .find(|d| work_days.contains(&u64::from(d.weekday().num_days_from_monday())))
         .or_else(|| day.pred_opt())?
         .to_string();
-    Some(Prepared { steps, prior, live })
+    Some(Prepared {
+        steps,
+        prior,
+        live,
+        native_wrap,
+    })
 }
 
 fn unavailable() -> careerbrew_workexec::ProjectError {
@@ -127,7 +139,8 @@ fn stopped_feed(root: &Path) -> Result<Value> {
 }
 
 impl Prepared {
-    fn pass(self, root: &Path, pin: Option<&str>, restart: bool) -> Result<Value> {
+    fn pass(self, ctx: &Ctx, pin: Option<&str>, restart: bool) -> Result<Value> {
+        let root = ctx.root.as_path();
         let start = Instant::now();
         let started_at = now();
         watch::run_pass_with(
@@ -161,7 +174,7 @@ impl Prepared {
                     restore_now(Some(&careerbrew_workexec::iso_auto(&at)));
                     at
                 },
-                tick: &mut || tick(root, pin),
+                tick: &mut || tick(ctx, pin, self.native_wrap),
             },
         )
     }
@@ -178,13 +191,24 @@ fn legacy_watch(action: &str, value: &str) -> Result<Command> {
 
 /// A transition can become due while a cycle runs. Finish just the clock
 /// step under the pass lock, leaving the completed cycles and claim alone.
-fn tick(root: &Path, pin: Option<&str>) -> Result<Value> {
+fn tick(ctx: &Ctx, pin: Option<&str>, native_wrap: bool) -> Result<Value> {
+    let root = ctx.root.as_path();
     let receipt_clock = std::env::var("CAREERBREW_NOW").ok();
     restore_now(pin);
     let stamp = if pin_clock(root).is_some() {
         let at = now();
         match end::tick(root, at, true) {
-            Err(error) if error.class == "NotPorted" => careerbrew_workexec::iso_auto(&at),
+            Err(error) if error.class == "NotPorted" => {
+                let (starts, ends) = end::times(root, at)?;
+                if native_wrap && at < ends {
+                    if let Some(wrap) = Wrap::prepare(ctx, at) {
+                        if let Some(result) = wrap.start(root, at, starts)? {
+                            return Ok(result);
+                        }
+                    }
+                }
+                careerbrew_workexec::iso_auto(&at)
+            }
             result => return result,
         }
     } else {
@@ -225,8 +249,8 @@ pub(super) fn run(
     let action = args.text("action")?;
     let prepared = prepare(ctx, settings)?;
     let result = match action {
-        "pass" => prepared.pass(root, pin, true),
-        "catch-up" => watch::catch_up_with(root, || prepared.pass(root, pin, false)),
+        "pass" => prepared.pass(ctx, pin, true),
+        "catch-up" => watch::catch_up_with(root, || prepared.pass(ctx, pin, false)),
         "run" => watch::run_with(
             root,
             |count| {
@@ -241,7 +265,7 @@ pub(super) fn run(
                     return Ok(json!({"status": "ended"}));
                 }
                 match settings.and_then(|settings| prepare(ctx, &settings)) {
-                    Some(next) => next.pass(root, pin, false),
+                    Some(next) => next.pass(ctx, pin, false),
                     None => resume(count, pin),
                 }
             },

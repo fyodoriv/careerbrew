@@ -252,6 +252,8 @@ Meetings you led (issue #239): a meeting you organized (Graph `isOrganizer`; for
 | `careerbrew day watch once` | runs one cycle now, with no plan or next-step notice. Quiet homes, including those with terms-only plugins, use the native cycle |
 | `careerbrew day results [--show]` | the results-of-the-day list; `--show` displays times in your configured time zone, oldest first, with a blank time for an undated result |
 
+When a native loop pass starts during wrap-up and reminders are off, quiet, or unavailable, it requests the session wraps and saves the next-day handoff once. Configured desktop reminders and ending by clock use the legacy path.
+
 The watcher reads evidence sources (git, gh, plugin connectors), calendars, and mail. Calendars and mail run at most every 15 minutes. On a personal machine, interview emails go into today's results; on a corporate machine no job-hunt mail is kept. It runs only inside work hours (`work_start`/`work_end` in settings.yaml), backs off from 5 to 30 minutes when nothing changes, runs at nice 10, and logs CPU and memory per cycle.
 
 Manual scans and the watcher share one inbox row per message id. The follow-up rate counts each id once, even in older files. A message already recorded by a scan or a previous day does not create a new result or alert.

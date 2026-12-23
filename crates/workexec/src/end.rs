@@ -262,6 +262,52 @@ pub fn tick(root: &Path, at: DateTime<FixedOffset>, auto_end: bool) -> Result<Va
     Ok(out)
 }
 
+/// Claim or complete a wrap before clock end. Recheck the user's hold and
+/// schedule under the same lock used by `day wrap` to change them.
+pub fn save_wrap(
+    root: &Path,
+    at: DateTime<FixedOffset>,
+    expected_start: DateTime<FixedOffset>,
+    completed: Option<(&str, &Value)>,
+) -> Result<bool> {
+    let day = at.date_naive();
+    with_day_lock(root, day, || {
+        let data = day_data(root, day)?;
+        let control = control_of(&data);
+        let (starts, ends) = window(root, at, &control)?;
+        if truthy(field(&data, "end"))
+            || truthy(field(&control, "hold"))
+            || starts != expected_start
+            || at < starts
+            || at >= ends
+        {
+            return Ok(false);
+        }
+        let stamp = iso_minutes(&at);
+        let prior = field(&data, "wrapup");
+        let record = match completed {
+            Some((reminded, handoff))
+                if prior.and_then(|r| r["at"].as_str()) == Some(stamp.as_str()) =>
+            {
+                let mut record = prior.expect("claimed wrap").clone();
+                record["reminded"] = json!(reminded);
+                record["handoff"] = handoff.clone();
+                record
+            }
+            None if !truthy(prior) => json!({"at": stamp, "reminded": ""}),
+            _ => return Ok(false),
+        };
+        let mut document = json!({"rows": [], "handled": {}});
+        for (key, value) in data.as_object().expect("day data") {
+            document[key] = value.clone();
+        }
+        document["day"] = json!(iso_day(day));
+        document["wrapup"] = record;
+        write_json(root, &day_relative(day), &document)?;
+        Ok(true)
+    })
+}
+
 /// How the day's steps ended, as counts for `workday.end`.
 pub fn step_outcomes(rows: &[Value]) -> Value {
     let mut out = serde_json::Map::new();

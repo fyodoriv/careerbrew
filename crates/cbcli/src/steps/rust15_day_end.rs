@@ -132,6 +132,110 @@ fn handoff_items(ctx: &Ctx, day: chrono::NaiveDate) -> Option<Vec<Value>> {
     Some(items)
 }
 
+/// Everything a due wrap needs before its first write. A desktop reminder
+/// still uses the legacy handler. This branch never delivers a notification.
+pub(in crate::steps) struct Wrap {
+    items: Vec<Value>,
+    reminded: &'static str,
+}
+
+impl Wrap {
+    pub(in crate::steps) fn prepare(
+        ctx: &Ctx,
+        at: chrono::DateTime<chrono::FixedOffset>,
+    ) -> Option<Self> {
+        let root = &ctx.root;
+        let settings = careerbrew_live::notify::settings(root).ok()?;
+        let reminded = if !settings["enabled"].as_bool()? {
+            "off"
+        } else if careerbrew_live::notify::in_quiet(at, settings["quiet_hours"].as_str()?) {
+            "quiet"
+        } else if careerbrew_live::notify::backend(root).ok()?.0 == "none" {
+            "none"
+        } else {
+            return None;
+        };
+        let day = at.date_naive();
+        let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+        let store = context.store();
+        for path in [
+            root.join(careerbrew_workexec::day_relative(day)),
+            careerbrew_sessions::sessions::path(root),
+        ] {
+            crate::steps::rust16::existing_record(&store, &path, |text| {
+                serde_json::from_str::<Value>(text).is_ok_and(|record| record.is_object())
+            })
+            .ok()?;
+        }
+        crate::steps::rust16::existing_record(&store, &root.join(handoff::relative(day)), |text| {
+            serde_json::from_str::<Value>(text).is_ok_and(|record| {
+                record.is_object()
+                    && record.get("items").is_none_or(|items| {
+                        items.as_array().is_some_and(|items| {
+                            items
+                                .iter()
+                                .all(|item| item.get("id").is_some_and(Value::is_string))
+                        })
+                    })
+            })
+        })
+        .ok()?;
+        let items = handoff_items(ctx, day)?;
+        handoff::load(root, day).ok()?;
+        careerbrew_sessions::sessions::load(root).ok()?;
+        Some(Self { items, reminded })
+    }
+
+    pub(in crate::steps) fn start(
+        self,
+        root: &Path,
+        at: chrono::DateTime<chrono::FixedOffset>,
+        starts: chrono::DateTime<chrono::FixedOffset>,
+    ) -> careerbrew_workexec::Result<Option<Value>> {
+        use careerbrew_workexec::end;
+        if !end::save_wrap(root, at, starts, None)? {
+            return Ok(None);
+        }
+        let day = at.date_naive();
+        let sessions = careerbrew_sessions::sessions::request_wrap(
+            root,
+            &careerbrew_workexec::iso_minutes(&starts),
+        )?;
+        let handoff_error = |error: careerbrew_day::DayError| {
+            careerbrew_workexec::error(error.class, error.message)
+        };
+        handoff::replace_owned(root, OWNER, &self.items, day).map_err(handoff_error)?;
+        let count = |section| {
+            self.items
+                .iter()
+                .filter(|item| item["section"] == section)
+                .count()
+        };
+        let prs = count("prs");
+        let questions = count("questions");
+        let other = handoff::load(root, day)
+            .map_err(handoff_error)?
+            .iter()
+            .filter(|item| item["owner"] != OWNER)
+            .count();
+        let counts = json!({"prs": prs, "questions": questions, "other": other});
+        end::save_wrap(root, at, starts, Some((self.reminded, &counts)))?;
+        careerbrew_workexec::emit(
+            root,
+            "workday.end",
+            json!({"status": "wrap-up", "action": "remind", "reminded": false, "prs": prs, "questions": questions}),
+        )?;
+        let (wrap_at, end_at) = end::times(root, at)?;
+        Ok(Some(json!({
+            "phase": end::phase(root, at)?,
+            "wrap_at": careerbrew_workexec::iso_minutes(&wrap_at),
+            "end_at": careerbrew_workexec::iso_minutes(&end_at),
+            "started": true, "reminded": self.reminded, "ended": false,
+            "sessions": sessions, "handoff": counts,
+        })))
+    }
+}
+
 /// `_put`: one key of the day file under its lock; every other key stays.
 fn put(root: &Path, day: &str, key: &str, value: Value, only_if_missing: bool) -> Option<bool> {
     let name = format!("work-{day}.json");

@@ -1015,6 +1015,74 @@ fn day_loop_runtime_failure_keeps_the_write_without_replaying_in_python() {
 }
 
 #[test]
+fn day_loop_writes_a_due_handoff_once_with_reminders_off() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "due-native-wrap",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nnotify_events: false\n"),
+            (
+                "day/work-2026-11-20.json",
+                r#"{"wrap_control":{"at":"08:50"},"questions":[{"id":"q-one","step":"/review","text":"Check the synthetic result"}],"handled":{"pr:demo/sample#1":"/review"}}"#,
+            ),
+            (
+                "work/sessions.json",
+                r#"{"claims":[],"sessions":[{"id":"agent1","project":"demo","day":"2026-11-20","started":"2026-11-20T08:00:00+00:00","ended":""}]}"#,
+            ),
+            (
+                "day/handoff-2026-11-20.json",
+                r#"{"items":[{"id":"h-example","section":"waiting","text":"Keep the synthetic item"}]}"#,
+            ),
+        ],
+    });
+    let record = |file: &str| std::fs::read_to_string(home.data.join(file)).unwrap();
+    let measure = |side| {
+        restore(&home);
+        let pass = |started| {
+            let got = observe_current(&home, &["day", "loop", "pass", "--json"], &side);
+            assert_eq!(got.code, Some(0), "{got:?}");
+            let output: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
+            assert_eq!(output["wrap_up"]["started"], started);
+            let events: Vec<_> = got
+                .events
+                .into_iter()
+                .filter(|row| row.contains("workday.end"))
+                .collect();
+            (output["wrap_up"].clone(), events)
+        };
+        let (first, once) = pass(true);
+        assert_eq!(once.len(), 1);
+        assert_eq!(first["reminded"], "off");
+        assert_eq!(first["sessions"], serde_json::json!(["agent1"]));
+        assert_eq!(
+            first["handoff"],
+            serde_json::json!({"prs": 1, "questions": 1, "other": 1})
+        );
+        let saved = [
+            "day/work-2026-11-20.json",
+            "day/handoff-2026-11-20.json",
+            "work/sessions.json",
+        ]
+        .map(record);
+        let (repeat, events) = pass(false);
+        assert_eq!(once, events);
+        assert_eq!(
+            saved,
+            [
+                "day/work-2026-11-20.json",
+                "day/handoff-2026-11-20.json",
+                "work/sessions.json"
+            ]
+            .map(record)
+        );
+        (first, repeat, saved, once)
+    };
+    assert_eq!(measure(Side::Native), measure(Side::Python));
+}
+
+#[test]
 fn day_loop_refuses_unsupported_work_before_writing() {
     strict(NOW);
     for setup in [
@@ -1046,13 +1114,13 @@ fn day_loop_refuses_unsupported_work_before_writing() {
             ],
         },
         Setup {
-            id: "due-wrap-up",
+            id: "due-clock-end",
             cli: &[],
             files: &[
                 (".plaintext", ""),
                 (
                     "day/work-2026-11-20.json",
-                    r#"{"wrap_control":{"at":"08:50"}}"#,
+                    r#"{"wrap_control":{"at":"08:25"}}"#,
                 ),
             ],
         },
@@ -1130,7 +1198,8 @@ fn day_loop_refuses_what_it_cannot_match() {
         let got = observe(&damaged, args, &Side::Native);
         assert_eq!(got.code, Some(2), "{got:?}");
         assert!(
-            got.stdout.contains("saved loop records are invalid; repair the loop store"),
+            got.stdout
+                .contains("saved loop records are invalid; repair the loop store"),
             "{got:?}"
         );
         assert_eq!(

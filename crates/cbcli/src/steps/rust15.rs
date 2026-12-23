@@ -47,7 +47,7 @@
 //! The `day render` page keeps the owner's details. Its JSON summary
 //! and terminal output use the same terms, including plugin terms.
 #[path = "rust15_day_end.rs"]
-mod end_first;
+pub(super) mod end_first;
 use super::rust14::{
     cli_error, context_ok, event_version_ok, get, int, iso, list, printable, read_json, read_yaml,
     string, written,
