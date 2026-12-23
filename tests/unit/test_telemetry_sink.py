@@ -90,7 +90,7 @@ def test_an_unreadable_plugin_policy_fails_closed(home, monkeypatch, capsys):
     from careerbrew.cli import main
 
     assert main(["telemetry", "send"]) == 0  # the command prints the refusal, never raises
-    assert telemetry.POLICY_ERROR in capsys.readouterr().out  # the fixed diagnostic, before any say()
+    assert "nothing sent: the plugin policy is unreadable" in capsys.readouterr().out  # printed without say(): the list is damaged
     assert posts == []
 
 
