@@ -37,6 +37,7 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use careerbrew_vault::canon::Canon;
     match args.text("action")? {
         "on" => return super::rust28a::watch_on(args, ctx),
+        "once" => return super::rust28a::watch_once(ctx),
         "status" => {}
         _ => return None,
     }

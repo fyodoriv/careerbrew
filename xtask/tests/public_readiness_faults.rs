@@ -1,9 +1,6 @@
 //! One planted fault for each readiness check (`fixtures/readiness/faults.json`).
 //!
-//! `verdicts.json` holds the exit status and the answer of scripts/public-readiness.sh
-//! (tests/oracles/record_readiness.py).
-//! The script must still answer that while it exists, and `release-tree` must answer the same for each
-//! ported check. A check in `UNPORTED` keeps the workflows on the script.
+//! Compare the native entry point's full report with the recorded Python answers.
 
 use serde_json::Value;
 use std::{
@@ -21,11 +18,6 @@ use yaml_rust2::YamlLoader;
 const TOOL: &str = env!("CARGO_BIN_EXE_release-tree");
 const FAULTS: &str = include_str!("fixtures/readiness/faults.json");
 const VERDICTS: &str = include_str!("fixtures/readiness/verdicts.json");
-/// Surfaces with no Rust check yet. Remove a row only with its check.
-const UNPORTED: [&str; 3] = ["S10", "S17", "S22"];
-/// Cases where the Rust answer still differs: owner-mode S3 does not read the login name, and
-/// there is no Rust dispatcher to turn a broken exclusion list into `error` lines.
-const UNPORTED_CASES: [&str; 2] = ["s3-release-account", "broken-exclusion-list"];
 const REVIEW: [&str; 7] = ["S4", "S5", "S6", "S7", "S8", "S9", "S18"];
 const SIGNATURES: &str = "docs/proof/public-readiness.md";
 const HEADER: &str = "# Public readiness review signatures
@@ -101,10 +93,12 @@ impl Repo {
                 };
             }
         }
-        for name in ["public-readiness.sh", "public-readiness.py"] {
-            let text = fs::read_to_string(root().join("scripts").join(name)).unwrap();
-            files.insert(format!("scripts/{name}"), text);
-        }
+        let wrapper = "scripts/public-readiness.sh";
+        files.insert(
+            wrapper.into(),
+            fs::read_to_string(root().join(wrapper)).unwrap(),
+        );
+        vars.insert("PUBLIC_READINESS_BIN".into(), TOOL.into());
         files.insert(SIGNATURES.into(), HEADER.into());
         let repo = tmp.join("repo");
         for (name, text) in &files {
@@ -234,37 +228,6 @@ impl Repo {
             .collect();
         (code, surfaces)
     }
-
-    fn native(&self, action: &str) -> Surfaces {
-        let input = if action == "--pattern-check" {
-            "plumbago"
-        } else {
-            ""
-        };
-        let (code, stdout) = self.checked(TOOL, &[action], input);
-        let answer: Surfaces =
-            serde_json::from_str(&stdout).unwrap_or_else(|_| panic!("{action}: no answer"));
-        // The audit lets an unsigned review through. Every other action passes only a `pass`.
-        let blocked = answer.values().any(|(status, _, _)| match action {
-            "--audit" => status == "fail" || status == "error",
-            _ => status != "pass",
-        });
-        assert_eq!(code, i32::from(blocked), "{action}: exit status");
-        answer
-    }
-}
-
-/// The `release-tree` action that answers one surface in one mode.
-fn action(sid: &str, release: bool) -> Option<&'static str> {
-    match sid {
-        "S7" if release => Some("--review-status"),
-        "S3" | "S7" | "S11" | "S13" | "S21" => Some("--audit"),
-        "S1" if release => Some("--pattern-check"),
-        "S2" | "S14" if release => Some("--owner-guards"),
-        "S4" | "S5" | "S6" | "S8" | "S9" | "S18" if release => Some("--review-status"),
-        "S16" | "S20" if release => Some("--owner-words"),
-        _ => None,
-    }
 }
 
 /// Each case: the exit status of the script, then the recorded surfaces.
@@ -273,7 +236,7 @@ fn verdicts() -> BTreeMap<String, (i32, Surfaces)> {
 }
 
 #[test]
-fn every_planted_fault_gets_the_recorded_answer_from_the_script_and_from_rust() {
+fn every_planted_fault_gets_the_recorded_answer_from_rust() {
     let spec: Value = serde_json::from_str(FAULTS).unwrap();
     let recorded = verdicts();
     let cases = spec["cases"].as_array().unwrap();
@@ -284,27 +247,14 @@ fn every_planted_fault_gets_the_recorded_answer_from_the_script_and_from_rust() 
         let (code, script) = repo.script();
         let (want_code, wanted) = &recorded[id];
         assert_eq!(code, *want_code, "{id}: the exit status of the script");
-        let mut answers = BTreeMap::new();
         for (sid, want) in wanted {
-            assert_eq!(&script[sid], want, "{id} {sid}: the script");
-            if UNPORTED_CASES.contains(&id) {
-                continue;
-            }
-            let Some(action) = action(sid, repo.release) else {
-                continue;
-            };
-            let answer = answers.entry(action).or_insert_with(|| repo.native(action));
-            assert_eq!(&answer[sid], want, "{id} {sid}: {action}");
-        }
-        if id == "s3-release-account" {
-            // Delete this with the case's `UNPORTED_CASES` row when Rust reads the login name.
-            assert_ne!(repo.native("--audit")["S3"], wanted["S3"]);
+            assert_eq!(&script[sid], want, "{id} {sid}: the recorded row");
         }
     }
 }
 
 #[test]
-fn each_check_has_a_fault_and_the_workflows_keep_the_script_while_a_check_is_missing() {
+fn each_check_has_a_fault_and_the_workflows_run_the_complete_check() {
     let caught: BTreeSet<String> = verdicts()
         .iter()
         .filter(|(id, _)| *id != "broken-exclusion-list")
@@ -318,10 +268,6 @@ fn each_check_has_a_fault_and_the_workflows_keep_the_script_while_a_check_is_mis
         .map(|n| format!("S{n}"))
         .collect();
     assert_eq!(caught, want);
-    for sid in &want {
-        let ported = action(sid, true).is_some() || action(sid, false).is_some();
-        assert_ne!(ported, UNPORTED.contains(&sid.as_str()), "{sid}");
-    }
     // The release step runs only when a release is needed. No other condition may skip either step.
     for (name, job, command, when) in [
         (
@@ -344,9 +290,7 @@ fn each_check_has_a_fault_and_the_workflows_keep_the_script_while_a_check_is_mis
         let step = steps
             .iter()
             .find(|step| step["run"].as_str() == Some(command))
-            .unwrap_or_else(|| {
-                panic!("{name} left the script while {UNPORTED:?} have no Rust check")
-            });
+            .unwrap_or_else(|| panic!("{name} is missing its readiness step"));
         match when {
             Some(when) => assert_eq!(step["if"].as_str(), Some(when), "{name}: if"),
             None => assert!(step["if"].is_badvalue(), "{name}: the step has an if"),

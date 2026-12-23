@@ -1,3 +1,6 @@
 xtask/src/bin/release-tree/words.rs,keep-native,rust-00,Count plugin names and owner place words in release files
-xtask/tests/public_readiness_faults.rs,keep-native,rust-00,Hold the readiness script and release-tree to one answer for each planted fault
-tests/oracles/record_readiness.py,keep-native,rust-00,Record the readiness script answers for each planted fault until the script is gone
+xtask/tests/public_readiness_faults.rs,keep-native,rust-00,Compare the readiness runner with the recorded Python report for each planted fault
+xtask/src/bin/release-tree/first_run.rs,keep-native,rust-00,Run readiness checks in a scratch checkout with time limits
+xtask/src/bin/release-tree/identifiers.rs,keep-native,rust-00,Count machine and account references by rule
+xtask/src/bin/release-tree/licences.rs,keep-native,rust-00,Check locked dependencies against local licence metadata
+xtask/src/bin/release-tree/readiness.rs,keep-native,rust-00,Dispatch all readiness surfaces and print a count-only report
