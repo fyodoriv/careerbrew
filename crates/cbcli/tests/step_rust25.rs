@@ -580,9 +580,62 @@ fn indie_measure_remove_last_matches_python() {
     assert_eq!(native.code, Some(0), "undo must run natively");
     assert_eq!(native, python);
     assert_eq!(native.stdout, "bet alpha: removed latest reading\n");
+    let path = home.data.join(MEASURES.0);
+    assert!(std::fs::read(&path)
+        .unwrap()
+        .starts_with(careerbrew_vault::MAGIC));
+    let keys = |create| key_for_data(&home.data, Path::new(&home.key), create);
+    let store = Store::new(&home.data, true, &keys);
+    assert_eq!(
+        store.read_text(&path, None, false).unwrap().unwrap(),
+        "{\"bet\": \"alpha\", \"removed\": true}\n"
+    );
+}
+
+#[test]
+fn indie_measure_remove_last_preserves_other_rows_and_requires_confirmation() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "measure-remove-last-history",
+        cli: &[],
+        files: &[BETS, MEASURES, (".plaintext", "")],
+    });
+    for (bet, flags) in [
+        ("alpha", &["--remove-last"][..]),
+        ("nobody", &["--remove-last", "--yes"][..]),
+        ("beta", &["--remove-last", "--yes"][..]),
+    ] {
+        let mut args = vec!["indie", "measure", bet];
+        args.extend_from_slice(flags);
+        assert_same(&home, &args, true, "undo error");
+        assert_eq!(
+            std::fs::read_to_string(home.data.join(MEASURES.0)).unwrap(),
+            MEASURES.1
+        );
+    }
+    let args = &[
+        "indie",
+        "measure",
+        "alpha",
+        "--remove-last",
+        "--yes",
+        "--json",
+    ];
+    assert_same(&home, args, true, "undo in JSON");
+    let mut expected: Vec<_> = MEASURES.1.lines().collect();
+    let marker = "{\"bet\": \"alpha\", \"removed\": true}";
+    expected[2] = marker;
     assert_eq!(
         std::fs::read_to_string(home.data.join(MEASURES.0)).unwrap(),
-        "{\"bet\": \"alpha\", \"removed\": true}\n"
+        expected.join("\n") + "\n"
+    );
+    let next = observe_current(&home, args, &Side::Native);
+    assert_eq!(next.code, Some(0));
+    assert_eq!(next.stdout, "{\"bet\": \"alpha\", \"removed\": true}\n");
+    expected[1] = marker;
+    assert_eq!(
+        std::fs::read_to_string(home.data.join(MEASURES.0)).unwrap(),
+        expected.join("\n") + "\n"
     );
 }
 
