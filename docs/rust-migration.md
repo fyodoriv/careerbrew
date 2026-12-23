@@ -7291,6 +7291,11 @@ Review checks for #1303
 - **Pivot**: Stop on 1 parity difference, 1 write on a key failure or 1 regression in the original probes.
 - **Anchor**: Parnas (1972), [On the Criteria To Be Used in Decomposing Systems into Modules](https://dl.acm.org/doi/10.1145/361598.361623).
 
+The initialized-home census on main already serves all 28 original probes.
+The extra reinstall case reads the prior lock through the vault before staging.
+On Linux, all four reinstalls matched Python. Both sealed locks stayed encrypted,
+and both key failures left the prior lock and installed files in place.
+
 #### Machine and review redaction checks (#1282)
 
 - **Hypothesis**: A shared term reader will exclude YAML dates consistently. A direct call will catch a missing plugin guard that the outer dispatcher hides.
