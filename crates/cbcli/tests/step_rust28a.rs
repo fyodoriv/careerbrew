@@ -1176,6 +1176,28 @@ fn notify_open_hands_over_once_when_the_front_stops_during_its_start() {
 }
 
 /// A token past `web_token_max_days` is renewed as `server._token` does, with
+/// With no running server and no web program, the hand-over comes before the
+/// renewal.
+#[test]
+fn open_keeps_an_expired_token_when_no_server_can_start() {
+    let port = free_port();
+    let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
+    let mut h = rust_home(
+        "rust28a-renew-none",
+        vec![("settings.yaml", &*setting), PLAIN],
+    );
+    with_env(&mut h, "CAREERBREW_WEB_BIN", "/nonexistent/front");
+    let browser = fake_browser(&h.home);
+    let file = h.data.join("day/web-token.json");
+    let old = r#"{"token":"synthetic-old-token-0123456789","created":"2026-01-01T09:00:00+00:00"}"#;
+    std::fs::create_dir_all(h.data.join("day")).unwrap();
+    std::fs::write(&file, old).unwrap();
+    let out = run(&h, &browser, &["open"], true);
+    assert_eq!(out.code, Some(64), "{}", out.stdout);
+    assert!(out.stdout.is_empty() && out.links.is_empty());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), old);
+}
+
 /// and without a running server, and the link carries the new one.
 #[test]
 fn open_renews_an_expired_token() {

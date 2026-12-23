@@ -187,13 +187,12 @@ fn running_url_into(ctx: &Ctx, view: &str, failed: &mut Failed) -> Option<(i64, 
         .open(&lock)
         .ok()?;
     let _held = Held::exclusive(fh)?;
+    let mut expired = false;
     let stored = match token::stored_token(&vault) {
-        // `server._token`: a token past `web_token_max_days` is renewed first.
-        // A running server reads the new one from the file.
-        Some((_, created)) if token::now(&vault) >= token::expires(&vault, created) => {
-            Some(write_token(&vault, &ctx.root, "age")?)
+        Some((tok, created)) => {
+            expired = token::now(&vault) >= token::expires(&vault, created);
+            Some(tok)
         }
-        Some((tok, _)) => Some(tok),
         // A token file that does not read is never overwritten here.
         None if std::fs::symlink_metadata(token::web_token_path(&ctx.root)).is_ok() => return None,
         None => None,
@@ -218,6 +217,22 @@ fn running_url_into(ctx: &Ctx, view: &str, failed: &mut Failed) -> Option<(i64, 
     if stored.is_none() && (sport != 0 || field(&state, "token").is_some()) {
         return None;
     }
+    // `server._token`: a token past `web_token_max_days` is renewed first.
+    // A running server reads the new one from the file.
+    let stored = if expired {
+        // A hand-over comes before the first write: with no tracked server
+        // listening, one must be able to start.
+        if !(sport != 0 && spid != 0 && listening_pids(sport).contains(&spid)) {
+            let port16 = u16::try_from(port).ok()?;
+            background_serve_command(&vault, ctx, port16)?;
+            if !listening_pids(port16).is_empty() || server::bind(port16).is_err() {
+                return None;
+            }
+        }
+        Some(write_token(&vault, &ctx.root, "age")?)
+    } else {
+        stored
+    };
     let reused = stored
         .as_ref()
         .filter(|tok| sport != 0 && ping(sport, tok, 2));
