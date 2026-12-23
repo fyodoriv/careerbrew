@@ -167,3 +167,21 @@ growth_tasks() { # made-up tasks: 1 of 4 finished hours is AI work, one AI task 
 }
 # the plan /work reads each time: only its `growth` key
 growth() { cb day run --json | "$ROOT/.venv/bin/python" -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["growth"]))'; }
+growth_course() { # answers the four agent platform topics in the reading course and prints what it says (made-up guides, no network)
+  local guides="$SCRATCH/guides" repos dir concept
+  "$ROOT/.venv/bin/python" -c '
+import pathlib, re, sys
+for cited in set(re.findall(r"repo:([^:\s]+):\d+", pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))):
+    path = pathlib.Path(sys.argv[2]) / cited
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("A made-up line.\n" * 2000, encoding="utf-8")
+' "$ROOT/knowledge/curricula/ai-engineering/concepts.yaml" "$guides"
+  repos=()
+  for dir in "$guides"/*; do repos+=(--repo "$dir"); done
+  cb learn start ai-engineering "${repos[@]}" >/dev/null
+  cb learn concepts ai-engineering "$ROOT/knowledge/curricula/ai-engineering/concepts.yaml" >/dev/null
+  for concept in ag-mcp cx-memory pr-gateway pr-host; do
+    cb learn answer ai-engineering "$concept" --result correct --confidence high --level apply
+  done
+  cb learn next ai-engineering
+}

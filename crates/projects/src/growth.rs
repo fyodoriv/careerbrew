@@ -71,7 +71,12 @@ fn share_before<Z: TimeZone>(tasks: &[Value], work: &Value, since: &str, zone: Z
 where
     Z::Offset: std::fmt::Display,
 {
-    let day = start_day(since)?.pred_opt()?;
+    // The local day: a goal set in the evening can have tomorrow's UTC date.
+    let start = match DateTime::parse_from_rfc3339(since) {
+        Ok(at) => at.with_timezone(&zone).date_naive(),
+        Err(_) => start_day(since)?,
+    };
+    let day = start.pred_opt()?;
     let finished = tasks.iter().filter(|t| recent(t, day, &zone)).count();
     if finished < MIN_FINISHED {
         return None;
@@ -964,6 +969,16 @@ mod tests {
         assert_eq!(on(&finished(25, 4, before), "2026-12-23"), 10);
         let later = finished(45, 6, "2026-12-23T12:00:00+00:00");
         assert_eq!(on(&later, "2026-12-24"), 10);
+        // Set at 9 pm on the 23rd, five hours behind UTC: that day's work stays out.
+        let evening = json!({"set_at": "2026-12-24T02:00:00+00:00"});
+        let zone = chrono::FixedOffset::west_opt(5 * 3600).unwrap();
+        let day = "2026-12-23".parse().unwrap();
+        let first = target(&empty, &work, &evening, day, &later, zone).unwrap();
+        assert_eq!(first, 10);
+        // No known start day: no known share.
+        let unknown = json!({});
+        let first = target(&empty, &work, &unknown, day, &tasks, zone).unwrap();
+        assert_eq!(first, 10);
     }
 
     #[test]

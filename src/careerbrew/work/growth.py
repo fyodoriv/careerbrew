@@ -64,12 +64,15 @@ def target(goal: dict[str, Any], day: date, ramp: dict[str, int], tasks: list[di
         start = day
     months = max(0, (day.year - start.year) * 12 + day.month - start.month - (day.day < start.day))
     top = config.get("growth_share_max")
-    return min(top if type(top) is int and top in range(10, 101) else ramp["max"], max(ramp["start"], _had(start, tasks or [], work or {}) + ramp["step"]) + ramp["step"] * months)
+    return min(top if type(top) is int and top in range(10, 101) else ramp["max"], max(ramp["start"], _had(goal, tasks or [], work or {}) + ramp["step"]) + ramp["step"] * months)
 
 
-def _had(start: date, tasks: list[dict[str, Any]], work: dict[str, Any]) -> int:
-    """The AI share up to the day before `start`; 0 when fewer than 5 finished tasks say too little."""
-    day = start - timedelta(days=1)
+def _had(goal: dict[str, Any], tasks: list[dict[str, Any]], work: dict[str, Any]) -> int:
+    """The AI share up to the local day before the goal was set; 0 when fewer than 5 finished tasks say too little."""
+    try:
+        day = date.fromisoformat(_local_day(str(goal.get("set_at", "")))) - timedelta(days=1)
+    except ValueError:
+        return 0
     first = (day - timedelta(days=27)).isoformat()
     known = [t for t in tasks if t.get("status") == "done" and first <= _done_day(t) <= day.isoformat()]
     return (share_now(day, known, work) or 0) if len(known) >= 5 else 0
@@ -83,8 +86,11 @@ def _hours(task: dict[str, Any]) -> float:
 
 
 def _done_day(task: dict[str, Any]) -> str:
-    """The day a task was finished, in the configured time zone; a stamp without an offset is local."""
-    stamp = str(task.get("done_at", ""))
+    return _local_day(str(task.get("done_at", "")))
+
+
+def _local_day(stamp: str) -> str:
+    """The day of a stamp in the configured time zone; a stamp without an offset is local."""
     try:
         at = datetime.fromisoformat(stamp)
     except ValueError:

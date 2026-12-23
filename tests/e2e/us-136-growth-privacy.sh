@@ -36,6 +36,8 @@ out="$(cb teach next --json)"; say "$out"
 say "$(cb teach complete "$(sed -n 's/.*"id": "\([^"]*\)".*/\1/p' <<<"$out" | tail -1)" --confirm yes --seconds 300)"
 say "$(cb teach next --json)"
 
+say "$(growth_course)"
+
 # the goal's own words follow the rule of task titles: an agent does not see them
 cb goals set "Zebrafinch pipeline" --kind grow --topics "ai engineering,zebrafinch topic" >/dev/null
 out="$(cb day run --json)"

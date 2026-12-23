@@ -182,9 +182,11 @@ def _lesson_name(pattern: str) -> str:
     return _course_text(pattern, "title", pattern)
 
 
-def _lesson_check(pattern: str) -> str:
-    """The question that ends a lesson. An AI lesson asks about its own trap."""
-    return _course_text(pattern, "check", f"In one sentence, when would you use {pattern}?")
+def _lesson_check(ex: dict[str, Any]) -> str:
+    """The question that ends a lesson. The first lesson of an AI area asks about its own trap."""
+    plain = f"In one sentence, when would you use {ex['pattern']}?"
+    opens = next(e["id"] for e in exercises.load() if e["pattern"] == ex["pattern"]) == ex["id"]
+    return _course_text(ex["pattern"], "check", plain) if opens else plain
 
 
 def _course_text(pattern: str, key: str, plain: str) -> str:
@@ -386,7 +388,7 @@ def next_step() -> dict[str, Any]:
             f"You are about to start {ex['pattern']} exercises; learn the idea first.",
             pattern=ex["pattern"],
             lesson=ex["lesson"],
-            prompt=_lesson_check(ex["pattern"]),
+            prompt=_lesson_check(ex),
             **extra,
         )
     if ex:

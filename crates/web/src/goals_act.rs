@@ -413,9 +413,10 @@ pub fn remove_owner_goal(
         .iter()
         .map(|goal| text_of(goal, "title"))
         .collect::<Option<Vec<_>>>()?;
-    let found = data.queue.iter().position(|goal| {
-        text_of(goal, "id") == Some(name) || text_of(goal, "title").map(words) == Some(words(name))
-    });
+    // An exact id wins over another goal's title.
+    let at = |want: &dyn Fn(&Canon) -> bool| data.queue.iter().position(want);
+    let found = at(&|goal| text_of(goal, "id") == Some(name))
+        .or_else(|| at(&|goal| text_of(goal, "title").map(words) == Some(words(name))));
     let Some(found) = found else {
         let known = if titles.is_empty() {
             "none".to_owned()
@@ -930,10 +931,12 @@ fn plan_inputs(
 fn day_plan(
     ctx: &Context,
     day: i64,
-    inputs: Inputs,
+    mut inputs: Inputs,
     now: &DateTime<FixedOffset>,
 ) -> Option<DayPlan> {
     let root = &ctx.root;
+    // Read after the save: the bonus follows the goals that are saved now.
+    inputs.growth = careerbrew_projects::growth::push(root, now.date_naive()).ok()?;
     let store = ctx.store();
     let tasks = if root.join("work/tasks.yaml").exists() {
         planner::load(root)?

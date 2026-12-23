@@ -427,7 +427,8 @@ fn owner_goal(
             Ok(Err(line)) => ok(format!("{line}\n"), 1),
             // The queue may already be saved. Do not repeat this edit.
             Err(_) => ok(
-                "error: could not remove the goal and re-plan today\n".to_owned(),
+                "error: removing the goal did not finish. Check `careerbrew goals show` before you repeat it.\n"
+                    .to_owned(),
                 1,
             ),
         };

@@ -26,8 +26,8 @@ careerbrew goals set "Grow into AI engineering" --kind grow --topics "ai enginee
 
 `--minutes` is your lesson time per work day.
 
-Do you have another goal with a date? Then the answer starts with `goal added to the queue`. Keep both goals:
-on a corporate machine the growth goal drives your lessons from any place in the queue.
+Do you have a promotion goal, or a goal of your own kind, with a date? Then the answer starts with `goal added to the queue`. Keep both goals:
+on a corporate machine the growth goal still drives your lessons. A `learn` goal with a date comes first until that date.
 `careerbrew goals show` puts the arrow on the goal with the date. Its last line, `lessons follow`, names your growth goal and its minutes.
 
 ## 3. Run `/work`

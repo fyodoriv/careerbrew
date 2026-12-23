@@ -99,7 +99,7 @@ const AT_WORK: &[(&str, &str)] = &[
     ("settings.yaml", "timezone: UTC\n"),
     (
         "goals.yaml",
-        "queue:\n- {id: case, kind: promotion, title: Promotion case, date: '2027-03-01', topics: [], minutes_per_day: 20}\n- {id: g, kind: grow, title: Grow at work, topics: [ai engineering], minutes_per_day: 30}\n",
+        "queue:\n- {id: grow at work, kind: promotion, title: Promotion case, date: '2027-03-01', topics: [], minutes_per_day: 20}\n- {id: g, kind: grow, title: Grow at work, topics: [ai engineering], minutes_per_day: 30}\n",
     ),
 ];
 
@@ -176,7 +176,8 @@ fn only_the_owner_removes_a_goal() {
             "goal removed: Grow at work. Upcoming goal: Promotion case. Today is re-planned.\n",
         ),
         (
-            "case",
+            // An exact id wins over the title of another goal.
+            "grow at work",
             0,
             "goal removed: Promotion case. Upcoming goal: Grow at work. Today is re-planned.\n",
         ),

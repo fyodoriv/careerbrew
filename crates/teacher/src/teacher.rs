@@ -144,8 +144,11 @@ pub fn lesson_name(repo: &std::path::Path, pattern: &str) -> Result<String> {
 
 /// `teacher._lesson_check`: the question that ends a lesson. An AI lesson asks about its own trap.
 pub fn lesson_check(repo: &std::path::Path, pattern: &str) -> Result<String> {
-    let plain = format!("In one sentence, when would you use {pattern}?");
-    course_text(repo, pattern, "check", &plain)
+    course_text(repo, pattern, "check", &plain_check(pattern))
+}
+
+fn plain_check(pattern: &str) -> String {
+    format!("In one sentence, when would you use {pattern}?")
 }
 
 /// `teacher._course_text`: one text of an AI engineering area; else `plain`.
@@ -454,10 +457,15 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
     if let Some(ex) = ex.as_ref() {
         let pattern = text(field(ex, "pattern"));
         if !confirmed.contains(&pattern) {
+            // The course question is about the area's first lesson.
+            let opens = seams::load(ctx)?
+                .iter()
+                .find(|e| text(field(e, "pattern")) == pattern)
+                .is_some_and(|first| field(first, "id") == field(ex, "id"));
             let mut data = json!({
                 "pattern": pattern,
                 "lesson": field(ex, "lesson"),
-                "prompt": lesson_check(&ctx.repo, &pattern)?,
+                "prompt": if opens { lesson_check(&ctx.repo, &pattern)? } else { plain_check(&pattern) },
             });
             let not_yet = log(ctx)?.iter().any(|row| {
                 text(field(row, "kind")) == "lesson"

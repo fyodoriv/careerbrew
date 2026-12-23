@@ -18,7 +18,7 @@ expect "$(cb work growth --propose)" "no new growth idea today" "one a day"
 cb day plan >/dev/null
 refute "$(cb report latest)" "t006:" "a proposed task is not planned"
 
-# without the goal the first order is back
-cb goals remove "Grow into AI engineering" >/dev/null
+# a goal of another kind replaces it: the first order is back
+cb goals set "Ship the export" --kind custom >/dev/null
 [ "$(order)" = "$plain" ] || fail "without the growth goal the order is the first one again"
 echo "ok US-134 growth ranking and ideas"

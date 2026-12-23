@@ -689,7 +689,7 @@ def cmd_goals_remove(a: argparse.Namespace) -> int:
         return 1
     name = " ".join(a.goal.split()).casefold()
     before = goals.load()["queue"]
-    gone = next((g for g in before if a.goal == g["id"] or name == g["title"].casefold()), None)
+    gone = next((g for g in before if a.goal == g["id"]), None) or next((g for g in before if name == g["title"].casefold()), None)  # an exact id wins
     if not gone:
         say("no saved goal has that name. Your goals: " + ("; ".join(g["title"] for g in before) or "none"))
         return 1

@@ -37,7 +37,7 @@ areas:
   - id: evals
     title: "Evals"
     pattern: evals
-    check: 'An answer matches the right one word for word, but the word "not" is missing. What does a word-overlap score say, and why is that a problem?'
+    check: 'An answer shares almost every word with the right one, but the word "not" is missing. What does a word-overlap score say, and why is that a problem?'
     card_tag: ai-evals
     drills: [ai-debug-drift-1, ai-deep-evals-1]
     guides: [evals-skills]

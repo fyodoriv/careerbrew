@@ -298,6 +298,7 @@ def test_the_target_starts_above_the_share_you_had(home, share, first):
     day = date(2026, 12, 23)
     assert growth.target(goal, day, work["ramp"], tasks, work) == first
     assert growth.target(goal, day, work["ramp"], tasks[:4], work) == 10
+    assert growth.target({}, day, work["ramp"], tasks, work) == 10
 
 
 @pytest.mark.parametrize(("role", "driver"), [("corporate", "grow"), ("personal", "promotion")])
