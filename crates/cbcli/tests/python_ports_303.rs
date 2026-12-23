@@ -492,16 +492,62 @@ fn a_review_survives_ingest_and_retriage_and_stays_encrypted() {
     let review = json!({"summary": "REVIEWCANARY check the sample", "project": "sample", "needs_user": true});
     let (code, out) = analyze(&h, "sample-1", &review.to_string());
     assert_eq!(code, Some(0), "{out}");
-    ingest(&h, std::slice::from_ref(&event));
+    let mut renamed = event.clone();
+    renamed["title"] = json!("Renamed sample event");
+    ingest(&h, &[renamed]);
     careerbrew_feed::feed::retriage(&h.data).unwrap();
     let rows = careerbrew_feed::feed::load(&h.data).unwrap();
+    assert_eq!(rows[0]["title"], "Renamed sample event");
     assert_eq!(rows[0]["agent_analysis"], review);
+    let asks = careerbrew_feed::feed::open_asks(&h.data, None, false).unwrap();
+    assert_eq!(asks.len(), 1);
+    assert_eq!(asks[0]["title"], review["summary"]);
     let stored = fs::read(careerbrew_feed::feed::events_path(&h.data)).unwrap();
     assert!(!stored.windows(12).any(|part| part == b"REVIEWCANARY"));
     let mut quiet = review.clone();
     quiet["needs_user"] = json!(false);
     assert_eq!(analyze(&h, "sample-1", &quiet.to_string()).0, Some(0));
     assert_eq!(ok(&h, &["work", "feed", "pending"]), "0 pending event(s)\n");
+    let asks = careerbrew_feed::feed::open_asks(&h.data, None, false).unwrap();
+    assert_eq!(asks, Vec::<Value>::new());
+}
+
+#[test]
+fn a_stored_review_decides_the_open_asks_before_the_triage() {
+    let h = home("2026-12-01T13:00:00", true);
+    let _env = enter(&h);
+    let row = |id: &str, triage: &str, needs_user: Option<bool>| {
+        let mut row =
+            json!({"id": id, "at": "2026-12-01T11:00:00Z", "title": id, "triage": triage});
+        if let Some(needs_user) = needs_user {
+            row["agent_analysis"] =
+                json!({"summary": "Reviewed", "project": "sample", "needs_user": needs_user});
+        }
+        row
+    };
+    let rows = [
+        row("act-quiet", "act", Some(false)),
+        row("fyi-asked", "fyi", Some(true)),
+        row("act-unread", "act", None),
+    ];
+    let asks = careerbrew_feed::feed::open_asks(&h.data, Some(&rows), false).unwrap();
+    let shown: Vec<_> = asks
+        .iter()
+        .map(|ask| {
+            (
+                ask["id"].as_str().unwrap(),
+                ask["title"].as_str().unwrap(),
+                ask["project"].as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("fyi-asked", "Reviewed", Some("sample")),
+            ("act-unread", "act-unread", None)
+        ]
+    );
 }
 
 #[test]
