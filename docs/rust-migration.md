@@ -8982,7 +8982,9 @@ Noise-floor runs (2026-11-20): the manual workflow
 noise-floor.yml -f step=rust-03`) runs the step's baseline twice on a clean
 checkout on `ubuntu-24.04` and `macos-15`, then `migration noise-floor` on each
 record, and prints the two proposals per OS with the run id and commit in the
-job summary. A local Mac run is not a source, because `decide` judges hosted
+job summary, plus the paired A/A ratio of the two baselines' oracle statistics
+(baseline 2 as the candidate, baseline 1 as the oracle; the ratio `decide`
+judges). A local Mac run is not a source, because `decide` judges hosted
 baselines. A proposal is registered only when the two baselines of an OS agree
 within 3x and each floor is at or under the oracle's own statistic
 (`registrable`); the larger floor of the pair is registered.
@@ -8997,6 +8999,7 @@ maximum (RSS).
 | 50798811106 (2026-12-21) | same | 30 | 526,060 / 686,310 | 12.2 M / 11.6 M | 2.10 M / 2.18 M | 114 M / 108 M |
 | 50802698659 (2026-12-21) | bootstrap interval of the judged statistic | 30 | 533,120 / 306,830 | 0.45 M / 7.17 M (16x apart) | 919,600 / 2,168,210 | 34.2 M / 31.0 M |
 | 50804386091 (2026-12-21) | same | 100 | 160,450 / 119,670 | 8.11 M / 8.03 M | 998,410 / 1,500,630 | 29.2 M / 28.8 M |
+| 51288566183 (2026-12-23) | same | 100 | 178,370 / 197,030 | 0.57 M / 0.82 M | 2.26 M / 4.33 M | 52.3 M / 35.2 M |
 
 - The old method gave floors at or above the whole oracle cost (Linux oracle
   p95 0.57 s to 0.61 s, macOS 1.0 s to 1.1 s), so it is retired.
@@ -9004,13 +9007,21 @@ maximum (RSS).
   pre-registered limit. With 100 runs both Linux pairs agree (CPU 1.34x, RSS
   1.01x) and sit under the oracle (CPU p95 0.80 s to 0.82 s, RSS maximum
   65.6 MB). Registered for `rust-03` on Linux: CPU floor 160,450 us (ceiling
-  176,495 us), RSS floor 8,110,080 bytes (ceiling 8,921,088 bytes).
-- macOS CPU pairs agree (1.50x) but the larger floor, 1,500,630 us, is above
-  the oracle p95 (0.79 s to 0.96 s). Registering it would let a candidate run
-  70% to 110% slower and still activate, so macOS stays `unmeasured` and the
-  1.10 ratio applies. The macOS runner is noisier than 10% of the oracle's
-  cost; a quieter runner or a cheaper oracle case is the next step (a task
-  issue).
+  176,495 us), RSS floor 8,110,080 bytes (ceiling 8,921,088 bytes). The
+  2026-12-23 run reproduces Linux (CPU 1.11x apart and `registrable`, RSS
+  1.43x apart); the registered floor stays the more careful one for CPU
+  (160,450 us against 178,370 us and 197,030 us), while its RSS floor is
+  looser than both new proposals.
+- macOS CPU pairs agree within 3x (1.50x, then 1.92x) but every floor is
+  above the oracle p95 (1.5 s against 0.79 s to 0.96 s at 2026-12-21; 2.26 s
+  and 4.33 s against 1.11 s to 1.27 s at 2026-12-23). Registering the
+  2026-12-21 floor would let a candidate run 70% to 110% slower, and the
+  2026-12-23 floors about 124% to 275% slower, and still activate, so macOS
+  stays `unmeasured` and the 1.10 ratio applies. The 2026-12-23 paired A/A
+  ratio (baseline 2 against baseline 1, the ratio `decide` judges) is 1.151
+  for CPU and 0.992 for RSS: on this runner even two pure baselines exceed
+  the ratio, so a registrable macOS floor waits for a quieter runner or a
+  cheaper oracle case (task `rust-00-measure-macos-noise-floor`, #1184).
 
 This section is the record of the step. It replaces the old continuation notes. Those notes and the old
 draft pull request are not on the public repository.
@@ -9383,8 +9394,9 @@ came from. The OS is the baseline record's `os`; another OS is refused.
   p95 minus p5 of single samples) is retired: its floors were larger than the
   whole oracle cost.
 - `rust-03` is `measured` on Linux and `unmeasured` on macOS (2026-12-21,
-  run 50804386091 of `.github/workflows/noise-floor.yml`, two 100-run
-  baselines per OS; see "Noise-floor runs"). Every other step is `unmeasured`.
+  run 50804386091 of `.github/workflows/noise-floor.yml`; the 2026-12-23 run
+  51288566183 keeps macOS `unmeasured`; two 100-run baselines per OS; see
+  "Noise-floor runs"). Every other step is `unmeasured`.
 
 **Normalization registry** (`xtask/src/normalize.rs`). One list of rule ids
 per step and case. Rules apply to both sides before the compare. One rule
@@ -12131,8 +12143,7 @@ browser home before it starts Playwright. Never restore real records
 into a test folder. A marker stays beside the folder when its contents
 are replaced.
 
-`day inbox` prints a goal suggestion's full lines on a terminal (#1420). Any other open suggestion there, or a terminal that is not UTF-8, stays with Python before the inbox is written.
-`day inbox` prints a goal suggestion's full lines and a competency question on a terminal (#1420). Any other open item there, or a terminal that is not UTF-8, stays with Python before the inbox is written.
+`day inbox` prints a goal suggestion's full lines and a competency question on a terminal (#1420). Other open items are in the section on #1750. A terminal that is not UTF-8 stays with Python before the inbox is written.
 
 `work project show` and `work project sync` also refuse a terminal that is not UTF-8 (#1420).
 
@@ -12189,7 +12200,7 @@ Saved standup rows still need Python to decide whether to publish. An unreadable
 **Terminal hand-overs not ported yet** (#1420), for the reads of the day, work and project commands:
 
 - `work project sync` with evidence or a priority list: not ported yet, because the note writer is not ported.
-- `day inbox` with a suggestion other than a goal or a competency question: not ported yet, because links, groups and ranking are not ported.
+- `day inbox` with other kinds of suggestion: see the section on #1750.
 - `work standup --show` with a failed proof row: not ported yet, because the failed row is named by its title.
 - A terminal with a company plugin, or one that is not UTF-8: not ported yet, because the native answer refuses what it cannot prove.
 
@@ -12415,3 +12426,27 @@ Import keeps large integer fields in the original JSON. A missing, empty or null
 - **Anchor**: Review of PR 1714 and the Python CLI in this checkout (2026).
 
 Imported meeting notes keep an empty signal even when the author writes that a pilot is live.
+
+## Day inbox with linked and grouped tasks (#1750)
+
+`day inbox` prints the native inbox view as Python prints it (#1750).
+Groups, links and agent tasks are served, piped and on a terminal with no plugin.
+`--group <id>` shows one group.
+Not ported yet: a printed text of more than one line on a terminal, a team ranking file, and a task link with a port, a user name or brackets in its host.
+
+## The work feed with stored events (#1730)
+
+`work feed show` stays with Python when a plugin or the saved team sets the ask hours, the work hours or the ranked projects and `settings.yaml` does not.
+It also stays with Python when the time zone cannot be read.
+
+`work feed show` and `work feed links` now run natively when events are stored.
+`open_asks` now follows the agent review of an event, as Python does.
+The live feed and notifications share it.
+
+Not ported yet: a plugin terminal, a terminal that is not UTF-8, and a stored row with another shape, because the plugin policy and those readings are not ported.
+
+- **Hypothesis**: the two commands need no Python on a normal day.
+- **Measurement**: `cargo test --locked -p careerbrew-cli --test step_feed_read` on hosted CI.
+- **Success**: 0 differences from Python in 7 forms, piped and on a terminal.
+- **Pivot**: if 1 or more form still differs after 2 fix rounds, that form stays not ported yet, with the reason named.
+- **Anchor**: census `config/python-need.csv`.

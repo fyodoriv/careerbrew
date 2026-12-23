@@ -4748,29 +4748,6 @@ fn day_inbox_on_a_terminal_matches_python() {
     });
     assert_same_tty(&home, &["day", "inbox"], "a goal suggestion");
     assert_same_tty(&home, &["day", "inbox", "--group", "none"], "no such group");
-    // Links and groups of the other kinds stay with Python, before any write.
-    let stored = "{\"items\": []}";
-    plant(&home, "day/inbox.json", stored);
-    let unchanged = |label: &str| {
-        let now = std::fs::read_to_string(home.data.join("day/inbox.json")).unwrap();
-        assert_eq!(now, stored, "{label}: the inbox was written");
-    };
-    plant(
-        &home,
-        "work/tasks.yaml",
-        "tasks:\n- id: t1\n  title: Synthetic proposed task\n  status: proposed\n  source: agent\n  why: Synthetic reason\n",
-    );
-    assert_refused_tty(&home, &["day", "inbox"], "an agent's task");
-    unchanged("an agent's task");
-    // Two reasons that differ only by a tab make one group in Python.
-    plant(
-        &home,
-        "work/tasks.yaml",
-        "tasks:\n- id: t1\n  title: Synthetic one\n  status: proposed\n  source: agent\n  why: Synthetic reason\n- id: t2\n  title: Synthetic two\n  status: proposed\n  source: agent\n  why: \"Synthetic\\treason\"\n",
-    );
-    // Native only: a Python run here would write the inbox itself.
-    assert_refused(&home, &["day", "inbox"], "reasons that differ by a tab");
-    unchanged("a tab in a reason");
 }
 
 #[test]
@@ -4805,6 +4782,108 @@ fn work_project_show_prints_any_language_on_a_terminal() {
         ],
     });
     assert_same_tty(&home, &["work", "project", "show", "alpha"], "any language");
+}
+
+/// Four proposed tasks: three share a reason and form a group (one of the
+/// reasons differs by a tab), and one stands alone with links.
+const GROUPED_TASKS: &str = "tasks:
+- id: t1
+  title: Synthetic zeta one
+  status: proposed
+  source: agent
+  why: Synthetic reason
+- id: t2
+  title: Synthetic two
+  status: proposed
+  source: agent
+  why: \"Synthetic\\treason\"
+- id: t3
+  title: Synthetic three
+  status: proposed
+  source: agent
+  why: Synthetic reason
+- id: t4
+  title: Synthetic linked task
+  status: proposed
+  source: agent
+  why: Synthetic zeta other reason
+  links:
+  - label: Synthetic zeta page
+    url: https://example.com/synthetic
+  - label: https://example.com/bare
+    url: https://example.com/bare
+";
+
+#[test]
+fn day_inbox_with_linked_and_grouped_tasks_matches_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "inbox-groups",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("sensitive-terms.txt", "zeta\n"),
+            ("work/tasks.yaml", GROUPED_TASKS),
+        ],
+    });
+    same(&home, &["day", "inbox"], "day.inbox with a group");
+    assert_same_tty(&home, &["day", "inbox"], "a group on a terminal");
+    let shown = observe(&home, &["day", "inbox"], &Side::Native).stdout;
+    let group = shown
+        .split_whitespace()
+        .find(|word| word.starts_with("grp-"))
+        .expect("a group line");
+    same(&home, &["day", "inbox", "--group", group], "one group");
+    assert_same_tty(
+        &home,
+        &["day", "inbox", "--group", group],
+        "one group on a terminal",
+    );
+}
+
+#[test]
+fn a_made_up_link_label_leaves_out_the_query() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "inbox-link-query",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            (
+                "sensitive-terms.txt",
+                "https://example.com/page?key=synthzeta\n",
+            ),
+            (
+                "work/tasks.yaml",
+                "tasks:\n- id: t1\n  title: Synthetic linked task\n  status: proposed\n  source: agent\n  why: Synthetic reason\n  links:\n  - url: https://example.com/page?key=synthzeta\n",
+            ),
+        ],
+    });
+    assert_same_tty(&home, &["day", "inbox"], "a link with a query");
+}
+
+#[test]
+fn day_inbox_with_a_port_in_a_task_link_stays_with_python() {
+    strict(NOW);
+    const STORED: &str = "{\"items\": []}";
+    let home = prepare_setup(&Setup {
+        id: "inbox-link-port",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("day/inbox.json", STORED),
+            (
+                "work/tasks.yaml",
+                "tasks:\n- id: t1\n  title: Synthetic linked task\n  status: proposed\n  source: agent\n  why: Synthetic reason\n  links:\n  - url: https://example.com:8080/page\n",
+            ),
+        ],
+    });
+    assert_refused(&home, &["day", "inbox"], "a link with a port");
+    let now = std::fs::read_to_string(home.data.join("day/inbox.json")).unwrap();
+    assert_eq!(now, STORED, "the inbox was written");
 }
 
 /// Saved the way careerbrew writes it: an open, a done, a dropped and a

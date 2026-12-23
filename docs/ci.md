@@ -76,6 +76,7 @@ can follow.
 | `workflow_dispatch` with one `part` | that part only (`e2e` means both shares) | No |
 | `workflow_dispatch` with `part=transport-repeat` | `scripts/transport-repeat.sh`: the transport tests 50 times (issue #1458); `macos-nightly.yml` runs it too, after its parts | No |
 | `workflow_dispatch` with `part=record-steps` | [Record named suites on Linux](#record-step-answers-on-linux) | No |
+| `workflow_dispatch` with `part=proof` | every story in one job, then the README proof report in the log ([`metrics.md`](metrics.md), "README proof"); no artifact | No |
 
 The jobs with `rust-fmt` also check the format of `crates/cbcli/src/steps/*.rs`,
 which `cargo fmt` cannot see. Fix a failure with
@@ -142,7 +143,7 @@ When installed, `heavy-run` takes one slot per direct invocation of
 `scripts/check.sh` or `scripts/e2e.sh`. A nested gate with `HEAVY_RUN_HELD`
 set uses the same slot. Help and `scripts/check.sh inputs`
 run outside the queue. Without `heavy-run`, both scripts run directly.
-The hosted unit gate checks these counts in `tests/unit/test_gate_queue.py`.
+The hosted xtask suite checks these counts in `xtask/tests/gate_queue.rs`.
 
 ### Load-sensitive tests on a shared Mac (#794)
 
@@ -897,7 +898,8 @@ that a developer Mac used to draw was removed on 2026-12-02 (issue #494).
   No artifact, no trace. Decode a block with `base64 --decode`.
 - **Noise floor of a migration step**: the manual workflow
   [`noise-floor.yml`](../.github/workflows/noise-floor.yml) baselines one
-  step twice on each hosted OS and prints the proposed floors to the log:
+  step twice on each hosted OS and prints the proposed floors and the paired
+  A/A ratio of the two baselines to the log:
   `gh workflow run noise-floor.yml -f step=rust-03`.
 - **What drew the pictures** (the `visual-environment` lines of run
   43605737771, 2026-11-14): image `ubuntu24 20261111.127.1`, Playwright

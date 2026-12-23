@@ -9,7 +9,7 @@ expect "$out" " passed" "API guard tests"  # pytest exit code above already fail
 # Real servers on a free port from the OS (never 8765), each stopped in teardown.
 out="$(cd "$ROOT" && .venv/bin/python -m pytest -q -p no:cacheprovider -rs tests/unit/test_issue_118.py 2>&1)" || { echo "$out"; fail "untracked server on the port"; }
 if command -v lsof >/dev/null 2>&1 && command -v ps >/dev/null 2>&1; then
-  expect "$out" "5 passed" "open stops and replaces an untracked web app server, never another program, and two starts share one server"
+  expect "$out" "6 passed" "open stops and replaces an untracked web app server, never another program, and two starts share one server"
 else
   echo "skip: lsof or ps missing, so open cannot find the server on its port (scripts/doctor.sh says so)"
 fi
