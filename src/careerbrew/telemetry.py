@@ -321,6 +321,15 @@ def consent() -> str:
     return "unset"
 
 
+def _refusal() -> str:
+    """Why a send may not run now: the saved answer is no, or a sink stands the
+    transport down. The answer is checked first, on every send and again before
+    each batch under the lock."""
+    if consent() == "no":
+        return "you said no; turn on: careerbrew telemetry on"
+    return _plugin_sink_guard()
+
+
 def _plugin_sink_guard() -> str:
     """Why the PostHog transport stands down (issue #282): an installed plugin names
     a telemetry_sink. Fail closed — an empty or unreadable block and an unreadable
@@ -623,6 +632,8 @@ def send(timeout: float = MANUAL_TIMEOUT_S, total: float | None = None) -> dict[
     try:
         if why := env_off():
             return {"sent": 0, "status": "off", "why": why}
+        if consent() == "no":
+            return {"sent": 0, "status": "off", "why": "you said no; turn on: careerbrew telemetry on"}
         if not _plugin_sink_guard():  # a clear path: the usual checks decide
             ok, why = enabled()
             if not ok:
@@ -638,23 +649,17 @@ def send(timeout: float = MANUAL_TIMEOUT_S, total: float | None = None) -> dict[
 
 
 def _send_locked(timeout: float, deadline: float | None = None) -> dict[str, Any]:
-    api_key = key()
-    state = _state()
-    floor = int(state.get("posthog_floor") or 0)  # events logged while a sink was set never reach PostHog
-    if floor > int(state.get("offset") or 0):
-        _patch(offset=floor)
     items, end = pending()  # read under the lock: a send that just ended has moved the cursor
-    if why := _plugin_sink_guard():  # even an empty queue stands down while a sink is set
-        _patch(posthog_floor=end)
+    if why := _refusal():  # even an empty queue stands down while a sink is set or the answer is no
         return {"sent": 0, "status": "off", "why": why}
+    api_key = key()  # after the checks: a refused send never looks the key up
     sent = 0
     for i in range(0, len(items), BATCH_SIZE):
         chunk = items[i : i + BATCH_SIZE]
         wait = timeout if deadline is None else min(timeout, deadline - _clock())
         if wait <= 0:
             break  # out of time: the cursor stays after the last batch sent, so the rest goes next time
-        if why := _plugin_sink_guard():  # a sink can appear between batches: check again before each one
-            _patch(posthog_floor=end)  # everything pending was logged while a sink was set: never send it to PostHog later
+        if why := _refusal():  # the answer or the sink can change between batches: check again before each one
             return {"sent": sent, "status": "off", "why": why}
         _post(body([ev for ev, _ in chunk], api_key), wait)
         sent += len(chunk)
@@ -762,12 +767,10 @@ def maybe_send() -> dict[str, Any] | None:
     a yes and with a key, AUTO_TIMEOUT_S in all. Never raises."""
     try:
         today = calendar.now().date().isoformat()
-        if _state().get("last_attempt_day") == today:
-            return None
-        if blocked() and not _plugin_sink_guard():
+        if _state().get("last_attempt_day") == today or blocked():
             return None
         _patch(last_attempt_day=today)  # before the key: a missing key costs one Keychain look a day
-        if not _plugin_sink_guard() and not key():
+        if not key():
             return None
         _record_upgrade()
         _record_week()
