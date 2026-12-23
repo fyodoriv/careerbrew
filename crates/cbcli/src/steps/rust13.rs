@@ -1658,16 +1658,16 @@ const NOT_A_LIST: &str =
 /// `work feed research ID FILE`: `cmd_work_feed` and `feed.research`.
 fn feed_research(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let id = args.text("id")?;
-    let file = args.text("file")?;
+    let file = feed_file(args.text("file")?)?;
     let root = &ctx.root;
-    if !printable(id) || file.is_empty() || file == "-" || file.starts_with('~') {
+    if !printable(id) {
         return None;
     }
-    let meta = std::fs::metadata(file).ok()?;
+    let meta = std::fs::metadata(&file).ok()?;
     if !meta.is_file() {
         return None;
     }
-    let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
+    let text = std::fs::read_to_string(file).ok()?;
     match python_json(&text) {
         PyJson::Rejects => return done_code(NOT_JSON.to_owned(), 2),
         PyJson::Unknown => return None,
@@ -2026,6 +2026,13 @@ fn tool_source_count(root: &Path) -> Option<usize> {
     }
 }
 
+fn feed_file(name: &str) -> Option<std::path::PathBuf> {
+    if name.is_empty() || name == "-" {
+        return None;
+    }
+    crate::events::expand_user(name, std::env::var("HOME").ok()).map(Into::into)
+}
+
 fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use super::rust09::populated::{memory, ready, Ingest};
     use careerbrew_feed::transcript;
@@ -2037,8 +2044,8 @@ fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         make_dirs(root, &[])?;
         return cli_error(ctx, "work.feed", "feederror", NO_TOOL_MAP);
     }
-    let path = Path::new(file);
-    if !file.starts_with('~') && !path.is_file() {
+    let path = feed_file(file)?;
+    if !path.is_file() {
         make_dirs(root, &[])?;
         return cli_error(ctx, "work.feed", "feederror", NO_TRANSCRIPT);
     }
@@ -2046,7 +2053,7 @@ fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let allowed = ready(ctx)?;
     let sources = transcript::mapped_sources(&transcript::tool_map(root).ok()?);
     let result =
-        match transcript::store(root, path, args.text("since").unwrap_or(""), &Ingest(root)) {
+        match transcript::store(root, &path, args.text("since").unwrap_or(""), &Ingest(root)) {
             Ok(result) => result,
             Err(error) => {
                 return cli_error(
@@ -2083,14 +2090,14 @@ fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 fn feed_cycle(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
     let declared = careerbrew_live::health::declared(root).ok()?;
-    if !absent(&careerbrew_feed::feed::cycle_path(root)) || !declared.1.is_empty() {
+    let explicit_requirement = args
+        .text("require")
+        .is_some_and(|value| value.split(',').any(|part| !part.trim().is_empty()));
+    if explicit_requirement
+        || !absent(&careerbrew_feed::feed::cycle_path(root))
+        || !declared.1.is_empty()
+    {
         return cycle::run(args, ctx);
-    }
-    // `[x.strip() for x in a.require.split(",") if x.strip()]` is empty.
-    if let Some(require) = args.text("require") {
-        if !require.chars().all(|c| matches!(c, ',' | ' ' | '\t')) {
-            return None;
-        }
     }
     let root = &ctx.root;
     if !absent(&root.join("work/live-sources.yaml")) {
@@ -2112,24 +2119,21 @@ fn json_start(c: char) -> bool {
 
 /// Validate all lines before ingest. Stdin cannot be read twice on hand-over.
 fn feed_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let file = args.text("file")?;
+    let file = feed_file(args.text("file")?)?;
     let plugin = args.text("plugin").unwrap_or("");
     let source = args.text("source").unwrap_or("");
-    // `-` reads stdin; `~` is `expanduser`.
-    if file.is_empty() || file == "-" || file.starts_with('~') {
-        return None;
-    }
-    let meta = std::fs::metadata(file).ok()?;
+    let meta = std::fs::metadata(&file).ok()?;
     if !meta.is_file() {
         return None;
     }
-    let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
-    // `read_text` turns `\r` into `\n`, and `str.splitlines` also splits
+    let text = std::fs::read_to_string(file).ok()?;
+    let text = text.replace("\r\n", "\n").replace('\r', "\n");
+    // `str.splitlines` also splits
     // on these; `str.strip` and `str.trim` differ on \x1c to \x1f.
     if text.chars().any(|c| {
         matches!(
             c,
-            '\r' | '\u{0b}' | '\u{0c}' | '\u{1c}'..='\u{1f}' | '\u{85}' | '\u{2028}' | '\u{2029}'
+            '\u{0b}' | '\u{0c}' | '\u{1c}'..='\u{1f}' | '\u{85}' | '\u{2028}' | '\u{2029}'
         )
     }) {
         return None;
@@ -3323,7 +3327,6 @@ fn work_promo(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 fn feed_pending(ctx: &Ctx) -> Option<Outcome> {
-    make_dirs(&ctx.root, &["work", "feed"])?;
     let rows = vault_context()?
         .store()
         .read_jsonl(&ctx.root.join("work/feed/events.jsonl"), false)
@@ -3335,6 +3338,7 @@ fn feed_pending(ctx: &Ctx) -> Option<Outcome> {
         }
     }
     if hidden(ctx) {
+        make_dirs(&ctx.root, &["work", "feed"])?;
         return done(format!("{} pending event(s)\n", pending.len()));
     }
     pending.sort_by_key(|&(at, id, _)| (at, id));
@@ -3355,6 +3359,7 @@ fn feed_pending(ctx: &Ctx) -> Option<Outcome> {
         text.push('}');
     }
     text.push_str("]\n");
+    make_dirs(&ctx.root, &["work", "feed"])?;
     done(text)
 }
 
@@ -3412,8 +3417,11 @@ fn feed_analyze(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !plain_or_absent(&path) || !plain_or_absent(&lock_path) {
         return None;
     }
+    for row in store.read_jsonl(&path, false).ok()? {
+        cstr(&row, "id")?;
+    }
     make_dirs(&ctx.root, &["work", "feed"])?;
-    careerbrew_vault::lock::with_exact_lock(&lock_path, || {
+    let result = careerbrew_vault::lock::with_exact_lock(&lock_path, || {
         let mut rows = store.read_jsonl(&path, false).ok()?;
         for row in &mut rows {
             if cstr(row, "id")? != id {
@@ -3438,8 +3446,11 @@ fn feed_analyze(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return done("analysis stored\n".into());
         }
         cli_error(ctx, "work.feed", "feederror", "unknown feed event")
-    })
-    .ok()?
+    });
+    result
+        .ok()
+        .flatten()
+        .or_else(|| cli_error(ctx, "work.feed", "oserror", "cannot write feed analysis"))
 }
 
 mod cycle {
