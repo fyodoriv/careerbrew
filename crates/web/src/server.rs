@@ -1084,11 +1084,13 @@ pub fn open_browser(url: &str) -> bool {
     } else {
         "xdg-open"
     };
-    entries
+    // Bound first: the iterator borrows `entries` and must drop before it.
+    let opened = entries
         .split(':')
         .filter(|entry| !entry.is_empty())
         .chain([platform])
-        .any(|entry| open_with(entry, url))
+        .any(|entry| open_with(entry, url));
+    opened
 }
 
 /// One `BROWSER` entry. With `%s` it is a command line, split as a shell does,
