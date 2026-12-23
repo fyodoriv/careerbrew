@@ -179,3 +179,38 @@ fn explicit_source_without_a_saved_cycle_matches_python() {
         "{want:?}"
     );
 }
+
+#[test]
+fn research_refuses_duplicate_saved_ids_before_creating_a_lock() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "handover-research-duplicate",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "work/feed/events.jsonl",
+                concat!(
+                    r#"{"id":"duplicate","at":"2026-11-20T07:00:00Z"}"#,
+                    "\n",
+                    r#"{"id":"duplicate","at":"2026-11-20T08:00:00Z"}"#,
+                    "\n",
+                ),
+            ),
+            (
+                "research.json",
+                r#"[{"url":"https://example.com/demo","summary":"Synthetic route"}]"#,
+            ),
+        ],
+    });
+    let input = home.data.join("research.json");
+    let args = [
+        "work",
+        "feed",
+        "research",
+        "duplicate",
+        input.to_str().unwrap(),
+    ];
+    common::assert_refused(&home, &args, "duplicate saved feed ids");
+    assert!(!home.data.join("work/feed/.lock").exists());
+}

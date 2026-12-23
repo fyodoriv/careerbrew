@@ -1681,8 +1681,9 @@ fn feed_research(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     let unknown = format!("no feed event {id} (see: careerbrew work feed links)");
     if feed_lock_no_events(root) {
-        make_dirs(root, &["work", "feed"])?;
-        touch(&root.join("work/feed/.lock"))?;
+        if make_dirs(root, &["work", "feed"]).is_none() || touch(&root.join("work/feed/.lock")).is_none() {
+            return cli_error(ctx, "work.feed", "feederror", "could not lock the feed; check the feed folder before retrying");
+        }
         return cli_error(ctx, "work.feed", "feederror", &unknown);
     }
     let vault = vault_context()?;
@@ -1696,38 +1697,23 @@ fn feed_research(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     {
         return None;
     }
-    careerbrew_vault::lock::with_exact_lock(&lock_path, || {
-        let mut rows = store.read_jsonl(&path, false).ok()?;
-        // Python keys the rows by id and sorts them by (at, id).
-        let mut keys = Vec::new();
-        for row in &rows {
-            keys.push((cstr(row, "at")?.to_owned(), cstr(row, "id")?.to_owned()));
-        }
-        let mut ids: Vec<&str> = keys.iter().map(|key| key.1.as_str()).collect();
-        ids.sort_unstable();
-        if ids.windows(2).any(|pair| pair[0] == pair[1]) {
-            return None;
-        }
-        let Some(at) = keys.iter().position(|key| key.1 == id) else {
-            return cli_error(ctx, "work.feed", "feederror", &unknown);
+    let prepare = || {
+        let rows = store.read_jsonl(&path, false).ok()?;
+        prepare_research(id, rows, entries, &unknown)
+    };
+    let _ = prepare()?;
+    let failed = "could not update feed research; check the saved feed before retrying";
+    match careerbrew_vault::lock::with_exact_lock(&lock_path, || {
+        let Some(result) = prepare() else {
+            return cli_error(ctx, "work.feed", "feederror", failed);
         };
-        let out = match researched(id, &rows[at], entries)? {
-            Ok(out) => out,
+        let (rows, count, opened) = match result {
+            Ok(plan) => plan,
             Err(message) => return cli_error(ctx, "work.feed", "feederror", &message),
         };
-        let opened = out
-            .iter()
-            .filter(|e| matches!(super::rust14::get(e, "opened"), Some(Canon::Bool(true))))
-            .count();
-        let count = out.len();
-        let Canon::Map(fields) = &mut rows[at] else {
-            return None;
-        };
-        set_key(fields, "research", Canon::List(out));
-        let mut order: Vec<usize> = (0..rows.len()).collect();
-        order.sort_by(|a, b| keys[*a].cmp(&keys[*b]));
-        let rows: Vec<Canon> = order.iter().map(|i| rows[*i].clone()).collect();
-        store.write_jsonl(&path, &rows).ok()?;
+        if store.write_jsonl(&path, &rows).is_err() {
+            return cli_error(ctx, "work.feed", "feederror", failed);
+        }
         emit(
             ctx,
             "work.feed.research",
@@ -1741,8 +1727,52 @@ fn feed_research(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "{id}: {count} link(s) researched ({opened} opened, {} not opened, with the reason)\n",
             count - opened
         ))
-    })
-    .ok()?
+    }) {
+        Ok(result) => result,
+        Err(_) => cli_error(ctx, "work.feed", "feederror", failed),
+    }
+}
+
+type ResearchPlan = (Vec<Canon>, usize, usize);
+
+fn prepare_research(
+    id: &str,
+    rows: Vec<Canon>,
+    entries: &[Canon],
+    unknown: &str,
+) -> Option<Result<ResearchPlan, String>> {
+    // Python keys the rows by id and sorts them by (at, id).
+    let mut keyed = Vec::new();
+    let mut ids = std::collections::BTreeSet::new();
+    for row in rows {
+        let key = (cstr(&row, "at")?.to_owned(), cstr(&row, "id")?.to_owned());
+        if !ids.insert(key.1.clone()) {
+            return None;
+        }
+        keyed.push((key, row));
+    }
+    let Some((_, row)) = keyed.iter_mut().find(|(key, _)| key.1 == id) else {
+        return Some(Err(unknown.to_owned()));
+    };
+    let out = match researched(id, row, entries)? {
+        Ok(out) => out,
+        Err(message) => return Some(Err(message)),
+    };
+    let opened = out
+        .iter()
+        .filter(|e| matches!(super::rust14::get(e, "opened"), Some(Canon::Bool(true))))
+        .count();
+    let count = out.len();
+    let Canon::Map(fields) = row else {
+        return None;
+    };
+    set_key(fields, "research", Canon::List(out));
+    keyed.sort_by(|(a, _), (b, _)| a.cmp(b));
+    Some(Ok((
+        keyed.into_iter().map(|(_, row)| row).collect(),
+        count,
+        opened,
+    )))
 }
 
 /// The checks of `feed.research` on one event: the rows it stores, or the

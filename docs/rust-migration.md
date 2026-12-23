@@ -12807,3 +12807,13 @@ a handover while an interrupted install could leave records incomplete.
 The routine cases in this package include home-relative feed inputs and live
 source files, explicit first-cycle requirements, dismissal of a goal proposal
 from the notification queue, and invalid Unicode promotion levels.
+
+The draft ledger has 10 ports. The rows for an interrupted plugin install and
+a notification action that risks losing work stay open. The other ports name
+standard input, proxy settings, missing source adapters, initial Outlook
+device sign-in, installed plugin resource overrides, interactive scaffolding,
+notification settings and actions, and live acquisition or standup publishing.
+The refusal notes cover damaged notification and feed records and paths to
+another user's home. Research checks saved records before creating its lock.
+If the feed changes under the lock or the save fails, Rust reports the error
+without replaying the operation in Python.

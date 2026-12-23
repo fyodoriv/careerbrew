@@ -1895,10 +1895,10 @@ mod tests {
         };
         let args = crate::args::parse(ctx.reg, "work.review-ask", &["invalid-url".into()]).unwrap();
         // Even a local URL validation error is a served review.
-        assert!(super::configured_review(&args, &ctx).is_some());
+        assert!(super::configured_review(&args, &ctx, &[]).is_some());
         let lock = ctx.root.join("plugins.lock.json");
         fs::write(&lock, r#"{"plugins":{}}"#).unwrap();
-        assert!(super::configured_review(&args, &ctx).is_none());
+        assert!(super::configured_review(&args, &ctx, &[]).is_none());
 
         let profile = ctx.root.join("profile.yaml");
         fs::write(&profile, "sensitive: [2026-11-20, '2026-11-21']\n").unwrap();
