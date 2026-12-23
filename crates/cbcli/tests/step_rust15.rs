@@ -144,6 +144,18 @@ fn work_session_handoff_refuses_what_it_cannot_copy() {
             &["work", "session", "handoff", "sess-1", "   "][..],
         ),
         (
+            "empty text before model option error",
+            &[
+                "work",
+                "session",
+                "handoff",
+                "sess-1",
+                "",
+                "--actual-model",
+                "synthetic-model",
+            ][..],
+        ),
+        (
             "ftp link",
             &[
                 "work", "session", "handoff", "sess-1", "status", "--link", "ftp://x",
@@ -300,6 +312,27 @@ fn invalid_session_ids_stop_before_admission() {
             OPEN_CMD,
         );
     }
+}
+
+#[test]
+fn a_refused_session_open_keeps_the_legacy_project_bytes() {
+    strict(NOW);
+    const PROJECT_FILE: &str = "projects:\n  synth-proj:\n    title: Synthetic project\n";
+    let home = prepare_setup(&Setup {
+        id: "open-legacy-without-id",
+        cli: &[],
+        files: &[(".plaintext", ""), ("work/projects.yaml", PROJECT_FILE)],
+    });
+    assert_same(
+        &home,
+        &["work", "session", "open", "synth-proj"],
+        true,
+        OPEN_CMD,
+    );
+    assert_eq!(
+        std::fs::read(home.data.join("work/projects.yaml")).unwrap(),
+        PROJECT_FILE.as_bytes()
+    );
 }
 
 #[test]
