@@ -645,6 +645,9 @@ def _send_locked(timeout: float, deadline: float | None = None) -> dict[str, Any
     if floor > int(state.get("offset") or 0):
         _patch(offset=floor)
     items, end = pending()  # read under the lock: a send that just ended has moved the cursor
+    if why := _plugin_sink_guard():  # even an empty queue stands down while a sink is set
+        _patch(posthog_floor=end)
+        return {"sent": 0, "status": "off", "why": why}
     sent = 0
     for i in range(0, len(items), BATCH_SIZE):
         chunk = items[i : i + BATCH_SIZE]
