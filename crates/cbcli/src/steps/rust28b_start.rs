@@ -494,6 +494,37 @@ fn write_stamp(
     store.write_json(stamp, &value).is_ok()
 }
 
+/// Refresh local plugins without invoking the console's Python fallback
+/// after checkout updates and the previous success stamp have changed.
+fn refresh_local_plugins(ctx: &Ctx) -> (bool, String) {
+    let started = std::time::Instant::now();
+    match careerbrew_setup::plugins::refresh() {
+        Ok(names) => {
+            for _ in names {
+                let _ = careerbrew_workday::emit(
+                    &ctx.root,
+                    "plugin.add",
+                    serde_json::json!({"status": "ok"}),
+                );
+            }
+            crate::events::emit_command(
+                &ctx.env.caps,
+                "plugin.refresh",
+                true,
+                started.elapsed().as_millis().try_into().unwrap_or(u64::MAX),
+            );
+            (true, String::new())
+        }
+        Err(error) => {
+            let message = format!("error: {}\n", error.message);
+            (
+                false,
+                careerbrew_setup::preflight::failure_detail("2", message.as_bytes()),
+            )
+        }
+    }
+}
+
 /// `day start --update-only` with or without `--json`.
 pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let json = args.flag("json");
@@ -658,11 +689,17 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             });
         }
     }
-    if plugins.iter().any(|plugin| {
-        !plugin.entry["tree_sha256"]
-            .as_str()
-            .is_some_and(|digest| !digest.is_empty())
-    }) {
+    let local_refresh = !plugins.is_empty()
+        && plugins.iter().all(|plugin| {
+            !crate::steps::rust15::local_path(plugin).is_empty() && plugin.entry["tag"].is_null()
+        });
+    if !local_refresh
+        && plugins.iter().any(|plugin| {
+            !plugin.entry["tree_sha256"]
+                .as_str()
+                .is_some_and(|digest| !digest.is_empty())
+        })
+    {
         return None;
     }
     if step_file.is_some() {
@@ -747,8 +784,11 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 if optional(name) && !script_current(&argv, &repo) {
                     eprintln!("{name}: building; this can take several minutes");
                 }
-                let (mut good, mut detail) =
-                    careerbrew_setup::preflight::repair_detail(&argv, &repo);
+                let (mut good, mut detail) = if name == "plugins" && local_refresh {
+                    refresh_local_plugins(ctx)
+                } else {
+                    careerbrew_setup::preflight::repair_detail(&argv, &repo)
+                };
                 if good && name == "launcher" && !careerbrew_setup::preflight::launcher_ready() {
                     (good, detail) = (false, "exit code 0\nlauncher not ready".to_owned());
                 }

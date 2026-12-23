@@ -1537,3 +1537,59 @@ fn day_start_fix_refuses_a_toml_agent_config_like_python() {
     assert!(out.stdout.contains("no repair was completed"));
     assert_eq!(std::fs::read_to_string(config).unwrap(), CODEX);
 }
+
+#[test]
+fn day_start_update_only_refreshes_local_plugins_with_or_without_a_digest() {
+    strict(NOW);
+    let mut home = start_home("day-start-refresh-local", &[PLAIN], "current", "0", false);
+    let root = home._dir.path().join("snap/data");
+    let source = home._dir.path().join("source");
+    let installed = root.join("plugins/sample");
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::create_dir_all(&installed).unwrap();
+    let manifest = "careerbrew-plugin.yaml";
+    std::fs::write(source.join(manifest), "name: sample\nversion: '2'\n").unwrap();
+    std::fs::write(installed.join(manifest), "name: sample\nversion: '1'\n").unwrap();
+    let digest = careerbrew_setup::plugins::tree_hash(&installed).unwrap();
+    with_env(
+        &mut home,
+        "SYNTH_PYTHON",
+        repo().join(".venv/bin/python").to_str().unwrap(),
+    );
+    fake_tools(
+        &mut home,
+        &[(
+            "uv",
+            r#"
+if [ "$*" = 'run careerbrew plugin refresh' ]; then
+    CAREERBREW_NATIVE=off exec "$SYNTH_PYTHON" -m careerbrew plugin refresh
+fi
+exit 0
+"#,
+        )],
+    );
+    let args = ["day", "start", "--update-only", "--force", "--json"];
+    for digest in [Some(digest.as_str()), None] {
+        let mut entry = serde_json::json!({
+            "name":"sample", "version":"1", "origin":"plugin:sample",
+            "source":"local-folder", "local_path":source,
+            "exec_allowed":false, "extends":null, "commands":[],
+            "installed_at":"2026-11-18T09:00:00+00:00",
+            "first_installed_at":"2026-11-18T09:00:00+00:00",
+        });
+        if let Some(digest) = digest {
+            entry["tree_sha256"] = serde_json::json!(digest);
+        }
+        std::fs::write(
+            root.join("plugins.lock.json"),
+            serde_json::json!({"plugins":{"sample":entry}}).to_string(),
+        )
+        .unwrap();
+        let (out, _) = compare_live(&home, &args, true, "local plugin refresh");
+        assert_eq!(out.code, Some(0), "{out:?}");
+        assert_eq!(
+            std::fs::read_to_string(home.data.join("plugins/sample").join(manifest)).unwrap(),
+            "name: sample\nversion: '2'\n"
+        );
+    }
+}
