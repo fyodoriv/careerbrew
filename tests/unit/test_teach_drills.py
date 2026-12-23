@@ -4,6 +4,7 @@ import datetime as dt
 import fcntl
 import json
 import re
+import shutil
 import threading
 import time
 
@@ -140,6 +141,41 @@ def test_a_corporate_machine_never_reads_the_plan_and_gets_only_ai_drills(monkey
             served.append(picked[0]["id"])
             engine.record(picked[0]["id"], [], seconds=60)
     assert served and {items[i]["topic"] for i in served} <= set(engine.AI_DRILL_TOPICS)
+
+
+def test_the_work_lane_serves_the_whole_ai_course_and_nothing_else(monkeypatch, tmp_path):
+    """A learner who answers everything meets every AI area and no other subject, and one hard drill blocks nothing."""
+    _corporate()
+    goals.set_upcoming({"kind": "grow", "title": "Grow into AI engineering", "topics": ["ai engineering"], "minutes_per_day": 600})
+    course = [e for e in exercises.load() if e["pattern"] in PATTERNS]
+    left = {next(e["id"] for e in course if e["pattern"] == p) for p in PATTERNS}
+    for file in (paths.REPO_ROOT / "knowledge" / "exercises").glob("*.yaml"):  # one exercise an area, and a puzzle that must stay out
+        if yaml.safe_load(file.read_text(encoding="utf-8"))["id"] in {*left, "contains-duplicate"}:
+            shutil.copy(file, tmp_path)
+    monkeypatch.setenv("CAREERBREW_EXERCISES", str(tmp_path))
+    store.write_json(teacher._state_path(), {"retry_later": ["contains-duplicate"]})  # a puzzle that is due for another try
+    store.append_jsonl(paths.sub("tutor", "exercise-attempts.jsonl"), [{"exercise": "contains-duplicate", "at": "2026-12-01T09:00:00+00:00", "correct": False, "score": 0.0, "seconds": 60}])
+    seen = {"lesson": set(), "exercise": set(), "drill": set(), "card": set()}
+    drills = {d for a in AREAS for d in a["drills"]}
+    hard = "ai-debug-rag-1"
+    for day in range(2 * len(drills) + 7):
+        monkeypatch.setenv("CAREERBREW_NOW", f"{dt.date(2027, 1, 4) + dt.timedelta(days=day)}T09:00+00:00")
+        while (step := teacher.next_step())["kind"] != "done":
+            kind = step["kind"]
+            if kind == "card":
+                seen[kind] |= set(step["card"]["tags"])
+            else:
+                seen[kind].add(step["pattern"] if kind == "lesson" else step[kind]["id"])
+            pattern = step.get("pattern") or (step.get("exercise") or {}).get("pattern")
+            assert pattern is None or pattern in PATTERNS, step["title"]
+            given = {"answer": "I do not know", "met": []} if (step.get("drill") or {}).get("id") == hard else _given(step)
+            teacher.finish(teacher.step_id(step), given, 1)
+        if seen["drill"] == drills:
+            break
+    assert seen["drill"] == drills, "every drill is served, system design too"
+    assert seen["lesson"] == set(PATTERNS)
+    assert seen["exercise"] == left
+    assert set(TAGS) <= seen["card"]
 
 
 def test_the_first_design_drill_opens_the_design_cards():
