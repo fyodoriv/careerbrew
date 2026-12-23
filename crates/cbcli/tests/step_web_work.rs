@@ -337,6 +337,34 @@ fn work_answers_as_python_on_every_home() {
         }
     }
     team_standup();
+    source_health();
+}
+
+fn source_health() {
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("fixtures/web_source_health.json")).unwrap();
+    assert_eq!(cases.len(), 2);
+    for case in cases {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().join("data");
+        for (name, content) in case["files"].as_object().unwrap() {
+            let path = root.join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, content.as_str().unwrap()).unwrap();
+        }
+        clock("2026-11-20T10:00:00.123456+00:00", "UTC");
+        std::env::set_var("HOME", home.path());
+        std::env::set_var("CAREERBREW_HOME", &root);
+        std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
+        let state = State::new(
+            Context::from_env().unwrap(),
+            PORT,
+            Some(TOKEN.to_owned()),
+            home.path().join("dist"),
+        );
+        let (answer, _) = get_at(&state, "/api/feed/health").expect("native source health");
+        assert_eq!(answer, case["answer"].as_str().unwrap(), "{}", case["mode"]);
+    }
 }
 
 fn team_standup() {

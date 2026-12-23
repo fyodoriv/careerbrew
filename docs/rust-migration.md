@@ -12271,6 +12271,8 @@ Today and Week keep escaped punctuation and line breaks in local calendar
 meeting titles, including titles split over two lines in an export.
 Standup reads saved timestamps with a UTC suffix and fractional seconds.
 The live feed review keeps those fractions in the saved time, age and expiry.
+Direct and adapter receipts also keep microseconds in their timestamps and
+freshness checks, including when a source just passed its time limit.
 Team defaults set the Standup days, window and project ranks when the user
 has not saved personal values for those settings.
 

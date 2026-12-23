@@ -261,3 +261,4 @@ POST /api/inbox/*,Accept a source suggestion for a source already attached to it
 GET /api/today;GET /api/week,Keep standard escaped or folded local calendar titles in the plans and the saved Today record.,crates/day/src/meetings.rs::load,normal,done,#1923
 POST /api/inbox/*,Accept a new source for a regular project with other kinds of open proposals in the Inbox.,crates/cbcli/src/steps/rust28c_inbox_web.rs::web_inbox,normal,done,#1923
 POST /api/inbox/*,Reopen an expired new-task proposal and rebuild the same day log.,crates/cbcli/src/steps/rust28c_inbox_web.rs::web_inbox,normal,done,#1923
+GET /api/feed/health,Read live source health from direct and adapter receipts with fractional timestamps.,crates/live/src/health.rs::snapshot,normal,done,#1923

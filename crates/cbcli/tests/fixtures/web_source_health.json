@@ -1,0 +1,23 @@
+[
+  {
+    "mode": "adapter",
+    "files": {
+      ".plaintext": "",
+      "settings.yaml": "timezone: Etc/UTC\n",
+      "work/live-sources.yaml": "sources:\n- {name: sample, kind: chat, adapter: connector, connector: slack, required: true, max_age_minutes: 15}\n",
+      "work/live/state.json": "{\"running\": true, \"checked_at\": \"2026-11-20T09:59:54.014280+00:00\", \"validated\": {\"sample\": {\"identity\": \"82be9dd7663519e615f363661399a346cbc15d4925550ee7c5e2aa62ce2cf04a\", \"acquired_at\": \"2026-11-20T09:45:00.123455+00:00\"}}}"
+    },
+    "answer": "{\"version\": 1, \"as_of\": \"2026-11-20T10:00:00.123456+00:00\", \"status\": \"stale\", \"reason\": \"required-gap\", \"running\": true, \"mode\": \"adapter\", \"required\": 1, \"healthy\": 0, \"sources\": [{\"name\": \"sample\", \"required\": true, \"health\": \"stale\", \"acquired_at\": \"2026-11-20T09:45:00.123455+00:00\", \"checked_at\": \"2026-11-20T09:59:54.014280+00:00\", \"age_seconds\": 900.000001, \"max_age_minutes\": 15}], \"next_expiry\": null, \"commands\": [\"careerbrew work live cycle\"], \"row_review\": {\"status\": \"unknown\", \"checked_at\": null, \"age_seconds\": null, \"max_age_minutes\": 60}}"
+  },
+  {
+    "mode": "direct",
+    "files": {
+      ".plaintext": "",
+      "settings.yaml": "timezone: Etc/UTC\n",
+      "work/live-sources.yaml": "sources:\n- {name: sample, kind: chat, adapter: connector, connector: slack, required: true, max_age_minutes: 15}\n",
+      "work/live/state.json": "{\"running\": true, \"checked_at\": \"2026-11-20T09:59:54.014280+00:00\", \"validated\": {\"sample\": {\"identity\": \"82be9dd7663519e615f363661399a346cbc15d4925550ee7c5e2aa62ce2cf04a\", \"acquired_at\": \"2026-11-20T09:45:00.123455+00:00\"}}}",
+      "work/feed/direct-cycle.json": "{\"identity\": \"520a8f44b8f343b098d511f0f12fc70a050255d0a073203f324a2778236624d9\", \"required\": [\"sample\"], \"status\": \"ok\", \"checked_at\": \"2026-11-20T09:59:54.014280+00:00\", \"acquired\": {\"sample\": \"2026-11-20T09:58:00.012345+00:00\"}}"
+    },
+    "answer": "{\"version\": 1, \"as_of\": \"2026-11-20T10:00:00.123456+00:00\", \"status\": \"healthy\", \"reason\": \"current\", \"running\": true, \"mode\": \"direct\", \"required\": 1, \"healthy\": 1, \"sources\": [{\"name\": \"sample\", \"required\": true, \"health\": \"healthy\", \"acquired_at\": \"2026-11-20T09:58:00.012345+00:00\", \"checked_at\": \"2026-11-20T09:59:54.014280+00:00\", \"age_seconds\": 120.111111, \"max_age_minutes\": 15}], \"next_expiry\": \"2026-11-20T10:13:01.012345+00:00\", \"commands\": [], \"row_review\": {\"status\": \"unknown\", \"checked_at\": null, \"age_seconds\": null, \"max_age_minutes\": 60}}"
+  }
+]

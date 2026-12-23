@@ -54,10 +54,10 @@ fn age(value: &str, at: DateTime<Utc>, highwater: Option<&str>) -> Option<f64> {
     if stamp > at || highwater.is_some_and(|_| previous.is_none_or(|previous| previous > at)) {
         return None;
     }
-    Some((at - stamp).num_milliseconds() as f64 / 1000.0)
+    Some((at - stamp).num_microseconds()? as f64 / 1_000_000.0)
 }
 
-fn review_timestamp(at: DateTime<Utc>) -> String {
+fn iso_timestamp(at: DateTime<Utc>) -> String {
     let precision = if at.timestamp_subsec_micros() == 0 {
         SecondsFormat::Secs
     } else {
@@ -174,7 +174,7 @@ fn invalid_snapshot(root: &Path) -> Result<Value> {
     let state = read_json(root, "work/live/state.json", json!({}))?;
     Ok(json!({
         "version": 1,
-        "as_of": now_utc().to_rfc3339_opts(SecondsFormat::Secs, false),
+        "as_of": iso_timestamp(now_utc()),
         "status": "error",
         "reason": "invalid-config",
         "running": truthy(field(&state, "running")),
@@ -265,8 +265,8 @@ fn snapshot_inner(root: &Path) -> Result<Value> {
             "name": name,
             "required": true,
             "health": health,
-            "acquired_at": if direct_bound { acquisition.map(|at| at.to_rfc3339_opts(SecondsFormat::Secs, false)).map(Value::from).unwrap_or(Value::Null) } else { Value::Null },
-            "checked_at": if direct_bound { checked.map(|at| at.to_rfc3339_opts(SecondsFormat::Secs, false)).map(Value::from).unwrap_or(Value::Null) } else { Value::Null },
+            "acquired_at": acquisition.filter(|_| direct_bound).map(iso_timestamp),
+            "checked_at": checked.filter(|_| direct_bound).map(iso_timestamp),
             "age_seconds": age.take().map(Value::from).unwrap_or(Value::Null),
             "max_age_minutes": limit,
         }));
@@ -321,8 +321,8 @@ fn snapshot_inner(root: &Path) -> Result<Value> {
             "name": name.clone(),
             "required": required.contains(&name),
             "health": health,
-            "acquired_at": if bound { acquisition.map(|at| at.to_rfc3339_opts(SecondsFormat::Secs, false)).map(Value::from).unwrap_or(Value::Null) } else { Value::Null },
-            "checked_at": checked.map(|at| at.to_rfc3339_opts(SecondsFormat::Secs, false)).map(Value::from).unwrap_or(Value::Null),
+            "acquired_at": acquisition.filter(|_| bound).map(iso_timestamp),
+            "checked_at": checked.map(iso_timestamp),
             "age_seconds": age.take().map(Value::from).unwrap_or(Value::Null),
             "max_age_minutes": limit,
         }));
@@ -439,10 +439,9 @@ fn snapshot_inner(root: &Path) -> Result<Value> {
         }
     }
     let saved = read_json(root, "work/standup.json", json!({}))?;
-    let saved_at = parse_utc(&text(field(&saved, "saved_at"))).filter(|&stamp| stamp <= at);
-    let review_age = saved_at
-        .and_then(|stamp| (at - stamp).num_microseconds())
-        .map(|micros| micros as f64 / 1_000_000.0);
+    let saved_stamp = text(field(&saved, "saved_at"));
+    let saved_at = parse_utc(&saved_stamp).filter(|&stamp| stamp <= at);
+    let review_age = age(&saved_stamp, at, None);
     let review_status = if review_age.is_none() {
         "unknown"
     } else if review_age.is_some_and(|age| age <= 3600.0) {
@@ -452,7 +451,7 @@ fn snapshot_inner(root: &Path) -> Result<Value> {
     };
     let review = json!({
         "status": review_status,
-        "checked_at": saved_at.filter(|_| review_age.is_some()).map(review_timestamp),
+        "checked_at": saved_at.filter(|_| review_age.is_some()).map(iso_timestamp),
         "age_seconds": review_age.map(Value::from).unwrap_or(Value::Null),
         "max_age_minutes": 60,
     });
@@ -463,7 +462,7 @@ fn snapshot_inner(root: &Path) -> Result<Value> {
     }
     Ok(json!({
         "version": 1,
-        "as_of": at.to_rfc3339_opts(SecondsFormat::Secs, false),
+        "as_of": iso_timestamp(at),
         "status": status,
         "reason": reason,
         "running": running,
@@ -471,7 +470,7 @@ fn snapshot_inner(root: &Path) -> Result<Value> {
         "required": required.len(),
         "healthy": rows.iter().filter(|row| truthy(field(row, "required")) && text(field(row, "health")) == "healthy").count(),
         "sources": rows,
-        "next_expiry": expiries.into_iter().min().map(review_timestamp),
+        "next_expiry": expiries.into_iter().min().map(iso_timestamp),
         "commands": commands,
         "row_review": review,
     }))
