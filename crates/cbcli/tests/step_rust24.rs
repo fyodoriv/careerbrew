@@ -4988,7 +4988,11 @@ fn day_inbox_after_dismissed_questions_stays_with_python() {
 #[test]
 fn project_import_reads_recorded_sheets_with_the_same_merge_path() {
     strict(NOW);
-    let mut home = empty_home("sheet-import");
+    let mut home = prepare_setup(&Setup {
+        id: "sheet-import",
+        cli: &[&["work", "project", "add", "synthetic-project"]],
+        files: &[ZONE],
+    });
     with_env(
         &mut home,
         "CAREERBREW_HTTP_FIXTURES",
