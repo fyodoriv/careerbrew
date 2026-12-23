@@ -32,7 +32,7 @@ import difflib
 import fcntl
 import re
 import secrets
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from .. import calendar, events, paths, store
@@ -101,29 +101,37 @@ def _sent_lock(day: str):
             fcntl.flock(handle, fcntl.LOCK_UN)
 
 
-def mark_send(day: str, target: str, text: str, again: bool) -> tuple[str, bool | None]:
-    """Write the "sending" mark before a post. Returns its key and, unless `again`, what the mark of an earlier post of
-    the same update says: True it finished, False it may have gone out, None there was none (and it is marked now)."""
-    key = store.digest("pm-sending-v1", day, target, text.strip())
-    path = paths.sub("day", f"pm-sending-{day}.json")
-    with _sent_lock(day):
-        marks = store.read_json(path, {})
-        if key in marks and not again:
-            return key, marks[key]
-        store.write_json(path, {**marks, key: False})
-    return key, None
+def _sending_path(day: str):
+    return paths.sub("day", f"pm-sending-{day}.json")
 
 
-def settle_send(day: str, key: str, sent: bool) -> None:
-    """Mark a post as done, or drop its mark when Slack refused it."""
-    path = paths.sub("day", f"pm-sending-{day}.json")
+def mark_send(day: str, target: str, text: str, again: bool) -> tuple[str, str, bool | None]:
+    """Write the "sending" mark of one attempt before its post: returns the update's key and the attempt. With an earlier
+    attempt of the same update today or the day before (a send around midnight) and no `again`, nothing is written and
+    the third value says whether one of them finished (False: it may have gone out). Otherwise it is None."""
+    key = store.digest("pm-sending-v1", target, text.strip())
+    before = (date.fromisoformat(day) - timedelta(days=1)).isoformat()
     with _sent_lock(day):
-        marks = store.read_json(path, {})
+        marks = store.read_json(_sending_path(day), {})
+        mine = marks.get(key, {})
+        earlier = [*store.read_json(_sending_path(before), {}).get(key, {}).values(), *mine.values()]
+        if earlier and not again:
+            return key, "", any(earlier)
+        attempt = str(max(map(int, mine), default=0) + 1)
+        store.write_json(_sending_path(day), {**marks, key: {**mine, attempt: False}})
+    return key, attempt, None
+
+
+def settle_send(day: str, key: str, attempt: str, sent: bool) -> None:
+    """Mark one attempt as done, or drop its mark, and only its own, when Slack refused it."""
+    with _sent_lock(day):
+        marks = store.read_json(_sending_path(day), {})
+        mine = marks.pop(key, {})
         if sent:
-            marks[key] = True
+            mine[attempt] = True
         else:
-            marks.pop(key, None)
-        store.write_json(path, marks)
+            mine.pop(attempt, None)
+        store.write_json(_sending_path(day), {**marks, key: mine} if mine else marks)
 
 
 def save_sent(day: str, text: str, *, receipt: dict[str, str] | None = None) -> None:

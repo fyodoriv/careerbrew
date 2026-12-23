@@ -51,7 +51,8 @@ non-personal, one-to-one DM whose original channel metadata names that exact
 member id. Missing recipient metadata and group DMs are ignored. No new Slack
 permission or history request is added.
 
-A send names the destination the page showed, and a changed `pm_slack` refuses it.
+A send names the destination the page showed, and a changed `pm_slack` refuses it; a page that names none must be reloaded.
+When Slack accepted the message and a local write failed, the answer says "sent, but the receipt was not saved".
 The same update twice in one day, or after a send that did not finish, needs a confirmation: the button says "again", or add `--again`.
 An approved `day send --yes` records the channel and timestamp returned by
 Slack as an encrypted receipt. Later edits can replace that saved source only

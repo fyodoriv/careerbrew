@@ -4,6 +4,7 @@
 
 pub mod actions_run;
 pub mod acts;
+pub mod backend;
 pub mod cases;
 pub mod day_views;
 pub mod drill_views;
@@ -26,6 +27,7 @@ pub mod token;
 pub mod tutor_views;
 pub mod version;
 pub mod views;
+mod watch_acts;
 mod work_page;
 pub mod work_rest;
 pub mod work_views;

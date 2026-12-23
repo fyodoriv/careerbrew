@@ -18,9 +18,9 @@
 //! file. A view here only reads: it makes the folders Python's `paths.sub`
 //! makes, and nothing else.
 //!
-//! Left in Python, with the reason:
-//! - `GET /api/jobs/search`: `center.build` reads the job-search measure
-//!   (`search.compute`), the job news page and the switch plan.
+//! `GET /api/jobs/search` is native too (`search`, cached by
+//! `response_cache`) for a home with no career-ops report, no job-switch file
+//! and no job news page. Other homes stay in Python.
 //!
 //! `POST /api/jobs/choose` and `/api/jobs/unchoose` are native too (`post`).
 //! They build the new strategy before the first write, and forward when
@@ -29,6 +29,7 @@
 use crate::json::{self, J};
 use crate::views::Answer;
 use careerbrew_career::career_ops::report_files;
+use careerbrew_career::search::J as Center;
 use careerbrew_career::strategy::{self, Choice, TIERS};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
@@ -69,6 +70,32 @@ fn serve_get(ctx: &Context, dist: &Path, path: &str) -> Option<Answer> {
         "/api/jobs" => k.jobs_view().map(Ok),
         _ => None,
     }
+}
+
+/// `GET /api/jobs/search`; None forwards.
+pub fn search(ctx: &Context) -> Option<J> {
+    std::panic::catch_unwind(AssertUnwindSafe(|| {
+        center_j(&careerbrew_career::center::build(ctx)?)
+    }))
+    .ok()
+    .flatten()
+}
+
+fn center_j(value: &Center) -> Option<J> {
+    Some(match value {
+        Center::Null => J::Null,
+        Center::Bool(b) => J::Bool(*b),
+        Center::Int(n) => J::Num(n.to_string()),
+        Center::Float(x) => float_j(*x)?,
+        Center::Str(text) => J::Str(text.clone()),
+        Center::List(items) => J::List(items.iter().map(center_j).collect::<Option<_>>()?),
+        Center::Map(pairs) => J::Obj(
+            pairs
+                .iter()
+                .map(|(key, value)| Some((key.clone(), center_j(value)?)))
+                .collect::<Option<_>>()?,
+        ),
+    })
 }
 
 /// The server runs one thread for each connection, and a pick reads, plans

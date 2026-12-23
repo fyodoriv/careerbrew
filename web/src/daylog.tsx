@@ -152,7 +152,7 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
       if (e instanceof ApiError && e.status === 409) setAgain(true);
       throw e;
     }));
-    if (r) setSent(`Sent to ${r.sent.to}`);
+    if (r) setSent(r.sent.warning ? `Sent to ${r.sent.to}, but the receipt was not saved` : `Sent to ${r.sent.to}`);
   };
   const { cuts, unknown } = pmCuts(pm, body);
   return (

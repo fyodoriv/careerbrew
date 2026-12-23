@@ -14,7 +14,7 @@
 //!
 //! Python still runs:
 //! - `--pack` (the private proof pack page);
-//! - an installed plugin (its policy and its terms list);
+//! - a plugin that hides metrics, grants agent access or allows a remote business route;
 //! - a `--max` below 0, a `--since` that is not a `YYYY-MM-DD` date (the
 //!   `rust28absorb` line serves the plain wrong ones);
 //! - a data context, clock, time zone or event version the domain crates
@@ -44,10 +44,6 @@ pub(super) fn usual(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let max = usize::try_from(args.int("max").unwrap_or(6)).ok()?;
     let role = args.text("role").unwrap_or("");
-    let plugin = std::fs::symlink_metadata(ctx.root.join("plugins.lock.json"));
-    if !matches!(plugin, Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
-        return None;
-    }
     if careerbrew_vault::transfer::Context::from_env().is_err()
         || !event_version_ok()
         || !pinned_clock_ok()
@@ -55,9 +51,24 @@ pub(super) fn usual(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     {
         return None;
     }
-    let terms = linkedin::private_terms().ok()?;
+    if ctx.plugins_present() {
+        // compose keeps metrics and the piped view hides business text.
+        let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+        if !policy.get("public_metrics")?.as_bool()?
+            || policy.get("agent_may_read_business")?.as_bool()?
+        {
+            return None;
+        }
+    }
+    let terms = ctx.say_terms()?;
     let repo = crate::steps::unowned::repo_root()?;
     careerbrew_voice::models::set_config_dir(Some(repo.join("config")));
+    if ctx.plugins_present() && std::env::var("CAREERBREW_LLM").as_deref() != Ok("off") {
+        use careerbrew_voice::models::{allowed_routes, on_this_machine};
+        if !allowed_routes("business").ok()?.iter().all(on_this_machine) {
+            return None;
+        }
+    }
 
     let mut asked = false;
     let mut route = String::new();
@@ -142,8 +153,7 @@ pub(super) fn usual(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ),
         &terms,
     ));
-    // Plugins already handed off to Python above, and the web app runs in
-    // process, so here `may_show_business()` is `ctx.terminal()`.
+    // A grant to show business text has already handed off.
     let show = ctx.terminal();
     if !block.suspects.is_empty() {
         if show {

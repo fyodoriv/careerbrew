@@ -12,6 +12,7 @@
 //! answers, so cached views behave exactly as before; a native POST asks it
 //! to clear its cache too (`clear_python_cache`).
 
+use crate::backend::{Backend, Limits};
 use crate::http::{self, Request, Response};
 use crate::json::{self, J};
 use crate::token::{self, TokenSource};
@@ -25,7 +26,7 @@ use std::net::{Shutdown, TcpListener, TcpStream};
 use std::os::fd::FromRawFd;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU16, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 /// The listen backlog. Python's stdlib default of 5 reset the extra
@@ -45,6 +46,9 @@ pub const JOB_PATHS: &[&str] = &[
 ];
 pub const VOICE_MAX_BYTES: i64 = 12_000_000;
 pub const POST_MAX_BYTES: i64 = 64_000;
+
+/// The 502 of a view only Python builds, where there is no interpreter.
+pub const NO_PYTHON: &str = "this view needs Python, which is not installed for this checkout (fix: run `uv sync` in the careerbrew folder, then restart the web app)";
 
 /// A session answer (body and extra headers) or an API error, or a bad-request text.
 type SessionResult = Result<(J, Vec<(String, String)>), Result<ApiError, String>>;
@@ -108,8 +112,7 @@ use Owner::{Native, Ported, Python};
 pub const ROUTES: &[Route] = &[
     get("/api/changes", Native),
     get("/api/tab-key", Native),
-    // Python reports warm state while it still owns the other warm views.
-    get("/api/ping", Python("rust-25")),
+    get("/api/ping", Native),
     get("/api/overview", Ported("rust-17")),
     get("/api/today", Python("rust-17")),
     get("/api/week", Python("rust-17")),
@@ -117,7 +120,7 @@ pub const ROUTES: &[Route] = &[
     get_prefix("/api/daylog/", Ported("rust-17")),
     get("/api/inbox", Ported("rust-17")),
     get("/api/jobs", Ported("rust-19")),
-    get("/api/jobs/search", Python("rust-19")),
+    get("/api/jobs/search", Ported("rust-19")),
     get("/api/jobs/profession", Python("rust-19")),
     get("/api/interviews", Ported("rust-19")),
     get_prefix("/api/interviews/", Ported("rust-19")),
@@ -155,7 +158,7 @@ pub const ROUTES: &[Route] = &[
     post_prefix("/api/inbox-group/", Python("rust-17")),
     post("/api/pm/draft", Ported("rust-17")),
     post("/api/pm/send", Ported("rust-17")),
-    post_prefix("/api/watch/", Python("rust-17")),
+    post_prefix("/api/watch/", Ported("rust-17")),
     post_prefix("/api/notifications/", Ported("rust-14")),
     post_prefix("/api/promises/", Ported("rust-09")),
     post("/api/tasks", Ported("rust-09")),
@@ -218,7 +221,10 @@ pub struct State {
     pub dist: PathBuf,
     response_cache: crate::response_cache::ResponseCache,
     /// The Python handler's private port; 0 while none answers.
-    pub backend: AtomicU16,
+    pub backend: Arc<AtomicU16>,
+    /// Starts the handler on the first forwarded request; unset with no
+    /// interpreter.
+    on_demand: OnceLock<Backend>,
     /// `telemetry._views_seen`: the (view, local day) pairs that already
     /// wrote `web.view`. Server-instance scope: it lives and dies with this
     /// `State`, like the Python handler's module set in its own process.
@@ -432,8 +438,28 @@ impl State {
             tab_key: new_tab_key(),
             dist,
             response_cache: Default::default(),
-            backend: AtomicU16::new(0),
+            backend: Arc::new(AtomicU16::new(0)),
+            on_demand: OnceLock::new(),
             views_seen: Mutex::new(HashSet::new()),
+        }
+    }
+
+    /// Start the Python handler only when a request needs it.
+    pub fn handler_on_demand(&self, python: PathBuf) {
+        let _ = self.on_demand.set(Backend::new(
+            python,
+            self.ctx.root.clone(),
+            Arc::clone(&self.backend),
+            Limits::default(),
+        ));
+    }
+
+    /// The handler's port, after starting it when it is not up; 0 when none
+    /// answers.
+    pub fn backend_port(&self) -> u16 {
+        match self.on_demand.get() {
+            Some(backend) => backend.port(),
+            None => self.backend.load(Ordering::SeqCst),
         }
     }
 
@@ -561,7 +587,7 @@ impl State {
     }
 
     /// `web_token()`: the stable token, made when missing or expired, under `day/web.lock`.
-    fn web_token(&self) -> String {
+    pub fn web_token(&self) -> String {
         let root = self.root();
         let _ = std::fs::create_dir_all(root.join("day"));
         let lock = std::fs::OpenOptions::new()
@@ -733,6 +759,11 @@ impl State {
 
     fn native_get(&self, path: &str) -> Option<J> {
         match path {
+            // Python's answer: the server is up and takes this token.
+            "/api/ping" => Some(json::obj(vec![
+                ("ok", J::Bool(true)),
+                ("warm", json::s(self.response_cache.warm_state(&self.ctx))),
+            ])),
             "/api/config" => crate::views::config_get(&self.ctx),
             "/api/agents" => crate::views::agents_get(&self.ctx),
             "/api/feed/health" => crate::views::feed_health_get(&self.ctx),
@@ -810,6 +841,7 @@ impl State {
 
     /// Warm open asks for this serving process. The thread is dropped on process exit.
     pub fn start_asks_warmer(self: &Arc<Self>) {
+        self.response_cache.warmer_starts();
         let state = Arc::downgrade(self);
         std::thread::spawn(move || {
             let mut last = None;
@@ -932,6 +964,9 @@ impl State {
             "/api/drill/voice" => crate::drill_views::voice(&self.ctx, &parsed),
             p if crate::work_rest::posts(p) => crate::work_rest::post(&self.ctx, p),
             p if p.starts_with("/api/actions/") => crate::actions_run::post(p, &parsed),
+            p if p.starts_with("/api/watch/") && parsed.is_object() => {
+                crate::watch_acts::post(&self.ctx, p)
+            }
             "/api/jobs/choose" | "/api/jobs/unchoose" => {
                 crate::jobs_views::post(&self.ctx, &self.dist, path, &parsed)
             }
@@ -1139,7 +1174,7 @@ fn serve_one(state: &State, stream: TcpStream) {
             let _ = write_answer(&mut stream, &response, req.http09);
         }
         Outcome::Forward(_step) => {
-            let port = state.backend.load(Ordering::SeqCst);
+            let port = state.backend_port();
             let answer = if port == 0 {
                 Err(std::io::Error::other("no backend"))
             } else {
@@ -1165,15 +1200,16 @@ fn serve_one(state: &State, stream: TcpStream) {
                     let _ = stream.write_all(raw);
                 }
                 Err(_) => {
+                    let message = if state.on_demand.get().is_none() {
+                        NO_PYTHON.to_owned()
+                    } else {
+                        format!(
+                            "the Python handler behind the native web server did not answer ({SIGN_IN})"
+                        )
+                    };
                     let _ = write_answer(
                         &mut stream,
-                        &send_json(
-                            502,
-                            &json::error(format!(
-                                "the Python handler behind the native web server did not answer ({SIGN_IN})"
-                            )),
-                            &[],
-                        ),
+                        &send_json(502, &json::error(message), &[]),
                         req.http09,
                     );
                 }
@@ -1233,6 +1269,26 @@ pub fn bind(port: u16) -> std::io::Result<TcpListener> {
     }
 }
 
+extern "C" fn stop(_signal: libc::c_int) {
+    // SAFETY: _exit is async-signal-safe. It also closes the handler's pipe.
+    unsafe {
+        libc::_exit(0);
+    }
+}
+
+/// Stop with exit 0 on each of `signals`. Others keep their default.
+pub fn exit_on_signals(signals: &[libc::c_int]) {
+    // SAFETY: installs a handler that only calls async-signal-safe functions.
+    unsafe {
+        for &signal in signals {
+            libc::signal(
+                signal,
+                stop as extern "C" fn(libc::c_int) as libc::sighandler_t,
+            );
+        }
+    }
+}
+
 /// Accept forever, one thread per connection (like `ThreadingHTTPServer`).
 pub fn run(listener: TcpListener, state: Arc<State>) {
     for stream in listener.incoming() {
@@ -1249,6 +1305,7 @@ mod tests {
     #[test]
     fn every_route_has_one_owner_and_unknown_get_stays_native() {
         assert_eq!(owner("GET", "/api/changes"), Some(Native));
+        assert_eq!(owner("GET", "/api/ping"), Some(Native));
         assert_eq!(owner("GET", "/api/focus/now"), Some(Ported("rust-09")));
         assert_eq!(owner("GET", "/api/focus"), Some(Python("rust-09")));
         assert_eq!(

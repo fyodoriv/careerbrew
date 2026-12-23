@@ -1,9 +1,12 @@
 //! Cached native responses. Each server owns its entries and rebuild locks;
 //! requests and the warmer share them until that server stops.
 
-use crate::{day_views, focus_views, json, token, version, work_page, work_rest, work_views};
+use crate::{
+    day_views, focus_views, jobs_views, json, token, version, work_page, work_rest, work_views,
+};
 use careerbrew_vault::transfer::Context;
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -16,6 +19,8 @@ pub(crate) enum View {
     Projects,
     Work,
     DayLog,
+    /// The job search command center.
+    Search,
     /// One of `focus_views::BLOCKS`.
     Focus(&'static str),
 }
@@ -25,6 +30,7 @@ impl View {
     const PROJECTS: &str = "/api/work/projects";
     const WORK: &str = "/api/work";
     const DAY_LOG: &str = "/api/daylog";
+    const SEARCH: &str = "/api/jobs/search";
 
     pub(crate) fn from_path(path: &str) -> Option<Self> {
         match path {
@@ -32,6 +38,7 @@ impl View {
             Self::PROJECTS => Some(Self::Projects),
             Self::WORK => Some(Self::Work),
             Self::DAY_LOG => Some(Self::DayLog),
+            Self::SEARCH => Some(Self::Search),
             _ => {
                 let block = path.strip_prefix("/api/focus/")?;
                 let block = focus_views::BLOCKS.iter().find(|b| **b == block)?;
@@ -44,7 +51,9 @@ impl View {
         let now = token::local_now(ctx);
         match self {
             Self::Asks | Self::DayLog => now.format("%Y-%m-%dT%H:%M%:z").to_string(),
-            Self::Projects | Self::Work | Self::Focus(_) => now.date_naive().to_string(),
+            Self::Projects | Self::Work | Self::Search | Self::Focus(_) => {
+                now.date_naive().to_string()
+            }
         }
     }
 
@@ -54,6 +63,7 @@ impl View {
             Self::Projects => work_views::work_projects(ctx),
             Self::Work => work_page::work(ctx),
             Self::DayLog => return day_views::daylog_get(ctx),
+            Self::Search => jobs_views::search(ctx),
             Self::Focus(block) => focus_views::block(ctx, block),
         }?;
         Some(json::dumps(&data).into_bytes())
@@ -63,10 +73,14 @@ impl View {
 #[derive(Default)]
 pub(crate) struct ResponseCache {
     entries: Mutex<Entries>,
+    /// The data version the warmer last built; `None` before it ran.
+    warmed: Mutex<Option<String>>,
+    warming: AtomicBool,
     asks_rebuild: Mutex<()>,
     projects_rebuild: Mutex<()>,
     work_rebuild: Mutex<()>,
     daylog_rebuild: Mutex<()>,
+    search_rebuild: Mutex<()>,
     focus_rebuild: Mutex<()>,
 }
 
@@ -101,6 +115,7 @@ impl ResponseCache {
             View::Projects => &self.projects_rebuild,
             View::Work => &self.work_rebuild,
             View::DayLog => &self.daylog_rebuild,
+            View::Search => &self.search_rebuild,
             View::Focus(_) => &self.focus_rebuild,
         };
         let _rebuild = lock.lock().expect("response cache rebuild");
@@ -116,7 +131,26 @@ impl ResponseCache {
         *last = Some(version.clone());
         let ttl = Duration::from_secs(token::cache_seconds(ctx));
         if !ttl.is_zero() {
-            let _ = self.response(ctx, View::Asks, View::ASKS, version, ttl);
+            let _ = self.response(ctx, View::Asks, View::ASKS, version.clone(), ttl);
+        }
+        if let Ok(mut warmed) = self.warmed.lock() {
+            *warmed = Some(version);
+        }
+    }
+
+    pub(crate) fn warmer_starts(&self) {
+        self.warming.store(true, Ordering::SeqCst);
+    }
+
+    /// `ResponseCache.warm_state`: `off` with no warmer, `busy` while new
+    /// data waits for it, `done` when it built the current version.
+    pub(crate) fn warm_state(&self, ctx: &Context) -> &'static str {
+        match self.warmed.lock().ok().and_then(|w| w.clone()) {
+            // Python's warmer is busy from its start to the first build.
+            None if self.warming.load(Ordering::SeqCst) => "busy",
+            None => "off",
+            Some(built) if built == version::cache_version(&ctx.root) => "done",
+            Some(_) => "busy",
         }
     }
 
