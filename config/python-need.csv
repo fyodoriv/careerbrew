@@ -958,7 +958,7 @@ work.promise.accept,tty,native,handled
 work.promise.add,tty,native,handled
 work.promise.done,tty,native,handled
 work.promise.dropped,tty,native,handled
-work.promise.list,tty,python,exit-64
+work.promise.list,tty,native,handled
 work.promise.outcomes,tty,native,handled
 work.promise.scan,tty,native,handled
 work.promise.stats,tty,native,handled
@@ -966,15 +966,15 @@ work.promise.step,tty,native,handled
 work.promo,tty,native,handled
 work.proofs.correct,tty,native,handled
 work.proofs.import,tty,native,handled
-work.proofs.list,tty,python,exit-64
+work.proofs.list,tty,native,handled
 work.proofs.retire,tty,native,handled
 work.proofs.save,tty,native,handled
-work.proofs.view,tty,python,exit-64
+work.proofs.view,tty,native,handled
 work.review-ask,tty,native,handled
 work.session.ask,tty,native,handled
 work.session.end,tty,native,handled
 work.session.handoff,tty,native,handled
-work.session.list,tty,python,exit-64
+work.session.list,tty,native,handled
 work.session.open,tty,native,handled
 work.session.pr-state,tty,native,handled
 work.standup,tty,native,handled
