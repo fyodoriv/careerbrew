@@ -252,6 +252,8 @@ fn result_titles(rows: &[Canon], zone: chrono_tz::Tz, stdout: &mut String) -> Op
     for row in rows {
         let Canon::Map(pairs) = row else { return None };
         let text = stored_text(lookup(pairs, "at").ok()?)?;
+        let expanded = super::rust16::expand_minute_stamp(text);
+        let text = expanded.as_deref().unwrap_or(text);
         // Python puts undated rows first. Defer unfamiliar date forms and
         // ambiguous local times before printing anything.
         let at = if !text.bytes().any(|c| c.is_ascii_digit()) {

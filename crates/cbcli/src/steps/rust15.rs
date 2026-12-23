@@ -158,8 +158,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "day.question.check-text" => one(question_check_text(args, ctx)?),
         "day.question.stamp" => one(question_stamp(args, ctx)?),
         "day.render" => one(day_render(ctx)?),
-        "day.end" if args.flag("json") => day_end(args, ctx),
-        "day.end" => one(day_end(args, ctx)?),
+        "day.end" => day_end(args, ctx, &terms),
         _ => None,
     }
 }
@@ -2339,6 +2338,57 @@ fn asked_json(q: &Value, state: &str, why: &str, text: &mut String) -> Option<()
     Some(())
 }
 
+/// Read the stored field order before any recheck can close a question.
+fn owner_question_keys(root: &Path, open: &[Value]) -> Option<std::collections::BTreeMap<String, Vec<String>>> {
+    let mut days = std::collections::BTreeMap::new();
+    let mut keys = std::collections::BTreeMap::new();
+    for question in open {
+        let day = question["day"].as_str()?;
+        let id = question["id"].as_str()?;
+        let stored = match days.entry(day) {
+            std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+            std::collections::btree_map::Entry::Vacant(entry) => {
+                entry.insert(read_json(root, &format!("day/work-{day}.json"))?)
+            }
+        };
+        let Canon::Map(fields) = list(get(stored, "questions"))?
+            .iter()
+            .rev()
+            .find(|record| string(record, "id") == Some(id))?
+        else {
+            return None;
+        };
+        let mut ordered = fields
+            .iter()
+            .map(|(key, _)| match key {
+                Canon::Str(key) => Some(key.clone()),
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>()?;
+        ordered.extend(["day", "age", "state", "why"].map(str::to_owned));
+        keys.insert(id.to_owned(), ordered);
+    }
+    Some(keys)
+}
+
+fn owner_asked_json(q: &Value, keys: &[String], text: &mut String) -> Option<()> {
+    let fields = q.as_object()?;
+    if fields.len() != keys.len() {
+        return None;
+    }
+    text.push('{');
+    for (index, key) in keys.iter().enumerate() {
+        if index > 0 {
+            text.push_str(", ");
+        }
+        crate::render::py_string(key, text);
+        text.push_str(": ");
+        py_json(fields.get(key)?, text)?;
+    }
+    text.push('}');
+    Some(())
+}
+
 /// Run local rechecks through the same provider as day start.
 fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String], show: bool) -> Option<Outcome> {
     use careerbrew_workday::questions;
@@ -2354,9 +2404,12 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String], show: bool) -> O
     carried_days_ok(root)?;
     let day = careerbrew_workday::today();
     let open = questions::open_records(root, day).ok()?;
-    if show && args.flag("json") && !open.is_empty() {
-        return None;
-    }
+    let json = args.flag("json");
+    let owner_keys = if show && json {
+        Some(owner_question_keys(root, &open)?)
+    } else {
+        None
+    };
     for q in &open {
         if show {
             super::rust16::question_text(q)?;
@@ -2382,27 +2435,36 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String], show: bool) -> O
             _ => {}
         }
     }
-    let got = match questions::recheck(root, day, &super::rust28b::day::rest::StartRechecks) {
-        Ok(got) => got,
-        Err(_) => {
-            return Some(workday_fail(
-                "could not recheck the saved questions",
-                "US-104",
-            ))
-        }
+    let failed = || workday_fail("could not recheck the saved questions", "US-104");
+    let Ok(got) = questions::recheck(root, day, &super::rust28b::day::rest::StartRechecks) else {
+        return Some(failed());
     };
+    Some(render_question_recheck(got, json, show, owner_keys.as_ref(), terms).unwrap_or_else(failed))
+}
+
+fn render_question_recheck(
+    got: Value,
+    json: bool,
+    show: bool,
+    owner_keys: Option<&std::collections::BTreeMap<String, Vec<String>>>,
+    terms: &[String],
+) -> Option<Outcome> {
     let ask = got["ask"].as_array()?;
     let dropped = got["dropped"].as_array()?;
     let agent = value_names(got.get("agent"))?;
     let deferred = value_names(got.get("deferred"))?;
     let mut text = String::new();
-    if args.flag("json") {
+    if json {
         text.push_str(&format!("{{\"checked\": {}, \"ask\": [", got["checked"]));
         for (index, q) in ask.iter().enumerate() {
             if index > 0 {
                 text.push_str(", ");
             }
-            asked_json(q, q["state"].as_str()?, q["why"].as_str()?, &mut text)?;
+            if let Some(keys) = owner_keys {
+                owner_asked_json(q, keys.get(q["id"].as_str()?)?, &mut text)?;
+            } else {
+                asked_json(q, q["state"].as_str()?, q["why"].as_str()?, &mut text)?;
+            }
         }
         text.push_str("], \"dropped\": [");
         for (index, q) in dropped.iter().enumerate() {
@@ -2782,7 +2844,7 @@ fn day_render(ctx: &Ctx) -> Option<Outcome> {
 }
 
 /// Finish a new work day or read back the saved end result.
-fn day_end(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn day_end(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let root = ctx.root.as_path();
     let settings = pin_clock(root)?;
     let day = careerbrew_workday::today();
@@ -2814,22 +2876,27 @@ fn day_end(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     read_json(root, "day/loops.json")?;
     let loops = careerbrew_workexec::watch::status(root).ok()?;
     let running = loops["running"].as_array()?;
-    let stdout = if args.flag("json") {
-        super::rust28b::day::run::ended_json(end, running, hidden, &plan.steps)?
-    } else {
-        if !running.is_empty() {
-            return None;
-        }
-        format!(
-            "end of day: already ended at {at} (by {by}); nothing changed. The PM draft is on the Dashboard: careerbrew open --view dashboard\n"
+    let status = i32::from(!running.is_empty());
+    let answer = if args.flag("json") {
+        let json = super::rust28b::day::run::ended_json(end, running, hidden, &plan.steps)?;
+        out(json, status)
+    } else if running.is_empty() {
+        out(
+            say_text(
+                &format!("end of day: already ended at {at} (by {by}); nothing changed. The PM draft is on the Dashboard: careerbrew open --view dashboard"),
+                terms,
+            ),
+            0,
         )
+    } else {
+        end_first::ended_text(end, running, hidden, &plan.steps, terms)?
     };
     lock_beside(root, "day", &format!("work-{day}.json"))?;
     if hidden {
         plan_locks(root, &plan)?;
     }
     let _ = crate::steps::rust30::record_day(ctx);
-    Some(out(stdout, i32::from(!running.is_empty())))
+    Some(answer)
 }
 
 fn session_pr_state(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
@@ -2889,6 +2956,8 @@ fn day_active(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let mut active = false;
     if get(&data, "end").is_none() {
         if let Some(at) = get(&data, "start").and_then(|s| string(s, "at")) {
+            let expanded = super::rust16::expand_minute_stamp(at);
+            let at = expanded.as_deref().unwrap_or(at);
             // An aware ISO timestamp needs a four-digit year and more
             // than a date. A parsed local time without an offset is inactive.
             // Leave other ISO spellings to datetime.fromisoformat.

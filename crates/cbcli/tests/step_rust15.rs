@@ -1604,6 +1604,33 @@ fn day_end_on_an_ended_day_matches_python() {
     }
 }
 
+#[test]
+fn repeated_day_end_reports_running_loops_in_text() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "end-still-running",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/work-2026-11-20.json",
+                r#"{"day":"2026-11-20","handled":{},"rows":[],"end":{"at":"2026-11-20T08:30+00:00","by":"owner","pm":{"edited":true,"lines":3,"checks":0,"unlinked":1},"handoff":{"prs":1,"questions":2,"other":0},"page":""}}"#,
+            ),
+            (
+                "day/loops.json",
+                r#"{"passes":[],"inputs":{},"loops":[{"kind":"monitor","id":"synth-monitor","step":"/careerbrew","day":"2026-11-20","started":"2026-11-20T08:10+00:00","stopped":""},{"kind":"session","id":"synth-session","step":"","day":"2026-11-20","started":"2026-11-20T08:15+00:00","stopped":""}]}"#,
+            ),
+        ],
+    });
+    let args = ["day", "end"];
+    let (report, _) = compare_live(&home, &args, true, "running loops after end");
+    assert_eq!(report.code, Some(1));
+    assert!(report.stdout.contains("waiting for 2 loop(s)"));
+    assert!(report.stdout.contains("day loop stop --id synth-monitor"));
+    assert!(report.stdout.contains("work session end synth-session"));
+    assert_same_tty(&home, &args, "owner sees the running loops after end");
+}
+
 const PAGES_OFF_TERMS: &[(&str, &str)] = &[PAGES_OFF[0], PAGES_OFF[1], SAY_TERMS];
 
 const ENDED_TERMS: &[(&str, &str)] = &[ENDED[0], ENDED[1], SAY_TERMS];
@@ -1788,6 +1815,10 @@ fn route302_day_active() {
     const CASES: &[&[(&str, &str)]] = &[
         &[(DAY, r#"{}"#)],
         &[(DAY, r#"{"start":{"at":"2026-11-20T08:00:00+00:00"}}"#)],
+        &[(DAY, r#"{"start":{"at":"2026-11-20T08:00+00:00"}}"#)],
+        &[(DAY, r#"{"start":{"at":"2026-11-20T08:00Z"}}"#)],
+        &[(DAY, r#"{"start":{"at":"2026-11-20T08:00"}}"#)],
+        &[(DAY, r#"{"start":{"at":"2026-11-20T09:01+00:00"}}"#)],
         &[(DAY, r#"{"start":{"at":"2026-11-20T04:30:00-04:00"}}"#)],
         &[(
             DAY,

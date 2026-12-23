@@ -72,7 +72,42 @@ fn terminal_questions_and_team_match_python() {
     );
     let json = ["day", "question", "recheck", "--json"];
     common::assert_same_tty(&empty, &json, "empty recheck JSON");
-    common::native_tty_refusal(&home, &json, "full JSON keeps stored key order");
+    common::assert_same_tty(&home, &json, "owner JSON keeps stored key order");
+    assert!(common::native_terminal(&home, &json)
+        .stdout
+        .contains("review quillstone today?"));
+}
+
+#[test]
+fn day_results_shows_titles_with_minute_precision_timestamps() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "results-minute-timestamps",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "day/2026-11-20.jsonl",
+                concat!(
+                    r#"{"kind":"pr","id":"later","title":"Later","at":"2026-11-20T10:10+00:00"}"#,
+                    "\n",
+                    r#"{"kind":"pr","id":"earlier","title":"Earlier","at":"2026-11-20T08:30Z"}"#,
+                    "\n",
+                ),
+            ),
+        ],
+    });
+    let args = ["day", "results", "--show"];
+    assert_same_tty(&home, &args, "minute precision result clocks");
+    let report = native_terminal(&home, &args);
+    assert!(
+        report
+            .stdout
+            .contains("- 08:30 [pr] Earlier\n- 10:10 [pr] Later"),
+        "{}",
+        report.stdout,
+    );
 }
 
 fn checked_pair(home: &Home, side: Side) -> Observed {
