@@ -189,7 +189,7 @@ to replace a project's standing instructions.
 If another writer saves while `data edit work/projects.yaml` is open,
 the editor refuses the stale save. Reopen the file and apply the edit again.
 
-`work project check <name> --since` lists sources to read without changing their check times.
+`work project check <name> --since` lists sources to read without changing their check times. For a local document or memory source it checks the file timestamp.
 Rust can report unread sources, explicit references and remote sources when reading is off.
 
 - **Actions** — `work.priority.show`, `work.priority.set`, `work.priority.remove`, `work.project.add`, `work.project.set`, `work.project.import`, `work.project.source`, `work.project.check`, `work.project.list`, `work.project.archive`, `work.project.unarchive`, `work.project.remove`, `work.project.show`
