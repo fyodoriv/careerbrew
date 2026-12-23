@@ -124,13 +124,43 @@ def inputs():
         "../src/Agentfile.yaml": "workSteps: []\n",
     }
     signed_in = {**clean, "settings.yaml": clean["settings.yaml"].replace("/usr/bin/false", "/usr/bin/true")}
-    done = json.dumps({"at": "", "attempt": 0, "ended": "", "error_class": "", "link": "", "needs_you": "", "next": "", "retry": False, "seconds": None, "started": "", "status": "done", "step": "/careerbrew", "summary": "", "timed_out": False, "verify": ""}, sort_keys=True)
+    done = json.dumps(
+        {
+            "at": "",
+            "attempt": 0,
+            "ended": "",
+            "error_class": "",
+            "link": "",
+            "needs_you": "",
+            "next": "",
+            "retry": False,
+            "seconds": None,
+            "started": "",
+            "status": "done",
+            "step": "/careerbrew",
+            "summary": "",
+            "timed_out": False,
+            "verify": "",
+        },
+        sort_keys=True,
+    )
     edit = [f"day/work-{DAY}.json", '"rows": []', f'"rows": [{done}]']
     for name, files in (("check-browser-waits-for-signin", clean), ("check-browser-after-signin", signed_in)):
         first.append(case(name, ["check", "--json"], files, before=morning, edit=edit))
     # Yesterday's question from the plugin, rechecked by a command. The plugin
     # was added without `--allow-exec`, so the command must not run.
-    question = {"id": "q-demo", "step": "/demo-notes", "text": "Is the demo page up?", "options": [], "pick": "", "createdAt": "2026-11-04T09:00:00+00:00", "recheck": "/usr/bin/touch <base>/marker", "source": "plugin:demo", "closed": "", "closedAt": ""}
+    question = {
+        "id": "q-demo",
+        "step": "/demo-notes",
+        "text": "Is the demo page up?",
+        "options": [],
+        "pick": "",
+        "createdAt": "2026-11-04T09:00:00+00:00",
+        "recheck": "/usr/bin/touch <base>/marker",
+        "source": "plugin:demo",
+        "closed": "",
+        "closedAt": "",
+    }
     asked = {
         **home,
         "day/work-2026-11-04.json": json.dumps({"day": "2026-11-04", "handled": {}, "rows": [], "questions": [question]}),
