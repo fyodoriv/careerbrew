@@ -4,7 +4,9 @@ name: noise floor
 # (task rust-00-measure-noise-floors; docs/rust-migration.md, "Noise floors and
 # normalization rules"). Each job runs the step's baseline twice on a clean
 # checkout, then `migration noise-floor` on each record, and prints the two
-# content-free proposals to the log and the job summary. Registering a floor
+# content-free proposals to the log and the job summary, with the paired A/A
+# ratio of the two baselines' oracle statistics (the ratio `decide` judges:
+# baseline 2 as the candidate, baseline 1 as the oracle). Registering a floor
 # stays a reviewed edit of xtask/src/noise_floor.rs that names this run id.
 # Register a proposal only when both baselines of an OS agree within 3x and
 # `registrable` is true. The `runs` input sets the samples per baseline.
@@ -90,5 +92,15 @@ jobs:
             for n in 1 2; do
               jq -c '{cpu_us: [.samples[].tree_cpu_us], rss_bytes: [.samples[].tree_max_rss_bytes], summary: .summary}' "$out/baseline-$n.json"
             done
+            echo '```'
+            echo "Paired A/A ratio (baseline 2 as the candidate, baseline 1 as the oracle):"
+            echo '```json'
+            jq -n \
+              --argjson one "$(cat "$out/floor-1.json")" \
+              --argjson two "$(cat "$out/floor-2.json")" \
+              '{cpu_p95_ratio: ($two.oracle_cpu_p95_us / $one.oracle_cpu_p95_us),
+                rss_max_ratio: ($two.oracle_rss_max_bytes / $one.oracle_rss_max_bytes),
+                within_1_10: (($two.oracle_cpu_p95_us <= $one.oracle_cpu_p95_us * 1.10)
+                  and ($two.oracle_rss_max_bytes <= $one.oracle_rss_max_bytes * 1.10))}'
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
