@@ -484,14 +484,27 @@ fn day_loop_active_watcher_refuses_before_marking_stopped() {
     });
     let holder = std::fs::File::create(home.data.join("day/watch.lock")).unwrap();
     holder.lock().unwrap();
-    let got = observe_current(&home, &["day", "loop", "end"], &Side::Native);
-    assert_eq!(got.code, Some(2));
-    assert!(got.stdout.contains("stop the watcher and retry"));
-    assert_eq!(
-        std::fs::read_to_string(home.data.join("day/loops.json")).unwrap(),
-        ACTIVE
-    );
-    assert!(!home.data.join("day/watch.json").exists());
+    let args = ["day", "loop", "end"];
+    let got = observe_current(&home, &args, &Side::Native);
+    assert_eq!(got.code, Some(64));
+    assert!(got.stdout.is_empty() && got.events.is_empty(), "{got:?}");
+    let loops = home.data.join("day/loops.json");
+    let watcher = home.data.join("day/watch.json");
+    assert_eq!(std::fs::read_to_string(&loops).unwrap(), ACTIVE);
+    assert!(!watcher.exists());
+
+    // Let the live watcher release the lock. The legacy path still has to
+    // stop the registered loop, update the watcher state and report success.
+    drop(holder);
+    let python = observe_current(&home, &args, &Side::Python);
+    assert_eq!(python.code, Some(0), "{python:?}");
+    let load =
+        |path| serde_json::from_slice::<serde_json::Value>(&std::fs::read(path).unwrap()).unwrap();
+    assert!(load(loops)["loops"][0]["stopped"]
+        .as_str()
+        .unwrap()
+        .starts_with("2026-11-20T09:00"));
+    assert_eq!(load(watcher)["state"], "off");
 }
 
 #[test]
