@@ -166,6 +166,7 @@ Today's plan uses the time left in the workday, including when you approve a goa
 ### Work evidence and day watcher
 
 **Work · Rank 5.** `careerbrew work collect`, `careerbrew day watch`, `careerbrew day results`. [Workflow guide](integrations.md).
+On a permitted terminal, `day results --show` lists titles in chronological order with local times. Undated rows come first.
 
 **Setup (3/5)** — Repositories or approved work sources and watcher setup.
 

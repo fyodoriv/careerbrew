@@ -1,5 +1,5 @@
 //! Native CLI handlers owned by `rust-17` (see `steps/mod.rs`): the
-//! results-of-the-day count (`day results`) and the promise list (`work
+//! results of the day (`day results`) and the promise list (`work
 //! promise list`).
 //!
 //! Promise outcomes and stats read committed observations under the
@@ -10,7 +10,7 @@
 //! read before any write.
 //!
 //! Readers refuse (exit 64, Python runs it) when Python could
-//! show business text (a terminal or a policy grant), when the
+//! show business text under a plugin policy, when the
 //! clock is a form the two sides read differently (`rust16::pin_clock`),
 //! and when a stored value has a type or shape Python would print, sort or
 //! fail on differently. The promise writers (`add`, `done`, `dropped`,
@@ -66,7 +66,11 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let json = args.flag("json");
     match name {
         // The readers print one `say` text per row: the guarded form.
-        "day.results" => super::said(results(args, ctx)?, &terms, Said::Unknown),
+        "day.results" => {
+            let result = super::said(results(args, ctx)?, &terms, Said::Unknown)?;
+            super::rust24::make_dirs(&ctx.root, &["day"])?;
+            Some(result)
+        }
         "work.promise.list" => logged(
             "work.promise",
             printed(promise_list(args, ctx)?, &terms, json, Said::Unknown)?,
@@ -173,10 +177,6 @@ fn results(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if show && !super::unowned::utf8_stdout() {
         return None;
     }
-    // The titles sort by local time, which stays Python's.
-    if show && args.flag("show") {
-        return None;
-    }
     let root = ctx.root.as_path();
     pin_clock(root)?;
     let day = match args.text("date") {
@@ -191,19 +191,83 @@ fn results(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         None => careerbrew_workday::today().to_string(),
     };
-    let (count, summary) = summary(root, &day)?;
+    let rows = result_rows(root, &day)?;
+    let (count, summary) = result_summary(&rows)?;
     let mut stdout = format!(
         "results of {day}: {} item(s): {}\n",
         count,
         if summary.is_empty() { "none" } else { &summary }
     );
-    if args.flag("show") {
+    if show && args.flag("show") {
+        result_titles(&rows, careerbrew_tutor::local_zone(root), &mut stdout)?;
+    } else if args.flag("show") {
         stdout.push_str("titles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n");
     }
     Some(out(stdout, 0))
 }
 
+fn result_titles(rows: &[Canon], zone: chrono_tz::Tz, stdout: &mut String) -> Option<()> {
+    use chrono::{DateTime, Datelike, NaiveDateTime};
+    let mut timed = Vec::with_capacity(rows.len());
+    for row in rows {
+        let Canon::Map(pairs) = row else { return None };
+        let text = stored_text(lookup(pairs, "at").ok()?)?;
+        // Python puts undated rows first. Defer unfamiliar date forms and
+        // ambiguous local times before printing anything.
+        let at = if !text.bytes().any(|c| c.is_ascii_digit()) {
+            None
+        } else if super::rust16::stamp_form(text)? {
+            Some(
+                DateTime::parse_from_rfc3339(text)
+                    .ok()?
+                    .with_timezone(&zone),
+            )
+        } else {
+            let format = if text.len() == 16 {
+                "%Y-%m-%dT%H:%M"
+            } else {
+                "%Y-%m-%dT%H:%M:%S%.f"
+            };
+            Some(
+                NaiveDateTime::parse_from_str(text, format)
+                    .ok()?
+                    .and_local_timezone(zone)
+                    .single()?,
+            )
+        };
+        if at.is_some_and(|local| !(1..=9999).contains(&local.year())) {
+            return None;
+        }
+        let kind = match lookup(pairs, "kind").ok()? {
+            None => "None",
+            Some(Canon::Str(kind)) => kind.as_str(),
+            _ => return None,
+        };
+        let title = match lookup(pairs, "title").ok()? {
+            None => "",
+            Some(Canon::Str(title)) => title.as_str(),
+            _ => return None,
+        };
+        if kind.chars().chain(title.chars()).any(char::is_control) {
+            return None;
+        }
+        timed.push((at, kind, title));
+    }
+    timed.sort_by_key(|(at, _, _)| *at);
+    for (at, kind, title) in timed {
+        let when = at
+            .map(|t| t.format("%H:%M").to_string())
+            .unwrap_or_default();
+        stdout.push_str(&format!("- {when} [{kind}] {title}\n"));
+    }
+    Some(())
+}
+
 pub(super) fn summary(root: &std::path::Path, day: &str) -> Option<(usize, String)> {
+    result_summary(&result_rows(root, day)?)
+}
+
+fn result_rows(root: &std::path::Path, day: &str) -> Option<Vec<Canon>> {
     let context = store_of()?;
     let store = context.store();
     let path = root.join(format!("day/{day}.jsonl"));
@@ -214,9 +278,12 @@ pub(super) fn summary(root: &std::path::Path, day: &str) -> Option<(usize, Strin
     if odd_breaks(&text) {
         return None;
     }
-    let rows = store.read_jsonl(&path, true).ok()?;
+    store.read_jsonl(&path, true).ok()
+}
+
+fn result_summary(rows: &[Canon]) -> Option<(usize, String)> {
     let mut kinds: Vec<(String, usize)> = Vec::new();
-    for row in &rows {
+    for row in rows {
         let Canon::Map(pairs) = row else {
             return None;
         };

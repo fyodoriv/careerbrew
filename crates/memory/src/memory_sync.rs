@@ -608,6 +608,7 @@ pub fn sync_in(root: &Path) -> Result<Value> {
     })
 }
 
+// The zone warning is printed once per process; that rule lives in `zone`.
 pub use careerbrew_projects::zone::{local_zone, system_zone};
 
 pub fn local_naive(

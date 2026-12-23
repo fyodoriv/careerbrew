@@ -283,7 +283,7 @@ fn clock_form(text: &str) -> bool {
 /// the same way: `YYYY-MM-DDTHH:MM`, optional `:SS` and `.ffffff`, then
 /// nothing (naive) or, after seconds, `Z` or `+HH:MM`. Some(true) when it
 /// has an offset.
-fn stamp_form(text: &str) -> Option<bool> {
+pub(super) fn stamp_form(text: &str) -> Option<bool> {
     let b = text.as_bytes();
     if b.len() < 16 || !day_form(text.get(..10)?) || b[10] != b'T' {
         return None;
