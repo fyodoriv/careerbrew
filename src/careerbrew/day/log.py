@@ -711,12 +711,6 @@ class AlreadySentError(SendError):
     """The same update was posted today, or an earlier post of it did not finish."""
 
 
-def _note(name: str, **fields: str) -> None:
-    """Record an event; a failed event write changes nothing for the caller."""
-    with contextlib.suppress(Exception):
-        events.emit(name, **fields)
-
-
 def send_pm(text: str, *, to: str | None = None, again: bool = False) -> dict[str, Any]:
     """Post the PM update to Slack (`pm_send_via: slack`). Runs only on the owner's explicit Send (web) or `day send --yes`.
 
@@ -759,16 +753,19 @@ def send_pm(text: str, *, to: str | None = None, again: bool = False) -> dict[st
         pm_learn.save_sent(arrived, text, receipt={"channel": str(resp.get("channel") or ""), "ts": str(resp.get("ts") or "")})
     except Exception as exc:  # noqa: BLE001
         arrived = ""
-        _note("day.source.error", source_kind="pm-sent", error=type(exc).__name__)
+        with contextlib.suppress(Exception):  # a failed event write changes nothing
+            events.emit("day.source.error", source_kind="pm-sent", error=type(exc).__name__)
     with contextlib.suppress(Exception):
         pm_learn.settle_send(day, key, attempt, True)
-    _note("day.pm.send", status="ok", source_kind="slack")
+    with contextlib.suppress(Exception):
+        events.emit("day.pm.send", status="ok", source_kind="slack")
     if not arrived:
         return {**sent, "warning": NOT_SAVED}
     try:  # issue #238: the sent text is the day's final text; a learning error never fails a send that worked
         pm_learn.learn_sent(arrived)
     except (OSError, ValueError) as exc:
-        _note("day.source.error", source_kind="pm-sent", error=type(exc).__name__)
+        with contextlib.suppress(Exception):  # a failed event write changes nothing
+            events.emit("day.source.error", source_kind="pm-sent", error=type(exc).__name__)
     return sent
 
 
