@@ -348,6 +348,12 @@ fn reimport_restores_deleted_and_rewritten_decisions() {
             {"id":"notion-2", "question":"New question?", "answer":"Synthetic.", "tags":[], "topic":"general"}
         ])
     );
+    let bytes = c
+        .store()
+        .read_text(&c.root.join(NOTION), None, false)
+        .unwrap()
+        .unwrap();
+    assert_eq!(bytes, "cards:\n- id: notion-2\n  question: New question?\n  answer: Synthetic.\n  topic: general\n  tags: []\n");
     let sealed = fs::read(c.root.join(NOTION)).unwrap();
     assert!(sealed.starts_with(careerbrew_vault::MAGIC));
     assert_eq!(
@@ -712,7 +718,7 @@ fn reapply_preserves_distinct_deck_files_with_the_same_slug() {
     c.store()
         .write_json(
             &c.root.join(LEDGER),
-            &to_canon(&json!({"cards":{"second":{"action":"delete"}}})),
+            &to_canon(&json!({"cards":{"second":{"action":"rewrite","answer":"New text."}}})),
         )
         .unwrap();
     let before = [MINE, other].map(|f| fs::read(c.root.join(f)).unwrap());
@@ -753,13 +759,13 @@ fn check_compares_the_reviewed_answer_as_text() {
     let c = Case::new();
     c.seed_private(
         MINE,
-        &json!([{"id":"one","question":"How many?","answer":42}]),
+        &json!([{"id":"one","question":"How many?","answer":"42"}]),
     );
     c.store()
         .write_json(
             &c.root.join(LEDGER),
             &to_canon(&json!({
-                "cards":{"one":{"action":"rewrite","rules":rules(),"answer":"42"}}
+                "cards":{"one":{"action":"rewrite","rules":rules(),"answer":42}}
             })),
         )
         .unwrap();
@@ -767,7 +773,7 @@ fn check_compares_the_reviewed_answer_as_text() {
     assert!(report.contains("0 change(s) needed"));
     c.seed_private(
         MINE,
-        &json!([{"id":"one","question":"How many?","answer":43}]),
+        &json!([{"id":"one","question":"How many?","answer":"43"}]),
     );
     assert!(c
         .refresh(&["check", "--list"], 1)
