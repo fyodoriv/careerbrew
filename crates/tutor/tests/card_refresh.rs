@@ -692,3 +692,96 @@ fn a_bad_public_merge_and_an_invalid_deck_leave_every_card_in_place() {
     c.apply(json!([{"deck":"public","action":"delete","id":a["id"]}]));
     assert!(!c.public_file().exists());
 }
+
+#[test]
+fn reapply_preserves_distinct_deck_files_with_the_same_slug() {
+    let c = Case::new();
+    let other = "tutor/decks/Mine.yaml";
+    c.seed_private(
+        MINE,
+        &json!([{"id":"first","question":"One?","answer":"First."}]),
+    );
+    // On case-insensitive filesystems there cannot be two such files.
+    if c.root.join(other).exists() {
+        return;
+    }
+    c.seed_private(
+        other,
+        &json!([{"id":"second","question":"Two?","answer":"Second."}]),
+    );
+    c.store()
+        .write_json(
+            &c.root.join(LEDGER),
+            &to_canon(&json!({"cards":{"second":{"action":"delete"}}})),
+        )
+        .unwrap();
+    let before = [MINE, other].map(|f| fs::read(c.root.join(f)).unwrap());
+    run(c.native().arg("reapply"), 2);
+    assert_eq!(
+        before,
+        [MINE, other].map(|f| fs::read(c.root.join(f)).unwrap())
+    );
+}
+
+#[test]
+fn reapply_writes_numeric_answers_as_text_in_python_field_order() {
+    let c = Case::new();
+    let rows = json!([{"id":"one","question":"How many?","answer":"Old."}]);
+    c.seed_private(MINE, &rows);
+    c.store()
+        .write_json(
+            &c.root.join(LEDGER),
+            &to_canon(&json!({"cards":{"one":{"action":"rewrite","answer":42}}})),
+        )
+        .unwrap();
+    let bytes = || {
+        c.store()
+            .read_text(&c.root.join(MINE), None, false)
+            .unwrap()
+            .unwrap()
+            .into_bytes()
+    };
+    let want =
+        b"cards:\n- id: one\n  question: How many?\n  answer: '42'\n  topic: general\n  tags: []\n";
+    run(c.native().arg("reapply"), 0);
+    assert_eq!(bytes(), want);
+    assert_eq!(c.records(MINE)["cards"][0]["answer"], "42");
+}
+
+#[test]
+fn check_compares_the_reviewed_answer_as_text() {
+    let c = Case::new();
+    c.seed_private(
+        MINE,
+        &json!([{"id":"one","question":"How many?","answer":42}]),
+    );
+    c.store()
+        .write_json(
+            &c.root.join(LEDGER),
+            &to_canon(&json!({
+                "cards":{"one":{"action":"rewrite","rules":rules(),"answer":"42"}}
+            })),
+        )
+        .unwrap();
+    let report = c.refresh(&["check", "--list"], 0);
+    assert!(report.contains("0 change(s) needed"));
+    c.seed_private(
+        MINE,
+        &json!([{"id":"one","question":"How many?","answer":43}]),
+    );
+    assert!(c
+        .refresh(&["check", "--list"], 1)
+        .contains("drift-rewrite-lost"));
+}
+
+#[test]
+fn check_help_needs_no_home() {
+    let c = Case::new();
+    let help = run(
+        c.native()
+            .env_remove("CAREERBREW_HOME")
+            .args(["check", "--help"]),
+        0,
+    );
+    assert!(help.contains("usage:") && help.contains("check") && help.contains("--list"));
+}

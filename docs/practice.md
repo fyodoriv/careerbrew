@@ -140,8 +140,8 @@ The deck keeps improving: the `card-explainer` skill writes cards with `prompts/
 The `careerbrew-card-refresh` skill keeps the whole deck small and current: public and private cards alike. It checks each card against `prompts/card-rules.md` (five hard rules a script checks, and judgment rules with a source each: Wozniak's twenty rules, Matuschak, the Tech Interview Handbook, staff-engineer guides), then keeps, rewrites, merges, deletes, or adds cards.
 
 - Run `scripts/card-refresh.sh check` for native review counts. Add `--list` for IDs and reasons. Exit 1 means cards need review. Exit 2 means the command could not read the inputs or options.
-- Replace `check` with `export --deck public --needs` to print the cards that need work. The private deck contains personal text. Export it only to a trusted local destination. The reader never creates a missing key.
-- Use `reapply --dry-run` after an import to count cards to remove and rewrite. Run `reapply` to save only the changed decks. The native command refuses linked destinations or names that would select another file.
+- Replace `check` with `export --deck public --needs` to print the cards that need work. The private deck contains personal text. Export it only to a trusted local destination. The reader never creates a missing key. Without `CAREERBREW_HOME`, it uses the default data folder. Run `check --help` for options. A numeric answer and its text form count as the same review.
+- Use `reapply --dry-run` after an import to count cards to remove and rewrite. Run `reapply` to save only the changed decks. The native command refuses linked destinations or names that would select another file. It saves numeric answers as text and preserves the deck field order.
 - `scripts/card-refresh.sh check` ends with `rules <hash>: N change(s) needed`. The version still uses the full text of the rules file, including the original script name.
 - `apply <plan> --dry-run --keep` validates a plan and prints counts per action; `apply <plan>` writes it.
 - A rewrite or a merge target keeps its id, so its review history stays. A merged or deleted card stops being scheduled.
