@@ -382,7 +382,7 @@ fn update_only_uses_the_cache_with_a_plugin_and_preserves_it_on_refusal() {
 }
 
 #[test]
-fn day_start_update_only_refuses_other_checkouts() {
+fn day_start_update_only_reads_configured_steps_and_checkouts() {
     strict(NOW);
     let args = ["day", "start", "--update-only", "--json"];
     for (id, files) in [
@@ -408,7 +408,7 @@ fn day_start_update_only_refuses_other_checkouts() {
         ),
     ] {
         let h = start_home(id, files, "current", "0", false);
-        assert_refused(&h, &args, id);
+        assert_same(&h, &args, true, id);
     }
 }
 
@@ -1017,4 +1017,32 @@ fn update_only_displays_the_failed_dependency_in_both_formats() {
     let text = observe(&h, &args[..3], &Side::Native);
     assert_eq!(text.code, Some(1));
     assert!(text.stdout.contains("  dependencies: failed; repair this before starting /work\n    exit code 2\n    no index in ~/private\n    retry later\n"));
+}
+
+#[test]
+fn day_run_reads_the_previous_scheduled_day_and_sent_promises() {
+    strict(NOW);
+    let home = start_home(
+        "rust29o-used-schedule",
+        &[
+            PLAIN,
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nwork_days: [0, 2, 4]\nwork_end: '18:30'\n",
+            ),
+            (
+                "day/pm-sent-2026-11-18.md",
+                "Tomorrow\n- Review the synthetic milestone\n",
+            ),
+        ],
+        "current",
+        "0",
+        false,
+    );
+    common::assert_same(
+        &home,
+        &["day", "run", "--json"],
+        true,
+        "scheduled PM promises",
+    );
 }

@@ -733,6 +733,7 @@ pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         names.push(name.clone());
         sources.push((name, outs, step_source(root, step, &plan.installed)?));
     }
+    super::projects_ok(root)?;
     machine_ok(root)?;
     let role = machine_role(root)?;
     let day = careerbrew_workday::today();

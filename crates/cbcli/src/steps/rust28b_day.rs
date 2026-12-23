@@ -27,7 +27,7 @@
 //! - a plugin lock or unreadable redaction terms.
 use super::start::{primary_agents, refresh_one, shown, toplevel, which, NOT_TOUCHED};
 #[path = "rust28b_day_rest.rs"]
-mod rest;
+pub(crate) mod rest;
 #[path = "rust29o_day_run.rs"]
 pub(crate) mod run;
 use crate::args::Parsed;
@@ -1074,7 +1074,7 @@ fn reported_bodies(report: &Value, source: &str, required: &[&str]) -> Option<Ve
 
 /// The end of `start.labels`: each plugin's source checkout shows as
 /// `plugin:<name>`.
-fn plugin_labels(installed: &[Installed], labels: &mut Vec<(String, String)>) {
+pub(super) fn plugin_labels(installed: &[Installed], labels: &mut Vec<(String, String)>) {
     for p in installed.iter().filter(|p| !local_path(p).is_empty()) {
         if let Some(top) = toplevel(Path::new(local_path(p))) {
             let path = shown(&top);
@@ -1376,7 +1376,12 @@ pub(crate) fn projects_ok(root: &Path) -> Option<()> {
         let project = project.as_object()?;
         match project.get("promise") {
             Some(Value::Object(promise)) => {
-                if promise.get("source").and_then(Value::as_str) == Some("pm-update") {
+                if promise.get("source").and_then(Value::as_str) == Some("pm-update")
+                    && !promise
+                        .get("pm_day")
+                        .and_then(Value::as_str)
+                        .is_some_and(crate::steps::rust16::day_form)
+                {
                     return None;
                 }
             }
@@ -1806,7 +1811,7 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         )
         .ok()?;
     }
-    super::super::rust14::read_yaml(root, "work/projects.yaml")?;
+    projects_ok(root)?;
     machine_ok(root)?;
     let agents = primary_agents(&home)?;
     let agentfile = home.join(".config/agentbrew/Agentfile.yaml");

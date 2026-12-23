@@ -787,6 +787,12 @@ fn work_session_ask_refuses_what_it_cannot_copy() {
         files: PLAIN,
     });
     plant(&redact, ODD_PROFILE.0, ODD_PROFILE.1);
+    assert_same(
+        &home,
+        &["work", "session", "ask", "sess-1", "q", "--recheck", "true"],
+        true,
+        "local session command recheck",
+    );
     for (label, at, argv) in [
         (
             "two records of one id in a day",
@@ -800,11 +806,6 @@ fn work_session_ask_refuses_what_it_cannot_copy() {
                 "--recheck",
                 "https://example.com/questions/carried-question",
             ][..],
-        ),
-        (
-            "command recheck",
-            &home,
-            &["work", "session", "ask", "sess-1", "q", "--recheck", "true"][..],
         ),
         (
             "live sign-in probe",
@@ -1225,6 +1226,20 @@ fn the_work_day_plan_refuses_what_it_cannot_copy() {
         assert_same(&sealed, args, true, "sealed workday");
     }
     assert_same(&other, &["day", "check"], true, "work day with projects");
+    assert_same(
+        &home,
+        &[
+            "day",
+            "question",
+            "add",
+            "/careerbrew",
+            "q",
+            "--recheck",
+            "true",
+        ],
+        true,
+        "local day command recheck",
+    );
     let cases: &[(&str, &Home, &[&str])] = &[
         (
             "verify step",
@@ -1236,19 +1251,6 @@ fn the_work_day_plan_refuses_what_it_cannot_copy() {
             "a handled item it does not check",
             &home,
             &["day", "update", "/careerbrew", "--handled", "branch:synth"],
-        ),
-        (
-            "command recheck",
-            &home,
-            &[
-                "day",
-                "question",
-                "add",
-                "/careerbrew",
-                "q",
-                "--recheck",
-                "true",
-            ],
         ),
     ];
     for (label, at, argv) in cases {
@@ -1520,7 +1522,7 @@ fn day_render_and_end_redact_as_python() {
 }
 
 #[test]
-fn wave_nine_refuses_what_it_cannot_copy() {
+fn wave_nine_reads_used_project_and_command_records() {
     strict(NOW);
     let command = prepare_setup(&Setup {
         id: "wave9-refuse-command",
@@ -1555,7 +1557,7 @@ fn wave_nine_refuses_what_it_cannot_copy() {
         assert_same(&project, argv, true, "work day with projects");
     }
     let argv = ["day", "question", "recheck"];
-    assert!(!assert_same(&command, &argv, false, "command recheck"));
+    assert_same(&command, &argv, true, "command recheck");
 }
 
 #[test]
