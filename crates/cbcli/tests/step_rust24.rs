@@ -5001,6 +5001,16 @@ fn project_import_reads_recorded_sheets_with_the_same_merge_path() {
         "CAREERBREW_HTTP_FIXTURES",
         repo().join("tests/fixtures/http").to_str().unwrap(),
     );
+    same(
+        &home,
+        &[
+            "work",
+            "project",
+            "import",
+            "https://docs.google.com/spreadsheets/d/abc/edit",
+        ],
+        "recorded sheet import writes the same project",
+    );
     for link in [
         "https://docs.google.com/spreadsheets/d/sheet-cutline-q4/edit",
         "https://docs.google.com/spreadsheets/d/sheet-private/edit",

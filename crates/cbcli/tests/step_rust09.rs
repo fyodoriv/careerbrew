@@ -1085,6 +1085,7 @@ fn plugin_sources_keep_the_feed_guard_and_hide_linkedin_metrics() {
     );
     assert_refused_unwritten(&h, &["work", "feed", "pull"], "plugin sources");
     with_env(&mut h, "CAREERBREW_LLM", "off");
+    check(&h, &["work", "linkedin"], true, "metrics hidden");
     check(
         &h,
         &["work", "linkedin", "--role", "Engineer on 3 teams"],
