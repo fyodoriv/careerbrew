@@ -2153,7 +2153,7 @@ mod competing_goal {
             &crate::Env {
                 columns: None,
                 stdout_is_terminal: false,
-                caps: crate::events::Caps::from_env(|_| None),
+                caps: crate::events::Caps::from_env(|key| env::var(key).ok()),
             },
         );
         assert!(REPLACE.take().is_none(), "did not reach the final read");

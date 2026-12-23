@@ -11680,6 +11680,9 @@ tracked in issue #743.
 
 #### Owner goal queue (#1574, #303)
 
+The planner checks the same lock path that setup uses to save plugins.
+If that path exists, Python handles the plan.
+The two competing writer tests pass their isolated home to the router and require the other edit to run before the final read.
 After validation the writer reads the file again under the lock. It keeps
 new long-term goals and history. If the queue changed, Rust hands over
 before saving. Keeping a nearer interview leaves the replacement empty.
