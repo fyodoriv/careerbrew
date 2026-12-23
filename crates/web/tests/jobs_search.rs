@@ -20,31 +20,41 @@ struct Home {
     data: PathBuf,
 }
 
-fn home(recorded: &Value, files: &Value, sealed: bool) -> Home {
+fn home(recorded: &Value, case: &Value) -> Home {
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path().join("data");
-    let mut files = files.as_object().unwrap().clone();
+    let sealed = case["sealed"] == true;
+    let mut files = case["files"].as_object().unwrap().clone();
     if !sealed {
         files.insert(".plaintext".into(), json!(""));
     }
     for (name, text) in &files {
         write(&data, name, text.as_str().unwrap());
-        if let Some(seconds) = recorded["mtimes"][name].as_u64() {
-            let time = SystemTime::UNIX_EPOCH + Duration::from_secs(seconds);
-            let file = fs::File::options()
-                .write(true)
-                .open(data.join(name))
-                .unwrap();
-            file.set_modified(time).unwrap();
-        }
     }
-    let key = dir.path().join("key");
     if sealed {
+        let key = dir.path().join("key");
         let keys = |create| careerbrew_vault::synthetic::key_for_data(&data, &key, create);
         let store = careerbrew_vault::store::Store::new(&data, true, &keys);
         careerbrew_vault::bulk::encrypt_all(&store).unwrap();
     }
+    // Sealing rewrites files. Apply fixture times to the final state.
+    for (name, seconds) in recorded["mtimes"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .chain(case["mtimes"].as_object().into_iter().flatten())
+    {
+        let path = data.join(name);
+        if path.exists() {
+            set_mtime(&path, seconds.as_u64().unwrap());
+        }
+    }
     Home { dir, data }
+}
+
+fn set_mtime(path: &Path, seconds: u64) {
+    let time = SystemTime::UNIX_EPOCH + Duration::from_secs(seconds);
+    fs::File::open(path).unwrap().set_modified(time).unwrap();
 }
 
 fn write(data: &Path, name: &str, text: &str) {
@@ -100,6 +110,17 @@ fn ask(state: &State) -> Option<(u16, String, String)> {
     }
 }
 
+fn assert_miss_then_hit(state: &State, body: &Value, name: &str) {
+    let want = body.as_str().unwrap();
+    for cache in ["miss", "hit"] {
+        assert_eq!(
+            ask(state),
+            Some((200, want.to_owned(), cache.to_owned())),
+            "{name}: {cache}"
+        );
+    }
+}
+
 /// The server logs each answered read; the view itself must log nothing.
 fn only_read_rows(home: &Home, name: &str) {
     let log = fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap_or_default();
@@ -116,34 +137,45 @@ fn the_command_center_answers_like_python_or_forwards() {
     let cases = recorded["cases"].as_array().unwrap();
     for case in cases {
         let name = case["name"].as_str().unwrap();
-        let home = home(&recorded, &case["files"], case["sealed"] == true);
+        let home = home(&recorded, case);
+        let strategy = home.data.join("jobs/strategy.json");
+        let saved = fs::read(&strategy).ok();
         let state = front(&recorded, case["now"].as_str().unwrap(), &home);
         if case["native"] == false {
             assert_eq!(ask(&state), None, "{name}");
             assert!(!home.data.join("logs/events.jsonl").exists(), "{name}");
             continue;
         }
-        let want = case["want"].as_str().unwrap();
-        for cache in ["miss", "hit"] {
-            assert_eq!(
-                ask(&state),
-                Some((200, want.to_owned(), cache.to_owned())),
-                "{name}"
-            );
+        assert_miss_then_hit(&state, &case["want"], name);
+        if let Some(change) = case["change"].as_object() {
+            let path = change["path"].as_str().unwrap();
+            write(&home.data, path, change["text"].as_str().unwrap());
+            set_mtime(&home.data.join(path), change["mtime"].as_u64().unwrap());
+            assert_ne!(case["want"], change["want"], "{name}");
+            assert_miss_then_hit(&state, &change["want"], name);
         }
         only_read_rows(&home, name);
+        assert_eq!(fs::read(strategy).ok(), saved, "{name}");
+        assert!(!home.data.join("out/strategy.md").exists(), "{name}");
     }
 
-    let filled = &cases.iter().find(|case| case["name"] == "filled").unwrap()["files"];
+    let filled = cases.iter().find(|case| case["name"] == "filled").unwrap();
     for (name, file, text) in [
-        ("a report", "career-ops/reports/001-acme.md", "# Acme\n"),
         (
             "a switch file",
             "out/reports/job-switch-2026-11-01.json",
             "{}",
         ),
-        ("a news page", "out/reports/job-trends-2026-11-01.html", ""),
-        ("a tracker", "career-ops/data/applications.md", ""),
+        (
+            "a news script",
+            "out/reports/job-trends-2026-11-01.html",
+            "<script>raw text</script>",
+        ),
+        (
+            "an unreadable tracker shape",
+            "career-ops/data/applications.md",
+            "\u{1c}",
+        ),
         ("tutor clocks", "tutor/cards.json", "{}"),
         ("a teach log", "teach/steps.jsonl", ""),
         (
@@ -172,7 +204,7 @@ fn the_command_center_answers_like_python_or_forwards() {
             "current_pay_cad_year: '1'\ncurrent_hours_week: 40\n",
         ),
     ] {
-        let home = home(&recorded, filled, false);
+        let home = home(&recorded, filled);
         write(&home.data, file, text);
         let now = cases[0]["now"].as_str().unwrap();
         assert_eq!(ask(&front(&recorded, now, &home)), None, "{name}");

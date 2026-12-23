@@ -17,8 +17,8 @@
 //! Evidence splitting counts local sources and connectors when no plugin
 //! supplies evidence. Python handles shared files and any reinstall.
 //!
-//! `plugin add <folder> [--allow-exec]` takes the narrow path below in a
-//! plaintext home with no `profile.yaml`, else `plugin_install`. A missing
+//! `plugin add <folder> [--allow-exec]` takes the narrow path below for a
+//! simple local plugin, else `plugin_install`. A missing
 //! local path prints git's clone error. `plugin remove <name>` serves the
 //! "not installed" error, and removes the only installed plugin when it
 //! owns no command and there is no agent command fragment; it refuses
@@ -729,48 +729,6 @@ fn plugin_tree(base: &Path, dir: &Path, out: &mut Vec<(PathBuf, bool)>) -> Optio
     Some(())
 }
 
-/// `calendar.now_utc().isoformat(timespec="seconds")` for a pinned
-/// `CAREERBREW_NOW` in UTC (`...+00:00` or `...Z`); None for any other form
-/// (an unpinned clock differs between two runs).
-fn pinned_utc() -> Option<String> {
-    let now = std::env::var("CAREERBREW_NOW").ok()?;
-    let body = now
-        .strip_suffix("+00:00")
-        .or_else(|| now.strip_suffix('Z'))?;
-    let b = body.as_bytes();
-    if b.len() != 19
-        || b[4] != b'-'
-        || b[7] != b'-'
-        || b[10] != b'T'
-        || b[13] != b':'
-        || b[16] != b':'
-    {
-        return None;
-    }
-    let num = |from: usize, to: usize| -> Option<u32> {
-        let text = &body[from..to];
-        if text.bytes().all(|c| c.is_ascii_digit()) {
-            text.parse().ok()
-        } else {
-            None
-        }
-    };
-    let (year, month, day) = (num(0, 4)?, num(5, 7)?, num(8, 10)?);
-    let (hour, minute, second) = (num(11, 13)?, num(14, 16)?, num(17, 19)?);
-    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
-    let days = match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 if leap => 29,
-        2 => 28,
-        _ => return None,
-    };
-    if year < 1 || day < 1 || day > days || hour > 23 || minute > 59 || second > 59 {
-        return None;
-    }
-    Some(format!("{body}+00:00"))
-}
-
 /// One `events.emit(event, status="ok", **fields)` row, keys sorted;
 /// `fields` are rendered JSON values keyed by names that sort between
 /// `event` and `status`.
@@ -815,23 +773,13 @@ fn plain_root(ctx: &Ctx) -> bool {
     })
 }
 
-/// A plaintext data root (no sealed write can be made identical) that the
-/// vault context reads as Python does, with no redaction input but the
-/// plugin lock: `privacy.sensitive_terms` then reads only plugin terms.
-fn plain_plugin_home(ctx: &Ctx) -> Option<careerbrew_vault::transfer::Context> {
-    if !env_is_plain() {
-        return None;
-    }
-    for file in ["sensitive-terms.txt", "profile.yaml"] {
-        if !absent(&ctx.root.join(file))? {
-            return None;
-        }
-    }
-    if !plain_root(ctx) {
+/// The vault for a local install with no agent command fragment.
+fn plugin_home(ctx: &Ctx) -> Option<careerbrew_vault::transfer::Context> {
+    if !env_is_plain() || !plain_root(ctx) {
         return None;
     }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
-    if vault.root != ctx.root || vault.store().encryption_enabled() {
+    if vault.root != ctx.root {
         return None;
     }
     // Python's `plugins._sync_command_sources` rewrites an existing agent
@@ -844,7 +792,7 @@ fn plain_plugin_home(ctx: &Ctx) -> Option<careerbrew_vault::transfer::Context> {
 
 /// The plugin lock when it is `{"plugins": {}}` or `{"plugins": {<name>:
 /// entry}}` with an entry that owns no command; None for any other shape
-/// (another plugin, other keys, a sealed or unreadable file). Holds the
+/// (another plugin, other keys, or an unreadable file). Holds the
 /// prior entry, if any.
 type Entry = Vec<(Canon, Canon)>;
 
@@ -1012,14 +960,35 @@ fn refresh_installed(ctx: &Ctx) -> Option<Outcome> {
     super::plugin_install::serve_refresh(ctx, &store, &name, source, *allow_exec, first)
 }
 
+/// Confirm that the staged manifest still matches the reinstall plan.
+fn staged_plugin_confirmation(
+    staging: &Path,
+    expected: (&str, &str),
+    allow_exec: bool,
+    terms: &[String],
+) -> Option<String> {
+    let manifest =
+        std::fs::read_to_string(staging.join(careerbrew_setup::plugins::MANIFEST)).ok()?;
+    let (name, version) = strict_manifest(&manifest)?;
+    if (name.as_str(), version.as_str()) != expected {
+        return None;
+    }
+    let line = format!(
+        "added plugin {name} {version} (plugin:{name}), exec_allowed={}",
+        if allow_exec { "True" } else { "False" }
+    );
+    Some(say_text(&line, terms))
+}
+
 /// `plugins.add(source, allow_exec)` for a local folder holding a plain
-/// manifest (`strict_manifest`) and plain files, into a plaintext home
-/// with no other plugin, under a pinned clock. Git URLs, sealed homes,
-/// other plugins and any manifest beyond `name` and `version` go to Python.
+/// manifest (`strict_manifest`) and plain files, with no other plugin
+/// installed.
 fn plugin_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let vault = plain_plugin_home(ctx)?;
+    if !super::unowned::review_clock_ok() {
+        return None;
+    }
+    let vault = plugin_home(ctx)?;
     let store = vault.store();
-    let now = pinned_utc()?;
     let allow_exec = args.flag("allow_exec");
     let source = args.text("source")?;
     let expanded = crate::events::expand_user(source, std::env::var("HOME").ok())?;
@@ -1047,7 +1016,24 @@ fn plugin_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let (name, version) = strict_manifest(&std::fs::read_to_string(&manifest_file).ok()?)?;
+    let lock_path = ctx.root.join(super::PLUGIN_LOCK);
+    let _guard = careerbrew_vault::lock::acquire_parent(&lock_path).ok()?;
     let prior = plugin_lock(&store, &ctx.root, &name)?;
+    // Check the clock input without creating a key. Python rejects an
+    // invalid configured time zone instead of substituting UTC.
+    let settings = store
+        .read_yaml(&ctx.root.join("settings.yaml"), Canon::Null, false)
+        .ok()?;
+    match settings {
+        Canon::Null => {}
+        Canon::Map(fields) => match entry_get(&fields, "timezone") {
+            None | Some(Canon::Null) => {}
+            Some(Canon::Str(zone)) if zone.is_empty() || zone.parse::<chrono_tz::Tz>().is_ok() => {}
+            _ => return None,
+        },
+        _ => return None,
+    }
+    let now = super::plugin_install::install_stamp();
     let first = match &prior {
         None => now.clone(),
         Some(entry) => {
@@ -1070,9 +1056,8 @@ fn plugin_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !matches!(kind(&plugins)?, Kind::Absent | Kind::Dir) {
         return None;
     }
-    let staging = plugins.join(".staging");
     let dest = plugins.join(&name);
-    if !removable_tree(&staging)? || !removable_tree(&dest)? {
+    if !removable_tree(&dest)? {
         return None;
     }
     // `_migrate_legacy_commands` reads the old manifest when it is a file.
@@ -1084,47 +1069,79 @@ fn plugin_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         _ => return None,
     }
-    // Writes start here, in Python's order.
-    std::fs::create_dir_all(&plugins).ok()?;
-    let _ = std::fs::remove_dir_all(&staging);
-    std::fs::create_dir(&staging).ok()?;
-    for (relative, is_dir) in &tree {
-        let target = staging.join(relative);
-        if *is_dir {
-            std::fs::create_dir(&target).ok()?;
-        } else {
-            std::fs::copy(source_path.join(relative), &target).ok()?;
+    let terms = super::machine_facts::terms_for(ctx, &[])?;
+    let error = say_text("error: could not install local plugin", &terms);
+    let had_previous = matches!(kind(&dest)?, Kind::Dir);
+    let install = || {
+        std::fs::create_dir_all(&plugins).ok()?;
+        let scratch = tempfile::tempdir_in(&plugins).ok()?;
+        let staging = scratch.path().join("plugin");
+        std::fs::create_dir(&staging).ok()?;
+        for (relative, is_dir) in &tree {
+            let target = staging.join(relative);
+            if *is_dir {
+                std::fs::create_dir(&target).ok()?;
+            } else {
+                std::fs::copy(source_path.join(relative), &target).ok()?;
+            }
         }
-    }
-    let _ = std::fs::remove_dir_all(&dest);
-    std::fs::rename(&staging, &dest).ok()?;
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o700)).ok()?;
-    let tree_sha = careerbrew_setup::plugins::tree_hash(&dest).ok()?;
-    let s = |text: &str| Canon::Str(text.to_owned());
-    let entry = Canon::Map(vec![
-        (s("name"), s(&name)),
-        (s("version"), s(&version)),
-        (s("source"), s("local-folder")),
-        (s("local_path"), s(&local_text)),
-        (s("tree_sha256"), s(&tree_sha)),
-        (s("installed_at"), s(&now)),
-        (s("first_installed_at"), s(&first)),
-        (s("exec_allowed"), Canon::Bool(allow_exec)),
-        (s("extends"), Canon::Null),
-        (s("commands"), Canon::List(Vec::new())),
-        (s("origin"), s(&format!("plugin:{name}"))),
-    ]);
-    let lock = Canon::Map(vec![(s("plugins"), Canon::Map(vec![(s(&name), entry)]))]);
-    store
-        .write_json(&ctx.root.join("plugins.lock.json"), &lock)
-        .ok()?;
+        let stdout = staged_plugin_confirmation(&staging, (&name, &version), allow_exec, &terms)?;
+        use std::os::unix::fs::PermissionsExt;
+        for (relative, is_dir) in tree.iter().rev() {
+            if *is_dir {
+                let mode = std::fs::symlink_metadata(source_path.join(relative))
+                    .ok()?
+                    .permissions();
+                std::fs::set_permissions(staging.join(relative), mode).ok()?;
+            }
+        }
+        std::fs::set_permissions(&staging, std::fs::Permissions::from_mode(0o700)).ok()?;
+        let tree_sha = careerbrew_setup::plugins::tree_hash(&staging).ok()?;
+        let s = |text: &str| Canon::Str(text.to_owned());
+        let entry = Canon::Map(vec![
+            (s("name"), s(&name)),
+            (s("version"), s(&version)),
+            (s("source"), s("local-folder")),
+            (s("local_path"), s(&local_text)),
+            (s("tree_sha256"), s(&tree_sha)),
+            (s("installed_at"), s(&now)),
+            (s("first_installed_at"), s(&first)),
+            (s("exec_allowed"), Canon::Bool(allow_exec)),
+            (s("extends"), Canon::Null),
+            (s("commands"), Canon::List(Vec::new())),
+            (s("origin"), s(&format!("plugin:{name}"))),
+        ]);
+        let lock = Canon::Map(vec![(s("plugins"), Canon::Map(vec![(s(&name), entry)]))]);
+        store.prepare_write_key().ok()?;
+        let previous = scratch.path().join("previous");
+        if had_previous {
+            std::fs::rename(&dest, &previous).ok()?;
+        }
+        let replaced = std::fs::rename(&staging, &dest).is_ok();
+        if !replaced || store.write_json(&lock_path, &lock).is_err() {
+            if replaced {
+                let _ = std::fs::remove_dir_all(&dest);
+            }
+            if had_previous && std::fs::rename(&previous, &dest).is_err() {
+                // Keep the prior copy if the file system will not restore it.
+                let _ = scratch.keep();
+            }
+            return None;
+        }
+        Some(stdout)
+    };
+    let Some(stdout) = install() else {
+        super::rust04::error_row(ctx, "plugin.add", "pluginerror");
+        return Some(Outcome {
+            stdout: error,
+            stderr: String::new(),
+            code: 2,
+            emit_event: false,
+        });
+    };
     plugin_event(&ctx.root, "plugin.add", &[]);
     Some(Outcome {
-        stdout: format!(
-            "added plugin {name} {version} (plugin:{name}), exec_allowed={}\n",
-            if allow_exec { "True" } else { "False" }
-        ),
+        stdout,
         stderr: String::new(),
         code: 0,
         emit_event: true,
@@ -1386,4 +1403,27 @@ fn select_team(ctx: &Ctx, name: &str) -> Option<Outcome> {
         Some(super::rust14::written(ctx, "settings", started, line))
     })
     .ok()?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::staged_plugin_confirmation;
+
+    #[test]
+    fn staged_plugin_manifest_must_match_the_install_plan() {
+        let staging = tempfile::tempdir().unwrap();
+        let manifest = staging.path().join(careerbrew_setup::plugins::MANIFEST);
+        let expected = ("synth-plugin", "0.2.0");
+        let contents = "name: synth-plugin\nversion: 0.2.0\n";
+        std::fs::write(&manifest, contents).unwrap();
+        assert!(staged_plugin_confirmation(staging.path(), expected, false, &[]).is_some());
+
+        for changed in [
+            format!("{contents}sensitive_terms: terms.txt\n"),
+            contents.replace("0.2.0", "0.3.0"),
+        ] {
+            std::fs::write(&manifest, changed).unwrap();
+            assert!(staged_plugin_confirmation(staging.path(), expected, false, &[]).is_none());
+        }
+    }
 }

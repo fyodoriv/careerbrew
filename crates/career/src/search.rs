@@ -440,29 +440,38 @@ pub struct App {
 }
 
 pub fn applications(io: &Io) -> Option<Vec<App>> {
-    let mut out = Vec::new();
-    for row in io.read_jsonl(&io.jobs("applications.jsonl")?)? {
-        let Canon::Map(pairs) = row else {
-            return None;
-        };
-        let day = local_day(&io.root, get(&pairs, "at"))?;
-        let stage = match get(&pairs, "stage") {
-            Some(Canon::Str(s)) => Some(s.clone()),
+    let rows = io
+        .read_jsonl(&io.jobs("applications.jsonl")?)?
+        .into_iter()
+        .map(|row| match row {
+            Canon::Map(pairs) => Some(pairs),
             _ => None,
-        };
-        let company = match get(&pairs, "company") {
-            None => String::new(),
-            Some(v) if falsy(v) => String::new(),
-            Some(Canon::Str(s)) if application_text(s) => company_key(s),
-            _ => return None,
-        };
-        out.push(App {
-            day,
-            stage,
-            company,
-        });
-    }
-    Some(out)
+        })
+        .collect::<Option<Vec<_>>>()?;
+    application_metrics(&io.root, &rows)
+}
+
+pub(crate) fn application_metrics(root: &Path, rows: &[Vec<(Canon, Canon)>]) -> Option<Vec<App>> {
+    rows.iter()
+        .map(|row| {
+            let day = local_day(root, get(row, "at"))?;
+            let stage = match get(row, "stage") {
+                Some(Canon::Str(s)) => Some(s.clone()),
+                _ => None,
+            };
+            let company = match get(row, "company") {
+                None => String::new(),
+                Some(v) if falsy(v) => String::new(),
+                Some(Canon::Str(s)) if application_text(s) => company_key(s),
+                _ => return None,
+            };
+            Some(App {
+                day,
+                stage,
+                company,
+            })
+        })
+        .collect()
 }
 
 /// A folder with a career-ops tracker: its rows join the funnel through
@@ -619,6 +628,10 @@ pub fn compute(io: &Io) -> Option<J> {
     tutor_blank(&io.root)?;
     switch_blank(&io.root)?;
     tracker_blank(&io.root)?;
+    compute_with_applications(io, applications(io)?)
+}
+
+pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>) -> Option<J> {
     let s = settings(io)?;
     let today = today(&io.root)?;
     let logs = log_rows(io)?;
@@ -630,7 +643,6 @@ pub fn compute(io: &Io) -> Option<J> {
         .collect();
     let total = sum_round(rows.iter().map(|r| r.1), 2);
     let week = sum_round(rows.iter().filter(|r| r.0 > today - 7).map(|r| r.1), 2);
-    let apps = applications(io)?;
     let before = today + 1;
     let f = funnel(&apps, Some(since), Some(before));
     let offer_day = apps

@@ -2961,8 +2961,8 @@ def cmd_day_send(a: argparse.Namespace) -> int:
                 say("\n".join(f"  {c['fix']}: {c['line']}" for c in pm["checks"]))
         say("not sent: add --yes to post it to Slack (agents: only after the user says yes)")
         return 2
-    r = daylog.send_pm(f"*{pm['subject']}*\n{text}")
-    say(f"sent to Slack {r['to']}")
+    r = daylog.send_pm(f"*{pm['subject']}*\n{text}", again=a.again)
+    say(f"sent to Slack {r['to']}" + (f" ({r['warning']}; do not send it again)" if r.get("warning") else ""))
     return 0
 
 
@@ -4567,6 +4567,8 @@ def _indie(a: argparse.Namespace, indie: Any, report: Any, runs: Any) -> int:
         fields = {k: getattr(a, k) for k in ("kind", "hypothesis", "metric", "success", "pivot", "measure", "first_reading", "deadline", "goal", "users_command", "mrr_command", "mrr_stripe")}
         if a.lower_is_better:
             fields["higher_is_better"] = False
+        if not a.yes and (changed := indie.owner_changes(a.id, fields)):
+            raise indie.IndieError(f"changing {', '.join(changed)} of bet {a.id} is the owner's call: add --yes after the owner says so")
         b = indie.set_bet(a.id, **fields) if any(v is not None for v in fields.values()) else indie.bet(a.id)
         from . import indie_dashboard
 
@@ -5687,6 +5689,7 @@ def build_parser() -> argparse.ArgumentParser:
     add(dy, "reopen", cmd_day_decide, "bring back a suggestion careerbrew hid as done elsewhere").add_argument("id")
     sp = add(dy, "send", cmd_day_send, "send today's PM update: Slack (default, needs --yes) or an email draft")
     sp.add_argument("--yes", action="store_true", help="really post it (Slack)")
+    sp.add_argument("--again", action="store_true", help="post an update that was already sent today, or may have been")
     sp.add_argument("--via", choices=("slack", "email"), help="override pm_send_via once")
     sp.add_argument("--text", help="send this text instead of the generated update")
     sp = add(dy, "pm-sent", cmd_day_pm_sent, "record the PM update you sent (a text file) so the next draft learns from it")
@@ -5837,6 +5840,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--mrr", type=float, help="monthly recurring revenue, typed by you (stays local)")
     sp.add_argument("--mrr-command", dest="mrr_command", help="a command that prints the MRR on its last line (a read-only payment script)")
     sp.add_argument("--mrr-stripe", dest="mrr_stripe", help="read MRR from Stripe with a read-only key: a secret reference such as keychain:<item>")
+    sp.add_argument("--yes", action="store_true", help="the owner agreed to change the measure command or a line the bet already has")
     sp.add_argument("--json", action="store_true")
     sp = add(ind, "decide", cmd_indie, "the owner's call on a bet: activate, persevere, pause, pivot, or kill")
     sp.add_argument("id")

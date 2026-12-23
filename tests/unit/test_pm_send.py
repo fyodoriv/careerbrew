@@ -72,7 +72,7 @@ def test_issue375_missing_connector_post_refuses_before_secrets_or_http(home, mo
     monkeypatch.setattr(secrets, "resolve", forbidden)
     monkeypatch.setattr(connectors, "http_json", forbidden)
     with pytest.raises(server.ApiError, match="careerbrew connect slack") as caught:
-        server.post("/api/pm/send", {"text": "Synthetic PM update"})
+        server.post("/api/pm/send", {"text": "Synthetic PM update", "to": "#billing-pm"})
     assert caught.value.status == 400
     assert attempts == []
 
@@ -97,3 +97,128 @@ def test_issue375_pm_view_reports_connector_presence_without_reading_secrets(hom
     assert pm["slack_configured"] is configured
     assert pm["to"] == "#billing-pm"
     assert token_ref not in repr(pm)
+
+
+def test_a_changed_destination_is_refused_before_the_post(slack, monkeypatch):
+    posts = []
+    monkeypatch.setattr(connectors, "http_json", lambda *a, **k: posts.append(a) or {"ok": True})
+    with pytest.raises(daylog.SendError, match="destination is now #billing-pm"):
+        daylog.send_pm("synthetic", to="#old-channel")
+    assert posts == []
+    assert daylog.send_pm("synthetic", to="#billing-pm")["via"] == "slack"
+
+
+def test_the_same_update_needs_a_second_confirmation(slack, monkeypatch, capsys):
+    posts, answers = [], [OSError("synthetic timeout"), {"ok": True}, {"ok": False, "error": "synthetic"}, {"ok": True}]
+
+    def post(*args, **kwargs):
+        posts.append(args)
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(connectors, "http_json", post)
+    with pytest.raises(daylog.SendError, match="could not be reached"):
+        daylog.send_pm("synthetic")
+    with pytest.raises(daylog.AlreadySentError, match="may be sent already"):
+        daylog.send_pm("synthetic")
+    daylog.send_pm("synthetic", again=True)
+    with pytest.raises(daylog.AlreadySentError, match="already sent to #billing-pm"):
+        daylog.send_pm("synthetic")
+    assert len(posts) == 2
+    for _ in range(2):  # a refusal by Slack sent nothing, so the next try needs no confirmation
+        answers[:] = [{"ok": False, "error": "synthetic"}]
+        with pytest.raises(daylog.SendError, match="Slack refused"):
+            daylog.send_pm("another")
+    assert len(posts) == 4
+
+
+def test_the_web_route_answers_conflict_for_a_second_send(slack, monkeypatch):
+    from careerbrew import server
+
+    monkeypatch.setattr(connectors, "http_json", lambda *a, **k: {"ok": True})
+    body = {"text": "synthetic", "to": "#billing-pm"}
+    server.post("/api/pm/send", body)
+    with pytest.raises(server.ApiError) as caught:
+        server.post("/api/pm/send", body)
+    assert caught.value.status == 409
+    server.post("/api/pm/send", {**body, "again": True})
+
+
+def _fake_slack(monkeypatch, *answers):
+    posts, waiting = [], list(answers)
+
+    def post(*args, **kwargs):
+        posts.append(args)
+        return waiting.pop(0) if waiting else {"ok": True}
+
+    monkeypatch.setattr(connectors, "http_json", post)
+    return posts
+
+
+def test_a_page_that_names_no_destination_must_reload(slack, monkeypatch):
+    from careerbrew import server
+
+    posts = _fake_slack(monkeypatch)
+    with pytest.raises(server.ApiError, match="reload the page") as caught:
+        server.post("/api/pm/send", {"text": "synthetic"})
+    assert caught.value.status == 400 and posts == []
+
+
+def test_a_refused_resend_keeps_the_earlier_mark(slack, monkeypatch):
+    posts = _fake_slack(monkeypatch, {"ok": True}, {"ok": False, "error": "synthetic"})
+    daylog.send_pm("synthetic")
+    with pytest.raises(daylog.SendError, match="Slack refused"):
+        daylog.send_pm("synthetic", again=True)
+    with pytest.raises(daylog.AlreadySentError, match="already sent"):
+        daylog.send_pm("synthetic")
+    assert len(posts) == 2
+
+
+def test_a_send_around_midnight_is_not_posted_twice(slack, monkeypatch):
+    posts = _fake_slack(monkeypatch)
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-10-16T23:59")
+    daylog.send_pm("synthetic")
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-10-17T00:01")
+    with pytest.raises(daylog.AlreadySentError):
+        daylog.send_pm("synthetic")
+    assert len(posts) == 1
+
+
+def test_a_failed_write_after_the_post_still_reads_as_sent(slack, monkeypatch):
+    from careerbrew.day import pm_learn
+
+    posts = _fake_slack(monkeypatch)
+
+    def broken(*args, **kwargs):
+        raise OSError("synthetic disk full")
+
+    monkeypatch.setattr(pm_learn, "save_sent", broken)
+    assert daylog.send_pm("synthetic")["warning"] == "sent, but the receipt was not saved"
+    with pytest.raises(daylog.AlreadySentError):
+        daylog.send_pm("synthetic")
+    assert len(posts) == 1
+
+
+def test_the_web_route_refuses_the_destination_the_page_no_longer_has(slack, monkeypatch):
+    from careerbrew import server
+
+    posts = _fake_slack(monkeypatch)
+    with pytest.raises(server.ApiError, match="destination is now #billing-pm") as caught:
+        server.post("/api/pm/send", {"text": "synthetic", "to": "#old-channel"})
+    assert caught.value.status == 400 and posts == []
+
+
+def test_a_failed_event_write_changes_neither_the_result_nor_the_receipt(slack, monkeypatch):
+    posts = _fake_slack(monkeypatch)
+
+    def broken(*args, **kwargs):
+        raise OSError("synthetic disk full")
+
+    monkeypatch.setattr(daylog.events, "emit", broken)
+    sent = daylog.send_pm("synthetic")
+    assert sent["via"] == "slack" and "warning" not in sent
+    with pytest.raises(daylog.AlreadySentError, match="already sent"):
+        daylog.send_pm("synthetic")
+    assert len(posts) == 1

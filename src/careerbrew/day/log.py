@@ -17,6 +17,7 @@ last, then check-ins and reviews (issue #239).
 
 from __future__ import annotations
 
+import contextlib
 import re
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
@@ -703,7 +704,14 @@ class SendError(RuntimeError):
     pass
 
 
-def send_pm(text: str) -> dict[str, Any]:
+NOT_SAVED = "sent, but the receipt was not saved"
+
+
+class AlreadySentError(SendError):
+    """The same update was posted today, or an earlier post of it did not finish."""
+
+
+def send_pm(text: str, *, to: str | None = None, again: bool = False) -> dict[str, Any]:
     """Post the PM update to Slack (`pm_send_via: slack`). Runs only on the owner's explicit Send (web) or `day send --yes`.
 
     Uses the Slack connector's token (needs the chat:write scope) under the connector host policy.
@@ -717,26 +725,48 @@ def send_pm(text: str) -> dict[str, Any]:
     target = str(config.get("pm_slack") or "").strip()
     if not target:
         raise SendError("no Slack destination (fix: careerbrew config set pm_slack <#channel or member id>)")
+    if to is not None and to.strip() != target:
+        raise SendError(f"the destination is now {target}, not {to.strip()}; reload and check it (nothing was sent)")
     conn = _slack_source()
     if conn is None:
         raise SendError("Slack is not connected (fix: careerbrew connect slack, with a user token that has chat:write)")
+    from . import pm_learn
+
+    day = calendar.now().date().isoformat()
     try:
         token = secrets.resolve(conn["token"])
+        connectors.check_host("https://slack.com/api/chat.postMessage")
+        key, attempt, earlier = pm_learn.mark_send(day, target, text, again)
+        if earlier is not None:
+            done = f"this update was already sent to {target} today" if earlier else f"this update may be sent already: an earlier send did not finish, so check {target}"
+            raise AlreadySentError(f"{done}; confirm to send it again (nothing was sent now)")
         resp = connectors.http_json("https://slack.com/api/chat.postMessage", {"Authorization": f"Bearer {token}"}, {"channel": target, "text": text})
     except (connectors.ConnectorError, secrets.SecretError, OSError) as exc:
         raise SendError(f"Slack could not be reached: {exc}") from None
     if not resp.get("ok"):
+        pm_learn.settle_send(day, key, attempt, False)
         raise SendError(f"Slack refused the message: {resp.get('error', 'unknown')} (fix: check pm_slack and that the token has chat:write)")
-    events.emit("day.pm.send", status="ok", source_kind="slack")
-    from . import pm_learn
-
-    day = calendar.now().date().isoformat()
+    sent = {"via": "slack", "to": target, "ts": resp.get("ts", "")}
+    # The message is out: no failed write below may read as a failed send, and the mark stays. The receipt comes first.
+    try:
+        arrived = calendar.now().date().isoformat()  # read again: a send across midnight belongs to the day it arrived
+        pm_learn.save_sent(arrived, text, receipt={"channel": str(resp.get("channel") or ""), "ts": str(resp.get("ts") or "")})
+    except Exception as exc:  # noqa: BLE001
+        arrived = ""
+        with contextlib.suppress(Exception):  # a failed event write changes nothing
+            events.emit("day.source.error", source_kind="pm-sent", error=type(exc).__name__)
+    with contextlib.suppress(Exception):
+        pm_learn.settle_send(day, key, attempt, True)
+    with contextlib.suppress(Exception):
+        events.emit("day.pm.send", status="ok", source_kind="slack")
+    if not arrived:
+        return {**sent, "warning": NOT_SAVED}
     try:  # issue #238: the sent text is the day's final text; a learning error never fails a send that worked
-        pm_learn.save_sent(day, text, receipt={"channel": str(resp.get("channel") or ""), "ts": str(resp.get("ts") or "")})
-        pm_learn.learn_sent(day)
+        pm_learn.learn_sent(arrived)
     except (OSError, ValueError) as exc:
-        events.emit("day.source.error", source_kind="pm-sent", error=type(exc).__name__)
-    return {"via": "slack", "to": target, "ts": resp.get("ts", "")}
+        with contextlib.suppress(Exception):  # a failed event write changes nothing
+            events.emit("day.source.error", source_kind="pm-sent", error=type(exc).__name__)
+    return sent
 
 
 def save(day: date | None = None) -> dict[str, Any]:
