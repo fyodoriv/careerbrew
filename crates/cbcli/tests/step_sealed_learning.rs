@@ -170,7 +170,7 @@ fn unreadable_destination_prevents_the_first_write() {
             let old = careerbrew_vault::seal(wrong.trim(), b"existing record").unwrap();
             fs::write(snapshot, &old).unwrap();
             if missing {
-                fs::remove_file(h._dir.path().join("snap/home/backup.key")).unwrap();
+                fs::remove_file(h._dir.path().join("snap").join("home/backup.key")).unwrap();
             }
             let got = common::observe(&h, &args, &Side::Native);
             assert_eq!(fs::read(&path).unwrap(), old);
