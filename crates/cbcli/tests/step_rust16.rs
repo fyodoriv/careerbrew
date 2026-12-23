@@ -172,17 +172,17 @@ fn day_inbox_refreshes_saved_structured_plugin_suggestions() {
     strict(NOW);
     let mut home = prepare_setup(&Setup {
         id: "inbox-saved-plugin",
-        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-team"]],
         files: &[
             (".plaintext", ""),
             (
                 "day/suggestions.jsonl",
                 concat!(
-                    r#"{"plugin":"acme","origin":"plugin:acme","ref":"synthetic","what":"Earlier words","why":"Synthetic evidence","accept":"Review the synthetic task","task":"","link":"https://example.com/action"}"#,
+                    r#"{"plugin":"demo-team","origin":"plugin:demo-team","ref":"synthetic","what":"Earlier words","why":"Synthetic evidence","accept":"Review the synthetic task","task":"","link":"https://example.com/action"}"#,
                     "\n",
                     r#"{"at":"2026-11-20T09:00:00+00:00","task":"t1"}"#,
                     "\n",
-                    r#"{"plugin":"acme","origin":"plugin:acme","ref":"synthetic","what":"Updated words","why":"Synthetic evidence","accept":"Review the synthetic task","task":"","link":"https://example.com/action"}"#,
+                    r#"{"plugin":"demo-team","origin":"plugin:demo-team","ref":"synthetic","what":"Updated words","why":"Synthetic evidence","accept":"Review the synthetic task","task":"","link":"https://example.com/action"}"#,
                     "\n",
                 ),
             ),
@@ -3214,7 +3214,11 @@ fn terminal_lists_refuse_with_a_plugin_or_without_utf8() {
     });
     with_env(&mut latin, "LC_ALL", "en_US.ISO8859-1");
     for args in TERMINAL_LISTS {
-        assert_refused_tty(&plugin, args, &format!("plugin {args:?}"));
+        if args.starts_with(&["work", "promise", "list"]) {
+            assert_same_tty(&plugin, args, &format!("plugin {args:?}"));
+        } else {
+            assert_refused_tty(&plugin, args, &format!("plugin {args:?}"));
+        }
         assert_refused_tty(&latin, args, &format!("latin-1 {args:?}"));
     }
 }

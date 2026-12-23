@@ -2293,27 +2293,23 @@ fn scanned_promise(
         }
     }
     let title = first_chars(&py_words(found["what"].as_str()?), TITLE_MAX);
-    let mut record = careerbrew_projects::projects::new_record();
-    record["kind"] = serde_json::json!("promise");
-    record["title"] = serde_json::json!(title.trim_matches(py_space));
-    record["promise"] = serde_json::json!({
-        "event": id, "to": to, "due": found["due"].as_str()?, "made_at": at, "steps": {},
-    });
-    if let Some(parent) = parent {
-        record["parent"] = serde_json::json!(parent);
-    }
     let url = optional(&row["url"])?;
-    if url.starts_with("https://") || url.starts_with("http://") {
-        let kind = if row["source"] == "slack" {
-            "chat"
-        } else {
-            "url"
-        };
-        record["sources"] = serde_json::json!([{
-            "kind": kind, "ref": url, "checked_at": null, "status": "", "reference": true,
-        }]);
-    }
-    Some(careerbrew_setup::value::to_canon(&record))
+    let kind = if row["source"] == "slack" {
+        "chat"
+    } else {
+        "url"
+    };
+    let source =
+        (url.starts_with("https://") || url.starts_with("http://")).then_some((kind, url.as_str()));
+    new_promise_record(
+        &title,
+        &to,
+        found["due"].as_str()?,
+        id,
+        at,
+        parent.unwrap_or(""),
+        source,
+    )
 }
 
 /// `work promise add`: its errors (a due day `date.fromisoformat` is sure
@@ -2416,7 +2412,6 @@ fn promise_add_record(
     // `made_at` (local, with its offset) and `created_at` (UTC) read the
     // same pinned instant.
     let made_at = local_stamp();
-    let created_at = utc_stamp();
     let _lock = projects_lock(path)?;
     let projects = projects_load(&context.store(), path)?;
     // `name_for(f"manual:{made_at}:{title}:{n}")`, the first name not taken.
@@ -2437,8 +2432,30 @@ fn promise_add_record(
     }
     // `label(title[:TITLE_MAX], "a promise", TITLE_MAX)`: one line already.
     let title: String = words.chars().take(TITLE_MAX).collect();
-    let title = title.trim_matches(py_space).to_owned();
     let to: String = py_words(to).chars().take(80).collect();
+    let source = (!link.is_empty()).then_some(("url", link));
+    let record = new_promise_record(&title, &to, due, "", &made_at, parent, source)?;
+    let mut every = projects;
+    every.push((ckey(&name), record));
+    let text = crate::pyyaml::safe_dump(&Canon::Map(vec![(ckey("projects"), Canon::Map(every))]))?;
+    context.store().write_text(path, &text).ok()?;
+    promise_event(ctx, "add");
+    Some(out(
+        format!("promise {name} tracked; close it with: careerbrew work promise done {name}\n"),
+        0,
+    ))
+}
+
+/// Both promise entry points keep the ledger's field order.
+fn new_promise_record(
+    title: &str,
+    to: &str,
+    due: &str,
+    event: &str,
+    made_at: &str,
+    parent: &str,
+    source: Option<(&str, &str)>,
+) -> Option<Canon> {
     let id = careerbrew_projects::projects::new_record()["incarnation_id"]
         .as_str()?
         .to_owned();
@@ -2456,10 +2473,10 @@ fn promise_add_record(
     }))
     .ok()?;
     let mut sources = Vec::new();
-    if !link.is_empty() {
+    if let Some((kind, link)) = source {
         sources.push(Canon::Map(vec![
-            (ckey("kind"), ckey("url")),
-            (ckey("ref"), Canon::Str(link.to_owned())),
+            (ckey("kind"), ckey(kind)),
+            (ckey("ref"), ckey(link)),
             (ckey("checked_at"), Canon::Null),
             (ckey("status"), ckey("")),
             (ckey("reference"), Canon::Bool(true)),
@@ -2467,20 +2484,20 @@ fn promise_add_record(
     }
     let mut record = vec![
         (ckey("incarnation_id"), Canon::Str(id)),
-        (ckey("created_at"), Canon::Str(created_at)),
+        (ckey("created_at"), Canon::Str(utc_stamp())),
         (ckey("memory"), ckey("")),
         (ckey("stale_after_days"), stale),
         (ckey("sources"), Canon::List(sources)),
         (ckey("tasks"), Canon::List(Vec::new())),
         (ckey("kind"), ckey("promise")),
-        (ckey("title"), Canon::Str(title)),
+        (ckey("title"), ckey(title.trim_matches(py_space))),
         (
             ckey("promise"),
             Canon::Map(vec![
-                (ckey("event"), ckey("")),
-                (ckey("to"), Canon::Str(to)),
-                (ckey("due"), Canon::Str(due.to_owned())),
-                (ckey("made_at"), Canon::Str(made_at)),
+                (ckey("event"), ckey(event)),
+                (ckey("to"), ckey(to)),
+                (ckey("due"), ckey(due)),
+                (ckey("made_at"), ckey(made_at)),
                 (ckey("steps"), Canon::Map(Vec::new())),
             ]),
         ),
@@ -2488,15 +2505,7 @@ fn promise_add_record(
     if !parent.is_empty() {
         pset(&mut record, "parent", Canon::Str(parent.to_owned()));
     }
-    let mut every = projects;
-    every.push((Canon::Str(name.clone()), Canon::Map(record)));
-    let text = crate::pyyaml::safe_dump(&Canon::Map(vec![(ckey("projects"), Canon::Map(every))]))?;
-    context.store().write_text(path, &text).ok()?;
-    promise_event(ctx, "add");
-    Some(out(
-        format!("promise {name} tracked; close it with: careerbrew work promise done {name}\n"),
-        0,
-    ))
+    Some(Canon::Map(record))
 }
 
 // ---------- the day inbox (wave 7, #1255) ----------
@@ -2765,6 +2774,9 @@ pub(super) fn suggestion_rows(
         }
         for name in ["plugin", "origin", "ref", "what", "why"] {
             cstr(&row, name)?;
+        }
+        if cstr(&row, "origin")? != format!("plugin:{}", cstr(&row, "plugin")?) {
+            return None;
         }
         let key = (
             cstr(&row, "origin")?.to_owned(),
