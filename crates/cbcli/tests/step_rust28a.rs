@@ -843,6 +843,9 @@ fn open_replaces_an_untracked_careerbrew_server() {
     with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
     let browser = fake_browser(&h.home);
     let _server = RustServer(h.data.clone(), port);
+    // The server closes this connection first, so it stays in TIME_WAIT.
+    let (status, _) = get(port, "/api/ping");
+    assert!(status.contains("200"), "{status}");
     let out = run(&h, &browser, &["open"], true);
     assert_eq!(out.code, Some(0), "{}", out.stdout);
     assert!(left.0.try_wait().unwrap().is_some(), "the old server runs");

@@ -225,9 +225,6 @@ fn running_url_into(ctx: &Ctx, view: &str, failed: &mut Failed) -> Option<(i64, 
         if !(sport != 0 && spid != 0 && listening_pids(sport).contains(&spid)) {
             let port16 = u16::try_from(port).ok()?;
             background_serve_command(&vault, ctx, port16)?;
-            if !listening_pids(port16).is_empty() || server::bind(port16).is_err() {
-                return None;
-            }
         }
         Some(write_token(&vault, &ctx.root, "age")?)
     } else {
@@ -399,10 +396,10 @@ fn clear_port(ctx: &Ctx, port: u16) -> Result<(), String> {
             ],
         );
     }
-    // `lsof` may be missing from PATH, or the holder another user's.
-    std::net::TcpListener::bind(("127.0.0.1", port))
-        .map(drop)
-        .map_err(|_| start_failed(port))
+    // `lsof` may be missing from PATH, or the holder another user's. The
+    // server's own socket options: a closed connection of the stopped server
+    // does not hold the port.
+    server::bind(port).map(drop).map_err(|_| start_failed(port))
 }
 
 /// Python's message for a server that did not answer on `port`.
