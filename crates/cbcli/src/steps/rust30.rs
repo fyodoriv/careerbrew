@@ -143,6 +143,21 @@ fn propose(ctx: &Ctx, repo: &std::path::Path) -> Option<Option<(String, String)>
     Some(Some((id, title)))
 }
 
+/// Run the growth upkeep from day start, which never prints the proposal.
+pub(super) fn keep_proposal(ctx: &Ctx, repo: &std::path::Path) -> String {
+    let started = std::time::Instant::now();
+    if propose(ctx, repo).is_none() {
+        return "The growth report needs careerbrew-native, which is missing or failed: run `cargo build --release -p careerbrew-cli`.\n".to_owned();
+    }
+    crate::events::emit_command(
+        &ctx.env.caps,
+        "work.growth",
+        true,
+        started.elapsed().as_millis().try_into().unwrap_or(u64::MAX),
+    );
+    String::new()
+}
+
 /// Saves today's counts while a `grow` goal exists; `day end` calls it too.
 pub(super) fn record_day(ctx: &Ctx) -> Option<()> {
     let now = careerbrew_teacher::now_local(&ctx.root);

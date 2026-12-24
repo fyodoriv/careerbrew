@@ -1529,6 +1529,10 @@ pub fn add(source: &Path, allow_exec: bool) -> Result<Value> {
 }
 
 pub fn add_source(source: &str, allow_exec: bool) -> Result<Value> {
+    add_source_at(source, allow_exec, None)
+}
+
+fn add_source_at(source: &str, allow_exec: bool, installed_at: Option<&str>) -> Result<Value> {
     let ctx = context()?;
     let home = std::env::var_os("HOME")
         .map(PathBuf::from)
@@ -1581,8 +1585,9 @@ pub fn add_source(source: &str, allow_exec: bool) -> Result<Value> {
             "plugin {name} extends {base}, which is not installed"
         )));
     }
-    check_conflicts(&name, &manifest, &staging, &lock)?;
-    if let Err(problem) = check_commands(&name, &manifest, &staging, &lock) {
+    if let Err(problem) = check_conflicts(&name, &manifest, &staging, &lock)
+        .and_then(|()| check_commands(&name, &manifest, &staging, &lock))
+    {
         let _ = std::fs::remove_dir_all(&staging);
         return Err(problem);
     }
@@ -1634,7 +1639,7 @@ pub fn add_source(source: &str, allow_exec: bool) -> Result<Value> {
         }
         ctx.store().write_yaml(&path, &value::to_canon(&settings))?;
     }
-    let now = stamp();
+    let now = installed_at.map(str::to_owned).unwrap_or_else(stamp);
     let prior = value::get(&lock, "plugins")
         .and_then(Value::as_object)
         .and_then(|items| items.get(&name))
@@ -1682,6 +1687,11 @@ pub fn verify() -> Result<Vec<(String, bool)>> {
 }
 
 pub fn refresh() -> Result<Vec<String>> {
+    refresh_at(None)
+}
+
+/// Reinstall using the caller's ISO UTC timestamp when supplied.
+pub fn refresh_at(installed_at: Option<&str>) -> Result<Vec<String>> {
     let lock = lock(&context()?)?;
     let order = refresh_order(&lock);
     for name in &order {
@@ -1701,7 +1711,11 @@ pub fn refresh() -> Result<Vec<String>> {
                 "plugin {name}: its source folder was moved or deleted; the installed copy is unchanged"
             )));
         }
-        add_source(source, value::bool_value(value::get(entry, "exec_allowed")))?;
+        add_source_at(
+            source,
+            value::bool_value(value::get(entry, "exec_allowed")),
+            installed_at,
+        )?;
     }
     if order.is_empty() {
         sync_command_sources(&lock)?;

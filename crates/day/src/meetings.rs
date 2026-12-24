@@ -12,6 +12,7 @@ use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 type Fields = Vec<(Canon, Canon)>;
@@ -35,12 +36,18 @@ pub struct Meeting {
 pub struct Calendar {
     /// Any calendar is configured.
     pub connected: bool,
-    /// `events_for`'s notes; the same for every day.
+    /// The missing local sources, shared by all days.
     pub errors: Vec<String>,
     days: BTreeMap<i64, Vec<Meeting>>,
+    day_errors: BTreeMap<i64, Vec<String>>,
 }
 
 impl Calendar {
+    /// Notes from the sources for this day, in configuration order.
+    pub fn errors_on(&self, day: i64) -> &[String] {
+        self.day_errors.get(&day).unwrap_or(&self.errors)
+    }
+
     /// The busy events of one loaded day, by start.
     pub fn day(&self, day: i64) -> &[Meeting] {
         self.days.get(&day).map_or(&[], Vec::as_slice)
@@ -86,13 +93,16 @@ fn ics_path(row: &Fields, home: &Path) -> Option<PathBuf> {
 
 enum Source {
     Ics(String),
+    MissingIcs,
     Graph(String),
 }
 
-fn graph_token(row: &Fields) -> Option<String> {
-    if matches!(field(row, "auth"), Some(Canon::Str(method)) if method == "device") {
-        return None;
-    }
+fn graph_token(
+    row: &Fields,
+    network: &Transport,
+    allowed: Option<&[String]>,
+    refresh_started: Option<&AtomicBool>,
+) -> Option<String> {
     match field(row, "api") {
         None => {}
         Some(Canon::Str(api)) if api.trim_end_matches('/') == GRAPH_API => {}
@@ -101,6 +111,20 @@ fn graph_token(row: &Fields) -> Option<String> {
     let Canon::Str(reference) = field(row, "token")? else {
         return None;
     };
+    if matches!(field(row, "auth"), Some(Canon::Str(method)) if method == "device") {
+        if network.proxied("login.microsoftonline.com")
+            || careerbrew_sources::http::check_host("login.microsoftonline.com", allowed).is_err()
+        {
+            return None;
+        }
+        refresh_started?.store(true, Ordering::Relaxed);
+        return transport::outlook_bearer(
+            network,
+            &careerbrew_setup::value::from_canon(&Canon::Map(row.clone())),
+            allowed,
+        )
+        .ok();
+    }
     transport::secret(reference).ok()
 }
 
@@ -161,6 +185,7 @@ pub fn load(
     zone: &str,
     days: std::ops::Range<i64>,
     outlook: Option<Vec<Fields>>,
+    refresh_started: Option<&AtomicBool>,
 ) -> Option<Calendar> {
     let mut rows = configured(store, root)?;
     let remote = outlook.is_some();
@@ -214,6 +239,7 @@ pub fn load(
                 Ok(text) if plain_ics(&text) => sources.push(Source::Ics(text)),
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                     out.errors.push(MISSING.to_string());
+                    sources.push(Source::MissingIcs);
                 }
                 _ => return None,
             },
@@ -226,7 +252,12 @@ pub fn load(
                     }
                     allowed_hosts = Some(allowed);
                 }
-                sources.push(Source::Graph(graph_token(&row)?));
+                sources.push(Source::Graph(graph_token(
+                    &row,
+                    &network,
+                    allowed_hosts.as_ref()?.as_deref(),
+                    refresh_started,
+                )?));
             }
             _ => return None,
         }
@@ -235,9 +266,14 @@ pub fn load(
     for day in days {
         let date = epoch.checked_add_signed(chrono::Duration::days(day))?;
         let mut meetings = Vec::new();
+        let mut errors = Vec::new();
         for source in &sources {
             let events = match source {
                 Source::Ics(text) => calendar::parse_ics(text, date, zone, &[]).ok()?,
+                Source::MissingIcs => {
+                    errors.push(MISSING.to_string());
+                    continue;
+                }
                 Source::Graph(token) => {
                     let headers = [
                         ("Authorization", format!("Bearer {token}")),
@@ -245,7 +281,14 @@ pub fn load(
                     ];
                     let allowed = allowed_hosts.as_ref()?.as_deref();
                     let mut fetch = |url: &str| network.get_json(url, &headers, allowed);
-                    calendar::graph_calendar(date, zone, GRAPH_API, &mut fetch).ok()?
+                    match calendar::graph_calendar(date, zone, GRAPH_API, &mut fetch) {
+                        Ok(events) => events,
+                        Err(error) if refresh_started.is_some() => {
+                            errors.push(format!("graph: {}", error.class));
+                            continue;
+                        }
+                        Err(_) => return None,
+                    }
                 }
             };
             for event in events {
@@ -268,6 +311,7 @@ pub fn load(
         }
         meetings.sort_by_key(|m| m.start);
         out.days.insert(day, meetings);
+        out.day_errors.insert(day, errors);
     }
     Some(out)
 }

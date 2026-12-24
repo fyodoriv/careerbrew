@@ -66,6 +66,26 @@ impl Transport {
         headers: &[(&str, String)],
         allowed: Option<&[String]>,
     ) -> Result<Value> {
+        self.json(url, headers, allowed, false)
+    }
+
+    /// GET through the configured HTTPS proxy, with every redirect refused.
+    pub fn get_json_no_redirect(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        allowed: Option<&[String]>,
+    ) -> Result<Value> {
+        self.json(url, headers, allowed, true)
+    }
+
+    fn json(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        allowed: Option<&[String]>,
+        review: bool,
+    ) -> Result<Value> {
         match self {
             Self::Recorded(root) => http::get_json(root, url, allowed),
             Self::Network { deadline } => {
@@ -76,7 +96,7 @@ impl Transport {
                         None => all.push((name, value.clone())),
                     }
                 }
-                let (code, reason, body) = request(url, &all, None, *deadline, allowed)?;
+                let (code, reason, body) = request(url, &all, None, *deadline, allowed, review)?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
@@ -90,7 +110,7 @@ impl Transport {
         match self {
             Self::Recorded(root) => http::get_bytes(root, url, allowed),
             Self::Network { deadline } => {
-                let (code, reason, body) = request(url, &[], None, *deadline, allowed)?;
+                let (code, reason, body) = request(url, &[], None, *deadline, allowed, false)?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
@@ -141,7 +161,8 @@ impl Transport {
                     ("Content-Type", "application/json".to_owned()),
                 ];
                 all.extend(headers.iter().cloned());
-                let (code, reason, data) = request(url, &all, Some(text), *deadline, allowed)?;
+                let (code, reason, data) =
+                    request(url, &all, Some(text), *deadline, allowed, false)?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
@@ -177,7 +198,8 @@ impl Transport {
                         "application/x-www-form-urlencoded".to_owned(),
                     ),
                 ];
-                let (code, reason, body) = request(url, &headers, Some(&form), *deadline, allowed)?;
+                let (code, reason, body) =
+                    request(url, &headers, Some(&form), *deadline, allowed, false)?;
                 if !(200..300).contains(&code) && code != 400 && code != 401 {
                     return Err(status_error(code, &reason));
                 }
@@ -217,24 +239,31 @@ fn timed_out() -> SourceError {
 
 /// True when `NO_PROXY` names the host: `*`, the host itself, or a domain
 /// above it.
-fn bypassed(env: &dyn Fn(&str) -> Option<String>, host: &str) -> bool {
-    ["no_proxy", "NO_PROXY"]
-        .iter()
-        .filter_map(|name| env(name))
-        .any(|list| {
-            list.split(',').map(str::trim).any(|entry| {
-                if entry == "*" {
-                    return true;
-                }
-                let name = entry
-                    .rsplit_once(':')
-                    .filter(|(_, port)| port.chars().all(|c| c.is_ascii_digit()))
-                    .map_or(entry, |(name, _)| name)
-                    .trim_start_matches('.')
-                    .to_ascii_lowercase();
-                !name.is_empty() && (host == name || host.ends_with(&format!(".{name}")))
-            })
-        })
+fn bypassed(env: &dyn Fn(&str) -> Option<String>, authority: &str) -> bool {
+    let host = authority
+        .rsplit_once(':')
+        .filter(|(_, port)| !port.is_empty() && port.bytes().all(|c| c.is_ascii_digit()))
+        .map_or(authority, |(host, _)| host);
+    let no_proxy = env("no_proxy").or_else(|| env("NO_PROXY"));
+    let Some(list) = no_proxy else {
+        return false;
+    };
+    if list == "*" {
+        return true;
+    }
+    list.split(',').map(str::trim).any(|entry| {
+        let entry = entry.trim_start_matches('.').to_ascii_lowercase();
+        if entry.is_empty() {
+            return false;
+        }
+        let matches = |name: &str| {
+            name == entry
+                || name
+                    .strip_suffix(&entry)
+                    .is_some_and(|prefix| prefix.ends_with('.'))
+        };
+        matches(host) || matches(authority)
+    })
 }
 
 fn proxy_env(lower: &str, upper: &str) -> Option<String> {
@@ -349,6 +378,74 @@ fn system_proxy() -> bool {
     })
 }
 
+/// The proxy of a review recheck. It uses the HTTPS proxy only. An environment configuration
+/// takes precedence over macOS system proxy settings.
+fn review_proxy(host: &str, authority: &str) -> Result<Option<ureq::Proxy>> {
+    let invalid = || SourceError::connector("the HTTPS proxy configuration is unsupported");
+    let env = |name: &str| std::env::var(name).ok();
+    let configured = || PROXY_VARS.iter().any(|name| env(name).is_some());
+    let address = if configured() || env("no_proxy").is_some() || env("NO_PROXY").is_some() {
+        if bypassed(&env, authority) {
+            return Ok(None);
+        }
+        env("https_proxy").or_else(|| env("HTTPS_PROXY"))
+    } else if cfg!(target_os = "macos") {
+        let mut command = Command::new("/usr/sbin/scutil");
+        command.arg("--proxy");
+        let (ok, settings) = run(command, None, SCUTIL_LIMIT).map_err(|_| invalid())?;
+        if !ok {
+            return Err(invalid());
+        }
+        let field = |key: &str| {
+            settings.lines().find_map(|line| {
+                let (name, value) = line.trim().split_once(" : ")?;
+                (name == key).then_some(value)
+            })
+        };
+        if field("HTTPSEnable") != Some("1") {
+            if field("ProxyAutoConfigEnable") == Some("1")
+                || field("ProxyAutoDiscoveryEnable") == Some("1")
+            {
+                return Err(invalid());
+            }
+            return Ok(None);
+        }
+        let exceptions = settings
+            .split_once("ExceptionsList : <array> {")
+            .and_then(|(_, array)| array.split_once('}'))
+            .map(|(array, _)| {
+                array
+                    .lines()
+                    .filter_map(|line| {
+                        line.trim()
+                            .split_once(" : ")
+                            .map(|(_, name)| name.trim_start_matches("*."))
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",")
+            })
+            .unwrap_or_default();
+        if bypassed(
+            &|name| (name == "no_proxy").then(|| exceptions.clone()),
+            host,
+        ) || (!host.contains('.') && field("ExcludeSimpleHostnames") == Some("1"))
+        {
+            return Ok(None);
+        }
+        let server = field("HTTPSProxy").ok_or_else(invalid)?;
+        let port = field("HTTPSPort")
+            .and_then(|value| value.parse::<u16>().ok())
+            .ok_or_else(invalid)?;
+        Some(format!("http://{server}:{port}"))
+    } else {
+        None
+    };
+    address
+        .filter(|address| !address.is_empty())
+        .map(|address| ureq::Proxy::new(address).map_err(|_| invalid()))
+        .transpose()
+}
+
 /// Why a tool gave no answer.
 #[derive(Debug, PartialEq, Eq)]
 enum NoAnswer {
@@ -431,6 +528,7 @@ fn request(
     body: Option<&str>,
     deadline: Option<Instant>,
     allowed: Option<&[String]>,
+    no_redirect_with_proxy: bool,
 ) -> Result<(u16, String, Vec<u8>)> {
     http::check_host(url, allowed)?;
     let mut url = url.to_owned();
@@ -440,10 +538,15 @@ fn request(
         .collect::<Vec<_>>();
     for _ in 0..=http::MAX_REDIRECTS {
         let parsed = http::parse_url(&url)?;
-        let proxy = https_proxy().map_err(|()| {
-            SourceError::connector("the configured proxy needs the Python transport")
-        })?;
+        let proxy = if no_redirect_with_proxy {
+            None
+        } else {
+            https_proxy().map_err(|()| {
+                SourceError::connector("the configured proxy needs the Python transport")
+            })?
+        };
         let host = parsed.host;
+        let authority = url.split('/').nth(2).unwrap_or(&host).to_ascii_lowercase();
         if parsed.scheme != "https" && !matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1") {
             return Err(SourceError::connector(format!(
                 "plain HTTP is refused, so {host} was not read (fix: use an https address)"
@@ -461,7 +564,14 @@ fn request(
             .try_proxy_from_env(false)
             .redirects(0)
             .timeout(limit);
-        if let Some(proxy) = proxy.filter(|_| parsed.scheme == "https") {
+        if no_redirect_with_proxy {
+            if parsed.scheme != "https" {
+                return Err(SourceError::connector("a review recheck needs HTTPS"));
+            }
+            if let Some(proxy) = review_proxy(&host, &authority)? {
+                builder = builder.proxy(proxy);
+            }
+        } else if let Some(proxy) = proxy.filter(|_| parsed.scheme == "https") {
             let bypass = |name: &str| {
                 if name == "no_proxy" {
                     proxy_env("no_proxy", "NO_PROXY")
@@ -469,7 +579,7 @@ fn request(
                     None
                 }
             };
-            if !bypassed(&bypass, &host) {
+            if !bypassed(&bypass, &authority) {
                 builder = builder.proxy(proxy);
             }
         }
@@ -496,7 +606,7 @@ fn request(
         };
         let code = response.status();
         let reason = response.status_text().trim().to_owned();
-        if (300..400).contains(&code) && body.is_none() {
+        if (300..400).contains(&code) && body.is_none() && !no_redirect_with_proxy {
             if let Some(next) = response
                 .header("location")
                 .and_then(|location| target(&url, location))
@@ -928,7 +1038,7 @@ mod tests {
             "*",
             "api.example.com",
             ".example.com",
-            "other.test, example.com:443",
+            "other.test, example.com",
         ] {
             let pairs = [
                 ("HTTPS_PROXY", "http://proxy.example.com"),
@@ -947,6 +1057,15 @@ mod tests {
             proxy_source(&environment(&[]), &|| true, "api.example.com"),
             Some("the system proxy settings")
         );
+    }
+
+    #[test]
+    fn no_proxy_ports_match_the_request_authority() {
+        let env = environment(&[("NO_PROXY", "example.com:8443")]);
+        assert!(!bypassed(&env, "api.example.com"));
+        assert!(!bypassed(&env, "api.example.com:443"));
+        assert!(bypassed(&env, "api.example.com:8443"));
+        assert!(!bypassed(&env, "other.test:8443"));
     }
 
     #[test]

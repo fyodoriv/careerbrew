@@ -11,7 +11,6 @@
 //! owner's terminal, which also gets the row texts and the unredacted
 //! `--json`. It refuses (exit 64) before any write but the folders and locks
 //! `plan.build` makes too:
-//! - a plugin grant that shows business text off a terminal;
 //! - a plugin's step, a step name with a backslash (a label is a `re.sub`
 //!   replacement), a probe `shlex` may split differently, a checkout path
 //!   pathlib would normalize;
@@ -29,7 +28,6 @@ use crate::args::Parsed;
 use crate::steps::rust15::{
     local_path, plan_locks, plan_locks_ready, plan_with, plugin_steps, step_source, Opts,
 };
-use crate::steps::rust16::business_hidden;
 use crate::steps::rust28b::start::{commit, primary_agents, shown, toplevel};
 use crate::steps::Ctx;
 use crate::Outcome;
@@ -662,9 +660,8 @@ pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     use chrono::Datelike;
-    // `may_show_business()`: true on the owner's terminal.
-    let hidden = business_hidden(ctx);
-    if !hidden && !ctx.terminal() {
+    let hidden = !ctx.business_visibility()?;
+    if !hidden && !crate::steps::unowned::utf8_stdout() {
         return None;
     }
     let json = args.flag("json");
@@ -673,6 +670,8 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         ctx,
         Opts {
             started: true,
+            growth: careerbrew_projects::growth::grow_goal(root).ok()?.is_some(),
+            extra_rows: true,
             team: true,
             used: true,
             ended: true,
@@ -791,9 +790,6 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     let mut rows = Vec::new();
     for (step, row) in plan.steps.iter().zip(&raw_rows) {
         let map = row.as_object()?;
-        if map.len() != ROW_KEYS.len() {
-            return None;
-        }
         let mut pairs = Vec::new();
         for key in ROW_KEYS {
             pairs.push(((*key).to_owned(), from_value(map.get(*key)?)?));
@@ -878,6 +874,7 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     }
 
     if !json {
+        let terms = ctx.say_terms()?;
         let mut text = format!(
             "{title} ({role_text} machine): {} step(s); {} done, {} running, {} waiting, {} blocked, {} failed, {} need(s) you\n",
             plan.steps.len(),
@@ -957,7 +954,11 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         plan_locks_ready(root, &plan)?;
         *started = true;
         plan_locks(root, &plan)?;
-        return Some(crate::steps::rust16::out(text, 0));
+        return crate::steps::said(
+            crate::steps::rust16::out(text, 0),
+            &terms,
+            crate::steps::Said::Lines,
+        );
     }
 
     // `start.view`'s checkouts: a dev checkout is watched before a clone of

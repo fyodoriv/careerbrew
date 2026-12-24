@@ -250,17 +250,16 @@ fn hand_over(case: &mut Value, why: &str) {
         "team settings" => {
             patch(case, MANIFEST, |m| {
                 m["team_settings"] = json!("teams.yaml");
-                m["settings_defaults"] = json!({"feed_ask_overdue_hours": 5});
+                m["settings_defaults"] = json!({"notify_min_priority": 5});
             });
             case["files"]["plugins/demo/teams.yaml"] = json!("example: {}\n");
         }
-        "plugin ladders" => {
+        "malformed plugin ladder" => {
             patch(case, MANIFEST, |m| {
                 m["provides"]["ladders"] = json!("ladders/*.yaml")
             });
-            case["files"]["plugins/demo/ladders/demo-eng.yaml"] = json!(
-                "id: demo-eng\nlevels: [one]\ncompetencies:\n- {id: c1, name: Review, weight: 1, signals: {}, expect: {one: Review}}\n"
-            );
+            case["files"]["plugins/demo/ladders/demo-eng.yaml"] =
+                json!("id: demo-eng\nlevels: [one]\ncompetencies:\n- {id: review, name: Review, weight: 1, signals: {}, expect: {one: not numeric}}\n");
         }
         "relative checkout" => patch(case, LOCK, |l| {
             l["plugins"]["demo"]["local_path"] = json!("src")
@@ -278,8 +277,8 @@ fn hand_over(case: &mut Value, why: &str) {
 fn a_plugin_home_that_python_must_answer_exits_64_and_writes_nothing() {
     const PLAN: &[&str] = &["start", "run", "check", "end", "update"];
     let table: &[(&str, &[&str])] = &[
-        ("team settings", PLAN),
-        ("plugin ladders", &["end"]),
+        ("team settings", &["end"]),
+        ("malformed plugin ladder", &["end"]),
         ("relative checkout", &["start", "run"]),
         ("other origin", PLAN),
         ("empty lock", PLAN),
@@ -302,20 +301,9 @@ fn a_plugin_home_that_python_must_answer_exits_64_and_writes_nothing() {
                 std::os::unix::fs::symlink(&data, &root).unwrap();
             }
             let before = tree(&data);
-            let mut forms = vec![case.clone()];
-            if *why == "team settings" && matches!(*name, "start" | "run") {
-                case["args"]
-                    .as_array_mut()
-                    .unwrap()
-                    .retain(|arg| arg != "--json");
-                forms.push(case);
-            }
-            for form in forms {
-                let out = native(&root, &base, &form).output().unwrap();
-                if out.status.code() != Some(64) || !out.stdout.is_empty() || tree(&data) != before
-                {
-                    failed.push(format!("{why}: {}: {:?}", form["args"], out.status.code()));
-                }
+            let out = native(&root, &base, &case).output().unwrap();
+            if out.status.code() != Some(64) || !out.stdout.is_empty() || tree(&data) != before {
+                failed.push(format!("{why}: {}: {:?}", case["args"], out.status.code()));
             }
         }
     }

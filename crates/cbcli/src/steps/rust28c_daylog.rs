@@ -5,7 +5,7 @@
 //! home `rust28c` refuses for another file or setting, and on a row only
 //! Python can read.
 use super::{
-    calendar_errors, focus_parts, focus_writes, hidden_view, home, output_terms_file, settings,
+    calendar_errors_on, focus_parts, focus_writes, hidden_view, home, output_terms_file, settings,
     week_gates_read, week_reads, Ctx, DayPlan, GOALS, PROJECTS,
 };
 use careerbrew_career::py::Re;
@@ -236,23 +236,46 @@ pub(in crate::steps) fn save_today<T>(
     also: &dyn Fn(&str) -> bool,
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
-    save(ctx, wall, show, web, None, also, check)
+    save(ctx, DayPlan::new(wall), show, web, None, also, check)
 }
 
 /// PM grading has already checked the effective schedule and ladder.
-pub(super) fn save_for_grading<T>(
+pub(in crate::steps) fn save_for_grading<T>(
     ctx: &Ctx,
     wall: i64,
     cfg: careerbrew_day::loader::Cfg,
     also: &dyn Fn(&str) -> bool,
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
-    save(ctx, wall, false, false, Some(cfg), also, check)
+    save(
+        ctx,
+        DayPlan::new(wall),
+        false,
+        false,
+        Some(cfg),
+        also,
+        check,
+    )
+}
+
+/// A first day end can read an Outlook calendar with a saved bearer token.
+pub(in crate::steps) fn save_for_end<T>(
+    ctx: &Ctx,
+    wall: i64,
+    cfg: Option<careerbrew_day::loader::Cfg>,
+    refresh_started: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    also: &dyn Fn(&str) -> bool,
+    check: impl FnOnce(&Saved) -> Option<T>,
+) -> Option<Option<(Saved, T)>> {
+    let mut today = DayPlan::new(wall);
+    today.remote_calendars = true;
+    today.outlook_refresh_started = Some(refresh_started);
+    save(ctx, today, false, false, cfg, also, check)
 }
 
 fn save<T>(
     ctx: &Ctx,
-    wall: i64,
+    today: DayPlan,
     show: bool,
     web: bool,
     grade_settings: Option<careerbrew_day::loader::Cfg>,
@@ -281,7 +304,6 @@ fn save<T>(
         None => settings(&store, root, true)?,
     };
     let cfg_days = cfg.inputs.days;
-    let today = DayPlan::new(wall);
     let day = today.day.0;
     let home = home(root, today.day, true, true, &|rel| {
         matches!(rel, ".plaintext" | PROJECTS | GOALS | meetings::FILE)
@@ -381,13 +403,12 @@ fn save<T>(
     // Every refusal of this function comes before `check`, which may write.
     let reads = week_reads(&planner, &today)?;
     let items = i64::try_from(done_count(&saved.day)).ok()?;
-    let days = usize::try_from(ahead + 1).ok()?;
     let checked = check(&saved)?;
 
     // The writes and event rows, in Python's order: the week plan reads the
     // calendar each day, then the focus build, then the log.
     let calendar = &planner.inputs.calendar;
-    calendar_errors(ctx, calendar.errors.len(), days);
+    calendar_errors_on(ctx, calendar, day..=day + ahead);
     let written = focus_writes(ctx, &store, &today, calendar, &parts).and_then(|()| {
         store
             .write_text_if_changed(&root.join(format!("day/log-{}.md", today.day)), &saved.text)
@@ -396,7 +417,7 @@ fn save<T>(
     if written.is_none() {
         return Some(None);
     }
-    calendar_errors(ctx, calendar.errors.len(), reads);
+    calendar_errors_on(ctx, calendar, reads);
     super::emit(
         ctx,
         "day.log",

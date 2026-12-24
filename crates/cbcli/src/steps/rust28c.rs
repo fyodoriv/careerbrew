@@ -1016,7 +1016,7 @@ pub(super) fn output_terms_file(rel: &str) -> bool {
 
 /// The `calendar.error` rows of `calls` runs of `calendar.events_for`.
 pub(super) fn calendar_errors(ctx: &Ctx, errors: usize, calls: usize) {
-    // The only note `meetings::load` makes is a missing file.
+    // These callers only load local calendars.
     for _ in 0..errors * calls {
         emit(
             ctx,
@@ -1026,6 +1026,27 @@ pub(super) fn calendar_errors(ctx: &Ctx, errors: usize, calls: usize) {
                 ("source_kind", F::S("ics")),
             ],
         );
+    }
+}
+
+fn calendar_errors_on(
+    ctx: &Ctx,
+    calendar: &meetings::Calendar,
+    days: impl IntoIterator<Item = i64>,
+) {
+    for day in days {
+        for note in calendar.errors_on(day) {
+            if let Some((kind, error)) = note.split_once(": ") {
+                emit(
+                    ctx,
+                    "calendar.error",
+                    &[
+                        ("error", F::S(&error.to_ascii_lowercase())),
+                        ("source_kind", F::S(kind)),
+                    ],
+                );
+            }
+        }
     }
 }
 
@@ -1364,7 +1385,8 @@ fn focus_writes(
     calendar: &meetings::Calendar,
     parts: &focus::Build,
 ) -> Option<()> {
-    let (errors, meetings) = (calendar.errors.len(), calendar.day(day_plan.day.0).len());
+    let day = day_plan.day.0;
+    let meetings = calendar.day(day).len();
     // `next_step` reads the day, and again when it builds a plan.
     // The write comes first: a failed one must leave no row.
     if let Some((canon, _)) = &parts.kept {
@@ -1378,12 +1400,12 @@ fn focus_writes(
             return None;
         }
     }
-    calendar_errors(ctx, errors, 1);
+    calendar_errors_on(ctx, calendar, [day]);
     if let Some((_, n)) = &parts.kept {
-        calendar_errors(ctx, errors, 1);
+        calendar_errors_on(ctx, calendar, [day]);
         plan_event(ctx, meetings, *n);
     }
-    calendar_errors(ctx, errors, 1);
+    calendar_errors_on(ctx, calendar, [day]);
     plan_event(ctx, meetings, parts.today_n);
     Some(())
 }
@@ -1489,7 +1511,7 @@ fn focus_tasks(
             "US-24",
         ));
     }
-    calendar_errors(ctx, planner.inputs.calendar.errors.len(), reads);
+    calendar_errors_on(ctx, &planner.inputs.calendar, reads);
     emit(
         ctx,
         "work.focus",
@@ -1505,10 +1527,11 @@ fn focus_tasks(
 /// The calendar days `focus.build` reads after `focus_writes`: the week plan
 /// reads seven, and `tomorrow` plans again only when the next workday is a
 /// week away. None with no workday at all.
-fn week_reads(planner: &plan::Planner, day_plan: &DayPlan) -> Option<usize> {
-    let ahead = (1..8).find(|n| planner.inputs.workday(day_plan.day.0 + n))?;
+fn week_reads(planner: &plan::Planner, day_plan: &DayPlan) -> Option<impl Iterator<Item = i64>> {
+    let day = day_plan.day.0;
+    let ahead = (1..8).find(|n| planner.inputs.workday(day + n))?;
     let again = if ahead < 7 { 0 } else { ahead + 1 };
-    Some(7 + usize::try_from(again).ok()?)
+    Some((day..day + 7).chain(day..day + again))
 }
 
 /// Every regular file under `dir`, relative to `root`; None on a symlink
