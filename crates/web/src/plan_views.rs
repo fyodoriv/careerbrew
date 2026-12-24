@@ -386,8 +386,7 @@ pub(crate) fn load(
 /// here does. The two differ when the clocks change during today's working
 /// hours, so that pin goes to Python.
 fn one_clock_today(ctx: &Context, at: &DateTime<FixedOffset>, inputs: &Inputs) -> Option<()> {
-    let pin = std::env::var("CAREERBREW_NOW").unwrap_or_default();
-    if !matches!(token::parse_iso(&pin), Some((_, Some(_)))) {
+    if careerbrew_vault::clock::aware().is_none() {
         return Some(());
     }
     let midnight = at.date_naive().and_hms_opt(0, 0, 0)?.and_utc();

@@ -81,10 +81,7 @@ pub fn root() -> Result<PathBuf> {
 }
 
 pub fn now() -> DateTime<FixedOffset> {
-    std::env::var("CAREERBREW_NOW")
-        .ok()
-        .and_then(|value| DateTime::parse_from_rfc3339(&value).ok())
-        .unwrap_or_else(|| Utc::now().fixed_offset())
+    careerbrew_vault::clock::aware().unwrap_or_else(|| Utc::now().fixed_offset())
 }
 
 pub fn stamp() -> String {

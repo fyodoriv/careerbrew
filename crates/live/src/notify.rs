@@ -1943,8 +1943,7 @@ type AcceptSuggestion<'a> = dyn Fn(&str) -> Result<()> + 'a;
 /// Python adds a snooze to the wall clock: a clock pinned with an offset keeps
 /// it, and a zoned clock takes the offset of the later wall time (`fold=0`).
 fn later(now_: DateTime<FixedOffset>, minutes: i64) -> Result<DateTime<FixedOffset>> {
-    let pinned = std::env::var("CAREERBREW_NOW")
-        .is_ok_and(|value| DateTime::parse_from_rfc3339(&value).is_ok());
+    let pinned = careerbrew_vault::clock::aware().is_some();
     let added = now_ + TimeDelta::minutes(minutes);
     if pinned {
         return Ok(added);

@@ -39,7 +39,7 @@ use careerbrew_vault::canon::Canon;
 use careerbrew_vault::receipts::{ReceiptError, Receipts, Runtime};
 use careerbrew_vault::store::Store;
 use careerbrew_vault::transfer::Context;
-use chrono::{DateTime, FixedOffset, TimeZone, Utc};
+use chrono::{DateTime, FixedOffset, Utc};
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 
@@ -251,18 +251,10 @@ pub fn unquote(part: &str) -> Option<String> {
 /// the wall clock take the settings zone.
 fn now_local(root: &Path) -> Option<DateTime<FixedOffset>> {
     let zone = careerbrew_memory::memory_sync::local_zone(root);
-    let Ok(value) = std::env::var("CAREERBREW_NOW") else {
-        return Some(Utc::now().with_timezone(&zone).fixed_offset());
-    };
-    if let Ok(at) = DateTime::parse_from_rfc3339(&value) {
-        return Some(at);
+    match careerbrew_vault::clock::text() {
+        Some(value) => careerbrew_tutor::pinned(&value, zone),
+        None => Some(Utc::now().with_timezone(&zone).fixed_offset()),
     }
-    let naive = chrono::NaiveDateTime::parse_from_str(&value, "%Y-%m-%dT%H:%M:%S%.f")
-        .or_else(|_| chrono::NaiveDateTime::parse_from_str(&value, "%Y-%m-%dT%H:%M"))
-        .ok()?;
-    zone.from_local_datetime(&naive)
-        .earliest()
-        .map(|at| at.fixed_offset())
 }
 
 /// `dt.isoformat(timespec="seconds")` for an aware time.

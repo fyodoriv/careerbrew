@@ -990,7 +990,7 @@ fn utc_now(ctx: &Ctx, store: &Store) -> Option<String> {
         return None;
     }
     let zone = careerbrew_tutor::local_zone(&ctx.root);
-    let at = match std::env::var("CAREERBREW_NOW") {
+    let at = match careerbrew_vault::clock::read() {
         Ok(pinned) if !pinned.is_empty() => {
             let aware = chrono::DateTime::parse_from_str(&pinned, "%Y-%m-%dT%H:%M:%S%:z")
                 .or_else(|_| chrono::DateTime::parse_from_str(&pinned, "%Y-%m-%dT%H:%M%:z"));

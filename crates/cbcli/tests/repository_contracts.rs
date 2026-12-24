@@ -161,3 +161,44 @@ fn scripts_that_read_cargo_json_keep_compile_errors_visible() {
         .collect();
     assert_eq!(hidden, Vec::<String>::new());
 }
+
+/// One reader keeps the pinned clock the same in every crate (#1935).
+#[test]
+fn one_file_reads_the_pinned_clock() {
+    fn walk(dir: &std::path::Path, found: &mut Vec<String>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                walk(&path, found);
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                let text = std::fs::read_to_string(&path).unwrap();
+                if reads_the_clock(&text) {
+                    found.push(path.display().to_string());
+                }
+            }
+        }
+    }
+    fn reads_the_clock(text: &str) -> bool {
+        Regex::new(r#"\bvar(_os)?\(\s*"CAREERBREW_NOW""#)
+            .unwrap()
+            .is_match(text)
+    }
+    assert!(reads_the_clock("std::env::var(\n    \"CAREERBREW_NOW\")"));
+    assert!(!reads_the_clock(
+        "std::env::set_var(\"CAREERBREW_NOW\", now)"
+    ));
+    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap();
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(crates).unwrap() {
+        let source = entry.unwrap().path().join("src");
+        if source.is_dir() {
+            walk(&source, &mut found);
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "read the clock through careerbrew_vault::clock, not in {found:?}"
+    );
+}

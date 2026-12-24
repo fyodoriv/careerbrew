@@ -9,6 +9,7 @@ pub mod backup;
 pub mod bulk;
 pub mod canon;
 pub mod cli;
+pub mod clock;
 pub mod data;
 pub mod events;
 pub mod helpers;
