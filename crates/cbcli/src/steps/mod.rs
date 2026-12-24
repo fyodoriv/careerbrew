@@ -448,18 +448,10 @@ pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
     let outcome = (step.run)(name, &parsed, &ctx);
     if cfg!(debug_assertions) {
         let unread = crate::args::unread(&parsed, outcome.as_ref().map(|out| out.code));
-        if !unread.is_empty() {
-            use std::io::Write;
-            let code = outcome.as_ref().map(|out| out.code);
-            let line = format!("UNREAD {name} {code:?} {unread:?}\n");
-            if let Ok(mut file) = std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open("/tmp/unread-1846.txt")
-            {
-                let _ = file.write_all(line.as_bytes());
-            }
-        }
+        assert!(
+            unread.is_empty(),
+            "{name}: the native handler never read {unread:?} (#1846)"
+        );
     }
     Some(outcome.unwrap_or_else(|| refuse(name, ctx.reason.get().unwrap_or("handler"))))
 }
