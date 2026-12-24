@@ -742,6 +742,41 @@ fn adding_an_extension_keeps_its_base_and_inherits_a_replaceable_default() {
 }
 
 #[test]
+fn refresh_applies_a_base_before_its_local_extension() {
+    let h = home();
+    let saved = h._dir.path().join("snap");
+    std::fs::write(saved.join("data/.plaintext"), "").unwrap();
+    for (name, manifest) in [
+        (
+            "zz-base",
+            "name: zz-base\nversion: '1'\nsettings_defaults: {ladder: base-ladder}\n",
+        ),
+        (
+            "aa-extension",
+            "name: aa-extension\nversion: '1'\nextends: zz-base\n",
+        ),
+    ] {
+        let folder = saved.join("home").join(name);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("careerbrew-plugin.yaml"), manifest).unwrap();
+        let source = h.home.join(name);
+        prepare(&h, &["plugin", "add", source.to_str().unwrap()]);
+    }
+    std::fs::write(
+        saved.join("home").join("aa-extension/careerbrew-plugin.yaml"),
+        "name: aa-extension\nversion: '2'\nextends: zz-base\nsettings_defaults: {ladder: extension-ladder}\n",
+    )
+    .unwrap();
+    let args = ["plugin", "refresh"];
+    assert_same(&h, &args, true, "refresh a base and an extension");
+    let got = observe(&h, &args, &Side::Native);
+    assert_eq!(got.stdout, "refreshed 2 plugin(s): zz-base, aa-extension\n");
+    assert!(std::fs::read_to_string(h.data.join("settings.yaml"))
+        .unwrap()
+        .contains("ladder: extension-ladder"));
+}
+
+#[test]
 fn first_command_plugin_writes_its_fragment_and_runs_agentbrew() {
     let mut h = home();
     let saved = h._dir.path().join("snap");

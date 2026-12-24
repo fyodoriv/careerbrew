@@ -266,7 +266,7 @@ pub(super) fn prepare_source(
     let settings_text = if manifest.get("team_settings").is_some() {
         None
     } else {
-        settings_after(ctx, store, &manifest, None)?
+        settings_after(ctx, store, &manifest, None, None)?
     };
     Some(Prepared {
         source: source_path,
@@ -293,6 +293,7 @@ fn settings_after(
     store: &careerbrew_vault::store::Store,
     manifest: &Value,
     base_defaults: Option<&Value>,
+    previous: Option<&str>,
 ) -> Option<Option<String>> {
     let defaults = match manifest.get("settings_defaults") {
         None | Some(Value::Null) => return Some(None),
@@ -300,14 +301,18 @@ fn settings_after(
         Some(Value::Object(map)) => map.clone(),
         Some(_) => return None,
     };
-    let mut settings = match store
-        .read_yaml(
-            &ctx.root.join("settings.yaml"),
-            Canon::Map(Vec::new()),
-            false,
-        )
-        .ok()?
-    {
+    let settings = if let Some(previous) = previous {
+        careerbrew_vault::json_yaml::yaml_read(previous).ok()?
+    } else {
+        store
+            .read_yaml(
+                &ctx.root.join("settings.yaml"),
+                Canon::Map(Vec::new()),
+                false,
+            )
+            .ok()?
+    };
+    let mut settings = match settings {
         Canon::Null => Vec::new(),
         Canon::Map(pairs) => pairs,
         _ => return None,
@@ -375,6 +380,7 @@ impl Prepared {
                     store,
                     &self.manifest,
                     installed_base.manifest.get("settings_defaults"),
+                    None,
                 )?;
             }
         }
@@ -811,11 +817,18 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
     if installed.plugins.len() < 2 {
         return None;
     }
+    let lock = Canon::Map(vec![(s("plugins"), Canon::Map(installed.entries.clone()))]);
+    let order = plugins::refresh_order(&value::from_canon(&lock));
     let mut plans = Vec::new();
-    for plugin in &mut installed.plugins {
+    let mut settings = None;
+    for name in order {
+        let index = installed
+            .plugins
+            .iter()
+            .position(|plugin| plugin.name == name)?;
+        let plugin = &installed.plugins[index];
         let entry = &plugin.entry;
         if entry.get("tag").is_some()
-            || entry.get("extends").is_some_and(|base| !base.is_null())
             || entry.get("source").and_then(Value::as_str) != Some("local-folder")
             || plugins::tree_hash(&plugin.root).ok()?.as_str()
                 != entry.get("tree_sha256")?.as_str()?
@@ -827,21 +840,44 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
         let source = entry.get("local_path")?.as_str()?;
         let first = entry.get("first_installed_at")?.as_str()?;
         let allowed = entry.get("exec_allowed")?.as_bool()?;
-        let plan = prepare_source(
+        let mut plan = prepare_source(
             ctx,
             &store,
             source,
             allowed,
-            Some((&plugin.name, first)),
-            SourceMode::Local,
+            Some((&name, first)),
+            SourceMode::LocalAdd,
         )?;
-        if plan.settings_text.is_some()
+        if !plan.commands.is_empty()
             || value::bool_value(plan.manifest.get("provides").and_then(|v| v.get("ladders")))
         {
             return None;
         }
-        plugin.root = plan.source.clone();
-        plugin.manifest = plan.manifest.clone();
+        let base_defaults = if let Some(base) = plan.manifest.get("extends").and_then(Value::as_str)
+        {
+            installed
+                .plugins
+                .iter()
+                .find(|known| known.name == base && known.name != name)?
+                .manifest
+                .get("settings_defaults")
+        } else {
+            None
+        };
+        if plan.manifest.get("team_settings").is_none() {
+            plan.settings_text = settings_after(
+                ctx,
+                &store,
+                &plan.manifest,
+                base_defaults,
+                settings.as_deref(),
+            )?;
+            if let Some(text) = &plan.settings_text {
+                settings = Some(text.clone());
+            }
+        }
+        installed.plugins[index].root = plan.source.clone();
+        installed.plugins[index].manifest = plan.manifest.clone();
         plans.push(plan);
     }
     let terms = super::machine_facts::terms_for(ctx, &installed.plugins)?;
