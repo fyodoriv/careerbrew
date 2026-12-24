@@ -442,12 +442,112 @@ fn indie_dashboard_matches_python() {
         &["indie", "dashboard", "--refresh"],
         "dashboard refresh",
     );
-    refused(&h, &["indie", "dashboard", "--json"], "dashboard json");
-    let bets = home(
-        "rust28g-indie-bets",
-        &[ZONE, PLAIN, ("indie/bets.yaml", "bets: {}\n")],
+    same(&h, &["indie", "dashboard", "--json"], "dashboard json");
+    assert_same_tty(
+        &h,
+        &["indie", "dashboard", "--json"],
+        "dashboard owner json",
     );
-    refused(&bets, &["indie", "dashboard"], "dashboard with a bets file");
+
+    // Folders that are gone: every saved number shows, and nothing is cached.
+    let saved = home(
+        "rust28g-indie-saved",
+        &[
+            ZONE,
+            PLAIN,
+            (
+                "indie/bets.yaml",
+                "bets:\n  sample-proposed:\n    path: /nonexistent/synthetic-indie-proposed\n  sample-active:\n    path: /nonexistent/synthetic-indie-active\n    state: active\n    deadline: '2026-11-19'\n    goal: Publish a sample\n",
+            ),
+            ("indie/goal.yaml", "monthly: 240\nby: '2027-01-31'\n"),
+            (
+                "indie/facts.jsonl",
+                "{\"bet\":\"sample-active\",\"field\":\"users\",\"source\":\"typed\",\"at\":\"2026-11-15T10:00:00+00:00\",\"value\":5}\n{\"bet\":\"sample-active\",\"field\":\"users\",\"source\":\"typed\",\"at\":\"2026-11-18T10:00:00+00:00\",\"value\":6}\n",
+            ),
+            (
+                "indie/income.jsonl",
+                "{\"bet\":\"sample-active\",\"month\":\"2026-11\",\"amount\":1200000.5}\n{\"bet\":\"sample-active\",\"month\":\"2026-10\",\"amount\":30}\n",
+            ),
+        ],
+    );
+    for args in [
+        &["indie", "dashboard"][..],
+        &["indie", "dashboard", "--json"],
+    ] {
+        same(&saved, args, "dashboard with saved projects");
+        assert_same_tty(&saved, args, "dashboard for the owner");
+    }
+    let damaged = home(
+        "rust28g-indie-damaged",
+        &[ZONE, PLAIN, ("indie/bets.yaml", "bets: [1]\n")],
+    );
+    assert_refused(&damaged, &["indie", "dashboard"], "dashboard damaged bets");
+}
+
+/// A checkout that is there: both sides read `git` and `TASKS.md`. Only the
+/// text is compared, because the cache holds the time of each run.
+#[test]
+fn indie_dashboard_reads_a_checkout() {
+    strict(NOW);
+    let setup = Setup {
+        id: "rust28g-indie-live",
+        cli: &[],
+        files: &[ZONE, PLAIN],
+    };
+    let h = prepare_step(&setup, tempfile::tempdir().unwrap(), |h, _| {
+        let repo = h.home.join("work");
+        std::fs::create_dir_all(&repo).unwrap();
+        for (name, text) in [
+            ("LICENSE", "MIT License\n"),
+            ("TASKS.md", "## P1\n- [ ] Change A\n  - **ID**: a\n"),
+        ] {
+            std::fs::write(repo.join(name), text).unwrap();
+        }
+        for args in [
+            &["init", "-q", "--initial-branch=main"][..],
+            &["add", "."],
+            &["commit", "-qm", "feat: add a synthetic feature"],
+        ] {
+            let done = std::process::Command::new("git")
+                .current_dir(&repo)
+                .env("HOME", &h.home)
+                .env("GIT_AUTHOR_DATE", "2026-11-18T14:00:00+00:00")
+                .env("GIT_COMMITTER_DATE", "2026-11-18T14:00:00+00:00")
+                .args([
+                    "-c",
+                    "user.name=Synthetic",
+                    "-c",
+                    "user.email=synthetic@example.com",
+                ])
+                .args(args)
+                .status()
+                .unwrap();
+            assert!(done.success(), "{args:?}");
+        }
+        std::fs::create_dir_all(h.data.join("indie")).unwrap();
+        std::fs::write(
+            h.data.join("indie/bets.yaml"),
+            format!(
+                "bets:\n  sample-live:\n    path: {}\n    state: active\n    users_command: echo 12\n",
+                repo.display()
+            ),
+        )
+        .unwrap();
+    });
+    let args = ["indie", "dashboard", "--refresh"];
+    let want = python(&h, &args)
+        .env("CAREERBREW_NATIVE", "off")
+        .output()
+        .unwrap();
+    let mut direct = std::process::Command::new(BIN);
+    direct.args(args);
+    base(&mut direct, &h);
+    let got = direct.output().unwrap();
+    assert_eq!(got.status.code(), Some(0), "{got:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&got.stdout),
+        String::from_utf8_lossy(&want.stdout)
+    );
 }
 
 #[test]
@@ -469,18 +569,31 @@ fn career_gains_match_python() {
             "--confirmed",
             "--json",
         ],
+        &["career", "gains", "--since", "2026-11-31"],
+        &["career", "gains", "--since", "20261120", "--json"],
     ] {
         same(&h, args, "gains list");
     }
-    refused(
-        &h,
-        &["career", "gains", "--since", "2026-11-31"],
-        "gains bad since",
-    );
     let empty = home("rust28g-gains-empty", &[ZONE, PLAIN]);
     same(&empty, &["career", "gains"], "gains empty");
     same(&empty, &["career", "gains", "--json"], "gains empty json");
+    let damaged = home(
+        "rust28g-gains-damaged",
+        &[ZONE, PLAIN, ("career/gains.jsonl", "{\"id\": 1}\n")],
+    );
+    assert_refused(&damaged, &["career", "gains"], "gains damaged");
 }
+
+/// Records one reply for the local judge route.
+fn judges(home: &mut Home, answers: &std::path::Path, reply: &str) {
+    let folder = answers.join("localhost:11434");
+    std::fs::create_dir_all(&folder).unwrap();
+    let body = serde_json::json!({"choices": [{"message": {"content": reply}}]});
+    std::fs::write(folder.join("v1_chat_completions.json"), body.to_string()).unwrap();
+    with_env(home, "CAREERBREW_HTTP_FIXTURES", answers.to_str().unwrap());
+}
+
+const CAUSED: &str = "<think>\nVERDICT: no\n</think>\n**x**\nverdict: Caused.\nCITE: `https://github.com/example/tool/pull/1`\nREASON: the pull request shows it\n";
 
 #[test]
 fn career_gain_judge_matches_python() {
@@ -489,22 +602,91 @@ fn career_gain_judge_matches_python() {
     same(&h, &["career", "gain", "judge"], "judge none pending");
     same(&h, &["career", "gain", "judge", "--json"], "judge json");
     same(&h, &["career", "gain", "judge", "g404"], "judge unknown id");
-    refused(
+    same(
         &h,
         &["career", "gain", "judge", "g001"],
-        "judge a known gain",
+        "judge a confirmed gain",
     );
-    let pending = home("rust28g-judge-pending", &[ZONE, PLAIN, PENDING]);
-    // A pending gain calls the judge models: check only the refusal.
-    assert_refused(&pending, &["career", "gain", "judge"], "judge pending");
+    same(
+        &h,
+        &["career", "gain", "judge", "g001", "--json"],
+        "judge a confirmed gain json",
+    );
+    for (id, reply, label) in [
+        ("rust28g-judge-caused", CAUSED, "judge confirms"),
+        (
+            "rust28g-judge-no",
+            "VERDICT: no\nCITE: none\n",
+            "judge says no",
+        ),
+        ("rust28g-judge-silent", "  ", "judge without a model"),
+    ] {
+        for json in [false, true] {
+            let answers = tempfile::tempdir().unwrap();
+            let mut pending = home(id, &[ZONE, PLAIN, PENDING]);
+            judges(&mut pending, answers.path(), reply);
+            let mut args = vec!["career", "gain", "judge"];
+            if json {
+                args.push("--json");
+            }
+            same(&pending, &args, label);
+        }
+    }
+    let answers = tempfile::tempdir().unwrap();
+    let mut second = home(
+        "rust28g-judge-second",
+        &[
+            ZONE,
+            PLAIN,
+            (
+                "career/gains.jsonl",
+                "{\"id\": \"g001\", \"stage\": \"offer\", \"tool\": \"dotfiles\", \"how\": \"synthetic\", \"evidence\": \"https://github.com/example/tool/pull/1\", \"evidence_kind\": \"url\", \"day\": \"2026-11-30\", \"spend_usd\": 1.0, \"added_at\": \"2026-11-30T10:00:00+00:00\", \"state\": \"pending\", \"rounds\": [{\"result\": \"pending\"}]}\n",
+            ),
+        ],
+    );
+    judges(&mut second, answers.path(), "VERDICT: no\n");
+    same(
+        &second,
+        &["career", "gain", "judge", "g001"],
+        "judge files a task",
+    );
+    let over = home(
+        "rust28g-judge-over",
+        &[
+            ZONE,
+            PLAIN,
+            PENDING,
+            (
+                "jobs/search-hours.jsonl",
+                "{\"day\": \"2026-11-29\", \"hours\": 9.5}\n",
+            ),
+        ],
+    );
+    same(&over, &["career", "gain", "judge"], "judge over the hours");
+    same(
+        &over,
+        &["career", "gain", "judge", "--json"],
+        "judge over the hours json",
+    );
 }
 
 #[test]
-fn career_gain_add_errors_match_python() {
+fn career_gain_add_matches_python() {
     strict(NOW);
-    let h = home("rust28g-add", &[ZONE, PLAIN]);
+    let log = "{\"event\": \"cli.run\", \"ts\": \"2026-11-02T10:00:00Z\", \"v\": \"0.2.0\", \"command\": \"work\", \"ms\": 12, \"ok\": true, \"other\": \"left out\"}\n";
+    let files: &'static [(&'static str, &'static str)] = Box::leak(Box::new([
+        ZONE,
+        PLAIN,
+        ("logs/events.jsonl", log),
+        (
+            "tutor/attempts.jsonl",
+            "{\"item\": \"graph-1\", \"at\": \"2026-11-02T10:00:00+00:00\", \"round\": 1, \"score\": 3}\n",
+        ),
+        ("profile.yaml", "sensitive: [secretrepo]\n"),
+    ]));
+    let h = home("rust28g-add", files);
     let add = |how: &'static str, evidence: &'static str| {
-        [
+        vec![
             "career",
             "gain",
             "add",
@@ -524,11 +706,44 @@ fn career_gain_add_errors_match_python() {
     let long: &'static str = Box::leak("w ".repeat(201).into_boxed_str());
     same(&h, &add(long, "event:x@y"), "add long how");
     same(&h, &add("synthetic help", "nothing"), "add bad evidence");
-    assert_refused(
+    let url = "https://github.com/example/tool/pull/1";
+    same(&h, &add("synthetic\u{a0} help  é", url), "add a URL gain");
+    same(
         &h,
-        &add("synthetic help", "https://github.com/example/tool/pull/1"),
-        "add a real gain",
+        &add("help", "https://github.com/secretrepo/tool/pull/1"),
+        "add a private URL",
     );
+    // The event log is emptied when a home is built, so both sides say so.
+    same(
+        &h,
+        &add("help", "event:cli.run@2026-11-02T10:00:00Z"),
+        "add an event gain",
+    );
+    same(
+        &h,
+        &add("help", "drill:graph-1@2026-11-02T10:00:00+00:00"),
+        "add a drill gain",
+    );
+    same(
+        &h,
+        &add("help", "drill:graph-2@2026-11-02T10:00:00+00:00"),
+        "add an unknown drill",
+    );
+    for extra in [
+        &["--day", "2026-11-30", "--json"][..],
+        &["--day", "20261130"],
+        &["--day", "2026-12-02"],
+        &["--day", "yesterday"],
+    ] {
+        let mut args = add("help", url);
+        args.extend_from_slice(extra);
+        same(&h, &args, "add on a day");
+    }
+    let mut spend = add("help", url);
+    *spend.last_mut().unwrap() = "200000";
+    same(&h, &spend, "add too much spend");
+    let second = home("rust28g-add-second", &[ZONE, PLAIN, GAINS]);
+    same(&second, &add("help", url), "add to a ledger");
 }
 
 #[test]
@@ -539,8 +754,9 @@ fn corporate_machine_refuses() {
         cli: &[&["machine", "set", "corporate"]],
         files: &[ZONE, PLAIN],
     });
-    refused(&corporate, &["career", "gains"], "gains corporate");
-    refused(&corporate, &["indie", "dashboard"], "dashboard corporate");
+    same(&corporate, &["career", "gains"], "gains corporate");
+    same(&corporate, &["career", "gain", "judge"], "judge corporate");
+    same(&corporate, &["indie", "dashboard"], "dashboard corporate");
 }
 
 #[test]

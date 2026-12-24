@@ -228,8 +228,23 @@ pub(crate) fn feed_asks(ctx: &Context, target: &str) -> Option<J> {
 
 // ---------- GET /api/indie ----------
 
-/// `indie_dashboard.board()` over the saved records, with no refresh.
+/// `GET /api/indie`: the board with no refresh.
 fn indie(ctx: &Context) -> Option<Answer> {
+    let board = indie_dashboard(ctx, false)?;
+    Some(board.map(|board| board.body))
+}
+
+/// One board run: the payload and the counts its event carries.
+pub struct IndieBoard {
+    pub body: J,
+    pub projects: i64,
+    pub cached: i64,
+    pub unknown: i64,
+}
+
+/// `indie_dashboard.board(refresh)` over the saved records. It writes the
+/// event row. None means a record or folder this reader does not take.
+pub fn indie_dashboard(ctx: &Context, refresh: bool) -> Option<Result<IndieBoard, (u16, String)>> {
     if !clock_ok(ctx) {
         return None;
     }
@@ -243,10 +258,17 @@ fn indie(ctx: &Context) -> Option<Answer> {
     let facts_path = ctx.root.join("indie/facts.jsonl");
     let board_lock = ctx.root.join("indie/.dashboard.lock");
     let _board_lock = careerbrew_vault::lock::acquire_exact(&board_lock).ok()?;
-    let board = indie::board(ctx, at, &bets, &measures, &days, &income, || {
-        jsonl(ctx, "indie/facts.jsonl")
-    })?;
-    let count = i64::try_from(board.projects.len()).ok()?;
+    let board = indie::board(
+        ctx,
+        at,
+        &bets,
+        &measures,
+        &days,
+        &income,
+        || jsonl(ctx, "indie/facts.jsonl"),
+        refresh,
+    )?;
+    let projects = i64::try_from(board.projects.len()).ok()?;
     if board.save(ctx, &facts_path).is_none() {
         return Some(Err((
             500,
@@ -257,19 +279,25 @@ fn indie(ctx: &Context) -> Option<Answer> {
         ctx,
         "indie.dashboard",
         vec![
-            ("projects", int(count)),
+            ("projects", int(projects)),
             ("cached", int(board.cached)),
             ("unknown", int(board.unknown)),
-            ("refresh", int(0)),
+            ("refresh", int(i64::from(refresh))),
         ],
     );
-    Some(Ok(json::obj(vec![
-        ("generated_at", json::s(iso_seconds(at))),
-        ("projects", J::List(board.projects)),
-        ("totals", board.totals),
-        ("cache_hours", J::Num("6.0".into())),
-        ("goal", goal),
-    ])))
+    let (cached, unknown) = (board.cached, board.unknown);
+    Some(Ok(IndieBoard {
+        body: json::obj(vec![
+            ("generated_at", json::s(iso_seconds(at))),
+            ("projects", J::List(board.projects)),
+            ("totals", board.totals),
+            ("cache_hours", J::Num("6.0".into())),
+            ("goal", goal),
+        ]),
+        projects,
+        cached,
+        unknown,
+    }))
 }
 
 fn indie_amount(value: &Canon) -> Option<f64> {
