@@ -200,7 +200,32 @@ fn ops_status_matches_python_in_an_initialized_home() {
             ("settings.yaml", "jobs_scan_daily: true\n"),
         ],
     });
-    assert_refused_unwritten(&daily, &["ops", "status"], "the scan reader is Python's");
+    for args in [&["ops", "status"][..], &["ops", "status", "--json"]] {
+        assert_same(&daily, args, true, "daily scan on, no runs");
+    }
+    let runs = checkout_setup(&Setup {
+        id: "ops-daily-runs",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "jobs/daily-scan.json",
+                r#"{"runs": [{"day": "2026-11-01", "at": "2026-11-01T09:00:00+00:00", "result": "ok", "added": 2}, {"day": "2026-11-19", "at": "2026-11-19T09:00:00+00:00", "result": "ok", "added": 3, "exit": 0}, {"day": "2026-11-20", "at": "2026-11-20T08:00:00+00:00", "result": "failed", "error": "timeout"}]}"#,
+            ),
+            (
+                "career-ops/data/scan-history.tsv",
+                "url\tfirst_seen\tportal\ttitle\tcompany\tstatus\tlocation\tsalary\tposted_at\n\
+                 a\t2026-11-19\tp\tt\tc\tadded\tl\ts\t2026-11-15\n\
+                 b\t2026-11-20\tp\tt\tc\t\tl\ts\t2026-11-19\n\
+                 c\t2026-11-20\tp\tt\tc\tskipped\tl\ts\t2026-11-01\n\
+                 d\t2026-10-01\tp\tt\tc\tadded\tl\ts\t2026-09-01\n\
+                 e\t2026-11-20\n",
+            ),
+        ],
+    });
+    for args in [&["ops", "status"][..], &["ops", "status", "--json"]] {
+        assert_same(&runs, args, true, "daily scan runs and lag");
+    }
     // Python stops on a zone it does not know.
     let zones: [(&'static str, &'static [(&'static str, &'static str)]); 2] = [
         (

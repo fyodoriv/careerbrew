@@ -6,6 +6,7 @@ use super::rust18::{peek_map_yaml, same_repo, zone_file_name};
 use super::rust28b::start::which;
 use super::Ctx;
 use crate::{args::Parsed, Outcome};
+use careerbrew_career::search;
 use careerbrew_setup::value::{from_canon, to_canon, yaml_read};
 use careerbrew_vault::{
     canon::Canon,
@@ -93,23 +94,20 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
         }
         Some(true)
     };
-    let status = |scan: bool| {
+    let status = |daily: Option<&Daily>| {
         let installed = home.join("package.json").is_file();
         let matches = installed && home.join(".git").exists() && git_head(&home)? == pin;
         let (node, ok) = node_version();
         let marked = installed && points_here();
-        let code = i32::from(scan && !(matches && ok));
+        let code = i32::from(daily.is_some() && !(matches && ok));
         let text = if args.flag("json") {
             let mut result = json!({
                 "tag": tag, "commit": pin, "installed": installed, "head_matches": matches,
                 "home": home.to_str()?, "data_root": data.to_str()?, "data_marker": marked,
                 "node": node, "node_ok": ok
             });
-            if scan {
-                result["daily_scan"] = json!({
-                    "on": false, "last": null, "ok_days": 0, "failed_days": 0,
-                    "lag": {"postings": 0, "median_days": null}
-                });
+            if let Some(daily) = daily {
+                result["daily_scan"] = daily.json.clone();
             }
             json_line(&to_canon(&result)).ok()?
         } else {
@@ -135,11 +133,7 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
             } else {
                 "next: careerbrew ops install\n"
             };
-            let daily = if scan {
-                "  daily scan: off (turn on: careerbrew config set jobs_scan_daily true)\n  last 7 days: 0 ok, 0 failed; no dated postings yet\n"
-            } else {
-                ""
-            };
+            let daily = daily.map_or("", |daily| daily.text.as_str());
             format!("career-ops {tag} ({short}): {state}\n  code: {}\n  data: {}{notice}\n  node: {}{needs}\n{daily}{next}",home.display(),data.display(),node.as_deref().unwrap_or("missing"))
         };
         Some(out(text, code))
@@ -242,7 +236,7 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
                 if let Err(message) = install_dependencies(&home, &data) {
                     return error(&message);
                 }
-                return status(false).or_else(|| error("could not read the installed status"));
+                return status(None).or_else(|| error("could not read the installed status"));
             }
             let found = if head.is_empty() {
                 "no commit"
@@ -252,16 +246,13 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
             error(&format!("{} is at {found}, not the pinned {short} ({tag}); remove that folder and run `careerbrew ops install` again",home.display()))
         }
         "ops.status" => {
-            // The daily scan history and custom scan policy belong to the scan reader.
-            if ctx.root.join("jobs/daily-scan.json").exists()
-                || data.join("data/scan-history.tsv").is_file()
-                || peek_map_yaml(&ctx.root.join("settings.yaml"))?.contains_key("jobs_scan_daily")
-            {
-                return None;
-            }
             // Python stops on a time zone it does not know.
             zone_file_name(ctx)?;
-            let result = status(true)?;
+            let daily = match daily_scan(ctx, &data)? {
+                Ok(daily) => daily,
+                Err(stop) => return Some(stop),
+            };
+            let result = status(Some(&daily))?;
             fs::create_dir_all(ctx.root.join("jobs")).ok()?;
             Some(result)
         }
@@ -289,6 +280,162 @@ fn prompt_files(folder: &Path, out: &mut Vec<PathBuf>) -> Option<()> {
         }
     }
     Some(())
+}
+
+/// The daily scan of `ops status` (`career_ops.scan_status`), as the JSON
+/// value and as its text lines.
+struct Daily {
+    json: Value,
+    text: String,
+}
+
+/// `date.fromisoformat(text.strip()[:10])`. `Some(None)` is a text it
+/// rejects; None is another date spelling, which Python reads.
+fn iso_day(text: &str) -> Option<Option<i64>> {
+    let text: String = text.trim().chars().take(10).collect();
+    let dashed = text.len() == 10
+        && text.bytes().enumerate().all(|(i, c)| match i {
+            4 | 7 => c == b'-',
+            _ => c.is_ascii_digit(),
+        });
+    if dashed {
+        return Some(search::day_number(&text).filter(|day| search::civil(*day) == text));
+    }
+    if text.bytes().take(4).filter(u8::is_ascii_digit).count() == 4 {
+        return None;
+    }
+    Some(None)
+}
+
+/// `scan_lag`: postings added in the last week and the days each took.
+fn scan_lag(text: &str, today: i64) -> Option<Vec<i64>> {
+    let mut columns = [Some(1), Some(5), Some(8)];
+    let mut lags = Vec::new();
+    for (i, line) in careerbrew_day::splitlines(text).iter().enumerate() {
+        let cells: Vec<&str> = line.split('\t').collect();
+        if i == 0 && cells.first().is_some_and(|c| c.trim() == "url") {
+            columns = ["first_seen", "status", "posted_at"]
+                .map(|name| cells.iter().position(|c| *c == name));
+            continue;
+        }
+        let [seen, status, posted] =
+            columns.map(|column| column.and_then(|c| cells.get(c)).copied().unwrap_or(""));
+        if !matches!(status.trim(), "" | "added") {
+            continue;
+        }
+        if let (Some(seen), Some(posted)) = (iso_day(seen)?, iso_day(posted)?) {
+            if (0..7).contains(&(today - seen)) {
+                lags.push((seen - posted).max(0));
+            }
+        }
+    }
+    lags.sort_unstable();
+    Some(lags)
+}
+
+fn daily_scan(ctx: &Ctx, data: &Path) -> Option<Result<Daily, Outcome>> {
+    let settings = peek_map_yaml(&ctx.root.join("settings.yaml"))?;
+    let on = match settings.get("jobs_scan_daily") {
+        None => false,
+        Some(value) => value.as_bool()?,
+    };
+    let damaged = || {
+        error("the saved daily scan record is damaged; remove jobs/daily-scan.json and let the next scan write it")
+            .map(Err)
+    };
+    let path = ctx.root.join("jobs").join("daily-scan.json");
+    let record = if path.exists() {
+        let vault = Context::from_env().ok()?;
+        let Ok(record) = vault.store().read_json(&path, Canon::Map(vec![]), false) else {
+            return damaged();
+        };
+        from_canon(&record)
+    } else {
+        json!({})
+    };
+    let runs: Vec<&Value> = match record.get("runs") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Array(rows)) => rows
+            .iter()
+            .filter(|row| match row.get("day") {
+                None | Some(Value::Null) => false,
+                Some(Value::String(day)) => !day.is_empty(),
+                Some(_) => true,
+            })
+            .collect(),
+        Some(_) => return damaged(),
+    };
+    let today = search::today(&ctx.root)?;
+    let (mut ok_days, mut failed_days) = (0, 0);
+    for row in &runs {
+        let Some(day) = row["day"].as_str() else {
+            return damaged();
+        };
+        if iso_day(day)?.is_some_and(|day| (0..7).contains(&(today - day))) {
+            if row["result"] == "ok" {
+                ok_days += 1;
+            } else {
+                failed_days += 1;
+            }
+        }
+    }
+    let mut text = format!(
+        "  daily scan: {}\n",
+        if on {
+            "on"
+        } else {
+            "off (turn on: careerbrew config set jobs_scan_daily true)"
+        }
+    );
+    let last = runs.last();
+    if let Some(last) = last {
+        let (Some(at), Some(result)) = (last["at"].as_str(), last["result"].as_str()) else {
+            return damaged();
+        };
+        let got = match &last["added"] {
+            Value::Number(n) if !n.is_f64() => format!("{n} new posting(s) passed the filters"),
+            Value::Bool(_) => return damaged(),
+            _ => match &last["error"] {
+                Value::String(e) if !e.is_empty() => format!("error {e}"),
+                Value::String(_) | Value::Null => "error unknown".to_owned(),
+                _ => return damaged(),
+            },
+        };
+        text.push_str(&format!("  last scan: {at} {result}: {got}\n"));
+    }
+    let history = data.join("data").join("scan-history.tsv");
+    let lags = if history.is_file() {
+        scan_lag(&String::from_utf8_lossy(&fs::read(history).ok()?), today)?
+    } else {
+        Vec::new()
+    };
+    let n = lags.len();
+    let (median, shown) = if n == 0 {
+        (Value::Null, "no dated postings yet".to_owned())
+    } else {
+        // `statistics.median`: the middle number, or the mean of two.
+        let (median, value) = if n % 2 == 1 {
+            (json!(lags[n / 2]), lags[n / 2] as f64)
+        } else {
+            let mean = (lags[n / 2 - 1] + lags[n / 2]) as f64 / 2.0;
+            (json!(mean), mean)
+        };
+        let shown = format!(
+            "median posting-to-scan lag {} day(s) over {n} posting(s)",
+            search::fmt_g(value)?
+        );
+        (median, shown)
+    };
+    text.push_str(&format!(
+        "  last 7 days: {ok_days} ok, {failed_days} failed; {shown}\n"
+    ));
+    Some(Ok(Daily {
+        json: json!({
+            "on": on, "last": last, "ok_days": ok_days, "failed_days": failed_days,
+            "lag": {"postings": n, "median_days": median}
+        }),
+        text,
+    }))
 }
 
 fn install_dependencies(home: &Path, data: &Path) -> Result<(), String> {

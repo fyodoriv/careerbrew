@@ -212,6 +212,7 @@ open;notify.open;serve,"Expired server state, occupied port or missing interpret
 open;notify.open;serve,"Python server selection, saved report pages or browser launches outside the native view starter",crates/cbcli/src/steps/rust28a.rs::run;crates/cbcli/src/steps/rust28a.rs::start_url;crates/cbcli/src/steps/rust28a.rs::wanted_kind,normal,port,#1835
 open;start;changes,Changed cached source set or plan requiring refresh before the next view,crates/cbcli/src/steps/rust29f_refresh.rs::plan,normal,port,#1835
 ops.run;ops.mode;ops.install;ops.status,Career-ops command execution and configuration outside the native adapter,crates/cbcli/src/steps/rust19ops.rs::run,normal,port,#1837
+ops.status,"The saved daily scan record is damaged, so remove jobs/daily-scan.json and let the next scan write it.",crates/cbcli/src/steps/rust19ops.rs::daily_scan,state,refuse,
 pair.init;pair.join,Existing key or pairing store access prevents saving the pairing,crates/cbcli/src/steps/rust08.rs::pair_init;crates/cbcli/src/steps/rust08.rs::pair_join,state,done,#1903
 pair.init;pair.join,"The pairing key path is blocked or leads inside the data folder, so choose a writable key location outside that folder.",crates/cbcli/src/steps/rust08.rs::pair_init;crates/cbcli/src/steps/rust08.rs::pair_join,state,refuse,
 peer.experiment,Starting or closing a peer experiment,crates/cbcli/src/steps/rust25.rs::run,normal,done,#1938
