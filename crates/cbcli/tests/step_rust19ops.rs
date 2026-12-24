@@ -317,4 +317,10 @@ fn a_language_mode_lists_its_prompts_as_python_does() {
         true,
         "ops.mode: no prompts",
     );
+    assert_same(
+        &installed,
+        &["ops", "mode", "oferta"],
+        true,
+        "ops.mode: no file",
+    );
 }
