@@ -632,6 +632,26 @@
     "goals_set_matches_python#1": {
       "args": [
         "goals",
+        "remove",
+        "Mock loop"
+      ],
+      "label": "goals.remove",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"goals.remove\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "only you set goals: run this in your own terminal, or use Goals in the web app\n"
+      },
+      "served": true,
+      "start": "dfdc61c4f0b2eb03cb820454a28af0eab42f67ebafb8715bfcc94cdcd551af06"
+    },
+    "goals_set_matches_python#2": {
+      "args": [
+        "goals",
         "set",
         "Learn graphs",
         "--kind",
@@ -655,7 +675,7 @@
       "served": true,
       "start": "417b6493049afba395511660431c88e85964be48e7d7088ec2596bc0e5de8c5d"
     },
-    "goals_set_matches_python#2": {
+    "goals_set_matches_python#3": {
       "args": [
         "goals",
         "set",
@@ -1904,5 +1924,5 @@
       "start": "f76254ebfe928e33f5bfbe443e6552fd7b67a31337911c9287cead79540316ff"
     }
   },
-  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+  "revision": "afb7e2521e34af5455be8ce4c67edbfc6a34fa6a"
 }

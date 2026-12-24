@@ -90,7 +90,8 @@ wait_for() {
 }
 wait_for "$SCRATCH/port"
 base="http://127.0.0.1:$(cat "$SCRATCH/port")"
-export CAREERBREW_TELEMETRY_URL="$base/batch/" CAREERBREW_POSTHOG_KEY=phc_synthetic
+# Python adds /batch/ to this address.
+export CAREERBREW_TELEMETRY_URL="$base" CAREERBREW_POSTHOG_KEY=phc_synthetic
 : > "$SCRATCH/received"
 request_count() { wc -l < "$SCRATCH/received" | tr -d ' '; }
 

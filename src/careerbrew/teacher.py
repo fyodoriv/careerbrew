@@ -179,12 +179,25 @@ def _new_area_card(patterns: list[str]) -> dict[str, Any] | None:
 
 def _lesson_name(pattern: str) -> str:
     """The course's own name for an AI engineering pattern, with its capitals; else the pattern."""
+    return _course_text(pattern, "title", pattern)
+
+
+def _lesson_check(ex: dict[str, Any]) -> str:
+    """The question that ends a lesson. An AI lesson asks about its own trap."""
+    ai = ex["pattern"] in exercises.AI_PATTERNS
+    plain = "In one sentence, what is the trap in this lesson, and how do you avoid it?" if ai else f"In one sentence, when would you use {ex['pattern']}?"
+    opens = next(e["id"] for e in exercises.load() if e["pattern"] == ex["pattern"]) == ex["id"]
+    return _course_text(ex["pattern"], "check", plain) if opens else plain
+
+
+def _course_text(pattern: str, key: str, plain: str) -> str:
+    """One text of an AI engineering area; else `plain`."""
     if pattern not in exercises.AI_PATTERNS:
-        return pattern
+        return plain
     path = paths.REPO_ROOT / "knowledge" / "curricula" / "ai-engineering" / "areas.yaml"
     data = yaml.safe_load(path.read_text(encoding="utf-8")) if path.is_file() else None
     areas = data.get("areas") if isinstance(data, dict) else None
-    return next((t for a in (areas if isinstance(areas, list) else []) if isinstance(a, dict) and a.get("pattern") == pattern and isinstance(t := a.get("title"), str) and t.strip()), pattern)
+    return next((t for a in (areas if isinstance(areas, list) else []) if isinstance(a, dict) and a.get("pattern") == pattern and isinstance(t := a.get(key), str) and t.strip()), plain)
 
 
 def _local_day(at: str) -> date:
@@ -226,6 +239,9 @@ def _ai_ladder() -> list[str]:
     return out
 
 
+DEEP_DIVE = "ai project deep-dive"
+
+
 def _week_drill(goal: dict[str, Any], day: date | None = None) -> tuple[dict[str, Any], str] | None:
     """The drill of `day`'s week and why, or None. A corporate machine never reads a plan and gets AI drills only."""
     today = day or calendar.now().astimezone(calendar.local_tz()).date()
@@ -240,7 +256,9 @@ def _week_drill(goal: dict[str, Any], day: date | None = None) -> tuple[dict[str
         return (items[pick], "Your plan names this drill for this week.") if pick else None
     if not goals.teaches_ai(goal) or any(items[i]["topic"] in engine.AI_DRILL_TOPICS for i in tried if i in items):
         return None
-    ladder = [i for i in _ai_ladder() if i in items and items[i]["topic"] in engine.AI_DRILL_TOPICS]
+    # At work, skip the drills about a past project of your own: they prepare an interview.
+    topics = [t for t in engine.AI_DRILL_TOPICS if not (corporate and t == DEEP_DIVE)]
+    ladder = [i for i in _ai_ladder() if i in items and items[i]["topic"] in topics]
     done = [a["item"] for a in engine.attempts() if a["item"] in ladder]
     states = engine.cards()
     new = next((i for i in ladder if i not in done), None)
@@ -371,7 +389,7 @@ def next_step() -> dict[str, Any]:
             f"You are about to start {ex['pattern']} exercises; learn the idea first.",
             pattern=ex["pattern"],
             lesson=ex["lesson"],
-            prompt=f"In one sentence, when would you use {ex['pattern']}?",
+            prompt=_lesson_check(ex),
             **extra,
         )
     if ex:

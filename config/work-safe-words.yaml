@@ -50,6 +50,9 @@ blocked:
   - resignation
   - top pick
   - leetcode
+  # The old label at the end of a course card: it sounds like coaching for a question round (issue 1906).
+  - follow-ups ask
+  - follow-up asks
 allowed:
   # "candidate" for search results and releases
   - candidate result

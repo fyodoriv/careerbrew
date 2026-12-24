@@ -23,8 +23,8 @@
 //! - `teach.complete`: every step, on a corporate machine too. It refuses
 //!   where the web view refuses, and for an exercise without the checkout's
 //!   Python. Standard input is read last, after every other refusal.
-//! - Both goal writers refuse agents. Owner `goals.set` uses the same
-//!   queue and planner as the Goals page. Long-term edits leave the plan alone.
+//! - The goal writers refuse agents. Owner `goals.set` and `goals.remove` use
+//!   the same queue and planner as the Goals page. Long-term edits leave the plan alone.
 //! - `drill.answer`: unknown items, unknown criteria and a first grade
 //!   for a base drill. Repeated items keep Python's review scheduling.
 //! - `drill.speak`: local audio and typed proposals use rust-23; a worked
@@ -60,6 +60,7 @@ pub const COMMANDS: &[&str] = &[
     "teach.feedback",
     "teach.improvements",
     "goals.add-long-term",
+    "goals.remove",
     "goals.show",
     "goals.set",
     "drill.answer",
@@ -113,7 +114,7 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "teach.improvements" => (improvements(&vault)?, Said::Unknown),
         // `next: ...` and `why: ...` are one `say` text.
         "teach.next" => (teach_next(&vault)?, Said::One),
-        "goals.set" | "goals.add-long-term" => (
+        "goals.set" | "goals.remove" | "goals.add-long-term" => (
             match not_owner(ctx) {
                 Some(refusal) => refusal,
                 None => owner_goal(name, args, ctx, &vault)?,
@@ -414,6 +415,22 @@ fn owner_goal(
         )? {
             Ok(count) => ok(format!("long-term goals: {count}\n"), 0),
             Err(_) => ok("error: could not save long-term goals\n".to_owned(), 1),
+        };
+    }
+    if command == "goals.remove" {
+        return match careerbrew_web::goals_act::remove_owner_goal(
+            vault,
+            &repo()?,
+            args.text("goal")?,
+        )? {
+            Ok(Ok(line)) => ok(format!("{line}\n"), 0),
+            Ok(Err(line)) => ok(format!("{line}\n"), 1),
+            // The queue may already be saved. Do not repeat this edit.
+            Err(_) => ok(
+                "error: removing the goal did not finish. Check `careerbrew goals show` before you repeat it.\n"
+                    .to_owned(),
+                1,
+            ),
         };
     }
     let raw = args.text("topics").unwrap_or_default();
@@ -755,6 +772,20 @@ fn goals_show(vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
         }
         None => {
             out.push_str("no upcoming goal: `careerbrew goals set` (or Goals in the web app)\n")
+        }
+    }
+    // At work a `grow` goal drives lessons from any place in the queue.
+    let weak = upcoming.is_none_or(|g| ["promotion", "custom"].contains(&g.kind.as_str()));
+    if weak && matches!(vault.role().ok()?, careerbrew_vault::sync::Role::Corporate) {
+        if let Some(study) = queue.iter().find(|goal| goal.kind == "grow") {
+            let Canon::Int(minutes) = get(&study.raw, "minutes_per_day")? else {
+                return None;
+            };
+            out.push_str(&format!(
+                "lessons follow: {} [grow] \u{b7} {minutes} min/day \u{b7} {}\n",
+                study.title,
+                focus_why(study)?
+            ));
         }
     }
     ok(out, 0)

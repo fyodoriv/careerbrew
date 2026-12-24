@@ -12,6 +12,8 @@ use std::collections::{BTreeMap, BTreeSet};
 const INTERVIEW_HEADING: &str = "## In the interview";
 const TEAM_HEADING: &str = "## When you explain it to your team";
 const AI_DRILL_TOPICS: [&str; 3] = ["llm system design", "ai debugging", "ai project deep-dive"];
+/// Drills about a past project of your own. They prepare an interview, so work lessons skip them.
+const DEEP_DIVE: &str = "ai project deep-dive";
 const AREAS: &str = "knowledge/curricula/ai-engineering/areas.yaml";
 
 /// `machine.role() == "corporate"`.
@@ -361,7 +363,11 @@ pub fn week_drill(ctx: &Ctx, goal: &Value, day: Option<NaiveDate>) -> Result<Opt
                 .flat_map(|area| area.drills.clone()),
         );
     }
-    ladder.retain(|id| items.get(id).is_some_and(ai));
+    ladder.retain(|id| {
+        items
+            .get(id)
+            .is_some_and(|item| ai(item) && !(corporate && text(field(item, "topic")) == DEEP_DIVE))
+    });
     let done = attempts
         .iter()
         .map(|a| text(field(a, "item")))

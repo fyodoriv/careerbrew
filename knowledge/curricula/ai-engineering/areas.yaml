@@ -1,9 +1,12 @@
 # The ten skill areas, in teaching order. `cargo xtask ai-coverage` reads this file.
 # pattern: the `pattern` of the graded exercises in knowledge/exercises/ (null: drills only).
+# check: the question that ends the area's first lesson. It asks about the trap the lesson warns of.
+# A later lesson of the area asks the person to name its trap.
 areas:
   - id: python
     title: "Python for AI work"
     pattern: python for ai work
+    check: 'A line of a log file parses as JSON. Give one reason why it may still not be a record you can use.'
     card_tag: ai-python
     drills: []
     guides: [agents-course, generative-ai-for-beginners, claude-cookbooks]
@@ -11,6 +14,7 @@ areas:
   - id: model-calls
     title: "Calling a model"
     pattern: calling a model
+    check: 'The model remembers nothing between two calls. What must your app send with each new question?'
     card_tag: ai-model-calls
     drills: []
     guides: [generative-ai-for-beginners, claude-cookbooks, Prompt-Engineering-Guide]
@@ -18,6 +22,7 @@ areas:
   - id: context
     title: "Prompts and context"
     pattern: prompts and context
+    check: 'A user''s text contains {{name}}. What goes wrong if you fill your template one blank at a time?'
     card_tag: ai-context
     drills: []
     guides: [ai-agents-for-beginners, Prompt-Engineering-Guide]
@@ -25,6 +30,7 @@ areas:
   - id: retrieval
     title: "Search and RAG"
     pattern: search and retrieval
+    check: 'You cut a document into chunks that overlap. What happens if the overlap is as long as the chunk?'
     card_tag: ai-retrieval
     drills: [ai-debug-rag-1]
     guides: [generative-ai-for-beginners, claude-cookbooks, evals-skills]
@@ -32,6 +38,7 @@ areas:
   - id: evals
     title: "Evals"
     pattern: evals
+    check: 'An answer shares almost every word with the right one, but the word "not" is missing. What does a word-overlap score say, and why is that a problem?'
     card_tag: ai-evals
     drills: [ai-debug-drift-1, ai-deep-evals-1]
     guides: [evals-skills]
@@ -39,6 +46,7 @@ areas:
   - id: agents
     title: "Agents and tools"
     pattern: agents and tools
+    check: 'The model calls your tool with a bad argument. What should your code give back, and why should the error not stop the run?'
     card_tag: ai-agents
     drills: [ai-debug-loop-1]
     guides: [agents-course, ai-agents-for-beginners, 12-factor-agents]
@@ -46,6 +54,7 @@ areas:
   - id: safety
     title: "Safety"
     pattern: safety
+    check: 'You hide phone numbers with a loose pattern. What else can it hide, and how do you find out?'
     card_tag: ai-safety
     drills: []
     guides: [owasp-llm-top10]
@@ -53,6 +62,7 @@ areas:
   - id: production
     title: "Cost, speed and logs"
     pattern: cost speed and logs
+    check: 'The input token count often includes the cached tokens. How can that make your cost figure too high?'
     card_tag: ai-production
     drills: [ai-debug-cost-1]
     guides: [agents-course, ai-agents-for-beginners, claude-cookbooks, owasp-llm-top10]
@@ -60,6 +70,7 @@ areas:
   - id: models
     title: "How models work"
     pattern: how models work
+    check: 'Softmax raises e to the power of each score. What goes wrong with very large scores, and what do you do first?'
     card_tag: ai-models
     drills: []
     guides: [agents-course, course, AIMLInterviews, minbpe]
@@ -68,6 +79,16 @@ areas:
     title: "LLM system design"
     pattern: null
     card_tag: ai-system-design
-    drills: [ai-sd-support-1-worked, ai-sd-support-2-faded, ai-sd-support-3-solo, ai-sd-actions-1, ai-sd-evals-1, ai-sd-extract-1, ai-sd-gateway-1, ai-sd-search-1, ai-sd-code-1, ai-sd-voice-1, ai-deep-overview-1, ai-deep-failure-1, ai-deep-no-ai-1]
+    drills: [ai-sd-support-1-worked, ai-sd-support-2-faded, ai-sd-support-3-solo, ai-sd-actions-1, ai-sd-evals-1, ai-sd-extract-1, ai-sd-gateway-1, ai-sd-host-1, ai-sd-search-1, ai-sd-code-1, ai-sd-voice-1, ai-deep-overview-1, ai-deep-failure-1, ai-deep-no-ai-1]
     guides: [ai-engineering-interview-questions, AIMLInterviews]
     course_section: system-design
+# The platform around an agent. `graded` lists exercise ids and drill ids; each topic needs at least one.
+platform_topics:
+  - id: mcp-servers
+    graded: [answer-mcp-call]
+  - id: agent-memory
+    graded: [agent-memory]
+  - id: llm-gateways
+    graded: [ai-sd-gateway-1]
+  - id: cloud-ai-hosting
+    graded: [ai-sd-host-1]

@@ -363,7 +363,19 @@ pub fn set_owner_goal(
                     .join(" ");
                 let kept = edit.kept["title"].as_str()?;
                 let until = edit.kept["date"].as_str()?;
-                format!("goal added to the queue: {title}. {kept} stays current until {until}; to switch sooner, remove it in Goals in the web app.")
+                // At work a `grow` goal drives lessons from any place in the queue.
+                let drives = goals::study_goal(&teacher, None)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|study| study["title"] == title.as_str());
+                let then = if drives {
+                    ". Your lessons already follow the new goal."
+                } else {
+                    "; to switch sooner, remove it in Goals in the web app."
+                };
+                format!(
+                    "goal added to the queue: {title}. {kept} stays current until {until}{then}"
+                )
             } else {
                 let title = text_of(upcoming, "title")?;
                 let mut line = format!("upcoming goal set: {title}.");
@@ -377,6 +389,68 @@ pub fn set_owner_goal(
             Some(line)
         },
     )
+}
+
+/// `goals remove`: drop one goal by its id or title, then re-plan today.
+/// `Err(line)` inside `Ok` says that no goal has that name; nothing is saved then.
+pub fn remove_owner_goal(
+    ctx: &Context,
+    repo: &Path,
+    name: &str,
+) -> Option<Result<Result<String, String>, (u16, String)>> {
+    let teacher = teacher(repo)?;
+    if teacher.root != ctx.root {
+        return None;
+    }
+    let now = careerbrew_teacher::now_local(&ctx.root);
+    let path = ctx.root.join("goals.yaml");
+    let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
+    let data = load(ctx, &path, now.date_naive())?;
+    let words =
+        |s: &str| careerbrew_tutor::casefold(&s.split_whitespace().collect::<Vec<_>>().join(" "));
+    let titles = data
+        .queue
+        .iter()
+        .map(|goal| text_of(goal, "title"))
+        .collect::<Option<Vec<_>>>()?;
+    // An exact id wins over another goal's title.
+    let at = |want: &dyn Fn(&Canon) -> bool| data.queue.iter().position(want);
+    let found = at(&|goal| text_of(goal, "id") == Some(name))
+        .or_else(|| at(&|goal| text_of(goal, "title").map(words) == Some(words(name))));
+    let Some(found) = found else {
+        let known = if titles.is_empty() {
+            "none".to_owned()
+        } else {
+            titles.join("; ")
+        };
+        return Some(Ok(Err(format!(
+            "no saved goal has that name. Your goals: {known}"
+        ))));
+    };
+    let gone = titles[found].to_owned();
+    let mut queue = data
+        .queue
+        .iter()
+        .map(careerbrew_setup::value::from_canon)
+        .collect::<Vec<_>>();
+    queue.remove(found);
+    let rows = kept_dates(&queue, &data.queue);
+    let line = apply_queue(
+        ctx,
+        &teacher,
+        || reload_queue(ctx, &data, &now),
+        &rows,
+        &now,
+        || {},
+        |saved, _, _| {
+            let next = match &saved.upcoming {
+                Some(goal) => format!("Upcoming goal: {}.", text_of(goal, "title")?),
+                None => "There is no upcoming goal.".to_owned(),
+            };
+            Some(format!("goal removed: {gone}. {next} Today is re-planned."))
+        },
+    )?;
+    Some(line.map(Ok))
 }
 
 /// Append to the same list that the Goals page replaces. The command
@@ -857,10 +931,12 @@ fn plan_inputs(
 fn day_plan(
     ctx: &Context,
     day: i64,
-    inputs: Inputs,
+    mut inputs: Inputs,
     now: &DateTime<FixedOffset>,
 ) -> Option<DayPlan> {
     let root = &ctx.root;
+    // Read after the save: the bonus follows the goals that are saved now.
+    inputs.growth = careerbrew_projects::growth::push(root, now.date_naive()).ok()?;
     let store = ctx.store();
     let tasks = if root.join("work/tasks.yaml").exists() {
         planner::load(root)?
