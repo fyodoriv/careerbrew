@@ -105,7 +105,7 @@
         ],
         "stdout": "decrypted 0 file(s); encryption at rest is off (`careerbrew data encrypt` turns it back on)\n"
       },
-      "served": false,
+      "served": true,
       "start": "56672556302d637f179cf540f9132a8e6b25dfbe9c296f6261474531011383ae"
     },
     "data_decrypt_matches_python#4": {
@@ -210,7 +210,7 @@
         ],
         "stdout": "encrypted 3 file(s); encryption at rest is on. Keep the key (<home>/backup.key) in your password manager: without it the data cannot be opened\n"
       },
-      "served": false,
+      "served": true,
       "start": "26c4db6cbf660fa277b9be8202b92978bfbd0934bbbcdfd034be4a8a75f4faa3"
     },
     "data_encrypt_matches_python#4": {
@@ -230,7 +230,7 @@
         ],
         "stdout": "error: move backup and sync bundles outside the data folder before encryption\n"
       },
-      "served": false,
+      "served": true,
       "start": "1c9b11bcdc457dff44b7e38f6b22eddb25637d8495f5a95a8d1fcebdfa9276a8"
     },
     "data_encrypt_matches_python#5": {
@@ -250,7 +250,7 @@
         ],
         "stdout": "encrypted 1 file(s); encryption at rest is on. Keep the key (<home>/backup.key) in your password manager: without it the data cannot be opened\n"
       },
-      "served": false,
+      "served": true,
       "start": "073d1685610c37637615dd2aca80b5b93a8ca5d973b3db847ad8a295aa65c61b"
     },
     "data_set_matches_python#0": {
@@ -477,7 +477,7 @@
         ],
         "stdout": "saved profile.yaml fields: name\n"
       },
-      "served": false,
+      "served": true,
       "start": "aa61381da363065f935063a06deda685b0847a3a018fda45c5dfa49bde8470cf"
     },
     "data_set_matches_python#8": {
@@ -600,7 +600,7 @@
         ],
         "stdout": "notes.txt: text, plaintext on disk, 2 line(s) (no keys: not YAML, JSON, or JSONL)\n"
       },
-      "served": false,
+      "served": true,
       "start": "9c8b2573d540dcc161426aa4c11fce3c80727100f8509049d153f2bf47882225"
     },
     "data_show_matches_python#11": {
@@ -623,7 +623,7 @@
         ],
         "stdout": "a synthetic note\nsecond line\n"
       },
-      "served": false,
+      "served": true,
       "start": "1f782b5645639d7703d9e1630f121a2f5085156207fbe77b98d38c37432c7a5c"
     },
     "data_show_matches_python#12": {
@@ -778,7 +778,7 @@
         ],
         "stdout": "jobs/market.yaml: yaml, plaintext on disk, 5 line(s)\npay: list[1]\npay[]: map\npay[].id: str\nunknown keys not shown: 2\n"
       },
-      "served": false,
+      "served": true,
       "start": "c7192e6209f84c5a8c517ea967ce4831dc2de788ea7ae3434fa625ce97b9b1f1"
     },
     "data_show_matches_python#8": {
@@ -1149,7 +1149,7 @@
           "out/reports/review-20261119-080000.json 362 2c0d758e4cf2e562",
           "out/reports/start-20261119-080000.json 112 4b025ef6b0ceb553"
         ],
-        "stdout": "page: <root>/live/data/out/reports/start-20261119-080000.html\nstart: ok at 2026-11-19T08:00:00: 0 done, 0 blocker(s), 0 next action(s)\n"
+        "stdout": "page: <root>/live/data/out/reports/review-20261119-080000.html\nreview: ok at 2026-11-19T08:00:00: 2 done, 0 blocker(s), 1 next action(s)\ndone     Read the metrics: 3 rows\ndone     Wrote the dashboard\nnext 1. Open the page -> careerbrew open --report latest\n"
       },
       "served": false,
       "start": "4a329bba80ff39bcee0d8f4454ce6d283bd50ef8f39320cbfe19290bc265f224"
@@ -1427,6 +1427,165 @@
       "served": true,
       "start": "5fa18d0307a554d39827ab233bab4bc5f73628c9d0265a69f2774e9c5a39aa04"
     },
+    "review_answers_what_went_to_python#0": {
+      "args": [
+        "review",
+        "--html"
+      ],
+      "label": "review --html",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"review\";done\": 17;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".review.jsonl.lock 0 cbf29ce484222325",
+          "out/dashboard.html 6285 19f3ed3bd8825090",
+          "out/reports/latest.html 6146 3fad31263c35c3a8",
+          "out/reports/latest.json 3038 d70d46222573fd39",
+          "out/reports/review-20261120-090000.html 6146 3fad31263c35c3a8",
+          "out/reports/review-20261120-090000.json 3038 d70d46222573fd39",
+          "review.jsonl 885 79dca48c08daceab"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/review-20261120-090000.html\nreview: ok: 15 metric(s): 0 KEEP, 0 WATCH, 0 PIVOT, 15 no data; 17 done, 0 blocker(s), 1 next action(s); next: careerbrew review (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "720d1a5049febfd346de388027dab5f0f1c14bc4300f43d17b2fa7b522f34f20"
+    },
+    "review_answers_what_went_to_python#1": {
+      "args": [
+        "review"
+      ],
+      "label": "review with outcome data",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"review\";done\": 15;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".review.jsonl.lock 0 cbf29ce484222325",
+          "metrics.jsonl 78 93675dd76d1b3f03",
+          "out/reports/latest.html 5901 4f853733251c7086",
+          "out/reports/latest.json 2765 2ef53cec34fef888",
+          "out/reports/review-20261120-090000.html 5901 4f853733251c7086",
+          "out/reports/review-20261120-090000.json 2765 2ef53cec34fef888",
+          "review.jsonl 882 71ea8112acee04fa"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/review-20261120-090000.html\nreview: ok: 15 metric(s): 0 KEEP, 1 WATCH, 0 PIVOT, 14 no data; 15 done, 0 blocker(s), 1 next action(s); next: careerbrew work gaps (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "1419f95f9de6f8e79a2d696cfbc6d74da2f3985b6175bc762b2b290c54e7b58e"
+    },
+    "review_answers_what_went_to_python#2": {
+      "args": [
+        "review",
+        "--html"
+      ],
+      "label": "review --html with outcome data",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"review.run\";pivots\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".review.jsonl.lock 0 cbf29ce484222325",
+          "metrics.jsonl 78 93675dd76d1b3f03",
+          "out/dashboard.html 8803 40387f56a62dd3ca",
+          "review.jsonl 875 5c2855ae454408a0",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "tutor/attempts.jsonl 101 3350c8838b6a83be",
+          "tutor/readiness.jsonl 55 75ff5f14ba98d29e"
+        ],
+        "stdout": "no-data  score_separation         None     \nPIVOT    readiness                0.0      Drill daily for 2 weeks; if readiness does not rise 10 points, cut the topic list to the top 3 gaps.\nKEEP     retention                1.0      \nno-data  practice_pass_rate       None     \nWATCH    promo_coverage           0.5      \nno-data  gap_closure              None     \nno-data  estimate_ratio           None     \nno-data  evidence_freshness_days  None     \nno-data  loops_sourced            None     \nno-data  prep_score               None     \nno-data  interview_followup       None     \nno-data  plugin_setup_minutes     None     \nno-data  watcher_cpu_ms           None     \nno-data  suggestion_follow_rate   None     \nno-data  plan_done_rate           None     \ndashboard: <root>/live/data/out/dashboard.html\n"
+      },
+      "served": true,
+      "start": "c416963118a37f1fbcf4d57e11b38396e50cb822c9f1b1b1724dc08bdd747739"
+    },
+    "review_answers_what_went_to_python#3": {
+      "args": [
+        "review"
+      ],
+      "label": "review with earlier pages",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"review\";done\": 16;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".review.jsonl.lock 0 cbf29ce484222325",
+          "out/reports/latest.html 5975 3cb078e96eb2c04d",
+          "out/reports/latest.json 2874 b284752090708bf4",
+          "out/reports/review-20261120-090000-2.html 5975 3cb078e96eb2c04d",
+          "out/reports/review-20261120-090000-2.json 2874 b284752090708bf4",
+          "out/reports/review-20261120-090000.html 5973 f4521bf1a2c32fb2",
+          "out/reports/review-20261120-090000.json 2870 cf299fa3c66040bb",
+          "review.jsonl 1770 23840db9f47dfb8d"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/review-20261120-090000-2.html\nreview: ok: 15 metric(s): 0 KEEP, 0 WATCH, 0 PIVOT, 15 no data; 16 done, 0 blocker(s), 1 next action(s); next: careerbrew review (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "2e41ff7af6c16cd5eaf96680dbdad128611f5faf50f0077c048bac4c851f0bb6"
+    },
+    "review_answers_what_went_to_python#4": {
+      "args": [
+        "review"
+      ],
+      "label": "review own goals",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"review\";done\": 15;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".review.jsonl.lock 0 cbf29ce484222325",
+          "goals.yaml 44 f29c1f39e1245824",
+          "metrics.jsonl 78 93675dd76d1b3f03",
+          "out/reports/latest.html 5901 555537b4695c7ee5",
+          "out/reports/latest.json 2765 5b411fa7fb6b8241",
+          "out/reports/review-20261120-090000.html 5901 555537b4695c7ee5",
+          "out/reports/review-20261120-090000.json 2765 5b411fa7fb6b8241",
+          "review.jsonl 882 71ea8112acee04fa"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/review-20261120-090000.html\nreview: ok: 15 metric(s): 0 KEEP, 1 WATCH, 0 PIVOT, 14 no data; 15 done, 0 blocker(s), 1 next action(s); next: careerbrew work gaps (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "e8662d564bc73c41d5de198300e56a4439df6ab7777cdd3f7b1c4f4679925f8f"
+    },
+    "review_answers_what_went_to_python#5": {
+      "args": [
+        "review"
+      ],
+      "label": "review encrypted folder",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".review.jsonl.lock 0 cbf29ce484222325",
+          "review.jsonl 1277",
+          "settings.yaml 17 4ad6317c02e51ed4"
+        ],
+        "stdout": "no-data  score_separation         None     \nno-data  readiness                None     \nno-data  retention                None     \nno-data  practice_pass_rate       None     \nno-data  promo_coverage           None     \nno-data  gap_closure              None     \nno-data  estimate_ratio           None     \nno-data  evidence_freshness_days  None     \nno-data  loops_sourced            None     \nno-data  prep_score               None     \nno-data  interview_followup       None     \nno-data  plugin_setup_minutes     None     \nno-data  watcher_cpu_ms           None     \nno-data  suggestion_follow_rate   None     \nno-data  plan_done_rate           None     \n"
+      },
+      "served": true,
+      "start": "ed050563ed2a5d6943028e1bf8101dc1b2c05683677404b0493075ef1e15ff46"
+    },
     "review_comparison_detects_outcome_data#0": {
       "answer": {
         "args": [
@@ -1669,164 +1828,6 @@
       "served": true,
       "start": "aec82132119c1148485f635b0c1129cda1c3be1f9e770c44a535eb2796d9593b"
     },
-    "review_refuses_what_it_cannot_prove#0": {
-      "args": [
-        "review",
-        "--html"
-      ],
-      "label": "review --html",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
-          "blockers\": 0;command\": \"review\";done\": 17;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          ".review.jsonl.lock 0 cbf29ce484222325",
-          "out/dashboard.html 6285 19f3ed3bd8825090",
-          "out/reports/latest.html 6146 3fad31263c35c3a8",
-          "out/reports/latest.json 3038 d70d46222573fd39",
-          "out/reports/review-20261120-090000.html 6146 3fad31263c35c3a8",
-          "out/reports/review-20261120-090000.json 3038 d70d46222573fd39",
-          "review.jsonl 885 79dca48c08daceab"
-        ],
-        "stdout": "page: <root>/live/data/out/reports/review-20261120-090000.html\nreview: ok: 15 metric(s): 0 KEEP, 0 WATCH, 0 PIVOT, 15 no data; 17 done, 0 blocker(s), 1 next action(s); next: careerbrew review (agents: careerbrew report latest --json)\n"
-      },
-      "served": false,
-      "start": "720d1a5049febfd346de388027dab5f0f1c14bc4300f43d17b2fa7b522f34f20"
-    },
-    "review_refuses_what_it_cannot_prove#1": {
-      "args": [
-        "review"
-      ],
-      "label": "review encrypted folder",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".review.jsonl.lock 0 cbf29ce484222325",
-          "review.jsonl 1277",
-          "settings.yaml 17 4ad6317c02e51ed4"
-        ],
-        "stdout": "no-data  score_separation         None     \nno-data  readiness                None     \nno-data  retention                None     \nno-data  practice_pass_rate       None     \nno-data  promo_coverage           None     \nno-data  gap_closure              None     \nno-data  estimate_ratio           None     \nno-data  evidence_freshness_days  None     \nno-data  loops_sourced            None     \nno-data  prep_score               None     \nno-data  interview_followup       None     \nno-data  plugin_setup_minutes     None     \nno-data  watcher_cpu_ms           None     \nno-data  suggestion_follow_rate   None     \nno-data  plan_done_rate           None     \n"
-      },
-      "served": true,
-      "start": "ed050563ed2a5d6943028e1bf8101dc1b2c05683677404b0493075ef1e15ff46"
-    },
-    "review_refuses_what_it_cannot_prove#2": {
-      "args": [
-        "review"
-      ],
-      "label": "review with outcome data",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
-          "blockers\": 0;command\": \"review\";done\": 15;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          ".review.jsonl.lock 0 cbf29ce484222325",
-          "metrics.jsonl 78 93675dd76d1b3f03",
-          "out/reports/latest.html 5901 4f853733251c7086",
-          "out/reports/latest.json 2765 2ef53cec34fef888",
-          "out/reports/review-20261120-090000.html 5901 4f853733251c7086",
-          "out/reports/review-20261120-090000.json 2765 2ef53cec34fef888",
-          "review.jsonl 882 71ea8112acee04fa"
-        ],
-        "stdout": "page: <root>/live/data/out/reports/review-20261120-090000.html\nreview: ok: 15 metric(s): 0 KEEP, 1 WATCH, 0 PIVOT, 14 no data; 15 done, 0 blocker(s), 1 next action(s); next: careerbrew work gaps (agents: careerbrew report latest --json)\n"
-      },
-      "served": false,
-      "start": "1419f95f9de6f8e79a2d696cfbc6d74da2f3985b6175bc762b2b290c54e7b58e"
-    },
-    "review_refuses_what_it_cannot_prove#3": {
-      "args": [
-        "review"
-      ],
-      "label": "review with earlier pages",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
-          "blockers\": 0;command\": \"review\";done\": 16;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          ".review.jsonl.lock 0 cbf29ce484222325",
-          "out/reports/latest.html 5975 3cb078e96eb2c04d",
-          "out/reports/latest.json 2874 b284752090708bf4",
-          "out/reports/review-20261120-090000-2.html 5975 3cb078e96eb2c04d",
-          "out/reports/review-20261120-090000-2.json 2874 b284752090708bf4",
-          "out/reports/review-20261120-090000.html 5973 f4521bf1a2c32fb2",
-          "out/reports/review-20261120-090000.json 2870 cf299fa3c66040bb",
-          "review.jsonl 1770 23840db9f47dfb8d"
-        ],
-        "stdout": "page: <root>/live/data/out/reports/review-20261120-090000-2.html\nreview: ok: 15 metric(s): 0 KEEP, 0 WATCH, 0 PIVOT, 15 no data; 16 done, 0 blocker(s), 1 next action(s); next: careerbrew review (agents: careerbrew report latest --json)\n"
-      },
-      "served": false,
-      "start": "2e41ff7af6c16cd5eaf96680dbdad128611f5faf50f0077c048bac4c851f0bb6"
-    },
-    "review_refuses_what_it_cannot_prove#4": {
-      "args": [
-        "review"
-      ],
-      "label": "review pages setting that is not a flag",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
-          "blockers\": 0;command\": \"review\";done\": 16;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          ".review.jsonl.lock 0 cbf29ce484222325",
-          "out/reports/latest.html 5973 f4521bf1a2c32fb2",
-          "out/reports/latest.json 2870 cf299fa3c66040bb",
-          "out/reports/review-20261120-090000.html 5973 f4521bf1a2c32fb2",
-          "out/reports/review-20261120-090000.json 2870 cf299fa3c66040bb",
-          "review.jsonl 885 79dca48c08daceab",
-          "settings.yaml 13 aa1f47771a3b4848"
-        ],
-        "stdout": "page: <root>/live/data/out/reports/review-20261120-090000.html\nreview: ok: 15 metric(s): 0 KEEP, 0 WATCH, 0 PIVOT, 15 no data; 16 done, 0 blocker(s), 1 next action(s); next: careerbrew review (agents: careerbrew report latest --json)\n"
-      },
-      "served": false,
-      "start": "5802adf292621217ab4cd402fb80b94c4a874d13791ec1647971d16bb07e68eb"
-    },
-    "review_refuses_what_it_cannot_prove#5": {
-      "args": [
-        "review"
-      ],
-      "label": "review own goals",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
-          "blockers\": 0;command\": \"review\";done\": 16;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          ".review.jsonl.lock 0 cbf29ce484222325",
-          "goals.yaml 39 952ec3490e7c8e9e",
-          "out/reports/latest.html 5973 09fa58134d6b100c",
-          "out/reports/latest.json 2870 35f58f30a443470d",
-          "out/reports/review-20261120-090000.html 5973 09fa58134d6b100c",
-          "out/reports/review-20261120-090000.json 2870 35f58f30a443470d",
-          "review.jsonl 885 79dca48c08daceab"
-        ],
-        "stdout": "page: <root>/live/data/out/reports/review-20261120-090000.html\nreview: ok: 15 metric(s): 0 KEEP, 0 WATCH, 0 PIVOT, 15 no data; 16 done, 0 blocker(s), 1 next action(s); next: careerbrew review (agents: careerbrew report latest --json)\n"
-      },
-      "served": false,
-      "start": "c1d46b7228996fe4d1a947c2f49067f97eacea36b5de69d63aaa3a30602c0ca9"
-    },
     "review_serves_a_setting_it_does_not_read#0": {
       "args": [
         "review"
@@ -1875,5 +1876,5 @@
       "start": "313ce80867d41357378dd5b5b6260f4ec77cdef41e9f7aef51e5524e95be1f04"
     }
   },
-  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+  "revision": "afb7e2521e34af5455be8ce4c67edbfc6a34fa6a"
 }
