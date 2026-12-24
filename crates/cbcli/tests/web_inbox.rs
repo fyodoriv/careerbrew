@@ -262,6 +262,13 @@ fn compare_decision(record: &Value, case: &Value) {
     for (name, text) in case["before"].as_object().unwrap() {
         home.write(name, text.as_str().unwrap());
     }
+    for (name, text) in case["home_files"].as_object().into_iter().flatten() {
+        std::fs::write(
+            home.dir.path().join("home").join(name),
+            text.as_str().unwrap(),
+        )
+        .unwrap();
+    }
     let body = case.get("body").cloned().unwrap_or_else(|| json!({}));
     let (status, answer) = served(&home.post(route, &body));
     assert_eq!(json!(status), case["status"], "{route}");
@@ -285,7 +292,7 @@ fn decisions_with_open_proposals_match_python() {
 fn staged_inbox_decisions_rebuild_the_log_as_python_does() {
     let cases: Vec<Value> =
         serde_json::from_str(include_str!("fixtures/web_inbox_task_decisions.json")).unwrap();
-    assert_eq!(cases.len(), 12);
+    assert_eq!(cases.len(), 13);
     let record = fixture();
     for case in cases {
         compare_decision(&record, &case);

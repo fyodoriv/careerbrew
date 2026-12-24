@@ -385,7 +385,7 @@ fn saved_activity() {
 fn locked_decision_views() {
     let cases: Vec<Value> =
         serde_json::from_str(include_str!("fixtures/web_locked_decision_views.json")).unwrap();
-    assert_eq!(cases.len(), 13);
+    assert_eq!(cases.len(), 14);
     for case in cases {
         let home = tempfile::tempdir().unwrap();
         let root = home.path().join("data");
@@ -393,6 +393,9 @@ fn locked_decision_views() {
             let path = root.join(name);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(path, content.as_str().unwrap()).unwrap();
+        }
+        for (name, text) in case["home_files"].as_object().into_iter().flatten() {
+            std::fs::write(home.path().join(name), text.as_str().unwrap()).unwrap();
         }
         clock("2026-11-20T10:00", "UTC");
         std::env::set_var("HOME", home.path());

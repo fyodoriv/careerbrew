@@ -12926,6 +12926,8 @@ Today can preview attached sources for a dated prep project or a promise. The pl
 
 The interview goal planner uses the same sourced and default practice rounds as the interview guide. The Inbox and Notifications comparisons include a named company whose interview plan uses default rounds.
 
+Goal acceptance uses the web planner when an exported calendar or a prep project affects the schedule. The comparisons include both sources in the same home. A live Outlook calendar inside a decision still hands over before changing records.
+
 The Jobs strategy ignores liveness rows without a supported timestamp or verdict. The newest valid verdict still controls the posting.
 
 ## Feed and connector input audit (#1833)

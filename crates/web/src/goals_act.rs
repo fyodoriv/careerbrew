@@ -547,6 +547,7 @@ fn prepare_queue(
     read_for_save: impl FnOnce() -> Option<Saved>,
     queue: &[Value],
     now: &DateTime<FixedOffset>,
+    prepare_plan: impl FnOnce(&[Canon]) -> Option<(i64, Inputs)>,
 ) -> Option<PreparedQueue> {
     let mut rows = queue
         .iter()
@@ -567,7 +568,7 @@ fn prepare_queue(
         return None;
     }
     let after = current(&rows, now.date_naive())?;
-    let validated = plan_inputs(ctx, teacher, &rows, now)?;
+    let validated = prepare_plan(&rows)?;
     let mut data = read_for_save()?;
     if let Some(before) = data.upcoming.as_ref().filter(|g| truthy(g)) {
         let replaced = match &after {
@@ -628,6 +629,7 @@ impl InboxGoal {
             &self.day.path,
             self.day.write.as_ref(),
             self.day.blocks,
+            self.day.meetings,
         )
     }
 }
@@ -657,6 +659,7 @@ pub fn prepare_inbox_goal(ctx: &Context, repo: &Path, proposal: &Canon) -> Optio
         || reload_queue(ctx, &initial, &now),
         &queue,
         &now,
+        |rows| inbox_plan_inputs(ctx, &teacher, rows, &now),
     )?;
     let day = day_plan(ctx, day, inputs, &now)?;
     Some(InboxGoal {
@@ -681,7 +684,9 @@ fn apply_queue<T>(
         data,
         text,
         validated,
-    } = prepare_queue(ctx, teacher, read_for_save, queue, now)?;
+    } = prepare_queue(ctx, teacher, read_for_save, queue, now, |rows| {
+        plan_inputs(ctx, teacher, rows, now)
+    })?;
     let path = ctx.root.join("goals.yaml");
     let count = data.queue.len();
     if let Err(e) = save(ctx, &path, &text) {
@@ -709,7 +714,16 @@ fn apply_queue<T>(
     let Some(answer) = respond(&saved, plan.answer, plan.study) else {
         return Some(Err(failed()));
     };
-    Some(save_replan(ctx, &plan.path, plan.write.as_ref(), plan.blocks).map(|()| answer))
+    Some(
+        save_replan(
+            ctx,
+            &plan.path,
+            plan.write.as_ref(),
+            plan.blocks,
+            plan.meetings,
+        )
+        .map(|()| answer),
+    )
 }
 
 fn save_replan(
@@ -717,6 +731,7 @@ fn save_replan(
     path: &Path,
     file: Option<&Canon>,
     blocks: usize,
+    meetings: usize,
 ) -> Result<(), (u16, String)> {
     if let Some(file) = file {
         ctx.store().write_json(path, file).map_err(|_| failed())?;
@@ -725,7 +740,7 @@ fn save_replan(
         &ctx.root,
         "day.plan",
         vec![
-            ("meetings", Canon::Int(0.into())),
+            ("meetings", Canon::Int(meetings.into())),
             ("status", s("ok")),
             ("tasks", Canon::Int((blocks as i64).into())),
         ],
@@ -772,6 +787,7 @@ struct DayPlan {
     /// The plan file to write; None when the saved plan holds the same work.
     write: Option<Canon>,
     blocks: usize,
+    meetings: usize,
     study: usize,
 }
 
@@ -948,6 +964,48 @@ fn plan_inputs(
 }
 
 /// Only build the schedule from tasks read after the goal replacement.
+fn inbox_plan_inputs(
+    ctx: &Context,
+    teacher: &careerbrew_teacher::Ctx,
+    queue: &[Canon],
+    now: &DateTime<FixedOffset>,
+) -> Option<(i64, Inputs)> {
+    if let Some(plain) = plan_inputs(ctx, teacher, queue, now) {
+        return Some(plain);
+    }
+    use careerbrew_day::loader;
+    let root = &ctx.root;
+    let store = ctx.store();
+    let settings = loader::web_planner_settings(&store, root)?;
+    let mut day = loader::DayPlan::new(now.naive_local().and_utc().timestamp_micros());
+    day.days = 1;
+    day.next_step = false;
+    day.calendar_notes = false;
+    day.goal_queue = Some(
+        queue
+            .iter()
+            .map(careerbrew_setup::value::from_canon)
+            .collect(),
+    );
+    day.interview_loops = Some(crate::jobs_views::planning_loops(ctx, &teacher.repo));
+    let yesterday = format!("day/plan-{}.json", day.day.plus(-1));
+    let files = loader::Files {
+        tasks: root.join("work/tasks.yaml").try_exists().ok()?,
+        metrics: root.join("metrics.jsonl").try_exists().ok()?,
+        yesterday: root.join(yesterday).try_exists().ok()?,
+    };
+    let plan = loader::planner(
+        root,
+        Some(&teacher.repo),
+        &store,
+        &day,
+        files,
+        settings.inputs,
+        now,
+    )?;
+    Some((day.day.0, plan.inputs))
+}
+
 fn day_plan(
     ctx: &Context,
     day: i64,
@@ -1000,6 +1058,7 @@ fn day_plan(
         answer: plan_answer(&file)?,
         path,
         blocks: built.len(),
+        meetings: planner.inputs.calendar.day(day).len(),
         write: (!same).then_some(file),
     })
 }
