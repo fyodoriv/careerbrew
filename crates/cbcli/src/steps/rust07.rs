@@ -311,7 +311,18 @@ fn init(ctx: &Ctx) -> Option<Outcome> {
         }
         let target = ctx.root.join(&relative);
         match std::fs::symlink_metadata(&target) {
-            Ok(meta) if meta.is_file() => continue,
+            Ok(meta) if meta.is_file() || meta.is_dir() => continue,
+            Ok(meta) if meta.file_type().is_symlink() => {
+                let linked_inside = target
+                    .canonicalize()
+                    .ok()
+                    .zip(ctx.root.canonicalize().ok())
+                    .is_some_and(|(target, root)| target.starts_with(root));
+                if linked_inside && target.exists() {
+                    continue;
+                }
+                return failed(INIT_RECOVERY);
+            }
             Ok(_) => return failed(INIT_RECOVERY),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(_) => return failed(INIT_RECOVERY),

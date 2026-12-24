@@ -40,6 +40,31 @@ fn init_skips_files_that_are_already_there() {
 }
 
 #[test]
+fn init_keeps_existing_links_and_directories_at_example_paths() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "init-keeps-existing-paths",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("my-mail.yaml", "synthetic: kept\n"),
+            ("work/sources.yaml/local.txt", "keep this note\n"),
+        ],
+    });
+    let snapshot = home._dir.path().join("snap").join("data");
+    std::os::unix::fs::symlink("my-mail.yaml", snapshot.join("mail.yaml")).unwrap();
+    assert!(assert_same(&home, &["init"], true, "init keeps paths"));
+    assert_eq!(
+        fs::read_link(home.data.join("mail.yaml")).unwrap(),
+        std::path::Path::new("my-mail.yaml")
+    );
+    assert_eq!(
+        fs::read(home.data.join("work/sources.yaml/local.txt")).unwrap(),
+        b"keep this note\n"
+    );
+}
+
+#[test]
 fn init_matches_python_on_a_corporate_machine() {
     strict(NOW);
     let home = prepare_setup(&Setup {
