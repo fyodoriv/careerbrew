@@ -12273,6 +12273,75 @@ A data alias uses the resolved record's visibility rules, and a link outside the
 
 The remaining ports cover command deployment, extensions and moving plugin evidence, role changes that need job-hunt cleanup, broader terminal renderers, and unsupported settings and data shapes.
 
+### Settings and role transition follow-up (#1834)
+
+A profile edit preserves unrelated nested values and comments while replacing the requested single-line field.
+An edit to an existing field keeps the root indentation and explicit document markers.
+A single-line name or employer can be changed inside a multiline flow profile.
+Profile edits keep CRLF line endings, and settings rewrites normalize them as Python does.
+Selecting a team preserves decimal settings and recomputes the update under the settings lock.
+Config show redacts each settings row as one message, including values with line breaks.
+Sync export accepts normalized relative paths and checks the resolved destination before saving the bundle.
+Rust expands a quoted home marker once for both the sync export check and write, correcting Python's use of two paths.
+Sync import reads ladders from nested files when a plugin provides the ladder directory.
+A plugin can also select nested ladder files with a recursive pattern.
+
+A corporate transition checks all job-hunt folders before cleanup.
+It also checks report paths before cleanup so an unexpected report folder cannot interrupt a partial transition.
+It removes matching examples and derived reports and keeps work records.
+New-user setup uses the same role-transition checks before it installs a plugin or changes the profile.
+Without a company plugin, new-user setup asks for the plugin and leaves the existing profile intact.
+New-user setup accepts relative repository search paths and records them in Python's normalized form.
+It merges connector defaults in plugin order and keeps each manifest's field order.
+The readiness report uses the selected team's ladder and level when personal settings leave them unset.
+Init preserves existing directories and valid links inside the data folder at example paths.
+
+Local plugin installation can extend an installed base and adopt the extension's defaults when settings still use the base defaults.
+A first command plugin writes the same YAML source fragment as Python and runs Agentbrew in that folder.
+Refresh can redeploy commands from several local plugins when the installed sources match the managed fragment.
+Adding a command plugin keeps the command sources of earlier plugins and checks ownership before deployment.
+The same deployment checks apply when installing or refreshing a command plugin from a supported Git checkout.
+Removing a command plugin refreshes the managed fragment and keeps its local source.
+A local extension refreshes after its base and sees the settings saved by earlier installs in that refresh.
+Install and refresh check for conflicting ladder IDs across the installed plugins.
+Updating a signed release preserves other installed plugins and replaces its installed copy, edits included.
+It checks configured clients against the deployer's report when clients are present.
+The evidence mover saves private records first, updates the shared local evidence file and reinstalls that copy.
+Without a local checkout, the evidence mover reports the skipped plugin files and leaves them intact.
+It moves evidence from several files and local plugins, and preserves both copies when their evidence differs.
+Terminal and plugin visibility also applies to the supported draft, team and day readers.
+
+Plugin refresh prepares mixed local and supported remote sources in dependency order before changing any installed copy. A single command plugin also uses the deployment path on refresh.
+
+Feed show, links, open, pending and teammate activity use the native terminal and plugin visibility policy while still redacting plugin terms.
+
+Native project list, rules, show and idle sync use the same terminal and plugin visibility decision as the project view.
+
+Notification titles and work session listings honor the installed business reading policy in piped and terminal output. Status commands that report no business text use the same native path with or without a read grant.
+
+The work plan, standup report and day logs show business text according to the terminal and installed policy.
+
+Day handoff reads use terminal access or a plugin business reading grant, with the same redaction as Python for text views.
+
+Opening a work session decides whether to show the project brief before changing the session records.
+
+Adding a teammate uses the installed read grant for its confirmation and keeps plugin terms redacted.
+
+Authorized question lists preserve all fields in JSON, and closing a question uses the same writer with or without a read grant.
+
+Question recheck retains the persisted JSON field order for authorized readers and checks the stored question shapes before writing.
+
+Work focus, day plan and day next use the plugin read grant for task titles as well as terminal visibility.
+
+The day inbox uses the active business grant for supported proposals, with the resource checks applied before the inbox write.
+
+Re-adding a plugin from a moved local or remote source keeps the original install time and other installed plugins.
+An installed copy with its own edits is replaced from the source.
+
+Feed pulls, cached checkout updates and growth reports use the shared visibility check instead of treating an unreadable policy as permission.
+
+Draft operations that print only diagnostics or counts keep the same native path when a plugin grants business reading.
+
 **Focus promotion context (#1831).** Quarter, Year and Company use the
 planner's task-link reader when a competency ID matches a stored task.
 They also show its project, if one links to the task. Focus explains a

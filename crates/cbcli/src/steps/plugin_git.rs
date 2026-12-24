@@ -179,28 +179,12 @@ fn remote_protocol(source: &str) -> Option<&str> {
     None
 }
 
-pub(super) fn install(
-    ctx: &Ctx,
-    command: &str,
-    source: &str,
-    allow_exec: bool,
-    existing: Option<Existing<'_>>,
-    release: Option<Release<'_>>,
-) -> Option<Outcome> {
-    if !super::unowned::review_clock_ok() {
-        return None;
-    }
+fn git_available(source: &str) -> Option<()> {
     let path = std::env::var_os("PATH")?;
     if !std::env::split_paths(&path).all(|part| part.is_absolute())
         || std::env::var_os("GIT_EXEC_PATH").is_some()
     {
         return None;
-    }
-    if release.is_none() {
-        let local = crate::events::expand_user(source, std::env::var("HOME").ok())?;
-        if Path::new(&local).is_dir() {
-            return None;
-        }
     }
     let protocol = remote_protocol(source)?;
     if !matches!(protocol, "file" | "https" | "ssh")
@@ -209,7 +193,57 @@ pub(super) fn install(
     {
         return None;
     }
-    if let Some(release) = &release {
+    Some(())
+}
+
+pub(super) fn prepare_new_user(ctx: &Ctx, source: &str) -> Option<plugin_install::Prepared> {
+    let local = crate::events::expand_user(source, std::env::var("HOME").ok())?;
+    if Path::new(&local).is_dir() {
+        return None;
+    }
+    git_available(source)?;
+    let scratch = tempfile::Builder::new()
+        .prefix("careerbrew-plugin-")
+        .tempdir()
+        .ok()?;
+    let checkout = scratch.path().join("plugin");
+    successful(
+        scratch.path(),
+        &["clone", "--depth", "1", "--", source, checkout.to_str()?],
+    )?;
+    let checkout = checkout.canonicalize().ok()?;
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    if vault.root != ctx.root {
+        return None;
+    }
+    let prepared = plugin_install::prepare_source(
+        ctx,
+        &vault.store(),
+        checkout.to_str()?,
+        false,
+        None,
+        plugin_install::SourceMode::Git {
+            include_history: true,
+            deploy: false,
+        },
+    )?;
+    prepared.terms_after(ctx)?;
+    Some(prepared.with_checkout(source, scratch))
+}
+
+struct Checkout {
+    scratch: tempfile::TempDir,
+    root: PathBuf,
+    release_fields: Vec<(Canon, Canon)>,
+}
+
+fn prepare_checkout(
+    source: &str,
+    release: Option<&Release<'_>>,
+    pin: Option<&str>,
+) -> Option<Result<Checkout, String>> {
+    git_available(source)?;
+    if let Some(release) = release {
         let signer = release.signer;
         let public_key = signer.split_once(' ').is_some_and(|(kind, _)| {
             kind.starts_with("ssh-") || kind.starts_with("ecdsa-") || kind.starts_with("sk-")
@@ -218,14 +252,6 @@ pub(super) fn install(
             return None;
         }
     }
-    let terms = ctx.say_terms()?;
-    let failed = |message: &str| {
-        super::said(
-            super::rust14::cli_error(ctx, command, "pluginerror", message),
-            &terms,
-            super::Said::One,
-        )
-    };
     // Checkout is preparation only. Keep it outside the vault so a source
     // that needs Python does not leave any native data changes behind.
     let scratch = tempfile::Builder::new()
@@ -233,19 +259,20 @@ pub(super) fn install(
         .tempdir()
         .ok()?;
     let checkout = scratch.path().join("plugin");
-    let release_fields = if let Some(release) = &release {
+    let release_fields = if let Some(release) = release {
         let Some(fields) = verified_checkout(source, release.tag, release.signer, scratch.path())
         else {
-            return failed(VERIFY_ERROR);
+            return Some(Err(VERIFY_ERROR.into()));
         };
-        if let Some(pin) = existing.as_ref().and_then(|old| old.pin) {
+        if let Some(pin) = pin {
             if !fields
                 .iter()
                 .any(|(key, value)| *key == "tag_oid" && value == pin)
             {
-                return failed(
-                    "installed release tag moved (fix: choose a new signed tag with plugin update)",
-                );
+                return Some(Err(
+                    "installed release tag moved (fix: choose a new signed tag with plugin update)"
+                        .into(),
+                ));
             }
         }
         fields
@@ -260,49 +287,136 @@ pub(super) fn install(
                 .chars()
                 .take(200)
                 .collect();
-            return failed(&format!(
+            return Some(Err(format!(
                 "could not clone plugin source (fix: check the URL and your git access): {detail}"
-            ));
+            )));
         }
         Vec::new()
     };
     let checkout = std::fs::canonicalize(&checkout).ok()?;
+    let release_fields = release_fields
+        .into_iter()
+        .map(|(key, value)| (Canon::Str(key.into()), Canon::Str(value)))
+        .collect();
+    Some(Ok(Checkout {
+        scratch,
+        root: checkout,
+        release_fields,
+    }))
+}
+
+pub(super) fn prepare_refresh(
+    ctx: &Ctx,
+    store: &careerbrew_vault::store::Store,
+    source: &str,
+    allow_exec: bool,
+    existing: Existing<'_>,
+    release: Option<Release<'_>>,
+) -> Option<Result<plugin_install::Prepared, String>> {
+    let checkout = match prepare_checkout(source, release.as_ref(), existing.pin)? {
+        Ok(checkout) => checkout,
+        Err(message) => return Some(Err(message)),
+    };
+    let prepared = plugin_install::prepare_source(
+        ctx,
+        store,
+        checkout.root.to_str()?,
+        allow_exec,
+        Some((existing.name, existing.first)),
+        plugin_install::SourceMode::Git {
+            include_history: release.is_none(),
+            deploy: true,
+        },
+    )?;
+    Some(Ok(prepared.with_release_checkout(
+        source,
+        checkout.scratch,
+        checkout.release_fields,
+    )))
+}
+
+pub(super) fn install(
+    ctx: &Ctx,
+    command: &str,
+    source: &str,
+    allow_exec: bool,
+    existing: Option<Existing<'_>>,
+    release: Option<Release<'_>>,
+) -> Option<Outcome> {
+    if !super::unowned::review_clock_ok() {
+        return None;
+    }
+    if release.is_none() {
+        let local = crate::events::expand_user(source, std::env::var("HOME").ok())?;
+        if Path::new(&local).is_dir() {
+            return None;
+        }
+    }
+    let terms = ctx.say_terms()?;
+    let failed = |message: &str| {
+        super::said(
+            super::rust14::cli_error(ctx, command, "pluginerror", message),
+            &terms,
+            super::Said::One,
+        )
+    };
+    let checkout = match prepare_checkout(
+        source,
+        release.as_ref(),
+        existing.as_ref().and_then(|old| old.pin),
+    )? {
+        Ok(checkout) => checkout,
+        Err(message) => return failed(&message),
+    };
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
     let lock_path = careerbrew_setup::plugins::lock_path(&ctx.root);
     let _guard = careerbrew_vault::lock::acquire_parent(&lock_path).ok()?;
-    let prepared = if let Some(old) = &existing {
-        let lock = careerbrew_setup::plugins::lock(&vault).ok()?;
-        let entries = careerbrew_setup::plugins::lock_entries(&lock).ok()?;
-        if entries.len() != 1 {
-            return None;
-        }
-        let prior = entries.get(old.name)?;
-        if old.pin.is_some() && prior.get("tag_oid")?.as_str() != old.pin {
+    let mut installed = plugin_install::read_installed(&ctx.root, &store)?;
+    let current_plugins = installed.plugins.clone();
+    let refresh = if let Some(old) = &existing {
+        let index = installed
+            .plugins
+            .iter()
+            .position(|plugin| plugin.name == old.name)?;
+        let prior = installed.plugins.remove(index);
+        if prior.entry.get("source")?.as_str()? != source
+            || (old.pin.is_some() && prior.entry.get("tag_oid")?.as_str() != old.pin)
+        {
             return failed("plugin lock changed during the release check; retry the command");
         }
-        plugin_install::prepare_source(
-            ctx,
-            &store,
-            checkout.to_str()?,
-            allow_exec,
-            Some((old.name, old.first)),
-            release.is_none(),
-            true,
-        )?
+        Some((old.name, old.first))
     } else {
-        let installed = plugin_install::read_installed(&ctx.root, &store)?;
-        plugin_install::prepare_source(
-            ctx,
-            &store,
-            checkout.to_str()?,
-            allow_exec,
-            None,
-            release.is_none(),
-            true,
-        )?
-        .with_installed(installed)?
+        None
     };
+    let mut prepared = plugin_install::prepare_source(
+        ctx,
+        &store,
+        checkout.root.to_str()?,
+        allow_exec,
+        refresh,
+        plugin_install::SourceMode::Git {
+            include_history: release.is_none(),
+            deploy: true,
+        },
+    )?;
+    let replaced = if existing.is_some() {
+        true
+    } else {
+        match prepared.replace_installed(ctx, &mut installed)? {
+            Ok(replaced) => replaced,
+            Err(message) => return failed(message),
+        }
+    };
+    let mut prepared = prepared.with_installed(ctx, &store, installed)?;
+    let deployment = if replaced {
+        prepared.plan_redeployment(&vault, &current_plugins)
+    } else {
+        prepared.plan_deployment(&vault)
+    };
+    if let Err(message) = deployment {
+        return failed(&message);
+    }
     let Some(after) = prepared.terms_after(ctx) else {
         return failed("could not read the plugin terms; check the terms file and local data key before retrying");
     };
@@ -318,10 +432,10 @@ pub(super) fn install(
         ),
     };
     let stdout = super::say_text(&line, &after);
-    let release_fields = release_fields
-        .into_iter()
-        .map(|(key, value)| (Canon::Str(key.into()), Canon::Str(value)));
-    if prepared.apply_git(ctx, source, release_fields).is_none() {
+    if prepared
+        .apply_git(ctx, source, checkout.release_fields.into_iter())
+        .is_none()
+    {
         return failed(INSTALL_ERROR);
     }
     super::unowned::ok(stdout, 0)

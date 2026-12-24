@@ -452,6 +452,39 @@ fn symlink_paths(root: &Path, current: &Path, out: &mut Vec<String>) -> Result<(
     Ok(())
 }
 
+/// Match a plugin ladder pattern without following a linked resource.
+pub fn ladder_matches(root: &Path, pattern: &str) -> Option<Vec<PathBuf>> {
+    let relative = Path::new(pattern);
+    if relative.is_absolute() || has_parent(relative) || relative.file_name()? == "**" {
+        return None;
+    }
+    let root_pattern = glob::Pattern::escape(root.to_str()?);
+    let full_pattern = format!("{root_pattern}/{pattern}");
+    let options = glob::MatchOptions {
+        case_sensitive: true,
+        require_literal_separator: true,
+        require_literal_leading_dot: false,
+    };
+    let mut paths = glob::glob_with(&full_pattern, options)
+        .ok()?
+        .collect::<std::result::Result<Vec<_>, _>>()
+        .ok()?;
+    for path in &paths {
+        path.strip_prefix(root).ok()?;
+        for part in path.ancestors().take_while(|part| *part != root) {
+            if std::fs::symlink_metadata(part)
+                .ok()?
+                .file_type()
+                .is_symlink()
+            {
+                return None;
+            }
+        }
+    }
+    paths.sort();
+    Some(paths)
+}
+
 /// `plugins.read_team_settings`: the team file as `(name, settings)` pairs.
 /// None: the path or the content is not a team file.
 pub fn read_team_settings(root: &Path, rel: &str) -> Option<Vec<(Canon, Canon)>> {
@@ -1238,7 +1271,23 @@ fn check_commands(name: &str, manifest: &Value, root: &Path, lock: &Value) -> Re
     Ok(())
 }
 
+/// Python's refusal before a write: an owned legacy command differs from its
+/// installed source. The caller holds the plugin lock.
+pub fn check_legacy_commands(name: &str) -> Result<()> {
+    legacy_commands(name, &read_lock(&context()?)?, false)
+}
+
+/// Python's `_migrate_legacy_commands`: archive each owned legacy command,
+/// then remove it. The caller holds the plugin lock.
+pub fn migrate_legacy_commands(name: &str) -> Result<()> {
+    legacy_commands(name, &read_lock(&context()?)?, true)
+}
+
 fn migrate_legacy(name: &str, lock: &Value) -> Result<()> {
+    legacy_commands(name, lock, true)
+}
+
+fn legacy_commands(name: &str, lock: &Value, archive_them: bool) -> Result<()> {
     let ctx = context()?;
     let Some(entry) = value::get(lock, "plugins")
         .and_then(Value::as_object)
@@ -1280,6 +1329,9 @@ fn migrate_legacy(name: &str, lock: &Value) -> Result<()> {
         {
             return Err(error("legacy command edited or prior source unavailable; preserve it and adopt changes into its source before refresh"));
         }
+    }
+    if !archive_them {
+        return Ok(());
     }
     for filename in owned {
         let leaf = commands_dir().join(&filename);
@@ -1341,11 +1393,20 @@ fn migrate_legacy(name: &str, lock: &Value) -> Result<()> {
 /// Write only the private source fragment. The synthetic adapter deliberately
 /// does not invoke an external deployer; production activation is out of scope.
 pub fn sync_command_sources(lock: &Value) -> Result<()> {
-    sync_command_sources_with(lock, |_| Ok(()))
+    sync_command_sources_as(lock, value::yaml_write)
+}
+
+/// Write the private fragment using the caller's YAML format.
+pub fn sync_command_sources_as(
+    lock: &Value,
+    render: impl FnOnce(&Value) -> std::result::Result<String, String>,
+) -> Result<()> {
+    sync_command_sources_with(lock, render, |_| Ok(()))
 }
 
 fn sync_command_sources_with(
     lock: &Value,
+    render: impl FnOnce(&Value) -> std::result::Result<String, String>,
     before_replace: impl FnOnce(&Path) -> std::io::Result<()>,
 ) -> Result<()> {
     let ctx = context()?;
@@ -1376,12 +1437,13 @@ fn sync_command_sources_with(
     if files.is_empty() && !fragment.exists() {
         return Ok(());
     }
-    write_metadata(&folder, &files, |file, _| file.metadata(), before_replace)
+    let text = render(&json!({"commands": files})).map_err(SetupError::plugin)?;
+    write_metadata(&folder, &text, |file, _| file.metadata(), before_replace)
 }
 
 fn write_metadata(
     folder: &Path,
-    files: &[String],
+    text: &str,
     identify: impl FnOnce(&std::fs::File, &Path) -> std::io::Result<std::fs::Metadata>,
     before_replace: impl FnOnce(&Path) -> std::io::Result<()>,
 ) -> Result<()> {
@@ -1393,8 +1455,6 @@ fn write_metadata(
         ));
     }
     std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700))?;
-    let document = json!({"commands": files});
-    let text = value::yaml_write(&document).map_err(SetupError::plugin)?;
     // Automatic cleanup unlinks by name even if someone replaced the
     // entry. Hold the descriptor until the last ownership check.
     let (mut file, path) = tempfile::Builder::new()
@@ -1425,7 +1485,8 @@ fn write_metadata(
     result
 }
 
-fn resource_ids(manifest: &Value, root: &Path) -> Result<BTreeSet<String>> {
+/// Resource IDs used by the plugin installer to detect overlapping ladders.
+pub fn resource_ids(manifest: &Value, root: &Path) -> Result<BTreeSet<String>> {
     let mut ids = BTreeSet::new();
     let Some(paths) = value::get(manifest, "provides")
         .and_then(Value::as_object)
@@ -1442,7 +1503,7 @@ fn resource_ids(manifest: &Value, root: &Path) -> Result<BTreeSet<String>> {
                 let ladder = value::from_canon(&context()?.store().read_yaml(
                     &path,
                     careerbrew_vault::canon::Canon::Map(Vec::new()),
-                    true,
+                    false,
                 )?);
                 let id = value::get(&ladder, "id")
                     .and_then(Value::as_str)
@@ -1895,7 +1956,7 @@ mod metadata_tests {
         let mut created = None;
         let result = write_metadata(
             folder,
-            &[],
+            "commands: []\n",
             |fd, path| {
                 fd.lock()?;
                 created = Some(path.to_owned());
@@ -1922,7 +1983,7 @@ mod metadata_tests {
         let mut swapped = None;
         let result = write_metadata(
             folder,
-            &[],
+            "commands: []\n",
             |file, _| file.metadata(),
             |path| {
                 fs::remove_file(path)?;
@@ -1945,7 +2006,7 @@ mod metadata_tests {
         let mut swapped = None;
         let error = write_metadata(
             dir.path(),
-            &[],
+            "commands: []\n",
             |file, _| file.metadata(),
             |path| {
                 fs::remove_file(path)?;
@@ -1971,7 +2032,7 @@ mod metadata_tests {
         let mut attempted = false;
         let result = write_metadata(
             folder,
-            &[],
+            "commands: []\n",
             |file, _| file.metadata(),
             |_| {
                 attempted = true;
@@ -1990,8 +2051,13 @@ mod metadata_tests {
         let outside = tempfile::tempdir().unwrap();
         let folder = dir.path().join("agentbrew");
         symlink(outside.path(), &folder).unwrap();
-        let error =
-            write_metadata(&folder, &[], |file, _| file.metadata(), |_| Ok(())).unwrap_err();
+        let error = write_metadata(
+            &folder,
+            "commands: []\n",
+            |file, _| file.metadata(),
+            |_| Ok(()),
+        )
+        .unwrap_err();
         assert!(error.message.contains("metadata directory"));
         assert_eq!(fs::read_dir(outside.path()).unwrap().count(), 0);
     }
@@ -2052,7 +2118,7 @@ mod metadata_tests {
                 let (resume, start) = mpsc::channel();
                 scope.spawn(move || {
                     let lock = serde_json::json!({"plugins":{(name):{"commands":true}}});
-                    super::sync_command_sources_with(&lock, |path| {
+                    super::sync_command_sources_with(&lock, super::value::yaml_write, |path| {
                         send.send(path.to_owned()).unwrap();
                         start.recv_timeout(wait).unwrap();
                         Ok(())

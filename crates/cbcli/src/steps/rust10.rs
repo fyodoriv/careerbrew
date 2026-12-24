@@ -55,13 +55,6 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if !matches!(
-        name,
-        "research.page" | "mail.scan" | "work.agent.show" | "work.claim.list" | "draft.show"
-    ) && ctx.plugins_grant_business()
-    {
-        return None;
-    }
     // Read before any write: a refusal here leaves the home as it was.
     let terms = ctx.say_terms()?;
     let json = args.flag("json");
@@ -78,9 +71,10 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "work.agent.show" if json => (work::agent_show(args, ctx)?, Said::One),
         "work.agent.show" => (work::agent_show(args, ctx)?, Said::Unknown),
         "draft.show" => {
-            let out = work::draft_show(args, ctx)?;
+            let show = ctx.business_visibility()?;
+            let out = work::draft_show(args, ctx, show)?;
             // The draft's text is a plain `print`; an error line is `say`.
-            if work::show_work_records(ctx, false)? && out.code == 0 {
+            if show && out.code == 0 {
                 return Some(out);
             }
             (out, Said::One)
@@ -1865,8 +1859,7 @@ pub(crate) mod work {
 
     /// `cmd_draft_show`: the saved text where business data shows, else its
     /// length.
-    pub(super) fn draft_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-        let show = show_work_records(ctx, false)?;
+    pub(super) fn draft_show(args: &Parsed, ctx: &Ctx, show: bool) -> Option<Outcome> {
         // Python cannot print the stored text where stdout is not UTF-8.
         if show && !super::super::unowned::utf8_stdout() {
             return None;

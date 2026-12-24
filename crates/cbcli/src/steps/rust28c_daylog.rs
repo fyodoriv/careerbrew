@@ -230,13 +230,13 @@ pub(super) fn stale_warnings(file: Option<&Canon>, now: DateTime<FixedOffset>) -
 pub(in crate::steps) fn save_today<T>(
     ctx: &Ctx,
     wall: i64,
-    show: bool,
+    standalone: bool,
     web: bool,
     // Files the caller reads or writes itself, which the log reads nothing of.
     also: &dyn Fn(&str) -> bool,
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
-    save(ctx, DayPlan::new(wall), show, web, None, also, check)
+    save(ctx, DayPlan::new(wall), standalone, web, None, also, check)
 }
 
 /// PM grading has already checked the effective schedule and ladder.
@@ -276,15 +276,19 @@ pub(in crate::steps) fn save_for_end<T>(
 fn save<T>(
     ctx: &Ctx,
     today: DayPlan,
-    show: bool,
+    standalone: bool,
     web: bool,
     grade_settings: Option<careerbrew_day::loader::Cfg>,
     also: &dyn Fn(&str) -> bool,
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
-    // Only `--show` prints the log, and on a terminal Python prints all of it.
-    let served = if ctx.terminal() {
-        !show && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
+    // The standalone command selects what to print after building the same log.
+    let served = if standalone {
+        !super::plugin_folder_missing(ctx)
+            && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
+            && !ctx.team_defaults_present()
+    } else if ctx.terminal() {
+        std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
     } else if web {
         super::planner_policy(ctx)?
     } else if grade_settings.is_some() {

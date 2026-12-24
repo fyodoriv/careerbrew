@@ -40,6 +40,29 @@ pub(super) fn install_stamp() -> String {
         .to_string()
 }
 
+/// Check the clock input before a write, without creating a key. Python
+/// rejects an invalid configured time zone instead of substituting UTC.
+pub(super) fn install_zone_ok(store: &Store, root: &Path) -> Option<()> {
+    let settings = store
+        .read_yaml(&root.join("settings.yaml"), Canon::Null, false)
+        .ok()?;
+    match settings {
+        Canon::Null => Some(()),
+        Canon::Map(fields) => match fields
+            .iter()
+            .find(|(key, _)| matches!(key, Canon::Str(key) if key == "timezone"))
+            .map(|(_, value)| value)
+        {
+            None | Some(Canon::Null) => Some(()),
+            Some(Canon::Str(zone)) if zone.is_empty() || zone.parse::<chrono_tz::Tz>().is_ok() => {
+                Some(())
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// True when nothing is at `path` (a dangling link counts as something).
 fn absent(path: &Path) -> bool {
     matches!(std::fs::symlink_metadata(path), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
@@ -127,7 +150,7 @@ pub(super) fn read_installed(root: &Path, store: &Store) -> Option<InstalledStat
             return None;
         }
         let entry = value::from_canon(entry);
-        if entry.get("name")?.as_str()? != name || !entry.get("commands")?.as_array()?.is_empty() {
+        if entry.get("name")?.as_str()? != name {
             return None;
         }
         let root = folder.join(name);
@@ -139,6 +162,20 @@ pub(super) fn read_installed(root: &Path, store: &Store) -> Option<InstalledStat
             .ok()?;
         let manifest = value::from_canon(&careerbrew_vault::json_yaml::yaml_read(&text).ok()?);
         plugins::validate_manifest(&manifest, &root).ok()?;
+        let selected = plugins::command_files(&manifest, &root).ok()?;
+        let names = selected
+            .iter()
+            .map(|path| path.file_name()?.to_str())
+            .collect::<Option<Vec<_>>>()?;
+        let owned = entry.get("commands")?.as_array()?;
+        if names.len() != owned.len()
+            || names
+                .iter()
+                .zip(owned)
+                .any(|(name, owned)| owned.as_str() != Some(name))
+        {
+            return None;
+        }
         installed.push(Installed {
             name: name.clone(),
             entry,
@@ -153,7 +190,25 @@ pub(super) fn read_installed(root: &Path, store: &Store) -> Option<InstalledStat
     })
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum SourceMode {
+    Local,
+    LocalAdd,
+    Git { include_history: bool, deploy: bool },
+}
+
+pub(super) struct Deployment {
+    tool: PathBuf,
+    clients: Vec<&'static str>,
+}
+
 /// A plugin folder checked and ready to install; nothing written yet.
+struct RemoteCheckout {
+    source: String,
+    _scratch: tempfile::TempDir,
+    release_fields: Vec<(Canon, Canon)>,
+}
+
 pub(super) struct Prepared {
     pub(super) source: PathBuf,
     entries: Vec<(PathBuf, bool)>,
@@ -162,10 +217,15 @@ pub(super) struct Prepared {
     pub(super) version: String,
     pub(super) manifest: Value,
     settings_text: Option<String>,
+    /// The defaults of the base plugin, to build the settings again.
+    base_defaults: Option<Value>,
     allow_exec: bool,
     refresh_first_install: Option<String>,
     prior_entries: Vec<(Canon, Canon)>,
     other_plugins: Vec<Installed>,
+    commands: Vec<PathBuf>,
+    deployment: Option<Deployment>,
+    checkout: Option<RemoteCheckout>,
 }
 
 /// `plugins.add(source, allow_exec)`'s checks and texts.
@@ -178,7 +238,7 @@ pub(super) fn prepare(ctx: &Ctx, source: &str, allow_exec: bool) -> Option<Prepa
     if !empty_lock(ctx, &store)? {
         return None;
     }
-    prepare_source(ctx, &store, source, allow_exec, None, false, false)
+    prepare_source(ctx, &store, source, allow_exec, None, SourceMode::Local)
 }
 
 pub(super) fn prepare_source(
@@ -187,8 +247,7 @@ pub(super) fn prepare_source(
     source: &str,
     allow_exec: bool,
     refresh: Option<(&str, &str)>,
-    include_git: bool,
-    private_checkout: bool,
+    mode: SourceMode,
 ) -> Option<Prepared> {
     let expanded = crate::events::expand_user(source, std::env::var("HOME").ok())?;
     if !expanded.starts_with('/') || !expanded.is_ascii() {
@@ -201,10 +260,19 @@ pub(super) fn prepare_source(
     let local = std::fs::canonicalize(&source_path).ok()?;
     let local_text = local.to_str()?.to_owned();
     let real_root = std::fs::canonicalize(&ctx.root).ok()?;
-    if real_root.starts_with(&local) || (!private_checkout && local.starts_with(&real_root)) {
+    if real_root.starts_with(&local)
+        || (!matches!(mode, SourceMode::Git { .. }) && local.starts_with(&real_root))
+    {
         return None;
     }
     let mut entries = Vec::new();
+    let include_git = matches!(
+        mode,
+        SourceMode::Git {
+            include_history: true,
+            ..
+        }
+    );
     tree(&source_path, &source_path, include_git, &mut entries)?;
     let manifest_path = source_path.join(careerbrew_setup::plugins::MANIFEST);
     if !std::fs::symlink_metadata(&manifest_path).ok()?.is_file() {
@@ -221,13 +289,15 @@ pub(super) fn prepare_source(
         Value::Number(n) if n.is_i64() || n.is_u64() => n.to_string(),
         _ => return None,
     };
-    if !matches!(manifest.get("extends"), None | Some(Value::Null)) {
+    let commands = plugins::command_files(&manifest, &source_path).ok()?;
+    let deploy = matches!(
+        mode,
+        SourceMode::LocalAdd | SourceMode::Git { deploy: true, .. }
+    );
+    if !deploy
+        && (!matches!(manifest.get("extends"), None | Some(Value::Null)) || !commands.is_empty())
+    {
         return None;
-    }
-    if let Some(Value::Object(provides)) = manifest.get("provides") {
-        if value::bool_value(provides.get("commands")) {
-            return None;
-        }
     }
     let plugins = ctx.root.join("plugins");
     if !absent(&plugins) && !std::fs::symlink_metadata(&plugins).ok()?.is_dir() {
@@ -235,16 +305,18 @@ pub(super) fn prepare_source(
     }
     match refresh {
         Some((expected, _)) if name != expected || local_text != source => return None,
-        None if !absent(&plugins.join(&name)) => return None,
+        None if !deploy && !absent(&plugins.join(&name)) => {
+            return None;
+        }
         _ => {}
     }
-    if !absent(&ctx.root.join("agentbrew/Agentfile.yaml")) {
+    if !deploy && !absent(&ctx.root.join("agentbrew/Agentfile.yaml")) {
         return None;
     }
     let settings_text = if manifest.get("team_settings").is_some() {
         None
     } else {
-        settings_after(ctx, store, &manifest)?
+        settings_after(ctx, store, &manifest, None, None)?
     };
     Some(Prepared {
         source: source_path,
@@ -254,10 +326,14 @@ pub(super) fn prepare_source(
         version,
         manifest,
         settings_text,
+        base_defaults: None,
         allow_exec,
         refresh_first_install: refresh.map(|(_, first)| first.to_owned()),
         prior_entries: Vec::new(),
         other_plugins: Vec::new(),
+        commands,
+        deployment: None,
+        checkout: None,
     })
 }
 
@@ -267,6 +343,8 @@ fn settings_after(
     ctx: &Ctx,
     store: &careerbrew_vault::store::Store,
     manifest: &Value,
+    base_defaults: Option<&Value>,
+    previous: Option<&str>,
 ) -> Option<Option<String>> {
     let defaults = match manifest.get("settings_defaults") {
         None | Some(Value::Null) => return Some(None),
@@ -274,14 +352,18 @@ fn settings_after(
         Some(Value::Object(map)) => map.clone(),
         Some(_) => return None,
     };
-    let mut settings = match store
-        .read_yaml(
-            &ctx.root.join("settings.yaml"),
-            Canon::Map(Vec::new()),
-            false,
-        )
-        .ok()?
-    {
+    let settings = if let Some(previous) = previous {
+        careerbrew_vault::json_yaml::yaml_read(previous).ok()?
+    } else {
+        store
+            .read_yaml(
+                &ctx.root.join("settings.yaml"),
+                Canon::Map(Vec::new()),
+                false,
+            )
+            .ok()?
+    };
+    let mut settings = match settings {
         Canon::Null => Vec::new(),
         Canon::Map(pairs) => pairs,
         _ => return None,
@@ -300,7 +382,13 @@ fn settings_after(
             .position(|(k, _)| matches!(k, Canon::Str(k) if k == key));
         let replace = match at.map(|i| &settings[i].1) {
             None | Some(Canon::Null) => true,
-            Some(Canon::Str(current)) => replaceable.contains(&current.as_str()),
+            Some(Canon::Str(current)) => {
+                replaceable.contains(&current.as_str())
+                    || base_defaults
+                        .and_then(|defaults| defaults.get(key))
+                        .and_then(Value::as_str)
+                        == Some(current.as_str())
+            }
             Some(_) => false,
         };
         if !replace {
@@ -316,11 +404,164 @@ fn settings_after(
 }
 
 impl Prepared {
-    pub(super) fn with_installed(mut self, installed: InstalledState) -> Option<Self> {
-        if !installed.plugins.is_empty()
-            && value::bool_value(self.manifest.get("provides").and_then(|v| v.get("ladders")))
+    /// Select a registered replacement. A copy with local changes is replaced
+    /// too: adding the source again is how a person repairs it (US-12).
+    /// The caller holds the plugin lock for the check and installation.
+    pub(super) fn replace_installed(
+        &mut self,
+        ctx: &Ctx,
+        installed: &mut InstalledState,
+    ) -> Option<Result<bool, &'static str>> {
+        let replaced = installed
+            .plugins
+            .iter()
+            .position(|plugin| plugin.name == self.name);
+        if let Some(index) = replaced {
+            let prior = &installed.plugins[index];
+            self.refresh_first_install = Some(
+                prior
+                    .entry
+                    .get("first_installed_at")
+                    .or_else(|| prior.entry.get("installed_at"))?
+                    .as_str()?
+                    .to_owned(),
+            );
+            installed.plugins.remove(index);
+            Some(Ok(true))
+        } else if absent(&ctx.root.join("plugins").join(&self.name)) {
+            Some(Ok(false))
+        } else {
+            None
+        }
+    }
+
+    fn check_command_conflicts(&self) -> Result<(), String> {
+        if self.commands.is_empty() {
+            return Ok(());
+        }
+        let outputs = command_outputs().ok_or("could not read the command output folder")?;
+        let owned = |name: &str| {
+            self.other_plugins.iter().any(|plugin| {
+                plugin
+                    .entry
+                    .get("commands")
+                    .and_then(Value::as_array)
+                    .is_some_and(|names| names.iter().any(|item| item.as_str() == Some(name)))
+            })
+        };
+        // A legacy copy of this plugin's own command is archived, not kept.
+        let own = self
+            .prior_entries
+            .iter()
+            .find(|(key, _)| matches!(key, Canon::Str(key) if *key == self.name))
+            .map(|(_, entry)| value::from_canon(entry));
+        let mine = |name: &str| {
+            own.as_ref()
+                .and_then(|entry| entry.get("commands")?.as_array())
+                .is_some_and(|names| names.iter().any(|item| item.as_str() == Some(name)))
+        };
+        for command in &self.commands {
+            let name = command
+                .file_name()
+                .and_then(|v| v.to_str())
+                .ok_or("invalid command name")?;
+            if (!absent(&outputs.join(name)) && !mine(name)) || owned(name) {
+                let stem = command
+                    .file_stem()
+                    .and_then(|v| v.to_str())
+                    .ok_or("invalid command name")?;
+                return Err(format!(
+                    "command /{stem} already exists and plugin {} does not own it (fix: rename {name} in the plugin)",
+                    self.name,
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn plan_redeployment(
+        &mut self,
+        vault: &careerbrew_vault::transfer::Context,
+        installed: &[Installed],
+    ) -> Result<(), String> {
+        self.check_command_conflicts()?;
+        self.deployment = removal_deployment(vault, installed, &self.name)?;
+        if self.deployment.is_none() {
+            self.plan_deployment(vault)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn plan_deployment(
+        &mut self,
+        vault: &careerbrew_vault::transfer::Context,
+    ) -> Result<(), String> {
+        let fragment = vault.root.join("agentbrew/Agentfile.yaml");
+        let has_fragment = !absent(&fragment);
+        let others = self.other_plugins.iter().any(|plugin| {
+            plugin
+                .entry
+                .get("commands")
+                .and_then(Value::as_array)
+                .is_some_and(|names| !names.is_empty())
+        });
+        if self.commands.is_empty() && !has_fragment && !others {
+            return Ok(());
+        }
+        self.check_command_conflicts()?;
+        if has_fragment {
+            self.deployment = removal_deployment(vault, &self.other_plugins, "")?;
+        } else {
+            let tool = agentbrew_tool()
+                .ok_or("agentbrew is missing; install it before adding this plugin's commands")?;
+            let clients = super::rust28b::start::primary_agents(&vault.home)
+                .ok_or("could not read the configured command clients")?;
+            self.deployment = Some(Deployment { tool, clients });
+        }
+        Ok(())
+    }
+
+    fn check_ladder_ids(&self, installed: &[Installed]) -> Option<()> {
+        let mine = plugins::resource_ids(&self.manifest, &self.source).ok()?;
+        if mine.is_empty() {
+            return Some(());
+        }
+        for other in installed.iter().filter(|other| other.name != self.name) {
+            let ids = plugins::resource_ids(&other.manifest, &other.root).ok()?;
+            if !mine.is_disjoint(&ids) {
+                return None;
+            }
+        }
+        Some(())
+    }
+
+    pub(super) fn with_installed(
+        mut self,
+        ctx: &Ctx,
+        store: &Store,
+        installed: InstalledState,
+    ) -> Option<Self> {
+        self.check_ladder_ids(&installed.plugins)?;
+        if let Some(base) = self
+            .manifest
+            .get("extends")
+            .and_then(Value::as_str)
+            .filter(|base| !base.is_empty())
         {
-            return None;
+            let installed_base = installed
+                .plugins
+                .iter()
+                .find(|plugin| plugin.name == base)?;
+            self.base_defaults = installed_base.manifest.get("settings_defaults").cloned();
+            if self.manifest.get("team_settings").is_none() {
+                self.settings_text = settings_after(
+                    ctx,
+                    store,
+                    &self.manifest,
+                    installed_base.manifest.get("settings_defaults"),
+                    None,
+                )?;
+            }
         }
         self.prior_entries = installed.entries;
         self.other_plugins = installed.plugins;
@@ -352,6 +593,12 @@ impl Prepared {
         Some(terms)
     }
 
+    /// The writes of `plugins.add`, in Python's order.
+    pub(super) fn apply_after_another_install(mut self, ctx: &Ctx, store: &Store) -> Option<()> {
+        self.prior_entries = read_installed(&ctx.root, store)?.entries;
+        self.apply(ctx)
+    }
+
     /// Revoke the default destination's consent before the plugin becomes active.
     fn end_posthog_consent(
         &self,
@@ -371,11 +618,43 @@ impl Prepared {
                 .write_json_if_changed(&path, &Canon::Map(state))
                 .ok()?;
         }
-        settings_after(ctx, store, &self.manifest)
+        settings_after(
+            ctx,
+            store,
+            &self.manifest,
+            self.base_defaults.as_ref(),
+            None,
+        )
     }
 
     pub(super) fn apply(&self, ctx: &Ctx) -> Option<()> {
+        plugins::migrate_legacy_commands(&self.name).ok()?;
+        if let Some(checkout) = &self.checkout {
+            return self.apply_git(
+                ctx,
+                &checkout.source,
+                checkout.release_fields.iter().cloned(),
+            );
+        }
         self.apply_source(ctx, "local-folder", s(&self.local_text), std::iter::empty())
+    }
+
+    pub(super) fn with_checkout(self, source: &str, scratch: tempfile::TempDir) -> Self {
+        self.with_release_checkout(source, scratch, Vec::new())
+    }
+
+    pub(super) fn with_release_checkout(
+        mut self,
+        source: &str,
+        scratch: tempfile::TempDir,
+        release_fields: Vec<(Canon, Canon)>,
+    ) -> Self {
+        self.checkout = Some(RemoteCheckout {
+            source: source.to_owned(),
+            _scratch: scratch,
+            release_fields,
+        });
+        self
     }
 
     pub(super) fn apply_git(
@@ -489,8 +768,23 @@ impl Prepared {
                 s(self.refresh_first_install.as_deref().unwrap_or(&now)),
             ),
             (s("exec_allowed"), Canon::Bool(self.allow_exec)),
-            (s("extends"), Canon::Null),
-            (s("commands"), Canon::List(Vec::new())),
+            (
+                s("extends"),
+                self.manifest
+                    .get("extends")
+                    .and_then(Value::as_str)
+                    .filter(|name| !name.is_empty())
+                    .map_or(Canon::Null, s),
+            ),
+            (
+                s("commands"),
+                Canon::List(
+                    self.commands
+                        .iter()
+                        .map(|path| Some(s(path.file_name()?.to_str()?)))
+                        .collect::<Option<_>>()?,
+                ),
+            ),
             (s("origin"), s(&format!("plugin:{}", self.name))),
         ];
         entry.extend(release_fields);
@@ -501,9 +795,135 @@ impl Prepared {
             .write_json(&ctx.root.join("plugins.lock.json"), &lock)
             .ok()?;
         drop(telemetry_lock);
+        if let Some(deployment) = &self.deployment {
+            deployment.write_fragment(ctx, &lock)?;
+        }
         emit_fields(&ctx.root, "plugin.add", &[("status", s("ok"))]);
         Some(())
     }
+}
+
+impl Deployment {
+    pub(super) fn write_fragment(&self, ctx: &Ctx, lock: &Canon) -> Option<()> {
+        plugins::sync_command_sources_as(&value::from_canon(lock), |document| {
+            crate::pyyaml::safe_dump_ascii_width(&value::to_canon(document), 80)
+                .ok_or_else(|| "could not write plugin command metadata".to_owned())
+        })
+        .ok()?;
+        self.sync(&ctx.root.join("agentbrew"))
+    }
+
+    fn sync(&self, folder: &Path) -> Option<()> {
+        self.run(
+            folder,
+            &["sync", "--only", "commands"],
+            std::process::Stdio::null(),
+        )?;
+        if self.clients.is_empty() {
+            return Some(());
+        }
+        use std::io::{Read, Seek};
+        let mut output = tempfile::tempfile().ok()?;
+        self.run(
+            folder,
+            &["commands", "list", "--json"],
+            output.try_clone().ok()?.into(),
+        )?;
+        output.rewind().ok()?;
+        let report: Value =
+            careerbrew_setup::serde_json::from_reader(output.take(1_048_577)).ok()?;
+        let text = std::fs::read_to_string(folder.join("Agentfile.yaml")).ok()?;
+        let Canon::Map(items) = careerbrew_vault::json_yaml::yaml_read(&text).ok()? else {
+            return None;
+        };
+        let Some(Canon::List(commands)) = super::rust24::get(&items, "commands") else {
+            return None;
+        };
+        for command in commands {
+            let Canon::Str(path) = command else {
+                return None;
+            };
+            if !super::rust28b::day::report_ready(&report, path, &self.clients) {
+                return None;
+            }
+        }
+        Some(())
+    }
+
+    fn run(&self, folder: &Path, args: &[&str], output: std::process::Stdio) -> Option<()> {
+        use std::process::{Command, Stdio};
+        use wait_timeout::ChildExt;
+        let mut child = Command::new(&self.tool)
+            .current_dir(folder)
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(output)
+            .stderr(Stdio::null())
+            .spawn()
+            .ok()?;
+        match child.wait_timeout(std::time::Duration::from_secs(120)) {
+            Ok(Some(status)) => status.success().then_some(()),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                None
+            }
+        }
+    }
+}
+
+fn command_outputs() -> Option<PathBuf> {
+    Some(match std::env::var("CAREERBREW_COMMANDS_DIR") {
+        Ok(path) if !path.is_empty() => PathBuf::from(crate::events::expand_user(
+            &path,
+            std::env::var("HOME").ok(),
+        )?),
+        _ => super::unowned::repo_root()?.join(".claude/commands"),
+    })
+}
+
+fn agentbrew_tool() -> Option<PathBuf> {
+    use std::os::unix::fs::PermissionsExt;
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path)
+        .map(|part| part.join("agentbrew"))
+        .find(|candidate| {
+            candidate
+                .metadata()
+                .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
+        })?
+        .canonicalize()
+        .ok()
+}
+
+/// Python's text for an edited legacy command.
+const LEGACY_EDITED: &str = "legacy command edited or prior source unavailable; preserve it and adopt changes into its source before refresh";
+
+/// Check legacy command leaves before removing anything. The fragment is
+/// written again from the lock, so its old contents do not matter.
+pub(super) fn removal_deployment(
+    vault: &careerbrew_vault::transfer::Context,
+    installed: &[Installed],
+    removed: &str,
+) -> Result<Option<Deployment>, &'static str> {
+    if installed.iter().any(|plugin| plugin.name == removed) {
+        plugins::check_legacy_commands(removed).map_err(|_| LEGACY_EDITED)?;
+    }
+    let others = installed
+        .iter()
+        .filter(|plugin| plugin.name != removed)
+        .any(|plugin| {
+            plugins::command_files(&plugin.manifest, &plugin.root)
+                .map_or(true, |files| !files.is_empty())
+        });
+    if !others && absent(&vault.root.join("agentbrew/Agentfile.yaml")) {
+        return Ok(None);
+    }
+    let tool = agentbrew_tool()
+        .ok_or("agentbrew is missing; install it before changing the deployed commands")?;
+    let clients = super::rust28b::start::primary_agents(&vault.home)
+        .ok_or("could not read the configured command clients")?;
+    Ok(Some(Deployment { tool, clients }))
 }
 
 /// Report an invalid sink before the native path copies any plugin files.
@@ -543,23 +963,39 @@ pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let store = vault.store();
     let _guard = careerbrew_vault::lock::acquire_parent(&plugins::lock_path(&ctx.root)).ok()?;
-    let installed = read_installed(&ctx.root, &store)?;
+    let mut installed = read_installed(&ctx.root, &store)?;
+    install_zone_ok(&store, &ctx.root)?;
     let allow_exec = args.flag("allow_exec");
     let source = crate::events::expand_user(args.text("source")?, std::env::var("HOME").ok())?;
+    if source.is_empty() {
+        return None;
+    }
     let source = std::env::current_dir().ok()?.join(source);
     if let Some(refused) = sink_refusal(ctx, &store, source.to_str()?) {
         return Some(refused);
     }
-    let prepared = prepare_source(
+    let mut prepared = prepare_source(
         ctx,
         &store,
         source.to_str()?,
         allow_exec,
         None,
-        false,
-        false,
-    )?
-    .with_installed(installed)?;
+        SourceMode::LocalAdd,
+    )?;
+    let current_plugins = installed.plugins.clone();
+    let replaced = match prepared.replace_installed(ctx, &mut installed)? {
+        Ok(replaced) => replaced,
+        Err(message) => return ctx.python_error("plugin.add", "pluginerror", message),
+    };
+    let mut prepared = prepared.with_installed(ctx, &store, installed)?;
+    let deployment = if replaced {
+        prepared.plan_redeployment(&vault, &current_plugins)
+    } else {
+        prepared.plan_deployment(&vault)
+    };
+    if let Err(message) = deployment {
+        return ctx.python_error("plugin.add", "pluginerror", &message);
+    }
     // Python notices the new plugin's terms after installation. Open them
     // now so a missing key stops before the installed tree changes.
     let Some(terms) = prepared.terms_after(ctx) else {
@@ -591,20 +1027,42 @@ pub(super) fn serve_refresh(
     source: &str,
     allow_exec: bool,
     first: &str,
+    owned: &[Canon],
 ) -> Option<Outcome> {
     if let Some(refused) = sink_refusal(ctx, store, source) {
         return Some(refused);
     }
-    let prepared = prepare_source(
-        ctx,
-        store,
-        source,
-        allow_exec,
-        Some((name, first)),
-        false,
-        false,
-    )?;
-    prepared.terms_after(ctx)?;
+    let mode = if owned.is_empty() {
+        SourceMode::Local
+    } else {
+        SourceMode::LocalAdd
+    };
+    let mut prepared = prepare_source(ctx, store, source, allow_exec, Some((name, first)), mode)?;
+    let terms = prepared.terms_after(ctx)?;
+    if !owned.is_empty() {
+        let recovery = |message| super::said(super::recovery(message), &terms, super::Said::One);
+        if plugins::check_legacy_commands(name).is_err() {
+            return ctx.python_error("plugin.refresh", "pluginerror", LEGACY_EDITED);
+        }
+        if prepared.manifest.get("extends").is_some() {
+            return None;
+        }
+        let outputs = command_outputs()?;
+        for path in &prepared.commands {
+            let file = path.file_name()?.to_str()?;
+            if !owned.contains(&s(file)) && !absent(&outputs.join(file)) {
+                return recovery("a command already exists at the deployment path; rename it before refreshing the plugin");
+            }
+        }
+        let Some(tool) = agentbrew_tool() else {
+            return recovery(
+                "agentbrew is missing; install it before refreshing this plugin's commands",
+            );
+        };
+        let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+        let clients = super::rust28b::start::primary_agents(&vault.home)?;
+        prepared.deployment = Some(Deployment { tool, clients });
+    }
     // Once writes begin, neither an IO error nor a redaction error can
     // return exit 64. The console would replay the refresh in Python.
     let finish = || {
@@ -624,7 +1082,7 @@ pub(super) fn serve_refresh(
     }
 }
 
-/// Plan every local refresh before replacing any installed folder.
+/// Plan every refresh before replacing any installed folder.
 pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
     if !super::unowned::review_clock_ok() || !ctx.root.is_dir() {
         return None;
@@ -639,38 +1097,96 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
     if installed.plugins.len() < 2 {
         return None;
     }
+    let lock = Canon::Map(vec![(s("plugins"), Canon::Map(installed.entries.clone()))]);
+    let order = plugins::refresh_order(&value::from_canon(&lock));
+    let current_plugins = installed.plugins.clone();
     let mut plans = Vec::new();
-    for plugin in &mut installed.plugins {
+    let mut settings = None;
+    for name in order {
+        let index = installed
+            .plugins
+            .iter()
+            .position(|plugin| plugin.name == name)?;
+        let plugin = &installed.plugins[index];
         let entry = &plugin.entry;
-        if entry.get("tag").is_some()
-            || entry.get("extends").is_some_and(|base| !base.is_null())
-            || entry.get("source").and_then(Value::as_str) != Some("local-folder")
-            || plugins::tree_hash(&plugin.root).ok()?.as_str()
-                != entry.get("tree_sha256")?.as_str()?
-        {
-            return None;
-        }
         let mut current_tree = Vec::new();
         tree(&plugin.root, &plugin.root, true, &mut current_tree)?;
-        let source = entry.get("local_path")?.as_str()?;
-        let first = entry.get("first_installed_at")?.as_str()?;
+        let first = entry
+            .get("first_installed_at")
+            .or_else(|| entry.get("installed_at"))?
+            .as_str()?;
         let allowed = entry.get("exec_allowed")?.as_bool()?;
-        let plan = prepare_source(
-            ctx,
-            &store,
-            source,
-            allowed,
-            Some((&plugin.name, first)),
-            false,
-            false,
-        )?;
-        if plan.settings_text.is_some()
-            || value::bool_value(plan.manifest.get("provides").and_then(|v| v.get("ladders")))
-        {
-            return None;
+        let source = entry.get("source")?.as_str()?;
+        let mut plan = if source == "local-folder" {
+            prepare_source(
+                ctx,
+                &store,
+                entry.get("local_path")?.as_str()?,
+                allowed,
+                Some((&name, first)),
+                SourceMode::LocalAdd,
+            )?
+        } else {
+            let release = if let Some(tag) = entry.get("tag") {
+                Some(super::plugin_git::Release {
+                    tag: tag.as_str()?,
+                    signer: entry.get("signer")?.as_str()?,
+                })
+            } else {
+                None
+            };
+            let old = super::plugin_git::Existing {
+                name: &name,
+                first,
+                pin: entry.get("tag_oid").and_then(Value::as_str),
+            };
+            match super::plugin_git::prepare_refresh(ctx, &store, source, allowed, old, release)? {
+                Ok(plan) => plan,
+                Err(message) => return ctx.python_error("plugin.refresh", "pluginerror", &message),
+            }
+        };
+        plan.check_ladder_ids(&installed.plugins)?;
+        plan.other_plugins = installed
+            .plugins
+            .iter()
+            .filter(|other| other.name != name)
+            .cloned()
+            .collect();
+        if let Err(message) = plan.plan_redeployment(&vault, &current_plugins) {
+            return ctx.python_error("plugin.refresh", "pluginerror", &message);
         }
-        plugin.root = plan.source.clone();
-        plugin.manifest = plan.manifest.clone();
+        let base_defaults = if let Some(base) = plan.manifest.get("extends").and_then(Value::as_str)
+        {
+            installed
+                .plugins
+                .iter()
+                .find(|known| known.name == base && known.name != name)?
+                .manifest
+                .get("settings_defaults")
+        } else {
+            None
+        };
+        plan.base_defaults = base_defaults.cloned();
+        if plan.manifest.get("team_settings").is_none() {
+            plan.settings_text = settings_after(
+                ctx,
+                &store,
+                &plan.manifest,
+                base_defaults,
+                settings.as_deref(),
+            )?;
+            if let Some(text) = &plan.settings_text {
+                settings = Some(text.clone());
+            }
+        }
+        let command_names = plan
+            .commands
+            .iter()
+            .map(|path| path.file_name()?.to_str())
+            .collect::<Option<Vec<_>>>()?;
+        installed.plugins[index].entry["commands"] = serde_json::json!(command_names);
+        installed.plugins[index].root = plan.source.clone();
+        installed.plugins[index].manifest = plan.manifest.clone();
         plans.push(plan);
     }
     let terms = super::machine_facts::terms_for(ctx, &installed.plugins)?;
@@ -727,10 +1243,14 @@ mod tests {
             version: "1".into(),
             manifest: careerbrew_setup::serde_json::json!({"name": "fixture", "version": "1"}),
             settings_text: None,
+            base_defaults: None,
             allow_exec: false,
             refresh_first_install: None,
             prior_entries: Vec::new(),
             other_plugins: Vec::new(),
+            commands: Vec::new(),
+            deployment: None,
+            checkout: None,
         };
         assert!(prepared.stage_copy(&plugins, &store).is_none());
         assert_eq!(std::fs::read_dir(&plugins).unwrap().count(), 0);

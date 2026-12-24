@@ -661,8 +661,20 @@ fn local_add_preserves_another_plugin_and_uses_its_redaction_terms() {
     assert_eq!(run(&Side::Native), run(&Side::Python));
 
     prepare(&h, &args);
+    let moved = h._dir.path().join("snap/home/moved-second-plugin");
+    std::fs::rename(&folder, &moved).unwrap();
+    let new_source = h.home.join("moved-second-plugin");
+    let add_again = ["plugin", "add", new_source.to_str().unwrap()];
+    assert!(assert_same(
+        &h,
+        &add_again,
+        true,
+        "re-add a moved source alongside another plugin"
+    ));
+    prepare(&h, &add_again);
+
     let first = h._dir.path().join("snap/home").join("acme");
-    let second = h._dir.path().join("snap/home").join("second-plugin");
+    let second = moved;
     std::fs::write(first.join("terms.txt"), "synthetic-updated-term\n").unwrap();
     std::fs::write(second.join("new.txt"), "synthetic added file\n").unwrap();
     let args = ["plugin", "refresh"];
@@ -681,6 +693,55 @@ fn local_add_preserves_another_plugin_and_uses_its_redaction_terms() {
         std::fs::read(h.data.join("plugins/second-plugin/new.txt")).unwrap(),
         b"synthetic added file\n"
     );
+}
+
+/// Change the saved installed copy the way a person or Finder does.
+fn edit_installed(h: &Home, name: &str) {
+    let copy = h._dir.path().join("snap/data/plugins").join(name);
+    std::fs::write(copy.join(".DS_Store"), "synthetic finder file\n").unwrap();
+    std::fs::write(copy.join("note.txt"), "edited copy\n").unwrap();
+}
+
+#[test]
+fn readding_over_an_edited_installed_copy_matches_python() {
+    let home = home();
+    install_acme(&home, "", &[("note.txt", "source version\n")]);
+    edit_installed(&home, "acme");
+    let source = home.home.join("acme");
+    let args = ["plugin", "add", source.to_str().unwrap()];
+    assert!(assert_same(&home, &args, true, "add over an edited copy"));
+}
+
+#[test]
+fn refreshing_one_edited_installed_copy_matches_python() {
+    let home = home();
+    install_acme(&home, "", &[("note.txt", "source version\n")]);
+    edit_installed(&home, "acme");
+    let args = ["plugin", "refresh"];
+    assert!(assert_same(&home, &args, true, "refresh an edited copy"));
+}
+
+#[test]
+fn refreshing_two_plugins_with_an_edited_copy_matches_python() {
+    let home = home();
+    install_acme(&home, "", &[("note.txt", "source version\n")]);
+    let folder = home._dir.path().join("snap/home/second");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("careerbrew-plugin.yaml"),
+        "name: second\nversion: '1'\n",
+    )
+    .unwrap();
+    let source = home.home.join("second");
+    prepare(&home, &["plugin", "add", source.to_str().unwrap()]);
+    edit_installed(&home, "acme");
+    let args = ["plugin", "refresh"];
+    assert!(assert_same(
+        &home,
+        &args,
+        true,
+        "refresh with an edited copy"
+    ));
 }
 
 #[test]
@@ -723,6 +784,71 @@ printf 'name: remote-plugin\nversion: 1.0.0\n' > "$target/careerbrew-plugin.yaml
         true,
         "remote refresh"
     ));
+}
+
+#[test]
+fn remote_add_deploys_commands_from_a_supported_checkout() {
+    let mut h = home();
+    common::fake_tools(
+        &mut h,
+        &[
+            (
+                "git",
+                r#"
+set -eu
+for target do :; done
+mkdir -p "$target"
+printf 'name: remote-command\nversion: 1.0.0\nprovides: {commands: helper.md}\n' > "$target/careerbrew-plugin.yaml"
+printf '# Synthetic helper\n' > "$target/helper.md"
+"#,
+            ),
+            (
+                "agentbrew",
+                "test \"$*\" = 'sync --only commands' && test -f Agentfile.yaml",
+            ),
+        ],
+    );
+    let saved = h._dir.path().join("snap").join("data");
+    std::fs::write(saved.join(".plaintext"), "").unwrap();
+    let args = ["plugin", "add", "https://example.com/plugin.git"];
+    assert_same(&h, &args, true, "remote command plugin");
+    let data = std::fs::read_to_string(h.data.join("agentbrew/Agentfile.yaml")).unwrap();
+    assert!(data.contains("remote-command/helper.md"));
+    prepare(&h, &args);
+    let relocated = ["plugin", "add", "ssh://example.com/relocated.git"];
+    assert!(assert_same(
+        &h,
+        &relocated,
+        true,
+        "re-add a remote command plugin"
+    ));
+    prepare(&h, &relocated);
+    assert_same(&h, &["plugin", "refresh"], true, "refresh remote commands");
+
+    let source = h.home.join("local-companion");
+    let saved = h._dir.path().join("snap/home/local-companion");
+    std::fs::create_dir_all(&saved).unwrap();
+    std::fs::write(
+        saved.join("careerbrew-plugin.yaml"),
+        "name: local-companion\nversion: '1'\nprovides: {commands: local.md}\n",
+    )
+    .unwrap();
+    std::fs::write(saved.join("local.md"), "# Local synthetic helper\n").unwrap();
+    prepare(&h, &["plugin", "add", source.to_str().unwrap()]);
+    std::fs::write(saved.join("local.md"), "# Refreshed synthetic helper\n").unwrap();
+    let args = ["plugin", "refresh"];
+    assert!(assert_same(
+        &h,
+        &args,
+        true,
+        "refresh local and remote commands together"
+    ));
+    let result = observe(&h, &args, &Side::Native);
+    assert_eq!(result.code, Some(0), "{result:?}");
+    assert!(result.stdout.contains("local-companion, remote-command"));
+    let fragment = std::fs::read_to_string(h.data.join("agentbrew/Agentfile.yaml")).unwrap();
+    assert!(fragment.contains("local-companion/local.md"), "{fragment}");
+    assert!(fragment.contains("remote-command/helper.md"), "{fragment}");
 }
 
 #[test]
@@ -862,6 +988,278 @@ fn plugin_add_copies_a_colon_in_a_local_folder_without_running_git() {
     assert_eq!(run(&Side::Native), run(&Side::Python));
 }
 
+#[test]
+fn local_plugins_with_distinct_ladder_ids_install_and_refresh() {
+    let h = home();
+    install_acme(
+        &h,
+        "provides: {ladders: ladder.yaml}\n",
+        &[("ladder.yaml", "id: base-ladder\n")],
+    );
+    let saved = h._dir.path().join("snap");
+    std::fs::write(saved.join("data/.plaintext"), "").unwrap();
+    let folder = saved.join("home").join("second-ladder-plugin");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("careerbrew-plugin.yaml"),
+        "name: second-ladder-plugin\nversion: '1'\nprovides: {ladders: ladder.yaml}\n",
+    )
+    .unwrap();
+    std::fs::write(folder.join("ladder.yaml"), "id: second-ladder\n").unwrap();
+    let source = h.home.join("second-ladder-plugin");
+    let args = ["plugin", "add", source.to_str().unwrap()];
+    assert_same(&h, &args, true, "distinct plugin ladders");
+    prepare(&h, &args);
+    assert_same(&h, &["plugin", "refresh"], true, "refresh distinct ladders");
+}
+
+#[test]
+fn adding_an_extension_keeps_its_base_and_inherits_a_replaceable_default() {
+    let h = home();
+    install_acme(&h, "settings_defaults: {ladder: base-ladder}\n", &[]);
+    let saved = h._dir.path().join("snap");
+    std::fs::write(saved.join("data/.plaintext"), "").unwrap();
+    let folder = saved.join("home/acme-extension");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("careerbrew-plugin.yaml"),
+        "name: acme-extension\nversion: '1'\nextends: acme\nsettings_defaults: {ladder: extension-ladder}\n",
+    )
+    .unwrap();
+    let path = h.home.join("acme-extension");
+    let args = ["plugin", "add", path.to_str().unwrap()];
+    assert_same(&h, &args, true, "local extension");
+    let got = observe(&h, &args, &Side::Native);
+    assert_eq!(got.code, Some(0), "{got:?}");
+    assert!(h.data.join("plugins/acme/careerbrew-plugin.yaml").is_file());
+    let text = std::fs::read_to_string(h.data.join("settings.yaml")).unwrap();
+    assert!(text.contains("ladder: extension-ladder"), "{text}");
+}
+
+#[test]
+fn refresh_applies_a_base_before_its_local_extension() {
+    let h = home();
+    let saved = h._dir.path().join("snap");
+    std::fs::write(saved.join("data/.plaintext"), "").unwrap();
+    for (name, manifest) in [
+        (
+            "zz-base",
+            "name: zz-base\nversion: '1'\nsettings_defaults: {ladder: base-ladder}\n",
+        ),
+        (
+            "aa-extension",
+            "name: aa-extension\nversion: '1'\nextends: zz-base\n",
+        ),
+    ] {
+        let folder = saved.join("home").join(name);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("careerbrew-plugin.yaml"), manifest).unwrap();
+        let source = h.home.join(name);
+        prepare(&h, &["plugin", "add", source.to_str().unwrap()]);
+    }
+    std::fs::write(
+        saved.join("home").join("aa-extension/careerbrew-plugin.yaml"),
+        "name: aa-extension\nversion: '2'\nextends: zz-base\nsettings_defaults: {ladder: extension-ladder}\n",
+    )
+    .unwrap();
+    let args = ["plugin", "refresh"];
+    assert_same(&h, &args, true, "refresh a base and an extension");
+    let got = observe(&h, &args, &Side::Native);
+    assert_eq!(got.stdout, "refreshed 2 plugin(s): zz-base, aa-extension\n");
+    assert!(std::fs::read_to_string(h.data.join("settings.yaml"))
+        .unwrap()
+        .contains("ladder: extension-ladder"));
+}
+
+#[test]
+fn first_command_plugin_writes_its_fragment_and_runs_agentbrew() {
+    let mut h = home();
+    let saved = h._dir.path().join("snap");
+    std::fs::write(saved.join("data/.plaintext"), "").unwrap();
+    let folder = saved.join("home/command-plugin");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("careerbrew-plugin.yaml"),
+        "name: command-plugin\nversion: '1'\nprovides: {commands: helper.md}\n",
+    )
+    .unwrap();
+    std::fs::write(folder.join("helper.md"), "# Synthetic helper\n").unwrap();
+    common::fake_tools(
+        &mut h,
+        &[(
+            "agentbrew",
+            r#"
+set -eu
+test "$*" = 'sync --only commands'
+test -f Agentfile.yaml
+printf 'deployed
+' > "$HOME/agentbrew-ran"
+"#,
+        )],
+    );
+    let source = h.home.join("command-plugin");
+    let args = ["plugin", "add", source.to_str().unwrap()];
+    let run = |side| {
+        let got = observe(&h, &args, side);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        assert_eq!(
+            std::fs::read(h.home.join("agentbrew-ran")).unwrap(),
+            b"deployed\n"
+        );
+        let fragment = std::fs::read_to_string(h.data.join("agentbrew/Agentfile.yaml")).unwrap();
+        assert!(
+            fragment.contains("plugins/command-plugin/helper.md"),
+            "{fragment}"
+        );
+        (got, fragment)
+    };
+    assert_eq!(run(&Side::Native), run(&Side::Python));
+}
+
+#[test]
+fn adding_a_second_command_plugin_keeps_both_sources() {
+    let mut h = home();
+    let saved = h._dir.path().join("snap");
+    std::fs::write(saved.join("data/.plaintext"), "").unwrap();
+    for (name, cmd) in [("first-cmd", "first.md"), ("second-cmd", "second.md")] {
+        let source = saved.join("home").join(name);
+        std::fs::create_dir_all(&source).unwrap();
+        std::fs::write(
+            source.join("careerbrew-plugin.yaml"),
+            format!("name: {name}\nversion: '1'\nprovides: {{commands: {cmd}}}\n"),
+        )
+        .unwrap();
+        std::fs::write(source.join(cmd), "# Synthetic command\n").unwrap();
+    }
+    common::fake_tools(
+        &mut h,
+        &[(
+            "agentbrew",
+            "test \"$*\" = 'sync --only commands' && test -f Agentfile.yaml",
+        )],
+    );
+    let first = h.home.join("first-cmd");
+    let second = h.home.join("second-cmd");
+    let run = |side| {
+        restore(&h);
+        let initial = common::observe_current(
+            &h,
+            &["plugin", "add", first.to_str().unwrap()],
+            &Side::Python,
+        );
+        assert_eq!(initial.code, Some(0), "{initial:?}");
+        let got = common::observe_current(&h, &["plugin", "add", second.to_str().unwrap()], side);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        let fragment = std::fs::read_to_string(h.data.join("agentbrew/Agentfile.yaml")).unwrap();
+        assert!(fragment.contains("first-cmd/first.md"));
+        assert!(fragment.contains("second-cmd/second.md"));
+        (got, fragment)
+    };
+    assert_eq!(run(&Side::Native), run(&Side::Python));
+    prepare(&h, &["plugin", "add", first.to_str().unwrap()]);
+    prepare(&h, &["plugin", "add", second.to_str().unwrap()]);
+    std::fs::write(
+        saved.join("home").join("first-cmd/first.md"),
+        "# Updated command\n",
+    )
+    .unwrap();
+    assert_same(
+        &h,
+        &["plugin", "refresh"],
+        true,
+        "refresh both command plugins",
+    );
+    assert_eq!(
+        std::fs::read(h.data.join("plugins/first-cmd/first.md")).unwrap(),
+        b"# Updated command\n"
+    );
+}
+
+#[test]
+fn removing_a_command_plugin_updates_the_managed_fragment() {
+    let mut h = home();
+    let saved = h._dir.path().join("snap");
+    std::fs::write(saved.join("data/.plaintext"), "").unwrap();
+    let source = saved.join("home").join("remove-command");
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: remove-command\nversion: '1'\nprovides: {commands: remove-helper.md}\n",
+    )
+    .unwrap();
+    std::fs::write(source.join("remove-helper.md"), "# Synthetic helper\n").unwrap();
+    common::fake_tools(
+        &mut h,
+        &[(
+            "agentbrew",
+            "test \"$*\" = 'sync --only commands' && test -f Agentfile.yaml",
+        )],
+    );
+    let outputs = h.home.join("managed-commands");
+    common::with_env(&mut h, "CAREERBREW_COMMANDS_DIR", outputs.to_str().unwrap());
+    let source = h.home.join("remove-command");
+    let run = |side| {
+        restore(&h);
+        let add = common::observe_current(
+            &h,
+            &["plugin", "add", source.to_str().unwrap()],
+            &Side::Python,
+        );
+        assert_eq!(add.code, Some(0), "{add:?}");
+        let got = common::observe_current(&h, &["plugin", "remove", "remove-command"], side);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        let fragment = std::fs::read(h.data.join("agentbrew/Agentfile.yaml")).unwrap();
+        assert_eq!(fragment, b"commands: []\n");
+        assert!(!h.data.join("plugins/remove-command").exists());
+        assert!(source.join("remove-helper.md").is_file());
+        got
+    };
+    assert_eq!(run(&Side::Native), run(&Side::Python));
+}
+
+#[test]
+fn refresh_redeploys_an_owned_local_command() {
+    let mut h = home();
+    let saved = h._dir.path().join("snap");
+    std::fs::write(saved.join("data/.plaintext"), "").unwrap();
+    let source = saved.join("home").join("refresh-plugin");
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: refresh-plugin\nversion: '1'\nprovides: {commands: refresh-helper.md}\n",
+    )
+    .unwrap();
+    std::fs::write(source.join("refresh-helper.md"), "# Synthetic helper\n").unwrap();
+    common::fake_tools(
+        &mut h,
+        &[(
+            "agentbrew",
+            "test \"$*\" = 'sync --only commands' && test -f Agentfile.yaml",
+        )],
+    );
+    let outputs = h.home.join("managed-commands");
+    common::with_env(&mut h, "CAREERBREW_COMMANDS_DIR", outputs.to_str().unwrap());
+    let source = h.home.join("refresh-plugin");
+    let run = |side| {
+        restore(&h);
+        let installed = common::observe_current(
+            &h,
+            &["plugin", "add", source.to_str().unwrap()],
+            &Side::Python,
+        );
+        assert_eq!(installed.code, Some(0), "{installed:?}");
+        std::fs::write(source.join("refresh-helper.md"), "# Updated helper\n").unwrap();
+        let refreshed = common::observe_current(&h, &["plugin", "refresh"], side);
+        assert_eq!(refreshed.code, Some(0), "{refreshed:?}");
+        assert_eq!(
+            std::fs::read(h.data.join("plugins/refresh-plugin/refresh-helper.md")).unwrap(),
+            b"# Updated helper\n"
+        );
+        refreshed
+    };
+    assert_eq!(run(&Side::Native), run(&Side::Python));
+}
+
 /// Without the right key or a readable lock, `plugin remove` changes nothing.
 #[test]
 fn removal_refuses_before_a_write_when_the_lock_cannot_be_used() {
@@ -984,4 +1382,82 @@ fn local_add_stops_after_installing_the_folder_if_the_lock_write_fails() {
         b"synthetic-term\n"
     );
     assert!(!lock.exists());
+}
+
+/// A home with one installed command plugin and its own command folder.
+fn command_home() -> Home {
+    let mut h = home();
+    let saved = h._dir.path().join("snap");
+    std::fs::write(saved.join("data/.plaintext"), "").unwrap();
+    for (name, command) in [("helper", "helper.md"), ("other", "other.md")] {
+        let source = saved.join("home").join(name);
+        std::fs::create_dir_all(&source).unwrap();
+        std::fs::write(
+            source.join("careerbrew-plugin.yaml"),
+            format!("name: {name}\nversion: '1'\nprovides: {{commands: {command}}}\n"),
+        )
+        .unwrap();
+        std::fs::write(source.join(command), "# Synthetic command\n").unwrap();
+    }
+    common::fake_tools(
+        &mut h,
+        &[(
+            "agentbrew",
+            "test \"$*\" = 'sync --only commands' && test -f Agentfile.yaml",
+        )],
+    );
+    let outputs = h.home.join("managed-commands");
+    common::with_env(&mut h, "CAREERBREW_COMMANDS_DIR", outputs.to_str().unwrap());
+    let source = h.home.join("helper");
+    prepare(&h, &["plugin", "add", source.to_str().unwrap()]);
+    h
+}
+
+/// Refresh, remove and a second add, each compared with Python.
+fn command_changes_match(h: &Home, label: &str) {
+    let other = h.home.join("other");
+    for args in [
+        &["plugin", "refresh"][..],
+        &["plugin", "remove", "helper"],
+        &["plugin", "add", other.to_str().unwrap()],
+    ] {
+        assert!(assert_same(h, args, true, label));
+    }
+}
+
+#[test]
+fn a_missing_command_fragment_is_written_again_like_python() {
+    let h = command_home();
+    let saved = h._dir.path().join("snap/data/agentbrew/Agentfile.yaml");
+    std::fs::remove_file(saved).unwrap();
+    command_changes_match(&h, "missing fragment");
+}
+
+#[test]
+fn a_stale_command_fragment_is_written_again_like_python() {
+    let h = command_home();
+    let saved = h._dir.path().join("snap/data/agentbrew/Agentfile.yaml");
+    std::fs::write(saved, "commands:\n- /synthetic/moved/helper.md\n").unwrap();
+    command_changes_match(&h, "stale fragment");
+}
+
+/// An older install left a copy of the command in the output folder.
+fn legacy_copy(h: &Home, text: &str) {
+    let outputs = h._dir.path().join("snap/home/managed-commands");
+    std::fs::create_dir_all(&outputs).unwrap();
+    std::fs::write(outputs.join("helper.md"), text).unwrap();
+}
+
+#[test]
+fn an_untouched_legacy_command_is_archived_like_python() {
+    let h = command_home();
+    legacy_copy(&h, "# Synthetic command\n");
+    command_changes_match(&h, "untouched legacy command");
+}
+
+#[test]
+fn an_edited_legacy_command_is_kept_like_python() {
+    let h = command_home();
+    legacy_copy(&h, "# My own edit\n");
+    command_changes_match(&h, "edited legacy command");
 }

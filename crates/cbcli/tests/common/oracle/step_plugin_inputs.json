@@ -1869,6 +1869,30 @@
       "served": true,
       "start": "b70fb949a679a1c388a3f690eadf3ab276622f5c727fa117ab9e780ae04d131b"
     },
+    "grant_and_unreadable_policy_defer_before_writing#0": {
+      "args": [
+        "work",
+        "feed",
+        "open",
+        "ev-1"
+      ],
+      "label": "feed open with a business grant",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 64 4a97674adf90e625",
+          "work/note.txt 24 28a3f060b3f9a0c8"
+        ],
+        "stdout": "no feed event ev-1 (see: careerbrew work feed show --show)\n"
+      },
+      "served": true,
+      "start": "13f010c4389bff8e4f2f508c15fd7555fa22d819cb08a21bcac2fb040b31c6af"
+    },
     "local_plugin_checkout_stays_with_python_before_plan_writes#0": {
       "args": [
         "day",
@@ -5910,5 +5934,5 @@
       "start": "93e3f3d459ca594db389ca8876e94b7e2e5eca75a577ad620ff81f364d541b78"
     }
   },
-  "revision": "520cb935125e3ed26f654a6f5978736f15a79c9d"
+  "revision": "afb7e2521e34af5455be8ce4c67edbfc6a34fa6a"
 }

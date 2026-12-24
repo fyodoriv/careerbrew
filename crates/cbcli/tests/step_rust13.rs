@@ -65,6 +65,89 @@ fn feed_rules_show_links_and_open_match_python() {
 }
 
 #[test]
+fn feed_visibility_and_plugin_terms_match_python() {
+    strict(NOW);
+    const GRANTED: &[&[&str]] = &[
+        &["init"],
+        &["plugin", "add", "tests/fixtures/plugin-1249-business"],
+    ];
+    const HIDDEN: &[&[&str]] = &[&["init"], &["plugin", "add", "tests/fixtures/plugin-acme"]];
+    for (cli, grant) in [(GRANTED, true), (HIDDEN, false)] {
+        let home = prepare_setup(&Setup {
+            id: if grant {
+                "feed-business"
+            } else {
+                "feed-hidden"
+            },
+            cli,
+            files: &[
+                PLAIN,
+                (
+                    "work/feed/events.jsonl",
+                    concat!(
+                        r#"{"id":"ev-1","at":"2026-11-22T10:00:00+00:00","title":"working on synthetic task","text":"working notes","source":"chat","triage":"fyi","rule":"default","links":["https://example.com/ref"]}"#,
+                        "\n"
+                    ),
+                ),
+            ],
+        });
+        for args in [
+            &["work", "feed", "show", "--show"][..],
+            &["work", "feed", "links"],
+            &["work", "feed", "open", "ev-1"],
+            &["work", "feed", "pending"],
+            &["work", "team", "feed"],
+        ] {
+            assert!(assert_same(&home, args, true, "piped plugin feed"));
+            assert_same_tty(&home, args, "terminal plugin feed");
+        }
+        let out = observe(&home, &["work", "feed", "open", "ev-1"], &Side::Native);
+        if grant {
+            assert!(
+                out.stdout.contains("[REDACTED] on synthetic task"),
+                "{out:?}"
+            );
+            assert!(!out.stdout.contains("working"), "{out:?}");
+        } else {
+            assert!(out.stdout.contains("hidden:"), "{out:?}");
+        }
+    }
+}
+
+#[test]
+fn adding_a_teammate_uses_the_business_grant() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "team-add-business",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: &[PLAIN],
+    });
+    let args = ["work", "team", "add", "Still working"];
+    assert!(assert_same(
+        &home,
+        &args,
+        true,
+        "team add with business grant"
+    ));
+    assert_same_tty(&home, &args, "team add from a plugin terminal");
+    let result = observe(&home, &args, &Side::Native);
+    assert!(result.stdout.contains("Still [REDACTED]"), "{result:?}");
+}
+
+#[test]
+fn inbox_uses_the_plugin_business_grant() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "inbox-business-grant",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: &[PLAIN],
+    });
+    let args = ["day", "inbox"];
+    assert!(assert_same(&home, &args, true, "inbox from a plugin grant"));
+    assert_same_tty(&home, &args, "inbox in a plugin terminal");
+}
+
+#[test]
 fn feed_commands_refuse_what_they_cannot_repeat() {
     strict(NOW);
     // The owner's own rules file: Python prints them first.

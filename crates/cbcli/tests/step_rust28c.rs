@@ -78,6 +78,7 @@ fn damaged_shown_draft_stops_before_the_day_log_is_saved() {
 fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
     damaged_send_marks_stop_before_the_day_log_is_saved();
     damaged_shown_draft_stops_before_the_day_log_is_saved();
+    plugin_grant_shows_focus_and_plan_titles();
     // Monday inside work hours, before them, after them, a few seconds
     // before the end, a Saturday and a Sunday (the next and previous
     // workdays move), and a pin with no seconds.
@@ -484,6 +485,35 @@ fn a_home_with_tasks_is_served_for_work_focus() {
     for args in [&["day", "next"], &["work", "focus"]] {
         assert!(assert_same(&home, args, true, "rust28c-812-urgent"));
     }
+}
+
+fn plugin_grant_shows_focus_and_plan_titles() {
+    strict("2026-11-30T10:00:00");
+    let home = prepare_setup(&Setup {
+        id: "focus-plan-business",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (
+                "work/tasks.yaml",
+                "tasks: [{id: t1, title: working on a synthetic task, status: open, estimate_h: 1}]\n",
+            ),
+        ],
+    });
+    for args in [&["work", "focus"], &["day", "plan"], &["day", "next"]] {
+        assert!(assert_same(
+            &home,
+            args,
+            true,
+            "focus or plan with a business grant"
+        ));
+    }
+    let plan = observe(&home, &["day", "plan"], &Side::Native);
+    assert!(
+        plan.stdout.contains("[REDACTED] on a synthetic task"),
+        "{plan:?}"
+    );
 }
 
 /// A synthetic task list with plain titles: work for today and the next

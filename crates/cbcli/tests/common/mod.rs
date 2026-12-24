@@ -708,7 +708,7 @@ pub fn observe_tty(h: &Home, args: &[&str], side: &Side) -> Observed {
             cmd.env("CAREERBREW_NATIVE", "off");
         }
         Side::Console => {
-            cmd.env("CAREERBREW_NATIVE_BIN", BIN);
+            cmd.env("CAREERBREW_NATIVE_BIN", &h.console_bin);
         }
         Side::Native => {}
     }

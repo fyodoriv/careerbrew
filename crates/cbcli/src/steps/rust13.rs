@@ -101,21 +101,24 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let show_name =
         name == "work.team.add" && ctx.check_terminal_write(ctx.business_visibility()?)?;
-    let grant_supported = matches!(
+    let reads_visibility = matches!(
         name,
-        "day.inbox"
-            | "work.promo"
+        "work.team.list"
+            | "work.team.add"
+            | "work.team.feed"
+            | "work.feed.show"
+            | "work.feed.links"
+            | "work.feed.open"
             | "work.feed.pending"
             | "work.feed.rules"
-            | "work.team.list"
-            | "work.team.feed"
-            | "work.team.add"
             | "work.team.remove"
             | "work.feed.cycle"
             | "work.feed.mark"
             | "work.feed.retriage"
+            | "work.promo"
+            | "day.inbox"
     );
-    if !ctx.root.is_absolute() || (!grant_supported && ctx.plugins_grant_business()) {
+    if !ctx.root.is_absolute() || (!reads_visibility && ctx.plugins_grant_business()) {
         return None;
     }
     // Read before any write: this refusal must come first.
@@ -171,11 +174,6 @@ fn done(stdout: String) -> Option<Outcome> {
         code: 0,
         emit_event: true,
     })
-}
-
-/// `run` already excluded a plugin grant. Only a terminal can show names.
-fn hidden(ctx: &Ctx) -> bool {
-    !ctx.terminal() && !ctx.plugins_grant_business()
 }
 
 /// True when nothing (not even a dangling symlink) is at `path`.
@@ -314,10 +312,9 @@ fn rules(ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
 }
 
 /// The stored feed events, and whether this run prints business text.
-/// None refuses a plugin terminal, a terminal that is not UTF-8 and a row
-/// that Python could read or print another way.
+/// Check that the selected view and the stored rows can be printed.
 fn feed_rows(ctx: &Ctx) -> Option<(Vec<serde_json::Value>, bool)> {
-    let show = ctx.shows_business()?;
+    let show = ctx.business_visibility()?;
     if show && !super::unowned::utf8_stdout() {
         return None;
     }
@@ -570,7 +567,7 @@ fn truthy_field(row: &serde_json::Value, key: &str) -> bool {
 /// `work feed open` checks `may_show_business()` before it reads anything.
 /// `work feed open <id>`: one event and its original text, for the owner.
 fn open(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
-    if !ctx.shows_business()? {
+    if !ctx.business_visibility()? {
         return super::said(done(format!("hidden: {HIDDEN}\n"))?, terms, Said::One);
     }
     // Python cannot print stored text where stdout is not UTF-8.
@@ -1358,6 +1355,10 @@ fn clock_ok() -> bool {
 fn team_feed(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     use careerbrew_feed::{cli, feed};
     use serde_json::Value;
+    let show = ctx.business_visibility()?;
+    if show && !super::unowned::utf8_stdout() {
+        return None;
+    }
     let root = &ctx.root;
     let days = args.int("days")?;
     let top = args.int("top")?;
@@ -1419,7 +1420,7 @@ fn team_feed(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         return done(say_text(&empty, terms));
     }
     let mut out = say_text(&cli::team_feed_summary(&rows, days), terms);
-    if hidden(ctx) {
+    if !show {
         out.push_str(&say_text(&format!("titles hidden: {HIDDEN}"), terms));
         return done(out);
     }
@@ -2472,7 +2473,6 @@ fn assigned_ticket_candidates(config: &Canon, tracked: &str) -> Option<Vec<(Stri
 /// Refresh the promotion goal and ungrouped agent proposals.
 /// Leave unsupported sources, grouping and learned order to Python.
 fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
-    // A terminal with no plugin prints the suggestion texts.
     let show = ctx.business_visibility()?;
     if (show && !super::unowned::utf8_stdout()) || !super::rust18::same_repo() {
         return None;
@@ -3432,6 +3432,7 @@ fn work_promo(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 fn feed_pending(ctx: &Ctx) -> Option<Outcome> {
+    let show = ctx.business_visibility()?;
     let rows = vault_context()?
         .store()
         .read_jsonl(&ctx.root.join("work/feed/events.jsonl"), false)
@@ -3442,7 +3443,7 @@ fn feed_pending(ctx: &Ctx) -> Option<Outcome> {
             pending.push((cstr(row, "at")?, cstr(row, "id")?, row));
         }
     }
-    if hidden(ctx) {
+    if !show {
         make_dirs(&ctx.root, &["work", "feed"])?;
         return done(format!("{} pending event(s)\n", pending.len()));
     }

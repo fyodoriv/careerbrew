@@ -1408,7 +1408,7 @@ pub(super) mod populated {
         }
         feed::rules(root).ok()?;
         Provider.declaration(root).ok()?;
-        Some(ctx.shows_business()? || ctx.plugins_grant_business())
+        ctx.business_visibility()
     }
 
     pub(crate) fn memory(ctx: &Ctx, allowed: bool, stdout: &mut String) -> bool {

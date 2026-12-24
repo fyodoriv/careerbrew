@@ -41,11 +41,8 @@
 //! - `day pm-grade --record` would record a line as evidence;
 //! - the inbox has a dismissed item, an item of another status or type, or
 //!   an open proposal of a kind other than `agent-task` and `goal`;
-//! - plugin policy grants business reading, for `work focus` and
-//!   `day pm-grade`: both can show business text. On a terminal `work focus`
-//!   serves with no plugin and UTF-8 output (`rust28c_shown.rs`, #1634), and
-//!   `day pm-grade` serves the owner's view unless a team sets defaults, as
-//!   `day send` does;
+//! - the owner view needs UTF-8 output; the PM grade on a pipe keeps
+//!   the restricted view for plugin grants;
 //! - `CAREERBREW_EXTRA_KNOWLEDGE` is set (it can add ladders);
 //! - `CAREERBREW_NOW` is a form this port does not read, or has an offset
 //!   (the work hours are read in the local zone);
@@ -1055,7 +1052,7 @@ pub(super) struct TaskPlan {
     pub(super) day: String,
     pub(super) record: Canon,
     pub(super) tasks: usize,
-    /// A terminal with no plugin prints the task titles.
+    /// True when the terminal or plugin policy allows task titles.
     pub(super) titles: bool,
     /// The run writes a run page (`run_pages`, on by default).
     pub(super) pages: bool,
@@ -1324,7 +1321,7 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
     Some(report(line))
 }
 
-pub(super) fn log_today(ctx: &Ctx, show: bool) -> Option<(String, bool)> {
+pub(super) fn log_today(ctx: &Ctx) -> Option<(String, Option<String>)> {
     let wall = wall_now(ctx)?;
     let today = DayPlan::new(wall).day;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
@@ -1333,12 +1330,12 @@ pub(super) fn log_today(ctx: &Ctx, show: bool) -> Option<(String, bool)> {
     {
         return Some((
             format!("error: cannot read {record}; restore it from a good backup before rebuilding (breaks US-59)\n"),
-            false,
+            None,
         ));
     }
-    let Some((saved, ())) = daylog::save_today(ctx, wall, show, false, &|_| false, |_| Some(()))?
+    let Some((saved, ())) = daylog::save_today(ctx, wall, true, false, &|_| false, |_| Some(()))?
     else {
-        return Some((String::new(), false));
+        return Some((String::new(), None));
     };
     let built = &saved.day;
     let count = |key: &str| built[key].as_array().map_or(0, Vec::len);
@@ -1350,7 +1347,7 @@ pub(super) fn log_today(ctx: &Ctx, show: bool) -> Option<(String, bool)> {
         count("blockers"),
         count("questions")
     );
-    Some((line, true))
+    Some((line, Some(saved.text)))
 }
 
 /// `focus::build(now)` over today's kept plan, with no writes.

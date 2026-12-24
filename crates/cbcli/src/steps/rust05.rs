@@ -158,7 +158,9 @@ pub(super) fn editable_settings(
 ) -> Option<Vec<(Canon, Canon)>> {
     let path = root.join("settings.yaml");
     let raw = store.read_text(&path, Some(""), false).ok()??;
-    let value = careerbrew_vault::json_yaml::settings_for_edit_with_decimals(&raw).ok()?;
+    let value =
+        careerbrew_vault::json_yaml::settings_for_edit_with_decimals(&raw.replace("\r\n", "\n"))
+            .ok()?;
     let items = match value {
         Canon::Map(items) => items,
         Canon::Null | Canon::Bool(false) => Vec::new(),
@@ -433,18 +435,12 @@ fn config_show(ctx: &Ctx, store: &Store, terms: &[String]) -> Option<Outcome> {
         let value = py_str(map_get(row, "value")?)?;
         let source = map_text(row, "source")?;
         let help = map_text(row, "help")?;
-        out.push_str(&format!("{key:<18} {value:<24} {source:<14} {help}\n"));
+        let line = format!("{key:<18} {value:<24} {source:<14} {help}");
+        if !line.is_ascii() && !super::unowned::utf8_stdout() {
+            return None;
+        }
+        out.push_str(&super::say_text(&line, terms));
     }
-    if !out.is_ascii() && !super::unowned::utf8_stdout() {
-        return None;
-    }
-    // One `say` per row. A row with a line break and a term to redact
-    // goes to Python, before the event row is written.
-    let out = if terms.is_empty() || out.lines().count() == rows.len() {
-        crate::say_lines(&out, terms)
-    } else {
-        return None;
-    };
     // `cli.main` names this run `config` (see `config_unset`).
     let ms = started.elapsed().as_millis() as u64;
     events::emit_command(&ctx.env.caps, "config", true, ms);
