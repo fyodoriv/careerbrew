@@ -1752,11 +1752,6 @@ impl<'s> Plan<'s> {
             .ok_or_else(refused)?;
         let initial = careerbrew_vault::json_yaml::yaml_read(&old).map_err(|_| refused())?;
         let own = list(&initial, "rules")?;
-        if own.contains(rule) {
-            return inbox_error(
-                "this rule is already saved; refresh suggestions before accepting".into(),
-            );
-        }
         let value = careerbrew_setup::value::from_canon;
         let validated =
             feed::rules_from(&own.iter().map(value).collect::<Vec<_>>()).map_err(|_| refused())?;
