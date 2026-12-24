@@ -1,3 +1,4 @@
 crates/cbcli/src/steps/rust31.rs,keep-native,rust-00,Native work tokens command (US-137)
 crates/day/src/token_use.rs,keep-native,rust-00,Token counts of a work day from local agent chats (US-137)
 tests/e2e/us-137-work-tokens.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
+crates/cbcli/tests/step_rust31.rs,keep-native,rust-00,Native cases for the work tokens command (US-137)
