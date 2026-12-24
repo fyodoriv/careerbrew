@@ -387,6 +387,8 @@ fn grind_ownership_order_and_failures() {
     .map(text)
     .join("\n");
     assert!(command.starts_with("---\ndescription: "));
+    // agentbrew refuses a command above 8,000 characters (#1953).
+    assert!(text("commands/careerbrew-grind.md").len() <= 8_000);
     assert!(ordered(
         &command,
         &[
