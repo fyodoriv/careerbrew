@@ -5,7 +5,7 @@ use super::{
     restore_now, Value,
 };
 use crate::args::Parsed;
-use crate::steps::rust15::end_first::{clock_end, Wrap};
+use crate::steps::rust15::end_first::{clock_end, own_loops_running, Wrap};
 use crate::steps::{rust15, say_text, Ctx};
 use crate::Outcome;
 use careerbrew_workexec::{end, error, now, watch, Result};
@@ -46,10 +46,12 @@ fn prepare(ctx: &Ctx, settings: &Value) -> Option<Prepared> {
     let mut native_wrap = false;
     if !matches!(phase, "held" | "ended") {
         let wrapped = careerbrew_projects::truthy(data.get("wrapup"));
-        if at >= close && !wrapped {
-            return None;
-        }
         if at >= wrap && !wrapped {
+            // Past the end time the same pass ends the day, which needs
+            // careerbrew's own loops to be stopped.
+            if at >= close && own_loops_running(root).ok()?? {
+                return None;
+            }
             Wrap::prepare(ctx, at)?;
             native_wrap = true;
         }
@@ -199,24 +201,39 @@ fn tick(ctx: &Ctx, pin: Option<&str>, native_wrap: bool) -> Result<Value> {
             Err(error) if error.class == "NotPorted" => {
                 let (starts, ends) = end::times(root, at)?;
                 let wrapped = careerbrew_workexec::day_data(root, at.date_naive())?;
-                if at >= ends && careerbrew_projects::truthy(wrapped.get("wrapup")) {
+                let mut started = None;
+                if native_wrap {
+                    if let Some(wrap) = Wrap::prepare(ctx, at) {
+                        started = wrap.start(root, at, starts)?;
+                    }
+                    if at < ends {
+                        if let Some(result) = started {
+                            return Ok(result);
+                        }
+                    }
+                }
+                if at >= ends
+                    && (started.is_some() || careerbrew_projects::truthy(wrapped.get("wrapup")))
+                {
                     let pages = settings.get("run_pages").and_then(Value::as_bool) != Some(false);
                     if let Some(result) = clock_end(ctx, pages)? {
                         if result.code != 0 {
                             return Err(unavailable());
                         }
-                        return Ok(json!({
-                            "phase": "ended", "started": false, "reminded": "", "ended": true,
-                            "wrap_at": careerbrew_workexec::iso_minutes(&starts),
-                            "end_at": careerbrew_workexec::iso_minutes(&ends),
-                        }));
+                        let mut ended = started.unwrap_or_else(|| {
+                            json!({
+                                "started": false, "reminded": "",
+                                "wrap_at": careerbrew_workexec::iso_minutes(&starts),
+                                "end_at": careerbrew_workexec::iso_minutes(&ends),
+                            })
+                        });
+                        ended["phase"] = json!("ended");
+                        ended["ended"] = json!(true);
+                        return Ok(ended);
                     }
-                }
-                if native_wrap && at < ends {
-                    if let Some(wrap) = Wrap::prepare(ctx, at) {
-                        if let Some(result) = wrap.start(root, at, starts)? {
-                            return Ok(result);
-                        }
+                    // The wrap is saved, so Python must not run it again.
+                    if started.is_some() {
+                        return Err(unavailable());
                     }
                 }
                 careerbrew_workexec::iso_auto(&at)

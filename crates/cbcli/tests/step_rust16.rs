@@ -1144,6 +1144,7 @@ fn assert_due_wrap(
     cli: &'static [&'static [&'static str]],
     settings: &'static str,
     reminded: &str,
+    ends: usize,
 ) {
     strict(NOW);
     let mut home = prepare_setup(&Setup {
@@ -1189,7 +1190,7 @@ fn assert_due_wrap(
             (output["wrap_up"].clone(), events)
         };
         let (first, once) = pass(true);
-        assert_eq!(once.len(), 1);
+        assert_eq!(once.len(), ends);
         assert_eq!(first["reminded"], reminded);
         assert_eq!(first["sessions"], serde_json::json!(["agent1"]));
         assert_eq!(
@@ -1225,6 +1226,7 @@ fn day_loop_writes_a_due_handoff_once_with_reminders_off() {
         &[],
         "timezone: Etc/UTC\nnotify_events: false\n",
         "off",
+        1,
     );
 }
 
@@ -1235,6 +1237,7 @@ fn day_loop_reminds_once_when_a_due_wrap_has_reminders_on() {
         &[],
         "timezone: Etc/UTC\nnotify_events: true\nnotify_backend: terminal-notifier\nnotify_quiet_hours: ''\n",
         "sent",
+        1,
     );
 }
 
@@ -1245,6 +1248,19 @@ fn day_loop_wraps_with_team_work_hours() {
         &[&["plugin", "add", "tests/fixtures/plugin-1249-team"]],
         "timezone: Etc/UTC\nnotify_events: false\nselected_team: sample\n",
         "off",
+        1,
+    );
+}
+
+#[test]
+fn day_loop_wraps_and_ends_on_a_first_pass_after_the_end_time() {
+    // The saved wrap time is 08:50, so five minutes of wrap end at 08:55.
+    assert_due_wrap(
+        "due-ended-wrap",
+        &[],
+        "timezone: Etc/UTC\nnotify_events: false\nrun_pages: false\nwork_wrap_minutes: 5\n",
+        "off",
+        2,
     );
 }
 

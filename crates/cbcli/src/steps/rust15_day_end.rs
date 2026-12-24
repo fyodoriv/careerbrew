@@ -352,21 +352,26 @@ pub(in crate::steps) fn clock_end(
     pages: bool,
 ) -> careerbrew_workexec::Result<Option<Outcome>> {
     let failed = || careerbrew_workexec::error("WatchError", "could not finish the day");
-    let running = careerbrew_workexec::watch::status(&ctx.root)?;
-    if running["running"]
-        .as_array()
-        .ok_or_else(failed)?
-        .iter()
-        .any(|loop_| {
+    if own_loops_running(&ctx.root)?.ok_or_else(failed)? {
+        return Ok(None);
+    }
+    Ok(run_end(ctx, pages, false, true))
+}
+
+/// True while careerbrew's own watcher or live feed is registered as running.
+/// The end by clock leaves such a day to the legacy tick.
+pub(in crate::steps) fn own_loops_running(
+    root: &Path,
+) -> careerbrew_workexec::Result<Option<bool>> {
+    let running = careerbrew_workexec::watch::status(root)?;
+    Ok(running["running"].as_array().map(|loops| {
+        loops.iter().any(|loop_| {
             matches!(
                 loop_.get("kind").and_then(Value::as_str),
                 Some("live-feed" | "day-watcher")
             )
         })
-    {
-        return Ok(None);
-    }
-    Ok(run_end(ctx, pages, false, true))
+    }))
 }
 
 fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Outcome> {
