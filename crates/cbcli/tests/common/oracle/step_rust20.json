@@ -44,7 +44,7 @@
         ],
         "stdout": "error: a card needs an answer\n"
       },
-      "served": false,
+      "served": true,
       "start": "afa18e2dfaf13f7ed5b9fdf886deb2d52dcb4f9047115364c7121d8b58a76340"
     },
     "cards_add_matches_python#12": {
@@ -279,6 +279,48 @@
       },
       "served": true,
       "start": "0395acfa145e7ed0f52a3c1ffb60972cf58e70ec52712f646920f992c45990d7"
+    },
+    "cards_add_without_text_matches_python#0": {
+      "args": [
+        "cards",
+        "add",
+        " ",
+        "A"
+      ],
+      "label": "cards.add empty text",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"cards.add\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: a card needs a question\n"
+      },
+      "served": true,
+      "start": "80baa180bff43cddb0817fe77e62cd1c1ce9f8bffa6346e290c61586aba91847"
+    },
+    "cards_add_without_text_matches_python#1": {
+      "args": [
+        "cards",
+        "add",
+        "Q",
+        ""
+      ],
+      "label": "cards.add empty text",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"cards.add\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: a card needs an answer\n"
+      },
+      "served": true,
+      "start": "4d41d0face1fbcda7c604074c5a887d6c859b20ee0f4478f04c60a4de486aa1d"
     },
     "cards_explain_queue_matches_python#0": {
       "args": [
@@ -825,7 +867,7 @@
         ],
         "stdout": "error: card kb-b34d21ae5816 is suspended as a leech; rewrite it, then `careerbrew cards unsuspend kb-b34d21ae5816`\n"
       },
-      "served": false,
+      "served": true,
       "start": "7048004252aaf25403f9bda1333fd3c231d9e5969c0acd0987ebb34f505a317f"
     },
     "cards_grade_refuses_what_python_must_run#5": {
@@ -1701,7 +1743,7 @@
         ],
         "stdout": "[learn] arrays-two-pointers-1 · topic: data structures · round: coding\nLesson: Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\nQuestion: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nRubric (binary): clarify: Asked clarifying questions or stated assumptions and edge cases before coding; approach: Explained a brute-force idea and an improved approach before coding; correct: Final code is correct on normal and edge cases; complexity: Stated correct time and space complexity; test: Walked through at least one test case by hand\ngrade with: careerbrew drill answer arrays-two-pointers-1 --met <criterion,ids>\n"
       },
-      "served": false,
+      "served": true,
       "start": "ad988029c30fe3f3f8f2fc7bf4530db1447b06463d2313465373d564af29f29b"
     },
     "drill_next_matches_python#11": {
@@ -1916,7 +1958,7 @@
         ],
         "stdout": "[learn] arrays-two-pointers-1 · topic: data structures · round: coding\nLesson: Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\nQuestion: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nRubric (binary): clarify: Asked clarifying questions or stated assumptions and edge cases before coding; approach: Explained a brute-force idea and an improved approach before coding; correct: Final code is correct on normal and edge cases; complexity: Stated correct time and space complexity; test: Walked through at least one test case by hand\ngrade with: careerbrew drill answer arrays-two-pointers-1 --met <criterion,ids>\n"
       },
-      "served": false,
+      "served": true,
       "start": "85f3206912f78a22b73fdd8553370f8b5356ea674b965f8865f84b1acf332072"
     },
     "drill_next_serves_a_senior_target#0": {
@@ -1966,6 +2008,50 @@
       },
       "served": true,
       "start": "22b516ba6aea845a8178ae5cbabd4482077c78fb2830e76e5f606fb22ee05982"
+    },
+    "drill_refuses_a_plugin_default_and_settings_that_are_not_a_map#0": {
+      "args": [
+        "drill",
+        "next"
+      ],
+      "label": "drill.next plugin default",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"drill.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 124 91b0bb01f5641cf9",
+          "plugins/example-plugin/teams.yaml 11 73d8d295606d29b6"
+        ],
+        "stdout": "[learn] arrays-two-pointers-1 · topic: data structures · round: coding\nLesson: Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\nQuestion: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nRubric (binary): clarify: Asked clarifying questions or stated assumptions and edge cases before coding; approach: Explained a brute-force idea and an improved approach before coding; correct: Final code is correct on normal and edge cases; complexity: Stated correct time and space complexity; test: Walked through at least one test case by hand\ngrade with: careerbrew drill answer arrays-two-pointers-1 --met <criterion,ids>\n"
+      },
+      "served": true,
+      "start": "f54775df10d836d1c47fd234620464c72620683fd5b9abcfaa5118403b906ec4"
+    },
+    "drill_refuses_a_plugin_default_and_settings_that_are_not_a_map#1": {
+      "args": [
+        "drill",
+        "session"
+      ],
+      "label": "drill.session plugin default",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"drill.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 124 91b0bb01f5641cf9",
+          "plugins/example-plugin/teams.yaml 11 73d8d295606d29b6"
+        ],
+        "stdout": "[learn] arrays-two-pointers-1 · topic: data structures · round: coding\nLesson: Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\nQuestion: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nRubric (binary): clarify: Asked clarifying questions or stated assumptions and edge cases before coding; approach: Explained a brute-force idea and an improved approach before coding; correct: Final code is correct on normal and edge cases; complexity: Stated correct time and space complexity; test: Walked through at least one test case by hand\nAnswer out loud or on paper, then press Enter to grade... \nsession done: 0 item(s). Progress: careerbrew drill progress\n"
+      },
+      "served": true,
+      "start": "631bf6d0449034a859ed637f63ef2341375d0a0da804f9ee4c6c3156bfd2d449"
     },
     "drill_refuses_an_ai_goal_and_a_damaged_goals_file#0": {
       "args": [
@@ -4116,6 +4202,32 @@
       },
       "start": "fc60da771b8401ff4d3370c5337095720f6f16b5621272fe898f269711f8f6ac"
     },
+    "setup/cards_review_grades_typed_answers_as_python#0": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "tutor/decks/mine.yaml": {
+            "sealed": false,
+            "text": "cards:\n- id: mine-caa840fff5\n  question: What is a heap?\n  answer: A tree with order\n  topic: general\n  tags: []\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "cards",
+              "add",
+              "What is a heap?",
+              "A tree with order"
+            ]
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+        }
+      },
+      "start": "5404989a60a1821ce1adc1749fda251e988d679e6a3844dd2cbf4faeb1718045"
+    },
     "setup/cards_review_matches_python#0": {
       "answer": {
         "files": {
@@ -4207,32 +4319,6 @@
         }
       },
       "start": "f64251a939ecd7b8f9aa1a984b3af1ddd89a68e9d07017dc510d606a4b28fd28"
-    },
-    "setup/cards_review_refuses_a_readable_stdin#0": {
-      "answer": {
-        "files": {
-          ".plaintext": {
-            "sealed": false,
-            "text": ""
-          },
-          "tutor/decks/mine.yaml": {
-            "sealed": false,
-            "text": "cards:\n- id: mine-caa840fff5\n  question: What is a heap?\n  answer: A tree with order\n  topic: general\n  tags: []\n"
-          }
-        },
-        "inputs": {
-          "args": [
-            [
-              "cards",
-              "add",
-              "What is a heap?",
-              "A tree with order"
-            ]
-          ],
-          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
-        }
-      },
-      "start": "ff2c853f8e67b55dfe0616c9f2403d2b85d29af4042492507d2f163d449030ea"
     },
     "setup/cards_stats_matches_python#1": {
       "answer": {
@@ -5240,6 +5326,82 @@
         }
       },
       "start": "6ef83d6202d2257e53481eaac62b65f921fd050f3f8c6fb32090ebbfdcd8eca5"
+    },
+    "typed/cards_review_grades_typed_answers_as_python#1": {
+      "answer": {
+        "input": "q\n",
+        "observed": {
+          "code": 0,
+          "events": [
+            "command\": \"cards.review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "tutor/decks/mine.yaml 113 8367ccf673099915"
+          ],
+          "stdout": "[new] ai  (kb-2ab1ecf056a2)\nQ: How do you evaluate an LLM feature before and after launch?\nAnswer from memory (out loud or on paper), then press Enter to see the answer (q quits)... session done: 0 card(s); due now 0, reviewed today 0\n"
+        },
+        "reviews": ""
+      },
+      "start": "3f9a2440b818b5b0a81a46b970452f034f44db6f988b118d87ccce71b29af92b"
+    },
+    "typed/cards_review_grades_typed_answers_as_python#2": {
+      "answer": {
+        "input": "\n Q \n",
+        "observed": {
+          "code": 0,
+          "events": [
+            "command\": \"cards.review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "tutor/decks/mine.yaml 113 8367ccf673099915"
+          ],
+          "stdout": "[new] ai  (kb-2ab1ecf056a2)\nQ: How do you evaluate an LLM feature before and after launch?\nAnswer from memory (out loud or on paper), then press Enter to see the answer (q quits)... A: Before launch, build a versioned eval set of realistic inputs with expected outcomes, score it with code checks, human labels and an LLM judge calibrated against those labels, and run it on every prompt or model change. After launch, log traces, sample outputs for review, track user signals, latency and cost, and add each failure back to the eval set.\nHow well did you recall it? 1 again, 2 hard, 3 good, 4 easy (q quits): session done: 0 card(s); due now 0, reviewed today 0\n"
+        },
+        "reviews": ""
+      },
+      "start": "3f9a2440b818b5b0a81a46b970452f034f44db6f988b118d87ccce71b29af92b"
+    },
+    "typed/cards_review_grades_typed_answers_as_python#3": {
+      "answer": {
+        "input": "\n9\n3\nmy answer\n1\nq\n",
+        "observed": {
+          "code": 0,
+          "events": [
+            "event\": \"cards.review\";status\": \"good\";v\": \"0.1.0\";",
+            "event\": \"cards.review\";status\": \"again\";v\": \"0.1.0\";",
+            "command\": \"cards.review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "tutor/.card-reviews.jsonl.lock 0 cbf29ce484222325",
+            "tutor/card-reviews.jsonl 419 49c757874d6072f6",
+            "tutor/decks/mine.yaml 113 8367ccf673099915"
+          ],
+          "stdout": "[new] ai  (kb-2ab1ecf056a2)\nQ: How do you evaluate an LLM feature before and after launch?\nAnswer from memory (out loud or on paper), then press Enter to see the answer (q quits)... A: Before launch, build a versioned eval set of realistic inputs with expected outcomes, score it with code checks, human labels and an LLM judge calibrated against those labels, and run it on every prompt or model change. After launch, log traces, sample outputs for review, track user signals, latency and cost, and add each failure back to the eval set.\nHow well did you recall it? 1 again, 2 hard, 3 good, 4 easy (q quits): How well did you recall it? 1 again, 2 hard, 3 good, 4 easy (q quits): next review 2026-11-20\n[new] ai  (kb-3b45529cdff1)\nQ: When would you use retrieval-augmented generation (RAG) instead of fine-tuning an LLM, and what do you give up?\nAnswer from memory (out loud or on paper), then press Enter to see the answer (q quits)... A: Use RAG when the model needs facts that change, are private, or must be cited: retrieve relevant passages at query time and put them in the prompt. Fine-tune to change behaviour, format or style, not to add facts. RAG costs latency, context tokens and depends on retrieval quality; fine-tuning loses freshness and needs retraining and evaluation for every change.\nHow well did you recall it? 1 again, 2 hard, 3 good, 4 easy (q quits): next review 2026-11-20\n[new] ai  (kb-5a98eb35e5ae)\nQ: How would you describe integrating AI into a project you worked on?\nAnswer from memory (out loud or on paper), then press Enter to see the answer (q quits)... session done: 2 card(s); due now 0, reviewed today 2\n"
+        },
+        "reviews": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"card\": \"kb-2ab1ecf056a2\", \"due\": \"2026-11-20T09:10:00+00:00\", \"first\": true, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"good\", \"seconds\": null, \"topic\": \"ai\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"card\": \"kb-3b45529cdff1\", \"due\": \"2026-11-20T09:01:00+00:00\", \"first\": true, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"again\", \"seconds\": null, \"topic\": \"ai\"}\n"
+      },
+      "start": "3f9a2440b818b5b0a81a46b970452f034f44db6f988b118d87ccce71b29af92b"
+    },
+    "typed/cards_review_grades_typed_answers_as_python#4": {
+      "answer": {
+        "input": "\n",
+        "observed": {
+          "code": 0,
+          "events": [
+            "command\": \"cards.review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "tutor/decks/mine.yaml 113 8367ccf673099915"
+          ],
+          "stdout": "[new] ai  (kb-2ab1ecf056a2)\nQ: How do you evaluate an LLM feature before and after launch?\nAnswer from memory (out loud or on paper), then press Enter to see the answer (q quits)... A: Before launch, build a versioned eval set of realistic inputs with expected outcomes, score it with code checks, human labels and an LLM judge calibrated against those labels, and run it on every prompt or model change. After launch, log traces, sample outputs for review, track user signals, latency and cost, and add each failure back to the eval set.\nHow well did you recall it? 1 again, 2 hard, 3 good, 4 easy (q quits): \nsession done: 0 card(s); due now 0, reviewed today 0\n"
+        },
+        "reviews": ""
+      },
+      "start": "3f9a2440b818b5b0a81a46b970452f034f44db6f988b118d87ccce71b29af92b"
     }
   },
   "revision": "afb7e2521e34af5455be8ce4c67edbfc6a34fa6a"
