@@ -24,6 +24,8 @@ pub trait Runner {
 pub struct InterviewLoop {
     pub steps: Vec<String>,
     pub uncovered: Vec<String>,
+    /// No knowledge names this company, so these are the default rounds.
+    pub unknown: bool,
 }
 
 pub trait Loops {
@@ -81,6 +83,7 @@ impl Loops for SyntheticLoops {
         Ok(InterviewLoop {
             steps: careerbrew_tutor::strings(self.loops["loops"].get(company)),
             uncovered: careerbrew_tutor::strings(self.loops["uncovered"].get(company)),
+            unknown: false,
         })
     }
 }
