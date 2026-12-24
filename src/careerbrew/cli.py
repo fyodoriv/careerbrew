@@ -1985,6 +1985,22 @@ def cmd_work_growth(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_work_tokens(a: argparse.Namespace) -> int:
+    """The native token count (US-137); this runs only when the native route did not, as in the web app."""
+    import subprocess
+
+    flags = [f"--days={a.days}", *(["--json"] if a.json else []), *([f"--change-day={a.change_day}"] if a.change_day else [])]
+    env = {**os.environ, "CAREERBREW_HOME": str(paths.data_root()), "CAREERBREW_NATIVE_REPO": str(paths.REPO_ROOT)}
+    try:
+        done = subprocess.run([os.environ.get("CAREERBREW_NATIVE_BIN") or str(NATIVE_BIN), "work", "tokens", *flags], env=env, capture_output=True, text=True, check=False, timeout=600)  # noqa: S603
+    except (OSError, subprocess.SubprocessError):
+        say("error: build careerbrew-native with scripts/build-native.sh (breaks US-137)")
+        return 1
+    print(done.stdout, end="")
+    print(done.stderr, end="", file=sys.stderr)
+    return done.returncode
+
+
 def cmd_work_plan(a: argparse.Namespace) -> int:
     asm = _assessment(a)
     gp = {g["id"]: g["priority"] for g in promo.gaps(asm)}
@@ -5475,6 +5491,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--json", action="store_true")
     sp.add_argument("--propose", action="store_true", help="put today's growth idea in your inbox as a proposed task (at most one a day)")
     sp.add_argument("--record-day", action="store_true", help="save today's AI hours and all hours, counts only (day end does this)")
+    sp = add(work, "tokens", cmd_work_tokens, "tokens each /work day used, counted from local agent chats: numbers and step names only")
+    sp.add_argument("--json", action="store_true")
+    sp.add_argument("--days", type=int, default=14, help="how many days back to count (1 to 90)")
+    sp.add_argument("--change-day", help="compare the medians of 5 work days before and after this date (YYYY-MM-DD)")
     for name, fn, h in (("promo", cmd_work_promo, "write the promotion doc"), ("gaps", cmd_work_gaps, "what is missing, by priority"), ("plan", cmd_work_plan, "plan today's work")):
         sp = add(work, name, fn, h)
         sp.add_argument("--ladder")

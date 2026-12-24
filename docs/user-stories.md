@@ -2607,6 +2607,25 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 |---|---|---|
 | hidden words, encryption, job-hunt refusal, word scan | `tests/e2e/us-136-growth-privacy.sh` | `cli.run` |
 
+## US-137: See what a work day costs in tokens
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job helper
+- **As** a programmer who runs `/work` all day, **I want** to see how many tokens each work day used and which lookups ran twice, **so that** I can cut the largest cost and check that the cut worked.
+- **Acceptance criteria**:
+  - Given local Claude Code and Codex chats, when I run `careerbrew work tokens`, then each `/work` day shows new input, cached input, output and calls for the main session, each step and each project session, and the steps done (test: `counts_the_main_session_each_step_and_each_project_session_once`, `tests/e2e/us-137-work-tokens.sh`).
+  - Given chats that hold any text, when the command answers, then the answer holds numbers, dates, step names and fixed words only, and nothing is sent anywhere (test: `no_chat_text_reaches_an_answer`).
+  - Given no `/work` chat, when I run it, then it says there is no data and gives no median (test: `no_chats_is_no_data`, `tests/e2e/us-137-work-tokens.sh`).
+  - Given a change date, when I pass `--change-day`, then it compares the medians of up to 5 work days before and after it (test: `medians_leave_the_change_day_out_and_take_five_days_a_side`).
+  - Given a personal or a corporate machine, when I run it, then it works the same way (test: `tests/e2e/us-137-work-tokens.sh`).
+- **Metric**: median new tokens (new input plus output) of a `/work` day (`careerbrew work tokens --change-day <date> --json`, `change.change_percent`). **Target**: at most -20% with no step skipped.
+- **Skill**: `skills/careerbrew-work-day`
+- **Web views**: none (the Actions view runs it)
+
+| Case | Test | Log event |
+|---|---|---|
+| count, no data, web fallback, bad arguments, both roles | `tests/e2e/us-137-work-tokens.sh` | `cli.run` |
+
 ## US-481: Decide what happens to every open item in one project
 
 - **Host contract**: dual-host-shared-memory
