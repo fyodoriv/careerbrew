@@ -61,7 +61,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 const BATCH: usize = 500;
 const BACKLOG: usize = 2000;
-const POLICY_ERROR: &str = "Telemetry is off. Check plugins.lock.json and careerbrew-plugin.yaml. Restore a damaged lock from backup, then run `careerbrew plugin refresh`.";
+pub(super) const POLICY_ERROR: &str = "Telemetry is off. Check plugins.lock.json and careerbrew-plugin.yaml. Restore a damaged lock from backup, then run `careerbrew plugin refresh`.";
 
 /// Company commands share the send lock. Only the default destination can
 /// return to the legacy handler, before reading or writing any send state.

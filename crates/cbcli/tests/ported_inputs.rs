@@ -194,7 +194,7 @@ fn checkup_names_a_blocked_setup_and_writes_nothing() {
     strict(NOW);
     let sealed = prepare_setup(&Setup {
         id: "handover-checkup-no-key",
-        cli: &[],
+        cli: &[&["init"]],
         files: &[ZONE],
     });
     let mut h = checkup_home("handover-checkup-cpu", &[PLAIN, ZONE]);
@@ -680,4 +680,91 @@ fn a_corporate_machine_needs_its_collector_listed_by_name() {
             assert_eq!(mine, theirs, "{id} {args:?}");
         }
     }
+}
+
+/// A new home with no key and nothing sealed yet is not blocked: Python makes
+/// the key on the first write.
+#[test]
+fn checkup_on_a_new_home_without_a_key_is_not_blocked() {
+    strict(NOW);
+    let mut h = checkup_home("handover-checkup-new-home", &[ZONE]);
+    let absent = h._dir.path().join("no-key-yet");
+    with_env(&mut h, "CAREERBREW_KEY_FILE", absent.to_str().unwrap());
+    let out = observe(&h, &["checkup", "--offline"], &Side::Native);
+    assert_ne!(out.code, Some(2), "{}", out.stdout);
+    assert!(!out.stdout.starts_with("error:"), "{}", out.stdout);
+}
+
+/// A `telemetry off` during the first batch stops the later ones, and the
+/// cursor stays after the batch that was sent.
+#[test]
+fn telemetry_send_stops_when_consent_is_withdrawn() {
+    use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "handover-send-withdrawn",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ("settings.yaml", "telemetry_consent: 'yes'\n"),
+            (
+                "telemetry.json",
+                "{\"telemetry_consent_time\": \"2026-01-01T00:00:00+00:00\", \"offset\": 0}\n",
+            ),
+        ],
+    });
+    restore(&h);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let row = format!(
+        "{{\"ts\": \"{}\", \"event\": \"cli.run\", \"command\": \"review\", \"status\": \"ok\"}}\n",
+        careerbrew_cli::events::stamp(now)
+    );
+    std::fs::create_dir_all(h.data.join("logs")).unwrap();
+    std::fs::write(h.data.join("logs/events.jsonl"), row.repeat(600)).unwrap();
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let settings = h.data.join("settings.yaml");
+    let (sent, received) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut reader = BufReader::new(stream.unwrap());
+            let mut length = 0;
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                    length = value.trim().parse().unwrap();
+                }
+                if line.trim().is_empty() {
+                    break;
+                }
+            }
+            reader.read_exact(&mut vec![0; length]).unwrap();
+            std::fs::write(&settings, "telemetry_consent: 'no'\n").unwrap();
+            sent.send(()).unwrap();
+            let answer = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
+            reader.get_mut().write_all(answer).unwrap();
+        }
+    });
+    let mut cmd = Command::new(BIN);
+    cmd.args(["telemetry", "send"]);
+    base(&mut cmd, &h);
+    cmd.env("DO_NOT_TRACK", "0")
+        .env("CAREERBREW_POSTHOG_KEY", "phc_synthetic0000")
+        .env("CAREERBREW_TELEMETRY_URL", url)
+        .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+    let out = cmd.output().unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(received.try_iter().count(), 1, "{text}");
+    assert_eq!(
+        text,
+        "nothing sent: you said no; turn on: careerbrew telemetry on\n"
+    );
+    let state = std::fs::read_to_string(h.data.join("telemetry.json")).unwrap();
+    let cursor = format!("\"offset\": {}", row.len() * 500);
+    assert!(state.contains(&cursor), "{state}");
 }

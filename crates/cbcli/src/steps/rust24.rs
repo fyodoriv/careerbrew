@@ -6462,7 +6462,6 @@ fn telemetry_endpoint() -> Option<String> {
 
 const UNLISTED_COLLECTOR: &str =
     "the corporate telemetry host must be listed by name in the plugin policy allowed_hosts";
-const UNREADABLE_POLICY: &str = "Telemetry is off. Check plugins.lock.json and careerbrew-plugin.yaml. Restore a damaged lock from backup, then run `careerbrew plugin refresh`.";
 
 /// `_destination_block`: a corporate machine may still use its own,
 /// non-PostHog collector, when the plugin policy lists that exact host.
@@ -6490,7 +6489,7 @@ fn corporate_collector_refusal(url: &str) -> Option<&'static str> {
         return Some(CORPORATE_POSTHOG_REFUSAL);
     }
     let Ok(policy) = careerbrew_setup::plugins::effective_policy() else {
-        return Some(UNREADABLE_POLICY);
+        return Some(super::rust02::POLICY_ERROR);
     };
     let listed = careerbrew_sources::field(&policy, "allowed_hosts")
         .and_then(serde_json::Value::as_array)
@@ -6594,6 +6593,18 @@ fn spaced_json(value: &serde_json::Value) -> String {
         }
         other => other.to_string(),
     }
+}
+
+const SINK_SET: &str = "a plugin telemetry sink is set; careerbrew sends nothing to PostHog while it is set (delivery to a company system comes with its own pull request)";
+
+/// `_plugin_sink_guard`: an installed plugin names a sink other than PostHog.
+fn plugin_sink_named() -> Option<bool> {
+    Some(
+        careerbrew_setup::redaction::installed()?
+            .iter()
+            .filter_map(|plugin| plugin.manifest.get("policy")?.get("telemetry_sink"))
+            .any(|sink| sink.get("kind").and_then(|kind| kind.as_str()) != Some("posthog")),
+    )
 }
 
 /// The PostHog half of `telemetry send`; a company sink ran before this.
@@ -6740,10 +6751,26 @@ fn send_of(ctx: &Ctx, dry: bool, json_only: bool) -> Option<Outcome> {
     if lock.try_lock().is_err() {
         return done("nothing sent: another send is running\n".into(), 0);
     }
+    // Python's gate, read again: an answer or a plugin can change mid-send.
+    let gate = || -> Option<String> {
+        let settings = stored_settings(&store)?;
+        let state = json_map(&store, &path)?;
+        if plugin_sink_named()? {
+            return Some(SINK_SET.to_owned());
+        }
+        let refusal = destination_refusal(ctx)?;
+        let consent = telemetry_consent(refusal.is_some(), plain_map(&settings)?, &state)?;
+        telemetry_blocked(refusal, role_consent(ctx, consent)?)
+    };
+    let stop = |why: String| done(format!("nothing sent: {why}\n"), 0);
     // Read under the lock: a send that just ended has moved the cursor.
     let state = json_map(&store, &path)?;
     let (items, end) = pending_events(&state, &log, &install)?;
     keep_id()?;
+    let why = gate()?;
+    if !why.is_empty() {
+        return stop(why);
+    }
     let hosts = careerbrew_sources::allowed_hosts().ok()?;
     let transport = careerbrew_sources::transport::Transport::from_env();
     let agent = [("User-Agent", format!("careerbrew/{}", events::version()))];
@@ -6766,6 +6793,11 @@ fn send_of(ctx: &Ctx, dry: bool, json_only: bool) -> Option<Outcome> {
     for (index, chunk) in items.chunks(500).enumerate() {
         let batch: Vec<_> = chunk.iter().map(|(e, _)| e.clone()).collect();
         let body = spaced_json(&serde_json::json!({"api_key": key, "batch": batch}));
+        match gate() {
+            Some(why) if why.is_empty() => {}
+            Some(why) => return stop(why),
+            None => return fail("OSError"),
+        }
         let posted = transport
             .within(std::time::Duration::from_secs(10))
             .post_text(&endpoint, &agent, &body, hosts.as_deref());

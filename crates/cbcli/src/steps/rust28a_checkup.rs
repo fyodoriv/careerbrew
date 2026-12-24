@@ -619,7 +619,11 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
-    if store.encryption_enabled() && !context.key_file.is_file() {
+    // As in Python, a home with nothing sealed yet gets its key on first write.
+    if store.encryption_enabled()
+        && !context.key_file.is_file()
+        && careerbrew_vault::keyfile::has_sealed_data(&ctx.root)
+    {
         return blocked(NO_KEY);
     }
     if other_cpu()? {
