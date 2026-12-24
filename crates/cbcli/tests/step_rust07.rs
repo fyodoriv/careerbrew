@@ -680,22 +680,13 @@ fn split_moves_several_local_evidence_files_in_one_install() {
     };
     assert_eq!(run(&Side::Native), run(&Side::Python));
 
-    // Two copies can have different unsaved edits. Leave both intact.
+    // Python moves the source's records and reinstalls over the edited copy.
     let saved = h._dir.path().join("snap").join("data");
     let installed = saved.join("plugins/samplekit/tools.yaml");
     let edited = b"connectors: [{kind: jira, user: another-synthetic-user}]\n";
     fs::write(&installed, edited).unwrap();
-    let got = observe(&h, &["machine", "split-plugin-evidence"], &Side::Native);
-    assert_eq!(got.code, Some(2), "{got:?}");
-    assert!(got.stdout.contains("review both copies"));
-    assert_eq!(
-        fs::read(h.data.join("plugins/samplekit/tools.yaml")).unwrap(),
-        edited
-    );
-    assert!(fs::read_to_string(h.home.join("src/tools.yaml"))
-        .unwrap()
-        .contains("~/example"));
-    assert!(!h.data.join("work/connectors.yaml").exists());
+    assert!(split(&h, true, true));
+    assert!(split(&h, false, true));
 }
 
 #[test]
@@ -1040,9 +1031,8 @@ fn plugin_refresh_keeps_a_sealed_lock_and_default_permissions() {
 
 #[test]
 fn plugin_refresh_refuses_before_writes() {
-    for case in [
-        "missing", "renamed", "commands", "link", "edited", "managed",
-    ] {
+    // An edited installed copy is replaced; `step_plugin_init` compares it.
+    for case in ["missing", "renamed", "commands", "link", "managed"] {
         let home = refresh_home();
         let snap = home._dir.path().join("snap");
         let source = snap.join("home/src");
@@ -1056,10 +1046,6 @@ fn plugin_refresh_refuses_before_writes() {
             )
             .unwrap(),
             "link" => std::os::unix::fs::symlink("notes-b", source.join("link")).unwrap(),
-            "edited" => {
-                std::fs::write(snap.join("data/plugins/synth-plugin/.hidden"), "local edit")
-                    .unwrap()
-            }
             "managed" => {
                 std::fs::create_dir_all(snap.join("data/agentbrew")).unwrap();
                 std::fs::write(snap.join("data/agentbrew/Agentfile.yaml"), "commands: []\n")
@@ -1601,6 +1587,15 @@ fn signed_plugin_release_add_refresh_and_update_match_python() {
     ] {
         assert!(assert_same(&signed, args, true, "signed release install"));
     }
+    // A Finder file makes the installed copy differ; the release replaces it.
+    let copy = signed._dir.path().join("snap/records/plugins/demo");
+    std::fs::write(copy.join(".DS_Store"), "synthetic finder file\n").unwrap();
+    for args in [
+        &["plugin", "refresh"][..],
+        &["plugin", "update", "demo", "v1"],
+    ] {
+        assert!(assert_same(&signed, args, true, "edited release copy"));
+    }
 }
 
 #[test]
@@ -1772,4 +1767,50 @@ fn new_user_hands_over_an_unsupported_ladder_before_writing() {
         ],
         "non-native ladder",
     );
+}
+
+/// One local plugin whose source or installed copy changed after the install.
+fn split_after(id: &'static str, change: fn(&std::path::Path, &std::path::Path)) {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    let saved = home._dir.path().join("snap");
+    let source = saved.join("home/shared");
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: shared\nversion: '1'\nprovides: {evidence_sources: evidence.yaml}\n",
+    )
+    .unwrap();
+    std::fs::write(source.join("evidence.yaml"), SOURCES).unwrap();
+    let folder = home.home.join("shared");
+    common::restore(&home);
+    let args = ["plugin", "add", folder.to_str().unwrap()];
+    let done = common::observe_current(&home, &args, &common::Side::Python);
+    assert_eq!(done.code, Some(0), "{done:?}");
+    // Keep the installed state as the home every comparison starts from.
+    let live = home.home.parent().unwrap();
+    std::fs::remove_dir_all(&saved).unwrap();
+    common::copy_tree(live, &saved);
+    change(&source, &saved.join("data/plugins/shared"));
+    assert!(split(&home, true, true));
+    assert!(split(&home, false, true));
+}
+
+#[test]
+fn split_after_a_source_edit_matches_python() {
+    split_after("split-source-edit", |source, _| {
+        let text = format!("{SOURCES}- kind: gh\n  repo: example/second\n");
+        std::fs::write(source.join("evidence.yaml"), text).unwrap();
+    });
+}
+
+#[test]
+fn split_over_a_finder_file_matches_python() {
+    split_after("split-finder-file", |_, copy| {
+        std::fs::write(copy.join(".DS_Store"), "synthetic finder file\n").unwrap();
+    });
 }

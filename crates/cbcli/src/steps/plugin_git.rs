@@ -385,13 +385,6 @@ pub(super) fn install(
         {
             return failed("plugin lock changed during the release check; retry the command");
         }
-        if careerbrew_setup::plugins::tree_hash(&prior.root)
-            .ok()?
-            .as_str()
-            != prior.entry.get("tree_sha256")?.as_str()?
-        {
-            return failed("the installed plugin has local changes; review them before replacing the installed copy");
-        }
         Some((old.name, old.first))
     } else {
         None

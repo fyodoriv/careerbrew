@@ -695,38 +695,53 @@ fn local_add_preserves_another_plugin_and_uses_its_redaction_terms() {
     );
 }
 
+/// Change the saved installed copy the way a person or Finder does.
+fn edit_installed(h: &Home, name: &str) {
+    let copy = h._dir.path().join("snap/data/plugins").join(name);
+    std::fs::write(copy.join(".DS_Store"), "synthetic finder file\n").unwrap();
+    std::fs::write(copy.join("note.txt"), "edited copy\n").unwrap();
+}
+
 #[test]
-fn readding_over_an_edited_installed_copy_stays_with_python() {
+fn readding_over_an_edited_installed_copy_matches_python() {
     let home = home();
-    install_acme(&home, "", &[("owner-note.txt", "source version\n")]);
-    let saved = home
-        ._dir
-        .path()
-        .join("snap/data/plugins/acme/owner-note.txt");
-    std::fs::write(&saved, "installed version\n").unwrap();
+    install_acme(&home, "", &[("note.txt", "source version\n")]);
+    edit_installed(&home, "acme");
     let source = home.home.join("acme");
-    common::restore(&home);
-    let mut before = Vec::new();
-    common::walk(&home.data, &home.data, &mut before);
-    before.sort();
-    let result = observe(
+    let args = ["plugin", "add", source.to_str().unwrap()];
+    assert!(assert_same(&home, &args, true, "add over an edited copy"));
+}
+
+#[test]
+fn refreshing_one_edited_installed_copy_matches_python() {
+    let home = home();
+    install_acme(&home, "", &[("note.txt", "source version\n")]);
+    edit_installed(&home, "acme");
+    let args = ["plugin", "refresh"];
+    assert!(assert_same(&home, &args, true, "refresh an edited copy"));
+}
+
+#[test]
+fn refreshing_two_plugins_with_an_edited_copy_matches_python() {
+    let home = home();
+    install_acme(&home, "", &[("note.txt", "source version\n")]);
+    let folder = home._dir.path().join("snap/home/second");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("careerbrew-plugin.yaml"),
+        "name: second\nversion: '1'\n",
+    )
+    .unwrap();
+    let source = home.home.join("second");
+    prepare(&home, &["plugin", "add", source.to_str().unwrap()]);
+    edit_installed(&home, "acme");
+    let args = ["plugin", "refresh"];
+    assert!(assert_same(
         &home,
-        &["plugin", "add", source.to_str().unwrap()],
-        &Side::Native,
-    );
-    // Python replaces the edited copy from the source (US-12), so the
-    // native command must hand over before any write.
-    assert_eq!(result.code, Some(64), "{result:?}");
-    assert_eq!(result.files, before, "{result:?}");
-    for (path, want) in [
-        (
-            home.data.join("plugins/acme/owner-note.txt"),
-            "installed version\n",
-        ),
-        (source.join("owner-note.txt"), "source version\n"),
-    ] {
-        assert_eq!(std::fs::read_to_string(path).unwrap(), want);
-    }
+        &args,
+        true,
+        "refresh with an edited copy"
+    ));
 }
 
 #[test]
@@ -1367,4 +1382,82 @@ fn local_add_stops_after_installing_the_folder_if_the_lock_write_fails() {
         b"synthetic-term\n"
     );
     assert!(!lock.exists());
+}
+
+/// A home with one installed command plugin and its own command folder.
+fn command_home() -> Home {
+    let mut h = home();
+    let saved = h._dir.path().join("snap");
+    std::fs::write(saved.join("data/.plaintext"), "").unwrap();
+    for (name, command) in [("helper", "helper.md"), ("other", "other.md")] {
+        let source = saved.join("home").join(name);
+        std::fs::create_dir_all(&source).unwrap();
+        std::fs::write(
+            source.join("careerbrew-plugin.yaml"),
+            format!("name: {name}\nversion: '1'\nprovides: {{commands: {command}}}\n"),
+        )
+        .unwrap();
+        std::fs::write(source.join(command), "# Synthetic command\n").unwrap();
+    }
+    common::fake_tools(
+        &mut h,
+        &[(
+            "agentbrew",
+            "test \"$*\" = 'sync --only commands' && test -f Agentfile.yaml",
+        )],
+    );
+    let outputs = h.home.join("managed-commands");
+    common::with_env(&mut h, "CAREERBREW_COMMANDS_DIR", outputs.to_str().unwrap());
+    let source = h.home.join("helper");
+    prepare(&h, &["plugin", "add", source.to_str().unwrap()]);
+    h
+}
+
+/// Refresh, remove and a second add, each compared with Python.
+fn command_changes_match(h: &Home, label: &str) {
+    let other = h.home.join("other");
+    for args in [
+        &["plugin", "refresh"][..],
+        &["plugin", "remove", "helper"],
+        &["plugin", "add", other.to_str().unwrap()],
+    ] {
+        assert!(assert_same(h, args, true, label));
+    }
+}
+
+#[test]
+fn a_missing_command_fragment_is_written_again_like_python() {
+    let h = command_home();
+    let saved = h._dir.path().join("snap/data/agentbrew/Agentfile.yaml");
+    std::fs::remove_file(saved).unwrap();
+    command_changes_match(&h, "missing fragment");
+}
+
+#[test]
+fn a_stale_command_fragment_is_written_again_like_python() {
+    let h = command_home();
+    let saved = h._dir.path().join("snap/data/agentbrew/Agentfile.yaml");
+    std::fs::write(saved, "commands:\n- /synthetic/moved/helper.md\n").unwrap();
+    command_changes_match(&h, "stale fragment");
+}
+
+/// An older install left a copy of the command in the output folder.
+fn legacy_copy(h: &Home, text: &str) {
+    let outputs = h._dir.path().join("snap/home/managed-commands");
+    std::fs::create_dir_all(&outputs).unwrap();
+    std::fs::write(outputs.join("helper.md"), text).unwrap();
+}
+
+#[test]
+fn an_untouched_legacy_command_is_archived_like_python() {
+    let h = command_home();
+    legacy_copy(&h, "# Synthetic command\n");
+    command_changes_match(&h, "untouched legacy command");
+}
+
+#[test]
+fn an_edited_legacy_command_is_kept_like_python() {
+    let h = command_home();
+    legacy_copy(&h, "# My own edit\n");
+    command_changes_match(&h, "edited legacy command");
 }

@@ -40,6 +40,29 @@ pub(super) fn install_stamp() -> String {
         .to_string()
 }
 
+/// Check the clock input before a write, without creating a key. Python
+/// rejects an invalid configured time zone instead of substituting UTC.
+pub(super) fn install_zone_ok(store: &Store, root: &Path) -> Option<()> {
+    let settings = store
+        .read_yaml(&root.join("settings.yaml"), Canon::Null, false)
+        .ok()?;
+    match settings {
+        Canon::Null => Some(()),
+        Canon::Map(fields) => match fields
+            .iter()
+            .find(|(key, _)| matches!(key, Canon::Str(key) if key == "timezone"))
+            .map(|(_, value)| value)
+        {
+            None | Some(Canon::Null) => Some(()),
+            Some(Canon::Str(zone)) if zone.is_empty() || zone.parse::<chrono_tz::Tz>().is_ok() => {
+                Some(())
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// True when nothing is at `path` (a dangling link counts as something).
 fn absent(path: &Path) -> bool {
     matches!(std::fs::symlink_metadata(path), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
@@ -381,8 +404,8 @@ fn settings_after(
 }
 
 impl Prepared {
-    /// Select a registered replacement. A copy with local changes is Python's:
-    /// adding the source again is how a person repairs it (US-12).
+    /// Select a registered replacement. A copy with local changes is replaced
+    /// too: adding the source again is how a person repairs it (US-12).
     /// The caller holds the plugin lock for the check and installation.
     pub(super) fn replace_installed(
         &mut self,
@@ -395,11 +418,6 @@ impl Prepared {
             .position(|plugin| plugin.name == self.name);
         if let Some(index) = replaced {
             let prior = &installed.plugins[index];
-            if plugins::tree_hash(&prior.root).ok()?.as_str()
-                != prior.entry.get("tree_sha256")?.as_str()?
-            {
-                return None;
-            }
             self.refresh_first_install = Some(
                 prior
                     .entry
@@ -431,12 +449,23 @@ impl Prepared {
                     .is_some_and(|names| names.iter().any(|item| item.as_str() == Some(name)))
             })
         };
+        // A legacy copy of this plugin's own command is archived, not kept.
+        let own = self
+            .prior_entries
+            .iter()
+            .find(|(key, _)| matches!(key, Canon::Str(key) if *key == self.name))
+            .map(|(_, entry)| value::from_canon(entry));
+        let mine = |name: &str| {
+            own.as_ref()
+                .and_then(|entry| entry.get("commands")?.as_array())
+                .is_some_and(|names| names.iter().any(|item| item.as_str() == Some(name)))
+        };
         for command in &self.commands {
             let name = command
                 .file_name()
                 .and_then(|v| v.to_str())
                 .ok_or("invalid command name")?;
-            if !absent(&outputs.join(name)) || owned(name) {
+            if (!absent(&outputs.join(name)) && !mine(name)) || owned(name) {
                 let stem = command
                     .file_stem()
                     .and_then(|v| v.to_str())
@@ -469,22 +498,20 @@ impl Prepared {
     ) -> Result<(), String> {
         let fragment = vault.root.join("agentbrew/Agentfile.yaml");
         let has_fragment = !absent(&fragment);
-        if self.commands.is_empty() && !has_fragment {
+        let others = self.other_plugins.iter().any(|plugin| {
+            plugin
+                .entry
+                .get("commands")
+                .and_then(Value::as_array)
+                .is_some_and(|names| !names.is_empty())
+        });
+        if self.commands.is_empty() && !has_fragment && !others {
             return Ok(());
         }
         self.check_command_conflicts()?;
         if has_fragment {
             self.deployment = removal_deployment(vault, &self.other_plugins, "")?;
         } else {
-            if self.other_plugins.iter().any(|plugin| {
-                plugin
-                    .entry
-                    .get("commands")
-                    .and_then(Value::as_array)
-                    .is_some_and(|v| !v.is_empty())
-            }) {
-                return Err("the command fragment is missing; refresh the installed plugins before adding another".into());
-            }
             let tool = agentbrew_tool()
                 .ok_or("agentbrew is missing; install it before adding this plugin's commands")?;
             let clients = super::rust28b::start::primary_agents(&vault.home)
@@ -601,6 +628,7 @@ impl Prepared {
     }
 
     pub(super) fn apply(&self, ctx: &Ctx) -> Option<()> {
+        plugins::migrate_legacy_commands(&self.name).ok()?;
         if let Some(checkout) = &self.checkout {
             return self.apply_git(
                 ctx,
@@ -868,51 +896,28 @@ fn agentbrew_tool() -> Option<PathBuf> {
         .ok()
 }
 
-/// Check the managed fragment and legacy command leaves before removing anything.
+/// Python's text for an edited legacy command.
+const LEGACY_EDITED: &str = "legacy command edited or prior source unavailable; preserve it and adopt changes into its source before refresh";
+
+/// Check legacy command leaves before removing anything. The fragment is
+/// written again from the lock, so its old contents do not matter.
 pub(super) fn removal_deployment(
     vault: &careerbrew_vault::transfer::Context,
     installed: &[Installed],
     removed: &str,
 ) -> Result<Option<Deployment>, &'static str> {
-    let fragment = vault.root.join("agentbrew/Agentfile.yaml");
-    if absent(&fragment) {
+    if installed.iter().any(|plugin| plugin.name == removed) {
+        plugins::check_legacy_commands(removed).map_err(|_| LEGACY_EDITED)?;
+    }
+    let others = installed
+        .iter()
+        .filter(|plugin| plugin.name != removed)
+        .any(|plugin| {
+            plugins::command_files(&plugin.manifest, &plugin.root)
+                .map_or(true, |files| !files.is_empty())
+        });
+    if !others && absent(&vault.root.join("agentbrew/Agentfile.yaml")) {
         return Ok(None);
-    }
-    let outputs = command_outputs().ok_or("could not read the command output folder")?;
-    let mut expected = Vec::new();
-    for plugin in installed {
-        for command in plugins::command_files(&plugin.manifest, &plugin.root)
-            .map_err(|_| "could not read the installed plugin commands")?
-        {
-            if plugin.name == removed
-                && !command
-                    .file_name()
-                    .is_some_and(|name| absent(&outputs.join(name)))
-            {
-                return Err("a legacy command may contain local changes; review it before removing the plugin");
-            }
-            let path = command
-                .canonicalize()
-                .map_err(|_| "could not resolve an installed command")?;
-            expected.push(
-                path.to_str()
-                    .ok_or("the installed command path is not UTF-8")?
-                    .to_owned(),
-            );
-        }
-    }
-    expected.sort();
-    expected.dedup();
-    let existing = vault
-        .store()
-        .read_text_nofollow(&fragment, false)
-        .map_err(|_| "could not read the managed command fragment")?;
-    let expected = Canon::Map(vec![(
-        s("commands"),
-        Canon::List(expected.iter().map(|path| s(path)).collect()),
-    )]);
-    if careerbrew_vault::json_yaml::yaml_read(&existing).ok() != Some(expected) {
-        return Err("the managed command fragment differs from the installed plugins; review it before removal");
     }
     let tool = agentbrew_tool()
         .ok_or("agentbrew is missing; install it before changing the deployed commands")?;
@@ -959,6 +964,7 @@ pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let store = vault.store();
     let _guard = careerbrew_vault::lock::acquire_parent(&plugins::lock_path(&ctx.root)).ok()?;
     let mut installed = read_installed(&ctx.root, &store)?;
+    install_zone_ok(&store, &ctx.root)?;
     let allow_exec = args.flag("allow_exec");
     let source = crate::events::expand_user(args.text("source")?, std::env::var("HOME").ok())?;
     if source.is_empty() {
@@ -1026,7 +1032,6 @@ pub(super) fn serve_refresh(
     if let Some(refused) = sink_refusal(ctx, store, source) {
         return Some(refused);
     }
-    let root = ctx.root.join("plugins").join(name);
     let mode = if owned.is_empty() {
         SourceMode::Local
     } else {
@@ -1036,38 +1041,18 @@ pub(super) fn serve_refresh(
     let terms = prepared.terms_after(ctx)?;
     if !owned.is_empty() {
         let recovery = |message| super::said(super::recovery(message), &terms, super::Said::One);
-        let manifest = store
-            .read_yaml(&root.join(plugins::MANIFEST), Canon::Null, false)
-            .ok()?;
-        let selected = plugins::command_files(&value::from_canon(&manifest), &root).ok()?;
-        let mut command_paths = Vec::new();
-        let outputs = command_outputs()?;
-        for path in &selected {
-            let name = path.file_name()?.to_str()?;
-            if !owned.contains(&s(name)) || !absent(&outputs.join(name)) {
-                return recovery("a legacy command may contain local changes; review it before refreshing the plugin");
-            }
-            command_paths.push(path.canonicalize().ok()?.to_str()?.to_owned());
+        if plugins::check_legacy_commands(name).is_err() {
+            return ctx.python_error("plugin.refresh", "pluginerror", LEGACY_EDITED);
         }
-        if command_paths.len() != owned.len() || prepared.manifest.get("extends").is_some() {
+        if prepared.manifest.get("extends").is_some() {
             return None;
         }
+        let outputs = command_outputs()?;
         for path in &prepared.commands {
-            let name = path.file_name()?.to_str()?;
-            if !absent(&outputs.join(name)) {
+            let file = path.file_name()?.to_str()?;
+            if !owned.contains(&s(file)) && !absent(&outputs.join(file)) {
                 return recovery("a command already exists at the deployment path; rename it before refreshing the plugin");
             }
-        }
-        command_paths.sort();
-        command_paths.dedup();
-        let fragment = ctx.root.join("agentbrew/Agentfile.yaml");
-        let existing = store.read_text_nofollow(&fragment, false).ok()?;
-        let expected = Canon::Map(vec![(
-            s("commands"),
-            Canon::List(command_paths.iter().map(|path| s(path)).collect()),
-        )]);
-        if careerbrew_vault::json_yaml::yaml_read(&existing).ok()? != expected {
-            return recovery("the managed command fragment differs from the installed plugin; review it before refreshing");
         }
         let Some(tool) = agentbrew_tool() else {
             return recovery(
@@ -1124,10 +1109,6 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
             .position(|plugin| plugin.name == name)?;
         let plugin = &installed.plugins[index];
         let entry = &plugin.entry;
-        if plugins::tree_hash(&plugin.root).ok()?.as_str() != entry.get("tree_sha256")?.as_str()? {
-            return ctx.python_error("plugin.refresh", "pluginerror",
-                "the installed plugin has local changes; review them before replacing the installed copy");
-        }
         let mut current_tree = Vec::new();
         tree(&plugin.root, &plugin.root, true, &mut current_tree)?;
         let first = entry
