@@ -61,7 +61,10 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 ("save", "saved", items)
             }
             "work.proofs.save" => ("save", "saved", save_file(&path_arg)?),
-            "work.proofs.import" => ("import", "imported", cache(&store, &path_arg)?),
+            "work.proofs.import" => match cache(&store, &path_arg)? {
+                Ok(items) => ("import", "imported", items),
+                Err(message) => return Some(unsupported(message)),
+            },
             _ => return None,
         };
         let mut records = Vec::new();
@@ -247,7 +250,7 @@ fn list_entries(mut data: Value) -> Option<Vec<Value>> {
     }
 }
 
-fn cache(store: &Store, folder: &str) -> Option<Vec<Value>> {
+fn cache(store: &Store, folder: &str) -> Option<Result<Vec<Value>, &'static str>> {
     if folder.starts_with('~') || folder.is_empty() {
         return None;
     }
@@ -275,6 +278,9 @@ fn cache(store: &Store, folder: &str) -> Option<Vec<Value>> {
     {
         paths.insert(0, index);
     }
+    if paths.is_empty() {
+        return Some(Err("the folder has no index file (index.json, index.yaml or index.jsonl) and no *.jsonl file"));
+    }
     let mut items = Vec::new();
     for path in paths {
         let text = store.read_text_nofollow(&path, false).ok()?;
@@ -289,7 +295,7 @@ fn cache(store: &Store, folder: &str) -> Option<Vec<Value>> {
             items.extend(index_entries(from_canon(&data))?);
         }
     }
-    items
+    let imported = items
         .into_iter()
         .map(|mut item| {
             let fields = item.as_object_mut()?;
@@ -332,7 +338,8 @@ fn cache(store: &Store, folder: &str) -> Option<Vec<Value>> {
             fields.insert("sources".into(), json!(imported));
             Some(item)
         })
-        .collect()
+        .collect::<Option<Vec<_>>>()?;
+    Some(Ok(imported))
 }
 
 fn index_entries(data: Value) -> Option<Vec<Value>> {
