@@ -30,6 +30,11 @@ pub fn snapshot(plugin: bool) -> Home {
         fs::write(&file, BLOCK).unwrap();
         fs::set_permissions(file, fs::Permissions::from_mode(0o700)).unwrap();
     }
+    // A Mac shows a pop-up with `osascript`. This one shows nothing, so the
+    // census still measures the pop-up path.
+    let popup = bin.join("osascript");
+    fs::write(&popup, "#!/bin/sh\nexit 0\n").unwrap();
+    fs::set_permissions(popup, fs::Permissions::from_mode(0o700)).unwrap();
     let home = Home {
         home: live.join("home"),
         data: live.join("records"),
@@ -283,8 +288,6 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
         .env_remove("CAREERBREW_POSTHOG_PERSONAL_KEY")
         .env("GIT_ALLOW_PROTOCOL", "file")
         .env("GIT_TERMINAL_PROMPT", "0")
-        // The closed PATH has no `osascript`, which a Mac needs for a pop-up.
-        .env("CAREERBREW_NOTIFY", "off")
         .env("CAREERBREW_NOW", "2026-12-03T10:00:00")
         // Most users are not in UTC. A command that runs in Rust only in UTC
         // still needs Python, on every machine that takes this census.

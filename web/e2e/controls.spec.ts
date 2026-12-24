@@ -360,7 +360,7 @@ async function actionForms(page: Page, add: (keys: string[], state: string) => v
   const buttons = page.getByRole("region", { name: /^Actions \(\d+\)$/ }).getByRole("listitem").getByRole("button");
   const names = await buttons.allTextContents();
   expect(names.length).toBeGreaterThan(100);
-  test.setTimeout(VISITS.length * 10_000 + names.length * 500);
+  test.setTimeout(test.info().timeout + names.length * 500);
   for (const [i, name] of names.entries()) {
     await buttons.nth(i).click();
     await expect(page.getByRole("heading", { level: 2, name, exact: true })).toBeVisible();

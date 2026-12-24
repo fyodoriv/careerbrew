@@ -422,7 +422,8 @@ macOS has no nextest and runs
 `careerbrew-xtask`, including Darwin resource tests. For the other packages,
 `new-user` selects tests whose names contain `new_user` and `workspace-rest`
 skips those names. Each group builds the binaries its integration tests
-call and runs with `--no-fail-fast`, so one Mac run lists every failure. The CLI part uses its own binary from Cargo's test build.
+call and runs with `--no-fail-fast`, so it lists every failed test file. The CLI
+part uses its own binary from Cargo's test build.
 Without `RUST_TEST_GROUP`, the local gate still runs `cargo test --all`.
 
 - `web-types` runs `npm run typecheck` in `web/`. It checks the app, Vite config,
