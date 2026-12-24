@@ -1770,7 +1770,7 @@ fn new_user_hands_over_an_unsupported_ladder_before_writing() {
 }
 
 /// One local plugin whose source or installed copy changed after the install.
-fn split_after(id: &'static str, change: fn(&std::path::Path, &std::path::Path)) {
+fn split_after(id: &'static str, provides: &str, change: fn(&std::path::Path, &std::path::Path)) {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id,
@@ -1782,7 +1782,7 @@ fn split_after(id: &'static str, change: fn(&std::path::Path, &std::path::Path))
     std::fs::create_dir_all(&source).unwrap();
     std::fs::write(
         source.join("careerbrew-plugin.yaml"),
-        "name: shared\nversion: '1'\nprovides: {evidence_sources: evidence.yaml}\n",
+        format!("name: shared\nversion: '1'\nprovides: {{evidence_sources: {provides}}}\n"),
     )
     .unwrap();
     std::fs::write(source.join("evidence.yaml"), SOURCES).unwrap();
@@ -1802,7 +1802,7 @@ fn split_after(id: &'static str, change: fn(&std::path::Path, &std::path::Path))
 
 #[test]
 fn split_after_a_source_edit_matches_python() {
-    split_after("split-source-edit", |source, _| {
+    split_after("split-source-edit", "evidence.yaml", |source, _| {
         let text = format!("{SOURCES}- kind: gh\n  repo: example/second\n");
         std::fs::write(source.join("evidence.yaml"), text).unwrap();
     });
@@ -1810,7 +1810,18 @@ fn split_after_a_source_edit_matches_python() {
 
 #[test]
 fn split_over_a_finder_file_matches_python() {
-    split_after("split-finder-file", |_, copy| {
+    split_after("split-finder-file", "evidence.yaml", |_, copy| {
         std::fs::write(copy.join(".DS_Store"), "synthetic finder file\n").unwrap();
     });
+}
+
+#[test]
+fn split_counts_a_new_evidence_file_in_the_source_like_python() {
+    split_after(
+        "split-new-file",
+        "[evidence.yaml, extra.yaml]",
+        |source, _| {
+            std::fs::write(source.join("extra.yaml"), SOURCES).unwrap();
+        },
+    );
 }

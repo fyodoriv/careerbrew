@@ -1461,3 +1461,66 @@ fn an_edited_legacy_command_is_kept_like_python() {
     legacy_copy(&h, "# My own edit\n");
     command_changes_match(&h, "edited legacy command");
 }
+
+#[test]
+fn readding_a_plain_versioned_plugin_over_an_edited_copy_matches_python() {
+    let h = home();
+    let folder = h._dir.path().join("snap/home/demo");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("careerbrew-plugin.yaml"),
+        "name: demo\nversion: 1.0.0\n",
+    )
+    .unwrap();
+    let source = h.home.join("demo");
+    let args = ["plugin", "add", source.to_str().unwrap()];
+    prepare(&h, &args);
+    edit_installed(&h, "demo");
+    assert!(assert_same(
+        &h,
+        &args,
+        true,
+        "plain version over an edited copy"
+    ));
+}
+
+#[test]
+fn refreshing_two_command_plugins_without_a_fragment_matches_python() {
+    let h = command_home();
+    let other = h.home.join("other");
+    prepare(&h, &["plugin", "add", other.to_str().unwrap()]);
+    let saved = h._dir.path().join("snap/data/agentbrew/Agentfile.yaml");
+    std::fs::remove_file(saved).unwrap();
+    assert!(assert_same(
+        &h,
+        &["plugin", "refresh"],
+        true,
+        "two command plugins, no fragment"
+    ));
+}
+
+#[test]
+fn an_invalid_time_zone_stops_a_local_add_before_writing() {
+    let h = home();
+    let saved = h._dir.path().join("snap");
+    let folder = saved.join("home/demo");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("careerbrew-plugin.yaml"),
+        "name: demo\nversion: '1'\n",
+    )
+    .unwrap();
+    std::fs::write(saved.join("data/settings.yaml"), "timezone: Mars/Olympus\n").unwrap();
+    restore(&h);
+    let mut before = Vec::new();
+    common::walk(&h.data, &h.data, &mut before);
+    before.sort();
+    let source = h.home.join("demo");
+    let got = observe(
+        &h,
+        &["plugin", "add", source.to_str().unwrap()],
+        &Side::Native,
+    );
+    assert_eq!(got.code, Some(64), "{got:?}");
+    assert_eq!(got.files, before, "{got:?}");
+}
