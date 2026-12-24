@@ -555,7 +555,7 @@ fn accepting_a_feed_rule_notification_preserves_the_owner_rules_like_python() {
             (
                 "rule-event.jsonl",
                 concat!(
-                    r#"{"id":"ev-1","at":"2026-11-20T08:00:00Z","kind":"dm","channel":"synthetic","title":"Synthetic question","to_me":true}"#,
+                    r#"{"id":"ev-1","at":"2026-11-20T08:00:00Z","source":"chat","kind":"dm","channel":"synthetic","title":"Synthetic question","to_me":true}"#,
                     "\n",
                 ),
             ),
