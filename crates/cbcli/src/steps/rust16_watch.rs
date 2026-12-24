@@ -75,7 +75,8 @@ fn refusal(ctx: &Ctx, settings: &Value) -> Option<&'static str> {
 }
 
 /// Read all capabilities before the loop record or a catch-up claim can change.
-fn prepare(ctx: &Ctx, settings: &Value) -> Option<Prepared> {
+/// None hands over. `Err` is a final refusal.
+fn prepare(ctx: &Ctx, settings: &Value) -> Option<std::result::Result<Prepared, Outcome>> {
     let root = ctx.root.as_path();
     let state = read_loop_store(root)?;
     let state = careerbrew_setup::value::from_canon(&state);
@@ -95,14 +96,13 @@ fn prepare(ctx: &Ctx, settings: &Value) -> Option<Prepared> {
     let phase = end::phase(root, at).ok()?;
     let (wrap, close) = end::times(root, at).ok()?;
     let mut native_wrap = false;
+    let mut also_ends = false;
     if !matches!(phase, "held" | "ended") {
         let wrapped = careerbrew_projects::truthy(data.get("wrapup"));
         if at >= wrap && !wrapped {
             Wrap::prepare(ctx, at)?;
             // Past the end time the same pass also ends the day.
-            if at >= close && !clock_end_ready(ctx, pages(settings)) {
-                return None;
-            }
+            also_ends = at >= close;
             native_wrap = true;
         }
     }
@@ -166,13 +166,20 @@ fn prepare(ctx: &Ctx, settings: &Value) -> Option<Prepared> {
         .find(|d| work_days.contains(&u64::from(d.weekday().num_days_from_monday())))
         .or_else(|| day.pred_opt())?
         .to_string();
-    Some(Prepared {
+    // Last: this check can refresh a sign-in, so nothing after it may hand over.
+    if also_ends {
+        let ready = clock_end_ready(ctx, pages(settings))?;
+        if ready.code != 0 {
+            return Some(Err(ready));
+        }
+    }
+    Some(Ok(Prepared {
         steps,
         prior,
         live,
         native_wrap,
         reviews,
-    })
+    }))
 }
 
 fn unavailable() -> careerbrew_workexec::ProjectError {
@@ -376,7 +383,10 @@ pub(super) fn run(
         let failed = fail(message, "US-103");
         return Some(out(say_text(failed.stdout.trim_end(), terms), 2));
     }
-    let prepared = prepare(ctx, settings)?;
+    let prepared = match prepare(ctx, settings)? {
+        Ok(prepared) => prepared,
+        Err(stop) => return Some(stop),
+    };
     let result = match action {
         "pass" => prepared.pass(ctx, pin, true),
         "catch-up" => watch::catch_up_with(root, || prepared.pass(ctx, pin, false)),
@@ -398,7 +408,8 @@ pub(super) fn run(
                     Some(settings)
                 });
                 match settings.and_then(|settings| prepare(ctx, &settings)) {
-                    Some(next) => next.pass(ctx, pin, false),
+                    Some(Ok(next)) => next.pass(ctx, pin, false),
+                    Some(Err(_)) => Err(unavailable()),
                     None => resume(count, pin),
                 }
             },

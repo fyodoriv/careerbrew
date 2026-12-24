@@ -392,9 +392,19 @@ pub(in crate::steps) fn clock_end(
     run_end(ctx, pages, false, EndBy::Clock(first))
 }
 
-/// True when an end by clock can run natively from the records as they are.
-pub(in crate::steps) fn clock_end_ready(ctx: &Ctx, pages: bool) -> bool {
-    run_end(ctx, pages, false, EndBy::Check).is_some()
+/// Whether an end by clock can run natively from the records as they are.
+/// None hands over. A non-zero outcome is final: the check already refreshed
+/// a calendar sign-in, so Python must not run the command again.
+pub(in crate::steps) fn clock_end_ready(ctx: &Ctx, pages: bool) -> Option<Outcome> {
+    run_end(ctx, pages, false, EndBy::Check)
+}
+
+/// True when `unlinked_refs` reads `body` as Python does: plain text, plus
+/// precomposed Latin letters, which are word characters in both.
+fn read_as_python(body: &str) -> bool {
+    let latin =
+        |c: char| matches!(c, '\u{c0}'..='\u{d6}' | '\u{d8}'..='\u{f6}' | '\u{f8}'..='\u{24f}');
+    pm_checks::plain_text(&body.replace(latin, "a"))
 }
 
 fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome> {
@@ -498,8 +508,7 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
             ladder: (&ladder, &level),
         };
         let pm = pm_report::draft(root, &saved.day, &settings, &saved.ranked, &workday).ok()?;
-        // `unlinked_refs` reads plain text as Python does.
-        if !pm_checks::plain_text(pm.answer["body"].as_str()?) {
+        if !read_as_python(pm.answer["body"].as_str()?) {
             return None;
         }
         match by {
@@ -569,7 +578,10 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
         check,
     );
     if matches!(by, EndBy::Check) {
-        return checked.then(|| crate::steps::rust16::fail("", "US-106"));
+        if !checked && refresh_started.load(Ordering::Relaxed) {
+            return failed();
+        }
+        return checked.then(|| out(String::new(), 0));
     }
     if claim_failed || (saved.is_none() && refresh_started.load(Ordering::Relaxed)) {
         return failed();

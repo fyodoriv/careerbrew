@@ -1562,6 +1562,82 @@ fn day_loop_refuses_unsupported_work_before_writing() {
 }
 
 /// No settings file: the first pass after the end time wraps and ends.
+/// The end-of-day check refreshes a device sign-in before it can read the
+/// draft, so from there the run must finish or stop, never hand over.
+#[test]
+fn a_late_pass_that_refreshed_a_sign_in_never_hands_over() {
+    strict(NOW);
+    for (id, title, served) in [
+        ("late-latin-draft", "Caf\u{e9} menu", true),
+        ("late-emoji-draft", "Tea \u{1f375} menu", false),
+    ] {
+        let row = format!(
+            "{{\"at\": \"2026-11-20T08:00:00+00:00\", \"id\": \"a\", \"kind\": \"pr\", \"repo\": \"synthetic/demo\", \"title\": \"{title}\", \"url\": \"https://git.example.com/synthetic/demo/pull/1\"}}\n"
+        );
+        let files = [
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            ("day/work-2026-11-20.json", r#"{"wrap_control":{"at":"08:25"}}"#),
+            ("day/2026-11-20.jsonl", row.leak() as &str),
+            (
+                "work/connectors.yaml",
+                "connectors:\n- {kind: outlook, auth: device, client_id: synthetic, token: 'env:CB_SYNTH_REFRESH'}\n",
+            ),
+        ];
+        let mut home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: Box::leak(Box::new(files)),
+        });
+        let fixtures = home._dir.path().join("http");
+        for (host, file, body) in [
+            (
+                "login.microsoftonline.com",
+                "organizations_oauth2_v2.0_token.json",
+                r#"{"access_token":"synthetic","refresh_token":"synthetic","expires_in":3600}"#,
+            ),
+            (
+                "graph.microsoft.com",
+                "v1.0_me_calendarView.json",
+                r#"{"value":[]}"#,
+            ),
+        ] {
+            let folder = fixtures.join(host);
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join(file), body).unwrap();
+        }
+        with_env(
+            &mut home,
+            "CAREERBREW_HTTP_FIXTURES",
+            fixtures.to_str().unwrap(),
+        );
+        with_env(&mut home, "CB_SYNTH_REFRESH", "synthetic");
+        for action in ["pass", "catch-up"] {
+            let args = &["day", "loop", action];
+            if !served {
+                let got = observe(&home, args, &Side::Native);
+                assert_eq!(got.code, Some(2), "{action}: {got:?}");
+                assert!(
+                    got.stdout.contains("could not finish the end of day"),
+                    "{got:?}"
+                );
+                continue;
+            }
+            let measure = |side| {
+                let got = observe(&home, args, &side);
+                let saved = |name| std::fs::read_to_string(home.data.join(name)).unwrap();
+                let day: serde_json::Value =
+                    serde_json::from_str(&saved("day/work-2026-11-20.json")).unwrap();
+                assert_eq!(day["end"]["by"], "clock", "{action}: {got:?}");
+                let log = saved("day/log-2026-11-20.md");
+                assert!(log.contains(title), "{log}");
+                (got.code, log, saved("day/handoff-2026-11-20.json"))
+            };
+            assert_eq!(measure(Side::Native), measure(Side::Python), "{action}");
+        }
+    }
+}
+
 #[test]
 fn day_loop_ends_a_due_day_with_default_settings_like_python() {
     strict(NOW);
