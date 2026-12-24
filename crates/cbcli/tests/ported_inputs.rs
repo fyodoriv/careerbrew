@@ -813,7 +813,7 @@ fn start_without_a_terminal_makes_the_daily_send() {
             reader.get_mut().write_all(answer).unwrap();
         }
     });
-    let start = |native: bool, extra: &[&str]| {
+    let start = |native: bool, args: &[&str]| {
         let mut cmd = if native {
             let mut cmd = Command::new(BIN);
             base(&mut cmd, &h);
@@ -824,14 +824,13 @@ fn start_without_a_terminal_makes_the_daily_send() {
             cmd.env("CAREERBREW_NATIVE", "off");
             cmd
         };
-        cmd.args(["start", "--no-web", "--no-watch", "--no-refresh"])
-            .args(extra)
+        cmd.args(args)
             .env("DO_NOT_TRACK", "0")
             .env("CAREERBREW_POSTHOG_KEY", "phc_synthetic0000")
             .env("CAREERBREW_TELEMETRY_URL", &url);
         let out = cmd.output().unwrap();
         let text = String::from_utf8_lossy(&out.stdout).into_owned();
-        assert_eq!(out.status.code(), Some(0), "{native} {extra:?}: {text}");
+        assert_eq!(out.status.code(), Some(0), "{native} {args:?}: {text}");
         received.try_iter().collect::<Vec<String>>()
     };
     let sides = [false, true].map(|native| {
@@ -839,11 +838,14 @@ fn start_without_a_terminal_makes_the_daily_send() {
         let settings = h.data.join("settings.yaml");
         let text = std::fs::read_to_string(&settings).unwrap();
         std::fs::write(&settings, format!("{text}telemetry_consent: 'yes'\n")).unwrap();
-        assert!(start(native, &["--help"]).is_empty(), "{native}: help sent");
-        let bodies = start(native, &[]);
+        // With more flags the help page is Python's, so ask for it alone.
+        let help = start(native, &["start", "--help"]);
+        assert!(help.is_empty(), "{native}: help sent");
+        let run = ["start", "--no-web", "--no-watch", "--no-refresh"];
+        let bodies = start(native, &run);
         assert_eq!(bodies.len(), 1, "{native}: one send");
         assert!(bodies[0].contains("cli.run"), "{}", bodies[0]);
-        assert!(start(native, &[]).is_empty(), "{native}: one try a day");
+        assert!(start(native, &run).is_empty(), "{native}: one try a day");
         let state = std::fs::read_to_string(h.data.join("telemetry.json")).unwrap();
         let state: serde_json::Value = serde_json::from_str(&state).unwrap();
         let mut keys: Vec<String> = state.as_object().unwrap().keys().cloned().collect();
