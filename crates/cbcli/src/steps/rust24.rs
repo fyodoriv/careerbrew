@@ -3290,18 +3290,6 @@ fn time_source(time: &str) -> Option<&'static str> {
     })
 }
 
-/// True when `pathlib.Path` prints `path` unchanged (no `//`, `/./`,
-/// `/../`, trailing `/` or `/.`), so `wrote <path>` reads the same.
-fn plain_path_text(path: &str) -> bool {
-    path.starts_with('/')
-        && !(path.contains("//")
-            || path.contains("/./")
-            || path.ends_with("/.")
-            || path.contains("/../")
-            || path.ends_with("/..")
-            || (path.len() > 1 && path.ends_with('/')))
-}
-
 /// An int that converts to a float exactly (|n| < 2^53).
 fn small_int(value: &Canon) -> Option<i64> {
     let Canon::Int(n) = value else {
@@ -3342,8 +3330,7 @@ fn baseline_ok(value: Option<&Canon>) -> bool {
         },
         Some(_) => return false,
     };
-    // `{:>5.0f}` of an exact half: keep the rounding rule out of question.
-    (minutes - minutes.trunc()).abs() != 0.5
+    minutes.is_finite()
 }
 
 fn leap(year: u32) -> bool {
@@ -3560,9 +3547,6 @@ fn time_saved_text(data: &Pairs, path: &str) -> Option<String> {
     for (action, _, _) in careerbrew_reports::time_saved::ACTIONS {
         let row = plain_map(get(baselines, action)?)?;
         let minutes = as_f64(get(row, "minutes")?)?;
-        if (minutes - minutes.trunc()).abs() == 0.5 {
-            return None;
-        }
         let Some(Canon::Str(kind)) = get(row, "kind") else {
             return None;
         };
@@ -3581,10 +3565,8 @@ fn time_saved_text(data: &Pairs, path: &str) -> Option<String> {
 }
 
 fn time_saved(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let root = ctx.root.to_str()?;
-    if !plain_path_text(root) {
-        return None;
-    }
+    // Python prints the root as `pathlib` spells it.
+    let root = super::pathlib_str(ctx.root.to_str()?);
     let vault = vault_context()?;
     if vault.root != ctx.root {
         return None;
@@ -6419,13 +6401,13 @@ fn telemetry_consent(restricted: bool, settings: &Pairs, state: &Pairs) -> Optio
 
 /// `telemetry.blocked()` for the default endpoint. An override still
 /// goes to Python for URL validation.
-fn telemetry_blocked(refusal: Option<&'static str>, consent: &str) -> Option<&'static str> {
+fn telemetry_blocked(refusal: Option<&'static str>, consent: &str) -> Option<String> {
     let off = telemetry_env_off()?;
     if !off.is_empty() {
-        return Some(off);
+        return Some(off.to_owned());
     }
     if let Some(why) = refusal {
-        return Some(why);
+        return Some(why.to_owned());
     }
     let installed = careerbrew_setup::redaction::installed()?;
     if installed.iter().any(|plugin| {
@@ -6435,22 +6417,22 @@ fn telemetry_blocked(refusal: Option<&'static str>, consent: &str) -> Option<&'s
             .and_then(|policy| policy.get("telemetry"))
             == Some(&serde_json::Value::Bool(false))
     }) {
-        return Some("a plugin policy forbids telemetry on this machine");
+        return Some("a plugin policy forbids telemetry on this machine".to_owned());
     }
     match consent {
-        "no" => return Some("you said no; turn on: careerbrew telemetry on"),
+        "no" => return Some("you said no; turn on: careerbrew telemetry on".to_owned()),
         "yes" => {}
-        _ => return Some("not answered yet; turn on: careerbrew telemetry on"),
+        _ => return Some("not answered yet; turn on: careerbrew telemetry on".to_owned()),
     }
-    if std::env::var_os("CAREERBREW_TELEMETRY_URL").is_some() {
-        return None;
-    }
+    let Ok(url) = careerbrew_sources::http::parse_url(&telemetry_endpoint()?) else {
+        return Some("the telemetry endpoint is not a valid address".to_owned());
+    };
     let hosts = careerbrew_sources::allowed_hosts().ok()?;
     Some(
-        if careerbrew_sources::http::host_allowed("eu.i.posthog.com", hosts.as_deref()) {
-            ""
+        if careerbrew_sources::http::host_allowed(&url.host, hosts.as_deref()) {
+            String::new()
         } else {
-            "the plugin policy allowed_hosts does not list eu.i.posthog.com"
+            format!("the plugin policy allowed_hosts does not list {}", url.host)
         },
     )
 }
@@ -6500,22 +6482,634 @@ pub(super) fn random_install_id() -> Option<String> {
     Some(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
+const TELEMETRY_UNREADABLE: &str = "Telemetry cannot read its files here, so check machine.yaml, settings.yaml and telemetry.json, then run the command again.";
+
+/// Damaged telemetry input: one sentence instead of a hand-over. A profile
+/// whose redaction terms cannot be read keeps its own path.
+fn telemetry_or_refuse(ctx: &Ctx, run: impl Fn(&Ctx) -> Option<Outcome>) -> Option<Outcome> {
+    ctx.say_terms()?;
+    run(ctx).or_else(|| {
+        Some(Outcome {
+            stdout: format!("error: {TELEMETRY_UNREADABLE}\n"),
+            stderr: String::new(),
+            code: 2,
+            emit_event: false,
+        })
+    })
+}
+
+/// `telemetry.endpoint()`: the collector, or the override.
+fn telemetry_endpoint() -> Option<String> {
+    let Some(url) = std::env::var_os("CAREERBREW_TELEMETRY_URL") else {
+        return Some(TELEMETRY_ENDPOINT.to_owned());
+    };
+    Some(format!("{}/batch/", url.to_str()?.trim_end_matches('/')))
+}
+
+const UNLISTED_COLLECTOR: &str =
+    "the corporate telemetry host must be listed by name in the plugin policy allowed_hosts";
+
+/// `_destination_block`: a corporate machine may still use its own,
+/// non-PostHog collector, when the plugin policy lists that exact host.
+fn destination_refusal(ctx: &Ctx) -> Option<Option<&'static str>> {
+    let refusal = posthog_refusal(ctx)?;
+    if refusal != Some(CORPORATE_POSTHOG_REFUSAL) || posthog_destination("CAREERBREW_TELEMETRY_URL")
+    {
+        return Some(refusal);
+    }
+    Some(corporate_collector_refusal(&telemetry_endpoint()?))
+}
+
+/// The exact-host rule of a corporate machine. The general host check also
+/// allows subdomains and loopback, which is too much here.
+fn corporate_collector_refusal(url: &str) -> Option<&'static str> {
+    // A host that does not decode to ASCII matches no listed name here.
+    let host = careerbrew_voice::models::hostname(url)
+        .and_then(|host| careerbrew_web::acts::unquote(&host))
+        .filter(|host| host.is_ascii())
+        .map(|host| host.to_ascii_lowercase().trim_end_matches('.').to_owned());
+    let Some(host) = host.filter(|host| !host.is_empty()) else {
+        return Some(UNLISTED_COLLECTOR);
+    };
+    if host == "posthog.com" || host.ends_with(".posthog.com") {
+        return Some(CORPORATE_POSTHOG_REFUSAL);
+    }
+    let Ok(policy) = careerbrew_setup::plugins::effective_policy() else {
+        return Some(super::rust02::POLICY_ERROR);
+    };
+    let listed = careerbrew_sources::field(&policy, "allowed_hosts")
+        .and_then(serde_json::Value::as_array)
+        .is_some_and(|hosts| hosts.iter().any(|h| h.as_str() == Some(host.as_str())));
+    (!listed).then_some(UNLISTED_COLLECTOR)
+}
+
+/// `consent()`: with no saved answer a corporate machine is a no, also
+/// when its own collector may be used.
+fn role_consent(ctx: &Ctx, consent: &'static str) -> Option<&'static str> {
+    Some(if consent == "unset" && posthog_refusal(ctx)?.is_some() {
+        "no"
+    } else {
+        consent
+    })
+}
+
+/// Each event not sent yet with the log offset after its line, and the
+/// offset after the last whole line.
+type Pending = (Vec<(serde_json::Value, usize)>, usize);
+
+/// `telemetry.pending()`: the events after the cursor that may leave,
+/// stamped after the yes and within the backlog days.
+fn pending_events(state: &Pairs, log: &Path, install: &str) -> Option<Pending> {
+    let offset = match get(state, "offset") {
+        Some(Canon::Int(n)) => n.to_string().parse::<usize>().unwrap_or(0),
+        Some(Canon::Bool(yes)) => usize::from(*yes),
+        _ => 0,
+    };
+    let none = Some((Vec::new(), offset));
+    let Some(Canon::Str(yes)) = get(state, "telemetry_consent_time").filter(|v| truthy(v)) else {
+        return none;
+    };
+    let data = match std::fs::read(log) {
+        Ok(data) => data,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return none,
+        Err(_) => return None,
+    };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_secs();
+    let cap = crate::events::stamp(now.saturating_sub(30 * 24 * 60 * 60));
+    let since = yes.as_str().max(cap.as_str());
+    let mut end = if offset > data.len() { 0 } else { offset };
+    let mut out = Vec::new();
+    for line in data[end..].split_inclusive(|byte| *byte == b'\n') {
+        if !line.ends_with(b"\n") {
+            break;
+        }
+        end += line.len();
+        if let Ok(row) = serde_json::from_slice::<serde_json::Value>(line) {
+            let event = careerbrew_reports::telemetry::to_event(&row, install, since);
+            if !event.is_null() {
+                out.push((event, end));
+            }
+        }
+    }
+    let skip = out.len().saturating_sub(2000);
+    out.drain(..skip);
+    Some((out, end))
+}
+
+/// `json.dumps(value, indent=1, sort_keys=True)` input.
+fn sorted_json(value: &serde_json::Value) -> crate::registry::Json {
+    use crate::registry::Json;
+    match value {
+        serde_json::Value::Null => Json::Null,
+        serde_json::Value::Bool(yes) => Json::Bool(*yes),
+        serde_json::Value::Number(n) => Json::Number(n.to_string()),
+        serde_json::Value::String(text) => Json::Str(text.clone()),
+        serde_json::Value::Array(items) => Json::Array(items.iter().map(sorted_json).collect()),
+        serde_json::Value::Object(map) => {
+            let mut pairs: Vec<(String, Json)> = map
+                .iter()
+                .map(|(key, value)| (key.clone(), sorted_json(value)))
+                .collect();
+            pairs.sort_by(|a, b| a.0.cmp(&b.0));
+            Json::Object(pairs)
+        }
+    }
+}
+
+/// `json.dumps` separators, `", "` and `": "`, for the request body.
+fn spaced_json(value: &serde_json::Value) -> String {
+    use serde_json::Value;
+    match value {
+        Value::Array(items) => {
+            let items: Vec<String> = items.iter().map(spaced_json).collect();
+            format!("[{}]", items.join(", "))
+        }
+        Value::Object(map) => {
+            let pairs: Vec<String> = map
+                .iter()
+                .map(|(key, value)| {
+                    let key = Value::String(key.clone());
+                    format!("{key}: {}", spaced_json(value))
+                })
+                .collect();
+            format!("{{{}}}", pairs.join(", "))
+        }
+        other => other.to_string(),
+    }
+}
+
+const SINK_SET: &str = "a plugin telemetry sink is set; careerbrew sends nothing to PostHog while it is set (delivery to a company system comes with its own pull request)";
+
+/// `_plugin_sink_guard`: an installed plugin names a sink other than PostHog.
+fn plugin_sink_named() -> Option<bool> {
+    Some(
+        careerbrew_setup::redaction::installed()?
+            .iter()
+            .filter_map(|plugin| plugin.manifest.get("policy")?.get("telemetry_sink"))
+            .any(|sink| sink.get("kind").and_then(|kind| kind.as_str()) != Some("posthog")),
+    )
+}
+
+/// The PostHog half of `telemetry send`; a company sink ran before this.
+pub(super) fn telemetry_send(ctx: &Ctx, dry: bool, json_only: bool) -> Option<Outcome> {
+    telemetry_or_refuse(ctx, |ctx| send_of(ctx, dry, json_only, None))
+}
+
+/// `total` is the daily send's time limit; the rest waits for the next send.
+fn send_of(
+    ctx: &Ctx,
+    dry: bool,
+    json_only: bool,
+    total: Option<std::time::Duration>,
+) -> Option<Outcome> {
+    let terms = ctx.say_terms()?;
+    let done = |stdout: String, code: i32| {
+        let out = Outcome {
+            stdout,
+            stderr: String::new(),
+            code,
+            emit_event: true,
+        };
+        super::said(out, &terms, Said::Lines)
+    };
+    let off = telemetry_env_off()?;
+    if !dry && !off.is_empty() {
+        return done(format!("nothing sent: {off}\n"), 0);
+    }
+    let endpoint = telemetry_endpoint()?;
+    let vault = vault_context()?;
+    let store = vault.store();
+    let settings = stored_settings(&store)?;
+    let settings = plain_map(&settings)?.clone();
+    let path = ctx.root.join("telemetry.json");
+    let log = ctx.root.join("logs/events.jsonl");
+    let mut state = json_map(&store, &path)?;
+    let refusal = destination_refusal(ctx)?;
+    let stamp = refusal.is_none()
+        && matches!(get(&settings, "telemetry_consent"), Some(Canon::Str(a)) if a == "yes")
+        && !get(&state, "telemetry_consent_time").is_some_and(truthy);
+    let consent = telemetry_consent(refusal.is_some() || stamp, &settings, &state)?;
+    let consent = role_consent(ctx, consent)?;
+    let blocked = telemetry_blocked(refusal, consent)?;
+    if stamp {
+        make_dirs(&ctx.root, &["logs"])?;
+        accept_consent(&store, &path, &log)?;
+        state = json_map(&store, &path)?;
+    }
+    let miss = |missing: bool| {
+        if missing {
+            emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
+        }
+    };
+    // `install_id()`: only a log with a yes needs one.
+    let needs_id = log.exists() && get(&state, "telemetry_consent_time").is_some_and(truthy);
+    let install = match get(&state, "install_id") {
+        Some(Canon::Str(id))
+            if id.len() == 32 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) =>
+        {
+            id.clone()
+        }
+        _ => random_install_id()?,
+    };
+    let save = |name: &str, value: Canon| -> Option<()> {
+        let mut state = json_map(&store, &path)?;
+        put(&mut state, name, value);
+        store
+            .write_json_if_changed(&path, &Canon::Map(state))
+            .ok()?;
+        Some(())
+    };
+    let keep_id = || -> Option<()> {
+        if needs_id && get(&state, "install_id") != Some(&Canon::Str(install.clone())) {
+            save("install_id", Canon::Str(install.clone()))?;
+        }
+        Some(())
+    };
+    if dry {
+        let (items, _) = pending_events(&state, &log, &install)?;
+        let (key, missing) = if blocked.is_empty() {
+            send_key()?
+        } else {
+            (None, false)
+        };
+        keep_id()?;
+        miss(missing);
+        let batch: Vec<_> = items.iter().take(500).map(|(e, _)| e.clone()).collect();
+        let why = if !blocked.is_empty() {
+            blocked
+        } else if key.is_none() {
+            TELEMETRY_NO_KEY.to_owned()
+        } else {
+            "on".to_owned()
+        };
+        let preview = serde_json::json!({
+            "url": endpoint,
+            "body": {"api_key": "<posthog_key>", "batch": batch},
+            "events_pending": items.len(),
+            "would_send": why == "on",
+            "why": why,
+        });
+        let mut text = crate::render::py_dumps(&sorted_json(&preview));
+        text.push('\n');
+        if !json_only {
+            text.push_str("dry run: nothing sent\n");
+        }
+        return Some(Outcome {
+            stdout: text,
+            stderr: String::new(),
+            code: 0,
+            emit_event: true,
+        });
+    }
+    if !blocked.is_empty() {
+        return done(format!("nothing sent: {blocked}\n"), 0);
+    }
+    let (key, missing) = send_key()?;
+    let Some(key) = key else {
+        miss(missing);
+        return done(format!("nothing sent: {TELEMETRY_NO_KEY}\n"), 0);
+    };
+    let lock = std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(ctx.root.join("telemetry.lock"))
+        .ok()?;
+    if lock.try_lock().is_err() {
+        return done("nothing sent: another send is running\n".into(), 0);
+    }
+    // Python's gate, read again: an answer or a plugin can change mid-send.
+    let gate = || -> Option<String> {
+        let settings = stored_settings(&store)?;
+        let state = json_map(&store, &path)?;
+        if plugin_sink_named()? {
+            return Some(SINK_SET.to_owned());
+        }
+        let refusal = destination_refusal(ctx)?;
+        let consent = telemetry_consent(refusal.is_some(), plain_map(&settings)?, &state)?;
+        telemetry_blocked(refusal, role_consent(ctx, consent)?)
+    };
+    let stop = |why: String| done(format!("nothing sent: {why}\n"), 0);
+    // Read under the lock: a send that just ended has moved the cursor.
+    let state = json_map(&store, &path)?;
+    let (items, end) = pending_events(&state, &log, &install)?;
+    keep_id()?;
+    let why = gate()?;
+    if !why.is_empty() {
+        return stop(why);
+    }
+    let hosts = careerbrew_sources::allowed_hosts().ok()?;
+    let transport = careerbrew_sources::transport::Transport::from_env();
+    let agent = [("User-Agent", format!("careerbrew/{}", events::version()))];
+    let fail = |name: &str| {
+        emit(
+            ctx,
+            "telemetry.send",
+            &[
+                ("status", "fail"),
+                ("error", &name.to_ascii_lowercase()),
+                ("story", "us-89"),
+            ],
+        );
+        done(
+            format!("send failed ({name}); the events stay queued for the next send\n"),
+            1,
+        )
+    };
+    let mut sent = 0;
+    let deadline = total.map(|total| std::time::Instant::now() + total);
+    for (index, chunk) in items.chunks(500).enumerate() {
+        let wait = deadline.map_or(std::time::Duration::from_secs(10), |end| {
+            end.saturating_duration_since(std::time::Instant::now())
+        });
+        if wait.is_zero() {
+            break;
+        }
+        let batch: Vec<_> = chunk.iter().map(|(e, _)| e.clone()).collect();
+        let body = spaced_json(&serde_json::json!({"api_key": key, "batch": batch}));
+        match gate() {
+            Some(why) if why.is_empty() => {}
+            Some(why) => return stop(why),
+            None => return fail("OSError"),
+        }
+        let posted = transport
+            .within(wait)
+            .post_text(&endpoint, &agent, &body, hosts.as_deref());
+        if let Err(error) = posted {
+            return fail(if error.status.is_some() {
+                "HTTPError"
+            } else {
+                "URLError"
+            });
+        }
+        sent += chunk.len();
+        // The cursor moves only after a 2xx answer.
+        let last = (index + 1) * 500 >= items.len();
+        let offset = if last { end } else { chunk[chunk.len() - 1].1 };
+        if save("offset", Canon::Int((offset as u64).into())).is_none() {
+            return fail("OSError");
+        }
+    }
+    let day = super::rust18::py_now(ctx)
+        .map(|at| at.date_naive().to_string())
+        .unwrap_or_else(|| chrono::Local::now().date_naive().to_string());
+    if (items.is_empty() && save("offset", Canon::Int((end as u64).into())).is_none())
+        || save("last_send_day", Canon::Str(day)).is_none()
+    {
+        return fail("OSError");
+    }
+    emit_json(
+        ctx,
+        "telemetry.send",
+        &[
+            ("count", sent.to_string()),
+            ("status", quoted("ok")),
+            ("story", quoted("us-89")),
+        ],
+    );
+    done(format!("sent {sent} event(s)\n"), 0)
+}
+
+/// `telemetry.resolve_key()`: a valid key, and whether the Keychain entry is
+/// missing.
+fn send_key() -> Option<(Option<String>, bool)> {
+    let value = match std::env::var("CAREERBREW_POSTHOG_KEY") {
+        Ok(value) => Ok(value),
+        Err(std::env::VarError::NotPresent) => {
+            careerbrew_sources::transport::secret("keychain:posthog_key")
+        }
+        Err(std::env::VarError::NotUnicode(_)) => return None,
+    };
+    let (value, missing) = match value {
+        Ok(value) => (value, false),
+        Err(error) if error.class == "MissingSecretError" => (String::new(), true),
+        Err(error) if matches!(error.class, "SecretError" | "OSError") => (String::new(), false),
+        Err(_) => return None,
+    };
+    let body = value.strip_suffix('\n').unwrap_or(&value);
+    let ok = body
+        .strip_prefix("phc_")
+        .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_alphanumeric()));
+    Some((ok.then_some(value), missing))
+}
+
+/// `telemetry.maybe_send()`: at most one try a day, only after a yes and with
+/// a key, three seconds in all. It never fails the command.
+pub(super) fn daily_send(ctx: &Ctx) {
+    let _ = daily(ctx);
+}
+
+fn daily(ctx: &Ctx) -> Option<()> {
+    if !telemetry_env_off()?.is_empty() {
+        return None;
+    }
+    let vault = vault_context()?;
+    let store = vault.store();
+    let now = super::rust18::py_now(ctx)
+        .map(|at| at.date_naive())
+        .unwrap_or_else(|| chrono::Local::now().date_naive());
+    let path = ctx.root.join("telemetry.json");
+    let state = json_map(&store, &path)?;
+    let today = now.to_string();
+    if matches!(get(&state, "last_attempt_day"), Some(Canon::Str(day)) if *day == today) {
+        return None;
+    }
+    // As `blocked()`: a plugin sink stops the send before the first write.
+    if plugin_sink_named()? {
+        return None;
+    }
+    let settings = stored_settings(&store)?;
+    let settings = plain_map(&settings)?;
+    let refusal = destination_refusal(ctx)?;
+    // A yes saved with `config set` has no time yet: Python stamps one.
+    if refusal.is_none()
+        && matches!(get(settings, "telemetry_consent"), Some(Canon::Str(a)) if a == "yes")
+        && !get(&state, "telemetry_consent_time").is_some_and(truthy)
+    {
+        make_dirs(&ctx.root, &["logs"])?;
+        accept_consent(&store, &path, &ctx.root.join("logs/events.jsonl"))?;
+    }
+    let state = json_map(&store, &path)?;
+    let consent = telemetry_consent(refusal.is_some(), settings, &state)?;
+    if !telemetry_blocked(refusal, role_consent(ctx, consent)?)?.is_empty() {
+        return None;
+    }
+    let patch = |name: &str, value: String| -> Option<()> {
+        let mut state = json_map(&store, &path)?;
+        put(&mut state, name, Canon::Str(value));
+        store
+            .write_json_if_changed(&path, &Canon::Map(state))
+            .ok()?;
+        Some(())
+    };
+    patch("last_attempt_day", today)?;
+    let (key, missing) = send_key()?;
+    if missing {
+        emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
+    }
+    key?;
+    // `_record_upgrade`: the first version seen is only the baseline.
+    let version = events::version();
+    let release = |text: &str| {
+        let parts: Vec<&str> = text.split('.').collect();
+        parts.len() == 3
+            && parts
+                .iter()
+                .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+    };
+    let seen = match get(&state, "last_version") {
+        Some(Canon::Str(seen)) => Some(seen.clone()),
+        _ => None,
+    };
+    if seen.as_deref() != Some(version) && release(version) {
+        if let Some(seen) = seen.filter(|seen| release(seen)) {
+            emit_json(
+                ctx,
+                "careerbrew.upgrade",
+                &[("from_version", quoted(&seen)), ("story", quoted("us-89"))],
+            );
+        }
+        patch("last_version", version.to_owned())?;
+    }
+    record_week(ctx, &vault, &state, &patch);
+    send_of(ctx, false, false, Some(std::time::Duration::from_secs(3)))?;
+    Some(())
+}
+
+/// `_record_week`: the counts of the last finished ISO week, once, and only
+/// for a whole week after the current yes. A count that cannot be read is
+/// left out.
+fn record_week(
+    ctx: &Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+    state: &Pairs,
+    patch: &dyn Fn(&str, String) -> Option<()>,
+) -> Option<()> {
+    use careerbrew_reports::review::{Clock, Reader};
+    use chrono::{Datelike, Duration};
+    if !ctx.env.caps.events_on {
+        return None;
+    }
+    let clock = Clock::now(&ctx.root)?;
+    let today = clock.date();
+    let start = today - Duration::days(i64::from(today.weekday().num_days_from_monday()) + 7);
+    let end = start + Duration::days(7);
+    let week = format!(
+        "{}-W{:02}",
+        start.iso_week().year(),
+        start.iso_week().week()
+    );
+    if matches!(get(state, "week_recorded"), Some(Canon::Str(done)) if *done == week) {
+        return None;
+    }
+    let Some(Canon::Str(yes)) = get(state, "telemetry_consent_time") else {
+        return None;
+    };
+    let accepted = chrono::DateTime::parse_from_rfc3339(yes).ok()?;
+    let monday = start
+        .and_hms_opt(0, 0, 0)?
+        .and_local_timezone(*clock.at.offset())
+        .single()?;
+    if monday < accepted {
+        return None;
+    }
+    let reader = Reader {
+        store: vault.store(),
+        root: ctx.root.clone(),
+    };
+    let text = |row: &[(Canon, Canon)], name: &str| -> Option<String> {
+        row.iter().find_map(|(key, value)| match (key, value) {
+            (Canon::Str(key), Canon::Str(value)) if key == name => Some(value.clone()),
+            _ => None,
+        })
+    };
+    let in_week = |row: &Pairs, name: &str| {
+        text(row, name)
+            .and_then(|stamp| clock.local_day(&stamp).ok().flatten())
+            .is_some_and(|day| start <= day && day < end)
+    };
+    let rows = |rel: &str| reader.rows(&reader.path(rel));
+    let days = rows("logs/events.jsonl").map(|rows| {
+        rows.iter()
+            .filter(|row| {
+                text(row, "event").as_deref() == Some("cli.run")
+                    && text(row, "command").is_some_and(|command| {
+                        careerbrew_reports::allowlists::USER_COMMANDS.contains(&command.as_str())
+                    })
+                    && in_week(row, "ts")
+            })
+            .filter_map(|row| text(row, "ts")?.get(..10).map(str::to_owned))
+            .collect::<std::collections::BTreeSet<_>>()
+            .len()
+    });
+    let cards = rows("tutor/card-reviews.jsonl")
+        .map(|rows| rows.iter().filter(|row| in_week(row, "at")).count());
+    let exercises = rows("tutor/exercise-attempts.jsonl").map(|rows| {
+        rows.iter()
+            .filter(|row| get(row, "correct").is_some_and(truthy) && in_week(row, "at"))
+            .filter_map(|row| text(row, "exercise"))
+            .collect::<std::collections::BTreeSet<_>>()
+            .len()
+    });
+    let work_days = std::fs::read_dir(ctx.root.join("day")).map_or(0, |entries| {
+        let (from, to) = (start.to_string(), end.to_string());
+        entries
+            .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+            .filter_map(|name| {
+                Some(
+                    name.strip_prefix("work-")?
+                        .strip_suffix(".json")?
+                        .to_owned(),
+                )
+            })
+            .filter(|day| day.len() == 10 && *day >= from && *day < to)
+            .count()
+    });
+    let evidence = rows("work/evidence.jsonl")
+        .map(|rows| rows.iter().filter(|row| in_week(row, "at")).count());
+    let mut fields = vec![("story", quoted("us-89"))];
+    let counts = [
+        ("days_active", days),
+        ("cards_reviewed", cards),
+        ("exercises_solved", exercises),
+        ("work_days_started", Some(work_days)),
+        ("evidence_items", evidence),
+    ];
+    for (name, count) in counts {
+        if let Some(count) = count {
+            fields.push((name, count.to_string()));
+        }
+    }
+    emit_json(ctx, "careerbrew.week", &fields);
+    patch("week_recorded", week)
+}
+
 /// `telemetry status`. It writes a random install id when none is saved.
 /// Refuses when Python would write a consent time, parse an endpoint
 /// override, or count pending events from the log, its own
 /// `secret.missing` rows included.
 fn telemetry_status(ctx: &Ctx) -> Option<Outcome> {
+    telemetry_or_refuse(ctx, status_of)
+}
+
+fn status_of(ctx: &Ctx) -> Option<Outcome> {
     let from_env = std::env::var_os("CAREERBREW_POSTHOG_KEY").is_some();
-    if std::env::var_os("CAREERBREW_TELEMETRY_URL").is_some() {
-        return None;
-    }
+    let endpoint = telemetry_endpoint()?;
     let vault = vault_context()?;
     let store = vault.store();
     let settings = stored_settings(&store)?;
     let settings = plain_map(&settings)?.clone();
-    let state = json_map(&store, &ctx.root.join("telemetry.json"))?;
-    let refusal = posthog_refusal(ctx)?;
-    let consent = telemetry_consent(refusal.is_some(), &settings, &state)?;
+    let path = ctx.root.join("telemetry.json");
+    let mut state = json_map(&store, &path)?;
+    let refusal = destination_refusal(ctx)?;
+    // A yes saved with `config set` has no time yet: Python stamps one.
+    let stamp = refusal.is_none()
+        && matches!(get(&settings, "telemetry_consent"), Some(Canon::Str(a)) if a == "yes")
+        && !get(&state, "telemetry_consent_time").is_some_and(truthy);
+    let consent = telemetry_consent(refusal.is_some() || stamp, &settings, &state)?;
+    let consent = role_consent(ctx, consent)?;
     let blocked = telemetry_blocked(refusal, consent)?;
     // `install_id()` writes a new random id unless one is saved.
     let saved = match get(&state, "install_id") {
@@ -6536,13 +7130,13 @@ fn telemetry_status(ctx: &Ctx) -> Option<Outcome> {
         Some(_) => return None,
     }
     let log = ctx.root.join("logs").join("events.jsonl");
-    let log_exists = match std::fs::metadata(&log) {
-        Ok(_) => true,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
-        Err(_) => return None,
-    };
-    if log_exists && get(&state, "telemetry_consent_time").is_some_and(truthy) {
+    if std::fs::metadata(&log).is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound) {
         return None;
+    }
+    if stamp {
+        make_dirs(&ctx.root, &["logs"])?;
+        accept_consent(&store, &path, &log)?;
+        state = json_map(&store, &path)?;
     }
     let since = match state_text(&state, "telemetry_consent_time", "")? {
         text if text.is_empty() => String::new(),
@@ -6560,10 +7154,6 @@ fn telemetry_status(ctx: &Ctx) -> Option<Outcome> {
         (has_key, source, 0)
     } else {
         let (has_key, missing) = telemetry_keychain_key()?;
-        // After a yes, Python counts its own `secret.missing` rows as pending.
-        if missing && get(&state, "telemetry_consent_time").is_some_and(truthy) {
-            return None;
-        }
         let lookups = if blocked.is_empty() { 2 } else { 1 };
         let source = if has_key { "keychain" } else { "none" };
         (has_key, source, if missing { lookups } else { 0 })
@@ -6577,24 +7167,31 @@ fn telemetry_status(ctx: &Ctx) -> Option<Outcome> {
             let id = fresh?;
             let mut next = state.clone();
             put(&mut next, "install_id", Canon::Str(id.clone()));
-            store
-                .write_json_if_changed(&ctx.root.join("telemetry.json"), &Canon::Map(next))
-                .ok()?;
+            store.write_json_if_changed(&path, &Canon::Map(next)).ok()?;
             id
         }
     };
-    for _ in 0..misses {
+    // Python counts after its first lookup, so that `secret.missing` row
+    // is pending and the second one is not.
+    let early = usize::from(misses == 2);
+    for _ in 0..early {
+        emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
+    }
+    let pending = pending_events(&json_map(&store, &path)?, &log, &install)?
+        .0
+        .len();
+    for _ in early..misses {
         emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
     }
     let (on, why) = if !blocked.is_empty() {
         (false, blocked)
     } else if !has_key {
-        (false, TELEMETRY_NO_KEY)
+        (false, TELEMETRY_NO_KEY.to_owned())
     } else {
-        (true, "on")
+        (true, "on".to_owned())
     };
     let out = format!(
-        "telemetry: {} ({why})\nconsent: {consent}{since}  key: {source}\nendpoint: {TELEMETRY_ENDPOINT}  install id: {install} (random)\npending: 0 event(s); last send: {last}\nsee exactly what would be sent: careerbrew telemetry send --dry-run\n",
+        "telemetry: {} ({why})\nconsent: {consent}{since}  key: {source}\nendpoint: {endpoint}  install id: {install} (random)\npending: {pending} event(s); last send: {last}\nsee exactly what would be sent: careerbrew telemetry send --dry-run\n",
         if on { "on" } else { "off" }
     );
     said(out, 0)
@@ -6607,6 +7204,152 @@ fn consent_offset(log: &Path) -> Option<usize> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(0),
         Err(_) => None,
     }
+}
+
+/// What `telemetry.ask_on_start` does on this terminal.
+pub(super) enum StartQuestion {
+    /// Nothing to ask; `missing` when Python would log the absent key.
+    Skip { missing: bool },
+    /// Consent is unset and a key is here: ask after the start's writes.
+    Ask,
+}
+
+/// The question's conditions, read before any write. None hands the start
+/// to Python: a saved yes (it sends after the command), or settings or a
+/// role this cannot read for certain.
+pub(super) fn start_question(ctx: &Ctx) -> Option<StartQuestion> {
+    let skip = StartQuestion::Skip { missing: false };
+    if !telemetry_env_off()?.is_empty() {
+        return Some(skip);
+    }
+    let vault = vault_context()?;
+    let store = vault.store();
+    let settings = stored_settings(&store)?;
+    let saved = plain_map(&settings)?;
+    match get(saved, "telemetry_consent") {
+        Some(Canon::Str(answer)) if answer == "no" => return Some(skip),
+        Some(Canon::Str(answer)) if answer == "yes" => return None,
+        _ => {}
+    }
+    if get(saved, "telemetry") == Some(&Canon::Bool(false)) {
+        return Some(skip);
+    }
+    match posthog_refusal(ctx)? {
+        None => {}
+        Some(CORPORATE_POSTHOG_REFUSAL) => return Some(skip),
+        Some(_) => return None,
+    }
+    let (has_key, missing) = if std::env::var_os("CAREERBREW_POSTHOG_KEY").is_some() {
+        (telemetry_key()?.0, false)
+    } else {
+        telemetry_keychain_key()?
+    };
+    if !has_key {
+        return Some(StartQuestion::Skip { missing });
+    }
+    // A yes writes these: each must be readable before the start begins.
+    editable_settings(&ctx.root, &store)?;
+    json_map(&store, &ctx.root.join("telemetry.json"))?;
+    consent_offset(&ctx.root.join("logs/events.jsonl"))?;
+    Some(StartQuestion::Ask)
+}
+
+const TELEMETRY_QUESTION: &str = "Share anonymous usage counts? [y/n] ";
+
+/// `_ask_locked`: the question on stderr, at most once a day and three
+/// times. It never fails the start, as in Python.
+pub(super) fn ask_on_start(ctx: &Ctx) {
+    let _ = ask_locked(ctx);
+}
+
+fn ask_locked(ctx: &Ctx) -> Option<()> {
+    let lock = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(ctx.root.join("telemetry-ask.lock"))
+        .ok()?;
+    // Another terminal is asking now.
+    lock.try_lock().ok()?;
+    let vault = vault_context()?;
+    let store = vault.store();
+    let settings = stored_settings(&store)?;
+    if matches!(
+        get(plain_map(&settings)?, "telemetry_consent"),
+        Some(Canon::Str(answer)) if answer == "yes" || answer == "no"
+    ) {
+        return None;
+    }
+    let path = ctx.root.join("telemetry.json");
+    let mut state = json_map(&store, &path)?;
+    let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
+    let asked = match get(&state, "ask_count") {
+        Some(Canon::Int(n)) => n.to_string().parse::<u64>().ok()?,
+        Some(other) if truthy(other) => return None,
+        _ => 0,
+    };
+    if matches!(get(&state, "asked_day"), Some(Canon::Str(day)) if *day == today) || asked >= 3 {
+        return None;
+    }
+    put(&mut state, "asked_day", Canon::Str(today));
+    put(&mut state, "ask_count", Canon::Int((asked + 1).into()));
+    store
+        .write_json_if_changed(&path, &Canon::Map(state))
+        .ok()?;
+    eprint!(
+        "\ncareerbrew: share anonymous usage counts?\n  What is sent: {TELEMETRY_WHAT}.\n  What is never sent: {TELEMETRY_NEVER}.\n  Where it goes: {TELEMETRY_WHERE}.\n  See the exact request first: careerbrew telemetry send --dry-run\n  Change it any time: careerbrew telemetry on | off (or DO_NOT_TRACK=1)\n"
+    );
+    for _ in 0..3 {
+        eprint!("{TELEMETRY_QUESTION}");
+        let mut line = String::new();
+        std::io::stdin().read_line(&mut line).ok()?;
+        match line.trim().to_lowercase().as_str() {
+            "y" | "yes" => return answer_yes(ctx, &store, &path),
+            "n" | "no" => {
+                save_consent(ctx, &store, "no")?;
+                eprintln!(
+                    "Telemetry is off. Nothing is sent. Change it any time: careerbrew telemetry on"
+                );
+                return Some(());
+            }
+            "" => break,
+            _ => {}
+        }
+    }
+    eprintln!("No answer. Nothing is sent. Answer later: careerbrew telemetry on | off");
+    Some(())
+}
+
+fn save_consent(ctx: &Ctx, store: &Store, answer: &str) -> Option<()> {
+    let settings = editable_settings(&ctx.root, store)?;
+    edit_setting(
+        &ctx.root,
+        store,
+        &settings,
+        "telemetry_consent",
+        Some(Canon::Str(answer.into())),
+    )?;
+    emit(ctx, "config.set", &[("status", "ok")]);
+    Some(())
+}
+
+/// `set_consent("yes")`: the refusal of a destination, else the answer, the
+/// consent clock and the saved install numbers.
+fn answer_yes(ctx: &Ctx, store: &Store, path: &Path) -> Option<()> {
+    if let Some(why) = destination_refusal(ctx)? {
+        eprintln!("{why}");
+        return Some(());
+    }
+    save_consent(ctx, store, "yes")?;
+    accept_consent(store, path, &ctx.root.join("logs/events.jsonl"))?;
+    let state = json_map(store, path)?;
+    if !get(&state, "install_sent").is_some_and(truthy)
+        && matches!(get(&state, "install"), Some(Canon::Map(_)))
+        && ctx.env.caps.events_on
+    {
+        emit_install(ctx, store, path, "personal")?;
+    }
+    eprintln!("Thank you. Telemetry is on. Change it any time: careerbrew telemetry off");
+    Some(())
 }
 
 /// The consent clock follows events.utc_now even when the planner is pinned.
@@ -6624,6 +7367,102 @@ fn accept_consent(store: &Store, path: &Path, log: &Path) -> Option<()> {
     put(&mut state, "offset", Canon::Int((offset as u64).into()));
     store.write_json_if_changed(path, &Canon::Map(state)).ok()?;
     Some(())
+}
+
+/// `telemetry._emit_install()`: the one install event, after a yes, then
+/// the mark that stops a second one.
+fn emit_install(ctx: &Ctx, store: &Store, path: &Path, tier: &str) -> Option<()> {
+    let state = json_map(store, path)?;
+    let install = match get(&state, "install") {
+        Some(Canon::Map(install)) if !get(&state, "install_sent").is_some_and(truthy) => install,
+        _ => return Some(()),
+    };
+    let duration = match get(install, "duration_ms") {
+        Some(value @ Canon::Int(_)) => value.clone(),
+        _ => Canon::Int(0u64.into()),
+    };
+    let ok = matches!(get(install, "ok"), Some(Canon::Bool(true)));
+    super::unowned::emit_fields(
+        &ctx.root,
+        "careerbrew.install",
+        &[
+            ("duration_ms", duration),
+            ("ok", Canon::Bool(ok)),
+            ("tier", Canon::Str(tier.to_owned())),
+            ("story", Canon::Str("us-89".to_owned())),
+        ],
+    );
+    let mut next = json_map(store, path)?;
+    put(&mut next, "install_sent", Canon::Bool(true));
+    store.write_json_if_changed(path, &Canon::Map(next)).ok()?;
+    Some(())
+}
+
+/// `telemetry record-install` with no off switch: save the numbers, and
+/// emit them once when the saved answer is yes. None hands over before any
+/// write.
+pub(super) fn record_install(ctx: &Ctx, started: i64, ok: bool) -> Option<Outcome> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?;
+    let duration = i64::try_from(now.as_millis()).ok()?.checked_sub(started);
+    let Some(duration) = duration.filter(|ms| (0..=86_400_000).contains(ms)) else {
+        return said(
+            "error: --started must be a time in the last day, in epoch milliseconds\n".into(),
+            2,
+        );
+    };
+    let vault = vault_context()?;
+    let store = vault.store();
+    let path = ctx.root.join("telemetry.json");
+    let mut state = json_map(&store, &path)?;
+    let saved = "install numbers saved locally (they leave only after a yes)\n";
+    let kept = match get(&state, "install") {
+        Some(Canon::Map(install)) => Some((
+            !install.is_empty(),
+            matches!(get(install, "ok"), Some(Canon::Bool(true))),
+        )),
+        None | Some(Canon::Null) => None,
+        Some(_) => return None,
+    };
+    if get(&state, "install_sent").is_some_and(truthy) || kept.is_some_and(|(_, ok)| ok) {
+        let line = if kept.is_some_and(|(any, _)| any) {
+            saved
+        } else {
+            "install numbers not recorded (an off switch is set)\n"
+        };
+        return said(line.into(), 0);
+    }
+    let settings = stored_settings(&store)?;
+    let yes = matches!(
+        get(plain_map(&settings)?, "telemetry_consent"),
+        Some(Canon::Str(answer)) if answer == "yes"
+    );
+    // `_role()`: a role this cannot read for certain goes to Python.
+    let tier = match yes.then(|| posthog_refusal(ctx)) {
+        None => "",
+        Some(Some(None)) => "personal",
+        Some(Some(Some(CORPORATE_POSTHOG_REFUSAL))) => "corporate",
+        Some(_) => return None,
+    };
+    put(
+        &mut state,
+        "install",
+        Canon::Map(vec![
+            (
+                Canon::Str("duration_ms".into()),
+                Canon::Int((duration as u64).into()),
+            ),
+            (Canon::Str("ok".into()), Canon::Bool(ok)),
+        ]),
+    );
+    store
+        .write_json_if_changed(&path, &Canon::Map(state))
+        .ok()?;
+    if yes {
+        emit_install(ctx, &store, &path, tier)?;
+    }
+    said(saved.into(), 0)
 }
 
 /// The default destinations are PostHog. Leave company endpoints and
@@ -6684,10 +7523,11 @@ pub(super) fn posthog_refusal(ctx: &Ctx) -> Option<Option<&'static str>> {
 }
 
 fn telemetry_on(ctx: &Ctx) -> Option<Outcome> {
-    if !posthog_destination("CAREERBREW_TELEMETRY_URL") {
-        return None;
-    }
-    let refusal = posthog_refusal(ctx)?;
+    telemetry_or_refuse(ctx, turn_on)
+}
+
+fn turn_on(ctx: &Ctx) -> Option<Outcome> {
+    let refusal = destination_refusal(ctx)?;
     if let Some(why) = refusal {
         return Some(Outcome {
             stdout: format!("error: {why}\n"),
@@ -6712,14 +7552,26 @@ fn telemetry_on(ctx: &Ctx) -> Option<Outcome> {
         && matches!(get(&state, "install"), Some(Canon::Map(_)))
         && off.is_empty()
         && ctx.env.caps.events_on;
-    if install_left {
+    if install_left
+        && matches!(
+            get(&state, "install"),
+            Some(Canon::Map(install)) if matches!(get(install, "duration_ms"), Some(Canon::Bool(_)))
+        )
+    {
         return None;
     }
     let blocked = telemetry_blocked(refusal, "yes")?;
+    let mut missing = false;
     let note = if !blocked.is_empty() {
         format!("note: nothing is sent while {blocked}\n")
     } else {
-        let (has_key, _) = telemetry_key()?;
+        let has_key = if std::env::var_os("CAREERBREW_POSTHOG_KEY").is_some() {
+            telemetry_key()?.0
+        } else {
+            let (has_key, absent) = telemetry_keychain_key()?;
+            missing = absent;
+            has_key
+        };
         if has_key {
             String::new()
         } else {
@@ -6742,6 +7594,17 @@ fn telemetry_on(ctx: &Ctx) -> Option<Outcome> {
             "oserror",
             "could not record the consent time",
         );
+    }
+    if install_left && emit_install(ctx, &store, &path, "personal").is_none() {
+        return cli_error(
+            ctx,
+            "telemetry.on",
+            "oserror",
+            "could not record the install event",
+        );
+    }
+    if missing {
+        emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
     }
     said(
         format!(

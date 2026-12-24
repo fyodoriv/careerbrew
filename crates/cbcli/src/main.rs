@@ -135,6 +135,12 @@ fn main() {
             Some(command) => events::emit_command(&env.caps, command, outcome.code == 0, ms),
             None => events::emit(&env.caps, ms),
         }
+        // After the `cli.run` row, as `cli.main` does.
+        // A help page is no run: Python's parser exits before the send.
+        let help = args.iter().any(|arg| arg == "-h" || arg.starts_with("--h"));
+        if outcome.code == 0 && !help && careerbrew_cli::command_name(&args) == Some("start") {
+            careerbrew_cli::steps::daily_send(&env);
+        }
     }
     // `--version` and `where` never reach Python, and launchers ask them often.
     if args != ["--version"]

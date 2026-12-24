@@ -672,7 +672,8 @@ fn assert_usage_error(args: &[&str]) {
     assert_eq!(python.code, Some(2));
     assert_eq!(python.files, before);
     let native = observe(&home, args, &Side::Native);
-    assert_eq!(native.code, Some(64));
+    // Native words the usage error or leaves it to Python.
+    assert!(matches!(native.code, Some(2 | 64)), "{args:?}");
     assert_eq!(native.files, before);
     let console = observe(&home, args, &Side::Console);
     assert_eq!(console.code, python.code);
@@ -1738,10 +1739,11 @@ fn privacy_scan_compares_the_index_and_working_tree_of_an_explicit_checkout() {
     fs::write(&file, "Example document.\n").unwrap();
     assert!(compare(&staged, 1, "index only").contains("example.txt:2:"));
     assert!(compare(&scan, 1, "staged finding survives working edit").contains("example.txt:2:"));
-    assert_refused_unwritten(
-        &home,
+    // A test run has no controlling terminal, so the reveal stops.
+    compare(
         &["privacy", "scan", "--repo", name, "--show"],
-        "terminal reveal",
+        2,
+        "reveal needs a terminal",
     );
 }
 

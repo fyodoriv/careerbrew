@@ -769,6 +769,23 @@ pub(super) fn readable(ctx: &Ctx, id: &str) -> Option<()> {
     row_lists_ok(row).then_some(())
 }
 
+/// A queue that reads in full and holds no notification `id`: Python's
+/// "no notification" error.
+pub(super) fn unknown_notification(ctx: &Ctx, id: &str) -> Option<bool> {
+    if !event_version_ok() || !printable(id) {
+        return None;
+    }
+    if !notify_settings_ok(&read_yaml(&ctx.root, "settings.yaml")?) {
+        return None;
+    }
+    let (state, items, _) = notify_state(&ctx.root)?;
+    let known = |row: &Canon| matches!(row, Canon::Map(_)) && string(row, "id").is_some();
+    if !plain(&state) || !items.iter().all(known) {
+        return None;
+    }
+    Some(!items.iter().any(|row| string(row, "id") == Some(id)))
+}
+
 /// Apply a project source or a feed rule with the locked inbox plan.
 fn accept_notification_suggestion(ctx: &Ctx, id: &str) -> careerbrew_live::Result<()> {
     use careerbrew_day::inbox::{self, Action, Stop};

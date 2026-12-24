@@ -1214,7 +1214,7 @@ pub(super) fn evidence_sources(
 /// The usual `work collect`; None refuses.
 pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
     let mut refreshed = false;
-    collect(ctx, &mut refreshed).or_else(|| {
+    collect(ctx, &mut refreshed, None).or_else(|| {
         refreshed.then(|| Outcome {
             stdout: String::new(),
             stderr: "error: collection could not finish after an external operation. Check the connector and collection inputs before retrying.\n".into(),
@@ -1224,7 +1224,23 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
     })
 }
 
-fn collect(ctx: &Ctx, refreshed: &mut bool) -> Option<Outcome> {
+/// `evidence.collect()` as `checkup` runs it: the counts `(new, errors)`,
+/// with no memory sync, run page or `cli.run` row. None refuses before any
+/// write; Some(None) is a failure after a write or a used sign-in.
+pub(super) fn collect_step(ctx: &Ctx) -> Option<Option<(i64, i64)>> {
+    let mut refreshed = false;
+    let mut counts = None;
+    match collect(ctx, &mut refreshed, Some(&mut counts)) {
+        Some(_) => Some(counts),
+        None => refreshed.then_some(None),
+    }
+}
+
+fn collect(
+    ctx: &Ctx,
+    refreshed: &mut bool,
+    step: Option<&mut Option<(i64, i64)>>,
+) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let root = ctx.root.as_path();
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
@@ -1314,7 +1330,7 @@ fn collect(ctx: &Ctx, refreshed: &mut bool) -> Option<Outcome> {
         Some(_) => None,
     };
     // A hand-over here must not repeat a source or see its own evidence.
-    let report = if flag("run_pages")? {
+    let report = if step.is_none() && flag("run_pages")? {
         let folder = root.join("out/reports");
         let kept = summaries(&folder)?;
         let seq = kept
@@ -1328,7 +1344,7 @@ fn collect(ctx: &Ctx, refreshed: &mut bool) -> Option<Outcome> {
     } else {
         None
     };
-    let memory_sync = flag("project_memory_sync")?;
+    let memory_sync = step.is_none() && flag("project_memory_sync")?;
     // `may_show_business`: a terminal or a plugin policy that lets agents
     // read business text (no web request here).
     let allowed = ctx.terminal() || careerbrew_setup::redaction::agent_may_read_business(&plugins)?;
@@ -1524,6 +1540,15 @@ fn collect(ctx: &Ctx, refreshed: &mut bool) -> Option<Outcome> {
             ("status", F::S("ok")),
         ],
     );
+    if let Some(slot) = step {
+        *slot = Some((new, errors));
+        return Some(Outcome {
+            stdout: String::new(),
+            stderr: String::new(),
+            code: 0,
+            emit_event: false,
+        });
+    }
     let Ok(memory) = careerbrew_memory::memory_sync::sync_out(root, allowed) else {
         return Some(save_error("project memory", None));
     };

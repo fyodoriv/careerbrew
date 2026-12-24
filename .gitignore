@@ -305,6 +305,7 @@ __pycache__/
 !/crates/cbcli/tests/handover.rs
 !/crates/cbcli/tests/day_next_urgent.rs
 !/crates/cbcli/tests/open_report.rs
+!/crates/cbcli/tests/ported_inputs.rs
 !/crates/cbcli/tests/fixtures/
 /crates/cbcli/tests/fixtures/*
 !/crates/cbcli/tests/fixtures/day_end.json

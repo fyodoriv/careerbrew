@@ -204,19 +204,16 @@ fn draft_commands_refuse_what_they_cannot_match() {
     let mut tilde = route(&home, "ask-link.txt", "directory.json", &[]);
     tilde[3] = "~/synthetic-ask.txt".to_owned();
     cases.push(tilde);
-    // A missing required flag: argparse's usage error.
-    cases.push(vec![
-        "draft".into(),
-        "route".into(),
-        "--ask".into(),
-        path(&home, "ask-link.txt"),
-    ]);
     for args in &cases {
         let argv: Vec<&str> = args.iter().map(String::as_str).collect();
         let direct = observe(&home, &argv, &Side::Native);
         assert_eq!(direct.code, Some(64), "{args:?} must refuse");
         same(&home, args, false, "draft.route");
     }
+    // A missing required flag: argparse's usage error, worded natively.
+    let ask = path(&home, "ask-link.txt");
+    let missing = observe(&home, &["draft", "route", "--ask", &ask], &Side::Native);
+    assert_eq!(missing.code, Some(2));
 }
 
 // ---------- "privacy.scan" --file ----------
@@ -330,12 +327,19 @@ fn privacy_scan_finds_a_plugin_term() {
     }
 }
 
+/// Drafts that are not plain ASCII, odd spellings of a path, a missing
+/// draft and a mix of `--file` with repo options answer as Python does.
 #[test]
-fn privacy_scan_refuses_what_it_cannot_match() {
+fn privacy_scan_of_ordinary_drafts_matches_python() {
     strict(NOW);
     let (home, drafts) = scan_home();
-    let accent = outside(&home, "accent.md", "caf\u{e9} notes\n".as_bytes());
+    let accent = outside(
+        &home,
+        "accent.md",
+        "caf\u{e9} notes \u{2014} \u{1f600}\n".as_bytes(),
+    );
     let wide = outside(&home, "wide.md", "\u{ff50}rivate/x\n".as_bytes());
+    let joined = outside(&home, "r\u{e9}sum\u{e9}.md", "\u{e9}private/x\n".as_bytes());
     let missing = format!("{}/missing.md", home.home.display());
     let doubled = drafts[0].replacen('/', "//", 1);
     let cases = vec![
@@ -343,27 +347,26 @@ fn privacy_scan_refuses_what_it_cannot_match() {
         scan(&[&drafts[0], &missing], &[]),
         scan(&[&accent], &[]),
         scan(&[&wide], &[]),
+        scan(&[&joined], &[]),
         scan(&["~/clean.md"], &[]),
         scan(&[&doubled], &[]),
         scan(&[&drafts[0]], &["--staged"]),
         scan(&[&drafts[0]], &["--repo", "."]),
-        // The repo scan runs `git`.
-        scan(&[], &[]),
-        scan(&[], &["--staged"]),
+        scan(&[&drafts[0]], &["--show"]),
     ];
     for args in &cases {
-        let argv: Vec<&str> = args.iter().map(String::as_str).collect();
-        assert_eq!(
-            observe(&home, &argv, &Side::Native).code,
-            Some(64),
-            "{args:?} must refuse"
-        );
+        same(&home, args, true, "privacy.scan");
     }
-    // Compare Python and the console script on the forms without a git
-    // walk of the repo.
-    for args in &cases[..8] {
-        same(&home, args, false, "privacy.scan");
-    }
+}
+
+/// `--show` writes each matched text to the terminal, after its line.
+#[test]
+fn privacy_scan_show_on_a_terminal_matches_python() {
+    strict(NOW);
+    let (home, drafts) = scan_home();
+    let args = scan(&[&drafts[1]], &["--show"]);
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    assert_same_tty(&home, &args, "privacy.scan");
 }
 
 /// Negative control for the scan: a clean draft and a leaking one differ
@@ -499,6 +502,94 @@ fn data_edit_without_a_terminal_matches_python() {
     }
 }
 
+/// A wave home whose `$EDITOR` is a shell script that edits `$1`.
+fn edit_home(script: &str) -> Home {
+    let mut home = wave_home();
+    let path = home._dir.path().join("editor.sh");
+    std::fs::write(&path, script).unwrap();
+    with_env(
+        &mut home,
+        "EDITOR",
+        &format!("/bin/sh '{}'", path.display()),
+    );
+    home
+}
+
+/// "data.edit" in a terminal: the saved file, the line and the events.
+#[test]
+fn data_edit_in_a_terminal_matches_python() {
+    strict(NOW);
+    for (script, file) in [
+        ("printf 'long_term: [a]\\n' > \"$1\"\n", "goals.yaml"),
+        (
+            "printf 'long_term: []\\r\\nx: 1\\r\\n' > \"$1\"\n",
+            "goals.yaml",
+        ),
+        ("printf 'more\\n' >> \"$1\"\n", "work/notes.md"),
+        ("exit 0\n", "work/notes.md"),
+    ] {
+        assert_same_tty(&edit_home(script), &["data", "edit", file], "data.edit");
+    }
+}
+
+/// An editor that cannot start gives Python's error line.
+#[test]
+fn data_edit_with_a_missing_editor_matches_python() {
+    strict(NOW);
+    let mut home = wave_home();
+    with_env(&mut home, "EDITOR", "careerbrew-no-such-editor --wait");
+    assert_same_tty(&home, &["data", "edit", "goals.yaml"], "data.edit");
+}
+
+/// A failed editor or an unreadable edit saves nothing on either side, and no
+/// plaintext copy of the record stays under `.edit/`.
+#[test]
+fn data_edit_that_saves_nothing_matches_python() {
+    strict(NOW);
+    for (script, code) in [
+        ("printf 'changed\\n' > \"$1\"\nexit 3\n", 1),
+        ("printf 'a: [\\n' > \"$1\"\n", 2),
+    ] {
+        let home = edit_home(script);
+        let args = ["data", "edit", "goals.yaml"];
+        let python = observe_tty(&home, &args, &Side::Python);
+        let native = observe_tty(&home, &args, &Side::Native);
+        assert_eq!(native.code, Some(code), "{native:?}");
+        assert_ne!(python.code, Some(0), "{python:?}");
+        let saved = std::fs::read_to_string(home.data.join("goals.yaml")).unwrap();
+        assert_eq!(saved, "long_term: []\n");
+        let left = std::fs::read_dir(home.data.join(".edit")).unwrap().count();
+        assert_eq!(left, 0, "{native:?}");
+    }
+}
+
+/// The saved line names the file, so a sensitive term in the name is redacted
+/// as Python redacts it.
+#[test]
+fn data_edit_redacts_the_saved_line_like_python() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "data-edit-redacted-name",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "plugins.lock.json",
+                r#"{"plugins": {"demo": {"origin": "plugin:demo"}}}"#,
+            ),
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\nsensitive_terms: terms.txt\n",
+            ),
+            ("plugins/demo/terms.txt", "Cinderholt\n"),
+            ("work/Cinderholt.md", "synthetic\n"),
+        ],
+    });
+    with_env(&mut home, "EDITOR", "true");
+    let args = ["data", "edit", "work/Cinderholt.md"];
+    assert_same_tty(&home, &args, "data.edit");
+}
+
 /// "secret.set" from a pipe: the refusal line and exit 3, nothing stored.
 #[test]
 fn secret_set_from_a_pipe_matches_python() {
@@ -600,8 +691,13 @@ fn privacy_scan_reports_terms_as_python() {
         same(&home, &args, true, "privacy.scan terms");
     }
     let shown = scan(&[&hits], &["--show"]);
-    let argv: Vec<&str> = shown.iter().map(String::as_str).collect();
-    assert_eq!(observe(&home, &argv, &Side::Native).code, Some(64));
+    // With no terminal both sides refuse to print the matched text.
+    same(
+        &home,
+        &shown,
+        true,
+        "privacy.scan --show without a terminal",
+    );
 }
 
 /// Negative control: a missing and an existing data file differ in output.
@@ -746,4 +842,36 @@ test "$line" = "add-generic-password -U -s synth-service -a synth-user -w fixtur
         2,
         "secret backend keychain is not allowed by plugin policy (allowed: ['op'])",
     );
+}
+
+/// "metrics.time-saved", "time.baseline" and "checklist" in a used home: a
+/// data folder named with a trailing slash and hand-typed half minutes.
+#[test]
+fn time_commands_in_a_used_home_match_python() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "time-used",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\ntime_baseline_pm_update: 12.5\ntime_baseline_standup: 7.5\n",
+            ),
+            (
+                "logs/events.jsonl",
+                "{\"event\": \"cli.run\", \"status\": \"ok\", \"saves\": \"pm_update\", \"ms\": 4000, \"ts\": \"2026-11-17T10:00:00Z\"}\n",
+            ),
+        ],
+    });
+    let slashed = format!("{}/", home.data.display());
+    with_env(&mut home, "CAREERBREW_HOME", &slashed);
+    for args in [
+        &["metrics", "time-saved"][..],
+        &["metrics", "time-saved", "--json"],
+        &["checklist"],
+        &["time", "baseline", "inbox", "9"],
+    ] {
+        assert_same(&home, args, true, "time commands");
+    }
 }

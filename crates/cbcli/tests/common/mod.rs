@@ -689,9 +689,18 @@ pub fn terminal_pair() -> (std::fs::File, std::fs::File) {
 
 /// Capture the native binary through a real terminal in Python-free suites.
 pub fn native_terminal(home: &Home, args: &[&str]) -> Observed {
-    use std::{io::Read, process::Command};
+    native_terminal_typed(home, args, "")
+}
+
+/// `native_terminal` with `typed` waiting on the terminal for the command.
+pub fn native_terminal_typed(home: &Home, args: &[&str], typed: &str) -> Observed {
+    use std::{
+        io::{Read, Write},
+        process::Command,
+    };
     restore(home);
     let (mut reader, terminal) = terminal_pair();
+    reader.write_all(typed.as_bytes()).unwrap();
     let mut cmd = Command::new(BIN);
     base(&mut cmd, home);
     let mut child = cmd

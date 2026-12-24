@@ -3632,6 +3632,16 @@ fn corporate_or_unreadable_role_blocks_posthog_even_after_a_yes() {
     }
 }
 
+fn assert_unreadable(got: &Observed) {
+    assert_eq!(got.code, Some(2), "{got:?}");
+    assert!(
+        got.stdout
+            .starts_with("error: Telemetry cannot read its files"),
+        "{got:?}"
+    );
+    assert!(got.events.is_empty(), "{got:?}");
+}
+
 #[test]
 fn corporate_guard_never_trusts_a_duplicate_role() {
     strict(NOW);
@@ -3642,11 +3652,10 @@ fn corporate_guard_never_trusts_a_duplicate_role() {
         let h = machine_telemetry_home(machine);
         let args = ["telemetry", "on"];
         let got = observe_env(&h, &args, &Side::Native, TRACK_NO_KEY);
-        assert_eq!(got.code, Some(64));
-        assert!(got.stdout.is_empty() && got.events.is_empty());
+        assert_unreadable(&got);
         let console = observe_env(&h, &args, &Side::Console, TRACK_NO_KEY);
         assert_eq!(console.code, Some(2));
-        assert!(console.stdout.contains("no known role"));
+        assert!(console.stdout.contains("check machine.yaml"));
     }
 }
 
@@ -3682,13 +3691,7 @@ fn corporate_guard_leaves_ambiguous_personal_files_to_python() {
     ] {
         let home = machine_telemetry_home(machine);
         let args = ["telemetry", "on"];
-        assert!(!same_env(
-            &home,
-            &args,
-            TRACK_NO_KEY,
-            false,
-            "ambiguous role"
-        ));
+        assert_unreadable(&observe_env(&home, &args, &Side::Native, TRACK_NO_KEY));
         assert_eq!(
             observe_env(&home, &args, &Side::Python, TRACK_NO_KEY).code,
             Some(0)
@@ -3788,37 +3791,23 @@ fn telemetry_status_matches_python() {
 fn telemetry_status_reads_the_keychain_like_python() {
     strict(NOW);
     let track: &[(&str, &str)] = &[("DO_NOT_TRACK", "0")];
-    for (id, answer, missing) in [
-        ("tel-kc-none", "exit 44", true),
-        ("tel-kc-key", "printf 'phc_%s\\n' synthetic0key", false),
-        ("tel-kc-odd", "echo not-a-key", false),
+    for (id, answer) in [
+        ("tel-kc-none", "exit 44"),
+        ("tel-kc-key", "printf 'phc_%s\\n' synthetic0key"),
+        ("tel-kc-odd", "echo not-a-key"),
     ] {
         // Python looks twice after a yes, and once when the answer blocks.
-        for (settings, state_json, python_looks, yes) in [
-            (YES, state(YES_TIME), 2, true),
-            ("{}\n", state(""), 1, false),
-        ] {
+        for (settings, state_json, python_looks) in
+            [(YES, state(YES_TIME), 2), ("{}\n", state(""), 1)]
+        {
             let log = tempfile::NamedTempFile::new().unwrap();
             let body = format!("echo \"$*\" >> '{}'\n{answer}", log.path().display());
             let mut h = telemetry_home(id, settings, state_json);
             fake_tools(&mut h, &[("security", &body)]);
-            // A missing key after a yes leaves pending rows: Python runs it.
-            let serves = !(missing && yes);
-            if serves {
-                same_env(&h, &["telemetry", "status"], track, true, id);
-                // Python, then one lookup by the binary and the console script.
-                let asked = std::fs::read_to_string(log.path()).unwrap();
-                assert_eq!(asked.lines().count(), python_looks + 2, "{id}: {asked}");
-            } else {
-                // The console script would log its own refusal, and that row
-                // counts as pending: check the refusal alone.
-                let got = observe_env(&h, &["telemetry", "status"], &Side::Native, track);
-                assert_eq!(got.code, Some(64), "{id}: {got:?}");
-                assert!(
-                    got.stdout.is_empty() && got.events.is_empty(),
-                    "{id}: {got:?}"
-                );
-            }
+            same_env(&h, &["telemetry", "status"], track, true, id);
+            // Python, then one lookup by the binary and the console script.
+            let asked = std::fs::read_to_string(log.path()).unwrap();
+            assert_eq!(asked.lines().count(), python_looks + 2, "{id}: {asked}");
         }
     }
     // No `security` tool at all.
@@ -3955,18 +3944,18 @@ fn telemetry_status_writes_a_random_install_id() {
 fn telemetry_status_refuses_what_it_cannot_prove() {
     strict(NOW);
     let unset = telemetry_home("tel-refuse", "{}\n", state(""));
-    // An endpoint override Python parses.
-    assert!(!same_env(
+    // An endpoint override.
+    same_env(
         &unset,
         &["telemetry", "status"],
         &[
             ("CAREERBREW_POSTHOG_KEY", ""),
-            ("CAREERBREW_TELEMETRY_URL", "https://example.test")
+            ("CAREERBREW_TELEMETRY_URL", "https://example.test"),
         ],
-        false,
-        "telemetry.status endpoint"
-    ));
-    // A yes with no time: Python stamps the wall clock.
+        true,
+        "telemetry.status endpoint",
+    );
+    // A yes with no time gets one, so nothing from before it is pending.
     let stamp = telemetry_home("tel-stamp", YES, state(""));
     let direct = observe_env(
         &stamp,
@@ -3974,7 +3963,8 @@ fn telemetry_status_refuses_what_it_cannot_prove() {
         &Side::Native,
         TRACK_NO_KEY,
     );
-    assert_eq!(direct.code, Some(64), "telemetry.status consent stamp");
+    assert_eq!(direct.code, Some(0), "telemetry.status consent stamp");
+    assert!(direct.stdout.contains("pending: 0 event(s)"), "{direct:?}");
     // A profile that is not a map.
     let terms = prepare_setup(&Setup {
         id: "tel-terms",
@@ -4028,33 +4018,82 @@ fn telemetry_on_matches_python() {
         true,
         "telemetry.on install sent",
     );
+    let emit = telemetry_home(
+        "on-emit",
+        YES,
+        state(", \"install\": {\"duration_ms\": 5, \"ok\": true}, \"telemetry_consent_time\": \"2026-11-01T09:00:00Z\""),
+    );
+    same_env(
+        &emit,
+        &["telemetry", "on"],
+        TRACK_NO_KEY,
+        true,
+        "telemetry.on install event",
+    );
 }
 
 #[test]
-fn telemetry_on_refuses_before_any_write() {
+fn telemetry_on_reads_the_keychain_like_python() {
     strict(NOW);
-    for (home, extra, label) in [
-        // The install event would leave now.
-        (
-            telemetry_home(
-                "on-emit",
-                YES,
-                state(", \"install\": {\"duration_ms\": 5, \"ok\": true}, \"telemetry_consent_time\": \"2026-11-01T09:00:00Z\""),
-            ),
-            TRACK_NO_KEY,
-            "telemetry.on install event",
-        ),
-        // A key from the Keychain.
-        (telemetry_home("on-keychain", YES, state(YES_TIME)), &[("DO_NOT_TRACK", "0")][..], "telemetry.on keychain"),
+    let track: &[(&str, &str)] = &[("DO_NOT_TRACK", "0")];
+    for (id, answer) in [
+        ("on-kc-key", "printf 'phc_%s\\n' synthetic0key"),
+        ("on-kc-none", "exit 44"),
     ] {
-        let mut before = Vec::new();
-        restore(&home);
-        walk(&home.data, &home.data, &mut before);
-        before.sort();
-        let direct = observe_env(&home, &["telemetry", "on"], &Side::Native, extra);
-        assert_eq!(direct.code, Some(64), "{label}");
-        assert_eq!(direct.files, before, "{label}: wrote before refusing");
+        let mut h = telemetry_home(id, YES, state(YES_TIME));
+        fake_tools(&mut h, &[("security", answer)]);
+        same_env(&h, &["telemetry", "on"], track, true, id);
     }
+}
+
+/// Only events after the yes, from the fixed list, on whole lines count.
+#[test]
+fn telemetry_status_counts_pending_events_like_python() {
+    strict(NOW);
+    const LOG: &str = concat!(
+        "{\"event\":\"cli.run\",\"ts\":\"2099-01-01T00:00:00Z\",\"command\":\"status\"}\n",
+        "{\"event\":\"cli.run\",\"ts\":\"2001-01-01T00:00:00Z\"}\n",
+        "{\"event\":\"not.listed\",\"ts\":\"2099-01-01T00:00:00Z\"}\n",
+        "not json\n",
+        "{\"event\":\"cli.run\",\"ts\":\"2099-01-01T00:00:01Z\"}\n",
+        "{\"event\":\"cli.run\",\"ts\":\"2099-01-01T00:00:02Z\"}",
+    );
+    let h = prepare_setup(&Setup {
+        id: "tel-pending",
+        cli: &[],
+        files: files(vec![
+            PLAIN,
+            ("settings.yaml", YES),
+            ("telemetry.json", state(YES_TIME)),
+            ("logs/events.jsonl", LOG),
+        ]),
+    });
+    same_env(
+        &h,
+        &["telemetry", "status"],
+        TRACK_KEY,
+        true,
+        "telemetry.status pending",
+    );
+    for args in [
+        &["telemetry", "send", "--dry-run"][..],
+        &["telemetry", "send", "--dry-run", "--json"],
+    ] {
+        same_env(&h, args, TRACK_KEY, true, "telemetry.send dry run");
+    }
+    // A dead collector: the events stay queued.
+    let dead = [
+        TRACK_KEY[0],
+        TRACK_KEY[1],
+        ("CAREERBREW_TELEMETRY_URL", "http://127.0.0.1:9"),
+    ];
+    same_env(
+        &h,
+        &["telemetry", "send"],
+        &dead,
+        true,
+        "telemetry.send dead",
+    );
 }
 
 /// Terms these commands print. `stale after` matches the flag name across
