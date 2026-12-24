@@ -61,8 +61,12 @@ pub struct TutorPractice {
 
 impl TutorPractice {
     pub fn open() -> Result<Self> {
+        Self::open_at(repo_root())
+    }
+
+    /// The tutor over this checkout's banks and rubrics.
+    pub fn open_at(repo: PathBuf) -> Result<Self> {
         let root = data_root()?;
-        let repo = repo_root();
         let knowledge = careerbrew_tutor::engine::resources(&root, &repo, "knowledge")?
             .into_iter()
             .filter(|(origin, _)| origin != "base")

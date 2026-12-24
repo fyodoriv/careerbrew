@@ -133,6 +133,7 @@ __pycache__/
 /crates/day/*
 !/crates/day/src/
 /crates/day/src/*
+!/crates/day/src/board.rs
 !/crates/day/src/inbox.rs
 !/crates/day/src/signals.rs
 !/crates/day/src/log_view.rs
@@ -157,8 +158,10 @@ __pycache__/
 !/crates/day/src/bin/pm-sent-coverage.rs
 !/crates/day/tests/
 /crates/day/tests/*
+!/crates/day/tests/board.rs
 !/crates/day/tests/log_parts.rs
 !/crates/day/tests/log_detail.rs
+!/crates/day/tests/meetings_feeds.rs
 !/crates/day/tests/pm_report.rs
 !/crates/day/tests/fixtures/
 /crates/day/tests/fixtures/*
@@ -203,6 +206,7 @@ __pycache__/
 !/crates/vault/src/snapshot_stage.rs
 !/crates/vault/src/secrets.rs
 !/crates/vault/src/cli.rs
+!/crates/vault/src/clock.rs
 !/crates/vault/src/data.rs
 !/crates/vault/src/synthetic.rs
 !/crates/vault/src/backup.rs
@@ -271,6 +275,7 @@ __pycache__/
 !/crates/cbcli/src/
 /crates/cbcli/src/*
 !/crates/cbcli/src/lib.rs
+!/crates/cbcli/src/interrupt.rs
 !/crates/cbcli/src/main.rs
 !/crates/cbcli/src/bin/
 /crates/cbcli/src/bin/*
@@ -292,12 +297,16 @@ __pycache__/
 /crates/cbcli/tests/*
 !/crates/cbcli/tests/start_profile.rs
 !/crates/cbcli/tests/cli.rs
+!/crates/cbcli/tests/board.rs
 !/crates/cbcli/tests/handovers.rs
 !/crates/cbcli/tests/handover_project_records.rs
 !/crates/cbcli/tests/remaining_work_handover.rs
 !/crates/cbcli/tests/checkup_history.rs
 !/crates/cbcli/tests/review_github_inventory.rs
 !/crates/cbcli/tests/day_end.rs
+!/crates/cbcli/tests/web_config_inputs.rs
+!/crates/cbcli/tests/web_view_inputs.rs
+!/crates/cbcli/tests/peer_inputs.rs
 !/crates/cbcli/tests/day_plugin.rs
 !/crates/cbcli/tests/repository_contracts.rs
 !/crates/cbcli/tests/session_admission_lock.rs
@@ -306,8 +315,10 @@ __pycache__/
 !/crates/cbcli/tests/handover.rs
 !/crates/cbcli/tests/day_next_urgent.rs
 !/crates/cbcli/tests/open_report.rs
+!/crates/cbcli/tests/ported_inputs.rs
 !/crates/cbcli/tests/fixtures/
 /crates/cbcli/tests/fixtures/*
+!/crates/cbcli/tests/fixtures/fake-agent-board.sh
 !/crates/cbcli/tests/fixtures/day_end.json
 !/crates/cbcli/tests/fixtures/day_plugin.json
 !/crates/cbcli/tests/fixtures/day_log.json
@@ -602,6 +613,7 @@ __pycache__/
 
 !/xtask/tests/support/
 /xtask/tests/support/*
+!/xtask/tests/support/new_git.rs
 !/xtask/tests/support/component_replay.rs
 !/xtask/tests/support/actions_controls.rs
 !/xtask/tests/support/synthetic_home.rs

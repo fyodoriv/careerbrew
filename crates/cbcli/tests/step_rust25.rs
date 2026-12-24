@@ -175,13 +175,13 @@ fn web_rotate_token_confirmed_matches_python_and_replaces_the_sealed_token() {
 
     let lock = std::fs::File::open(home.data.join("day/web.lock")).unwrap();
     lock.lock().unwrap();
-    let refused = observe_current(&home, args, &Side::Native);
-    assert_eq!(refused.code, Some(64));
-    assert_eq!(refused.events, native.events);
-    assert!(stored_web_token(&home).0 == previous_token);
-    drop(lock);
-
+    // A busy lock makes the rotation wait, as Python's does.
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        assert!(lock.unlock().is_ok());
+    });
     let next = observe_current(&home, args, &Side::Native);
+    release.join().unwrap();
     assert_eq!(next.code, Some(0));
     assert_eq!(next.events.len(), 2 * native.events.len());
     let (next_token, _) = stored_web_token(&home);
@@ -1641,14 +1641,14 @@ type Case<'a> = (
 fn changes_refuses_what_python_must_run() {
     strict(NOW);
     // Route key: "changes".
+    // No saved company has a source page, so there is nothing to download.
+    let fetch = prepare_setup(&Setup {
+        id: "changes-fetch",
+        cli: BASELINE,
+        files: &[PLAIN],
+    });
+    assert_same(&fetch, &["changes", "--fetch"], true, "changes --fetch");
     let cases: &[Case] = &[
-        (
-            "changes-fetch",
-            BASELINE,
-            &[PLAIN],
-            &["changes", "--fetch"],
-            "changes --fetch",
-        ),
         (
             "changes-stale",
             &[],
@@ -2764,13 +2764,14 @@ fn review_hides_a_plugin_term_in_the_output_and_keeps_it_on_the_page() {
 }
 
 #[test]
-fn weekly_metrics_defer_before_writing_when_a_plugin_term_is_in_the_note() {
+fn weekly_metrics_hide_a_plugin_term_in_the_note() {
     strict(NOW);
     let h = prepare_setup(&Setup {
         id: "weekly-plugin-term",
         cli: &[],
         files: &[
             PLAIN,
+            SHARE_ID,
             DEMO_LOCK,
             DEMO_MANIFEST,
             ("plugins/demo/terms.txt", "nothing\n"),
@@ -2780,9 +2781,33 @@ fn weekly_metrics_defer_before_writing_when_a_plugin_term_is_in_the_note() {
         &["metrics", "weekly"][..],
         &["metrics", "weekly", "--dry-run"],
     ] {
-        common::assert_refused_unwritten(&h, args, "a plugin term in the note");
-        assert!(!h.data.join("metrics-share.json").exists());
+        assert_same(&h, args, true, "a plugin term in the note");
     }
+}
+
+/// A review that cannot be measured leaves `keep_share` out, as Python's
+/// `except` does; the report is still written.
+#[test]
+fn weekly_metrics_skip_a_review_that_cannot_be_measured() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "weekly-bad-review",
+        cli: &[],
+        files: &[
+            PLAIN,
+            SHARE_ID,
+            (
+                "tutor/attempts.jsonl",
+                "{\"item\": \"a\", \"score\": 1, \"at\": \"x\"}\n",
+            ),
+        ],
+    });
+    assert_same(
+        &h,
+        &["metrics", "weekly", "--dry-run"],
+        true,
+        "weekly metrics without a review",
+    );
 }
 
 /// The plugin allows sharing, and one evidence row is its own: the review

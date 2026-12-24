@@ -1,2 +1,3 @@
 crates/day/src/meetings.rs,port,rust-17,Read local calendar files for the day plan
 crates/cbcli/tests/step_rust28c_calendar.rs,keep-native,rust-00,recorded parity cases for local calendar files in the plan commands
+crates/day/tests/meetings_feeds.rs,keep-native,rust-00,Test subscribed and refused calendar feeds in their own data folder

@@ -1,5 +1,62 @@
 {
   "cases": {
+    "a_repeat_grade_and_an_ai_goal_match_python#0": {
+      "args": [
+        "drill",
+        "answer",
+        "arrays-two-pointers-1",
+        "--seconds",
+        "0"
+      ],
+      "label": "drill.answer second grade",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"tutor.attempt\";score\": 0.0;status\": \"again\";v\": \"0.1.0\";",
+          "command\": \"drill.answer\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "tutor/.attempts.jsonl.lock 0 cbf29ce484222325",
+          "tutor/.readiness.jsonl.lock 0 cbf29ce484222325",
+          "tutor/attempts.jsonl 317 0645f8d4d065dede",
+          "tutor/cards.json 262 c7847c02db088129",
+          "tutor/readiness.jsonl 54 2f1a6782254a3980"
+        ],
+        "stdout": "Score 0% -> again; next review 2026-11-21.\nPractice: Explained a brute-force idea and an improved approach before coding\nPractice: Asked clarifying questions or stated assumptions and edge cases before coding\nPractice: Stated correct time and space complexity\nPractice: Final code is correct on normal and edge cases\nPractice: Walked through at least one test case by hand\n"
+      },
+      "served": true,
+      "start": "9c89b737d3bfd9c92364f15472fd6f07556005838541418c28905aa810e60d50"
+    },
+    "a_repeat_grade_and_an_ai_goal_match_python#1": {
+      "args": [
+        "drill",
+        "answer",
+        "arrays-two-pointers-1",
+        "--seconds",
+        "0"
+      ],
+      "label": "drill.answer with an AI goal",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"tutor.attempt\";score\": 0.0;status\": \"again\";v\": \"0.1.0\";",
+          "command\": \"drill.answer\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 123 f853a2926b9614bf",
+          "tutor/.attempts.jsonl.lock 0 cbf29ce484222325",
+          "tutor/.readiness.jsonl.lock 0 cbf29ce484222325",
+          "tutor/attempts.jsonl 317 0645f8d4d065dede",
+          "tutor/cards.json 262 c7847c02db088129",
+          "tutor/readiness.jsonl 54 2f1a6782254a3980"
+        ],
+        "stdout": "Score 0% -> again; next review 2026-11-21.\nPractice: Explained a brute-force idea and an improved approach before coding\nPractice: Asked clarifying questions or stated assumptions and edge cases before coding\nPractice: Stated correct time and space complexity\nPractice: Final code is correct on normal and edge cases\nPractice: Walked through at least one test case by hand\n"
+      },
+      "served": true,
+      "start": "69c8807e3f4af296804de3b094f7907a852fe7ecb494666a522f5e430cd02254"
+    },
     "drill_answer_matches_python#0": {
       "args": [
         "drill",
@@ -209,7 +266,7 @@
         ],
         "stdout": "[learn] arrays-two-pointers-1 · topic: data structures · round: coding\nLesson: Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\nQuestion: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nRubric (binary): clarify: Asked clarifying questions or stated assumptions and edge cases before coding; approach: Explained a brute-force idea and an improved approach before coding; correct: Final code is correct on normal and edge cases; complexity: Stated correct time and space complexity; test: Walked through at least one test case by hand\nAnswer out loud or on paper, then press Enter to grade... \nsession done: 0 item(s). Progress: careerbrew drill progress\n"
       },
-      "served": false,
+      "served": true,
       "start": "2dcc65b8c729829469e8e4ec438e0351651ece3e057c05ceadec175e24a21e7d"
     },
     "drill_session_matches_python#5": {
@@ -737,6 +794,25 @@
         "goals",
         "show"
       ],
+      "label": "show-week-date",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"goals.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 83 af414a03ed2b7b3c"
+        ],
+        "stdout": "→ A [learn] · 2026-W48-1\nupcoming: A [learn] · 3 day(s) left · 20 min/day\nfocus: your learning topics\n"
+      },
+      "served": false,
+      "start": "0104e959d153b55f0a99746225ba62569f7072f083b46da2455495202ab126dc"
+    },
+    "goals_show_matches_python#11": {
+      "args": [
+        "goals",
+        "show"
+      ],
       "label": "show-list",
       "python": {
         "code": 1,
@@ -751,7 +827,7 @@
       "served": false,
       "start": "9517ce3530fab8ee43732364b33a2d64850841ed53d5049b685b652eda0825d3"
     },
-    "goals_show_matches_python#11": {
+    "goals_show_matches_python#12": {
       "args": [
         "goals",
         "show"
@@ -771,7 +847,7 @@
       "served": false,
       "start": "0ac41641059550f2383a886dd149b6e5172ec6598a062366e17fd310760d2564"
     },
-    "goals_show_matches_python#12": {
+    "goals_show_matches_python#13": {
       "args": [
         "goals",
         "show"
@@ -905,10 +981,29 @@
         ],
         "stdout": "→ Interview at Synthco [interview]\nupcoming: Interview at Synthco [interview] · 120 min/day\nfocus: shared default loop for Synthco. Ask the careerbrew-company-research skill to research this company.\n"
       },
-      "served": false,
+      "served": true,
       "start": "0ac60ce98d36c08ec6e8ea8bfb80176fa7e854a988f65dcd012a626403027b94"
     },
     "goals_show_matches_python#8": {
+      "args": [
+        "goals",
+        "show"
+      ],
+      "label": "show-known",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"goals.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 103 998e41f422f15dc7"
+        ],
+        "stdout": "→ Interview at Stripe [interview]\nupcoming: Interview at Stripe [interview] · 60 min/day\nfocus: Stripe interview loop\n"
+      },
+      "served": true,
+      "start": "328092aac16412121389b4ae58798c4a6e53fdfd5d587e6c892845294e70b1ef"
+    },
+    "goals_show_matches_python#9": {
       "args": [
         "goals",
         "show"
@@ -926,25 +1021,6 @@
       },
       "served": false,
       "start": "894844dcee28338c902eca2e1870d118b334b0d9c6d179a2970aa1dfd73025bd"
-    },
-    "goals_show_matches_python#9": {
-      "args": [
-        "goals",
-        "show"
-      ],
-      "label": "show-week-date",
-      "python": {
-        "code": 0,
-        "events": [
-          "command\": \"goals.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "goals.yaml 83 af414a03ed2b7b3c"
-        ],
-        "stdout": "→ A [learn] · 2026-W48-1\nupcoming: A [learn] · 3 day(s) left · 20 min/day\nfocus: your learning topics\n"
-      },
-      "served": false,
-      "start": "0104e959d153b55f0a99746225ba62569f7072f083b46da2455495202ab126dc"
     },
     "lines_are_redacted_as_say_does#0": {
       "args": [
@@ -1286,6 +1362,10 @@
       "served": true,
       "start": "3aff4f2aa2905d3402c0805db4efaa0a6c59253208024fd2aebba14fc5a3524c"
     },
+    "plugin/full-plugin": {
+      "answer": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "a665466a356fdc623787c9caab30c07286255ce5cb2ae688f7d06038d69223f4"
+    },
     "teach_feedback_matches_python#0": {
       "args": [
         "teach",
@@ -1498,6 +1578,97 @@
       "served": false,
       "start": "dbe32b590cfabe0b409b70e77b9b339e24a60c44fb28363124682950b5bec167"
     },
+    "teach_next_and_improvements_read_every_home#0": {
+      "args": [
+        "teach",
+        "next"
+      ],
+      "label": "full-company",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"teach.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 106 586da9fab7521612",
+          "settings.yaml 14 cecbe040fc583aec"
+        ],
+        "stdout": "next: Lesson: arrays and hashing\nwhy: You are about to start arrays and hashing exercises; learn the idea first.\n"
+      },
+      "served": true,
+      "start": "2a2126c9fccf8baf23d9b14620809725791b910d474945422bdba9e2e228264b"
+    },
+    "teach_next_and_improvements_read_every_home#1": {
+      "args": [
+        "teach",
+        "next"
+      ],
+      "label": "full-ai",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"teach.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 99 a62073795779fa55",
+          "settings.yaml 14 cecbe040fc583aec"
+        ],
+        "stdout": "next: Lesson: Python for AI work\nwhy: You are about to start python for ai work exercises; learn the idea first.\n"
+      },
+      "served": true,
+      "start": "41385cfc627a8e449c3a1c8cf1dfccb3660945a9c4b926ddfba9dc878111ec1d"
+    },
+    "teach_next_and_improvements_read_every_home#2": {
+      "args": [
+        "teach",
+        "next"
+      ],
+      "label": "teach.next with a plugin",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"teach.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 92 ff5f3dbb895cff66",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "settings.yaml 14 cecbe040fc583aec"
+        ],
+        "stdout": "next: Lesson: graphs\nwhy: You are about to start graphs exercises; learn the idea first.\n"
+      },
+      "served": true,
+      "start": "4a7093f8ce69a73a79ff4506d4142b3cf115e7c47917ebeb31a2b61a7cb4bbbb"
+    },
+    "teach_next_and_improvements_read_every_home#3": {
+      "args": [
+        "teach",
+        "improvements"
+      ],
+      "label": "teach.improvements own deck",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"teach.improvements\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 14 cecbe040fc583aec",
+          "tutor/card-meta.json 41 a0db0fb5612e976c",
+          "tutor/decks/mine.yaml 66 2a9c5dff9c0309d3"
+        ],
+        "stdout": "[card-leech] Card mine-1 is a leech: rewrite it smaller, or report it for a better explanation.\n1 improvement(s) proposed · teaching rules 9a7c5856\n"
+      },
+      "served": true,
+      "start": "13a3545ef1966eea04841300af785a7cc10beb237af7e38842227be420ddddc0"
+    },
     "teach_next_matches_python#0": {
       "args": [
         "teach",
@@ -1596,7 +1767,7 @@
         ],
         "stdout": "next: Set a goal first\nwhy: Lessons and exercises follow your upcoming goal, and none is set yet.\n"
       },
-      "served": false,
+      "served": true,
       "start": "04a60f1983ba6063c9f29be4f12bf64b97f5679b3058c95271c408ad8f986452"
     },
     "teach_next_matches_python#13": {
@@ -1654,7 +1825,7 @@
         ],
         "stdout": "next: Lesson: arrays and hashing\nwhy: You are about to start arrays and hashing exercises; learn the idea first.\n"
       },
-      "served": false,
+      "served": true,
       "start": "c9ac92f7d7ec7f7f0211a247fb912f10b7c1f402ec8f5bba92bb1867c54a3ca1"
     },
     "teach_next_matches_python#16": {
@@ -1673,7 +1844,7 @@
         ],
         "stdout": "next: How do you evaluate an LLM feature before and after launch?\nwhy: A new card for your goal.\n"
       },
-      "served": false,
+      "served": true,
       "start": "967f7acedcce02de0cbe83ffd0f2c5094f8b66c6934529d42ba82e55bd859640"
     },
     "teach_next_matches_python#17": {
@@ -1694,7 +1865,7 @@
         ],
         "stdout": "next: Lesson: graphs\nwhy: You are about to start graphs exercises; learn the idea first.\n"
       },
-      "served": false,
+      "served": true,
       "start": "467d1f182e8fd23f4517bde2fc751d9b3f1b841c53a058ba42d6689e3fa588cf"
     },
     "teach_next_matches_python#18": {
@@ -1716,7 +1887,7 @@
         ],
         "stdout": "next: That is today's study time. Well done.\nwhy: You used your 10 minutes for Learn graphs.\n"
       },
-      "served": false,
+      "served": true,
       "start": "eea1874304c96f2fa3e2f58a267435fdeb96609e99ee1a30aa9572ea0ec5798e"
     },
     "teach_next_matches_python#19": {
@@ -1737,7 +1908,7 @@
         ],
         "stdout": "next: That is today's study time. Well done.\nwhy: You used your 10 minutes for Learn graphs.\n"
       },
-      "served": false,
+      "served": true,
       "start": "4d872e378d40d079299bea178b8fddfeefbd172f52a3ac08a0a5d66306db6eaa"
     },
     "teach_next_matches_python#2": {
@@ -1922,6 +2093,67 @@
       },
       "served": true,
       "start": "f76254ebfe928e33f5bfbe443e6552fd7b67a31337911c9287cead79540316ff"
+    },
+    "typed/drill_session_grades_typed_answers_as_python#0": {
+      "answer": {
+        "attempts": 1,
+        "input": "\nn\nn\nn\nn\nn\nn\nn\nn\nn\nn\nn\nn\nn\nn\nn\nn\nn\nn\nn\nn\n",
+        "observed": {
+          "code": 0,
+          "events": [
+            "event\": \"tutor.attempt\";score\": 0.0;status\": \"again\";v\": \"0.1.0\";",
+            "command\": \"drill.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [],
+          "stdout": "[learn] arrays-two-pointers-1 · topic: data structures · round: coding\nLesson: Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\nQuestion: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nRubric (binary): clarify: Asked clarifying questions or stated assumptions and edge cases before coding; approach: Explained a brute-force idea and an improved approach before coding; correct: Final code is correct on normal and edge cases; complexity: Stated correct time and space complexity; test: Walked through at least one test case by hand\nAnswer out loud or on paper, then press Enter to grade...   Asked clarifying questions or stated assumptions and edge cases before coding? [y/N]   Explained a brute-force idea and an improved approach before coding? [y/N]   Final code is correct on normal and edge cases? [y/N]   Stated correct time and space complexity? [y/N]   Walked through at least one test case by hand? [y/N] Score 0% -> again; next review 2026-11-21.\nPractice: Explained a brute-force idea and an improved approach before coding\nPractice: Asked clarifying questions or stated assumptions and edge cases before coding\nPractice: Stated correct time and space complexity\nPractice: Final code is correct on normal and edge cases\nPractice: Walked through at least one test case by hand\nsession done: 1 item(s). Progress: careerbrew drill progress\n"
+        }
+      },
+      "start": "c76f6861660b2085f1584b1cface10555bb56a1439ae5838a0d8a37b6bc91f4a"
+    },
+    "typed/drill_session_grades_typed_answers_as_python#1": {
+      "answer": {
+        "attempts": 0,
+        "input": "q\n",
+        "observed": {
+          "code": 0,
+          "events": [
+            "command\": \"drill.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [],
+          "stdout": "[learn] arrays-two-pointers-1 · topic: data structures · round: coding\nLesson: Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\nQuestion: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nRubric (binary): clarify: Asked clarifying questions or stated assumptions and edge cases before coding; approach: Explained a brute-force idea and an improved approach before coding; correct: Final code is correct on normal and edge cases; complexity: Stated correct time and space complexity; test: Walked through at least one test case by hand\nAnswer out loud or on paper, then press Enter to grade... \nsession stopped: 0 item(s)\n"
+        }
+      },
+      "start": "c76f6861660b2085f1584b1cface10555bb56a1439ae5838a0d8a37b6bc91f4a"
+    },
+    "typed/drill_session_grades_typed_answers_as_python#2": {
+      "answer": {
+        "attempts": 0,
+        "input": "\nn\nQ\n",
+        "observed": {
+          "code": 0,
+          "events": [
+            "command\": \"drill.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [],
+          "stdout": "[learn] arrays-two-pointers-1 · topic: data structures · round: coding\nLesson: Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\nQuestion: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nRubric (binary): clarify: Asked clarifying questions or stated assumptions and edge cases before coding; approach: Explained a brute-force idea and an improved approach before coding; correct: Final code is correct on normal and edge cases; complexity: Stated correct time and space complexity; test: Walked through at least one test case by hand\nAnswer out loud or on paper, then press Enter to grade...   Asked clarifying questions or stated assumptions and edge cases before coding? [y/N]   Explained a brute-force idea and an improved approach before coding? [y/N] \nsession stopped: 0 item(s)\n"
+        }
+      },
+      "start": "c76f6861660b2085f1584b1cface10555bb56a1439ae5838a0d8a37b6bc91f4a"
+    },
+    "typed/drill_session_grades_typed_answers_as_python#3": {
+      "answer": {
+        "attempts": 0,
+        "input": "\ny\n",
+        "observed": {
+          "code": 0,
+          "events": [
+            "command\": \"drill.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [],
+          "stdout": "[learn] arrays-two-pointers-1 · topic: data structures · round: coding\nLesson: Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\nQuestion: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nRubric (binary): clarify: Asked clarifying questions or stated assumptions and edge cases before coding; approach: Explained a brute-force idea and an improved approach before coding; correct: Final code is correct on normal and edge cases; complexity: Stated correct time and space complexity; test: Walked through at least one test case by hand\nAnswer out loud or on paper, then press Enter to grade...   Asked clarifying questions or stated assumptions and edge cases before coding? [y/N]   Explained a brute-force idea and an improved approach before coding? [y/N] \nsession done: 0 item(s). Progress: careerbrew drill progress\n"
+        }
+      },
+      "start": "c76f6861660b2085f1584b1cface10555bb56a1439ae5838a0d8a37b6bc91f4a"
     }
   },
   "revision": "afb7e2521e34af5455be8ce4c67edbfc6a34fa6a"

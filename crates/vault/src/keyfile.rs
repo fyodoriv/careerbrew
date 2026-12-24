@@ -64,7 +64,7 @@ impl From<std::io::Error> for KeyError {
 /// Follow links only to detect existing sealed data. A scan error must
 /// never authorize a new key. Directory identity breaks cycles and also
 /// prevents scanning the same linked tree under several names.
-pub(crate) fn has_sealed_data(root: &Path) -> bool {
+pub fn has_sealed_data(root: &Path) -> bool {
     scan(root).unwrap_or(true)
 }
 

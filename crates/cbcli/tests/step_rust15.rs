@@ -2886,6 +2886,8 @@ fn github_review_recheck_uses_the_https_proxy_without_sending_the_bearer_to_it()
         while count < 3 && Instant::now() < end {
             match listener.accept() {
                 Ok((mut stream, _)) => {
+                    // An accepted socket can inherit the listener's nonblocking mode.
+                    stream.set_nonblocking(false).unwrap();
                     stream
                         .set_read_timeout(Some(Duration::from_secs(2)))
                         .unwrap();
@@ -2940,6 +2942,13 @@ fn review_test_tls(dir: &std::path::Path) -> std::sync::Arc<rustls::ServerConfig
             String::from_utf8_lossy(&out.stderr)
         );
     };
+    // Own settings: the system's may already mark a CA, and an old openssl
+    // then writes `basicConstraints` twice, which rustls refuses (#1934).
+    std::fs::write(
+        dir.join("ca.cnf"),
+        "[req]\ndistinguished_name=name\n[name]\n[ca]\nbasicConstraints=critical,CA:TRUE\n",
+    )
+    .unwrap();
     openssl(&[
         "req",
         "-x509",
@@ -2950,8 +2959,10 @@ fn review_test_tls(dir: &std::path::Path) -> std::sync::Arc<rustls::ServerConfig
         "2",
         "-subj",
         "/CN=Careerbrew Test CA",
-        "-addext",
-        "basicConstraints=critical,CA:TRUE",
+        "-config",
+        "ca.cnf",
+        "-extensions",
+        "ca",
         "-keyout",
         "ca.key",
         "-out",
@@ -3059,6 +3070,8 @@ fn github_review_recheck_refuses_live_same_and_cross_origin_redirects() {
                     }
                     Err(error) => panic!("review API accept: {error}"),
                 };
+                // An accepted socket can inherit the listener's nonblocking mode.
+                stream.set_nonblocking(false).unwrap();
                 stream
                     .set_read_timeout(Some(Duration::from_secs(3)))
                     .unwrap();

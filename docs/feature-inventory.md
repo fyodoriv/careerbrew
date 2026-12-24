@@ -154,6 +154,8 @@ If saved PM records are unreadable, restore them before recording what you sent 
 
 Native PM send and PM grade use a saved edit when one exists. PM grade can build its draft from the supported saved calendar, project and evidence records used by the day log. Slack send checks for earlier attempts under the send lock. The native PM send checks the saved day log, shown draft and Slack send state before writing a new draft. If a record is unreadable, the command names the affected record and asks you to restore it before retrying.
 
+The send command uses the selected team's PM settings and saved draft. On a terminal or under a plugin grant, it shows the lines behind content checks. The send command checks the feed and sent-state locks before rebuilding the log. A blocked lock leaves the current log and send records untouched. PM reference checks use the same word boundaries for pasted Unicode text as the Python command.
+
 - **Actions** — `day.send`, `day.pm-sent`, `day.pm-grade`, `work.promise.outcomes`
 - **Stories** — `US-59`, `US-88`, `US-110`
 
@@ -274,6 +276,8 @@ Accepting a suggestion to mark a task done closes it without recording hours.
 - **Actions** — `approvals.request`, `approvals.list`, `approvals.guidance`, `approvals.show`, `approvals.decide`, `day.inbox`, `day.accept-all`, `day.dismiss-all`, `day.reopen`, `day.accept`, `day.dismiss`, `day.answer`, `day.suggest`, `day.suggestions`, `signals`
 - **Stories** — `US-74`, `US-84`
 
+Inbox groups use saved or inherited project priorities. Group previews show suggestion details when the current output can show business text.
+
 <a name="workday"></a>
 ### Role-aware runner and workday orchestration
 
@@ -281,15 +285,15 @@ Accepting a suggestion to mark a task done closes it without recording hours.
 
 **Setup (4/5)** — Agent host, configured steps and any needed plugin access.
 
-If the native loop command reports an unreadable loop record, restore `day/loops.json` from a good backup. When the day watcher holds the shutdown lock, `careerbrew day loop end` uses the existing watcher shutdown path.
+If the native loop command reports an unreadable loop record, restore `day/loops.json` from a good backup. Loop control accepts existing UTC stamps and keeps a busy pass from running twice. When the day watcher holds the shutdown lock, `careerbrew day loop end` uses the existing watcher shutdown path.
 
-The native handoff can read existing promise links in project files written in YAML flow style. Promise scans and plugin suggestions accept the line breaks used in saved feeds. Promise writers accept checked flow-style project files and can record a step or close a promise while a plugin is installed. A manual promise accepts compact and ISO week dates. Work plans and the daily schedule use saved or inherited project priority when ranking tasks. Work plans also use the team's promotion target and show titles when the plugin policy allows them. A dated day plan uses the selected team's schedule. Standup accepts YAML row files with project fields and source links and clears notes from the previous standup window. The `--show` flag includes failed proof titles and agent reasons when business text is visible.
+The native handoff can read existing promise links in project files written in YAML flow style. Promise scans and plugin suggestions accept the line breaks used in saved feeds. Inbox commands use the local clock on clock-change days, and adding a suggestion preserves numbers in earlier suggestion records. Wrap controls work with an explicit plugin business-reading grant. Promise writers accept checked flow-style project files and can record a step or close a promise while a plugin is installed. A manual promise accepts compact and ISO week dates. Promise lists keep pasted whitespace in saved titles and recipients. Promise commands use the local date and time on a clock-change day. Work plans and the daily schedule use saved or inherited project priority when ranking tasks. Work plans also use the team's promotion target and show titles when the plugin policy allows them. A dated day plan uses the selected team's schedule and accepts compact and ISO week dates. Daily planning reads supported Outlook calendars and ICS links stored as secret references. An ICS series can include extra dates and exclude individual occurrences, and an event can give its duration instead of an end time. A series can also list an extra date as a period or move all later occurrences, and event titles keep escaped commas and line breaks. Accepting a feed task or feed rule suggestion and answering with a memory folder also work without Python. Accepting a project source link, the desktop wrap-up reminder, team work hours and the review-ask step of the watcher work without Python too. A damaged or hand-edited inbox or loop file gets one sentence that says what to do. A floating calendar time uses the planner’s local zone. An Outlook source needs a credential reference before the native planner can use it. When no task fits, the next-step command and Focus can remind you to record shipped work or suggest an open ask. Focus and recorded PM grades use the selected promotion ladder and level. A missing promotion target leaves a saved PM draft untouched. A plan with no tasks or calendars uses the full local work window for a day other than today. Standup accepts YAML row files with project fields and source links and clears notes from the previous standup window. The `--show` flag includes failed proof titles and agent reasons when business text is visible. The standup window uses the selected team's schedule when the owner has not set one. One input can come from stdin, with the rest supplied as files. Work plans keep legacy task links and use compact or ISO week due dates for ranking.
 
-A native late catch-up that another pass already completed stays current.
+A native late catch-up that another pass already completed stays current. Loop status and registration work with an inherited team schedule.
 
 `careerbrew day next` can name a task that fits outside the saved plan. A terminal or an explicit plugin policy grant can show task titles, handoff text, focus details, and PM grade hints. A dated plan can use projects that have saved source links. Day next and Work focus list the oldest tracked sources before their planning advice.
-An explicit PM email preview uses the owner's recipient and the team's subject and opens as a draft in the mail app.
-A dated plan keeps its saved blocks when the work and duration stay the same. Closing a handoff promise preserves other project updates, and standup keeps notes saved while it builds the report.
+A PM email preview uses the owner's recipient and the team's subject and opens as a draft in the mail app. You can select email in saved settings or pass the route on the command line.
+A dated day log keeps a saved log or builds the requested day if its log is missing. Its focus advice still uses today's plan. The terminal and permitted plugins can show the log text. A dated plan keeps its saved blocks when the work and duration stay the same. Closing a handoff promise preserves other project updates, and standup keeps notes saved while it builds the report.
 
 - **Actions** — `day.run`, `day.update`, `day.check`, `day.start`, `day.active`, `day.history`, `day.render`, `day.question.add`, `day.question.list`, `day.question.recheck`, `day.question.close`, `day.loop`
 - **Watch loop** — `day loop pass`, `run`, and `catch-up` use the Rust executor in [supported configurations](plugins.md#work-steps).

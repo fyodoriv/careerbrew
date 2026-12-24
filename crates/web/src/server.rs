@@ -85,6 +85,11 @@ impl Route {
     }
 }
 
+/// A view whose saved records cannot be read ends here, with one sentence.
+fn stopped(message: &str) -> Option<crate::views::Answer> {
+    Some(Err((500, message.to_owned())))
+}
+
 fn record_forward(root: &Path, req: &Request) {
     let (name, reason) = match route(&req.method, req.path()) {
         Some(r) => (
@@ -842,29 +847,41 @@ impl State {
             return Some(answer);
         }
         if crate::work_views::serves(path) {
-            return crate::work_views::get(&self.ctx, path);
+            let answer = crate::work_views::get(&self.ctx, path);
+            return match path {
+                "/api/checklist" => answer.or_else(|| stopped(crate::work_views::BAD_CHECKLIST)),
+                "/api/time-saved" => answer.or_else(|| stopped(crate::work_views::BAD_TIMING)),
+                _ => answer,
+            };
         }
         if crate::work_rest::serves(path) {
             return crate::work_rest::get(&self.ctx, path);
         }
         if let Some(reference) = path.strip_prefix("/api/reports/") {
-            return crate::reads::report_page_get(&self.ctx, reference);
+            return crate::reads::report_page_get(&self.ctx, reference)
+                .or_else(|| stopped(crate::reads::BAD_PAGES));
         }
         if let Some(day) = path.strip_prefix("/api/daylog/") {
             return crate::day_views::daylog_day_get(&self.ctx, day);
         }
         match path {
             "/api/inbox" => crate::day_views::inbox_get(&self.ctx).map(Ok),
-            "/api/setup" => crate::setup_views::setup(&self.ctx),
+            "/api/setup" => crate::setup_views::setup(&self.ctx)
+                .or_else(|| stopped(crate::setup_views::BAD_SETUP)),
+            "/api/config" => self
+                .native_get(path)
+                .map(Ok)
+                .or_else(|| stopped(crate::views::BAD_SETTINGS)),
             "/api/overview" => crate::day_views::overview_get(&self.ctx).map(Ok),
             "/api/actions" => crate::reads::actions_get().map(Ok),
-            "/api/reports" => crate::reads::reports_get(&self.ctx).map(Ok),
+            "/api/reports" => crate::reads::reports_get(&self.ctx)
+                .map(Ok)
+                .or_else(|| stopped(crate::reads::BAD_PAGES)),
             "/api/standup" => crate::standup_view::read(&self.ctx),
             // This GET writes, so it gets the panic guard of a POST.
-            "/api/review" => {
-                let repo = crate::tutor_views::repo(&self.dist)?;
-                once(|| crate::review_view::read(&self.ctx, &repo))
-            }
+            "/api/review" => crate::tutor_views::repo(&self.dist)
+                .and_then(|repo| once(|| crate::review_view::read(&self.ctx, &repo)))
+                .or_else(|| stopped(crate::review_view::BAD_REVIEW)),
             _ => self.native_get(path).map(Ok),
         }
     }

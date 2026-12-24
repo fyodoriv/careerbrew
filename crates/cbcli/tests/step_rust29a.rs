@@ -197,21 +197,10 @@ fn checkup_runs_plugin_steps_and_flags_a_changed_plugin() {
     assert_same(&h, &["checkup", "--offline"], true, "checkup exec changed");
 }
 
-/// What the native checkup leaves to Python: a plugin evidence file with a
-/// source to collect (online), and a step command that is not found.
+/// A step command that is not found is refused with what to do.
 #[test]
 fn checkup_hands_over_plugin_cases_it_cannot_match() {
     strict(NOW);
-    let h = home("rust29a-checkup-plugin-source", &[PLAIN, ZONE]);
-    install(
-        &h,
-        &plugin_files(
-            "sources:\n- kind: git\n  path: /nonexistent-synthetic\n",
-            "",
-        ),
-        false,
-    );
-    assert_refused(&h, &["checkup"], "checkup plugin source");
     let h = home("rust29a-checkup-missing-tool", &[PLAIN, ZONE]);
     install(
         &h,
@@ -221,7 +210,15 @@ fn checkup_hands_over_plugin_cases_it_cannot_match() {
         ),
         true,
     );
-    assert_refused(&h, &["checkup", "--offline"], "checkup missing tool");
+    let out = observe(&h, &["checkup", "--offline"], &Side::Native);
+    assert_eq!(out.code, Some(2), "{}", out.stdout);
+    assert!(
+        out.stdout
+            .starts_with("error: A plugin checkup command is not found"),
+        "{}",
+        out.stdout
+    );
+    assert!(out.events.is_empty());
 }
 
 const GH_SOURCE: (&str, &str) = (

@@ -7,7 +7,7 @@ mod oracle;
 mod sealed_day;
 
 use common::{strict, Home, Side};
-use sealed_day::{sealed_texts, tree, QUESTIONS, STAFF_SETTINGS, WORK};
+use sealed_day::{sealed_texts, tree, QUESTIONS, STAFF_SETTINGS, URL_SOURCES, WORK};
 use std::{fs, path::Path};
 
 const NOW: &str = "2026-11-20T09:00:00";
@@ -117,8 +117,8 @@ fn review_cases() {
     assert_eq!(python, true, "Python keeps the sent mark");
     assert!(unchanged(&Side::Native), "the sent mark");
 
-    // An abbreviated flag is Python's to read.
-    assert_untouched(&home(false), &["day", "send", "--ye"], "a short flag");
+    // An abbreviated flag means the same as in Python.
+    oracle::assert_same(&home(false), &["day", "send", "--ye"], true, "a short flag");
 
     // A private term in the data path: the `page:` line is redacted.
     let h = home(false);
@@ -301,10 +301,7 @@ const REFUSED: &[&[Change]] = &[
         "calendars:\n- name: synthetic\n",
     )],
     &[Change::Write("mail.yaml", "accounts:\n- name: synthetic\n")],
-    &[Change::Write(
-        "work/sources.yaml",
-        "sources:\n- kind: url\n  ref: https://example.com/s\n",
-    )],
+    &[Change::Write("work/sources.yaml", URL_SOURCES)],
     &[Change::Write(SETTINGS, "ladder: other\n")],
     &[Change::Write(SETTINGS, STAFF_SETTINGS)],
     &[Change::Write(SETTINGS, "backup_targets: [1]\n")],
@@ -389,9 +386,17 @@ fn never_reads(args: &[&str], row: usize) -> bool {
 fn unsupported_homes_are_left_alone() {
     for (n, changes) in REFUSED.iter().enumerate() {
         for (args, file) in commands() {
-            // This row is compared with live Python in step_sealed_day_live.
-            if matches!(changes, [Change::Write(SETTINGS, STAFF_SETTINGS)]) && args[1] == "pm-grade"
-            {
+            // The new PM cases compare decrypted records with live Python.
+            if matches!(
+                (changes, args[1]),
+                (
+                    [Change::Write(SETTINGS, STAFF_SETTINGS)],
+                    "pm-grade" | "send"
+                ) | (
+                    [Change::Write("work/sources.yaml", URL_SOURCES)],
+                    "pm-grade" | "send"
+                )
+            ) {
                 continue;
             }
             let mut h = home(seeds_day(args, file));

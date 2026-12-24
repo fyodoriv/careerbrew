@@ -50,12 +50,15 @@ fn plant(home: &Home, rel: &str, text: &str) {
     }
 }
 
-/// A planted log row is itself an event row, so only the exit code and
-/// stdout show the refusal.
+/// Rust ends the command itself: exit 1, one sentence and no report.
 fn refused_with_log(home: &Home, label: &str) {
     let native = observe(home, &["metrics", "field"], &Side::Native);
-    assert_eq!(native.code, Some(64), "{label}: served natively");
-    assert!(native.stdout.is_empty(), "{label}");
+    assert_eq!(native.code, Some(1), "{label}: {native:?}");
+    assert!(
+        native.stdout.contains("The field report cannot be built"),
+        "{label}: {native:?}"
+    );
+    assert!(!home.data.join("out/field.json").exists(), "{label}");
 }
 
 fn same(home: &Home, args: &[&str], label: &str) {
@@ -138,12 +141,7 @@ fn metrics_field_refuses_what_it_cannot_prove() {
         cli: &[],
         files: &[SETTINGS, PLAIN, SALT, ("profile.yaml", "sensitive: true\n")],
     });
-    assert_refused(
-        &home,
-        &["metrics", "field"],
-        "metrics.field unreadable terms",
-    );
-    assert!(!home.data.join("out/field.json").exists());
+    refused_with_log(&home, "metrics.field unreadable terms");
     let home = prepare_setup(&Setup {
         id: "field-missing-profile-key",
         cli: &[],
@@ -153,7 +151,7 @@ fn metrics_field_refuses_what_it_cannot_prove() {
             ("profile.yaml", "CBV1\ninvalid synthetic record"),
         ],
     });
-    assert_refused(&home, &["metrics", "field"], "no key for sealed profile");
+    refused_with_log(&home, "no key for sealed profile");
     assert!(!std::path::Path::new(&home.key).exists());
     assert!(!home.data.join("out/field.json").exists());
     // A NaN run time: Python sums it; the native reader never guesses.
@@ -214,5 +212,27 @@ fn metrics_field_with_a_plugin() {
         &h,
         &["metrics", "field", "--json"],
         "field metric JSON with a plugin",
+    );
+}
+
+#[test]
+fn metrics_field_with_team_settings() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "field-team",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-team"]],
+        files: &[
+            PLAIN,
+            SALT,
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nselected_team: sample\n",
+            ),
+        ],
+    });
+    same(
+        &h,
+        &["metrics", "field"],
+        "field metrics with team settings",
     );
 }

@@ -450,7 +450,7 @@ fn sync_export_negative_controls() {
         &["sync", "export", &bundle(&full), "extra"],
         &Side::Native,
     );
-    assert_eq!(extra.code, Some(64));
+    assert_eq!(extra.code, Some(2));
     assert!(extra.events.is_empty());
 }
 
@@ -818,7 +818,7 @@ fn sync_import_negative_controls() {
         &["sync", "import", &path(&refused), "extra"],
         &Side::Native,
     );
-    assert_eq!(before.code, Some(64));
+    assert_eq!(before.code, Some(2));
     let after = observe(
         &refused,
         &["sync", "import", &path(&refused)],
