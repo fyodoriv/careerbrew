@@ -13,7 +13,7 @@
 //!
 //! `metrics weekly` stays on Python: its `collect` runs `review.run`, whose
 //! twenty metrics read the job, tutor and interview data.
-use super::rust16::{pin_local_clock, zone_settings, Value};
+use super::rust16::{pin_clock, pin_local_clock, zone_settings, Value};
 use super::unowned::{summaries, Summary};
 use super::Ctx;
 use crate::args::Parsed;
@@ -135,8 +135,14 @@ fn odd_char(c: char) -> bool {
 
 fn sessions_page(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let root = ctx.root.as_path();
-    pin_local_clock(root)?;
-    let settings = zone_settings(root)?;
+    // `pin_clock` stops on a clock-change day; the local pin covers that day.
+    let settings = match pin_clock(root) {
+        Some(settings) => settings,
+        None => {
+            pin_local_clock(root)?;
+            zone_settings(root)?
+        }
+    };
     let day = careerbrew_workday::today().format("%Y-%m-%d").to_string();
     let say = |text: &str| super::say_text(text, terms);
     let save = args.text("save_url").unwrap_or("");

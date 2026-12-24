@@ -398,3 +398,12 @@ fn session_summary_redacts_a_plugin_term_in_the_headline() {
     assert!(headline.contains("[REDACTED]"));
     assert!(!headline.contains("working"));
 }
+
+/// The e2e story pins the clock with an offset and no seconds.
+#[test]
+fn the_sessions_page_takes_a_pin_without_seconds() {
+    strict(NOW);
+    let mut h = home("page-short-pin", &[SETTINGS, PLAIN]);
+    with_env(&mut h, "CAREERBREW_NOW", "2026-11-29T10:00+00:00");
+    same_in(&h, HOST, "sessions page with a short pin");
+}
