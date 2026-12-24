@@ -8,10 +8,9 @@
 //! where Python's text handling differs from Rust's. A refusal always comes
 //! before a write.
 //!
-//! `goals.show` is served except for an interview goal with a company (its
-//! focus line reads the interview loop, rust-19), a clock or zone Python
-//! could read differently, and any goal value Python would format, compare
-//! or parse differently. Python reads no machine role for `goals`.
+//! `goals.show` is served except for an interview company that is blank or
+//! ambiguous, a clock or zone Python could read differently, and any goal
+//! value Python would format, compare or parse differently. Python reads no machine role for `goals`.
 //!
 //! Served only in part, with the reason:
 //! - `teach.next`: the text form only for these steps: an approval an agent
@@ -761,7 +760,7 @@ fn goals_show(vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
                 Canon::Int(minutes) => minutes.to_string(),
                 _ => return None,
             };
-            let why = focus_why(up)?;
+            let why = shown_why(vault, up)?;
             out.push_str(&format!("upcoming: {} [{}]", up.title, up.kind));
             if let Some(date) = &up.date {
                 let left = (day_number(date)? - day_number(&today)?).max(0);
@@ -789,6 +788,35 @@ fn goals_show(vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
         }
     }
     ok(out, 0)
+}
+
+/// `focus()["why"]` for `goals show`: an interview goal with a company says
+/// whether that company's loop is researched.
+fn shown_why(vault: &careerbrew_vault::transfer::Context, goal: &Goal) -> Option<String> {
+    let company = match goal.kind.as_str() {
+        "interview" => optional_text(&goal.raw, "company")?,
+        _ => None,
+    };
+    let Some(company) = company else {
+        return focus_why(goal).map(str::to_owned);
+    };
+    // Python strips the name and fails on an empty one.
+    if company.trim().is_empty() {
+        return None;
+    }
+    // The other values `focus_why` checks.
+    match get(&goal.raw, "topics") {
+        None | Some(Canon::Null) => {}
+        Some(Canon::List(items)) if items.iter().all(|t| matches!(t, Canon::Str(_))) => {}
+        Some(_) => return None,
+    }
+    let base = repo()?.join("knowledge");
+    let (_, known, _) = careerbrew_teacher::interview::loop_for(vault, &base, company.trim(), 3)?;
+    Some(if known {
+        format!("{company} interview loop")
+    } else {
+        format!("shared default loop for {company}. Ask the careerbrew-company-research skill to research this company.")
+    })
 }
 
 // ---------- teach next ----------

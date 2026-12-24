@@ -257,6 +257,13 @@ const COMPANY: &str = "queue:
   company: Synthco
   minutes_per_day: 120
 ";
+const KNOWN_COMPANY: &str = "queue:
+- id: iv
+  kind: interview
+  title: Interview at Stripe
+  company: Stripe
+  minutes_per_day: 60
+";
 const BARE_DATE: &str = "queue:
 - id: a
   kind: learn
@@ -318,8 +325,19 @@ fn goals_show_matches_python() {
         ],
     });
     assert_same(&zone, &["goals", "show"], true, "goals.show zone");
-    let refused: [(&str, &'static [(&str, &str)]); 6] = [
-        ("show-company", &[("goals.yaml", COMPANY)]),
+    // A company with no researched loop, then a researched one.
+    for (id, file) in [("show-company", COMPANY), ("show-known", KNOWN_COMPANY)] {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: match file {
+                COMPANY => &[("goals.yaml", COMPANY)],
+                _ => &[("goals.yaml", KNOWN_COMPANY)],
+            },
+        });
+        assert_same(&home, &["goals", "show"], true, id);
+    }
+    let refused: [(&str, &'static [(&str, &str)]); 5] = [
         ("show-bare-date", &[("goals.yaml", BARE_DATE)]),
         ("show-week-date", &[("goals.yaml", WEEK_DATE)]),
         ("show-list", &[("goals.yaml", "- a\n- b\n")]),
