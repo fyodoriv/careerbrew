@@ -100,6 +100,29 @@
       "served": true,
       "start": "867a7899ca57229446f680ef802d92222e76fbbe30f82e79288be56dbb6e0b81"
     },
+    "metrics_weekly_answers_what_went_to_python#4": {
+      "args": [
+        "metrics",
+        "weekly"
+      ],
+      "label": "weekly-naive",
+      "python": {
+        "code": 0,
+        "events": [
+          "error\": \"typeerror\";event\": \"metrics.weekly.skip\";source_kind\": \"review\";v\": \"0.1.0\";",
+          "command\": \"metrics.weekly\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "metrics-share.json 35 0fa8a0de0aef30d2",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "tutor/card-reviews.jsonl 62 5683eba7c15eff55"
+        ],
+        "stdout": "{\n \"machine_id\": \"0123456789abcdef\",\n \"metrics\": {\n  \"day_plans\": 0,\n  \"evidence_items\": 0,\n  \"sessions\": 0\n },\n \"tool\": \"careerbrew\",\n \"version\": \"0.1.0\",\n \"week\": \"2026-W47\"\n}\nmetrics sharing is off (opt in: careerbrew config set metrics_share true); nothing written\n"
+      },
+      "served": true,
+      "start": "03e47bcc0bdaf2b6b9394ccb28e791c68f297de64f39e3cb10f5317304c90699"
+    },
     "metrics_weekly_matches_python#0": {
       "args": [
         "metrics",
