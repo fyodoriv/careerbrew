@@ -9,7 +9,7 @@ use chrono::{DateTime, TimeDelta, Utc};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
+use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
 /// `PULL_TIMEOUT_SECONDS`: the time limit of one source in a pull.
@@ -831,9 +831,10 @@ struct SourceRead {
 }
 
 impl SourceRead {
-    fn start(transport: &Transport, cfg: &Value) -> Self {
-        let transport = transport.within(PULL_TIMEOUT);
-        let deadline = Instant::now() + PULL_TIMEOUT;
+    fn start(transport: &Transport, cfg: &Value, read: &Reader, limit: Duration) -> Self {
+        let transport = transport.within(limit);
+        let deadline = Instant::now() + limit;
+        let read = read.clone();
         let cfg = cfg.clone();
         let (send, items) = mpsc::sync_channel(1);
         std::thread::spawn(move || {
@@ -856,6 +857,20 @@ pub fn pull_configured(
     config: &[Value],
     components: &dyn ComponentProvider,
 ) -> Result<Value> {
+    let read: Reader = Arc::new(read);
+    pull_reading(root, config, components, &read, PULL_TIMEOUT)
+}
+
+/// One connector read. A test passes slow and late ones.
+type Reader = Arc<dyn Fn(&Transport, &Value) -> Result<Vec<Value>> + Send + Sync>;
+
+fn pull_reading(
+    root: &Path,
+    config: &[Value],
+    components: &dyn ComponentProvider,
+    read: &Reader,
+    limit: Duration,
+) -> Result<Value> {
     let transport = Transport::from_env();
     let selected: Vec<_> = config
         .iter()
@@ -877,7 +892,7 @@ pub fn pull_configured(
         .filter_map(|(kind, queue)| {
             queue
                 .pop_front()
-                .map(|cfg| (*kind, SourceRead::start(&transport, cfg)))
+                .map(|cfg| (*kind, SourceRead::start(&transport, cfg, read, limit)))
         })
         .collect();
     let mut not_stored: Vec<String> = Vec::new();
@@ -932,7 +947,7 @@ pub fn pull_configured(
             }
         }
         if let Some(next) = queued.get_mut(kind).and_then(VecDeque::pop_front) {
-            active.insert(kind, SourceRead::start(&transport, next));
+            active.insert(kind, SourceRead::start(&transport, next, read, limit));
         }
     }
     for kind in &not_stored {
@@ -990,5 +1005,112 @@ mod late_tests {
             assert_eq!(late.message, "source read timed out");
         }
         assert!(unless_late(false, Ok(())).is_ok());
+    }
+}
+
+#[cfg(test)]
+mod pull_tests {
+    use super::*;
+    use crate::synthetic::SyntheticComponents;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Barrier, Mutex};
+
+    fn home(name: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("cb-pull-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join(".plaintext"), "").unwrap();
+        root
+    }
+
+    fn item(cfg: &Value, id: &str) -> Value {
+        json!({
+            "id": id, "source": cfg["kind"], "kind": "mention",
+            "at": now_utc().format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+            "title": cfg["origin"], "actor": "other",
+        })
+    }
+
+    fn pull(root: &Path, config: &[Value], read: Reader, limit: Duration) -> Value {
+        pull_reading(root, config, &SyntheticComponents, &read, limit).unwrap()
+    }
+
+    #[test]
+    fn three_slow_sources_read_at_the_same_time() {
+        let root = home("overlap");
+        let config = ["slack", "pagerduty", "outlook"].map(|kind| json!({"kind": kind}));
+        // Each read waits for the other two: reads in a row would all time out.
+        let barrier = Barrier::new(3);
+        let read: Reader = Arc::new(move |_, _| {
+            barrier.wait();
+            Ok(Vec::new())
+        });
+        let stats = pull(&root, &config, read, Duration::from_secs(10));
+        assert_eq!(stats["errors"], 0, "{stats}");
+        assert_eq!(stats["sources"], 3);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_late_source_is_dropped_and_the_others_are_stored() {
+        let root = home("late");
+        let kinds = ["slack", "pagerduty", "outlook"];
+        let slack = ["slack".to_owned()];
+        crate::feed::ingest(&root, &[], "user", "slack", &slack, &SyntheticComponents).unwrap();
+        let config = kinds.map(|kind| json!({"kind": kind}));
+        let (release, wait) = mpsc::channel::<()>();
+        let wait = Mutex::new(wait);
+        let read: Reader = Arc::new(move |_, cfg| {
+            if cfg["kind"] == "slack" {
+                let _ = wait.lock().unwrap().recv();
+                return Ok(vec![item(cfg, "slack:late")]);
+            }
+            Ok(Vec::new())
+        });
+        let stats = pull(&root, &config, read, Duration::from_secs(2));
+        drop(release);
+        assert_eq!(stats["not_stored"], json!(["slack"]), "{stats}");
+        assert_eq!(stats["errors"], 1);
+        assert!(crate::feed::load(&root).unwrap().is_empty());
+        let required = kinds.map(String::from);
+        let cycle = crate::feed::mark_cycle(&root, Some(&required), &SyntheticComponents).unwrap();
+        assert_eq!(cycle["not_stored"], json!(["slack"]), "{cycle}");
+        assert_eq!(cycle["stored"], json!(["outlook", "pagerduty", "slack"]));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn sources_of_one_kind_keep_the_configuration_order() {
+        let root = home("order");
+        let config = [
+            json!({"kind": "outlook", "origin": "first"}),
+            json!({"kind": "outlook", "origin": "second"}),
+            json!({"kind": "slack", "origin": "third"}),
+        ];
+        let first_done = AtomicBool::new(false);
+        let both = Barrier::new(2);
+        // The first outlook read and the slack read overlap. The second
+        // outlook read starts only after the first one ended.
+        let read: Reader = Arc::new(move |_, cfg| {
+            let origin = cfg["origin"].as_str().unwrap_or_default();
+            if origin == "second" {
+                assert!(first_done.load(Ordering::SeqCst));
+            } else {
+                both.wait();
+            }
+            if origin == "first" {
+                first_done.store(true, Ordering::SeqCst);
+            }
+            // Both outlook sources send one id: the later write wins.
+            let id = format!("{}:1", cfg["kind"].as_str().unwrap_or_default());
+            Ok(vec![item(cfg, &id)])
+        });
+        let stats = pull(&root, &config, read, Duration::from_secs(10));
+        assert_eq!(stats["errors"], 0, "{stats}");
+        assert_eq!((&stats["new"], &stats["updated"]), (&json!(2), &json!(1)));
+        let rows = crate::feed::load(&root).unwrap();
+        let outlook = rows.iter().find(|row| row["id"] == "outlook:1").unwrap();
+        assert_eq!(outlook["title"], "second");
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

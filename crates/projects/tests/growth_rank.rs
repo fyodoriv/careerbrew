@@ -53,5 +53,17 @@ fn a_due_task_stays_above_when_the_goal_takes_its_ai_tag() {
         .filter_map(|word| word.parse::<f64>().ok())
         .sum();
     assert!((shown - 7.49).abs() < 0.005, "{why}");
+    // The goal takes the `ai-*` tag from the ladder and names the area.
+    assert_eq!(ranked[0]["parts"]["bonus"], 0.0);
+    assert_eq!(ranked[1]["parts"]["growth_area"], "retrieval");
+
+    // Without a goal the tag is a ladder dimension and no task has an area.
+    std::fs::remove_file(home.join("goals.yaml")).unwrap();
+    let ranked = priorities::rank_with(&home, day, &promo).unwrap();
+    assert_eq!(ranked[0]["id"], "t001");
+    assert_eq!(ranked[0]["parts"]["bonus"], 3.0);
+    assert!(ranked
+        .iter()
+        .all(|row| row["parts"].get("growth_area").is_none()));
     std::fs::remove_dir_all(&home).unwrap();
 }

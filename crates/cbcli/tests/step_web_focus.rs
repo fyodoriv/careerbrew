@@ -522,6 +522,119 @@ fn check_plugin_calendar() {
     std::env::remove_var("SYNTHETIC_OUTLOOK");
 }
 
+/// A fresh home with these files, at this clock.
+fn planned_home(files: &[(&str, &str)], now: &str) -> tempfile::TempDir {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join("data");
+    let base = [(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")];
+    for (name, text) in base.iter().chain(files) {
+        let path = root.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    std::env::set_var("HOME", home.path());
+    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
+    std::env::set_var("CAREERBREW_NOW", now);
+    std::env::set_var("CAREERBREW_TEST_NOW", now);
+    home
+}
+
+fn view(id: &str) -> serde_json::Value {
+    let body = native(id).unwrap_or_else(|| panic!("{id} handed over"));
+    serde_json::from_str(&body).unwrap()
+}
+
+fn refs(view: &serde_json::Value) -> Vec<&str> {
+    let items = view["items"].as_array().unwrap();
+    items.iter().map(|i| i["ref"].as_str().unwrap()).collect()
+}
+
+/// Tomorrow, the reasons of the planned tasks and an empty company ladder:
+/// cases the recorded homes do not hold.
+fn check_focus_plans() {
+    // Two short tasks fit a Monday; the 6h one does not fit after them.
+    let three = "tasks:
+- {id: t001, title: Fix the synthetic checkout test, impact: 3, urgency: 3, estimate_h: 0.5}
+- {id: t002, title: Write the synthetic queue doc, impact: 3, urgency: 3, estimate_h: 1.5}
+- {id: t003, title: Migrate the synthetic billing jobs, impact: 5, urgency: 3, estimate_h: 6}
+";
+    let files = [("work/tasks.yaml", three)];
+    let home = planned_home(&files, "2026-11-23T09:00");
+    let tomorrow = view("tomorrow");
+    assert_eq!(tomorrow["day"], "2026-11-24", "{tomorrow}");
+    assert_eq!(refs(&tomorrow), ["t003"], "{tomorrow}");
+    let today = view("today");
+    let mut first = refs(&today);
+    first.sort_unstable();
+    assert_eq!(first, ["t001", "t002"], "{today}");
+    let week = view("week");
+    let why = week["items"][0]["why"].as_str().unwrap();
+    assert!(why.starts_with("planned for Tue 2026-11-24"), "{why}");
+    view("month");
+    // No view keeps a plan of another day.
+    let kept: Vec<_> = std::fs::read_dir(home.path().join("data/day"))
+        .map(|dir| dir.map(|e| e.unwrap().file_name()).collect())
+        .unwrap_or_default();
+    assert!(
+        kept.iter().all(|name| name == "plan-2026-11-23.json"),
+        "{kept:?}"
+    );
+
+    // Half an hour before the end of the day, both short tasks move on.
+    let _late = planned_home(&files, "2026-11-23T17:00");
+    let tomorrow = view("tomorrow");
+    assert_eq!(refs(&tomorrow), ["t001", "t002"], "{tomorrow}");
+
+    // The reasons quote the divisor and the dates that ranking used.
+    let two = "tasks:
+- {id: t001, title: Tiny synthetic fix, impact: 3, urgency: 3, estimate_h: 0.1}
+- {id: t002, title: Old synthetic chore, impact: 3, urgency: 3, estimate_h: 1, due: '2026-11-20'}
+";
+    let _why = planned_home(&[("work/tasks.yaml", two)], "2026-11-23T09:00");
+    let today = view("today").to_string();
+    for part in [
+        "sqrt(0.25h)",
+        "overdue by 3 days",
+        "rank 1 of 2",
+        "rank 2 of 2",
+    ] {
+        assert!(today.contains(part), "{part}: {today}");
+    }
+    assert!(!today.contains("sqrt(0.1h)"), "{today}");
+    let tomorrow = view("tomorrow");
+    let empty = tomorrow["empty"].as_str().unwrap();
+    assert!(empty.starts_with("Today's plan holds every"), "{empty}");
+    let company = view("company").to_string();
+    assert!(
+        company.contains("tied with 2 others; lowest coverage first"),
+        "{company}"
+    );
+
+    // A company ladder whose competencies have no weight says so.
+    let _ladder = planned_home(
+        &[
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"sample":{"name":"sample","version":"1.0.0","origin":"plugin:sample"}}}"#,
+            ),
+            (
+                "plugins/sample/careerbrew-plugin.yaml",
+                "name: sample\nversion: 1.0.0\nprovides: {ladders: ladder.yaml}\nsettings_defaults: {ladder: sample-eng}\n",
+            ),
+            (
+                "plugins/sample/ladder.yaml",
+                "id: sample-eng\nname: Sample ladder\nwindow_months: 12\nlevels: [senior]\ncompetencies:\n- {id: a, name: A, weight: 0, effort: 1, signals: {}, expect: {senior: 1}}\n",
+            ),
+        ],
+        "2026-11-23T09:00",
+    );
+    let company = view("company");
+    assert!(company["items"].as_array().unwrap().is_empty(), "{company}");
+    let company = company.to_string();
+    assert!(company.contains("no weighted competencies"), "{company}");
+}
+
 /// One test: the view reads the data folder from the process environment.
 #[test]
 fn the_focus_blocks_answer_as_python() {
@@ -672,6 +785,7 @@ fn the_focus_blocks_answer_as_python() {
     check_local_calendar_text();
     check_plugin_calendar();
     check_saved_plan_does_not_forward();
+    check_focus_plans();
     // The planted files are read: without them these lines cannot appear.
     for seen in ["alpha", "1 of ", "tied with", "plugin", "acme-eng"] {
         assert!(bodies.contains(seen), "{seen}: {bodies}");

@@ -910,8 +910,8 @@ pub fn screen(r: &Canon) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        area_of, capped, get, lane, list, moves, ramp, shown, target_under, text, yaml_file,
-        AI_TOPIC,
+        area_of, capped, get, lane, list, moves, ramp, share_now, shown, target, target_under,
+        text, yaml_file, AI_TOPIC,
     };
     use serde_json::{json, Value};
     use std::path::{Path, PathBuf};
@@ -1144,5 +1144,198 @@ mod tests {
         // The goal took its `ai-*` tag, so its score fell: it keeps the goal-off one.
         let rows = [("t001", 7.5, 7.19, true), ("t002", 6.0, 8.5, false)];
         assert_eq!(capped(&rows), [7.5, 7.49]);
+    }
+
+    #[test]
+    fn engineering_titles_and_ai_titles_stay_apart() {
+        let ordinary = [
+            "Fix the user agent header in the crawler",
+            "Upgrade the build agent image",
+            "Restart the monitoring agent on the old hosts",
+            "Rename the data model for invoices",
+            "Add a model field to the orders table",
+            "Refactor the domain model layer",
+            "Pass the request context to the logger",
+            "Remove the deprecated context provider",
+            "Fix a context deadline in the worker",
+            "Run the food safety check form",
+            "Improve type safety in the payments module",
+            "Thread safety review of the cache",
+            "Write the performance evaluation for the team",
+            "Vendor evaluation for the new queue",
+            "Lazy evaluation in the query builder",
+            "Fix the search box focus",
+            "Add search filters to the admin page",
+            "Speed up the product search index",
+            "Binary search bug in pagination",
+            "Fix the login redirect",
+            "Upgrade Node to the next major version",
+            "Add retries to the payment webhook",
+            "Set a timeout on the database call",
+            "Write the onboarding guide",
+            "Migrate the cron jobs to the new scheduler",
+            "Reduce cost of the storage buckets",
+            "Cut latency of the checkout page",
+            "Add tracing to the order service",
+            "Dashboard for error rates",
+            "Compare two database drivers",
+            "Benchmark the JSON parser",
+            "Design doc for the export feature",
+            "Prompt the user before deleting a project",
+            "Fix the shell prompt in the dev container",
+            "Rotate the access tokens",
+            "Token bucket rate limiter for the API",
+            "Fine tune the thread pool size",
+            "Evaluate feature flags before render",
+            "Label the metrics with the region",
+            "Answer the support queue backlog",
+            "Tool upgrade: new linter",
+            "Embedded video player crashes on resize",
+            "Embed the chart in the report email",
+            "Store vectors of the map tiles",
+            "Loop over the retries with backoff",
+            "Add structured output to the backup CLI",
+            "Fix the CLI prompt template",
+            "Label answers in the survey export",
+            "Add token cost to the payment gateway report",
+            "Fix type inference in the compiler",
+            "Resize the context window of the desktop app",
+            "Save the agent state in the monitoring daemon",
+            "Fix GPT partition detection in the disk formatter",
+            "Renew TLS for the Bedrock Minecraft server",
+            "Add cost per answer to the paid survey dashboard",
+            "Rerank catalog categories by gross margin",
+            "Fix embeddings of SVGs in the PDF export",
+            "Improve model calls in the ORM serializer",
+            "Add fallback DNS resolver",
+            "Repair upload progress labels",
+            "Rotate the runner certificates",
+            "Improve keyboard navigation in the calendar",
+            "Stop the build agent after logout",
+            "Trim request context before audit logging",
+            "Check cache eviction metrics",
+            "Write migration notes for the invoicing schema",
+            "Update the Java runtime on workers",
+            "Add a snapshot test to the date picker",
+            "Throttle alert notifications by region",
+            "Refactor the policy rules table",
+            "Fix webhook signature verification for payments",
+            "Move images to cold storage",
+            "Document the GraphQL pagination limits",
+            "Reduce startup time for the worker",
+            "Retry failed receipts after a timeout",
+            "Improve error messages in the installer",
+            "Pin the package manager in the build image",
+        ];
+        let ai = [
+            ("Write an eval script for the summary feature", "python"),
+            ("LLM test cases in Python for the router", "python"),
+            ("Add LLM timeouts and retries", "model-calls"),
+            (
+                "Return structured output from the LLM classifier",
+                "model-calls",
+            ),
+            ("Cap each LLM call at ten seconds", "model-calls"),
+            ("Move the system prompt into the repo", "context"),
+            ("Version the LLM prompt templates", "context"),
+            ("Trim the LLM context window for long threads", "context"),
+            ("Try prompt caching on the docs bot", "context"),
+            ("Build a RAG pipeline for the help center", "retrieval"),
+            ("Add vector search to the docs", "retrieval"),
+            ("Pick an embedding model for tickets", "retrieval"),
+            ("Add a reranker to search", "retrieval"),
+            ("Semantic search over release notes", "retrieval"),
+            ("Grow the eval set to fifty rows", "evals"),
+            ("Try LLM-as-judge on refunds", "evals"),
+            ("Measure hallucinations in answers", "evals"),
+            ("Write golden answers for the bot", "evals"),
+            ("Give the triage task to an AI agent", "agents"),
+            ("Ship an MCP server for the runbooks", "agents"),
+            ("Add a step limit to the agent loop", "agents"),
+            ("Tool calling for the deploy assistant", "agents"),
+            ("Test prompt injection on the support bot", "safety"),
+            ("Add LLM guardrails to replies", "safety"),
+            ("Put LLM costs on a dashboard", "production"),
+            ("Cut the LLM token cost of the summarizer", "production"),
+            ("Set up LLM tracing", "production"),
+            ("Compare LLMs on the triage cases", "models"),
+            ("Try a local LLM for tagging", "models"),
+            ("Fine-tune the model on our labels", "models"),
+            ("AI system design for the inbox", "system-design"),
+            ("Write the AI design doc for drafts", "system-design"),
+            ("Integrate OpenAI chat completions", "model-calls"),
+            ("Build a chat assistant with GPT", "model-calls"),
+            ("Move the summary job to Claude", "model-calls"),
+            ("Try Gemini for the ticket digest", "model-calls"),
+            ("Put an LLM gateway in front of the services", "model-calls"),
+            ("Keep LLM agent state across restarts", "context"),
+            ("Add streaming to Azure AI Foundry responses", "model-calls"),
+            ("Wire Cohere into the summarizer", "model-calls"),
+            ("Move completion requests to Amazon Nova", "model-calls"),
+            ("Enable function calling in the support bot", "agents"),
+            ("Evaluate LangGraph for ticket triage", "agents"),
+            ("Connect OpenAI to the triage service", "model-calls"),
+            ("Run GPT against draft summaries", "model-calls"),
+            ("Set up a Claude fallback for the inbox", "model-calls"),
+            ("Track Gemini timeouts", "model-calls"),
+            ("Ship an MCP server for deployment notes", "agents"),
+            ("Benchmark a local LLM for transcript tagging", "models"),
+            ("Add vector search for internal docs", "retrieval"),
+            ("Record LLM tracing for the categorizer", "production"),
+            ("Limit the system prompt for long sessions", "context"),
+            ("Keep AI agent memory isolated by user", "context"),
+        ];
+        let work = yaml_file(&repo().join("knowledge/curricula/ai-engineering/work.yaml")).unwrap();
+        let area = |title: &str| area_of(&json!({"title": title}), &work);
+        for title in ordinary {
+            assert_eq!(area(title), None, "{title}");
+        }
+        for (title, want) in ai {
+            assert_eq!(area(title).as_deref(), Some(want), "{title}");
+        }
+        // The `ai-*` tag of a task wins over its title.
+        let task = json!({"title": "Add vector search", "competencies": ["ai-evals"]});
+        assert_eq!(area_of(&task, &work).as_deref(), Some("evals"));
+        let task = json!({"title": "Rename a table", "competencies": ["ai-nothing"]});
+        assert_eq!(area_of(&task, &work), None);
+        // The work areas are the taught areas.
+        let taught = repo().join("knowledge/curricula/ai-engineering/areas.yaml");
+        let taught = yaml_file(&taught).unwrap();
+        let ids = |file: &Value| {
+            list(file.get("areas"))
+                .iter()
+                .map(|area| text(area.get("id")))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(ids(&work), ids(&taught));
+    }
+
+    #[test]
+    fn the_target_grows_each_month_and_counts_local_days() {
+        let work = yaml_file(&repo().join("knowledge/curricula/ai-engineering/work.yaml")).unwrap();
+        let home = std::env::temp_dir().join(format!("cb-target-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::write(home.join(".plaintext"), "").unwrap();
+        let goal = json!({"set_at": "2026-01-15T09:00:00+00:00"});
+        let on = |day: &str| {
+            let day = day.parse().unwrap();
+            target(&home, &work, &goal, day, &[], chrono::Utc).unwrap()
+        };
+        // One step for each full month, up to the ceiling.
+        let days = ["2026-01-15", "2026-02-14", "2026-02-15", "2027-01-15"];
+        assert_eq!(days.map(on), [10, 10, 20, 50]);
+        // A saved ceiling out of range is the default one.
+        for stored in ["0", "101", "a lot", "20.0"] {
+            let setting = format!("growth_share_max: {stored}\n");
+            std::fs::write(home.join("settings.yaml"), setting).unwrap();
+            assert_eq!(on("2027-01-15"), 50, "{stored}");
+        }
+        // 00:30 UTC on the 3rd is the evening of the 2nd five hours west.
+        let done = json!({"title": "Add vector search", "status": "done", "actual_h": 1.0,
+            "done_at": "2026-11-03T00:30:00+00:00"});
+        let day = "2026-11-02".parse().unwrap();
+        let zone = chrono::FixedOffset::west_opt(5 * 3600).unwrap();
+        assert_eq!(share_now(&[done], &work, day, zone), Some(100));
+        std::fs::remove_dir_all(home).unwrap();
     }
 }

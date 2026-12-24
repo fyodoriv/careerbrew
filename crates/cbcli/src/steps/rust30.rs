@@ -75,13 +75,28 @@ pub(super) fn report(ctx: &Ctx, repo: &std::path::Path, show: bool) -> Option<Ca
         if let Some(ids) = &given {
             return Some(ids.clone());
         }
-        careerbrew_career::ranking::open_ids(&ctx.root, now).or_else(|| {
+        let mut ids = careerbrew_career::ranking::open_ids(&ctx.root, now).or_else(|| {
             let rows = priorities::rank(&ctx.root, now.date_naive()).ok()?;
             let ids = rows.iter().filter_map(|r| r["id"].as_str());
-            Some(ids.map(str::to_owned).collect())
-        })
+            Some(ids.map(str::to_owned).collect::<Vec<_>>())
+        })?;
+        // Yesterday's unfinished tasks go first, as in the day plan.
+        let carry = carried(&ctx.root, now.date_naive()).unwrap_or_default();
+        ids.sort_by_key(|id| !carry.contains(id));
+        Some(ids)
     };
     growth::report(&ctx.root, repo, now, show, &ranked).ok()?
+}
+
+/// The task ids of yesterday's plan.
+fn carried(
+    root: &std::path::Path,
+    day: chrono::NaiveDate,
+) -> Option<std::collections::BTreeSet<String>> {
+    let context = Context::from_env().ok()?;
+    let store = context.store();
+    let plan = root.join(format!("day/plan-{}.json", day.pred_opt()?));
+    careerbrew_day::planner::load_carry(&store, &plan)
 }
 
 /// Today's growth idea as a proposed task in the inbox: `(id, title)`, or

@@ -129,13 +129,18 @@ fn arch_row() -> Option<CheckRow> {
     } else {
         py
     };
+    Some(arch_result(hw, py))
+}
+
+/// The arch check for a venv of CPU `py` on `hw`.
+fn arch_result(hw: &str, py: &str) -> CheckRow {
     let pair = |a: &str| a == "arm64" || a == "aarch64";
     let good = hw == py || (pair(hw) && pair(py));
-    Some(row(
+    row(
         &format!("venv architecture {py} on {hw} hardware"),
         good,
         if good { "" } else { ARCH_FIX },
-    ))
+    )
 }
 
 fn row(label: &str, ok: bool, fix: &str) -> CheckRow {
@@ -852,6 +857,19 @@ fn not_finished(ctx: &Ctx, message: &str) -> Outcome {
 mod tests {
     use super::*;
     use std::time::{Duration, UNIX_EPOCH};
+
+    #[test]
+    fn a_venv_built_for_another_cpu_names_the_fix() {
+        for (hw, py, ok) in [
+            ("arm64", "x86_64", false),
+            ("arm64", "arm64", true),
+            ("aarch64", "arm64", true),
+        ] {
+            let found = arch_result(hw, py);
+            assert_eq!(found.ok, ok, "{hw} {py}");
+            assert_eq!(found.fix.contains("aarch64"), !ok, "{}", found.fix);
+        }
+    }
 
     #[test]
     fn stale_web_inputs_fail_until_rebuilt() {

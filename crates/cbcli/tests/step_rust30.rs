@@ -171,6 +171,22 @@ fn a_task_due_soon_stays_first_and_one_order_is_printed() {
     has(&given("[]"), &["\"order\": []"]);
 }
 
+/// Yesterday's unfinished task goes first, as the day plan orders the tasks.
+#[test]
+fn a_carried_task_comes_first_in_the_order() {
+    let carried = (
+        "day/plan-2026-11-19.json",
+        "{\"schedule\": [{\"task\": \"t002\"}]}",
+    );
+    let home = home(
+        "growth-carry",
+        Box::leak(Box::new([CORPORATE, GOAL, DUE, carried])),
+    );
+    let got = report(&home);
+    assert_eq!(got["order"][0]["id"], "t002", "{got}");
+    assert_eq!(got["order"][1]["id"], "t001", "{got}");
+}
+
 const PRIVATE_GOAL: (&str, &str) = (
     "goals.yaml",
     "queue:\n- {id: g1, kind: grow, title: Zebrafinch pipeline, topics: [ai engineering, zebrafinch topic], set_at: '2026-10-01T09:00:00+00:00'}\n",
