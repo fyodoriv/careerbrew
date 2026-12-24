@@ -900,8 +900,9 @@ fn open_starts_the_rust_server_over_an_old_pid() {
     assert_eq!(tracked_pid(&h.data), pid);
 }
 
-/// `web_server python` over a running Rust server: the native CLI leaves it to
-/// Python, which replaces it, and reuses it again once the setting is back.
+/// `web_server python`, or a team plugin, over a running Rust server: the
+/// native CLI hands the run to Python before any write (exit 64), and reuses
+/// the server once the setting is back. No interpreter is here to replace it.
 #[test]
 fn open_does_not_reuse_the_server_the_setting_no_longer_names() {
     let port = free_port();
@@ -924,12 +925,35 @@ fn open_does_not_reuse_the_server_the_setting_no_longer_names() {
         format!("serve_port: {port}\nweb_server: python\n"),
     )
     .unwrap();
-    // No interpreter is there to serve `web_server: python`.
-    let refused = run(&h, &browser, &["open"], true);
-    assert_eq!(refused.code, Some(2));
-    let fix = "careerbrew config set web_server native";
-    assert!(refused.stdout.contains(fix), "{}", refused.stdout);
+    let handed_over = |case: &str| {
+        for args in [&["open"][..], &["notify", "open"]] {
+            let out = run(&h, &browser, args, true);
+            assert_eq!(out.code, Some(64), "{case} {args:?}: {}", out.stdout);
+            assert!(out.stdout.is_empty(), "{case}: {}", out.stdout);
+            let now = std::fs::read_to_string(h.data.join("day/web.json")).unwrap();
+            assert_eq!(now, state, "{case}");
+            assert_eq!(tracked_pid(&h.data), pid, "{case}");
+        }
+    };
+    handed_over("setting");
     std::fs::write(&settings, &*setting).unwrap();
+    // A team plugin installed while the Rust server runs.
+    let plugin = h.data.join("plugins/example-plugin");
+    std::fs::create_dir_all(&plugin).unwrap();
+    let lock = h.data.join("plugins.lock.json");
+    std::fs::write(
+        &lock,
+        r#"{"plugins":{"example-plugin":{"name":"example-plugin","version":"1"}}}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        plugin.join("careerbrew-plugin.yaml"),
+        "name: example-plugin\nversion: '1'\nteam_settings: teams.yaml\n",
+    )
+    .unwrap();
+    std::fs::write(plugin.join("teams.yaml"), "team-a: {}\n").unwrap();
+    handed_over("team plugin");
+    std::fs::remove_file(&lock).unwrap();
     assert_eq!(run(&h, &browser, &["open"], true).code, Some(0));
     assert_eq!(tracked_pid(&h.data), pid);
 }

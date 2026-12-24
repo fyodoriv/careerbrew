@@ -227,6 +227,7 @@ open;notify.open;serve,"Expired server state, occupied port or missing interpret
 open,"A saved run page in a data folder whose path needs URL escaping",crates/cbcli/src/steps/rust28a.rs::open_report;crates/cbcli/src/steps/rust28a.rs::file_uri,normal,done,#1939
 open;notify.open;serve,"Python server selection, saved report pages or browser launches outside the native view starter",crates/cbcli/src/steps/rust28a.rs::run;crates/cbcli/src/steps/rust28a.rs::start_url;crates/cbcli/src/steps/rust28a.rs::wanted_kind,normal,done,#1939
 notify.open,"A notification id that the queue does not hold",crates/cbcli/src/steps/rust14.rs::unknown_notification,normal,done,#1939
+open;notify.open,"A running native web server that web_server or a team plugin no longer asks for, while Python is the default",crates/cbcli/src/steps/rust28a.rs::cannot_start,normal,port,#1952
 open;start;changes,Changed cached source set or plan requiring refresh before the next view,crates/cbcli/src/steps/rust29f_refresh.rs::plan,normal,port,#1835
 ops.run;ops.mode;ops.install;ops.status,Career-ops command execution and configuration outside the native adapter,crates/cbcli/src/steps/rust19ops.rs::run,normal,port,#1837
 pair.init;pair.join,Existing key or pairing store access prevents saving the pairing,crates/cbcli/src/steps/rust08.rs::pair_init;crates/cbcli/src/steps/rust08.rs::pair_join,state,done,#1903

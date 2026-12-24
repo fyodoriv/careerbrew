@@ -150,7 +150,6 @@ fn open(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 const NO_SERVER: &str = "No web server can start here, so run `uv sync`, build the web app with `cd web && npm ci && npm run build`, check CAREERBREW_WEB_BIN, and try again.";
 const SAVED_SERVER: &str = "The saved web server does not fit your settings or cannot be read, so stop that server, delete day/web.json and try again.";
 const UNREADABLE_PAGES: &str = "A saved run page or the serve_port setting cannot be read, so check out/reports and `careerbrew config`, and try again.";
-const NATIVE_SERVER_RUNS: &str = "The native web server still runs and web_server now asks for Python, which careerbrew no longer switches to, so run `careerbrew config set web_server native` and try again.";
 const STALE_STATE: &str = "day/web.json names a server that has no sign-in token, so stop that server, delete day/web.json and try again.";
 
 fn refused(why: &str) -> Option<Outcome> {
@@ -163,7 +162,8 @@ fn refused(why: &str) -> Option<Outcome> {
 }
 
 /// No server can be reused or started and Python cannot do it either: say
-/// what to fix. None leaves a `web_server: python` start to Python.
+/// what to fix. None leaves a `web_server: python` start, and the switch of
+/// a running Rust server back to Python's, to Python.
 fn cannot_start(ctx: &Ctx) -> Option<Outcome> {
     let vault = Context::from_env().ok()?;
     if vault.root != ctx.root {
@@ -184,11 +184,12 @@ fn cannot_start(ctx: &Ctx) -> Option<Outcome> {
         return refused(STALE_STATE);
     }
     let saved = token::settings(&vault)?;
+    // While Python's server is the default, it replaces a Rust server that
+    // the setting or a team plugin no longer asks for. Nothing is written.
     if matches!(field(&state, "kind"), Some(Canon::Str(kind)) if kind == "native")
-        && !rust_server(&saved)?
-        && !ctx.team_defaults_present()
+        && (!rust_server(&saved)? || ctx.team_defaults_present())
     {
-        return refused(NATIVE_SERVER_RUNS);
+        return None;
     }
     if background_serve_command(&vault, ctx, port).is_none() {
         return refused(NO_SERVER);

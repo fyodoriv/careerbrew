@@ -691,8 +691,9 @@ fn checkup_on_a_new_home_without_a_key_is_not_blocked() {
     let absent = h._dir.path().join("no-key-yet");
     with_env(&mut h, "CAREERBREW_KEY_FILE", absent.to_str().unwrap());
     let out = observe(&h, &["checkup", "--offline"], &Side::Native);
-    assert_ne!(out.code, Some(2), "{}", out.stdout);
-    assert!(!out.stdout.starts_with("error:"), "{}", out.stdout);
+    // Only a finished run prints its count: a crash or a refusal does not.
+    assert!(matches!(out.code, Some(0 | 1)), "{}", out.stdout);
+    assert!(out.stdout.contains(" passed"), "{}", out.stdout);
 }
 
 /// A `telemetry off` during the first batch stops the later ones, and the
@@ -769,7 +770,8 @@ fn telemetry_send_stops_when_consent_is_withdrawn() {
     assert!(state.contains(&cursor), "{state}");
 }
 
-/// A `start` with a saved yes and no terminal makes the day's one send.
+/// A `start` with a saved yes and no terminal makes the day's one send, as
+/// Python's does. A help page of `start` sends nothing.
 #[test]
 fn start_without_a_terminal_makes_the_daily_send() {
     use std::io::{BufRead as _, BufReader, Read as _, Write as _};
@@ -777,19 +779,16 @@ fn start_without_a_terminal_makes_the_daily_send() {
     let h = prepare_setup(&Setup {
         id: "handover-start-daily-send",
         cli: &[&["init"]],
+        // No `settings.yaml` here: `init` must write the example one, or
+        // `start` rightly leaves the home to Python.
         files: &[
             PLAIN,
-            ZONE,
             (
                 "telemetry.json",
                 "{\"telemetry_consent_time\": \"2026-01-01T00:00:00+00:00\", \"offset\": 0}\n",
             ),
         ],
     });
-    restore(&h);
-    let settings = h.data.join("settings.yaml");
-    let text = std::fs::read_to_string(&settings).unwrap_or_default();
-    std::fs::write(&settings, format!("{text}telemetry_consent: 'yes'\n")).unwrap();
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let (sent, received) = std::sync::mpsc::channel();
@@ -814,22 +813,42 @@ fn start_without_a_terminal_makes_the_daily_send() {
             reader.get_mut().write_all(answer).unwrap();
         }
     });
-    let start = || {
-        let mut cmd = Command::new(BIN);
-        cmd.args(["start", "--no-web", "--no-watch", "--no-refresh"]);
-        base(&mut cmd, &h);
-        cmd.env("DO_NOT_TRACK", "0")
+    let start = |native: bool, extra: &[&str]| {
+        let mut cmd = if native {
+            let mut cmd = Command::new(BIN);
+            base(&mut cmd, &h);
+            cmd.env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+            cmd
+        } else {
+            let mut cmd = python(&h, &[]);
+            cmd.env("CAREERBREW_NATIVE", "off");
+            cmd
+        };
+        cmd.args(["start", "--no-web", "--no-watch", "--no-refresh"])
+            .args(extra)
+            .env("DO_NOT_TRACK", "0")
             .env("CAREERBREW_POSTHOG_KEY", "phc_synthetic0000")
-            .env("CAREERBREW_TELEMETRY_URL", &url)
-            .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+            .env("CAREERBREW_TELEMETRY_URL", &url);
         let out = cmd.output().unwrap();
         let text = String::from_utf8_lossy(&out.stdout).into_owned();
-        assert_eq!(out.status.code(), Some(0), "{text}");
+        assert_eq!(out.status.code(), Some(0), "{native} {extra:?}: {text}");
+        received.try_iter().collect::<Vec<String>>()
     };
-    start();
-    let bodies: Vec<String> = received.try_iter().collect();
-    assert_eq!(bodies.len(), 1, "one send");
-    assert!(bodies[0].contains("cli.run"), "{}", bodies[0]);
-    start();
-    assert_eq!(received.try_iter().count(), 0, "one try a day");
+    let sides = [false, true].map(|native| {
+        restore(&h);
+        let settings = h.data.join("settings.yaml");
+        let text = std::fs::read_to_string(&settings).unwrap();
+        std::fs::write(&settings, format!("{text}telemetry_consent: 'yes'\n")).unwrap();
+        assert!(start(native, &["--help"]).is_empty(), "{native}: help sent");
+        let bodies = start(native, &[]);
+        assert_eq!(bodies.len(), 1, "{native}: one send");
+        assert!(bodies[0].contains("cli.run"), "{}", bodies[0]);
+        assert!(start(native, &[]).is_empty(), "{native}: one try a day");
+        let state = std::fs::read_to_string(h.data.join("telemetry.json")).unwrap();
+        let state: serde_json::Value = serde_json::from_str(&state).unwrap();
+        let mut keys: Vec<String> = state.as_object().unwrap().keys().cloned().collect();
+        keys.sort();
+        keys
+    });
+    assert_eq!(sides[1], sides[0], "telemetry.json keys");
 }

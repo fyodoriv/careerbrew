@@ -6860,6 +6860,10 @@ fn daily(ctx: &Ctx) -> Option<()> {
     if matches!(get(&state, "last_attempt_day"), Some(Canon::Str(day)) if *day == today) {
         return None;
     }
+    // As `blocked()`: a plugin sink stops the send before the first write.
+    if plugin_sink_named()? {
+        return None;
+    }
     let settings = stored_settings(&store)?;
     let settings = plain_map(&settings)?;
     let refusal = destination_refusal(ctx)?;

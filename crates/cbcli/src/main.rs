@@ -136,7 +136,9 @@ fn main() {
             None => events::emit(&env.caps, ms),
         }
         // After the `cli.run` row, as `cli.main` does.
-        if outcome.code == 0 && careerbrew_cli::command_name(&args) == Some("start") {
+        // A help page is no run: Python's parser exits before the send.
+        let help = args.iter().any(|arg| arg == "-h" || arg.starts_with("--h"));
+        if outcome.code == 0 && !help && careerbrew_cli::command_name(&args) == Some("start") {
             careerbrew_cli::steps::daily_send(&env);
         }
     }
