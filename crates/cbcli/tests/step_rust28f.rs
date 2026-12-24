@@ -124,9 +124,7 @@ fn search_start_matches_python() {
         "search-start keeps the funnel",
     );
     let rising = ["jobs", "search-start", "--baseline-funnel", "1,2,3,4"];
-    let got = observe(&h, &rising, &Side::Native);
-    assert_eq!(got.code, Some(2), "a rising funnel");
-    assert!(got.stdout.is_empty() && got.events.is_empty());
+    same(&h, &rising, "a rising funnel");
     same(
         &h,
         &[
@@ -559,8 +557,8 @@ fn corporate_search_commands_return_the_role_error_before_writes() {
 }
 
 #[test]
-fn a_saved_job_switch_plan_refuses() {
-    // Issue 534: a saved plan's weeks set the target; reading it stays Python.
+fn a_saved_job_switch_plan_matches_python() {
+    // Issue 534: a saved plan's weeks set the target.
     strict(NOW);
     let plan = home(
         "rust28f-switch",
@@ -574,18 +572,23 @@ fn a_saved_job_switch_plan_refuses() {
             ),
         ],
     );
-    refused(
+    same(
         &plan,
         &["jobs", "metric", "hours-per-offer", "--json"],
         "metric switch plan",
     );
-    refused(&plan, &["jobs", "week", "--json"], "week switch plan");
-    refused(&plan, &["jobs", "plan", "--json"], "dated strategy plan");
+    same(&plan, &["jobs", "week", "--json"], "week switch plan");
+    same(&plan, &["jobs", "plan", "--json"], "dated strategy plan");
     let prefs = home(
         "rust28f-prefs",
         &[ZONE, PLAIN, SETTINGS, ("jobs/preferences-2027.yaml", "{}")],
     );
-    refused(&prefs, &["jobs", "plan", "--json"], "strategy preferences");
+    assert_same(
+        &prefs,
+        &["jobs", "plan", "--json"],
+        false,
+        "strategy preferences",
+    );
     let other = home(
         "rust28f-other-report",
         &[

@@ -720,7 +720,7 @@ fn funnel_metric(args: &Parsed, io: &Io, terms: &[String]) -> Option<Outcome> {
     let measured = stage.and_then(|s| Some((s, stage_rates(current)[s]?)));
     let Some((stage, rate)) = measured else {
         let text = "no measured pass rate for the previous funnel's weakest stage";
-        return ok(super::say_text(text, terms) + "\n", 1);
+        return ok(super::say_text(text, terms), 1);
     };
     let label = super::say_text(
         &format!("{}: current pass rate", STAGE_PAIRS[stage].0),
