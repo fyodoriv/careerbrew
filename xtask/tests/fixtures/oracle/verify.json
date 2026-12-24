@@ -1,8 +1,8 @@
 {
-  "revision": "9d5b5e082466c506620a1c850ea01ec380579291",
+  "revision": "18acd0630fb7b69d155b47fdd26eaa63d4ce801b",
   "steps": {
     "rust-07": {
-      "start": "5b84a9ef13fdb89f64c491eb1d1540f4e9fd81ecdcb6cb4d459e65e2cfbd87b9",
+      "start": "ab0af898a527368790119230219a5dd3c95bdf5ca9d38c78bc0a095fc9fe19ba",
       "cases": [
         {
           "id": "manifest-policy",

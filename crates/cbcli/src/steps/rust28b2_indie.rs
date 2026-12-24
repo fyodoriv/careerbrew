@@ -8,14 +8,13 @@
 //! goal and income records, each bet's `git log` and `TASKS.md`.
 //!
 //! It refuses (exit 64, and Python runs it) before any write or event when:
-//! - `--json` is asked (the plan holds the session contract and settings);
-//! - the scan would add a bet or move a bet's path (it writes `bets.yaml`);
-//! - `indie_session_model` or `indie_session_effort` is set;
 //! - a setting, bet or record has a type Python would read otherwise
 //!   (a string session cap, a bet with no state or path, an hour that is
 //!   not a number, a day not `YYYY-MM-DD`);
-//! - a root or folder name is not plain ASCII, or a path is not absolute;
-//! - a `TASKS.md` is not UTF-8 or holds a rare line break;
+//! - a bet's path is not absolute, or a folder name holds a control
+//!   character;
+//! - a `TASKS.md` or a task backend file is not UTF-8 or holds a rare line
+//!   break, or `gh` answers JSON Python would raise on;
 //! - a commit stamp is not strict ISO;
 //! - the data root is not a plain absolute path.
 use super::rust14::{get, read_yaml};
@@ -40,8 +39,12 @@ struct Bet {
     state: String,
     kind: String,
     path: String,
+    origin: Option<Canon>,
     lack: Vec<&'static str>,
     decided: usize,
+    /// It has a measure command and a reading is due.
+    measure_due: bool,
+    due: bool,
 }
 
 struct Ranked {
@@ -52,8 +55,7 @@ struct Ranked {
     score: Option<f64>,
     recent: usize,
     reason: String,
-    next_kind: &'static str,
-    next_do: String,
+    next: Next,
     rank: usize,
     slot: bool,
 }
@@ -81,15 +83,14 @@ fn plain_root(root: &Path) -> bool {
 }
 
 /// A path `Path(text)` prints back unchanged: absolute, no empty, `.` or
-/// `..` part, plain ASCII.
+/// `..` part, no control character.
 fn plain_path(text: &str) -> bool {
     text.starts_with('/')
         && text.len() > 1
-        && text.is_ascii()
-        && !text.bytes().any(|b| b < b' ' || b == 0x7f)
+        && !text.chars().any(char::is_control)
         && text[1..]
             .split('/')
-            .all(|part| !part.is_empty() && part != "." && part != "..")
+            .all(|part| !part.is_empty() && part != ".")
 }
 
 fn is_dir(path: &str) -> bool {
@@ -100,7 +101,7 @@ fn is_dir(path: &str) -> bool {
 fn bet_id(name: &str) -> String {
     let mut out = String::new();
     let mut dash = false;
-    for c in name.to_ascii_lowercase().chars() {
+    for c in name.to_lowercase().chars() {
         if c.is_ascii_lowercase() || c.is_ascii_digit() {
             if dash && !out.is_empty() {
                 out.push('-');
@@ -114,54 +115,88 @@ fn bet_id(name: &str) -> String {
     out.chars().take(40).collect()
 }
 
+/// `str(Path(text))`: no empty or `.` part, no trailing slash.
+pub(super) fn py_path(text: &str) -> String {
+    let parts: Vec<&str> = text
+        .split('/')
+        .filter(|part| !part.is_empty() && *part != ".")
+        .collect();
+    let joined = parts.join("/");
+    if text.starts_with('/') {
+        format!("/{joined}")
+    } else if joined.is_empty() {
+        ".".to_owned()
+    } else {
+        joined
+    }
+}
+
+/// `str(Path(folder) / name)` for a folder `py_path` returned.
+fn child(folder: &str, name: &str) -> String {
+    match folder {
+        "." => name.to_owned(),
+        "/" => format!("/{name}"),
+        _ => format!("{folder}/{name}"),
+    }
+}
+
 /// The folder's subfolders, as `iterdir` plus `is_dir` sees them: names
-/// that do not start with a dot, sorted. None for a name that is not ASCII.
+/// that do not start with a dot, sorted. None for a name that is not UTF-8
+/// or holds a control character.
 fn subdirs(dir: &str) -> Option<Vec<String>> {
     let mut out = Vec::new();
     for entry in std::fs::read_dir(dir).ok()? {
         let entry = entry.ok()?;
+        // A file is never a repo, whatever its name (macOS writes `Icon\r`).
+        if !entry.path().is_dir() {
+            continue;
+        }
         let name = entry.file_name().into_string().ok()?;
         if name.starts_with('.') {
             continue;
         }
-        if !name.is_ascii() || name.bytes().any(|b| b < b' ' || b == 0x7f) {
+        if name.chars().any(char::is_control) {
             return None;
         }
-        let path = format!("{dir}/{name}");
-        if is_dir(&path) {
-            out.push(name);
-        }
+        out.push(name);
     }
     out.sort();
     Some(out)
 }
 
-/// `indie.found_repos`: (id, path) of each repo under the roots.
-fn found_repos(roots: &[String], want: &[String]) -> Option<Vec<(String, String)>> {
-    let mut out: Vec<(String, String)> = Vec::new();
+/// A repo `indie.found_repos` returns.
+pub(super) struct Repo {
+    pub id: String,
+    pub path: String,
+    pub origin: String,
+}
+
+/// `indie.found_repos`: each repo under the roots, one per origin.
+pub(super) fn found_repos(roots: &[String], want: &[String]) -> Option<Vec<Repo>> {
+    let mut out: Vec<Repo> = Vec::new();
     let mut seen: Vec<String> = Vec::new();
     for root in roots {
         if !is_dir(root) {
             continue;
         }
         let level1 = subdirs(root)?;
-        let mut all: Vec<String> = level1.iter().map(|d| format!("{root}/{d}")).collect();
+        let mut all: Vec<String> = level1.iter().map(|d| child(root, d)).collect();
         for d in &level1 {
-            let path = format!("{root}/{d}");
-            if Path::new(&format!("{path}/.git")).exists() || d.ends_with(".noindex") {
+            let path = child(root, d);
+            if Path::new(&child(&path, ".git")).exists() || d.ends_with(".noindex") {
                 continue;
             }
             for e in subdirs(&path)? {
-                all.push(format!("{path}/{e}"));
+                all.push(child(&path, &e));
             }
         }
         for d in all {
             let name = d.rsplit('/').next()?;
             let ident = bet_id(name);
-            if !is_dir(&format!("{d}/.git"))
+            if !is_dir(&child(&d, ".git"))
                 || ident.is_empty()
                 || (!want.is_empty() && !want.contains(&ident))
-                || out.iter().any(|(i, _)| *i == ident)
+                || out.iter().any(|repo| repo.id == ident)
             {
                 continue;
             }
@@ -169,11 +204,96 @@ fn found_repos(roots: &[String], want: &[String]) -> Option<Vec<(String, String)
             if !origin.is_empty() && seen.contains(&origin) {
                 continue;
             }
-            seen.push(origin);
-            out.push((ident, d));
+            seen.push(origin.clone());
+            out.push(Repo {
+                id: ident,
+                path: d,
+                origin,
+            });
         }
     }
     Some(out)
+}
+
+/// The roots and wanted ids `found_repos` takes, from the two settings.
+pub(super) fn scan_scope(
+    roots: &str,
+    want: &str,
+    home: &str,
+) -> Option<(Vec<String>, Vec<String>)> {
+    if roots.chars().chain(want.chars()).any(char::is_control) {
+        return None;
+    }
+    let mut folders = Vec::new();
+    for part in roots.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+        let path = crate::events::expand_user(part, Some(home.to_owned()))?;
+        folders.push(py_path(&path));
+    }
+    let want = want
+        .split(',')
+        .filter(|n| !n.trim().is_empty())
+        .map(bet_id)
+        .collect();
+    Some((folders, want))
+}
+
+/// `indie.scan`'s change to the bets: a `proposed` bet for each new repo and
+/// the new path of a moved one. Returns the added ids and whether anything
+/// changed. None for a bet that is no map.
+pub(super) fn merge_scan(
+    bets: &mut Vec<(Canon, Canon)>,
+    found: &[Repo],
+) -> Option<(Vec<String>, bool)> {
+    let text = |v: &str| Canon::Str(v.to_owned());
+    let mut added = Vec::new();
+    let mut changed = false;
+    for repo in found {
+        let id = text(&repo.id);
+        let Some((_, bet)) = bets.iter_mut().find(|(key, _)| *key == id) else {
+            let fields = [
+                ("path", text(&repo.path)),
+                ("origin", text(&repo.origin)),
+                ("kind", text("")),
+                ("hypothesis", text("")),
+                ("metric", text("")),
+                ("success", Canon::Null),
+                ("pivot", Canon::Null),
+                ("higher_is_better", Canon::Bool(true)),
+                ("measure", text("")),
+                ("state", text("proposed")),
+                ("decided_at", text("")),
+            ];
+            let fields = fields.map(|(k, v)| (text(k), v)).to_vec();
+            bets.push((id, Canon::Map(fields)));
+            added.push(repo.id.clone());
+            changed = true;
+            continue;
+        };
+        let Canon::Map(fields) = bet else {
+            return None;
+        };
+        let path = text(&repo.path);
+        match fields.iter_mut().find(|(key, _)| *key == text("path")) {
+            Some((_, old)) if *old == path => {}
+            Some((_, old)) => {
+                *old = path;
+                changed = true;
+            }
+            None => {
+                fields.push((text("path"), path));
+                changed = true;
+            }
+        }
+    }
+    Some((added, changed))
+}
+
+/// The text `indie._save` writes.
+pub(super) fn bets_yaml(bets: &[(Canon, Canon)]) -> Option<String> {
+    crate::pyyaml::safe_dump(&Canon::Map(vec![(
+        Canon::Str("bets".into()),
+        Canon::Map(bets.to_vec()),
+    )]))
 }
 
 /// `indie.ready`: what a bet lacks before it may be active.
@@ -218,6 +338,14 @@ fn days_before(
 
 /// `len(indie.outcome_times(b, since))`.
 fn outcomes_since(path: &str, since: &chrono::DateTime<chrono::FixedOffset>) -> Option<usize> {
+    outcome_times(path, since).map(|times| times.len())
+}
+
+/// `indie.outcome_times(b, since)`.
+pub(super) fn outcome_times(
+    path: &str,
+    since: &chrono::DateTime<chrono::FixedOffset>,
+) -> Option<Vec<chrono::DateTime<chrono::FixedOffset>>> {
     let reference = git_out(
         path,
         &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
@@ -243,7 +371,7 @@ fn outcomes_since(path: &str, since: &chrono::DateTime<chrono::FixedOffset>) -> 
     ]) {
         return None;
     }
-    let mut n = 0;
+    let mut times = Vec::new();
     for line in out.lines() {
         let Some((stamp, subject)) = line.split_once('\t') else {
             continue;
@@ -256,27 +384,429 @@ fn outcomes_since(path: &str, since: &chrono::DateTime<chrono::FixedOffset>) -> 
             if !strict {
                 return None;
             }
-            n += 1;
+            times.push(chrono::DateTime::parse_from_rfc3339(stamp).ok()?);
         }
     }
-    Some(n)
+    Some(times)
 }
 
-/// `indie.next_action`: (kind, do).
-fn next_action(path: &str, bet: &str) -> Option<(&'static str, String)> {
-    // Python resolves declared task backends and reads GitHub issue queues.
-    if [
-        "Agentfile.yaml",
-        ".agents/tasks.config.yaml",
-        ".tasksmd.json",
-    ]
-    .iter()
-    .any(|name| Path::new(path).join(name).is_file())
-    {
-        return None;
+/// One `next` action; `number`, `id`, `priority` and `line` show only in the
+/// JSON plan.
+struct Next {
+    kind: &'static str,
+    number: Option<u64>,
+    id: Option<String>,
+    priority: Option<String>,
+    line: Option<usize>,
+    act: String,
+}
+
+impl Next {
+    fn new(kind: &'static str, act: String) -> Self {
+        Self {
+            kind,
+            number: None,
+            id: None,
+            priority: None,
+            line: None,
+            act,
+        }
+    }
+
+    fn json(&self) -> String {
+        let mut out = format!("{{\"kind\": {}", text_json(self.kind));
+        if let Some(number) = self.number {
+            out.push_str(&format!(", \"number\": {number}"));
+        }
+        if let Some(id) = &self.id {
+            out.push_str(&format!(", \"id\": {}", text_json(id)));
+        }
+        if let Some(priority) = &self.priority {
+            out.push_str(&format!(", \"priority\": {}", text_json(priority)));
+        }
+        if let Some(line) = self.line {
+            out.push_str(&format!(", \"line\": {line}"));
+        }
+        out.push_str(&format!(", \"do\": {}}}", text_json(&self.act)));
+        out
+    }
+}
+
+fn text_json(text: &str) -> String {
+    let mut out = String::new();
+    crate::render::py_string(text, &mut out);
+    out
+}
+
+fn texts_json(items: &[&str]) -> String {
+    let items: Vec<String> = items.iter().map(|item| text_json(item)).collect();
+    format!("[{}]", items.join(", "))
+}
+
+/// `indie.session_start` as JSON. Err is Python's error for a models file
+/// with no default alias; None refuses a setting of another type.
+fn session_start(settings: &Canon) -> Option<Result<String, String>> {
+    let setting = |name: &str, default: &str| match get(settings, name) {
+        None => Some(default.to_owned()),
+        Some(Canon::Str(text))
+            if !text.contains(['\'', '\\']) && !text.chars().any(char::is_control) =>
+        {
+            Some(text.clone())
+        }
+        Some(_) => None,
+    };
+    let mut alias = setting("indie_session_model", "opus")?;
+    let mut effort = setting("indie_session_effort", "low")?;
+    let known = careerbrew_voice::models::session_models().ok()?;
+    let mut warnings = Vec::new();
+    if !known.contains_key(&alias) {
+        if !known.contains_key("opus") {
+            return Some(Err("error: config/models.yaml has no session_models alias 'opus'; add `opus: <model id>` under session_models (breaks US-112)".to_owned()));
+        }
+        warnings.push(format!("indie_session_model '{alias}' is not in session_models in config/models.yaml; using opus (fix: careerbrew config set indie_session_model <alias>)"));
+        alias = "opus".to_owned();
+    }
+    let efforts = ["low", "medium", "high", "xhigh", "max"];
+    if !efforts.contains(&effort.as_str()) {
+        warnings.push(format!("indie_session_effort '{effort}' is not one of {}; using low (fix: careerbrew config set indie_session_effort <level>)", efforts.join(", ")));
+        effort = "low".to_owned();
+    }
+    let mut out = format!(
+        "{{\"model\": {}, \"model_id\": {}, \"effort\": {}",
+        text_json(&alias),
+        text_json(known.get(&alias)?),
+        text_json(&effort)
+    );
+    if !warnings.is_empty() {
+        out.push_str(&format!(
+            ", \"warning\": {}",
+            text_json(&warnings.join("; "))
+        ));
+    }
+    out.push('}');
+    Some(Ok(out))
+}
+
+/// `reading_due`: no first reading day is set, or it has come.
+fn reading_due(b: &Canon, day: &str) -> Option<bool> {
+    match key(b, "first_reading") {
+        Some(value) if truthy(value) => Some(day >= str_of(Some(value))?),
+        _ => Some(true),
+    }
+}
+
+/// `indie_dashboard.task_backend`: the declared backend and repository.
+/// None refuses a config file Python would raise on.
+fn task_backend(path: &str) -> Option<(String, String)> {
+    let known = |v: &str| matches!(v, "tasks-md" | "github-issues" | "jira");
+    for name in ["Agentfile.yaml", ".agents/tasks.config.yaml"] {
+        let file = Path::new(path).join(name);
+        if !file.is_file() {
+            continue;
+        }
+        let text = std::fs::read_to_string(&file).ok()?;
+        let data = match careerbrew_vault::json_yaml::yaml_read(&text) {
+            Ok(data) => data,
+            // Python skips a file that is not YAML.
+            Err(_) if careerbrew_vault::json_yaml::yaml_error_line(&text).is_some() => continue,
+            Err(_) => return None,
+        };
+        if !matches!(data, Canon::Map(_)) {
+            continue;
+        }
+        if let Some(value) = str_of(key(&data, "task_backend")).filter(|v| known(v)) {
+            let repo = str_of(key(&data, "repo")).unwrap_or_default();
+            return Some((value.to_owned(), repo.to_owned()));
+        }
+    }
+    let file = Path::new(path).join(".tasksmd.json");
+    if file.is_file() {
+        let text = std::fs::read_to_string(&file).ok()?;
+        if let Ok(serde_json::Value::Object(data)) = serde_json::from_str(&text) {
+            let value = data
+                .get("task_backend")
+                .filter(|v| !v.is_null() && v.as_str() != Some(""))
+                .or_else(|| data.get("backend"));
+            if let Some(value) = value.and_then(|v| v.as_str()).filter(|v| known(v)) {
+                return Some((value.to_owned(), String::new()));
+            }
+        }
+    }
+    Some(("tasks-md".to_owned(), String::new()))
+}
+
+/// `indie_dashboard.slug`: `owner/name` of a GitHub origin, or "".
+fn slug(origin: &str) -> Option<String> {
+    let re =
+        regex::Regex::new(r"github\.com[:/]([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?\n?$")
+            .ok()?;
+    Some(
+        re.captures(origin)
+            .map(|m| format!("{}/{}", &m[1], &m[2]))
+            .unwrap_or_default(),
+    )
+}
+
+/// `gh`'s standard output; None for a missing, failing or slow `gh`.
+fn gh_output(args: &[&str]) -> Option<String> {
+    use std::io::Read;
+    use std::process::{Command, Stdio};
+    let mut child = Command::new("gh")
+        .args(args)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let mut pipe = child.stdout.take()?;
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let read = pipe.read_to_end(&mut bytes);
+        let _ = send.send(read.ok().map(|_| bytes));
+    });
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    let status = loop {
+        if let Some(status) = child.try_wait().ok()? {
+            break status;
+        }
+        if std::time::Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    let left = deadline.saturating_duration_since(std::time::Instant::now());
+    let bytes = receive.recv_timeout(left).ok()??;
+    status.success().then(|| String::from_utf8(bytes).ok())?
+}
+
+/// `indie._issue_action`: None refuses an answer Python would raise on.
+fn issue_action(repo: &str, bet: &str) -> Option<Next> {
+    let plan = |act: &str| Some(Next::new("plan", act.to_owned()));
+    let unavailable = || plan("check the GitHub task queue for this bet");
+    let repo_shape = regex::Regex::new(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\n?$").ok()?;
+    if !repo_shape.is_match(repo) {
+        return unavailable();
+    }
+    let url = format!("repos/{repo}/issues?state=open&labels=tasks.md&per_page=100");
+    let Some(pages) = gh_output(&[
+        "api",
+        "--hostname",
+        "github.com",
+        "--paginate",
+        "--slurp",
+        &url,
+    ])
+    .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok()) else {
+        return unavailable();
+    };
+    let blocked = regex::Regex::new(r"(?m)^- \*\*Blocked(?: by)?\*\*:").ok()?;
+    let task = regex::Regex::new(r"(?m)^- \*\*ID\*\*: ([a-zA-Z0-9_-]+)\s*$").ok()?;
+    let tag = regex::Regex::new(r"(?m)^- \*\*Bet\*\*: (\S+)\s*$").ok()?;
+    let mut choices = Vec::new();
+    for page in pages.as_array()? {
+        for issue in page.as_array()? {
+            let labels: Vec<&str> = issue
+                .get("labels")?
+                .as_array()?
+                .iter()
+                .map(|label| label.get("name")?.as_str())
+                .collect::<Option<_>>()?;
+            let body = match issue.get("body")? {
+                serde_json::Value::Null => "",
+                serde_json::Value::String(text) => text,
+                _ => return None,
+            };
+            if issue.get("pull_request").is_some()
+                || labels.contains(&"blocked")
+                || blocked.is_match(body)
+            {
+                continue;
+            }
+            let priority = (0..4)
+                .map(|i| format!("P{i}"))
+                .find(|p| labels.contains(&format!("priority/{p}").as_str()))
+                .unwrap_or_else(|| "Z".to_owned());
+            let number = issue.get("number")?.as_u64()?;
+            let id = task
+                .captures(body)
+                .map_or_else(|| number.to_string(), |m| m[1].to_owned());
+            let other = tag.captures(body).is_none_or(|m| &m[1] != bet);
+            choices.push((other, priority, number, id));
+        }
+    }
+    match choices.into_iter().min() {
+        Some((_, priority, number, id)) => Some(Next {
+            act: format!("deliver task {id} in issue #{number}"),
+            id: Some(id),
+            priority: Some(if priority == "Z" {
+                String::new()
+            } else {
+                priority
+            }),
+            ..Next::new("task", String::new())
+        }),
+        None => plan("no open unblocked issue: add the next task for this bet, or pause the bet"),
+    }
+}
+
+/// `connectors.github_red_pr`: the GitHub source a red pull request is read
+/// with.
+struct RedPrs {
+    transport: careerbrew_sources::transport::Transport,
+    allowed: Option<Vec<String>>,
+    token: String,
+}
+
+const RED_PR_QUERY: &str = "query($filter: String!) {\n  search(type: ISSUE, first: 10, query: $filter) {\n    nodes { ... on PullRequest { number state viewerDidAuthor repository { nameWithOwner }\n      commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }\n    } }\n  }\n}";
+
+/// The source `github_red_pr` picks. `Some(None)`: no query can run, so no
+/// pull request is red. None: a setting cannot be read.
+fn red_source(root: &Path) -> Option<Option<RedPrs>> {
+    let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+    let strings = |name: &str| -> Option<Option<Vec<String>>> {
+        match policy.get(name) {
+            None | Some(serde_json::Value::Null) => Some(None),
+            Some(list) => list
+                .as_array()?
+                .iter()
+                .map(|item| item.as_str().map(str::to_owned))
+                .collect::<Option<Vec<_>>>()
+                .map(Some),
+        }
+    };
+    if strings("allowed_connectors")?.is_some_and(|kinds| !kinds.iter().any(|k| k == "github")) {
+        return Some(None);
+    }
+    let allowed = strings("allowed_hosts")?;
+    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let store = context.store();
+    let plugins = careerbrew_setup::redaction::installed()?;
+    let sources = super::rust28b2_collect::evidence_sources(root, &store, &plugins)?;
+    let api = "https://api.github.com";
+    let Some((_, Canon::Map(source))) = sources.iter().find(|(_, row)| {
+        let Canon::Map(row) = row else { return false };
+        matches!(get_pair(row, "kind"), Some(Canon::Str(kind)) if kind == "github")
+            && match get_pair(row, "api") {
+                None | Some(Canon::Null) => true,
+                Some(Canon::Str(url)) => url.is_empty() || url.trim_end_matches('/') == api,
+                Some(_) => false,
+            }
+    }) else {
+        return Some(None);
+    };
+    let Some(Canon::Str(reference)) = get_pair(source, "token") else {
+        return Some(None);
+    };
+    let transport = careerbrew_sources::transport::Transport::from_env();
+    if transport.requires_proxy_handoff() {
+        eprintln!(
+            "note: failing pull requests were not checked: this proxy setting is not supported"
+        );
+        return Some(None);
+    }
+    let Ok(token) = careerbrew_sources::transport::secret(reference) else {
+        return Some(None);
+    };
+    Some(Some(RedPrs {
+        transport,
+        allowed,
+        token,
+    }))
+}
+
+fn get_pair<'a>(map: &'a [(Canon, Canon)], name: &str) -> Option<&'a Canon> {
+    map.iter()
+        .find(|(k, _)| matches!(k, Canon::Str(k) if k == name))
+        .map(|(_, v)| v)
+}
+
+impl RedPrs {
+    /// The oldest open pull request of mine with failing checks in `origin`.
+    fn number(&self, origin: &str) -> Option<u64> {
+        let shape = regex::Regex::new(r"^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)([a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+?)(?:\.git)?/?$").ok()?;
+        let repo = shape.captures(origin)?.get(1)?.as_str().to_owned();
+        let query = format!("repo:{repo} is:pr is:open author:@me status:failure sort:created-asc");
+        let answer = self
+            .transport
+            .within(std::time::Duration::from_secs(5))
+            .post_json(
+                "https://api.github.com/graphql",
+                &[("Authorization", format!("Bearer {}", self.token))],
+                &serde_json::json!({"query": RED_PR_QUERY, "variables": {"filter": query}}),
+                self.allowed.as_deref(),
+            )
+            .ok()?;
+        let failed = answer.get("errors").is_some_and(|errors| {
+            !errors.is_null() && errors.as_array().is_none_or(|list| !list.is_empty())
+        });
+        if failed {
+            return None;
+        }
+        for pr in answer
+            .get("data")?
+            .get("search")?
+            .get("nodes")?
+            .as_array()?
+        {
+            let owner = pr.get("repository");
+            if pr.get("state")?.as_str()? != "OPEN"
+                || pr.get("viewerDidAuthor")?.as_bool() != Some(true)
+                || careerbrew_learn::casefold(owner?.get("nameWithOwner")?.as_str()?)
+                    != careerbrew_learn::casefold(&repo)
+            {
+                continue;
+            }
+            let commits = pr.get("commits")?.get("nodes")?.as_array()?;
+            let state = match commits.last() {
+                Some(last) => last
+                    .get("commit")?
+                    .get("statusCheckRollup")
+                    .and_then(|rollup| rollup.get("state"))
+                    .and_then(serde_json::Value::as_str),
+                None => None,
+            };
+            if matches!(state, Some("FAILURE" | "ERROR")) {
+                if let Some(number) = pr.get("number")?.as_u64().filter(|n| *n > 0) {
+                    return Some(number);
+                }
+            }
+        }
+        None
+    }
+}
+
+/// `indie.next_action`.
+fn next_action(
+    path: &str,
+    bet: &str,
+    origin: Option<&Canon>,
+    red: Option<&RedPrs>,
+) -> Option<Next> {
+    if let Some(red) = red {
+        let remote = git_out(path, &["remote", "get-url", "origin"])?;
+        if let Some(number) = red.number(&remote) {
+            let mut action = Next::new("red_pr", format!("fix failing checks on PR #{number}"));
+            action.number = Some(number);
+            return Some(action);
+        }
+    }
+    let (backend, declared) = task_backend(path)?;
+    if backend == "github-issues" {
+        let repo = if declared.is_empty() {
+            match origin {
+                None => String::new(),
+                Some(Canon::Str(origin)) => slug(origin)?,
+                Some(_) => return None,
+            }
+        } else {
+            declared
+        };
+        return issue_action(&repo, bet);
     }
     let Ok(bytes) = std::fs::read(format!("{path}/TASKS.md")) else {
-        return Some((
+        return Some(Next::new(
             "plan",
             "no TASKS.md: add the first task for this bet, with its hypothesis and measurement"
                 .to_owned(),
@@ -290,16 +820,22 @@ fn next_action(path: &str, bet: &str) -> Option<(&'static str, String)> {
         return None;
     }
     struct Task {
+        priority: String,
         id: String,
         line: usize,
         blocked: bool,
         matches_bet: bool,
     }
+    let heading = regex::Regex::new(r"^## (P[0-9])\b").ok()?;
+    let mut priority = String::new();
     let mut fallback = None;
     let mut task: Option<Task> = None;
     let lines = text.lines().chain(std::iter::once("- [ ] end"));
     for (n, line) in lines.enumerate() {
         let n = n + 1;
+        if let Some(found) = heading.captures(line) {
+            priority = found[1].to_owned();
+        }
         if line.starts_with("- ") || line.starts_with('#') {
             if let Some(t) = &task {
                 if !t.blocked {
@@ -308,7 +844,12 @@ fn next_action(path: &str, bet: &str) -> Option<(&'static str, String)> {
                     } else {
                         t.id.clone()
                     };
-                    let action = ("task", format!("deliver task {at} in TASKS.md"));
+                    let action = Next {
+                        id: Some(t.id.clone()),
+                        priority: Some(t.priority.clone()),
+                        line: Some(t.line),
+                        ..Next::new("task", format!("deliver task {at} in TASKS.md"))
+                    };
                     if t.matches_bet {
                         return Some(action);
                     }
@@ -316,6 +857,7 @@ fn next_action(path: &str, bet: &str) -> Option<(&'static str, String)> {
                 }
             }
             task = (line.starts_with("- [ ] ") && line.len() > 6).then(|| Task {
+                priority: priority.clone(),
                 id: String::new(),
                 line: n,
                 blocked: false,
@@ -342,7 +884,7 @@ fn next_action(path: &str, bet: &str) -> Option<(&'static str, String)> {
     if fallback.is_some() {
         return fallback;
     }
-    Some((
+    Some(Next::new(
         "plan",
         "no open unblocked task: add the next task for this bet, or pause the bet".to_owned(),
     ))
@@ -376,7 +918,8 @@ fn str_of(value: Option<&Canon>) -> Option<&str> {
 
 /// `indie run` beyond the narrow case; None refuses.
 pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
-    if args.flag("json") || !plain_root(&ctx.root) {
+    let json = args.flag("json");
+    if !plain_root(&ctx.root) {
         return None;
     }
     let root = &ctx.root;
@@ -384,12 +927,31 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if !matches!(settings, Canon::Map(_)) {
         return None;
     }
-    if get(&settings, "indie_session_model").is_some()
-        || get(&settings, "indie_red_first").is_some()
-        || get(&settings, "indie_session_effort").is_some()
-    {
-        return None;
-    }
+    // `config.get("indie_red_first") is True`.
+    let red = if matches!(get(&settings, "indie_red_first"), Some(Canon::Bool(true))) {
+        let Some(source) = red_source(root) else {
+            return Some(Outcome {
+                stdout: String::new(),
+                stderr: "error: failing pull requests cannot be read here (a connector setting cannot be read); set indie_red_first to false with careerbrew config set indie_red_first false\n".into(),
+                code: 2,
+                emit_event: false,
+            });
+        };
+        source
+    } else {
+        None
+    };
+    let start = match session_start(&settings)? {
+        Ok(start) => start,
+        Err(error) => {
+            return Some(Outcome {
+                stdout: super::say_text(&error, terms),
+                stderr: String::new(),
+                code: 2,
+                emit_event: false,
+            })
+        }
+    };
     let cap = match get(&settings, "work_session_cap") {
         None => 3,
         Some(value @ Canon::Int(_)) => small_int(value)?,
@@ -410,31 +972,8 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         Some(Canon::Str(text)) => text.clone(),
         Some(_) => return None,
     };
-    if !roots_text.is_ascii() || !want_text.is_ascii() {
-        return None;
-    }
     let home = std::env::var("HOME").ok()?;
-    let mut roots = Vec::new();
-    for part in roots_text.split(',') {
-        let part = part.trim_matches(|c: char| c.is_ascii_whitespace());
-        if part.is_empty() {
-            continue;
-        }
-        let path = if part == "~" || part.starts_with("~/") {
-            format!("{}{}", home.trim_end_matches('/'), &part[1..])
-        } else {
-            part.to_owned()
-        };
-        if !plain_path(&path) {
-            return None;
-        }
-        roots.push(path);
-    }
-    let want: Vec<String> = want_text
-        .split(',')
-        .filter(|n| !n.trim_matches(|c: char| c.is_ascii_whitespace()).is_empty())
-        .map(bet_id)
-        .collect();
+    let (roots, want) = scan_scope(&roots_text, &want_text, &home)?;
 
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
@@ -447,7 +986,7 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             .read_yaml(&bets_path, Canon::Map(Vec::new()), false)
             .ok()?
     };
-    let pairs = match &doc {
+    let mut pairs = match &doc {
         Canon::Null => Vec::new(),
         Canon::Map(_) => match key(&doc, "bets") {
             None => Vec::new(),
@@ -456,6 +995,18 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         },
         _ => return None,
     };
+    // The scan: a new repo becomes a bet, and a moved one takes its path.
+    let found = found_repos(&roots, &want)?;
+    let (added, changed) = merge_scan(&mut pairs, &found)?;
+    let saved = if changed {
+        Some(bets_yaml(&pairs)?)
+    } else {
+        None
+    };
+    let today = careerbrew_feed::now()
+        .date_naive()
+        .format("%Y-%m-%d")
+        .to_string();
     let mut bets: Vec<Bet> = Vec::new();
     for (ident, b) in &pairs {
         let Canon::Str(ident) = ident else {
@@ -479,24 +1030,20 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             Some(value) => usize::try_from(small_int(value)?).ok()?,
         };
         let lack = ready(b);
+        let due = reading_due(b, &today)?;
         bets.push(Bet {
+            measure_due: due && key(b, "measure").is_some_and(truthy),
+            due,
             id: ident.clone(),
             state,
             kind,
             path,
+            origin: key(b, "origin").cloned(),
             lack,
             decided,
         });
     }
 
-    // The scan: every repo found must already be a bet at the same path.
-    let found = found_repos(&roots, &want)?;
-    for (ident, path) in &found {
-        let bet = bets.iter().find(|b| b.id == *ident)?;
-        if bet.path != *path {
-            return None;
-        }
-    }
     let missing = bets.iter().filter(|b| !is_dir(&b.path)).count();
 
     let days = read_list(&store, &indie.join("days.jsonl"))?;
@@ -553,8 +1100,7 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             score: None,
             recent: 0,
             reason: String::new(),
-            next_kind: "none",
-            next_do: String::new(),
+            next: Next::new("none", String::new()),
             rank: 0,
             slot: false,
         };
@@ -562,33 +1108,41 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         if !is_dir(&b.path) {
             row.order = 5;
             row.reason = "its folder is gone".into();
-            row.next_kind = "decide";
-            row.next_do = format!("careerbrew indie decide {id} kill --yes, or restore the folder");
+            row.next = Next::new(
+                "decide",
+                format!("careerbrew indie decide {id} kill --yes, or restore the folder"),
+            );
         } else if b.state == "proposed" {
             row.order = 3;
             row.reason = "no income hypothesis yet: it gets no agent time".into();
-            row.next_kind = "question";
-            row.next_do = format!("owner: say how {id} leads to income (careerbrew indie bet {id} ..., then careerbrew indie decide {id} activate --yes)");
+            row.next = Next::new("question", format!("owner: say how {id} leads to income (careerbrew indie bet {id} ..., then careerbrew indie decide {id} activate --yes)"));
         } else if b.state == "active" && b.lack == ["measure"] {
             row.recent = outcomes_since(&b.path, &month_ago)?;
             row.reason = "it has no measure command yet: measurement comes first".into();
-            row.next_kind = "measure";
-            row.next_do = format!("build a command that prints the metric on its last line, then careerbrew indie bet {id} --measure '<command>' and careerbrew indie measure {id}");
+            let then = if b.due {
+                format!(" and careerbrew indie measure {id}")
+            } else {
+                String::new()
+            };
+            row.next = Next::new("measure", format!("build a command that prints the metric on its last line, then careerbrew indie bet {id} --measure '<command>'{then}"));
         } else if b.state == "active" && !b.lack.is_empty() {
             row.order = 3;
             row.reason = format!("it lacks {}: it gets no agent time", b.lack.join(", "));
-            row.next_kind = "question";
-            row.next_do = format!("owner: complete the bet (careerbrew indie bet {id} ...)");
+            row.next = Next::new(
+                "question",
+                format!("owner: complete the bet (careerbrew indie bet {id} ...)"),
+            );
         } else if b.state != "active" {
             row.order = 4;
             row.reason = format!("{} by the owner", b.state);
-            row.next_kind = "none";
-            row.next_do = format!("nothing until the owner decides again (careerbrew indie decide {id} persevere --yes)");
+            row.next = Next::new("none", format!("nothing until the owner decides again (careerbrew indie decide {id} persevere --yes)"));
         } else if held(id, b.decided, &readings)? {
             row.order = 2;
             row.reason = "its metric was under the pivot line twice in a row: held".into();
-            row.next_kind = "decide";
-            row.next_do = format!("owner: careerbrew indie decide {id} persevere|pivot|kill --yes");
+            row.next = Next::new(
+                "decide",
+                format!("owner: careerbrew indie decide {id} persevere|pivot|kill --yes"),
+            );
         } else {
             let recent = outcomes_since(&b.path, &month_ago)?;
             if mine.is_empty() {
@@ -628,9 +1182,7 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 );
             }
             row.recent = recent;
-            let (kind, act) = next_action(&b.path, id)?;
-            row.next_kind = kind;
-            row.next_do = act;
+            row.next = next_action(&b.path, id, b.origin.as_ref(), red.as_ref())?;
         }
         ranked.push(row);
     }
@@ -666,21 +1218,31 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let sessions = ranked.iter().filter(|r| r.slot).count();
     let questions = ranked
         .iter()
-        .filter(|r| matches!(r.next_kind, "question" | "decide"))
+        .filter(|r| matches!(r.next.kind, "question" | "decide"))
         .count();
-    let with_next = ranked.iter().filter(|r| r.next_kind != "none").count();
+    let with_next = ranked.iter().filter(|r| r.next.kind != "none").count();
     let repos = ranked.len();
     let headline = format!("indie day {day}: {sessions} session(s), {questions} question(s) for you, {with_next}/{repos} repos with a next action");
 
+    let goal_json = if json {
+        Some(super::rust25::progress(root)?)
+    } else {
+        None
+    };
+
     // Everything is read: now the writes and events, in Python's order.
     std::fs::create_dir_all(&indie).ok()?;
+    if let Some(saved) = &saved {
+        store.prepare_write_key().ok()?;
+        store.write_text(&bets_path, saved).ok()?;
+    }
     let int = |n: usize| Canon::Int(n.into());
     let _ = careerbrew_feed::emit(
         root,
         "indie.scan",
         vec![
             ("found", int(found.len())),
-            ("added", int(0)),
+            ("added", int(added.len())),
             ("missing", int(missing)),
         ],
     );
@@ -691,16 +1253,100 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             ("bets", int(repos)),
             ("sessions", int(sessions)),
             ("questions", int(questions)),
-            ("added", int(0)),
+            ("added", int(added.len())),
         ],
     );
+    if let Some(goal) = goal_json {
+        let rows: Vec<String> = ranked
+            .iter()
+            .map(|r| {
+                let path = bets
+                    .iter()
+                    .find(|b| b.id == r.bet)
+                    .map_or("", |b| b.path.as_str());
+                let plays = days
+                    .iter()
+                    .filter(|d| str_of(key(d, "bet")) == Some(r.bet.as_str()))
+                    .count();
+                let score = r.score.map_or("null".to_owned(), careerbrew_career::py::float_repr);
+                format!(
+                    "{{\"bet\": {}, \"state\": {}, \"kind\": {}, \"path\": {}, \"plays\": {plays}, \"slot\": {}, \"score\": {score}, \"reason\": {}, \"next\": {}, \"rank\": {}}}",
+                    text_json(&r.bet),
+                    text_json(&r.state),
+                    text_json(&r.kind),
+                    text_json(path),
+                    r.slot,
+                    text_json(&r.reason),
+                    r.next.json(),
+                    r.rank
+                )
+            })
+            .collect();
+        let mut measured: Vec<&str> = bets
+            .iter()
+            .filter(|b| b.measure_due)
+            .map(|b| b.id.as_str())
+            .collect();
+        measured.sort_unstable();
+        let chosen: Vec<&str> = ranked
+            .iter()
+            .filter(|r| r.slot)
+            .map(|r| r.bet.as_str())
+            .collect();
+        let asked: Vec<&str> = ranked
+            .iter()
+            .filter(|r| matches!(r.next.kind, "question" | "decide"))
+            .map(|r| r.bet.as_str())
+            .collect();
+        let new: Vec<&str> = added.iter().map(String::as_str).collect();
+        let attention: Vec<String> = super::rust28b::day::run::ATTENTION
+            .iter()
+            .map(|(name, emoji, means)| {
+                format!(
+                    "{}: {{\"emoji\": {}, \"means\": {}}}",
+                    text_json(name),
+                    text_json(emoji),
+                    text_json(means)
+                )
+            })
+            .collect();
+        let contract = format!(
+            "{}You are the session for one bet. Work only in its repo and deliver its next action. An outcome is a merged feat, fix or perf change; a plan is not an outcome.",
+            super::rust28b::day::run::shared_contract()
+        );
+        let mut flow = vec![
+            "careerbrew peer status --for indie --json: review what /work learned before you start",
+            "ask the owner every item in `questions` in one batched ask; a bet with no hypothesis gets no agent time",
+            "for each bet in `sessions`: start its agent session with `session_start` (model and effort), careerbrew work session open <bet> --id <id>, title the agent session with its `attention` emoji and the bet (re-title on each state change), then deliver its `next` action in its repo",
+        ];
+        if !measured.is_empty() {
+            flow.push("careerbrew indie measure <bet> for each bet in measure_bets");
+        }
+        flow.push(
+            "careerbrew indie end: record hours and asks, then read careerbrew indie review --json",
+        );
+        let with_task = ranked.iter().filter(|r| r.next.kind == "task").count();
+        return out(format!(
+            "{{\"day\": {}, \"goal\": {}, \"cap\": {cap}, \"bets\": [{}], \"measure_bets\": {}, \"sessions\": {}, \"attention\": {{{}}}, \"questions\": {}, \"coverage\": {{\"repos\": {repos}, \"with_next_action\": {with_next}, \"with_task\": {with_task}}}, \"added\": {}, \"contract\": {}, \"session_start\": {start}, \"flow\": {}}}\n",
+            text_json(&day),
+            goal.trim_end(),
+            rows.join(", "),
+            texts_json(&measured),
+            texts_json(&chosen),
+            attention.join(", "),
+            texts_json(&asked),
+            texts_json(&new),
+            text_json(&contract),
+            texts_json(&flow)
+        ));
+    }
     if !pages {
         let mut stdout = String::new();
         for r in &ranked {
             let state = if r.slot { "SESSION" } else { r.state.as_str() };
             stdout.push_str(&format!(
                 "  {}. {:<24} {:<9} {} -> {}\n",
-                r.rank, r.bet, state, r.reason, r.next_do
+                r.rank, r.bet, state, r.reason, r.next.act
             ));
         }
         stdout.push_str(&headline);
@@ -721,16 +1367,16 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 ..Item::default()
             });
             next.push(Item {
-                label: format!("{}: {}", b.bet, b.next_do),
+                label: format!("{}: {}", b.bet, b.next.act),
                 id: format!("next-{}", b.bet),
                 command: open,
                 ..Item::default()
             });
-        } else if matches!(b.next_kind, "question" | "decide") {
+        } else if matches!(b.next.kind, "question" | "decide") {
             next.push(Item {
                 label: format!("You decide: {} ({})", b.bet, b.reason),
                 id: format!("ask-{}", b.bet),
-                command: b.next_do.clone(),
+                command: b.next.act.clone(),
                 ..Item::default()
             });
         } else {
@@ -739,7 +1385,7 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 id: b.bet.clone(),
                 evidence: b.reason.clone(),
                 why: b.reason.clone(),
-                command: b.next_do.clone(),
+                command: b.next.act.clone(),
             });
         }
     }
@@ -808,10 +1454,12 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
 
 /// `indie.held`: two PIVOT readings in a row since the last decision.
 fn held(ident: &str, decided: usize, rows: &[Canon]) -> Option<bool> {
+    // A removed reading keeps its place among the bet's rows and counts no more.
     let mine: Vec<&Canon> = rows
         .iter()
         .filter(|r| str_of(key(r, "bet")) == Some(ident))
         .skip(decided)
+        .filter(|r| !key(r, "removed").is_some_and(truthy))
         .collect();
     if mine.len() < 2 {
         return Some(false);

@@ -85,11 +85,46 @@ fn search_start_matches_python() {
     strict(NOW);
     let h = home("rust28f-start", &[ZONE, PLAIN]);
     same(&h, &["jobs", "search-start"], "search-start default");
-    refused(
+    same(
         &h,
-        &["jobs", "search-start", "--baseline-funnel", "40,10,4,1"],
-        "an aggregate baseline is written by Python",
+        &["jobs", "search-start", "--baseline-funnel", "40, 10,4,1"],
+        "search-start with a baseline funnel",
     );
+    let saved = home(
+        "rust28f-start-funnel",
+        &[
+            ZONE,
+            PLAIN,
+            (
+                "jobs/search.json",
+                "{\"started\": \"2026-10-05\", \"baseline_funnel\": {\"applied\": 40, \"screen\": 10, \"onsite\": 4, \"offer\": 1}}",
+            ),
+            APPS,
+        ],
+    );
+    let odd = home(
+        "rust28f-odd-funnel",
+        &[
+            ZONE,
+            PLAIN,
+            (
+                "jobs/search.json",
+                "{\"started\": \"2026-10-05\", \"baseline_funnel\": {}}",
+            ),
+            APPS,
+        ],
+    );
+    every_metric(&odd, "a saved funnel with no counts");
+    same(&odd, &["jobs", "week", "--json"], "odd funnel week");
+    every_metric(&saved, "saved funnel");
+    same(&saved, &["jobs", "week", "--json"], "saved funnel week");
+    same(
+        &saved,
+        &["jobs", "search-start", "--hours-per-week", "5"],
+        "search-start keeps the funnel",
+    );
+    let rising = ["jobs", "search-start", "--baseline-funnel", "1,2,3,4"];
+    same(&h, &rising, "a rising funnel");
     same(
         &h,
         &[
@@ -118,12 +153,12 @@ fn search_start_matches_python() {
         &["jobs", "search-start", "--baseline-hours", "300"],
         "search-start keeps the start",
     );
-    refused(
+    same(
         &h,
         &["jobs", "search-start", "--date", "2026-02-30"],
         "search-start bad date",
     );
-    refused(
+    same(
         &h,
         &["jobs", "search-start", "--date", "2026-12-01"],
         "future search start",
@@ -133,12 +168,12 @@ fn search_start_matches_python() {
         &["jobs", "search-start", "--hours-per-week", "10"],
         "search-start raises the cap for a longer weekly pace",
     );
-    refused(
+    same(
         &h,
         &["jobs", "search-start", "--hours-per-week", "169"],
         "search-start refuses more hours than a week contains",
     );
-    refused(
+    same(
         &h,
         &["jobs", "search-start", "--baseline-hours", "1e2"],
         "search-start odd number",
@@ -169,24 +204,44 @@ fn hours_matches_python() {
         &["jobs", "hours", "0.5", "--kind", "interview"],
         "hours fresh",
     );
-    refused(&h, &["jobs", "hours", "17"], "hours over the range");
-    // Issue 767: a day before a set start prints a note, in Python.
+    same(&h, &["jobs", "hours", "17"], "hours over the range");
+    // Issue 767: a day before a set start prints a note.
     let set = home("rust28f-hours-set", &[ZONE, PLAIN, SETTINGS]);
     same(
         &set,
         &["jobs", "hours", "1", "--date", "2026-10-05"],
         "hours on the start day",
     );
-    refused(
+    same(
         &set,
         &["jobs", "hours", "1", "--date", "2026-10-04"],
         "hours before the start",
     );
-    refused(&h, &["jobs", "hours", "abc"], "hours not a number");
-    refused(
+    same(&h, &["jobs", "hours", "abc"], "hours not a number");
+    same(
         &h,
         &["jobs", "hours", "1", "--date", "2026-13-01"],
         "hours bad date",
+    );
+    same(
+        &h,
+        &["jobs", "hours", "1", "--date", "20261120"],
+        "hours compact date",
+    );
+    same(
+        &h,
+        &["jobs", "search-start", "--date", "20261005"],
+        "search-start compact date",
+    );
+    same(
+        &h,
+        &["jobs", "search-start", "--baseline-funnel", "9,4,2,x"],
+        "search-start funnel not a number",
+    );
+    same(
+        &h,
+        &["jobs", "search-start", "--baseline-funnel", "1,2,3,4"],
+        "search-start funnel order",
     );
 }
 
@@ -288,7 +343,7 @@ fn plan_matches_python() {
         &["jobs", "plan", "--json", "--start", "2026-11-23"],
         "plan json restart",
     );
-    refused(
+    same(
         &h,
         &["jobs", "plan", "--json", "--start", "2026-12-07"],
         "future plan start",
@@ -299,20 +354,11 @@ fn plan_matches_python() {
         &["jobs", "plan", "--start", "2026-11-23"],
         "plan page restart",
     );
-    refused(
+    same(
         &h,
         &["jobs", "plan", "--json", "--start", "nope"],
         "plan bad start",
     );
-    let weighted = home(
-        "rust28f-plan-weighted",
-        &[
-            PLAIN,
-            SETTINGS,
-            ("settings.yaml", "jobs_weakest_first: [coding]"),
-        ],
-    );
-    refused(&weighted, &["jobs", "plan", "--json"], "weighted plan");
     let fresh = home("rust28f-plan-fresh", &[ZONE, PLAIN]);
     // Issue 764: with no start the plan is a preview that saves nothing.
     same(
@@ -350,27 +396,126 @@ fn plan_matches_python() {
             ),
         ],
     );
-    refused(&tight, &["jobs", "plan", "--json"], "plan over the cap");
+    same(&tight, &["jobs", "plan", "--json"], "plan over the cap");
+}
+
+/// Drills, cards, exercises and lessons add hours, scores and recall.
+const DRILLS: (&str, &str) = (
+    "tutor/attempts.jsonl",
+    "{\"at\": \"2026-11-25T09:00:00+00:00\", \"score\": 0.2, \"seconds\": 1800}\n\
+     {\"at\": \"2026-11-28T09:00:00Z\", \"score\": 0.5, \"seconds\": 600}\n\
+     {\"at\": \"2026-11-01T09:00:00\", \"score\": 1, \"seconds\": 20000}\n\
+     {\"at\": \"2026-10-12T09:00:00+00:00\", \"score\": 0.9, \"seconds\": 450.5}\n\
+     {\"at\": \"2026-11-29T09:00:00+00:00\"}\n\
+     {\"score\": 0.8, \"seconds\": 60}\n",
+);
+const DECK: (&str, &str) = (
+    "tutor/decks/synthetic.yaml",
+    "cards:\n- id: syn-1\n  question: What is a synthetic canary?\n  answer: A made-up value.\n",
+);
+const REVIEWS: (&str, &str) = (
+    "tutor/card-reviews.jsonl",
+    "{\"card\": \"syn-1\", \"at\": \"2026-11-20T09:00:00+00:00\", \"rating\": \"good\", \"seconds\": 40}\n\
+     {\"card\": \"syn-1\", \"at\": \"2026-11-22T09:00:00+00:00\", \"rating\": \"again\", \"seconds\": 75}\n\
+     {\"card\": \"gone\", \"at\": \"2026-11-22T09:00:00+00:00\", \"rating\": \"again\", \"seconds\": 30}\n\
+     {\"card\": \"syn-1\", \"at\": \"2026-10-09T09:00:00+00:00\", \"rating\": \"hard\"}\n",
+);
+const EXERCISES: (&str, &str) = (
+    "tutor/exercise-attempts.jsonl",
+    "{\"exercise\": \"two-sum\", \"at\": \"2026-11-27T09:00:00+00:00\", \"seconds\": 900}\n",
+);
+const LESSONS: (&str, &str) = (
+    "teach/steps.jsonl",
+    "{\"kind\": \"lesson\", \"at\": \"2026-11-26T09:00:00+00:00\", \"seconds\": 1200}\n\
+     {\"kind\": \"card\", \"at\": \"2026-11-26T09:00:00+00:00\", \"seconds\": 1200}\n",
+);
+
+#[test]
+fn practice_history_matches_python() {
+    strict(NOW);
+    let h = home(
+        "rust28f-practice",
+        &[
+            ZONE, PLAIN, SETTINGS, HOURS, APPS, DRILLS, DECK, REVIEWS, EXERCISES, LESSONS,
+        ],
+    );
+    every_metric(&h, "practice");
+    same(&h, &["jobs", "week", "--json"], "practice week json");
+    same(&h, &["jobs", "week"], "practice week page");
+    let empty = home(
+        "rust28f-practice-empty",
+        &[
+            ZONE,
+            PLAIN,
+            SETTINGS,
+            ("tutor/attempts.jsonl", ""),
+            ("teach/steps.jsonl", ""),
+        ],
+    );
+    every_metric(&empty, "empty practice");
+    same(&empty, &["jobs", "week", "--json"], "empty practice week");
+}
+
+const PLAN: (&str, &str) = (
+    "out/reports/job-switch-2026-10-05.json",
+    r#"{"version": 1, "weeks": [
+        {"week": 2, "date": "2026-10-12", "hours": 6.5},
+        {"week": 1, "date": "2026-10-05", "hours": 5},
+        {"week": 3, "date": "2026-12-07", "hours": 8}]}"#,
+);
+const LIST_ONLY: (&str, &str) = (
+    "out/reports/job-switch-2026-11-20.json",
+    r#"{"version": 1, "companies": []}"#,
+);
+const HOURLESS: (&str, &str) = (
+    "out/reports/job-switch-2026-10-05.json",
+    r#"{"version": 1, "weeks": [{"week": 1, "date": "2026-10-05"}]}"#,
+);
+
+#[test]
+fn saved_plan_target_matches_python() {
+    strict(NOW);
+    let borrowed = home(
+        "rust28f-plan-target",
+        &[ZONE, PLAIN, SETTINGS, HOURS, APPS, PLAN, LIST_ONLY],
+    );
+    every_metric(&borrowed, "saved plan");
+    same(
+        &borrowed,
+        &["jobs", "week", "--json"],
+        "saved plan week json",
+    );
+    same(&borrowed, &["jobs", "week"], "saved plan week page");
+    let hourless = home(
+        "rust28f-plan-hourless",
+        &[ZONE, PLAIN, SETTINGS, HOURS, HOURLESS],
+    );
+    same(&hourless, &["jobs", "week", "--json"], "hourless plan week");
 }
 
 #[test]
-fn tutor_data_and_odd_rows_refuse() {
+fn damaged_practice_and_odd_rows_refuse() {
     strict(NOW);
-    let tutor = home(
-        "rust28f-tutor",
-        &[ZONE, PLAIN, SETTINGS, ("tutor/attempts.jsonl", "")],
+    let damaged = home(
+        "rust28f-practice-damaged",
+        &[
+            ZONE,
+            PLAIN,
+            SETTINGS,
+            (
+                "tutor/attempts.jsonl",
+                "{\"at\": \"2026-11-28T09:00:00+00:00\", \"score\": \"high\"}\n",
+            ),
+        ],
     );
-    refused(&tutor, &["jobs", "metric", "drill-score"], "metric tutor");
-    refused(&tutor, &["jobs", "week", "--json"], "week tutor");
-    let lessons = home(
-        "rust28f-lessons",
-        &[ZONE, PLAIN, SETTINGS, ("teach/steps.jsonl", "")],
-    );
-    refused(
-        &lessons,
-        &["jobs", "metric", "hours-week"],
-        "metric lesson clock",
-    );
+    for args in [
+        &["jobs", "metric", "drill-score"][..],
+        &["jobs", "week", "--json"],
+    ] {
+        let got = observe(&damaged, args, &Side::Native);
+        assert_eq!(got.code, Some(2), "{args:?}");
+        assert!(got.stdout.is_empty() && got.events.is_empty(), "{args:?}");
+    }
     let odd = home(
         "rust28f-odd",
         &[
@@ -412,8 +557,8 @@ fn corporate_search_commands_return_the_role_error_before_writes() {
 }
 
 #[test]
-fn a_saved_job_switch_plan_refuses() {
-    // Issue 534: a saved plan's weeks set the target; reading it stays Python.
+fn a_saved_job_switch_plan_matches_python() {
+    // Issue 534: a saved plan's weeks set the target.
     strict(NOW);
     let plan = home(
         "rust28f-switch",
@@ -427,18 +572,23 @@ fn a_saved_job_switch_plan_refuses() {
             ),
         ],
     );
-    refused(
+    same(
         &plan,
         &["jobs", "metric", "hours-per-offer", "--json"],
         "metric switch plan",
     );
-    refused(&plan, &["jobs", "week", "--json"], "week switch plan");
-    refused(&plan, &["jobs", "plan", "--json"], "dated strategy plan");
+    same(&plan, &["jobs", "week", "--json"], "week switch plan");
+    same(&plan, &["jobs", "plan", "--json"], "dated strategy plan");
     let prefs = home(
         "rust28f-prefs",
         &[ZONE, PLAIN, SETTINGS, ("jobs/preferences-2027.yaml", "{}")],
     );
-    refused(&prefs, &["jobs", "plan", "--json"], "strategy preferences");
+    assert_same(
+        &prefs,
+        &["jobs", "plan", "--json"],
+        false,
+        "strategy preferences",
+    );
     let other = home(
         "rust28f-other-report",
         &[
@@ -465,6 +615,19 @@ const TRACKER: &str = "| # | Date | Company | Role | Score | Status | PDF | Repo
      |---|---|---|---|---|---|---|---|---|\n\
      | 1 | 2026-10-06 | Example Shop | Staff | 4.6/5 | Applied | x | - | synthetic |\n";
 
+const LINKED_TRACKER: &str =
+    "| # | Date | Company | Role | Score | Status | PDF | Report | Notes |\n\
+     |---|---|---|---|---|---|---|---|---|\n\
+     | 1 | 2026-10-06 | Example Shop | Staff — Web | 4.6/5 | Applied | x | - | café |\n\
+     | 2 | 2026-10-12 | ? | Staff | 4.1/5 | Interview | x | [7](reports/007-example-labs.md) | |\n\
+     | 3 | 2026-10-13 | | Staff | | Offer | | | |\n\
+     | 4 | 2026-10-14 | Gone Co | Staff | | Discarded | | | |\n\
+     | 5 | 2026-10-15 | Later Co | Staff | | Evaluated | | | |\n";
+
+const STATUS_LOG: &str = "2\t2026-10-12\tEvaluated\tApplied\tsynthetic\n\
+     2\t2026-10-19\tApplied\tResponded\tsynthetic\n\
+     4\t2026-10-14\tEvaluated\tDiscarded\tsynthetic\n";
+
 #[test]
 fn one_company_under_every_legal_form_matches_python() {
     // Issue 715: "Acme" and "Acme Inc." are one company in the funnel (`strategy.company_key`).
@@ -475,8 +638,8 @@ fn one_company_under_every_legal_form_matches_python() {
 }
 
 #[test]
-fn a_career_ops_tracker_refuses() {
-    // Issue 715: the career-ops tracker joins the funnel; reading it stays Python.
+fn a_career_ops_tracker_joins_the_funnel_as_in_python() {
+    // Issue 715: the tracker's rows, dated by its status log, join `jobs log`.
     strict(NOW);
     let data = home(
         "rust28f-tracker",
@@ -484,7 +647,13 @@ fn a_career_ops_tracker_refuses() {
             ZONE,
             PLAIN,
             SETTINGS,
-            ("career-ops/data/applications.md", TRACKER),
+            LEGAL_APPS,
+            ("career-ops/data/applications.md", LINKED_TRACKER),
+            ("career-ops/data/status-log.tsv", STATUS_LOG),
+            (
+                "career-ops/reports/007-example-labs.md",
+                "# Evaluation: Example Labs — Staff Engineer\n\n**Score:** 4.1/5\n",
+            ),
         ],
     );
     let root = home(
@@ -497,8 +666,10 @@ fn a_career_ops_tracker_refuses() {
         ],
     );
     for h in [&data, &root] {
-        refused(h, &["jobs", "metric", "hours-total"], "metric tracker");
-        refused(h, &["jobs", "week", "--json"], "week tracker");
+        every_metric(h, "metric tracker");
+        same(h, &["jobs", "week", "--json"], "week tracker");
+        same(h, &["jobs", "week"], "week page tracker");
+        same(h, &["jobs", "metric", "funnel", "--json"], "funnel tracker");
     }
 }
 
@@ -552,4 +723,145 @@ fn job_search_with_a_plugin() {
     ] {
         same(&h, args, "job-search records with a plugin");
     }
+}
+
+/// The weakest drill area and the last search's funnel take card time.
+#[test]
+fn practice_settings_shape_the_plan_as_python_does() {
+    strict(NOW);
+    let cases: [(&str, &str); 4] = [
+        (
+            "rust28f-weak-area",
+            "timezone: Etc/UTC\njobs_weakest_first: [coding, behavioral]\n",
+        ),
+        (
+            "rust28f-weak-stage",
+            "timezone: Etc/UTC\njobs_last_funnel: [20, 8, 2, 1]\n",
+        ),
+        (
+            "rust28f-weak-both",
+            "timezone: Etc/UTC\njobs_weakest_first: [system-design]\njobs_last_funnel: [10, 9, 1, 0]\n",
+        ),
+        (
+            "rust28f-weak-none",
+            "timezone: Etc/UTC\njobs_weakest_first: []\njobs_last_funnel: [0, 0, 0, 0]\n",
+        ),
+    ];
+    for (id, text) in cases {
+        let files = Box::leak(Box::new([PLAIN, SETTINGS, ("settings.yaml", text)]));
+        let h = home(id, files);
+        same(&h, &["jobs", "plan", "--json"], "weighted plan json");
+        same(&h, &["jobs", "plan"], "weighted plan page");
+        same(&h, &["jobs", "metric", "funnel", "--json"], "funnel json");
+        same(&h, &["jobs", "metric", "funnel"], "funnel text");
+    }
+    let bad = home(
+        "rust28f-weak-bad",
+        &[
+            PLAIN,
+            SETTINGS,
+            ("settings.yaml", "jobs_weakest_first: [singing]\n"),
+        ],
+    );
+    let got = observe(&bad, &["jobs", "plan", "--json"], &Side::Native);
+    assert_eq!(got.code, Some(2), "an unknown drill area");
+    assert!(got.stdout.is_empty() && got.events.is_empty());
+}
+
+/// The saved job-switch plan sets the weeks and hours of `jobs plan`.
+#[test]
+fn a_saved_strategy_sets_the_plan_as_in_python() {
+    strict(NOW);
+    const WHOLE: (&str, &str) = (
+        "out/reports/job-switch-2026-11-01.json",
+        "{\"version\": 1, \"weeks\": [{\"week\": 2, \"date\": \"2026-11-23\", \"stage\": \"Top   Pick\", \"hours\": 6}, {\"week\": 1, \"date\": \"2026-11-16\", \"stage\": \"private words\", \"hours\": 8}]}",
+    );
+    const PARTS: (&str, &str) = (
+        "out/reports/job-switch-2026-11-01.json",
+        "{\"version\": 1, \"weeks\": [{\"week\": 1, \"date\": \"2026-11-16\", \"stage\": \"prep\", \"hours\": 4.1}, {\"week\": 2, \"date\": \"2026-11-23\", \"hours\": 5.2}, {\"week\": 3, \"date\": \"2026-11-30\", \"hours\": 6}]}",
+    );
+    const LATER: (&str, &str) = (
+        "out/reports/job-switch-2026-11-01.json",
+        "{\"version\": 1, \"weeks\": [{\"week\": 1, \"date\": \"2027-01-04\", \"hours\": 5}]}",
+    );
+    for (id, files) in [
+        ("rust28f-switch-whole", &[ZONE, PLAIN, WHOLE]),
+        ("rust28f-switch-parts", &[ZONE, PLAIN, PARTS]),
+    ] {
+        let files: &'static [(&str, &str); 3] = Box::leak(Box::new(*files));
+        let h = home(id, files);
+        same(&h, &["jobs", "plan", "--json"], "strategy plan json");
+        same(&h, &["jobs", "plan"], "strategy plan page");
+        same(&h, &["jobs", "week"], "strategy week page names the plan");
+        same(
+            &h,
+            &["jobs", "plan", "--start", "2026-11-09"],
+            "another start",
+        );
+    }
+    let later = home("rust28f-switch-later", &[ZONE, PLAIN, LATER]);
+    same(&later, &["jobs", "plan", "--json"], "a future strategy");
+    let empty = home(
+        "rust28f-switch-empty",
+        &[
+            ZONE,
+            PLAIN,
+            ("out/reports/job-switch-2026-11-01.json", "{\"version\": 1}"),
+        ],
+    );
+    same(
+        &empty,
+        &["jobs", "plan", "--json"],
+        "a strategy with no weeks",
+    );
+    let over = home(
+        "rust28f-switch-over",
+        &[
+            ZONE,
+            PLAIN,
+            (
+                "out/reports/job-switch-2026-11-01.json",
+                "{\"version\": 1, \"weeks\": [{\"week\": 1, \"date\": \"2026-11-16\", \"hours\": 90}]}",
+            ),
+        ],
+    );
+    same(&over, &["jobs", "plan"], "a week over the cap");
+    let preferred = home(
+        "rust28f-preferences",
+        &[ZONE, PLAIN, ("jobs/preferences-2027.yaml", "{}\n")],
+    );
+    same(
+        &preferred,
+        &["jobs", "plan"],
+        "preferences with no strategy",
+    );
+}
+
+/// `prep check` on a terminal asks each item. It lives here: this binary
+/// compares with a live Python, which a terminal run needs.
+#[test]
+fn prep_check_questions_match_python() {
+    strict(NOW);
+    let mut home = home(
+        "prep-check-asked",
+        &[
+            PLAIN,
+            ZONE,
+            (
+                "prep/stale.json",
+                "{\"stripe\": {\"company\": \"Stripe\", \"reason\": \"loop changed\", \"at\": \"2026-11-01\"}}",
+            ),
+        ],
+    );
+    native_checkout(&mut home);
+    let args = ["prep", "check", "Stripe"];
+    let replies = Some("y, YES ,no,,n,y");
+    let want = observe_typed(&home, &args, &Side::Python, replies);
+    let direct = observe_typed(&home, &args, &Side::Native, replies);
+    assert!(want.stdout.contains("(y/n, Enter=n) "), "{want:?}");
+    assert_eq!(direct, want, "prep.check asked");
+    // The console script must leave the terminal to the binary, or no
+    // question shows and the harness stops at its time limit.
+    let console = observe_typed(&home, &args, &Side::Console, replies);
+    assert_eq!(console, want, "prep.check asked through the console script");
 }

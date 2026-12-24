@@ -118,8 +118,13 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             | "work.promo"
             | "day.inbox"
     );
-    if !ctx.root.is_absolute() || (!reads_visibility && ctx.plugins_grant_business()) {
+    if !ctx.root.is_absolute() {
         return None;
+    }
+    // Python never reads the grant for the other commands, so a readable
+    // one is served; a policy Rust cannot read hands over.
+    if !reads_visibility {
+        ctx.business_visibility()?;
     }
     // Read before any write: this refusal must come first.
     let terms = ctx.say_terms()?;

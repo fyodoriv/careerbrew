@@ -54,6 +54,7 @@ shlex = "=2.0.1"
 wait-timeout = "=0.2.1"
 rpassword = "=7.5.5"
 unicode-normalization = "=0.1.26"
+htmlize = { version = "1.1.0", features = ["unescape"] }
 
 [dev-dependencies]
 rustls = { version = "=0.23.47", default-features = false, features = ["ring", "std", "tls12"] }

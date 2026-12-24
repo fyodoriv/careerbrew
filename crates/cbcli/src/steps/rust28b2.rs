@@ -31,7 +31,51 @@ pub const STEP: super::Step = super::Step {
 };
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
+/// Replay and peer status never hand over: what they cannot read is damaged.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let done = handled(name, args, ctx);
+    // A pinned clock, a zone or a plugin folder that this reader does not
+    // share still hands over: that is no damage to the repository or a record.
+    if !(ready_for(name, ctx) && event_version_ok()) {
+        return done;
+    }
+    match name {
+        "learn.replay.measure" => done.or_else(|| {
+            unreadable("the repository cannot be read; give a git repository as an absolute path, check it with git fsck, then run careerbrew doctor")
+        }),
+        "peer.status" => done.or_else(|| {
+            unreadable("a saved peer record, lesson file or setting cannot be read; fix it with careerbrew data edit, then run careerbrew doctor")
+        }),
+        _ => done,
+    }
+}
+
+fn ready_for(name: &str, ctx: &Ctx) -> bool {
+    // `day run` reads an installed plugin itself. `peers.status` and `indie run`
+    // read repos, git, and local records, never a plugin file, so an installed
+    // plugin only adds redaction terms. The others do not read a plugin.
+    match name {
+        "day.run" | "peer.status" | "indie.run" => context_ok(ctx),
+        // Replay reads no plugin resources. Only say() uses the terms. Do
+        // not let the manifest reader create a missing installation folder.
+        "learn.replay.measure" => {
+            (!ctx.plugins_present() || ctx.root.join("plugins").is_dir()) && context_ok(ctx)
+        }
+        _ => inputs_ok(ctx),
+    }
+}
+
+/// Refused before the first write.
+fn unreadable(text: &str) -> Option<Outcome> {
+    Some(Outcome {
+        stdout: String::new(),
+        stderr: format!("error: {text}\n"),
+        code: 2,
+        emit_event: false,
+    })
+}
+
+fn handled(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name == "work.collect" {
         // The collector reads plugin resources and redacts each report field itself.
         if !super::rust28b2_collect::own_inputs_ok(ctx) {
@@ -45,18 +89,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         return super::rust28b2_collect::work_collect(ctx);
     }
-    // `day run` reads an installed plugin itself. `peers.status` and `indie run`
-    // read repos, git, and local records, never a plugin file, so an installed
-    // plugin only adds redaction terms. The others do not read a plugin.
-    let ready = match name {
-        "day.run" | "peer.status" | "indie.run" => context_ok(ctx),
-        // Replay reads no plugin resources. Only say() uses the terms. Do
-        // not let the manifest reader create a missing installation folder.
-        "learn.replay.measure" => {
-            (!ctx.plugins_present() || ctx.root.join("plugins").is_dir()) && context_ok(ctx)
-        }
-        _ => inputs_ok(ctx),
-    };
+    let ready = ready_for(name, ctx);
     if !ready || !event_version_ok() {
         return None;
     }
@@ -79,7 +112,10 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "indie.run" => indie_run(ctx).or_else(|| super::rust28b2_indie::usual(args, ctx, &terms)),
         _ => None,
     }?;
-    if result.code == 0 && args.flag("json") && matches!(name, "peer.status" | "day.run") {
+    if result.code == 0
+        && args.flag("json")
+        && matches!(name, "peer.status" | "day.run" | "indie.run")
+    {
         return Some(result);
     }
     let how = if result.code != 0 || args.flag("json") {
@@ -602,14 +638,19 @@ fn share_repr(x: f64) -> Option<String> {
 
 /// `learn replay measure`: `replay.measure`, with every git step, clone and
 /// test run done here. The first git log error is printed with plugin terms
-/// redacted. A `~` repo, later git failure, missing interpreter or invalid
-/// UTF-8 in test output hands off before any event.
+/// redacted. A `~user` repo, later git failure, missing interpreter or invalid
+/// UTF-8 in test output is refused before any event.
 fn replay_measure(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let repo = args.text("repo")?;
-    if repo.starts_with('~') {
-        return None;
-    }
-    let resolved = resolve(repo)?;
+    // `Path(repo).expanduser()`; another user's folder stays refused.
+    let repo = match repo.strip_prefix('~') {
+        Some(rest) if rest.is_empty() || rest.starts_with('/') => {
+            format!("{}{rest}", std::env::var("HOME").ok()?)
+        }
+        Some(_) => return None,
+        None => repo.to_owned(),
+    };
+    let resolved = resolve(&repo)?;
     let resolved = resolved.to_str()?;
     if let Some(message) = log_failure(resolved)? {
         return Some(cli_error(ctx, "learn.replay", "runtimeerror", &message));
@@ -823,14 +864,41 @@ fn json_list(items: &[String]) -> String {
 /// value Python would raise on or print differently: a lessons file that is
 /// not plain text, a record with a missing key or an odd type, a day that is
 /// not `YYYY-MM-DD`, or a commit stamp `fromisoformat` could read otherwise.
-fn peer_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let root = match std::env::var("CAREERBREW_PEER_ROOT") {
+/// `peers.root()`.
+fn peer_root() -> Option<String> {
+    Some(match std::env::var("CAREERBREW_PEER_ROOT") {
         Ok(root) if root.is_empty() => super::unowned::repo_root()?.to_str()?.to_owned(),
         Ok(root) if root.starts_with('/') => root,
         Ok(_) => return None,
         Err(std::env::VarError::NotPresent) => super::unowned::repo_root()?.to_str()?.to_owned(),
         Err(_) => return None,
+    })
+}
+
+/// `peers.measure(side, metric, days)`: the value of one metric.
+pub(super) fn measure(ctx: &Ctx, side_name: &str, metric: &str, days: i64) -> Option<Option<f64>> {
+    let at = careerbrew_feed::now();
+    let values = if side_name == "work" {
+        work_metrics(ctx, at.date_naive(), days)?
+    } else {
+        indie_metrics(ctx, at, days)?
     };
+    let index = side(side_name)?.metrics.iter().position(|m| *m == metric)?;
+    Some(values[index])
+}
+
+/// The number for the next lesson of a side: one past its highest.
+pub(super) fn next_lesson(side_name: &str) -> Option<u64> {
+    let (own, _, _) = read_lessons(Path::new(&peer_root()?), side(side_name)?)?;
+    let mut top = 0;
+    for id in own {
+        top = top.max(id.rsplit_once('-')?.1.parse::<u64>().ok()?);
+    }
+    top.checked_add(1)
+}
+
+fn peer_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let root = peer_root()?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     let experiments = if absent(&ctx.root.join("peer/experiments.jsonl")) {
@@ -842,8 +910,8 @@ fn peer_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     let at = careerbrew_feed::now();
     // Each side's numbers do not change between the two sides' reads.
-    let work = work_metrics(ctx, at.date_naive())?;
-    let indie = indie_metrics(ctx, at)?;
+    let work = work_metrics(ctx, at.date_naive(), 14)?;
+    let indie = indie_metrics(ctx, at, 14)?;
     let numbers = |s: &Side| -> String {
         let values = if s.name == "work" { &work } else { &indie };
         let parts: Vec<String> = s
@@ -1084,9 +1152,9 @@ pub(super) fn small_int(value: &Canon) -> Option<i64> {
     }
 }
 
-/// `peers.measure("work", m, 14)` for each work metric, from
-/// `timing.summary(today, 14)`.
-fn work_metrics(ctx: &Ctx, today: chrono::NaiveDate) -> Option<[Option<f64>; 3]> {
+/// `peers.measure("work", m, days)` for each work metric, from
+/// `timing.summary(today, days)`.
+fn work_metrics(ctx: &Ctx, today: chrono::NaiveDate, days: i64) -> Option<[Option<f64>; 3]> {
     let path = ctx.root.join("day/work-history.json");
     let data = if absent(&path) {
         Canon::Map(Vec::new())
@@ -1097,7 +1165,7 @@ fn work_metrics(ctx: &Ctx, today: chrono::NaiveDate) -> Option<[Option<f64>; 3]>
             .read_json(&path, Canon::Map(Vec::new()), false)
             .ok()?
     };
-    let since = (today - chrono::Duration::days(13))
+    let since = (today - chrono::Duration::days(days - 1))
         .format("%Y-%m-%d")
         .to_string();
     let until = today.format("%Y-%m-%d").to_string();
@@ -1215,9 +1283,13 @@ fn local_day(stamp: &str, zone: chrono_tz::Tz) -> Option<String> {
     Some(at.with_timezone(&zone).format("%Y-%m-%d").to_string())
 }
 
-/// `peers.measure("indie", m, 14)` for each indie metric: the live bets,
-/// each one's outcome commits since 14 days ago, and the logged days.
-fn indie_metrics(ctx: &Ctx, at: chrono::DateTime<chrono::FixedOffset>) -> Option<[Option<f64>; 3]> {
+/// `peers.measure("indie", m, window)` for each indie metric: the live bets,
+/// each one's outcome commits in the window, and the logged days.
+fn indie_metrics(
+    ctx: &Ctx,
+    at: chrono::DateTime<chrono::FixedOffset>,
+    window: i64,
+) -> Option<[Option<f64>; 3]> {
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     let bets_path = ctx.root.join("indie/bets.yaml");
@@ -1238,7 +1310,7 @@ fn indie_metrics(ctx: &Ctx, at: chrono::DateTime<chrono::FixedOffset>) -> Option
             _ => return None,
         }
     };
-    let since = at - chrono::Duration::days(14);
+    let since = at - chrono::Duration::days(window);
     let since_iso = py_iso(&since);
     let since_day = since.date_naive().format("%Y-%m-%d").to_string();
     let zone = careerbrew_feed::local_zone();
@@ -1296,8 +1368,8 @@ fn indie_metrics(ctx: &Ctx, at: chrono::DateTime<chrono::FixedOffset>) -> Option
         live.push((ident.clone(), days));
     }
     let outcomes: usize = live.iter().map(|(_, d)| d.len()).sum();
-    let per_week =
-        (!live.is_empty()).then(|| careerbrew_career::py::round(outcomes as f64 * 7.0 / 14.0, 2));
+    let per_week = (!live.is_empty())
+        .then(|| careerbrew_career::py::round(outcomes as f64 * 7.0 / window as f64, 2));
     let days_path = ctx.root.join("indie/days.jsonl");
     let rows = if absent(&days_path) {
         Vec::new()
