@@ -119,7 +119,8 @@ fn route302_pinned_ops() {
     for mode in ["oferta", "update", "unknown"] {
         assert_same(&h, &["ops", "mode", mode], true, "ops.mode");
     }
-    assert_refused(&h, &["ops", "install"], "no network fetch");
+    // The fake git checks nothing out, so both report the wrong commit.
+    assert_same(&h, &["ops", "install"], true, "ops.install");
     let installed = setup(&[
         ("checkout/package.json", "{}"),
         ("checkout/.git/HEAD", "ref: refs/heads/main"),
@@ -350,4 +351,35 @@ fn a_script_runs_on_the_data_root_as_python_runs_it() {
     ] {
         assert_same(&h, args, true, "ops.run");
     }
+}
+
+#[test]
+fn a_first_install_fetches_the_pinned_commit_as_python_does() {
+    let manifest = include_str!("../../../config/career-ops.yaml");
+    let pin = manifest
+        .lines()
+        .find_map(|line| line.strip_prefix("commit:"))
+        .unwrap()
+        .trim()
+        .trim_matches('"');
+    let git = format!(
+        "case \"$3\" in init) /bin/mkdir \"$2/.git\";; checkout) echo '{{}}' > \"$2/package.json\";; rev-parse) echo {pin};; esac"
+    );
+    for npm in ["exit 0", "exit 7"] {
+        let mut h = setup(&[]);
+        fake_tools(
+            &mut h,
+            &[("node", "echo v22.13.2"), ("git", &git), ("npm", npm)],
+        );
+        assert_same(&h, &["ops", "install"], true, "ops.install");
+    }
+    let mut h = setup(&[
+        ("checkout/package.json", "{}"),
+        ("checkout/.career-ops-data", "/somewhere/else\n"),
+    ]);
+    fake_tools(
+        &mut h,
+        &[("node", "echo v22.13.2"), ("git", &git), ("npm", "exit 0")],
+    );
+    assert_same(&h, &["ops", "install"], true, "ops.install");
 }

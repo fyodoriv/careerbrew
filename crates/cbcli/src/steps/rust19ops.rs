@@ -83,16 +83,11 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
     let missing = "career-ops is not installed; run `careerbrew ops install`";
     let mark = || {
         if !points_here() {
-            if marker.symlink_metadata().is_ok() {
+            // Writing through a link or into a folder stays with Python.
+            if marker.symlink_metadata().is_ok_and(|m| !m.is_file()) {
                 return None;
             }
-            use std::io::Write;
-            let mut file = fs::OpenOptions::new()
-                .create_new(true)
-                .write(true)
-                .open(&marker)
-                .ok()?;
-            if writeln!(file, "{}", data.display()).is_err() {
+            if fs::write(&marker, format!("{}\n", data.display())).is_err() {
                 return Some(false);
             }
         }
@@ -232,11 +227,20 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
                 return error(&format!("career-ops needs {REQUIREMENT}; found {}. Install it (brew install node) and run `careerbrew ops install` again",node.as_deref().unwrap_or("None")));
             }
             if !installed {
-                return None;
+                let upstream = manifest["upstream"].as_str()?;
+                fs::create_dir_all(&home).ok()?;
+                // From this write onward no exit may send the run to Python.
+                if let Err(message) = fetch_checkout(&home, upstream, pin) {
+                    return error(&message);
+                }
             }
-            let head = git_head(&home)?;
+            let head = git_head(&home).unwrap_or_default();
             if head == pin {
-                if !mark()? {
+                let marked = match mark() {
+                    None if installed => return None,
+                    marked => marked == Some(true),
+                };
+                if !marked {
                     return error("could not write the career-ops data marker");
                 }
                 // From the first write onward no exit may trigger a replay.
@@ -245,10 +249,9 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
                 }
                 return status(None).or_else(|| error("could not read the installed status"));
             }
-            let found = if head.is_empty() {
-                "no commit"
-            } else {
-                head.get(..head.len().min(12))?
+            let found = match head.get(..head.len().min(12)) {
+                Some("") | None => "no commit",
+                Some(found) => found,
             };
             error(&format!("{} is at {found}, not the pinned {short} ({tag}); remove that folder and run `careerbrew ops install` again",home.display()))
         }
@@ -520,6 +523,33 @@ fn install_dependencies(home: &Path, data: &Path) -> Result<(), String> {
         file.set_modified(std::time::SystemTime::now())
     };
     disable().map_err(|_| "could not disable community prompts".to_owned())
+}
+
+/// Fetch the exact pinned commit: it may be a fix that is ahead of the tag.
+fn fetch_checkout(home: &Path, upstream: &str, pin: &str) -> Result<(), String> {
+    use std::os::unix::process::ExitStatusExt;
+    let step = |what: &str, args: &[&str]| {
+        let exit = Command::new("git")
+            .arg("-C")
+            .arg(home)
+            .args(args)
+            .status()
+            .map_err(|_| format!("could not run {what}"))?;
+        if exit.success() {
+            return Ok(());
+        }
+        let code = exit.code().unwrap_or_else(|| -exit.signal().unwrap_or(1));
+        Err(format!("{what} failed with exit {code}"))
+    };
+    if !home.join(".git").exists() {
+        step("git init", &["init", "--quiet"])?;
+        step("git remote add", &["remote", "add", "origin", upstream])?;
+    }
+    step(
+        "git fetch",
+        &["fetch", "--quiet", "--depth", "1", "origin", pin],
+    )?;
+    step("git checkout", &["checkout", "--quiet", "FETCH_HEAD"])
 }
 
 fn error(message: &str) -> Option<Outcome> {
