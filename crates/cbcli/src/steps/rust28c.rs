@@ -1372,6 +1372,10 @@ pub(super) fn calendar_note_events<'a>(ctx: &Ctx, notes: impl IntoIterator<Item 
             note.split_once(": ")
         };
         if let Some((kind, error)) = failed {
+            if error == "MissingSecretError" {
+                let store = meetings::missing_secret_store();
+                emit(ctx, "secret.missing", &[("source_kind", F::S(store))]);
+            }
             emit(
                 ctx,
                 "calendar.error",

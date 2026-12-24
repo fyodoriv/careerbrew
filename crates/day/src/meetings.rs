@@ -129,15 +129,25 @@ enum Source {
 }
 
 /// The note `events_for` adds when the sign-in gives no token. `msauth` turns a
-/// network or server failure of a device sign-in into `ConnectorError`.
+/// network or server failure of a device sign-in into `ConnectorError`. A
+/// stored token whose tool cannot start is Python's `FileNotFoundError`.
 fn token_note(class: &str, device: bool) -> String {
     match class {
         "ReconnectNeeded" => RECONNECT.to_owned(),
         "URLError" | "HTTPError" | "TimeoutError" | "OSError" | "FileNotFoundError" if device => {
             "graph: ConnectorError".to_owned()
         }
+        "OSError" => "graph: FileNotFoundError".to_owned(),
         class => format!("graph: {class}"),
     }
+}
+
+/// The store of the last reference that did not resolve: Python logs it as
+/// `secret.missing` beside each calendar note.
+static MISSING_STORE: std::sync::Mutex<&str> = std::sync::Mutex::new("env");
+
+pub fn missing_secret_store() -> &'static str {
+    MISSING_STORE.lock().map_or("env", |store| *store)
 }
 
 fn graph_token(
@@ -168,8 +178,18 @@ fn graph_token(
         }
     }
     Some(
-        transport::outlook_bearer(network, &cfg, allowed)
-            .map_err(|error| token_note(error.class, cfg["auth"] == "device")),
+        transport::outlook_bearer(network, &cfg, allowed).map_err(|error| {
+            if error.class == "MissingSecretError" {
+                let reference = cfg["token"].as_str().unwrap_or_default();
+                if let (Ok(kind), Ok(mut store)) = (
+                    careerbrew_vault::secrets::backend_of(reference),
+                    MISSING_STORE.lock(),
+                ) {
+                    *store = kind;
+                }
+            }
+            token_note(error.class, cfg["auth"] == "device")
+        }),
     )
 }
 

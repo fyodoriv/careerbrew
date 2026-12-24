@@ -683,9 +683,8 @@ fn tool_within(name: &str, args: &[&str], limit: Duration) -> Result<String> {
     match run(command, None, limit) {
         Ok((true, text)) => Ok(text.trim().to_owned()),
         Ok(_) => Ok(String::new()),
-        // Python's `subprocess` names a tool it cannot start this way.
         Err(NoAnswer::Start) => Err(SourceError::new(
-            "FileNotFoundError",
+            "OSError",
             format!("{name} could not be run"),
         )),
         Err(NoAnswer::Unfinished) => Err(SourceError::new(

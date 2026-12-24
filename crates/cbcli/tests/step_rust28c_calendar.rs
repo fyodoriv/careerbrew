@@ -61,11 +61,6 @@ const REFERENCE: (&str, &str) = (
     "day/calendars.yaml",
     "calendars:\n- {kind: ics, url: 'op://synthetic/calendar/url'}\n",
 );
-const GRAPH: (&str, &str) = (
-    "day/calendars.yaml",
-    "calendars:\n- {kind: graph, token: 'keychain:careerbrew.graph.synthetic'}\n",
-);
-
 fn calendar(events: &[&str]) -> String {
     let mut out = String::from("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:synthetic\r\n");
     for (i, event) in events.iter().enumerate() {
@@ -285,13 +280,6 @@ fn local_calendar_files_match_python() {
         for args in FORMS {
             refuses(id, files, DAY, args);
         }
-    }
-
-    // A sign-in that gives no token is a note, and the command finishes. The
-    // note names the local secret tool, so the two sides run here.
-    for args in FORMS {
-        let graph = home("calendar-graph", &[PLAIN, UTC, TASKS, GRAPH], DAY);
-        assert!(common::assert_same(&graph, args, true, "calendar-graph"));
     }
 
     serve("calendar-exdate", BASE, EXDATE);

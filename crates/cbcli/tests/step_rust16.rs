@@ -3885,9 +3885,15 @@ fn a_failed_outlook_read_adds_a_note_like_python() {
                 ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
                 ("work/connectors.yaml", connectors),
             ];
+            // `day send` sends a saved log.
+            let cli: &[&[&str]] = if args[1] == "send" {
+                &[&["day", "log"]]
+            } else {
+                &[]
+            };
             let mut home = prepare_setup(&Setup {
                 id,
-                cli: &[],
+                cli,
                 files: Box::leak(Box::new(files)),
             });
             let fixtures = home._dir.path().join("http");
@@ -3923,6 +3929,39 @@ fn a_failed_outlook_read_adds_a_note_like_python() {
             );
             with_env(&mut home, "CB_SYNTH_REFRESH", "synthetic");
             assert_same(&home, args, true, &format!("{id} {}", args.join(" ")));
+        }
+    }
+}
+
+/// A stored token that does not resolve: the note, then the command finishes.
+#[test]
+fn a_calendar_token_that_does_not_resolve_is_a_note_like_python() {
+    strict(NOW);
+    for files in [
+        [
+            (".plaintext", ""),
+            ("settings.yaml", "run_pages: false\n"),
+            (
+                "day/calendars.yaml",
+                "calendars:\n- {kind: graph, token: 'keychain:careerbrew.graph.synthetic'}\n",
+            ),
+        ],
+        [
+            (".plaintext", ""),
+            ("settings.yaml", "run_pages: false\n"),
+            (
+                "work/sources.yaml",
+                "sources:\n- {kind: outlook, token: 'env:SYNTHETIC_OUTLOOK'}\n",
+            ),
+        ],
+    ] {
+        let home = prepare_setup(&Setup {
+            id: "calendar-no-token",
+            cli: &[],
+            files: Box::leak(Box::new(files)),
+        });
+        for args in [&["day", "next"][..], &["day", "plan"], &["work", "focus"]] {
+            assert_same(&home, args, true, "calendar token");
         }
     }
 }
