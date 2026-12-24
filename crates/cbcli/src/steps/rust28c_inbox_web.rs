@@ -41,6 +41,13 @@ fn refused(stop: Stop) -> Option<Answer> {
 /// A stop after a write never goes to Python: it would decide the rest in a
 /// second run.
 fn stopped(stop: Stop) -> Option<Answer> {
+    eprintln!(
+        "DIAG stop {}",
+        match &stop {
+            Stop::Refuse(why) => *why,
+            _ => "other",
+        }
+    );
     if careerbrew_vault::write_mark::started() {
         return Some((500, HALF.into()));
     }
@@ -313,7 +320,11 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
     } else {
         None
     };
-    validate(&plan, goal.as_ref().map(|goal| goal.goals()))?;
+    eprintln!("DIAG planned");
+    if validate(&plan, goal.as_ref().map(|goal| goal.goals())).is_none() {
+        eprintln!("DIAG validate");
+        return None;
+    }
     let item = canon_j(item)?;
     if let Some(goal) = goal {
         if let Err(error) = goal.save(&context) {
