@@ -116,16 +116,3 @@ fn a_day_file_older_than_30_days_is_removed() {
     assert!(!folder.join("2000-01-01").exists());
     assert!(folder.join("notes").exists());
 }
-
-#[test]
-fn the_board_read_goes_on_without_the_command_and_is_not_counted() {
-    let home = tempfile::tempdir().expect("home");
-    let home = home.path();
-    let out = run(home, &["__board"], &[("PATH", "/nonexistent")]);
-    assert_eq!(out.status.code(), Some(0));
-    assert_eq!(
-        String::from_utf8(out.stdout).expect("utf-8"),
-        "agent-board: not installed; /work goes on without the board.\n"
-    );
-    assert!(lines(home).is_empty());
-}

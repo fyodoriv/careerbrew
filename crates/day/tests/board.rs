@@ -15,7 +15,7 @@ fn board(body: &str, deadline: Duration) -> String {
 }
 
 fn empty_thread() -> String {
-    format!("printf '%s\\nThread #1: T\\n\\nNo matching entries.\\n' '{SAFETY}'\n")
+    format!("printf '%s\\nNo posts in the last 7 days.\\n' '{SAFETY}'\n")
 }
 
 #[test]
@@ -23,7 +23,7 @@ fn posts_are_shown_as_quoted_data_under_their_thread() {
     let answer = board(
         &format!(
             "if [ \"$2\" = broken-main ]; then\n\
-             printf '%s\\nThread #1: Broken main\\n\\n#1 [2026-01-02] canary-agent · note\\nthe lint job is red\\n\\n' '{SAFETY}'\n\
+             printf '%s\\n#1 thread 1 [warning] canary-agent: Broken main\\nthe lint job is red\\n' '{SAFETY}'\n\
              else {} fi\n",
             empty_thread()
         ),
@@ -35,7 +35,7 @@ fn posts_are_shown_as_quoted_data_under_their_thread() {
         lines[1..],
         [
             "[broken-main]",
-            "> #1 [2026-01-02] canary-agent · note",
+            "> #1 thread 1 [warning] canary-agent: Broken main",
             "> the lint job is red"
         ]
     );
@@ -58,7 +58,7 @@ fn a_missing_command_is_one_line() {
 fn a_failing_command_is_one_line_and_shows_none_of_its_output() {
     assert_eq!(
         board("echo canary-output; exit 1\n", DEADLINE),
-        "agent-board: the command failed; /work goes on without the board.\n"
+        "agent-board: the board is off or the command failed; /work goes on without the board.\n"
     );
 }
 

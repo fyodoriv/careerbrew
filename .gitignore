@@ -293,6 +293,7 @@ __pycache__/
 /crates/cbcli/tests/*
 !/crates/cbcli/tests/start_profile.rs
 !/crates/cbcli/tests/cli.rs
+!/crates/cbcli/tests/board.rs
 !/crates/cbcli/tests/handovers.rs
 !/crates/cbcli/tests/handover_project_records.rs
 !/crates/cbcli/tests/remaining_work_handover.rs
@@ -309,6 +310,7 @@ __pycache__/
 !/crates/cbcli/tests/open_report.rs
 !/crates/cbcli/tests/fixtures/
 /crates/cbcli/tests/fixtures/*
+!/crates/cbcli/tests/fixtures/fake-agent-board.sh
 !/crates/cbcli/tests/fixtures/day_end.json
 !/crates/cbcli/tests/fixtures/day_plugin.json
 !/crates/cbcli/tests/fixtures/day_log.json
