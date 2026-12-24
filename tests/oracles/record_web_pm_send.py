@@ -111,29 +111,49 @@ def main() -> None:
     cases = [
         ("sent", plain, [one("  the synthetic update\n", SENT)]),
         ("non-ascii", plain, [one('Zo\u00eb said "done" \U0001f680\ttab \\ \x7f', SENT)]),
-        ("installed-slack-source", {
-            ".plaintext": "",
-            "settings.yaml": SETTINGS + "project_priority: ['Synthetic=PLAN-*']\n",
-            "plugins.lock.json": json.dumps({"plugins": {"sample": {"name": "sample", "version": "1.0.0", "origin": "plugin:sample"}}}),
-            "plugins/sample/careerbrew-plugin.yaml": "name: sample\nversion: 1.0.0\nprovides: {evidence_sources: sources.yaml}\n",
-            "plugins/sample/sources.yaml": "sources:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n",
-        }, [one("Shipped [PLAN-3](https://example.com/browse/PLAN-3) after NOTE-9 review", SENT)]),
-        ("linked-localized-update", plain | {"settings.yaml": SETTINGS + "project_priority: null\n"}, [
-            one("\x1cZoë#42 checked [#١٢](https://example.com/12)\u2028Ready.\x1f", SENT),
-        ]),
-        ("draft-save-refuse-reset", plain, [
-            {"path": "/api/pm/draft", "body": {"day": "2026-11-20", "text": "Zoë#42 checked [#١٢](https://example.com/12)\u2028Ready."}, "reply": SENT},
-            {"path": "/api/pm/draft", "body": {"day": "2026-11-20", "text": "Ready.\u2028See #١٢"}, "reply": SENT},
-            {"path": "/api/pm/draft", "body": {"day": "2026-11-20", "text": "\x1f"}, "reply": SENT},
-        ]),
-        ("draft-day-forms", plain, [
-            {"path": "/api/pm/draft", "body": {"day": "20261120", "text": "Compact date draft."}, "reply": SENT},
-            {"path": "/api/pm/draft", "body": {"day": "2026-W47-5", "text": "Week date draft."}, "reply": SENT},
-            {"path": "/api/pm/draft", "body": {"day": "2026-W99-5", "text": "Invalid date draft."}, "reply": SENT},
-        ]),
-        ("unlinked-localized-update", plain, [
-            one("Ready.\u2028  See #١٢", SENT) | {"path": "/api/pm/send"},
-        ]),
+        (
+            "installed-slack-source",
+            {
+                ".plaintext": "",
+                "settings.yaml": SETTINGS + "project_priority: ['Synthetic=PLAN-*']\n",
+                "plugins.lock.json": json.dumps({"plugins": {"sample": {"name": "sample", "version": "1.0.0", "origin": "plugin:sample"}}}),
+                "plugins/sample/careerbrew-plugin.yaml": "name: sample\nversion: 1.0.0\nprovides: {evidence_sources: sources.yaml}\n",
+                "plugins/sample/sources.yaml": "sources:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n",
+            },
+            [one("Shipped [PLAN-3](https://example.com/browse/PLAN-3) after NOTE-9 review", SENT)],
+        ),
+        (
+            "linked-localized-update",
+            plain | {"settings.yaml": SETTINGS + "project_priority: null\n"},
+            [
+                one("\x1cZoë#42 checked [#١٢](https://example.com/12)\u2028Ready.\x1f", SENT),
+            ],
+        ),
+        (
+            "draft-save-refuse-reset",
+            plain,
+            [
+                {"path": "/api/pm/draft", "body": {"day": "2026-11-20", "text": "Zoë#42 checked [#١٢](https://example.com/12)\u2028Ready."}, "reply": SENT},
+                {"path": "/api/pm/draft", "body": {"day": "2026-11-20", "text": "Ready.\u2028See #١٢"}, "reply": SENT},
+                {"path": "/api/pm/draft", "body": {"day": "2026-11-20", "text": "\x1f"}, "reply": SENT},
+            ],
+        ),
+        (
+            "draft-day-forms",
+            plain,
+            [
+                {"path": "/api/pm/draft", "body": {"day": "20261120", "text": "Compact date draft."}, "reply": SENT},
+                {"path": "/api/pm/draft", "body": {"day": "2026-W47-5", "text": "Week date draft."}, "reply": SENT},
+                {"path": "/api/pm/draft", "body": {"day": "2026-W99-5", "text": "Invalid date draft."}, "reply": SENT},
+            ],
+        ),
+        (
+            "unlinked-localized-update",
+            plain,
+            [
+                one("Ready.\u2028  See #١٢", SENT) | {"path": "/api/pm/send"},
+            ],
+        ),
         ("no-receipt", plain, [one("update", {"json": {"ok": True}})]),
         ("refused-then-sent", plain, [one("update", refused), one("update", SENT)]),
         ("refused-without-error", plain, [one("update", {"json": {"ok": False}})]),
