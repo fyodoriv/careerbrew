@@ -211,8 +211,9 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
 
     if group {
         std::fs::create_dir_all(root.join("day")).ok()?;
-        let done =
-            inbox::decide_group_checked(&store, root, clock, &id, accept, &shown, check, &mut emit);
+        let done = inbox::decide_group_checked(
+            &store, root, clock, &id, accept, &shown, check, &mut emit, None,
+        );
         let (done, saved) = match done {
             Ok(done) => done,
             Err(stop) => return stopped(stop),

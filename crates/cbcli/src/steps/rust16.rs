@@ -2811,7 +2811,15 @@ fn day_decide(
     let (now, _) = inbox_now(root)?;
     let context = inbox_vault()?;
     let store = context.store();
-    let mut plan = match inbox::decide(&store, root, &now, id, action) {
+    let mut plan = match inbox::decide_with_sources(
+        &store,
+        root,
+        || Ok(now.clone()),
+        id,
+        action,
+        |_| Ok(()),
+        Some(super::rust28absorb::accepted_source),
+    ) {
         Ok(plan) => plan,
         Err(stop) => return inbox_stopped(ctx, command, stop, terms),
     };
@@ -2903,7 +2911,17 @@ fn day_group(command: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Optio
         return Some(out(say_one(&line, terms)?, 1));
     }
     let mut emit = |event: &inbox::Event| inbox_event(ctx, event);
-    let done = inbox::decide_group(&store, root, &now, utc, group, accept, &ids, &mut emit);
+    let done = inbox::decide_group(
+        &store,
+        root,
+        &now,
+        utc,
+        group,
+        accept,
+        &ids,
+        &mut emit,
+        Some(super::rust28absorb::accepted_source),
+    );
     let (result, saved) = match done {
         Ok(done) => done,
         Err(_) if careerbrew_vault::write_mark::started() => {
@@ -2952,7 +2970,7 @@ pub(super) fn suggestion_rows(
             continue;
         }
         let row = careerbrew_vault::json_yaml::json_read(line).ok()?;
-        if !plain_canon(&row) || has_float(&row) || !matches!(row, Canon::Map(_)) {
+        if !plain_canon(&row) || !matches!(row, Canon::Map(_)) {
             return None;
         }
         if get(&row, "plugin").is_none() {

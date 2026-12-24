@@ -1251,6 +1251,10 @@ pub enum Action<'a> {
     Answer(&'a str),
 }
 
+/// `projects.add_source` for an accepted source, from a caller that reads
+/// references as Python does. It changes the projects map or raises.
+pub type AddSource = fn(&mut Pairs, &str, &str, &str) -> R<()>;
+
 /// The new state of one decision, built under the data locks.
 pub struct Plan<'s> {
     store: &'s Store<'s>,
@@ -1269,6 +1273,7 @@ pub struct Plan<'s> {
     note: Option<(PathBuf, String)>,
     /// The new `work/feed-rules.yaml`; the feed is triaged again after it.
     rules: Option<String>,
+    source_rule: Option<AddSource>,
 }
 
 /// `_prepend_rule`: the rule goes first under `rules:` and the rest of the
@@ -1354,6 +1359,7 @@ impl<'s> Plan<'s> {
             projects_changed: false,
             note: None,
             rules: None,
+            source_rule: None,
         };
         plan.lock(root.join("day/inbox.lock"))?;
         plan.items = load(store, root)?.1;
@@ -1521,6 +1527,36 @@ impl<'s> Plan<'s> {
     /// accept path, which does nothing for a source added by hand meanwhile.
     fn add_source(&mut self, name: &str, kind: &str, reference: &str, skip_known: bool) -> R<()> {
         const KINDS: [&str; 6] = ["doc", "tracker", "repo", "chat", "memory", "url"];
+        if let Some(add) = self.source_rule {
+            // Python looks for the saved source before it locks the file.
+            let peeked;
+            let saved = match &self.projects {
+                Some(every) => every,
+                None => {
+                    peeked = projects_of(&yaml(self.store, &self.root, "work/projects.yaml")?)?;
+                    &peeked
+                }
+            };
+            let known = saved
+                .iter()
+                .find(|(k, _)| matches!(k, Canon::Str(k) if k == name))
+                .map(|(_, project)| list(project, "sources"))
+                .transpose()?
+                .is_some_and(|sources| {
+                    sources.iter().any(|source| {
+                        cstr(source, "kind") == Some(kind) && cstr(source, "ref") == Some(reference)
+                    })
+                });
+            if !known || !skip_known {
+                add(self.projects()?, name, kind, reference)?;
+                self.projects_changed = true;
+                self.events.push(event(
+                    "work.project",
+                    vec![("action", "source"), ("status", "ok")],
+                ));
+            }
+            return Ok(());
+        }
         let unusual = Stop::Refuse("a project source that Python rewrites first");
         // A link of one kind given as another: Python rejects it by name.
         let wrong = wrong_kind(kind, reference);
@@ -1794,17 +1830,10 @@ impl<'s> Plan<'s> {
             .collect();
         if !bad.is_empty() {
             // Python prints the list's `repr`.
-            if bad.iter().any(|c| {
-                !c.chars()
-                    .all(|c| (' '..='~').contains(&c) && c != '\'' && c != '\\')
-            }) {
-                return Err(Stop::Refuse(
-                    "an unknown competency with unusual characters",
-                ));
-            }
+            let bad: Vec<String> = bad.iter().map(|c| (*c).to_owned()).collect();
             return inbox_error(format!(
-                "unknown competencies ['{}']; use {}",
-                bad.join("', '"),
+                "unknown competencies {}; use {}",
+                careerbrew_career::py::list_repr(&bad),
                 known.into_iter().collect::<Vec<_>>().join(", ")
             ));
         }
@@ -2104,11 +2133,25 @@ pub fn decide_checked<'s>(
     action: Action<'_>,
     check: impl FnOnce(Option<&Canon>) -> R<()>,
 ) -> R<Plan<'s>> {
+    decide_with_sources(store, root, clock, id, action, check, None)
+}
+
+/// `decide_checked` that adds an accepted source with the caller's rule.
+pub fn decide_with_sources<'s>(
+    store: &'s Store<'s>,
+    root: &Path,
+    clock: impl FnOnce() -> R<String>,
+    id: &str,
+    action: Action<'_>,
+    check: impl FnOnce(Option<&Canon>) -> R<()>,
+    source_rule: Option<AddSource>,
+) -> R<Plan<'s>> {
     // Python checks an empty answer before it takes the inbox lock.
     if matches!(action, Action::Answer(text) if join_words(text).is_empty()) {
         return inbox_error("give an answer".to_owned());
     }
     let mut plan = Plan::open(store, root)?;
+    plan.source_rule = source_rule;
     check(plan.item(id))?;
     plan.now = clock()?;
     match action {
@@ -2143,6 +2186,7 @@ pub fn decide_group<'s>(
     accept: bool,
     shown: &[String],
     emit: &mut dyn FnMut(&Event),
+    source_rule: Option<AddSource>,
 ) -> R<(Group, Result<(), ErrorKind>)> {
     decide_group_checked(
         store,
@@ -2153,6 +2197,7 @@ pub fn decide_group<'s>(
         shown,
         |_| Ok(()),
         emit,
+        source_rule,
     )
 }
 
@@ -2167,8 +2212,10 @@ pub fn decide_group_checked<'s>(
     shown: &[String],
     check: impl FnOnce(&[&Canon]) -> R<()>,
     emit: &mut dyn FnMut(&Event),
+    source_rule: Option<AddSource>,
 ) -> R<(Group, Result<(), ErrorKind>)> {
     let mut plan = Plan::open(store, root)?;
+    plan.source_rule = source_rule;
     let (now, utc) = clock()?;
     plan.now = now;
     let mut members = Vec::new();

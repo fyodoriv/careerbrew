@@ -2629,6 +2629,49 @@ fn memory_answers_match_python() {
     }
 }
 
+const SOURCED_INBOX: &str = concat!(
+    "{\"items\": [",
+    "{\"data\": {\"kind\": \"tracker\", \"project\": \"demo\", \"ref\": \"https://tracker.example.com/browse/PROJ-7\"}, \"id\": \"source-aaaa0000\", \"kind\": \"source\", \"status\": \"open\", \"type\": \"proposal\"}, ",
+    "{\"data\": {\"kind\": \"chat\", \"project\": \"demo\", \"ref\": \"#C0SYNTH1\"}, \"id\": \"source-bbbb0000\", \"kind\": \"source\", \"status\": \"open\", \"type\": \"proposal\"}, ",
+    "{\"data\": {\"kind\": \"repo\", \"project\": \"demo\", \"ref\": \"https://github.com/synthetic/demo/tree/main\"}, \"id\": \"source-cccc0000\", \"kind\": \"source\", \"status\": \"open\", \"type\": \"proposal\"}, ",
+    "{\"data\": {\"task\": \"t1\"}, \"id\": \"competency-dddd0000\", \"kind\": \"competency\", \"status\": \"open\", \"type\": \"question\"}, ",
+    "{\"data\": {}, \"id\": \"project-eeee0000\", \"kind\": \"project\", \"status\": \"open\", \"type\": \"question\"}",
+    "]}"
+);
+/// A saved chat source that Python rewrites to its channel id first.
+const SOURCED_PROJECTS: (&str, &str) = (
+    "work/projects.yaml",
+    "projects:\n  demo:\n    incarnation_id: '44444444444444444444444444444444'\n    created_at: '2026-11-17T10:00:00+00:00'\n    memory: ''\n    stale_after_days: 14\n    sources:\n    - kind: chat\n      ref: '#C0SYNTH2'\n      checked_at: '2026-11-18T10:00:00+00:00'\n      status: read\n    tasks: []\n",
+);
+const SOURCED: Setup = Setup {
+    id: "sourced-decisions",
+    cli: &[],
+    files: &[
+        (".plaintext", ""),
+        ("day/inbox.json", SOURCED_INBOX),
+        SOURCED_PROJECTS,
+        (
+            "day/suggestions.jsonl",
+            "{\"origin\": \"plugin:demo\", \"plugin\": \"demo\", \"ref\": \"r1\", \"score\": 0.5, \"what\": \"Synthetic\", \"why\": \"synthetic reason\"}\n",
+        ),
+    ],
+};
+
+#[test]
+fn rewritten_sources_and_odd_answers_match_python() {
+    strict(NOW);
+    for args in [
+        &["day", "accept", "source-aaaa0000"][..],
+        &["day", "accept", "source-bbbb0000"],
+        &["day", "accept", "source-cccc0000"],
+        &["day", "accept-all", "source", "--yes"],
+        &["day", "answer", "competency-dddd0000", "nope's \u{e9}"],
+        &["day", "suggestions"],
+    ] {
+        assert_same(&prepare_setup(&SOURCED), args, true, "day inbox source");
+    }
+}
+
 #[test]
 fn day_accept_matches_python() {
     strict(NOW);
