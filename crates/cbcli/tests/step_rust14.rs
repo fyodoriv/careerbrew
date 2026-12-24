@@ -509,6 +509,37 @@ fn accepting_an_already_done_task_notification_matches_python() {
 }
 
 #[test]
+fn accepting_a_project_source_notification_matches_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "notify-project-source",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("day/notifications.json", NOTIFICATIONS),
+            (
+                "day/inbox.json",
+                r#"{"items":[{"id":"in-2","type":"proposal","kind":"source","status":"open","data":{"project":"demo","kind":"url","ref":"https://example.invalid/notes"}}]}"#,
+            ),
+            (
+                "work/projects.yaml",
+                "projects:\n  demo:\n    sources: []\n    proposed:\n    - kind: url\n      ref: https://example.invalid/notes\n",
+            ),
+        ],
+    });
+    let (want, _) = compare_live(
+        &home,
+        &["notify", "act", "n-0003", "accept"],
+        true,
+        "accept a project source from a notification",
+    );
+    assert_eq!(want.code, Some(0), "{want:?}");
+    let project = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+    assert!(project.contains("checked_at: null"));
+    assert!(project.contains("proposed: []"));
+}
+
+#[test]
 fn plugin_task_notification_accepts_a_task_like_python() {
     strict("2026-11-20T09:00:00+00:00");
     let home = prepare_setup(&Setup {

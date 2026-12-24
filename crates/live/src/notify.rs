@@ -1926,12 +1926,19 @@ pub fn act(
     via: &str,
     selected_refs: Option<&[String]>,
 ) -> Result<Value> {
-    act_inner(root, nid, action, via, selected_refs, false)
+    act_inner(root, nid, action, via, selected_refs, None)
 }
 
-pub fn act_for_cli(root: &Path, nid: &str, action: &str) -> Result<Value> {
-    act_inner(root, nid, action, "cli", None, true)
+pub fn act_for_cli(
+    root: &Path,
+    nid: &str,
+    action: &str,
+    accept_source: impl Fn(&str) -> Result<()>,
+) -> Result<Value> {
+    act_inner(root, nid, action, "cli", None, Some(&accept_source))
 }
+
+type AcceptSource<'a> = dyn Fn(&str) -> Result<()> + 'a;
 
 fn act_inner(
     root: &Path,
@@ -1939,7 +1946,7 @@ fn act_inner(
     action: &str,
     via: &str,
     selected_refs: Option<&[String]>,
-    cli: bool,
+    accept_source: Option<&AcceptSource<'_>>,
 ) -> Result<Value> {
     if !ACTIONS.contains(&action) {
         return Err(notify_error(format!(
@@ -1976,9 +1983,10 @@ fn act_inner(
             if text(field(&row, "kind")) == "suggestion" && ["accept", "dismiss"].contains(&action)
             {
                 let item = text(field(&row, "item"));
-                if !inbox_load(root)?.into_iter().any(|item_| {
-                    text(field(&item_, "id")) == item && text(field(&item_, "status")) == "open"
-                }) {
+                let open_item = inbox_load(root)?.into_iter().find(|item_| {
+                    text(field(item_, "id")) == item && text(field(item_, "status")) == "open"
+                });
+                let Some(open_item) = open_item else {
                     row["status"] = json!("done");
                     row["resolved"] = json!("decided");
                     row["acted_at"] = json!(iso(now_));
@@ -1988,14 +1996,20 @@ fn act_inner(
                     return Err(notify_error(format!(
                         "{nid}: the suggestion is already decided in the inbox; nothing changed"
                     )));
-                }
+                };
                 if action == "accept"
                     && text(field(&row, "kind")) == "suggestion"
                     && text(field(&row, "sub")) == "goal"
                     && via == "ui"
                 {
                     inbox_decide_ui(root, &item).map_err(|error| notify_error(error.message))?;
+                } else if let Some(apply) = accept_source
+                    .as_ref()
+                    .filter(|_| action == "accept" && text(field(&open_item, "kind")) == "source")
+                {
+                    apply(&item)?;
                 } else {
+                    let cli = accept_source.is_some();
                     inbox_decide_checked(root, &item, action, false, cli).map_err(|error| {
                         if cli && error.class == "ValueError" {
                             error
@@ -2441,6 +2455,9 @@ pub fn cli_inbox_action(item: &Value, action: &str) -> bool {
             "goal" => true,
             "agent-task" | "task-done" => field(data, "task").and_then(Value::as_str).is_some(),
             "new-task" => field(data, "title").and_then(Value::as_str).is_some(),
+            "source" => ["project", "kind", "ref"]
+                .iter()
+                .all(|key| field(data, key).and_then(Value::as_str).is_some()),
             "feed-task" => ["title", "project", "event"]
                 .iter()
                 .all(|key| field(data, key).and_then(Value::as_str).is_some()),
@@ -2486,7 +2503,10 @@ fn inbox_decide_checked(
                 ),
             ));
         }
-        if cli && !cli_inbox_action(&items[index], action) {
+        if cli
+            && (!cli_inbox_action(&items[index], action)
+                || (action == "accept" && items[index]["kind"] == "source"))
+        {
             return Err(notify_error(
                 "the inbox item changed; check it before retrying",
             ));
