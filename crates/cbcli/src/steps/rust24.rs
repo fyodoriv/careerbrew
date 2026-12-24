@@ -6440,7 +6440,7 @@ const TELEMETRY_UNREADABLE: &str = "Telemetry cannot read its files here, so che
 
 /// Damaged telemetry input: one sentence instead of a hand-over. A profile
 /// whose redaction terms cannot be read keeps its own path.
-fn telemetry_or_refuse(ctx: &Ctx, run: fn(&Ctx) -> Option<Outcome>) -> Option<Outcome> {
+fn telemetry_or_refuse(ctx: &Ctx, run: impl Fn(&Ctx) -> Option<Outcome>) -> Option<Outcome> {
     ctx.say_terms()?;
     run(ctx).or_else(|| {
         Some(Outcome {
@@ -6468,20 +6468,25 @@ fn destination_refusal(ctx: &Ctx) -> Option<Option<&'static str>> {
     Some(refusal.filter(|why| !own || *why != CORPORATE_POSTHOG_REFUSAL))
 }
 
-/// `len(telemetry.pending()[0])`: the events after the cursor that may
-/// leave, stamped after the yes and within the backlog days.
-fn pending_count(state: &Pairs, log: &Path, install: &str) -> Option<usize> {
+/// Each event not sent yet with the log offset after its line, and the
+/// offset after the last whole line.
+type Pending = (Vec<(serde_json::Value, usize)>, usize);
+
+/// `telemetry.pending()`: the events after the cursor that may leave,
+/// stamped after the yes and within the backlog days.
+fn pending_events(state: &Pairs, log: &Path, install: &str) -> Option<Pending> {
     let offset = match get(state, "offset") {
         Some(Canon::Int(n)) => n.to_string().parse::<usize>().unwrap_or(0),
         Some(Canon::Bool(yes)) => usize::from(*yes),
         _ => 0,
     };
+    let none = Some((Vec::new(), offset));
     let Some(Canon::Str(yes)) = get(state, "telemetry_consent_time").filter(|v| truthy(v)) else {
-        return Some(0);
+        return none;
     };
     let data = match std::fs::read(log) {
         Ok(data) => data,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(0),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return none,
         Err(_) => return None,
     };
     let now = std::time::SystemTime::now()
@@ -6490,14 +6495,250 @@ fn pending_count(state: &Pairs, log: &Path, install: &str) -> Option<usize> {
         .as_secs();
     let cap = crate::events::stamp(now.saturating_sub(30 * 24 * 60 * 60));
     let since = yes.as_str().max(cap.as_str());
-    let tail = data.get(offset..).unwrap_or(&data);
-    let count = tail
-        .split_inclusive(|byte| *byte == b'\n')
-        .filter(|line| line.ends_with(b"\n"))
-        .filter_map(|line| serde_json::from_slice::<serde_json::Value>(line).ok())
-        .filter(|row| !careerbrew_reports::telemetry::to_event(row, install, since).is_null())
-        .count();
-    Some(count.min(2000))
+    let mut end = if offset > data.len() { 0 } else { offset };
+    let mut out = Vec::new();
+    for line in data[end..].split_inclusive(|byte| *byte == b'\n') {
+        if !line.ends_with(b"\n") {
+            break;
+        }
+        end += line.len();
+        if let Ok(row) = serde_json::from_slice::<serde_json::Value>(line) {
+            let event = careerbrew_reports::telemetry::to_event(&row, install, since);
+            if !event.is_null() {
+                out.push((event, end));
+            }
+        }
+    }
+    let skip = out.len().saturating_sub(2000);
+    out.drain(..skip);
+    Some((out, end))
+}
+
+/// `json.dumps(value, indent=1, sort_keys=True)` input.
+fn sorted_json(value: &serde_json::Value) -> crate::registry::Json {
+    use crate::registry::Json;
+    match value {
+        serde_json::Value::Null => Json::Null,
+        serde_json::Value::Bool(yes) => Json::Bool(*yes),
+        serde_json::Value::Number(n) => Json::Number(n.to_string()),
+        serde_json::Value::String(text) => Json::Str(text.clone()),
+        serde_json::Value::Array(items) => Json::Array(items.iter().map(sorted_json).collect()),
+        serde_json::Value::Object(map) => {
+            let mut pairs: Vec<(String, Json)> = map
+                .iter()
+                .map(|(key, value)| (key.clone(), sorted_json(value)))
+                .collect();
+            pairs.sort_by(|a, b| a.0.cmp(&b.0));
+            Json::Object(pairs)
+        }
+    }
+}
+
+/// The PostHog half of `telemetry send`; a company sink ran before this.
+pub(super) fn telemetry_send(ctx: &Ctx, dry: bool, json_only: bool) -> Option<Outcome> {
+    telemetry_or_refuse(ctx, |ctx| send_of(ctx, dry, json_only))
+}
+
+fn send_of(ctx: &Ctx, dry: bool, json_only: bool) -> Option<Outcome> {
+    let terms = ctx.say_terms()?;
+    let done = |stdout: String, code: i32| {
+        let out = Outcome {
+            stdout,
+            stderr: String::new(),
+            code,
+            emit_event: true,
+        };
+        super::said(out, &terms, Said::Lines)
+    };
+    let off = telemetry_env_off()?;
+    if !dry && !off.is_empty() {
+        return done(format!("nothing sent: {off}\n"), 0);
+    }
+    let endpoint = telemetry_endpoint()?;
+    let vault = vault_context()?;
+    let store = vault.store();
+    let settings = stored_settings(&store)?;
+    let settings = plain_map(&settings)?.clone();
+    let path = ctx.root.join("telemetry.json");
+    let log = ctx.root.join("logs/events.jsonl");
+    let mut state = json_map(&store, &path)?;
+    let refusal = destination_refusal(ctx)?;
+    let stamp = refusal.is_none()
+        && matches!(get(&settings, "telemetry_consent"), Some(Canon::Str(a)) if a == "yes")
+        && !get(&state, "telemetry_consent_time").is_some_and(truthy);
+    let consent = telemetry_consent(refusal.is_some() || stamp, &settings, &state)?;
+    let blocked = telemetry_blocked(refusal, consent)?;
+    if stamp {
+        make_dirs(&ctx.root, &["logs"])?;
+        accept_consent(&store, &path, &log)?;
+        state = json_map(&store, &path)?;
+    }
+    let lookup = || -> Option<(Option<String>, bool)> {
+        let from_env = std::env::var("CAREERBREW_POSTHOG_KEY");
+        let value = match from_env {
+            Ok(value) => Ok(value),
+            Err(std::env::VarError::NotPresent) => {
+                careerbrew_sources::transport::secret("keychain:posthog_key")
+            }
+            Err(std::env::VarError::NotUnicode(_)) => return None,
+        };
+        let (value, missing) = match value {
+            Ok(value) => (value, false),
+            Err(error) if error.class == "MissingSecretError" => (String::new(), true),
+            Err(error) if matches!(error.class, "SecretError" | "OSError") => {
+                (String::new(), false)
+            }
+            Err(_) => return None,
+        };
+        let body = value.strip_suffix('\n').unwrap_or(&value);
+        let ok = body.strip_prefix("phc_").is_some_and(|rest| {
+            !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_alphanumeric())
+        });
+        Some((ok.then_some(value), missing))
+    };
+    let miss = |missing: bool| {
+        if missing {
+            emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
+        }
+    };
+    // `install_id()`: only a log with a yes needs one.
+    let needs_id = log.exists() && get(&state, "telemetry_consent_time").is_some_and(truthy);
+    let install = match get(&state, "install_id") {
+        Some(Canon::Str(id))
+            if id.len() == 32 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) =>
+        {
+            id.clone()
+        }
+        _ => random_install_id()?,
+    };
+    let save = |name: &str, value: Canon| -> Option<()> {
+        let mut state = json_map(&store, &path)?;
+        put(&mut state, name, value);
+        store
+            .write_json_if_changed(&path, &Canon::Map(state))
+            .ok()?;
+        Some(())
+    };
+    let keep_id = || -> Option<()> {
+        if needs_id && get(&state, "install_id") != Some(&Canon::Str(install.clone())) {
+            save("install_id", Canon::Str(install.clone()))?;
+        }
+        Some(())
+    };
+    if dry {
+        let (items, _) = pending_events(&state, &log, &install)?;
+        let (key, missing) = if blocked.is_empty() {
+            lookup()?
+        } else {
+            (None, false)
+        };
+        keep_id()?;
+        miss(missing);
+        let batch: Vec<_> = items.iter().take(500).map(|(e, _)| e.clone()).collect();
+        let why = if !blocked.is_empty() {
+            blocked
+        } else if key.is_none() {
+            TELEMETRY_NO_KEY.to_owned()
+        } else {
+            "on".to_owned()
+        };
+        let preview = serde_json::json!({
+            "url": endpoint,
+            "body": {"api_key": "<posthog_key>", "batch": batch},
+            "events_pending": items.len(),
+            "would_send": why == "on",
+            "why": why,
+        });
+        let mut text = crate::render::py_dumps(&sorted_json(&preview));
+        text.push('\n');
+        if !json_only {
+            text.push_str("dry run: nothing sent\n");
+        }
+        return Some(Outcome {
+            stdout: text,
+            stderr: String::new(),
+            code: 0,
+            emit_event: true,
+        });
+    }
+    if !blocked.is_empty() {
+        return done(format!("nothing sent: {blocked}\n"), 0);
+    }
+    let (key, missing) = lookup()?;
+    let Some(key) = key else {
+        miss(missing);
+        return done(format!("nothing sent: {TELEMETRY_NO_KEY}\n"), 0);
+    };
+    let lock = std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(ctx.root.join("telemetry.lock"))
+        .ok()?;
+    if lock.try_lock().is_err() {
+        return done("nothing sent: another send is running\n".into(), 0);
+    }
+    // Read under the lock: a send that just ended has moved the cursor.
+    let state = json_map(&store, &path)?;
+    let (items, end) = pending_events(&state, &log, &install)?;
+    keep_id()?;
+    let hosts = careerbrew_sources::allowed_hosts().ok()?;
+    let transport = careerbrew_sources::transport::Transport::from_env();
+    let agent = [("User-Agent", format!("careerbrew/{}", events::version()))];
+    let fail = |name: &str| {
+        emit(
+            ctx,
+            "telemetry.send",
+            &[
+                ("status", "fail"),
+                ("error", &name.to_ascii_lowercase()),
+                ("story", "us-89"),
+            ],
+        );
+        done(
+            format!("send failed ({name}); the events stay queued for the next send\n"),
+            1,
+        )
+    };
+    let mut sent = 0;
+    for (index, chunk) in items.chunks(500).enumerate() {
+        let batch: Vec<_> = chunk.iter().map(|(e, _)| e.clone()).collect();
+        let body = serde_json::json!({"api_key": key, "batch": batch}).to_string();
+        let posted = transport
+            .within(std::time::Duration::from_secs(10))
+            .post_text(&endpoint, &agent, &body, hosts.as_deref());
+        if let Err(error) = posted {
+            return fail(if error.status.is_some() {
+                "HTTPError"
+            } else {
+                "URLError"
+            });
+        }
+        sent += chunk.len();
+        // The cursor moves only after a 2xx answer.
+        let last = (index + 1) * 500 >= items.len();
+        let offset = if last { end } else { chunk[chunk.len() - 1].1 };
+        if save("offset", Canon::Int((offset as u64).into())).is_none() {
+            return fail("OSError");
+        }
+    }
+    let day = super::rust18::py_now(ctx)
+        .map(|at| at.date_naive().to_string())
+        .unwrap_or_else(|| chrono::Local::now().date_naive().to_string());
+    if (items.is_empty() && save("offset", Canon::Int((end as u64).into())).is_none())
+        || save("last_send_day", Canon::Str(day)).is_none()
+    {
+        return fail("OSError");
+    }
+    emit_json(
+        ctx,
+        "telemetry.send",
+        &[
+            ("count", sent.to_string()),
+            ("status", quoted("ok")),
+            ("story", quoted("us-89")),
+        ],
+    );
+    done(format!("sent {sent} event(s)\n"), 0)
 }
 
 /// `telemetry status`. It writes a random install id when none is saved.
@@ -6590,7 +6831,9 @@ fn status_of(ctx: &Ctx) -> Option<Outcome> {
     for _ in 0..early {
         emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
     }
-    let pending = pending_count(&json_map(&store, &path)?, &log, &install)?;
+    let pending = pending_events(&json_map(&store, &path)?, &log, &install)?
+        .0
+        .len();
     for _ in early..misses {
         emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
     }

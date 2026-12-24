@@ -28,23 +28,11 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         if let Some(out) = company_command(name, args.flag("dry_run"), args.flag("json"), ctx) {
             return Some(out);
         }
+        return rust24::telemetry_send(ctx, args.flag("dry_run"), args.flag("json"));
     }
     let terms = ctx.say_terms()?;
     let why = env_off()?;
     let line = match name {
-        "telemetry.send" => {
-            if args.flag("dry_run") || args.flag("json") {
-                return None;
-            }
-            let reason = match why {
-                Some(off) => off,
-                None if rust24::posthog_destination("CAREERBREW_TELEMETRY_URL") => {
-                    rust24::posthog_refusal(ctx)??
-                }
-                None => return None,
-            };
-            format!("nothing sent: {reason}\n")
-        }
         // `record_install` returns None at once when a switch is set or
         // `CAREERBREW_EVENTS=off`.
         "telemetry.record-install" => {

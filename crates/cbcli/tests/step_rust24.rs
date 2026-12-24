@@ -4075,6 +4075,25 @@ fn telemetry_status_counts_pending_events_like_python() {
         true,
         "telemetry.status pending",
     );
+    for args in [
+        &["telemetry", "send", "--dry-run"][..],
+        &["telemetry", "send", "--dry-run", "--json"],
+    ] {
+        same_env(&h, args, TRACK_KEY, true, "telemetry.send dry run");
+    }
+    // A dead collector: the events stay queued.
+    let dead = [
+        TRACK_KEY[0],
+        TRACK_KEY[1],
+        ("CAREERBREW_TELEMETRY_URL", "http://127.0.0.1:9"),
+    ];
+    same_env(
+        &h,
+        &["telemetry", "send"],
+        &dead,
+        true,
+        "telemetry.send dead",
+    );
 }
 
 /// Terms these commands print. `stale after` matches the flag name across
