@@ -371,10 +371,16 @@ fn interview_matches_python() {
     });
     same(&encrypted, &["interview", "Datadog"], "interview encrypted");
     refused(&home, &["interview", ""], "interview empty name");
-    refused(
+    same(
         &home,
         &["interview", "Caf\u{e9}"],
         "interview non-ASCII name",
+    );
+    // Python casefolds the file name: a sharp s becomes "ss".
+    same(
+        &home,
+        &["interview", " Z\u{fc}rich Stra\u{df}e GmbH ", "--show"],
+        "interview casefolded name",
     );
     same(
         &corporate("interview-corporate"),
@@ -540,7 +546,7 @@ fn jobs_interview_gaps_matches_python() {
         cli: &[],
         files: &[ODD_PLAN],
     });
-    refused(
+    same(
         &odd,
         &["jobs", "interview-gaps"],
         "jobs.interview-gaps non-ASCII company",
@@ -618,6 +624,17 @@ fn prep_check_matches_python() {
         &home,
         &["prep", "check", "Acme Co!", "--top", "3"],
         "prep.check unknown",
+    );
+    same(
+        &home,
+        &[
+            "prep",
+            "check",
+            "Soci\u{e9}t\u{e9} G\u{e9}n\u{e9}rale",
+            "--yes",
+            "logistics",
+        ],
+        "prep.check non-ASCII name",
     );
     same(
         &home,

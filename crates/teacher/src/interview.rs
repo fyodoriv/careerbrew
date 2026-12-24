@@ -8,6 +8,8 @@
 use crate::seams::{InterviewLoop, Loops};
 use crate::{err, Result};
 pub use careerbrew_career::stored::{ascii_fold, float_repr, get, pairs, py_text, text_or, truthy};
+use careerbrew_policy::text::{is_alnum, is_space};
+use careerbrew_tutor::casefold;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use std::path::{Path, PathBuf};
@@ -132,7 +134,7 @@ pub fn companies(vault: &Context, base: &Path) -> Option<Vec<(String, Pairs)>> {
             Some(Canon::Int(id)) => id.to_string(),
             _ => return None,
         };
-        let key = ascii_fold(&id)?;
+        let key = casefold(&id);
         match out.iter_mut().find(|(have, _)| *have == key) {
             Some(slot) => slot.1 = data,
             None => out.push((key, data)),
@@ -143,8 +145,8 @@ pub fn companies(vault: &Context, base: &Path) -> Option<Vec<(String, Pairs)>> {
 
 /// `interview.find_company(name)`: Some(None) when no company matches.
 pub fn find_company<'a>(cs: &'a [(String, Pairs)], name: &str) -> Option<Option<&'a Pairs>> {
-    let key = ascii_fold(name)?;
-    let key = key.trim_matches(' ');
+    let key = casefold(name);
+    let key = key.trim_matches(is_space);
     if let Some((_, c)) = cs.iter().find(|(k, _)| k == key) {
         return Some(Some(c));
     }
@@ -155,16 +157,13 @@ pub fn find_company<'a>(cs: &'a [(String, Pairs)], name: &str) -> Option<Option<
     for (id, c) in cs {
         let folded = match get(c, "name") {
             None => String::new(),
-            Some(Canon::Str(name)) => ascii_fold(name)?,
+            Some(Canon::Str(name)) => casefold(name),
             _ => return None,
         };
         if folded == key && exact.replace(c).is_some() {
             return None;
         }
         let mut aliases = texts(get(c, "aliases"))?;
-        if aliases.iter().any(|alias| !alias.is_ascii()) {
-            return None;
-        }
         aliases.push(id.clone());
         aliases.push(folded);
         if !wanted.is_empty() && aliases.iter().any(|alias| company_key(alias) == wanted) {
@@ -177,39 +176,12 @@ pub fn find_company<'a>(cs: &'a [(String, Pairs)], name: &str) -> Option<Option<
     Some(exact.or(matched))
 }
 
-// Match the ASCII subset of interview.find_company. Other names use Python.
+/// `find_company`'s match form: `strategy.company_key`, letters and digits only.
 pub fn company_key(name: &str) -> String {
-    let lower = name.to_ascii_lowercase();
-    let mut key = lower.trim().trim_end_matches('.');
-    while let Some((head, suffix)) = key.rsplit_once([' ', ',']) {
-        let short = head.trim_end_matches([' ', ',', '.']);
-        if short.is_empty()
-            || !matches!(
-                suffix,
-                "inc"
-                    | "incorporated"
-                    | "llc"
-                    | "ltd"
-                    | "limited"
-                    | "corp"
-                    | "corporation"
-                    | "co"
-                    | "company"
-                    | "gmbh"
-                    | "ag"
-                    | "sa"
-                    | "plc"
-                    | "bv"
-                    | "oy"
-                    | "ab"
-                    | "pty"
-            )
-        {
-            break;
-        }
-        key = short;
-    }
-    key.chars().filter(char::is_ascii_alphanumeric).collect()
+    careerbrew_career::career_ops::company_key(name)
+        .chars()
+        .filter(|c| is_alnum(*c))
+        .collect()
 }
 
 /// The step ids of a company loop (`[s["step"] for s in c["loop"]]`).

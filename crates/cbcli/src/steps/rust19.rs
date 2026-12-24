@@ -28,13 +28,14 @@ use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_career::career_ops::plugin_tutor_knowledge;
-use careerbrew_career::stored::{j_write, pct, plain_path, printable, score_of, unique, J};
+use careerbrew_career::stored::{j_write, pct, plain_path, score_of, unique, J};
 use careerbrew_career::strategy::{self as strategy_core, Choice, TIERS};
+use careerbrew_policy::text::is_alnum;
 use careerbrew_teacher::interview::{
-    self, ascii_fold, default_loop, extra_knowledge, find_company, float_repr, get, loop_steps,
-    map_or_empty, maps, merged_step, pairs, py_text, text_or, texts, truthy, uncovered, Pairs,
-    Patterns, ROUNDS,
+    self, default_loop, extra_knowledge, find_company, float_repr, get, loop_steps, map_or_empty,
+    maps, merged_step, pairs, py_text, text_or, texts, truthy, uncovered, Pairs, Patterns, ROUNDS,
 };
+use careerbrew_tutor::casefold;
 use careerbrew_vault::canon::Canon;
 use std::path::{Path, PathBuf};
 
@@ -358,7 +359,7 @@ fn normalize_competencies<'a>(labels: impl IntoIterator<Item = &'a str>) -> Vec<
         if label.is_empty() {
             continue;
         }
-        let label = careerbrew_tutor::casefold(label);
+        let label = casefold(label);
         if !competencies.contains(&label) {
             competencies.push(label);
         }
@@ -596,7 +597,7 @@ fn pipeline(io: &Io) -> Option<Vec<String>> {
             let Some(Canon::Str(company)) = get(row, "company") else {
                 return None;
             };
-            out.push(careerbrew_tutor::casefold(company));
+            out.push(casefold(company));
         }
     }
     Some(out)
@@ -656,7 +657,7 @@ fn research_stale(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option
             names.dedup();
             let mut in_pipeline = false;
             for name in &names {
-                in_pipeline |= pipeline.contains(&careerbrew_tutor::casefold(name));
+                in_pipeline |= pipeline.contains(&casefold(name));
             }
             rows.push(StaleRow {
                 id: sid.clone(),
@@ -700,9 +701,6 @@ fn jobs_interview_gaps(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
             let Some(Canon::Str(company)) = get(row, "company") else {
                 return None;
             };
-            if !printable(company) {
-                return None;
-            }
             tiered.push((tier, company.clone(), text_or(row, "want", "0")?));
         }
     }
@@ -712,9 +710,6 @@ fn jobs_interview_gaps(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
         let mut rows = careerbrew_career::strategy::scored_companies(&ctx.root)?;
         rows.sort_by(|a, b| b.1.total_cmp(&a.1));
         for (company, want) in rows.into_iter().take(top) {
-            if !printable(&company) {
-                return None;
-            }
             tiered.push(("unplanned", company, careerbrew_reports::py_repr(want)));
         }
     }
@@ -722,7 +717,7 @@ fn jobs_interview_gaps(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     let mut seen: Vec<String> = Vec::new();
     let mut missing: Vec<(&str, String, String)> = Vec::new();
     for (tier, company, want) in tiered {
-        let key = company.to_ascii_lowercase();
+        let key = casefold(&company);
         if seen.contains(&key) {
             continue;
         }
@@ -924,10 +919,10 @@ fn pro_data_link(ctx: &Ctx, io: &Io) -> Option<String> {
 
 fn interview(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     let raw = args.text("company")?;
-    if !printable(raw) {
+    if raw.chars().any(char::is_control) {
         return None;
     }
-    let company = raw.trim_matches(' ');
+    let company = raw.trim();
     // An empty name raises ValueError in Python.
     if company.is_empty() {
         return None;
@@ -1005,15 +1000,10 @@ fn interview(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
             "\nMaintained interview loops and ladders: join the Pro data waitlist at {pro_url}\n"
         ));
     }
-    let slug: String = raw
+    // `cli.cmd_interview`: the casefolded name, other characters as `-`.
+    let slug: String = casefold(raw)
         .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() {
-                c.to_ascii_lowercase()
-            } else {
-                '-'
-            }
-        })
+        .map(|c| if is_alnum(c) { c } else { '-' })
         .collect();
     if !show && !plain_path(ctx.root.to_str()?) {
         return None;
@@ -1331,17 +1321,11 @@ fn story_counts(io: &Io) -> Option<(usize, usize)> {
     Some((complete, comps.len()))
 }
 
-/// `prep.history_path(company)`'s slug for printable ASCII.
+/// `prep.history_path(company)`'s slug.
 fn prep_slug(company: &str) -> String {
-    let slug: String = company
+    let slug: String = casefold(company)
         .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() {
-                c.to_ascii_lowercase()
-            } else {
-                '-'
-            }
-        })
+        .map(|c| if is_alnum(c) { c } else { '-' })
         .collect();
     let slug = slug.trim_matches('-');
     if slug.is_empty() {
@@ -1356,10 +1340,10 @@ fn prep_slug(company: &str) -> String {
 fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> {
     use std::io::IsTerminal;
     let raw = args.text("company")?;
-    if !printable(raw) {
+    if raw.chars().any(char::is_control) {
         return None;
     }
-    let company = raw.trim_matches(' ');
+    let company = raw.trim();
     // An empty name raises ValueError in Python.
     if company.is_empty() {
         return None;
@@ -1377,7 +1361,7 @@ fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Out
         return None;
     }
     let (name, known, steps) = loop_for(io, company, level)?;
-    let folded = ascii_fold(&name)?;
+    let folded = casefold(&name);
     let stale_path = io.sub(&["prep", "stale.json"])?;
     let marks = pairs(io.read_json(&stale_path)?)?;
     if !unique(&marks) {
