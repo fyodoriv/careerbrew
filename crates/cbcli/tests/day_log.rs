@@ -250,35 +250,6 @@ fn folder(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     out
 }
 
-/// The exit code with stdin, stdout and stderr on a pseudo-terminal.
-fn on_terminal(mut command: Command) -> Option<i32> {
-    use std::{fs::File, io::Read, os::fd::FromRawFd, ptr};
-    let (mut master, mut slave) = (-1, -1);
-    // SAFETY: both descriptors are writable. Request default terminal settings.
-    let opened = unsafe {
-        libc::openpty(
-            &mut master,
-            &mut slave,
-            ptr::null_mut(),
-            ptr::null_mut(),
-            ptr::null_mut(),
-        )
-    };
-    assert_eq!(opened, 0, "{}", std::io::Error::last_os_error());
-    // SAFETY: openpty returned two fresh descriptors. Transfer each exactly once.
-    let (mut reader, terminal) = unsafe { (File::from_raw_fd(master), File::from_raw_fd(slave)) };
-    let mut child = command
-        .stdin(terminal.try_clone().unwrap())
-        .stdout(terminal.try_clone().unwrap())
-        .stderr(terminal)
-        .spawn()
-        .unwrap();
-    drop(command);
-    // Linux reports EIO after the last slave handle closes.
-    let _ = reader.read_to_string(&mut String::new());
-    child.wait().unwrap().code()
-}
-
 #[test]
 fn housekeeping_keeps_the_first_five_unread_notes_in_file_order() {
     let temp = tempfile::tempdir().unwrap();
