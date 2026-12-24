@@ -582,6 +582,36 @@ printf 'name: remote-plugin\nversion: 1.0.0\n' > "$target/careerbrew-plugin.yaml
 }
 
 #[test]
+fn remote_add_deploys_commands_from_a_supported_checkout() {
+    let mut h = home();
+    common::fake_tools(
+        &mut h,
+        &[
+            (
+                "git",
+                r#"
+set -eu
+for target do :; done
+mkdir -p "$target"
+printf 'name: remote-command\nversion: 1.0.0\nprovides: {commands: helper.md}\n' > "$target/careerbrew-plugin.yaml"
+printf '# Synthetic helper\n' > "$target/helper.md"
+"#,
+            ),
+            (
+                "agentbrew",
+                "test \"$*\" = 'sync --only commands' && test -f Agentfile.yaml",
+            ),
+        ],
+    );
+    let saved = h._dir.path().join("snap").join("data");
+    std::fs::write(saved.join(".plaintext"), "").unwrap();
+    let args = ["plugin", "add", "https://example.com/plugin.git"];
+    assert_same(&h, &args, true, "remote command plugin");
+    let data = std::fs::read_to_string(h.data.join("agentbrew/Agentfile.yaml")).unwrap();
+    assert!(data.contains("remote-command/helper.md"));
+}
+
+#[test]
 fn plugin_purge_matches_python_on_existing_inbox_and_evidence() {
     let h = home();
     install_acme(&h, "", &[]);

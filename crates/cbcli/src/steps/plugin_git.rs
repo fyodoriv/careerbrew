@@ -224,6 +224,7 @@ pub(super) fn prepare_new_user(ctx: &Ctx, source: &str) -> Option<plugin_install
         None,
         plugin_install::SourceMode::Git {
             include_history: true,
+            deploy: false,
         },
     )?;
     prepared.terms_after(ctx)?;
@@ -333,7 +334,7 @@ pub(super) fn install(
     } else {
         None
     };
-    let prepared = plugin_install::prepare_source(
+    let mut prepared = plugin_install::prepare_source(
         ctx,
         &store,
         checkout.to_str()?,
@@ -341,9 +342,15 @@ pub(super) fn install(
         refresh,
         plugin_install::SourceMode::Git {
             include_history: release.is_none(),
+            deploy: existing.is_none(),
         },
     )?
     .with_installed(ctx, &store, installed)?;
+    if existing.is_none() {
+        if let Err(message) = prepared.plan_deployment(&vault) {
+            return failed(&message);
+        }
+    }
     let Some(after) = prepared.terms_after(ctx) else {
         return failed("could not read the plugin terms; check the terms file and local data key before retrying");
     };

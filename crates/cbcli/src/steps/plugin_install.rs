@@ -171,7 +171,7 @@ pub(super) fn read_installed(root: &Path, store: &Store) -> Option<InstalledStat
 pub(super) enum SourceMode {
     Local,
     LocalAdd,
-    Git { include_history: bool },
+    Git { include_history: bool, deploy: bool },
 }
 
 pub(super) struct Deployment {
@@ -238,7 +238,8 @@ pub(super) fn prepare_source(
     let include_git = matches!(
         mode,
         SourceMode::Git {
-            include_history: true
+            include_history: true,
+            ..
         }
     );
     tree(&source_path, &source_path, include_git, &mut entries)?;
@@ -258,7 +259,11 @@ pub(super) fn prepare_source(
         _ => return None,
     };
     let commands = plugins::command_files(&manifest, &source_path).ok()?;
-    if !matches!(mode, SourceMode::LocalAdd)
+    let deploy = matches!(
+        mode,
+        SourceMode::LocalAdd | SourceMode::Git { deploy: true, .. }
+    );
+    if !deploy
         && (!matches!(manifest.get("extends"), None | Some(Value::Null)) || !commands.is_empty())
     {
         return None;
@@ -366,6 +371,62 @@ fn settings_after(
 }
 
 impl Prepared {
+    pub(super) fn plan_deployment(
+        &mut self,
+        vault: &careerbrew_vault::transfer::Context,
+    ) -> Result<(), String> {
+        let fragment = vault.root.join("agentbrew/Agentfile.yaml");
+        let has_fragment = !absent(&fragment);
+        if self.commands.is_empty() && !has_fragment {
+            return Ok(());
+        }
+        let outputs = command_outputs().ok_or("could not read the command output folder")?;
+        let owned = |name: &str| {
+            self.other_plugins.iter().any(|plugin| {
+                plugin
+                    .entry
+                    .get("commands")
+                    .and_then(Value::as_array)
+                    .is_some_and(|names| names.iter().any(|item| item.as_str() == Some(name)))
+            })
+        };
+        for command in &self.commands {
+            let name = command
+                .file_name()
+                .and_then(|v| v.to_str())
+                .ok_or("invalid command name")?;
+            if !absent(&outputs.join(name)) || owned(name) {
+                let stem = command
+                    .file_stem()
+                    .and_then(|v| v.to_str())
+                    .ok_or("invalid command name")?;
+                return Err(format!(
+                    "command /{stem} already exists and plugin {} does not own it (fix: rename {name} in the plugin)",
+                    self.name,
+                ));
+            }
+        }
+        if has_fragment {
+            self.deployment = removal_deployment(vault, &self.other_plugins, "")?;
+        } else {
+            if self.other_plugins.iter().any(|plugin| {
+                plugin
+                    .entry
+                    .get("commands")
+                    .and_then(Value::as_array)
+                    .is_some_and(|v| !v.is_empty())
+            }) {
+                return Err("the command fragment is missing; refresh the installed plugins before adding another".into());
+            }
+            let tool = agentbrew_tool()
+                .ok_or("agentbrew is missing; install it before adding this plugin's commands")?;
+            let clients = super::rust28b::start::primary_agents(&vault.home)
+                .ok_or("could not read the configured command clients")?;
+            self.deployment = Some(Deployment { tool, clients });
+        }
+        Ok(())
+    }
+
     pub(super) fn with_installed(
         mut self,
         ctx: &Ctx,
@@ -710,7 +771,7 @@ pub(super) fn removal_deployment(
         return Err("the managed command fragment differs from the installed plugins; review it before removal");
     }
     let tool = agentbrew_tool()
-        .ok_or("agentbrew is missing; install it before removing this plugin's commands")?;
+        .ok_or("agentbrew is missing; install it before changing the deployed commands")?;
     let clients = super::rust28b::start::primary_agents(&vault.home)
         .ok_or("could not read the configured command clients")?;
     Ok(Some(Deployment { tool, clients }))
@@ -743,56 +804,8 @@ pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         SourceMode::LocalAdd,
     )?
     .with_installed(ctx, &store, installed)?;
-    let fragment = ctx.root.join("agentbrew/Agentfile.yaml");
-    if !prepared.commands.is_empty() || !absent(&fragment) {
-        let outputs = command_outputs()?;
-        let mut owned_paths = Vec::new();
-        for plugin in &prepared.other_plugins {
-            owned_paths.extend(plugins::command_files(&plugin.manifest, &plugin.root).ok()?);
-        }
-        for command in &prepared.commands {
-            let name = command.file_name()?.to_str()?;
-            if !absent(&outputs.join(name))
-                || owned_paths
-                    .iter()
-                    .any(|path| path.file_name() == command.file_name())
-            {
-                let stem = command.file_stem()?.to_str()?;
-                return ctx.python_error("plugin.add", "pluginerror", &format!(
-                    "command /{stem} already exists and plugin {} does not own it (fix: rename {name} in the plugin)",
-                    prepared.name,
-                ));
-            }
-        }
-        let mut expected = owned_paths
-            .iter()
-            .map(|path| Some(path.canonicalize().ok()?.to_str()?.to_owned()))
-            .collect::<Option<Vec<_>>>()?;
-        expected.sort();
-        expected.dedup();
-        if !absent(&fragment) {
-            let old = store.read_text_nofollow(&fragment, false).ok()?;
-            let expected = Canon::Map(vec![(
-                s("commands"),
-                Canon::List(expected.iter().map(|path| s(path)).collect()),
-            )]);
-            if careerbrew_vault::json_yaml::yaml_read(&old).ok()? != expected {
-                return Some(super::recovery(
-                    "the managed command fragment differs from the installed plugins; review it before adding another plugin",
-                ));
-            }
-        } else if !expected.is_empty() {
-            return Some(super::recovery(
-                "the command fragment is missing; refresh the installed plugins before adding another",
-            ));
-        }
-        let Some(tool) = agentbrew_tool() else {
-            return Some(super::recovery(
-                "agentbrew is missing; install it before adding this plugin's commands",
-            ));
-        };
-        let clients = super::rust28b::start::primary_agents(&vault.home)?;
-        prepared.deployment = Some(Deployment { tool, clients });
+    if let Err(message) = prepared.plan_deployment(&vault) {
+        return ctx.python_error("plugin.add", "pluginerror", &message);
     }
     // Python notices the new plugin's terms after installation. Open them
     // now so a missing key stops before the installed tree changes.
