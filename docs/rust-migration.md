@@ -12861,3 +12861,5 @@ New-user setup checks readiness inputs before it writes and stops locally if a l
 Bulk encryption skips symlinks. Damaged installed files can still go through the Python plugin removal path.
 
 Plugin refresh prepares mixed local and supported remote sources in dependency order before changing any installed copy.
+
+Feed show, links, open and teammate activity use the native terminal and plugin visibility policy while still redacting plugin terms.

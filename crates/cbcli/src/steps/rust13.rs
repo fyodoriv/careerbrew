@@ -91,7 +91,11 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let show_name = name == "work.team.add" && ctx.terminal_write()?;
-    if !ctx.root.is_absolute() || (name != "work.team.list" && ctx.plugins_grant_business()) {
+    let reads_visibility = matches!(
+        name,
+        "work.team.list" | "work.team.feed" | "work.feed.show" | "work.feed.links" | "work.feed.open"
+    );
+    if !ctx.root.is_absolute() || (!reads_visibility && ctx.plugins_grant_business()) {
         return None;
     }
     if ctx.plugins_present() && name == "day.inbox" {
@@ -304,10 +308,9 @@ fn rules(ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
 }
 
 /// The stored feed events, and whether this run prints business text.
-/// None refuses a plugin terminal, a terminal that is not UTF-8 and a row
-/// that Python could read or print another way.
+/// Check that the selected view and the stored rows can be printed.
 fn feed_rows(ctx: &Ctx) -> Option<(Vec<serde_json::Value>, bool)> {
-    let show = ctx.shows_business()?;
+    let show = ctx.business_visibility()?;
     if show && !super::unowned::utf8_stdout() {
         return None;
     }
@@ -560,7 +563,7 @@ fn truthy_field(row: &serde_json::Value, key: &str) -> bool {
 /// `work feed open` checks `may_show_business()` before it reads anything.
 /// `work feed open <id>`: one event and its original text, for the owner.
 fn open(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
-    if !ctx.shows_business()? {
+    if !ctx.business_visibility()? {
         return super::said(done(format!("hidden: {HIDDEN}\n"))?, terms, Said::One);
     }
     // Python cannot print stored text where stdout is not UTF-8.
@@ -1386,6 +1389,10 @@ fn clock_ok() -> bool {
 fn team_feed(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     use careerbrew_feed::{cli, feed};
     use serde_json::Value;
+    let show = ctx.business_visibility()?;
+    if show && !super::unowned::utf8_stdout() {
+        return None;
+    }
     let root = &ctx.root;
     let days = args.int("days")?;
     let top = args.int("top")?;
@@ -1447,7 +1454,7 @@ fn team_feed(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         return done(say_text(&empty, terms));
     }
     let mut out = say_text(&cli::team_feed_summary(&rows, days), terms);
-    if hidden(ctx) {
+    if !show {
         out.push_str(&say_text(&format!("titles hidden: {HIDDEN}"), terms));
         return done(out);
     }

@@ -65,6 +65,55 @@ fn feed_rules_show_links_and_open_match_python() {
 }
 
 #[test]
+fn feed_visibility_and_plugin_terms_match_python() {
+    strict(NOW);
+    const GRANTED: &[&[&str]] = &[
+        &["init"],
+        &["plugin", "add", "tests/fixtures/plugin-1249-business"],
+    ];
+    const HIDDEN: &[&[&str]] = &[&["init"], &["plugin", "add", "tests/fixtures/plugin-acme"]];
+    for (cli, grant) in [(GRANTED, true), (HIDDEN, false)] {
+        let home = prepare_setup(&Setup {
+            id: if grant {
+                "feed-business"
+            } else {
+                "feed-hidden"
+            },
+            cli,
+            files: &[
+                PLAIN,
+                (
+                    "work/feed/events.jsonl",
+                    concat!(
+                        r#"{"id":"ev-1","at":"2026-11-22T10:00:00+00:00","title":"working on synthetic task","text":"working notes","source":"chat","triage":"keep","rule":"default","links":["https://example.com/ref"]}"#,
+                        "\n"
+                    ),
+                ),
+            ],
+        });
+        for args in [
+            &["work", "feed", "show", "--show"][..],
+            &["work", "feed", "links"],
+            &["work", "feed", "open", "ev-1"],
+            &["work", "team", "feed"],
+        ] {
+            assert!(assert_same(&home, args, true, "piped plugin feed"));
+            assert_same_tty(&home, args, "terminal plugin feed");
+        }
+        let out = observe(&home, &["work", "feed", "open", "ev-1"], &Side::Native);
+        if grant {
+            assert!(
+                out.stdout.contains("[REDACTED] on synthetic task"),
+                "{out:?}"
+            );
+            assert!(!out.stdout.contains("working"), "{out:?}");
+        } else {
+            assert!(out.stdout.contains("hidden:"), "{out:?}");
+        }
+    }
+}
+
+#[test]
 fn feed_commands_refuse_what_they_cannot_repeat() {
     strict(NOW);
     // The owner's own rules file: Python prints them first.
