@@ -41,11 +41,8 @@
 //! - `day pm-grade --record` would record a line as evidence;
 //! - the inbox has a dismissed item, an item of another status or type, or
 //!   an open proposal of a kind other than `agent-task` and `goal`;
-//! - plugin policy grants business reading, for `work focus` and
-//!   `day pm-grade`: both can show business text. On a terminal `work focus`
-//!   serves with no plugin and UTF-8 output (`rust28c_shown.rs`, #1634), and
-//!   `day pm-grade` serves the owner's view unless a team sets defaults, as
-//!   `day send` does;
+//! - the owner view needs UTF-8 output; the PM grade on a pipe keeps
+//!   the restricted view for plugin grants;
 //! - `CAREERBREW_EXTRA_KNOWLEDGE` is set (it can add ladders);
 //! - `CAREERBREW_NOW` is a form this port does not read, or has an offset
 //!   (the work hours are read in the local zone);
@@ -156,9 +153,11 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if matches!(name, "day.pm-grade" | "day.send") && plugin_folder_missing(ctx) {
         return None;
     }
-    // The owner's terminal gets `work focus` with its titles (#1634), and
-    // `day pm-grade` with the graded lines and hints.
-    let owner = ctx.terminal() && matches!(name, "work.focus" | "day.pm-grade");
+    let owner = match name {
+        "work.focus" => ctx.business_visibility()?,
+        "day.pm-grade" => ctx.terminal(),
+        _ => false,
+    };
     let local_defaults =
         || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none() && !ctx.team_defaults_present();
     let grading = name == "day.pm-grade";
@@ -171,7 +170,6 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // `day send` also serves the owner's view; the other two show too much.
     let send_owner = name == "day.send" && !hidden && local_defaults();
     let served = match (owner, name) {
-        (true, "work.focus") => owner_view(ctx)?,
         (true, _) => {
             std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
                 && super::unowned::utf8_stdout()
@@ -947,16 +945,6 @@ fn home(
     })
 }
 
-/// A terminal with no plugin shows business text, when Python could print
-/// it there.
-fn owner_view(ctx: &Ctx) -> Option<bool> {
-    Some(
-        ctx.shows_business()?
-            && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
-            && super::unowned::utf8_stdout(),
-    )
-}
-
 /// The served views hide business text and use local workflow defaults.
 fn hidden_view(ctx: &Ctx) -> Option<bool> {
     if ctx.terminal() || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some() {
@@ -1010,7 +998,7 @@ pub(super) struct TaskPlan {
     pub(super) day: String,
     pub(super) record: Canon,
     pub(super) tasks: usize,
-    /// A terminal with no plugin prints the task titles.
+    /// True when the terminal or plugin policy allows task titles.
     pub(super) titles: bool,
     /// The run writes a run page (`run_pages`, on by default).
     pub(super) pages: bool,
@@ -1018,7 +1006,7 @@ pub(super) struct TaskPlan {
 
 /// A standalone plan uses the remaining time in today's work hours.
 pub(super) fn task_plan(ctx: &Ctx) -> Option<TaskPlan> {
-    let titles = ctx.shows_business()?;
+    let titles = ctx.business_visibility()?;
     let readable = if titles {
         super::unowned::utf8_stdout() && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
     } else {

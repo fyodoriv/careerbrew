@@ -435,6 +435,36 @@ fn a_home_with_tasks_is_served_for_work_focus() {
     }
 }
 
+#[test]
+fn plugin_grant_shows_focus_and_plan_titles() {
+    strict("2026-11-30T10:00:00");
+    let home = prepare_setup(&Setup {
+        id: "focus-plan-business",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (
+                "work/tasks.yaml",
+                "tasks: [{id: t1, title: working on a synthetic task, status: open, estimate_h: 1}]\n",
+            ),
+        ],
+    });
+    for args in [&["work", "focus"], &["day", "plan"]] {
+        assert!(assert_same(
+            &home,
+            args,
+            true,
+            "focus or plan with a business grant"
+        ));
+    }
+    let plan = observe(&home, &["day", "plan"], &Side::Native);
+    assert!(
+        plan.stdout.contains("[REDACTED] on a synthetic task"),
+        "{plan:?}"
+    );
+}
+
 /// A synthetic task list with plain titles: work for today and the next
 /// workday, a review last, two overdue tasks, one due on the next
 /// workday, a title long enough to be cut, a done task, and a task that
