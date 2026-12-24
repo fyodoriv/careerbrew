@@ -289,6 +289,25 @@ fn team_work_hours(ctx: &Ctx) -> Option<bool> {
     )
 }
 
+/// The selected team's work hours, under the owner's own settings.
+fn add_team_hours(ctx: &Ctx, settings: &mut Value) -> Option<()> {
+    if !ctx.plugins_present() {
+        return Some(());
+    }
+    let layers = ctx.team_layers()?;
+    if settings.is_null() {
+        *settings = serde_json::json!({});
+    }
+    let map = settings.as_object_mut()?;
+    for key in ["work_start", "work_end", "work_days", "work_wrap_minutes"] {
+        if let Some((value, _)) = layers.get(key) {
+            map.entry(key.to_owned())
+                .or_insert_with(|| careerbrew_setup::value::from_canon(value));
+        }
+    }
+    Some(())
+}
+
 /// True when Python's `may_show_business()` is false for sure: no terminal
 /// stdout and no business grant. The caller still redacts what it prints.
 pub(crate) fn business_hidden(ctx: &Ctx) -> bool {
@@ -1153,18 +1172,8 @@ fn day_loop(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     } else {
         pin_clock(root)?
     };
-    if !control && ctx.plugins_present() {
-        let layers = ctx.team_layers()?;
-        if settings.is_null() {
-            settings = serde_json::json!({});
-        }
-        let map = settings.as_object_mut()?;
-        for key in ["work_start", "work_end", "work_days", "work_wrap_minutes"] {
-            if let Some((value, _)) = layers.get(key) {
-                map.entry(key.to_owned())
-                    .or_insert_with(|| careerbrew_setup::value::from_canon(value));
-            }
-        }
+    if !control {
+        add_team_hours(ctx, &mut settings)?;
     }
     if matches!(action, "pass" | "run" | "catch-up") {
         let outcome = match action {

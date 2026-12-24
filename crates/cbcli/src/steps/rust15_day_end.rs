@@ -156,11 +156,9 @@ fn handoff_items(ctx: &Ctx, day: chrono::NaiveDate) -> Option<Vec<Value>> {
     Some(items)
 }
 
-/// Everything a due wrap needs before its first write. A desktop reminder
-/// still uses the legacy handler. This branch never delivers a notification.
+/// Everything a due wrap needs before its first write.
 pub(in crate::steps) struct Wrap {
     items: Vec<Value>,
-    reminded: &'static str,
 }
 
 impl Wrap {
@@ -169,16 +167,11 @@ impl Wrap {
         at: chrono::DateTime<chrono::FixedOffset>,
     ) -> Option<Self> {
         let root = &ctx.root;
+        // Read the reminder settings before the first write.
         let settings = careerbrew_live::notify::settings(root).ok()?;
-        let reminded = if !settings["enabled"].as_bool()? {
-            "off"
-        } else if careerbrew_live::notify::in_quiet(at, settings["quiet_hours"].as_str()?) {
-            "quiet"
-        } else if careerbrew_live::notify::backend(root).ok()?.0 == "none" {
-            "none"
-        } else {
-            return None;
-        };
+        settings["enabled"].as_bool()?;
+        settings["quiet_hours"].as_str()?;
+        careerbrew_live::notify::backend(root).ok()?;
         let day = at.date_naive();
         let context = careerbrew_vault::transfer::Context::from_env().ok()?;
         let store = context.store();
@@ -207,7 +200,7 @@ impl Wrap {
         let items = handoff_items(ctx, day)?;
         handoff::load(root, day).ok()?;
         careerbrew_sessions::sessions::load(root).ok()?;
-        Some(Self { items, reminded })
+        Some(Self { items })
     }
 
     pub(in crate::steps) fn start(
@@ -243,18 +236,26 @@ impl Wrap {
             .filter(|item| item["owner"] != OWNER)
             .count();
         let counts = json!({"prs": prs, "questions": questions, "other": other});
-        end::save_wrap(root, at, starts, Some((self.reminded, &counts)))?;
+        let (_, ends) = end::times(root, at)?;
+        let message = format!(
+            "The work day ends at {}. Tomorrow's handoff is written. Next: careerbrew day end",
+            ends.format("%H:%M")
+        );
+        // A reminder that fails never stops the wrap-up.
+        let reminded = careerbrew_live::notify::remind(root, at, "Work day: wrap-up", &message)
+            .unwrap_or("error");
+        end::save_wrap(root, at, starts, Some((reminded, &counts)))?;
         careerbrew_workexec::emit(
             root,
             "workday.end",
-            json!({"status": "wrap-up", "action": "remind", "reminded": false, "prs": prs, "questions": questions}),
+            json!({"status": "wrap-up", "action": "remind", "reminded": reminded == "sent", "prs": prs, "questions": questions}),
         )?;
         let (wrap_at, end_at) = end::times(root, at)?;
         Ok(Some(json!({
             "phase": end::phase(root, at)?,
             "wrap_at": careerbrew_workexec::iso_minutes(&wrap_at),
             "end_at": careerbrew_workexec::iso_minutes(&end_at),
-            "started": true, "reminded": self.reminded, "ended": false,
+            "started": true, "reminded": reminded, "ended": false,
             "sessions": sessions, "handoff": counts,
         })))
     }

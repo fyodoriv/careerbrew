@@ -1,8 +1,8 @@
 //! CLI dispatch for a watch pass, a catch-up claim, and the self-rearming loop.
 
 use super::{
-    check_wrap_clock, fail, out, pin_clock, pin_local_clock, read_loop_store, restore_now,
-    team_work_hours, Value,
+    add_team_hours, check_wrap_clock, fail, out, pin_clock, pin_local_clock, read_loop_store,
+    restore_now, Value,
 };
 use crate::args::Parsed;
 use crate::steps::rust15::end_first::{clock_end, Wrap};
@@ -25,9 +25,6 @@ struct Prepared {
 
 /// Read all capabilities before the loop record or a catch-up claim can change.
 fn prepare(ctx: &Ctx, settings: &Value) -> Option<Prepared> {
-    if team_work_hours(ctx)? {
-        return None;
-    }
     let root = ctx.root.as_path();
     let state = read_loop_store(root)?;
     let state = careerbrew_setup::value::from_canon(&state);
@@ -279,6 +276,10 @@ pub(super) fn run(
                 {
                     return Ok(json!({"status": "ended"}));
                 }
+                let settings = settings.and_then(|mut settings| {
+                    add_team_hours(ctx, &mut settings)?;
+                    Some(settings)
+                });
                 match settings.and_then(|settings| prepare(ctx, &settings)) {
                     Some(next) => next.pass(ctx, pin, false),
                     None => resume(count, pin),

@@ -1139,15 +1139,20 @@ fn day_loop_runtime_failure_keeps_the_write_without_replaying_in_python() {
         .any(|row| row.contains("cli.native_unsupported")));
 }
 
-#[test]
-fn day_loop_writes_a_due_handoff_once_with_reminders_off() {
+fn assert_due_wrap(
+    id: &'static str,
+    cli: &'static [&'static [&'static str]],
+    settings: &'static str,
+    reminded: &str,
+) {
     strict(NOW);
     let mut home = prepare_setup(&Setup {
-        id: "due-native-wrap",
-        cli: &[],
-        files: &[
+        id,
+        cli,
+        // A setup holds static text; these rows last as long as the test.
+        files: Box::leak(Box::new([
             (".plaintext", ""),
-            ("settings.yaml", "timezone: Etc/UTC\nnotify_events: false\n"),
+            ("settings.yaml", settings),
             (
                 "day/work-2026-11-20.json",
                 r#"{"wrap_control":{"at":"08:50"},"questions":[{"id":"q-one","step":"/review","text":"Check the synthetic result"}],"handled":{"pr:demo/sample#1":"/review"}}"#,
@@ -1160,9 +1165,11 @@ fn day_loop_writes_a_due_handoff_once_with_reminders_off() {
                 "day/handoff-2026-11-20.json",
                 r#"{"items":[{"id":"h-example","section":"waiting","text":"Keep the synthetic item"}]}"#,
             ),
-        ],
+        ])),
     });
     with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent");
+    with_env(&mut home, "CAREERBREW_NOTIFY", "on");
+    fake_tools(&mut home, &[("terminal-notifier", "exit 0")]);
     let record = |file: &str| std::fs::read_to_string(home.data.join(file)).unwrap();
     let measure = |side| {
         restore(&home);
@@ -1183,7 +1190,7 @@ fn day_loop_writes_a_due_handoff_once_with_reminders_off() {
         };
         let (first, once) = pass(true);
         assert_eq!(once.len(), 1);
-        assert_eq!(first["reminded"], "off");
+        assert_eq!(first["reminded"], reminded);
         assert_eq!(first["sessions"], serde_json::json!(["agent1"]));
         assert_eq!(
             first["handoff"],
@@ -1209,6 +1216,36 @@ fn day_loop_writes_a_due_handoff_once_with_reminders_off() {
         (first, repeat, saved, once)
     };
     assert_eq!(measure(Side::Native), measure(Side::Python));
+}
+
+#[test]
+fn day_loop_writes_a_due_handoff_once_with_reminders_off() {
+    assert_due_wrap(
+        "due-native-wrap",
+        &[],
+        "timezone: Etc/UTC\nnotify_events: false\n",
+        "off",
+    );
+}
+
+#[test]
+fn day_loop_reminds_once_when_a_due_wrap_has_reminders_on() {
+    assert_due_wrap(
+        "due-reminded-wrap",
+        &[],
+        "timezone: Etc/UTC\nnotify_events: true\nnotify_backend: terminal-notifier\nnotify_quiet_hours: ''\n",
+        "sent",
+    );
+}
+
+#[test]
+fn day_loop_wraps_with_team_work_hours() {
+    assert_due_wrap(
+        "due-team-wrap",
+        &[&["plugin", "add", "tests/fixtures/plugin-1249-team"]],
+        "timezone: Etc/UTC\nnotify_events: false\nselected_team: sample\n",
+        "off",
+    );
 }
 
 #[test]
