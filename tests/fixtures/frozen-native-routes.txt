@@ -281,4 +281,4 @@ work.team.add
 work.team.feed
 work.team.list
 work.team.remove
-work.tokens native
+work.tokens
