@@ -298,12 +298,6 @@ pub fn load(
                 _ => return None,
             },
             "graph" if remote => {
-                if !refresh_outlook
-                    && refresh_started.is_none()
-                    && matches!(field(&row, "auth"), Some(Canon::Str(auth)) if auth == "device")
-                {
-                    return None;
-                }
                 if allowed_hosts.is_none() {
                     let allowed = careerbrew_sources::allowed_hosts().ok()?;
                     careerbrew_sources::http::check_host(GRAPH_API, allowed.as_deref()).ok()?;

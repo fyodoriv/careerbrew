@@ -1369,7 +1369,8 @@ fn prepend_feed_rule(rule: &Canon, old: &str, original: Vec<Canon>) -> Option<St
             .iter()
             .find(|line| line.trim_start().starts_with("- "))?;
         let padding = &next[..next.len() - next.trim_start().len()];
-        let new = pyyaml::safe_dump(&Canon::List(vec![rule.clone()]))?;
+        // Python writes this file with `allow_unicode` off.
+        let new = pyyaml::safe_dump_ascii_width(&Canon::List(vec![rule.clone()]), 80)?;
         let inserted = new
             .split_inclusive('\n')
             .map(|line| format!("{padding}{line}"))
@@ -1394,7 +1395,7 @@ fn prepend_feed_rule(rule: &Canon, old: &str, original: Vec<Canon>) -> Option<St
     {
         return Some(kept);
     }
-    pyyaml::safe_dump(&map(vec![("rules", Canon::List(rules))]))
+    pyyaml::safe_dump_ascii_width(&map(vec![("rules", Canon::List(rules))]), 80)
 }
 
 /// The new state of one decision, built under the data locks.
