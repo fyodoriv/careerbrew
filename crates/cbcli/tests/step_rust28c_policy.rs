@@ -469,73 +469,91 @@ fi"#,
 }
 
 #[test]
-fn graph_mail_uses_the_same_https_proxy_as_python() {
+fn graph_mail_selects_the_same_proxy_as_python_when_both_are_set() {
     use std::io::{BufRead, BufReader, Write};
     use std::net::TcpListener;
     use std::time::{Duration, Instant};
 
     strict(NOW);
     let mut home = prepare_setup(&Setup {
-        id: "mail-via-https-proxy",
+        id: "mail-via-both-proxies",
         cli: &[],
-        files: &[
-            (".plaintext", ""),
-            (
-                "mail.yaml",
-                "accounts: [{kind: graph, name: demo, api: 'https://mail.example.invalid/v1.0', token: 'env:SYNTHETIC_MAIL'}]\n",
-            ),
-        ],
+        files: &[(".plaintext", "")],
     });
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    listener.set_nonblocking(true).unwrap();
+    let https = TcpListener::bind("127.0.0.1:0").unwrap();
+    let http = TcpListener::bind("127.0.0.1:0").unwrap();
+    let direct = TcpListener::bind("127.0.0.1:0").unwrap();
+    let origin = TcpListener::bind("127.0.0.1:0").unwrap();
+    let direct_port = direct.local_addr().unwrap().port();
+    let proxied = origin.local_addr().unwrap();
+    std::fs::write(
+        home._dir.path().join("snap/data/mail.yaml"),
+        format!(
+            "accounts:\n- {{kind: graph, name: secure, api: 'https://mail.example.invalid/v1.0', token: 'env:SYNTHETIC_MAIL'}}\n\
+             - {{kind: graph, name: forward, api: 'http://{proxied}/v1.0', token: 'env:SYNTHETIC_MAIL'}}\n\
+             - {{kind: graph, name: bypass, api: 'http://localhost:{direct_port}/v1.0', token: 'env:SYNTHETIC_MAIL'}}\n"
+        ),
+    )
+    .unwrap();
     with_env(
         &mut home,
         "https_proxy",
         &format!(
             "http://synthetic:proxy-test@{}",
-            listener.local_addr().unwrap()
+            https.local_addr().unwrap()
         ),
     );
-    with_env(&mut home, "no_proxy", "other.example.invalid");
-    with_env(&mut home, "SYNTHETIC_MAIL", "synthetic-mail-value");
-    let proxy = std::thread::spawn(move || {
-        let deadline = Instant::now() + Duration::from_secs(30);
-        let mut requests = Vec::new();
-        while requests.len() < 3 && Instant::now() < deadline {
-            match listener.accept() {
-                Ok((mut peer, _)) => {
-                    peer.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
-                    let mut reader = BufReader::new(&peer);
-                    let mut request = String::new();
-                    loop {
-                        let mut line = String::new();
-                        if reader.read_line(&mut line).unwrap() == 0 || line == "\r\n" {
-                            break;
-                        }
-                        request.push_str(&line);
-                    }
-                    requests.push(request);
-                    peer.write_all(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n")
-                        .unwrap();
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                    std::thread::sleep(Duration::from_millis(10));
-                }
-                Err(error) => panic!("{error}"),
-            }
-        }
-        requests
-    });
-    let (out, _) = compare_live(
-        &home,
-        &["mail", "scan"],
-        true,
-        "HTTPS tunnel through a proxy",
+    with_env(
+        &mut home,
+        "http_proxy",
+        &format!("http://{}", http.local_addr().unwrap()),
     );
+    with_env(&mut home, "no_proxy", "localhost,other.example.invalid");
+    with_env(&mut home, "SYNTHETIC_MAIL", "synthetic-mail-value");
+    let listen = |listener: TcpListener, response: &'static [u8]| {
+        listener.set_nonblocking(true).unwrap();
+        std::thread::spawn(move || {
+            let deadline = Instant::now() + Duration::from_secs(30);
+            let mut requests = Vec::new();
+            while requests.len() < 3 && Instant::now() < deadline {
+                match listener.accept() {
+                    Ok((mut peer, _)) => {
+                        peer.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+                        let mut reader = BufReader::new(&peer);
+                        let mut request = String::new();
+                        loop {
+                            let mut line = String::new();
+                            if reader.read_line(&mut line).unwrap() == 0 || line == "\r\n" {
+                                break;
+                            }
+                            request.push_str(&line);
+                        }
+                        requests.push(request);
+                        peer.write_all(response).unwrap();
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(Duration::from_millis(10));
+                    }
+                    Err(error) => panic!("{error}"),
+                }
+            }
+            requests
+        })
+    };
+    let tunnel = listen(
+        https,
+        b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n",
+    );
+    let empty_mail = b"HTTP/1.1 200 OK\r\nContent-Length: 12\r\n\r\n{\"value\":[]}";
+    let forward = listen(http, empty_mail);
+    let bypass = listen(direct, empty_mail);
+    let (out, _) = compare_live(&home, &["mail", "scan"], true, "scheme-specific proxies");
     assert_eq!(out.code, Some(0));
     assert!(out.stdout.contains("partial scan"));
-    assert!(out.stdout.contains("account error demo: URLError"));
-    let requests = proxy.join().unwrap();
+    assert!(out.stdout.contains("account error secure: URLError"));
+    assert!(!out.stdout.contains("account error forward"));
+    assert!(!out.stdout.contains("account error bypass"));
+    let requests = tunnel.join().unwrap();
     assert_eq!(requests.len(), 3, "{requests:?}");
     for request in requests {
         assert!(request.starts_with("CONNECT mail.example.invalid:443 HTTP/"));
@@ -544,6 +562,26 @@ fn graph_mail_uses_the_same_https_proxy_as_python() {
             .contains("proxy-authorization: basic "));
         assert!(!request.contains("synthetic-mail-value"));
     }
+    for (requests, prefix) in [
+        (
+            forward.join().unwrap(),
+            format!("GET http://{proxied}/v1.0/me/mailFolders/inbox/messages?"),
+        ),
+        (
+            bypass.join().unwrap(),
+            "GET /v1.0/me/mailFolders/inbox/messages?".to_owned(),
+        ),
+    ] {
+        assert_eq!(requests.len(), 3, "{requests:?}");
+        for request in requests {
+            assert!(request.starts_with(&prefix), "{request}");
+            assert!(request
+                .to_ascii_lowercase()
+                .contains("authorization: bearer synthetic-mail-value"));
+        }
+    }
+    origin.set_nonblocking(true).unwrap();
+    assert!(origin.accept().is_err());
 }
 
 #[test]

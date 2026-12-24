@@ -144,7 +144,8 @@ impl Transport {
 
     /// Reject proxy settings this transport cannot use before reading a token.
     pub fn requires_proxy_handoff(&self) -> bool {
-        matches!(self, Self::Network { .. }) && https_proxy().is_err()
+        matches!(self, Self::Network { .. })
+            && (proxy_for_scheme("https").is_err() || proxy_for_scheme("http").is_err())
     }
 
     /// True when a proxy applies to this host, so this client would refuse
@@ -289,11 +290,10 @@ fn proxy_env(lower: &str, upper: &str) -> Option<String> {
         .filter(|value| !value.is_empty())
 }
 
-/// The ordinary environment HTTPS proxy form. Unsupported configuration
-/// hands over before any request. Never print the proxy value.
-fn https_proxy() -> std::result::Result<Option<ureq::Proxy>, ()> {
+/// HTTP proxies use an absolute URL for plain HTTP and a tunnel for HTTPS.
+/// Unsupported configuration hands over before any request.
+fn proxy_for_scheme(scheme: &str) -> std::result::Result<Option<ureq::Proxy>, ()> {
     if system_proxy()
-        || proxy_env("http_proxy", "HTTP_PROXY").is_some()
         || proxy_env("all_proxy", "ALL_PROXY").is_some()
         || PROXY_VARS
             .iter()
@@ -301,7 +301,17 @@ fn https_proxy() -> std::result::Result<Option<ureq::Proxy>, ()> {
     {
         return Err(());
     }
-    let Some(value) = proxy_env("https_proxy", "HTTPS_PROXY") else {
+    let value = if scheme == "https" {
+        proxy_env("https_proxy", "HTTPS_PROXY")
+    } else if std::env::var_os("REQUEST_METHOD").is_some() {
+        // urllib ignores uppercase HTTP_PROXY in a CGI environment.
+        std::env::var("http_proxy")
+            .ok()
+            .filter(|value| !value.is_empty())
+    } else {
+        proxy_env("http_proxy", "HTTP_PROXY")
+    };
+    let Some(value) = value else {
         return Ok(None);
     };
     let authority = value.strip_prefix("http://").ok_or(())?;
@@ -313,7 +323,8 @@ fn https_proxy() -> std::result::Result<Option<ureq::Proxy>, ()> {
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b"._~-".contains(&b))
         };
-        if !plain(user) || !plain(password) {
+        // ureq sends the proxy credentials only with CONNECT.
+        if scheme != "https" || !plain(user) || !plain(password) {
             return Err(());
         }
         host
@@ -495,7 +506,7 @@ fn request(
         let proxy = if public.is_some() {
             None
         } else {
-            https_proxy().map_err(|()| {
+            proxy_for_scheme(&parsed.scheme).map_err(|()| {
                 SourceError::connector("the configured proxy needs the Python transport")
             })?
         };
@@ -524,7 +535,7 @@ fn request(
             let addresses = (page.resolve)(&parsed)?;
             builder = builder.resolver(move |_: &str| Ok(addresses.clone()));
         }
-        if let Some(proxy) = proxy.filter(|_| parsed.scheme == "https") {
+        if let Some(proxy) = proxy {
             let bypass = |name: &str| {
                 if name == "no_proxy" {
                     proxy_env("no_proxy", "NO_PROXY")
