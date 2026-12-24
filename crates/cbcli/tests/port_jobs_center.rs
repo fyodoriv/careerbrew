@@ -368,7 +368,6 @@ fn job_switch_checks() {
         let got = switch(&home, &file);
         assert_eq!(got["plan_problems"], json!(want), "pace {pace:?}");
     }
-
     // The used share is a share of the target beside it (issues 826 and 829).
     for (weeks, logged, total, used) in [
         (json!([]), [13, 13, 13], 78.0, 50.0),
@@ -486,12 +485,15 @@ fn stale_strategy_and_closed_postings() {
     let got = center(&home, NOW);
     let order = column(&got["openings"]["rows"], "id");
     assert_eq!(order, ["4", "3", "1", "2"], "closed postings go last");
-    assert!(column(&got["companies"], "company").contains(&"Northwind Example"));
+    assert_eq!(got["companies"][0]["expired"], true, "only the chosen one");
     assert_eq!(
         home.read("jobs/strategy.json"),
         saved,
         "a read writes nothing"
     );
+    home.write("jobs/chosen.json", "{}");
+    let ranked = center(&home, NOW)["companies"].clone();
+    assert!(column(&ranked, "company").contains(&"Northwind Example"));
 }
 
 /// These shapes need `careerbrew web` to hand the Command center to Python.

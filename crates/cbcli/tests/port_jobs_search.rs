@@ -81,7 +81,6 @@ fn the_plan_is_thirteen_dated_weeks_with_one_practice_mix() {
     assert_eq!(preview["preview"], true, "no start yet");
     assert_eq!(preview["weeks"].as_array().unwrap().len(), 13);
     assert!(!home.data.join("jobs/search.json").exists());
-
     let plan = jobs(&home, START, &["plan", "--start", START]);
     let weeks = plan["weeks"].as_array().unwrap();
     assert_eq!(weeks.len(), 13);
@@ -118,7 +117,6 @@ fn the_plan_is_thirteen_dated_weeks_with_one_practice_mix() {
     }
     let saved: Value = serde_json::from_str(&home.read("jobs/search-plan.json")).unwrap();
     assert_eq!(saved["weeks"], plan["weeks"]);
-
     // Funnel counts target only one measured loss.
     for (counts, stage) in [
         ("20,2,1,1", Some("applied-to-screen")),
