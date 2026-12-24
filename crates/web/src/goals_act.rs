@@ -23,7 +23,7 @@ use careerbrew_day::planner::{self, Gate};
 use careerbrew_teacher::{goals, seams};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
-use chrono::{DateTime, Datelike, FixedOffset, NaiveDate};
+use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, Offset, TimeZone};
 use serde_json::{Map, Value};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -802,8 +802,24 @@ fn day_plan(
     let planner = &loaded.planner;
     let day = loaded.day_plan.day.0;
     let built = planner.build(day, loaded.day_plan.now);
+    let zone = careerbrew_tutor::local_zone(root);
     let file = planner.plan_canon(day, &built, &|wall| {
-        careerbrew_day::loader::plan_time(root, wall)
+        let naive = DateTime::from_timestamp_micros(wall)?.naive_utc();
+        // Python's default fold uses the offset before a clock change.
+        let offset = match zone.offset_from_local_datetime(&naive).earliest() {
+            Some(offset) => offset,
+            None => chrono_tz::GapInfo::new(&naive, &zone)?.begin?.1,
+        };
+        let secs = offset.fix().local_minus_utc();
+        let sign = if secs < 0 { '-' } else { '+' };
+        (secs % 60 == 0).then(|| {
+            format!(
+                "{}{sign}{:02}:{:02}",
+                naive.format("%Y-%m-%dT%H:%M"),
+                secs.abs() / 3600,
+                secs.abs() % 3600 / 60
+            )
+        })
     })?;
     let path = sub(root, &format!("day/plan-{}.json", planner::iso_day(day)))?;
     // An unreadable saved plan is rebuilt, as Python does.
