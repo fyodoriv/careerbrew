@@ -106,9 +106,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !context_ok(ctx) || !event_version_ok() {
         return None;
     }
-    if !matches!(name, "work.session.open" | "day.question.recheck") && ctx.plugins_grant_business()
-    {
-        return None;
+    // A readable grant is served; a policy Rust cannot read hands over.
+    if !matches!(name, "work.session.open" | "day.question.recheck") {
+        ctx.business_visibility()?;
     }
     // Session operations and the active-day check do not build the plan.
     if !name.starts_with("work.session.") && name != "day.active" && ctx.plugins_present() {
@@ -1118,7 +1118,10 @@ fn aware_stamp(text: &str) -> bool {
 /// by `plan.build` in ways not checked here, so the command goes to Python.
 fn plan_file_ok(rel: &str) -> bool {
     // Run pages are output: no command here reads them.
-    if rel.starts_with("logs/") || rel.starts_with("out/reports/") {
+    if rel.starts_with("logs/")
+        || rel.starts_with("out/reports/")
+        || careerbrew_vault::lock::is_update_lock(rel)
+    {
         return true;
     }
     if matches!(

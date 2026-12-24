@@ -121,7 +121,8 @@ def _recent_success(stamp: Path, own: str, clients: dict[str, str], found: list[
 
 def run(*, force: bool = False) -> dict[str, Any]:
     root = paths.data_root()
-    lock = os.open(root, os.O_RDONLY)
+    # Not the data folder itself: the plugin repair's child process locks that (#1949).
+    lock = os.open(root / ".update.lock", os.O_RDWR | os.O_CREAT, 0o600)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX)
         return _run(root / "work" / "update-success.json", force)
