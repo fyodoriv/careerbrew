@@ -1278,6 +1278,30 @@ pub enum Action<'a> {
     Answer(&'a str),
 }
 
+/// Keep the exact owner text when a new rule fits the existing block.
+fn prepend_feed_rule_block(old: &str, added: &str, rule: &Canon, count: usize) -> Option<String> {
+    let lines: Vec<_> = old.split_inclusive('\n').collect();
+    let at = lines.iter().position(|line| line.trim_end() == "rules:")?;
+    if !lines[at].ends_with('\n') {
+        return None;
+    }
+    let item = lines[at + 1..]
+        .iter()
+        .find(|line| line.trim_start().starts_with("- "))?;
+    let pad = &item[..item.len() - item.trim_start().len()];
+    let mut output = lines[..at + 1].concat();
+    for line in added.split_inclusive('\n') {
+        if !line.trim().is_empty() {
+            output.push_str(pad);
+        }
+        output.push_str(line);
+    }
+    output.push_str(&lines[at + 1..].concat());
+    let data = careerbrew_vault::json_yaml::yaml_read(&output).ok()?;
+    let rules = list(&data, "rules").ok()?;
+    (rules.len() == count + 1 && rules.first() == Some(rule)).then_some(output)
+}
+
 /// The new state of one decision, built under the data locks.
 pub struct Plan<'s> {
     store: &'s Store<'s>,
@@ -1623,46 +1647,45 @@ impl<'s> Plan<'s> {
         }) {
             return Err(unsupported);
         }
-        let count = owner_rules.len();
         let path = self.root.join("work/feed-rules.yaml");
         let old = self
             .store
             .read_text(&path, None, false)
-            .map_err(store_error)?;
-        let new = vec![rule.clone()];
-        let Some(old) = old.filter(|old| !old.trim().is_empty()) else {
-            self.feed_rules = Some(
-                pyyaml::safe_dump(&map(vec![("rules", Canon::List(new))])).ok_or(unsupported)?,
-            );
+            .map_err(store_error)?
+            .unwrap_or_default();
+        let added = pyyaml::safe_dump(&Canon::List(vec![rule.clone()]))
+            .ok_or_else(|| unsupported.clone())?;
+        if let Some(output) = prepend_feed_rule_block(&old, &added, rule, owner_rules.len()) {
+            self.feed_rules = Some(output);
             return Ok(());
-        };
-        let lines: Vec<_> = old.split_inclusive('\n').collect();
-        let at = lines
-            .iter()
-            .position(|line| line.trim_end() == "rules:")
-            .filter(|at| lines[*at].ends_with('\n'))
-            .ok_or_else(|| unsupported.clone())?;
-        let item = lines[at + 1..]
-            .iter()
-            .find(|line| line.trim_start().starts_with("- "))
-            .ok_or_else(|| unsupported.clone())?;
-        let pad = &item[..item.len() - item.trim_start().len()];
-        let added = pyyaml::safe_dump(&Canon::List(new)).ok_or_else(|| unsupported.clone())?;
-        let mut output = lines[..at + 1].concat();
-        for line in added.split_inclusive('\n') {
-            if !line.trim().is_empty() {
-                output.push_str(pad);
-            }
-            output.push_str(line);
         }
-        output.push_str(&lines[at + 1..].concat());
-        let data =
-            careerbrew_vault::json_yaml::yaml_read(&output).map_err(|_| unsupported.clone())?;
-        let rules = list(&data, "rules")?;
-        if rules.len() != count + 1 || !rules.first().is_some_and(|first| first == rule) {
+
+        // When a rule has no block to insert into, Python writes a fresh list.
+        let current = if old.trim().is_empty() {
+            Canon::Null
+        } else {
+            careerbrew_vault::json_yaml::yaml_read(&old).map_err(|_| unsupported.clone())?
+        };
+        let mut existing = list(&current, "rules")?.to_vec();
+        if existing.len() != owner_rules.len() {
             return Err(unsupported);
         }
-        self.feed_rules = Some(output);
+        for (stored, checked) in existing.iter_mut().zip(owner_rules) {
+            if get(stored, "when").is_none() {
+                set(stored, "when", map(Vec::new()))?;
+            }
+            // Python keeps the original field position when replacing a name.
+            if get(stored, "name").is_some() && cstr(stored, "name").is_none() {
+                return Err(unsupported);
+            }
+            let name = checked["name"]
+                .as_str()
+                .ok_or_else(|| unsupported.clone())?;
+            set(stored, "name", ctext(name))?;
+        }
+        let rules = std::iter::once(rule.clone()).chain(existing).collect();
+        self.feed_rules =
+            Some(pyyaml::safe_dump(&map(vec![("rules", Canon::List(rules))])).ok_or(unsupported)?);
         Ok(())
     }
 

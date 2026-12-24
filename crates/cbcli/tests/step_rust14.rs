@@ -565,18 +565,34 @@ fn accepting_a_feed_rule_notification_preserves_the_owner_rules_like_python() {
             ),
         ],
     });
-    let (want, _) = compare_live(
-        &home,
-        &["notify", "act", "n-0003", "accept"],
-        true,
-        "accept a feed rule from a notification",
-    );
-    assert_eq!(want.code, Some(0), "{want:?}");
-    let rules = std::fs::read_to_string(home.data.join("work/feed-rules.yaml")).unwrap();
+    let check = || {
+        let (want, _) = compare_live(
+            &home,
+            &["notify", "act", "n-0003", "accept"],
+            true,
+            "accept a feed rule from a notification",
+        );
+        assert_eq!(want.code, Some(0), "{want:?}");
+        let feed = std::fs::read_to_string(home.data.join("work/feed/events.jsonl")).unwrap();
+        assert!(feed.contains(r#""triage": "fyi""#), "{feed}");
+        std::fs::read_to_string(home.data.join("work/feed-rules.yaml")).unwrap()
+    };
+    let rules = check();
     assert!(rules.contains("# Keep this existing rule."));
     assert!(rules.find("read-later").unwrap() < rules.find("somewhere-else").unwrap());
-    let feed = std::fs::read_to_string(home.data.join("work/feed/events.jsonl")).unwrap();
-    assert!(feed.contains(r#""triage": "fyi""#), "{feed}");
+
+    let snap_rule_file = home._dir.path().join("snap/data/work/feed-rules.yaml");
+    std::fs::write(&snap_rule_file, "rules: []\n").unwrap();
+    let rules = check();
+    assert!(!rules.contains("somewhere-else"));
+
+    std::fs::write(
+        snap_rule_file,
+        "rules: [{triage: noise, name: somewhere-else, when: {channel: other}}]\n",
+    )
+    .unwrap();
+    let rules = check();
+    assert!(rules.find("read-later").unwrap() < rules.find("somewhere-else").unwrap());
 }
 
 #[test]
