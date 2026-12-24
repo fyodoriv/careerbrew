@@ -152,7 +152,8 @@ draft.fit;draft.show;draft.replace,"The thread export has duplicate keys or a ti
 draft.fit;draft.show;draft.replace,"The saved draft cannot be read with the current vault key, so restore the key before replacing the draft.",crates/cbcli/src/steps/rust10.rs::draft_fit;crates/cbcli/src/steps/rust10.rs::draft_show;crates/cbcli/src/steps/rust10.rs::draft_replace,state,refuse,
 draft.route;draft.judge,"The draft or directory uses an unsupported text form, so save the input as plain UTF-8 and retry.",crates/cbcli/src/steps/rust04.rs::draft_route;crates/cbcli/src/steps/rust04.rs::draft_judge,rare,refuse,
 drill.answer;drill.speak;drill.session,Interactive or piped drill input and configured voice processing,crates/cbcli/src/steps/rust21.rs::run,normal,port,#1836
-drill.progress,Plugin bank or incomplete progress history,crates/cbcli/src/steps/rust24.rs::drill_progress,normal,port,#1836
+drill.progress,Plugin bank or incomplete progress history,crates/cbcli/src/steps/rust24.rs::drill_progress,normal,done,#1941
+drill.progress,"The drill history, the gap items or a plugin question bank is damaged, so recover that file and run careerbrew drill progress again.",crates/cbcli/src/steps/rust24.rs::drill_progress,rare,refuse,
 exercises.check;exercises.submit;exercises.sync,Run a known exercise submission or sync an exercise source,crates/cbcli/src/steps/rust22.rs::run,normal,port,#1836
 exercises.list;exercises.check;exercises.submit;exercises.sync,"The exercise catalog contains invalid entries, so restore the catalog and retry.",crates/cbcli/src/steps/rust22.rs::run,rare,refuse,
 goals.set;goals.add-long-term;goals.show,Goal updates on the agent path and goal views with supported configured scope,crates/cbcli/src/steps/rust21.rs::run,normal,port,#1836

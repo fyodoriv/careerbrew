@@ -418,7 +418,7 @@
         ],
         "stdout": ""
       },
-      "served": false,
+      "served": true,
       "start": "9287e0df5bdb7499a49c1b22eb739e50b1de1689432de0e29a4b07063aa442e7"
     },
     "learn_concepts_refuses_what_it_cannot_repeat#4": {
@@ -718,14 +718,14 @@
       ],
       "label": "learn.list odd folder",
       "python": {
-        "code": 0,
+        "code": 2,
         "events": [
-          "command\": \"learn.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          "command\": \"learn.list\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           "learn/Upper/manifest.json 21 5a403bc223dfec32"
         ],
-        "stdout": "Upper: 0/0 mastered, 0 due\n1 learn project(s).\n"
+        "stdout": "error: \"no learn project 'Upper'; start with `careerbrew learn start Upper --repo PATH`\"\n"
       },
       "served": false,
       "start": "d8cfb8cadd33116533ddbec78275b39acd86339463771b4eb8c9e5da403f222a"
@@ -3433,7 +3433,7 @@
         "learn",
         "tour",
         "export",
-        "it's",
+        "a\tb",
         "intro"
       ],
       "label": "learn.tour.export",
@@ -3446,12 +3446,56 @@
           ".plaintext 0 cbf29ce484222325",
           "learn/alpha/tours/intro.json 3 c735ad1983dc7ddd"
         ],
-        "stdout": "error: \"no tour intro in it's; add one with `careerbrew learn tour add it's intro FILE`\"\n"
+        "stdout": "error: 'no tour intro in a\\tb; add one with `careerbrew learn tour add a\\tb intro FILE`'\n"
       },
       "served": false,
-      "start": "dab70febbee48d27dd124a7c039bc417be30c840f55c87b3953cc2f57bb41f4b"
+      "start": "f0a7dba6c11dc475cf9ad153143b0c89e338fd4132e33fca27aa85a025a46423"
     },
     "tour_approve_and_export_without_a_tour_match_python#0": {
+      "args": [
+        "learn",
+        "tour",
+        "export",
+        "it's",
+        "intro"
+      ],
+      "label": "learn.tour.export",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.tour\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: \"no tour intro in it's; add one with `careerbrew learn tour add it's intro FILE`\"\n"
+      },
+      "served": true,
+      "start": "37f06f6fa463a3114eff0b2876a6fb34657ee37e2825abb9f31c0725528dd4e5"
+    },
+    "tour_approve_and_export_without_a_tour_match_python#1": {
+      "args": [
+        "learn",
+        "tour",
+        "export",
+        "a \\ \"b\" 'c'",
+        "intro"
+      ],
+      "label": "learn.tour.export",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.tour\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: 'no tour intro in a \\\\ \"b\" \\'c\\'; add one with `careerbrew learn tour add a \\\\ \"b\" \\'c\\' intro FILE`'\n"
+      },
+      "served": true,
+      "start": "a703eb233b1ab1497e12cf976d769268672467cf53d23442fdac8ba8abcf8542"
+    },
+    "tour_approve_and_export_without_a_tour_match_python#2": {
       "args": [
         "learn",
         "tour",
@@ -3475,7 +3519,7 @@
       "served": true,
       "start": "45c9604963428c983147c85945d854c38fdacd8be19fc510a16526233a4c2008"
     },
-    "tour_approve_and_export_without_a_tour_match_python#1": {
+    "tour_approve_and_export_without_a_tour_match_python#3": {
       "args": [
         "learn",
         "tour",
@@ -3497,7 +3541,7 @@
       "served": true,
       "start": "7a14c94bbb39b8b1f9620c31495a138a3d4d3b885ef867126ba6ae0bb10c1ef8"
     },
-    "tour_approve_and_export_without_a_tour_match_python#2": {
+    "tour_approve_and_export_without_a_tour_match_python#4": {
       "args": [
         "learn",
         "tour",
@@ -3519,7 +3563,7 @@
       "served": true,
       "start": "73d403b1236ff08e898233e588e58585c6c4e0b8d73ccbcc177242a65bc50376"
     },
-    "tour_approve_and_export_without_a_tour_match_python#3": {
+    "tour_approve_and_export_without_a_tour_match_python#5": {
       "args": [
         "learn",
         "tour",
@@ -3541,7 +3585,7 @@
       "served": true,
       "start": "508ded602b493231faba41d5c7ccf0e3e5a37922aeb24d62b2d6883da5f78d90"
     },
-    "tour_approve_and_export_without_a_tour_match_python#4": {
+    "tour_approve_and_export_without_a_tour_match_python#6": {
       "args": [
         "learn",
         "tour",
@@ -3566,5 +3610,5 @@
       "start": "59d47751115a7c74a056f6192f141fe64c23e7506bc05b038075c51b5e0fc42c"
     }
   },
-  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+  "revision": "afb7e2521e34af5455be8ce4c67edbfc6a34fa6a"
 }

@@ -3089,22 +3089,33 @@ fn drill_progress_matches_python() {
     );
 }
 
+/// A history with one file of the three, and generated gap items.
 #[test]
-fn drill_progress_refuses_what_it_cannot_prove() {
+fn drill_progress_with_a_partial_history_matches_python() {
     strict(NOW);
     let tried = empty_home("drill-attempts");
     plant(&tried, "tutor/attempts.jsonl", "");
-    refused(
+    plant(
+        &tried,
+        "tutor/gap-items.yaml",
+        "items:\n- {id: gap-rust-1, topic: Rust, question: q, rubric: concept}\n",
+    );
+    same(
         &tried,
         &["drill", "progress"],
-        "drill.progress with an attempts file",
+        "drill.progress with a partial history",
     );
+}
+
+#[test]
+fn drill_progress_on_a_corporate_machine_matches_python() {
+    strict(NOW);
     let corporate = prepare_setup(&Setup {
         id: "drill-corporate",
         cli: &[&["machine", "set", "corporate"]],
         files: &[ZONE],
     });
-    refused(
+    same(
         &corporate,
         &["drill", "progress"],
         "drill.progress on a corporate machine",
@@ -4491,14 +4502,18 @@ fn a_plugin_without_a_business_grant_keeps_pm_signal_labels_hidden() {
 }
 
 #[test]
-fn plugin_resources_defer_drill_progress_and_count_for_the_checklist() {
+fn plugin_resources_count_for_drill_progress_and_the_checklist() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "rust24-plugin-resources",
         cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
         files: &[ZONE, PLAIN],
     });
-    assert_plugin_refusal_before_writes(&home, &["drill", "progress"], "plugin knowledge");
+    same(
+        &home,
+        &["drill", "progress"],
+        "drill.progress with plugin knowledge",
+    );
     // The plugin lists one evidence source, so "Connect a work tool" is done.
     same(
         &home,

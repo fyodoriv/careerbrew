@@ -5359,26 +5359,24 @@ fn drill_history(store: &Store, tutor: &Path, items: &[(String, String)]) -> Opt
     use careerbrew_setup::value::from_canon;
     use careerbrew_tutor::{engine, fsrs::CardState};
     let paths = ["cards.json", "attempts.jsonl", "readiness.jsonl"].map(|file| tutor.join(file));
-    let mut present = 0;
     for path in &paths {
         match path.symlink_metadata() {
-            Ok(meta) if meta.is_file() => present += 1,
+            Ok(meta) if meta.is_file() => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             _ => return None,
         }
-    }
-    if present == 0 {
-        return Some(DrillHistory::default());
-    }
-    if present != paths.len() {
-        return None;
     }
     let [states, answers, history] = paths;
     let at = std::panic::catch_unwind(careerbrew_tutor::now).ok()?;
     let mut report = DrillHistory::default();
     let mut cards = std::collections::BTreeMap::new();
+    // `store.read_json(path, {}) or {}`.
     let raw = store.read_json(&states, Canon::Null, false).ok()?;
-    for (id, row) in plain_map(&raw)? {
+    let saved = match &raw {
+        value if !truthy(value) => &[],
+        value => plain_map(value)?.as_slice(),
+    };
+    for (id, row) in saved {
         let Canon::Str(id) = id else { return None };
         let state = CardState::from_json(&from_canon(row)).ok()?;
         report.due += usize::from(state.due <= at);
@@ -5415,19 +5413,71 @@ fn drill_history(store: &Store, tutor: &Path, items: &[(String, String)]) -> Opt
     Some(report)
 }
 
+/// `tutor.items()` after the base bank: plugin knowledge in plugin order,
+/// then the generated gap items. A later item of an id keeps its place.
+fn drill_topics(
+    store: &Store,
+    root: &Path,
+    plugins: &[careerbrew_setup::plugins::Installed],
+) -> Option<Vec<(String, String)>> {
+    let mut by_id = base_topics()?;
+    let mut files: Vec<PathBuf> =
+        careerbrew_setup::redaction::plugin_resources(plugins, "knowledge")?
+            .into_iter()
+            .map(|(_, path)| path)
+            .filter(|path| {
+                matches!(
+                    path.extension().and_then(|ext| ext.to_str()),
+                    Some("yaml" | "yml")
+                )
+            })
+            .collect();
+    files.push(root.join("tutor").join("gap-items.yaml"));
+    for file in files {
+        let data = store.read_yaml(&file, Canon::Null, false).ok()?;
+        if !truthy(&data) {
+            continue;
+        }
+        let items = match get(plain_map(&data)?, "items") {
+            None => continue,
+            Some(Canon::List(items)) => items,
+            Some(_) => return None,
+        };
+        for item in items {
+            let pairs = plain_map(item)?;
+            let (Some(Canon::Str(id)), Some(Canon::Str(topic))) =
+                (get(pairs, "id"), get(pairs, "topic"))
+            else {
+                return None;
+            };
+            if topic.chars().any(char::is_control) {
+                return None;
+            }
+            match by_id.iter_mut().find(|(known, _)| known == id) {
+                Some(slot) => slot.1 = topic.clone(),
+                None => by_id.push((id.clone(), topic.clone())),
+            }
+        }
+    }
+    Some(by_id)
+}
+
 fn drill_progress(ctx: &Ctx) -> Option<Outcome> {
     use careerbrew_reports::charts::{Fmt, Report};
     let root = printed_root(ctx)?;
-    // The chart below reads base topics. Plugin knowledge can add topics.
     let plugins = careerbrew_setup::redaction::installed()?;
-    if !careerbrew_setup::redaction::plugin_resources(&plugins, "knowledge")?.is_empty() {
-        return None;
-    }
     let vault = vault_context()?;
     if vault.root != ctx.root {
         return None;
     }
     let store = vault.store();
+    // A corporate machine blocks the drill group with Python's error.
+    let machine = read_map(&store, &ctx.root.join("machine.yaml"))?;
+    if let Some(Canon::Str(role)) = get(&machine, "role") {
+        if let Some(message) = careerbrew_setup::machine::guard_decision("drill", role) {
+            return ctx.python_error("drill.progress", "roleerror", &message);
+        }
+    }
     personal_role(&store, &ctx.root)?;
     let settings = read_map(&store, &ctx.root.join("settings.yaml"))?;
     if !clock_safe(&settings) {
@@ -5440,22 +5490,26 @@ fn drill_progress(ctx: &Ctx) -> Option<Outcome> {
             return None;
         }
     }
-    if !absent(&tutor.join("gap-items.yaml")) {
-        return None;
-    }
     let page = out_dir.join("progress.html");
     if !(absent(&page) || std::fs::symlink_metadata(&page).is_ok_and(|m| m.is_file())) {
         return None;
     }
-    let items = base_topics()?;
+    let items = drill_topics(&store, &ctx.root, &plugins)?;
     let history = drill_history(&store, &tutor, &items)?;
     let target = if history.mastery.is_empty() {
         0.0
     } else {
-        if get(&settings, "selected_team").is_some() {
-            return None;
-        }
-        let level = match get(&settings, "target_level") {
+        // `config.get("target_level")`: the saved value, else the team
+        // and plugin defaults.
+        let layers;
+        let saved = match get(&settings, "target_level") {
+            Some(value) => Some(value),
+            None => {
+                layers = ctx.team_layers()?;
+                layers.get("target_level").map(|(value, _)| value)
+            }
+        };
+        let level = match saved {
             None => "",
             Some(Canon::Str(level)) => level.as_str(),
             _ => return None,
