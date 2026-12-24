@@ -1967,11 +1967,51 @@
           ],
           "stdout": "sha256:a08a6dd3927c23f4dc268fe553042a3e0dbafe72df40628ae59de75548b3b324"
         },
-        "served": false
+        "served": true
       },
-      "start": "63a7e3fba0a4274d5431568394ed518cecc66c5efb5240d97d391ab5118634ff"
+      "start": "c68908ccf37cf7e92bbac2f050df57a609b39ba2d09fa71d0cd7f42dd317290b"
     },
     "prep_check_matches_python#11": {
+      "answer": {
+        "inputs": "870460d148635548aff0334ac59260c9e6bb05aa6483d8168f0073fc75e536b6",
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"prep.check\";gaps\": 19;score\": 0.0;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"prep.check\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "prep/stripe.json 667 9c082f8df3b928e8",
+            "tutor/attempts.jsonl 76 075a33aef6e0f77e",
+            "tutor/cards.json 178 6e92f75548febf95"
+          ],
+          "stdout": "sha256:741fa2ed200bdae2ad5a7df5dc79aef88b517e018d5bbae8e6d12cd8a2c09077"
+        },
+        "served": true
+      },
+      "start": "2b7e2458b90948aea9129f3442390a3982bb059760716500e3c37a90207800cc"
+    },
+    "prep_check_matches_python#12": {
+      "answer": {
+        "inputs": "8f32dcddd70e5eaf870d536f3b28638571f2bbb3915a27e6bceeff2938654020",
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"interview\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "out/interview-stripe.md 11999 4817a001cf053818",
+            "settings.yaml 43 1b5724344325a5f9"
+          ],
+          "stdout": "sha256:64289546a6a09597d69152b4321e7b35f11499b3ed4b80cb93715c060805d88a"
+        },
+        "served": true
+      },
+      "start": "2f1b6cc624d8119b11e6ac221cdcb02496be8a916074e95c51e3fc3f82369a84"
+    },
+    "prep_check_matches_python#13": {
       "answer": {
         "inputs": "22421ca6fcc9f3e56272b54d9a8efa70db670cea6e80beb4cf6e0391e468bb77",
         "python": {
@@ -1989,7 +2029,7 @@
       },
       "start": "007cd0eed9717c9a8f4f545a2650a6ad069593be045107826243d0700d019911"
     },
-    "prep_check_matches_python#12": {
+    "prep_check_matches_python#14": {
       "answer": {
         "inputs": "c59e1d93331716ee8e0378c298f0e752bfa6daeb9ae7475b5efb928a744e3e89",
         "python": {
@@ -2008,7 +2048,7 @@
       },
       "start": "43d9e07f7667bc46493ccdf12c6e27eb589cbfa3cd9d8cf9c3137e7d0f17304c"
     },
-    "prep_check_matches_python#13": {
+    "prep_check_matches_python#15": {
       "answer": {
         "inputs": "141982a505d5f6ce73a01da7c7fcdcb813969f196da454210c7de7e25bf26b17",
         "python": {
@@ -2027,7 +2067,7 @@
       },
       "start": "2e59e5207d8893a80ad9336d93d69aff8b8904c26f08bb833be3abef04632b8c"
     },
-    "prep_check_matches_python#14": {
+    "prep_check_matches_python#16": {
       "answer": {
         "inputs": "22421ca6fcc9f3e56272b54d9a8efa70db670cea6e80beb4cf6e0391e468bb77",
         "python": {

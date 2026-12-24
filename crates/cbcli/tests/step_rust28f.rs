@@ -327,15 +327,6 @@ fn plan_matches_python() {
         &["jobs", "plan", "--json", "--start", "nope"],
         "plan bad start",
     );
-    let weighted = home(
-        "rust28f-plan-weighted",
-        &[
-            PLAIN,
-            SETTINGS,
-            ("settings.yaml", "jobs_weakest_first: [coding]"),
-        ],
-    );
-    refused(&weighted, &["jobs", "plan", "--json"], "weighted plan");
     let fresh = home("rust28f-plan-fresh", &[ZONE, PLAIN]);
     // Issue 764: with no start the plan is a preview that saves nothing.
     same(
@@ -674,4 +665,47 @@ fn job_search_with_a_plugin() {
     ] {
         same(&h, args, "job-search records with a plugin");
     }
+}
+
+/// The weakest drill area and the last search's funnel take card time.
+#[test]
+fn practice_settings_shape_the_plan_as_python_does() {
+    strict(NOW);
+    let cases: [(&str, &str); 4] = [
+        (
+            "rust28f-weak-area",
+            "timezone: Etc/UTC\njobs_weakest_first: [coding, behavioral]\n",
+        ),
+        (
+            "rust28f-weak-stage",
+            "timezone: Etc/UTC\njobs_last_funnel: [20, 8, 2, 1]\n",
+        ),
+        (
+            "rust28f-weak-both",
+            "timezone: Etc/UTC\njobs_weakest_first: [system-design]\njobs_last_funnel: [10, 9, 1, 0]\n",
+        ),
+        (
+            "rust28f-weak-none",
+            "timezone: Etc/UTC\njobs_weakest_first: []\njobs_last_funnel: [0, 0, 0, 0]\n",
+        ),
+    ];
+    for (id, text) in cases {
+        let files = Box::leak(Box::new([PLAIN, SETTINGS, ("settings.yaml", text)]));
+        let h = home(id, files);
+        same(&h, &["jobs", "plan", "--json"], "weighted plan json");
+        same(&h, &["jobs", "plan"], "weighted plan page");
+        same(&h, &["jobs", "metric", "funnel", "--json"], "funnel json");
+        same(&h, &["jobs", "metric", "funnel"], "funnel text");
+    }
+    let bad = home(
+        "rust28f-weak-bad",
+        &[
+            PLAIN,
+            SETTINGS,
+            ("settings.yaml", "jobs_weakest_first: [singing]\n"),
+        ],
+    );
+    let got = observe(&bad, &["jobs", "plan", "--json"], &Side::Native);
+    assert_eq!(got.code, Some(2), "an unknown drill area");
+    assert!(got.stdout.is_empty() && got.events.is_empty());
 }

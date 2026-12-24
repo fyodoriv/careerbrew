@@ -15,7 +15,6 @@
 //!   exercise attempts and lessons add hours and practice numbers through the
 //!   tutor modules, which stay Python. With neither, every clock is empty and
 //!   both practice numbers are 0.
-//! - plans with owner drill or funnel settings, and the funnel comparison metric;
 //! - a bad date or number, a cap under the plan's week,
 //!   and any value Python would read or print in a way
 //!   this module does not copy byte for byte (a non-ISO date Python still
@@ -36,12 +35,14 @@
 //! The measure itself (`search.compute`) is in `careerbrew_career::search`,
 //! so the web server can use it too (#1356).
 use super::rust18::{ok, py_now_utc, read_map_yaml};
+type Preferences = serde_json::Map<String, serde_json::Value>;
 use super::{run_page, Ctx};
 use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_career::search::{
-    civil, compute, dumps, float_repr, fmt_g, funnel_counts, funnel_json, inputs, pct, py_day,
-    settings, switch_blank, today, Io, Parsed2, Settings, CAP_HOURS_WEEK, J,
+    applications, civil, compute, dumps, float_repr, fmt_g, funnel, funnel_counts, funnel_json,
+    inputs, log_rows, pct, py_day, settings, started, switch_blank, today, tracker_blank, Io,
+    Parsed2, Settings, CAP_HOURS_WEEK, J,
 };
 pub(super) use careerbrew_career::stored::py_round;
 use careerbrew_career::when;
@@ -522,8 +523,189 @@ fn practice_stop() -> Option<Outcome> {
     })
 }
 
+/// `config.JOB_DRILL_AREAS`, with the plan block and command for each.
+const AREAS: &[(&str, &str, &str)] = &[
+    (
+        "coding",
+        "coding drill: practice your weakest area",
+        "careerbrew exercises list",
+    ),
+    (
+        "system-design",
+        "system-design drill: practice your weakest area",
+        "careerbrew ops mode interview/practice",
+    ),
+    (
+        "behavioral",
+        "behavioral drill: practice your weakest area",
+        "careerbrew ops mode interview/practice",
+    ),
+];
+
+const STAGE_PAIRS: [(&str, &str); 3] = [
+    (
+        "applied-to-screen",
+        "applied-to-screen: rehearse a targeted application pitch",
+    ),
+    (
+        "screen-to-onsite",
+        "screen-to-onsite: rehearse a recruiter call",
+    ),
+    (
+        "onsite-to-offer",
+        "onsite-to-offer: rehearse an onsite interview",
+    ),
+];
+
+fn setting_stop(key: &str, what: &str) -> Outcome {
+    Outcome {
+        stdout: String::new(),
+        stderr: format!("error: {key} {what}; set it again with careerbrew config set {key}\n"),
+        code: 2,
+        emit_event: false,
+    }
+}
+
+/// `_saved_funnel`: the `jobs_last_funnel` setting, `None` when it is empty.
+fn last_funnel(preferences: &Preferences) -> Result<Option<[i64; 4]>, Outcome> {
+    let Some(value) = preferences.get("jobs_last_funnel") else {
+        return Ok(None);
+    };
+    let stop = || setting_stop("jobs_last_funnel", "needs four non-increasing stage counts");
+    let items = value.as_array().ok_or_else(stop)?;
+    if items.is_empty() {
+        return Ok(None);
+    }
+    items
+        .iter()
+        .map(|n| n.as_i64().filter(|n| *n <= 999_999_999))
+        .collect::<Option<Vec<_>>>()
+        .and_then(|counts| funnel_counts(&counts))
+        .map(Some)
+        .ok_or_else(stop)
+}
+
+/// `stage_rates`: the pass rate of each step, none when nothing reached it.
+fn stage_rates(counts: [i64; 4]) -> [Option<f64>; 3] {
+    [0, 1, 2].map(|i| (counts[i] != 0).then(|| counts[i + 1] as f64 / counts[i] as f64))
+}
+
+/// `_lowest_stage`: the first step with the lowest rate under 1.
+fn lowest_stage(counts: [i64; 4]) -> Option<usize> {
+    let mut lowest: Option<(usize, f64)> = None;
+    for (stage, rate) in stage_rates(counts).into_iter().enumerate() {
+        if let Some(rate) = rate.filter(|r| *r < 1.0) {
+            if lowest.is_none_or(|(_, low)| rate < low) {
+                lowest = Some((stage, rate));
+            }
+        }
+    }
+    lowest.map(|(stage, _)| stage)
+}
+
+/// `_practice_blocks`.
+fn practice_blocks(preferences: &Preferences) -> Result<Vec<Block>, Outcome> {
+    let mut blocks = Vec::new();
+    if let Some(value) = preferences.get("jobs_weakest_first") {
+        let stop = || setting_stop("jobs_weakest_first", "needs distinct drill areas");
+        let mut seen = Vec::new();
+        for item in value.as_array().ok_or_else(stop)? {
+            let area = item
+                .as_str()
+                .and_then(|name| AREAS.iter().find(|a| a.0 == name))
+                .ok_or_else(stop)?;
+            if seen.contains(area) {
+                return Err(stop());
+            }
+            seen.push(*area);
+        }
+        if let Some(area) = seen.first() {
+            blocks.push((0.75, area.1, area.2));
+        }
+    }
+    if let Some(stage) = last_funnel(preferences)?.and_then(lowest_stage) {
+        blocks.push((
+            0.25,
+            STAGE_PAIRS[stage].1,
+            "careerbrew ops mode interview/practice",
+        ));
+    }
+    Ok(blocks)
+}
+
+/// The card step that is left after the practice blocks take their hours.
+fn cards_step(practice: &[Block]) -> Block {
+    let left = DAILY[0].0 - practice.iter().map(|b| b.0).sum::<f64>();
+    let what = if left == 0.25 {
+        "cards: 15 min of spaced retrieval across the week (mixed topics)"
+    } else if left == 0.5 {
+        "cards: 30 min of spaced retrieval across the week (mixed topics)"
+    } else {
+        "cards: 60 min of spaced retrieval across the week (mixed topics)"
+    };
+    (left, what, DAILY[0].2)
+}
+
+/// `jobs metric funnel`: the pass rates of the last search and this one.
+fn funnel_metric(args: &Parsed, io: &Io, terms: &[String]) -> Option<Outcome> {
+    let preferences = read_map_yaml(&io.root.join("settings.yaml"))?;
+    let saved = match last_funnel(&preferences) {
+        Ok(saved) => saved,
+        Err(stop) => return Some(stop),
+    };
+    tracker_blank(&io.root)?;
+    let today = today(&io.root)?;
+    let since = started(&settings(io)?, &log_rows(io)?, today);
+    let apps = applications(io)?;
+    let baseline = saved.unwrap_or_else(|| funnel(&apps, None, Some(since)));
+    let current = funnel(&apps, Some(since), None);
+    let stage = lowest_stage(baseline);
+    if args.flag("json") {
+        let rates = |counts| {
+            let [screen, onsite, offer] = stage_rates(counts).map(|r| r.map_or(J::Null, J::Float));
+            J::map(vec![
+                (STAGE_PAIRS[0].0, screen),
+                (STAGE_PAIRS[2].0, offer),
+                (STAGE_PAIRS[1].0, onsite),
+            ])
+        };
+        let counts = |c: [i64; 4]| {
+            J::map(vec![
+                ("applied", J::Int(c[0])),
+                ("offer", J::Int(c[3])),
+                ("onsite", J::Int(c[2])),
+                ("screen", J::Int(c[1])),
+            ])
+        };
+        let out = J::map(vec![
+            ("baseline", counts(baseline)),
+            ("baseline_rates", rates(baseline)),
+            ("current", counts(current)),
+            ("current_rates", rates(current)),
+            (
+                "focus_stage",
+                stage.map_or(J::Null, |s| J::str(STAGE_PAIRS[s].0)),
+            ),
+        ]);
+        return ok(dumps(&out, None)? + "\n", 0);
+    }
+    let measured = stage.and_then(|s| Some((s, stage_rates(current)[s]?)));
+    let Some((stage, rate)) = measured else {
+        let text = "no measured pass rate for the previous funnel's weakest stage";
+        return ok(super::say_text(text, terms) + "\n", 1);
+    };
+    let label = super::say_text(
+        &format!("{}: current pass rate", STAGE_PAIRS[stage].0),
+        terms,
+    );
+    ok(format!("{label}\n{}\n", fmt_g(rate)?), 0)
+}
+
 fn metric(args: &Parsed, io: &Io, terms: &[String]) -> Option<Outcome> {
     let name = args.text("name")?;
+    if name == "funnel" {
+        return funnel_metric(args, io, terms);
+    }
     let &(_, unit, what) = METRICS.iter().find(|m| m.0 == name)?;
     let data = compute(io, &public_dir()?)?;
     let value = data.get("values")?.get(name)?.num();
@@ -880,7 +1062,7 @@ struct Week {
     phase: &'static str,
     outcome: &'static str,
     hours: f64,
-    steps: Vec<&'static Block>,
+    steps: Vec<Block>,
 }
 
 /// `runs.search_plan` (`started` is the week-1 day; a preview saves nothing).
@@ -978,11 +1160,10 @@ fn plan(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> 
         return None;
     }
     let preferences = read_map_yaml(&ctx.root.join("settings.yaml"))?;
-    if preferences.contains_key("jobs_weakest_first")
-        || preferences.contains_key("jobs_last_funnel")
-    {
-        return None; // Python allocates the configured practice time before writing the plan.
-    }
+    let practice = match practice_blocks(&preferences) {
+        Ok(practice) => practice,
+        Err(stop) => return Some(stop),
+    };
     let cur = settings(io)?;
     // `start()` runs with `--start`. With no start day set yet the plan is a
     // preview that saves nothing (issue 764) and begins today.
@@ -1004,7 +1185,17 @@ fn plan(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> 
     let mut week_hours = Vec::new();
     for (lo_week, hi_week, phase, outcome, steps) in PHASES {
         for n in *lo_week..=*hi_week {
-            let blocks: Vec<&Block> = steps.iter().chain(DAILY.iter()).collect();
+            let blocks: Vec<Block> = if practice.is_empty() {
+                steps.iter().chain(DAILY).copied().collect()
+            } else {
+                practice
+                    .iter()
+                    .chain(*steps)
+                    .chain(std::iter::once(&cards_step(&practice)))
+                    .chain(&DAILY[1..])
+                    .copied()
+                    .collect()
+            };
             let hours = py_round(blocks.iter().fold(0.0, |a, b| a + b.0), 2);
             week_hours.push(hours);
             let lo = since + 7 * (n - 1);

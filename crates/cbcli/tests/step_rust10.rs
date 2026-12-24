@@ -1255,8 +1255,8 @@ fn add_data(home: &Home, rel: &str, text: &str) {
 fn research_page_reads_a_recorded_page() {
     strict(NOW);
     let mut home = hunt_home("hunt-page", &[(".plaintext", "")]);
-    let recorded = tempfile::tempdir().unwrap();
-    let fixtures = recorded.path().to_path_buf();
+    // Under the home's folder, so a recorded case names the same path each run.
+    let fixtures = home._dir.path().join("page-http");
     let folder = fixtures.join("example.com");
     std::fs::create_dir_all(&folder).unwrap();
     let page = folder.join("careers_loop.html");
