@@ -1099,6 +1099,10 @@ fn today_focus(
 }
 
 pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
+    let show = ctx.business_visibility()?;
+    if show && !super::unowned::utf8_stdout() {
+        return None;
+    }
     own_ladder(ctx)?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
@@ -1154,7 +1158,7 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
     if matches!(next, plan::NextTask::Fallback(_)) {
         return None;
     }
-    let (id, text, reason, kind) = if let plan::NextTask::Gate { index, free } = next {
+    let (id, title, text, reason, kind) = if let plan::NextTask::Gate { index, free } = next {
         let gate = &planner.gates(today.day.0)[index];
         let (text, kind) = if gate.project.is_some() {
             (
@@ -1174,10 +1178,20 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
             }
             _ => gate.reason.clone(),
         };
-        (gate.id.as_str(), text, reason, Some(kind))
+        let title = if show && matches!(home.plan, Plan::Kept(..)) {
+            home.block_titles
+                .iter()
+                .find(|(id, _)| id == &gate.id)?
+                .1
+                .as_str()
+        } else {
+            gate.title.as_str()
+        };
+        (gate.id.as_str(), title, text, reason, Some(kind))
     } else {
         let ranked = &planner.ranked[next.task()?];
-        let id = planner.tasks[ranked.task].id.as_str();
+        let task = &planner.tasks[ranked.task];
+        let id = task.id.as_str();
         let reason = if matches!(next, plan::NextTask::Urgent(_)) {
             planner.reason(ranked)
         } else {
@@ -1199,13 +1213,20 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
             }
         };
         let text = format!("Work on {id} now ({window} min free).");
-        (id, text, reason, None)
+        (id, task.title.as_str(), text, reason, None)
     };
     // The caller redacts line by line. Python passes each message as a whole.
     if (id.contains('\n') || reason.contains('\n')) && !ctx.say_terms()?.is_empty() {
         return None;
     }
-    let mut line = format!("next: {text}\n");
+    let mut line = format!("next: {text}");
+    if show && !title.is_empty() {
+        if title.contains(['\n', '\r']) {
+            return None;
+        }
+        line.push_str(&format!(" — {title}"));
+    }
+    line.push('\n');
     if !reason.is_empty() {
         line.push_str(&format!("why: {reason}\n"));
     }

@@ -100,7 +100,12 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let uses_visibility = matches!(
         name,
-        "day.question.list" | "day.question.close" | "day.history" | "day.handoff" | "day.plan"
+        "day.question.list"
+            | "day.question.close"
+            | "day.history"
+            | "day.handoff"
+            | "day.plan"
+            | "day.next"
     );
     if !uses_visibility && ctx.plugins_grant_business() {
         return None;

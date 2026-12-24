@@ -450,7 +450,7 @@ fn plugin_grant_shows_focus_and_plan_titles() {
             ),
         ],
     });
-    for args in [&["work", "focus"], &["day", "plan"]] {
+    for args in [&["work", "focus"], &["day", "plan"], &["day", "next"]] {
         assert!(assert_same(
             &home,
             args,
