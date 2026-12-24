@@ -196,10 +196,10 @@ fn bad_value(spec: &Spec, flag: &str, word: &str) -> Option<String> {
     }
     match &spec.choices {
         Some(choices) if spec.kind != "int" && !choices.contains(&word) => {
-            let list: Vec<String> = choices.iter().map(|c| format!("'{c}'")).collect();
+            // CPython 3.12.16 prints the choices without quotes.
             Some(format!(
                 "argument {flag}: invalid choice: '{word}' (choose from {})",
-                list.join(", ")
+                choices.join(", ")
             ))
         }
         None if spec.kind == "int" && !is_int(word) => {
@@ -614,15 +614,16 @@ mod tests {
     #[test]
     fn refuses_every_uncertain_form() {
         let r = reg();
+        // A unique prefix names its flag, as in argparse.
+        let near = parse(&r, "work.priority.set", &words("acme --ran=2")).unwrap();
+        assert_eq!(near.int("rank"), Some(2));
         for argv in [
             "acme --rank two",
             "acme --rank=two",
             "acme --rank=",
             "acme --rank=2=3",
-            "acme --ran=2",
             "acme --match=one extra",
             "acme --match=--help",
-            "acme --ran 2",
             "acme --rank -2x",
             "acme extra",
             "--rank 2",

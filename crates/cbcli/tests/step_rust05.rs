@@ -775,16 +775,12 @@ fn config_set_refuses_before_any_write() {
         let before = oracle::control(home, &["approvals", "list"]).files;
         let direct = observe_env(home, args, &Side::Native, &[]);
         let supported = args.len() == 4;
-        assert_eq!(
-            direct.code,
-            Some(if supported { 0 } else { 64 }),
-            "{args:?}"
-        );
+        assert_eq!(direct.code, Some(if supported { 0 } else { 2 }), "{args:?}");
         if !supported {
             assert_eq!(direct.files, before, "{args:?} wrote before refusing");
             assert!(direct.stdout.is_empty() && direct.events.is_empty());
         }
-        assert_same(home, args, supported, "config.set");
+        assert_same(home, args, true, "config.set");
     }
 }
 

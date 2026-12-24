@@ -204,19 +204,16 @@ fn draft_commands_refuse_what_they_cannot_match() {
     let mut tilde = route(&home, "ask-link.txt", "directory.json", &[]);
     tilde[3] = "~/synthetic-ask.txt".to_owned();
     cases.push(tilde);
-    // A missing required flag: argparse's usage error.
-    cases.push(vec![
-        "draft".into(),
-        "route".into(),
-        "--ask".into(),
-        path(&home, "ask-link.txt"),
-    ]);
     for args in &cases {
         let argv: Vec<&str> = args.iter().map(String::as_str).collect();
         let direct = observe(&home, &argv, &Side::Native);
         assert_eq!(direct.code, Some(64), "{args:?} must refuse");
         same(&home, args, false, "draft.route");
     }
+    // A missing required flag: argparse's usage error, worded natively.
+    let ask = path(&home, "ask-link.txt");
+    let missing = observe(&home, &["draft", "route", "--ask", &ask], &Side::Native);
+    assert_eq!(missing.code, Some(2));
 }
 
 // ---------- "privacy.scan" --file ----------

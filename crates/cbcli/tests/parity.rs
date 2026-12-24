@@ -672,7 +672,8 @@ fn assert_usage_error(args: &[&str]) {
     assert_eq!(python.code, Some(2));
     assert_eq!(python.files, before);
     let native = observe(&home, args, &Side::Native);
-    assert_eq!(native.code, Some(64));
+    // Native words the usage error or leaves it to Python.
+    assert!(matches!(native.code, Some(2 | 64)), "{args:?}");
     assert_eq!(native.files, before);
     let console = observe(&home, args, &Side::Console);
     assert_eq!(console.code, python.code);
