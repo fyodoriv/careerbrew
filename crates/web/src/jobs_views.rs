@@ -27,7 +27,7 @@
 
 use crate::json::{self, J};
 use crate::views::Answer;
-use careerbrew_career::career_ops::report_files;
+use careerbrew_career::career_ops::report_files_utf8;
 use careerbrew_career::search::J as Center;
 use careerbrew_career::strategy::{self, Choice, TIERS};
 use careerbrew_policy::text::{is_alnum, is_space};
@@ -295,7 +295,7 @@ pub fn post(ctx: &Context, dist: &Path, path: &str, body: &Value) -> Option<Answ
         _ => std::cmp::Ordering::Equal,
     });
     let knowledge = repo(dist)?.join("knowledge");
-    let plan = strategy::prepare(root, ctx, &knowledge, report_files(root)?, Some(saved))?;
+    let plan = strategy::prepare(root, ctx, &knowledge, report_files_utf8(root)?, Some(saved))?;
 
     if plan.save_with_choice(root, ctx, &file, picks).is_err() {
         return Some(Err((

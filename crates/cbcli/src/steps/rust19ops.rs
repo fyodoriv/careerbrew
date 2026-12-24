@@ -6,6 +6,7 @@ use super::rust18::{peek_map_yaml, same_repo, zone_file_name};
 use super::rust28b::start::which;
 use super::Ctx;
 use crate::{args::Parsed, Outcome};
+use careerbrew_career::search;
 use careerbrew_setup::value::{from_canon, to_canon, yaml_read};
 use careerbrew_vault::{
     canon::Canon,
@@ -46,6 +47,10 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return levels(args, ctx, &terms);
     }
     let result = dispatch(name, args, ctx, &terms)?;
+    // A script writes its own output; there is nothing left to redact.
+    if name == "ops.run" && result.stdout.is_empty() {
+        return Some(result);
+    }
     if result.code == 2 {
         return super::said(result, &terms, super::Said::One);
     }
@@ -78,38 +83,30 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
     let missing = "career-ops is not installed; run `careerbrew ops install`";
     let mark = || {
         if !points_here() {
-            if marker.symlink_metadata().is_ok() {
+            // Writing through a link or into a folder stays with Python.
+            if marker.symlink_metadata().is_ok_and(|m| !m.is_file()) {
                 return None;
             }
-            use std::io::Write;
-            let mut file = fs::OpenOptions::new()
-                .create_new(true)
-                .write(true)
-                .open(&marker)
-                .ok()?;
-            if writeln!(file, "{}", data.display()).is_err() {
+            if fs::write(&marker, format!("{}\n", data.display())).is_err() {
                 return Some(false);
             }
         }
         Some(true)
     };
-    let status = |scan: bool| {
+    let status = |daily: Option<&Daily>| {
         let installed = home.join("package.json").is_file();
         let matches = installed && home.join(".git").exists() && git_head(&home)? == pin;
         let (node, ok) = node_version();
         let marked = installed && points_here();
-        let code = i32::from(scan && !(matches && ok));
+        let code = i32::from(daily.is_some() && !(matches && ok));
         let text = if args.flag("json") {
             let mut result = json!({
                 "tag": tag, "commit": pin, "installed": installed, "head_matches": matches,
                 "home": home.to_str()?, "data_root": data.to_str()?, "data_marker": marked,
                 "node": node, "node_ok": ok
             });
-            if scan {
-                result["daily_scan"] = json!({
-                    "on": false, "last": null, "ok_days": 0, "failed_days": 0,
-                    "lag": {"postings": 0, "median_days": null}
-                });
+            if let Some(daily) = daily {
+                result["daily_scan"] = daily.json.clone();
             }
             json_line(&to_canon(&result)).ok()?
         } else {
@@ -135,11 +132,7 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
             } else {
                 "next: careerbrew ops install\n"
             };
-            let daily = if scan {
-                "  daily scan: off (turn on: careerbrew config set jobs_scan_daily true)\n  last 7 days: 0 ok, 0 failed; no dated postings yet\n"
-            } else {
-                ""
-            };
+            let daily = daily.map_or("", |daily| daily.text.as_str());
             format!("career-ops {tag} ({short}): {state}\n  code: {}\n  data: {}{notice}\n  node: {}{needs}\n{daily}{next}",home.display(),data.display(),node.as_deref().unwrap_or("missing"))
         };
         Some(out(text, code))
@@ -159,12 +152,36 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
             if !installed {
                 return error(missing);
             }
-            None
+            run_script(script, args.list("args"), &home, &data)
         }
         "ops.mode" => {
             let mode = args.text("name")?;
-            if features.contains_key(&format!("lang:{mode}")) {
-                return None;
+            let hint = format!("run it with the career-ops checkout as the working folder; its .career-ops-data file sends every write to {}", data.display());
+            if features
+                .get(&format!("lang:{mode}"))
+                .is_some_and(|v| v["via"] == "mode")
+            {
+                if !installed {
+                    return error(missing);
+                }
+                if !mark()? {
+                    return error("could not write the career-ops data marker");
+                }
+                let directory = home.join("modes").join(mode);
+                let mut prompts = Vec::new();
+                prompt_files(&directory, &mut prompts)?;
+                prompts.sort();
+                if prompts.is_empty() {
+                    return error(&format!(
+                        "{} has no prompts; run `careerbrew ops install`",
+                        directory.display()
+                    ));
+                }
+                let list = prompts
+                    .iter()
+                    .map(|p| p.to_str().map(|p| format!("{p}\n")))
+                    .collect::<Option<String>>()?;
+                return Some(out(format!("{list}{}", super::say_text(&hint, terms)), 0));
             }
             if features
                 .get(&format!("mode:{mode}"))
@@ -185,13 +202,15 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
             } else {
                 modes.join(format!("{mode}.md"))
             };
-            if !path.is_file() {
-                return None;
-            }
             if !mark()? {
                 return error("could not write the career-ops data marker");
             }
-            let hint = format!("run it with the career-ops checkout as the working folder; its .career-ops-data file sends every write to {}", data.display());
+            if !path.is_file() {
+                return error(&format!(
+                    "{} is missing; run `careerbrew ops install`",
+                    path.display()
+                ));
+            }
             Some(out(
                 format!("{}\n{}", path.display(), super::say_text(&hint, terms)),
                 0,
@@ -208,42 +227,278 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
                 return error(&format!("career-ops needs {REQUIREMENT}; found {}. Install it (brew install node) and run `careerbrew ops install` again",node.as_deref().unwrap_or("None")));
             }
             if !installed {
-                return None;
+                let upstream = manifest["upstream"].as_str()?;
+                fs::create_dir_all(&home).ok()?;
+                // From this write onward no exit may send the run to Python.
+                if let Err(message) = fetch_checkout(&home, upstream, pin) {
+                    return error(&message);
+                }
             }
-            let head = git_head(&home)?;
+            let head = git_head(&home).unwrap_or_default();
             if head == pin {
-                if !mark()? {
+                let marked = match mark() {
+                    None if installed => return None,
+                    marked => marked == Some(true),
+                };
+                if !marked {
                     return error("could not write the career-ops data marker");
                 }
                 // From the first write onward no exit may trigger a replay.
                 if let Err(message) = install_dependencies(&home, &data) {
                     return error(&message);
                 }
-                return status(false).or_else(|| error("could not read the installed status"));
+                return status(None).or_else(|| error("could not read the installed status"));
             }
-            let found = if head.is_empty() {
-                "no commit"
-            } else {
-                head.get(..head.len().min(12))?
+            let found = match head.get(..head.len().min(12)) {
+                Some("") | None => "no commit",
+                Some(found) => found,
             };
             error(&format!("{} is at {found}, not the pinned {short} ({tag}); remove that folder and run `careerbrew ops install` again",home.display()))
         }
         "ops.status" => {
-            // The daily scan history and custom scan policy belong to the scan reader.
-            if ctx.root.join("jobs/daily-scan.json").exists()
-                || data.join("data/scan-history.tsv").is_file()
-                || peek_map_yaml(&ctx.root.join("settings.yaml"))?.contains_key("jobs_scan_daily")
-            {
-                return None;
-            }
             // Python stops on a time zone it does not know.
             zone_file_name(ctx)?;
-            let result = status(true)?;
+            let daily = match daily_scan(ctx, &data)? {
+                Ok(daily) => daily,
+                Err(stop) => return Some(stop),
+            };
+            let result = status(Some(&daily))?;
             fs::create_dir_all(ctx.root.join("jobs")).ok()?;
             Some(result)
         }
         _ => None,
     }
+}
+
+/// `career_ops.run` in a terminal or a pipe: `npm run` on the careerbrew
+/// data root, sharing this process's streams.
+fn run_script(script: &str, args: &[String], home: &Path, data: &Path) -> Option<Outcome> {
+    use std::os::unix::process::ExitStatusExt;
+    let args = match args.first() {
+        Some(first) if first == "--" => &args[1..],
+        _ => args,
+    };
+    let mut args = args.to_vec();
+    if script == "liveness" {
+        absolute_files(&mut args)?;
+    }
+    let mut command = Command::new("npm");
+    command.args(["run", "--silent", script]);
+    if !args.is_empty() {
+        command.arg("--").args(&args);
+    }
+    command.current_dir(home).env("CAREER_OPS_ROOT", data);
+    // The console's own hand-over settings are not the script's.
+    for name in ["HANDOFF", "PYTHON", "REASON", "REPO", "STDOUT_TTY"] {
+        command.env_remove(format!("CAREERBREW_NATIVE_{name}"));
+    }
+    let status = command.status().ok()?;
+    let code = status
+        .code()
+        .unwrap_or_else(|| 128 + status.signal().unwrap_or(0));
+    Some(Outcome {
+        stdout: String::new(),
+        stderr: String::new(),
+        // The console reads 64 as "run it in Python": never run a script twice.
+        code: if code == crate::UNSUPPORTED { 1 } else { code },
+        emit_event: true,
+    })
+}
+
+/// `--file` paths stay relative to the caller's folder, not the checkout's.
+fn absolute_files(args: &mut [String]) -> Option<()> {
+    let here = env::current_dir().ok()?;
+    for i in 0..args.len() {
+        let (prefix, value) = match args[i].strip_prefix("--file=") {
+            Some(value) => ("--file=", value.to_owned()),
+            None if i > 0 && args[i - 1] == "--file" => ("", args[i].clone()),
+            None => continue,
+        };
+        if value.trim().is_empty() || value.starts_with("--") {
+            continue;
+        }
+        let full: PathBuf = here.join(value).components().collect();
+        args[i] = format!("{prefix}{}", full.to_str()?);
+    }
+    Some(())
+}
+
+/// The prompts of a language folder: `rglob("*.md")` without the README and
+/// the `_` files. A missing folder has none.
+fn prompt_files(folder: &Path, out: &mut Vec<PathBuf>) -> Option<()> {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return (!folder.exists()).then_some(());
+    };
+    for entry in entries {
+        let entry = entry.ok()?;
+        let path = entry.path();
+        if entry.file_type().ok()?.is_dir() {
+            prompt_files(&path, out)?;
+        }
+        let name = entry.file_name();
+        let name = name.to_str()?;
+        if name.ends_with(".md") && name != "README.md" && !name.starts_with('_') && path.is_file()
+        {
+            out.push(path);
+        }
+    }
+    Some(())
+}
+
+/// The daily scan of `ops status` (`career_ops.scan_status`), as the JSON
+/// value and as its text lines.
+struct Daily {
+    json: Value,
+    text: String,
+}
+
+/// `date.fromisoformat(text.strip()[:10])`. `Some(None)` is a text it
+/// rejects; None is another date spelling, which Python reads.
+fn iso_day(text: &str) -> Option<Option<i64>> {
+    let text: String = text.trim().chars().take(10).collect();
+    let dashed = text.len() == 10
+        && text.bytes().enumerate().all(|(i, c)| match i {
+            4 | 7 => c == b'-',
+            _ => c.is_ascii_digit(),
+        });
+    if dashed {
+        return Some(search::day_number(&text).filter(|day| search::civil(*day) == text));
+    }
+    if text.bytes().take(4).filter(u8::is_ascii_digit).count() == 4 {
+        return None;
+    }
+    Some(None)
+}
+
+/// `scan_lag`: postings added in the last week and the days each took.
+fn scan_lag(text: &str, today: i64) -> Option<Vec<i64>> {
+    let mut columns = [Some(1), Some(5), Some(8)];
+    let mut lags = Vec::new();
+    for (i, line) in careerbrew_day::splitlines(text).iter().enumerate() {
+        let cells: Vec<&str> = line.split('\t').collect();
+        if i == 0 && cells.first().is_some_and(|c| c.trim() == "url") {
+            columns = ["first_seen", "status", "posted_at"]
+                .map(|name| cells.iter().position(|c| *c == name));
+            continue;
+        }
+        let [seen, status, posted] =
+            columns.map(|column| column.and_then(|c| cells.get(c)).copied().unwrap_or(""));
+        if !matches!(status.trim(), "" | "added") {
+            continue;
+        }
+        if let (Some(seen), Some(posted)) = (iso_day(seen)?, iso_day(posted)?) {
+            if (0..7).contains(&(today - seen)) {
+                lags.push((seen - posted).max(0));
+            }
+        }
+    }
+    lags.sort_unstable();
+    Some(lags)
+}
+
+fn daily_scan(ctx: &Ctx, data: &Path) -> Option<Result<Daily, Outcome>> {
+    let settings = peek_map_yaml(&ctx.root.join("settings.yaml"))?;
+    let on = match settings.get("jobs_scan_daily") {
+        None => false,
+        Some(value) => value.as_bool()?,
+    };
+    let damaged = || {
+        error("the saved daily scan record is damaged; remove jobs/daily-scan.json and let the next scan write it")
+            .map(Err)
+    };
+    let path = ctx.root.join("jobs").join("daily-scan.json");
+    let record = if path.exists() {
+        let vault = Context::from_env().ok()?;
+        let Ok(record) = vault.store().read_json(&path, Canon::Map(vec![]), false) else {
+            return damaged();
+        };
+        from_canon(&record)
+    } else {
+        json!({})
+    };
+    let runs: Vec<&Value> = match record.get("runs") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Array(rows)) => rows
+            .iter()
+            .filter(|row| match row.get("day") {
+                None | Some(Value::Null) => false,
+                Some(Value::String(day)) => !day.is_empty(),
+                Some(_) => true,
+            })
+            .collect(),
+        Some(_) => return damaged(),
+    };
+    let today = search::today(&ctx.root)?;
+    let (mut ok_days, mut failed_days) = (0, 0);
+    for row in &runs {
+        let Some(day) = row["day"].as_str() else {
+            return damaged();
+        };
+        if iso_day(day)?.is_some_and(|day| (0..7).contains(&(today - day))) {
+            if row["result"] == "ok" {
+                ok_days += 1;
+            } else {
+                failed_days += 1;
+            }
+        }
+    }
+    let mut text = format!(
+        "  daily scan: {}\n",
+        if on {
+            "on"
+        } else {
+            "off (turn on: careerbrew config set jobs_scan_daily true)"
+        }
+    );
+    let last = runs.last();
+    if let Some(last) = last {
+        let (Some(at), Some(result)) = (last["at"].as_str(), last["result"].as_str()) else {
+            return damaged();
+        };
+        let got = match &last["added"] {
+            Value::Number(n) if !n.is_f64() => format!("{n} new posting(s) passed the filters"),
+            Value::Bool(_) => return damaged(),
+            _ => match &last["error"] {
+                Value::String(e) if !e.is_empty() => format!("error {e}"),
+                Value::String(_) | Value::Null => "error unknown".to_owned(),
+                _ => return damaged(),
+            },
+        };
+        text.push_str(&format!("  last scan: {at} {result}: {got}\n"));
+    }
+    let history = data.join("data").join("scan-history.tsv");
+    let lags = if history.is_file() {
+        scan_lag(&String::from_utf8_lossy(&fs::read(history).ok()?), today)?
+    } else {
+        Vec::new()
+    };
+    let n = lags.len();
+    let (median, shown) = if n == 0 {
+        (Value::Null, "no dated postings yet".to_owned())
+    } else {
+        // `statistics.median`: the middle number, or the mean of two.
+        let (median, value) = if n % 2 == 1 {
+            (json!(lags[n / 2]), lags[n / 2] as f64)
+        } else {
+            let mean = (lags[n / 2 - 1] + lags[n / 2]) as f64 / 2.0;
+            (json!(mean), mean)
+        };
+        let shown = format!(
+            "median posting-to-scan lag {} day(s) over {n} posting(s)",
+            search::fmt_g(value)?
+        );
+        (median, shown)
+    };
+    text.push_str(&format!(
+        "  last 7 days: {ok_days} ok, {failed_days} failed; {shown}\n"
+    ));
+    Some(Ok(Daily {
+        json: json!({
+            "on": on, "last": last, "ok_days": ok_days, "failed_days": failed_days,
+            "lag": {"postings": n, "median_days": median}
+        }),
+        text,
+    }))
 }
 
 fn install_dependencies(home: &Path, data: &Path) -> Result<(), String> {
@@ -268,6 +523,33 @@ fn install_dependencies(home: &Path, data: &Path) -> Result<(), String> {
         file.set_modified(std::time::SystemTime::now())
     };
     disable().map_err(|_| "could not disable community prompts".to_owned())
+}
+
+/// Fetch the exact pinned commit: it may be a fix that is ahead of the tag.
+fn fetch_checkout(home: &Path, upstream: &str, pin: &str) -> Result<(), String> {
+    use std::os::unix::process::ExitStatusExt;
+    let step = |what: &str, args: &[&str]| {
+        let exit = Command::new("git")
+            .arg("-C")
+            .arg(home)
+            .args(args)
+            .status()
+            .map_err(|_| format!("could not run {what}"))?;
+        if exit.success() {
+            return Ok(());
+        }
+        let code = exit.code().unwrap_or_else(|| -exit.signal().unwrap_or(1));
+        Err(format!("{what} failed with exit {code}"))
+    };
+    if !home.join(".git").exists() {
+        step("git init", &["init", "--quiet"])?;
+        step("git remote add", &["remote", "add", "origin", upstream])?;
+    }
+    step(
+        "git fetch",
+        &["fetch", "--quiet", "--depth", "1", "origin", pin],
+    )?;
+    step("git checkout", &["checkout", "--quiet", "FETCH_HEAD"])
 }
 
 fn error(message: &str) -> Option<Outcome> {

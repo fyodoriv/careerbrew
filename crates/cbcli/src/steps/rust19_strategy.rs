@@ -4,7 +4,7 @@ use crate::args::Parsed;
 use crate::steps::rust18::{emit, ok, same_repo};
 use crate::steps::{say_text, Ctx};
 use crate::Outcome;
-use careerbrew_career::career_ops::{report_files, ReportFile};
+use careerbrew_career::career_ops::{report_files_utf8, ReportFile};
 use careerbrew_career::stored::float_repr;
 use careerbrew_career::strategy::{self, TIERS};
 use careerbrew_vault::{atomic::StoreError, transfer::Context};
@@ -52,7 +52,7 @@ fn summary(
 
 /// The plan and what the CLI prints for it, built before any write.
 fn printed(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<(Plan, String)> {
-    let plan = prepare(ctx, io.ctx, report_files(&ctx.root)?)?;
+    let plan = prepare(ctx, io.ctx, report_files_utf8(&ctx.root)?)?;
     let stdout = if args.flag("json") {
         plan.0.json.clone() + "\n"
     } else {
@@ -85,7 +85,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option
 /// Refuse before changes.check writes its snapshot. With no evaluation
 /// reports Python skips the build entirely, including its settings reads.
 pub(in crate::steps) fn prepare_page_strategy(ctx: &Ctx, vault: &Context) -> Option<Option<Plan>> {
-    let files = report_files(&ctx.root)?;
+    let files = report_files_utf8(&ctx.root)?;
     if files.is_empty() {
         return Some(None);
     }
