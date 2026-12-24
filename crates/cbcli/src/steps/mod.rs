@@ -220,10 +220,10 @@ impl Ctx<'_> {
         shown
     }
 
-    /// Check terminal writes before reading plugin policy or taking a lock.
-    /// Off a terminal each writer keeps its existing policy and output.
+    /// Check terminal writes before taking a lock. The result describes the
+    /// terminal only, including for commands that print local secrets.
     pub fn terminal_write(&self) -> Option<bool> {
-        if !self.shows_business()? {
+        if !self.terminal() {
             return Some(false);
         }
         if !unowned::utf8_stdout() {

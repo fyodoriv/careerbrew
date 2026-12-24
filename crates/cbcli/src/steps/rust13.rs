@@ -90,10 +90,14 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if matches!(name, "work.promo" | "work.feed.add") && ctx.incomplete_feed_plugins() {
         return None;
     }
-    let show_name = name == "work.team.add" && ctx.terminal_write()?;
+    let show_name = name == "work.team.add" && ctx.business_visibility()?;
+    if show_name && (!super::unowned::utf8_stdout() || ctx.terminal_write().is_none()) {
+        return None;
+    }
     let reads_visibility = matches!(
         name,
         "work.team.list"
+            | "work.team.add"
             | "work.team.feed"
             | "work.feed.show"
             | "work.feed.links"

@@ -12873,3 +12873,5 @@ The work plan, standup report and day logs show business text according to the t
 Day handoff reads use terminal access or a plugin business reading grant, with the same redaction as Python for text views.
 
 Opening a work session decides whether to show the project brief before changing the session records.
+
+Adding a teammate uses the installed read grant for its confirmation and keeps plugin terms redacted.

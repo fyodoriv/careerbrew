@@ -114,6 +114,26 @@ fn feed_visibility_and_plugin_terms_match_python() {
 }
 
 #[test]
+fn adding_a_teammate_uses_the_business_grant() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "team-add-business",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: &[PLAIN],
+    });
+    let args = ["work", "team", "add", "Still working"];
+    assert!(assert_same(
+        &home,
+        &args,
+        true,
+        "team add with business grant"
+    ));
+    assert_same_tty(&home, &args, "team add from a plugin terminal");
+    let result = observe(&home, &args, &Side::Native);
+    assert!(result.stdout.contains("Still [REDACTED]"), "{result:?}");
+}
+
+#[test]
 fn feed_commands_refuse_what_they_cannot_repeat() {
     strict(NOW);
     // The owner's own rules file: Python prints them first.
