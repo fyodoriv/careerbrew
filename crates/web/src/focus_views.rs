@@ -209,20 +209,24 @@ struct StaleSource {
 /// `projects.stale_sources()`: never checked first, then oldest.
 fn stale_sources(ctx: &Context, now: &DateTime<FixedOffset>) -> Option<Vec<StaleSource>> {
     let file = read_stored(ctx, "work/projects.yaml", true)?;
+    stale_sources_in(ctx, now, &file)
+}
+
+fn stale_sources_in(
+    ctx: &Context,
+    now: &DateTime<FixedOffset>,
+    file: &Canon,
+) -> Option<Vec<StaleSource>> {
     let readers = Readers::load(&careerbrew_setup::plugins::installed().ok()?)?;
     let mut rows = Vec::new();
-    for (name, project) in projects(&file)? {
+    for (name, project) in projects(file)? {
         let (Canon::Str(name), Canon::Map(record)) = (name, project) else {
             return None;
         };
         if !unique(record) {
             return None;
         }
-        let limit: i64 = match mget(record, "stale_after_days") {
-            None => 7,
-            Some(Canon::Int(days)) => days.to_string().parse().ok()?,
-            Some(_) => return None,
-        };
+        let limit = careerbrew_projects::views::stale_days(mget(record, "stale_after_days"))?;
         if mget(record, "archived_at").is_some_and(truthy) {
             continue;
         }
@@ -301,8 +305,18 @@ pub(crate) fn stale(ctx: &Context, now: &DateTime<FixedOffset>) -> Option<J> {
 
 /// The five oldest sources shown in the day log.
 pub fn day_housekeeping(ctx: &Context, now: &DateTime<FixedOffset>) -> Option<Vec<String>> {
+    let file = read_stored(ctx, "work/projects.yaml", true)?;
+    day_housekeeping_in(ctx, now, &file)
+}
+
+/// Build the same notes from a project file staged under its write lock.
+pub fn day_housekeeping_in(
+    ctx: &Context,
+    now: &DateTime<FixedOffset>,
+    file: &Canon,
+) -> Option<Vec<String>> {
     Some(
-        stale_sources(ctx, now)?
+        stale_sources_in(ctx, now, file)?
             .into_iter()
             .take(5)
             .map(|source| {

@@ -336,12 +336,154 @@ fn work_answers_as_python_on_every_home() {
             queued_promise_close(&home);
         }
     }
-    team_standup();
+    recorded_standup(include_str!("fixtures/web_team_standup.json"), PINNED);
+    recorded_standup(
+        include_str!("fixtures/web_standup_clock.json"),
+        "2026-03-08T03:25:00-04:00",
+    );
+    source_health();
+    locked_decision_views();
+    saved_activity();
 }
 
-fn team_standup() {
-    let fixture: Value =
-        serde_json::from_str(include_str!("fixtures/web_team_standup.json")).unwrap();
+fn saved_activity() {
+    let case: Value =
+        serde_json::from_str(include_str!("fixtures/web_saved_activity.json")).unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join("data");
+    for (name, content) in case["before"].as_object().unwrap() {
+        let path = root.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, content.as_str().unwrap()).unwrap();
+    }
+    clock(case["now"].as_str().unwrap(), "America/Toronto");
+    std::env::set_var("HOME", home.path());
+    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
+    std::env::set_var("CAREERBREW_NOTIFY", "off");
+    std::env::set_var("CAREERBREW_EVENTS", "off");
+    let state = State::new(
+        Context::from_env().unwrap(),
+        PORT,
+        Some(TOKEN.to_owned()),
+        home.path().join("dist"),
+    );
+    for key in ["agents", "notifications"] {
+        let (status, view) = promise_request(&state, "GET", &format!("/api/{key}"));
+        assert_eq!(status, 200, "{key}");
+        assert_eq!(view, case[key], "{key}");
+    }
+    let (status, view) = promise_request(&state, "POST", case["route"].as_str().unwrap());
+    assert_eq!(status, 200);
+    assert_eq!(view, case["answer"]);
+    assert_eq!(
+        std::fs::read_to_string(root.join("day/notifications.json")).unwrap(),
+        case["saved"].as_str().unwrap()
+    );
+}
+
+fn locked_decision_views() {
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("fixtures/web_locked_decision_views.json")).unwrap();
+    assert_eq!(cases.len(), 15);
+    for case in cases {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().join("data");
+        for (name, content) in case["before"].as_object().unwrap() {
+            let path = root.join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, content.as_str().unwrap()).unwrap();
+        }
+        for (name, text) in case["home_files"].as_object().into_iter().flatten() {
+            let path = home.path().join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text.as_str().unwrap()).unwrap();
+        }
+        let http = home.path().join("http");
+        if http.is_dir() {
+            std::env::set_var("CAREERBREW_HTTP_FIXTURES", http);
+            std::env::set_var("SYNTHETIC_OUTLOOK", "synthetic-calendar");
+        }
+        clock("2026-11-20T10:00", "UTC");
+        std::env::set_var("HOME", home.path());
+        std::env::set_var("CAREERBREW_HOME", &root);
+        std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
+        std::env::set_var("CAREERBREW_EVENTS", "on");
+        std::env::set_var("CAREERBREW_NOTIFY", "off");
+        let state = State::new(
+            Context::from_env().unwrap(),
+            PORT,
+            Some(TOKEN.to_owned()),
+            home.path().join("dist"),
+        );
+        let route = case["route"].as_str().unwrap();
+        let body = case["body"].as_str().unwrap_or_default();
+        let method = case["method"].as_str().unwrap_or("POST");
+        let (status, answer) = decision_request(&state, method, route, body.as_bytes());
+        std::env::remove_var("CAREERBREW_HTTP_FIXTURES");
+        std::env::remove_var("SYNTHETIC_OUTLOOK");
+        assert_eq!(serde_json::json!(status), case["status"], "{route}");
+        // Some cases keep the Python body as its JSON text.
+        let expected = case["answer"].as_str().map_or_else(
+            || case["answer"].clone(),
+            |body| serde_json::from_str(body).unwrap(),
+        );
+        assert_eq!(answer, expected, "{route}");
+        for (name, content) in case["files"].as_object().unwrap() {
+            assert_eq!(
+                std::fs::read_to_string(root.join(name)).unwrap(),
+                content.as_str().unwrap(),
+                "{route} {name}"
+            );
+        }
+        let log = std::fs::read_to_string(root.join("logs/events.jsonl")).unwrap_or_default();
+        let events: Vec<Value> = log
+            .lines()
+            .filter_map(|line| {
+                let mut event: Value = serde_json::from_str(line).unwrap();
+                let event_map = event.as_object_mut().unwrap();
+                if event_map.get("event").and_then(Value::as_str) == Some("web.api") {
+                    return None;
+                }
+                for field in ["ts", "ms", "v"] {
+                    event_map.remove(field);
+                }
+                Some(event)
+            })
+            .collect();
+        assert_eq!(&events, case["events"].as_array().unwrap(), "{route}");
+    }
+}
+
+fn source_health() {
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("fixtures/web_source_health.json")).unwrap();
+    assert_eq!(cases.len(), 2);
+    for case in cases {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().join("data");
+        for (name, content) in case["files"].as_object().unwrap() {
+            let path = root.join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, content.as_str().unwrap()).unwrap();
+        }
+        clock("2026-11-20T10:00:00.123456+00:00", "UTC");
+        std::env::set_var("HOME", home.path());
+        std::env::set_var("CAREERBREW_HOME", &root);
+        std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
+        let state = State::new(
+            Context::from_env().unwrap(),
+            PORT,
+            Some(TOKEN.to_owned()),
+            home.path().join("dist"),
+        );
+        let (answer, _) = get_at(&state, "/api/feed/health").expect("native source health");
+        assert_eq!(answer, case["answer"].as_str().unwrap(), "{}", case["mode"]);
+    }
+}
+
+fn recorded_standup(fixture: &str, now: &str) {
+    let fixture: Value = serde_json::from_str(fixture).unwrap();
     let home = tempfile::tempdir().unwrap();
     let root = home.path().join("data");
     for (name, text) in fixture["files"].as_object().unwrap() {
@@ -352,7 +494,7 @@ fn team_standup() {
     std::env::set_var("HOME", home.path());
     std::env::set_var("CAREERBREW_HOME", &root);
     std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
-    clock(PINNED, "UTC");
+    clock(now, "UTC");
     let state = State::new(
         Context::from_env().unwrap(),
         PORT,
@@ -514,17 +656,21 @@ fn damaged(home: &Home) {
 }
 
 fn promise_request(state: &State, method: &str, target: &str) -> (u16, Value) {
+    decision_request(state, method, target, b"")
+}
+
+fn decision_request(state: &State, method: &str, target: &str, body: &[u8]) -> (u16, Value) {
     let request = Request {
         method: method.into(),
         target: target.into(),
         headers: vec![
             ("Host".into(), format!("127.0.0.1:{PORT}")),
             ("X-Careerbrew-Token".into(), TOKEN.to_owned()),
-            ("Content-Length".into(), "0".into()),
+            ("Content-Length".into(), body.len().to_string()),
         ],
         http09: false,
     };
-    let Outcome::Answer(answer) = state.handle(&request, b"") else {
+    let Outcome::Answer(answer) = state.handle(&request, body) else {
         panic!("{method} {target} handed over");
     };
     (answer.status, serde_json::from_slice(&answer.body).unwrap())
@@ -543,14 +689,61 @@ fn queued_promise_close(home: &Home) {
     let (status, promises) = promise_request(&state, "GET", "/api/promises");
     assert_eq!(status, 200);
     assert_eq!(promises["promises"][0]["name"], "synthetic");
-    let replacement = "projects:\n  synthetic: {kind: project, title: Synthetic title}\n";
     let target = "/api/promises/%73ynthetic/done";
-    std::thread::scope(|scope| {
-        let lock = careerbrew_vault::lock::acquire_exact(&careerbrew_vault::lock::lock_path(&path))
-            .unwrap();
+    let lock = careerbrew_vault::lock::lock_path(&path);
+    let replacements = [
+        (
+            "projects:\n  synthetic: {kind: project, title: Synthetic title}\n",
+            400,
+            "no promise synthetic",
+        ),
+        (
+            "projects:\n  synthetic: {kind: promise, title: Replacement promise, sources: []}\n",
+            409,
+            "the promise changed",
+        ),
+    ];
+    for (replacement, expected_status, message) in replacements {
+        std::fs::write(&path, promise).unwrap();
+        let (status, body) = queued_replacement(&state, &path, &lock, target, replacement);
+        assert_eq!(status, expected_status, "{body}");
+        assert!(body["error"].as_str().unwrap().contains(message));
+    }
+
+    let path = home.data.join("day/notifications.json");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(
+        &path,
+        r#"{"items":[{"id":"sample","status":"new"}],"popups":[]}"#,
+    )
+    .unwrap();
+    let replacement =
+        r#"{"items":[{"id":"sample","status":"new","headline":"Replacement notice"}],"popups":[]}"#;
+    let (status, body) = queued_replacement(
+        &state,
+        &path,
+        &home.data.join("day/notifications.lock"),
+        "/api/notifications/sample/read",
+        replacement,
+    );
+    assert_eq!(status, 409, "{body}");
+    assert!(body["error"]
+        .as_str()
+        .unwrap()
+        .contains("the notification changed"));
+}
+
+fn queued_replacement(
+    state: &State,
+    path: &std::path::Path,
+    lock: &std::path::Path,
+    target: &str,
+    replacement: &str,
+) -> (u16, Value) {
+    let answer = std::thread::scope(|scope| {
+        let lock = careerbrew_vault::lock::acquire_exact(lock).unwrap();
         let (started_tx, started_rx) = std::sync::mpsc::channel();
         let (done_tx, done_rx) = std::sync::mpsc::channel();
-        let state = &state;
         scope.spawn(move || {
             started_tx.send(()).unwrap();
             done_tx
@@ -559,20 +752,16 @@ fn queued_promise_close(home: &Home) {
         });
         started_rx.recv().unwrap();
         let waiting = done_rx.recv_timeout(std::time::Duration::from_millis(100));
-        std::fs::write(&path, replacement).unwrap();
+        std::fs::write(path, replacement).unwrap();
         drop(lock);
         assert!(
             matches!(waiting, Err(std::sync::mpsc::RecvTimeoutError::Timeout)),
             "{waiting:?}"
         );
-        let (status, body) = done_rx.recv().unwrap();
-        assert_eq!(status, 400);
-        assert!(body["error"]
-            .as_str()
-            .unwrap()
-            .contains("no promise synthetic"));
+        done_rx.recv().unwrap()
     });
     assert_eq!(std::fs::read_to_string(path).unwrap(), replacement);
+    answer
 }
 
 #[test]

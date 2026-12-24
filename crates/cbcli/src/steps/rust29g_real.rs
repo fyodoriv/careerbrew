@@ -255,8 +255,9 @@ fn open_question(fields: &[(Canon, Canon)], wide: bool) -> Option<Option<OpenQue
             Some(Some((text.clone(), key)))
         }
         Canon::Str(kind) if kind == "proposal" => match field(fields, "kind") {
-            Some(Canon::Str(kind)) if matches!(kind.as_str(), "agent-task" | "goal") => Some(None),
-            Some(Canon::Str(kind)) if wide && kind == "source" => Some(None),
+            Some(Canon::Str(kind)) if wide || matches!(kind.as_str(), "agent-task" | "goal") => {
+                Some(None)
+            }
             _ => None,
         },
         _ => None,

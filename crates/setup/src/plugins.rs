@@ -1274,13 +1274,13 @@ fn check_commands(name: &str, manifest: &Value, root: &Path, lock: &Value) -> Re
 /// Python's refusal before a write: an owned legacy command differs from its
 /// installed source. The caller holds the plugin lock.
 pub fn check_legacy_commands(name: &str) -> Result<()> {
-    legacy_commands(name, &read_lock(&context()?)?, false)
+    legacy_commands(name, &read_lock(&context()?, true)?, false)
 }
 
 /// Python's `_migrate_legacy_commands`: archive each owned legacy command,
 /// then remove it. The caller holds the plugin lock.
 pub fn migrate_legacy_commands(name: &str) -> Result<()> {
-    legacy_commands(name, &read_lock(&context()?)?, true)
+    legacy_commands(name, &read_lock(&context()?, true)?, true)
 }
 
 fn migrate_legacy(name: &str, lock: &Value) -> Result<()> {

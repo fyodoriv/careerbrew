@@ -656,6 +656,39 @@ fn run(
     ))
 }
 
+/// Read a local tool's output under the caller's deadline.
+pub fn read_tool(command: Command, limit: Duration) -> Option<String> {
+    match run(command, None, limit).ok()? {
+        (true, output) => Some(output),
+        _ => None,
+    }
+}
+
+/// Give a local reader a request on stdin under the caller's deadline.
+pub fn read_tool_input(command: Command, input: &str, limit: Duration) -> Option<String> {
+    let (ok, output) = run(command, Some(input), limit).ok()?;
+    ok.then_some(output)
+}
+
+/// Read a local repository without inheriting a Git hook's repository state.
+pub fn git_read(path: &std::path::Path, args: &[&str]) -> Option<String> {
+    let mut command = Command::new("git");
+    command.arg("-C").arg(path).args(args);
+    for (key, _) in std::env::vars_os() {
+        if key.to_string_lossy().starts_with("GIT_") {
+            command.env_remove(key);
+        }
+    }
+    match run(command, None, Duration::from_secs(30)).ok()? {
+        (true, output) => Some(
+            output
+                .trim_matches(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
+                .to_owned(),
+        ),
+        _ => Some(String::new()),
+    }
+}
+
 /// The absolute target of a `Location` header; None for a form this client
 /// does not follow.
 fn target(source: &str, location: &str) -> Option<String> {

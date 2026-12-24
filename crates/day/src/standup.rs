@@ -134,8 +134,7 @@ pub fn cfg(root: &Path) -> Option<StandupCfg> {
     })
 }
 
-/// `standup.window(now)`, or None when Python would raise or when the
-/// start day has a UTC offset change (its wall time could read two ways).
+/// `standup.window(now)`, using the standup zone and the local schedule.
 pub fn window(root: &Path, cfg: &StandupCfg) -> Option<StandupWindow> {
     let tz = when::zone(&cfg.tz).ok()?;
     let end = when::into(&py_now(root)?, tz);
@@ -152,16 +151,6 @@ pub fn window(root: &Path, cfg: &StandupCfg) -> Option<StandupWindow> {
             let start_wall = start_naive.and_utc().timestamp();
             if start_wall + cfg.minutes * 60 <= end_wall {
                 let start = when::attach(start_naive, tz);
-                let offsets: Vec<i32> = [day.and_hms_opt(0, 0, 0)?, day.and_hms_opt(23, 59, 59)?]
-                    .into_iter()
-                    .map(|naive| when::attach(naive, tz).offset().local_minus_utc())
-                    .collect();
-                if offsets
-                    .iter()
-                    .any(|o| *o != start.offset().local_minus_utc())
-                {
-                    return None;
-                }
                 let label = "%a %b %d, %H:%M";
                 return Some(StandupWindow {
                     range: standup::Window {
@@ -217,13 +206,17 @@ fn jsonl(path: &Path) -> Option<Vec<Value>> {
     )
 }
 
-/// `standup.updated(saved_at, w)`, for a saved time with an offset.
-pub fn updated(saved_at: &str, w: &StandupWindow, cfg: &StandupCfg) -> Option<String> {
+/// `standup.updated(saved_at, w)` interprets a local saved time in the calendar zone.
+pub fn updated(root: &Path, saved_at: &str, w: &StandupWindow, cfg: &StandupCfg) -> Option<String> {
     if saved_at.is_empty() {
         return Some(String::new());
     }
-    let (naive, offset) = when::parse(saved_at).ok()?;
-    let at = when::into(&when::fixed(naive, offset?), when::zone(&cfg.tz).ok()?);
+    let (naive, offset) = when::parse(crate::strip(saved_at)).ok()?;
+    let stamp = match offset {
+        Some(offset) => when::fixed(naive, offset),
+        None => when::attach(naive, when::zone(&zone_name(root)?).ok()?),
+    };
+    let at = when::into(&stamp, when::zone(&cfg.tz).ok()?);
     Some(if at.date_naive().to_string() == w.end_day {
         format!("updated {}", when::strftime(&at, "%H:%M"))
     } else {
@@ -322,7 +315,7 @@ pub fn view(root: &Path) -> Option<Value> {
     let start = when::iso(&w.range.start);
     let notes = load_notes(root, &start)?;
     let saved_at = saved["saved_at"].as_str().unwrap_or("");
-    let updated = updated(saved_at, &w, &cfg)?;
+    let updated = updated(root, saved_at, &w, &cfg)?;
     let report = report(root, &cfg, &w, &saved, &notes)?;
     let rows = saved["rows"].as_array();
     let yours = report.yours;

@@ -10,6 +10,9 @@
 use crate::registry::{Json, Registry};
 use std::collections::BTreeMap;
 
+mod measurement;
+pub(crate) use measurement::accepts_measurement;
+
 /// One parsed value. A flag that was not given holds its registry default
 /// (`Missing` when there is none), as argparse's namespace does.
 #[derive(Debug, Clone, PartialEq)]
@@ -184,6 +187,7 @@ pub(crate) fn parse_command(
     name: &str,
     rest: &[String],
 ) -> Option<Result<Parsed, String>> {
+    // Execution uses exact options and conservative argument forms.
     let row = reg
         .rows
         .iter()

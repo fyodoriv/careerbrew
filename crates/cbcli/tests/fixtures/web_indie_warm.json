@@ -1,0 +1,78 @@
+{
+  "answers": [
+    "{\"generated_at\": \"2026-11-20T10:00:00+00:00\", \"projects\": [{\"id\": \"sample-live\", \"path_exists\": true, \"read_at\": \"2026-11-20T10:00:00+00:00\", \"cached\": true, \"users\": {\"value\": 12.0, \"source\": \"command\", \"why\": \"\", \"at\": \"2026-11-20T10:00:00+00:00\", \"change_pct\": null}, \"mrr\": {\"value\": 24.5, \"source\": \"stripe\", \"why\": \"\", \"at\": \"2026-11-20T10:00:00+00:00\", \"change_pct\": null}, \"revenue\": {\"value\": null, \"source\": \"\", \"why\": \"no income recorded for 2026-10: careerbrew indie income --yes --month 2026-10 --amount N --bet sample-live\", \"month\": \"2026-10\"}, \"open_source\": {\"value\": true, \"source\": \"gh\", \"why\": \"\", \"visibility\": \"public\"}, \"license\": {\"value\": \"Apache-2.0\", \"source\": \"gh\", \"why\": \"\"}, \"ci\": {\"value\": \"free (public repo)\", \"source\": \"gh\", \"why\": \"\", \"status\": \"red\", \"workflows\": 1, \"branch\": \"main\"}, \"rust\": {\"value\": true, \"source\": \"gh\", \"why\": \"\", \"share_pct\": 72.5}, \"stars\": {\"value\": 17, \"source\": \"gh\", \"why\": \"\"}, \"open_prs\": {\"value\": 3, \"source\": \"gh\", \"why\": \"\"}, \"outside_authors\": {\"value\": 1, \"source\": \"gh\", \"why\": \"\", \"of_recent\": 50}, \"release\": {\"value\": \"v0.1.0\", \"source\": \"gh\", \"why\": \"\", \"at\": \"2026-11-18T12:00:00Z\"}, \"tasks\": {\"value\": \"github-issues\", \"source\": \"Agentfile.yaml\", \"why\": \"\", \"open\": {\"value\": 4, \"source\": \"gh (tasks.md label)\", \"why\": \"\"}}, \"bet\": {\"value\": \"active\", \"source\": \"indie bets\", \"why\": \"\", \"kind\": \"product\", \"hypothesis\": \"Synthetic interest increases\", \"metric\": \"readers\", \"success\": 5, \"pivot\": 1, \"lacks\": [], \"held\": false, \"reading\": \"no-data\", \"reading_at\": \"\", \"reading_change_pct\": null, \"deadline\": \"2026-11-28\", \"days_left\": 8}, \"goal\": {\"value\": \"Publish the sample\", \"source\": \"VISION.md\", \"why\": \"\"}, \"next\": {\"kind\": \"task\", \"do\": \"the top open issue with the tasks.md label (github-issues)\"}, \"last_commit\": {\"value\": \"2026-11-18T14:00:00+02:00\", \"source\": \"git\", \"why\": \"\", \"days\": 1}, \"outcomes\": {\"value\": 1, \"source\": \"git (feat, fix, perf)\", \"why\": \"\", \"days\": 28}, \"agent_hours\": {\"value\": 2.5, \"source\": \"indie end\", \"why\": \"\", \"days\": 28, \"per_outcome\": 2.5}, \"attention\": {\"level\": \"now\", \"label\": \"needs you now\", \"reasons\": [\"CI is red on the default branch\"]}}], \"totals\": {\"projects\": 1, \"users\": 12.0, \"mrr\": 24.5, \"revenue\": null, \"open_source\": 1, \"ci_green\": 0, \"rust\": 1, \"open_tasks\": 4, \"outcomes\": 1, \"agent_hours\": 2.5, \"needs_you\": 1}, \"cache_hours\": 6.0, \"goal\": {\"set\": true, \"by\": \"2027-01-31\", \"month\": \"2026-10\", \"percent\": 50.0, \"previous_percent\": 12.5, \"months_recorded\": 2}}",
+    "{\"generated_at\": \"2026-11-20T10:00:00+00:00\", \"projects\": [{\"id\": \"sample-live\", \"path_exists\": true, \"read_at\": \"2026-11-20T10:00:00+00:00\", \"cached\": true, \"users\": {\"value\": 12.0, \"source\": \"command\", \"why\": \"\", \"at\": \"2026-11-20T10:00:00+00:00\", \"change_pct\": null}, \"mrr\": {\"value\": 24.5, \"source\": \"stripe\", \"why\": \"\", \"at\": \"2026-11-20T10:00:00+00:00\", \"change_pct\": null}, \"revenue\": {\"value\": null, \"source\": \"\", \"why\": \"no income recorded for 2026-10: careerbrew indie income --yes --month 2026-10 --amount N --bet sample-live\", \"month\": \"2026-10\"}, \"open_source\": {\"value\": true, \"source\": \"gh\", \"why\": \"\", \"visibility\": \"public\"}, \"license\": {\"value\": \"Apache-2.0\", \"source\": \"gh\", \"why\": \"\"}, \"ci\": {\"value\": \"free (public repo)\", \"source\": \"gh\", \"why\": \"\", \"status\": \"red\", \"workflows\": 1, \"branch\": \"main\"}, \"rust\": {\"value\": true, \"source\": \"gh\", \"why\": \"\", \"share_pct\": 72.5}, \"stars\": {\"value\": 17, \"source\": \"gh\", \"why\": \"\"}, \"open_prs\": {\"value\": 3, \"source\": \"gh\", \"why\": \"\"}, \"outside_authors\": {\"value\": 1, \"source\": \"gh\", \"why\": \"\", \"of_recent\": 50}, \"release\": {\"value\": \"v0.1.0\", \"source\": \"gh\", \"why\": \"\", \"at\": \"2026-11-18T12:00:00Z\"}, \"tasks\": {\"value\": \"github-issues\", \"source\": \"Agentfile.yaml\", \"why\": \"\", \"open\": {\"value\": 4, \"source\": \"gh (tasks.md label)\", \"why\": \"\"}}, \"bet\": {\"value\": \"active\", \"source\": \"indie bets\", \"why\": \"\", \"kind\": \"product\", \"hypothesis\": \"Synthetic interest increases\", \"metric\": \"readers\", \"success\": 5, \"pivot\": 1, \"lacks\": [], \"held\": false, \"reading\": \"no-data\", \"reading_at\": \"\", \"reading_change_pct\": null, \"deadline\": \"2026-11-28\", \"days_left\": 8}, \"goal\": {\"value\": \"Publish the sample\", \"source\": \"VISION.md\", \"why\": \"\"}, \"next\": {\"kind\": \"task\", \"do\": \"the top open issue with the tasks.md label (github-issues)\"}, \"last_commit\": {\"value\": \"2026-11-18T14:00:00+02:00\", \"source\": \"git\", \"why\": \"\", \"days\": 1}, \"outcomes\": {\"value\": 1, \"source\": \"git (feat, fix, perf)\", \"why\": \"\", \"days\": 28}, \"agent_hours\": {\"value\": 2.5, \"source\": \"indie end\", \"why\": \"\", \"days\": 28, \"per_outcome\": 2.5}, \"attention\": {\"level\": \"now\", \"label\": \"needs you now\", \"reasons\": [\"CI is red on the default branch\"]}}], \"totals\": {\"projects\": 1, \"users\": 12.0, \"mrr\": 24.5, \"revenue\": null, \"open_source\": 1, \"ci_green\": 0, \"rust\": 1, \"open_tasks\": 4, \"outcomes\": 1, \"agent_hours\": 2.5, \"needs_you\": 1}, \"cache_hours\": 6.0, \"goal\": {\"set\": true, \"by\": \"2027-01-31\", \"month\": \"2026-10\", \"percent\": 50.0, \"previous_percent\": 12.5, \"months_recorded\": 2}}"
+  ],
+  "cache": {
+    "github": {
+      "visibility": "PUBLIC",
+      "stargazerCount": 17,
+      "owner": {
+        "login": "sample"
+      },
+      "licenseInfo": {
+        "spdxId": "Apache-2.0"
+      },
+      "defaultBranchRef": {
+        "name": "main",
+        "target": {
+          "statusCheckRollup": {
+            "state": "FAILURE"
+          }
+        }
+      },
+      "languages": {
+        "totalSize": 200,
+        "edges": [
+          {
+            "size": 145,
+            "node": {
+              "name": "Rust"
+            }
+          }
+        ]
+      },
+      "latestRelease": {
+        "tagName": "v0.1.0",
+        "publishedAt": "2026-11-18T12:00:00Z"
+      },
+      "pullRequests": {
+        "totalCount": 3
+      },
+      "issues": {
+        "nodes": [
+          {
+            "author": {
+              "login": "sample"
+            }
+          },
+          {
+            "author": {
+              "login": "new-reader"
+            }
+          },
+          {
+            "author": {
+              "login": "new-reader"
+            }
+          }
+        ]
+      },
+      "taskIssues": {
+        "totalCount": 4
+      },
+      "workflows": {
+        "entries": [
+          {
+            "name": "ci.yml"
+          }
+        ]
+      }
+    },
+    "users": 12.0,
+    "mrr": 24.5,
+    "read_at": "2026-11-20T10:00:00+00:00"
+  },
+  "facts": "{\"bet\": \"sample-live\", \"field\": \"users\", \"source\": \"command\", \"value\": 12.0, \"at\": \"2026-11-20T10:00:00+00:00\"}\n{\"bet\": \"sample-live\", \"field\": \"mrr\", \"source\": \"stripe\", \"value\": 24.5, \"at\": \"2026-11-20T10:00:00+00:00\"}\n",
+  "count": 3
+}

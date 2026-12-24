@@ -140,20 +140,41 @@ fn api_daylog_is_native_and_matches_python() {
         serde_json::from_str(include_str!("fixtures/web_plugin_daylog.json")).unwrap();
     let promotion: Value =
         serde_json::from_str(include_str!("fixtures/web_promotion_daylog.json")).unwrap();
+    let outlook: Value =
+        serde_json::from_str(include_str!("fixtures/web_outlook_daylog.json")).unwrap();
+    let mixed: Value =
+        serde_json::from_str(include_str!("fixtures/web_daylog_mixed_home.json")).unwrap();
     assert!(promotion["saved"]["day/log-2026-11-20.md"].is_string());
     assert!(promotion["saved"]["day/pm-shown-2026-11-20.json"].is_string());
     for case in record["cases"]
         .as_array()
         .unwrap()
         .iter()
-        .chain([&team, &plugin, &promotion])
+        .chain([&team, &plugin, &promotion, &outlook, &mixed])
     {
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path().canonicalize().unwrap();
         let (root, key) = home_of(case, &base);
-        let out = native(&root, &base, str_of(&case["now"]), &["__web-daylog"])
-            .output()
-            .unwrap();
+        let mut command = native(&root, &base, str_of(&case["now"]), &["__web-daylog"]);
+        if let Some(replies) = case["http"].as_object() {
+            let http = base.join("http");
+            for (name, reply) in replies {
+                let path = http.join(name);
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                std::fs::write(path, reply.to_string()).unwrap();
+            }
+            command
+                .env("SYNTHETIC_OUTLOOK", "synthetic")
+                .env("CAREERBREW_HTTP_FIXTURES", http);
+        }
+        let out = command.output().unwrap();
+        if case.get("http").is_some() || case["web_effects"] == true {
+            assert_eq!(json!(events(&root)), case["events"]);
+            let today = &str_of(&case["now"])[..10];
+            let plan = stored(&root, key.as_deref(), &format!("day/plan-{today}.json"))
+                .map(|text| serde_json::from_str::<Value>(&text).unwrap());
+            assert_eq!(json!(plan), case["plan"]);
+        }
         let got = without_clock(&String::from_utf8_lossy(&out.stdout));
         let want = without_clock(str_of(&case["view"]));
         if !out.status.success() || got != want {

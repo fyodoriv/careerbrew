@@ -393,19 +393,18 @@ fn timing(ctx: &Context, body: &Body) -> Option<Answer> {
 fn pm_draft(ctx: &Context, body: &Body) -> Option<Answer> {
     let day = text_field(body, "day")?;
     let note = text_field(body, "text")?;
-    // Python reads more date forms, and `str.strip` more spaces.
-    if !iso_date(&day) || note.chars().any(|c| ('\u{1c}'..='\u{1f}').contains(&c)) {
-        return None;
+    if crate::day_views::iso_day(&day).is_none() {
+        return Some(Err((400, "send {day: YYYY-MM-DD, text: ...}".into())));
     }
     let settings = crate::views::effective_values(ctx)?;
     let (_, ranked) = settings.iter().find(|(key, _)| key == "project_priority")?;
-    if !reads_like_python(&note) || !crate::pm_send::linked_content(&note, ranked)? {
-        return None;
+    if let Some(refusal) = crate::pm_send::check_refs(&note, ranked, Some(ctx))? {
+        return Some(Err((400, refusal)));
     }
     // The lesson reads these files: a shape it cannot read is Python's.
     careerbrew_day::pm_learn::rules(&ctx.root, None).ok()?;
     let path = sub(&ctx.root, &format!("day/pm-{day}.md"))?;
-    let edited = !note.trim().is_empty();
+    let edited = !careerbrew_day::strip(&note).is_empty();
     if edited {
         ctx.store().write_text(&path, &note).ok()?;
     } else if path.exists() {
@@ -429,19 +428,6 @@ fn pm_draft(ctx: &Context, body: &Body) -> Option<Answer> {
         ("saved", J::Bool(true)),
         ("edited", J::Bool(edited)),
     ])))
-}
-
-/// False when Python's reference check can see a line or a number that
-/// `unlinked_refs` cannot: `splitlines` breaks at more characters than
-/// `lines`, and `\d` matches digits outside ASCII.
-pub(crate) fn reads_like_python(text: &str) -> bool {
-    let line_break = |c| matches!(c, '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}');
-    !text.contains(line_break)
-        && !text.replace("\r\n", "").contains('\r')
-        && !text
-            .split('#')
-            .skip(1)
-            .any(|rest| rest.starts_with(|c: char| !c.is_ascii() && c.is_numeric()))
 }
 
 // ---------- /api/tasks ----------
@@ -505,7 +491,7 @@ fn read_tasks(store: &Store, path: &Path, edit: bool) -> Result<Vec<Pairs>, (u16
         Ok(_) => {}
     }
     let raw = store
-        .read_text(path, None, true)
+        .read_text(path, None, false)
         .ok()
         .flatten()
         .ok_or_else(unavailable)?;
@@ -537,38 +523,10 @@ fn read_tasks(store: &Store, path: &Path, edit: bool) -> Result<Vec<Pairs>, (u16
                 return Err(unavailable());
             }
             let mut task = task.clone();
-            if let Some(index) = task.iter().position(|(key, _)| *key == text("link")) {
-                if !edit {
-                    return Err(unavailable());
-                }
-                let old = task.remove(index).1;
-                let old =
-                    careerbrew_day::inbox::py_str(Some(&old).filter(|value| truthy(value)), "")
-                        .map_err(|_| unavailable())?;
-                let old = old
-                    .split(careerbrew_policy::text::is_space)
-                    .filter(|word| !word.is_empty())
-                    .collect::<Vec<_>>()
-                    .join(" ");
-                let links = match get(&task, "links") {
-                    Some(Canon::List(links)) => links.as_slice(),
-                    Some(value) if truthy(value) => return Err(unavailable()),
-                    _ => &[],
-                };
-                let linked = links.iter().any(|link| match link {
-                    Canon::Map(pairs) => get(pairs, "url") == Some(&text(&old)),
-                    other => other == &text(&old),
-                });
-                if !old.is_empty() && !linked {
-                    let url = old.chars().take(300).collect::<String>();
-                    let legacy =
-                        Canon::Map(vec![(text("label"), text("")), (text("url"), text(&url))]);
-                    let links = std::iter::once(legacy)
-                        .chain(links.iter().cloned())
-                        .collect();
-                    set(&mut task, "links", Canon::List(links));
-                }
+            if !edit && get(&task, "link").is_some() {
+                return Err(unavailable());
             }
+            careerbrew_day::inbox::migrate_task_link(&mut task).map_err(|_| unavailable())?;
             Ok(task)
         })
         .collect()
@@ -693,14 +651,21 @@ fn task_add(ctx: &Context, body: &Body) -> Option<Answer> {
 }
 
 /// `priorities.estimate(t)`: a bad or missing estimate plans as one hour.
-/// A text estimate (Python's `float` parses it) returns None.
+/// A saved numeric text estimate uses the same float parser as the request.
 fn estimate(task: &[(Canon, Canon)]) -> Option<f64> {
     let h = match get(task, "estimate_h") {
         None => 1.0,
         Some(Canon::Int(n)) => n.to_string().parse::<f64>().ok()?,
         Some(Canon::Float(f)) => *f,
         Some(Canon::Bool(b)) => f64::from(u8::from(*b)),
-        Some(Canon::Str(_)) => return None,
+        Some(Canon::Str(value)) => {
+            let value = Value::String(careerbrew_day::strip(value).to_owned());
+            match py_float(&value) {
+                Ok(hours) => hours,
+                Err(Some(_)) => 1.0,
+                Err(None) => return None,
+            }
+        }
         Some(_) => return Some(1.0),
     };
     Some(if h.is_finite() && h > 0.0 && h <= MAX_HOURS {
@@ -736,6 +701,15 @@ fn task_done(ctx: &Context, id: &str, body: &Body) -> Option<Answer> {
     }
     let store = ctx.store();
     let path = sub(&ctx.root, TASKS)?;
+    let task_index = |tasks: &[Pairs]| {
+        tasks
+            .iter()
+            .position(|task| matches!(get(task, "id"), Some(Canon::Str(seen)) if seen == id))
+    };
+    let submitted = match read_tasks(&store, &path, true) {
+        Ok(tasks) => task_index(&tasks).map(|at| tasks[at].clone()),
+        Err(error) => return Some(Err(error)),
+    };
     let Ok(_lock) = careerbrew_projects::priorities::lock_tasks(&ctx.root) else {
         return Some(Err((TASKS_UNAVAILABLE.0, TASKS_UNAVAILABLE.1.into())));
     };
@@ -743,14 +717,17 @@ fn task_done(ctx: &Context, id: &str, body: &Body) -> Option<Answer> {
         Ok(tasks) => tasks,
         Err(error) => return Some(Err(error)),
     };
-    let Some(index) = tasks
-        .iter()
-        .position(|t| matches!(get(t, "id"), Some(Canon::Str(t)) if t == id))
-    else {
+    let Some(index) = task_index(&tasks) else {
         return key_error(format!("unknown task {id} (see `careerbrew work plan`)"));
     };
     if matches!(get(&tasks[index], "status"), Some(Canon::Str(s)) if s == "done") {
         return Some(bad_request(&format!("task {id} is already done")));
+    }
+    if submitted.as_ref() != Some(&tasks[index]) {
+        return Some(Err((
+            409,
+            "the task changed while this request waited; reload Today and review it".into(),
+        )));
     }
     let done_at = iso_seconds(now_local(&ctx.root)?);
     let task = &mut tasks[index];

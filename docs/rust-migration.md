@@ -11784,14 +11784,13 @@ The web front answers `POST /api/pm/send` itself (`crates/web/src/pm_send.rs`).
 
 A request goes to Python, before anything is sent, when:
 
-- the text names a PR or ticket with no link, so Python words the refusal;
 - a proxy or a host policy applies to `slack.com`, or the token does not resolve;
-- a combining mark or a join control stands in a text with a digit, where Rust and Python end a ticket differently;
 - a source or connector list does not read as Python reads it.
 
 Draft and send check ticket links using the effective ranked project setting.
+Both use Python’s Unicode word and line break rules. Drafts also use the same compact and ISO week date forms as the day-log reader. An unlinked reference returns the same 400 and content-free refusal event before any draft or delivery write.
 Send checks the saved project data and uses the first Slack source in the
-shared inventory, including installed plugin sources. It checks the page's
+shared inventory, including installed plugin sources. The comparison records the send bytes and receipt for a plugin Slack source. A proxy or an unavailable credential can stop the send before it writes and leave the draft available. It checks the page's
 destination against current settings before it resolves a token.
 After the send call nothing forwards, so one request is never posted by both servers.
 The guards of `send_pm` are ported.
@@ -12348,6 +12347,8 @@ They also show its project, if one links to the task. Focus explains a
 missing ladder or level and reads stale HTTP links with either scheme case.
 The stale view also recognizes links with a query or fragment on the host
 root, and links with IPv6 addresses or international domain names.
+Focus and Work Projects read older source age limits stored as text.
+Work Projects uses the same project and prep gates as the Work dashboard.
 
 Today, Week, the day log and the planner parts of Focus read team work
 hours and work days when personal settings omit them. Today, Week and the
@@ -12371,8 +12372,14 @@ The Work dashboard uses the same repeated-wildcard priority matching as
 Today. A saved rank such as `sync**` still applies to matching tasks.
 Work displays a legacy single task link without rewriting the task. The
 link also counts when Work checks which project rank applies.
+Today and Week keep escaped punctuation and line breaks in local calendar
+meeting titles, including titles split over two lines in an export.
 Standup reads saved timestamps with a UTC suffix and fractional seconds.
 The live feed review keeps those fractions in the saved time, age and expiry.
+Direct and adapter receipts also keep microseconds in their timestamps and
+freshness checks, including when a source just passed its time limit.
+The health view reads both connector and file adapters, including a file
+adapter supplied by a plugin. A source set by the user keeps its name.
 Team defaults set the Standup days, window and project ranks when the user
 has not saved personal values for those settings.
 
@@ -12383,8 +12390,20 @@ Group actions skip members already decided while the request waited.
 The inbox reads the decision clock under the lock, including decisions
 started in Notifications.
 An inbox source suggestion can be accepted after the project already has
-that source. The day-log preflight skips open source proposals when it
-reads questions. The lock check leaves the project record as it is.
+that source. The lock check leaves the project record as it is.
+Accepting a new source for a regular project checks the updated housekeeping
+notes before it saves the project and the decision.
+The day log reads questions among all open proposals, including a reopened
+suggestion to add a task from a ticket. Inbox also reads older task links
+and displays ordinary web addresses with explicit ports or IPv6 hosts. Installed
+plugins can supply ticket links with an explicit port alongside inherited
+project ranks and the user's proposal grouping setting.
+Closing a promise or deciding a notification builds the changed view under
+the lock before it saves. A notification can use the staged Inbox rows when
+that decision also edits the Inbox.
+Notifications can read older local timestamps without an offset and snooze
+into the repeated hour after clocks change. The agent view accepts saved
+event files with either standard line ending.
 An empty lock left after the last plugin was removed allows the day log
 to rebuild without the plugin folder.
 
@@ -12392,6 +12411,10 @@ Jobs opens an interview loop from a saved company alias or an equivalent
 company name. It includes the sources used by individual tips and traps.
 The interview list and guide recognize accented company names and join
 them to the saved practice score and stale marker.
+Job search reads saved shortlist and study files, including a section
+borrowed from an older report. A saved study plan supplies the week and
+hour targets. Posting liveness matches links after removing tracking
+parameters and sorting the other query values.
 
 ## Real hand-overs to Python (#1602)
 
@@ -12941,6 +12964,62 @@ The terminal data reader applies the installed plugin's redaction terms.
 When more than one plugin is installed, new-user setup uses the first plugin in the same order as Python.
 New-user setup checks readiness inputs before it writes and stops locally if a later write fails.
 Bulk encryption skips symlinks. Damaged installed files can still go through the Python plugin removal path.
+
+**Active local Indie checkouts (#1831).** The native Indie board reads Git history, task backend settings, TASKS.md, the goal, the license, workflow folders, and Cargo from a checked-out repository. It stages the same six-hour cache record as Python and writes it after building the board and goal. The same cache also holds GitHub facts from `gh`, including CI status, language share, and open task issues. The board reads saved metric samples from a fresh cache. A cold command runs in the checkout without a shell wrapper and stores the last decimal it prints together with its cache entry. The Stripe reader adds active subscription items using monthly prices through the shared host policy. The red pull request picker checks ownership, repository, and the latest check state through the configured GitHub source. Both readers hand over before a request when the transport requires a proxy. The populated feed and active checkout with a saved income goal have separate Python comparisons. The ledger records the special proxy state for the live Stripe and GitHub readers.
+
+**Job selection with saved staff or team settings (#1831).** The native strategy reads the effective target level and the saved tutor gap items before rebuilding a selection. Accented company names use the same company key as interview history. The native CLI and web server lock the selection directory before they read and update it, so two native decisions can preserve each other’s selections.
+
+**Day log with static Outlook credentials (#1831).** A standalone day-log request reads the same supported Graph calendars as Week before it writes the log or shown PM draft. Inbox decisions keep their first calendar snapshot through both log builds, so saving a decision starts no second live read. The standalone log also has a comparison with a saved team ladder. Today, Week, Focus and the standalone log also share the device credential reader. A refresh clears the reconnect flag after success. An expired sign-in shows the same reconnect note as Python. Requests defer before refresh when the configured proxy applies. Focus reads a replacement ladder installed through a plugin, as checked with a changed competency name.
+
+**Standup across daylight saving (#1831).** A window can span an offset change. Standup compares a local evidence or proof time on the wall clock and an offset-bearing time by instant. Its proof freshness cutoff moves on the wall clock.
+
+**Inbox requests waiting on the decision lock (#1831).** The group dismissal comparison covers a confirmed member dismissed while waiting and checks the response, files, and events against Python. The single-decision checks also verify that replacing the target under the lock returns 409 before any write.
+
+A memory question for a regular project can use a file path in the native Inbox. The handler checks the updated project and Inbox before saving.
+
+Closing a saved task can read a numeric text estimate and migrate a legacy link. The request compares the selected task under the write lock and returns 409 if it changed while waiting.
+
+A saved Standup time with no offset uses the calendar zone. Commitments format a typed due date as the same date string as Python, then use that string for the due-day sort and overdue flag.
+
+The interview guide resolves a saved id directly and reports sorted ids when several companies share the requested name. Career-ops history inputs outside the native reader remain in the saved Jobs and source history row.
+
+The Work and Standup comparisons cover installed ladders, project rank and source policies, typed Commitment dates, and a clock-change window. Damaged ranking, quiet and evidence fields have their own refusal entries.
+
+The task and approval comparisons preserve existing records when adding a task or deciding a pending receipt. A repeated approval is refused before a write and keeps the first answer.
+
+Week, Today and Right now use the offset before the clock change for a skipped or repeated local hour. A fixed-offset clock pin that changes elapsed work time still hands over.
+
+When Today already decided a suggestion, Notifications compares the saved resolution and refusal with Python. Notifications for goal and feed changes stay open in the ledger.
+
+An Inbox plugin suggestion without a task can be acknowledged natively. The acknowledgement keeps the task list and rebuilds the same day log.
+
+An analyzed feed task accepted from Notifications checks the current ask under the feed lock before adding the task. The refusal for changed analysis keeps the task and notification files intact.
+
+The web day log can rebuild in a home with saved Indie records, job selections, job strategy, approval receipts and cache entries. The comparison checks that it leaves those records alone. The ledger lists a required Outlook proxy as a special machine state. A device refresh keeps the same reconnect receipt bytes when the saved value and format already match. That keeps the next planner response on the same cache key. Inbox decisions that change more records remain on the Inbox decision row.
+
+A single Inbox decision can add or close a task and rebuild the day log. Rust checks the next Inbox and planner views from the staged task rows under the same lock before it saves. The comparison covers ordinary task, plugin and analyzed feed suggestions. Group accepts check the final view before saving the first member. A completed-task suggestion refuses when its target has a different title under the task lock.
+
+Jobs Search can use the native command registry and parser to check saved study measurements. It sends the words to a parse-only helper and reports invalid help flags or malformed quoting without running the command. Saved commands can abbreviate a long option when its prefix is unique. The helper also checks root flags, option separators, numeric values, and arguments passed through to an ops script.
+
+Career-ops application history accepts UTF-8 names and notes with Windows line endings. The fixture compares a tracked application that moved through Spanish status names. Strategy still hands over before saving when a tracker or status ledger contains unexpected control characters.
+
+Accepting a feed rule in Today or Notifications stages the recalculated feed under its lock. The new rule keeps the owner’s existing comments and takes priority. Rust builds the next view from the staged feed before saving it.
+
+Accepting a learning goal in Today or Notifications uses the same queue edit as the Goals page. Rust prepares the new queue and daily plan before it saves. Today also checks the day log with the staged study blocks.
+
+Today can preview attached sources for a dated prep project or a promise. The planner checks prep gates and the PM draft uses the staged project record. The grouped acceptance test compares all resulting sources, the rebuilt log, and the event order.
+
+The interview goal planner uses the same sourced and default practice rounds as the interview guide. The Inbox and Notifications comparisons include a named company whose interview plan uses default rounds.
+
+Goal acceptance uses the web planner when an exported calendar or a prep project affects the schedule. The comparisons include both sources in the same home. The Outlook comparison covers a goal decision and its saved plan.
+
+Jobs matches the saved URL after normalizing host case and one trailing dot, and keeps an explicit port distinct from the default. Career-ops reports can use UTF-8 names and Windows line endings.
+
+A new profession search applies the shared privacy rules to the source, target and supplied meaning words before it can start the public reader. The refusal leaves the search words and the sensitive match inside Careerbrew. Rust checks the query before saving submitted preferences. The Python comparison uses its own home because Python saves those preferences before its refusal.
+
+The native profession reader builds reports from O*NET, exchange rates, job postings and Hacker News replies. It classifies location and eligibility, reads pay, education and tool facts, and draws the same seeded samples as Python. The existing career-ops posting tool runs with an empty home and receives only public search fields. The native route keeps each public cache and reuses it on the next request. The comparison checks the response, samples and saved report for an empty result and for postings and replies with pay and qualification details.
+
+The Jobs strategy ignores liveness rows without a supported timestamp or verdict. The newest valid verdict still controls the posting.
 
 ## Feed and connector input audit (#1833)
 
