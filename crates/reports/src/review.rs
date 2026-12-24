@@ -7,11 +7,9 @@
 
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
+use careerbrew_vault::transfer::Context;
 use chrono::{DateTime, Duration, FixedOffset, NaiveDate, NaiveDateTime, TimeZone};
 use std::path::{Path, PathBuf};
-
-/// `tutor.engine.CORE_TOPICS`.
-const CORE_TOPICS: &[&str] = &["data structures", "system design", "behavioral"];
 
 /// Each metric with its value, None for no data.
 pub type Metrics = Vec<(&'static str, Option<Num>)>;
@@ -429,13 +427,10 @@ pub fn status(value: Option<Num>, goal: &Pairs) -> Option<&'static str> {
 
 /// `readiness` and `retention`, from the tutor's attempts and the card reviews.
 /// `repo` is the checkout Python reads.
-pub fn learning(r: &Reader, clock: &Clock, repo: &Path) -> Option<Metrics> {
+pub fn learning(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) -> Option<Metrics> {
     let root = &r.root;
     let at = clock.at;
     let mut out = Metrics::new();
-    if r.path("tutor/gap-items.yaml").exists() {
-        return None;
-    }
     let attempts = r.rows(&r.path("tutor/attempts.jsonl"))?;
     for attempt in &attempts {
         str_of(attempt, "item")?;
@@ -451,14 +446,12 @@ pub fn learning(r: &Reader, clock: &Clock, repo: &Path) -> Option<Metrics> {
     let readiness = if attempts.is_empty() {
         None
     } else {
-        let settings = or_empty_map(r.yaml(&r.path("settings.yaml"))?)?;
-        if get(&settings, "target_level").is_some() || get(&settings, "selected_team").is_some() {
-            return None;
-        }
-        let topics: Vec<String> = CORE_TOPICS.iter().map(|t| (*t).to_owned()).collect();
-        Some(Num::Float(
-            careerbrew_tutor::engine::readiness(root, repo, &[], &[], &topics, at).ok()?,
-        ))
+        let topics = careerbrew_tutor::engine::target_topics(&target_level(r, vault)?);
+        let plugins = careerbrew_setup::redaction::installed()?;
+        let knowledge = careerbrew_setup::redaction::plugin_resources(&plugins, "knowledge")?;
+        let ready =
+            careerbrew_tutor::engine::readiness(root, repo, &knowledge, &[], &topics, at).ok()?;
+        Some(Num::Float(ready))
     };
     out.push(("readiness", readiness));
 
@@ -479,6 +472,21 @@ pub fn learning(r: &Reader, clock: &Clock, repo: &Path) -> Option<Metrics> {
     ));
 
     Some(out)
+}
+
+/// `config.get("target_level")`: the saved value, then the team layer's.
+fn target_level(r: &Reader, vault: &Context) -> Option<String> {
+    let settings = or_empty_map(r.yaml(&r.path("settings.yaml"))?)?;
+    let layers =
+        careerbrew_setup::team_settings::layers(vault, get(&settings, "selected_team"), false)
+            .ok()?;
+    let layered = layers.get("target_level").map(|(value, _)| value);
+    match get(&settings, "target_level").or(layered) {
+        // The default level, `senior`, adds no staff topic.
+        None => Some("senior".to_owned()),
+        Some(Canon::Str(level)) => Some(level.clone()),
+        Some(_) => None,
+    }
 }
 
 /// `promo_coverage`, `gap_closure`, `estimate_ratio` and

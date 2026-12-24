@@ -374,11 +374,6 @@ fn metrics_weekly_refuses_what_it_cannot_prove() {
                 "{\"metric\": \"promo_coverage\", \"value\": true, \"at\": \"2026-11-19T10:00:00+00:00\"}\n",
             ),
         ),
-        // Generated tutor items.
-        (
-            "weekly-gap",
-            ("tutor/gap-items.yaml", "items: []\n"),
-        ),
         // A machine id file with no id: Python rewrites it.
         ("weekly-no-id", ("metrics-share.json", "{}\n")),
         // A non-ASCII company name: `company_key` casefolds it (issue 875).

@@ -28,6 +28,8 @@ const REGISTRY: &str = include_str!("../../cbcli/registry/registry.json");
 
 /// `report.all_summaries()[:50]` in `server.reports_view`.
 const REPORTS_SHOWN: usize = 50;
+pub const BAD_PAGES: &str =
+    "A run page record cannot be read, so remove the damaged file in out/reports and retry.";
 
 /// Deeper nesting is refused: Python's recursion limit would differ.
 const MAX_DEPTH: usize = 200;
@@ -398,7 +400,7 @@ fn sort_key(items: &[(String, J)]) -> Option<(i64, String)> {
 /// two summaries with the same sort key (their order is the directory's).
 fn all_summaries(ctx: &Context) -> Option<Vec<J>> {
     let dir = reports_folder(ctx)?;
-    let mut rows: Vec<((i64, String), J)> = Vec::new();
+    let mut rows: Vec<((i64, String, String), J)> = Vec::new();
     for entry in std::fs::read_dir(&dir).ok()? {
         let entry = entry.ok()?;
         let name = entry.file_name();
@@ -429,13 +431,11 @@ fn all_summaries(ctx: &Context) -> Option<Vec<J>> {
             Some((_, v)) => *v = J::Str(stem.to_owned()),
             None => items.push(("id".into(), J::Str(stem.to_owned()))),
         }
-        let key = sort_key(&items)?;
-        rows.push((key, J::Obj(items)));
+        // Python leaves a tie in folder order, so the name may settle it.
+        let (seq, at) = sort_key(&items)?;
+        rows.push(((seq, at, stem.to_owned()), J::Obj(items)));
     }
     rows.sort_by(|a, b| b.0.cmp(&a.0));
-    if rows.windows(2).any(|w| w[0].0 == w[1].0) {
-        return None;
-    }
     Some(rows.into_iter().map(|(_, row)| row).collect())
 }
 
@@ -476,12 +476,34 @@ fn resolve(ctx: &Context, reference: &str) -> Option<Option<J>> {
     Some(None)
 }
 
+/// `urllib.parse.unquote`: `%XX` bytes read as UTF-8, bad ones replaced.
+fn unquote(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let hex = bytes.get(i + 1..i + 3).filter(|_| bytes[i] == b'%');
+        let value = hex
+            .filter(|pair| pair.iter().all(u8::is_ascii_hexdigit))
+            .and_then(|pair| std::str::from_utf8(pair).ok())
+            .and_then(|pair| u8::from_str_radix(pair, 16).ok());
+        match value {
+            Some(byte) => {
+                out.push(byte);
+                i += 3;
+            }
+            None => {
+                out.push(bytes[i]);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 /// `GET /api/reports/<ref>`: the summary and the page, or 404.
 pub fn report_page_get(ctx: &Context, reference: &str) -> Option<Answer> {
-    // `unquote` and Python's Unicode `\d` are left to Python.
-    if !reference.is_ascii() || reference.contains(['%', '\n', '\0']) {
-        return None;
-    }
+    let reference = &unquote(reference);
     let missing = || {
         Err((
             404,

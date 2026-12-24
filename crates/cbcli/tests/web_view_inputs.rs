@@ -1,0 +1,148 @@
+//! `GET /api/review`, `/api/reports` and `/api/time-saved` answer as Python
+//! from populated records (#1838). Live Python, synthetic data only.
+
+mod common;
+
+use careerbrew_vault::transfer::Context;
+use careerbrew_web::server::{serve_one, State};
+use common::{base, prepare_setup, repo, with_env, Home, Setup};
+use serde_json::{json, Value};
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+
+const NOW: &str = "2026-11-20T09:00:00+00:00";
+
+const PYTHON: &str = "import json, sys
+from urllib.parse import urlsplit
+from careerbrew import server
+try:
+    out = [200, json.loads(server._encode(server.view(urlsplit(sys.argv[1]))))]
+except server.ApiError as exc:
+    out = [exc.status, {'error': str(exc)}]
+print(json.dumps(out))";
+
+const FILES: &[(&str, &str)] = &[
+    (".plaintext", ""),
+    ("settings.yaml", "timezone: Etc/UTC\ntarget_level: staff\n"),
+    (
+        "tutor/gap-items.yaml",
+        "items:\n- {id: gap-go-1, topic: staff behavioral, rubric: behavioral, title: Go, prompt: Tell it, origin: generated}\n",
+    ),
+    (
+        "tutor/attempts.jsonl",
+        "{\"item\": \"gap-go-1\", \"score\": 0.8, \"rating\": \"good\", \"missed\": [], \"at\": \"2026-11-18T10:00:00+00:00\"}\n",
+    ),
+    (
+        "tutor/card-reviews.jsonl",
+        "{\"card\": \"c1\", \"rating\": \"again\", \"at\": \"2026-11-19T10:00:00+00:00\"}\n",
+    ),
+    (
+        "out/reports/day-sessions-20261119-090000.json",
+        "{\"run\": \"day-sessions\", \"seq\": 1, \"at\": \"2026-11-19T09:00:00+00:00\", \"headline\": \"h\"}\n",
+    ),
+    (
+        "out/reports/day-sessions-20261119-090000.html",
+        "<p>one</p>\n",
+    ),
+    (
+        "logs/events.jsonl",
+        "{\"event\": \"cli.run\", \"status\": \"ok\", \"saves\": \"pm_update\", \"ms\": 90000, \"ts\": \"2026-11-17T10:00:00Z\"}\n",
+    ),
+];
+
+fn home(id: &'static str) -> Home {
+    let mut home = prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files: FILES,
+    });
+    with_env(&mut home, "CAREERBREW_NOW", NOW);
+    with_env(&mut home, "CAREERBREW_EVENTS", "off");
+    home
+}
+
+fn python(home: &Home, path: &str) -> Value {
+    let mut cmd = std::process::Command::new(repo().join(".venv/bin/python"));
+    base(&mut cmd, home);
+    let out = cmd.args(["-c", PYTHON, path]).output().unwrap();
+    assert!(out.status.success(), "{path}: {out:?}");
+    serde_json::from_slice(&out.stdout).unwrap()
+}
+
+/// One GET through the real server, as `[status, body]`.
+fn native(home: &Home, path: &str) -> Value {
+    std::env::set_var("HOME", &home.home);
+    std::env::set_var("CAREERBREW_HOME", &home.data);
+    std::env::set_var("CAREERBREW_KEY_FILE", &home.key);
+    std::env::set_var("CAREERBREW_NOW", NOW);
+    std::env::set_var("CAREERBREW_EVENTS", "off");
+    std::env::set_var("CAREERBREW_NATIVE_REPO", repo());
+    let front = State::new(
+        Context::from_env().unwrap(),
+        8765,
+        Some("synthetic".into()),
+        home.home.join("dist"),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    write!(
+        client,
+        "GET {path} HTTP/1.0\r\nHost: 127.0.0.1:8765\r\nX-Careerbrew-Token: synthetic\r\n\r\n"
+    )
+    .unwrap();
+    serve_one(&front, listener.accept().unwrap().0);
+    let mut answer = String::new();
+    client.read_to_string(&mut answer).unwrap();
+    let (head, body) = answer.split_once("\r\n\r\n").unwrap();
+    let status: u64 = head.split(' ').nth(1).unwrap().parse().unwrap();
+    json!([status, serde_json::from_str::<Value>(body).unwrap()])
+}
+
+/// One test: the handlers read the data folder from the process environment.
+#[test]
+fn populated_views_answer_as_python() {
+    for path in [
+        "/api/reports",
+        "/api/reports/latest",
+        "/api/reports/day-sessions",
+        "/api/reports/day-sessions-20261119-090000",
+        "/api/reports/no%20such",
+        "/api/reports/caf%C3%A9",
+        "/api/reports/100%",
+        "/api/time-saved",
+        "/api/review",
+    ] {
+        let (old, new) = (home("web-views"), home("web-views"));
+        let expected = python(&old, path);
+        let got = native(&new, path);
+        assert_eq!(got, expected, "{path}");
+    }
+
+    for (file, text, path, message) in [
+        (
+            "out/reports/day-sessions-20261118-090000.json",
+            "not json",
+            "/api/reports",
+            "A run page record cannot be read",
+        ),
+        (
+            "goals.yaml",
+            "metrics: 1\n",
+            "/api/review",
+            "The review cannot be built",
+        ),
+        (
+            "logs/events.jsonl",
+            "{\"event\": \"cli.run\", \"ts\": 1}\n",
+            "/api/time-saved",
+            "Time saved cannot be counted",
+        ),
+    ] {
+        let damaged = home("web-views");
+        std::fs::write(damaged.data.join(file), text).unwrap();
+        let got = native(&damaged, path);
+        assert_eq!(got[0], 500, "{path}: {got}");
+        assert!(got.to_string().contains(message), "{path}: {got}");
+        assert!(!damaged.data.join("review.jsonl").exists(), "{path}");
+    }
+}

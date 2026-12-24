@@ -85,6 +85,11 @@ impl Route {
     }
 }
 
+/// A view whose saved records cannot be read ends here, with one sentence.
+fn stopped(message: &str) -> Option<crate::views::Answer> {
+    Some(Err((500, message.to_owned())))
+}
+
 fn record_forward(root: &Path, req: &Request) {
     let (name, reason) = match route(&req.method, req.path()) {
         Some(r) => (
@@ -848,7 +853,8 @@ impl State {
             return crate::work_rest::get(&self.ctx, path);
         }
         if let Some(reference) = path.strip_prefix("/api/reports/") {
-            return crate::reads::report_page_get(&self.ctx, reference);
+            return crate::reads::report_page_get(&self.ctx, reference)
+                .or_else(|| stopped(crate::reads::BAD_PAGES));
         }
         if let Some(day) = path.strip_prefix("/api/daylog/") {
             return crate::day_views::daylog_day_get(&self.ctx, day);
@@ -858,13 +864,18 @@ impl State {
             "/api/setup" => crate::setup_views::setup(&self.ctx),
             "/api/overview" => crate::day_views::overview_get(&self.ctx).map(Ok),
             "/api/actions" => crate::reads::actions_get().map(Ok),
-            "/api/reports" => crate::reads::reports_get(&self.ctx).map(Ok),
+            "/api/reports" => crate::reads::reports_get(&self.ctx)
+                .map(Ok)
+                .or_else(|| stopped(crate::reads::BAD_PAGES)),
+            "/api/time-saved" => self
+                .native_get(path)
+                .map(Ok)
+                .or_else(|| stopped(crate::work_views::BAD_TIMING)),
             "/api/standup" => crate::standup_view::read(&self.ctx),
             // This GET writes, so it gets the panic guard of a POST.
-            "/api/review" => {
-                let repo = crate::tutor_views::repo(&self.dist)?;
-                once(|| crate::review_view::read(&self.ctx, &repo))
-            }
+            "/api/review" => crate::tutor_views::repo(&self.dist)
+                .and_then(|repo| once(|| crate::review_view::read(&self.ctx, &repo)))
+                .or_else(|| stopped(crate::review_view::BAD_REVIEW)),
             _ => self.native_get(path).map(Ok),
         }
     }

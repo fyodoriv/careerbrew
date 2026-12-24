@@ -902,6 +902,8 @@ fn checklist(ctx: &Context) -> Option<J> {
 
 // ---------- /api/time-saved (guards copied from rust24) ----------
 
+pub const BAD_TIMING: &str = "Time saved cannot be counted, so check settings.yaml and logs/events.jsonl with careerbrew data show.";
+
 /// An int that converts to a float exactly (|n| < 2^53).
 fn small_int(value: &Canon) -> Option<i64> {
     let Canon::Int(n) = value else {
