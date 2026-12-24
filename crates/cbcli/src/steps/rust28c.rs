@@ -1040,7 +1040,10 @@ fn calendar_errors_on(
                 emit(
                     ctx,
                     "calendar.error",
-                    &[("error", F::S(&error.to_ascii_lowercase())), ("source_kind", F::S(kind))],
+                    &[
+                        ("error", F::S(&error.to_ascii_lowercase())),
+                        ("source_kind", F::S(kind)),
+                    ],
                 );
             }
         }

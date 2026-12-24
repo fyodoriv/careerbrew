@@ -807,7 +807,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             use careerbrew_vault::atomic::StoreError;
             use std::io::ErrorKind;
 
-            let class = match error {
+            let class = match &error {
                 StoreError::Io(error) => match error.kind() {
                     ErrorKind::PermissionDenied => "permissionerror",
                     ErrorKind::NotFound => "filenotfounderror",
@@ -818,8 +818,15 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 _ => "vaulterror",
             };
             let message = "could not record the source update in work/update-success.json";
-            let mut outcome = crate::steps::rust14::cli_error(ctx, "day.start", class, message);
-            if !matches!(class, "permissionerror" | "filenotfounderror" | "vaulterror") {
+            let message = match error {
+                StoreError::Io(error) => format!("{message}: {error}"),
+                _ => message.to_owned(),
+            };
+            let mut outcome = crate::steps::rust14::cli_error(ctx, "day.start", class, &message);
+            if !matches!(
+                class,
+                "permissionerror" | "filenotfounderror" | "vaulterror"
+            ) {
                 // Python reports unhandled I/O failures on stderr and exits 1.
                 outcome.stderr = std::mem::take(&mut outcome.stdout);
                 outcome.code = 1;
