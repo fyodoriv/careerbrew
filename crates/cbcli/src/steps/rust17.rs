@@ -72,7 +72,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         "work.promise.list" => logged(
             "work.promise",
-            printed(promise_list(args, ctx)?, &terms, json, Said::Unknown)?,
+            promise_list(args, ctx, &terms)?,
             ctx,
             started,
         ),
@@ -522,7 +522,7 @@ fn row_of(name: &str, project: &Canon, today: &str, show: bool) -> Option<Option
     }))
 }
 
-fn promise_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn promise_list(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if super::rust28c::plugin_folder_missing(ctx) {
         return None;
     }
@@ -536,13 +536,13 @@ fn promise_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let root = ctx.root.as_path();
-    pin_clock(root)?;
+    super::rust16::pin_local_clock(root)?;
     let today = careerbrew_workday::today().to_string();
     let include_closed = args.flag("all");
     let context = store_of()?;
     let data = context
         .store()
-        .read_yaml(&root.join("work/projects.yaml"), Canon::Null, true)
+        .read_yaml(&root.join("work/projects.yaml"), Canon::Null, false)
         .ok()?;
     let projects: &[(Canon, Canon)] = match &data {
         Canon::Map(top) => {
@@ -633,15 +633,15 @@ fn promise_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return Some(out(stdout, 0));
     }
     if rows.is_empty() {
-        return Some(out("promises: none open\n".to_owned(), 0));
+        return Some(out(super::say_text("promises: none open", terms), 0));
     }
     let open = rows.iter().filter(|r| r.closed.is_empty()).count();
     let overdue = rows.iter().filter(|r| r.overdue).count();
-    stdout.push_str(&format!("promises: {open} open"));
+    let mut summary = format!("promises: {open} open");
     if overdue > 0 {
-        stdout.push_str(&format!(", {overdue} overdue"));
+        summary.push_str(&format!(", {overdue} overdue"));
     }
-    stdout.push('\n');
+    stdout.push_str(&super::say_text(&summary, terms));
     for r in &rows {
         let when = if r.due.is_empty() {
             String::new()
@@ -668,11 +668,8 @@ fn promise_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         } else {
             String::new()
         };
-        // A stored line break would split one `say` text into two.
-        if show && [what, &to].iter().any(|t| t.chars().any(char::is_control)) {
-            return None;
-        }
-        stdout.push_str(&format!("- {}{when}: {what}{to}{state}{url}\n", r.name));
+        let line = format!("- {}{when}: {what}{to}{state}{url}", r.name);
+        stdout.push_str(&super::say_text(&line, terms));
     }
     Some(out(stdout, 0))
 }
@@ -827,7 +824,7 @@ fn records(root: &std::path::Path) -> Option<Vec<(String, Canon)>> {
     let context = store_of()?;
     let data = context
         .store()
-        .read_yaml(&root.join("work/projects.yaml"), Canon::Null, true)
+        .read_yaml(&root.join("work/projects.yaml"), Canon::Null, false)
         .ok()?;
     let projects: Vec<(Canon, Canon)> = match &data {
         Canon::Map(top) => {

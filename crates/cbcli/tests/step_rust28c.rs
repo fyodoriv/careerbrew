@@ -74,10 +74,154 @@ fn damaged_shown_draft_stops_before_the_day_log_is_saved() {
     }
 }
 
+fn send_stops_before_writing_when_a_lock_is_blocked() {
+    strict("2026-11-30T10:00:00");
+    let home = prepare_setup(&Setup {
+        id: "send-blocked-lock",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("day/log-2026-11-30.md", "Existing synthetic log\n"),
+            ("work/feed/.keep", ""),
+        ],
+    });
+    for (lock, args) in [
+        ("work/feed/.lock", &["day", "send", "--via", "email"][..]),
+        (
+            "day/.pm-sent-2026-11-27.lock",
+            &["day", "send", "--via", "email"],
+        ),
+        ("day/.pm-sent-2026-11-30.lock", &["day", "send", "--yes"]),
+    ] {
+        for side in [Side::Native, Side::Console] {
+            restore(&home);
+            std::fs::create_dir(home.data.join(lock)).unwrap();
+            let mut before = Vec::new();
+            walk(&home.data, &home.data, &mut before);
+            before.sort();
+            let got = observe_current(&home, args, &side);
+            assert_eq!(got.code, Some(2), "{got:?}");
+            assert!(got.stdout.contains("lock is blocked"), "{got:?}");
+            assert_eq!(got.files, before, "changed saved data for {lock}");
+        }
+    }
+}
+
+fn send_compares_owner_content_checks_and_unlinked_refs() {
+    strict("2026-11-30T10:00:00");
+    let home = prepare_setup(&Setup {
+        id: "send-owner-content-checks",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "pm_slack: '#synthetic'\n"),
+        ],
+    });
+    for text in [
+        "Ship the synthetic change in 3 hours.",
+        "Review synthetic PR #12",
+    ] {
+        let args = ["day", "send", "--text", text];
+        assert_same_tty(&home, &args, "owner sees the content diagnostics");
+        assert_same(&home, &args, true, "non-owner sees the diagnostic summary");
+    }
+}
+
+fn send_uses_the_draft_built_from_saved_results() {
+    strict("2026-11-30T10:00:00");
+    let home = prepare_setup(&Setup {
+        id: "send-saved-results",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\npm_email: owner@example.com\n"),
+            ("day/2026-11-30.jsonl", "{\"id\":\"change-1\",\"kind\":\"commit\",\"title\":\"Ship synthetic update\",\"at\":\"2026-11-30T08:00:00Z\"}\n"),
+        ],
+    });
+    let args = ["day", "send", "--via", "email"];
+    let (want, _) = compare_live(&home, &args, true, "email from a full saved day");
+    assert!(want.stdout.contains("mailto:"), "{want:?}");
+}
+
+fn a_remote_calendar_with_extra_dates_matches_python() {
+    use std::io::{BufRead, BufReader, Write};
+
+    strict("2026-11-30T10:00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "calendar-remote-extra-dates",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (
+                "day/calendars.yaml",
+                "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n",
+            ),
+        ],
+    });
+    let lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:synthetic",
+        "BEGIN:VEVENT",
+        "UID:synthetic-series",
+        "DTSTART:20261124T100000Z",
+        "DURATION:PT1H",
+        "RRULE:FREQ=WEEKLY;COUNT=3",
+        "RDATE:20261130T100000Z,20261130T140000Z",
+        "EXDATE:20261130T140000Z",
+        "SUMMARY:Synthetic series",
+        "END:VEVENT",
+        "END:VCALENDAR",
+        "",
+    ];
+    let body = lines.join("\r\n");
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let address = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().map_while(Result::ok) {
+            stream
+                .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+                .unwrap();
+            let mut reader = BufReader::new(&mut stream);
+            let mut line = String::new();
+            while reader.read_line(&mut line).is_ok_and(|bytes| bytes > 2) {
+                line.clear();
+            }
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: text/calendar\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len(),
+            );
+        }
+    });
+    with_env(
+        &mut home,
+        "SYNTHETIC_ICS",
+        &format!("http://{address}/calendar.ics"),
+    );
+    for args in [
+        &["day", "plan"][..],
+        &["day", "next"],
+        &["work", "focus"],
+        &["day", "pm-grade", "--json"],
+        &["day", "send", "--via", "email"],
+    ] {
+        let (want, _) = compare_live(&home, args, true, "remote calendar with an extra date");
+        if args[1] == "plan" {
+            assert!(want.stdout.contains(": 1 meeting(s),"), "{want:?}");
+        }
+    }
+}
+
 #[test]
 fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
     damaged_send_marks_stop_before_the_day_log_is_saved();
     damaged_shown_draft_stops_before_the_day_log_is_saved();
+    send_stops_before_writing_when_a_lock_is_blocked();
+    send_compares_owner_content_checks_and_unlinked_refs();
+    send_uses_the_draft_built_from_saved_results();
+    a_remote_calendar_with_extra_dates_matches_python();
     plugin_grant_shows_focus_and_plan_titles();
     // Monday inside work hours, before them, after them, a few seconds
     // before the end, a Saturday and a Sunday (the next and previous
@@ -100,6 +244,10 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
     // A second run keeps today's plan, log and shown draft.
     served_everywhere("rust28c-after-focus", &[&["work", "focus"]]);
     served_everywhere("rust28c-after-grade", &[&["day", "pm-grade"]]);
+    served_everywhere(
+        "rust28c-after-email-draft",
+        &[&["day", "send", "--via", "email"]],
+    );
 
     // Sending and any career data go to Python; plain free text and a
     // Slack channel are served since rust-29g.
@@ -108,12 +256,12 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
         cli: &[],
         files: &[],
     });
-    assert!(!assert_same(
+    assert_same(
         &home,
         &["day", "send", "--yes"],
-        false,
-        "rust28c-send"
-    ));
+        true,
+        "missing Slack destination",
+    );
     assert!(assert_same(
         &home,
         &["day", "send", "--text", "Shipped a synthetic change."],
@@ -134,8 +282,7 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
         files: &[],
     });
     for args in FORMS {
-        let native = *args == ["work", "focus"] || args.get(1) == Some(&"pm-grade");
-        assert_eq!(assert_same(&home, args, native, "rust28c-note"), native);
+        assert_same(&home, args, true, "rust28c-note");
     }
     let populated = prepare_setup(&Setup {
         id: "rust28c-populated-grade",

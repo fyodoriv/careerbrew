@@ -500,6 +500,7 @@ dependencies = [
  "chrono-tz",
  "icalendar",
  "imap",
+ "iso8601",
  "libc",
  "mailparse",
  "regex",

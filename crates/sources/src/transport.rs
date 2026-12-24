@@ -145,7 +145,7 @@ impl Transport {
             Self::Network { deadline } => {
                 let headers = [("User-Agent", agent.to_owned())];
                 let (code, reason, body) =
-                    request(url, &headers, None, *deadline, allowed, None, false)?;
+                    request(url, &headers, None, *deadline, allowed, None, false, false)?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
