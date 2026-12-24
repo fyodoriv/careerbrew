@@ -408,6 +408,14 @@ pub fn current(vault: &Context, repo: PathBuf, public: PathBuf) -> Option<Curren
     Some(Current { step, id, json })
 }
 
+/// `goals.focus(goal)` with the tracked interview loops.
+pub(crate) fn goal_focus(vault: &Context, repo: PathBuf, goal: &Canon) -> Option<Value> {
+    let public = repo.join("knowledge/cards");
+    let ctx = teacher_ctx(vault, repo, public, Box::new(ReadOnly));
+    let goal = careerbrew_setup::value::from_canon(goal);
+    careerbrew_teacher::goals::focus(&ctx, Some(&goal)).ok()
+}
+
 /// `teacher._started`: when the learner started a step claimed to take
 /// `seconds`, and the seconds to credit.
 pub fn started(
