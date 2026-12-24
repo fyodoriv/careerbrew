@@ -32,9 +32,7 @@
 //!   changes, a run page reads differently (`unowned::summaries`), or the
 //!   clock or zone could differ from Python's.
 //!
-//! Once a plugin folder is installed, a later refusal leaves it installed;
-//! Python then skips the install (`plugins.installed()` is not empty) and
-//! ends in the same state.
+//! Once writes start, a later failure stops locally.
 use super::super::machine_facts;
 use super::super::plugin_install;
 use super::super::rust28c_policy::guide;
@@ -482,8 +480,11 @@ struct Company {
     install: Option<plugin_install::Prepared>,
 }
 
-fn company(args: &Parsed, ctx: &Ctx) -> Option<Company> {
-    let installed = machine_facts::plugins()?;
+fn company(
+    args: &Parsed,
+    ctx: &Ctx,
+    installed: &[careerbrew_setup::plugins::Installed],
+) -> Option<Company> {
     if let Some(first) = installed.first() {
         return Some(Company {
             name: first.name.clone(),
@@ -580,7 +581,21 @@ fn run_checked(args: &Parsed, ctx: &Ctx, writing: &mut bool) -> Option<Outcome> 
     let bug = bug_command()?;
 
     // Every input is read and checked before the first write.
-    let company = company(args, ctx)?;
+    let installed = machine_facts::plugins()?;
+    if installed.is_empty() && opt(args, "plugin").is_none() {
+        if opt(args, "email").is_none() {
+            git_config("user.email")?;
+        }
+        if opt(args, "name").is_none() {
+            git_config("user.name")?;
+        }
+        return ctx.python_error(
+            "machine.new-user",
+            "valueerror",
+            "install the company plugin first: careerbrew plugin add <its git URL or folder>",
+        );
+    }
+    let company = company(args, ctx, &installed)?;
     let email = match opt(args, "email") {
         Some(text) => text.to_owned(),
         None => git_config("user.email")?,

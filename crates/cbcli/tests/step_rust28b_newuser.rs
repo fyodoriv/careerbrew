@@ -212,6 +212,34 @@ fn new_user_with_no_email_prints_the_error() {
     );
 }
 
+#[test]
+fn new_user_without_a_company_plugin_explains_the_next_step() {
+    strict(NOW);
+    let h = home(
+        "new-user-no-company-plugin",
+        &[],
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            ("profile.yaml", "name: Saved Name\n"),
+        ],
+    );
+    let args = args(&[]);
+    let got = observe(&h, &args, &Side::Native);
+    assert_eq!(got.code, Some(2), "{got:?}");
+    assert!(got
+        .stdout
+        .starts_with("error: install the company plugin first"));
+    assert!(!h.data.join("machine.yaml").exists());
+    assert_eq!(
+        std::fs::read(h.data.join("profile.yaml")).unwrap(),
+        b"name: Saved Name\n"
+    );
+    if common::repo().join(".venv/bin/python").is_file() {
+        assert_eq!(got, observe(&h, &args, &Side::Python));
+    }
+}
+
 /// Unsupported Git transport stays with Python.
 #[test]
 fn new_user_hands_over_what_it_cannot_match() {
