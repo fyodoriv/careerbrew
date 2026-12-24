@@ -231,6 +231,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             .flatten()
             .find(|path| !lock_ready(&ctx.root.join(path)))
         {
+            args.accept(&["again"]); // Nothing is sent.
             return super::said(
                 super::rust16::fail(
                     &format!("the PM send lock is blocked; check {path} and retry"),
@@ -288,6 +289,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 None
             };
         if let Some(record) = unsafe_record {
+            args.accept(&["again"]); // Nothing is sent.
             return super::said(
                 super::rust16::fail(
                     &format!("cannot read {record}; restore it from a good backup before sending"),
@@ -478,6 +480,7 @@ fn build_send(
     unlinked: &[String],
 ) -> Option<LiveSend> {
     if via != "slack" || !args.flag("yes") || !unlinked.is_empty() {
+        args.accept(&["again"]); // Nothing is sent.
         return Some(None);
     }
     let body = serde_json::json!({
@@ -714,6 +717,7 @@ fn send_saved_day(
         },
     )?;
     let Some((_, (draft, subject, text, checks, ranked, send, tagged))) = saved else {
+        args.accept(&["again"]); // Nothing is sent.
         return super::said(
             super::rust16::fail("could not save the day log for sending", "US-59"),
             terms,
