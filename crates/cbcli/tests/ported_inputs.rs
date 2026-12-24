@@ -377,10 +377,19 @@ fn open_report_with_a_space_in_the_path_matches_python() {
     base(&mut native, &h);
     native.env("CAREERBREW_NATIVE_REPO", &bare);
     let mine = run(native);
-    let mut theirs = python(&h, &args);
-    theirs.env("CAREERBREW_NATIVE", "off");
-    let theirs = run(theirs);
-    assert_eq!(mine, theirs);
+    // Python's own checkout has a built web app, so it opens that instead:
+    // the address to compare is its `Path.as_uri` of the page.
+    let page = pages.join(format!("{id}.html"));
+    let theirs = Command::new(repo().join(".venv/bin/python"))
+        .args([
+            "-c",
+            "import pathlib,sys; print(pathlib.Path(sys.argv[1]).as_uri())",
+        ])
+        .arg(&page)
+        .output()
+        .unwrap();
+    assert_eq!(mine.0, Some(0), "{mine:?}");
+    assert_eq!(mine.2, String::from_utf8_lossy(&theirs.stdout));
     assert!(mine.2.contains("Career%20Reports"), "{mine:?}");
 }
 
