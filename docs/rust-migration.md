@@ -12298,7 +12298,7 @@ Init preserves existing directories and valid links inside the data folder at ex
 
 Local plugin installation can extend an installed base and adopt the extension's defaults when settings still use the base defaults.
 A first command plugin writes the same YAML source fragment as Python and runs Agentbrew in that folder.
-Refresh can redeploy a local plugin's commands when the installed sources match the managed fragment.
+Refresh can redeploy commands from several local plugins when the installed sources match the managed fragment.
 Adding a command plugin keeps the command sources of earlier plugins and checks ownership before deployment.
 The same deployment checks apply when installing or refreshing a command plugin from a supported Git checkout.
 Removing a command plugin refreshes the managed fragment and keeps its local source.

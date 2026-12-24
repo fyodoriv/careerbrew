@@ -893,6 +893,23 @@ fn adding_a_second_command_plugin_keeps_both_sources() {
         (got, fragment)
     };
     assert_eq!(run(&Side::Native), run(&Side::Python));
+    prepare(&h, &["plugin", "add", first.to_str().unwrap()]);
+    prepare(&h, &["plugin", "add", second.to_str().unwrap()]);
+    std::fs::write(
+        saved.join("home").join("first-cmd/first.md"),
+        "# Updated command\n",
+    )
+    .unwrap();
+    assert_same(
+        &h,
+        &["plugin", "refresh"],
+        true,
+        "refresh both command plugins",
+    );
+    assert_eq!(
+        std::fs::read(h.data.join("plugins/first-cmd/first.md")).unwrap(),
+        b"# Updated command\n"
+    );
 }
 
 #[test]

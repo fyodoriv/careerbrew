@@ -944,11 +944,12 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
     let store = vault.store();
     let _guard = careerbrew_vault::lock::acquire_parent(&plugins::lock_path(&ctx.root)).ok()?;
     let mut installed = read_installed(&ctx.root, &store)?;
-    if installed.plugins.len() < 2 || !absent(&ctx.root.join("agentbrew/Agentfile.yaml")) {
+    if installed.plugins.len() < 2 {
         return None;
     }
     let lock = Canon::Map(vec![(s("plugins"), Canon::Map(installed.entries.clone()))]);
     let order = plugins::refresh_order(&value::from_canon(&lock));
+    let current_plugins = installed.plugins.clone();
     let mut plans = Vec::new();
     let mut settings = None;
     for name in order {
@@ -978,10 +979,17 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
             Some((&name, first)),
             SourceMode::LocalAdd,
         )?;
-        if !plan.commands.is_empty()
-            || value::bool_value(plan.manifest.get("provides").and_then(|v| v.get("ladders")))
-        {
+        if value::bool_value(plan.manifest.get("provides").and_then(|v| v.get("ladders"))) {
             return None;
+        }
+        plan.other_plugins = installed
+            .plugins
+            .iter()
+            .filter(|other| other.name != name)
+            .cloned()
+            .collect();
+        if let Err(message) = plan.plan_redeployment(&vault, &current_plugins) {
+            return ctx.python_error("plugin.refresh", "pluginerror", &message);
         }
         let base_defaults = if let Some(base) = plan.manifest.get("extends").and_then(Value::as_str)
         {
@@ -1006,6 +1014,12 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
                 settings = Some(text.clone());
             }
         }
+        let command_names = plan
+            .commands
+            .iter()
+            .map(|path| path.file_name()?.to_str())
+            .collect::<Option<Vec<_>>>()?;
+        installed.plugins[index].entry["commands"] = serde_json::json!(command_names);
         installed.plugins[index].root = plan.source.clone();
         installed.plugins[index].manifest = plan.manifest.clone();
         plans.push(plan);
