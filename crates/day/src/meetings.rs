@@ -51,6 +51,11 @@ impl Calendar {
         self.day_errors.get(&day).unwrap_or(&self.errors)
     }
 
+    /// Any source added a note, on any loaded day.
+    pub fn noted(&self) -> bool {
+        !self.errors.is_empty() || self.day_errors.values().any(|notes| !notes.is_empty())
+    }
+
     /// The busy events of one loaded day, by start.
     pub fn day(&self, day: i64) -> &[Meeting] {
         self.days.get(&day).map_or(&[], Vec::as_slice)

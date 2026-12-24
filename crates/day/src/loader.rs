@@ -731,7 +731,7 @@ pub fn planner_with_sources(
     };
     let mut inputs = inputs(store, root, day_plan.day, files, cfg_inputs)?;
     inputs.calendar = calendar(root, store, day_plan)?;
-    if !day_plan.calendar_notes && !inputs.calendar.errors.is_empty() {
+    if !day_plan.calendar_notes && inputs.calendar.noted() {
         return None;
     }
     inputs.growth =
