@@ -2957,6 +2957,9 @@ mod snooze_tests {
         std::fs::create_dir_all(root.join("work/feed")).unwrap();
         std::fs::create_dir_all(root.join("day")).unwrap();
         std::fs::write(root.join(".plaintext"), "").unwrap();
+        // The crate's only unit test: the store reads its home from here.
+        std::env::set_var("CAREERBREW_HOME", &root);
+        std::env::set_var("CAREERBREW_EVENTS", "off");
         let ask = json!({
             "id": "slack:D1:1", "thread": "slack:D1", "at": "2026-10-21T13:00:00Z",
             "source": "slack", "kind": "dm", "title": "DM from sam", "to_me": true,
