@@ -988,35 +988,6 @@ fn cards_review_matches_python() {
 }
 
 #[test]
-fn cards_review_refuses_a_readable_stdin() {
-    strict(NOW);
-    // Route key: "cards.review": an answer on a pipe could grade a card.
-    let home = prepare_setup(&Setup {
-        id: "review-pipe",
-        cli: SEED,
-        files: &[PLAIN],
-    });
-    common::restore(&home);
-    let mut cmd = std::process::Command::new(common::BIN);
-    cmd.args(["cards", "review"]);
-    common::base(&mut cmd, &home);
-    let mut child = cmd
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .spawn()
-        .unwrap();
-    {
-        use std::io::Write;
-        let mut stdin = child.stdin.take().unwrap();
-        stdin.write_all(b"\n3\n").unwrap();
-    }
-    let done = child.wait_with_output().unwrap();
-    assert_eq!(done.status.code(), Some(64), "{done:?}");
-    assert!(done.stdout.is_empty());
-    assert!(!home.data.join("tutor/card-reviews.jsonl").exists());
-}
-
-#[test]
 fn notion_reimport_keeps_saved_review_history_and_store_rows() {
     strict(NOW);
     let mut files = with(&[]);
@@ -1727,8 +1698,8 @@ fn cards_grade_fuzzed_interval_lands_in_the_py_fsrs_range() {
     );
 }
 
-/// Python's errors (an unknown or suspended card) and inputs the port
-/// does not read the same way refuse natively; the console script then
+/// Python's errors (an unknown or suspended card) print natively; an input
+/// the port does not read the same way refuses, and the console script
 /// prints Python's result.
 #[test]
 fn cards_grade_refuses_what_python_must_run() {
@@ -1755,9 +1726,10 @@ fn cards_grade_refuses_what_python_must_run() {
             ),
         ],
     };
-    refuses(
-        &suspended,
+    assert_same(
+        &prepare_setup(&suspended),
         &["cards", "grade", PUBLIC_ID, "good"],
+        true,
         "cards.grade suspended",
     );
     // A whole-number stability: py-fsrs rewrites it as a float.
@@ -2111,4 +2083,70 @@ fn drill_next_serves_a_senior_target() {
         true,
         "senior target"
     ));
+}
+
+// ---------- "cards.review" with typed answers ----------
+
+/// One session with `input` on standard input. A new card takes a wall-clock
+/// `card_id`, so the state file's digest is left out of the comparison.
+fn typed(
+    home: &common::Home,
+    args: &[&str],
+    input: &str,
+    side: &common::Side,
+) -> (common::Observed, String) {
+    let path = home._dir.path().join("typed-input");
+    let probe = || {
+        common::restore(home);
+        std::fs::write(&path, input).unwrap();
+        let file = std::fs::File::open(&path).unwrap();
+        let seen = if matches!(side, common::Side::Python) {
+            let mut command = seed::fixture_command(home, args, 0);
+            command.stdin(file);
+            common::observation(home, command.output().unwrap())
+        } else {
+            common::observe_configured(home, args, side, |command| {
+                command.stdin(file);
+            })
+        };
+        let reviews =
+            std::fs::read_to_string(home.data.join("tutor/card-reviews.jsonl")).unwrap_or_default();
+        serde_json::json!({"input":input,"observed":oracle::result(&seen),"reviews":reviews})
+    };
+    let value = if matches!(side, common::Side::Python) {
+        oracle::answer(
+            &format!("typed/{}", oracle::next_case()),
+            oracle::start(home, args),
+            probe,
+        )
+    } else {
+        probe()
+    };
+    assert_eq!(value["input"], serde_json::json!(input));
+    let mut seen = oracle::observed(value["observed"].clone());
+    seen.files
+        .retain(|line| !line.starts_with("tutor/card-state.json "));
+    (seen, value["reviews"].as_str().unwrap().to_owned())
+}
+
+#[test]
+fn cards_review_grades_typed_answers_as_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "review-typed",
+        cli: SEED,
+        files: &[PLAIN],
+    });
+    let args = ["cards", "review", "--count", "3"];
+    // Quit at the question, at the grade, two grades with a bad key first,
+    // and input that ends at the grade.
+    for input in ["q\n", "\n Q \n", "\n9\n3\nmy answer\n1\nq\n", "\n"] {
+        let (want, want_rows) = typed(&home, &args, input, &common::Side::Python);
+        let (got, got_rows) = typed(&home, &args, input, &common::Side::Native);
+        assert_eq!(got.code, want.code, "{input:?}");
+        assert_eq!(got.stdout, want.stdout, "{input:?}");
+        assert_eq!(got.events, want.events, "{input:?}");
+        assert_eq!(got.files, want.files, "{input:?}");
+        assert_eq!(got_rows, want_rows, "{input:?}");
+    }
 }
