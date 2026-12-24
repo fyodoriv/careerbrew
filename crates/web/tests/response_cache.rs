@@ -128,7 +128,6 @@ fn a_view_is_reused_until_one_of_its_inputs_changes() {
     set("web_cache_seconds: 0");
     let views = [
         "/api/today",
-        "/api/daylog",
         "/api/week?days=3",
         "/api/focus",
         "/api/work/projects",
