@@ -99,7 +99,7 @@ fn the_nearest_goal_drives_and_bad_goals_are_refused() {
             .env("CAREERBREW_EVENTS", "off")
             .env("CAREERBREW_NOW", now)
             .env("CAREERBREW_TEST_OWNER", "1")
-            .args(["goals", "set"])
+            .arg("goals")
             .args(words)
             .output()
             .unwrap();
@@ -107,13 +107,13 @@ fn the_nearest_goal_drives_and_bad_goals_are_refused() {
         String::from_utf8(out.stdout).unwrap()
     };
     let saved = || fs::read_to_string(root.join("goals.yaml")).unwrap();
-    let old = ["Old", "--kind", "job-search", "--date", "2026-10-01"];
+    let old = ["set", "Old", "--kind", "job-search", "--date", "2026-10-01"];
     let said = set("2026-10-19T09:00", &old);
     assert!(said.contains("no upcoming goal"), "{said}");
     assert!(saved().contains("2026-10-01"), "{}", saved());
 
     // A new minute count keeps the day a goal was set.
-    let grow = ["Grow", "--kind", "grow", "--minutes"];
+    let grow = ["set", "Grow", "--kind", "grow", "--minutes"];
     set("2026-10-19T09:00", &[&grow[..], &["30"]].concat());
     set("2027-01-05T09:00", &[&grow[..], &["45"]].concat());
     let file = careerbrew_setup::value::yaml_read(&saved()).unwrap();
@@ -123,11 +123,22 @@ fn the_nearest_goal_drives_and_bad_goals_are_refused() {
     assert!(set_at.starts_with("2026-10-19"), "{set_at}");
     assert_eq!(goal["minutes_per_day"], 45);
 
+    // Removing the last goal says that none is upcoming.
+    fs::write(
+        root.join("goals.yaml"),
+        "queue:\n- {id: g, kind: custom, title: Last}\n",
+    )
+    .unwrap();
+    let said = set("2026-10-19T09:00", &["remove", "g"]);
+    assert!(said.contains("There is no upcoming goal."), "{said}");
+
     // A `grow` goal teaches the AI track.
     let grow = json!({"kind": "grow", "topics": ["ai engineering"]});
     let focus = goals::focus(&ctx, Some(&grow)).unwrap();
     assert_eq!(focus["activities"], json!(["exercise", "lesson", "cards"]));
     assert_eq!(focus["why"], "growing at your current job");
+    let patterns = json!(careerbrew_teacher::seams::AI_PATTERNS);
+    assert_eq!(focus["patterns"], patterns);
     // It drives study over a promotion goal only at work.
     fs::write(
         root.join("goals.yaml"),

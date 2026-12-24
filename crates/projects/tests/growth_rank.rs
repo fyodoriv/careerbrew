@@ -62,6 +62,11 @@ fn a_due_task_stays_above_when_the_goal_takes_its_ai_tag() {
     let ranked = priorities::rank_with(&home, day, &promo).unwrap();
     assert_eq!(ranked[0]["id"], "t001");
     assert_eq!(ranked[0]["parts"]["bonus"], 3.0);
+    // Goal off, the AI task has no growth bonus: it scores less than with it.
+    assert_eq!(
+        (&ranked[0]["score"], &ranked[1]["score"]),
+        (&7.5.into(), &6.0.into())
+    );
     assert!(ranked
         .iter()
         .all(|row| row["parts"].get("growth_area").is_none()));

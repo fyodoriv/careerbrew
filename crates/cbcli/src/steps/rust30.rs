@@ -81,7 +81,7 @@ pub(super) fn report(ctx: &Ctx, repo: &std::path::Path, show: bool) -> Option<Ca
             Some(ids.map(str::to_owned).collect::<Vec<_>>())
         })?;
         // Yesterday's unfinished tasks go first, as in the day plan.
-        let carry = carried(&ctx.root, now.date_naive()).unwrap_or_default();
+        let carry = carried(&ctx.root, now.date_naive())?;
         ids.sort_by_key(|id| !carry.contains(id));
         Some(ids)
     };

@@ -110,6 +110,46 @@ fn one_idea_a_day_waits_in_the_inbox_and_the_day_keeps_counts() {
     );
 }
 
+const PLAIN: (&str, &str) = (".plaintext", "");
+const DUE_WRAP: (&str, &str) = (
+    "day/work-2026-11-20.json",
+    r#"{"wrap_control":{"at":"08:25"},"wrapup":{"at":"2026-11-20T08:25+00:00","reminded":"off"},"rows":[],"handled":{}}"#,
+);
+const NO_PAGES: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
+
+/// The owner's day end and the end by clock both save the day's counts.
+#[test]
+fn every_first_day_end_saves_the_counts() {
+    let owner = home("growth-end-owner", &[PLAIN, CORPORATE, GOAL, TASKS]);
+    let clock = home(
+        "growth-end-clock",
+        &[PLAIN, NO_PAGES, GOAL, TASKS, DUE_WRAP],
+    );
+    for (home, args) in [
+        (&owner, &["day", "end"][..]),
+        (&clock, &["day", "loop", "pass", "--json"][..]),
+    ] {
+        let got = observe_current(home, args, &Side::Native);
+        let kept = got
+            .files
+            .iter()
+            .any(|f| f.starts_with("growth/days.jsonl "));
+        assert!(kept, "{args:?}: {}", got.stdout);
+        has(&got.events.join("\n"), &["growth.day"]);
+    }
+}
+
+#[test]
+fn an_unreadable_plan_of_yesterday_stops_the_report() {
+    let odd = ("day/plan-2026-11-19.json", "{\"schedule\": 5}");
+    let home = home(
+        "growth-odd-plan",
+        Box::leak(Box::new([CORPORATE, GOAL, DUE, odd])),
+    );
+    let got = observe_current(&home, &["work", "growth", "--json"], &Side::Native);
+    assert_eq!(got.code, Some(1), "{}", got.stdout);
+}
+
 /// Every growth key the work-day skill and `/work` name is in the real report.
 #[test]
 fn the_keys_the_agent_docs_name_are_in_the_report() {

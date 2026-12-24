@@ -90,8 +90,16 @@ fn a_view_is_reused_until_one_of_its_inputs_changes() {
     assert_eq!(cache("/api/feed/asks"), "miss");
     assert_eq!(cache("/api/feed/asks"), "hit");
     cache("/api/work/projects");
+    let planned = ["/api/week", "/api/focus/tomorrow"];
+    for target in planned {
+        cache(target);
+        assert_eq!(cache(target), "hit", "{target}");
+    }
     at("2026-11-20T09:21");
     assert_eq!(cache("/api/feed/asks"), "miss");
+    for target in planned {
+        assert_eq!(cache(target), "miss", "{target}: a new minute");
+    }
     assert_eq!(cache("/api/work/projects"), "hit");
     at("2026-11-21T09:21");
     assert_eq!(cache("/api/work/projects"), "miss");
@@ -130,6 +138,7 @@ fn a_view_is_reused_until_one_of_its_inputs_changes() {
         "/api/today",
         "/api/week?days=3",
         "/api/focus",
+        "/api/work",
         "/api/work/projects",
         "/api/feed/asks",
     ];
@@ -155,7 +164,20 @@ fn a_view_is_reused_until_one_of_its_inputs_changes() {
         .collect();
     assert_eq!(asks, [false, true]);
 
-    // A role change closes the job views at once.
+    // An empty feed lock is no view input; one with content is.
+    let files =
+        || careerbrew_web::version::files_version(&data, careerbrew_web::version::CHANGE_DIRS);
+    fs::create_dir_all(data.join("work/feed")).unwrap();
+    let before = files();
+    fs::write(data.join("work/feed/.lock"), "").unwrap();
+    assert_eq!(files(), before);
+    fs::write(data.join("work/feed/.lock"), "synthetic content").unwrap();
+    assert_ne!(files(), before);
+
+    // A role change closes the job views at once, a cached one too.
+    set("web_cache_seconds: 300");
+    cache("/api/jobs/search");
+    assert_eq!(cache("/api/jobs/search"), "hit");
     fs::write(data.join("machine.yaml"), "role: corporate\n").unwrap();
     for target in ["/api/jobs/search", "/api/indie"] {
         let (status, _, body) = get(target);

@@ -1047,13 +1047,15 @@ mod pull_tests {
         let config = ["slack", "pagerduty", "outlook"].map(|kind| json!({"kind": kind}));
         // Each read waits for the other two: reads in a row would all time out.
         let barrier = Barrier::new(3);
-        let read: Reader = Arc::new(move |_, _| {
+        let read: Reader = Arc::new(move |_, cfg| {
             barrier.wait();
-            Ok(Vec::new())
+            let id = format!("{}:1", cfg["kind"].as_str().unwrap_or_default());
+            Ok(vec![item(cfg, &id)])
         });
         let stats = pull(&root, &config, read, Duration::from_secs(10));
         assert_eq!(stats["errors"], 0, "{stats}");
         assert_eq!(stats["sources"], 3);
+        assert_eq!(stats["new"], 3, "{stats}");
         std::fs::remove_dir_all(root).unwrap();
     }
 
