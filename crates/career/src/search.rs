@@ -599,13 +599,23 @@ pub fn tutor_blank(root: &Path) -> Option<()> {
     Some(())
 }
 
-/// The practice history `search.compute()` reads beside the hour log.
+/// What `search.compute()` reads beside the hour log and applications.
 #[derive(Default)]
-pub struct Practice {
+pub struct Extras {
     /// `(source, day, hours)` of each timed row, in `hour_rows` order.
     timed: Vec<(&'static str, i64, f64)>,
     drills: Vec<(i64, f64)>,
     reviews: Vec<(i64, f64)>,
+    plan: Option<Plan>,
+}
+
+/// `plan_target()`: the saved job-switch plan's own target.
+pub struct Plan {
+    hours: f64,
+    weeks: f64,
+    /// The plan's first day.
+    from: i64,
+    pace: f64,
 }
 
 const TIMED: [(&str, &str); 4] = [
@@ -683,8 +693,8 @@ fn known_cards(io: &Io, public: &Path) -> Option<Vec<String>> {
 
 /// None: a practice file cannot be read, or a row has a shape Python would
 /// stop on. `public` is the public card folder.
-pub fn practice(io: &Io, public: &Path) -> Option<Practice> {
-    let mut out = Practice::default();
+fn practice(io: &Io, public: &Path) -> Option<Extras> {
+    let mut out = Extras::default();
     let mut known: Option<Vec<String>> = None;
     for (source, file) in TIMED {
         let path = io.root.join(file);
@@ -749,6 +759,130 @@ fn practiced(rows: &[(i64, f64)], end: i64, days: i64) -> (Option<f64>, i64) {
     (Some(py_round(mean, 3)), scores.len() as i64)
 }
 
+/// Python's `_day(str(value)[:10])`. `Some(None)` is a date it rejects; None
+/// is a spelling only Python reads (compact or week dates).
+fn plan_day(value: Option<&serde_json::Value>) -> Option<Option<i64>> {
+    let text = match value {
+        Some(serde_json::Value::String(text)) => text.chars().take(10).collect::<String>(),
+        Some(serde_json::Value::Number(n)) => n.to_string().chars().take(10).collect(),
+        _ => return Some(None),
+    };
+    let b = text.as_bytes();
+    let dashed = b.len() == 10
+        && b.iter().enumerate().all(|(i, c)| match i {
+            4 | 7 => *c == b'-',
+            _ => c.is_ascii_digit(),
+        });
+    if dashed {
+        return Some(day_number(&text).filter(|day| civil(*day) == text));
+    }
+    if b.len() >= 4 && b[..4].iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    Some(None)
+}
+
+/// `_load(page)`: a version 1 object, `Some(None)` for a broken one.
+fn plan_file(io: &Io, page: &Path) -> Option<Option<serde_json::Map<String, serde_json::Value>>> {
+    let text = io
+        .store()
+        .read_text(page, None, false)
+        .ok()?
+        .unwrap_or_default();
+    let text: String = text.chars().take(2_000_000).collect();
+    let text = if text.is_empty() { "null" } else { &text };
+    let data: serde_json::Value = match serde_json::from_str(text) {
+        Ok(data) => data,
+        // Python also reads NaN and Infinity.
+        Err(_) if text.contains("NaN") || text.contains("Infinity") => return None,
+        Err(_) => return Some(None),
+    };
+    let serde_json::Value::Object(data) = data else {
+        return Some(None);
+    };
+    let one = data
+        .get("version")
+        .is_some_and(|v| v.as_f64() == Some(1.0) || *v == serde_json::Value::Bool(true));
+    Some(one.then_some(data))
+}
+
+fn plan_weeks(data: &serde_json::Map<String, serde_json::Value>) -> &[serde_json::Value] {
+    data.get("weeks")
+        .and_then(serde_json::Value::as_array)
+        .map_or(&[], Vec::as_slice)
+}
+
+/// `search.plan_target()`. `Some(None)`: no saved plan sets a target. None:
+/// a plan file cannot be read.
+fn plan_target(io: &Io, today: i64) -> Option<Option<Plan>> {
+    let folder = io.root.join("out").join("reports");
+    let mut files = Vec::new();
+    if folder.is_dir() {
+        for entry in std::fs::read_dir(&folder).ok()? {
+            let path = entry.ok()?.path();
+            let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            let day = name
+                .strip_prefix("job-switch-")
+                .and_then(|n| n.strip_suffix(".json"))
+                .filter(|d| d.len() == 10 && day_number(d).is_some_and(|n| civil(n) == *d))
+                .map(str::to_owned);
+            if let Some(day) = day {
+                files.push((day, path));
+            }
+        }
+    }
+    files.sort();
+    let Some((_, page)) = files.pop() else {
+        return Some(None);
+    };
+    let Some(mut data) = plan_file(io, &page)? else {
+        return Some(None);
+    };
+    if plan_weeks(&data).is_empty() {
+        for (_, older) in files.iter().rev() {
+            if let Some(old) = plan_file(io, older)? {
+                if !plan_weeks(&old).is_empty() {
+                    data = old;
+                    break;
+                }
+            }
+        }
+    }
+    let mut weeks: Vec<(i64, i64, f64)> = Vec::new();
+    for row in plan_weeks(&data) {
+        let start = match row.as_object() {
+            Some(row) => plan_day(row.get("date"))?,
+            None => None,
+        };
+        let number = row.get("week").and_then(serde_json::Value::as_i64);
+        let hours = row
+            .get("hours")
+            .and_then(serde_json::Value::as_f64)
+            .filter(|h| h.is_finite() && *h > 0.0);
+        // A broken, repeated or hourless week: the target stays 3x.
+        let (Some(start), Some(number), Some(hours)) = (start, number, hours) else {
+            return Some(None);
+        };
+        if weeks.iter().any(|w| w.1 == number) {
+            return Some(None);
+        }
+        weeks.push((start, number, hours));
+    }
+    weeks.sort_by_key(|w| w.0);
+    let Some(first) = weeks.first().copied() else {
+        return Some(None);
+    };
+    let pace = weeks.iter().rfind(|w| w.0 <= today).unwrap_or(&first).2;
+    Some(Some(Plan {
+        hours: py_round(weeks.iter().map(|w| w.2).sum(), 1),
+        weeks: weeks.len() as f64,
+        from: first.0,
+        pace,
+    }))
+}
+
 /// A folder with a saved job-switch plan: its target comes from
 /// `center.switch`, which stays Python.
 pub fn switch_blank(root: &Path) -> Option<()> {
@@ -790,15 +924,22 @@ pub fn pct(value: f64, base: f64) -> f64 {
     }
 }
 
-/// `search.compute()`.
-pub fn compute(io: &Io, public: &Path) -> Option<J> {
-    let practice = practice(io, public)?;
-    switch_blank(&io.root)?;
-    tracker_blank(&io.root)?;
-    compute_with_applications(io, applications(io)?, &practice)
+/// The practice rows and the plan target. None: one of those files cannot
+/// be read.
+pub fn inputs(io: &Io, public: &Path) -> Option<Extras> {
+    let mut extras = practice(io, public)?;
+    extras.plan = plan_target(io, today(&io.root)?)?;
+    Some(extras)
 }
 
-pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>, practice: &Practice) -> Option<J> {
+/// `search.compute()`.
+pub fn compute(io: &Io, public: &Path) -> Option<J> {
+    let extras = inputs(io, public)?;
+    tracker_blank(&io.root)?;
+    compute_with_applications(io, applications(io)?, &extras)
+}
+
+pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>, extras: &Extras) -> Option<J> {
     let s = settings(io)?;
     let today = today(&io.root)?;
     let logs = log_rows(io)?;
@@ -809,15 +950,15 @@ pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>, practice: &Prac
         .filter(|(d, _)| *d >= since && *d <= today)
         .collect();
     let logged = sum_round(rows.iter().map(|r| r.1), 2);
-    let timed: Vec<&(&str, i64, f64)> = practice
+    let timed: Vec<&(&str, i64, f64)> = extras
         .timed
         .iter()
         .filter(|(_, day, _)| since <= *day && *day <= today)
         .collect();
     rows.extend(timed.iter().map(|(_, day, hours)| (*day, *hours)));
     let source = |name: &str| sum_round(timed.iter().filter(|t| t.0 == name).map(|t| t.2), 2);
-    let (drill, drills) = practiced(&practice.drills, today, 14);
-    let (recall, reviewed) = practiced(&practice.reviews, today, 30);
+    let (drill, drills) = practiced(&extras.drills, today, 14);
+    let (recall, reviewed) = practiced(&extras.reviews, today, 30);
     let total = sum_round(rows.iter().map(|r| r.1), 2);
     let week = sum_round(rows.iter().filter(|r| r.0 > today - 7).map(|r| r.1), 2);
     let before = today + 1;
@@ -875,10 +1016,31 @@ pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>, practice: &Prac
     ]);
     let (bh, bw) = (s.baseline_hours, s.baseline_weeks);
     let has_offer = offer_day.is_some();
-    let target_weeks = py_round(bw / TARGET_FACTOR, 1);
-    let pivot_weeks = py_round(bw / PIVOT_FACTOR, 1);
-    let target_hours = py_round(bh / TARGET_FACTOR, 1);
-    let pivot_hours = py_round(bh / PIVOT_FACTOR, 1);
+    let plan = extras.plan.as_ref();
+    let target_weeks = plan.map_or_else(|| py_round(bw / TARGET_FACTOR, 1), |p| p.weeks);
+    let target_hours = plan.map_or_else(|| py_round(bh / TARGET_FACTOR, 1), |p| p.hours);
+    let pivot_weeks = py_round(bw / PIVOT_FACTOR, 1).max(target_weeks);
+    let pivot_hours = py_round(bh / PIVOT_FACTOR, 1).max(target_hours);
+    let named = if plan.is_some() { "saved plan's" } else { "3x" };
+    // `_plan_weeks`: (weeks of the plan begun, the search week of its target).
+    let begun = plan.map(|p| {
+        let begun = ((today - p.from + 1) + 6).div_euclid(7).max(0);
+        let end = p.from + 7 * p.weeks as i64;
+        (begun, ((end - since).div_euclid(7) + 1).max(1))
+    });
+    let plan_pivot = begun.filter(|_| pivot_weeks == target_weeks);
+    let week_why = if plan_pivot.is_some() {
+        format!("past the {named} pivot")
+    } else {
+        "under 2x better".into()
+    };
+    let hours_why = if pivot_hours > py_round(bh / PIVOT_FACTOR, 1) {
+        format!("past the {named} pivot")
+    } else {
+        "under 2x better".into()
+    };
+    let past =
+        |weeks: Option<(i64, i64)>, limit: f64| weeks.map_or(weeks_elapsed, |w| w.0 as f64) > limit;
     let whole = &week_hours[..week_hours.len().saturating_sub(1)];
     let over: Vec<bool> = whole.iter().map(|h| *h > s.cap_hours_week).collect();
     let hours = total.num();
@@ -886,10 +1048,10 @@ pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>, practice: &Prac
         ("over-cap", 1, format!("two weeks in a row over {} h: cut scope, do not add hours", fmt_g(s.cap_hours_week)?), over.windows(2).any(|w| w[0] && w[1])),
         ("few-screens", 6, "by week 6, 10+ applications but under 1 screen per 5: change positioning or ask for referrals".into(), n_weeks >= 6 && f[0] >= 10 && f[1] * 5 < f[0]),
         ("no-onsite", 10, "by week 10, no onsite: change the target list or the loop prep".into(), n_weeks >= 10 && f[2] == 0),
-        ("past-target", target_weeks as i64 + 1, format!("past week {} with no offer: the 3x target is missed", fmt_g(target_weeks)?), !has_offer && weeks_elapsed > target_weeks),
-        ("past-pivot", pivot_weeks as i64 + 1, format!("past week {} with no offer: under 2x better, pivot the approach", fmt_g(pivot_weeks)?), !has_offer && weeks_elapsed > pivot_weeks),
-        ("past-target-hours", 1, format!("over {} h with no offer: the 3x hours target is missed", fmt_g(target_hours)?), !has_offer && hours > target_hours),
-        ("past-pivot-hours", 1, format!("over {} h with no offer: under 2x better, pivot the approach", fmt_g(pivot_hours)?), !has_offer && hours > pivot_hours),
+        ("past-target", begun.map_or(target_weeks as i64 + 1, |w| w.1), format!("past week {} with no offer: the {named} target is missed", fmt_g(target_weeks)?), !has_offer && past(begun, target_weeks)),
+        ("past-pivot", plan_pivot.map_or(pivot_weeks as i64 + 1, |w| w.1), format!("past week {} with no offer: {week_why}, pivot the approach", fmt_g(pivot_weeks)?), !has_offer && past(plan_pivot, pivot_weeks)),
+        ("past-target-hours", 1, format!("over {} h with no offer: the {named} hours target is missed", fmt_g(target_hours)?), !has_offer && hours > target_hours),
+        ("past-pivot-hours", 1, format!("over {} h with no offer: {hours_why}, pivot the approach", fmt_g(pivot_hours)?), !has_offer && hours > pivot_hours),
     ];
     let mut lines = Vec::new();
     let mut any = false;
@@ -905,7 +1067,9 @@ pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>, practice: &Prac
         ]));
     }
     // The planned pace never passes the weekly limit, as in Python.
-    let pace = s.hours_per_week.min(s.cap_hours_week);
+    let pace = plan
+        .map_or(s.hours_per_week, |p| p.pace)
+        .min(s.cap_hours_week);
     let comparison = |base: J, target: f64, pivot: f64, line: &str| {
         J::map(vec![
             ("baseline", base),
@@ -914,23 +1078,13 @@ pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>, practice: &Prac
             ("line", J::str(line)),
         ])
     };
-    let cost = comparison(
-        J::Float(bh),
-        py_round(bh / TARGET_FACTOR, 1),
-        py_round(bh / PIVOT_FACTOR, 1),
-        "past-pivot-hours",
-    );
+    let cost = comparison(J::Float(bh), target_hours, pivot_hours, "past-pivot-hours");
     let mut comparisons = vec![
         ("hours-total", cost.clone()),
         ("hours-per-offer", cost),
         (
             "weeks-to-offer",
-            comparison(
-                J::Float(bw),
-                py_round(bw / TARGET_FACTOR, 1),
-                py_round(bw / PIVOT_FACTOR, 1),
-                "past-pivot",
-            ),
+            comparison(J::Float(bw), target_weeks, pivot_weeks, "past-pivot"),
         ),
         (
             "hours-week",
@@ -958,9 +1112,9 @@ pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>, practice: &Prac
     ] {
         let day_before = since - 1;
         let seen = match name {
-            "drill-score" => Some((practiced(&practice.drills, day_before, 14).0, drills, drill)),
+            "drill-score" => Some((practiced(&extras.drills, day_before, 14).0, drills, drill)),
             "card-retention" => Some((
-                practiced(&practice.reviews, day_before, 30).0,
+                practiced(&extras.reviews, day_before, 30).0,
                 reviewed,
                 recall,
             )),
@@ -1041,11 +1195,14 @@ pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>, practice: &Prac
             J::map(vec![
                 ("hours", J::Float(bh)),
                 ("weeks", J::Float(bw)),
-                ("target_hours", J::Float(py_round(bh / TARGET_FACTOR, 1))),
-                ("target_weeks", J::Float(py_round(bw / TARGET_FACTOR, 1))),
-                ("target_source", J::str("factor")),
-                ("pivot_hours", J::Float(py_round(bh / PIVOT_FACTOR, 1))),
-                ("pivot_weeks", J::Float(py_round(bw / PIVOT_FACTOR, 1))),
+                ("target_hours", J::Float(target_hours)),
+                ("target_weeks", J::Float(target_weeks)),
+                (
+                    "target_source",
+                    J::str(if plan.is_some() { "plan" } else { "factor" }),
+                ),
+                ("pivot_hours", J::Float(pivot_hours)),
+                ("pivot_weeks", J::Float(pivot_weeks)),
             ]),
         ),
         (

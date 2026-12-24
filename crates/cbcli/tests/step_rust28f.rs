@@ -410,6 +410,43 @@ fn practice_history_matches_python() {
     same(&empty, &["jobs", "week", "--json"], "empty practice week");
 }
 
+const PLAN: (&str, &str) = (
+    "out/reports/job-switch-2026-10-05.json",
+    r#"{"version": 1, "weeks": [
+        {"week": 2, "date": "2026-10-12", "hours": 6.5},
+        {"week": 1, "date": "2026-10-05", "hours": 5},
+        {"week": 3, "date": "2026-12-07", "hours": 8}]}"#,
+);
+const LIST_ONLY: (&str, &str) = (
+    "out/reports/job-switch-2026-11-20.json",
+    r#"{"version": 1, "companies": []}"#,
+);
+const HOURLESS: (&str, &str) = (
+    "out/reports/job-switch-2026-10-05.json",
+    r#"{"version": 1, "weeks": [{"week": 1, "date": "2026-10-05"}]}"#,
+);
+
+#[test]
+fn saved_plan_target_matches_python() {
+    strict(NOW);
+    let borrowed = home(
+        "rust28f-plan-target",
+        &[ZONE, PLAIN, SETTINGS, HOURS, APPS, PLAN, LIST_ONLY],
+    );
+    every_metric(&borrowed, "saved plan");
+    same(
+        &borrowed,
+        &["jobs", "week", "--json"],
+        "saved plan week json",
+    );
+    same(&borrowed, &["jobs", "week"], "saved plan week page");
+    let hourless = home(
+        "rust28f-plan-hourless",
+        &[ZONE, PLAIN, SETTINGS, HOURS, HOURLESS],
+    );
+    same(&hourless, &["jobs", "week", "--json"], "hourless plan week");
+}
+
 #[test]
 fn damaged_practice_and_odd_rows_refuse() {
     strict(NOW);

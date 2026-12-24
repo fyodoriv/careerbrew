@@ -40,7 +40,7 @@ use super::{run_page, Ctx};
 use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_career::search::{
-    civil, compute, dumps, float_repr, fmt_g, pct, practice, py_day, settings, switch_blank, today,
+    civil, compute, dumps, float_repr, fmt_g, inputs, pct, py_day, settings, switch_blank, today,
     Io, Parsed2, Settings, CAP_HOURS_WEEK, J,
 };
 pub(super) use careerbrew_career::stored::py_round;
@@ -262,7 +262,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     match name {
         "jobs.search-start" => super::said(search_start(args, ctx, &io)?, &terms, super::Said::One),
         "jobs.hours" => super::said(hours(args, ctx, &io)?, &terms, super::Said::One),
-        "jobs.metric" | "jobs.week" if practice(&io, &public_dir()?).is_none() => practice_stop(),
+        "jobs.metric" | "jobs.week" if inputs(&io, &public_dir()?).is_none() => practice_stop(),
         "jobs.metric" => metric(args, &io, &terms),
         "jobs.week" => week(args, ctx, &io, &terms),
         "jobs.plan" => plan(args, ctx, &io, &terms),
@@ -488,11 +488,11 @@ fn public_dir() -> Option<std::path::PathBuf> {
     }
 }
 
-/// A damaged drill, card, exercise or teach file: refused before a write.
+/// A damaged practice or job-switch file: refused before a write.
 fn practice_stop() -> Option<Outcome> {
     Some(Outcome {
         stdout: String::new(),
-        stderr: "error: a saved practice file cannot be read; fix it with careerbrew data edit, then run careerbrew doctor\n".into(),
+        stderr: "error: a saved practice or job-switch file cannot be read; fix it with careerbrew data edit, then run careerbrew doctor\n".into(),
         code: 2,
         emit_event: false,
     })
