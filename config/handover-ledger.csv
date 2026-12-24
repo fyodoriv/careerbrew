@@ -331,6 +331,7 @@ work.focus;day.pm-grade,"Calendars, results, projects, prep work or team setting
 work.focus;day.pm-grade;day.send,"A saved link or question record has an unreadable form, so correct the record before continuing the day.",crates/cbcli/src/steps/rust28c.rs::focus_tasks;crates/cbcli/src/steps/rust29g_real.rs::questions;crates/cbcli/src/steps/rust29g_real.rs::record,rare,refuse,
 work.growth,Valid growth workflow inputs outside the native command's supported forms,crates/cbcli/src/steps/rust30.rs::run,normal,done,#1940
 work.growth,"The growth records cannot be read or saved, so check goals.yaml, work/tasks.yaml and day/inbox.json with careerbrew data show.",crates/cbcli/src/steps/rust30.rs::run,state,refuse,
+work.growth,"The installed plugin policy cannot be read, so fix or remove the broken plugin and retry.",crates/cbcli/src/steps/rust30.rs::run,rare,refuse,
 work.impact,Supported impact inputs and existing evidence outside the native impact shape,crates/cbcli/src/steps/rust09.rs::run,normal,done,#1875
 work.linkedin,LinkedIn block that needs the configured model or evidence shape,crates/cbcli/src/steps/rust28ework.rs::run;crates/cbcli/src/steps/rust28absorb.rs::linkedin;crates/cbcli/src/steps/rust28m_linkedin.rs::usual,normal,done,#1930
 work.linkedin,"A remote business model lacks an explicit HTTPS host grant, so grant the configured HTTPS host in the plugin or choose a local route.",crates/cbcli/src/steps/rust28ework.rs::run;crates/cbcli/src/steps/rust28absorb.rs::linkedin;crates/cbcli/src/steps/rust28m_linkedin.rs::usual,state,refuse,

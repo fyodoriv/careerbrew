@@ -17,7 +17,8 @@ use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_reports::review::{
-    get, number, or_empty_map, plain_map, py_sum, round, str_of, Clock, Num, Pairs, Reader,
+    aware, get, goals, iso, need_number, number, or_empty_map, plain_map, py_sum, round, str_of,
+    Clock, Iso, Num, Pairs, Reader,
 };
 use careerbrew_reports::run::{evaluate, record};
 use careerbrew_reports::stories::{done_tasks, plan_files, watch_history};
@@ -83,6 +84,28 @@ fn repo_root() -> Option<PathBuf> {
     }
 }
 
+/// True for the one review failure Python is sure to have: a card review
+/// stamp with no zone, which `review.measure` cannot compare with its aware
+/// clock (TypeError). Every other input the review reads must be a served form.
+fn naive_card_review(r: &Reader, repo: &Path) -> Option<bool> {
+    goals(r, repo)?;
+    for attempt in r.rows(&r.path("tutor/attempts.jsonl"))? {
+        str_of(&attempt, "item")?;
+        need_number(get(&attempt, "score"))?;
+        aware(str_of(&attempt, "at")?)?;
+        get(&attempt, "rating")?;
+    }
+    let mut naive = false;
+    for row in r.rows(&r.path("tutor/card-reviews.jsonl"))? {
+        match iso(str_of(&row, "at")?).ok()?? {
+            Iso::Aware(_) => {}
+            Iso::Naive(_) => naive = true,
+        }
+        get(&row, "rating")?;
+    }
+    Some(naive)
+}
+
 /// `review.run()`: the KEEP share of rows with a value, after appending the
 /// review row and emitting `review.run`.
 fn review(
@@ -92,16 +115,27 @@ fn review(
     repo: &Path,
     effects: bool,
 ) -> Option<Option<Num>> {
-    let review = evaluate(r, vault, clock, repo).filter(|review| {
-        // A review that cannot be saved is left out too.
-        !effects || record(r, clock, review).is_some()
-    });
-    let Some(review) = review else {
+    let Some(review) = evaluate(r, vault, clock, repo) else {
+        // Left out only where Python leaves it out; any other input stops.
+        if !naive_card_review(r, repo)? {
+            return None;
+        }
         if effects {
-            skipped(&r.root, "review")?;
+            careerbrew_tutor::emit(
+                &r.root,
+                "metrics.weekly.skip",
+                vec![
+                    ("source_kind", Canon::Str("review".into())),
+                    ("error", Canon::Str("TypeError".into())),
+                ],
+            )
+            .ok()?;
         }
         return Some(None);
     };
+    if effects {
+        record(r, clock, &review)?;
+    }
     let with_value = review.rows.iter().filter(|row| row.value.is_some());
     let keep = with_value
         .clone()
@@ -109,19 +143,6 @@ fn review(
         .count();
     let all = with_value.count();
     Some((all > 0).then(|| Num::Float(round(keep as f64 / all as f64, 3))))
-}
-
-/// Python's `metrics.weekly.skip` event for a metric left out.
-fn skipped(root: &Path, source: &str) -> Option<()> {
-    careerbrew_tutor::emit(
-        root,
-        "metrics.weekly.skip",
-        vec![
-            ("source_kind", Canon::Str(source.into())),
-            ("error", Canon::Str("ValueError".into())),
-        ],
-    )
-    .ok()
 }
 
 /// `metrics_share._machine_id()`: Python makes 16 random hex digits.
@@ -275,18 +296,15 @@ fn collect(
         ));
     }
     if careerbrew_setup::machine::role().ok()? == "corporate" {
-        if let Some(facts) = super::machine_facts::readiness(ctx) {
-            let mut rows = careerbrew_setup::machine::readiness_rows(&facts);
-            rows.extend(super::machine_facts::native_problem());
-            let passed = rows
-                .iter()
-                .filter(|row| row.get("ok").and_then(serde_json::Value::as_bool) == Some(true))
-                .count();
-            m.push(("readiness_passed", Num::Int(passed as i64)));
-            m.push(("readiness_total", Num::Int(rows.len() as i64)));
-        } else if effects {
-            skipped(&r.root, "readiness")?;
-        }
+        let facts = super::machine_facts::readiness(ctx)?;
+        let mut rows = careerbrew_setup::machine::readiness_rows(&facts);
+        rows.extend(super::machine_facts::native_problem());
+        let passed = rows
+            .iter()
+            .filter(|row| row.get("ok").and_then(serde_json::Value::as_bool) == Some(true))
+            .count();
+        m.push(("readiness_passed", Num::Int(passed as i64)));
+        m.push(("readiness_total", Num::Int(rows.len() as i64)));
     }
     if effects {
         // Python's `paths.sub` makes each folder it names.

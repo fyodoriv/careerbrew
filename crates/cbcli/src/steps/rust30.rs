@@ -190,6 +190,11 @@ fn done(stdout: String) -> Outcome {
 /// Python's `work growth` runs this program, so it has no other reader.
 pub const BAD_RECORDS: &str = "The growth records cannot be read or saved, so check goals.yaml, work/tasks.yaml and day/inbox.json with careerbrew data show.";
 
+/// The refusal when the installed plugin policy cannot say whether task titles
+/// may be printed. Python stops with exit 2 there too.
+pub const BAD_POLICY: &str =
+    "The installed plugin policy cannot be read, so fix or remove the broken plugin and retry.";
+
 /// Runs one of `COMMANDS`.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name != "work.growth" {
@@ -212,7 +217,17 @@ fn growth_command(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let show = if args.flag("propose") && !json {
         false
     } else {
-        ctx.business_visibility()?
+        match ctx.business_visibility() {
+            Some(show) => show,
+            None => {
+                return Some(Outcome {
+                    stdout: String::new(),
+                    stderr: format!("error: {BAD_POLICY}\n"),
+                    code: 2,
+                    emit_event: true,
+                })
+            }
+        }
     };
     // Text goes through `say`'s redaction; JSON prints as it is. Read the terms
     // before any write.

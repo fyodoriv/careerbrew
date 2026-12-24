@@ -378,7 +378,8 @@ fn users_request() {
         with_env(&mut h, "CAREERBREW_POSTHOG_API_URL", other);
         users_stopped(&h, "CAREERBREW_POSTHOG_API_URL", id);
     }
-    assert_eq!(seen.lock().unwrap().len(), 3, "a stopped run sent");
+    // Three from the local server case and three through the proxy.
+    assert_eq!(seen.lock().unwrap().len(), 6, "a stopped run sent");
     let mut h = home("rust28g-users-line", &[ZONE, PLAIN]);
     with_env(
         &mut h,

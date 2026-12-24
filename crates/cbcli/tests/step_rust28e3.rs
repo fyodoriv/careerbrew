@@ -367,6 +367,15 @@ fn metrics_weekly_answers_what_went_to_python() {
             ),
         ),
         ("weekly-term", ("sensitive-terms.txt", "nothing\n")),
+        // A naive stamp Python compares with the aware clock (TypeError):
+        // both sides leave the review metric out.
+        (
+            "weekly-naive",
+            (
+                "tutor/card-reviews.jsonl",
+                "{\"card\": \"c1\", \"rating\": \"good\", \"at\": \"2026-11-16T08:00:00\"}\n",
+            ),
+        ),
     ];
     for (id, extra) in cases {
         let home = bare_home(id, &[SETTINGS, PLAIN, ID, *extra]);
@@ -379,14 +388,6 @@ fn metrics_weekly_answers_what_went_to_python() {
 fn metrics_weekly_refuses_a_damaged_home() {
     strict(NOW);
     let cases: &[(&'static str, (&'static str, &'static str))] = &[
-        // A naive stamp Python compares with the aware clock (TypeError).
-        (
-            "weekly-naive",
-            (
-                "tutor/card-reviews.jsonl",
-                "{\"card\": \"c1\", \"rating\": \"good\", \"at\": \"2026-11-16T08:00:00\"}\n",
-            ),
-        ),
         // A bool metric value: Python counts it as a number.
         (
             "weekly-bool",

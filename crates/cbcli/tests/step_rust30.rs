@@ -2,6 +2,9 @@
 //! and the evening counts live only in Rust, so these cases check the native
 //! output, not a Python twin. Route key: "work.growth".
 mod common;
+#[allow(dead_code)]
+#[path = "common/oracle.rs"]
+mod oracle;
 use common::{
     observe, observe_configured, observe_current, prepare_setup, strict, Home, Observed, Setup,
     Side,
@@ -198,7 +201,14 @@ fn growth_cannot_treat_an_unreadable_policy_as_a_grant() {
             ("plugins.lock.json", "CBV1\nsynthetic\n"),
         ],
     );
-    common::assert_refused_unwritten(&home, &["work", "growth", "--json"], "unknown policy");
+    let args = ["work", "growth", "--json"];
+    let python = oracle::answer(
+        "unreadable-policy",
+        serde_json::json!([oracle::start(&home, &args)]),
+        || serde_json::json!(observe(&home, &args, &Side::Python).code),
+    );
+    assert_eq!(python, 2);
+    common::assert_stopped_unwritten(&home, &args, "unknown policy");
 }
 
 #[test]
