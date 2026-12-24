@@ -140,6 +140,27 @@ both a recorded refusal and a native refusal. A refusal must return 64
 with no standard output or event. The console fallback is tested during
 recording because the console entry point still needs Python.
 
+## Unread arguments (#1846)
+
+A native handler must read every argument that the user typed.
+In #1844, `indie measure --remove-last` was accepted and ignored.
+`steps::run` checks each handler result in debug builds, so every hosted CLI test runs the check.
+A failure names the command and the argument: `indie.measure: the native handler never read ["--remove-last"]`.
+The code is in `crates/cbcli/src/args/unread.rs`, with a planted ignored flag and fallback controls.
+Release builds skip the check.
+
+| Handler result | What must be read |
+|---|---|
+| Exit 0 | Every typed option and positional |
+| Any other exit (early validation error) | Every typed switch except `--json` and `--yes`; a value may stay unread |
+| Fallback to Python (`None`, or a refusal with exit 64) | Nothing: Python parses the command again |
+
+- A read is any call of `Parsed::get`, `flag`, `text`, `int` or `list`. These are the only ways to read.
+- A shared reader, a copy of `Parsed` and a computed name all count.
+- The check sees one run at a time, so a case needs a test that types the option.
+- When a command must accept an option and do nothing with it, read it in the handler and say why in a comment.
+- The routed commands (`crates/cbcli/src/routed.rs`) take no options, so the check does not cover them.
+
 ## Python dependency census (#1236, #1237)
 
 **Hypothesis.** A checked table of actual refusals will catch a new Python

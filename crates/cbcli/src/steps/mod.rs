@@ -445,10 +445,15 @@ pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
         reg,
         reason: Default::default(),
     };
-    Some(
-        (step.run)(name, &parsed, &ctx)
-            .unwrap_or_else(|| refuse(name, ctx.reason.get().unwrap_or("handler"))),
-    )
+    let outcome = (step.run)(name, &parsed, &ctx);
+    if cfg!(debug_assertions) {
+        let unread = crate::args::unread(&parsed, outcome.as_ref().map(|out| out.code));
+        assert!(
+            unread.is_empty(),
+            "{name}: the native handler never read {unread:?} (#1846)"
+        );
+    }
+    Some(outcome.unwrap_or_else(|| refuse(name, ctx.reason.get().unwrap_or("handler"))))
 }
 
 /// Whether a plugin run may send business text to `routes`. Each remote
