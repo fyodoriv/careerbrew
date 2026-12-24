@@ -516,7 +516,7 @@ pub(super) fn load_projects(store: &Store, root: &Path) -> Option<Vec<(String, C
     project_pairs(&top)
 }
 
-fn project_pairs(top: &Pairs) -> Option<Vec<(String, Canon)>> {
+pub(super) fn project_pairs(top: &Pairs) -> Option<Vec<(String, Canon)>> {
     let projects = match get(top, "projects") {
         None => return Some(Vec::new()),
         Some(value) if !truthy(value) => return Some(Vec::new()),
@@ -1167,10 +1167,443 @@ fn edit_source(ctx: &Ctx, name: &str, edit: SourceEdit<'_>) -> Option<Outcome> {
 
 /// Report only states determined by the saved record. A checked local
 /// file needs a stat, and a terminal may need to call an external reader.
-fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome> {
-    if ctx.plugins_present() || !ctx.root.join("work").is_dir() {
+/// Read pull requests from the configured GitHub connector.
+pub(super) fn repo_pulls(
+    vault: &Context,
+    reference: &str,
+) -> Option<Result<Vec<serde_json::Value>, String>> {
+    let valid_part = |part: &str| {
+        !part.is_empty()
+            && part != "."
+            && part != ".."
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+    };
+    let (owner, repo) = reference.split_once('/')?;
+    if !valid_part(owner) || !valid_part(repo) {
         return None;
     }
+    if let Some(reason) = denied_connector("github")? {
+        return Some(Err(reason));
+    }
+    let Some(config) = user_connector(vault, "github")? else {
+        return Some(Err(no_connector("github")));
+    };
+    let api = config
+        .get("api")
+        .map_or(Some("https://api.github.com"), serde_json::Value::as_str)?;
+    if api.contains(['?', '#']) {
+        return None;
+    }
+    let api = api.trim_end_matches('/');
+    let token = careerbrew_sources::resolve(config.get("token")?.as_str()?).ok()?;
+    let transport = careerbrew_sources::transport::Transport::from_env()
+        .within(std::time::Duration::from_secs(30));
+    let parsed = careerbrew_sources::http::parse_url(api).ok()?;
+    if parsed.scheme != "https" || transport.proxied(&parsed.host) {
+        return None;
+    }
+    let allowed = careerbrew_sources::allowed_hosts().ok()?;
+    let auth = format!("Bearer {token}");
+    let url =
+        format!("{api}/repos/{reference}/pulls?state=all&sort=updated&direction=desc&per_page=50");
+    match transport.get_json(&url, &[("Authorization", auth)], allowed.as_deref()) {
+        Ok(pulls) => Some(Ok(pulls.as_array()?.clone())),
+        Err(error) => Some(Err(format!("repo answered {}", error.status?))),
+    }
+}
+
+pub(super) fn github_item_notes(vault: &Context, reference: &str) -> Option<(String, Vec<String>)> {
+    let item = super::rust28absorb::refs::github_item(reference)??;
+    let [owner, repo, kind, number] = item.as_slice() else {
+        return None;
+    };
+    if [owner, repo].iter().any(|part| {
+        part == &"."
+            || part == &".."
+            || !part
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
+    }) {
+        return None;
+    }
+    if denied_connector("github")?.is_some() {
+        return None;
+    }
+    let config = user_connector(vault, "github")??;
+    let api = config
+        .get("api")
+        .map_or(Some("https://api.github.com"), serde_json::Value::as_str)?;
+    if api.contains(['?', '#']) {
+        return None;
+    }
+    let api = api.trim_end_matches('/');
+    let target = careerbrew_sources::http::parse_url(api).ok()?;
+    let original = careerbrew_sources::http::parse_url(reference).ok()?;
+    if target.scheme != "https"
+        || (target.host != original.host
+            && (original.host.as_str(), target.host.as_str()) != ("github.com", "api.github.com"))
+    {
+        return None;
+    }
+    let transport = careerbrew_sources::transport::Transport::from_env()
+        .within(std::time::Duration::from_secs(30));
+    if transport.proxied(&target.host) {
+        return None;
+    }
+    let allowed = careerbrew_sources::allowed_hosts().ok()?;
+    careerbrew_sources::http::check_host(reference, allowed.as_deref()).ok()?;
+    let token = careerbrew_sources::resolve(config.get("token")?.as_str()?).ok()?;
+    let (endpoint, label) = if kind == "pull" {
+        ("pulls", "PR")
+    } else {
+        ("issues", "issue")
+    };
+    let url = format!("{api}/repos/{owner}/{repo}/{endpoint}/{number}");
+    let data = transport
+        .get_json(
+            &url,
+            &[("Authorization", format!("Bearer {token}"))],
+            allowed.as_deref(),
+        )
+        .ok()?;
+    let state = if kind == "pull"
+        && data["merged_at"]
+            .as_str()
+            .is_some_and(|stamp| !stamp.is_empty())
+    {
+        "merged"
+    } else {
+        data["state"].as_str().unwrap_or("unknown")
+    };
+    let title = data["title"].as_str().unwrap_or(reference);
+    let short = data["title"]
+        .as_str()
+        .unwrap_or("")
+        .chars()
+        .take(120)
+        .collect::<String>();
+    Some((
+        title.to_owned(),
+        vec![format!("{label} #{number} {state}: {short}")],
+    ))
+}
+
+fn user_connector(vault: &Context, kind: &str) -> Option<Option<serde_json::Value>> {
+    let store = vault.store();
+    for (path, key) in [
+        ("sources.yaml", "sources"),
+        ("connectors.yaml", "connectors"),
+    ] {
+        let map = read_map(&store, &vault.root.join("work").join(path))?;
+        let rows = match get(&map, key) {
+            None => &[][..],
+            Some(Canon::List(rows)) => rows,
+            _ => return None,
+        };
+        for row in rows {
+            let fields = plain_map(row)?;
+            if matches!(get(fields, "kind"), Some(Canon::Str(found)) if found == kind) {
+                return Some(Some(careerbrew_setup::value::from_canon(row)));
+            }
+        }
+    }
+    let plugins = careerbrew_setup::redaction::installed()?;
+    for (_, path) in careerbrew_setup::redaction::plugin_resources(&plugins, "evidence_sources")? {
+        let data = careerbrew_career::peek_yaml(&path, serde_json::json!({})).ok()?;
+        for key in ["sources", "connectors"] {
+            let rows = match data.get(key) {
+                None => continue,
+                Some(rows) => rows.as_array()?,
+            };
+            if let Some(row) = rows
+                .iter()
+                .find(|row| row.get("kind").and_then(serde_json::Value::as_str) == Some(kind))
+            {
+                return Some(Some(row.clone()));
+            }
+        }
+    }
+    Some(None)
+}
+
+fn denied_connector(kind: &str) -> Option<Option<String>> {
+    let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+    let allowed = policy.get("allowed_connectors")?;
+    if allowed.is_null()
+        || allowed
+            .as_array()?
+            .iter()
+            .any(|name| name.as_str() == Some(kind))
+    {
+        Some(None)
+    } else {
+        Some(Some(format!(
+            "{kind} is not in the plugin policy allowed_connectors"
+        )))
+    }
+}
+
+fn no_connector(kind: &str) -> String {
+    format!("no {kind} connector (fix: careerbrew connect {kind})")
+}
+
+pub(super) struct ProjectReading {
+    pub(super) title: String,
+    pub(super) notes: Vec<String>,
+    changed: usize,
+}
+
+pub(super) fn project_network_read(
+    vault: &Context,
+    kind: &str,
+    reference: &str,
+    stamp: Option<&str>,
+) -> Option<Result<ProjectReading, String>> {
+    use careerbrew_sources::connectors::{jira_auth, urlencode};
+    use serde_json::Value;
+    let connector = match kind {
+        "tracker" => "jira",
+        "chat" => "slack",
+        "doc" => "gdocs",
+        _ => return None,
+    };
+    if reference.is_empty()
+        || !reference.bytes().all(|b| {
+            b.is_ascii_alphanumeric()
+                || b"-_".contains(&b)
+                || (kind == "chat" && b"#.".contains(&b))
+        })
+    {
+        return None;
+    }
+    if let Some(reason) = denied_connector(connector)? {
+        return Some(Err(reason));
+    }
+    let Some(config) = user_connector(vault, connector)? else {
+        return Some(Err(no_connector(connector)));
+    };
+    let token = careerbrew_sources::resolve(config.get("token")?.as_str()?).ok()?;
+    let auth = if kind == "tracker" {
+        jira_auth(config.get("email").map_or(Some(""), Value::as_str)?, &token)
+    } else {
+        format!("Bearer {token}")
+    };
+    let transport = careerbrew_sources::transport::Transport::from_env()
+        .within(std::time::Duration::from_secs(30));
+    let allowed = careerbrew_sources::allowed_hosts().ok()?;
+    let fetch = |url: &str| -> Option<Result<Value, String>> {
+        let parsed = careerbrew_sources::http::parse_url(url).ok()?;
+        if parsed.scheme != "https" || transport.proxied(&parsed.host) {
+            return None;
+        }
+        match transport.get_json(url, &[("Authorization", auth.clone())], allowed.as_deref()) {
+            Ok(value) => Some(Ok(value)),
+            Err(error) => Some(Err(format!("{kind} answered {}", error.status?))),
+        }
+    };
+    macro_rules! fetch {
+        ($url:expr) => {
+            match fetch(&$url)? {
+                Ok(answer) => answer,
+                Err(reason) => return Some(Err(reason)),
+            }
+        };
+    }
+    let since = stamp.and_then(source_time);
+    let after = |time: Option<&str>| match (since, time.and_then(source_time)) {
+        (Some(since), Some(time)) => time > since,
+        _ => true,
+    };
+    let search_day =
+        |days| since.and_then(|date| date.date_naive().checked_sub_days(chrono::Days::new(days)));
+    let (title, notes, changed) = match kind {
+        "tracker" => {
+            let base = config.get("base_url")?.as_str()?.trim_end_matches('/');
+            if base.contains(['?', '#']) {
+                return None;
+            }
+            let issue = fetch!(format!(
+                "{base}/rest/api/3/issue/{reference}?fields=summary,status,updated,duedate"
+            ));
+            let fields = &issue["fields"];
+            let updated = fields["updated"].as_str().unwrap_or("");
+            let status = fields["status"]["name"].as_str().unwrap_or("?");
+            let mut note = format!(
+                "status: {status}; updated {}",
+                updated.chars().take(10).collect::<String>()
+            );
+            if let Some(due) = fields["duedate"].as_str().filter(|due| !due.is_empty()) {
+                note.push_str(&format!("; due {due}"));
+            }
+            let mut notes = vec![note];
+            let jql = match search_day(1) {
+                Some(day) => {
+                    format!("parent = {reference} AND updated >= '{day}' ORDER BY updated DESC")
+                }
+                None => format!("parent = {reference}"),
+            };
+            let data = fetch!(format!(
+                "{base}/rest/api/3/search/jql?jql={}&fields=summary,status,updated&maxResults=50",
+                urlencode(&jql)
+            ));
+            let mut count = 0;
+            for child in data["issues"].as_array()? {
+                if after(child["fields"]["updated"].as_str()) {
+                    count += 1;
+                    if count <= 8 {
+                        notes.push(format!(
+                            "child {}: {}",
+                            child["key"].as_str()?,
+                            child["fields"]["status"]["name"].as_str().unwrap_or("?")
+                        ));
+                    }
+                }
+            }
+            (
+                fields["summary"].as_str().unwrap_or(reference).to_owned(),
+                notes,
+                usize::from(after(fields["updated"].as_str()))
+                    + if stamp.is_some() { count } else { 0 },
+            )
+        }
+        "chat" => {
+            let query = match search_day(2) {
+                Some(day) => format!("in:{reference} after:{day}"),
+                None => format!("in:{reference}"),
+            };
+            let data = fetch!(format!(
+                "https://slack.com/api/search.messages?query={}&count=50&sort=timestamp",
+                urlencode(&query)
+            ));
+            if data["ok"].as_bool() != Some(true) {
+                return Some(Err(format!(
+                    "slack error: {}",
+                    data["error"].as_str().unwrap_or("unknown")
+                )));
+            }
+            let matched = data["messages"]["matches"]
+                .as_array()?
+                .iter()
+                .filter(|message| {
+                    let when = message["ts"]
+                        .as_str()
+                        .and_then(|value| value.parse::<f64>().ok())
+                        .and_then(|value| {
+                            chrono::DateTime::from_timestamp_micros(
+                                (value * 1_000_000.0).round_ties_even() as i64,
+                            )
+                        });
+                    match (since, when) {
+                        (Some(since), Some(when)) => when > since,
+                        _ => true,
+                    }
+                })
+                .collect::<Vec<_>>();
+            let mut notes = vec![format!("{} message(s) since the last check", matched.len())];
+            notes.extend(
+                matched
+                    .iter()
+                    .take(7)
+                    .filter_map(|message| message["permalink"].as_str())
+                    .filter(|url| !url.is_empty())
+                    .map(str::to_owned),
+            );
+            (reference.to_owned(), notes, matched.len())
+        }
+        "doc" => {
+            let base = format!("https://www.googleapis.com/drive/v3/files/{reference}");
+            let meta = fetch!(format!("{base}?fields=name,modifiedTime"));
+            let data = fetch!(format!(
+                "{base}/comments?fields=comments(content,modifiedTime,resolved)&pageSize=50"
+            ));
+            let fresh = data
+                .get("comments")
+                .map_or(Some(&[][..]), |comments| {
+                    Some(comments.as_array()?.as_slice())
+                })?
+                .iter()
+                .filter(|comment| {
+                    stamp.is_none_or(|stamp| comment["modifiedTime"].as_str().unwrap_or("") > stamp)
+                })
+                .collect::<Vec<_>>();
+            let open = fresh
+                .iter()
+                .filter(|comment| comment["resolved"].as_bool() != Some(true))
+                .collect::<Vec<_>>();
+            let date = meta["modifiedTime"]
+                .as_str()
+                .unwrap_or("")
+                .chars()
+                .take(10)
+                .collect::<String>();
+            let mut notes = vec![format!(
+                "modified {date}; {} new comment(s), {} open",
+                fresh.len(),
+                open.len()
+            )];
+            notes.extend(open.iter().take(7).map(|comment| {
+                format!(
+                    "comment: {}",
+                    comment["content"]
+                        .as_str()
+                        .unwrap_or("")
+                        .chars()
+                        .take(160)
+                        .collect::<String>()
+                )
+            }));
+            (
+                meta["name"].as_str().unwrap_or(reference).to_owned(),
+                notes,
+                usize::from(after(meta["modifiedTime"].as_str())) + fresh.len(),
+            )
+        }
+        _ => return None,
+    };
+    Some(Ok(ProjectReading {
+        title,
+        notes,
+        changed,
+    }))
+}
+
+fn source_time(value: &str) -> Option<chrono::DateTime<chrono::Utc>> {
+    chrono::DateTime::parse_from_rfc3339(value)
+        .or_else(|_| chrono::DateTime::parse_from_str(value, "%Y-%m-%dT%H:%M:%S%.f%z"))
+        .ok()
+        .map(|time| time.to_utc())
+        .or_else(|| {
+            chrono::NaiveDateTime::parse_from_str(value, "%Y-%m-%dT%H:%M:%S%.f")
+                .ok()
+                .map(|time| time.and_utc())
+        })
+}
+
+fn repo_since(vault: &Context, reference: &str, stamp: &str) -> Option<Result<usize, String>> {
+    let pulls = match repo_pulls(vault, reference)? {
+        Ok(pulls) => pulls,
+        Err(error) => return Some(Err(error)),
+    };
+    let mut count = 0;
+    for pull in pulls {
+        let updated = match pull.as_object()?.get("updated_at") {
+            None => "",
+            Some(value) => value.as_str()?,
+        };
+        count += usize::from(updated > stamp);
+    }
+    Some(Ok(count))
+}
+
+fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome> {
+    if !ctx.root.join("work").is_dir() || ctx.incomplete_feed_plugins() {
+        return None;
+    }
+    let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+    let show = ctx.terminal() || policy.get("agent_may_read_business")?.as_bool()?;
+    let reading = project_reading(ctx, &policy)?;
     let vault = vault_context()?;
     let store = vault.store();
     if vault.root != ctx.root || (store.encryption_enabled() && !vault.key_file.is_file()) {
@@ -1202,15 +1635,21 @@ fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome>
         if !printable(kind) || !printable(reference) {
             return None;
         }
-        // Automatic references depend on the URL host and plugin policy.
-        let marked = match get(row, "reference") {
-            Some(Canon::Bool(value)) => *value,
-            _ if reference.contains("://") => return None,
-            _ => false,
+        let reason = match get(row, "reference") {
+            Some(Canon::Bool(true)) => "marked as a reference".to_owned(),
+            Some(Canon::Bool(false)) => String::new(),
+            None | Some(Canon::Null) => {
+                // A bare URL has separate source rules for pages and signed-in tools.
+                if reference.contains("://") && !ctx.plugins_present() {
+                    return None;
+                }
+                reading.unreadable_reason(reference, kind)?
+            }
+            _ => return None,
         };
         let checked = get(row, "checked_at").filter(|value| truthy(value));
-        let (state, detail) = if marked {
-            ("reference", "skipped: marked as a reference".to_owned())
+        let (state, detail) = if !reason.is_empty() {
+            ("reference", format!("skipped: {reason}"))
         } else if let Some(checked) = checked {
             let Canon::Str(stamp) = checked else {
                 return None;
@@ -1230,13 +1669,26 @@ fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome>
                     "unknown",
                     "why: a url source has no change date: read it".to_owned(),
                 )
-            } else if !ctx.terminal() {
+            } else if !show {
                 (
                     "unknown",
                     format!("why: {}", careerbrew_memory::research::READING_OFF),
                 )
+            } else if reading.reader(kind, reference)? == "agent" {
+                ("unknown", format!("why: the agent reads {kind} sources itself (plugin agent_reads), so careerbrew never fetches them"))
             } else {
-                return None;
+                let when = || Some(format!("since {} UTC", stamp.get(..16)?.replace('T', " ")));
+                let read = if kind == "repo" {
+                    repo_since(&vault, reference, stamp)?
+                } else {
+                    project_network_read(&vault, kind, reference, Some(stamp))?
+                        .map(|reading| reading.changed)
+                };
+                match read {
+                    Ok(0) => ("unchanged", when()?),
+                    Ok(count) => ("changed", format!("{count} change(s) {}", when()?)),
+                    Err(reason) => ("unknown", format!("why: {reason}")),
+                }
             }
         } else {
             ("never read", "never checked".to_owned())
@@ -2534,13 +2986,14 @@ fn check_document(ctx: &Ctx, check: &str, doc: Document) -> Option<Outcome> {
     let real = std::fs::canonicalize(file).ok()?;
     let root = std::fs::canonicalize(&ctx.root).ok()?;
     let text = if real.starts_with(&root) {
-        if !matches!(doc, Document::Prd(_)) || root.join(file.strip_prefix(&ctx.root).ok()?) != real
+        let inside = real.strip_prefix(&root).ok()?;
+        if matches!(doc, Document::Prd(_)) && root.join(file.strip_prefix(&ctx.root).ok()?) != real
         {
             return None;
         }
         vault_context()?
             .store()
-            .read_text_nofollow(file, false)
+            .read_text_nofollow(&ctx.root.join(inside), false)
             .ok()?
     } else {
         std::fs::read_to_string(real).ok()?
@@ -4420,6 +4873,32 @@ fn proposed_of(record: &Pairs) -> Option<Vec<(String, String)>> {
     }
 }
 
+pub(super) fn project_reading(
+    ctx: &Ctx,
+    policy: &serde_json::Value,
+) -> Option<careerbrew_projects::views::Reading> {
+    let plugins = careerbrew_setup::redaction::installed()?;
+    Some(careerbrew_projects::views::Reading {
+        data_root: ctx.root.clone(),
+        home: std::env::var_os("HOME")?.into(),
+        now: careerbrew_teacher::now_local(&ctx.root),
+        agent_reads: plugins
+            .iter()
+            .flat_map(|plugin| careerbrew_setup::value::strings(plugin.manifest.get("agent_reads")))
+            .collect(),
+        allowed_hosts: match policy.get("allowed_hosts")? {
+            value if value.is_null() => None,
+            value => Some(
+                value
+                    .as_array()?
+                    .iter()
+                    .map(|host| host.as_str().map(str::to_owned))
+                    .collect::<Option<Vec<_>>>()?,
+            ),
+        },
+    })
+}
+
 /// `work project show <name>` with native readers. The owner's terminal
 /// also gets the title, each status note and each next step's title.
 fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
@@ -4460,26 +4939,7 @@ fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !(-1_000_000..=1_000_000).contains(&limit) {
         return None;
     }
-    let plugins = careerbrew_setup::redaction::installed()?;
-    let reading = careerbrew_projects::views::Reading {
-        data_root: ctx.root.clone(),
-        home: std::env::var_os("HOME")?.into(),
-        now: careerbrew_teacher::now_local(&ctx.root),
-        agent_reads: plugins
-            .iter()
-            .flat_map(|plugin| careerbrew_setup::value::strings(plugin.manifest.get("agent_reads")))
-            .collect(),
-        allowed_hosts: match policy.get("allowed_hosts")? {
-            value if value.is_null() => None,
-            value => Some(
-                value
-                    .as_array()?
-                    .iter()
-                    .map(|host| host.as_str().map(str::to_owned))
-                    .collect::<Option<Vec<_>>>()?,
-            ),
-        },
-    };
+    let reading = project_reading(ctx, &policy)?;
     super::rust16::pin_clock(&ctx.root)?;
     let rows = show_rows(record, limit, Some(reading.now.timestamp()), show, &reading)?;
     let open = open_tasks(&store, &ctx.root)?;
@@ -4611,11 +5071,9 @@ const SYNC_IDLE: &str = concat!(
 
 const SYNC_NOTES_OFF: &str = "note: business reading is off here: no notes written (run it in your terminal, or a plugin sets agent_may_read_business)\n";
 
-/// `work project sync` when it changes nothing: every project has no
-/// source and no memory file, and no feed event exists. On the owner's
-/// terminal Python may write notes, so no evidence may exist either.
+/// Preflight the stored inputs and locks before handing sync to the memory engine.
 fn project_sync(ctx: &Ctx) -> Option<Outcome> {
-    let show = ctx.shows_business()?;
+    let show = ctx.business_visibility()?;
     if show && !super::unowned::utf8_stdout() {
         return None;
     }
@@ -4633,40 +5091,108 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
             return None;
         }
     }
-    // `feed.personal_ids()` reads every feed event: none here.
-    if !absent(&work.join("feed").join("events.jsonl")) {
+    let feed = store
+        .read_jsonl(&work.join("feed/events.jsonl"), false)
+        .ok()?;
+    if feed.iter().any(|row| {
+        plain_map(row).is_none_or(|fields| {
+            !matches!(get(fields, "personal"), None | Some(Canon::Bool(_)))
+                || !matches!(get(fields, "id"), Some(Canon::Str(_)))
+        })
+    }) {
         return None;
     }
-    // Python reads the evidence and the priority list before it writes
-    // notes; neither is ported here.
     if show
-        && (!absent(&work.join("evidence.jsonl"))
-            || !matches!(
-                get(&settings, "project_priority"),
-                None | Some(Canon::List(_))
-            ))
+        && !matches!(
+            get(&settings, "project_priority"),
+            None | Some(Canon::List(_))
+        )
     {
         return None;
     }
+    if show {
+        store.read_jsonl(&work.join("evidence.jsonl"), false).ok()?;
+    }
     let every = load_projects(&store, &ctx.root)?;
+    let mut has_memory = false;
+    let mut has_sources = false;
     for (_, record) in &every {
         let pairs = plain_map(record)?;
-        // `normalize_sources` rewrites old refs; with no source it is a no-op.
-        if !matches!(get(pairs, "sources"), Some(Canon::List(items)) if items.is_empty()) {
+        let Some(Canon::List(sources)) = get(pairs, "sources") else {
             return None;
-        }
-        if get(pairs, "memory").is_some_and(truthy) {
-            return None;
+        };
+        has_sources |= !sources.is_empty();
+        if let Some(memory) = get(pairs, "memory").filter(|value| truthy(value)) {
+            let Canon::Str(memory) = memory else {
+                return None;
+            };
+            let expanded = crate::events::expand_user(memory, std::env::var("HOME").ok())?;
+            let file = ctx.root.join(expanded);
+            if !file.is_file() {
+                return None;
+            }
+            if file
+                .canonicalize()
+                .ok()?
+                .starts_with(ctx.root.canonicalize().ok()?)
+            {
+                if !seal_is_certain(&ctx.root, &file) {
+                    return None;
+                }
+                store.read_text_nofollow(&file, false).ok()?;
+            } else {
+                std::fs::read_to_string(&file).ok()?;
+            }
+            has_memory = true;
         }
     }
-    if enabled {
-        // `sync_in` reads the sync state; a non-map one would crash.
+    let has_personal = feed.iter().any(|row| {
+        plain_map(row).and_then(|fields| get(fields, "personal")) == Some(&Canon::Bool(true))
+    });
+    if enabled || has_personal {
+        // Both importing and removing notes read the sync state.
         let state = store
             .read_json(&work.join("memory-sync.json"), Canon::Null, false)
             .ok()?;
         if truthy(&state) {
-            plain_map(&state)?;
+            let state = plain_map(&state)?;
+            if let Some(files) = get(state, "files") {
+                for (_, file) in plain_map(files)? {
+                    plain_map(file)?;
+                }
+            }
         }
+    }
+    if has_sources || has_memory || has_personal {
+        super::rust28absorb::normalized_already(&every)?;
+        for name in [
+            ".projects.yaml.lock",
+            ".memory-sync.lock",
+            "memory-sync.json",
+        ] {
+            if !super::record_state::usable(&ctx.root, &work.join(name)) {
+                return None;
+            }
+        }
+        super::rust16::pin_clock(&ctx.root)?;
+        let result = careerbrew_memory::memory_sync::run(&ctx.root, show);
+        return match result {
+            Ok(result) => sync_result(ctx, &result),
+            Err(error) => cli_error(
+                ctx,
+                "work.project",
+                &error.class.to_ascii_lowercase(),
+                &error.message,
+            )
+            .or_else(|| {
+                cli_error(
+                    ctx,
+                    "work.project",
+                    "runtimeerror",
+                    "could not complete project memory sync",
+                )
+            }),
+        };
     }
     under_lock(ctx, || ())?;
     if enabled {
@@ -4680,6 +5206,84 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
     } else {
         said(format!("{SYNC_OFF}\n"), 0)
     }
+}
+
+fn sync_result(ctx: &Ctx, result: &serde_json::Value) -> Option<Outcome> {
+    let input = &result["in"];
+    let output = &result["out"];
+    let counts = |row: &serde_json::Value, key: &str| row[key].as_u64().unwrap_or(0);
+    let (files, sources, proposed, links, status, unreadable) = (
+        counts(input, "files"),
+        counts(input, "sources"),
+        counts(input, "proposed"),
+        counts(input, "links"),
+        counts(input, "status"),
+        counts(input, "errors"),
+    );
+    let (notes, projects, removed, errors) = (
+        counts(output, "notes"),
+        counts(output, "projects"),
+        counts(output, "removed"),
+        counts(output, "errors"),
+    );
+    if files != 0 || unreadable != 0 {
+        emit_json(
+            ctx,
+            "work.memory.in",
+            &[
+                (
+                    "status",
+                    quoted(if unreadable == 0 { "ok" } else { "error" }),
+                ),
+                ("files", files.to_string()),
+                ("sources", sources.to_string()),
+                ("proposed", proposed.to_string()),
+                ("links", links.to_string()),
+                ("count", status.to_string()),
+                ("errors", unreadable.to_string()),
+            ],
+        );
+    }
+    if removed != 0 {
+        emit_json(
+            ctx,
+            "work.memory.forget",
+            &[("status", quoted("ok")), ("dropped", removed.to_string())],
+        );
+    }
+    if result["enabled"] != true {
+        return said(format!("{SYNC_OFF}\n"), 0);
+    }
+    if notes != 0 || errors != 0 {
+        emit_json(
+            ctx,
+            "work.memory.out",
+            &[
+                ("status", quoted(if errors == 0 { "ok" } else { "error" })),
+                ("notes", notes.to_string()),
+                ("projects", projects.to_string()),
+                ("errors", errors.to_string()),
+            ],
+        );
+    }
+    let mut shown = format!("memory in: {files} changed file(s): {sources} new source(s), {proposed} proposed, {links} link(s), {status} status line(s)");
+    if unreadable != 0 {
+        shown.push_str(&format!(", {unreadable} unreadable"));
+    }
+    shown.push_str(&format!(
+        "\nmemory out: {notes} new note(s) in {projects} project(s)"
+    ));
+    if removed != 0 {
+        shown.push_str(&format!(", {removed} note(s) of personal events removed"));
+    }
+    shown.push('\n');
+    if let Some(reason) = output["reason"]
+        .as_str()
+        .filter(|reason| !reason.is_empty())
+    {
+        shown.push_str(&format!("note: {reason}\n"));
+    }
+    said(shown, 0)
 }
 
 // ---------- wave 7: drill progress ----------

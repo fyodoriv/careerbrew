@@ -12963,3 +12963,34 @@ sign-in, adapters the native commands cannot run, queue decisions that can
 lose work, standard input, installed plugin routes outside the proven cases,
 recovery of incomplete plugin installs, and live cycles that open links.
 The new Python comparisons run in hosted native-cli.
+
+The work parity suite compares proof saves from standard input and indexed
+text snapshots with Python. Promise outcomes and stats take the sent-day
+lock before the feed lock, including in a new home where neither exists.
+A session draft with no saved project reports an unknown project and leaves
+the session and draft unchanged.
+
+Project parity covers a repository check and absorb through a configured
+GitHub API, source notes in the project's own or inherited memory file,
+and removal of a personal feed note from a memory file outside the data
+root. Public Sheets imports can use the HTTP CONNECT proxy configured by
+`https_proxy` or `HTTPS_PROXY`. The shared transport still checks target
+hosts and redirects on each request.
+
+The connector comparisons include Jira, Slack, Google Docs and a GitHub
+pull request on a configured host. Sheets imports also accept a CSV path
+in a named Unix home. A saved PM receipt with an invalid field keeps the
+proposal stale and records the same receipt errors as Python.
+
+The LinkedIn proof pack filters evidence and writes its private HTML and
+content-free summary natively. The LinkedIn block can use an explicitly
+granted HTTPS model route under the existing business model policy.
+
+The #1914 review comparisons cover evidence-backed project sync,
+structured snapshots, empty caches and claimed draft names on a terminal.
+Promise acceptance and source addition recheck the selected records under
+the project lock. Absorb takes the memory lock before the project lock and
+keeps both through the append and source stamp. Project import takes the
+project lock before it reads the spreadsheet.
+Project sync also handles saved sources without a memory file. It checks
+the locks first and leaves the sync state file absent when no memory changed.

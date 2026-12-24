@@ -230,11 +230,6 @@ fn work_linkedin_with_terms_and_a_sealed_folder() {
 fn work_linkedin_refused_forms() {
     strict(NOW);
     let h = with(
-        home("rust28m-linkedin-refused", &[ZONE, PLAIN, EVIDENCE]),
-        &[LLM_OFF],
-    );
-    assert_refused(&h, &["work", "linkedin", "--pack"], "pack");
-    let h = with(
         home(
             "rust28m-linkedin-plugin",
             &[ZONE, PLAIN, ("plugins.lock.json", "{}\n")],

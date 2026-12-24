@@ -1092,7 +1092,12 @@ fn wave4_commands_refuse_what_they_do_not_port() {
         ),
     ];
     for (words, label) in refused {
-        check(&home, &words, false, label);
+        check(
+            &home,
+            &words,
+            label == "draft.replace: a session claims first",
+            label,
+        );
     }
     let sealed = prepare_setup(&Setup {
         id: "draft-sealed",
