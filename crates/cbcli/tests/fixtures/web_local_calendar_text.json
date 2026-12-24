@@ -1,0 +1,32 @@
+{
+  "files": {
+    ".plaintext": "",
+    "settings.yaml": "timezone: Etc/UTC\n",
+    "day/calendars.yaml": "calendars:\n- {kind: ics, path: '~/synthetic.ics'}\n"
+  },
+  "calendar": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Synthetic calendar//EN\r\nBEGIN:VEVENT\r\nUID:sample-one@example.com\r\nDTSTAMP:20261119T090000Z\r\nDTSTART:20261120T100000Z\r\nDTEND:20261120T103000Z\r\nSUMMARY:Plan\\, review\\; path \\\\ notes\\nNext\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:sample-two@example.com\r\nDTSTAMP:20261119T090000Z\r\nDTSTART:20261120T114500Z\r\nDTEND:20261120T120000Z\r\nSUMMARY:Synthetic review\r\n \\, after a folded title\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+  "today": "{\"plan\": {\"day\": \"2026-11-20\", \"meetings\": [{\"start\": \"2026-11-20T10:00+00:00\", \"end\": \"2026-11-20T10:30+00:00\", \"title\": \"Plan, review; path \\\\ notes\\nNext\"}, {\"start\": \"2026-11-20T11:45+00:00\", \"end\": \"2026-11-20T12:00+00:00\", \"title\": \"Synthetic review, after a folded title\"}], \"free_minutes\": 465, \"focus_minutes\": 372, \"calibration\": 1.0, \"schedule\": [], \"unplaced\": [], \"calendar_errors\": [], \"calendar_connected\": true, \"unplaced_titles\": []}, \"next\": {\"kind\": \"small\", \"text\": \"60 min free and nothing fits: review a PR or clear your inbox.\"}, \"results\": [], \"summary\": {}, \"feed_health\": {\"version\": 1, \"as_of\": \"2026-11-20T09:00:00+00:00\", \"status\": \"missing\", \"reason\": \"no-sources\", \"running\": false, \"mode\": \"none\", \"required\": 0, \"healthy\": 0, \"sources\": [], \"next_expiry\": null, \"commands\": [\"careerbrew work live start --sources <file.yaml>\"], \"row_review\": {\"status\": \"unknown\", \"checked_at\": null, \"age_seconds\": null, \"max_age_minutes\": 60}}}",
+  "week": "{\"days\": [{\"day\": \"2026-11-20\", \"weekday\": \"Fri\", \"workday\": true, \"meetings\": [{\"start\": \"2026-11-20T10:00+00:00\", \"end\": \"2026-11-20T10:30+00:00\", \"title\": \"Plan, review; path \\\\ notes\\nNext\"}, {\"start\": \"2026-11-20T11:45+00:00\", \"end\": \"2026-11-20T12:00+00:00\", \"title\": \"Synthetic review, after a folded title\"}], \"schedule\": [], \"free_minutes\": 465, \"unplaced\": [], \"calendar_connected\": true, \"unplaced_titles\": []}, {\"day\": \"2026-11-21\", \"weekday\": \"Sat\", \"workday\": false, \"meetings\": [], \"schedule\": [], \"free_minutes\": 0, \"unplaced\": [], \"calendar_connected\": true, \"too_big\": [], \"day_focus_minutes\": 330, \"unplaced_titles\": []}]}",
+  "saved": {
+    "calendar_connected": true,
+    "calendar_errors": [],
+    "calibration": 1.0,
+    "day": "2026-11-20",
+    "focus_minutes": 372,
+    "free_minutes": 465,
+    "meetings": [
+      {
+        "end": "2026-11-20T10:30+00:00",
+        "start": "2026-11-20T10:00+00:00",
+        "title": "Plan, review; path \\ notes\nNext"
+      },
+      {
+        "end": "2026-11-20T12:00+00:00",
+        "start": "2026-11-20T11:45+00:00",
+        "title": "Synthetic review, after a folded title"
+      }
+    ],
+    "schedule": [],
+    "unplaced": []
+  }
+}

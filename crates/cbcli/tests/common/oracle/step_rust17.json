@@ -2373,7 +2373,7 @@
         ],
         "stdout": "results of 2026-11-20: 4 item(s): pr=2, mail=1, other=1\n-  [pr] Synthetic one\n-  [mail] Synthetic two\n-  [None] Synthetic three\n-  [pr] \n"
       },
-      "served": false,
+      "served": true,
       "start": "16ef9f81646dd2d6bfd5fc04cc03ae98b3aa69c3de5946935b0af5c698aeb495"
     },
     "plugin_business_grant_defers_work_views_before_writing#2": {
@@ -2399,7 +2399,7 @@
         ],
         "stdout": "promises: 1 open, 1 overdue\n- p-one due 2026-11-19 OVERDUE: (text hidden) next: status\n"
       },
-      "served": false,
+      "served": true,
       "start": "bad443802695d3363d0f87ef6d409ebb033fc6601ca38999c7428e4fca18e04a"
     },
     "promise_outcomes_and_stats_redact_installed_plugin_terms#1": {
@@ -4500,7 +4500,7 @@
         ],
         "stdout": "{\"outcomes\": [{\"id\": \"\", \"promise\": \"p-accepted\", \"state\": \"decision-needs-review\", \"due\": \"\", \"prior_state\": \"moved\", \"current_state\": \"open\", \"prior_due\": \"\", \"current_due\": \"\", \"resolutions\": []}, {\"id\": \"\", \"promise\": \"p-kept\", \"state\": \"decision-needs-review\", \"due\": \"\", \"prior_state\": \"done\", \"current_state\": \"done\", \"prior_due\": \"\", \"current_due\": \"2026-11-19\", \"resolutions\": []}]}\n"
       },
-      "served": false,
+      "served": true,
       "start": "8d26325548eb54e327e4b1011391fd28478e543d303297034d0652352d307c14"
     },
     "stale_decisions_and_missing_locks_stay_on_python#1": {
@@ -4529,7 +4529,7 @@
         ],
         "stdout": "made: 2\nkept_on_time: 0\nkept_late: 0\nmoved: 0\ndropped: 0\nnot_mentioned: 0\nmedian_days_to_keep: unknown\n"
       },
-      "served": false,
+      "served": true,
       "start": "ea6e1aa4324164fd076cb21d76335d724b4ffd74687d42d40f988a978b487110"
     },
     "stale_decisions_and_missing_locks_stay_on_python#2": {
@@ -4555,7 +4555,7 @@
         ],
         "stdout": "{\"outcomes\": [{\"id\": \"\", \"promise\": \"p-ambiguous\", \"state\": \"ambiguous\", \"due\": \"\"}, {\"id\": \"pm-outcome-ac40ae0b3184c557fab0b481\", \"promise\": \"p-done\", \"state\": \"done\", \"due\": \"\"}, {\"id\": \"\", \"promise\": \"p-missing\", \"state\": \"not-mentioned\", \"due\": \"\"}, {\"id\": \"pm-outcome-ef86e2b45d3e64dab589b9a9\", \"promise\": \"p-moved\", \"state\": \"moved\", \"due\": \"2026-11-20\"}]}\n"
       },
-      "served": false,
+      "served": true,
       "start": "3bcf52de36f4eb78377b7c639a52746df677b85f1cfeada8f0891fe14322e0a1"
     },
     "stale_decisions_and_missing_locks_stay_on_python#3": {
@@ -4582,7 +4582,7 @@
         ],
         "stdout": "made: 4\nkept_on_time: 0\nkept_late: 0\nmoved: 0\ndropped: 0\nnot_mentioned: 1\nmedian_days_to_keep: unknown\n"
       },
-      "served": false,
+      "served": true,
       "start": "10664b66534cd46a4cf080178dbef45414efedabf938ef91c707bc7f10509e17"
     },
     "terminal/confirmed_outcomes_match_python_only_on_a_terminal#2": {
@@ -5585,7 +5585,7 @@
         ],
         "stdout": "{\"outcomes\": []}\n"
       },
-      "served": false,
+      "served": true,
       "start": "48a10f984d7516a2b000f274fa64b7e1e2765ae021200f743bdd49ca134d274d"
     },
     "work_promise_outcomes_refuses_what_it_cannot_match#1": {
@@ -5608,7 +5608,7 @@
         ],
         "stdout": "{\"outcomes\": [{\"id\": \"\", \"promise\": \"p-one\", \"state\": \"decision-needs-review\", \"due\": \"\", \"prior_state\": \"done\", \"current_state\": \"open\", \"prior_due\": \"\", \"current_due\": \"\", \"resolutions\": []}]}\n"
       },
-      "served": false,
+      "served": true,
       "start": "20b074ca64befafe18b6faf7bae4008ebc54069725f460f95071ae94292bbd07"
     },
     "work_promise_outcomes_refuses_what_it_cannot_match#2": {
@@ -6765,7 +6765,7 @@
         ],
         "stdout": "made: 0\nkept_on_time: 0\nkept_late: 0\nmoved: 0\ndropped: 0\nnot_mentioned: 0\nmedian_days_to_keep: unknown\n"
       },
-      "served": false,
+      "served": true,
       "start": "08ecc53b478605d4b5deb0e018c83682593e844dd98fe827e549ebed232ea5d6"
     },
     "work_promise_stats_refuses_what_it_cannot_match#1": {
@@ -6789,7 +6789,7 @@
         ],
         "stdout": "made: 0\nkept_on_time: 0\nkept_late: 0\nmoved: 0\ndropped: 0\nnot_mentioned: 0\nmedian_days_to_keep: unknown\n"
       },
-      "served": false,
+      "served": true,
       "start": "6993fd184f3ec33c46d8298550fedda30743e5997826e6420a82ea3773cb61e5"
     },
     "work_promise_stats_refuses_what_it_cannot_match#2": {
@@ -6837,5 +6837,5 @@
       "start": "c605748e5f39ac96981bc6f58274df16934c4e587b41dfb05dcc08cef098ef8d"
     }
   },
-  "revision": "520cb935125e3ed26f654a6f5978736f15a79c9d"
+  "revision": "afb7e2521e34af5455be8ce4c67edbfc6a34fa6a"
 }

@@ -1,0 +1,8 @@
+crates/career/src/center_switch.rs,keep-native,rust-00,Native switch center reader for saved profession inputs
+crates/cbcli/src/args/measurement.rs,keep-native,rust-00,Native parse check for a saved Jobs study measurement
+crates/web/src/profession/classify.rs,keep-native,rust-00,Native classification of public postings for profession reports
+crates/web/src/profession/public.rs,keep-native,rust-00,Native public profession search
+crates/web/src/profession/sample.rs,keep-native,rust-00,Native saved samples of a public profession search
+crates/web/src/work_rest/indie/github.rs,keep-native,rust-00,Native Indie board reads of GitHub issues
+crates/web/src/work_rest/indie/local.rs,keep-native,rust-00,Native Indie board reads of local checkouts and metric sources
+crates/web/tests/profession_public.rs,keep-native,rust-00,Synthetic parity for public profession searches

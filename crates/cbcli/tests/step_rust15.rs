@@ -397,6 +397,40 @@ fn work_session_open_checks_and_reuses_a_known_project() {
     assert!(control.stdout.starts_with("error: unknown project"));
 }
 
+#[test]
+fn opening_a_session_uses_the_plugin_business_policy() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "open-session-business-grant",
+        cli: &[
+            &["work", "project", "add", "synth-proj"],
+            &["plugin", "add", "tests/fixtures/plugin-1249-business"],
+            // A new session gets a random record id, so compare a reused one.
+            &["work", "session", "open", "synth-proj", "--id", "sess-1"],
+        ],
+        files: PLAIN,
+    });
+    for args in [
+        &["work", "session", "open", "synth-proj", "--id", "sess-1"][..],
+        &[
+            "work",
+            "session",
+            "open",
+            "synth-proj",
+            "--id",
+            "sess-1",
+            "--json",
+        ],
+    ] {
+        assert!(assert_same(
+            &h,
+            args,
+            true,
+            "session open with a plugin grant"
+        ));
+    }
+}
+
 // ---------- wave 6: work session ask ----------
 
 const ASK: &str = "work.session.ask";
@@ -1555,6 +1589,33 @@ fn day_question_recheck_matches_python() {
 }
 
 #[test]
+fn question_recheck_with_a_plugin_grant_matches_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "question-recheck-grant",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: CARRIED,
+    });
+    for args in [
+        &["day", "question", "recheck"][..],
+        &["day", "question", "recheck", "--json"],
+    ] {
+        assert!(assert_same(
+            &home,
+            args,
+            true,
+            "recheck with business reading grant"
+        ));
+    }
+    let result = observe(
+        &home,
+        &["day", "question", "recheck", "--json"],
+        &Side::Native,
+    );
+    assert!(result.stdout.contains("synth ask"), "{result:?}");
+}
+
+#[test]
 fn a_review_question_without_a_github_connector_stays_open() {
     strict(NOW);
     let home = prepare_setup(&Setup {
@@ -2314,24 +2375,19 @@ fn a_plugin_without_a_business_grant_is_served() {
 }
 
 #[test]
-fn a_plugin_that_grants_business_reading_refuses() {
+fn a_plugin_that_grants_business_reading_matches_python() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "guard-15-grant",
         cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
         files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
     });
-    assert!(!assert_same(
-        &home,
-        &["work", "session", "open", "nothing"][..],
-        false,
-        "plugin grant"
-    ));
-    assert_refused_unwritten(
+    assert!(assert_same(
         &home,
         &["work", "session", "open", "nothing"],
-        "plugin grant",
-    );
+        true,
+        "plugin grant"
+    ));
 }
 
 #[test]

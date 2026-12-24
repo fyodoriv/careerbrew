@@ -54,9 +54,6 @@ enum Want {
     Same,
     /// Every route goes to Python.
     Python,
-    /// The week, today, `now` and the whole Dashboard, which print offsets,
-    /// go to Python; the other blocks answer.
-    WeekPython,
     /// Only `now`, and the whole Dashboard that holds it, go to Python.
     NowPython,
 }
@@ -146,8 +143,36 @@ const GOAL: &str = "queue:\n- {id: g, kind: learn, title: Synthetic graphs, topi
 /// No goal, so no study block fills the free time.
 const NO_GOAL: &str = "queue: []\n";
 
+fn with_recorded_calendar(case: Case) -> Case {
+    case.file(
+        "http/graph.microsoft.com/v1.0_me_calendarView.json",
+        r#"{"value":[{"id":"test-event","subject":"Synthetic calendar review",
+                    "start":{"dateTime":"2026-11-20T14:30:00.0000000"},
+                    "end":{"dateTime":"2026-11-20T15:00:00.0000000"},"showAs":"busy"},
+                    {"id":"test-free","subject":"Synthetic free time",
+                    "start":{"dateTime":"2026-11-20T15:00:00.0000000"},
+                    "end":{"dateTime":"2026-11-20T15:30:00.0000000"},"showAs":"free"}]}"#,
+    )
+    .env("SYNTHETIC_OUTLOOK", "synthetic")
+}
+
+// The receipt uses the store's indented JSON so a refresh with the same
+// value leaves the file version and the response cache key alone.
+const OUTLOOK_CONNECTED: &str = "{\n  \"reconnect\": false\n}";
+const OUTLOOK_EXPIRED: &str = "{\n  \"reconnect\": true\n}";
+
+fn outlook_device_case() -> Case {
+    with_recorded_calendar(case("outlook-device", Want::Same))
+        .file("work/connectors.yaml", "connectors:\n- {kind: outlook, auth: device, client_id: synthetic-client, token: 'env:SYNTHETIC_OUTLOOK'}\n")
+        .file("work/outlook-auth.json", OUTLOOK_CONNECTED)
+        .file(
+            "http/login.microsoftonline.com/organizations_oauth2_v2.0_token.json",
+            r#"{"access_token":"synthetic-outlook","expires_in":3600}"#,
+        )
+}
+
 fn cases() -> Vec<Case> {
-    use Want::{NowPython, Python, Same, WeekPython};
+    use Want::{NowPython, Python, Same};
     let team = |case: Case| {
         case.file("plugins.lock.json", LOCK)
             .file(
@@ -194,19 +219,19 @@ fn cases() -> Vec<Case> {
         case("skipped-pin", Python).pin("2026-03-08T02:30"),
         case("doubled-pin", Same).pin("2026-11-01T01:30"),
         // A schedule time that is skipped or doubled.
-        case("skipped-block", WeekPython)
+        case("skipped-block", Same)
             .pin("2026-03-08T00:30")
             .file("settings.yaml", NIGHT),
-        case("doubled-block", WeekPython)
+        case("doubled-block", Same)
             .pin("2026-11-01T00:30")
             .file("settings.yaml", NIGHT),
         // The free time left on each change day. With no offset on the pin
         // Python counts wall-clock minutes (270), and the blocks answer. With
         // one it counts elapsed minutes (210 and 330): those are Python's.
-        case("march-night", WeekPython)
+        case("march-night", Same)
             .pin("2026-03-08T00:30")
             .file("settings.yaml", MIDNIGHT),
-        case("november-night", WeekPython)
+        case("november-night", Same)
             .pin("2026-11-01T00:30")
             .file("settings.yaml", MIDNIGHT),
         case("march-night-offset", Python)
@@ -248,18 +273,9 @@ fn cases() -> Vec<Case> {
                     "- {id: t002, title: Sync queue follow-up, impact: 3, urgency: 3, estimate_h: 1}\n",
                 ),
             ),
-        case("outlook-recorded", Same)
-            .file("work/sources.yaml", format!("sources:\n- {OUTLOOK}\n"))
-            .file(
-                "http/graph.microsoft.com/v1.0_me_calendarView.json",
-                r#"{"value":[{"id":"test-event","subject":"Synthetic calendar review",
-                    "start":{"dateTime":"2026-11-20T14:30:00.0000000"},
-                    "end":{"dateTime":"2026-11-20T15:00:00.0000000"},"showAs":"busy"},
-                    {"id":"test-free","subject":"Synthetic free time",
-                    "start":{"dateTime":"2026-11-20T15:00:00.0000000"},
-                    "end":{"dateTime":"2026-11-20T15:30:00.0000000"},"showAs":"free"}]}"#,
-            )
-            .env("SYNTHETIC_OUTLOOK", "synthetic"),
+        with_recorded_calendar(case("outlook-recorded", Same)
+            .file("work/sources.yaml", format!("sources:\n- {OUTLOOK}\n"))),
+        outlook_device_case(),
         // A source with no token value still hands over for Python's error.
         case("outlook-source", Python)
             .file("work/sources.yaml", format!("sources:\n- {OUTLOOK}\n")),
@@ -284,7 +300,7 @@ fn cases() -> Vec<Case> {
                 MANIFEST,
                 "name: demo\nversion: '1'\nprovides: {ladders: [ladders]}\n",
             )
-            .file("plugins/demo/ladders/generic-swe.yaml", ladder),
+            .file("plugins/demo/ladders/generic-swe.yaml", ladder.replace("Delivery and execution", "Synthetic team delivery")),
         case("extra-knowledge", Python).env("CAREERBREW_EXTRA_KNOWLEDGE", "0"),
         // Other inputs that the port does not serve.
         case("selected-team", Same).file("settings.yaml", selected.clone()),
@@ -302,8 +318,8 @@ fn cases() -> Vec<Case> {
             .bare()
             .file("settings.yaml", selected),
         team(case("bare-team-plugin", Same).bare()),
-        // Refused before the planner reads the gaps, which makes `work/`.
-        case("bare-doubled-goal", WeekPython)
+        // A typed goal can be scheduled in the repeated hour.
+        case("bare-doubled-goal", Same)
             .bare()
             .pin("2026-11-01T00:30")
             .file("settings.yaml", NIGHT)
@@ -489,7 +505,6 @@ fn check(case: &Case, paths: &[&str]) {
     let native = |path: &str| match case.want {
         Want::Same => true,
         Want::Python => false,
-        Want::WeekPython => !path.starts_with("/api/week") && path != TODAY && !keeps(path),
         Want::NowPython => !keeps(path),
     };
     let served: Vec<&str> = paths.iter().copied().filter(|p| native(p)).collect();
@@ -782,6 +797,70 @@ fn an_open_ask_stays_native() {
     check(&asked_case, &["/api/focus", "/api/focus/now"]);
 }
 
+fn outlook_expired_sign_in_matches_python() {
+    let case = outlook_device_case()
+        .file("work/outlook-auth.json", OUTLOOK_EXPIRED)
+        .file(
+            "http/login.microsoftonline.com/organizations_oauth2_v2.0_token.json",
+            r#"{"error":"invalid_grant"}"#,
+        );
+    check(&case, ROUTES);
+}
+
+fn outlook_proxy_hands_over_before_refresh() {
+    let case = outlook_device_case().file("work/outlook-auth.json", OUTLOOK_EXPIRED);
+    let dir = tempfile::tempdir().unwrap();
+    make(&case, dir.path());
+    let mut env = vars(&case, dir.path());
+    env.extend([
+        ("CAREERBREW_HTTP_FIXTURES", String::new()),
+        ("https_proxy", "http://127.0.0.1:9".to_owned()),
+        ("no_proxy", String::new()),
+        ("NO_PROXY", String::new()),
+    ]);
+    let previous: Vec<_> = env
+        .iter()
+        .map(|(key, _)| (*key, std::env::var_os(key)))
+        .collect();
+    let state = front(&env);
+    for path in ROUTES {
+        assert_eq!(get(&state, path), None, "{path}");
+    }
+    for (key, value) in previous {
+        if let Some(value) = value {
+            std::env::set_var(key, value);
+        } else {
+            std::env::remove_var(key);
+        }
+    }
+    let data = dir.path().join("data");
+    assert!(!data.join("day/plan-2026-11-20.json").exists());
+    assert_eq!(
+        fs::read_to_string(data.join("work/outlook-auth.json")).unwrap(),
+        OUTLOOK_EXPIRED
+    );
+}
+
+fn outlook_refresh_clears_the_saved_reconnect_flag() {
+    let case = outlook_device_case().file("work/outlook-auth.json", OUTLOOK_EXPIRED);
+    let dir = tempfile::tempdir().unwrap();
+    let (ours, theirs) = (dir.path().join("native"), dir.path().join("python"));
+    make(&case, &ours);
+    make(&case, &theirs);
+    let state = front(&vars(&case, &ours));
+    let expected = python(VIEWS, &vars(&case, &theirs), &[TODAY]);
+    let (_, actual) = get(&state, TODAY).expect("the device refresh stays native");
+    assert_eq!(expected, [actual]);
+    let receipt = |root: &Path| {
+        serde_json::from_str::<serde_json::Value>(
+            &fs::read_to_string(root.join("data/work/outlook-auth.json")).unwrap(),
+        )
+        .unwrap()
+    };
+    assert_eq!(receipt(&ours), receipt(&theirs));
+    assert_eq!(receipt(&ours)["reconnect"], false);
+}
+
 /// One test: the views read the data folder from the process environment.
 #[test]
 fn the_planner_views_answer_as_python_or_hand_over() {
@@ -800,6 +879,9 @@ fn the_planner_views_answer_as_python_or_hand_over() {
     for case in today_cases() {
         check(&case, &[TODAY]);
     }
+    outlook_refresh_clears_the_saved_reconnect_flag();
+    outlook_expired_sign_in_matches_python();
+    outlook_proxy_hands_over_before_refresh();
     day_plan_rows_match_python();
     today_hand_overs_write_nothing();
     an_open_ask_stays_native();

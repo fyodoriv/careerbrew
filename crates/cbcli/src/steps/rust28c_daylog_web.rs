@@ -138,15 +138,67 @@ fn grade_counts(ladder: &Value) -> Option<Option<[i64; 3]>> {
 
 /// The response body of `GET /api/daylog`, as Python's handler writes it.
 pub fn web_daylog() -> Option<String> {
-    run(false)
+    run(false, true, daylog::Preview::default())
 }
 
-/// Every check of `web_daylog`, with no write: None where it would refuse.
-pub(super) fn ready() -> Option<()> {
-    run(true).map(|_| ())
+/// Read the calendar under the decision lock and reuse it through both log saves.
+pub(super) struct DecisionCalendar {
+    pub wall: i64,
+    pub calendar: careerbrew_day::meetings::Calendar,
 }
 
-fn run(dry: bool) -> Option<String> {
+impl DecisionCalendar {
+    pub(super) fn preview(&self) -> daylog::Preview {
+        daylog::Preview {
+            wall: Some(self.wall),
+            calendar: Some(self.calendar.clone()),
+            ..daylog::Preview::default()
+        }
+    }
+}
+
+pub(super) fn after_inbox_decision(calendar: &DecisionCalendar) -> Option<String> {
+    run(false, true, calendar.preview())
+}
+
+pub(super) fn ready(ctx: &Ctx, vault: &Context) -> Option<DecisionCalendar> {
+    if !super::planner_policy(ctx)? {
+        return None;
+    }
+    let wall = super::wall_now(ctx)?;
+    let mut plan = DayPlan::new(wall);
+    plan.remote_calendars = true;
+    plan.outlook_refresh_started = Some(Default::default());
+    let calendar = careerbrew_day::loader::calendar(&ctx.root, &vault.store(), &plan)?;
+    let snapshot = DecisionCalendar { wall, calendar };
+    run(true, true, snapshot.preview())?;
+    Some(snapshot)
+}
+
+/// Check the prospective plan before an Inbox decision saves its task or feed files.
+pub(super) fn ready_with_changes(
+    tasks: Option<&[Canon]>,
+    feed: Option<&[Canon]>,
+    goals: Option<Vec<serde_json::Value>>,
+    projects: Option<Canon>,
+    calendar: &DecisionCalendar,
+) -> Option<()> {
+    let values = |rows: &[Canon]| {
+        rows.iter()
+            .map(careerbrew_setup::value::from_canon)
+            .collect()
+    };
+    let preview = daylog::Preview {
+        tasks: tasks.map(values),
+        feed: feed.map(values),
+        goals,
+        projects,
+        ..calendar.preview()
+    };
+    run(true, true, preview).map(|_| ())
+}
+
+fn run(dry: bool, remote_calendars: bool, preview: daylog::Preview) -> Option<String> {
     let env = Env {
         columns: None,
         stdout_is_terminal: false,
@@ -173,8 +225,16 @@ fn run(dry: bool) -> Option<String> {
     } else {
         Vec::new()
     };
-    let wall = super::wall_now(&ctx)?;
+    let wall = preview.wall.or_else(|| super::wall_now(&ctx))?;
     let passed = std::cell::Cell::new(false);
+    let staged_projects = preview
+        .projects
+        .as_ref()
+        .map(careerbrew_setup::value::from_canon);
+    let staged = pm_report::StagedInputs {
+        tasks: preview.tasks.as_deref(),
+        projects: staged_projects.as_ref().map(|value| &value["projects"]),
+    };
     let check = |saved: &daylog::Saved| {
         let workday = |date| daylog::is_workday(&saved.work_days, date);
         let settings = pm_report::Settings {
@@ -184,8 +244,15 @@ fn run(dry: bool) -> Option<String> {
             slack_source,
             ladder: (&saved.promotion.0, &saved.promotion.1),
         };
-        let pm =
-            pm_report::draft(&ctx.root, &saved.day, &settings, &saved.ranked, &workday).ok()?;
+        let pm = pm_report::draft_in(
+            &ctx.root,
+            &saved.day,
+            &settings,
+            &saved.ranked,
+            &workday,
+            staged,
+        )
+        .ok()?;
         let grade = grade_counts(&pm.answer["ladder"])?;
         let log = ordered(&saved.day, LOG_KEYS)?;
         let J::Obj(report) = ordered(&pm.answer, PM_KEYS)? else {
@@ -199,7 +266,7 @@ fn run(dry: bool) -> Option<String> {
         pm.remember(&ctx.root).ok()?;
         Some((pm, grade, log, report))
     };
-    let saved = daylog::save_today(&ctx, wall, false, true, &|_| false, check);
+    let saved = daylog::save_web(&ctx, wall, remote_calendars, &preview, check);
     if dry {
         return passed.get().then(String::new);
     }

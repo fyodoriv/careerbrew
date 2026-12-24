@@ -237,6 +237,33 @@ fn competency(row: &promo::Row, examples: &[(String, Canon)]) -> Option<J> {
     ]))
 }
 
+/// The project source context shared by both Work views.
+pub(crate) fn project_reading(
+    ctx: &Context,
+    now: chrono::DateTime<chrono::FixedOffset>,
+) -> Option<views::Reading> {
+    let installed = plugins::installed_in(ctx, true).ok()?;
+    let mut agent_reads = Vec::new();
+    for plugin in &installed {
+        match plugin.manifest.get("agent_reads") {
+            None | Some(Value::Null) => {}
+            Some(value) => agent_reads.extend(texts(value)?),
+        }
+    }
+    let allowed_hosts = match &plugins::effective_policy().ok()?["allowed_hosts"] {
+        Value::Null => None,
+        value => Some(texts(value)?),
+    };
+
+    Some(views::Reading {
+        data_root: ctx.root.clone(),
+        home: PathBuf::from(std::env::var_os("HOME")?),
+        now,
+        agent_reads,
+        allowed_hosts,
+    })
+}
+
 fn view(ctx: &Context) -> Option<J> {
     if !clock_ok(ctx) {
         return None;
@@ -264,18 +291,7 @@ fn view(ctx: &Context) -> Option<J> {
         _ => return None,
     };
 
-    let installed = plugins::installed_in(ctx, true).ok()?;
-    let mut agent_reads = Vec::new();
-    for plugin in &installed {
-        match plugin.manifest.get("agent_reads") {
-            None | Some(Value::Null) => {}
-            Some(value) => agent_reads.extend(texts(value)?),
-        }
-    }
-    let allowed_hosts = match &plugins::effective_policy().ok()?["allowed_hosts"] {
-        Value::Null => None,
-        value => Some(texts(value)?),
-    };
+    let reading = project_reading(ctx, now)?;
 
     let lads = promo::ladders().ok()?;
     if !plain_ladders(&lads) {
@@ -330,13 +346,6 @@ fn view(ctx: &Context) -> Option<J> {
 
     let stored = read_stored(ctx, "work/projects.yaml", true)?;
     let records = views::map_or_empty(views::get(mapping(&stored)?, "projects"))?;
-    let reading = views::Reading {
-        data_root: ctx.root.clone(),
-        home: PathBuf::from(std::env::var_os("HOME")?),
-        now,
-        agent_reads,
-        allowed_hosts,
-    };
     let projects = views::Projects::read(records, &reading)?;
     let linked = projects.task_projects()?;
 

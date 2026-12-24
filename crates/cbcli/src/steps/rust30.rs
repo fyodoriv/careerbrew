@@ -209,6 +209,11 @@ fn growth_command(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return Some(done(String::new()));
     }
     let json = args.flag("json");
+    let show = if args.flag("propose") && !json {
+        false
+    } else {
+        ctx.business_visibility()?
+    };
     // Text goes through `say`'s redaction; JSON prints as it is. Read the terms
     // before any write.
     let terms = if json { Vec::new() } else { ctx.say_terms()? };
@@ -223,7 +228,6 @@ fn growth_command(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return said(done(line), &terms, Said::One);
         }
     }
-    let show = ctx.terminal() || ctx.plugins_grant_business();
     let report = report(ctx, &repo, show)?;
     let mut stdout = String::new();
     if json {

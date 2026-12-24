@@ -48,8 +48,10 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if matches!(name, "work.feed.pull" | "work.review-ask") && ctx.incomplete_feed_plugins() {
-        return None;
+    if matches!(name, "work.feed.pull" | "work.review-ask") {
+        if let Some(stop) = ctx.incomplete_plugin_stop() {
+            return Some(stop);
+        }
     }
     // Read before any write: `say` prints through `privacy.redact`.
     let terms = ctx.say_terms()?;
@@ -1406,7 +1408,7 @@ pub(super) mod populated {
         }
         feed::rules(root).ok()?;
         Provider.declaration(root).ok()?;
-        Some(ctx.shows_business()? || ctx.plugins_grant_business())
+        ctx.business_visibility()
     }
 
     pub(crate) fn memory(ctx: &Ctx, allowed: bool, stdout: &mut String) -> bool {
@@ -1454,8 +1456,7 @@ pub(super) mod populated {
 
     pub(super) fn pull(ctx: &Ctx) -> Option<Outcome> {
         let root = &ctx.root;
-        // Resolve every source before the first request. Multiple sources
-        // still use Python's concurrent scheduler.
+        // Resolve every source before the first request.
         let mut configs = Vec::new();
         for (file, key) in [
             ("work/sources.yaml", "sources"),
@@ -1494,25 +1495,26 @@ pub(super) mod populated {
                 }
             }
         }
-        let [cfg] = configs.as_slice() else {
-            return None;
-        };
-        if std::env::var_os("CAREERBREW_RUST13_SOURCE_FAILURE").is_some()
-            || careerbrew_sources::secret_backend(cfg["token"].as_str()?).is_err()
-            || cfg.get("feed_queries").is_some_and(|queries| {
-                !queries.is_null()
-                    && queries
-                        .as_array()
-                        .is_none_or(|items| items.iter().any(|item| !item.is_string()))
-            })
-            || cfg
-                .get("feed_days")
-                .is_some_and(|v| !matches!(v.as_i64(), Some(1..=365)))
-        {
+        if configs.is_empty() || std::env::var_os("CAREERBREW_RUST13_SOURCE_FAILURE").is_some() {
             return None;
         }
-        if let Some(value) = cfg.get("api") {
-            careerbrew_sources::http::parse_url(value.as_str()?).ok()?;
+        for cfg in &configs {
+            if careerbrew_sources::secret_backend(cfg["token"].as_str()?).is_err()
+                || cfg.get("feed_queries").is_some_and(|queries| {
+                    !queries.is_null()
+                        && queries
+                            .as_array()
+                            .is_none_or(|items| items.iter().any(|item| !item.is_string()))
+                })
+                || cfg
+                    .get("feed_days")
+                    .is_some_and(|v| !matches!(v.as_i64(), Some(1..=365)))
+            {
+                return None;
+            }
+            if let Some(value) = cfg.get("api") {
+                careerbrew_sources::http::parse_url(value.as_str()?).ok()?;
+            }
         }
         if careerbrew_sources::transport::Transport::from_env().requires_proxy_handoff() {
             return None;

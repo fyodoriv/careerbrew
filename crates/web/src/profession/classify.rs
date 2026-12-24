@@ -1,0 +1,859 @@
+//! Classify public postings with the same rules as the Python report.
+use super::{
+    public::{Meaning, Occupation},
+    rules::{self, Country, ASK_FIRST},
+};
+use careerbrew_day::{splitlines, strip};
+use careerbrew_vault::helpers::digest;
+use fancy_regex::{Captures, Regex};
+use indexmap::IndexMap;
+use serde_json::{json, Value};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::LazyLock,
+};
+
+macro_rules! pattern {
+    ($name:ident, $text:literal, $case:literal) => {
+        static $name: LazyLock<Regex> = LazyLock::new(|| compile($text, $case));
+    };
+}
+
+pattern!(
+    WHO,
+    r#"\bopen (?:only )?to (?:candidates|applicants|residents|people|those)\b(?:\bU\.S\.(?:A\.)?|[^.;\n]){0,120}|\bmust (?:currently )?(?:reside|live|be (?:currently )?(?:based|located|residing|a resident)|be (?:legally )?(?:authori[sz]ed|eligible) to work|be (?:physically )?(?:present )?(?:in|on)|be an?\s(?:\S+\s){0,3}(?:citizen|national|permanent resident))\b(?:\bU\.S\.(?:A\.)?|[^.;\n]){0,120}(?:;\s*or\b(?:\bU\.S\.(?:A\.)?|[^.;\n]){0,120})?|\b(?:only|exclusively) (?:be )?(?:hiring|considering|accepting)\b(?:\bU\.S\.(?:A\.)?|[^.;\n]){0,120}|(?:\bU\.S\.(?:A\.)?|[^.;\n]){0,60}\b(?:residents|citizens|candidates|applicants) only\b(?!\s*:?\s*(?:[$€£\d]|CAD|USD))"#,
+    true
+);
+pattern!(
+    WHO_ELSE,
+    r#"(?:\blooking (?:for|to (?:speak|talk|connect) (?:to|with)|to hire)\s(?:\S+\s){0,3}?(?:candidates|applicants|residents|citizens|people|those|individuals|someone)\s(?:who (?:are|is|live|reside)\s+)?(?:currently )?(?:based|located|living|residing|in|of)\b|\b(?:candidates|applicants|residents|citizens|people|those|individuals|someone) to be (?:based|located|residing) in\b|\bonly (?:be )?(?:able to )?(?:consider|hire|accept|employ|recruit)\b|\bonly (?:candidates|applicants|residents|citizens|people|those|individuals|someone)\s(?:who (?:are|is|live|reside)\s+)?(?:currently )?(?:based|located|living|residing|in|of)\b|\b(?:restricted|limited) to\s(?:\S+\s){0,2}?(?:candidates|applicants|residents|citizens|people|those|individuals|someone)\b)(?:\bU\.S\.(?:A\.)?|[^.;\n]){0,120}|\b(?:candidates|applicants|residents|citizens|people|those|individuals|someone)\s(?:who (?:are|is|live|reside)\s+)?(?:currently )?(?:based|located|living|residing|in|of)\s[^.;\n]{2,60}?\sonly\b(?!\s*:?\s*(?:[$€£\d]|CAD|USD))"#,
+    true
+);
+pattern!(
+    ASIDE,
+    r#"\b(?:pay|salary|compensation|range|benefits?|bonus|relocation|visas?|sponsorship|prefer\w*|ideal\w*|prioriti\w+)\b"#,
+    true
+);
+pattern!(
+    NOT_A_PLACE,
+    r#"\b(?:in|on|within)\s+(?:call\b|(?:(?!(?:for|to|during|and|with|by)\b)\S+\s+){0,5}(?:time[- ]?zones?|hours|meetings?|calls|shifts?)\b)[^,;]*"#,
+    true
+);
+pattern!(
+    REGION,
+    r#"\b(?:in|within|from|of)\s+(?:the\s+|mainland\s+|continental\s+)?(?:(?i:\beurope(?:an union)?\b|\bemea\b)|\bEU\b|(?i:\bnorth america\b|\bnamer\b|\bamericas\b|\bus ?(?:/|&|and) ?can(?:ada)?\b)|(?i:apac|latam|latin america)\b)"#,
+    false
+);
+pattern!(
+    NOT_YOU,
+    r#"\b(?:customers?|clients?|users?|partners?|vendors?|suppliers?|data|servers?|members)\s*$"#,
+    true
+);
+pattern!(
+    ABOUT_PAY,
+    r#"\b(?:pay|salary|compensation|range|benefits?)\b"#,
+    true
+);
+pattern!(
+    PURPOSE,
+    r#"(?s:\bto (?:join|support|help|serve|collaborate|partner|work (?:with|closely))\b.*)"#,
+    true
+);
+pattern!(SENTENCE_END, r#"(?<!\bU\.S)\.\s|[;\n]"#, false);
+pattern!(ANY_DEGREE, r#"\bdegree (?:in|or equivalent)\b"#, true);
+pattern!(
+    SOFT,
+    r#"prefer(?!ably (?:in|with|from)\b)|recommend|\balternative (?:\w+ )?path\b|\bor experience\b|\boptional|nice[- ]to[- ]have|\bbonus\b|\ba (?:(?:strong|big|huge|definite|major|real|great|significant|added|nice|distinct|large) )?plus\b|\bis plus\b|\bideal|\basset\b|\badvantage|desir|not (?:required|necessary)|\bno\b[^.]{0,20}\brequired|(?<!foreign )\bequivalent\b(?! (?:bachelor|master|ph\.?d|[bm]\.?\s?(?:s|a|sc)\b|(?:(?!experience|work)[\w.]+ ){0,2}(?:degree|field|discipline)\b))|\bcounts? (?:for|as|towards?)\b|\bor (?:related|relevant|comparable|similar)\b[^.]{0,30}\bexperience|\bin lieu\b|\b(?:do(?:es)? not|do(?:es)?n[’']?t) (?:\w+ )?(?:require|need)\b(?=[^.;,]{0,60}\b(?:degree|diploma|bachelor|master|ph\.?\s?d))"#,
+    true
+);
+pattern!(MUST, r#"\b(?:is |are )?required\b|\bmust have\b"#, true);
+pattern!(
+    SOFT_HEAD,
+    r#"\A(?:\W*(?:(?:additional|other|some|our|your|examples of)\s+)?(?:nice[- ]to[- ]haves?|bonus(?: points)?|preferred|desired|desirable|good to have|pluses|extra credit|even better|great if|ideal candidate also)\b\D*|\D*\b(?:nice[- ]to[- ]haves?|bonus(?: points)?|preferred|desired|desirable|good to have|pluses|extra credit|even better|great if|ideal candidate also|stand out|sets? you apart|plus|ideally|(?:may|might) also have|love to see)\b\D*:|\D*\b(?:stand out|sets? you apart)\b\D*)\z"#,
+    true
+);
+pattern!(
+    HEAD,
+    r#":\s*$|^(?:(?:minimum|basic|key|required|core|technical|essential|your|the|our)\s+)*(?:requirements?|qualifications?|skills?|experience|education|knowledge|abilities|background|responsibilities)(?:\s*(?:,|&|/|and)\s*(?:requirements?|qualifications?|skills?|experience|education|knowledge|abilities|background|responsibilities))*\s*$|^(?:benefits|compensation|about\b.*|what (?:you|we)\b.*|who (?:you|we) are|logistics|you (?:have|bring|will)\b.*|must[- ]haves?)\s*$"#,
+    true
+);
+pattern!(
+    DEGREE_HELP,
+    r#"\b(?:tuition|reimburse\w*|scholarships?)\b"#,
+    true
+);
+pattern!(
+    BENEFITS,
+    r#"\A(?:(?:our |the )?(?:benefits|perks)\b.{0,30})\z"#,
+    true
+);
+pattern!(
+    SUPPORT,
+    r#"\b(?:support|help|assistance|fund(?:ing|ed)?|sponsor\w*|pursu\w+|cover\w*)\b"#,
+    true
+);
+pattern!(
+    CLAUSE,
+    r#";(?!\s*or\b)|(?<=[a-z)]\.)(?<!\.[a-z]\.)(?<!\. [a-z]\.)(?<!\.sc\.)\s+(?=(?-i:[^a-z]))|(?<=\.)\s+(?=(?-i:An?|The|We|You|Our|This|It)\s)|,\s+(?=(?:and |but )?(?:an? )?(?:ph\.?\s?d|master|advanced|m\.?s\b)[^,;.]*(?:prefer|plus|bonus|ideal|asset))|,?\s+but\s+(?=[^.;]{0,60}\b(?:degree|diploma|bachelor|master|ph\.?\s?d))"#,
+    true
+);
+pattern!(FIRM, r#"\bdegree (?:is )?required\b"#, true);
+pattern!(
+    WISH_IN_BRACKETS,
+    r#"\(([^()]*(?:prefer|plus|bonus|ideal|asset)[^()]*)\)"#,
+    true
+);
+pattern!(
+    YEARS_OR,
+    r#"\byears?\b.*\bor\b(?:[^,;—]{0,30}| \d+\+? years?\b[^;]*)$"#,
+    true
+);
+pattern!(
+    RANGE,
+    r#"((?:CA\$|C\$|US\$|(?:CAD|USD|EUR|GBP|AUD|SEK|PLN|INR|CDN)\s?\$?|[$€£]))?\s?(?<!\d)(\d{1,3}(?:,\d{3}){1,3}(?:\.\d{1,2})?|\d{1,9}(?:\.\d{1,2})?)\s?(k)?\s{0,9}((?:CA\$|C\$|US\$|(?:CAD|USD|EUR|GBP|AUD|SEK|PLN|INR|CDN)\s?\$?|[$€£]))?\s{0,9}(?:-|–|—|to|and(?=\s*(?:CA\$|C\$|US\$|(?:CAD|USD|EUR|GBP|AUD|SEK|PLN|INR|CDN)\s?\$?|[$€£])\s?(?:\d{1,3}(?:,\d{3}){1,3}(?:\.\d{1,2})?|\d{1,9}(?:\.\d{1,2})?)(?!\s?k?\s*[-–—]))|,?\s*(?:an?\s)?mid-?point of (?:CA\$|C\$|US\$|(?:CAD|USD|EUR|GBP|AUD|SEK|PLN|INR|CDN)\s?\$?|[$€£])?\s?(?:\d{1,3}(?:,\d{3}){1,3}(?:\.\d{1,2})?|\d{1,9}(?:\.\d{1,2})?)\s?(?:CAD|USD|EUR|GBP|AUD|SEK|PLN|INR|CDN)?\s*,?\s*and an?\smaximum(?:\s\w+){0,2} of)\s{0,9}((?:CA\$|C\$|US\$|(?:CAD|USD|EUR|GBP|AUD|SEK|PLN|INR|CDN)\s?\$?|[$€£]))?\s?(\d{1,3}(?:,\d{3}){1,3}(?:\.\d{1,2})?|\d{1,9}(?:\.\d{1,2})?)\s?(k)?\s{0,9}(CAD|USD|EUR|GBP|AUD|SEK|PLN|INR|CDN)?\b"#,
+    true
+);
+pattern!(SENTENCE, r#"(?:(?<!\bU\.S)\.|[;|])\s"#, false);
+pattern!(
+    NOT_PAY,
+    r#"(?<!excluding )\b(?:equity|sign(?:ing|[- ]on) bonus|stipend|refresh|target variable)\b[^.;]{0,40}$"#,
+    true
+);
+pattern!(
+    COUNTED,
+    r#"\s?(?:[\w-]+\s){0,2}(?:customers?|clients?|users?|employees|people|members|companies|businesses|merchants)\b"#,
+    true
+);
+pattern!(
+    TOTAL,
+    r#"\bOTE\b|on[- ]target|total (?:target )?(?:cash|comp|reward|pay)"#,
+    true
+);
+pattern!(
+    DEGREE_4,
+    r#"(?:\bph\.?\s?d\b\.?|\bdoctorate\b|\bdoctoral degree\b)(?!\.?(?:[’']s)?[\s-]+(?:level\s+)?(?:students?|researchers?|scientists?|engineers?|interns?|teachers?|learners?|experts?)\b)"#,
+    true
+);
+pattern!(
+    DEGREE_3,
+    r#"(?:(?<!scrum[ -])\bmaster(?:[’']?s)\b(?!\s+(?:service|plan|data|agreement))|(?<!scrum[ -])\bmaster(?= (?:degree|in|of|or)\b)|(?<=/ )master\b|\bM\.?Sc\b\.?|\bM\.\s?[SA]\b\.?|(?-i:\bB[SA](?:\s?[/,]\s?(?:or )?|\s+or\s+)MS\b)|(?-i:\bMS\b)(?=\s*(?:[/,]?\s*(?:or )?(?:ph\.?\s?d|doctora|B[SA]\b)|or\b|in\b|degree))|\b(?:advanced|graduate|post-?graduate|law|medical|J\.?D\.?) degree\b|\bdegree from [^.;]{0,20}\blaw school\b|\bJ\.D\b\.?|\bjuris doctor\b)(?!\.?(?:[’']s)?[\s-]+(?:level\s+)?(?:students?|researchers?|scientists?|engineers?|interns?|teachers?|learners?|experts?)\b)"#,
+    true
+);
+pattern!(
+    DEGREE_2,
+    r#"(?:\bbachelor(?:[’']?s)?\b|\bB\.?Sc\b\.?|\bB\.\s?[SA]\b\.?|(?-i:\bB[SA]\b)(?=\s*(?:[/,)]|or\b|in\b|degree))|\b(?:undergraduate|college|university|four-year|4-year) degree\b|\bor (?:an)?other (?:\w+ )?degree\b)(?!\.?(?:[’']s)?[\s-]+(?:level\s+)?(?:students?|researchers?|scientists?|engineers?|interns?|teachers?|learners?|experts?)\b)"#,
+    true
+);
+pattern!(
+    DEGREE_1,
+    r#"(?:\bhigh school\b(?! (?:and|to|through) (?:university|college))|\bsecondary school diploma\b|\bGED\b|\bassociate(?:[’']?s)? degree\b|\bcollege diploma\b)(?!\.?(?:[’']s)?[\s-]+(?:level\s+)?(?:students?|researchers?|scientists?|engineers?|interns?|teachers?|learners?|experts?)\b)"#,
+    true
+);
+pattern!(APAC, r#"\bapac\b"#, true);
+pattern!(
+    WORLD,
+    r#"(?i:\bworldwide\b|\bglobal(?:ly)?\b|\banywhere\b(?! in))"#,
+    false
+);
+pattern!(
+    NORTH_AMERICA,
+    r#"(?i:\bnorth america\b|\bnamer\b|\bamericas\b|\bus ?(?:/|&|and) ?can(?:ada)?\b)"#,
+    false
+);
+pattern!(
+    EUROPE,
+    r#"(?i:\beurope(?:an union)?\b|\bemea\b)|\bEU\b"#,
+    false
+);
+pattern!(
+    ANYWHERE,
+    r#"(?i:\bworldwide\b|\banywhere\b(?! in)|\bglobal (?:candidates|applicants|talent)\b)"#,
+    false
+);
+pattern!(
+    CURRENCY_CODE,
+    r#"CAD|USD|EUR|GBP|AUD|SEK|PLN|INR|CDN"#,
+    true
+);
+pattern!(
+    NEAR_CURRENCY,
+    r#"\b(?:CAD|USD|EUR|GBP|AUD|SEK|PLN|INR|CDN)\b"#,
+    false
+);
+pattern!(HYBRID, r#"\bhybrid\b"#, true);
+pattern!(REMOTE, r#"\bremote\b|\bhome[- ]based\b"#, true);
+pattern!(
+    NOT_REMOTE,
+    r#"\b(?:no|not|non)[ -]remote\b|\bremote\W{0,3}no\b"#,
+    true
+);
+pattern!(ONSITE, r#"\bon-?site\b|\bin[- ]office\b"#, true);
+pattern!(URL, r#"https?://\S+"#, false);
+pattern!(NO, r#"\bno\b"#, true);
+pattern!(UNIT, r#"^\W*(?:(?:per|an?|/)\W*)?(hour|hr|month)"#, true);
+pattern!(TWO_AMOUNTS, r#"\d\D* and \D*\d"#, false);
+pattern!(BETWEEN, r#"\bbetween\W*$"#, true);
+pattern!(SOFTWARE, r#"\s+software$"#, false);
+pattern!(
+    SEEKER,
+    r#"(?m:^\W*(?:seeking (?:work|a (?:job|role|position)|freelance)|looking for (?:work|a (?:job|role|position))|available for (?:work|hire))|willing to relocate\s*:|r[eé]sum[eé](?:/cv)?\s*:)"#,
+    true
+);
+pattern!(
+    AUDIENCE,
+    r#"\b(?:work(?:s|ing)?(?: closely)? with|alongside|support(?:s|ing)?|(?:tools?|platform|software|product|built|made) for|sell(?:s|ing)? to|used by|help(?:s|ing)?|your|our|team of)\s+(?:\w+\s+){0,2}$"#,
+    true
+);
+
+fn compile(pattern: &str, ignore_case: bool) -> Regex {
+    let pattern = if ignore_case {
+        format!("(?i:{pattern})")
+    } else {
+        pattern.to_owned()
+    };
+    Regex::new(&pattern).unwrap_or_else(|error| panic!("{pattern}: {error}"))
+}
+
+fn has(regex: &Regex, text: &str) -> bool {
+    regex.is_match(text).unwrap_or(false)
+}
+
+fn field<'a>(value: &'a Value, key: &str) -> &'a str {
+    value[key].as_str().unwrap_or_default()
+}
+
+fn cut(word: &str, count: usize) -> &str {
+    &word[..forward(word, 0, count)]
+}
+
+fn back(text: &str, at: usize, count: usize) -> usize {
+    text[..at]
+        .char_indices()
+        .rev()
+        .nth(count - 1)
+        .map_or(0, |(i, _)| i)
+}
+
+fn forward(text: &str, at: usize, count: usize) -> usize {
+    text[at..]
+        .char_indices()
+        .nth(count)
+        .map_or(text.len(), |(i, _)| at + i)
+}
+
+fn collapse(text: &str, count: usize) -> String {
+    let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    cut(&words, count).into()
+}
+
+fn workplace(row: &Value) -> &'static str {
+    match field(row, "workplace").to_lowercase().as_str() {
+        "remote" => return "remote",
+        "hybrid" => return "hybrid",
+        "onsite" => return "onsite",
+        _ => {}
+    }
+    let blob = format!("{} | {}", field(row, "location"), field(row, "title"));
+    if has(&HYBRID, &blob) {
+        "hybrid"
+    } else if has(&REMOTE, &blob) && !has(&NOT_REMOTE, &blob) {
+        "remote"
+    } else if has(&ONSITE, &blob) {
+        "onsite"
+    } else {
+        ""
+    }
+}
+
+fn region_matches(text: &str, country: &Country) -> bool {
+    match country.code {
+        "CA" | "US" => has(&NORTH_AMERICA, text),
+        "GB" | "DE" | "FR" | "NL" | "IE" | "ES" | "SE" | "PL" => has(&EUROPE, text),
+        "AU" | "IN" => has(&APAC, text),
+        _ => unreachable!("validated country"),
+    }
+}
+
+fn eligible(text: &str, country: &Country) -> String {
+    let weak = WHO_ELSE.find_iter(text).filter_map(Result::ok).filter(|m| {
+        let preceding = &text[back(text, m.start(), 120)..m.start()];
+        let preceding = SENTENCE_END
+            .split(preceding)
+            .filter_map(Result::ok)
+            .last()
+            .unwrap_or("");
+        !has(&ASIDE, preceding)
+    });
+    let mut outside = None;
+    for m in WHO.find_iter(text).filter_map(Result::ok).chain(weak) {
+        let mut words = NOT_A_PLACE.replace_all(m.as_str(), "").into_owned();
+        if has(&NOT_YOU, &text[back(text, m.start(), 30)..m.start()])
+            || (words.to_lowercase().ends_with(" only") && has(&ABOUT_PAY, &words))
+        {
+            continue;
+        }
+        if words.trim_end().ends_with(':') || text[m.end()..forward(text, m.end(), 2)].trim() == ":"
+        {
+            words.push_str(&text[m.end()..forward(text, m.end(), 300)]);
+        }
+        let said = PURPOSE.replace_all(&words, "");
+        let named = rules::countries_in(&said);
+        if named.contains(country.code) || region_matches(&said, country) || has(&ANYWHERE, &said) {
+            return String::new();
+        }
+        if outside.is_none() && (!named.is_empty() || has(&REGION, &said)) {
+            outside = Some(collapse(&said, 300));
+        }
+    }
+    outside.unwrap_or_default()
+}
+
+fn place_ok(row: &Value, country: &Country, place: &str, kind: &str) -> (bool, String) {
+    let kind = if kind.is_empty() { "onsite" } else { kind };
+    let location = field(row, "location");
+    if !(rules::countries_in(location).contains(country.code)
+        || kind == "remote" && (region_matches(location, country) || has(&WORLD, location)))
+    {
+        return (false, "another country, or none named".into());
+    }
+    let wanted = if place == "office" { "onsite" } else { place };
+    if wanted != "any" && kind != wanted {
+        return (false, kind.into());
+    }
+    let said = eligible(field(row, "text"), country);
+    if said.is_empty() {
+        (true, String::new())
+    } else {
+        (false, format!("{ASK_FIRST}{said}"))
+    }
+}
+
+fn degree_matches(text: &str) -> impl Iterator<Item = (usize, usize)> + '_ {
+    [&DEGREE_1, &DEGREE_2, &DEGREE_3, &DEGREE_4]
+        .into_iter()
+        .enumerate()
+        .filter_map(|(level, regex)| {
+            let found = regex.find(text).ok().flatten()?;
+            Some((level + 1, found.start()))
+        })
+}
+
+fn education(text: &str) -> Value {
+    let mut required: Option<(usize, String)> = None;
+    let mut wished = String::new();
+    let mut heading = "";
+    let mut soft_part = false;
+    let text = URL.replace_all(text, "");
+    for raw in &splitlines(&text) {
+        let line = raw.trim_matches([' ', '\t', '•', '*', '-', '–', '·']);
+        let named = has(&ANY_DEGREE, line) || degree_matches(line).next().is_some();
+        let length = line.chars().count();
+        if !named && length <= 120 {
+            let soft = (length <= 70 || line.ends_with(':')) && has(&SOFT_HEAD, line);
+            if soft || length <= 70 && has(&HEAD, line) {
+                heading = line.trim_end_matches([':', ' ']);
+                soft_part = soft;
+            }
+            continue;
+        }
+        if !named {
+            continue;
+        }
+        let mut rest = line.to_owned();
+        let mut wishes = Vec::new();
+        for m in WISH_IN_BRACKETS.captures_iter(line).filter_map(Result::ok) {
+            let wish = group(&m, 1);
+            if degree_matches(wish).next().is_some() {
+                rest = rest.replace(group(&m, 0), "");
+                wishes.push(wish);
+            }
+        }
+        for clause in CLAUSE.split(&rest).filter_map(Result::ok).chain(wishes) {
+            let any = ANY_DEGREE.find(clause).ok().flatten().map(|m| m.start());
+            let levels = degree_matches(clause).collect::<Vec<_>>();
+            let Some(level) = levels
+                .iter()
+                .map(|(level, _)| *level)
+                .min()
+                .or(any.map(|_| 2))
+            else {
+                continue;
+            };
+            if has(&DEGREE_HELP, clause) || (has(&BENEFITS, heading) && has(&SUPPORT, clause)) {
+                continue;
+            }
+            let first = levels
+                .iter()
+                .map(|(_, i)| *i)
+                .chain(any)
+                .min()
+                .unwrap_or_default();
+            let at = forward(
+                line,
+                line.find(clause).unwrap_or_default(),
+                clause[..first].chars().count(),
+            );
+            let start = if length > 300 { back(line, at, 120) } else { 0 };
+            let quote = strip(cut(&line[start..], 300));
+            let quote = if heading.is_empty() {
+                quote.to_owned()
+            } else {
+                format!("{heading}: {quote}")
+            };
+            if (soft_part && !has(&MUST, clause))
+                || (has(&SOFT, clause) && (!has(&FIRM, clause) || has(&NO, clause)))
+                || has(&YEARS_OR, &clause[..first])
+            {
+                if wished.is_empty() {
+                    wished = quote;
+                }
+            } else if required.as_ref().is_none_or(|(found, _)| level < *found) {
+                required = Some((level, quote));
+            }
+        }
+    }
+    match required {
+        Some((level, quote)) => json!({"level":level,"quote":quote,"wished":false}),
+        None => json!({"level":0,"wished":!wished.is_empty(),"quote":wished}),
+    }
+}
+
+fn group<'a>(m: &Captures<'a>, index: usize) -> &'a str {
+    m.get(index).map_or("", |m| m.as_str())
+}
+
+fn money(m: &Captures<'_>) -> bool {
+    [1, 4, 5, 8]
+        .iter()
+        .any(|&index| !group(m, index).is_empty())
+}
+
+fn currency(m: &Captures<'_>, near: &str) -> String {
+    let normalize = |code: &str| match code.to_uppercase().as_str() {
+        "CDN" => "CAD".into(),
+        code => code.to_owned(),
+    };
+    for i in [8, 5, 1, 4] {
+        let mark = group(m, i);
+        if let Some(code) = CURRENCY_CODE.find(mark).ok().flatten() {
+            return normalize(code.as_str());
+        }
+        let code = match mark.trim().to_lowercase().as_str() {
+            "ca$" | "c$" => "CAD",
+            "us$" => "USD",
+            "€" => "EUR",
+            "£" => "GBP",
+            _ => continue,
+        };
+        return code.into();
+    }
+    let codes: BTreeSet<_> = NEAR_CURRENCY
+        .find_iter(near)
+        .filter_map(Result::ok)
+        .map(|m| normalize(m.as_str()))
+        .collect();
+    if codes.len() == 1 {
+        codes.into_iter().next().unwrap_or_default()
+    } else {
+        String::new()
+    }
+}
+
+fn pay_region(before: &str, after: &str, currency: &str) -> (String, bool) {
+    let earlier: Vec<_> = SENTENCE.split(before).filter_map(Result::ok).collect();
+    let (own, earlier) = earlier.split_last().unwrap_or((&"", &[]));
+    let behind = SENTENCE
+        .split(after)
+        .filter_map(Result::ok)
+        .next()
+        .unwrap_or("");
+    let values = [(*own, false), (behind, true)]
+        .into_iter()
+        .chain(earlier.iter().rev().map(|piece| (*piece, false)));
+    for (piece, is_after) in values {
+        let found: Vec<_> = rules::countries_in(piece)
+            .into_iter()
+            .filter_map(rules::country)
+            .collect();
+        if found.is_empty()
+            || (earlier.contains(&piece)
+                && !currency.is_empty()
+                && found.iter().all(|item| item.currency != currency))
+        {
+            continue;
+        }
+        let region = found
+            .iter()
+            .map(|item| item.name)
+            .collect::<Vec<_>>()
+            .join(", ");
+        return (region, is_after);
+    }
+    (String::new(), false)
+}
+
+fn parse_amount(group: &str) -> Option<f64> {
+    group.replace(',', "").parse().ok()
+}
+
+fn text_pay(text: &str) -> Vec<Value> {
+    let matches: Vec<_> = RANGE.captures_iter(text).filter_map(Result::ok).collect();
+    let marks: Vec<_> = matches
+        .iter()
+        .filter(|m| money(m))
+        .filter_map(|m| m.get(0))
+        .collect();
+    let mut read = 0;
+    let mut out = Vec::new();
+    for m in &matches {
+        let Some(hit) = m.get(0) else { continue };
+        let start = marks
+            .iter()
+            .rev()
+            .find(|o| o.end() <= hit.start())
+            .map_or(0, |o| o.end());
+        let fresh = read > start;
+        let start = start.max(read);
+        let end = marks
+            .iter()
+            .find(|o| o.start() >= hit.end())
+            .map_or(text.len(), |o| o.start());
+        let before_limit = back(text, hit.start(), 90);
+        let before_start = start.max(before_limit).min(hit.start());
+        let mut before = text[before_start..hit.start()]
+            .rsplit('\n')
+            .next()
+            .unwrap_or("");
+        if strip(before).is_empty() {
+            let label_start = start.max(back(text, hit.start(), 250)).min(hit.start());
+            before = text[label_start..hit.start()]
+                .trim_end()
+                .rsplit('\n')
+                .next()
+                .unwrap_or("");
+        }
+        let mut after = text[hit.end()..end.min(forward(text, hit.end(), 40))]
+            .split('\n')
+            .next()
+            .unwrap_or("");
+        if start > 0 && !fresh && start >= before_limit {
+            before = SENTENCE
+                .split(before)
+                .filter_map(Result::ok)
+                .last()
+                .unwrap_or("");
+        }
+        if end < text.len() && after.trim_end().ends_with(':') {
+            after = "";
+        }
+        let near = format!("{before}{}{after}", hit.as_str());
+        if !money(m)
+            && (!has(&NEAR_CURRENCY, &near)
+                || COUNTED
+                    .find(after)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|m| m.start() == 0))
+        {
+            continue;
+        }
+        if has(&TWO_AMOUNTS, hit.as_str())
+            && !hit.as_str().to_lowercase().contains("maximum")
+            && !has(&BETWEEN, before)
+        {
+            continue;
+        }
+        let (Some(mut low), Some(mut high)) =
+            (parse_amount(group(m, 2)), parse_amount(group(m, 6)))
+        else {
+            continue;
+        };
+        if !group(m, 3).is_empty() || (!group(m, 7).is_empty() && low < 1000.) {
+            low *= 1000.;
+        }
+        if !group(m, 7).is_empty() {
+            high *= 1000.;
+        }
+        let unit = UNIT
+            .captures(after)
+            .ok()
+            .flatten()
+            .map_or("", |m| group(&m, 1));
+        let scale = match unit.to_lowercase().as_str() {
+            "hour" | "hr" => 2080.,
+            "month" => 12.,
+            _ => 1.,
+        };
+        low *= scale;
+        high *= scale;
+        if low < 10_000. || low > high || high > 3_000_000. || has(&NOT_PAY, before) {
+            continue;
+        }
+        let mut currency = currency(m, &near);
+        let (region, is_after) = pay_region(before, after, &currency);
+        if currency.is_empty() && hit.as_str().contains('$') {
+            let own = SENTENCE
+                .split(before)
+                .filter_map(Result::ok)
+                .last()
+                .unwrap_or("");
+            let named = rules::countries_in(own);
+            if named.len() == 1 {
+                if let Some(code) = named.first().and_then(|code| rules::country(code)) {
+                    if code.currency.ends_with('D') {
+                        currency = code.currency.into();
+                    }
+                }
+            }
+        }
+        if is_after {
+            read = hit.end() + after.len();
+        }
+        let basis = if has(&TOTAL, &near) { "total" } else { "base" };
+        out.push(json!({
+            "currency":currency,"low":low.round_ties_even() as i64,"high":high.round_ties_even() as i64,
+            "region":region,"basis":basis,"from":"text","quote":collapse(&near, 200)
+        }));
+    }
+    out
+}
+
+fn pay(row: &Value) -> Vec<Value> {
+    let fields: Vec<_> = row["pay_tiers"]
+        .as_array()
+        .filter(|values| !values.is_empty())
+        .map_or_else(
+            || {
+                row.get("salary")
+                    .filter(|salary| !salary.is_null())
+                    .map(|salary| vec![("", salary)])
+                    .unwrap_or_default()
+            },
+            |tiers| {
+                tiers
+                    .iter()
+                    .map(|tier| (field(tier, "region"), tier))
+                    .collect()
+            },
+        );
+    let mut out: Vec<_> = fields
+        .into_iter()
+        .filter_map(|(region, field)| {
+            let min = field["min"].as_f64().filter(|n| *n != 0.);
+            let max = field["max"].as_f64().filter(|n| *n != 0.);
+            let (low, high) = (
+                min.or(max)?.round_ties_even() as i64,
+                max.or(min)?.round_ties_even() as i64,
+            );
+            Some(
+                json!({"currency":field["currency"].as_str().unwrap_or("").to_uppercase(),
+            "low":low,"high":high,"region":region,"basis":"base","from":"board",
+            "quote":format!("board pay field {region}").trim()}),
+            )
+        })
+        .collect();
+    let extra: Vec<_> = text_pay(field(row, "text"))
+        .into_iter()
+        .filter(|candidate| {
+            !out.iter().any(|p| {
+                ["currency", "low", "high"]
+                    .iter()
+                    .all(|k| p[k] == candidate[k])
+            })
+        })
+        .collect();
+    out.extend(extra);
+    out
+}
+
+fn tool_pattern(name: &str) -> Option<Regex> {
+    const SHORT: &[&str] = &[
+        "Excel",
+        "PowerPoint",
+        "Azure",
+        "Kafka",
+        "Spark",
+        "Hadoop",
+        "Airflow",
+        "Photoshop",
+        "Illustrator",
+        "Kubernetes",
+    ];
+    let named = SOFTWARE.replace_all(name, "");
+    let base = strip(&named);
+    let words: Vec<_> = base.split_whitespace().collect();
+    let mut names = vec![base.to_owned()];
+    if let Some(last) = words.last() {
+        if words.len() > 2
+            && (2..=6).contains(&last.len())
+            && last.bytes().all(|b| b.is_ascii_uppercase())
+        {
+            names.push(words[..words.len() - 1].join(" "));
+            names.push((*last).to_owned());
+        }
+        if words.len() == 2 && SHORT.contains(last) {
+            names.push((*last).to_owned());
+        }
+    }
+    let parts = names
+        .into_iter()
+        .filter(|n| n.chars().count() > 1)
+        .map(|name| {
+            let except = if name == "Go" {
+                r"(?!-| to\b| the\b| above\b| beyond\b| through\b| live\b)"
+            } else {
+                ""
+            };
+            format!(r"(?<!\w){}(?!\w){except}", regex::escape(&name))
+        })
+        .collect::<Vec<_>>();
+    (!parts.is_empty()).then(|| compile(&parts.join("|"), false))
+}
+
+fn hn_post(row: &Value, phrases: &Regex) -> Option<Value> {
+    let decoded = html_escape::decode_html_entities(field(row, "text"));
+    let text = strip(&decoded);
+    let lines = splitlines(text);
+    let header = lines
+        .iter()
+        .map(|line| strip(line))
+        .find(|line| !line.is_empty())
+        .unwrap_or("");
+    let company = field(row, "company");
+    let company = if company.is_empty() {
+        strip(header.split_once('|')?.0)
+    } else {
+        company
+    };
+    if company.is_empty() || has(&SEEKER, text) {
+        return None;
+    }
+    let hit = phrases
+        .find_iter(text)
+        .filter_map(Result::ok)
+        .find(|hit| !has(&AUDIENCE, &text[back(text, hit.start(), 60)..hit.start()]))?;
+    let start = text[..hit.start()].rfind('\n').map_or(0, |i| i + 1);
+    let end = text[hit.end()..]
+        .find('\n')
+        .map_or(text.len(), |i| hit.end() + i);
+    let line = strip(&text[start..end]);
+    let title = line
+        .split('|')
+        .find(|p| p.contains(hit.as_str()))
+        .map_or(line, strip);
+    Some(
+        json!({"source":"hackernews","company":company,"title":cut(title, 120),
+        "url":field(row, "url"),"location":header,"workplace":"","text":text}),
+    )
+}
+
+pub(super) fn rows(
+    reply: &Value,
+    meanings: &[Meaning],
+    table: &BTreeMap<String, Occupation>,
+    country: &Country,
+    place: &str,
+) -> Option<Vec<Value>> {
+    const OTHER_ROLES: &[&str] = &[
+        "intern",
+        "internship",
+        "co-op",
+        "recruiter",
+        "sales",
+        "account executive",
+        "customer success",
+        "marketing",
+        "trainer",
+        "annotator",
+    ];
+    let phrases: Vec<_> = meanings.iter().flat_map(|m| m.titles.iter()).collect();
+    let asked = careerbrew_tutor::casefold(
+        &phrases
+            .iter()
+            .map(|p| p.as_str())
+            .collect::<Vec<_>>()
+            .join(" "),
+    );
+    let phrases_re = |texts: Vec<&str>| {
+        let words = texts
+            .into_iter()
+            .filter(|p| !strip(p).is_empty())
+            .map(super::public::phrase_pattern)
+            .collect::<Vec<_>>();
+        if words.is_empty() {
+            compile("(?!)", true)
+        } else {
+            compile(&words.join("|"), true)
+        }
+    };
+    let requested = phrases_re(phrases.iter().map(|p| p.as_str()).collect());
+    let other = phrases_re(
+        OTHER_ROLES
+            .iter()
+            .copied()
+            .filter(|p| !asked.contains(p))
+            .collect(),
+    );
+    let every: Vec<_> = meanings
+        .iter()
+        .flat_map(|m| {
+            m.titles
+                .iter()
+                .map(|t| (t.chars().count(), m.slug.as_str(), phrases_re(vec![t])))
+        })
+        .collect();
+    let tools: BTreeMap<_, _> = meanings
+        .iter()
+        .filter_map(|m| table.get(&m.soc))
+        .flat_map(|job| &job.tools)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .filter_map(|name| Some((name, tool_pattern(name)?)))
+        .collect();
+    let hn = reply["hn"]
+        .as_array()?
+        .iter()
+        .filter_map(|post| hn_post(post, &requested))
+        .collect::<Vec<_>>();
+    let mut result = IndexMap::new();
+    for posting in reply["postings"].as_array()?.iter().chain(&hn) {
+        let title = posting["title"].as_str()?;
+        if !has(&requested, title) || has(&other, title) {
+            continue;
+        }
+        let slug = every
+            .iter()
+            .filter(|(_, _, regex)| has(regex, title))
+            .map(|(size, slug, _)| (*size, *slug))
+            .max()
+            .map_or("", |(_, slug)| slug);
+        let text = if field(posting, "source") == "hackernews" {
+            ""
+        } else {
+            field(posting, "text")
+        };
+        let kind = workplace(posting);
+        let (open, why) = place_ok(posting, country, place, kind);
+        let id = digest(
+            &["url", "title", "company"]
+                .map(|key| careerbrew_setup::value::to_canon(&posting[key])),
+        )
+        .ok()?;
+        let id = &id[..12];
+        let named: Vec<_> = tools
+            .iter()
+            .filter(|(_, re)| has(re, text))
+            .map(|(tool, _)| tool)
+            .collect();
+        let row = json!({
+            "id":id,"meaning":slug,"source":cut(field(posting,"source"),300),
+            "company":cut(field(posting,"company"),300),"title":cut(title,300),
+            "url":cut(field(posting,"url"),300),"location":cut(field(posting,"location"),300),
+            "workplace":kind,"posted_ms":posting["posted_ms"],"open_here":open,
+            "why_not":why,"has_text":!strip(text).is_empty(),"education":education(text),
+            "pay":pay(posting),"tools":named
+        });
+        result.insert(id.to_owned(), row);
+    }
+    Some(result.into_values().collect())
+}

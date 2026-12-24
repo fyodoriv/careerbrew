@@ -913,6 +913,131 @@ fn data_set_matches_python() {
     );
 }
 
+#[test]
+fn data_set_preserves_structured_profile_fields_and_unicode() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "set-structured-profile",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ("profile.yaml", "# keep\nname: 'Café' # keep too\nlinks:\n  homepage: https://example.com\nskills: [Rust, Python]\n"),
+        ],
+    });
+    let args = ["data", "set", "profile.yaml", "--name", "René Example"];
+    let native = observe(&home, &args, &Side::Native);
+    assert_eq!(native.code, Some(0));
+    let saved = std::fs::read_to_string(home.data.join("profile.yaml")).unwrap();
+    assert_eq!(saved, "# keep\nname: \"René Example\" # keep too\nlinks:\n  homepage: https://example.com\nskills: [Rust, Python]\n");
+    if common::repo().join(".venv/bin/python").is_file() {
+        assert_eq!(native, observe(&home, &args, &Side::Python));
+    }
+}
+
+#[test]
+fn data_set_replaces_a_field_in_a_single_line_flow_profile() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "set-flow-profile",
+        cli: &[],
+        files: &[
+            PLAIN,
+            (
+                "profile.yaml",
+                "{name: \"Past, Name\", skills: [Rust, Python]}\n",
+            ),
+        ],
+    });
+    let args = ["data", "set", "profile.yaml", "--name", "Future Name"];
+    let got = observe(&home, &args, &Side::Native);
+    assert_eq!(got.code, Some(0), "{got:?}");
+    assert_eq!(
+        std::fs::read_to_string(home.data.join("profile.yaml")).unwrap(),
+        "{name: \"Future Name\", skills: [Rust, Python]}\n"
+    );
+    if common::repo().join(".venv/bin/python").is_file() {
+        assert_eq!(got, observe(&home, &args, &Side::Python));
+    }
+}
+
+#[test]
+fn data_set_keeps_an_indented_profile_and_document_markers() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "set-indented-profile",
+        cli: &[],
+        files: &[
+            PLAIN,
+            (
+                "profile.yaml",
+                "---\n  name: Past Name # keep\n  skills: [Rust]\n...\n",
+            ),
+        ],
+    });
+    let args = ["data", "set", "profile.yaml", "--name", "Future Name"];
+    let got = observe(&home, &args, &Side::Native);
+    assert_eq!(got.code, Some(0), "{got:?}");
+    assert_eq!(
+        std::fs::read_to_string(home.data.join("profile.yaml")).unwrap(),
+        "---\n  name: \"Future Name\" # keep\n  skills: [Rust]\n...\n"
+    );
+    if common::repo().join(".venv/bin/python").is_file() {
+        assert_eq!(got, observe(&home, &args, &Side::Python));
+    }
+}
+
+#[test]
+fn data_set_updates_a_single_line_field_in_a_multiline_flow_profile() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "set-multiline-flow-profile",
+        cli: &[],
+        files: &[
+            PLAIN,
+            (
+                "profile.yaml",
+                "{\n  skills: [Rust, Python],\n  name: Past Name\n}\n",
+            ),
+        ],
+    });
+    let args = ["data", "set", "profile.yaml", "--name", "Future Name"];
+    let got = observe(&home, &args, &Side::Native);
+    assert_eq!(got.code, Some(0), "{got:?}");
+    assert_eq!(
+        std::fs::read_to_string(home.data.join("profile.yaml")).unwrap(),
+        "{\n  skills: [Rust, Python],\n  name: \"Future Name\"\n}\n"
+    );
+    if common::repo().join(".venv/bin/python").is_file() {
+        assert_eq!(got, observe(&home, &args, &Side::Python));
+    }
+}
+
+#[test]
+fn data_set_preserves_profile_crlf_line_endings() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "set-profile-crlf",
+        cli: &[],
+        files: &[
+            PLAIN,
+            (
+                "profile.yaml",
+                "name: Past Name # keep\r\nskills: [Rust]\r\n",
+            ),
+        ],
+    });
+    let args = ["data", "set", "profile.yaml", "--name", "Future Name"];
+    let got = observe(&home, &args, &Side::Native);
+    assert_eq!(got.code, Some(0), "{got:?}");
+    assert_eq!(
+        std::fs::read(home.data.join("profile.yaml")).unwrap(),
+        b"name: \"Future Name\" # keep\r\nskills: [Rust]\r\n"
+    );
+    if common::repo().join(".venv/bin/python").is_file() {
+        assert_eq!(got, observe(&home, &args, &Side::Python));
+    }
+}
+
 // ---------- review ----------
 
 const PAGES_OFF: (&str, &str) = ("settings.yaml", "run_pages: false\n");
