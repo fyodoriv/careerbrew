@@ -786,6 +786,49 @@ printf 'deployed
     assert_eq!(run(&Side::Native), run(&Side::Python));
 }
 
+#[test]
+fn refresh_redeploys_an_owned_local_command() {
+    let mut h = home();
+    let saved = h._dir.path().join("snap");
+    std::fs::write(saved.join("data/.plaintext"), "").unwrap();
+    let source = saved.join("home").join("refresh-plugin");
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: refresh-plugin\nversion: '1'\nprovides: {commands: refresh-helper.md}\n",
+    )
+    .unwrap();
+    std::fs::write(source.join("refresh-helper.md"), "# Synthetic helper\n").unwrap();
+    common::fake_tools(
+        &mut h,
+        &[(
+            "agentbrew",
+            "test \"$*\" = 'sync --only commands' && test -f Agentfile.yaml",
+        )],
+    );
+    let outputs = h.home.join("managed-commands");
+    common::with_env(&mut h, "CAREERBREW_COMMANDS_DIR", outputs.to_str().unwrap());
+    let source = h.home.join("refresh-plugin");
+    let run = |side| {
+        restore(&h);
+        let installed = common::observe_current(
+            &h,
+            &["plugin", "add", source.to_str().unwrap()],
+            &Side::Python,
+        );
+        assert_eq!(installed.code, Some(0), "{installed:?}");
+        std::fs::write(source.join("refresh-helper.md"), "# Updated helper\n").unwrap();
+        let refreshed = common::observe_current(&h, &["plugin", "refresh"], side);
+        assert_eq!(refreshed.code, Some(0), "{refreshed:?}");
+        assert_eq!(
+            std::fs::read(h.data.join("plugins/refresh-plugin/refresh-helper.md")).unwrap(),
+            b"# Updated helper\n"
+        );
+        refreshed
+    };
+    assert_eq!(run(&Side::Native), run(&Side::Python));
+}
+
 /// Without the right key or a readable lock, `plugin remove` changes nothing.
 #[test]
 fn removal_refuses_before_a_write_when_the_lock_cannot_be_used() {

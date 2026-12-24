@@ -1336,14 +1336,19 @@ fn refresh_installed(ctx: &Ctx) -> Option<Outcome> {
     if !plugin_name(&name)
         || text("name")? != name
         || !matches!(entry_get(&entry, "extends")?, Canon::Null)
-        || !matches!(entry_get(&entry, "commands")?, Canon::List(items) if items.is_empty())
     {
         return None;
     }
+    let Canon::List(owned) = entry_get(&entry, "commands")? else {
+        return None;
+    };
     let Canon::Bool(allow_exec) = entry_get(&entry, "exec_allowed")? else {
         return None;
     };
     if matches!(entry_get(&entry, "local_path")?, Canon::Null) {
+        if !owned.is_empty() {
+            return None;
+        }
         let release = if entry_get(&entry, "tag").is_some() {
             Some(super::plugin_git::Release {
                 tag: text("tag")?,
@@ -1368,6 +1373,14 @@ fn refresh_installed(ctx: &Ctx) -> Option<Outcome> {
     if text("source")? != "local-folder" {
         return None;
     }
+    let lock_path = careerbrew_setup::plugins::lock_path(&ctx.root);
+    let _guard = careerbrew_vault::lock::acquire_parent(&lock_path).ok()?;
+    let (current_name, current_entry) = single_plugin(&store, &ctx.root)??;
+    if current_name != name || current_entry != entry {
+        return Some(super::recovery(
+            "the plugin lock changed while refreshing; check the installed plugin and retry",
+        ));
+    }
     let first = text("first_installed_at")?;
     let source = text("local_path")?;
     let plugins = ctx.root.join("plugins");
@@ -1390,15 +1403,10 @@ fn refresh_installed(ctx: &Ctx) -> Option<Outcome> {
         )
         .ok()?;
     let old = careerbrew_setup::value::from_canon(&old);
-    if old.get("name")?.as_str()? != name
-        || old
-            .get("provides")
-            .and_then(|v| v.get("commands"))
-            .is_some()
-    {
+    if old.get("name")?.as_str()? != name {
         return None;
     }
-    super::plugin_install::serve_refresh(ctx, &store, &name, source, *allow_exec, first)
+    super::plugin_install::serve_refresh(ctx, &store, &name, source, *allow_exec, first, owned)
 }
 
 /// Confirm that the staged manifest still matches the reinstall plan.

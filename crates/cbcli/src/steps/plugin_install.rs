@@ -258,7 +258,9 @@ pub(super) fn prepare_source(
         None if !absent(&plugins.join(&name)) => return None,
         _ => {}
     }
-    if !absent(&ctx.root.join("agentbrew/Agentfile.yaml")) {
+    if !(absent(&ctx.root.join("agentbrew/Agentfile.yaml"))
+        || (refresh.is_some() && matches!(mode, SourceMode::LocalAdd)))
+    {
         return None;
     }
     let settings_text = if manifest.get("team_settings").is_some() {
@@ -619,6 +621,30 @@ impl Deployment {
     }
 }
 
+fn command_outputs() -> Option<PathBuf> {
+    Some(match std::env::var("CAREERBREW_COMMANDS_DIR") {
+        Ok(path) if !path.is_empty() => PathBuf::from(crate::events::expand_user(
+            &path,
+            std::env::var("HOME").ok(),
+        )?),
+        _ => super::unowned::repo_root()?.join(".claude/commands"),
+    })
+}
+
+fn agentbrew_tool() -> Option<PathBuf> {
+    use std::os::unix::fs::PermissionsExt;
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path)
+        .map(|part| part.join("agentbrew"))
+        .find(|candidate| {
+            candidate
+                .metadata()
+                .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
+        })?
+        .canonicalize()
+        .ok()
+}
+
 /// `plugin add <folder> [--allow-exec]` (`cli.cmd_plugin_add`).
 pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !super::unowned::review_clock_ok() {
@@ -647,13 +673,7 @@ pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     )?
     .with_installed(ctx, &store, installed)?;
     if !prepared.commands.is_empty() {
-        let outputs = match std::env::var("CAREERBREW_COMMANDS_DIR") {
-            Ok(path) if !path.is_empty() => PathBuf::from(crate::events::expand_user(
-                &path,
-                std::env::var("HOME").ok(),
-            )?),
-            _ => super::unowned::repo_root()?.join(".claude/commands"),
-        };
+        let outputs = command_outputs()?;
         for command in &prepared.commands {
             let name = command.file_name()?.to_str()?;
             if outputs.join(name).exists() {
@@ -664,19 +684,7 @@ pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 ));
             }
         }
-        let Some(tool) = std::env::var_os("PATH")
-            .and_then(|path| {
-                use std::os::unix::fs::PermissionsExt;
-                std::env::split_paths(&path)
-                    .map(|part| part.join("agentbrew"))
-                    .find(|candidate| {
-                        candidate.metadata().is_ok_and(|meta| {
-                            meta.is_file() && meta.permissions().mode() & 0o111 != 0
-                        })
-                    })
-            })
-            .and_then(|tool| tool.canonicalize().ok())
-        else {
+        let Some(tool) = agentbrew_tool() else {
             return Some(super::recovery(
                 "agentbrew is missing; install it before adding this plugin's commands",
             ));
@@ -715,16 +723,60 @@ pub(super) fn serve_refresh(
     source: &str,
     allow_exec: bool,
     first: &str,
+    owned: &[Canon],
 ) -> Option<Outcome> {
-    let prepared = prepare_source(
-        ctx,
-        store,
-        source,
-        allow_exec,
-        Some((name, first)),
-        SourceMode::Local,
-    )?;
-    prepared.terms_after(ctx)?;
+    let root = ctx.root.join("plugins").join(name);
+    let mode = if owned.is_empty() {
+        SourceMode::Local
+    } else {
+        SourceMode::LocalAdd
+    };
+    let mut prepared = prepare_source(ctx, store, source, allow_exec, Some((name, first)), mode)?;
+    let terms = prepared.terms_after(ctx)?;
+    if !owned.is_empty() {
+        let recovery = |message| super::said(super::recovery(message), &terms, super::Said::One);
+        let manifest = store
+            .read_yaml(&root.join(plugins::MANIFEST), Canon::Null, false)
+            .ok()?;
+        let selected = plugins::command_files(&value::from_canon(&manifest), &root).ok()?;
+        let mut command_paths = Vec::new();
+        let outputs = command_outputs()?;
+        for path in &selected {
+            let name = path.file_name()?.to_str()?;
+            if !owned.contains(&s(name)) || !absent(&outputs.join(name)) {
+                return recovery("a legacy command may contain local changes; review it before refreshing the plugin");
+            }
+            command_paths.push(path.canonicalize().ok()?.to_str()?.to_owned());
+        }
+        if command_paths.len() != owned.len() || prepared.manifest.get("extends").is_some() {
+            return None;
+        }
+        for path in &prepared.commands {
+            let name = path.file_name()?.to_str()?;
+            if !absent(&outputs.join(name)) {
+                return recovery("a command already exists at the deployment path; rename it before refreshing the plugin");
+            }
+        }
+        command_paths.sort();
+        command_paths.dedup();
+        let fragment = ctx.root.join("agentbrew/Agentfile.yaml");
+        let existing = store.read_text_nofollow(&fragment, false).ok()?;
+        let expected = Canon::Map(vec![(
+            s("commands"),
+            Canon::List(command_paths.iter().map(|path| s(path)).collect()),
+        )]);
+        if careerbrew_vault::json_yaml::yaml_read(&existing).ok()? != expected {
+            return recovery("the managed command fragment differs from the installed plugin; review it before refreshing");
+        }
+        let Some(tool) = agentbrew_tool() else {
+            return recovery(
+                "agentbrew is missing; install it before refreshing this plugin's commands",
+            );
+        };
+        let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+        let clients = super::rust28b::start::primary_agents(&vault.home)?;
+        prepared.deployment = Some(Deployment { tool, clients });
+    }
     // Once writes begin, neither an IO error nor a redaction error can
     // return exit 64. The console would replay the refresh in Python.
     let finish = || {
