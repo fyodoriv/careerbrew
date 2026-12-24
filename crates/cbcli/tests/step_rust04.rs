@@ -499,6 +499,73 @@ fn data_edit_without_a_terminal_matches_python() {
     }
 }
 
+/// A wave home whose `$EDITOR` is a shell script that edits `$1`.
+fn edit_home(script: &str) -> Home {
+    let mut home = wave_home();
+    let path = home._dir.path().join("editor.sh");
+    std::fs::write(&path, script).unwrap();
+    with_env(
+        &mut home,
+        "EDITOR",
+        &format!("/bin/sh '{}'", path.display()),
+    );
+    home
+}
+
+/// "data.edit" in a terminal: the saved file, the line and the events.
+#[test]
+fn data_edit_in_a_terminal_matches_python() {
+    strict(NOW);
+    for (script, file) in [
+        ("printf 'long_term: [a]\\n' > \"$1\"\n", "goals.yaml"),
+        (
+            "printf 'long_term: []\\r\\nx: 1\\r\\n' > \"$1\"\n",
+            "goals.yaml",
+        ),
+        ("printf 'more\\n' >> \"$1\"\n", "work/notes.md"),
+        ("exit 0\n", "work/notes.md"),
+    ] {
+        assert_same_tty(&edit_home(script), &["data", "edit", file], "data.edit");
+    }
+}
+
+/// An editor that cannot start gives Python's error line.
+#[test]
+fn data_edit_with_a_missing_editor_matches_python() {
+    strict(NOW);
+    let mut home = wave_home();
+    with_env(&mut home, "EDITOR", "careerbrew-no-such-editor --wait");
+    assert_same_tty(&home, &["data", "edit", "goals.yaml"], "data.edit");
+}
+
+/// A failed editor or an unreadable edit saves nothing on either side. The
+/// Rust path keeps a rejected text beside the editing folders.
+#[test]
+fn data_edit_that_saves_nothing_matches_python() {
+    strict(NOW);
+    for (script, code, kept) in [
+        ("printf 'changed\\n' > \"$1\"\nexit 3\n", 1, None),
+        (
+            "printf 'a: [\\n' > \"$1\"\n",
+            2,
+            Some(".edit/rejected-goals.yaml"),
+        ),
+    ] {
+        let home = edit_home(script);
+        let args = ["data", "edit", "goals.yaml"];
+        let python = observe_tty(&home, &args, &Side::Python);
+        let native = observe_tty(&home, &args, &Side::Native);
+        assert_eq!(native.code, Some(code), "{native:?}");
+        assert_ne!(python.code, Some(0), "{python:?}");
+        let saved = std::fs::read_to_string(home.data.join("goals.yaml")).unwrap();
+        assert_eq!(saved, "long_term: []\n");
+        let kept_text = kept.map(|path| std::fs::read_to_string(home.data.join(path)).unwrap());
+        assert_eq!(kept_text.as_deref(), kept.map(|_| "a: [\n"));
+        let left = std::fs::read_dir(home.data.join(".edit")).unwrap().count();
+        assert_eq!(left, usize::from(kept.is_some()), "{native:?}");
+    }
+}
+
 /// "secret.set" from a pipe: the refusal line and exit 3, nothing stored.
 #[test]
 fn secret_set_from_a_pipe_matches_python() {

@@ -676,7 +676,7 @@ fn data_edit(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         );
     }
     if std::io::stdin().is_terminal() {
-        return None;
+        return super::data_edit::edit(ctx, name);
     }
     served(
         "data edit needs a terminal: it opens your $EDITOR\n".to_owned(),
