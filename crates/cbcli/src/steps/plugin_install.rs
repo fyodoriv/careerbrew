@@ -250,11 +250,12 @@ pub(super) fn prepare_source(
     mode: SourceMode,
 ) -> Option<Prepared> {
     let expanded = crate::events::expand_user(source, std::env::var("HOME").ok())?;
-    if !expanded.starts_with('/') || !expanded.is_ascii() {
+    if !expanded.starts_with('/') {
         return None;
     }
     let source_path = PathBuf::from(&expanded);
-    if !std::fs::symlink_metadata(&source_path).ok()?.is_dir() {
+    // A link to a folder is a folder, as for Python's `is_dir`.
+    if !source_path.is_dir() {
         return None; // not a folder: Python runs `git clone`
     }
     let local = std::fs::canonicalize(&source_path).ok()?;
@@ -285,8 +286,15 @@ pub(super) fn prepare_source(
     careerbrew_setup::plugins::validate_manifest(&manifest, &source_path).ok()?;
     let name = manifest.get("name")?.as_str()?.to_owned();
     let version = match manifest.get("version")? {
-        Value::String(text) if text.is_ascii() => text.clone(),
-        Value::Number(n) if n.is_i64() || n.is_u64() => n.to_string(),
+        Value::String(text) => text.clone(),
+        // Outside this range Python and serde write a float differently.
+        Value::Number(n)
+            if n.is_i64()
+                || n.is_u64()
+                || n.as_f64().is_some_and(|v| (1e-4..1e16).contains(&v)) =>
+        {
+            n.to_string()
+        }
         _ => return None,
     };
     let commands = plugins::command_files(&manifest, &source_path).ok()?;
@@ -399,8 +407,8 @@ fn settings_after(
             None => settings.push((s(key), s(new))),
         }
     }
-    let text = crate::pyyaml::safe_dump(&Canon::Map(settings))?;
-    text.is_ascii().then_some(Some(text))
+    // `safe_dump` writes Unicode as `store.write_yaml` does.
+    crate::pyyaml::safe_dump(&Canon::Map(settings)).map(Some)
 }
 
 impl Prepared {
@@ -952,6 +960,105 @@ fn sink_refusal(
     })
 }
 
+/// Python's refusal for a plugin folder it reads and does not install, in
+/// `plugins._install_staged`'s order. It writes nothing. None means that no
+/// such refusal applies.
+pub(super) fn source_refusal(
+    store: &careerbrew_vault::store::Store,
+    source: &Path,
+    expected: Option<&str>,
+    installed: &[Installed],
+) -> Option<String> {
+    let file = careerbrew_setup::plugins::MANIFEST;
+    if !source.is_dir() {
+        return None;
+    }
+    if !source.join(file).exists() {
+        return Some(format!("no {file} at the plugin root"));
+    }
+    let manifest = store
+        .read_yaml(&source.join(file), Canon::Null, false)
+        .ok()?;
+    let manifest = value::from_canon(&manifest);
+    if let Err(error) = careerbrew_setup::plugins::validate_manifest(&manifest, source) {
+        return Some(error.message);
+    }
+    let name = manifest.get("name")?.as_str()?;
+    if expected.is_some_and(|expected| expected != name) {
+        return Some(
+            "release names a different plugin (fix: select a tag of the installed plugin)".into(),
+        );
+    }
+    let base = manifest.get("extends").and_then(Value::as_str);
+    if let Some(base) = base.filter(|base| !base.is_empty()) {
+        if !installed.iter().any(|plugin| plugin.name == base) {
+            return Some(format!(
+                "plugin {name} extends {base}, which is not installed (fix: `careerbrew plugin add <{base} repo>` first)"
+            ));
+        }
+    }
+    let mine = plugins::resource_ids(&manifest, source).ok()?;
+    for other in installed.iter().filter(|other| other.name != name) {
+        let ids = plugins::resource_ids(&other.manifest, &other.root).ok()?;
+        let clash = mine
+            .intersection(&ids)
+            .map(|id| careerbrew_policy::approvals::py_repr(id))
+            .collect::<Vec<_>>();
+        if !clash.is_empty() {
+            let other = &other.name;
+            return Some(format!(
+                "plugin {name} conflicts with {other} on [{}] (fix: rename the ids or remove {other})",
+                clash.join(", ")
+            ));
+        }
+    }
+    None
+}
+
+/// The name a source folder's manifest gives.
+pub(super) fn manifest_name(store: &careerbrew_vault::store::Store, dir: &Path) -> Option<String> {
+    let file = dir.join(careerbrew_setup::plugins::MANIFEST);
+    let manifest = value::from_canon(&store.read_yaml(&file, Canon::Null, false).ok()?);
+    Some(manifest.get("name")?.as_str()?.to_owned())
+}
+
+/// Python's `refresh` adds each source again, so a renamed manifest installs
+/// a second plugin and keeps the old one.
+fn serve_renamed(
+    ctx: &Ctx,
+    store: &careerbrew_vault::store::Store,
+    name: &str,
+    source: &str,
+    allow_exec: bool,
+    mut installed: InstalledState,
+) -> Option<Outcome> {
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let mut prepared = prepare_source(ctx, store, source, allow_exec, None, SourceMode::LocalAdd)?;
+    let current_plugins = installed.plugins.clone();
+    let replaced = match prepared.replace_installed(ctx, &mut installed)? {
+        Ok(replaced) => replaced,
+        Err(message) => return ctx.python_error("plugin.refresh", "pluginerror", message),
+    };
+    let mut prepared = prepared.with_installed(ctx, store, installed)?;
+    let deployment = if replaced {
+        prepared.plan_redeployment(&vault, &current_plugins)
+    } else {
+        prepared.plan_deployment(&vault)
+    };
+    if let Err(message) = deployment {
+        return ctx.python_error("plugin.refresh", "pluginerror", &message);
+    }
+    let terms = prepared.terms_after(ctx)?;
+    let line = format!("refreshed 1 plugin(s): {name}");
+    let text = super::unowned::printable(careerbrew_policy::outputs::redact(&line, &terms) + "\n")?;
+    if prepared.apply(ctx).is_none() {
+        return Some(super::recovery(
+            "could not finish refreshing the plugins; check the installed copies before retrying",
+        ));
+    }
+    super::unowned::ok(text, 0)
+}
+
 /// `plugin add <folder> [--allow-exec]` (`cli.cmd_plugin_add`).
 pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !super::unowned::review_clock_ok() {
@@ -973,6 +1080,9 @@ pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let source = std::env::current_dir().ok()?.join(source);
     if let Some(refused) = sink_refusal(ctx, &store, source.to_str()?) {
         return Some(refused);
+    }
+    if let Some(message) = source_refusal(&store, &source, None, &installed.plugins) {
+        return ctx.python_error("plugin.add", "pluginerror", &message);
     }
     let mut prepared = prepare_source(
         ctx,
@@ -1032,6 +1142,16 @@ pub(super) fn serve_refresh(
     if let Some(refused) = sink_refusal(ctx, store, source) {
         return Some(refused);
     }
+    if !Path::new(source).is_dir() {
+        return ctx.python_error("plugin.refresh", "pluginerror", &moved_source(name));
+    }
+    let installed = read_installed(&ctx.root, store)?;
+    if let Some(message) = source_refusal(store, Path::new(source), None, &installed.plugins) {
+        return ctx.python_error("plugin.refresh", "pluginerror", &message);
+    }
+    if manifest_name(store, Path::new(source))? != name {
+        return serve_renamed(ctx, store, name, source, allow_exec, installed);
+    }
     let mode = if owned.is_empty() {
         SourceMode::Local
     } else {
@@ -1082,7 +1202,12 @@ pub(super) fn serve_refresh(
     }
 }
 
-/// Plan every refresh before replacing any installed folder.
+fn moved_source(name: &str) -> String {
+    format!("plugin {name}: its source folder was moved or deleted (fix: `careerbrew plugin add <its new folder>`); the installed copy is unchanged")
+}
+
+/// Plan every refresh before replacing any installed folder. Python
+/// reinstalls one plugin at a time, so a refusal keeps the earlier ones.
 pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
     if !super::unowned::review_clock_ok() || !ctx.root.is_dir() {
         return None;
@@ -1102,6 +1227,8 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
     let current_plugins = installed.plugins.clone();
     let mut plans = Vec::new();
     let mut settings = None;
+    let mut refused = None;
+    let mut names = Vec::new();
     for name in order {
         let index = installed
             .plugins
@@ -1118,12 +1245,22 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
         let allowed = entry.get("exec_allowed")?.as_bool()?;
         let source = entry.get("source")?.as_str()?;
         let mut plan = if source == "local-folder" {
+            let local = entry.get("local_path")?.as_str()?;
+            refused = if Path::new(local).is_dir() {
+                source_refusal(&store, Path::new(local), None, &installed.plugins)
+            } else {
+                Some(moved_source(&name))
+            };
+            if refused.is_some() {
+                break;
+            }
+            let same = manifest_name(&store, Path::new(local))? == name;
             prepare_source(
                 ctx,
                 &store,
-                entry.get("local_path")?.as_str()?,
+                local,
                 allowed,
-                Some((&name, first)),
+                same.then_some((name.as_str(), first)),
                 SourceMode::LocalAdd,
             )?
         } else {
@@ -1142,14 +1279,22 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
             };
             match super::plugin_git::prepare_refresh(ctx, &store, source, allowed, old, release)? {
                 Ok(plan) => plan,
-                Err(message) => return ctx.python_error("plugin.refresh", "pluginerror", &message),
+                Err(message) => {
+                    refused = Some(message);
+                    break;
+                }
             }
         };
+        let renamed = plan.name != name;
+        // A rename onto another installed name replaces it in Python.
+        if renamed && installed.plugins.iter().any(|p| p.name == plan.name) {
+            return None;
+        }
         plan.check_ladder_ids(&installed.plugins)?;
         plan.other_plugins = installed
             .plugins
             .iter()
-            .filter(|other| other.name != name)
+            .filter(|other| other.name != plan.name)
             .cloned()
             .collect();
         if let Err(message) = plan.plan_redeployment(&vault, &current_plugins) {
@@ -1184,16 +1329,22 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
             .iter()
             .map(|path| path.file_name()?.to_str())
             .collect::<Option<Vec<_>>>()?;
-        installed.plugins[index].entry["commands"] = serde_json::json!(command_names);
-        installed.plugins[index].root = plan.source.clone();
-        installed.plugins[index].manifest = plan.manifest.clone();
+        if renamed {
+            installed.plugins.push(Installed {
+                name: plan.name.clone(),
+                entry: serde_json::json!({"name": plan.name, "commands": command_names}),
+                manifest: plan.manifest.clone(),
+                root: plan.source.clone(),
+            });
+        } else {
+            installed.plugins[index].entry["commands"] = serde_json::json!(command_names);
+            installed.plugins[index].root = plan.source.clone();
+            installed.plugins[index].manifest = plan.manifest.clone();
+        }
+        names.push(name);
         plans.push(plan);
     }
     let terms = super::machine_facts::terms_for(ctx, &installed.plugins)?;
-    let names = plans
-        .iter()
-        .map(|plan| plan.name.as_str())
-        .collect::<Vec<_>>();
     let line = format!("refreshed {} plugin(s): {}", names.len(), names.join(", "));
     let stdout = super::unowned::printable(super::say_text(&line, &terms))?;
     let mut entries = installed.entries;
@@ -1211,7 +1362,10 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
         };
         entries = installed.entries;
     }
-    super::unowned::ok(stdout, 0)
+    match refused {
+        Some(message) => ctx.python_error("plugin.refresh", "pluginerror", &message),
+        None => super::unowned::ok(stdout, 0),
+    }
 }
 
 #[cfg(test)]

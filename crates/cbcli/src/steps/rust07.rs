@@ -829,6 +829,7 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
             format!("{origin}:{}", relative.file_name()?.to_str()?),
             (copy_count, copy_flagged),
             (shared_count - removed, flagged),
+            relative.to_path_buf(),
         ));
         if removed > 0 {
             stdout.push_str(&format!(
@@ -849,15 +850,67 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
     // A reinstalled plugin's copy becomes its source; the others stay.
     let moving = !edits.is_empty();
     let mut after_total = total + added - if moving { 0 } else { count };
-    for (name, label, installed_copy, source_copy) in copies {
-        let flagged = if reinstall.contains(&name) {
-            after_total = after_total + source_copy.0 - installed_copy.0;
-            source_copy.1
-        } else {
-            installed_copy.1
-        };
-        if flagged {
-            left.push(label);
+    if !moving {
+        left.extend(
+            copies
+                .iter()
+                .filter(|copy| copy.2 .1)
+                .map(|copy| copy.1.clone()),
+        );
+    } else {
+        let skipped_labels = std::mem::take(&mut left);
+        for plugin in &state.plugins {
+            let origin = redaction::origin(plugin)?;
+            let mine = copies.iter().filter(|copy| copy.0 == plugin.name);
+            if !reinstall.contains(&plugin.name) {
+                left.extend(mine.filter(|copy| copy.2 .1).map(|copy| copy.1.clone()));
+                let prefix = format!("{origin}:");
+                left.extend(
+                    skipped_labels
+                        .iter()
+                        .filter(|label| label.starts_with(&prefix))
+                        .cloned(),
+                );
+                continue;
+            }
+            // The source may hold an evidence file the old copy lacks.
+            let root = PathBuf::from(plugin.entry.get("local_path")?.as_str()?);
+            let manifest = store
+                .read_yaml(
+                    &root.join(careerbrew_setup::plugins::MANIFEST),
+                    Canon::Null,
+                    false,
+                )
+                .ok()?;
+            let source = careerbrew_setup::plugins::Installed {
+                name: plugin.name.clone(),
+                entry: plugin.entry.clone(),
+                manifest: value::from_canon(&manifest),
+                root,
+            };
+            after_total -= mine.clone().map(|copy| copy.2 .0).sum::<usize>();
+            for (_, path) in
+                redaction::plugin_resources(std::slice::from_ref(&source), "evidence_sources")?
+            {
+                let relative = path.strip_prefix(&source.root).ok()?;
+                let (rows, flagged) = match mine.clone().find(|copy| copy.4 == relative) {
+                    Some(copy) => copy.3,
+                    None => {
+                        let doc = super::rust24::read_map(&store, &path)?;
+                        let mut found = (0, false);
+                        for key in keys {
+                            let rows = evidence_rows(&doc, key)?;
+                            found.0 += rows.len();
+                            found.1 |= rows.iter().any(plugins_per_user);
+                        }
+                        found
+                    }
+                };
+                after_total += rows;
+                if flagged {
+                    left.push(format!("{origin}:{}", relative.file_name()?.to_str()?));
+                }
+            }
         }
     }
     let unsupported = || {
@@ -1970,13 +2023,13 @@ fn missing_source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if source.is_empty() || source.contains(':') || source.starts_with(['-', '~']) {
         return None;
     }
-    // `git clone foo` also takes `foo.git` or `foo.bundle`.
+    // A file is not a folder to Python, so git reads it. `git clone foo`
+    // also takes `foo.git` or `foo.bundle`: those stay with Python.
+    if Path::new(source).is_dir() {
+        return None;
+    }
     let stem = source.trim_end_matches('/');
-    for path in [
-        source.to_owned(),
-        format!("{stem}.git"),
-        format!("{stem}.bundle"),
-    ] {
+    for path in [format!("{stem}.git"), format!("{stem}.bundle")] {
         if !absent(Path::new(&path))? {
             return None;
         }

@@ -244,8 +244,18 @@ fn grant_and_unreadable_policy_defer_before_writing() {
         true,
         "feed open with a business grant",
     );
-    for args in [&["work", "live", "start"][..], &["day", "active"]] {
-        refuses(&h, args);
+    for args in [
+        &["work", "live", "start"][..],
+        &["day", "active"],
+        &["work", "team", "remove", "Nobody"],
+        &["work", "task", "Synthetic task", "--source", "user"],
+        &["work", "feed", "cycle"],
+    ] {
+        let served = common::observe(&h, args, &Side::Native);
+        assert_ne!(served.code, Some(64), "{args:?}: {served:?}");
+        if common::repo().join(".venv/bin/python").is_file() {
+            assert_eq!(served, common::observe(&h, args, &Side::Python));
+        }
     }
     for invalid in ["policy: [", "policy:\n  agent_may_read_business: wrong"] {
         let h = policy(invalid);

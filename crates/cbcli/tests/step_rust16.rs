@@ -4666,3 +4666,93 @@ fn question_list_json_in_a_terminal_matches_python() {
         "question list --json",
     );
 }
+
+#[test]
+fn a_business_grant_serves_inbox_and_wrap_commands_like_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "grant-inbox",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: &[(".plaintext", ""), ("day/inbox.json", INBOX)],
+    });
+    for args in [
+        &["day", "suggestions"][..],
+        &["day", "dismiss", "goal-cccc0000"][..],
+        &["day", "wrap", "--at", "15:00"][..],
+        &["day", "loop"][..],
+    ] {
+        assert_same(&home, args, true, "plugin grant");
+    }
+}
+
+#[test]
+fn grouped_actions_under_a_business_grant_match_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "grant-grouped",
+        cli: &[
+            &["plugin", "add", "tests/fixtures/plugin-1249-business"],
+            &[
+                "work",
+                "task",
+                "Synthetic idea 1",
+                "--source",
+                "agent",
+                "--why",
+                "same reason",
+            ],
+            &[
+                "work",
+                "task",
+                "Synthetic idea 2",
+                "--source",
+                "agent",
+                "--why",
+                "same reason",
+            ],
+            &[
+                "work",
+                "task",
+                "Synthetic idea 3",
+                "--source",
+                "agent",
+                "--why",
+                "same reason",
+            ],
+            &[
+                "work",
+                "task",
+                "Synthetic idea 4",
+                "--source",
+                "agent",
+                "--why",
+                "same reason",
+            ],
+            &[
+                "work",
+                "task",
+                "Synthetic idea 5",
+                "--source",
+                "agent",
+                "--why",
+                "same reason",
+            ],
+        ],
+        files: &[(".plaintext", "")],
+    });
+    let listed = observe(&home, &["day", "inbox"], &Side::Python);
+    let at = listed
+        .stdout
+        .find("grp-")
+        .unwrap_or_else(|| panic!("no group: {listed:?}"));
+    let group = &listed.stdout[at..at + 14];
+    for sub in ["accept-all", "dismiss-all"] {
+        assert_same(&home, &["day", sub, group], true, "grouped preview");
+        assert_same(
+            &home,
+            &["day", sub, group, "--yes", "--count", "5"],
+            true,
+            "grouped action",
+        );
+    }
+}
