@@ -18,7 +18,6 @@ use careerbrew_vault::store::Store;
 use chrono::{DateTime, Utc};
 use regex::Regex;
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs::File;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
@@ -1383,7 +1382,7 @@ pub struct Plan<'s> {
     feed_edit: Option<FeedEdit>,
     goal: Option<Canon>,
     pub events: Vec<Event>,
-    locks: Vec<(PathBuf, File)>,
+    locks: Vec<(PathBuf, careerbrew_vault::lock::Held)>,
     tasks_changed: bool,
     projects_changed: bool,
 }
@@ -1417,7 +1416,7 @@ impl<'s> Plan<'s> {
         if std::fs::symlink_metadata(&path).is_ok_and(|meta| !meta.is_file()) {
             return Err(Stop::Refuse("a lock path that is not a plain file"));
         }
-        let file = careerbrew_vault::lock::acquire_exact(&path)
+        let file = careerbrew_vault::lock::hold_exact(&path)
             .map_err(|_| Stop::Refuse("a data lock this process cannot take"))?;
         self.locks.push((path, file));
         Ok(())

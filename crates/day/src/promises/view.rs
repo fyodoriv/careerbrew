@@ -120,22 +120,27 @@ struct Snapshot {
 }
 
 fn snapshot(root: &Path, prior: &str) -> Result<Snapshot> {
+    let feed_lock = careerbrew_feed::feed::feed_dir(root).join(".lock");
+    let read = || -> Result<Snapshot> {
+        let sent = pm_learn::pm_sent_text_locked(root, prior)?;
+        let revision = match sent {
+            Some(_) => pm_learn::outcome_revision_locked(root, prior)?,
+            None => String::new(),
+        };
+        let (names, every) = records(root)?;
+        Ok(Snapshot {
+            sent,
+            revision,
+            names,
+            every,
+        })
+    };
+    // An Inbox decision holds the feed lock while it checks its result.
+    if careerbrew_vault::lock::held_here(&feed_lock) {
+        return pm_learn::try_with_sent_lock(root, prior, read);
+    }
     pm_learn::with_sent_lock(root, prior, || {
-        let feed_lock = careerbrew_feed::feed::feed_dir(root).join(".lock");
-        careerbrew_vault::lock::with_exact_lock(&feed_lock, || -> Result<_> {
-            let sent = pm_learn::pm_sent_text_locked(root, prior)?;
-            let revision = match sent {
-                Some(_) => pm_learn::outcome_revision_locked(root, prior)?,
-                None => String::new(),
-            };
-            let (names, every) = records(root)?;
-            Ok(Snapshot {
-                sent,
-                revision,
-                names,
-                every,
-            })
-        })?
+        careerbrew_vault::lock::with_exact_lock(&feed_lock, read)?
     })
 }
 

@@ -6,6 +6,7 @@
 //! exclude each other. The lock is released when the file handle drops.
 
 use crate::atomic::{self, StoreError};
+use std::cell::RefCell;
 use std::fs::{File, OpenOptions};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -38,6 +39,56 @@ pub fn acquire_exact(path: &Path) -> std::io::Result<File> {
     let lock: File = OpenOptions::new().append(true).create(true).open(path)?;
     lock.lock()?;
     Ok(lock)
+}
+
+thread_local! {
+    /// The paths this thread locked with [`hold_exact`].
+    static HELD: RefCell<Vec<PathBuf>> = const { RefCell::new(Vec::new()) };
+}
+
+/// A lock that stays held across calls. A second `flock` of the same path on
+/// the same thread waits for ever, so a callee asks [`held_here`] first.
+pub struct Held {
+    path: PathBuf,
+    _file: File,
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        HELD.with_borrow_mut(|held| {
+            if let Some(at) = held.iter().position(|path| *path == self.path) {
+                held.swap_remove(at);
+            }
+        });
+    }
+}
+
+/// [`acquire_exact`], recorded for this thread until the value drops.
+pub fn hold_exact(path: &Path) -> std::io::Result<Held> {
+    let file = acquire_exact(path)?;
+    HELD.with_borrow_mut(|held| held.push(path.to_owned()));
+    Ok(Held {
+        path: path.to_owned(),
+        _file: file,
+    })
+}
+
+/// True when this thread holds `path` through [`hold_exact`].
+pub fn held_here(path: &Path) -> bool {
+    HELD.with_borrow(|held| held.iter().any(|held| held == path))
+}
+
+/// [`with_exact_lock`] that does not wait: None when another holder has it.
+pub fn try_with_exact_lock<T>(path: &Path, f: impl FnOnce() -> T) -> std::io::Result<Option<T>> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let lock = OpenOptions::new().append(true).create(true).open(path)?;
+    match lock.try_lock() {
+        Ok(()) => Ok(Some(f())),
+        Err(std::fs::TryLockError::WouldBlock) => Ok(None),
+        Err(std::fs::TryLockError::Error(error)) => Err(error),
+    }
 }
 
 /// Runs `f` while holding an exclusive lock on the exact supplied path.
@@ -116,6 +167,23 @@ mod tests {
         with_exact_lock(&path, || ()).unwrap();
         assert!(path.is_file());
         assert!(!dir.join("work/feed/.lock.lock").exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_held_lock_is_known_to_its_thread_and_is_not_taken_twice() {
+        let dir = scratch("held");
+        let path = dir.join("feed/.lock");
+        let held = hold_exact(&path).unwrap();
+        assert!(held_here(&path));
+        assert_eq!(try_with_exact_lock(&path, || ()).unwrap(), None);
+        let other = path.clone();
+        assert!(!std::thread::spawn(move || held_here(&other))
+            .join()
+            .unwrap());
+        drop(held);
+        assert!(!held_here(&path));
+        assert_eq!(try_with_exact_lock(&path, || ()).unwrap(), Some(()));
         std::fs::remove_dir_all(dir).unwrap();
     }
 
