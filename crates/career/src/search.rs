@@ -660,7 +660,7 @@ fn score(value: Option<&Canon>) -> Option<f64> {
 fn known_cards(io: &Io, public: &Path) -> Option<Vec<String>> {
     let mut known = Vec::new();
     let mut mine = Vec::new();
-    let folder = io.root.as_path().join("tutor").join("decks");
+    let folder = std::path::Path::join(&io.root, "tutor").join("decks");
     let mut files = Vec::new();
     if folder.is_dir() {
         for entry in std::fs::read_dir(&folder).ok()? {
@@ -717,7 +717,7 @@ fn practice(io: &Io, public: &Path) -> Option<Extras> {
     let mut out = Extras::default();
     let mut known: Option<Vec<String>> = None;
     for (source, file) in TIMED {
-        let path = io.root.as_path().join(file);
+        let path = std::path::Path::join(&io.root, file);
         if !path.exists() {
             continue;
         }
@@ -835,7 +835,7 @@ fn plan_weeks(data: &serde_json::Map<String, serde_json::Value>) -> &[serde_json
 /// `search.plan_target()`. `Some(None)`: no saved plan sets a target. None:
 /// a plan file cannot be read.
 fn plan_target(io: &Io, today: i64) -> Option<Option<Plan>> {
-    let folder = io.root.as_path().join("out").join("reports");
+    let folder = std::path::Path::join(&io.root, "out").join("reports");
     let mut files = Vec::new();
     if folder.is_dir() {
         for entry in std::fs::read_dir(&folder).ok()? {

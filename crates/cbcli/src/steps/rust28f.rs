@@ -648,7 +648,7 @@ fn cards_step(practice: &[Block]) -> Block {
 
 /// `jobs metric funnel`: the pass rates of the last search and this one.
 fn funnel_metric(args: &Parsed, io: &Io, terms: &[String]) -> Option<Outcome> {
-    let preferences = read_map_yaml(&io.root.as_path().join("settings.yaml"))?;
+    let preferences = read_map_yaml(&std::path::Path::join(&io.root, "settings.yaml"))?;
     let saved = match last_funnel(&preferences) {
         Ok(saved) => saved,
         Err(stop) => return Some(stop),
