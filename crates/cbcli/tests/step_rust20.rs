@@ -1341,6 +1341,34 @@ fn import_notion_matches_python() {
         true,
         "import.notion rich again",
     );
+    // An import that stopped half way: a deck with an earlier card, a review
+    // of it, a written page and no Library index.
+    let mut cut_files = with(&[
+        (
+            "tutor/decks/notion.yaml",
+            "cards:\n- {id: notion-f1, question: What is a queue?, answer: Old., topic: general, tags: [], source: notion}\n",
+        ),
+        (
+            "tutor/card-reviews.jsonl",
+            "{\"card\": \"notion-f1\", \"rating\": \"good\", \"at\": \"2026-11-20T08:00:00+00:00\"}\n",
+        ),
+        (
+            "library/notion/synthetic-notes-p1aaaaaa.md",
+            "Some notes.",
+        ),
+    ]);
+    cut_files.push(PLAIN);
+    let cut = prepare_setup(&Setup {
+        id: "import-interrupted",
+        cli: &[],
+        files: Box::leak(cut_files.into_boxed_slice()),
+    });
+    assert_same(
+        &cut,
+        &["import", "notion"],
+        true,
+        "import.notion interrupted",
+    );
     // Teach me's saved fix survives a re-import; a stale fix is pruned (#846).
     let mut fixed_files = with(&[(
         "tutor/card-overrides.json",
