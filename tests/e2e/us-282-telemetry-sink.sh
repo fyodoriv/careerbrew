@@ -138,7 +138,8 @@ append_rows() {
 # First sends take the lock before writing an install id or an initial cursor.
 default_state="$(cksum "$CAREERBREW_HOME/telemetry.json" 2>/dev/null || true)"
 (
-  flock -x 9
+  # A Mac has no `flock` command. The lock stays with descriptor 9 after Python ends.
+  "$ROOT/.venv/bin/python" -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX)'
   sink "$base/first" managed > "$installed"
   expect "$(run send)" "another send is running" "lock precedes state writes"
   [ ! -e "$CAREERBREW_HOME/telemetry-hec.json" ] || fail "the locked send wrote company state"
