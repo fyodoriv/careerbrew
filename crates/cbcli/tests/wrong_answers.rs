@@ -1,0 +1,173 @@
+//! Native answers for bad hours and dates, promotion gaps, a corporate-role
+//! machine, the team-setting web note, and the shared session rules.
+
+use std::path::Path;
+use std::process::{Command, Output};
+
+/// A synthetic plain home with these files.
+fn home(files: &[(&str, &str)]) -> tempfile::TempDir {
+    let temp = tempfile::tempdir().unwrap();
+    for (name, text) in [(".plaintext", "")].iter().chain(files) {
+        let path = temp.path().join("data").join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    temp
+}
+
+fn native(home: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+        .args(args)
+        .env_clear()
+        .env("HOME", home)
+        .env("CAREERBREW_HOME", home.join("data"))
+        .env("CAREERBREW_KEY_FILE", home.join("synthetic.key"))
+        .env("CAREERBREW_EVENTS", "off")
+        .env("CAREERBREW_NOW", "2026-11-20T09:00:00+00:00")
+        .env("TZ", "UTC")
+        .output()
+        .unwrap()
+}
+
+fn said(out: &Output) -> String {
+    format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    )
+}
+
+#[test]
+fn bad_hours_and_dates_are_refused_and_nothing_is_written() {
+    let tasks = "tasks:\n- {id: t001, title: Synthetic, impact: 3, urgency: 3, estimate_h: 1, \
+                 competencies: [], status: open}\n";
+    let temp = home(&[("work/tasks.yaml", tasks)]);
+    for (args, message) in [
+        (&["work", "done", "t001", "0"][..], "hours must be"),
+        (&["work", "done", "t001", "-3"], "hours must be"),
+        (&["work", "task", "x", "--due", "notadate"], "due must be"),
+    ] {
+        let out = native(temp.path(), args);
+        assert_eq!(out.status.code(), Some(2), "{args:?} {}", said(&out));
+        assert!(said(&out).contains(message), "{args:?} {}", said(&out));
+    }
+    let kept = std::fs::read_to_string(temp.path().join("data/work/tasks.yaml")).unwrap();
+    assert_eq!(kept, tasks);
+}
+
+#[test]
+fn promotion_gaps_rank_by_priority_and_old_evidence_counts_half() {
+    let row = |id: &str, title: &str, tag: &str, at: &str| {
+        format!(r#"{{"id":"{id}","title":"{title}","tags":["{tag}"],"at":"{at}"}}"#) + "\n"
+    };
+    let recent = "2026-11-01T00:00:00+00:00";
+    let mut log = (0..30)
+        .map(|i| row(&format!("s{i}"), "feat: shipped thing", "delivery", recent))
+        .collect::<String>();
+    log += &row("d", "Wrote design doc for queue", "design", recent);
+    for (at, leadership) in [(recent, "50%"), ("2020-01-01T00:00:00+00:00", "25%")] {
+        let log = log.clone() + &row("m", "Mentored a new hire", "leadership", at);
+        let temp = home(&[("work/evidence.jsonl", &log)]);
+        let args = [
+            "work",
+            "gaps",
+            "--ladder",
+            "generic-swe",
+            "--level",
+            "senior",
+        ];
+        let out = native(temp.path(), &args);
+        assert_eq!(out.status.code(), Some(0), "{}", said(&out));
+        let text = said(&out);
+        let line = |id: &str| {
+            text.lines()
+                .find(|l| l.split_whitespace().nth(1) == Some(id))
+        };
+        assert_eq!(line("delivery"), None, "{text}");
+        assert!(line("design").unwrap().contains("coverage 33%"), "{text}");
+        let coverage = format!("coverage {leadership}");
+        assert!(line("leadership").unwrap().contains(&coverage), "{text}");
+        let priorities = text
+            .lines()
+            .map(|l| {
+                let rest = l.split("priority ").nth(1).unwrap();
+                rest.split_whitespace()
+                    .next()
+                    .unwrap()
+                    .parse::<f64>()
+                    .unwrap()
+            })
+            .collect::<Vec<_>>();
+        assert!(priorities.windows(2).all(|p| p[0] >= p[1]), "{text}");
+    }
+}
+
+#[test]
+fn the_public_card_check_runs_on_a_corporate_machine() {
+    let temp = home(&[("machine.yaml", "role: corporate\n")]);
+    let out = native(temp.path(), &["cards", "public-check"]);
+    assert_eq!(out.status.code(), Some(0), "{}", said(&out));
+}
+
+#[test]
+fn a_team_plugin_says_that_python_still_serves_the_web_app() {
+    const NOTE: &str = "(python serves now: team settings are on)";
+    let settings = ("settings.yaml", "web_server: native\n");
+    let team = [
+        settings,
+        (
+            "plugins.lock.json",
+            r#"{"plugins":{"sample":{"name":"sample","version":"1.0.0"}}}"#,
+        ),
+        (
+            "plugins/sample/careerbrew-plugin.yaml",
+            "name: sample\nversion: 1.0.0\nteam_settings: teams.yaml\n",
+        ),
+        ("plugins/sample/teams.yaml", "team-a: {}\n"),
+    ];
+    for (files, noted) in [(&team[..1], false), (&team[..], true)] {
+        let temp = home(files);
+        let out = native(temp.path(), &["config", "show"]);
+        assert_eq!(out.status.code(), Some(0), "{}", said(&out));
+        assert_eq!(said(&out).contains(NOTE), noted, "{}", said(&out));
+    }
+}
+
+/// Why the shared sessions block is not one block in both skills.
+fn drift(texts: &[String; 2]) -> bool {
+    let blocks = texts.each_ref().map(|text| {
+        text.split("<!-- careerbrew:shared-sessions:start -->\n")
+            .skip(1)
+            .map(|part| part.split_once("<!-- careerbrew:shared-sessions:end -->"))
+            .collect::<Vec<_>>()
+    });
+    match (&blocks[0][..], &blocks[1][..]) {
+        ([Some((work, _))], [Some((indie, _))]) => work != indie,
+        _ => true,
+    }
+}
+
+#[test]
+fn work_and_indie_keep_one_shared_sessions_block() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let read = |name: &str| std::fs::read_to_string(root.join(name)).unwrap();
+    let skills = ["careerbrew-work-day", "careerbrew-indie"].map(|name| {
+        let file = format!("skills/{name}/SKILL.md");
+        assert!(read("commands/work.md").contains(&file), "{file}");
+        read(&file)
+    });
+    assert!(!drift(&skills));
+    let start = "<!-- careerbrew:shared-sessions:start -->\n";
+    let end = "<!-- careerbrew:shared-sessions:end -->";
+    for side in 0..2 {
+        for edited in [
+            skills[side].replace("Re-title on every state change", "Keep the first title"),
+            skills[side].replace(start, ""),
+            format!("{}\n{start}extra\n{end}\n", skills[side]),
+        ] {
+            let mut texts = skills.clone();
+            texts[side] = edited;
+            assert!(drift(&texts), "side {side}");
+        }
+    }
+}

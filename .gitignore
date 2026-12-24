@@ -732,3 +732,12 @@ __pycache__/
 !/xtask/src/import_research.rs
 !/xtask/tests/import_research.rs
 !/xtask/src/check_unit_test_map.rs
+# Wrong-answer tests, batch 6 (#1812)
+!/crates/exercises/
+/crates/exercises/*
+!/crates/exercises/tests/
+/crates/exercises/tests/*
+!/crates/exercises/tests/wrong_answers.rs
+!/crates/tutor/tests/wrong_answers.rs
+!/crates/voice/tests/wrong_answers.rs
+!/crates/cbcli/tests/wrong_answers.rs
