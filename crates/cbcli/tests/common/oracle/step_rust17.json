@@ -1414,6 +1414,183 @@
       "served": true,
       "start": "e4985a8f6d464f2f094a74c67a3fde335bcabede8e515a1e83bc87444c38e35a"
     },
+    "learn_graded_answers_match_python#2": {
+      "args": [
+        "learn",
+        "answer",
+        "alpha",
+        "queue",
+        "--result",
+        "wrong",
+        "--confidence",
+        "high",
+        "--level",
+        "apply",
+        "--mode",
+        "quiz"
+      ],
+      "label": "learn.answer quiz",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"cards.review\";status\": \"again\";v\": \"0.1.0\";",
+          "event\": \"learn.answer\";status\": \"wrong\";v\": \"0.1.0\";",
+          "command\": \"learn.answer\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 562 1bdd0d10df18c710",
+          "learn/alpha/inputs/file/readme.md 18 8ffe8e7844763080",
+          "learn/alpha/log.jsonl 884 f2f1d07741583cff",
+          "learn/alpha/manifest.json 400 8e4e7b897e92951e",
+          "learn/alpha/model.json 208 f4269706096ae06c",
+          "learn/alpha/srs/.card-reviews.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/srs/card-reviews.jsonl 808 36979504870ce717",
+          "learn/alpha/srs/card-state.json 459 12cfbdfca651d20e",
+          "learn/alpha/srs/decks/concepts.yaml 346 134dbec82d3c3177"
+        ],
+        "stdout": "queue: wrong; mastered (retests at +1 and +7 days) misconception: high confidence and wrong; drill it first\n"
+      },
+      "served": true,
+      "start": "326e9817da3a7e04dcf7a0e03d07619a7f593123b4200112da0a591cc45a504a"
+    },
+    "learn_graded_answers_match_python#3": {
+      "args": [
+        "learn",
+        "answer",
+        "alpha",
+        "worker",
+        "--result",
+        "wrong",
+        "--confidence",
+        "high",
+        "--level",
+        "understand",
+        "--mode",
+        "teach"
+      ],
+      "label": "learn.answer teach",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"cards.review\";status\": \"again\";v\": \"0.1.0\";",
+          "event\": \"learn.answer\";status\": \"wrong\";v\": \"0.1.0\";",
+          "command\": \"learn.answer\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 562 1bdd0d10df18c710",
+          "learn/alpha/inputs/file/readme.md 18 8ffe8e7844763080",
+          "learn/alpha/log.jsonl 892 3c089ac53b6e88f9",
+          "learn/alpha/manifest.json 400 8e4e7b897e92951e",
+          "learn/alpha/model.json 208 f4269706096ae06c",
+          "learn/alpha/srs/.card-reviews.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/srs/card-reviews.jsonl 810 5f980cf55acdf2b8",
+          "learn/alpha/srs/card-state.json 475 a759650c695a2c4c",
+          "learn/alpha/srs/decks/concepts.yaml 346 134dbec82d3c3177"
+        ],
+        "stdout": "worker: wrong misconception: high confidence and wrong; drill it first\n"
+      },
+      "served": true,
+      "start": "b6afc58825afa8ef37d1512f2e43922aefcc3f3fb59847104431abaa553d7219"
+    },
+    "learn_graded_answers_match_python#4": {
+      "args": [
+        "learn",
+        "answer",
+        "alpha",
+        "nothing",
+        "--result",
+        "wrong",
+        "--confidence",
+        "high",
+        "--level",
+        "apply",
+        "--mode",
+        "quiz"
+      ],
+      "label": "learn.answer graded unknown",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.answer\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 562 1bdd0d10df18c710",
+          "learn/alpha/inputs/file/readme.md 18 8ffe8e7844763080",
+          "learn/alpha/log.jsonl 667 1967c03692247bc2",
+          "learn/alpha/manifest.json 400 8e4e7b897e92951e",
+          "learn/alpha/model.json 208 f4269706096ae06c",
+          "learn/alpha/srs/.card-reviews.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/srs/card-reviews.jsonl 606 ee9f893036b63a74",
+          "learn/alpha/srs/card-state.json 450 ea9a069076280582",
+          "learn/alpha/srs/decks/concepts.yaml 346 134dbec82d3c3177"
+        ],
+        "stdout": "error: 'unknown concept nothing in alpha; see `careerbrew learn status alpha`'\n"
+      },
+      "served": true,
+      "start": "91bbdcfc088a677503fe46ea222201752981f9b5361049ec3d91e901363c6ea3"
+    },
+    "learn_replay_check_runs_the_task_command#1": {
+      "args": [
+        "learn",
+        "replay",
+        "check",
+        "alpha",
+        "7"
+      ],
+      "label": "learn.replay.check pass",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"check\";event\": \"learn.replay\";status\": \"pass\";v\": \"0.1.0\";",
+          "command\": \"learn.replay\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/.replay.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/inputs/file/readme.md 18 8ffe8e7844763080",
+          "learn/alpha/manifest.json 400 8e4e7b897e92951e",
+          "learn/alpha/replay.jsonl 61 e8baacfd18c8df21",
+          "learn/alpha/replay/7.json 70 29017d6ce838fc6d"
+        ],
+        "stdout": "PR #7: pass ()\n"
+      },
+      "served": true,
+      "start": "61001b6dabb5cd53a130d0065d1786a5e01f24d4028e4d066103ea395326a88b"
+    },
+    "learn_replay_check_runs_the_task_command#3": {
+      "args": [
+        "learn",
+        "replay",
+        "check",
+        "alpha",
+        "7"
+      ],
+      "label": "learn.replay.check fail",
+      "python": {
+        "code": 1,
+        "events": [
+          "action\": \"check\";event\": \"learn.replay\";status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"learn.replay\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/.replay.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/inputs/file/readme.md 18 8ffe8e7844763080",
+          "learn/alpha/manifest.json 400 8e4e7b897e92951e",
+          "learn/alpha/replay.jsonl 62 e9dd3d64df9a3762",
+          "learn/alpha/replay/7.json 52 047650d4dfbe9589"
+        ],
+        "stdout": "PR #7: fail ()\n"
+      },
+      "served": true,
+      "start": "9a5221870abdea4351c01436adf0af0eec669bc7d949deb51d4a5bdc044f3c92"
+    },
     "learn_replay_errors_match_python#1": {
       "args": [
         "learn",
@@ -1532,30 +1709,6 @@
       "args": [
         "learn",
         "replay",
-        "list",
-        "alpha",
-        "--repo",
-        "<root>/sample"
-      ],
-      "label": "learn.replay.list repo",
-      "python": {
-        "code": 0,
-        "events": [
-          "command\": \"learn.replay\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "learn/alpha/inputs/file/readme.md 125",
-          "learn/alpha/manifest.json 637"
-        ],
-        "stdout": "0 small PR(s); start one: careerbrew learn replay start alpha <pr>\n"
-      },
-      "served": false,
-      "start": "1fd6c5edf08491be594fc0cc4b29f7d8dd67d94665b0ca38d279764ba782489c"
-    },
-    "learn_replay_errors_match_python#7": {
-      "args": [
-        "learn",
-        "replay",
         "check",
         "alpha",
         "1",
@@ -1574,15 +1727,68 @@
       "served": false,
       "start": "6695dd580f2f11ca1483aa8261f6a720b0f0ab3eb673b1d6b0fa79b2aff2fccb"
     },
-    "learn_replay_errors_match_python#9": {
+    "learn_replay_with_a_repo_matches_python#1": {
       "args": [
         "learn",
         "replay",
-        "check",
+        "list",
         "alpha",
-        "7"
+        "--repo",
+        "<root>/sample"
       ],
-      "label": "learn.replay.check task",
+      "label": "learn.replay.list repo",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.replay\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/inputs/file/readme.md 18 8ffe8e7844763080",
+          "learn/alpha/manifest.json 400 8e4e7b897e92951e"
+        ],
+        "stdout": "  #8     0 test file(s)  docs: add notes\n  #7     1 test file(s)  feat: add numbers\n2 small PR(s); start one: careerbrew learn replay start alpha <pr>\n"
+      },
+      "served": true,
+      "start": "b1e732ba3efd4842be3fe5b91b2da9388dc8c18a2cd512a9b8cd20d0594b6676"
+    },
+    "learn_replay_with_a_repo_matches_python#2": {
+      "args": [
+        "learn",
+        "replay",
+        "list",
+        "alpha",
+        "--repo",
+        "<root>/sample",
+        "--json"
+      ],
+      "label": "learn.replay.list json",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.replay\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/inputs/file/readme.md 18 8ffe8e7844763080",
+          "learn/alpha/manifest.json 400 8e4e7b897e92951e"
+        ],
+        "stdout": "[\n  {\n    \"pr\": 8,\n    \"sha\": \"a898a86fda9d5e4326b0dd12ece1b6bfe4d80ddd\",\n    \"title\": \"docs: add notes\",\n    \"tests\": [],\n    \"sources\": [\n      \"notes.md\"\n    ],\n    \"files\": 1\n  },\n  {\n    \"pr\": 7,\n    \"sha\": \"773b462f123b7c49b40762c6f23ab14add72002e\",\n    \"title\": \"feat: add numbers\",\n    \"tests\": [\n      \"tests/test_add.py\"\n    ],\n    \"sources\": [\n      \"src/add.py\"\n    ],\n    \"files\": 2\n  }\n]\n"
+      },
+      "served": true,
+      "start": "a789bcd44f4e464a51624ce06f2cb46920c1473ff5a996249f6048e919f62837"
+    },
+    "learn_replay_with_a_repo_matches_python#3": {
+      "args": [
+        "learn",
+        "replay",
+        "start",
+        "alpha",
+        "99",
+        "--repo",
+        "<root>/sample"
+      ],
+      "label": "learn.replay.start unknown",
       "python": {
         "code": 2,
         "events": [
@@ -1591,13 +1797,38 @@
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "learn/alpha/inputs/file/readme.md 18 8ffe8e7844763080",
-          "learn/alpha/manifest.json 400 8e4e7b897e92951e",
-          "learn/alpha/replay/7.json 3 c735ad1983dc7ddd"
+          "learn/alpha/manifest.json 400 8e4e7b897e92951e"
         ],
-        "stdout": "error: 'no replay task #7 in alpha; start it with `careerbrew learn replay start alpha 7`'\n"
+        "stdout": "error: 'no small squash-merged PR #99 in sample; see `careerbrew learn replay list`'\n"
       },
-      "served": false,
-      "start": "7d381901c1a17588104dc9179ce7338bb2320eff43d4222b457e5939ed9a93fe"
+      "served": true,
+      "start": "0efe10a2020f87b14b91e439c9e1a9da03e416eae9fec423907f1ca3d6b4f5ae"
+    },
+    "learn_replay_with_a_repo_matches_python#4": {
+      "args": [
+        "learn",
+        "replay",
+        "start",
+        "alpha",
+        "8",
+        "--repo",
+        "<root>/sample"
+      ],
+      "label": "learn.replay.start no test",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.replay\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/inputs/file/readme.md 18 8ffe8e7844763080",
+          "learn/alpha/manifest.json 400 8e4e7b897e92951e"
+        ],
+        "stdout": "error: PR #8 changed no Python test file, so nothing can grade it; pick another (`careerbrew learn replay list`)\n"
+      },
+      "served": true,
+      "start": "39722cebcebc83221f7e808184b38800b1d861128a78561f2c0f1a9c7976fe78"
     },
     "learn_start_matches_python#1": {
       "args": [
@@ -1674,10 +1905,34 @@
         ],
         "stdout": "alpha: 2 source(s) staged; changed: repo:sample; unchanged: 0\nnext: write notes (careerbrew learn note alpha <section>/<note>.md --set FILE), then careerbrew learn concepts alpha FILE\n"
       },
-      "served": false,
+      "served": true,
       "start": "3d9565ba95b970c2699c499ce4415983d83316fbd911b8830752c9cdf9165481"
     },
     "learn_start_matches_python#12": {
+      "args": [
+        "learn",
+        "start",
+        "alpha",
+        "--repo",
+        "<root>/sample-gone"
+      ],
+      "label": "learn.start repo missing",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.start\";error\": \"filenotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/inputs/file/readme.md 18 8ffe8e7844763080",
+          "learn/alpha/manifest.json 400 8e4e7b897e92951e"
+        ],
+        "stdout": "error: no folder <root>/sample-gone: pass a local checkout with --repo\n"
+      },
+      "served": true,
+      "start": "d805450b051f5150341c2122f44e73acaa6a0eb3f85e67fecd8850643582f103"
+    },
+    "learn_start_matches_python#13": {
       "args": [
         "learn",
         "start",
@@ -3531,7 +3786,7 @@
       },
       "start": "db0a8c2f2d54175ef05c4a63da3232bf9693c5b4f9fdf036cd43b0298b936a65"
     },
-    "setup/learn_answer_refuses_what_it_cannot_match#0": {
+    "setup/learn_graded_answers_match_python#0": {
       "answer": {
         "files": {
           ".plaintext": {
@@ -3560,9 +3815,9 @@
           "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
         }
       },
-      "start": "d13ac9b84c14a0930d5363a081ce11d11d865bfe8067c25d1b8023446f2f3c46"
+      "start": "ce057d210fd69b3f1e6a15c3d4e40a1f179f0bde370f67e7af1e4a8d97d24eeb"
     },
-    "setup/learn_answer_refuses_what_it_cannot_match#1": {
+    "setup/learn_graded_answers_match_python#1": {
       "answer": {
         "files": {
           ".plaintext": {
@@ -3623,7 +3878,69 @@
           "start": "02d1830e2a4d22111943d23badd86caac9154fa1493b0e626e6a0fb0891346f8"
         }
       },
-      "start": "3f1902a50839689f7884fdbdb6cb0191dc58d0c4819bbc39fb4386bb081d8865"
+      "start": "e24d781dc64469e9f740792a4ca5bbea26d7b164c5fbe8a9933f833d10bee77a"
+    },
+    "setup/learn_replay_check_runs_the_task_command#0": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "learn/alpha/inputs/file/readme.md": {
+            "sealed": false,
+            "text": "# Synthetic queue\n"
+          },
+          "learn/alpha/manifest.json": {
+            "sealed": false,
+            "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "learn",
+              "start",
+              "alpha",
+              "--file",
+              "readme:README.md"
+            ]
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+        }
+      },
+      "start": "0eb2f943bef9d2b00c5c60fa8f40ec45fb931a8919a43302027f56460f2e7904"
+    },
+    "setup/learn_replay_check_runs_the_task_command#2": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "learn/alpha/inputs/file/readme.md": {
+            "sealed": false,
+            "text": "# Synthetic queue\n"
+          },
+          "learn/alpha/manifest.json": {
+            "sealed": false,
+            "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "learn",
+              "start",
+              "alpha",
+              "--file",
+              "readme:README.md"
+            ]
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+        }
+      },
+      "start": "27838bca70b452d525ea5fdc7d4d4f923e6a6e1fc95599f333d82b2af40b8ce1"
     },
     "setup/learn_replay_errors_match_python#0": {
       "answer": {
@@ -3652,7 +3969,7 @@
       },
       "start": "0b0033c39f3fd319712460581e1c1c5e883c1e3cc589d32733d0142f9dcc37c0"
     },
-    "setup/learn_replay_errors_match_python#8": {
+    "setup/learn_replay_with_a_repo_matches_python#0": {
       "answer": {
         "files": {
           ".plaintext": {
@@ -3666,10 +3983,6 @@
           "learn/alpha/manifest.json": {
             "sealed": false,
             "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
-          },
-          "learn/alpha/replay/7.json": {
-            "sealed": false,
-            "text": "{}\n"
           }
         },
         "inputs": {
@@ -3682,10 +3995,10 @@
               "readme:README.md"
             ]
           ],
-          "start": "e6c4c5c79bfd8e9d74f10b33f2f8cd0abe4ecefd3d32b66140d209a21073cccb"
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
         }
       },
-      "start": "66df47307aecf711767b9b160ed4ecb117d898850638cc5d754f9c9eba60b465"
+      "start": "f9804a4285da64b1aae65d61fe56d7fc3175f6274a7d819c8b7fbf6ae8dccadf"
     },
     "setup/learn_start_matches_python#0": {
       "answer": {
