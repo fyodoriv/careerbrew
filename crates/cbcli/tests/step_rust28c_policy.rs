@@ -818,10 +818,23 @@ fn configured_imap_and_graph_read_only_mail_matches_python() {
                     "LOGOUT" => "* BYE synthetic IMAP closed\r\n".to_owned(),
                     _ => panic!("unexpected IMAP command: {command}"),
                 };
-                write!(stream, "{reply}{tag} OK {action} complete\r\n").unwrap();
+                let reply = format!("{reply}{tag} OK {action} complete\r\n");
+                let sent = stream.write_all(reply.as_bytes());
                 if action == "LOGOUT" {
+                    // The peer can close as soon as it sees BYE.
+                    if let Err(error) = sent {
+                        assert!(
+                            matches!(
+                                error.kind(),
+                                std::io::ErrorKind::BrokenPipe
+                                    | std::io::ErrorKind::ConnectionReset
+                            ),
+                            "{error}"
+                        );
+                    }
                     break;
                 }
+                sent.unwrap();
             }
         }
     });
