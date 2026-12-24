@@ -828,12 +828,10 @@ fn accepting_a_feed_rule_that_is_already_saved_accepts_the_suggestion() {
         .find(|case| case["route"] == "/api/inbox/proposal-rule/accept")
         .unwrap();
     let home = home_of(&record, case);
-    let inbox: Value =
-        serde_json::from_str(case["before"]["day/inbox.json"].as_str().unwrap()).unwrap();
-    let rule = &inbox["items"][0]["data"]["rule"];
+    // An earlier accept that stopped after its first write leaves this file.
     home.write(
         "work/feed-rules.yaml",
-        &json!({"rules": [rule]}).to_string(),
+        case["files"]["work/feed-rules.yaml"].as_str().unwrap(),
     );
     let (status, answer) = served(&home.post(case["route"].as_str().unwrap(), &json!({})));
     assert_eq!(status, 200, "{answer}");
