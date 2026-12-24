@@ -105,8 +105,7 @@ fn texts(dir: &Path) -> String {
 #[test]
 fn saved_records_and_reports_carry_the_pinned_time() {
     let home = Home::new("2026-01-05T09:00:00", "Etc/GMT+4");
-    home.write("day/watch.json", r#"{"cpu_history":[780]}"#);
-    let cases: [(&[&str], &str, &str); 8] = [
+    let cases: [(&[&str], &str, &str); 7] = [
         (
             &["work", "task", "Fix the synthetic test"],
             "work/tasks.yaml",
@@ -148,7 +147,6 @@ fn saved_records_and_reports_carry_the_pinned_time() {
             "prep",
             "2026-01-05",
         ),
-        (&["review"], "review.jsonl", "2026-01-05T09:00"),
     ];
     let mut wrong = Vec::new();
     for (args, file, stamp) in cases {
@@ -161,16 +159,16 @@ fn saved_records_and_reports_carry_the_pinned_time() {
         if code != 0 || !saved.contains(stamp) {
             wrong.push(format!("{args:?}: {code} {out} {saved}"));
         }
-        if args == ["review"] {
-            // The watcher's saved metric reaches the review.
-            let row = out.lines().find(|line| line.contains("watcher_cpu_ms"));
-            assert!(row.is_some_and(|row| row.contains("780")), "{out}");
-        }
     }
-    home.ok(&["review", "--html"]);
-    let pages = texts(&home.data.join("out"));
-    assert!(pages.contains("Generated 2026-01-05T13:00"));
     assert!(wrong.is_empty(), "{wrong:#?}");
+    // A review of a home with records, or its HTML page, is Python's.
+    let (code, out) = home.run(&["review", "--html"]);
+    assert_eq!(code, 64, "{out}");
+
+    let fresh = Home::new("2026-01-05T09:00:00", "Etc/GMT+4");
+    fresh.ok(&["review"]);
+    let saved = fresh.read("review.jsonl");
+    assert!(saved.contains("2026-01-05T09:00"), "{saved}");
 
     // A native goal edit takes its zone from the machine, not the settings.
     let home = Home::new("2026-01-05T09:00:00", "Etc/GMT+4");
@@ -289,13 +287,10 @@ fn hours_are_finite_and_an_unknown_task_names_a_real_command() {
         "metrics.jsonl",
         "{\"metric\": \"estimate_ratio\", \"value\": NaN, \"at\": \"2026-10-18T10:00:00+00:00\"}\n",
     );
-    home.ok(&["day", "plan"]);
-    let plan: Value = serde_json::from_str(&home.read("day/plan-2026-10-19.json")).unwrap();
-    let blocks = plan["schedule"].as_array().unwrap();
-    assert!(!blocks.is_empty());
-    for block in blocks {
-        assert!(block["start"].as_str() < block["end"].as_str(), "{block}");
-    }
+    // Planning from these records is Python's: nothing is written here.
+    let (code, out) = home.run(&["day", "plan"]);
+    assert_eq!(code, 64, "{out}");
+    assert_eq!(home.read("day/plan-2026-10-19.json"), "");
 }
 
 /// Views answer in process, so this is the one test that sets the environment.
