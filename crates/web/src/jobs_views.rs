@@ -35,10 +35,10 @@ use careerbrew_tutor::casefold;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use serde_json::Value;
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Write};
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::process::{Command, Stdio};
 use std::time::Instant;
 
 type Pairs = Vec<(Canon, Canon)>;
@@ -76,10 +76,107 @@ pub fn search(ctx: &Context, dist: &Path) -> Option<J> {
         center_j(&careerbrew_career::center::build(
             ctx,
             knowledge.as_deref(),
+            check_measurement,
         )?)
     }))
     .ok()
     .flatten()
+}
+
+fn check_measurement(command: &str) -> Option<Option<&'static str>> {
+    const BAD_PREFIX: &str = "the command is not a careerbrew command";
+    const BAD_ARGV: &str = "careerbrew does not know this command or one of its arguments";
+    let Ok(argv) = careerbrew_voice::shlex::split(command) else {
+        return Some(Some(BAD_PREFIX));
+    };
+    let ["careerbrew", _, ..] = argv.iter().map(String::as_str).collect::<Vec<_>>()[..] else {
+        return Some(Some(BAD_PREFIX));
+    };
+    if argv[1..] == ["jobs", "week"] {
+        return Some(None);
+    }
+    let request = serde_json::to_vec(&argv[1..]).ok()?;
+    if request.len() >= 65_536 {
+        return None;
+    }
+    let mut child = Command::new(crate::actions_run::native_bin()?)
+        .arg("__check-measurement")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let wrote = child.stdin.take()?.write_all(&request);
+    if wrote.is_err() {
+        let _ = child.kill();
+        let _ = child.wait();
+        return None;
+    }
+    match child.wait().ok()?.code()? {
+        0 => Some(None),
+        2 => Some(Some(BAD_ARGV)),
+        _ => None,
+    }
+}
+
+/// The same interview rounds the guide uses, without its display fields or events.
+pub fn planning_loops(
+    ctx: &Context,
+    repo: &Path,
+) -> std::rc::Rc<dyn careerbrew_teacher::seams::Loops> {
+    struct Planning {
+        ctx: Context,
+        knowledge: PathBuf,
+    }
+
+    impl careerbrew_teacher::seams::Loops for Planning {
+        fn loop_steps(
+            &self,
+            company: &str,
+        ) -> careerbrew_teacher::Result<careerbrew_teacher::seams::InterviewLoop> {
+            use careerbrew_teacher::{err, seams::InterviewLoop};
+            let unread = || err("ValueError", "the saved interview rounds cannot be read");
+            let know = Know {
+                ctx: &self.ctx,
+                knowledge: self.knowledge.clone(),
+            };
+            let companies = know.companies().ok_or_else(unread)?;
+            know.steps().ok_or_else(unread)?;
+            let company = company.trim_matches(is_space);
+            let found = find_company(&companies, company).ok_or_else(unread)?;
+            let (steps, uncovered, known) = match found {
+                CompanyMatch::Found(row) => {
+                    let steps = loop_steps(row)
+                        .ok_or_else(unread)?
+                        .into_iter()
+                        .map(|(step, _)| step)
+                        .collect::<Vec<_>>();
+                    let uncovered = if matches!(get(row, "complete"), Some(Canon::Bool(true))) {
+                        Vec::new()
+                    } else {
+                        uncovered(&know.patterns(&companies).ok_or_else(unread)?, &steps, 3)
+                    };
+                    (steps, uncovered, true)
+                }
+                CompanyMatch::Missing => (
+                    default_loop(&know.patterns(&companies).ok_or_else(unread)?, 3),
+                    Vec::new(),
+                    false,
+                ),
+                CompanyMatch::Ambiguous(_) => return Err(unread()),
+            };
+            Ok(InterviewLoop {
+                steps,
+                uncovered,
+                known,
+            })
+        }
+    }
+
+    std::rc::Rc::new(Planning {
+        ctx: ctx.clone(),
+        knowledge: repo.join("knowledge"),
+    })
 }
 
 fn center_j(value: &Center) -> Option<J> {
@@ -98,10 +195,6 @@ fn center_j(value: &Center) -> Option<J> {
         ),
     })
 }
-
-/// The server runs one thread for each connection, and a pick reads, plans
-/// and writes `jobs/chosen.json`: one at a time, or a pick is lost.
-static PICKS: Mutex<()> = Mutex::new(());
 
 /// The `choose` and `unchoose` branch of `server.post`; None forwards.
 pub fn post(ctx: &Context, dist: &Path, path: &str, body: &Value) -> Option<Answer> {
@@ -138,14 +231,16 @@ pub fn post(ctx: &Context, dist: &Path, path: &str, body: &Value) -> Option<Answ
         None
     };
     let root = &ctx.root;
-    // Held until the plan is saved. A panic leaves no state behind the lock.
-    let _one = PICKS.lock().unwrap_or_else(PoisonError::into_inner);
     let current = root.join("jobs/chosen.json");
     let unavailable = || {
         Some(Err((
             409,
             "the saved job choices are unavailable; check the selections before you retry".into(),
         )))
+    };
+    // Share the lock with the CLI. Reread the selection after getting it.
+    let Ok(_lock) = careerbrew_vault::lock::acquire_parent(&current) else {
+        return unavailable();
     };
     match std::fs::symlink_metadata(&current) {
         Ok(meta) if !meta.is_file() => return unavailable(),
@@ -824,6 +919,7 @@ impl Know<'_> {
     // ---------- GET /api/interviews/<company> ----------
 
     fn interview_detail(&self, raw: &str) -> Option<Answer> {
+        let started = Instant::now();
         let company = raw.trim_matches(is_space);
         if company.is_empty() {
             return Some(Err((
@@ -832,6 +928,27 @@ impl Know<'_> {
             )));
         }
         let cs = self.companies()?;
+        let selected = match find_company(&cs, company)? {
+            CompanyMatch::Found(record) => Some(record),
+            CompanyMatch::Missing => None,
+            CompanyMatch::Ambiguous(ids) => {
+                crate::server::emit(
+                    &self.ctx.root,
+                    "web.api",
+                    vec![
+                        ("status", s("error")),
+                        ("route", s("interviews.company")),
+                        ("error", s("ValueError")),
+                        ("ms", Canon::Int(started.elapsed().as_millis().into())),
+                    ],
+                );
+                let message = format!(
+                    "server error: Ambiguous company. Choose an id from {}",
+                    ids.join(", ")
+                );
+                return Some(Err((500, message.chars().take(300).collect())));
+            }
+        };
         let all_steps = self.steps()?;
         let step_base = |id: &str| -> Option<Pairs> {
             match get(&all_steps, id) {
@@ -842,7 +959,7 @@ impl Know<'_> {
         };
         let mut info: Pairs = Vec::new();
         let mut ai_shared: Option<Canon> = None;
-        match find_company(&cs, company)? {
+        match selected {
             Some(c) => {
                 let mut rows = Vec::new();
                 let steps = loop_steps(c)?;
@@ -1140,12 +1257,18 @@ fn default_loop(pt: &Patterns, seniority: i64) -> Vec<String> {
     out
 }
 
-/// `interview.find_company(name)`. Python names the options when a match is ambiguous.
-fn find_company<'a>(cs: &'a [(String, Pairs)], name: &str) -> Option<Option<&'a Pairs>> {
+enum CompanyMatch<'a> {
+    Found(&'a Pairs),
+    Missing,
+    Ambiguous(Vec<&'a str>),
+}
+
+/// `interview.find_company(name)` prefers a saved id, then an exact name.
+fn find_company<'a>(cs: &'a [(String, Pairs)], name: &str) -> Option<CompanyMatch<'a>> {
     let key = casefold(name);
     let key = key.trim_matches(is_space);
     if let Some((_, company)) = cs.iter().find(|(id, _)| id == key) {
-        return Some(Some(company));
+        return Some(CompanyMatch::Found(company));
     }
     let normalized = |value: &str| {
         careerbrew_career::career_ops::company_key(value)
@@ -1163,7 +1286,7 @@ fn find_company<'a>(cs: &'a [(String, Pairs)], name: &str) -> Option<Option<&'a 
             _ => return None,
         };
         if key == folded {
-            exact.push(company);
+            exact.push((id.as_str(), company));
         }
         let aliases = match get(company, "aliases") {
             Some(Canon::List(aliases)) => aliases.as_slice(),
@@ -1176,15 +1299,18 @@ fn find_company<'a>(cs: &'a [(String, Pairs)], name: &str) -> Option<Option<&'a 
                     .iter()
                     .any(|alias| matches!(alias, Canon::Str(alias) if normalized(alias) == wanted)))
         {
-            matches.push(company);
+            matches.push((id.as_str(), company));
         }
     }
     let preferred = if exact.is_empty() { matches } else { exact };
     match preferred.as_slice() {
-        [company] => Some(Some(company)),
-        [] => Some(None),
-        // Python names the possible companies in its error.
-        _ => None,
+        [(_, company)] => Some(CompanyMatch::Found(company)),
+        [] => Some(CompanyMatch::Missing),
+        _ => {
+            let mut ids: Vec<_> = preferred.into_iter().map(|(id, _)| id).collect();
+            ids.sort_unstable();
+            Some(CompanyMatch::Ambiguous(ids))
+        }
     }
 }
 
@@ -1210,9 +1336,21 @@ mod tests {
                 (s("loop"), Canon::List(vec![])),
             ],
         )];
-        assert!(find_company(&cs, " ACME ").unwrap().is_some());
-        assert!(find_company(&cs, "acme corp").unwrap().is_some());
-        assert!(find_company(&cs, "Caf\u{e9}").unwrap().is_none());
-        assert!(find_company(&cs, "\u{212a}acme").unwrap().is_none());
+        assert!(matches!(
+            find_company(&cs, " ACME ").unwrap(),
+            CompanyMatch::Found(_)
+        ));
+        assert!(matches!(
+            find_company(&cs, "acme corp").unwrap(),
+            CompanyMatch::Found(_)
+        ));
+        assert!(matches!(
+            find_company(&cs, "Caf\u{e9}").unwrap(),
+            CompanyMatch::Missing
+        ));
+        assert!(matches!(
+            find_company(&cs, "\u{212a}acme").unwrap(),
+            CompanyMatch::Missing
+        ));
     }
 }

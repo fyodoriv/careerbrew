@@ -330,11 +330,31 @@ pub fn fetch_page(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
+    let (status, data) =
+        capture_bounded(command, deadline, outer_owned, MAX_PAGE_BYTES).map_err(|error| {
+            if error == "cannot start command" {
+                "cannot start gh".into()
+            } else {
+                error
+            }
+        })?;
+    if !status.success() {
+        return Err("provider failed".into());
+    }
+    serde_json::from_slice(&data).map_err(|_| "invalid JSON".into())
+}
+
+pub(crate) fn capture_bounded(
+    mut command: Command,
+    deadline: Instant,
+    outer_owned: bool,
+    max_bytes: usize,
+) -> Result<(std::process::ExitStatus, Vec<u8>), String> {
     if !outer_owned {
         command.process_group(0);
     }
-    let mut child = command.spawn().map_err(|_| "cannot start gh")?;
-    let result = read_page(&mut child, deadline);
+    let mut child = command.spawn().map_err(|_| "cannot start command")?;
+    let result = read_capture(&mut child, deadline, max_bytes);
     let group = child.id() as libc::pid_t;
     stop_owned_group(&mut child, outer_owned, &mut || {
         // SAFETY: killpg reads two integers and touches no memory.
@@ -347,7 +367,11 @@ pub fn fetch_page(
     result
 }
 
-fn read_page(child: &mut Child, deadline: Instant) -> Result<Value, String> {
+fn read_capture(
+    child: &mut Child,
+    deadline: Instant,
+    max_bytes: usize,
+) -> Result<(std::process::ExitStatus, Vec<u8>), String> {
     let left = || deadline.saturating_duration_since(Instant::now());
     let mut pipe = child.stdout.take().ok_or("no output")?;
     let (send, receive) = mpsc::sync_channel::<Vec<u8>>(1);
@@ -370,14 +394,12 @@ fn read_page(child: &mut Child, deadline: Instant) -> Result<Value, String> {
             break;
         }
         data.extend_from_slice(&chunk);
-        if data.len() > MAX_PAGE_BYTES {
+        if data.len() > max_bytes {
             return Err("page too large".into());
         }
     }
     match child.wait_timeout(left()) {
-        Ok(Some(status)) if status.success() => {
-            serde_json::from_slice(&data).map_err(|_| "invalid JSON".into())
-        }
+        Ok(Some(status)) => Ok((status, data)),
         Ok(None) => Err("timed out".into()),
         _ => Err("provider failed".into()),
     }

@@ -163,6 +163,24 @@ fn the_command_center_answers_like_python_or_forwards() {
         assert!(!home.data.join("out/strategy.md").exists(), "{name}");
     }
 
+    let switch: Value = serde_json::from_str(include_str!("fixtures/jobs_switch.json")).unwrap();
+    let plans = switch["cases"].as_array().unwrap();
+    assert_eq!(plans.len(), 2);
+    for case in plans {
+        let name = case["name"].as_str().unwrap();
+        let home = home(&switch, case);
+        let state = front(&switch, case["now"].as_str().unwrap(), &home);
+        assert_miss_then_hit(&state, &case["want"], name);
+        only_read_rows(&home, name);
+        for (path, before) in case["files"].as_object().unwrap() {
+            assert_eq!(
+                fs::read_to_string(home.data.join(path)).unwrap(),
+                before.as_str().unwrap(),
+                "{name}: {path}"
+            );
+        }
+    }
+
     let filled = cases.iter().find(|case| case["name"] == "filled").unwrap();
     for (name, file, text) in [
         (

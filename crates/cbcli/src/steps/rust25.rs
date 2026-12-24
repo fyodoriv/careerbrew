@@ -3142,9 +3142,14 @@ pub(super) fn serve_promo(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<
     files.jsonl("metrics.jsonl")?;
     let words = goal_words(&files)?;
     let assessment = assessed(ctx, &files, &ladder, &level, record, &words)?;
+    if ctx.plugins_present() {
+        if let Some(stop) = promo_route_stop()? {
+            return Some(stop);
+        }
+    }
     // Every refusal comes before this line: once the model is asked, a
     // refusal would make Python ask it again.
-    let (summary, route) = match promo_summary(&assessment, ctx.plugins_present())? {
+    let (summary, route) = match promo_summary(&assessment)? {
         Ok(summary) => summary,
         // Python crashes here: a traceback, exit 1 and a `cli.error` row.
         Err(class) => {
@@ -3344,20 +3349,35 @@ impl careerbrew_voice::models::Transport for Asked {
     }
 }
 
+/// A plugin run sends business text to a remote model only with a grant for
+/// its host. Stops before the first write. None hands the run to Python.
+fn promo_route_stop() -> Option<Option<Outcome>> {
+    if std::env::var("CAREERBREW_LLM").as_deref() == Ok("off") {
+        return Some(None);
+    }
+    careerbrew_voice::models::set_config_dir(Some(super::unowned::repo_root()?.join("config")));
+    let routes = careerbrew_voice::models::allowed_routes("business").ok()?;
+    Some(super::remote_routes(&routes)?.err().map(|problem| Outcome {
+        stdout: String::new(),
+        stderr: format!("error: {problem}\n"),
+        code: 2,
+        emit_event: false,
+    }))
+}
+
 /// The `write_doc` summary: the business model route, else the fixed text.
 /// None refuses, and only before a model is asked. Err holds the class of
 /// the exception Python raises on the reply.
 fn promo_summary(
     a: &careerbrew_career::promo::Assessment,
-    local_only: bool,
 ) -> Option<std::result::Result<(String, String), String>> {
     let fixed = careerbrew_career::promo::fallback_summary(a);
+    if std::env::var("CAREERBREW_LLM").as_deref() == Ok("off") {
+        return Some(Ok((fixed, "fallback".into())));
+    }
     let prompt = careerbrew_career::promo::summary_prompt(a)?;
     careerbrew_voice::models::set_config_dir(Some(super::unowned::repo_root()?.join("config")));
-    let routes = careerbrew_voice::models::allowed_routes("business").ok()?;
-    if local_only && !routes.iter().all(careerbrew_voice::models::on_this_machine) {
-        return None;
-    }
+    careerbrew_voice::models::allowed_routes("business").ok()?;
     let mut transport = Asked::default();
     let reply =
         careerbrew_voice::models::complete(&prompt, "business", &|| fixed.clone(), &mut transport);

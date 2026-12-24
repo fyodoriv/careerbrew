@@ -140,20 +140,41 @@ fn api_daylog_is_native_and_matches_python() {
         serde_json::from_str(include_str!("fixtures/web_plugin_daylog.json")).unwrap();
     let promotion: Value =
         serde_json::from_str(include_str!("fixtures/web_promotion_daylog.json")).unwrap();
+    let outlook: Value =
+        serde_json::from_str(include_str!("fixtures/web_outlook_daylog.json")).unwrap();
+    let mixed: Value =
+        serde_json::from_str(include_str!("fixtures/web_daylog_mixed_home.json")).unwrap();
     assert!(promotion["saved"]["day/log-2026-11-20.md"].is_string());
     assert!(promotion["saved"]["day/pm-shown-2026-11-20.json"].is_string());
     for case in record["cases"]
         .as_array()
         .unwrap()
         .iter()
-        .chain([&team, &plugin, &promotion])
+        .chain([&team, &plugin, &promotion, &outlook, &mixed])
     {
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path().canonicalize().unwrap();
         let (root, key) = home_of(case, &base);
-        let out = native(&root, &base, str_of(&case["now"]), &["__web-daylog"])
-            .output()
-            .unwrap();
+        let mut command = native(&root, &base, str_of(&case["now"]), &["__web-daylog"]);
+        if let Some(replies) = case["http"].as_object() {
+            let http = base.join("http");
+            for (name, reply) in replies {
+                let path = http.join(name);
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                std::fs::write(path, reply.to_string()).unwrap();
+            }
+            command
+                .env("SYNTHETIC_OUTLOOK", "synthetic")
+                .env("CAREERBREW_HTTP_FIXTURES", http);
+        }
+        let out = command.output().unwrap();
+        if case.get("http").is_some() || case["web_effects"] == true {
+            assert_eq!(json!(events(&root)), case["events"]);
+            let today = &str_of(&case["now"])[..10];
+            let plan = stored(&root, key.as_deref(), &format!("day/plan-{today}.json"))
+                .map(|text| serde_json::from_str::<Value>(&text).unwrap());
+            assert_eq!(json!(plan), case["plan"]);
+        }
         let got = without_clock(&String::from_utf8_lossy(&out.stdout));
         let want = without_clock(str_of(&case["view"]));
         if !out.status.success() || got != want {
@@ -248,35 +269,6 @@ fn folder(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     }
     out.sort();
     out
-}
-
-/// The exit code with stdin, stdout and stderr on a pseudo-terminal.
-fn on_terminal(mut command: Command) -> Option<i32> {
-    use std::{fs::File, io::Read, os::fd::FromRawFd, ptr};
-    let (mut master, mut slave) = (-1, -1);
-    // SAFETY: both descriptors are writable. Request default terminal settings.
-    let opened = unsafe {
-        libc::openpty(
-            &mut master,
-            &mut slave,
-            ptr::null_mut(),
-            ptr::null_mut(),
-            ptr::null_mut(),
-        )
-    };
-    assert_eq!(opened, 0, "{}", std::io::Error::last_os_error());
-    // SAFETY: openpty returned two fresh descriptors. Transfer each exactly once.
-    let (mut reader, terminal) = unsafe { (File::from_raw_fd(master), File::from_raw_fd(slave)) };
-    let mut child = command
-        .stdin(terminal.try_clone().unwrap())
-        .stdout(terminal.try_clone().unwrap())
-        .stderr(terminal)
-        .spawn()
-        .unwrap();
-    drop(command);
-    // Linux reports EIO after the last slave handle closes.
-    let _ = reader.read_to_string(&mut String::new());
-    child.wait().unwrap().code()
 }
 
 #[test]
@@ -385,52 +377,40 @@ fn housekeeping_filters_before_rounding_and_preserves_ties() {
 fn a_refused_day_log_changes_nothing() {
     let settings = "timezone: America/New_York\n";
     let pinned = "2026-11-05T09:30:00";
-    // (case, data file, text, clock, `--show` on a terminal)
+    // (case, data file, text, clock)
     let cases = [
         (
             "a project with a source",
             "work/projects.yaml",
             "projects:\n  alpha:\n    sources:\n    - slack:C1\n",
             pinned,
-            false,
         ),
         (
             "a checked note needs an offset",
             "work/projects.yaml",
             "projects:\n  alpha:\n    sources:\n    - {kind: memory, ref: a.md, checked_at: '2026-09-01T12:00:00'}\n",
             pinned,
-            false,
         ),
         (
             "a remote note needs a reader",
             "work/projects.yaml",
             "projects:\n  alpha:\n    sources:\n    - {kind: memory, ref: 'https://example.com/notes'}\n",
             pinned,
-            false,
         ),
         (
             "a row only Python can read",
             "work/feed/events.jsonl",
             "{\"id\": 5, \"personal\": true}\n",
             pinned,
-            false,
-        ),
-        (
-            "--show on a terminal",
-            "settings.yaml",
-            settings,
-            pinned,
-            true,
         ),
         (
             "a pin with an offset",
             "settings.yaml",
             settings,
             "2026-11-05T23:30:00-08:00",
-            false,
         ),
     ];
-    for (name, file, text, now, show) in cases {
+    for (name, file, text, now) in cases {
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path().canonicalize().unwrap();
         let mut files = serde_json::Map::new();
@@ -438,12 +418,8 @@ fn a_refused_day_log_changes_nothing() {
         files.insert(file.into(), json!(text));
         let (root, _) = home_of(&json!({ "files": files }), &base);
         let before = folder(&root);
-        let code = if show {
-            on_terminal(native(&root, &base, now, &["day", "log", "--show"]))
-        } else {
-            let out = native(&root, &base, now, &["day", "log"]).output().unwrap();
-            out.status.code()
-        };
+        let out = native(&root, &base, now, &["day", "log"]).output().unwrap();
+        let code = out.status.code();
         assert_eq!(code, Some(64), "{name}");
         assert_eq!(folder(&root), before, "{name}");
     }

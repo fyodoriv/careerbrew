@@ -635,19 +635,19 @@ pub fn tutor_blank(root: &Path) -> Option<()> {
 #[derive(Default)]
 pub struct Extras {
     /// `(source, day, hours)` of each timed row, in `hour_rows` order.
-    timed: Vec<(&'static str, i64, f64)>,
-    drills: Vec<(i64, f64)>,
-    reviews: Vec<(i64, f64)>,
-    plan: Option<Plan>,
+    pub(crate) timed: Vec<(&'static str, i64, f64)>,
+    pub(crate) drills: Vec<(i64, f64)>,
+    pub(crate) reviews: Vec<(i64, f64)>,
+    pub(crate) plan: Option<Plan>,
 }
 
 /// `plan_target()`: the saved job-switch plan's own target.
 pub struct Plan {
-    hours: f64,
-    weeks: f64,
+    pub(crate) hours: f64,
+    pub(crate) weeks: f64,
     /// The plan's first day.
-    from: i64,
-    pace: f64,
+    pub(crate) from: i64,
+    pub(crate) pace: f64,
 }
 
 const TIMED: [(&str, &str); 4] = [

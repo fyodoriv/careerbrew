@@ -8,7 +8,10 @@ use careerbrew_projects::project_priority;
 use chrono_tz::Tz;
 use regex::Regex;
 use serde_json::Value;
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    cmp::Ordering,
+    collections::{BTreeMap, BTreeSet},
+};
 
 pub struct Window {
     pub start: At,
@@ -17,13 +20,43 @@ pub struct Window {
     pub minutes: i64,
 }
 
+struct Stamp {
+    at: At,
+    local: bool,
+}
+
+impl Stamp {
+    fn compare(&self, boundary: At) -> Ordering {
+        if self.local {
+            self.at.naive_local().cmp(&boundary.naive_local())
+        } else {
+            self.at.cmp(&boundary)
+        }
+    }
+}
+
 impl Window {
-    fn time(&self, text: &str) -> Option<At> {
+    fn stamp(&self, text: &str) -> Option<Stamp> {
         let (dt, offset) = when::parse(text.trim()).ok()?;
-        Some(match offset {
+        let at = match offset {
             Some(o) => when::fixed(dt, o),
-            None => when::attach(dt, self.zone),
+            None => {
+                let at = when::attach(dt, self.zone);
+                // A nonexistent local action can reorder across a clock change.
+                if when::into(&at, self.zone).naive_local() != dt {
+                    return None;
+                }
+                at
+            }
+        };
+        Some(Stamp {
+            at,
+            local: offset.is_none(),
         })
+    }
+
+    fn contains(&self, stamp: &Stamp) -> bool {
+        !stamp.compare(self.start).is_lt() && !stamp.compare(self.end).is_gt()
     }
 
     fn label(&self, at: At) -> String {
@@ -43,6 +76,16 @@ impl Window {
         if proofs.is_empty() {
             errors.push("no proof".into());
         }
+        // Python adds minutes on the wall clock before comparing the proof.
+        let cutoff = |minutes| {
+            let wall = self
+                .end
+                .naive_local()
+                .checked_add_signed(chrono::Duration::minutes(minutes))?;
+            Some(when::attach(wall, self.zone))
+        };
+        let oldest = cutoff(-self.minutes)?;
+        let future = cutoff(5)?;
         let mut html = String::from("<ul class=\"proofs\">");
         for (i, p) in proofs.iter().enumerate() {
             p.as_object()?;
@@ -64,17 +107,17 @@ impl Window {
                 fail("checked_at is not an ISO time");
                 continue;
             }
-            let at = self.time(text)?;
-            if at <= self.start {
+            let stamp = self.stamp(text)?;
+            if !stamp.compare(self.start).is_gt() {
                 fail("was checked before the window started");
-            } else if at < self.end - chrono::Duration::minutes(self.minutes) {
+            } else if stamp.compare(oldest).is_lt() {
                 fail(&format!("is older than {} minutes", self.minutes));
-            } else if at > self.end + chrono::Duration::minutes(5) {
+            } else if stamp.compare(future).is_gt() {
                 fail("checked_at is in the future");
             }
             html.push_str(&format!(
                 r#"<li class="proof"><span class="source">Checked {} in {}:</span> {}</li>"#,
-                self.label(at),
+                self.label(stamp.at),
                 esc(source),
                 link(url, quote)
             ));
@@ -433,10 +476,11 @@ fn collect(
             if stamp.trim().is_empty() {
                 continue;
             }
-            let at = w.time(stamp)?;
-            if at < w.start || at > w.end {
+            let stamp = w.stamp(stamp)?;
+            if !w.contains(&stamp) {
                 continue;
             }
+            let at = stamp.at;
             let kind = if from_feed {
                 r["id"].as_str()?;
                 r["title"].as_str()?;
@@ -801,11 +845,6 @@ pub fn build(w: &Window, input: Inputs<'_>) -> Option<Report> {
         return None;
     }
     let key_pattern = Regex::new(r"^[A-Za-z][A-Za-z0-9]+-\d+$").ok()?;
-    // Python compares local wall times across offset changes. Leave
-    // transition windows to its timezone implementation.
-    if w.start.offset() != w.end.offset() {
-        return None;
-    }
     let mut targets = vec![];
     let mut titles = BTreeMap::new();
     let mut early = vec![];
@@ -877,10 +916,11 @@ pub fn build(w: &Window, input: Inputs<'_>) -> Option<Report> {
         ..Report::default()
     };
     for x in list(&notes["extra"])? {
-        let at = w.time(x["at"].as_str()?)?;
-        if at < w.start || at > w.end {
+        let stamp = w.stamp(x["at"].as_str()?)?;
+        if !w.contains(&stamp) {
             continue;
         }
+        let at = stamp.at;
         let title = x["title"].as_str()?.to_owned();
         let url = field(&x["url"])?.to_owned();
         if !url.is_empty() && !http(&url) {
@@ -969,10 +1009,11 @@ pub fn build(w: &Window, input: Inputs<'_>) -> Option<Report> {
             }
             for p in list(&check["proofs"])? {
                 let mut proof = p.clone();
-                let at = w.time(field(&p["checked_at"])?);
+                let at = w.stamp(field(&p["checked_at"])?);
                 proof.as_object_mut()?.insert(
                     "when".into(),
-                    at.map_or_else(String::new, |at| w.label(at)).into(),
+                    at.map_or_else(String::new, |stamp| w.label(stamp.at))
+                        .into(),
                 );
                 checked.push(proof);
             }
@@ -1201,20 +1242,21 @@ pub fn parse_notes(
         for x in data.get("extra").unwrap_or(data).as_array()? {
             let title = clean(x["title"].as_str()?, 200);
             let kind = clean(x["kind"].as_str()?, 30).to_lowercase();
-            let at = w.time(x["at"].as_str()?)?;
+            let stamp = w.stamp(x["at"].as_str()?)?;
             let row = clean(field(&x["row"])?, 200);
             let url = clean(field(&x["url"])?, 500);
             if title.is_empty()
                 || kind.is_empty()
-                || at < w.start
-                || at > w.end
+                || !w.contains(&stamp)
                 || extras.len() == 200
                 || (truthy(x.get("row")) && !titles.contains(&row))
             {
                 return None;
             }
             let url = if http(&url) { url } else { String::new() };
-            extras.push(json!({"title":title,"kind":kind,"at":when::iso(&at),"row":row,"url":url}));
+            extras.push(
+                json!({"title":title,"kind":kind,"at":when::iso(&stamp.at),"row":row,"url":url}),
+            );
         }
         out["extra"] = extras.into();
     }

@@ -55,13 +55,6 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if !matches!(
-        name,
-        "research.page" | "mail.scan" | "work.agent.show" | "work.claim.list" | "draft.show"
-    ) && ctx.plugins_grant_business()
-    {
-        return None;
-    }
     // Read before any write: a refusal here leaves the home as it was.
     let terms = ctx.say_terms()?;
     let json = args.flag("json");
@@ -78,9 +71,10 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "work.agent.show" if json => (work::agent_show(args, ctx)?, Said::One),
         "work.agent.show" => (work::agent_show(args, ctx)?, Said::Unknown),
         "draft.show" => {
-            let out = work::draft_show(args, ctx)?;
+            let show = ctx.business_visibility()?;
+            let out = work::draft_show(args, ctx, show)?;
             // The draft's text is a plain `print`; an error line is `say`.
-            if work::show_work_records(ctx, false)? && out.code == 0 {
+            if show && out.code == 0 {
                 return Some(out);
             }
             (out, Said::One)
@@ -1865,8 +1859,7 @@ pub(crate) mod work {
 
     /// `cmd_draft_show`: the saved text where business data shows, else its
     /// length.
-    pub(super) fn draft_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-        let show = show_work_records(ctx, false)?;
+    pub(super) fn draft_show(args: &Parsed, ctx: &Ctx, show: bool) -> Option<Outcome> {
         // Python cannot print the stored text where stdout is not UTF-8.
         if show && !super::super::unowned::utf8_stdout() {
             return None;
@@ -2322,11 +2315,25 @@ mod hunt {
             accounts.retain(|cfg| matches!(cfg["machine"].as_str(), Some("corporate" | "any")));
         }
 
-        // Validate every account before any read. IMAP still uses its
-        // existing adapter, so a mixed scan stays on the original path.
+        // Validate every account before starting any request.
         if accounts.iter().any(|cfg| {
-            !matches!(cfg["kind"].as_str(), Some("graph" | "jmap"))
-                || !cfg["token"].is_string()
+            let valid = match cfg["kind"].as_str() {
+                Some("graph" | "jmap") => cfg["token"].is_string(),
+                Some("imap") => {
+                    let host = cfg["host"].as_str().unwrap_or("127.0.0.1");
+                    cfg["user"].is_string()
+                        && cfg["password"].is_string()
+                        && cfg.get("host").is_none_or(Value::is_string)
+                        && cfg
+                            .get("port")
+                            .is_none_or(|port| matches!(port.as_u64(), Some(1..=65535)))
+                        && cfg.get("mailbox").is_none_or(Value::is_string)
+                        && cfg.get("starttls").is_none_or(Value::is_boolean)
+                        && (cfg["starttls"] != false || matches!(host, "127.0.0.1" | "localhost"))
+                }
+                _ => false,
+            };
+            !valid
                 || cfg.get("me").is_some_and(|me| {
                     !me.as_array()
                         .is_some_and(|rows| rows.iter().all(Value::is_string))
@@ -2335,13 +2342,14 @@ mod hunt {
             return None;
         }
         let now = careerbrew_feed::now_utc();
-        let since = now
-            .checked_sub_signed(chrono::TimeDelta::try_days(days)?)?
-            .format("%Y-%m-%dT%H:%M:%SZ")
-            .to_string();
+        let cutoff = now.checked_sub_signed(chrono::TimeDelta::try_days(days)?)?;
+        let since = cutoff.format("%Y-%m-%dT%H:%M:%SZ").to_string();
+        let imap_since = cutoff.format("%d-%b-%Y").to_string();
         let allowed_hosts = careerbrew_sources::allowed_hosts().ok()?;
         let transport = Transport::from_env();
-        if !accounts.is_empty() && transport.requires_proxy_handoff() {
+        if accounts.iter().any(|account| account["kind"] != "imap")
+            && transport.requires_proxy_handoff()
+        {
             return None;
         }
         let mut messages = Vec::new();
@@ -2351,10 +2359,11 @@ mod hunt {
             let kind = account["kind"].as_str().unwrap_or_default();
             let name = account["name"].as_str().unwrap_or(kind);
             let bounded = transport.within(Duration::from_secs(60));
-            let read = if kind == "graph" {
-                mail::scan_graph(account, &since, &bounded, allowed_hosts.as_deref())
-            } else {
-                mail::scan_jmap(account, &since, &bounded, allowed_hosts.as_deref())
+            let read = match kind {
+                "graph" => mail::scan_graph(account, &since, &bounded, allowed_hosts.as_deref()),
+                "jmap" => mail::scan_jmap(account, &since, &bounded, allowed_hosts.as_deref()),
+                "imap" => mail::scan_imap(account, &imap_since, allowed_hosts.as_deref()),
+                _ => unreachable!("mail account kind was validated"),
             };
             match read {
                 Ok(read) => {

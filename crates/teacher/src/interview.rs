@@ -444,6 +444,7 @@ pub fn rounds(vault: &Context, base: &Path, company: &str) -> Option<InterviewLo
     Some(InterviewLoop {
         steps,
         uncovered: missed,
+        known,
     })
 }
 

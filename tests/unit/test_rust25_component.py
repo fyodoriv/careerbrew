@@ -359,8 +359,9 @@ def test_a_process_that_lost_the_address_during_the_trial_is_not_signalled(home:
     def popen(*args: object, **kwargs: object) -> None:
         raise Started
 
+    port = _oracle_module()._free_port()
     holders = [4242]
-    store.write_json(server.web_state_path(), {"pid": 4242, "port": 50322, "kind": "native"})
+    store.write_json(server.web_state_path(), {"pid": 4242, "port": port, "kind": "native"})
     monkeypatch.setattr(server, "_ping", lambda port, token, timeout=2: True)
     monkeypatch.setattr(server, "listening_pids", lambda port, local=False: list(holders))
     monkeypatch.setattr(server, "_starts", lambda command, env, token: holders.clear() or True)  # the old server ends during the trial
@@ -368,7 +369,7 @@ def test_a_process_that_lost_the_address_during_the_trial_is_not_signalled(home:
     monkeypatch.setattr(server, "_stop", lambda pids, port: pytest.fail(f"stopped {pids}"))
     monkeypatch.setattr(server.subprocess, "Popen", popen)
     with pytest.raises(Started):
-        server.start_background(50322)
+        server.start_background(port)
 
 
 def test_the_native_server_never_prints_the_token(candidate: Path, tmp_path: Path) -> None:
@@ -1268,7 +1269,7 @@ def test_the_standup_view_sends_the_bytes_python_sends(candidate: Path, tmp_path
     assert "SRCH-12 rank results" in body, "an action at the end of the window counts"
 
 
-def test_a_clock_change_on_the_start_day_goes_to_python_before_any_write(candidate: Path, tmp_path: Path) -> None:
+def test_a_clock_change_on_the_start_day_reads_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
     """#1280: America/New_York leaves daylight time on 2026-11-01, the start day here."""
     env = synthetic_env(tmp_path) | {"CAREERBREW_NOW": "2026-11-02T18:00:00+00:00", "CAREERBREW_EVENTS": "on"}
     _standup_setup(tmp_path, env, "standup-rows")
@@ -1276,14 +1277,12 @@ def test_a_clock_change_on_the_start_day_goes_to_python_before_any_write(candida
     run([sys.executable, "-B", "-c", "from careerbrew import store, paths; store.write_yaml(paths.data_root() / 'settings.yaml', {'timezone': 'America/New_York', 'standup_days': [6]})"], env)
 
     def files() -> dict[str, bytes]:
-        return {str(p.relative_to(data)): p.read_bytes() for sub in ("work", "logs") for p in (data / sub).rglob("*") if p.is_file()}
+        return {str(p.relative_to(data)): p.read_bytes() for p in (data / "work").rglob("*") if p.is_file()}
 
     before = files()
-    status, _ = _standup_native(candidate, env, "/nonexistent")
-    assert status != 200, "Rust must not answer this day itself"
-    assert files() == before
-    status, body = _standup_native(candidate, env)
+    status, body = _standup_native(candidate, env, "/nonexistent")
     assert status == 200
+    assert files() == before
     assert json.loads(body, object_pairs_hook=list) == _standup_python(env)
 
 

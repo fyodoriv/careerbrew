@@ -2,7 +2,7 @@
 //!
 //! Plans keep busy events as local wall-clock microseconds and display the
 //! minutes with the event's offset. The web planner can read Graph with a
-//! configured static credential. A missing local file has Python's error
+//! configured static credential or a device sign-in. A missing local file has Python's error
 //! note. Unsupported remote inputs or failures leave the caller to hand off.
 use crate::planner::DAY_US;
 use careerbrew_sources::calendar;
@@ -22,7 +22,11 @@ pub const FILE: &str = "day/calendars.yaml";
 
 const MISSING: &str = "ics: FileNotFoundError";
 
+/// The note of an Outlook sign-in that ended.
+pub const RECONNECT: &str = "Reconnect Outlook: run `careerbrew connect outlook` in your terminal";
+
 /// One busy event.
+#[derive(Clone)]
 pub struct Meeting {
     pub start: i64,
     pub end: i64,
@@ -32,7 +36,7 @@ pub struct Meeting {
     pub end_text: String,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Calendar {
     /// Any calendar is configured.
     pub connected: bool,
@@ -43,6 +47,11 @@ pub struct Calendar {
 }
 
 impl Calendar {
+    /// Known reconnect notes are safe to display in web planner views.
+    pub(crate) fn only_reconnect_notes(&self) -> bool {
+        self.errors.iter().all(|error| error == RECONNECT)
+    }
+
     /// Notes from the sources for this day, in configuration order.
     pub fn errors_on(&self, day: i64) -> &[String] {
         self.day_errors.get(&day).unwrap_or(&self.errors)
@@ -93,39 +102,31 @@ fn ics_path(row: &Fields, home: &Path) -> Option<PathBuf> {
 
 enum Source {
     Ics(String),
-    MissingIcs,
-    Graph(String),
+    /// A source that gives only its note: a missing file or a failed sign-in.
+    Note(String),
+    Graph(Fields),
 }
 
-fn graph_token(
-    row: &Fields,
-    network: &Transport,
-    allowed: Option<&[String]>,
-    refresh_started: Option<&AtomicBool>,
-) -> Option<String> {
+fn graph_config(row: &Fields, network: &Transport, allowed: Option<&[String]>) -> Option<()> {
     match field(row, "api") {
         None => {}
         Some(Canon::Str(api)) if api.trim_end_matches('/') == GRAPH_API => {}
         _ => return None,
     }
-    let Canon::Str(reference) = field(row, "token")? else {
+    let Some(Canon::Str(_)) = field(row, "token") else {
         return None;
     };
-    if matches!(field(row, "auth"), Some(Canon::Str(method)) if method == "device") {
-        if network.proxied("login.microsoftonline.com")
-            || careerbrew_sources::http::check_host("login.microsoftonline.com", allowed).is_err()
-        {
-            return None;
-        }
-        refresh_started?.store(true, Ordering::Relaxed);
-        return transport::outlook_bearer(
-            network,
-            &careerbrew_setup::value::from_canon(&Canon::Map(row.clone())),
-            allowed,
-        )
-        .ok();
+    if !device(row) {
+        return Some(());
     }
-    transport::secret(reference).ok()
+    if network.proxied("login.microsoftonline.com") {
+        return None;
+    }
+    careerbrew_sources::http::check_host("login.microsoftonline.com", allowed).ok()
+}
+
+fn device(row: &Fields) -> bool {
+    matches!(field(row, "auth"), Some(Canon::Str(method)) if method == "device")
 }
 
 fn field<'a>(fields: &'a [(Canon, Canon)], name: &str) -> Option<&'a Canon> {
@@ -153,6 +154,20 @@ fn lower_name(line: &str) -> bool {
     (upper.starts_with("BEGIN:") || upper.starts_with("END:")) && line != upper
 }
 
+/// The shared calendar parser decodes the standard escapes in a text title.
+fn standard_summary(line: &str) -> bool {
+    let Some(title) = line.strip_prefix("SUMMARY:") else {
+        return false;
+    };
+    let mut chars = title.chars();
+    while let Some(ch) = chars.next() {
+        if ch == '\\' && !matches!(chars.next(), Some('\\' | ',' | ';' | 'n' | 'N')) {
+            return false;
+        }
+    }
+    true
+}
+
 /// False for the parts the shared parser drops or reads another way.
 fn plain_ics(text: &str) -> bool {
     let unfolded = text
@@ -167,8 +182,7 @@ fn plain_ics(text: &str) -> bool {
                 .any(|name| line.starts_with(name))
                 && !line.contains(";RANGE=")
                 && !lower_name(line)
-                // Python unescapes text values.
-                && !(line.starts_with("SUMMARY") && line.contains('\\'))
+                && (!line.starts_with("SUMMARY") || !line.contains('\\') || standard_summary(line))
         })
 }
 
@@ -239,7 +253,7 @@ pub fn load(
                 Ok(text) if plain_ics(&text) => sources.push(Source::Ics(text)),
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                     out.errors.push(MISSING.to_string());
-                    sources.push(Source::MissingIcs);
+                    sources.push(Source::Note(MISSING.to_string()));
                 }
                 _ => return None,
             },
@@ -252,14 +266,44 @@ pub fn load(
                     }
                     allowed_hosts = Some(allowed);
                 }
-                sources.push(Source::Graph(graph_token(
-                    &row,
-                    &network,
-                    allowed_hosts.as_ref()?.as_deref(),
-                    refresh_started,
-                )?));
+                graph_config(&row, &network, allowed_hosts.as_ref()?.as_deref())?;
+                sources.push(Source::Graph(row));
             }
             _ => return None,
+        }
+    }
+    enum CalendarFeed {
+        Ics(String),
+        Note(String),
+        Graph { token: String, device: bool },
+    }
+    let mut calendars = Vec::new();
+    for source in sources {
+        match source {
+            Source::Ics(text) => calendars.push(CalendarFeed::Ics(text)),
+            Source::Note(note) => calendars.push(CalendarFeed::Note(note)),
+            Source::Graph(row) => {
+                let device = device(&row);
+                if device {
+                    // A refresh can rotate the credential before the calendar
+                    // responds.
+                    match refresh_started {
+                        Some(started) => started.store(true, Ordering::Relaxed),
+                        None => careerbrew_vault::write_mark::mark(),
+                    }
+                }
+                let cfg = careerbrew_setup::value::from_canon(&Canon::Map(row));
+                let allowed = allowed_hosts.as_ref()?.as_deref();
+                match transport::outlook_bearer(&network, &cfg, allowed) {
+                    Ok(token) => calendars.push(CalendarFeed::Graph { token, device }),
+                    Err(error) if device => {
+                        let note = graph_error(error);
+                        out.errors.push(note.clone());
+                        calendars.push(CalendarFeed::Note(note));
+                    }
+                    Err(_) => return None,
+                }
+            }
         }
     }
     let epoch = chrono::NaiveDate::from_ymd_opt(1970, 1, 1)?;
@@ -267,14 +311,14 @@ pub fn load(
         let date = epoch.checked_add_signed(chrono::Duration::days(day))?;
         let mut meetings = Vec::new();
         let mut errors = Vec::new();
-        for source in &sources {
+        for source in &calendars {
             let events = match source {
-                Source::Ics(text) => calendar::parse_ics(text, date, zone, &[]).ok()?,
-                Source::MissingIcs => {
-                    errors.push(MISSING.to_string());
+                CalendarFeed::Ics(text) => calendar::parse_ics(text, date, zone, &[]).ok()?,
+                CalendarFeed::Note(note) => {
+                    errors.push(note.clone());
                     continue;
                 }
-                Source::Graph(token) => {
+                CalendarFeed::Graph { token, device } => {
                     let headers = [
                         ("Authorization", format!("Bearer {token}")),
                         ("Prefer", "outlook.timezone=\"UTC\"".to_owned()),
@@ -283,8 +327,12 @@ pub fn load(
                     let mut fetch = |url: &str| network.get_json(url, &headers, allowed);
                     match calendar::graph_calendar(date, zone, GRAPH_API, &mut fetch) {
                         Ok(events) => events,
-                        Err(error) if refresh_started.is_some() => {
-                            errors.push(format!("graph: {}", error.class));
+                        Err(error) if *device || refresh_started.is_some() => {
+                            let error = graph_error(error);
+                            if *device && !out.errors.contains(&error) {
+                                out.errors.push(error.clone());
+                            }
+                            errors.push(error);
                             continue;
                         }
                         Err(_) => return None,
@@ -316,6 +364,14 @@ pub fn load(
     Some(out)
 }
 
+fn graph_error(error: careerbrew_sources::SourceError) -> String {
+    if error.class == "ReconnectNeeded" {
+        RECONNECT.into()
+    } else {
+        format!("graph: {}", error.class)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -335,12 +391,13 @@ mod tests {
             "DTSTART;tzid=America/Toronto:20261130T100000",
             "BEGIN:vevent",
             "RECURRENCE-ID;RANGE=THISANDFUTURE:20261130T100000Z",
-            "SUMMARY:Synthetic\\, review",
-            // A folded line is read as one.
-            "SUMMARY:Synthetic\r\n \\n review",
+            "SUMMARY:Synthetic\\x review",
+            "SUMMARY;VALUE=URI:Synthetic\\, review",
         ] {
             assert!(!plain_ics(&with(line)), "{line}");
         }
+        assert!(plain_ics(&with("SUMMARY:Synthetic\\, review")));
+        assert!(plain_ics(&with("SUMMARY:Synthetic\r\n \\n review")));
         assert!(!plain_ics("\u{feff}BEGIN:VCALENDAR"));
     }
 }

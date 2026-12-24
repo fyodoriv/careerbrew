@@ -46,6 +46,29 @@
       },
       "start": "36ca94dbcaa89a0bbf8856ee6bc9d722e123a2fcb03d673ff5d7ace0bbf74d86"
     },
+    "installed_team_defaults_shape_the_strategy_as_in_python#0": {
+      "answer": {
+        "inputs": "5aaa0410c265afdf0f98a2884a0ff0b2a9ca4994e61db82ee81ce759a0b19a32",
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
+            "command\": \"jobs.strategy\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "jobs/strategy.json 1412 ad9b08b409d9064b",
+            "out/strategy.md 1412 d2893ac434e194c3",
+            "plugins.lock.json 500 a7f9364744fb3b66",
+            "plugins/demo-team/careerbrew-plugin.yaml 137 554059b61e879f1c",
+            "plugins/demo-team/teams.yaml 52 c99b3ff7c6434d3c"
+          ],
+          "stdout": "sha256:3057de53ee5be49d32f46b5e4ced0eb33a54c143a3c99ee18bb6e386b7187c3f"
+        },
+        "served": true
+      },
+      "start": "b5e3981b1d0af9d85a37af5be73aa3714d17523620ad37d618e93f5b0fdb515c"
+    },
     "interview_matches_python#0": {
       "answer": {
         "inputs": "991ed61d4bc3aaaa84ec964b0b674266b453f023011eadbccbae678286ae3b99",

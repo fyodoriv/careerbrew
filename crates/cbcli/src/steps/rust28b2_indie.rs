@@ -700,7 +700,7 @@ fn red_source(root: &Path) -> Option<Option<RedPrs>> {
         return Some(None);
     };
     let transport = careerbrew_sources::transport::Transport::from_env();
-    if transport.proxy_unsupported("api.github.com") {
+    if transport.requires_proxy_handoff() {
         eprintln!(
             "note: failing pull requests were not checked: this proxy setting is not supported"
         );
@@ -731,7 +731,7 @@ impl RedPrs {
         let answer = self
             .transport
             .within(std::time::Duration::from_secs(5))
-            .post_json_system_proxy(
+            .post_json(
                 "https://api.github.com/graphql",
                 &[("Authorization", format!("Bearer {}", self.token))],
                 &serde_json::json!({"query": RED_PR_QUERY, "variables": {"filter": query}}),

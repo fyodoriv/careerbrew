@@ -264,7 +264,7 @@ fn read_report_files(root: &Path, strict: bool) -> Option<Vec<ReportFile>> {
     entries.sort_by_key(|entry| entry.file_name());
     for entry in entries {
         let name = entry.file_name().into_string().ok()?;
-        if strict && (!name.is_ascii() || name.chars().any(char::is_control)) {
+        if strict && name.chars().any(char::is_control) {
             return None;
         }
         if !name.ends_with(".md") {
@@ -278,7 +278,10 @@ fn read_report_files(root: &Path, strict: bool) -> Option<Vec<ReportFile>> {
         }
         let bytes = std::fs::read(entry.path()).ok()?;
         let text = if strict {
-            let text = String::from_utf8(bytes).ok()?;
+            let text = String::from_utf8(bytes)
+                .ok()?
+                .replace("\r\n", "\n")
+                .replace('\r', "\n");
             report_text(&text).then_some(text)?
         } else {
             String::from_utf8_lossy(&bytes).into_owned()
@@ -408,9 +411,11 @@ pub struct TrackerStage {
 
 /// The tracker's rows, dated by the status ledger (`career_ops.applications`).
 /// A report link takes precedence over the tracker company.
-/// The strategy writer hands off non-ASCII files before saving a pick.
+/// The strategy writer hands off files with unexpected control characters.
 pub fn tracker_stages(root: &Path, reports: &[ReportFile]) -> Option<Vec<TrackerStage>> {
-    read_tracker_stages(root, reports, |text| text.is_ascii() && report_text(text))
+    read_tracker_stages(root, reports, |text| {
+        application_text(&text.replace('\r', ""))
+    })
 }
 
 /// Profession reports can use UTF-8 company names and ledger notes.
@@ -674,23 +679,39 @@ mod tests {
     }
 
     #[test]
-    fn the_tracker_and_its_ledger_keep_strategy_fallback_for_unicode() {
+    fn the_tracker_and_its_ledger_read_utf8_and_keep_control_character_fallback() {
         let root = tempfile::tempdir().unwrap();
         let data = root.path().join("career-ops/data");
         let tracker = data.join("applications.md");
         let ledger = data.join("status-log.tsv");
         write(
             &tracker,
-            "| # | Date | Company | Status |\n| 1 | 2026-12-01 | Société Exemple | Applied |\n",
+            "| # | Date | Company | Status |\r\n| 1 | 2026-12-01 | Société Exemple | Applied |\r\n",
         );
-        assert!(tracker_stages(root.path(), &[]).is_none());
-        write(
-            &tracker,
-            "| # | Date | Company | Status |\n| 1 | 2026-12-01 | Example Company | Applied |\n",
-        );
+        let rows = tracker_stages(root.path(), &[]).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].company, "Société Exemple");
+        assert_eq!(rows[0].stage, "applied");
         write(
             &ledger,
-            "1\t2026-12-02\tApplied\tResponded\tmanual\tRéponse reçue\n",
+            "1\t2026-12-02\tApplied\tResponded\tmanual\tRéponse reçue\r\n",
+        );
+        let rows = tracker_stages(root.path(), &[]).unwrap();
+        let actual: Vec<_> = rows
+            .iter()
+            .map(|row| [row.company.as_str(), row.stage.as_str(), row.at.as_str()])
+            .collect();
+        assert_eq!(
+            actual,
+            [
+                ["Société Exemple", "screen", "2026-12-02"],
+                ["Société Exemple", "applied", "2026-12-02"],
+            ]
+        );
+
+        write(
+            &ledger,
+            "1\t2026-12-02\tApplied\tResponded\tmanual\tRéponse\u{0}reçue\n",
         );
         assert!(tracker_stages(root.path(), &[]).is_none());
     }

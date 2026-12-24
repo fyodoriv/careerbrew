@@ -21,6 +21,14 @@ const ME: [&str; 6] = [
     "synthetic-login",
 ];
 
+// Debug Rust omits the release freshness check.
+const CURRENT_BUILD: &str = r#"
+case "${1:-}:${2:-}" in
+  */scripts/build-native.sh:--check) exit 0 ;;
+  *) exec /bin/bash "$@" ;;
+esac
+"#;
+
 fn home(
     id: &'static str,
     cli: &'static [&'static [&'static str]],
@@ -212,7 +220,146 @@ fn new_user_with_no_email_prints_the_error() {
     );
 }
 
-/// What stays Python: a plugin git URL.
+#[test]
+fn new_user_without_a_company_plugin_explains_the_next_step() {
+    strict(NOW);
+    let h = home(
+        "new-user-no-company-plugin",
+        &[],
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            ("profile.yaml", "name: Saved Name\n"),
+        ],
+    );
+    let args = args(&[]);
+    let got = observe(&h, &args, &Side::Native);
+    assert_eq!(got.code, Some(2), "{got:?}");
+    assert!(got
+        .stdout
+        .starts_with("error: install the company plugin first"));
+    assert!(!h.data.join("machine.yaml").exists());
+    assert_eq!(
+        std::fs::read(h.data.join("profile.yaml")).unwrap(),
+        b"name: Saved Name\n"
+    );
+    if common::repo().join(".venv/bin/python").is_file() {
+        assert_eq!(got, observe(&h, &args, &Side::Python));
+    }
+}
+
+#[test]
+fn new_user_records_repositories_from_a_relative_search_root() {
+    strict(NOW);
+    let mut h = home(
+        "new-user-relative-repos",
+        &[&["plugin", "new", "Zyxquo", "--no-prompt"]],
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+        ],
+    );
+    plant_repos(&h);
+    fake_tools(&mut h, &[("bash", CURRENT_BUILD)]);
+    let args = args(&["--repos", "./apps//./"]);
+    let run = |side| {
+        restore(&h);
+        observe_configured(&h, &args, side, |cmd| {
+            cmd.current_dir(&h.home);
+        })
+    };
+    let got = run(&Side::Native);
+    assert!(matches!(got.code, Some(0 | 1)), "{got:?}");
+    let sources = std::fs::read_to_string(h.data.join("work/sources.yaml")).unwrap();
+    assert!(sources.contains("path: apps/alpha"), "{sources}");
+    assert!(sources.contains("path: apps/group/beta"), "{sources}");
+    if common::repo().join(".venv/bin/python").is_file() {
+        assert_eq!(got, run(&Side::Python));
+        assert_eq!(
+            sources,
+            std::fs::read_to_string(h.data.join("work/sources.yaml")).unwrap()
+        );
+    }
+}
+
+#[test]
+fn new_user_merges_connector_defaults_in_plugin_and_field_order() {
+    strict(NOW);
+    let mut h = home(
+        "new-user-ordered-connector-defaults",
+        &[],
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"base-demo":{"name":"base-demo","version":"1","origin":"plugin:base-demo","tree_sha256":"0000000000000000000000000000000000000000000000000000000000000000"},"other-demo":{"name":"other-demo","version":"1","origin":"plugin:other-demo","tree_sha256":"0000000000000000000000000000000000000000000000000000000000000000"}}}"#,
+            ),
+            (
+                "plugins/base-demo/careerbrew-plugin.yaml",
+                "name: base-demo\nversion: '1'\nconnector_defaults:\n  jira: {project: demo, base_url: 'https://jira.example.com'}\n  github: {api: 'https://api.example.com'}\n",
+            ),
+            (
+                "plugins/other-demo/careerbrew-plugin.yaml",
+                "name: other-demo\nversion: '1'\nconnector_defaults:\n  jira: {base_url: 'https://ignored.example.com', board: 42}\n",
+            ),
+        ],
+    );
+    fake_tools(&mut h, &[("bash", CURRENT_BUILD)]);
+    let args = args(&[]);
+    let got = observe(&h, &args, &Side::Native);
+    assert!(matches!(got.code, Some(0 | 1)), "{got:?}");
+    let path = h.data.join("work/connectors.yaml");
+    let direct = std::fs::read_to_string(&path).unwrap();
+    assert!(
+        direct.contains("project: demo\n  base_url: https://jira.example.com\n  board: 42"),
+        "{direct}"
+    );
+    assert!(direct.find("kind: jira").unwrap() < direct.find("kind: github").unwrap());
+    if common::repo().join(".venv/bin/python").is_file() {
+        assert_eq!(got, observe(&h, &args, &Side::Python));
+        assert_eq!(direct, std::fs::read_to_string(path).unwrap());
+    }
+}
+
+#[test]
+fn new_user_checks_the_ladder_inherited_from_the_selected_team() {
+    strict(NOW);
+    let mut h = home(
+        "new-user-inherited-ladder",
+        &[],
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\nselected_team: demo\n"),
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"team-demo":{"name":"team-demo","version":"1","origin":"plugin:team-demo","tree_sha256":"0000000000000000000000000000000000000000000000000000000000000000"}}}"#,
+            ),
+            (
+                "plugins/team-demo/careerbrew-plugin.yaml",
+                "name: team-demo\nversion: '1'\nteam_settings: teams.yaml\nprovides: {ladders: ladder.yaml}\n",
+            ),
+            ("plugins/team-demo/teams.yaml", "demo: {ladder: team-ladder, target_level: staff}\n"),
+            (
+                "plugins/team-demo/ladder.yaml",
+                "id: team-ladder\nlevels: [staff]\ncompetencies:\n- {id: work, name: Work, weight: 1, signals: [], expect: {staff: Guide}}\n",
+            ),
+        ],
+    );
+    fake_tools(&mut h, &[("bash", CURRENT_BUILD)]);
+    let args = args(&[]);
+    let got = observe(&h, &args, &Side::Native);
+    assert!(matches!(got.code, Some(0 | 1)), "{got:?}");
+    assert!(
+        !got.stdout.contains("the active ladder comes from a plugin"),
+        "{got:?}"
+    );
+    if common::repo().join(".venv/bin/python").is_file() {
+        assert_eq!(got, observe(&h, &args, &Side::Python));
+    }
+}
+
+/// Unsupported Git transport stays with Python.
 #[test]
 fn new_user_hands_over_what_it_cannot_match() {
     strict(NOW);
@@ -221,6 +368,53 @@ fn new_user_hands_over_what_it_cannot_match() {
         &[],
         &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
     );
-    let url = args(&["--plugin", "https://example.com/plugin.git"]);
+    let url = args(&["--plugin", "ftp://example.com/plugin.git"]);
     assert_refused(&h, &url, "machine.new-user url");
+}
+
+#[test]
+fn new_user_installs_a_remote_plugin_from_a_synthetic_checkout() {
+    strict(NOW);
+    let mut h = home(
+        "rust28b-newuser-remote",
+        &[],
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\nladder: demo\n"),
+            ("ladders/demo.yaml", "id: demo\nname: Demo\nlevels: [senior]\ncompetencies:\n- id: delivery\n  name: Delivery\n  weight: 0.5\n  signals: []\n  expect: {senior: synthetic}\n"),
+        ],
+    );
+    plant_repos(&h);
+    fake_tools(
+        &mut h,
+        &[
+            (
+                "git",
+                r#"
+set -eu
+case " $* " in
+  *" clone "*)
+    for folder do :; done
+    /bin/mkdir -p "$folder"
+    printf 'name: remote-company
+version: 1.0.0
+' > "$folder/careerbrew-plugin.yaml"
+    ;;
+  *) exec /usr/bin/git "$@" ;;
+esac
+"#,
+            ),
+            ("bash", CURRENT_BUILD),
+        ],
+    );
+    let args = args(&["--plugin", "https://example.com/plugin.git"]);
+    let got = observe(&h, &args, &Side::Native);
+    assert!(matches!(got.code, Some(0 | 1)), "{got:?}");
+    assert!(h
+        .data
+        .join("plugins/remote-company/careerbrew-plugin.yaml")
+        .is_file());
+    if common::repo().join(".venv/bin/python").is_file() {
+        assert_eq!(got, observe(&h, &args, &Side::Python));
+    }
 }

@@ -82,6 +82,32 @@
       "served": true,
       "start": "6c2edcd5154a46a77c3436c49ea09354017f92f8d4c7a9382f7008bb4067409e"
     },
+    "draft_check_is_independent_of_a_plugin_business_grant#1": {
+      "args": [
+        "draft",
+        "check",
+        "--sent",
+        "<root>/live/data/synthetic-draft.txt",
+        "--read-back",
+        "<root>/live/data/synthetic-draft.txt"
+      ],
+      "label": "draft check with a plugin grant",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"draft.check\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "plugins.lock.json 785",
+          "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+          "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
+          "synthetic-draft.txt 16 e26f2324291ce083"
+        ],
+        "stdout": "draft check: the read-back matches (15 characters)\n"
+      },
+      "served": true,
+      "start": "7b7e25fc56b78178dd1b375e3b4442d6420af85c6cf57f10ca941f6460b5df91"
+    },
     "draft_check_matches_python#0": {
       "args": [
         "draft",
@@ -2507,6 +2533,39 @@
         }
       },
       "start": "4fd0722333822e6c75a5dc779e7af8b47173968b5289479f1086ea653d01a001"
+    },
+    "setup/draft_check_is_independent_of_a_plugin_business_grant#0": {
+      "answer": {
+        "files": {
+          "plugins.lock.json": {
+            "sealed": true,
+            "text": "{\n  \"plugins\": {\n    \"demo-business\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-business\",\n      \"name\": \"demo-business\",\n      \"origin\": \"plugin:demo-business\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"75c9afc9a1b38b9f9d39520d7bb0e843361163ba9e5c0b208299fcb982bffcf9\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}"
+          },
+          "plugins/demo-business/careerbrew-plugin.yaml": {
+            "sealed": false,
+            "text": "name: demo-business\nversion: 1.0.0\nrequires: \">=0.1.0\"\ndescription: Synthetic business-reading grant for native CLI parity.\nsensitive_terms: terms.txt\npolicy:\n  agent_may_read_business: true\n"
+          },
+          "plugins/demo-business/terms.txt": {
+            "sealed": false,
+            "text": "working\n"
+          },
+          "synthetic-draft.txt": {
+            "sealed": false,
+            "text": "synthetic draft\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "plugin",
+              "add",
+              "tests/fixtures/plugin-1249-business"
+            ]
+          ],
+          "start": "732b98cb97d7cc63622791d18483f80656a0508ba3347bdcaed0606ab787a1b6"
+        }
+      },
+      "start": "5c6439956d666ae17b972c119c0f6c8b63f676ebe806467ff543ead311c642da"
     },
     "setup/lines_are_redacted_as_say_does#0": {
       "answer": {

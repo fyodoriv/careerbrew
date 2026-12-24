@@ -315,11 +315,12 @@ fn jobs_choose(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     }
     // A clock pin Python reads another way stays with it.
     py_now_utc(ctx)?;
+    let _lock = careerbrew_vault::lock::acquire_parent(&ctx.root.join("jobs/chosen.json")).ok()?;
     let Some(choice) = strategy_core::choose(&ctx.root, io.ctx, posting, tier) else {
         return jobs_stop();
     };
     let (path, picks) = match choice {
-        // `say(str(error).strip("'\""))`.
+        // `say(str(KeyError(msg)).strip("'\""))`: the message itself.
         Choice::Unknown(message) | Choice::Refused(message) => {
             return ok(format!("{message}\n"), 1)
         }
@@ -338,6 +339,7 @@ fn jobs_choose(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
 
 fn jobs_unchoose(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     let posting = args.text("posting")?;
+    let _lock = careerbrew_vault::lock::acquire_parent(&ctx.root.join("jobs/chosen.json")).ok()?;
     let Some((path, kept)) = strategy_core::unchoose(&ctx.root, io.ctx, posting) else {
         return jobs_stop();
     };

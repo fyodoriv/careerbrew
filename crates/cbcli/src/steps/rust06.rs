@@ -49,17 +49,6 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// `sync.SETTINGS_KEYS`, in Python's order.
 const SETTINGS_KEYS: &[&str] = &["ladder", "target_level"];
 
-/// True when `pathlib.Path` prints `path` unchanged (a private copy of the
-/// `routed` rule).
-fn plain_path(path: &str) -> bool {
-    !(path.contains("//")
-        || path.contains("/./")
-        || path.starts_with("./")
-        || path.ends_with("/.")
-        || (path.len() > 1 && path.ends_with('/'))
-        || path == ".")
-}
-
 /// A set, non-empty `HOME`, and no `~user` key path: the vault context then
 /// resolves the same key files Python does.
 fn env_is_plain() -> bool {
@@ -214,10 +203,7 @@ fn export(file: &str, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let terms = ctx.say_terms()?;
-    // Python writes to the path as typed but checks it with `~` expanded;
-    // a relative path depends on the working folder. Both go to Python.
-    // Python expands `~` before it checks the path: it goes to Python.
-    if file.starts_with('~') || !plain_path(file) {
+    if file.is_empty() || file.chars().any(char::is_control) {
         return None;
     }
     let root_text = ctx.root.to_str()?;
@@ -239,7 +225,10 @@ fn export(file: &str, ctx: &Ctx) -> Option<Outcome> {
     if !personal(&store, &ctx.root)? {
         return None;
     }
-    let dest = std::env::current_dir().ok()?.join(file);
+    // Use the expanded destination for both the check and the write.
+    let expanded = crate::events::expand_user(file, Some(home.clone()))?;
+    let requested: PathBuf = Path::new(&expanded).components().collect();
+    let dest = std::env::current_dir().ok()?.join(requested);
     let dest = careerbrew_vault::keyfile::file_destination(&dest).ok()?;
     if careerbrew_vault::keyfile::require_outside_data_root(&dest, &ctx.root).is_err() {
         return ctx.python_error(
@@ -477,7 +466,7 @@ fn import(file: &str, ctx: &Ctx) -> Option<Outcome> {
         _ => None,
     };
     let plugins = super::machine_facts::plugins()?;
-    let ladders = super::machine_facts::ladders_for_sync(ctx, &plugins)?;
+    let ladders = super::machine_facts::ladders(ctx, &plugins)?;
     let levels_of = |id: &str| ladders.get(id)?.get("levels")?.as_array();
     let mut pairs = super::rust05::editable_settings(&ctx.root, &store)?;
     let mut applied: Vec<(&str, String)> = Vec::new();

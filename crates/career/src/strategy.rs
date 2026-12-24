@@ -6,7 +6,8 @@ use crate::career_ops::{
 };
 use crate::clock::py_now_utc;
 use crate::stored::{
-    float_repr, get, j_write, pairs, pct, plain_path, py_round, score_of, text_or, unique, J,
+    float_repr, get, j_write, pairs, pct, plain_path, py_round, py_text, score_of, text_or, unique,
+    J,
 };
 use crate::when;
 use careerbrew_vault::atomic::StoreError;
@@ -31,21 +32,6 @@ pub(crate) struct Report {
     pub advertised_comp: Option<String>,
 }
 
-fn key(name: &str) -> Option<String> {
-    (name.is_ascii() && !name.chars().any(|c| ('\u{1c}'..='\u{1f}').contains(&c)))
-        .then(|| company_key(name))
-}
-
-/// A company's key. `any_name` takes a name in any script, which the plan
-/// builder still leaves to Python.
-fn name_key(name: &str, any_name: bool) -> Option<String> {
-    if any_name {
-        Some(company_key(name))
-    } else {
-        key(name)
-    }
-}
-
 // The strategy ranks reports on a 100-point scale.
 fn report_score(file: &ReportFile) -> Option<Option<f64>> {
     Some(file.score()?.map(|value| py_round(value * 20.0, 1)))
@@ -59,18 +45,11 @@ pub(crate) fn reports(root: &Path, files: Vec<ReportFile>) -> Option<Vec<Report>
         for line in file.text.lines().take(40) {
             if let Some(value) = line.strip_prefix("**URL:**").filter(|s| !s.is_empty()) {
                 url = value.trim().to_owned();
-                // Python parses the port even with no liveness records.
-                let authority = url
-                    .split_once("://")
-                    .map(|(_, tail)| tail.split(['/', '?', '#']).next().unwrap_or(""));
-                let bad_port = |host: &str| {
-                    host.split_once(':')
-                        .is_some_and(|(_, port)| !port.is_empty() && port.parse::<u16>().is_err())
-                };
-                if url.is_empty()
-                    || url.contains(['[', ']', '\t'])
-                    || authority.is_some_and(|host| !host.is_ascii() || bad_port(host))
-                {
+                // Python parses the HTTP port even with no liveness records.
+                let http = url.split_once("://").is_some_and(|(scheme, _)| {
+                    scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")
+                });
+                if url.is_empty() || url.contains('\t') || (http && url_key(&url).is_none()) {
                     return None;
                 }
             }
@@ -99,28 +78,32 @@ pub(crate) fn reports(root: &Path, files: Vec<ReportFile>) -> Option<Vec<Report>
                 continue;
             }
             let mut fields = line.split('\t');
-            let url = url_key(fields.next()?.trim())?;
-            if url.is_empty() {
+            let raw_url = fields.next().unwrap_or_default().trim();
+            if raw_url.is_empty() || !raw_url.contains("://") {
                 continue;
             }
-            let stamp = fields.next()?.trim();
-            let (date, offset) = when::parse(stamp).ok()?;
-            // Python only accepts a date or full seconds with an optional offset.
+            let url = url_key(raw_url)?;
+            let stamp = fields.next().unwrap_or_default().trim();
+            let expired = match fields.next() {
+                Some("expired") => true,
+                Some("active") => false,
+                _ => continue,
+            };
+            // Career-ops liveness uses a date or whole seconds with an
+            // optional numeric offset. Other records do not give a verdict.
             if stamp.starts_with("0000")
                 || !matches!(stamp.len(), 10 | 19 | 25)
                 || (stamp.len() > 10 && stamp.as_bytes()[10] != b'T')
                 || (stamp.len() == 25 && stamp.as_bytes()[22] != b':')
             {
-                return None;
+                continue;
             }
+            let Ok((date, offset)) = when::parse(stamp) else {
+                continue;
+            };
             let at = match offset {
                 Some(offset) => when::fixed(date, offset),
                 None => when::attach(date, when::zone(&crate::clock::zone_name(root)?).ok()?),
-            };
-            let expired = match fields.next()? {
-                "expired" => true,
-                "active" => false,
-                _ => return None,
             };
             if verdicts.get(&url).is_none_or(|(old, _)| *old <= at) {
                 verdicts.insert(url, (at, expired));
@@ -190,121 +173,101 @@ pub fn scored_companies(root: &Path) -> Option<Vec<(String, f64)>> {
     )
 }
 
-/// Tracking parameters `career_ops.url_key` drops.
-const TRACKING: &[&str] = &[
-    "gh_src",
-    "fbclid",
-    "gclid",
-    "mc_cid",
-    "mc_eid",
-    "igshid",
-    "_hsenc",
-    "_hsmi",
-    "trk",
-    "trackingid",
-    "msclkid",
-    "gbraid",
-    "wbraid",
-    "yclid",
-    "ttclid",
-    "twclid",
-    "li_fat_id",
-    "mkt_tok",
-];
+#[derive(Eq, Ord, PartialEq, PartialOrd)]
+struct PostingUrlKey {
+    host: String,
+    port: Option<u16>,
+    path: String,
+    query: Vec<(String, String)>,
+}
 
-/// `career_ops.url_key`: the comparable form of a posting URL. An empty key
-/// is a link Python compares with nothing; None stays Python.
-fn url_key(url: &str) -> Option<String> {
-    let url = url.split('#').next().unwrap_or("");
-    let Some((scheme, rest)) = url.split_once("://") else {
-        return Some(String::new());
-    };
-    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
-        return Some(String::new());
-    }
-    let (rest, query) = rest.split_once('?').unwrap_or((rest, ""));
-    let (authority, path) = match rest.find('/') {
-        Some(at) => rest.split_at(at),
-        None => (rest, "/"),
-    };
-    let (host, port) = authority.split_once(':').unwrap_or((authority, ""));
-    if host.is_empty()
-        || !host
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b".-_".contains(&b))
-    {
+fn url_key(url: &str) -> Option<PostingUrlKey> {
+    let (scheme, rest) = url.split_once("://")?;
+    if !scheme.eq_ignore_ascii_case("https") && !scheme.eq_ignore_ascii_case("http") {
         return None;
     }
-    let mut netloc = host.to_ascii_lowercase();
-    if !netloc.ends_with("..") && netloc.ends_with('.') {
-        netloc.pop();
-    }
-    if !port.is_empty() {
-        let port: u16 = port.parse().ok()?;
-        if port != 0 {
-            netloc = format!("{netloc}:{port}");
+    let rest = rest.split_once('#').map_or(rest, |(location, _)| location);
+    let (location, query) = rest.split_once('?').unwrap_or((rest, ""));
+    let (authority, path) = location.split_once('/').unwrap_or((location, ""));
+    let authority = authority.rsplit('@').next()?;
+    let (host, port) = if let Some(bracketed) = authority.strip_prefix('[') {
+        let (host, tail) = bracketed.split_once(']')?;
+        host.parse::<std::net::Ipv6Addr>().ok()?;
+        let port = if tail.is_empty() {
+            ""
+        } else {
+            tail.strip_prefix(':')?
+        };
+        (host, port)
+    } else {
+        let (host, port) = authority.split_once(':').unwrap_or((authority, ""));
+        if host.is_empty()
+            || !host
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b".-".contains(&b))
+        {
+            return None;
         }
-    }
-    let path = match path.strip_suffix('/') {
-        Some(short) if path.len() > 1 => short,
-        _ => path,
+        let host = if host.ends_with("..") {
+            host
+        } else {
+            host.strip_suffix('.').unwrap_or(host)
+        };
+        (host, port)
     };
-    let mut pairs: Vec<(String, String)> = query
+    let port = if port.is_empty() {
+        None
+    } else {
+        if !port.bytes().all(|digit| digit.is_ascii_digit()) {
+            return None;
+        }
+        Some(port.parse::<u16>().ok()?).filter(|port| *port != 0)
+    };
+    let decode = |field: &str| {
+        percent_encoding::percent_decode_str(&field.replace('+', " "))
+            .decode_utf8_lossy()
+            .into_owned()
+    };
+    let mut query = query
         .split('&')
         .filter(|part| !part.is_empty())
         .map(|part| {
             let (key, value) = part.split_once('=').unwrap_or((part, ""));
-            (unquote_plus(key), unquote_plus(value))
+            (decode(key), decode(value))
         })
         .filter(|(key, _)| {
             let key = key.to_ascii_lowercase();
-            !key.starts_with("utm_") && !TRACKING.contains(&key.as_str())
+            !key.starts_with("utm_")
+                && !matches!(
+                    key.as_str(),
+                    "gh_src"
+                        | "fbclid"
+                        | "gclid"
+                        | "mc_cid"
+                        | "mc_eid"
+                        | "igshid"
+                        | "_hsenc"
+                        | "_hsmi"
+                        | "trk"
+                        | "trackingid"
+                        | "msclkid"
+                        | "gbraid"
+                        | "wbraid"
+                        | "yclid"
+                        | "ttclid"
+                        | "twclid"
+                        | "li_fat_id"
+                        | "mkt_tok"
+                )
         })
-        .collect();
-    pairs.sort();
-    let query = pairs
-        .iter()
-        .map(|(key, value)| format!("{}={}", quote_plus(key), quote_plus(value)))
-        .collect::<Vec<_>>()
-        .join("&");
-    let mark = if query.is_empty() { "" } else { "?" };
-    Some(format!("https://{netloc}{path}{mark}{query}"))
-}
-
-/// `urllib.parse.unquote_plus`.
-fn unquote_plus(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        let hex = |at: usize| bytes.get(at).and_then(|b| char::from(*b).to_digit(16));
-        match bytes[i] {
-            b'%' => match (hex(i + 1), hex(i + 2)) {
-                (Some(high), Some(low)) => {
-                    out.push((high * 16 + low) as u8);
-                    i += 2;
-                }
-                _ => out.push(b'%'),
-            },
-            b'+' => out.push(b' '),
-            other => out.push(other),
-        }
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-/// `urllib.parse.quote_plus`.
-fn quote_plus(text: &str) -> String {
-    let mut out = String::new();
-    for b in text.bytes() {
-        match b {
-            b' ' => out.push('+'),
-            b if b.is_ascii_alphanumeric() || b"_.-~".contains(&b) => out.push(char::from(b)),
-            b => out.push_str(&format!("%{b:02X}")),
-        }
-    }
-    out
+        .collect::<Vec<_>>();
+    query.sort();
+    Some(PostingUrlKey {
+        host: host.to_ascii_lowercase(),
+        port,
+        path: path.strip_suffix('/').unwrap_or(path).to_owned(),
+        query,
+    })
 }
 
 struct Application {
@@ -330,7 +293,7 @@ fn tracker(
     };
     for row in stages {
         apps.push(Application {
-            company: name_key(&row.company, any_name)?,
+            company: company_key(&row.company),
             tier: text_or(picks, &row.report, "")?,
             stage: row.stage,
             at: row.at,
@@ -375,7 +338,7 @@ fn applications(
             _ => None,
         };
         apps.push(Application {
-            company: name_key(field("company")?, any_name)?,
+            company: company_key(field("company")?),
             tier: field("tier")?.to_owned(),
             stage: field("stage")?.to_owned(),
             at: match get(&fields, "at") {
@@ -422,7 +385,7 @@ pub(crate) fn spent(rows: &[Pairs], now: when::At) -> Option<BTreeSet<String>> {
         .iter()
         .map(|row| {
             Some(Application {
-                company: key(&field(row, "company")?)?,
+                company: company_key(&field(row, "company")?),
                 tier: String::new(),
                 stage: field(row, "stage")?,
                 at: field(row, "at")?,
@@ -456,13 +419,42 @@ fn readiness(root: &Path, vault: &Context, knowledge: &Path, now: when::At) -> O
             .read_yaml(&root.join("settings.yaml"), Canon::Map(vec![]), false)
             .ok()?,
     )?;
-    let level = text_or(&settings, "target_level", "senior")?.to_lowercase();
-    if !unique(&settings)
-        || team_defaults_present(root)
-        || get(&settings, "selected_team").is_some()
-        || knowledge.join("knowledge").exists()
-    {
+    if !unique(&settings) || knowledge.join("knowledge").exists() {
         return None;
+    }
+    let level = if let Some(value) = get(&settings, "target_level") {
+        py_text(value)?
+    } else {
+        let team = get(&settings, "selected_team");
+        careerbrew_setup::team_settings::layers(vault, team, false)
+            .ok()?
+            .get("target_level")
+            .map_or_else(|| Some("senior".to_owned()), |(value, _)| py_text(value))?
+    };
+    let generated = vault
+        .store()
+        .read_yaml(
+            &root.join(careerbrew_tutor::engine::gap_items_path()),
+            Canon::Map(vec![]),
+            false,
+        )
+        .ok()?;
+    let generated = pairs(generated)?;
+    match get(&generated, "items") {
+        Some(Canon::List(items)) => {
+            for item in items {
+                let Canon::Map(fields) = item else {
+                    return None;
+                };
+                if !matches!(get(fields, "id"), Some(Canon::Str(_)))
+                    || !matches!(get(fields, "topic"), Some(Canon::Str(_)))
+                {
+                    return None;
+                }
+            }
+        }
+        Some(_) => return None,
+        None => {}
     }
     let cards = vault
         .store()
@@ -485,22 +477,7 @@ fn readiness(root: &Path, vault: &Context, knowledge: &Path, now: when::At) -> O
             return None;
         }
     }
-    // `engine.target_topics`: a staff target adds the staff rounds.
-    let staff = level.replace(['-', '_'], " ").split_whitespace().any(|w| {
-        matches!(
-            w,
-            "staff" | "staff+" | "principal" | "distinguished" | "fellow"
-        )
-    });
-    let mut topics = vec!["data structures", "system design", "behavioral"];
-    if staff {
-        topics.extend([
-            "staff system design",
-            "staff behavioral",
-            "project deep-dive",
-        ]);
-    }
-    let topics: Vec<String> = topics.into_iter().map(String::from).collect();
+    let topics = careerbrew_tutor::engine::target_topics(&level);
     let items = plugin_tutor_knowledge()?;
     let ready =
         careerbrew_tutor::engine::readiness(root, knowledge.parent()?, &items, &[], &topics, now)
