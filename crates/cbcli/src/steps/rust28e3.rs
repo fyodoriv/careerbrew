@@ -17,8 +17,8 @@ use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_reports::review::{
-    aware, get, goals, iso, need_number, number, or_empty_map, plain_map, py_sum, round, str_of,
-    Clock, Iso, Num, Pairs, Reader,
+    get, goals, iso, need_number, number, or_empty_map, plain_map, py_sum, round, str_of, Clock,
+    Iso, Num, Pairs, Reader,
 };
 use careerbrew_reports::run::{evaluate, record};
 use careerbrew_reports::stories::{done_tasks, plan_files, watch_history};
@@ -84,26 +84,35 @@ fn repo_root() -> Option<PathBuf> {
     }
 }
 
-/// True for the one review failure Python is sure to have: a card review
-/// stamp with no zone, which `review.measure` cannot compare with its aware
-/// clock (TypeError). Every other input the review reads must be a served form.
-fn naive_card_review(r: &Reader, repo: &Path) -> Option<bool> {
+/// The exception `review.measure` is sure to raise on the tutor stamps: a
+/// stamp with no digit does not parse (ValueError), and a stamp with no zone
+/// does not compare with the aware clock (TypeError). None refuses: any other
+/// input the review reads must be a served form, and only one kind may occur.
+fn review_error(r: &Reader, repo: &Path) -> Option<&'static str> {
     goals(r, repo)?;
-    for attempt in r.rows(&r.path("tutor/attempts.jsonl"))? {
-        str_of(&attempt, "item")?;
-        need_number(get(&attempt, "score"))?;
-        aware(str_of(&attempt, "at")?)?;
-        get(&attempt, "rating")?;
+    let attempts = r.rows(&r.path("tutor/attempts.jsonl"))?;
+    for attempt in &attempts {
+        str_of(attempt, "item")?;
+        need_number(get(attempt, "score"))?;
     }
-    let mut naive = false;
-    for row in r.rows(&r.path("tutor/card-reviews.jsonl"))? {
-        match iso(str_of(&row, "at")?).ok()?? {
+    let reviews = r.rows(&r.path("tutor/card-reviews.jsonl"))?;
+    let (mut unparsed, mut naive) = (false, false);
+    for row in attempts.iter().chain(&reviews) {
+        let at = str_of(row, "at")?;
+        if !at.bytes().any(|byte| byte.is_ascii_digit()) {
+            unparsed = true;
+            continue;
+        }
+        match iso(at).ok()?? {
             Iso::Aware(_) => {}
             Iso::Naive(_) => naive = true,
         }
-        get(&row, "rating")?;
     }
-    Some(naive)
+    match (unparsed, naive) {
+        (true, false) => Some("ValueError"),
+        (false, true) => Some("TypeError"),
+        _ => None,
+    }
 }
 
 /// `review.run()`: the KEEP share of rows with a value, after appending the
@@ -117,16 +126,14 @@ fn review(
 ) -> Option<Option<Num>> {
     let Some(review) = evaluate(r, vault, clock, repo) else {
         // Left out only where Python leaves it out; any other input stops.
-        if !naive_card_review(r, repo)? {
-            return None;
-        }
+        let error = review_error(r, repo)?;
         if effects {
             careerbrew_tutor::emit(
                 &r.root,
                 "metrics.weekly.skip",
                 vec![
                     ("source_kind", Canon::Str("review".into())),
-                    ("error", Canon::Str("TypeError".into())),
+                    ("error", Canon::Str(error.into())),
                 ],
             )
             .ok()?;
