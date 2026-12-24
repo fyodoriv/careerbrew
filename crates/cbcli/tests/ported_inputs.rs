@@ -530,6 +530,8 @@ fn unrecognized_arguments_match_python() {
         &["checkup", "now"],
         &["changes", "one", "two"],
         &["time", "report", "--verbose"],
+        &["work", "priority", "set", "acme", "extra", "--rank", "2"],
+        &["work", "priority", "set", "--rank", "2", "acme", "extra"],
     ] {
         // The top parser's usage wraps at the width too.
         for columns in ["80", "50"] {

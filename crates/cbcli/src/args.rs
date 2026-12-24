@@ -230,6 +230,14 @@ fn bad_value(spec: &Spec, flag: &str, word: &str) -> Option<String> {
 /// The start of the one message that argparse's top parser words.
 pub(crate) const UNRECOGNIZED: &str = "unrecognized arguments: ";
 
+/// Whether every word so far is a value its positional takes.
+fn reads_all(positionals: &[&Spec], words: &[&str]) -> bool {
+    positionals
+        .iter()
+        .zip(words)
+        .all(|(spec, word)| value_of(spec, word).is_some())
+}
+
 /// Whether argparse would only set this word aside: a leaf command, and
 /// printable text its message shows as it is.
 fn sets_aside(reg: &Registry, name: &str, word: &str) -> bool {
@@ -356,7 +364,10 @@ pub(crate) fn parse_command(
             given.push(spec.flag?);
             if spec.kind == "flag" {
                 if let Some(value) = attached {
-                    if reg.exclusive.get(name).is_some() || !plain_word(value) {
+                    if reg.exclusive.get(name).is_some()
+                        || !plain_word(value)
+                        || !reads_all(&positionals, &words)
+                    {
                         return None;
                     }
                     return Some(Err(format!(
@@ -375,7 +386,10 @@ pub(crate) fn parse_command(
                     let next = rest.get(i).map(String::as_str);
                     // The end of the line or another long option.
                     if next.is_none_or(|word| word.starts_with("--") && word != "--") {
-                        if spec.many || reg.exclusive.get(name).is_some() {
+                        if spec.many
+                            || reg.exclusive.get(name).is_some()
+                            || !reads_all(&positionals, &words)
+                        {
                             return None;
                         }
                         return Some(Err(format!("argument {flag}: expected one argument")));
@@ -405,7 +419,11 @@ pub(crate) fn parse_command(
                 match value_of(spec, word) {
                     Some(value) => value,
                     // An exclusive group could report its conflict first.
-                    None if reg.exclusive.get(name).is_none() => {
+                    // argparse converts an earlier positional word first,
+                    // so a wrong one is the error it reports.
+                    None if reg.exclusive.get(name).is_none()
+                        && reads_all(&positionals, &words) =>
+                    {
                         return bad_value(spec, flag, word).map(Err)
                     }
                     None => return None,
@@ -488,11 +506,13 @@ pub(crate) fn parse_command(
             values.insert(spec.name.to_owned(), value);
         }
     }
-    // A command with no positional sets every plain word aside, in order
-    // with the unknown options only when there is one kind of them.
+    // A command whose positionals are absent, or all required single words,
+    // sets every further plain word aside, in order with the unknown options
+    // only when there is one kind of them.
     let spare: Vec<&str> = words.collect();
     if !spare.is_empty() {
-        if !positionals.is_empty()
+        if !positionals.iter().all(|s| s.required && !s.many)
+            || !tail.is_empty()
             || !extras.is_empty()
             || !spare.iter().all(|word| sets_aside(reg, name, word))
         {
