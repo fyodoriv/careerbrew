@@ -1937,6 +1937,8 @@ fn a_terminal_defers_full_question_json_and_repeated_pm_labels() {
             );
             assert!(!piped.stdout.contains("Alpha"), "{piped:?}");
         } else {
+            // The recorded answer signs the saved home, not a used one.
+            restore(&home);
             assert_same_tty(&home, args, route);
         }
     }
