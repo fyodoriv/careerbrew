@@ -48,12 +48,15 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         // `record_install` returns None at once when a switch is set or
         // `CAREERBREW_EVENTS=off`.
         "telemetry.record-install" => {
-            args.int("started")?;
-            if !matches!(args.text("ok"), Some("true" | "false")) {
-                return None;
-            }
+            let started = args.int("started")?;
+            let ok = match args.text("ok") {
+                Some("true") => true,
+                Some("false") => false,
+                _ => return None,
+            };
             if why.is_none() && ctx.env.caps.events_on {
-                return None;
+                let out = rust24::record_install(ctx, started, ok)?;
+                return super::said(out, &terms, super::Said::One);
             }
             "install numbers not recorded (an off switch is set)\n".to_owned()
         }

@@ -6562,6 +6562,102 @@ fn accept_consent(store: &Store, path: &Path, log: &Path) -> Option<()> {
     Some(())
 }
 
+/// `telemetry._emit_install()`: the one install event, after a yes, then
+/// the mark that stops a second one.
+fn emit_install(ctx: &Ctx, store: &Store, path: &Path, tier: &str) -> Option<()> {
+    let state = json_map(store, path)?;
+    let install = match get(&state, "install") {
+        Some(Canon::Map(install)) if !get(&state, "install_sent").is_some_and(truthy) => install,
+        _ => return Some(()),
+    };
+    let duration = match get(install, "duration_ms") {
+        Some(value @ Canon::Int(_)) => value.clone(),
+        _ => Canon::Int(0u64.into()),
+    };
+    let ok = matches!(get(install, "ok"), Some(Canon::Bool(true)));
+    super::unowned::emit_fields(
+        &ctx.root,
+        "careerbrew.install",
+        &[
+            ("duration_ms", duration),
+            ("ok", Canon::Bool(ok)),
+            ("tier", Canon::Str(tier.to_owned())),
+            ("story", Canon::Str("us-89".to_owned())),
+        ],
+    );
+    let mut next = json_map(store, path)?;
+    put(&mut next, "install_sent", Canon::Bool(true));
+    store.write_json_if_changed(path, &Canon::Map(next)).ok()?;
+    Some(())
+}
+
+/// `telemetry record-install` with no off switch: save the numbers, and
+/// emit them once when the saved answer is yes. None hands over before any
+/// write.
+pub(super) fn record_install(ctx: &Ctx, started: i64, ok: bool) -> Option<Outcome> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?;
+    let duration = i64::try_from(now.as_millis()).ok()?.checked_sub(started);
+    let Some(duration) = duration.filter(|ms| (0..=86_400_000).contains(ms)) else {
+        return said(
+            "error: --started must be a time in the last day, in epoch milliseconds\n".into(),
+            2,
+        );
+    };
+    let vault = vault_context()?;
+    let store = vault.store();
+    let path = ctx.root.join("telemetry.json");
+    let mut state = json_map(&store, &path)?;
+    let saved = "install numbers saved locally (they leave only after a yes)\n";
+    let kept = match get(&state, "install") {
+        Some(Canon::Map(install)) => Some((
+            !install.is_empty(),
+            matches!(get(install, "ok"), Some(Canon::Bool(true))),
+        )),
+        None | Some(Canon::Null) => None,
+        Some(_) => return None,
+    };
+    if get(&state, "install_sent").is_some_and(truthy) || kept.is_some_and(|(_, ok)| ok) {
+        let line = if kept.is_some_and(|(any, _)| any) {
+            saved
+        } else {
+            "install numbers not recorded (an off switch is set)\n"
+        };
+        return said(line.into(), 0);
+    }
+    let settings = stored_settings(&store)?;
+    let yes = matches!(
+        get(plain_map(&settings)?, "telemetry_consent"),
+        Some(Canon::Str(answer)) if answer == "yes"
+    );
+    // `_role()`: a role this cannot read for certain goes to Python.
+    let tier = match yes.then(|| posthog_refusal(ctx)) {
+        None => "",
+        Some(Some(None)) => "personal",
+        Some(Some(Some(CORPORATE_POSTHOG_REFUSAL))) => "corporate",
+        Some(_) => return None,
+    };
+    put(
+        &mut state,
+        "install",
+        Canon::Map(vec![
+            (
+                Canon::Str("duration_ms".into()),
+                Canon::Int((duration as u64).into()),
+            ),
+            (Canon::Str("ok".into()), Canon::Bool(ok)),
+        ]),
+    );
+    store
+        .write_json_if_changed(&path, &Canon::Map(state))
+        .ok()?;
+    if yes {
+        emit_install(ctx, &store, &path, tier)?;
+    }
+    said(saved.into(), 0)
+}
+
 /// The default destinations are PostHog. Leave company endpoints and
 /// ambiguous overrides to the Python transport, which checks each hop.
 pub(super) fn posthog_destination(variable: &str) -> bool {
@@ -6648,7 +6744,12 @@ fn telemetry_on(ctx: &Ctx) -> Option<Outcome> {
         && matches!(get(&state, "install"), Some(Canon::Map(_)))
         && off.is_empty()
         && ctx.env.caps.events_on;
-    if install_left {
+    if install_left
+        && matches!(
+            get(&state, "install"),
+            Some(Canon::Map(install)) if matches!(get(install, "duration_ms"), Some(Canon::Bool(_)))
+        )
+    {
         return None;
     }
     let blocked = telemetry_blocked(refusal, "yes")?;
@@ -6677,6 +6778,14 @@ fn telemetry_on(ctx: &Ctx) -> Option<Outcome> {
             "telemetry.on",
             "oserror",
             "could not record the consent time",
+        );
+    }
+    if install_left && emit_install(ctx, &store, &path, "personal").is_none() {
+        return cli_error(
+            ctx,
+            "telemetry.on",
+            "oserror",
+            "could not record the install event",
         );
     }
     said(

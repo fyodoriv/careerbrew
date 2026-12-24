@@ -5,7 +5,7 @@
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
-use common::{observe, strict, Setup, Side};
+use common::{observe, strict, with_env, Setup, Side};
 use oracle::{assert_same, prepare_setup};
 
 const NOW: &str = "2026-11-20T09:00:00";
@@ -137,4 +137,72 @@ fn telemetry_record_install_matches_python() {
         "install numbers not recorded (an off [REDACTED] is set)\n",
         "record-install with terms",
     );
+}
+
+/// With no off switch the numbers are saved, and after a yes they become
+/// the one install event. The duration is read from the clock, so the fresh
+/// cases compare everything but its digits.
+#[test]
+fn telemetry_record_install_without_a_switch_matches_python() {
+    strict(NOW);
+    let started = (std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis()
+        - 60_000)
+        .to_string();
+    let args = |started: &'static str| {
+        [
+            "telemetry",
+            "record-install",
+            "--started",
+            started,
+            "--ok",
+            "true",
+        ]
+    };
+    let started: &'static str = started.leak();
+    let digitless = |events: &[String]| -> Vec<String> {
+        events
+            .iter()
+            .map(|row| match row.split_once("\"duration_ms\":") {
+                Some((head, tail)) => {
+                    let tail = tail.trim_start_matches(|c: char| c == ' ' || c.is_ascii_digit());
+                    format!("{head}\"duration_ms\":{tail}")
+                }
+                None => row.clone(),
+            })
+            .collect()
+    };
+    let names = |files: &[String]| -> Vec<String> {
+        files
+            .iter()
+            .map(|line| line.split(' ').next().unwrap().to_owned())
+            .collect()
+    };
+    for (id, settings) in [
+        ("install-fresh", "{}\n"),
+        ("install-yes", "telemetry_consent: 'yes'\n"),
+    ] {
+        let files: &'static [(&'static str, &'static str)] =
+            Box::leak(Box::new([PLAIN, ("settings.yaml", settings)]));
+        let mut home = common::prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        with_env(&mut home, "DO_NOT_TRACK", "0");
+        let want = observe(&home, &args(started), &Side::Python);
+        let native = observe(&home, &args(started), &Side::Native);
+        assert_eq!(native.code, want.code, "{id}: exit");
+        assert_eq!(native.stdout, want.stdout, "{id}: stdout");
+        assert_eq!(names(&native.files), names(&want.files), "{id}: files");
+        assert_eq!(
+            digitless(&native.events),
+            digitless(&want.events),
+            "{id}: events"
+        );
+        // A time long past is the same error on both sides.
+        common::assert_same(&home, &args("1"), true, "record-install old");
+    }
 }

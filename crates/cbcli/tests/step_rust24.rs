@@ -4028,33 +4028,33 @@ fn telemetry_on_matches_python() {
         true,
         "telemetry.on install sent",
     );
+    let emit = telemetry_home(
+        "on-emit",
+        YES,
+        state(", \"install\": {\"duration_ms\": 5, \"ok\": true}, \"telemetry_consent_time\": \"2026-11-01T09:00:00Z\""),
+    );
+    same_env(
+        &emit,
+        &["telemetry", "on"],
+        TRACK_NO_KEY,
+        true,
+        "telemetry.on install event",
+    );
 }
 
 #[test]
 fn telemetry_on_refuses_before_any_write() {
     strict(NOW);
-    for (home, extra, label) in [
-        // The install event would leave now.
-        (
-            telemetry_home(
-                "on-emit",
-                YES,
-                state(", \"install\": {\"duration_ms\": 5, \"ok\": true}, \"telemetry_consent_time\": \"2026-11-01T09:00:00Z\""),
-            ),
-            TRACK_NO_KEY,
-            "telemetry.on install event",
-        ),
-        // A key from the Keychain.
-        (telemetry_home("on-keychain", YES, state(YES_TIME)), &[("DO_NOT_TRACK", "0")][..], "telemetry.on keychain"),
-    ] {
-        let mut before = Vec::new();
-        restore(&home);
-        walk(&home.data, &home.data, &mut before);
-        before.sort();
-        let direct = observe_env(&home, &["telemetry", "on"], &Side::Native, extra);
-        assert_eq!(direct.code, Some(64), "{label}");
-        assert_eq!(direct.files, before, "{label}: wrote before refusing");
-    }
+    // A key from the Keychain.
+    let home = telemetry_home("on-keychain", YES, state(YES_TIME));
+    let mut before = Vec::new();
+    restore(&home);
+    walk(&home.data, &home.data, &mut before);
+    before.sort();
+    let extra = [("DO_NOT_TRACK", "0")];
+    let direct = observe_env(&home, &["telemetry", "on"], &Side::Native, &extra);
+    assert_eq!(direct.code, Some(64), "telemetry.on keychain");
+    assert_eq!(direct.files, before, "telemetry.on keychain: wrote first");
 }
 
 /// Terms these commands print. `stale after` matches the flag name across
