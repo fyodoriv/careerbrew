@@ -310,40 +310,40 @@ pub(super) fn install(
     let store = vault.store();
     let lock_path = careerbrew_setup::plugins::lock_path(&ctx.root);
     let _guard = careerbrew_vault::lock::acquire_parent(&lock_path).ok()?;
-    let prepared = if let Some(old) = &existing {
-        let lock = careerbrew_setup::plugins::lock(&vault).ok()?;
-        let entries = careerbrew_setup::plugins::lock_entries(&lock).ok()?;
-        if entries.len() != 1 {
-            return None;
-        }
-        let prior = entries.get(old.name)?;
-        if old.pin.is_some() && prior.get("tag_oid")?.as_str() != old.pin {
+    let mut installed = plugin_install::read_installed(&ctx.root, &store)?;
+    let refresh = if let Some(old) = &existing {
+        let index = installed
+            .plugins
+            .iter()
+            .position(|plugin| plugin.name == old.name)?;
+        let prior = installed.plugins.remove(index);
+        if prior.entry.get("source")?.as_str()? != source
+            || (old.pin.is_some() && prior.entry.get("tag_oid")?.as_str() != old.pin)
+        {
             return failed("plugin lock changed during the release check; retry the command");
         }
-        plugin_install::prepare_source(
-            ctx,
-            &store,
-            checkout.to_str()?,
-            allow_exec,
-            Some((old.name, old.first)),
-            plugin_install::SourceMode::Git {
-                include_history: release.is_none(),
-            },
-        )?
+        if careerbrew_setup::plugins::tree_hash(&prior.root)
+            .ok()?
+            .as_str()
+            != prior.entry.get("tree_sha256")?.as_str()?
+        {
+            return failed("the installed plugin has local changes; review them before replacing the installed copy");
+        }
+        Some((old.name, old.first))
     } else {
-        let installed = plugin_install::read_installed(&ctx.root, &store)?;
-        plugin_install::prepare_source(
-            ctx,
-            &store,
-            checkout.to_str()?,
-            allow_exec,
-            None,
-            plugin_install::SourceMode::Git {
-                include_history: release.is_none(),
-            },
-        )?
-        .with_installed(ctx, &store, installed)?
+        None
     };
+    let prepared = plugin_install::prepare_source(
+        ctx,
+        &store,
+        checkout.to_str()?,
+        allow_exec,
+        refresh,
+        plugin_install::SourceMode::Git {
+            include_history: release.is_none(),
+        },
+    )?
+    .with_installed(ctx, &store, installed)?;
     let Some(after) = prepared.terms_after(ctx) else {
         return failed("could not read the plugin terms; check the terms file and local data key before retrying");
     };

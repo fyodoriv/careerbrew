@@ -1564,6 +1564,43 @@ fn signed_plugin_release_add_refresh_and_update_match_python() {
 }
 
 #[test]
+fn signed_update_preserves_another_installed_plugin() {
+    strict(NOW);
+    let mut home = signed_home::snapshot(true);
+    home.path.push_str(":/usr/bin:/bin");
+    let source = home
+        ._dir
+        .path()
+        .join("snap")
+        .join("home")
+        .join("other-source");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: other-demo\nversion: '1'\n",
+    )
+    .unwrap();
+    let source = home.home.join("other-source");
+    let run = |side| {
+        restore(&home);
+        let add = observe_current(
+            &home,
+            &["plugin", "add", source.to_str().unwrap()],
+            &Side::Python,
+        );
+        assert_eq!(add.code, Some(0), "{add:?}");
+        let got = observe_current(&home, &["plugin", "update", "demo", "v1"], side);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        assert!(home
+            .data
+            .join("plugins/other-demo/careerbrew-plugin.yaml")
+            .is_file());
+        got
+    };
+    assert_eq!(run(&Side::Native), run(&Side::Python));
+}
+
+#[test]
 fn update_refuses_a_valid_signature_on_a_moved_installed_tag() {
     strict(NOW);
     let mut signed = signed_home::snapshot(true);

@@ -12301,6 +12301,7 @@ A first command plugin writes the same YAML source fragment as Python and runs A
 Refresh can redeploy a local plugin's commands when the installed sources match the managed fragment.
 Adding a command plugin keeps the command sources of earlier plugins and checks ownership before deployment.
 A local extension refreshes after its base and sees the settings saved by earlier installs in that refresh.
+Updating a signed release preserves other installed plugins and stops if its installed copy has local changes.
 It checks configured clients against the deployer's report when clients are present.
 The evidence mover saves private records first, updates the shared local evidence file and reinstalls that copy.
 Without a local checkout, the evidence mover reports the skipped plugin files and leaves them intact.
