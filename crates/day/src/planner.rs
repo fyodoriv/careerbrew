@@ -1356,3 +1356,54 @@ pub fn iso_day(day: i64) -> String {
         .format("%Y-%m-%d")
         .to_string()
 }
+
+#[cfg(test)]
+mod calibration_tests {
+    use super::{tasks_from_rows, Inputs, Planner, Ratio};
+    use serde_json::json;
+    use std::collections::BTreeMap;
+
+    fn ratio(task: &str, value: f64, source: &str) -> Ratio {
+        Ratio {
+            value,
+            whole: false,
+            source: Some(source.to_owned()),
+            task: Some(task.to_owned()),
+        }
+    }
+
+    #[test]
+    fn calibration_uses_the_project_then_the_source_then_everyone() {
+        let rows = [
+            json!({"id": "new-billing", "title": "a", "source": "user"}),
+            json!({"id": "new-user", "title": "b", "source": "user"}),
+            json!({"id": "new-agent", "title": "c", "source": "agent"}),
+            json!({"id": "new-plugin", "title": "d", "source": "plugin"}),
+        ];
+        let mut inputs = Inputs::default();
+        inputs
+            .projects
+            .insert("new-billing".into(), "billing".into());
+        for id in ["b1", "b2", "b3"] {
+            inputs.projects.insert(id.into(), "billing".into());
+            inputs.ratios.push(ratio(id, 2.0, "user"));
+        }
+        for id in ["o1", "o2", "o3", "o4", "o5"] {
+            inputs.ratios.push(ratio(id, 1.0, "user"));
+        }
+        for id in ["g1", "g2", "g3"] {
+            inputs.ratios.push(ratio(id, 1.5, "agent"));
+        }
+        let planner = Planner {
+            tasks: tasks_from_rows(&rows).unwrap(),
+            ranked: Vec::new(),
+            gp: BTreeMap::new(),
+            inputs,
+        };
+        // The project's three rows, the user's eight, the agent's three, and
+        // everyone's eleven for a source with no rows.
+        let got: Vec<f64> = (0..4).map(|task| planner.cal(task)).collect();
+        assert_eq!(got, [2.0, 1.0, 1.5, 1.5]);
+        assert!((planner.global_cal().value - 1.5).abs() < f64::EPSILON);
+    }
+}

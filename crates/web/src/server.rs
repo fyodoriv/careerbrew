@@ -1579,6 +1579,8 @@ mod tests {
     fn route_names_never_hold_a_path_parameter() {
         assert_eq!(route_name("/api/library/secret-page"), "library.page");
         assert_eq!(route_name("/api/feed/asks"), "feed.asks");
+        let company = route_name("/api/interviews/Synthetic");
+        assert_eq!(company, "interviews.company");
         assert_eq!(route_name("/api/"), "api");
     }
 

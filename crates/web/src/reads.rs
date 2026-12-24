@@ -606,10 +606,25 @@ mod tests {
 
     #[test]
     fn the_registry_rows_are_the_actions() {
-        let J::Obj(items) = actions_get().unwrap() else {
-            panic!("an object");
-        };
-        assert_eq!(items[0].0, "actions");
-        assert!(matches!(&items[0].1, J::List(rows) if !rows.is_empty()));
+        let body: serde_json::Value =
+            serde_json::from_str(&crate::json::dumps(&actions_get().unwrap())).unwrap();
+        let rows = body["actions"].as_array().unwrap();
+        // The web catalog and the CLI's route list name the same actions, and
+        // each one runs from the web or says why it cannot.
+        let mut web = std::collections::BTreeSet::new();
+        for row in rows {
+            let name = row["name"].as_str().unwrap();
+            assert!(web.insert(name), "{name} is listed twice");
+            assert!(
+                row["ui"] == true || row["terminal_only"].is_string(),
+                "{name}"
+            );
+        }
+        let cli: std::collections::BTreeSet<_> = include_str!("../../../config/native-routes.txt")
+            .lines()
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .filter_map(|line| line.split(' ').next())
+            .collect();
+        assert_eq!(web, cli);
     }
 }
