@@ -210,6 +210,15 @@ pub fn settings_with_schedule(
     planner_settings(store, root, wide, layers, grading, false, false)
 }
 
+/// Day planning reads the selected promotion target and schedule.
+pub fn day_planning_settings(
+    store: &Store,
+    root: &Path,
+    layers: Option<careerbrew_setup::team_settings::Layers>,
+) -> Option<Cfg> {
+    planner_settings(store, root, true, layers, false, true, false)
+}
+
 /// Effective schedule and ranking for Today, Week and the planner in Focus.
 pub fn web_planner_settings(store: &Store, root: &Path) -> Option<Cfg> {
     let layers = careerbrew_career::strategy::team_layers(root)?;
@@ -621,24 +630,42 @@ pub fn no_plugin_outlook(store: &Store) -> Option<()> {
 
 /// Read local calendars and the web planner's supported Graph sources.
 pub fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::Calendar> {
-    let mut sources = Vec::new();
-    for (file, key) in [
-        ("work/sources.yaml", "sources"),
-        ("work/connectors.yaml", "connectors"),
-    ] {
-        sources.extend(source_rows(store, &root.join(file), &[key])?);
-    }
-    if plan.remote_calendars {
-        let plugins = careerbrew_setup::redaction::installed()?;
-        sources.extend(plugin_source_rows(store, &plugins)?);
+    let outlook = if plan.refresh_outlook && careerbrew_setup::plugins::lock_path(root).exists() {
+        careerbrew_feed::sources::inventory(root)
+            .ok()?
+            .iter()
+            .filter(|row| row["kind"] == "outlook")
+            .map(careerbrew_setup::value::to_canon)
+            .map(|row| match row {
+                Canon::Map(entries) => Some(entries),
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>()?
     } else {
-        no_plugin_outlook(store)?;
-    }
-    let outlook = sources
-        .into_iter()
-        .filter(|row| matches!(field(row, "kind"), Some(Canon::Str(kind)) if kind == "outlook"))
-        .collect::<Vec<_>>();
-    if !plan.remote_calendars && !outlook.is_empty() {
+        let mut sources = Vec::new();
+        for (file, key) in [
+            ("work/sources.yaml", "sources"),
+            ("work/connectors.yaml", "connectors"),
+        ] {
+            sources.extend(source_rows(store, &root.join(file), &[key])?);
+        }
+        if plan.remote_calendars {
+            let plugins = careerbrew_setup::redaction::installed()?;
+            sources.extend(plugin_source_rows(store, &plugins)?);
+        } else {
+            no_plugin_outlook(store)?;
+        }
+        sources
+            .into_iter()
+            .filter(|row| matches!(field(row, "kind"), Some(Canon::Str(kind)) if kind == "outlook"))
+            .collect::<Vec<_>>()
+    };
+    if (!plan.remote_calendars && !outlook.is_empty())
+        || (plan.refresh_outlook
+            && outlook.iter().any(|row| {
+                !matches!(field(row, "token"), Some(Canon::Str(token)) if !token.trim().is_empty())
+            }))
+    {
         return None;
     }
     if !root.join(meetings::FILE).exists() && outlook.is_empty() {
@@ -849,6 +876,8 @@ pub struct DayPlan {
     pub calendar_notes: bool,
     /// Read a configured Graph calendar while building the web planner.
     pub remote_calendars: bool,
+    /// This caller can return an error after a token refresh changes connector state.
+    pub refresh_outlook: bool,
     /// Task rows staged under the Inbox decision lock for a dry rebuild.
     pub task_rows: Option<Vec<serde_json::Value>>,
     /// Feed rows after applying a staged Inbox rule.
@@ -873,6 +902,7 @@ impl DayPlan {
             next_step: true,
             calendar_notes: true,
             remote_calendars: false,
+            refresh_outlook: false,
             task_rows: None,
             feed_rows: None,
             goal_queue: None,

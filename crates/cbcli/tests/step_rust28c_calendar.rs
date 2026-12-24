@@ -61,11 +61,6 @@ const REFERENCE: (&str, &str) = (
     "day/calendars.yaml",
     "calendars:\n- {kind: ics, url: 'op://synthetic/calendar/url'}\n",
 );
-const GRAPH: (&str, &str) = (
-    "day/calendars.yaml",
-    "calendars:\n- {kind: graph, token: 'keychain:careerbrew.graph.synthetic'}\n",
-);
-
 fn calendar(events: &[&str]) -> String {
     let mut out = String::from("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:synthetic\r\n");
     for (i, event) in events.iter().enumerate() {
@@ -145,6 +140,26 @@ const LOWER: &[&str] =
 /// A weekly night shift. On 2027-03-14 it still ends at 06:00 on the clock.
 const OVERNIGHT: &[&str] = &[
     "DTSTART;TZID=America/Toronto:20270227T220000|DTEND;TZID=America/Toronto:20270228T060000|RRULE:FREQ=WEEKLY;COUNT=5|SUMMARY:Synthetic night shift",
+];
+
+/// A title with every text escape a calendar export writes.
+const ESCAPED: &[&str] = &[
+    "DTSTART:20261130T100000Z|DTEND:20261130T110000Z|SUMMARY:Synthetic review\\, part one\\; path a\\\\b\\nsecond line",
+    "DTSTART:20261130T130000Z|DTEND:20261130T140000Z|summary;LANGUAGE=en:Synthetic lower\\, comma",
+];
+/// Extra dates with their own lengths, and a rule Python does not read.
+const PERIODS: &[&str] = &[
+    "DTSTART:20261123T100000Z|DTEND:20261123T103000Z|RDATE;VALUE=PERIOD:20261130T100000Z/20261130T113000Z,20261130T140000Z/PT45M|SUMMARY:Synthetic periods",
+];
+const EXCLUDED_RULE: &[&str] = &[
+    "DTSTART:20261129T120000Z|DTEND:20261129T123000Z|RRULE:FREQ=DAILY;COUNT=4|EXRULE:FREQ=DAILY;COUNT=2|SUMMARY:Synthetic exrule",
+];
+/// "This and future" edits: one moves later, one moves a day earlier.
+const ONWARD: &[&str] = &[
+    "UID:later|DTSTART:20261128T100000Z|DTEND:20261128T110000Z|RRULE:FREQ=DAILY;COUNT=6|SUMMARY:Synthetic daily",
+    "UID:later|RECURRENCE-ID;RANGE=THISANDFUTURE:20261129T100000Z|DTSTART:20261129T140000Z|DTEND:20261129T143000Z|SUMMARY:Synthetic moved on",
+    "UID:earlier|DTSTART:20261124T090000Z|DTEND:20261124T093000Z|RRULE:FREQ=WEEKLY;COUNT=4|SUMMARY:Synthetic weekly",
+    "UID:earlier|RECURRENCE-ID;RANGE=THISANDFUTURE:20261124T090000Z|DTSTART:20261123T160000Z|DTEND:20261123T170000Z|SUMMARY:Synthetic day earlier",
 ];
 
 const TWO_ZONES: &[&str] = &[
@@ -261,7 +276,6 @@ fn local_calendar_files_match_python() {
     for (id, files) in [
         ("calendar-link", &[PLAIN, UTC, TASKS, LINK]),
         ("calendar-reference", &[PLAIN, UTC, TASKS, REFERENCE]),
-        ("calendar-graph", &[PLAIN, UTC, TASKS, GRAPH]),
     ] {
         for args in FORMS {
             refuses(id, files, DAY, args);
@@ -274,12 +288,35 @@ fn local_calendar_files_match_python() {
     counts("calendar-moved", BASE, MOVED, 1);
     for (id, events) in [
         ("calendar-floating", FLOATING),
-        ("calendar-unknown-zone", UNKNOWN_ZONE),
         ("calendar-lower-case", LOWER),
+        ("calendar-escaped", ESCAPED),
+        ("calendar-periods", PERIODS),
+        ("calendar-exrule", EXCLUDED_RULE),
+        ("calendar-onward", ONWARD),
     ] {
         for args in FORMS {
-            refuses(id, BASE, events, args);
+            assert_same(&home(id, BASE, events), args, true, id);
         }
+    }
+    counts("calendar-periods", BASE, PERIODS, 2);
+    counts("calendar-onward", BASE, ONWARD, 2);
+    // A file written by hand can spell its markers in any case.
+    for args in FORMS {
+        let marked = home("calendar-markers", BASE, DAY);
+        // Each run restores the home from `snap`, so the text goes to both.
+        let snap = marked.home.parent().unwrap().with_file_name("snap");
+        for dir in [marked.home.clone(), snap.join("home")] {
+            let file = dir.join("work.ics");
+            let text = std::fs::read_to_string(&file)
+                .unwrap()
+                .replace("BEGIN:VEVENT", "Begin:vevent")
+                .replace("END:VCALENDAR", "end:vcalendar");
+            std::fs::write(&file, text).unwrap();
+        }
+        assert!(assert_same(&marked, args, true, "calendar-markers"));
+    }
+    for args in FORMS {
+        refuses("calendar-unknown-zone", BASE, UNKNOWN_ZONE, args);
     }
     // No workday at all: `work focus` must refuse before it saves a plan.
     // Python looks for the next workday without end, so only the native

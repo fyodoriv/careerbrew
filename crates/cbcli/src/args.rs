@@ -414,6 +414,9 @@ pub(crate) fn parse_command(
             let signed_limit = matches!(name, "report.list" | "jobs.interview-gaps")
                 && flag == "--top"
                 && spec.kind == "int";
+            let standup_stream = name == "work.standup"
+                && matches!(flag, "--rows" | "--talk" | "--extra" | "--proof")
+                && word == "-";
             let stdin_word = word == "-"
                 && matches!(
                     (name, flag),
@@ -422,7 +425,7 @@ pub(crate) fn parse_command(
                         | ("work.review-ask", "--check")
                         | ("work.proofs.save", "--file")
                 );
-            if word.starts_with('-') && !signed_limit && !stdin_word {
+            if word.starts_with('-') && !signed_limit && !standup_stream && !stdin_word {
                 return None;
             }
             let accepts_prd_exponent = name == "work.project.prd"

@@ -77,6 +77,372 @@
     "local_calendar_files_match_python#100": {
       "args": [
         "day",
+        "next"
+      ],
+      "label": "calendar-clock-change",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "day/plan-2027-03-13.json 609 55a6466b6329a8dd",
+          "day/suggestions.jsonl 49 e82b43cadffced21",
+          "settings.yaml 76 6b4fa74ec5038697",
+          "work/tasks.yaml 330 da594037dbd35105"
+        ],
+        "stdout": "next: Work on t003 now (90 min free).\nwhy: closes promotion gap ; impact 3\n"
+      },
+      "served": true,
+      "start": "1169da029ef13decad458bb1d935c4dc7291767f93dad593dc8c7ab4557bcce9"
+    },
+    "local_calendar_files_match_python#101": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "calendar-clock-change",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 6;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "day/plan-2027-03-13.json 609 55a6466b6329a8dd",
+          "settings.yaml 76 6b4fa74ec5038697",
+          "work/tasks.yaml 330 da594037dbd35105"
+        ],
+        "stdout": "Right now: t003\n  why: run in your terminal or open the Dashboard view\nToday: t003\n  why: run in your terminal or open the Dashboard view\nThis week: t001\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "5b640d789baf666d76512df5cf343069b243027b44048d70056b0386af3901b5"
+    },
+    "local_calendar_files_match_python#102": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "calendar-clock-change",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "day/plan-2027-03-13.json 609 55a6466b6329a8dd",
+          "settings.yaml 76 6b4fa74ec5038697",
+          "work/tasks.yaml 330 da594037dbd35105"
+        ],
+        "stdout": "plan for 2027-03-13: 1 meeting(s), 90 free min, 72 focus min, estimates x1.0\n  16:00-16:30  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  not today (no room): t001, t002, t004\n"
+      },
+      "served": true,
+      "start": "d21c8b1e9930c13400be40dbe58b0aca19ac150a8a2b63a61bcb1aa3596777f4"
+    },
+    "local_calendar_files_match_python#103": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "calendar-clock-change",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "day/plan-2027-03-13.json 609 55a6466b6329a8dd",
+          "day/suggestions.jsonl 49 e82b43cadffced21",
+          "settings.yaml 76 6b4fa74ec5038697",
+          "work/tasks.yaml 330 da594037dbd35105"
+        ],
+        "stdout": "next: Work on t003 now (90 min free).\nwhy: closes promotion gap ; impact 3\n"
+      },
+      "served": true,
+      "start": "1169da029ef13decad458bb1d935c4dc7291767f93dad593dc8c7ab4557bcce9"
+    },
+    "local_calendar_files_match_python#104": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "calendar-clock-change",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 2;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "day/plan-2027-03-14.json 1230 071aeee9774cc726",
+          "settings.yaml 76 6b4fa74ec5038697",
+          "work/tasks.yaml 330 da594037dbd35105"
+        ],
+        "stdout": "plan for 2027-03-14: 2 meeting(s), 390 free min, 312 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  13:05-13:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  13:40-14:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
+      },
+      "served": true,
+      "start": "900c40dc3a32febb54bfa887cd810d4fc6762d09345a6bd0e53b9fb6a6c5a2d3"
+    },
+    "local_calendar_files_match_python#105": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "calendar-clock-change",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 2;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "day/plan-2027-03-14.json 1230 071aeee9774cc726",
+          "day/suggestions.jsonl 49 103f0df3a77739a4",
+          "settings.yaml 76 6b4fa74ec5038697",
+          "work/tasks.yaml 330 da594037dbd35105"
+        ],
+        "stdout": "next: Work on t003 now (30 min free).\nwhy: closes promotion gap ; impact 3\n"
+      },
+      "served": true,
+      "start": "f35e91106d26b694882e54e319ad7f7409802ac7189512a8880a94127edda633"
+    },
+    "local_calendar_files_match_python#106": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "calendar-clock-change",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 2;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 2;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 6;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "day/plan-2027-03-14.json 1230 071aeee9774cc726",
+          "settings.yaml 76 6b4fa74ec5038697",
+          "work/tasks.yaml 330 da594037dbd35105"
+        ],
+        "stdout": "Right now: t003\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "e8e503e5369f498e85a5bab385a41f8743e8104c090461b70f3ed371d3bce0c9"
+    },
+    "local_calendar_files_match_python#107": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "calendar-clock-change",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 2;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "day/plan-2027-03-14.json 1230 071aeee9774cc726",
+          "settings.yaml 76 6b4fa74ec5038697",
+          "work/tasks.yaml 330 da594037dbd35105"
+        ],
+        "stdout": "plan for 2027-03-14: 2 meeting(s), 390 free min, 312 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  13:05-13:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  13:40-14:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
+      },
+      "served": true,
+      "start": "900c40dc3a32febb54bfa887cd810d4fc6762d09345a6bd0e53b9fb6a6c5a2d3"
+    },
+    "local_calendar_files_match_python#108": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "calendar-clock-change",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 2;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "day/plan-2027-03-14.json 1230 071aeee9774cc726",
+          "day/suggestions.jsonl 49 103f0df3a77739a4",
+          "settings.yaml 76 6b4fa74ec5038697",
+          "work/tasks.yaml 330 da594037dbd35105"
+        ],
+        "stdout": "next: Work on t003 now (30 min free).\nwhy: closes promotion gap ; impact 3\n"
+      },
+      "served": true,
+      "start": "f35e91106d26b694882e54e319ad7f7409802ac7189512a8880a94127edda633"
+    },
+    "local_calendar_files_match_python#109": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "calendar-overnight",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "day/plan-2027-03-14.json 1104 50556dc4aec7ae31",
+          "settings.yaml 76 6b4fa74ec5038697",
+          "work/tasks.yaml 330 da594037dbd35105"
+        ],
+        "stdout": "plan for 2027-03-14: 1 meeting(s), 510 free min, 408 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:40-12:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
+      },
+      "served": true,
+      "start": "c89a333d45a27be7aad477126e5cb5f40d89966f73e32d5a33039b69a433e87e"
+    },
+    "local_calendar_files_match_python#11": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "calendar-day",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "settings.yaml 31 475e0db891b60165",
+          "work/tasks.yaml 330 da594037dbd35105"
+        ],
+        "stdout": "next: Meeting in 5 min: skim its agenda and write one question.\n"
+      },
+      "served": true,
+      "start": "1f610b492581ab52b00d2ee4f6f53b58d71c0e0cb475359ef327f42ffbef3c51"
+    },
+    "local_calendar_files_match_python#110": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "calendar-overnight",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "settings.yaml 76 6b4fa74ec5038697",
+          "work/tasks.yaml 330 da594037dbd35105"
+        ],
+        "stdout": "next: You are in a meeting. Afterwards, log any decision with `careerbrew work note`.\n"
+      },
+      "served": true,
+      "start": "b2e3dc4cf9cbd7cffcdb1116390d9fc136b1b19fb0663848aad0e321dc55e736"
+    },
+    "local_calendar_files_match_python#111": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "calendar-overnight",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 6;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "settings.yaml 76 6b4fa74ec5038697",
+          "work/tasks.yaml 330 da594037dbd35105"
+        ],
+        "stdout": "Right now: see the web app\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "434652d5a78bdcdb554a84f964fe5a2c220cffa5c7e0a2ccb9ebde65e9df4f2e"
+    },
+    "local_calendar_files_match_python#112": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "calendar-overnight",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "day/plan-2027-03-14.json 1104 50556dc4aec7ae31",
+          "settings.yaml 76 6b4fa74ec5038697",
+          "work/tasks.yaml 330 da594037dbd35105"
+        ],
+        "stdout": "plan for 2027-03-14: 1 meeting(s), 510 free min, 408 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:40-12:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
+      },
+      "served": true,
+      "start": "c89a333d45a27be7aad477126e5cb5f40d89966f73e32d5a33039b69a433e87e"
+    },
+    "local_calendar_files_match_python#113": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "calendar-overnight",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "settings.yaml 76 6b4fa74ec5038697",
+          "work/tasks.yaml 330 da594037dbd35105"
+        ],
+        "stdout": "next: You are in a meeting. Afterwards, log any decision with `careerbrew work note`.\n"
+      },
+      "served": true,
+      "start": "b2e3dc4cf9cbd7cffcdb1116390d9fc136b1b19fb0663848aad0e321dc55e736"
+    },
+    "local_calendar_files_match_python#114": {
+      "args": [
+        "day",
         "plan"
       ],
       "label": "calendar-overnight",
@@ -98,7 +464,7 @@
       "served": true,
       "start": "8d0b5522042b8c5494d87af7a2a23a286b32eab44536c022290b4980b9943ef9"
     },
-    "local_calendar_files_match_python#101": {
+    "local_calendar_files_match_python#115": {
       "args": [
         "day",
         "next"
@@ -124,7 +490,7 @@
       "served": true,
       "start": "f08e777aceb560e0d198dd76f0047d77f0fb4e54c64607b203a3093c6376246d"
     },
-    "local_calendar_files_match_python#102": {
+    "local_calendar_files_match_python#116": {
       "args": [
         "work",
         "focus"
@@ -150,7 +516,7 @@
       "served": true,
       "start": "1a54bfd5c323fd7719ccfc6631a31269e24dec0b45cc6fad2c34a4b448102b08"
     },
-    "local_calendar_files_match_python#103": {
+    "local_calendar_files_match_python#117": {
       "args": [
         "day",
         "plan"
@@ -174,7 +540,7 @@
       "served": true,
       "start": "8d0b5522042b8c5494d87af7a2a23a286b32eab44536c022290b4980b9943ef9"
     },
-    "local_calendar_files_match_python#104": {
+    "local_calendar_files_match_python#118": {
       "args": [
         "day",
         "next"
@@ -199,28 +565,6 @@
       },
       "served": true,
       "start": "f08e777aceb560e0d198dd76f0047d77f0fb4e54c64607b203a3093c6376246d"
-    },
-    "local_calendar_files_match_python#11": {
-      "args": [
-        "day",
-        "next"
-      ],
-      "label": "calendar-day",
-      "python": {
-        "code": 0,
-        "events": [
-          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/calendars.yaml 65 12cccb8474d76f69",
-          "settings.yaml 31 475e0db891b60165",
-          "work/tasks.yaml 330 da594037dbd35105"
-        ],
-        "stdout": "next: Meeting in 5 min: skim its agenda and write one question.\n"
-      },
-      "served": true,
-      "start": "1f610b492581ab52b00d2ee4f6f53b58d71c0e0cb475359ef327f42ffbef3c51"
     },
     "local_calendar_files_match_python#12": {
       "args": [
@@ -481,7 +825,7 @@
         ],
         "stdout": "next: 60 min free: t003 fits.\nwhy: closes promotion gap ; impact 3\n"
       },
-      "served": false,
+      "served": true,
       "start": "51ccdf1a47ea5ff057354824b43e099b762a53f5c70829ee7aad372cbb610a10"
     },
     "local_calendar_files_match_python#22": {
@@ -1042,19 +1386,18 @@
       "python": {
         "code": 0,
         "events": [
-          "event\": \"secret.missing\";source_kind\": \"keychain\";v\": \"0.1.0\";",
-          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"filenotfounderror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
           "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
           "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "day/calendars.yaml 67 607cedfbe5f5a1e3",
-          "day/plan-2026-11-30.json 1003 930e1ea52ff44076",
+          "day/plan-2026-11-30.json 1002 d4b6de6f3740b491",
           "settings.yaml 31 475e0db891b60165",
           "work/tasks.yaml 330 da594037dbd35105"
         ],
-        "stdout": "plan for 2026-11-30: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:40-12:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n  calendar error ics: MissingSecretError\n"
+        "stdout": "plan for 2026-11-30: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:40-12:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n  calendar error ics: FileNotFoundError\n"
       },
       "served": false,
       "start": "ae8be5f9b3b39457db93199189e1d681c8df98fa36f68f7998372253eef3bc94"
@@ -1068,10 +1411,8 @@
       "python": {
         "code": 0,
         "events": [
-          "event\": \"secret.missing\";source_kind\": \"keychain\";v\": \"0.1.0\";",
-          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
-          "event\": \"secret.missing\";source_kind\": \"keychain\";v\": \"0.1.0\";",
-          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"filenotfounderror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"filenotfounderror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
           "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
           "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
@@ -1079,7 +1420,7 @@
           ".plaintext 0 cbf29ce484222325",
           "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
           "day/calendars.yaml 67 607cedfbe5f5a1e3",
-          "day/plan-2026-11-30.json 1003 930e1ea52ff44076",
+          "day/plan-2026-11-30.json 1002 d4b6de6f3740b491",
           "day/suggestions.jsonl 49 9e77372cb5a64acd",
           "settings.yaml 31 475e0db891b60165",
           "work/tasks.yaml 330 da594037dbd35105"
@@ -1098,35 +1439,25 @@
       "python": {
         "code": 0,
         "events": [
-          "event\": \"secret.missing\";source_kind\": \"keychain\";v\": \"0.1.0\";",
-          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
-          "event\": \"secret.missing\";source_kind\": \"keychain\";v\": \"0.1.0\";",
-          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"filenotfounderror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"filenotfounderror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
           "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
-          "event\": \"secret.missing\";source_kind\": \"keychain\";v\": \"0.1.0\";",
-          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"filenotfounderror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
           "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
-          "event\": \"secret.missing\";source_kind\": \"keychain\";v\": \"0.1.0\";",
-          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
-          "event\": \"secret.missing\";source_kind\": \"keychain\";v\": \"0.1.0\";",
-          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
-          "event\": \"secret.missing\";source_kind\": \"keychain\";v\": \"0.1.0\";",
-          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
-          "event\": \"secret.missing\";source_kind\": \"keychain\";v\": \"0.1.0\";",
-          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
-          "event\": \"secret.missing\";source_kind\": \"keychain\";v\": \"0.1.0\";",
-          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
-          "event\": \"secret.missing\";source_kind\": \"keychain\";v\": \"0.1.0\";",
-          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
-          "event\": \"secret.missing\";source_kind\": \"keychain\";v\": \"0.1.0\";",
-          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"filenotfounderror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"filenotfounderror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"filenotfounderror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"filenotfounderror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"filenotfounderror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"filenotfounderror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
+          "error\": \"filenotfounderror\";event\": \"calendar.error\";source_kind\": \"ics\";v\": \"0.1.0\";",
           "event\": \"work.focus\";horizons\": 6;status\": \"ok\";v\": \"0.1.0\";",
           "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "day/calendars.yaml 67 607cedfbe5f5a1e3",
-          "day/plan-2026-11-30.json 1003 930e1ea52ff44076",
+          "day/plan-2026-11-30.json 1002 d4b6de6f3740b491",
           "settings.yaml 31 475e0db891b60165",
           "work/tasks.yaml 330 da594037dbd35105"
         ],
@@ -1229,102 +1560,76 @@
         "day",
         "plan"
       ],
-      "label": "calendar-graph",
+      "label": "calendar-exdate",
       "python": {
         "code": 0,
         "events": [
-          "event\": \"secret.missing\";source_kind\": \"keychain\";v\": \"0.1.0\";",
-          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
           "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "day/calendars.yaml 73 f324a04692adad45",
-          "day/plan-2026-11-30.json 1005 6bbf44dc5887facb",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "day/plan-2026-11-30.json 1097 1f6917ef9c749700",
           "settings.yaml 31 475e0db891b60165",
           "work/tasks.yaml 330 da594037dbd35105"
         ],
-        "stdout": "plan for 2026-11-30: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:40-12:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n  calendar error graph: MissingSecretError\n"
+        "stdout": "plan for 2026-11-30: 1 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:40-12:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": false,
-      "start": "98feadc901096f6ebcde087aa93b2af99bc08a1c6cd311147b345425277a69b7"
+      "served": true,
+      "start": "64cf5f3146d44158430681751dd14275c18da2eb824b9bc8d90c37b71cbfb9b4"
     },
     "local_calendar_files_match_python#48": {
       "args": [
         "day",
         "next"
       ],
-      "label": "calendar-graph",
+      "label": "calendar-exdate",
       "python": {
         "code": 0,
         "events": [
-          "event\": \"secret.missing\";source_kind\": \"keychain\";v\": \"0.1.0\";",
-          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
-          "event\": \"secret.missing\";source_kind\": \"keychain\";v\": \"0.1.0\";",
-          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
           "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
-          "day/calendars.yaml 73 f324a04692adad45",
-          "day/plan-2026-11-30.json 1005 6bbf44dc5887facb",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "day/plan-2026-11-30.json 1097 1f6917ef9c749700",
           "day/suggestions.jsonl 49 9e77372cb5a64acd",
           "settings.yaml 31 475e0db891b60165",
           "work/tasks.yaml 330 da594037dbd35105"
         ],
-        "stdout": "next: Work on t001 now (510 min free).\nwhy: due 2026-12-02; closes promotion gap ; impact 5\n"
+        "stdout": "next: Work on t001 now (240 min free).\nwhy: due 2026-12-02; closes promotion gap ; impact 5\n"
       },
-      "served": false,
-      "start": "f3a77ee84f0ed29f535800ce329c0578dd072761746a5fc8b405d14083150780"
+      "served": true,
+      "start": "8fbddbfa4179e14cce45916d61d43b4f26755c6c8b1fd8ec2b3c07a4d0262c90"
     },
     "local_calendar_files_match_python#49": {
       "args": [
         "work",
         "focus"
       ],
-      "label": "calendar-graph",
+      "label": "calendar-exdate",
       "python": {
         "code": 0,
         "events": [
-          "event\": \"secret.missing\";source_kind\": \"keychain\";v\": \"0.1.0\";",
-          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
-          "event\": \"secret.missing\";source_kind\": \"keychain\";v\": \"0.1.0\";",
-          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
-          "event\": \"secret.missing\";source_kind\": \"keychain\";v\": \"0.1.0\";",
-          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
-          "event\": \"secret.missing\";source_kind\": \"keychain\";v\": \"0.1.0\";",
-          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
-          "event\": \"secret.missing\";source_kind\": \"keychain\";v\": \"0.1.0\";",
-          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
-          "event\": \"secret.missing\";source_kind\": \"keychain\";v\": \"0.1.0\";",
-          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
-          "event\": \"secret.missing\";source_kind\": \"keychain\";v\": \"0.1.0\";",
-          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
-          "event\": \"secret.missing\";source_kind\": \"keychain\";v\": \"0.1.0\";",
-          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
-          "event\": \"secret.missing\";source_kind\": \"keychain\";v\": \"0.1.0\";",
-          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
-          "event\": \"secret.missing\";source_kind\": \"keychain\";v\": \"0.1.0\";",
-          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
           "event\": \"work.focus\";horizons\": 6;status\": \"ok\";v\": \"0.1.0\";",
           "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "day/calendars.yaml 73 f324a04692adad45",
-          "day/plan-2026-11-30.json 1005 6bbf44dc5887facb",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "day/plan-2026-11-30.json 1097 1f6917ef9c749700",
           "settings.yaml 31 475e0db891b60165",
           "work/tasks.yaml 330 da594037dbd35105"
         ],
         "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": false,
-      "start": "695aa112fca2318bea10f86358770476061cc4230f8f5a009b555ca713082bd9"
+      "served": true,
+      "start": "fd6b7e6e8aa39f9179a84cd371bfa0b11f181364bb483de0e95d7f31d9257dd3"
     },
     "local_calendar_files_match_python#5": {
       "args": [
@@ -1402,10 +1707,60 @@
     },
     "local_calendar_files_match_python#52": {
       "args": [
+        "day",
+        "plan"
+      ],
+      "label": "calendar-moved",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "day/plan-2026-11-30.json 1098 b0e28c9fdfb842b9",
+          "settings.yaml 31 475e0db891b60165",
+          "work/tasks.yaml 330 da594037dbd35105"
+        ],
+        "stdout": "plan for 2026-11-30: 1 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:40-12:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
+      },
+      "served": true,
+      "start": "d62817f90598f714df1544a8ceeaf05ef32cfca75efcdfcf14cbe44d5464afa7"
+    },
+    "local_calendar_files_match_python#53": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "calendar-moved",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "day/plan-2026-11-30.json 1098 b0e28c9fdfb842b9",
+          "day/suggestions.jsonl 49 9e77372cb5a64acd",
+          "settings.yaml 31 475e0db891b60165",
+          "work/tasks.yaml 330 da594037dbd35105"
+        ],
+        "stdout": "next: Work on t001 now (300 min free).\nwhy: due 2026-12-02; closes promotion gap ; impact 5\n"
+      },
+      "served": true,
+      "start": "14b2fbd43f05cf9390cf9bdf334ab293915deba7e31020a266022c981c96a1b2"
+    },
+    "local_calendar_files_match_python#54": {
+      "args": [
         "work",
         "focus"
       ],
-      "label": "calendar-exdate",
+      "label": "calendar-moved",
       "python": {
         "code": 0,
         "events": [
@@ -1417,64 +1772,14 @@
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2026-11-30.json 1097 1f6917ef9c749700",
+          "day/plan-2026-11-30.json 1098 b0e28c9fdfb842b9",
           "settings.yaml 31 475e0db891b60165",
           "work/tasks.yaml 330 da594037dbd35105"
         ],
         "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
       "served": true,
-      "start": "fd6b7e6e8aa39f9179a84cd371bfa0b11f181364bb483de0e95d7f31d9257dd3"
-    },
-    "local_calendar_files_match_python#53": {
-      "args": [
-        "day",
-        "plan"
-      ],
-      "label": "calendar-exdate",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
-          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2026-11-30.json 1097 1f6917ef9c749700",
-          "settings.yaml 31 475e0db891b60165",
-          "work/tasks.yaml 330 da594037dbd35105"
-        ],
-        "stdout": "plan for 2026-11-30: 1 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:40-12:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
-      },
-      "served": true,
-      "start": "64cf5f3146d44158430681751dd14275c18da2eb824b9bc8d90c37b71cbfb9b4"
-    },
-    "local_calendar_files_match_python#54": {
-      "args": [
-        "day",
-        "next"
-      ],
-      "label": "calendar-exdate",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
-          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
-          "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2026-11-30.json 1097 1f6917ef9c749700",
-          "day/suggestions.jsonl 49 9e77372cb5a64acd",
-          "settings.yaml 31 475e0db891b60165",
-          "work/tasks.yaml 330 da594037dbd35105"
-        ],
-        "stdout": "next: Work on t001 now (240 min free).\nwhy: due 2026-12-02; closes promotion gap ; impact 5\n"
-      },
-      "served": true,
-      "start": "8fbddbfa4179e14cce45916d61d43b4f26755c6c8b1fd8ec2b3c07a4d0262c90"
+      "start": "4dfd6a2faf51409824e02c93bff1768b4c26733f573cd77e259bc32660b1b523"
     },
     "local_calendar_files_match_python#55": {
       "args": [
@@ -1528,29 +1833,27 @@
     },
     "local_calendar_files_match_python#57": {
       "args": [
-        "work",
-        "focus"
+        "day",
+        "plan"
       ],
-      "label": "calendar-moved",
+      "label": "calendar-exdate",
       "python": {
         "code": 0,
         "events": [
           "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
-          "event\": \"work.focus\";horizons\": 6;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2026-11-30.json 1098 b0e28c9fdfb842b9",
+          "day/plan-2026-11-30.json 1097 1f6917ef9c749700",
           "settings.yaml 31 475e0db891b60165",
           "work/tasks.yaml 330 da594037dbd35105"
         ],
-        "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+        "stdout": "plan for 2026-11-30: 1 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:40-12:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
       "served": true,
-      "start": "4dfd6a2faf51409824e02c93bff1768b4c26733f573cd77e259bc32660b1b523"
+      "start": "64cf5f3146d44158430681751dd14275c18da2eb824b9bc8d90c37b71cbfb9b4"
     },
     "local_calendar_files_match_python#58": {
       "args": [
@@ -1579,28 +1882,26 @@
     "local_calendar_files_match_python#59": {
       "args": [
         "day",
-        "next"
+        "plan"
       ],
-      "label": "calendar-moved",
+      "label": "calendar-floating",
       "python": {
         "code": 0,
         "events": [
           "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
-          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
           "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2026-11-30.json 1098 b0e28c9fdfb842b9",
-          "day/suggestions.jsonl 49 9e77372cb5a64acd",
+          "day/plan-2026-11-30.json 1101 1d73c5c2d524419f",
           "settings.yaml 31 475e0db891b60165",
           "work/tasks.yaml 330 da594037dbd35105"
         ],
-        "stdout": "next: Work on t001 now (300 min free).\nwhy: due 2026-12-02; closes promotion gap ; impact 5\n"
+        "stdout": "plan for 2026-11-30: 1 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  09:00-09:30  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  13:05-14:05  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
       "served": true,
-      "start": "14b2fbd43f05cf9390cf9bdf334ab293915deba7e31020a266022c981c96a1b2"
+      "start": "d1d7502f3bb783353cd0b2a76436292f6049a3b68e62940300868b11691314b4"
     },
     "local_calendar_files_match_python#6": {
       "args": [
@@ -1631,57 +1932,61 @@
     "local_calendar_files_match_python#60": {
       "args": [
         "day",
-        "plan"
+        "next"
       ],
-      "label": "calendar-exdate",
+      "label": "calendar-floating",
       "python": {
         "code": 0,
         "events": [
           "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
-          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
           "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2026-11-30.json 1097 1f6917ef9c749700",
+          "day/plan-2026-11-30.json 1101 1d73c5c2d524419f",
+          "day/suggestions.jsonl 49 e7a1ff3e89b4cf27",
           "settings.yaml 31 475e0db891b60165",
           "work/tasks.yaml 330 da594037dbd35105"
         ],
-        "stdout": "plan for 2026-11-30: 1 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:40-12:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
+        "stdout": "next: Work on t003 now (60 min free).\nwhy: closes promotion gap ; impact 3\n"
       },
       "served": true,
-      "start": "64cf5f3146d44158430681751dd14275c18da2eb824b9bc8d90c37b71cbfb9b4"
+      "start": "215b20c03619821614f164b711b03faf02a2cd6a6d1606db2f02f493e46a5cc8"
     },
     "local_calendar_files_match_python#61": {
       "args": [
-        "day",
-        "plan"
+        "work",
+        "focus"
       ],
-      "label": "calendar-moved",
+      "label": "calendar-floating",
       "python": {
         "code": 0,
         "events": [
           "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
-          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 6;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2026-11-30.json 1098 b0e28c9fdfb842b9",
+          "day/plan-2026-11-30.json 1101 1d73c5c2d524419f",
           "settings.yaml 31 475e0db891b60165",
           "work/tasks.yaml 330 da594037dbd35105"
         ],
-        "stdout": "plan for 2026-11-30: 1 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:40-12:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
+        "stdout": "Right now: t003\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
       "served": true,
-      "start": "d62817f90598f714df1544a8ceeaf05ef32cfca75efcdfcf14cbe44d5464afa7"
+      "start": "a7cd4e8e7354eec9bacba3d2df11b699ee91e8e4a57dd9336ca454ecfa361950"
     },
     "local_calendar_files_match_python#62": {
       "args": [
         "day",
         "plan"
       ],
-      "label": "calendar-floating",
+      "label": "calendar-lower-case",
       "python": {
         "code": 0,
         "events": [
@@ -1691,21 +1996,21 @@
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2026-11-30.json 1101 1d73c5c2d524419f",
+          "day/plan-2026-11-30.json 1084 921540c38801e4a8",
           "settings.yaml 31 475e0db891b60165",
           "work/tasks.yaml 330 da594037dbd35105"
         ],
         "stdout": "plan for 2026-11-30: 1 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  09:00-09:30  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  13:05-14:05  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": false,
-      "start": "d1d7502f3bb783353cd0b2a76436292f6049a3b68e62940300868b11691314b4"
+      "served": true,
+      "start": "b4e2aa6d64abea1011b21684838147181ce8a0bfd92fc8aae63be150bf52b83b"
     },
     "local_calendar_files_match_python#63": {
       "args": [
         "day",
         "next"
       ],
-      "label": "calendar-floating",
+      "label": "calendar-lower-case",
       "python": {
         "code": 0,
         "events": [
@@ -1716,22 +2021,22 @@
           ".plaintext 0 cbf29ce484222325",
           "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
           "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2026-11-30.json 1101 1d73c5c2d524419f",
+          "day/plan-2026-11-30.json 1084 921540c38801e4a8",
           "day/suggestions.jsonl 49 e7a1ff3e89b4cf27",
           "settings.yaml 31 475e0db891b60165",
           "work/tasks.yaml 330 da594037dbd35105"
         ],
         "stdout": "next: Work on t003 now (60 min free).\nwhy: closes promotion gap ; impact 3\n"
       },
-      "served": false,
-      "start": "215b20c03619821614f164b711b03faf02a2cd6a6d1606db2f02f493e46a5cc8"
+      "served": true,
+      "start": "4edfc5f2c08f48437986785c2fba745e33f83dda1ba325ef52aead865b153737"
     },
     "local_calendar_files_match_python#64": {
       "args": [
         "work",
         "focus"
       ],
-      "label": "calendar-floating",
+      "label": "calendar-lower-case",
       "python": {
         "code": 0,
         "events": [
@@ -1743,140 +2048,140 @@
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2026-11-30.json 1101 1d73c5c2d524419f",
+          "day/plan-2026-11-30.json 1084 921540c38801e4a8",
           "settings.yaml 31 475e0db891b60165",
           "work/tasks.yaml 330 da594037dbd35105"
         ],
         "stdout": "Right now: t003\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": false,
-      "start": "a7cd4e8e7354eec9bacba3d2df11b699ee91e8e4a57dd9336ca454ecfa361950"
+      "served": true,
+      "start": "57f4c5c9a2942801dac35f7805167918aa5e5e86b84ecca7689b1d32ddfca838"
     },
     "local_calendar_files_match_python#65": {
       "args": [
         "day",
         "plan"
       ],
-      "label": "calendar-unknown-zone",
+      "label": "calendar-escaped",
       "python": {
         "code": 0,
         "events": [
-          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 2;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
           "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2026-11-30.json 1100 4957f51fa08874dd",
+          "day/plan-2026-11-30.json 1266 867ee0117ded5df6",
           "settings.yaml 31 475e0db891b60165",
           "work/tasks.yaml 330 da594037dbd35105"
         ],
-        "stdout": "plan for 2026-11-30: 1 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  09:00-09:30  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  13:05-14:05  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
+        "stdout": "plan for 2026-11-30: 2 meeting(s), 390 free min, 312 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  09:00-09:30  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  14:00-15:00  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": false,
-      "start": "2df48ae71cc9d6b350cfdc3c84638697447de75bfd1e939a251fd7a5d24c997b"
+      "served": true,
+      "start": "d81422490c59c3e797b93b74811341320069e54c1a23724df1c74c29946f14b7"
     },
     "local_calendar_files_match_python#66": {
       "args": [
         "day",
         "next"
       ],
-      "label": "calendar-unknown-zone",
+      "label": "calendar-escaped",
       "python": {
         "code": 0,
         "events": [
-          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 2;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
           "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
           "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2026-11-30.json 1100 4957f51fa08874dd",
+          "day/plan-2026-11-30.json 1266 867ee0117ded5df6",
           "day/suggestions.jsonl 49 e7a1ff3e89b4cf27",
           "settings.yaml 31 475e0db891b60165",
           "work/tasks.yaml 330 da594037dbd35105"
         ],
         "stdout": "next: Work on t003 now (60 min free).\nwhy: closes promotion gap ; impact 3\n"
       },
-      "served": false,
-      "start": "dea0bee44178fb821acc2eb2a25c2b6949f2b875cbde5a0e42d193534de09272"
+      "served": true,
+      "start": "b5de42f00d97cd925b71ff36a4e6fc9fe87ae1bce278f7dc4db79887972d61ae"
     },
     "local_calendar_files_match_python#67": {
       "args": [
         "work",
         "focus"
       ],
-      "label": "calendar-unknown-zone",
+      "label": "calendar-escaped",
       "python": {
         "code": 0,
         "events": [
-          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 2;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 2;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
           "event\": \"work.focus\";horizons\": 6;status\": \"ok\";v\": \"0.1.0\";",
           "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2026-11-30.json 1100 4957f51fa08874dd",
+          "day/plan-2026-11-30.json 1266 867ee0117ded5df6",
           "settings.yaml 31 475e0db891b60165",
           "work/tasks.yaml 330 da594037dbd35105"
         ],
         "stdout": "Right now: t003\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": false,
-      "start": "98ad79c9a2977c26fcb15f391a71e55282b359477811e2bc61532434fd3479fa"
+      "served": true,
+      "start": "78add109341213337197b30017dd51d4756ced69ce7271a146855d87dda64d2f"
     },
     "local_calendar_files_match_python#68": {
       "args": [
         "day",
         "plan"
       ],
-      "label": "calendar-lower-case",
+      "label": "calendar-periods",
       "python": {
         "code": 0,
         "events": [
-          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 2;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
           "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2026-11-30.json 1084 921540c38801e4a8",
+          "day/plan-2026-11-30.json 1228 ee6dd9a61cb28327",
           "settings.yaml 31 475e0db891b60165",
           "work/tasks.yaml 330 da594037dbd35105"
         ],
-        "stdout": "plan for 2026-11-30: 1 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  09:00-09:30  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  13:05-14:05  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
+        "stdout": "plan for 2026-11-30: 2 meeting(s), 375 free min, 300 focus min, estimates x1.0\n  11:30-13:30  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  09:00-09:30  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  14:45-15:45  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": false,
-      "start": "b4e2aa6d64abea1011b21684838147181ce8a0bfd92fc8aae63be150bf52b83b"
+      "served": true,
+      "start": "9860951f98e9701c37192cac693cada9b9545f75bbd4dc4e671725c02c3bba6d"
     },
     "local_calendar_files_match_python#69": {
       "args": [
         "day",
         "next"
       ],
-      "label": "calendar-lower-case",
+      "label": "calendar-periods",
       "python": {
         "code": 0,
         "events": [
-          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 2;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
           "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
           "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2026-11-30.json 1084 921540c38801e4a8",
+          "day/plan-2026-11-30.json 1228 ee6dd9a61cb28327",
           "day/suggestions.jsonl 49 e7a1ff3e89b4cf27",
           "settings.yaml 31 475e0db891b60165",
           "work/tasks.yaml 330 da594037dbd35105"
         ],
         "stdout": "next: Work on t003 now (60 min free).\nwhy: closes promotion gap ; impact 3\n"
       },
-      "served": false,
-      "start": "4edfc5f2c08f48437986785c2fba745e33f83dda1ba325ef52aead865b153737"
+      "served": true,
+      "start": "2ed1bdc8dc3c4f447bd4aa08ad2c8386655d629cded72185e54a589dac130c7d"
     },
     "local_calendar_files_match_python#7": {
       "args": [
@@ -1909,33 +2214,33 @@
         "work",
         "focus"
       ],
-      "label": "calendar-lower-case",
+      "label": "calendar-periods",
       "python": {
         "code": 0,
         "events": [
-          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 2;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 2;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
           "event\": \"work.focus\";horizons\": 6;status\": \"ok\";v\": \"0.1.0\";",
           "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2026-11-30.json 1084 921540c38801e4a8",
+          "day/plan-2026-11-30.json 1228 ee6dd9a61cb28327",
           "settings.yaml 31 475e0db891b60165",
           "work/tasks.yaml 330 da594037dbd35105"
         ],
         "stdout": "Right now: t003\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": false,
-      "start": "57f4c5c9a2942801dac35f7805167918aa5e5e86b84ecca7689b1d32ddfca838"
+      "served": true,
+      "start": "bf9d29b0cda127b39b521eeb132b8391443fd754ace8a68f841228ebffba7808"
     },
     "local_calendar_files_match_python#71": {
       "args": [
         "day",
         "plan"
       ],
-      "label": "calendar-two-zones",
+      "label": "calendar-exrule",
       "python": {
         "code": 0,
         "events": [
@@ -1945,46 +2250,51 @@
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2026-11-30.json 1098 6b37ae8411aeabe6",
+          "day/plan-2026-11-30.json 1099 a7d28bc94aa40ca4",
           "settings.yaml 31 475e0db891b60165",
           "work/tasks.yaml 330 da594037dbd35105"
         ],
-        "stdout": "plan for 2026-11-30: 1 meeting(s), 390 free min, 312 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  13:05-13:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  13:40-14:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
+        "stdout": "plan for 2026-11-30: 1 meeting(s), 480 free min, 384 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  12:30-13:30  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": false,
-      "start": "c97902baea2ac3e7d3440c015b81f0471fbcf13b3faaaadea2453080cb0a33a9"
+      "served": true,
+      "start": "5f2fe8d54f495a03450c8d833d04e8a09d1eef80b44a2d91aa1baa57ccdbc739"
     },
     "local_calendar_files_match_python#72": {
       "args": [
         "day",
         "next"
       ],
-      "label": "calendar-two-zones",
+      "label": "calendar-exrule",
       "python": {
         "code": 0,
         "events": [
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
           "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
           "day/calendars.yaml 65 12cccb8474d76f69",
+          "day/plan-2026-11-30.json 1099 a7d28bc94aa40ca4",
+          "day/suggestions.jsonl 49 9e77372cb5a64acd",
           "settings.yaml 31 475e0db891b60165",
           "work/tasks.yaml 330 da594037dbd35105"
         ],
-        "stdout": "next: You are in a meeting. Afterwards, log any decision with `careerbrew work note`.\n"
+        "stdout": "next: Work on t001 now (180 min free).\nwhy: due 2026-12-02; closes promotion gap ; impact 5\n"
       },
-      "served": false,
-      "start": "013cb72cbb61bba9d1988d73c989be20344d4ffb8ade257c45db19f57f2337ff"
+      "served": true,
+      "start": "402a5f788deef849f717b024660676c46780c24a16daba2a6b21bc4da0ab8d7d"
     },
     "local_calendar_files_match_python#73": {
       "args": [
         "work",
         "focus"
       ],
-      "label": "calendar-two-zones",
+      "label": "calendar-exrule",
       "python": {
         "code": 0,
         "events": [
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
           "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
           "event\": \"work.focus\";horizons\": 6;status\": \"ok\";v\": \"0.1.0\";",
           "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
@@ -1992,165 +2302,162 @@
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "day/calendars.yaml 65 12cccb8474d76f69",
+          "day/plan-2026-11-30.json 1099 a7d28bc94aa40ca4",
           "settings.yaml 31 475e0db891b60165",
           "work/tasks.yaml 330 da594037dbd35105"
         ],
-        "stdout": "Right now: see the web app\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+        "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": false,
-      "start": "24c5f3f0585ec0b6fff589537cee5ea00f67e612b0c6326f1aac6e2a19f37f3a"
+      "served": true,
+      "start": "698974cfa5d73ca84cee8aa45e6a0add258d64c28d65bab583d0d43e76411f52"
     },
     "local_calendar_files_match_python#74": {
       "args": [
         "day",
         "plan"
       ],
-      "label": "calendar-date-exdate",
+      "label": "calendar-onward",
       "python": {
         "code": 0,
         "events": [
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 2;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
           "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2026-11-30.json 970 668decadfa40d0ad",
+          "day/plan-2026-11-30.json 1233 d11dcbbcb847b071",
           "settings.yaml 31 475e0db891b60165",
           "work/tasks.yaml 330 da594037dbd35105"
         ],
-        "stdout": "plan for 2026-11-30: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:40-12:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
+        "stdout": "plan for 2026-11-30: 2 meeting(s), 420 free min, 336 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:40-12:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": false,
-      "start": "334bdde1c3b261f4e6bf6a15d075873a7db3ca3ec0a66a2aced322f1c4863337"
+      "served": true,
+      "start": "66df769e695506b321488889301c068784e9733c9cb416f0a6496195a448c39b"
     },
     "local_calendar_files_match_python#75": {
       "args": [
         "day",
         "next"
       ],
-      "label": "calendar-date-exdate",
+      "label": "calendar-onward",
       "python": {
         "code": 0,
         "events": [
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 2;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
           "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
           "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2026-11-30.json 970 668decadfa40d0ad",
+          "day/plan-2026-11-30.json 1233 d11dcbbcb847b071",
           "day/suggestions.jsonl 49 9e77372cb5a64acd",
           "settings.yaml 31 475e0db891b60165",
           "work/tasks.yaml 330 da594037dbd35105"
         ],
-        "stdout": "next: Work on t001 now (510 min free).\nwhy: due 2026-12-02; closes promotion gap ; impact 5\n"
+        "stdout": "next: Work on t001 now (300 min free).\nwhy: due 2026-12-02; closes promotion gap ; impact 5\n"
       },
-      "served": false,
-      "start": "81b664f3effd8896664f41f75f0f434a1f82c0111e66d7f9f8b0545d0256f135"
+      "served": true,
+      "start": "dc63a2aca2675aff2505d50def141c5eb97461664c44cc6aca67bfaf80562c37"
     },
     "local_calendar_files_match_python#76": {
       "args": [
         "work",
         "focus"
       ],
-      "label": "calendar-date-exdate",
+      "label": "calendar-onward",
       "python": {
         "code": 0,
         "events": [
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 2;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 2;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
           "event\": \"work.focus\";horizons\": 6;status\": \"ok\";v\": \"0.1.0\";",
           "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2026-11-30.json 970 668decadfa40d0ad",
+          "day/plan-2026-11-30.json 1233 d11dcbbcb847b071",
           "settings.yaml 31 475e0db891b60165",
           "work/tasks.yaml 330 da594037dbd35105"
         ],
         "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": false,
-      "start": "a1f345f5fb6c571bab055f7402d34b7c2e01b473eb820e2b3f54c1005e424f87"
+      "served": true,
+      "start": "4a10a973356918b278cd553c4ebec32619dbff4a5d75717c9c69907821b24d07"
     },
     "local_calendar_files_match_python#77": {
       "args": [
         "day",
         "plan"
       ],
-      "label": "calendar-reversed",
+      "label": "calendar-periods",
       "python": {
         "code": 0,
         "events": [
-          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 2;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
           "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2026-11-30.json 1101 f83901db3f813617",
+          "day/plan-2026-11-30.json 1228 ee6dd9a61cb28327",
           "settings.yaml 31 475e0db891b60165",
           "work/tasks.yaml 330 da594037dbd35105"
         ],
-        "stdout": "plan for 2026-11-30: 1 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  09:00-09:30  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  13:05-14:05  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
+        "stdout": "plan for 2026-11-30: 2 meeting(s), 375 free min, 300 focus min, estimates x1.0\n  11:30-13:30  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  09:00-09:30  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  14:45-15:45  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": false,
-      "start": "cf65bbfad803026dac9ce05a5023250f6ba1e4a15a702ab143983752c1663119"
+      "served": true,
+      "start": "9860951f98e9701c37192cac693cada9b9545f75bbd4dc4e671725c02c3bba6d"
     },
     "local_calendar_files_match_python#78": {
       "args": [
         "day",
-        "next"
+        "plan"
       ],
-      "label": "calendar-reversed",
+      "label": "calendar-onward",
       "python": {
         "code": 0,
         "events": [
-          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
-          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          "event\": \"day.plan\";meetings\": 2;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
           "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2026-11-30.json 1101 f83901db3f813617",
-          "day/suggestions.jsonl 49 e7a1ff3e89b4cf27",
+          "day/plan-2026-11-30.json 1233 d11dcbbcb847b071",
           "settings.yaml 31 475e0db891b60165",
           "work/tasks.yaml 330 da594037dbd35105"
         ],
-        "stdout": "next: Work on t003 now (60 min free).\nwhy: closes promotion gap ; impact 3\n"
+        "stdout": "plan for 2026-11-30: 2 meeting(s), 420 free min, 336 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:40-12:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": false,
-      "start": "d219d6c9c556cb3167674865a445acc856ac4e39f8f4990685a42819e2d97c21"
+      "served": true,
+      "start": "66df769e695506b321488889301c068784e9733c9cb416f0a6496195a448c39b"
     },
     "local_calendar_files_match_python#79": {
       "args": [
-        "work",
-        "focus"
+        "day",
+        "plan"
       ],
-      "label": "calendar-reversed",
+      "label": "calendar-markers",
       "python": {
         "code": 0,
         "events": [
-          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
-          "event\": \"work.focus\";horizons\": 6;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          "event\": \"day.plan\";meetings\": 4;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2026-11-30.json 1101 f83901db3f813617",
+          "day/plan-2026-11-30.json 1483 6fd18f65bdc03a30",
           "settings.yaml 31 475e0db891b60165",
           "work/tasks.yaml 330 da594037dbd35105"
         ],
-        "stdout": "Right now: t003\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+        "stdout": "plan for 2026-11-30: 4 meeting(s), 390 free min, 312 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  09:00-09:30  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  14:00-15:00  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": false,
-      "start": "74b75c1dbe3333e528eda3cc6bdc52e2d5e8d68349ae30109979a30fa42fbd5f"
+      "served": true,
+      "start": "6ee9c16783988af2e69f4851631ebf0b66b5568f98c65f6c4ee7e3a694ff2afb"
     },
     "local_calendar_files_match_python#8": {
       "args": [
@@ -2179,6 +2486,382 @@
     "local_calendar_files_match_python#80": {
       "args": [
         "day",
+        "next"
+      ],
+      "label": "calendar-markers",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 4;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "day/plan-2026-11-30.json 1483 6fd18f65bdc03a30",
+          "day/suggestions.jsonl 49 e7a1ff3e89b4cf27",
+          "settings.yaml 31 475e0db891b60165",
+          "work/tasks.yaml 330 da594037dbd35105"
+        ],
+        "stdout": "next: Work on t003 now (60 min free).\nwhy: closes promotion gap ; impact 3\n"
+      },
+      "served": true,
+      "start": "32c8b55c94babbe9fcabacf045801976a3f5f5ada7461c4472341e9743a3294d"
+    },
+    "local_calendar_files_match_python#81": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "calendar-markers",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 4;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 4;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 6;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "day/plan-2026-11-30.json 1483 6fd18f65bdc03a30",
+          "settings.yaml 31 475e0db891b60165",
+          "work/tasks.yaml 330 da594037dbd35105"
+        ],
+        "stdout": "Right now: t003\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "0b6aeeb1db054a218eecd07a566ebe918d298aa43593dd368c4e9b2dde57c1b2"
+    },
+    "local_calendar_files_match_python#82": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "calendar-unknown-zone",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "day/plan-2026-11-30.json 1100 4957f51fa08874dd",
+          "settings.yaml 31 475e0db891b60165",
+          "work/tasks.yaml 330 da594037dbd35105"
+        ],
+        "stdout": "plan for 2026-11-30: 1 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  09:00-09:30  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  13:05-14:05  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
+      },
+      "served": false,
+      "start": "2df48ae71cc9d6b350cfdc3c84638697447de75bfd1e939a251fd7a5d24c997b"
+    },
+    "local_calendar_files_match_python#83": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "calendar-unknown-zone",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "day/plan-2026-11-30.json 1100 4957f51fa08874dd",
+          "day/suggestions.jsonl 49 e7a1ff3e89b4cf27",
+          "settings.yaml 31 475e0db891b60165",
+          "work/tasks.yaml 330 da594037dbd35105"
+        ],
+        "stdout": "next: Work on t003 now (60 min free).\nwhy: closes promotion gap ; impact 3\n"
+      },
+      "served": false,
+      "start": "dea0bee44178fb821acc2eb2a25c2b6949f2b875cbde5a0e42d193534de09272"
+    },
+    "local_calendar_files_match_python#84": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "calendar-unknown-zone",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 6;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "day/plan-2026-11-30.json 1100 4957f51fa08874dd",
+          "settings.yaml 31 475e0db891b60165",
+          "work/tasks.yaml 330 da594037dbd35105"
+        ],
+        "stdout": "Right now: t003\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": false,
+      "start": "98ad79c9a2977c26fcb15f391a71e55282b359477811e2bc61532434fd3479fa"
+    },
+    "local_calendar_files_match_python#85": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "calendar-two-zones",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "day/plan-2026-11-30.json 1098 6b37ae8411aeabe6",
+          "settings.yaml 31 475e0db891b60165",
+          "work/tasks.yaml 330 da594037dbd35105"
+        ],
+        "stdout": "plan for 2026-11-30: 1 meeting(s), 390 free min, 312 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  13:05-13:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  13:40-14:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
+      },
+      "served": false,
+      "start": "c97902baea2ac3e7d3440c015b81f0471fbcf13b3faaaadea2453080cb0a33a9"
+    },
+    "local_calendar_files_match_python#86": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "calendar-two-zones",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "settings.yaml 31 475e0db891b60165",
+          "work/tasks.yaml 330 da594037dbd35105"
+        ],
+        "stdout": "next: You are in a meeting. Afterwards, log any decision with `careerbrew work note`.\n"
+      },
+      "served": false,
+      "start": "013cb72cbb61bba9d1988d73c989be20344d4ffb8ade257c45db19f57f2337ff"
+    },
+    "local_calendar_files_match_python#87": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "calendar-two-zones",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 6;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "settings.yaml 31 475e0db891b60165",
+          "work/tasks.yaml 330 da594037dbd35105"
+        ],
+        "stdout": "Right now: see the web app\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": false,
+      "start": "24c5f3f0585ec0b6fff589537cee5ea00f67e612b0c6326f1aac6e2a19f37f3a"
+    },
+    "local_calendar_files_match_python#88": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "calendar-date-exdate",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "day/plan-2026-11-30.json 970 668decadfa40d0ad",
+          "settings.yaml 31 475e0db891b60165",
+          "work/tasks.yaml 330 da594037dbd35105"
+        ],
+        "stdout": "plan for 2026-11-30: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:40-12:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
+      },
+      "served": false,
+      "start": "334bdde1c3b261f4e6bf6a15d075873a7db3ca3ec0a66a2aced322f1c4863337"
+    },
+    "local_calendar_files_match_python#89": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "calendar-date-exdate",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "day/plan-2026-11-30.json 970 668decadfa40d0ad",
+          "day/suggestions.jsonl 49 9e77372cb5a64acd",
+          "settings.yaml 31 475e0db891b60165",
+          "work/tasks.yaml 330 da594037dbd35105"
+        ],
+        "stdout": "next: Work on t001 now (510 min free).\nwhy: due 2026-12-02; closes promotion gap ; impact 5\n"
+      },
+      "served": false,
+      "start": "81b664f3effd8896664f41f75f0f434a1f82c0111e66d7f9f8b0545d0256f135"
+    },
+    "local_calendar_files_match_python#9": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "calendar-day",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 4;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "day/plan-2026-11-30.json 1483 6fd18f65bdc03a30",
+          "day/suggestions.jsonl 49 e7a1ff3e89b4cf27",
+          "settings.yaml 31 475e0db891b60165",
+          "work/tasks.yaml 330 da594037dbd35105"
+        ],
+        "stdout": "next: Work on t003 now (60 min free).\nwhy: closes promotion gap ; impact 3\n"
+      },
+      "served": true,
+      "start": "56fccbdc22448e3df0a2e6fee74d21b0d1d9f9bfdeafeb236cd97054ab3f1789"
+    },
+    "local_calendar_files_match_python#90": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "calendar-date-exdate",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 6;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "day/plan-2026-11-30.json 970 668decadfa40d0ad",
+          "settings.yaml 31 475e0db891b60165",
+          "work/tasks.yaml 330 da594037dbd35105"
+        ],
+        "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": false,
+      "start": "a1f345f5fb6c571bab055f7402d34b7c2e01b473eb820e2b3f54c1005e424f87"
+    },
+    "local_calendar_files_match_python#91": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "calendar-reversed",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "day/plan-2026-11-30.json 1101 f83901db3f813617",
+          "settings.yaml 31 475e0db891b60165",
+          "work/tasks.yaml 330 da594037dbd35105"
+        ],
+        "stdout": "plan for 2026-11-30: 1 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  09:00-09:30  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  13:05-14:05  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
+      },
+      "served": false,
+      "start": "cf65bbfad803026dac9ce05a5023250f6ba1e4a15a702ab143983752c1663119"
+    },
+    "local_calendar_files_match_python#92": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "calendar-reversed",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "day/plan-2026-11-30.json 1101 f83901db3f813617",
+          "day/suggestions.jsonl 49 e7a1ff3e89b4cf27",
+          "settings.yaml 31 475e0db891b60165",
+          "work/tasks.yaml 330 da594037dbd35105"
+        ],
+        "stdout": "next: Work on t003 now (60 min free).\nwhy: closes promotion gap ; impact 3\n"
+      },
+      "served": false,
+      "start": "d219d6c9c556cb3167674865a445acc856ac4e39f8f4990685a42819e2d97c21"
+    },
+    "local_calendar_files_match_python#93": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "calendar-reversed",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 6;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 65 12cccb8474d76f69",
+          "day/plan-2026-11-30.json 1101 f83901db3f813617",
+          "settings.yaml 31 475e0db891b60165",
+          "work/tasks.yaml 330 da594037dbd35105"
+        ],
+        "stdout": "Right now: t003\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": false,
+      "start": "74b75c1dbe3333e528eda3cc6bdc52e2d5e8d68349ae30109979a30fa42fbd5f"
+    },
+    "local_calendar_files_match_python#94": {
+      "args": [
+        "day",
         "plan"
       ],
       "label": "calendar-until-date",
@@ -2200,7 +2883,7 @@
       "served": false,
       "start": "5005d416259b8951df133fb4121d0a499bc59f74f4cda06ec9f7897361934605"
     },
-    "local_calendar_files_match_python#81": {
+    "local_calendar_files_match_python#95": {
       "args": [
         "day",
         "next"
@@ -2226,7 +2909,7 @@
       "served": false,
       "start": "fc53095f83d0fc22bef663f8390e0321477122a5c9bc9a0a9514f105cbb53b2f"
     },
-    "local_calendar_files_match_python#82": {
+    "local_calendar_files_match_python#96": {
       "args": [
         "work",
         "focus"
@@ -2252,7 +2935,7 @@
       "served": false,
       "start": "ac2293c4e65b9526fcdf5da1df31634c6a8e1535ab774730395261764ef40f97"
     },
-    "local_calendar_files_match_python#83": {
+    "local_calendar_files_match_python#97": {
       "args": [
         "work",
         "focus"
@@ -2296,424 +2979,54 @@
       "served": true,
       "start": "d5d75da42cefa937cb51bb65e3e63cf005960db8faaa45ecf454bb3f1fb46ef8"
     },
-    "local_calendar_files_match_python#84": {
-      "args": [
-        "day",
-        "plan"
-      ],
-      "label": "calendar-clock-change",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 2;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
-          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2027-03-14.json 1230 071aeee9774cc726",
-          "settings.yaml 76 6b4fa74ec5038697",
-          "work/tasks.yaml 330 da594037dbd35105"
-        ],
-        "stdout": "plan for 2027-03-14: 2 meeting(s), 390 free min, 312 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  13:05-13:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  13:40-14:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
-      },
-      "served": true,
-      "start": "900c40dc3a32febb54bfa887cd810d4fc6762d09345a6bd0e53b9fb6a6c5a2d3"
-    },
-    "local_calendar_files_match_python#85": {
-      "args": [
-        "day",
-        "plan"
-      ],
-      "label": "calendar-clock-change",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
-          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2027-03-13.json 609 55a6466b6329a8dd",
-          "settings.yaml 76 6b4fa74ec5038697",
-          "work/tasks.yaml 330 da594037dbd35105"
-        ],
-        "stdout": "plan for 2027-03-13: 1 meeting(s), 90 free min, 72 focus min, estimates x1.0\n  16:00-16:30  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  not today (no room): t001, t002, t004\n"
-      },
-      "served": true,
-      "start": "d21c8b1e9930c13400be40dbe58b0aca19ac150a8a2b63a61bcb1aa3596777f4"
-    },
-    "local_calendar_files_match_python#86": {
-      "args": [
-        "day",
-        "next"
-      ],
-      "label": "calendar-clock-change",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
-          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
-          "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2027-03-13.json 609 55a6466b6329a8dd",
-          "day/suggestions.jsonl 49 e82b43cadffced21",
-          "settings.yaml 76 6b4fa74ec5038697",
-          "work/tasks.yaml 330 da594037dbd35105"
-        ],
-        "stdout": "next: Work on t003 now (90 min free).\nwhy: closes promotion gap ; impact 3\n"
-      },
-      "served": true,
-      "start": "1169da029ef13decad458bb1d935c4dc7291767f93dad593dc8c7ab4557bcce9"
-    },
-    "local_calendar_files_match_python#87": {
-      "args": [
-        "work",
-        "focus"
-      ],
-      "label": "calendar-clock-change",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
-          "event\": \"work.focus\";horizons\": 6;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2027-03-13.json 609 55a6466b6329a8dd",
-          "settings.yaml 76 6b4fa74ec5038697",
-          "work/tasks.yaml 330 da594037dbd35105"
-        ],
-        "stdout": "Right now: t003\n  why: run in your terminal or open the Dashboard view\nToday: t003\n  why: run in your terminal or open the Dashboard view\nThis week: t001\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
-      },
-      "served": true,
-      "start": "5b640d789baf666d76512df5cf343069b243027b44048d70056b0386af3901b5"
-    },
-    "local_calendar_files_match_python#88": {
-      "args": [
-        "day",
-        "plan"
-      ],
-      "label": "calendar-clock-change",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
-          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2027-03-13.json 609 55a6466b6329a8dd",
-          "settings.yaml 76 6b4fa74ec5038697",
-          "work/tasks.yaml 330 da594037dbd35105"
-        ],
-        "stdout": "plan for 2027-03-13: 1 meeting(s), 90 free min, 72 focus min, estimates x1.0\n  16:00-16:30  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  not today (no room): t001, t002, t004\n"
-      },
-      "served": true,
-      "start": "d21c8b1e9930c13400be40dbe58b0aca19ac150a8a2b63a61bcb1aa3596777f4"
-    },
-    "local_calendar_files_match_python#89": {
-      "args": [
-        "day",
-        "next"
-      ],
-      "label": "calendar-clock-change",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
-          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
-          "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2027-03-13.json 609 55a6466b6329a8dd",
-          "day/suggestions.jsonl 49 e82b43cadffced21",
-          "settings.yaml 76 6b4fa74ec5038697",
-          "work/tasks.yaml 330 da594037dbd35105"
-        ],
-        "stdout": "next: Work on t003 now (90 min free).\nwhy: closes promotion gap ; impact 3\n"
-      },
-      "served": true,
-      "start": "1169da029ef13decad458bb1d935c4dc7291767f93dad593dc8c7ab4557bcce9"
-    },
-    "local_calendar_files_match_python#9": {
-      "args": [
-        "day",
-        "next"
-      ],
-      "label": "calendar-day",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 4;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
-          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
-          "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2026-11-30.json 1483 6fd18f65bdc03a30",
-          "day/suggestions.jsonl 49 e7a1ff3e89b4cf27",
-          "settings.yaml 31 475e0db891b60165",
-          "work/tasks.yaml 330 da594037dbd35105"
-        ],
-        "stdout": "next: Work on t003 now (60 min free).\nwhy: closes promotion gap ; impact 3\n"
-      },
-      "served": true,
-      "start": "56fccbdc22448e3df0a2e6fee74d21b0d1d9f9bfdeafeb236cd97054ab3f1789"
-    },
-    "local_calendar_files_match_python#90": {
-      "args": [
-        "day",
-        "plan"
-      ],
-      "label": "calendar-clock-change",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 2;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
-          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2027-03-14.json 1230 071aeee9774cc726",
-          "settings.yaml 76 6b4fa74ec5038697",
-          "work/tasks.yaml 330 da594037dbd35105"
-        ],
-        "stdout": "plan for 2027-03-14: 2 meeting(s), 390 free min, 312 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  13:05-13:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  13:40-14:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
-      },
-      "served": true,
-      "start": "900c40dc3a32febb54bfa887cd810d4fc6762d09345a6bd0e53b9fb6a6c5a2d3"
-    },
-    "local_calendar_files_match_python#91": {
-      "args": [
-        "day",
-        "next"
-      ],
-      "label": "calendar-clock-change",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 2;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
-          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
-          "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2027-03-14.json 1230 071aeee9774cc726",
-          "day/suggestions.jsonl 49 103f0df3a77739a4",
-          "settings.yaml 76 6b4fa74ec5038697",
-          "work/tasks.yaml 330 da594037dbd35105"
-        ],
-        "stdout": "next: Work on t003 now (30 min free).\nwhy: closes promotion gap ; impact 3\n"
-      },
-      "served": true,
-      "start": "f35e91106d26b694882e54e319ad7f7409802ac7189512a8880a94127edda633"
-    },
-    "local_calendar_files_match_python#92": {
-      "args": [
-        "work",
-        "focus"
-      ],
-      "label": "calendar-clock-change",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 2;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 2;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
-          "event\": \"work.focus\";horizons\": 6;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2027-03-14.json 1230 071aeee9774cc726",
-          "settings.yaml 76 6b4fa74ec5038697",
-          "work/tasks.yaml 330 da594037dbd35105"
-        ],
-        "stdout": "Right now: t003\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
-      },
-      "served": true,
-      "start": "e8e503e5369f498e85a5bab385a41f8743e8104c090461b70f3ed371d3bce0c9"
-    },
-    "local_calendar_files_match_python#93": {
-      "args": [
-        "day",
-        "plan"
-      ],
-      "label": "calendar-clock-change",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 2;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
-          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2027-03-14.json 1230 071aeee9774cc726",
-          "settings.yaml 76 6b4fa74ec5038697",
-          "work/tasks.yaml 330 da594037dbd35105"
-        ],
-        "stdout": "plan for 2027-03-14: 2 meeting(s), 390 free min, 312 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  13:05-13:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  13:40-14:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
-      },
-      "served": true,
-      "start": "900c40dc3a32febb54bfa887cd810d4fc6762d09345a6bd0e53b9fb6a6c5a2d3"
-    },
-    "local_calendar_files_match_python#94": {
-      "args": [
-        "day",
-        "next"
-      ],
-      "label": "calendar-clock-change",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 2;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
-          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
-          "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2027-03-14.json 1230 071aeee9774cc726",
-          "day/suggestions.jsonl 49 103f0df3a77739a4",
-          "settings.yaml 76 6b4fa74ec5038697",
-          "work/tasks.yaml 330 da594037dbd35105"
-        ],
-        "stdout": "next: Work on t003 now (30 min free).\nwhy: closes promotion gap ; impact 3\n"
-      },
-      "served": true,
-      "start": "f35e91106d26b694882e54e319ad7f7409802ac7189512a8880a94127edda633"
-    },
-    "local_calendar_files_match_python#95": {
-      "args": [
-        "day",
-        "plan"
-      ],
-      "label": "calendar-overnight",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
-          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2027-03-14.json 1104 50556dc4aec7ae31",
-          "settings.yaml 76 6b4fa74ec5038697",
-          "work/tasks.yaml 330 da594037dbd35105"
-        ],
-        "stdout": "plan for 2027-03-14: 1 meeting(s), 510 free min, 408 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:40-12:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
-      },
-      "served": true,
-      "start": "c89a333d45a27be7aad477126e5cb5f40d89966f73e32d5a33039b69a433e87e"
-    },
-    "local_calendar_files_match_python#96": {
-      "args": [
-        "day",
-        "next"
-      ],
-      "label": "calendar-overnight",
-      "python": {
-        "code": 0,
-        "events": [
-          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/calendars.yaml 65 12cccb8474d76f69",
-          "settings.yaml 76 6b4fa74ec5038697",
-          "work/tasks.yaml 330 da594037dbd35105"
-        ],
-        "stdout": "next: You are in a meeting. Afterwards, log any decision with `careerbrew work note`.\n"
-      },
-      "served": true,
-      "start": "b2e3dc4cf9cbd7cffcdb1116390d9fc136b1b19fb0663848aad0e321dc55e736"
-    },
-    "local_calendar_files_match_python#97": {
-      "args": [
-        "work",
-        "focus"
-      ],
-      "label": "calendar-overnight",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
-          "event\": \"work.focus\";horizons\": 6;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/calendars.yaml 65 12cccb8474d76f69",
-          "settings.yaml 76 6b4fa74ec5038697",
-          "work/tasks.yaml 330 da594037dbd35105"
-        ],
-        "stdout": "Right now: see the web app\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
-      },
-      "served": true,
-      "start": "434652d5a78bdcdb554a84f964fe5a2c220cffa5c7e0a2ccb9ebde65e9df4f2e"
-    },
     "local_calendar_files_match_python#98": {
       "args": [
         "day",
         "plan"
       ],
-      "label": "calendar-overnight",
+      "label": "calendar-clock-change",
       "python": {
         "code": 0,
         "events": [
-          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 2;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
           "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "day/calendars.yaml 65 12cccb8474d76f69",
-          "day/plan-2027-03-14.json 1104 50556dc4aec7ae31",
+          "day/plan-2027-03-14.json 1230 071aeee9774cc726",
           "settings.yaml 76 6b4fa74ec5038697",
           "work/tasks.yaml 330 da594037dbd35105"
         ],
-        "stdout": "plan for 2027-03-14: 1 meeting(s), 510 free min, 408 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:40-12:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
+        "stdout": "plan for 2027-03-14: 2 meeting(s), 390 free min, 312 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  13:05-13:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  13:40-14:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
       "served": true,
-      "start": "c89a333d45a27be7aad477126e5cb5f40d89966f73e32d5a33039b69a433e87e"
+      "start": "900c40dc3a32febb54bfa887cd810d4fc6762d09345a6bd0e53b9fb6a6c5a2d3"
     },
     "local_calendar_files_match_python#99": {
       "args": [
         "day",
-        "next"
+        "plan"
       ],
-      "label": "calendar-overnight",
+      "label": "calendar-clock-change",
       "python": {
         "code": 0,
         "events": [
-          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "day/calendars.yaml 65 12cccb8474d76f69",
+          "day/plan-2027-03-13.json 609 55a6466b6329a8dd",
           "settings.yaml 76 6b4fa74ec5038697",
           "work/tasks.yaml 330 da594037dbd35105"
         ],
-        "stdout": "next: You are in a meeting. Afterwards, log any decision with `careerbrew work note`.\n"
+        "stdout": "plan for 2027-03-13: 1 meeting(s), 90 free min, 72 focus min, estimates x1.0\n  16:00-16:30  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  not today (no room): t001, t002, t004\n"
       },
       "served": true,
-      "start": "b2e3dc4cf9cbd7cffcdb1116390d9fc136b1b19fb0663848aad0e321dc55e736"
+      "start": "d21c8b1e9930c13400be40dbe58b0aca19ac150a8a2b63a61bcb1aa3596777f4"
     }
   },
-  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+  "revision": "afb7e2521e34af5455be8ce4c67edbfc6a34fa6a"
 }

@@ -95,10 +95,6 @@ const SPLIT_EVENT: (&str, &str) = (
 ",
 );
 /// A calendar source that only Python reads.
-const OUTLOOK: (&str, &str) = (
-    "work/sources.yaml",
-    "sources:\n- {kind: outlook, token: 'env:SYNTHETIC_OUTLOOK'}\n",
-);
 /// A ladder no native command serves.
 const OTHER_LADDER: (&str, &str) = ("settings.yaml", "run_pages: false\nladder: other\n");
 const LEARN: (&str, &str) = (
@@ -154,13 +150,6 @@ fn the_focus_build_matches_python() {
         });
         assert!(!assert_same(&home, args, false, "focus-refused"));
     }
-    // An Outlook source is a calendar: Python runs the command, before any write.
-    let home = common::prepare_setup(&Setup {
-        id: "focus-outlook",
-        cli: &[],
-        files: &[PLAIN, SETTINGS, TASKS, OUTLOOK],
-    });
-    common::assert_refused_unwritten(&home, &["work", "focus"], "focus-outlook");
     // A ref over two lines would slip past the redaction of each line. With no
     // private word the same home is served, so the word is why it is refused.
     // This part has no Python: the homes with no private word only prove that

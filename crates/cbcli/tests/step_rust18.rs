@@ -434,7 +434,7 @@ fn work_plan_matches_python() {
             ),
         ],
     });
-    refused(&old, &["work", "plan"], "work.plan old link field");
+    same(&old, &["work", "plan"], "work.plan old link field");
 }
 
 /// Negative control: two homes that differ give different results, so the
@@ -487,6 +487,36 @@ fn standup_home(id: &'static str, settings: &'static str) -> Home {
         cli: &[],
         files,
     })
+}
+
+#[test]
+fn work_plan_uses_legacy_links_and_week_dates_with_team_settings() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "plan-legacy-task",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-team"]],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("work/tasks.yaml", "tasks:\n- {id: t1, title: Review the synthetic draft, estimate_h: 1, due: '2026-W47-6', link: ' https://github.example.com/synthetic/test/pull/12 '}\n- {id: t2, title: Update synthetic notes, estimate_h: 1, due: 20261121}\n"),
+        ],
+    });
+    native_checkout(&mut home);
+    let manifest = home
+        ._dir
+        .path()
+        .join("snap/data/plugins/demo-team/careerbrew-plugin.yaml");
+    let existing = std::fs::read_to_string(&manifest).unwrap();
+    std::fs::write(
+        manifest,
+        format!("{existing}\nsettings_defaults:\n  work_start: '08:30'\n  project_priority: ['synthetic=synthetic/test']\n"),
+    )
+    .unwrap();
+    same(
+        &home,
+        &["work", "plan"],
+        "legacy source link and saved task dates",
+    );
 }
 
 #[test]
@@ -596,7 +626,7 @@ fn work_standup_saved_work_and_input_fallback() {
         files: &[ZONE, PLAIN, ("work/standup.json", ROWS_GROUPED)],
     });
     same(&grouped, &["work", "standup"], "work.standup groups");
-    refused(
+    same(
         &grouped,
         &["work", "standup", "--rows", "-", "--talk", "-"],
         "work.standup two stdin inputs",
@@ -701,6 +731,68 @@ fn standup_json_inputs_save_one_report() {
     );
     assert!(!home.data.join("work/standup.json").exists());
     assert!(!home.data.join("work/standup-notes.json").exists());
+}
+
+#[test]
+fn standup_reads_each_input_from_stdin_with_python_disabled() {
+    use std::io::{Seek, Write};
+
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "standup-stream",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            (
+                "rows.json",
+                r#"[{"title":"Rollout","owner":"me","key":"syn-12"}]"#,
+            ),
+            ("talk.json", r#"{"Rollout":["Next: review"]}"#),
+            (
+                "extra.json",
+                r#"[{"title":"Checked status","kind":"call","at":"2026-11-20T08:15","row":"Rollout"}]"#,
+            ),
+            (
+                "proof.json",
+                r#"{"Rollout":{"verdict":"pass","proofs":[{"source":"git","url":"https://example.com/12","checked_at":"2026-11-20T08:45"}]}}"#,
+            ),
+        ],
+    });
+    let options = [
+        ("--rows", "rows.json"),
+        ("--talk", "talk.json"),
+        ("--extra", "extra.json"),
+        ("--proof", "proof.json"),
+    ];
+    for (stream, name) in options {
+        restore(&home);
+        let text = std::fs::read(home.data.join(name)).unwrap();
+        let mut arguments = vec!["work".to_owned(), "standup".to_owned()];
+        for (flag, file) in options {
+            arguments.push(flag.to_owned());
+            arguments.push(if flag == stream {
+                "-".to_owned()
+            } else {
+                home.data.join(file).display().to_string()
+            });
+        }
+        let args = arguments.iter().map(String::as_str).collect::<Vec<_>>();
+        let observe = |side| {
+            restore(&home);
+            let mut stdin = tempfile::tempfile().unwrap();
+            stdin.write_all(&text).unwrap();
+            stdin.rewind().unwrap();
+            observe_configured(&home, &args, &side, |cmd| {
+                cmd.stdin(stdin)
+                    .env("CAREERBREW_NATIVE_PYTHON", home.home.join("no-python"));
+            })
+        };
+        let expected = observe(Side::Python);
+        assert_eq!(expected.code, Some(0), "{stream}: {expected:?}");
+        assert_eq!(observe(Side::Native), expected, "{stream}");
+        assert_eq!(observe(Side::Console), expected, "{stream}");
+    }
 }
 
 #[test]
@@ -886,9 +978,7 @@ const LOG_A: (&str, &str) = (
 );
 const LOG_B: (&str, &str) = ("day/log-2026-11-18.md", "# Work log 2026-11-18\n");
 
-/// "day.log": today, `--list` and kept days are served; another day with no
-/// kept log (Python builds and writes it), other date forms and a home with
-/// unknown day files refuse.
+/// Logs can be listed, read from disk, or built for a current or past day.
 #[test]
 fn day_log_matches_python() {
     strict(NOW);
@@ -945,10 +1035,30 @@ fn day_log_matches_python() {
         files: &[ZONE, PLAIN, LOG_A, LOG_B],
     });
     same(&dated, &["day", "log"], "day.log today");
-    refused(
+    same(
         &kept,
         &["day", "log", "--date", "20261119"],
         "day.log basic date form",
+    );
+    assert_same_tty(
+        &kept,
+        &["day", "log", "--date", "2026-11-19", "--show"],
+        "day.log kept owner text",
+    );
+    assert_same_tty(
+        &dated,
+        &["day", "log", "--show"],
+        "day.log current owner text",
+    );
+    same(
+        &dated,
+        &["day", "log", "--date", "2026-11-17"],
+        "day.log build a missing historical log",
+    );
+    same(
+        &dated,
+        &["day", "log", "--date", "2026-11-20"],
+        "day.log build an explicit current date",
     );
     refused(
         &kept,
@@ -1017,8 +1127,65 @@ fn day_log_matches_python() {
     );
 }
 
+#[test]
+fn day_log_shows_saved_and_rebuilt_text_with_a_plugin_grant() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "daylog-policy",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-team"]],
+        files: &[
+            ZONE,
+            PLAIN,
+            LOG_A,
+            ("sensitive-terms.txt", "Synthetic thing\n"),
+        ],
+    });
+    native_checkout(&mut home);
+    let manifest = home
+        ._dir
+        .path()
+        .join("snap/data/plugins/demo-team/careerbrew-plugin.yaml");
+    let current = std::fs::read_to_string(&manifest).unwrap();
+    std::fs::write(
+        &manifest,
+        format!("{current}\npolicy:\n  agent_may_read_business: true\n"),
+    )
+    .unwrap();
+    for args in [
+        &["day", "log", "--show"][..],
+        &["day", "log", "--date", "2026-11-19", "--show"],
+        &["day", "log", "--date", "2026-11-17", "--show"],
+    ] {
+        same(&home, args, "daylog visible under policy");
+    }
+}
+
 /// Negative control for "day.log": another kept day changes the listing,
 /// and the comparison sees it.
+#[test]
+fn focus_and_recorded_pm_grade_use_a_custom_ladder() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "focus-grade-custom-target",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\nladder: synthetic-ladder\ntarget_level: two\n"),
+            ("ladders/synthetic-ladder.yaml", USER_LADDER),
+            ("day/pm-2026-11-20.md", "Shipped the synthetic launch.\n"),
+            ("day/2026-11-20.jsonl", "{\"id\":\"change-1\",\"kind\":\"commit\",\"title\":\"Shipped the synthetic launch\",\"at\":\"2026-11-20T08:00:00Z\"}\n"),
+        ],
+    });
+    native_checkout(&mut home);
+    with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T09:00:00");
+    same(&home, &["work", "focus"], "focus uses the custom target");
+    assert_same_tty(&home, &["work", "focus"], "focus explains the missing note");
+    let args = ["day", "pm-grade", "--json", "--record"];
+    let (seen, _) = compare_live(&home, &args, true, "record against the custom target");
+    assert!(seen.stdout.contains("\"recorded\": 1"), "{seen:?}");
+    assert_same_tty(&home, &args, "owner sees the recorded grade source");
+}
+
 #[test]
 fn day_log_comparison_detects_a_planted_difference() {
     strict(NOW);

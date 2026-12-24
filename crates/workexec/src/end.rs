@@ -262,8 +262,9 @@ pub fn tick(root: &Path, at: DateTime<FixedOffset>, auto_end: bool) -> Result<Va
     Ok(out)
 }
 
-/// Claim or complete a wrap before clock end. Recheck the user's hold and
-/// schedule under the same lock used by `day wrap` to change them.
+/// Claim or complete a wrap. As Python does, a first pass after the end time
+/// still wraps. Recheck the user's hold and schedule under the same lock used
+/// by `day wrap` to change them.
 pub fn save_wrap(
     root: &Path,
     at: DateTime<FixedOffset>,
@@ -274,12 +275,11 @@ pub fn save_wrap(
     with_day_lock(root, day, || {
         let data = day_data(root, day)?;
         let control = control_of(&data);
-        let (starts, ends) = window(root, at, &control)?;
+        let (starts, _) = window(root, at, &control)?;
         if truthy(field(&data, "end"))
             || truthy(field(&control, "hold"))
             || starts != expected_start
             || at < starts
-            || at >= ends
         {
             return Ok(false);
         }
