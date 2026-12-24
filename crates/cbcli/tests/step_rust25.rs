@@ -81,6 +81,20 @@ fn refuses(setup: &Setup, args: &[&str], label: &str) {
     );
 }
 
+/// Each saving command, in a plaintext home, writes and prints what Python does.
+fn assert_saves(id: &'static str, files: &[(&'static str, &'static str)], commands: &[&[&str]]) {
+    let mut all = vec![(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")];
+    all.extend_from_slice(files);
+    let home = prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files: Box::leak(all.into_boxed_slice()),
+    });
+    for args in commands {
+        assert_same(&home, args, true, id);
+    }
+}
+
 #[test]
 fn web_rotate_token_matches_python() {
     strict(NOW);
@@ -220,31 +234,62 @@ fn indie_goal_matches_python() {
         true,
         "indie.goal plain json",
     );
-    // Writes goal.yaml through PyYAML: Python runs it.
-    refuses(
-        &Setup {
-            id: "goal-write",
-            cli: &[],
-            files: &[],
-        },
-        &["indie", "goal", "--yes", "--monthly", "1200"],
-        "indie.goal write",
+    assert_saves(
+        "goal-write",
+        &[],
+        &[
+            &["indie", "goal", "--yes", "--monthly", "1200"],
+            &[
+                "indie",
+                "goal",
+                "--yes",
+                "--monthly",
+                "99.5",
+                "--by",
+                "20271231",
+                "--json",
+            ],
+            &[
+                "indie",
+                "goal",
+                "--yes",
+                "--monthly",
+                "1e20",
+                "--by",
+                "2027-W52-5",
+            ],
+            &[
+                "indie",
+                "goal",
+                "--yes",
+                "--monthly",
+                "1000",
+                "--by",
+                "2027-13-01",
+            ],
+            &[
+                "indie",
+                "goal",
+                "--yes",
+                "--monthly",
+                "1000",
+                "--by",
+                "soon",
+            ],
+        ],
     );
     // 12.5 of 1000 is 1.25%: an exact tie for round(..., 1).
-    refuses(
-        &Setup {
-            id: "goal-tie",
-            cli: &[
-                &["indie", "goal", "--yes", "--monthly", "1000"],
-                &[
-                    "indie", "income", "--yes", "--month", "2026-10", "--amount", "12.5",
-                ],
+    let tie = prepare_setup(&Setup {
+        id: "goal-tie",
+        cli: &[
+            &["indie", "goal", "--yes", "--monthly", "1000"],
+            &[
+                "indie", "income", "--yes", "--month", "2026-10", "--amount", "12.5",
             ],
-            files: &[],
-        },
-        &["indie", "goal"],
-        "indie.goal tie",
-    );
+        ],
+        files: &[],
+    });
+    assert_same(&tie, &["indie", "goal"], true, "indie.goal tie");
     refuses(
         &Setup {
             id: "goal-corp",
@@ -317,17 +362,45 @@ fn indie_income_matches_python() {
         files: &[],
     });
     assert_same(&empty, &["indie", "income"], true, "indie.income none");
-    refuses(
-        &Setup {
-            id: "income-write",
-            cli: &[],
-            files: &[],
-        },
+    assert_saves(
+        "income-write",
+        &[BETS, MEASURES],
         &[
-            "indie", "income", "--yes", "--month", "2026-10", "--amount", "5",
+            &[
+                "indie", "income", "--yes", "--month", "2026-10", "--amount", "5",
+            ],
+            &[
+                "indie", "income", "--yes", "--month", "2026-09", "--amount", "0.25", "--bet",
+                "alpha", "--json",
+            ],
         ],
-        "indie.income write",
     );
+    // A sealed home stays sealed and holds the row Python writes.
+    let sealed = prepare_setup(&Setup {
+        id: "income-sealed",
+        cli: INCOME,
+        files: &[],
+    });
+    let args = &[
+        "indie", "income", "--yes", "--month", "2026-08", "--amount", "7",
+    ];
+    let read = || {
+        let path = sealed.data.join("indie/income.jsonl");
+        assert!(std::fs::read(&path)
+            .unwrap()
+            .starts_with(careerbrew_vault::MAGIC));
+        let keys = |create| key_for_data(&sealed.data, Path::new(&sealed.key), create);
+        Store::new(&sealed.data, true, &keys)
+            .read_text(&path, None, false)
+            .unwrap()
+            .unwrap()
+    };
+    let python = observe(&sealed, args, &Side::Python);
+    let expected = read();
+    let native = observe(&sealed, args, &Side::Native);
+    assert_eq!(native.code, Some(0));
+    assert_eq!(native.stdout, python.stdout);
+    assert_eq!(read(), expected);
     refuses(
         &Setup {
             id: "income-bad-row",

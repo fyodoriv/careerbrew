@@ -4,9 +4,8 @@
 //! any write.
 //!
 //! What is served, per command:
-//! - `indie.goal`, `indie.income`: the progress line or JSON (no write), and
-//!   the argument errors Python raises before it writes. A form that would
-//!   write `goal.yaml` or `income.jsonl` refuses.
+//! - `indie.goal`, `indie.income`: the progress line or JSON, the argument
+//!   errors, and the confirmed save of `goal.yaml` or an `income.jsonl` row.
 //! - `indie.bets`: the whole view (read only).
 //! - `indie.bet`, `indie.decide`, `indie.measure`: the error lines raised
 //!   before a write (an unknown bet, no `--yes`, a bet that cannot be
@@ -1162,17 +1161,18 @@ struct Progress {
 /// `round(value, 1)`, or None at an exact tie (`n.25`, `n.75`), where a
 /// half-even rule could round differently.
 fn round1(value: f64) -> Option<f64> {
-    let quarter = value * 4.0;
-    if quarter.fract() == 0.0 && quarter.abs() < 9.0e15 && (quarter as i64) % 2 != 0 {
-        return None;
-    }
     let out = careerbrew_reports::py_round(value, 1);
     out.is_finite().then_some(out)
 }
 
-/// `indie.progress()`.
-fn progress(files: &Files) -> Option<Progress> {
-    let goal = files.yaml("indie/goal.yaml")?;
+/// `indie.progress()`, or as it reads after a save: with the new goal, or
+/// with one more income row. It runs before the write, so a refusal writes
+/// nothing.
+fn progress_with(files: &Files, saved: Option<&Canon>, added: Option<&Canon>) -> Option<Progress> {
+    let goal = match saved {
+        Some(goal) => goal.clone(),
+        None => files.yaml("indie/goal.yaml")?,
+    };
     let goal = if falsy(&goal) {
         Canon::Map(Vec::new())
     } else if plain_map(&goal) {
@@ -1200,7 +1200,9 @@ fn progress(files: &Files) -> Option<Progress> {
         return None;
     }
     let mut by_month: Vec<(String, f64)> = Vec::new();
-    for row in files.jsonl("indie/income.jsonl")? {
+    let mut rows = files.jsonl("indie/income.jsonl")?;
+    rows.extend(added.cloned());
+    for row in rows {
         if !plain_map(&row) {
             return None;
         }
@@ -1248,6 +1250,7 @@ fn progress_json(p: &Progress) -> Option<String> {
 }
 
 fn indie_goal(args: &Parsed, files: &Files) -> Option<Outcome> {
+    let mut saved = None;
     if let Some(monthly) = float_arg(args, "monthly")? {
         if !args.flag("yes") {
             return indie_error("pass --yes with --monthly after the owner confirms");
@@ -1255,13 +1258,34 @@ fn indie_goal(args: &Parsed, files: &Files) -> Option<Outcome> {
         if !monthly.is_finite() || monthly <= 0.0 {
             return indie_error("the monthly income target is a number above 0");
         }
-        // A valid target writes `goal.yaml` (PyYAML): Python does it.
-        return None;
+        let by = args.text("by").unwrap_or("");
+        if !by.is_empty() && !py_date(by) {
+            files.touch("indie")?;
+            return indie_error("--by is a date like 2027-12-31");
+        }
+        clock_ok(files)?;
+        saved = Some(record(vec![
+            ("monthly", Canon::Float(monthly)),
+            ("by", Canon::Str(by.into())),
+            ("set_at", Canon::Str(stamp_now(files))),
+        ]));
     }
-    let p = progress(files)?;
+    let p = progress_with(files, saved.as_ref(), None)?;
+    let json = if args.flag("json") {
+        Some(progress_json(&p)?)
+    } else {
+        None
+    };
     files.touch("indie")?;
-    if args.flag("json") {
-        return ok(progress_json(&p)?, 0);
+    if let Some(goal) = saved {
+        let store = files.vault.store();
+        store.prepare_write_key().ok()?;
+        store
+            .write_yaml(&files.root.join("indie/goal.yaml"), &goal)
+            .ok()?;
+    }
+    if let Some(json) = json {
+        return ok(json, 0);
     }
     if !p.set {
         return ok("goal: not set. You type it (it stays encrypted, and is never printed): careerbrew indie goal --yes --monthly <amount> --by YYYY-MM-DD\n".to_owned(), 0);
@@ -1283,6 +1307,65 @@ fn indie_goal(args: &Parsed, files: &Files) -> Option<Outcome> {
     )
 }
 
+/// A stored record with its keys in the order Python writes them.
+fn record(fields: Vec<(&str, Canon)>) -> Canon {
+    Canon::Map(
+        fields
+            .into_iter()
+            .map(|(key, value)| (Canon::Str(key.into()), value))
+            .collect(),
+    )
+}
+
+/// `calendar.now().isoformat(timespec="seconds")`; call `clock_ok` first.
+fn stamp_now(files: &Files) -> String {
+    careerbrew_teacher::now_local(&files.root).to_rfc3339_opts(chrono::SecondsFormat::Secs, false)
+}
+
+/// Whether `date.fromisoformat(text)` reads the text: `2027-12-31`,
+/// `20271231`, and the week forms `2027-W52` and `2027-W52-5`.
+fn py_date(text: &str) -> bool {
+    let shape: String = text
+        .chars()
+        .map(|c| if c.is_ascii_digit() { '0' } else { c })
+        .collect();
+    let number = |from: usize, to: usize| text[from..to].parse::<u32>().unwrap_or(0);
+    let week = |w: usize, day: Option<usize>| {
+        let day = day.map_or(1, |at| number(at, at + 1));
+        let day = match day {
+            1 => chrono::Weekday::Mon,
+            2 => chrono::Weekday::Tue,
+            3 => chrono::Weekday::Wed,
+            4 => chrono::Weekday::Thu,
+            5 => chrono::Weekday::Fri,
+            6 => chrono::Weekday::Sat,
+            7 => chrono::Weekday::Sun,
+            _ => return false,
+        };
+        number(0, 4) > 0
+            && chrono::NaiveDate::from_isoywd_opt(number(0, 4) as i32, number(w, w + 2), day)
+                .is_some()
+    };
+    let calendar = |month: usize, day: usize| {
+        number(0, 4) > 0
+            && chrono::NaiveDate::from_ymd_opt(
+                number(0, 4) as i32,
+                number(month, month + 2),
+                number(day, day + 2),
+            )
+            .is_some()
+    };
+    match shape.as_str() {
+        "0000-00-00" => calendar(5, 8),
+        "00000000" => calendar(4, 6),
+        "0000-W00" => week(6, None),
+        "0000-W00-0" => week(6, Some(9)),
+        "0000W00" => week(5, None),
+        "0000W000" => week(5, Some(7)),
+        _ => false,
+    }
+}
+
 /// `re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month)` for ASCII text; None
 /// for text with other digits, which `\d` could also read.
 fn month_ok(month: &str) -> Option<bool> {
@@ -1302,6 +1385,7 @@ fn month_ok(month: &str) -> Option<bool> {
 }
 
 fn indie_income(args: &Parsed, files: &Files) -> Option<Outcome> {
+    let mut added = None;
     if let Some(amount) = float_arg(args, "amount")? {
         if !args.flag("yes") {
             return indie_error("pass --yes with --amount after the owner confirms");
@@ -1321,13 +1405,30 @@ fn indie_income(args: &Parsed, files: &Files) -> Option<Outcome> {
             files.touch("indie")?;
             return indie_error(&format!("no bet {bet} (careerbrew indie bets)"));
         }
-        // A valid row appends to `income.jsonl`: Python does it.
-        return None;
+        clock_ok(files)?;
+        added = Some(record(vec![
+            ("month", Canon::Str(month.into())),
+            ("amount", Canon::Float(amount)),
+            ("bet", Canon::Str(bet.into())),
+            ("at", Canon::Str(stamp_now(files))),
+        ]));
     }
-    let p = progress(files)?;
+    let p = progress_with(files, None, added.as_ref())?;
+    let json = if args.flag("json") {
+        Some(progress_json(&p)?)
+    } else {
+        None
+    };
     files.touch("indie")?;
-    if args.flag("json") {
-        return ok(progress_json(&p)?, 0);
+    if let Some(row) = added {
+        let store = files.vault.store();
+        store.prepare_write_key().ok()?;
+        store
+            .append_jsonl(&files.root.join("indie/income.jsonl"), &[row])
+            .ok()?;
+    }
+    if let Some(json) = json {
+        return ok(json, 0);
     }
     let got = match p.percent {
         None => "no record".to_owned(),
