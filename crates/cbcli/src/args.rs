@@ -184,14 +184,18 @@ pub(crate) fn takes_value(reg: &Registry, name: &str, flag: &str) -> bool {
         })
 }
 
+/// Text whose Python `repr` is the text in quotes.
+fn plain_word(word: &str) -> bool {
+    !word.is_empty()
+        && word
+            .chars()
+            .all(|c| (' '..='~').contains(&c) && !matches!(c, '\'' | '\\'))
+}
+
 /// argparse's message for one wrong value of a flag. None for a value
 /// whose `repr` needs escapes, and for a kind it words another way.
 fn bad_value(spec: &Spec, flag: &str, word: &str) -> Option<String> {
-    let plain = !word.is_empty()
-        && word
-            .chars()
-            .all(|c| (' '..='~').contains(&c) && !matches!(c, '\'' | '\\'));
-    if !plain {
+    if !plain_word(word) {
         return None;
     }
     match &spec.choices {
@@ -326,7 +330,19 @@ pub(crate) fn parse_command(
                         i += 1;
                         continue;
                     };
-                    if near.next().is_some() || "--help".starts_with(flag) {
+                    if let Some(second) = near.next() {
+                        let mut all = vec![spec.flag?, second.flag?];
+                        all.extend(near.filter_map(|s| s.flag));
+                        // `--help` is an option of every parser too.
+                        if "--help".starts_with(flag) || !plain_word(arg) {
+                            return None;
+                        }
+                        return Some(Err(format!(
+                            "ambiguous option: {arg} could match {}",
+                            all.join(", ")
+                        )));
+                    }
+                    if "--help".starts_with(flag) {
                         return None;
                     }
                     spec
@@ -339,8 +355,13 @@ pub(crate) fn parse_command(
                 || (trailing_list && !words.is_empty() && words.len() >= inner.len());
             given.push(spec.flag?);
             if spec.kind == "flag" {
-                if attached.is_some() {
-                    return None;
+                if let Some(value) = attached {
+                    if reg.exclusive.get(name).is_some() || !plain_word(value) {
+                        return None;
+                    }
+                    return Some(Err(format!(
+                        "argument {flag}: ignored explicit argument '{value}'"
+                    )));
                 }
                 values.insert(spec.name.to_owned(), Value::Flag(true));
                 i += 1;
@@ -445,7 +466,26 @@ pub(crate) fn parse_command(
             }
             values.insert(spec.name.to_owned(), Value::List(rest));
         } else if let Some(word) = words.next() {
-            values.insert(spec.name.to_owned(), value_of(spec, word)?);
+            let Some(value) = value_of(spec, word) else {
+                // argparse names it by the metavar the usage shows, or by
+                // its destination when the usage lists the choices.
+                if reg.exclusive.get(name).is_some() || positionals.len() != 1 {
+                    return None;
+                }
+                let usage = reg.help(&name.replace('.', " "))?.split_once("\n\n")?.0;
+                let listed = spec
+                    .choices
+                    .as_ref()
+                    .map(|choices| format!("{{{}}}", choices.join(",")));
+                let named = usage
+                    .split(|c: char| c.is_whitespace() || "[]".contains(c))
+                    .any(|word| word == spec.name || listed.as_deref() == Some(word));
+                if !named {
+                    return None;
+                }
+                return bad_value(spec, spec.name, word).map(Err);
+            };
+            values.insert(spec.name.to_owned(), value);
         }
     }
     // A command with no positional sets every plain word aside, in order

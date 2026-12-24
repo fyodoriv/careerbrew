@@ -261,6 +261,21 @@ fn parser_errors_match_python_at_other_widths() {
             }
         }
     }
+    // A switch with a value, a prefix of two flags, a wrong positional.
+    cases.push(["checkup", "--offline=yes"].map(str::to_owned).to_vec());
+    cases.push(["indie", "review", "--json=1"].map(str::to_owned).to_vec());
+    cases.push(["start", "--no-w"].map(str::to_owned).to_vec());
+    // Every command whose one positional lists choices.
+    for row in &reg.rows {
+        let name = row.get("name").and_then(|n| n.as_str()).unwrap();
+        let args = row.get("args").and_then(|a| a.as_array()).unwrap();
+        let positional: Vec<_> = args.iter().filter(|a| a.get("flag").is_none()).collect();
+        if positional.len() == 1 && positional[0].get("choices").is_some() {
+            let mut case: Vec<String> = name.split('.').map(str::to_owned).collect();
+            case.push("zz".to_owned());
+            cases.push(case);
+        }
+    }
     // A flag with no value after it.
     cases.push(["indie", "review", "--weeks"].map(str::to_owned).to_vec());
     cases.push(
