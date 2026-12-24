@@ -661,7 +661,7 @@ fn local_add_preserves_another_plugin_and_uses_its_redaction_terms() {
     assert_eq!(run(&Side::Native), run(&Side::Python));
 
     prepare(&h, &args);
-    let moved = h._dir.path().join("snap/home/moved-second-plugin");
+    let moved = h._dir.path().join("snap/home").join("moved-second-plugin");
     std::fs::rename(&folder, &moved).unwrap();
     let new_source = h.home.join("moved-second-plugin");
     let add_again = ["plugin", "add", new_source.to_str().unwrap()];
@@ -725,7 +725,7 @@ fn refreshing_one_edited_installed_copy_matches_python() {
 fn refreshing_two_plugins_with_an_edited_copy_matches_python() {
     let home = home();
     install_acme(&home, "", &[("note.txt", "source version\n")]);
-    let folder = home._dir.path().join("snap/home/second");
+    let folder = home._dir.path().join("snap/home").join("second");
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(
         folder.join("careerbrew-plugin.yaml"),
@@ -826,7 +826,7 @@ printf '# Synthetic helper\n' > "$target/helper.md"
     assert_same(&h, &["plugin", "refresh"], true, "refresh remote commands");
 
     let source = h.home.join("local-companion");
-    let saved = h._dir.path().join("snap/home/local-companion");
+    let saved = h._dir.path().join("snap/home").join("local-companion");
     std::fs::create_dir_all(&saved).unwrap();
     std::fs::write(
         saved.join("careerbrew-plugin.yaml"),
@@ -1443,7 +1443,7 @@ fn a_stale_command_fragment_is_written_again_like_python() {
 
 /// An older install left a copy of the command in the output folder.
 fn legacy_copy(h: &Home, text: &str) {
-    let outputs = h._dir.path().join("snap/home/managed-commands");
+    let outputs = h._dir.path().join("snap/home").join("managed-commands");
     std::fs::create_dir_all(&outputs).unwrap();
     std::fs::write(outputs.join("helper.md"), text).unwrap();
 }
