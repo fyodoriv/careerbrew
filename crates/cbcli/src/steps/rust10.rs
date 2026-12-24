@@ -2083,17 +2083,133 @@ mod hunt {
 
     pub(super) fn research_page(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let url = args.text("url")?;
-        // An https page is a network fetch: Python runs it.
-        if url.starts_with("https://") {
-            return None;
+        if !url.starts_with("https://") {
+            return cli_error(
+                ctx,
+                "research.page",
+                "valueerror",
+                "research page needs an https URL",
+            );
         }
-        cli_error(
-            ctx,
-            "research.page",
-            "valueerror",
-            "research page needs an https URL",
+        fetch_page(ctx, url).unwrap_or_else(|| {
+            refused("a saved page or setting cannot be read; fix it with careerbrew data edit, then run careerbrew doctor")
+        })
+    }
+
+    /// Refused before the first write.
+    fn refused(text: &str) -> Option<Outcome> {
+        Some(Outcome {
+            stdout: String::new(),
+            stderr: format!("error: {text}\n"),
+            code: 2,
+            emit_event: false,
+        })
+    }
+
+    /// `research.strip_html`: the visible text, white space made one space.
+    fn visible_text(raw: &str) -> Option<String> {
+        let tag = regex::Regex::new(r"<[^>]+>").ok()?;
+        let plain = htmlize::unescape(raw).into_owned();
+        let untagged = tag.replace_all(&plain, " ");
+        Some(
+            htmlize::unescape(untagged.as_ref())
+                // Python's `\s` also holds the four separator controls.
+                .split(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
+                .filter(|word| !word.is_empty())
+                .collect::<Vec<_>>()
+                .join(" "),
         )
     }
+
+    /// `research.page(url)`. None: a saved record cannot be read or written.
+    fn fetch_page(ctx: &Ctx, url: &str) -> Option<Option<Outcome>> {
+        use careerbrew_sources::transport::Transport;
+        let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+        let allowed: Option<Vec<String>> = match policy.get("allowed_hosts") {
+            None | Some(serde_json::Value::Null) => None,
+            Some(hosts) => Some(
+                hosts
+                    .as_array()?
+                    .iter()
+                    .map(|h| h.as_str().map(str::to_owned))
+                    .collect::<Option<Vec<_>>>()?,
+            ),
+        };
+        let Ok(parsed) = careerbrew_sources::http::parse_url(url) else {
+            return Some(refused("give a full https address with no spaces"));
+        };
+        let transport = Transport::from_env();
+        if transport.proxied(&parsed.host) {
+            return Some(refused(
+                "this machine reaches that address through a proxy; open the page in the browser instead",
+            ));
+        }
+        if careerbrew_sources::http::check_host(url, allowed.as_deref()).is_err() {
+            return Some(refused(
+                "the plugin policy allowed_hosts does not list that host; use an allowed address",
+            ));
+        }
+        let Ok(bytes) = transport.get_page(url, AGENT, allowed.as_deref()) else {
+            return Some(refused(
+                "the page could not be fetched; check the address and your network connection",
+            ));
+        };
+        let text: String = visible_text(&String::from_utf8_lossy(&bytes))?
+            .chars()
+            .take(20_000)
+            .collect();
+        let sha = careerbrew_day::sha256_hex(&text);
+        let vault = vault()?;
+        let store = vault.store();
+        let folder = ctx.root.join("research").join("pages");
+        std::fs::create_dir_all(&folder).ok()?;
+        let name = careerbrew_day::sha256_hex(url);
+        let path = folder.join(format!("{}.json", name.get(..24)?));
+        let changed = match store.read_json(&path, Canon::Map(Vec::new()), true).ok()? {
+            Canon::Null => false,
+            Canon::Map(prev) if prev.is_empty() => false,
+            Canon::Map(prev) => {
+                !matches!(get(&prev, "sha256"), Some(Canon::Str(old)) if *old == sha)
+            }
+            _ => return None,
+        };
+        let at = careerbrew_feed::now()
+            .format("%Y-%m-%dT%H:%M:%S+00:00")
+            .to_string();
+        let chars = text.chars().count();
+        let field = |key: &str, value: Canon| (Canon::Str(key.to_owned()), value);
+        let record = Canon::Map(vec![
+            field("url", Canon::Str(url.to_owned())),
+            field("fetched_at", Canon::Str(at.clone())),
+            field("sha256", Canon::Str(sha.clone())),
+            field("chars", Canon::Int(chars.into())),
+            field("text", Canon::Str(text)),
+            field("changed", Canon::Bool(changed)),
+        ]);
+        store.write_json(&path, &record).ok()?;
+        emit(
+            ctx,
+            "research.page",
+            &[("status", quote(if changed { "changed" } else { "ok" }))],
+        );
+        let said = if changed {
+            "CHANGED since last fetch"
+        } else {
+            "unchanged or first fetch"
+        };
+        Some(Some(Outcome {
+            stdout: format!(
+                "fetched {chars} chars at {at}; {said}; sha256 {}\n",
+                sha.get(..12)?
+            ),
+            stderr: String::new(),
+            code: 0,
+            emit_event: true,
+        }))
+    }
+
+    /// `connectors.http_get`'s `User-Agent`.
+    const AGENT: &str = "careerbrew/0.2 (personal job search; contact via github.com/fyodoriv)";
 
     // ---- mail scan ----
 

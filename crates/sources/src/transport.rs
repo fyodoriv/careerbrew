@@ -119,6 +119,22 @@ impl Transport {
         }
     }
 
+    /// A public page, read under this `User-Agent` like `connectors.http_get`.
+    pub fn get_page(&self, url: &str, agent: &str, allowed: Option<&[String]>) -> Result<Vec<u8>> {
+        match self {
+            Self::Recorded(root) => http::get_bytes(root, url, allowed),
+            Self::Network { deadline } => {
+                let headers = [("User-Agent", agent.to_owned())];
+                let (code, reason, body) =
+                    request(url, &headers, None, *deadline, allowed, false)?;
+                if !(200..300).contains(&code) {
+                    return Err(status_error(code, &reason));
+                }
+                Ok(body)
+            }
+        }
+    }
+
     /// Reject proxy settings this transport cannot use before reading a token.
     pub fn requires_proxy_handoff(&self) -> bool {
         matches!(self, Self::Network { .. }) && https_proxy().is_err()

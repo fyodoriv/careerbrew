@@ -238,7 +238,8 @@ privacy.scan,Relative repo paths and valid scan modes such as --show,crates/cbcl
 privacy.scan,"The draft file cannot be opened, so check its path and permissions.",crates/cbcli/src/steps/rust04.rs::privacy_scan,state,refuse,
 report.latest;report.list;report.public;review,"A saved report has invalid fields or encoding, so open a fresh report after checking the file.",crates/cbcli/src/steps/unowned.rs::run;crates/cbcli/src/steps/run_page.rs::open,rare,refuse,
 report.public;review,Publishing report content or reviewing a populated home outside the native report path,crates/cbcli/src/steps/unowned.rs::run,normal,port,#1838
-research.page,Live research page generation,crates/cbcli/src/steps/rust10.rs::research_page,normal,port,#1837
+research.page,Live research page generation,crates/cbcli/src/steps/rust10.rs::research_page,normal,done,#1938
+research.page,"The page cannot be fetched from this machine, so check the address, your network, proxy and plugin policy.",crates/cbcli/src/steps/rust10.rs::fetch_page,state,refuse,
 research.stale,Saved source pages or plugin research inputs outside native stale checks,crates/cbcli/src/steps/rust19.rs::run,normal,done,#1938
 research.stale,"A saved plan, research file or installed plugin cannot be read, so rebuild the plan or restore the plugin and try again.",crates/cbcli/src/steps/rust19.rs::research_stale,rare,refuse,
 signals,Signal output needing plugin visibility or a reset outside native handling,crates/cbcli/src/steps/rust24.rs::signals,normal,done,#1902

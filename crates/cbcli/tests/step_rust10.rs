@@ -1238,14 +1238,47 @@ fn wave10_hunt_commands_refuse_what_they_do_not_port() {
         ],
     );
     check(&account, &["mail", "scan"], false, "mail.scan: an account");
-    // An https page is a fetch: only the native side runs here (no network).
-    let page = observe(
-        &account,
-        &["research", "page", "https://example.com/page"],
+}
+
+/// A recorded page: the first fetch, the same page again, then a changed one.
+#[test]
+fn research_page_reads_a_recorded_page() {
+    strict(NOW);
+    let mut home = hunt_home("hunt-page", &[(".plaintext", "")]);
+    let recorded = tempfile::tempdir().unwrap();
+    let fixtures = recorded.path().to_path_buf();
+    let folder = fixtures.join("example.com");
+    std::fs::create_dir_all(&folder).unwrap();
+    let page = folder.join("careers_loop.html");
+    with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    let words = ["research", "page", "https://example.com/careers/loop"];
+    let url = "https://example.com/careers/loop";
+    let saved = format!(
+        "research/pages/{}.json",
+        &careerbrew_day::sha256_hex(url)[..24]
+    );
+    for (body, label) in [
+        (
+            "<html><body><h1>Loop &amp; rounds</h1>\n\t<p>Caf&eacute;&nbsp;4 &#x2014; &lt;b&gt;two&lt;/b&gt; &copy 2026</p></body></html>",
+            "research.page: first fetch",
+        ),
+        ("<p>Another loop &notareference; &#150;</p>", "research.page: changed"),
+    ] {
+        std::fs::write(&page, body).unwrap();
+        check(&home, &words, true, label);
+        add_data(&home, &saved, "{\"sha256\": \"0\"}");
+    }
+    let missing = observe(
+        &home,
+        &["research", "page", "https://example.com/gone"],
         &Side::Native,
     );
-    assert_eq!(page.code, Some(64), "research.page: https served");
-    assert!(page.stdout.is_empty() && page.events.is_empty());
+    assert_eq!(missing.code, Some(2), "research.page: no answer");
+    assert!(missing.stdout.is_empty() && missing.events.is_empty());
 }
 
 #[test]
