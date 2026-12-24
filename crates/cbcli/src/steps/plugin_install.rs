@@ -283,8 +283,7 @@ pub(super) fn prepare_source(
         None if !absent(&plugins.join(&name)) => return None,
         _ => {}
     }
-    if !deploy && !absent(&ctx.root.join("agentbrew/Agentfile.yaml"))
-    {
+    if !deploy && !absent(&ctx.root.join("agentbrew/Agentfile.yaml")) {
         return None;
     }
     let settings_text = if manifest.get("team_settings").is_some() {
@@ -533,7 +532,11 @@ impl Prepared {
 
     pub(super) fn apply(&self, ctx: &Ctx) -> Option<()> {
         if let Some(checkout) = &self.checkout {
-            return self.apply_git(ctx, &checkout.source, checkout.release_fields.iter().cloned());
+            return self.apply_git(
+                ctx,
+                &checkout.source,
+                checkout.release_fields.iter().cloned(),
+            );
         }
         self.apply_source(ctx, "local-folder", s(&self.local_text), std::iter::empty())
     }
@@ -999,7 +1002,10 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
         }
         let mut current_tree = Vec::new();
         tree(&plugin.root, &plugin.root, true, &mut current_tree)?;
-        let first = entry.get("first_installed_at").or_else(|| entry.get("installed_at"))?.as_str()?;
+        let first = entry
+            .get("first_installed_at")
+            .or_else(|| entry.get("installed_at"))?
+            .as_str()?;
         let allowed = entry.get("exec_allowed")?.as_bool()?;
         let source = entry.get("source")?.as_str()?;
         let mut plan = if source == "local-folder" {

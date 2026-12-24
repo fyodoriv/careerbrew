@@ -270,7 +270,8 @@ fn prepare_checkout(
                 .any(|(key, value)| *key == "tag_oid" && value == pin)
             {
                 return Some(Err(
-                    "installed release tag moved (fix: choose a new signed tag with plugin update)".into(),
+                    "installed release tag moved (fix: choose a new signed tag with plugin update)"
+                        .into(),
                 ));
             }
         }
@@ -297,7 +298,11 @@ fn prepare_checkout(
         .into_iter()
         .map(|(key, value)| (Canon::Str(key.into()), Canon::Str(value)))
         .collect();
-    Some(Ok(Checkout { scratch, root: checkout, release_fields }))
+    Some(Ok(Checkout {
+        scratch,
+        root: checkout,
+        release_fields,
+    }))
 }
 
 pub(super) fn prepare_refresh(
@@ -323,7 +328,11 @@ pub(super) fn prepare_refresh(
             deploy: true,
         },
     )?;
-    Some(Ok(prepared.with_release_checkout(source, checkout.scratch, checkout.release_fields)))
+    Some(Ok(prepared.with_release_checkout(
+        source,
+        checkout.scratch,
+        checkout.release_fields,
+    )))
 }
 
 pub(super) fn install(
@@ -351,7 +360,11 @@ pub(super) fn install(
             super::Said::One,
         )
     };
-    let checkout = match prepare_checkout(source, release.as_ref(), existing.as_ref().and_then(|old| old.pin))? {
+    let checkout = match prepare_checkout(
+        source,
+        release.as_ref(),
+        existing.as_ref().and_then(|old| old.pin),
+    )? {
         Ok(checkout) => checkout,
         Err(message) => return failed(&message),
     };
@@ -418,7 +431,10 @@ pub(super) fn install(
         ),
     };
     let stdout = super::say_text(&line, &after);
-    if prepared.apply_git(ctx, source, checkout.release_fields.into_iter()).is_none() {
+    if prepared
+        .apply_git(ctx, source, checkout.release_fields.into_iter())
+        .is_none()
+    {
         return failed(INSTALL_ERROR);
     }
     super::unowned::ok(stdout, 0)
