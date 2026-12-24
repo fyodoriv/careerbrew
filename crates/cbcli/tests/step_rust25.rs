@@ -1043,14 +1043,14 @@ type Case<'a> = (
 fn changes_refuses_what_python_must_run() {
     strict(NOW);
     // Route key: "changes".
+    // No saved company has a source page, so there is nothing to download.
+    let fetch = prepare_setup(&Setup {
+        id: "changes-fetch",
+        cli: BASELINE,
+        files: &[PLAIN],
+    });
+    assert_same(&fetch, &["changes", "--fetch"], true, "changes --fetch");
     let cases: &[Case] = &[
-        (
-            "changes-fetch",
-            BASELINE,
-            &[PLAIN],
-            &["changes", "--fetch"],
-            "changes --fetch",
-        ),
         (
             "changes-stale",
             &[],

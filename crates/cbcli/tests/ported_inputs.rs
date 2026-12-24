@@ -487,10 +487,13 @@ fn watch_once_with_an_own_profile_matches_python() {
     let mut h = prepare_setup(&Setup {
         id: "handover-watch-profile",
         cli: &[&["init"]],
-        files: &[(
-            "profile.yaml",
-            "name: Canary Owner\ncurrent_level: senior\ntarget_level: staff\n",
-        )],
+        files: &[
+            PLAIN,
+            (
+                "profile.yaml",
+                "name: Canary Owner\ncurrent_level: senior\ntarget_level: staff\n",
+            ),
+        ],
     });
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
     with_env(&mut h, "CAREERBREW_NOTIFY", "off");
@@ -504,7 +507,8 @@ fn watch_once_with_an_own_profile_matches_python() {
             .filter(|name| name.starts_with("log-"))
             .map(|name| {
                 let text = std::fs::read_to_string(h.data.join("day").join(&name)).unwrap();
-                (name, text)
+                // Times and resource figures differ by run.
+                (name, text.replace(|c: char| c.is_ascii_digit(), "#"))
             })
             .collect();
         logs.sort();

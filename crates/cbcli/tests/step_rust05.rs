@@ -473,7 +473,7 @@ fn config_show_refuses_what_it_cannot_match() {
         );
     }
     // `--help` is the compiled-in help page, served for a native command;
-    // an extra word is argparse's.
+    // an extra word gets argparse's answer.
     let empty = prepare_setup(&Setup {
         id: "empty",
         cli: &[],
@@ -481,8 +481,7 @@ fn config_show_refuses_what_it_cannot_match() {
     });
     assert_same(&empty, &["config", "show", "--help"], true, "config.show");
     let extra = &["config", "show", "extra"][..];
-    assert!(refused(&empty, extra, &[]), "{extra:?} must refuse");
-    assert_same(&empty, extra, false, "config.show");
+    assert_same(&empty, extra, true, "config.show");
 }
 
 const TEAM_LOCK: (&str, &str) = (

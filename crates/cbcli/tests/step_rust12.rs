@@ -407,11 +407,10 @@ fn learn_status_and_next_refuse_what_they_cannot_repeat() {
     for args in [&["learn", "status", "nobody"], &["learn", "next", "nobody"]] {
         assert_same(&home, args, true, "learn.status/next unknown project");
     }
-    let refused: [&[&str]; 3] = [
+    let refused: [&[&str]; 2] = [
         // `json.dumps(..., indent=2)` keeps insertion order; not ported.
         &["learn", "status", "alpha", "--json"],
         &["learn", "next", "alpha", "--json"],
-        &["learn", "status", "alpha", "extra"],
     ];
     for args in refused {
         assert!(
@@ -419,6 +418,9 @@ fn learn_status_and_next_refuse_what_they_cannot_repeat() {
             "{args:?} was served"
         );
     }
+    // An extra word gets argparse's answer.
+    let extra = &["learn", "status", "alpha", "extra"];
+    assert_same(&home, extra, true, "learn.status/next refusal");
     // The learn crate breaks ties between sections by name, Python by order.
     let unsorted = learn_home("next-unsorted", UNSORTED, &[], None);
     assert_same(

@@ -90,7 +90,9 @@ fn unknown_command(args: &[String], env: &Env, reg: &registry::Registry) -> Opti
         }
         let path = words.join(" ");
         let usage = reg.help(&path)?.split_once("\n\n")?.0;
-        usage.contains("} ...").then_some((taken, path, usage))
+        let mut tail = usage.split_whitespace().rev();
+        let grouped = tail.next() == Some("...") && tail.next().is_some_and(|w| w.ends_with('}'));
+        grouped.then_some((taken, path, usage))
     })?;
     let word = args[taken].as_str();
     let plain = !word.is_empty()

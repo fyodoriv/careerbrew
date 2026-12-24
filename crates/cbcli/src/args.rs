@@ -342,7 +342,7 @@ pub(crate) fn parse_command(
                         let mut all = vec![spec.flag?, second.flag?];
                         all.extend(near.filter_map(|s| s.flag));
                         // `--help` is an option of every parser too.
-                        if "--help".starts_with(flag) || !plain_word(arg) {
+                        if "--help".starts_with(flag) || !plain_word(arg) || !tail.is_empty() {
                             return None;
                         }
                         return Some(Err(format!(
@@ -366,6 +366,7 @@ pub(crate) fn parse_command(
                 if let Some(value) = attached {
                     if reg.exclusive.get(name).is_some()
                         || !plain_word(value)
+                        || !tail.is_empty()
                         || !reads_all(&positionals, &words)
                     {
                         return None;
@@ -389,6 +390,7 @@ pub(crate) fn parse_command(
                         if spec.many
                             || reg.exclusive.get(name).is_some()
                             || !reads_all(&positionals, &words)
+                            || !tail.is_empty()
                         {
                             return None;
                         }
@@ -579,6 +581,7 @@ pub(crate) fn parse_command(
     }
     match required_group {
         Some(message) => Some(Err(message)),
+        None if !extras.is_empty() && !tail.is_empty() => None,
         None if !extras.is_empty() => Some(Err(format!("{UNRECOGNIZED}{}", extras.join(" ")))),
         None => Some(Ok(Parsed { values })),
     }
