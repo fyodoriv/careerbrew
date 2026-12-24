@@ -51,14 +51,13 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let reads_team = matches!(name, "work.plan" | "work.standup")
+    let reads_team = name == "work.standup"
         || (name == "day.log" && !args.flag("list") && args.text("date").is_none());
     if !same_repo() || (reads_team && ctx.team_defaults_present()) {
         return None;
     }
     let terms = ctx.say_terms()?;
-    let reads_business =
-        name == "work.plan" || (matches!(name, "work.standup" | "day.log") && args.flag("show"));
+    let reads_business = name == "day.log" && args.flag("show");
     if reads_business
         && careerbrew_setup::plugins::effective_policy()
             .ok()?
@@ -314,7 +313,9 @@ fn ladder_levels(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> 
                         .get(key)
                         .filter(|v| careerbrew_career::truthy(Some(v)))
                     {
-                        strings(Some(list))?;
+                        if !list.is_string() {
+                            strings(Some(list))?;
+                        }
                     }
                 }
             }
@@ -420,9 +421,26 @@ fn work_gaps(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
 /// `cli._assessment(a)`, when every value it reads has a shape Rust reads
 /// as Python does.
 pub(super) fn assessment(args: &Parsed, ctx: &Ctx) -> Option<promo::Assessment> {
-    // Commands that show the ranked gaps still hand goal weighting to Python.
-    if ctx.root.join("goals.yaml").exists() {
-        return None;
+    let store = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let file = ctx.root.join("goals.yaml");
+    if let Some(text) = store.store().read_text(&file, None, false).ok()? {
+        let goals = careerbrew_setup::value::yaml_read(&text).ok()?;
+        let goals = goals.as_object()?;
+        for key in ["long_term", "queue"] {
+            if let Some(value) = goals.get(key).filter(|value| !value.is_null()) {
+                for goal in value.as_array()? {
+                    let goal = goal.as_object()?;
+                    for field in ["text", "date"] {
+                        if goal
+                            .get(field)
+                            .is_some_and(|v| !v.is_string() && !v.is_null())
+                        {
+                            return None;
+                        }
+                    }
+                }
+            }
+        }
     }
     coverage_assessment(args, ctx)
 }
@@ -576,7 +594,11 @@ fn lacks_parts(data: &Canon) -> bool {
 /// anchors and aliases (shared objects dump with `&id001`), tags, merge
 /// keys, directives, complex keys, a BOM or a carriage return.
 fn odd_yaml(text: &str) -> bool {
-    text.contains(['&', '*', '!', '\r', '\u{feff}'])
+    static SPECIAL_TOKEN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"(^|[\s\[\]{},:])[&*!][^\s\[\]{},]+").expect("YAML token")
+    });
+    text.contains(['\r', '\u{feff}'])
+        || SPECIAL_TOKEN.is_match(text)
         || text.contains("<<")
         || text.lines().any(|line| {
             let line = line.trim_start();
@@ -611,6 +633,8 @@ fn ladder_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let text = String::from_utf8(raw).ok()?;
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    let text = text.replace("\r\n", "\n").replace('\r', "\n");
     if odd_yaml(&text) {
         return None;
     }
@@ -631,8 +655,14 @@ fn ladder_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if store.encryption_enabled() {
         store.read_bytes(&path, false).ok()?;
     }
-    std::fs::create_dir_all(&dir).ok()?;
-    store.write_text(&path, &dump).ok()?;
+    if store.write_text(&path, &dump).is_err() {
+        return Some(super::rust14::cli_error(
+            ctx,
+            "ladder.import",
+            "oserror",
+            "could not confirm the ladder write; check ladder list before retrying",
+        ));
+    }
     ok(format!("imported ladder {id}\n"), 0)
 }
 
@@ -641,29 +671,9 @@ fn ladder_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// `f"{value:g}"`: six significant digits, trailing zeros dropped, and the
 /// exponent form outside 1e-4 to 1e6.
 pub(super) fn py_g(value: f64) -> Option<String> {
-    if !value.is_finite() {
-        return None;
-    }
-    if value == 0.0 {
-        return Some(if value.is_sign_negative() { "-0" } else { "0" }.into());
-    }
-    let sci = format!("{value:.5e}");
-    let (mantissa, exp) = sci.split_once('e')?;
-    let exp: i32 = exp.parse().ok()?;
-    let trim = |text: &str| -> String {
-        if text.contains('.') {
-            text.trim_end_matches('0').trim_end_matches('.').to_owned()
-        } else {
-            text.to_owned()
-        }
-    };
-    if (-4..6).contains(&exp) {
-        let precision = (5 - exp) as usize;
-        Some(trim(&format!("{value:.precision$}")))
-    } else {
-        let sign = if exp < 0 { '-' } else { '+' };
-        Some(format!("{}e{sign}{:02}", trim(mantissa), exp.abs()))
-    }
+    value
+        .is_finite()
+        .then(|| careerbrew_projects::python_g(value))
 }
 
 /// `float(value)` for a stored task field, or `default` where Python's
@@ -761,13 +771,28 @@ fn py_max(values: impl Iterator<Item = f64>) -> f64 {
 fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
     use careerbrew_projects::{project_priority, projects};
     let settings = read_map_yaml(&ctx.root.join("settings.yaml"))?;
-    if let Some(value) = settings
-        .get("project_priority")
-        .filter(|v| careerbrew_career::truthy(Some(v)))
+    let layers = ctx.team_layers()?;
+    if layers
+        .keys()
+        .any(|key| !matches!(key.as_str(), "project_priority" | "ladder" | "target_level"))
     {
-        strings(Some(value))?;
+        return None;
     }
-    let ranked_projects = project_priority::entries(&ctx.root).ok()?;
+    let priority = settings.get("project_priority").cloned().or_else(|| {
+        layers
+            .get("project_priority")
+            .map(|(value, _)| careerbrew_setup::value::from_canon(value))
+    });
+    let ranked_projects = match priority.as_ref() {
+        Some(value) if careerbrew_career::truthy(Some(value)) => {
+            strings(Some(value))?;
+            project_priority::entries_from(value)
+        }
+        _ => Vec::new(),
+    };
+    if !project_priority::patterns_supported(&ranked_projects) {
+        return None;
+    }
     let linked = if ranked_projects.is_empty() {
         Map::new()
     } else {
@@ -917,8 +942,7 @@ pub(super) fn plain_repr(value: f64) -> Option<String> {
 }
 
 fn work_plan(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
-    // The owner's terminal shows each title.
-    let show = ctx.shows_business()?;
+    let show = ctx.business_visibility()?;
     // Python cannot print stored text where stdout is not UTF-8.
     if show && !super::unowned::utf8_stdout() {
         return None;
@@ -1096,7 +1120,7 @@ fn standup_dir_ok(path: &Path) -> Option<()> {
 /// (with `saves`, which the shared row has no field for).
 fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let started = std::time::Instant::now();
-    let (stdout, code, _) = standup_report(args, ctx, terms, false)?;
+    let (stdout, code, _) = standup_report(args, ctx, terms)?;
     let ms = started.elapsed().as_millis().to_string();
     let quote = |text: &str| {
         let mut out = String::new();
@@ -1123,28 +1147,24 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
 }
 
 pub(super) fn publish_live_standup(ctx: &Ctx, terms: &[String]) -> Option<usize> {
-    let (_, code, rows) = standup_report(&Parsed::default(), ctx, terms, true)?;
+    let (_, code, rows) = standup_report(&Parsed::default(), ctx, terms)?;
     (code == 0).then_some(rows)
 }
 
-fn standup_report(
-    args: &Parsed,
-    ctx: &Ctx,
-    terms: &[String],
-    live: bool,
-) -> Option<(String, i32, usize)> {
-    // `--show` adds row titles on the owner's terminal.
-    let show = ctx.shows_business()?;
+fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String, i32, usize)> {
+    // `--show` adds row titles when the current output can show business text.
+    let show = ctx.business_visibility()?;
     if show && !super::unowned::utf8_stdout() {
         return None;
     }
     let mut inputs = serde_json::json!({});
     for key in ["rows", "talk", "extra", "proof"] {
         if let Some(name) = given(args, key) {
-            if name.starts_with('~') || !Path::new(name).is_file() {
+            let path = crate::events::expand_user(name, std::env::var("HOME").ok())?;
+            if name == "-" || !Path::new(&path).is_file() {
                 return None;
             }
-            let text = std::fs::read_to_string(name).ok()?;
+            let text = std::fs::read_to_string(path).ok()?;
             // JSON is also YAML. Use the same loader for both input forms.
             let data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
             if !super::rust16::plain_canon(&data) {
@@ -1182,31 +1202,19 @@ fn standup_report(
     )?;
     let notes_path = ctx.root.join("work/standup-notes.json");
     let current = careerbrew_career::read_json(&notes_path, Value::Null).ok()?;
-    let notes_present = std::fs::symlink_metadata(&notes_path).is_ok();
-    let notes_expired = live
-        && notes_present
-        && (current["window"] != when::iso(&w.range.start)
-            || (!careerbrew_career::truthy(current.get("talk"))
-                && !careerbrew_career::truthy(current.get("extra"))
-                && !current["proof"].is_object()));
-    let notes = if notes_expired {
-        Value::Null
-    } else if save_notes {
+    let window = when::iso(&w.range.start);
+    let notes = if save_notes {
         standup::parse_notes(&w.range, &saved, &current, &inputs, &stamp)?
+    } else if current["window"] == window {
+        current.clone()
     } else {
-        current
+        Value::Null
     };
-    if save_notes || (notes_present && !notes_expired) {
-        // Python owns deletion of expired notes. Do not bypass that write.
-        if notes["window"] != when::iso(&w.range.start)
-            || (!careerbrew_career::truthy(notes.get("talk"))
-                && !careerbrew_career::truthy(notes.get("extra"))
-                && !notes["proof"].is_object())
-            || (!notes["talk"].is_null() && !notes["talk"].is_object())
-            || (!notes["proof"].is_null() && !notes["proof"].is_object())
-        {
-            return None;
-        }
+    if (!notes["talk"].is_null() && !notes["talk"].is_object())
+        || (!notes["extra"].is_null() && !notes["extra"].is_array())
+        || (!notes["proof"].is_null() && !notes["proof"].is_object())
+    {
+        return None;
     }
     let report = assembly::report(&ctx.root, &cfg, &w, &saved, &notes)?;
     for dir in ["work", "work/feed", "out"] {
@@ -1234,10 +1242,6 @@ fn standup_report(
         group_data,
         ..
     } = report;
-    // A failed proof row is named by its title there: Python prints that.
-    if show && args.flag("show") && !failed.is_empty() {
-        return None;
-    }
     let has_rows = rows.is_some_and(|r| !r.is_empty());
     let cleared = rows.is_some_and(Vec::is_empty) || (gated && shown == 0 && !failed.is_empty());
     let passed = if gated { shown } else { 0 };
@@ -1322,8 +1326,20 @@ fn standup_report(
     }
     if gated {
         say(&format!("proof check: {passed} passed, {} failed (failed rows stay off the page; standup_proof_minutes {})",failed.len(),cfg.proof_minutes));
-        for message in &failed {
-            say(message.strip_suffix('\n').unwrap_or(message));
+        for failure in &failed {
+            let mut row = format!("  failed row {}", failure.row);
+            let named = show && args.flag("show");
+            if named {
+                row.push_str(&format!(" {}", failure.title));
+            }
+            row.push_str(&format!(": {}", failure.errors.join("; ")));
+            if named {
+                let reason = failure.reason.as_deref()?;
+                if !reason.is_empty() {
+                    row.push_str(&format!(" (agent: {reason})"));
+                }
+            }
+            say(&row);
         }
     }
     if cleared {
@@ -1383,10 +1399,29 @@ fn standup_report(
             return None;
         }
     }
+    // Once writes start, never restart the transaction in Python.
     for dir in ["work", "work/feed", "out"] {
-        std::fs::create_dir_all(ctx.root.join(dir)).ok()?;
+        if std::fs::create_dir_all(ctx.root.join(dir)).is_err() {
+            return Some((
+                "error: could not prepare the standup folders\n".into(),
+                1,
+                0,
+            ));
+        }
     }
-    // After a successful save, never restart the transaction in Python.
+    let Ok(_notes_lock) = careerbrew_vault::lock::acquire_parent(&notes_path) else {
+        return Some(("error: could not check standup notes\n".into(), 1, 0));
+    };
+    if save_notes {
+        let latest = careerbrew_career::read_json(&notes_path, Value::Null);
+        if !latest.is_ok_and(|latest| latest == current) {
+            return Some((
+                "error: standup notes changed while preparing the report; retry\n".into(),
+                1,
+                0,
+            ));
+        }
+    }
     for (path, value, fields) in [
         (&rows_path, &saved, row_fields),
         (&notes_path, &notes, note_fields),
@@ -1398,12 +1433,24 @@ fn standup_report(
             standup_emit(ctx, fields);
         }
     }
-    if notes_expired && std::fs::remove_file(&notes_path).is_err() {
-        return Some((
-            "error: could not clear expired standup notes\n".into(),
-            1,
-            0,
-        ));
+    if notes_path.is_file() {
+        let Ok(latest) = careerbrew_career::read_json(&notes_path, Value::Null) else {
+            return Some(("error: could not check standup notes\n".into(), 1, 0));
+        };
+        let empty = latest["window"] != window
+            || (!careerbrew_career::truthy(latest.get("talk"))
+                && !careerbrew_career::truthy(latest.get("extra"))
+                && !latest["proof"].is_object());
+        if empty
+            && std::fs::remove_file(&notes_path)
+                .is_err_and(|error| error.kind() != std::io::ErrorKind::NotFound)
+        {
+            return Some((
+                "error: could not clear expired standup notes\n".into(),
+                1,
+                0,
+            ));
+        }
     }
     if std::fs::write(&page, html).is_err() {
         return Some(("error: could not write standup page\n".into(), 1, 0));

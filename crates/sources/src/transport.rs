@@ -67,6 +67,26 @@ impl Transport {
         headers: &[(&str, String)],
         allowed: Option<&[String]>,
     ) -> Result<Value> {
+        self.json(url, headers, allowed, false)
+    }
+
+    /// GET through the configured HTTPS proxy, with every redirect refused.
+    pub fn get_json_no_redirect(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        allowed: Option<&[String]>,
+    ) -> Result<Value> {
+        self.json(url, headers, allowed, true)
+    }
+
+    fn json(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        allowed: Option<&[String]>,
+        review: bool,
+    ) -> Result<Value> {
         match self {
             Self::Recorded(root) => http::get_json(root, url, allowed),
             Self::Network { deadline } => {
@@ -77,7 +97,8 @@ impl Transport {
                         None => all.push((name, value.clone())),
                     }
                 }
-                let (code, reason, body) = request(url, &all, None, *deadline, allowed, None)?;
+                let (code, reason, body) =
+                    request(url, &all, None, *deadline, allowed, None, review)?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
@@ -91,7 +112,8 @@ impl Transport {
         match self {
             Self::Recorded(root) => http::get_bytes(root, url, allowed),
             Self::Network { deadline } => {
-                let (code, reason, body) = request(url, &[], None, *deadline, allowed, None)?;
+                let (code, reason, body) =
+                    request(url, &[], None, *deadline, allowed, None, false)?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
@@ -133,7 +155,7 @@ impl Transport {
                     "careerbrew/0.2 (live feed link summary)".into(),
                 )];
                 let (code, reason, bytes) =
-                    request(url, &headers, None, *deadline, allowed, Some(page))?;
+                    request(url, &headers, None, *deadline, allowed, Some(page), false)?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
@@ -145,7 +167,7 @@ impl Transport {
     /// Reject proxy settings this transport cannot use before reading a token.
     pub fn requires_proxy_handoff(&self) -> bool {
         matches!(self, Self::Network { .. })
-            && (proxy_for_scheme("https").is_err() || proxy_for_scheme("http").is_err())
+            && (proxy_for("https", None).is_err() || proxy_for("http", None).is_err())
     }
 
     /// True when a proxy applies to this host, so this client would refuse
@@ -186,7 +208,7 @@ impl Transport {
                 ];
                 all.extend(headers.iter().cloned());
                 let (code, reason, data) =
-                    request(url, &all, Some(text), *deadline, allowed, None)?;
+                    request(url, &all, Some(text), *deadline, allowed, None, false)?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
@@ -223,7 +245,7 @@ impl Transport {
                     ),
                 ];
                 let (code, reason, body) =
-                    request(url, &headers, Some(&form), *deadline, allowed, None)?;
+                    request(url, &headers, Some(&form), *deadline, allowed, None, false)?;
                 if !(200..300).contains(&code) && code != 400 && code != 401 {
                     return Err(status_error(code, &reason));
                 }
@@ -263,58 +285,118 @@ fn timed_out() -> SourceError {
 
 /// True when `NO_PROXY` names the host: `*`, the host itself, or a domain
 /// above it.
-fn bypassed(env: &dyn Fn(&str) -> Option<String>, host: &str) -> bool {
-    ["no_proxy", "NO_PROXY"]
+fn bypassed(env: &dyn Fn(&str) -> Option<String>, authority: &str) -> bool {
+    let host = authority
+        .rsplit_once(':')
+        .filter(|(_, port)| !port.is_empty() && port.bytes().all(|c| c.is_ascii_digit()))
+        .map_or(authority, |(host, _)| host);
+    let no_proxy = env("no_proxy").or_else(|| env("NO_PROXY"));
+    let Some(list) = no_proxy else {
+        return false;
+    };
+    if list == "*" {
+        return true;
+    }
+    list.split(',').map(str::trim).any(|entry| {
+        let entry = entry.trim_start_matches('.').to_ascii_lowercase();
+        if entry.is_empty() {
+            return false;
+        }
+        let matches = |name: &str| {
+            name == entry
+                || name
+                    .strip_suffix(&entry)
+                    .is_some_and(|prefix| prefix.ends_with('.'))
+        };
+        matches(host) || matches(authority)
+    })
+}
+
+/// The one proxy rule of this transport, as `urllib` picks a proxy. The
+/// environment decides when it names any proxy setting, else the macOS system
+/// settings do. `target` is the request's authority; None checks only that the
+/// settings can be used. A setting this client cannot use is an error, so the
+/// caller hands over or stops before any request.
+fn proxy_rule(
+    scheme: &str,
+    target: Option<&str>,
+    env: &dyn Fn(&str) -> Option<String>,
+    system: &dyn Fn() -> std::result::Result<String, ()>,
+) -> std::result::Result<Option<String>, ()> {
+    let set = |lower: &str, upper: &str| {
+        env(lower)
+            .or_else(|| env(upper))
+            .filter(|value| !value.is_empty())
+    };
+    let configured = PROXY_VARS
         .iter()
-        .filter_map(|name| env(name))
-        .any(|list| {
-            list.split(',').map(str::trim).any(|entry| {
-                if entry == "*" {
-                    return true;
-                }
-                let name = entry
-                    .rsplit_once(':')
-                    .filter(|(_, port)| port.chars().all(|c| c.is_ascii_digit()))
-                    .map_or(entry, |(name, _)| name)
-                    .trim_start_matches('.')
-                    .to_ascii_lowercase();
-                !name.is_empty() && (host == name || host.ends_with(&format!(".{name}")))
+        .chain(&["no_proxy", "NO_PROXY"])
+        .any(|name| env(name).is_some());
+    let value = if configured {
+        if target.is_some_and(|authority| bypassed(env, authority)) {
+            return Ok(None);
+        }
+        let value = if scheme == "https" {
+            set("https_proxy", "HTTPS_PROXY")
+        } else if env("REQUEST_METHOD").is_some() {
+            // urllib ignores uppercase HTTP_PROXY in a CGI environment.
+            env("http_proxy").filter(|value| !value.is_empty())
+        } else {
+            set("http_proxy", "HTTP_PROXY")
+        };
+        match value {
+            Some(value) => value,
+            // ALL_PROXY alone is not a setting this client can follow.
+            None if set("all_proxy", "ALL_PROXY").is_some() => return Err(()),
+            None => return Ok(None),
+        }
+    } else {
+        let settings = system()?;
+        let field = |key: String| {
+            settings.lines().find_map(|line| {
+                let (name, value) = line.trim().split_once(" : ")?;
+                (name == key).then_some(value)
             })
-        })
-}
-
-fn proxy_env(lower: &str, upper: &str) -> Option<String> {
-    std::env::var(lower)
-        .ok()
-        .or_else(|| std::env::var(upper).ok())
-        .filter(|value| !value.is_empty())
-}
-
-/// HTTP proxies use an absolute URL for plain HTTP and a tunnel for HTTPS.
-/// Unsupported configuration hands over before any request.
-fn proxy_for_scheme(scheme: &str) -> std::result::Result<Option<ureq::Proxy>, ()> {
-    if system_proxy()
-        || proxy_env("all_proxy", "ALL_PROXY").is_some()
-        || PROXY_VARS
-            .iter()
-            .any(|name| std::env::var_os(name).is_some_and(|value| value.to_str().is_none()))
-    {
+        };
+        let kind = if scheme == "https" { "HTTPS" } else { "HTTP" };
+        // `urllib` reads no automatic configuration file, so it goes direct.
+        if field(format!("{kind}Enable")) != Some("1") {
+            return Ok(None);
+        }
+        let exceptions = settings
+            .split_once("ExceptionsList : <array> {")
+            .and_then(|(_, array)| array.split_once('}'))
+            .map(|(array, _)| {
+                array
+                    .lines()
+                    .filter_map(|line| {
+                        line.trim()
+                            .split_once(" : ")
+                            .map(|(_, name)| name.trim_start_matches("*."))
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",")
+            })
+            .unwrap_or_default();
+        let simple = field("ExcludeSimpleHostnames".to_owned()) == Some("1");
+        if target.is_some_and(|authority| {
+            let excluded = |name: &str| (name == "no_proxy").then(|| exceptions.clone());
+            let host = authority.split(':').next().unwrap_or(authority);
+            bypassed(&excluded, authority) || (simple && !host.contains('.'))
+        }) {
+            return Ok(None);
+        }
+        let server = field(format!("{kind}Proxy")).ok_or(())?;
+        let port = field(format!("{kind}Port"))
+            .and_then(|value| value.parse::<u16>().ok())
+            .ok_or(())?;
+        format!("http://{server}:{port}")
+    };
+    // A bare `host:port` is an HTTP proxy, as `urllib` reads it.
+    let authority = value.strip_prefix("http://").unwrap_or(&value);
+    if authority.contains("://") {
         return Err(());
     }
-    let value = if scheme == "https" {
-        proxy_env("https_proxy", "HTTPS_PROXY")
-    } else if std::env::var_os("REQUEST_METHOD").is_some() {
-        // urllib ignores uppercase HTTP_PROXY in a CGI environment.
-        std::env::var("http_proxy")
-            .ok()
-            .filter(|value| !value.is_empty())
-    } else {
-        proxy_env("http_proxy", "HTTP_PROXY")
-    };
-    let Some(value) = value else {
-        return Ok(None);
-    };
-    let authority = value.strip_prefix("http://").ok_or(())?;
     let proxy_host = if let Some((credentials, host)) = authority.rsplit_once('@') {
         let (user, password) = credentials.split_once(':').ok_or(())?;
         let plain = |text: &str| {
@@ -338,23 +420,25 @@ fn proxy_for_scheme(scheme: &str) -> std::result::Result<Option<ureq::Proxy>, ()
             .host
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b".-".contains(&b))
-        || ["no_proxy", "NO_PROXY"]
-            .iter()
-            .any(|name| std::env::var_os(name).is_some_and(|value| value.to_str().is_none()))
-        || proxy_env("no_proxy", "NO_PROXY")
-            .as_deref()
-            .is_some_and(|list| {
-                list != "*"
-                    && list.split(',').map(str::trim).any(|host| {
-                        !host
-                            .bytes()
-                            .all(|b| b.is_ascii_alphanumeric() || b".-".contains(&b))
-                    })
-            })
     {
         return Err(());
     }
-    ureq::Proxy::new(value).map(Some).map_err(|_| ())
+    Ok(Some(format!("http://{authority}")))
+}
+
+/// `proxy_rule` over this process and this machine.
+fn proxy_for(scheme: &str, target: Option<&str>) -> std::result::Result<Option<ureq::Proxy>, ()> {
+    if PROXY_VARS
+        .iter()
+        .chain(&["no_proxy", "NO_PROXY"])
+        .any(|name| std::env::var_os(name).is_some_and(|value| value.to_str().is_none()))
+    {
+        return Err(());
+    }
+    let env = |name: &str| std::env::var(name).ok();
+    proxy_rule(scheme, target, &env, &system_settings)?
+        .map(|address| ureq::Proxy::new(address).map_err(|_| ()))
+        .transpose()
 }
 
 /// What names a proxy for this host: a variable's name (never its value), or
@@ -386,22 +470,31 @@ fn hands_over(env: &dyn Fn(&str) -> Option<String>, system: &dyn Fn() -> bool, h
             && system())
 }
 
+/// What `scutil --proxy` prints: empty off macOS, an error when it gives no
+/// answer. Read once in a process.
+fn system_settings() -> std::result::Result<String, ()> {
+    static SETTINGS: OnceLock<std::result::Result<String, ()>> = OnceLock::new();
+    SETTINGS
+        .get_or_init(|| {
+            if !cfg!(target_os = "macos") {
+                return Ok(String::new());
+            }
+            let mut command = Command::new("/usr/sbin/scutil");
+            command.arg("--proxy");
+            match run(command, None, SCUTIL_LIMIT) {
+                Ok((true, text)) => Ok(text),
+                _ => Err(()),
+            }
+        })
+        .clone()
+}
+
 /// True when the macOS system settings turn on a proxy, or `scutil` cannot
-/// say. Read once in a process.
+/// say.
 fn system_proxy() -> bool {
-    static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| {
-        if !cfg!(target_os = "macos") {
-            return false;
-        }
-        let mut command = Command::new("/usr/sbin/scutil");
-        command.arg("--proxy");
-        match run(command, None, SCUTIL_LIMIT) {
-            Ok((true, text)) => text
-                .lines()
-                .any(|line| matches!(line.trim(), "HTTPEnable : 1" | "HTTPSEnable : 1")),
-            _ => true,
-        }
+    system_settings().map_or(true, |text| {
+        text.lines()
+            .any(|line| matches!(line.trim(), "HTTPEnable : 1" | "HTTPSEnable : 1"))
     })
 }
 
@@ -494,6 +587,7 @@ fn request(
     deadline: Option<Instant>,
     allowed: Option<&[String]>,
     public: Option<PublicPage>,
+    no_redirect: bool,
 ) -> Result<(u16, String, Vec<u8>)> {
     http::check_host(url, allowed)?;
     let mut url = url.to_owned();
@@ -503,14 +597,15 @@ fn request(
         .collect::<Vec<_>>();
     for _ in 0..=http::MAX_REDIRECTS {
         let parsed = http::parse_url(&url)?;
+        let host = &parsed.host;
+        let authority = url.split('/').nth(2).unwrap_or(host).to_ascii_lowercase();
         let proxy = if public.is_some() {
             None
         } else {
-            proxy_for_scheme(&parsed.scheme).map_err(|()| {
+            proxy_for(&parsed.scheme, Some(&authority)).map_err(|()| {
                 SourceError::connector("the configured proxy needs the Python transport")
             })?
         };
-        let host = &parsed.host;
         if public.is_none()
             && parsed.scheme != "https"
             && !matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1")
@@ -535,17 +630,11 @@ fn request(
             let addresses = (page.resolve)(&parsed)?;
             builder = builder.resolver(move |_: &str| Ok(addresses.clone()));
         }
+        if no_redirect && parsed.scheme != "https" {
+            return Err(SourceError::connector("a review recheck needs HTTPS"));
+        }
         if let Some(proxy) = proxy {
-            let bypass = |name: &str| {
-                if name == "no_proxy" {
-                    proxy_env("no_proxy", "NO_PROXY")
-                } else {
-                    None
-                }
-            };
-            if !bypassed(&bypass, host) {
-                builder = builder.proxy(proxy);
-            }
+            builder = builder.proxy(proxy);
         }
         let agent = builder.build();
         let mut call = agent.request(if body.is_some() { "POST" } else { "GET" }, &url);
@@ -570,7 +659,7 @@ fn request(
         };
         let code = response.status();
         let reason = response.status_text().trim().to_owned();
-        if (300..400).contains(&code) && body.is_none() {
+        if (300..400).contains(&code) && body.is_none() && !no_redirect {
             if let Some(next) = response.header("location").and_then(|location| {
                 if public.is_some() {
                     return ::url::Url::parse(&url)
@@ -617,6 +706,7 @@ fn check_backend(kind: &str) -> Result<()> {
     {
         return Ok(());
     }
+    let allowed = careerbrew_setup::cli::python_repr(allowed);
     Err(SourceError::new(
         "SecretError",
         format!("secret backend {kind} is not allowed by plugin policy (allowed: {allowed})"),
@@ -1158,7 +1248,7 @@ mod tests {
             "*",
             "api.example.com",
             ".example.com",
-            "other.test, example.com:443",
+            "other.test, example.com",
         ] {
             let pairs = [
                 ("HTTPS_PROXY", "http://proxy.example.com"),
@@ -1176,6 +1266,53 @@ mod tests {
         assert_eq!(
             proxy_source(&environment(&[]), &|| true, "api.example.com"),
             Some("the system proxy settings")
+        );
+    }
+
+    #[test]
+    fn no_proxy_ports_match_the_request_authority() {
+        let env = environment(&[("NO_PROXY", "example.com:8443")]);
+        assert!(!bypassed(&env, "api.example.com"));
+        assert!(!bypassed(&env, "api.example.com:443"));
+        assert!(bypassed(&env, "api.example.com:8443"));
+        assert!(!bypassed(&env, "other.test:8443"));
+    }
+
+    #[test]
+    fn one_proxy_rule_reads_the_environment_before_the_system_settings() {
+        const SYSTEM: &str = "<dictionary> {\n  ExceptionsList : <array> {\n    0 : *.local\n    1 : internal.example.com\n  }\n  ExcludeSimpleHostnames : 1\n  HTTPSEnable : 1\n  HTTPSPort : 8080\n  HTTPSProxy : system.example.com\n}\n";
+        let system = || Ok(SYSTEM.to_owned());
+        let rule = |pairs: &[(&str, &str)], scheme: &str, target: Option<&str>| {
+            proxy_rule(scheme, target, &environment(pairs), &system)
+        };
+        let proxy = |address: &str| Ok(Some(format!("http://{address}")));
+        let api = Some("api.example.com:443");
+        assert_eq!(rule(&[], "https", api), proxy("system.example.com:8080"));
+        for target in [
+            "printer.local:443",
+            "internal.example.com:443",
+            "intranet:443",
+        ] {
+            assert_eq!(rule(&[], "https", Some(target)), Ok(None), "{target}");
+        }
+        assert_eq!(rule(&[], "http", api), Ok(None));
+        assert_eq!(rule(&[("NO_PROXY", "other.test")], "https", api), Ok(None));
+        let bare = [("HTTPS_PROXY", "proxy.example.com:3128")];
+        assert_eq!(rule(&bare, "https", api), proxy("proxy.example.com:3128"));
+        assert_eq!(rule(&bare, "http", api), Ok(None));
+        let socks = [
+            ("HTTPS_PROXY", "socks5://127.0.0.1:9"),
+            ("NO_PROXY", "api.example.com"),
+        ];
+        assert_eq!(rule(&socks, "https", api), Ok(None));
+        assert_eq!(rule(&socks, "https", None), Err(()));
+        let all = [("ALL_PROXY", "http://proxy.example.com:1")];
+        assert_eq!(rule(&all, "https", api), Err(()));
+        let both = [all[0], ("https_proxy", "http://proxy.example.com:2")];
+        assert_eq!(rule(&both, "https", api), proxy("proxy.example.com:2"));
+        assert_eq!(
+            proxy_rule("https", api, &environment(&[]), &|| Err(())),
+            Err(())
         );
     }
 

@@ -194,6 +194,7 @@ dependencies = [
  "careerbrew-policy",
  "careerbrew-projects",
  "careerbrew-setup",
+ "careerbrew-sources",
  "careerbrew-tutor",
  "careerbrew-vault",
  "chrono",
@@ -236,11 +237,13 @@ dependencies = [
  "proc-macro2",
  "regex",
  "rpassword",
+ "rustls",
  "serde_json",
  "shlex",
  "syn 2.0.119",
  "tempfile",
  "toml",
+ "unicode-normalization",
  "wait-timeout",
 ]
 
@@ -441,6 +444,7 @@ dependencies = [
  "careerbrew-policy",
  "careerbrew-projects",
  "careerbrew-setup",
+ "careerbrew-sources",
  "careerbrew-teacher",
  "careerbrew-tutor",
  "careerbrew-vault",
@@ -558,6 +562,8 @@ dependencies = [
  "serde_json",
  "sha2",
  "tar",
+ "tempfile",
+ "uuid",
  "yaml-rust2",
 ]
 

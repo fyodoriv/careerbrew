@@ -97,7 +97,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     {
         return None;
     }
-    let show_name = name == "work.team.add" && ctx.visible_write(ctx.business_visibility()?)?;
+    let show_name =
+        name == "work.team.add" && ctx.check_terminal_write(ctx.business_visibility()?)?;
     let grant_supported = matches!(
         name,
         "day.inbox"
@@ -3125,28 +3126,26 @@ fn done_code(stdout: String, code: i32) -> Option<Outcome> {
     })
 }
 
-/// `work task TITLE ...` (`cmd_work_task`) when the caller is not the
-/// owner (no terminal or marked owner fixture): an agent
-/// proposal (`priorities.add` with `source="agent"`, then
-/// `inbox.offer_task`), the `--source user` refusal, and the missing
-/// `--why` error. Every text
-/// must be printable ASCII. Anything else refuses before any write.
+/// Add an owner's task or save an agent proposal with its inbox item.
+/// The owner check runs before either file can be written.
 fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use super::record_state;
     use super::rust10::work;
-    if ctx.owner_input() {
-        return None;
-    }
-    let source = args.text("source").unwrap_or("agent");
-    if source == "user" {
+    let owner = ctx.owner_input();
+    let source = args
+        .text("source")
+        .filter(|source| !source.is_empty())
+        .unwrap_or(if owner { "user" } else { "agent" });
+    if source == "user" && !owner {
         return done_code(
             "only you add tasks directly: agents pass --source agent --why \"...\" and the task waits in your inbox\n".into(),
             3,
         );
     }
-    if source != "agent" {
+    if !matches!(source, "agent" | "user") {
         return None;
     }
+    let agent = source == "agent";
     let title = args.text("title")?;
     let competencies = args.text("competencies").unwrap_or("");
     let due = args.text("due");
@@ -3200,7 +3199,7 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return task_error();
     }
     let why = why.trim_matches(' ');
-    if why.is_empty() {
+    if agent && why.is_empty() {
         make_dirs(root, &["work"])?;
         let mut out = cli_error(
             ctx,
@@ -3222,27 +3221,32 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "check that the lock is a regular file and its directory is writable, then retry",
         ))
     };
-    if !record_state::usable(root, &lock) {
-        return lock_error("the task inbox lock");
-    }
     if !record_state::usable(root, &task_lock) {
         return lock_error("the task record lock");
     }
-    // Inbox decisions also take the inbox lock first, then the task lock.
-    let Ok(_inbox_lock) = careerbrew_vault::lock::acquire_exact(&lock) else {
-        return lock_error("the task inbox lock");
-    };
     let inbox_error = || {
         Some(record_state::refused(
             "the task inbox",
             "check or restore day/inbox.json, then retry",
         ))
     };
-    if !record_state::usable(root, &inbox) || store.read_text(&inbox, None, false).is_err() {
-        return inbox_error();
-    }
-    let Some((_, stored)) = inbox_items(&store, &inbox) else {
-        return inbox_error();
+    let inbox_state = if agent {
+        if !record_state::usable(root, &lock) {
+            return lock_error("the task inbox lock");
+        }
+        // Inbox decisions also take the inbox lock first, then the task lock.
+        let Ok(inbox_lock) = careerbrew_vault::lock::acquire_exact(&lock) else {
+            return lock_error("the task inbox lock");
+        };
+        if !record_state::usable(root, &inbox) || store.read_text(&inbox, None, false).is_err() {
+            return inbox_error();
+        }
+        let Some((_, stored)) = inbox_items(&store, &inbox) else {
+            return inbox_error();
+        };
+        Some((inbox_lock, stored))
+    } else {
+        None
     };
     let Ok(_task_lock) = careerbrew_projects::priorities::lock_tasks(root) else {
         return lock_error("the task record lock");
@@ -3280,8 +3284,11 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         (ctext("estimate_h"), Canon::Float(hours)),
         (ctext("competencies"), Canon::List(comps)),
         (ctext("due"), due.map_or(Canon::Null, ctext)),
-        (ctext("status"), ctext("proposed")),
-        (ctext("source"), ctext("agent")),
+        (
+            ctext("status"),
+            ctext(if agent { "proposed" } else { "open" }),
+        ),
+        (ctext("source"), ctext(source)),
         (ctext("added_at"), ctext(&added_at)),
         (ctext("why"), Canon::Str(why.clone())),
         (ctext("links"), Canon::List(link_list)),
@@ -3290,8 +3297,26 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ctext("tasks"),
         Canon::List(tasks.into_iter().map(Canon::Map).collect()),
     )]))?;
-    let (iid, item) = inbox::agent_task_item(&tid, title, &why).ok()?;
     let web_links = links.iter().filter(|l| l.2).count();
+    let Some((_inbox_lock, stored)) = inbox_state else {
+        if store.write_text(&tasks_path, &tasks_text).is_err() {
+            return task_error();
+        }
+        emit(
+            ctx,
+            "work.task",
+            &[
+                ("links", Field::Int(links.len())),
+                ("source_kind", Field::Id("user")),
+                ("status", Field::Id("open")),
+                ("story", Field::Id("us-70")),
+                ("web_links", Field::Int(web_links)),
+            ],
+        );
+        stdout.push_str(&format!("added {tid}\n"));
+        return done_code(stdout, 0);
+    };
+    let (iid, item) = inbox::agent_task_item(&tid, title, &why).ok()?;
     let Ok((items, status)) = inbox::offer(&stored, &item, &iid, added_at) else {
         return inbox_error();
     };

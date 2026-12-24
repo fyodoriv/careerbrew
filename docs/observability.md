@@ -89,7 +89,8 @@ reading user data. Built in from the first commit, not added later.
 | `work.feed.team_search` | a teammate search stopped on an error (`error`, such as `ratelimited`); the pull keeps what it found | `status`, `error` |
 | `work.feed.research` | what each link of one kept event says was stored | `status`, `count`, `opened` |
 | `work.feed.retriage`, `work.feed.mark` | the rules ran again over kept originals; the owner marked an event personal or work, or an ask `not-ask`, `done`, or `ask` again (`action`, issue #185) | `status`, `count`, `changed`, `personal`, `dropped`, `action` |
-| `backup.create`, `backup.restore` | backups | `targets`, `files` |
+| `backup.create`, `backup.restore` | backups | `targets`, `files`. A missing restic executable records `backup.create` with `status=fail` and `error=restic_missing`. |
+| `cli.error` with `command=backup.verify` or `backup.restore` | backup verification or restore failed after preflight | `error` and `via`. The event leaves out the archive path. |
 | `plugin.add`, `plugin.remove` | plugin lifecycle | `status`, `purged` |
 | `machine.split_evidence` | per-person sources and connectors moved from a plugin's evidence file to private files | `status` (`ok`, `none`, `dry_run`), `moved`, `skipped` (plugins with no folder here), `left` (plugin files still flagged) |
 | `checkup` | `careerbrew checkup` finished | `status`, `failed` |
@@ -148,7 +149,7 @@ this boundary without reading or logging lock contents.
 
 ## Field telemetry (US-89)
 
-The event log is also the source of field telemetry: `src/careerbrew/telemetry.py` sends its allowlisted fields to PostHog EU (`/batch/`), the same way agentbrew and dotfiles do. See the exit row in [`privacy.md`](privacy.md) and the queries in [`telemetry-tiles.md`](telemetry-tiles.md).
+The event log is also the source of field telemetry. The default adapter sends allowlisted fields to PostHog EU on eligible personal machines. A company plugin can send the same usage counts through the native Splunk HEC sender (US-282). See the [company log sink contract](plugins.md#company-log-sink).
 
 - **One opt-in answer.** The `telemetry_consent` setting is `unset`, `yes`, or `no` (default `unset`). Nothing is sent unless it is `yes`. careerbrew asks its own question once, when `careerbrew` starts on a real terminal (stdin, stdout and stderr all terminals). It never asks with no terminal (an agent, a script, the watcher), in CI, or with an off switch; unanswered, it asks at most once a day and 3 times. `careerbrew telemetry on` saves `yes`, `careerbrew telemetry off` saves `no`. A corporate machine defaults to `no`. Any state from before the question counts as `unset`, as in agentbrew: such an install is asked once on its next terminal run, and a read (`telemetry status`, the send check) never writes an answer. An old `telemetry: false` counts as `no`. With no key the question is skipped, since nothing could be sent. A file lock (`telemetry-ask.lock`) keeps two terminals from both asking.
 - **A yes covers only what comes after it.** The yes records `telemetry_consent_time` in `telemetry.json` and moves the cursor to the end of the log. An event stamped before that time never leaves.

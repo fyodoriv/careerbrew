@@ -51,11 +51,18 @@ pub const STEP: super::Step = super::Step {
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = Instant::now();
-    let notification = matches!(
+    // These commands do not print business text that a plugin grant changes,
+    // or they apply the grant themselves.
+    let grant_ready = matches!(
         name,
-        "notify.check" | "notify.status" | "notify.act" | "notify.list"
+        "notify.check"
+            | "notify.status"
+            | "notify.act"
+            | "notify.list"
+            | "work.session.list"
+            | "work.session.end"
     );
-    if !context_ok(ctx) || (!notification && ctx.plugins_grant_business()) {
+    if !context_ok(ctx) || (!grant_ready && ctx.plugins_grant_business()) {
         return None;
     }
     if name == "work.live.status"
@@ -65,7 +72,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     {
         return None;
     }
-    if notification && ctx.plugins_present() {
+    if name.starts_with("notify.") && ctx.plugins_present() {
         let settings = read_yaml(&ctx.root, "settings.yaml")?;
         let layers = ctx.team_layers()?;
         if get(&settings, "notify_min_priority").is_none() {
@@ -825,7 +832,7 @@ fn accept_notification_suggestion(ctx: &Ctx, id: &str) -> careerbrew_live::Resul
     let mut plan = inbox::decide_checked(
         &store,
         &ctx.root,
-        &careerbrew_live::stamp(),
+        || Ok(careerbrew_live::stamp()),
         id,
         Action::AcceptNotification,
         checked,
@@ -1675,9 +1682,9 @@ fn session_ok(session: &Canon) -> bool {
         && !project.is_empty()
         && paired
         && record_ok
-        && matches!(iso(started), Some(Some(_)))
+        && careerbrew_workexec::parse_iso(started).is_some()
         && plain_day(string(session, "day").unwrap_or(""))
-        && (ended.is_empty() || iso(ended).is_some())
+        && (ended.is_empty() || careerbrew_workexec::parse_iso(ended).is_some())
         && get(session, "session_start_actual").is_none_or(|actual| {
             matches!(actual, Canon::Map(pairs) if pairs.len() == 2
                 && string(actual, "model").is_some()
@@ -1688,14 +1695,15 @@ fn session_ok(session: &Canon) -> bool {
             .all(|key| matches!(get(session, key), None | Some(Canon::Str(_))))
 }
 
-/// One saved claim as Python's `_load` accepts it; an aware `until`, so
-/// `_prune` compares it the same way.
+/// One saved claim as Python's `_load` accepts it.
 fn claim_ok(claim: &Canon) -> bool {
     matches!(claim, Canon::Map(_))
         && ["resource", "session", "until"]
             .iter()
             .all(|key| string(claim, key).is_some_and(|text| !text.is_empty()))
-        && matches!(string(claim, "until").and_then(iso), Some(Some(_)))
+        && string(claim, "until")
+            .and_then(careerbrew_workexec::parse_iso)
+            .is_some()
 }
 
 /// Python's `_fresh_handoff`; None when Python could read a stamp this
@@ -1712,11 +1720,11 @@ fn fresh_handoff(session: &Canon) -> Option<bool> {
     if written.is_empty() {
         return Some(false);
     }
-    let (Some(_), Some(_)) = (iso(written)?, iso(wrap)?) else {
+    use careerbrew_workexec::{parse_iso, Stamp};
+    let (Stamp::Aware(written), Stamp::Aware(wrap)) = (parse_iso(written)?, parse_iso(wrap)?)
+    else {
         return Some(false);
     };
-    let written = careerbrew_live::parse_time(written)?;
-    let wrap = careerbrew_live::parse_time(wrap)?;
     Some(written > wrap)
 }
 
@@ -1730,9 +1738,11 @@ fn int_setting(settings: &Canon, key: &str, default: i64) -> Option<i64> {
 
 fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
-    // `run` ruled out a business grant. A terminal with no plugin shows
-    // projects and handoffs.
-    let show = ctx.shows_business()?;
+    let show = if ctx.terminal() {
+        ctx.shows_business()?
+    } else {
+        ctx.business_visibility()?
+    };
     // Python cannot print stored text where stdout is not UTF-8.
     if show && !super::unowned::utf8_stdout() {
         return None;
@@ -1783,7 +1793,7 @@ fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .iter()
         .filter(|c| {
             string(c, "until")
-                .and_then(careerbrew_live::parse_time)
+                .and_then(|until| careerbrew_sessions::sessions::claim_time(until, *now.offset()))
                 .is_some_and(|until| until > now)
                 && string(c, "session").is_some_and(|s| open_ids.contains(&s))
         })

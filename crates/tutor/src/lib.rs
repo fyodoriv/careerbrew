@@ -143,8 +143,16 @@ pub fn digest(text: &str) -> String {
     format!("{:x}", hash.finalize())[..24].to_owned()
 }
 
+/// A pinned clock with a UTC offset. Python's `fromisoformat` also reads one
+/// without seconds, which RFC 3339 refuses.
+pub fn aware_pin(value: &str) -> Option<DateTime<FixedOffset>> {
+    DateTime::parse_from_rfc3339(value)
+        .or_else(|_| DateTime::parse_from_str(value, "%Y-%m-%dT%H:%M%:z"))
+        .ok()
+}
+
 fn parse_pinned(value: &str, zone: chrono_tz::Tz) -> Result<DateTime<FixedOffset>> {
-    if let Ok(at) = DateTime::parse_from_rfc3339(value) {
+    if let Some(at) = aware_pin(value) {
         return Ok(at.with_timezone(&Utc).fixed_offset());
     }
     let naive = chrono::NaiveDateTime::parse_from_str(value, "%Y-%m-%dT%H:%M:%S%.f")
@@ -384,6 +392,15 @@ mod tests {
         assert_eq!(aware.to_rfc3339(), "2026-10-20T04:30:00+00:00");
         let naive = parse_pinned("2026-10-19T10:00:00", chrono_tz::America::New_York).unwrap();
         assert_eq!(naive.to_rfc3339(), "2026-10-19T14:00:00+00:00");
+    }
+
+    #[test]
+    fn a_pin_with_an_offset_needs_no_seconds() {
+        let at = aware_pin("2026-10-19T23:30-05:00").unwrap();
+        assert_eq!(at.to_rfc3339(), "2026-10-19T23:30:00-05:00");
+        let utc = parse_pinned("2026-10-19T23:30-05:00", chrono_tz::UTC).unwrap();
+        assert_eq!(utc.to_rfc3339(), "2026-10-20T04:30:00+00:00");
+        assert!(aware_pin("2026-10-19T23:30").is_none());
     }
 
     #[test]

@@ -562,17 +562,24 @@ fn refused(h: &Home, args: &[&str]) {
 }
 
 #[test]
-fn source_forms_that_are_not_a_missing_path_stay_with_python() {
+fn remote_fetch_errors_match_python_and_an_unresolved_home_path_hands_over() {
     let mut h = home();
     common::fake_tools(
         &mut h,
         &[("git", "echo fixture-clone-unavailable >&2; exit 1")],
     );
-    for source in ["host:repo", "https://example.com/x.git", "~/nope"] {
+    for source in [
+        "host:repo",
+        "https://example.com/x.git",
+        "ssh://example.com/x.git",
+    ] {
         let args = ["plugin", "add", source];
-        common::assert_refused_unwritten(&h, &args, source);
-        assert!(!assert_same(&h, &args, false, source));
+        assert!(assert_same(&h, &args, true, source));
+        assert!(!h.data.join("plugins").join("acme").exists());
     }
+    let unresolved = ["plugin", "add", "~/nope"];
+    common::assert_refused_unwritten(&h, &unresolved, "home-relative source");
+    assert!(!assert_same(&h, &unresolved, false, "home-relative source"));
     restore(&h);
     refused(&h, &["plugin", "add", "--", "-nope"]);
     assert!(!h.data.join("plugins").exists());
@@ -619,6 +626,242 @@ fn removal_of_a_linked_plugin_folder_stays_with_python() {
     assert!(h.data.join("plugins/acme").exists());
 }
 
+#[test]
+fn local_add_preserves_another_plugin_and_uses_its_redaction_terms() {
+    let h = home();
+    install_acme(
+        &h,
+        "sensitive_terms: terms.txt\n",
+        &[("terms.txt", "second-plugin\n")],
+    );
+    let folder = h._dir.path().join("snap/home").join("second-plugin");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("careerbrew-plugin.yaml"),
+        "name: second-plugin\nversion: '1'\n",
+    )
+    .unwrap();
+    let source = h.home.join("second-plugin");
+    let args = ["plugin", "add", source.to_str().unwrap()];
+    assert!(assert_same(&h, &args, true, "another plugin is installed"));
+    let run = |side| {
+        let result = observe(&h, &args, side);
+        assert_eq!(result.code, Some(0));
+        assert!(result.stdout.contains("[REDACTED]"), "{result:?}");
+        assert!(!result.stdout.contains("second-plugin"), "{result:?}");
+        let listed = observe_current(&h, &["plugin", "list"], side);
+        assert_eq!(listed.code, Some(0));
+        assert!(listed.stdout.contains("acme"), "{listed:?}");
+        assert!(h
+            .data
+            .join("plugins/second-plugin/careerbrew-plugin.yaml")
+            .is_file());
+        listed
+    };
+    assert_eq!(run(&Side::Native), run(&Side::Python));
+
+    prepare(&h, &args);
+    let first = h._dir.path().join("snap/home").join("acme");
+    let second = h._dir.path().join("snap/home").join("second-plugin");
+    std::fs::write(first.join("terms.txt"), "synthetic-updated-term\n").unwrap();
+    std::fs::write(second.join("new.txt"), "synthetic added file\n").unwrap();
+    let args = ["plugin", "refresh"];
+    assert!(assert_same(
+        &h,
+        &args,
+        true,
+        "refresh multiple local plugins"
+    ));
+    let result = observe(&h, &args, &Side::Native);
+    assert_eq!(result.code, Some(0), "{result:?}");
+    assert!(result
+        .stdout
+        .contains("refreshed 2 plugin(s): acme, second-plugin"));
+    assert_eq!(
+        std::fs::read(h.data.join("plugins/second-plugin/new.txt")).unwrap(),
+        b"synthetic added file\n"
+    );
+}
+
+#[test]
+fn remote_add_and_refresh_match_python_without_a_live_server() {
+    let mut h = home();
+    common::fake_tools(
+        &mut h,
+        &[(
+            "git",
+            r#"
+set -eu
+target=
+for arg in "$@"; do
+    source=$target
+    target=$arg
+done
+case "$source" in
+  https://example.com/*|ssh://example.com/*|host:repo) ;;
+  *) exit 1 ;;
+esac
+mkdir -p "$target"
+printf 'name: remote-plugin\nversion: 1.0.0\n' > "$target/careerbrew-plugin.yaml"
+"#,
+        )],
+    );
+    let saved = h._dir.path().join("snap/data");
+    std::fs::write(saved.join(".plaintext"), "").unwrap();
+    for source in [
+        "https://example.com/plugin.git",
+        "ssh://example.com/plugin.git",
+        "host:repo",
+    ] {
+        let args = ["plugin", "add", source];
+        assert!(assert_same(&h, &args, true, source));
+    }
+    prepare(&h, &["plugin", "add", "https://example.com/plugin.git"]);
+    assert!(assert_same(
+        &h,
+        &["plugin", "refresh"],
+        true,
+        "remote refresh"
+    ));
+}
+
+#[test]
+fn plugin_purge_matches_python_on_existing_inbox_and_evidence() {
+    let h = home();
+    install_acme(&h, "", &[]);
+    let saved = h._dir.path().join("snap/data");
+    std::fs::write(saved.join(".plaintext"), "").unwrap();
+    let removed = r#"{"id":"removed","origin":"plugin:acme"}"#;
+    let kept = r#"{"id":"kept","origin":"plugin:other"}"#;
+    for (path, text) in [
+        (
+            "day/inbox.json",
+            format!(r#"{{"items":[{removed},{kept}]}}"#),
+        ),
+        ("work/evidence.jsonl", format!("{removed}\n{kept}\n")),
+        ("work/.evidence.jsonl.lock", String::new()),
+    ] {
+        let path = saved.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    let args = ["plugin", "remove", "acme", "--purge-data"];
+    assert!(assert_same(
+        &h,
+        &args,
+        true,
+        "purge existing plugin evidence"
+    ));
+    let got = observe(&h, &args, &Side::Native);
+    assert!(got.stdout.contains("purged 2 record(s)"), "{got:?}");
+    for file in ["day/inbox.json", "work/evidence.jsonl"] {
+        let text = std::fs::read_to_string(h.data.join(file)).unwrap();
+        assert!(text.contains("kept"), "{file}");
+        assert!(!text.contains("removed"), "{file}");
+    }
+
+    std::fs::write(saved.join("work/evidence.jsonl"), "damaged\n").unwrap();
+    let got = observe(&h, &args, &Side::Native);
+    assert_eq!(got.code, Some(2), "{got:?}");
+    assert!(h.data.join("plugins/acme").is_dir());
+    assert_eq!(
+        std::fs::read(h.data.join("work/evidence.jsonl")).unwrap(),
+        b"damaged\n"
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn plugin_purge_picks_up_evidence_added_while_it_waits_for_the_inbox_lock() {
+    let h = home();
+    install_acme(&h, "", &[]);
+    restore(&h);
+    std::fs::write(h.data.join(".plaintext"), "").unwrap();
+    let evidence = h.data.join("work/purge-race.jsonl");
+    std::fs::create_dir_all(evidence.parent().unwrap()).unwrap();
+    let lock_path = h.data.join("day/inbox.lock");
+    let inbox = careerbrew_vault::lock::acquire_exact(&lock_path).unwrap();
+    let kept = r#"{"id":"kept","origin":"plugin:other"}"#;
+    let added = r#"{"id":"added","origin":"plugin:acme"}"#;
+    std::fs::write(&evidence, format!("{kept}\n")).unwrap();
+    let mut cmd = std::process::Command::new(common::BIN);
+    common::base(&mut cmd, &h);
+    let child = cmd
+        .args(["plugin", "remove", "acme", "--purge-data"])
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let waiting = common::waiting_on_lock(&child, &lock_path);
+    let evidence_lock = careerbrew_vault::lock::lock_path(&evidence);
+    let writer = careerbrew_vault::lock::acquire_exact(&evidence_lock).unwrap();
+    std::fs::write(&evidence, format!("{kept}\n{added}\n")).unwrap();
+    drop(writer);
+    drop(inbox);
+    let got = child.wait_with_output().unwrap();
+    assert!(waiting, "purge must wait for the inbox lock");
+    assert!(got.status.success(), "{got:?}");
+    assert!(String::from_utf8_lossy(&got.stdout).contains("purged 1 record(s)"));
+    let saved = std::fs::read_to_string(evidence).unwrap();
+    assert!(
+        saved.contains("kept") && !saved.contains("added"),
+        "{saved}"
+    );
+}
+
+#[test]
+fn local_add_redacts_terms_from_a_sealed_source() {
+    let h = home();
+    let saved = h._dir.path().join("snap");
+    let source = saved.join("home/sealed-source");
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: sealed-source\nversion: '1'\nsensitive_terms: terms.txt\n",
+    )
+    .unwrap();
+    let live = h.home.parent().unwrap();
+    let key_file = saved.join(std::path::Path::new(&h.key).strip_prefix(live).unwrap());
+    let key = std::fs::read_to_string(key_file).unwrap();
+    std::fs::write(
+        source.join("terms.txt"),
+        careerbrew_vault::seal(key.trim(), b"sealed-source\n").unwrap(),
+    )
+    .unwrap();
+    let path = h.home.join("sealed-source");
+    let args = ["plugin", "add", path.to_str().unwrap()];
+    assert!(assert_same(&h, &args, true, "sealed source terms"));
+    let got = observe(&h, &args, &Side::Native);
+    assert!(got.stdout.contains("[REDACTED]"), "{got:?}");
+    assert!(!got.stdout.contains("sealed-source"), "{got:?}");
+}
+
+#[test]
+fn plugin_add_copies_a_colon_in_a_local_folder_without_running_git() {
+    let mut h = home();
+    let source = h._dir.path().join("snap").join("home").join("work:plugin");
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: colon-plugin\nversion: '1'\n",
+    )
+    .unwrap();
+    common::fake_tools(&mut h, &[("git", "touch \"$HOME/git-ran\"; exit 1")]);
+    let run = |side| {
+        restore(&h);
+        let got = common::observe_configured(&h, &["plugin", "add", "work:plugin"], side, |cmd| {
+            cmd.current_dir(&h.home);
+        });
+        assert_eq!(got.code, Some(0), "{got:?}");
+        assert!(!h.home.join("git-ran").exists());
+        assert!(h
+            .data
+            .join("plugins/colon-plugin/careerbrew-plugin.yaml")
+            .is_file());
+        got
+    };
+    assert_eq!(run(&Side::Native), run(&Side::Python));
+}
+
 /// Without the right key or a readable lock, `plugin remove` changes nothing.
 #[test]
 fn removal_refuses_before_a_write_when_the_lock_cannot_be_used() {
@@ -659,4 +902,86 @@ fn removal_refuses_before_a_write_when_the_lock_cannot_be_used() {
         );
         assert!(h.data.join("plugins/acme").is_dir(), "{case}");
     }
+}
+
+#[cfg(target_os = "linux")]
+fn with_file_size_limit(h: &Home, args: &[&str], limit: libc::rlim_t) -> common::Observed {
+    use std::os::unix::process::CommandExt;
+
+    common::observe_configured(h, args, &Side::Native, |command| {
+        // SAFETY: Only async-signal-safe operations run in the child.
+        unsafe {
+            command.pre_exec(move || {
+                if libc::signal(libc::SIGXFSZ, libc::SIG_IGN) == libc::SIG_ERR
+                    || libc::setrlimit(
+                        libc::RLIMIT_FSIZE,
+                        &libc::rlimit {
+                            rlim_cur: limit,
+                            rlim_max: limit,
+                        },
+                    ) != 0
+                {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+    })
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn removal_restores_the_plugin_when_the_lock_write_fails() {
+    let h = home();
+    install_acme(&h, "", &[("marker.txt", "original plugin\n")]);
+    restore(&h);
+    let lock = h.data.join(PLUGIN_LOCK);
+    let before = std::fs::read(&lock).unwrap();
+    let got = with_file_size_limit(&h, &["plugin", "remove", "acme"], 0);
+    assert_eq!(got.code, Some(2), "{got:?}");
+    assert!(
+        got.stdout.contains("could not finish removing the plugin"),
+        "{got:?}"
+    );
+    assert_eq!(std::fs::read(&lock).unwrap(), before);
+    let plugins = h.data.join("plugins");
+    assert!(plugins.join("acme/careerbrew-plugin.yaml").is_file());
+    assert_eq!(
+        std::fs::read(plugins.join("acme/marker.txt")).unwrap(),
+        b"original plugin\n"
+    );
+    assert_eq!(std::fs::read_dir(&plugins).unwrap().count(), 1);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn local_add_stops_after_installing_the_folder_if_the_lock_write_fails() {
+    let h = home();
+    restore(&h);
+    let source = h.home.join("acme");
+    std::fs::create_dir(&source).unwrap();
+    // The general installer accepts the extra manifest field. Both files
+    // fit under the limit, but the sealed lock cannot be written.
+    let manifest = "name: acme\nversion: '1'\nsensitive_terms: terms.txt\n";
+    std::fs::write(source.join("careerbrew-plugin.yaml"), manifest).unwrap();
+    std::fs::write(source.join("terms.txt"), "synthetic-term\n").unwrap();
+    let lock = h.data.join(PLUGIN_LOCK);
+    assert!(!lock.exists());
+    let args = ["plugin", "add", source.to_str().unwrap()];
+    let got = with_file_size_limit(&h, &args, 128);
+    assert_eq!(got.code, Some(2), "{got:?}");
+    assert!(
+        got.stdout
+            .contains("could not finish installing the plugin"),
+        "{got:?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(h.data.join("plugins/acme/careerbrew-plugin.yaml")).unwrap(),
+        manifest
+    );
+    assert_eq!(
+        std::fs::read(h.data.join("plugins/acme/terms.txt")).unwrap(),
+        b"synthetic-term\n"
+    );
+    assert!(!lock.exists());
 }

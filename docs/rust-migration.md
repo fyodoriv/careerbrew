@@ -12238,6 +12238,92 @@ The first census uses the audit heads for retained data (#1821,
 `9cdcdcd7c`), leak checks (#1824, `dfdb0a61`) and wrong targets (#1826,
 `9972ba84`). Preserve those controls when replacing the handover.
 
+### Remaining setup and transfer inputs (#1834)
+
+- **Hypothesis**: Native setup and transfer handlers can serve more routine inputs while preserving Python output, stored data and the allowed destinations.
+- **Measurement**: Compare synthetic fixtures with Python in hosted `native-cli`. Use `cargo xtask handover-ledger` to check the preserved baseline and count the remaining ports.
+- **Success**: At most 6 open ports for #1834 and 0 output, file or event differences on promoted inputs.
+- **Pivot**: At 1 difference or a write before handover, keep the affected input open.
+- **Anchor**: Input handover ledger and setup contract (#1834, 2026).
+
+The ledger keeps the original input keys. The narrower rows record which supported inputs still hand over and which damaged inputs should stop before the first write. The launcher can still use Python for these inputs during migration.
+
+| Area | Verified or promoted inputs | Inputs still handed to Python |
+| --- | --- | --- |
+| Visibility and secrets | Terminal `data show` with plugin terms. Hidden terminal input with the synthetic Keychain, including the denied backend message. | Terminal commands whose own renderer or write policy still depends on a plugin grant. |
+| Receipts and pairing | A request with prior guidance, receipt reads and decisions, and a pairing key linked to an existing or missing file outside the data root. | Repair unreadable receipt files and locks. Restore the pairing key or fix the key path when it cannot be written safely. |
+| Configuration and data | Team time zones, edits that preserve finite decimals, bulk encryption recovery and key-only views. | Shared settings shapes and file aliases that a reader cannot represent. Repair malformed YAML or restore a missing key before changing data. |
+| Setup and plugins | Repeated initialization, work-only corporate setup, signed add and update, and install, refresh or removal that preserve the other plugins. | Corporate role changes that need job-hunt cleanup, unsupported setup sources, command deployment, plugin extensions and moving evidence. |
+| Sync | Live UTC export with a saved time zone, export through a link outside the data folder, paired corporate import using a weighted ladder, standard Base64 pairing keys, and existing saved decimal settings. | Supported transfer settings and paths outside the native reader. Restore invalid keys and repair unreadable or unsafe bundle paths before transferring. |
+| Backup | The Restic command validates repositories and enforces corporate backup and restore policy. Both entry points use the same Rust backup command. | Choose an empty restore folder to protect the files already there. |
+
+### Follow-up after train Y (#1834)
+
+The backup routes reject an occupied restore folder before staging a restore.
+The plugin installer preserves other installations during local add and refresh.
+It supports HTTPS and SSH checkouts through Git.
+Removal holds the inbox lock while deciding which items to purge.
+After acquiring the inbox lock, it scans each JSONL file under its record lock.
+The installer opens sealed terms with the vault before changing the installed copy. A local folder takes precedence over Git, even if its name contains a colon.
+Settings edits read and update the current settings under the shared lock.
+
+A work-only home can set the corporate role while keeping its profile and work files.
+The proof readers apply the same terminal and plugin policy as Python.
+A data alias uses the resolved record's visibility rules, and a link outside the vault remains unreadable.
+
+The remaining ports cover command deployment, extensions and moving plugin evidence, role changes that need job-hunt cleanup, broader terminal renderers, and unsupported settings and data shapes.
+
+**Focus promotion context (#1831).** Quarter, Year and Company use the
+planner's task-link reader when a competency ID matches a stored task.
+They also show its project, if one links to the task. Focus explains a
+missing ladder or level and reads stale HTTP links with either scheme case.
+The stale view also recognizes links with a query or fragment on the host
+root, and links with IPv6 addresses or international domain names.
+
+Today, Week, the day log and the planner parts of Focus read team work
+hours and work days when personal settings omit them. Today, Week and the
+planner in Focus also read the team's promotion target and project rankings.
+A plugin ladder can replace the bundled ladder when the web planner ranks
+tasks. The plugin can name the ladder file or its folder.
+When a saved ladder or level is gone, the web planner still schedules
+work without promotion bonus points.
+The full day log uses the same promotion target for Focus advice and PM
+draft grading.
+The web planner can use a plugin's Outlook calendar with the same
+supported token and transport as a personal Outlook connector.
+The day log also shows Slack delivery when the installed plugin supplies
+a Slack source. Rebuilding the log does not contact Slack.
+
+If a native dashboard rebuild has already written a record, the server
+returns an error when the rebuild cannot finish. It keeps the saved record
+and does not run the Python handler again.
+
+The Work dashboard uses the same repeated-wildcard priority matching as
+Today. A saved rank such as `sync**` still applies to matching tasks.
+Work displays a legacy single task link without rewriting the task. The
+link also counts when Work checks which project rank applies.
+Standup reads saved timestamps with a UTC suffix and fractional seconds.
+The live feed review keeps those fractions in the saved time, age and expiry.
+Team defaults set the Standup days, window and project ranks when the user
+has not saved personal values for those settings.
+
+Inbox decisions compare the selected rows again under the inbox lock.
+If a selected row changed while the request waited, Today asks the user
+to reload and review the suggestion again before saving a decision.
+Group actions skip members already decided while the request waited.
+The inbox reads the decision clock under the lock, including decisions
+started in Notifications.
+An inbox source suggestion can be accepted after the project already has
+that source. The day-log preflight skips open source proposals when it
+reads questions. The lock check leaves the project record as it is.
+An empty lock left after the last plugin was removed allows the day log
+to rebuild without the plugin folder.
+
+Jobs opens an interview loop from a saved company alias or an equivalent
+company name. It includes the sources used by individual tips and traps.
+The interview list and guide recognize accented company names and join
+them to the saved practice score and stale marker.
+
 ## Real hand-overs to Python (#1602)
 
 **Hypothesis.** Fewer than 15 command and reason pairs account for at
@@ -12662,7 +12748,8 @@ A bad archive or a blocked destination stops with recovery instructions.
 Personal sync export keeps the saved ladder and target values, including JSON-compatible values an importer would ignore.
 Corporate import reads the base, plugin and user ladders through the shared ladder reader and keeps unrelated settings.
 The import rejects corporate exports and payloads that carry personal data.
-Corporate import retains finite decimal settings, and sync may read a linked pairing key outside the data root.
+Corporate import retains finite decimal settings, and sync reads pairing keys stored in standard or URL-safe Base64.
+Sync export can update a file through a link when the target is outside the data folder.
 A missing backup restore input reports the original file path and the file-not-found error class.
 
 ## Team settings and terminal secrets (#1834)
@@ -12914,3 +13001,34 @@ tasks. A link's display label is computed at read time unless the suggestion
 supplied its own label. Feed and promotion commands leave an incomplete
 plugin install to Python before writing, including when its folder exists
 without its manifest.
+
+The work parity suite compares proof saves from standard input and indexed
+text snapshots with Python. Promise outcomes and stats take the sent-day
+lock before the feed lock, including in a new home where neither exists.
+A session draft with no saved project reports an unknown project and leaves
+the session and draft unchanged.
+
+Project parity covers a repository check and absorb through a configured
+GitHub API, source notes in the project's own or inherited memory file,
+and removal of a personal feed note from a memory file outside the data
+root. Public Sheets imports can use the HTTP CONNECT proxy configured by
+`https_proxy` or `HTTPS_PROXY`. The shared transport still checks target
+hosts and redirects on each request.
+
+The connector comparisons include Jira, Slack, Google Docs and a GitHub
+pull request on a configured host. Sheets imports also accept a CSV path
+in a named Unix home. A saved PM receipt with an invalid field keeps the
+proposal stale and records the same receipt errors as Python.
+
+The LinkedIn proof pack filters evidence and writes its private HTML and
+content-free summary natively. The LinkedIn block can use an explicitly
+granted HTTPS model route under the existing business model policy.
+
+The #1914 review comparisons cover evidence-backed project sync,
+structured snapshots, empty caches and claimed draft names on a terminal.
+Promise acceptance and source addition recheck the selected records under
+the project lock. Absorb takes the memory lock before the project lock and
+keeps both through the append and source stamp. Project import takes the
+project lock before it reads the spreadsheet.
+Project sync also handles saved sources without a memory file. It checks
+the locks first and leaves the sync state file absent when no memory changed.

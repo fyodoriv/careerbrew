@@ -3,10 +3,10 @@
 //! side agrees with Python.
 mod common;
 use careerbrew_teacher::seams::{catalog, AI_PATTERNS, PATTERNS};
-use careerbrew_teacher::teacher::lesson_name;
+use careerbrew_teacher::teacher::{lesson_check, lesson_name, plain_check};
 use common::{
     assert_refused_unwritten, assert_same, compare_live, observe, prepare_setup, repo, strict,
-    Setup, Side,
+    with_env, Setup, Side,
 };
 
 const NOW: &str = "2026-11-20T09:00:00";
@@ -76,6 +76,125 @@ fn a_lesson_without_a_usable_course_title_keeps_the_pattern_name() {
         assert_eq!(lesson_name(&root, pattern).unwrap(), pattern, "{areas:?}");
     }
     std::fs::remove_dir_all(&root).unwrap();
+}
+
+/// Each AI lesson ends with a question about its own trap, not the general one.
+#[test]
+fn every_ai_lesson_has_its_own_check_question() {
+    let mut seen = std::collections::BTreeSet::new();
+    for pattern in AI_PATTERNS {
+        let check = lesson_check(&repo(), pattern).unwrap();
+        assert!(!check.contains("when would you use"), "{pattern}: {check}");
+        assert!(seen.insert(check), "{pattern}: a question is used twice");
+    }
+    assert!(plain_check(AI_PATTERNS[0]).contains("the trap in this lesson"));
+    assert_eq!(
+        lesson_check(&repo(), "graphs").unwrap(),
+        "In one sentence, when would you use graphs?"
+    );
+}
+
+const AT_WORK: &[(&str, &str)] = &[
+    (".plaintext", ""),
+    ("machine.yaml", "role: corporate\n"),
+    ("settings.yaml", "timezone: UTC\n"),
+    ("goals.yaml", TWO_GOALS),
+];
+
+const TWO_GOALS: &str = "queue:\n- {id: grow at work, kind: promotion, title: Promotion case, date: '2027-03-01', topics: [], minutes_per_day: 20}\n- {id: g, kind: grow, title: Grow at work, topics: [ai engineering], minutes_per_day: 30}\n";
+
+/// At work the growth goal drives lessons from any place in the queue. The
+/// goal list says so, and `goals set` does not tell you to remove a goal first.
+#[test]
+fn the_goal_list_names_the_goal_that_drives_lessons() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "goals-at-work",
+        cli: &[],
+        files: AT_WORK,
+    });
+    with_env(&mut home, "CAREERBREW_TEST_OWNER", "1");
+    common::mark_test_owner(&home._dir.path().join("snap/data"));
+    assert_same(&home, &["goals", "show"], true, "goals show at work");
+    let shown = observe(&home, &["goals", "show"], &Side::Native).stdout;
+    assert!(
+        shown.contains("upcoming: Promotion case [promotion]"),
+        "{shown}"
+    );
+    assert!(
+        shown.ends_with(
+            "lessons follow: Grow at work [grow] \u{b7} 30 min/day \u{b7} growing at your current job\n"
+        ),
+        "{shown}"
+    );
+    let set = &[
+        "goals",
+        "set",
+        "Grow at work",
+        "--kind",
+        "grow",
+        "--topics",
+        "ai engineering",
+        "--minutes",
+        "45",
+    ];
+    // On a work machine Python still serves a goal change.
+    let (said, native) = compare_live(&home, set, false, "goals set at work");
+    assert!(!native, "native now serves this: check it here too");
+    let said = said.stdout;
+    assert!(
+        said.contains("Your lessons already follow the new goal."),
+        "{said}"
+    );
+    assert!(!said.contains("remove it"), "{said}");
+}
+
+/// The owner removes a goal by its title or id. An agent cannot.
+#[test]
+fn only_the_owner_removes_a_goal() {
+    strict(NOW);
+    let setup = Setup {
+        id: "goals-remove",
+        cli: &[],
+        // A saved `timezone` sends the day re-plan to Python.
+        files: &[(".plaintext", ""), ("goals.yaml", TWO_GOALS)],
+    };
+    let agent = prepare_setup(&setup);
+    let ask = &["goals", "remove", "Grow at work"];
+    assert_same(&agent, ask, true, "an agent");
+    let refused = observe(&agent, ask, &Side::Native);
+    assert_eq!(refused.code, Some(1));
+    assert!(
+        refused.stdout.contains("only you set goals"),
+        "{}",
+        refused.stdout
+    );
+    let mut home = prepare_setup(&setup);
+    with_env(&mut home, "CAREERBREW_TEST_OWNER", "1");
+    common::mark_test_owner(&home._dir.path().join("snap/data"));
+    for (name, code, line) in [
+        (
+            "grow  AT work",
+            0,
+            "goal removed: Grow at work. Upcoming goal: Promotion case. Today is re-planned.\n",
+        ),
+        (
+            // An exact id wins over the title of another goal.
+            "grow at work",
+            0,
+            "goal removed: Promotion case. Upcoming goal: Grow at work. Today is re-planned.\n",
+        ),
+        (
+            "nothing",
+            1,
+            "no saved goal has that name. Your goals: Promotion case; Grow at work\n",
+        ),
+    ] {
+        let args = &["goals", "remove", name];
+        assert_same(&home, args, true, name);
+        let seen = observe(&home, args, &Side::Native);
+        assert_eq!((seen.code, seen.stdout.as_str()), (Some(code), line));
+    }
 }
 
 #[test]

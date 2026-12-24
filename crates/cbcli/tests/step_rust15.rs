@@ -129,6 +129,28 @@ fn work_session_handoff_matches_python() {
 }
 
 #[test]
+fn a_handoff_follows_a_legacy_local_wrap_timestamp() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "legacy-local-wrap",
+        cli: OPEN,
+        files: &[(".plaintext", "")],
+    });
+    let path = home.data.join("work/sessions.json");
+    restore(&home);
+    let mut sessions: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    sessions["sessions"][0]["wrap_requested_at"] = serde_json::json!("2026-11-20 09:30:00");
+    plant(&home, "work/sessions.json", &sessions.to_string());
+    assert_same(
+        &home,
+        &["work", "session", "handoff", "sess-1", "Draft ready"],
+        true,
+        "legacy local wrap",
+    );
+}
+
+#[test]
 fn work_session_handoff_refuses_what_it_cannot_copy() {
     strict(NOW);
     let home = prepare_setup(&Setup {
@@ -349,7 +371,12 @@ fn work_session_open_checks_and_reuses_a_known_project() {
         true,
         OPEN_CMD,
     );
-    assert_refused_unwritten(&home, &["work", "session", "open", " synth-proj"], OPEN_CMD);
+    assert_same(
+        &home,
+        &["work", "session", "open", " synth-proj "],
+        true,
+        OPEN_CMD,
+    );
     let reused = prepare_setup(&Setup {
         id: "open-reused",
         cli: OPEN,
@@ -633,10 +660,9 @@ const TWO_OF_ONE_ID: &[(&str, &str)] = &[
 ];
 
 /// Issue #526: `questions.save_ask` matches repeats across sessions, keeps
-/// the first record and refuses one closed today. The native path forwards
-/// every ask that may match a saved one: it refuses cleanly or equals Python.
+/// the first record and refuses one closed today.
 #[test]
-fn work_session_ask_leaves_a_repeated_question_to_python() {
+fn work_session_ask_repeats_match_python() {
     strict(NOW);
     let again = prepare_setup(&Setup {
         id: "ask-repeat",
@@ -673,7 +699,7 @@ fn work_session_ask_leaves_a_repeated_question_to_python() {
             ][..],
         ),
     ] {
-        assert_same(&again, argv, false, &format!("{ASK} {label}"));
+        assert_same(&again, argv, true, &format!("{ASK} {label}"));
     }
     let carried = prepare_setup(&Setup {
         id: "ask-carried",
@@ -1014,7 +1040,7 @@ fn day_check_matches_python() {
 }
 
 #[test]
-fn day_update_leaves_a_healthy_linked_day_folder_to_python() {
+fn day_updates_and_questions_follow_a_healthy_linked_day_folder() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "update-linked-day",
@@ -1029,12 +1055,22 @@ fn day_update_leaves_a_healthy_linked_day_folder_to_python() {
         .join("data");
     std::fs::create_dir(data.join("linked-day")).unwrap();
     std::os::unix::fs::symlink("linked-day", data.join("day")).unwrap();
-    let args = ["day", "update", "/careerbrew", "--status", "running"];
-    assert_refused_unwritten(&home, &args, UPDATE);
-    let (python, served) = compare_live(&home, &args, false, UPDATE);
-    assert_eq!(python.code, Some(0));
-    assert!(!served);
-    assert!(home.data.join("linked-day/work-2026-11-20.json").is_file());
+    for args in [
+        &["day", "update", "/careerbrew", "--status", "running"][..],
+        &[
+            "day",
+            "question",
+            "add",
+            "/careerbrew",
+            "Review the synthetic milestone",
+            "--recheck",
+            "https://example.com/decision",
+        ][..],
+    ] {
+        let (python, _) = compare_live(&home, args, true, "linked day folder");
+        assert_eq!(python.code, Some(0));
+        assert!(home.data.join("linked-day/work-2026-11-20.json").is_file());
+    }
 }
 
 #[test]
@@ -1296,8 +1332,7 @@ fn day_question_add_matches_python() {
         ],
     ];
     for argv in asked_cases {
-        let served = assert_same(&asked, argv, false, &format!("{QUESTION_ADD} asked"));
-        assert!(!served);
+        assert_same(&asked, argv, true, &format!("{QUESTION_ADD} asked"));
     }
 }
 
@@ -1316,7 +1351,7 @@ fn the_work_day_plan_refuses_what_it_cannot_copy() {
             (".plaintext", ""),
             (
                 "settings.yaml",
-                "work_steps:\n- step: /synth-test\n  verify: uv run python -m unittest\n",
+                "work_steps:\n- step: /synth-test\n  verify: /usr/bin/false\n",
             ),
         ],
     });
@@ -1352,25 +1387,33 @@ fn the_work_day_plan_refuses_what_it_cannot_copy() {
         true,
         "local day command recheck",
     );
-    let cases: &[(&str, &Home, &[&str])] = &[
-        (
-            "verify step",
-            &verify,
-            &["day", "update", "/synth-test", "--status", "done"],
-        ),
-        ("verify check", &verify, &["day", "check"]),
-        (
-            "a handled item it does not check",
-            &home,
-            &["day", "update", "/careerbrew", "--handled", "branch:synth"],
-        ),
-    ];
-    for (label, at, argv) in cases {
-        assert!(
-            !assert_same(at, argv, false, &format!("work day plan {label}")),
-            "{label} must refuse"
-        );
+    for args in [
+        &["day", "update", "/synth-test", "--status", "done"][..],
+        &["day", "check"][..],
+    ] {
+        assert_same(&verify, args, true, "work day plan with a verify command");
     }
+    let passed = prepare_setup(&Setup {
+        id: "day-verify-passed",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "run_pages: false\nwork_steps:\n- step: /synth-test\n  verify: /usr/bin/true\n",
+            ),
+        ],
+    });
+    let update = ["day", "update", "/synth-test", "--status", "done"];
+    let (answer, _) = compare_live(&passed, &update, true, "verify passes");
+    assert_eq!(answer.code, Some(0));
+    assert_eq!(observe(&verify, &update, &Side::Native).code, Some(1),);
+    assert!(!assert_same(
+        &home,
+        &["day", "update", "/careerbrew", "--handled", "branch:synth"],
+        false,
+        "a handled item it does not check",
+    ));
 }
 
 #[test]
@@ -1511,6 +1554,31 @@ fn day_question_recheck_matches_python() {
     }
 }
 
+#[test]
+fn a_review_question_without_a_github_connector_stays_open() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "recheck-missing-review-connector",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/work-2026-11-20.json",
+                r#"{"questions":[{"id":"q-review","step":"/careerbrew","text":"Request a review","createdAt":"2026-11-20T08:00:00+00:00","recheck":"careerbrew:review-pr https://github.com/example/repo/pull/12","source":"agent","closed":"","closedAt":""}]}"#,
+            ),
+        ],
+    });
+    for args in [
+        &["day", "question", "recheck"][..],
+        &["day", "question", "recheck", "--json"][..],
+    ] {
+        let (result, _) = compare_live(&home, args, true, "review with no connector");
+        assert!(result
+            .stdout
+            .contains("review recheck: could not verify PR state"));
+    }
+}
+
 const PAGES_OFF: &[(&str, &str)] = &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")];
 
 const PAGES_OFF_STEPS: &[(&str, &str)] = &[
@@ -1602,6 +1670,33 @@ fn day_end_on_an_ended_day_matches_python() {
             assert_same(at, argv, true, &format!("{END} {label}"));
         }
     }
+}
+
+#[test]
+fn repeated_day_end_reports_running_loops_in_text() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "end-still-running",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/work-2026-11-20.json",
+                r#"{"day":"2026-11-20","handled":{},"rows":[],"end":{"at":"2026-11-20T08:30+00:00","by":"owner","pm":{"edited":true,"lines":3,"checks":0,"unlinked":1},"handoff":{"prs":1,"questions":2,"other":0},"page":""}}"#,
+            ),
+            (
+                "day/loops.json",
+                r#"{"passes":[],"inputs":{},"loops":[{"kind":"monitor","id":"synth-monitor","step":"/careerbrew","day":"2026-11-20","started":"2026-11-20T08:10+00:00","stopped":""},{"kind":"session","id":"synth-session","step":"","day":"2026-11-20","started":"2026-11-20T08:15+00:00","stopped":""}]}"#,
+            ),
+        ],
+    });
+    let args = ["day", "end"];
+    let (report, _) = compare_live(&home, &args, true, "running loops after end");
+    assert_eq!(report.code, Some(1));
+    assert!(report.stdout.contains("waiting for 2 loop(s)"));
+    assert!(report.stdout.contains("day loop stop --id synth-monitor"));
+    assert!(report.stdout.contains("work session end synth-session"));
+    assert_same_tty(&home, &args, "owner sees the running loops after end");
 }
 
 const PAGES_OFF_TERMS: &[(&str, &str)] = &[PAGES_OFF[0], PAGES_OFF[1], SAY_TERMS];
@@ -1788,6 +1883,11 @@ fn route302_day_active() {
     const CASES: &[&[(&str, &str)]] = &[
         &[(DAY, r#"{}"#)],
         &[(DAY, r#"{"start":{"at":"2026-11-20T08:00:00+00:00"}}"#)],
+        &[(DAY, r#"{"start":{"at":"2026-11-20T08:00+00:00"}}"#)],
+        &[(DAY, r#"{"start":{"at":"2026-11-20T08:00Z"}}"#)],
+        &[(DAY, r#"{"start":{"at":"2026-11-20 08:00:00+0000"}}"#)],
+        &[(DAY, r#"{"start":{"at":"2026-11-20T08:00"}}"#)],
+        &[(DAY, r#"{"start":{"at":"2026-11-20T09:01+00:00"}}"#)],
         &[(DAY, r#"{"start":{"at":"2026-11-20T04:30:00-04:00"}}"#)],
         &[(
             DAY,
@@ -1874,6 +1974,79 @@ fn check_text(text: &str) -> [&str; 4] {
 }
 
 #[test]
+fn a_hostless_url_does_not_match_a_saved_pull_request() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "hostless-question-link",
+        cli: &[&[
+            "day",
+            "question",
+            "add",
+            "/careerbrew",
+            "review the draft",
+            "--recheck",
+            "https://example.com/acme/widget/pull/12",
+        ]],
+        files: PLAIN,
+    });
+    let args = [
+        "day",
+        "question",
+        "add",
+        "/careerbrew",
+        "select the new owner",
+        "--recheck",
+        "https:///acme/widget/pull/12",
+    ];
+    let (result, _) = compare_live(&home, &args, true, "the URL needs a host to match a PR");
+    assert_eq!(result.code, Some(0));
+    let saved = std::fs::read_to_string(home.data.join("day/work-2026-11-20.json")).unwrap();
+    assert!(saved.contains("select the new owner"));
+    assert!(saved.contains("review the draft"));
+}
+
+#[test]
+fn question_stamp_accepts_unicode_evidence() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "unicode-question-evidence",
+        cli: ASKED,
+        files: PLAIN,
+    });
+    for evidence in ["https://example.com/café", "https://exämple.com/evidence"] {
+        let (result, _) = compare_live(&home, &stamp(ASKED_ID, evidence), true, "Unicode evidence");
+        assert_eq!(result.code, Some(0));
+    }
+}
+
+#[test]
+fn question_check_text_uses_the_saved_command_result() {
+    strict(NOW);
+    for (command, code, answer) in [
+        ("/usr/bin/true", 0, "is still open"),
+        ("/usr/bin/false", 2, "recheck: closed (exit 1)"),
+    ] {
+        let day = NO_RECHECK[1]
+            .1
+            .replace(r#""recheck": """#, &format!(r#""recheck": "{command}""#));
+        let home = prepare_setup(&Setup {
+            id: "check-text-command",
+            cli: &[],
+            files: PLAIN,
+        });
+        plant(&home, NO_RECHECK[1].0, &day);
+        let (result, _) = compare_live(
+            &home,
+            &check_text("pick a base branch"),
+            true,
+            "saved command recheck",
+        );
+        assert_eq!(result.code, Some(code));
+        assert!(result.stdout.contains(answer));
+    }
+}
+
+#[test]
 fn route302_question_stamp() {
     strict(NOW);
     let asked = prepare_setup(&Setup {
@@ -1883,6 +2056,7 @@ fn route302_question_stamp() {
     });
     for (label, evidence) in [
         ("stamped", "https://example.com/evidence/1"),
+        ("IPv6 evidence", "https://[2001:db8::1]:443/evidence"),
         ("plain http", "http://example.com/evidence/1"),
         ("no host", "https://"),
         ("port only", "https://user@:443/evidence"),
@@ -1901,7 +2075,7 @@ fn route302_question_stamp() {
         true,
         "no matching question",
     );
-    // `urlsplit` raises on a bracketed host: Python prints its own error.
+    // `urlsplit` raises for a malformed bracketed host.
     assert!(!assert_same(
         &asked,
         &stamp(ASKED_ID, "https://[::1/evidence"),
@@ -1983,8 +2157,7 @@ fn route302_question_check_text() {
             &format!("{CHECK_TEXT} {label}"),
         );
     }
-    // A quote, a `#N` ref, a ticket key, a link or non-ASCII text leaves
-    // the match to Python.
+    // Reference and Unicode inputs use the same matching rules as Python.
     for text in [
         "pick 'a' reviewer",
         "pick a reviewer for #12",
@@ -1992,7 +2165,7 @@ fn route302_question_check_text() {
         "pick https://example.com/x",
         "pick a reviewer\u{e9}",
     ] {
-        assert!(!assert_same(&stamped, &check_text(text), false, text));
+        assert_same(&stamped, &check_text(text), true, text);
     }
     let closed = prepare_setup(&Setup {
         id: "check-text-closed",
@@ -2159,4 +2332,695 @@ fn a_plugin_that_grants_business_reading_refuses() {
         &["work", "session", "open", "nothing"],
         "plugin grant",
     );
+}
+
+#[test]
+fn live_question_checks_match_python_with_a_signin_probe_and_github_connector() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "questions-live-provider",
+        cli: OPEN,
+        files: PLAIN,
+    });
+    plant(&home, "settings.yaml", "work_signin_probe: 'false'\n");
+    plant(
+        &home,
+        "work/connectors.yaml",
+        "connectors:\n- kind: github\n  api: https://api.example.com\n  token: env:SYNTH_REVIEW_TOKEN\n",
+    );
+    let fixtures = home._dir.path().join("review-http");
+    let api = fixtures.join("api.example.com");
+    std::fs::create_dir_all(&api).unwrap();
+    let pull = api.join("repos_sample_widget_pulls_7.json");
+    let stem = r#"{"number":7,"html_url":"https://example.com/sample/widget/pull/7","merged":false,"state":"open","user":{"login":"author"},"requested_reviewers":[],"requested_teams":[]}"#;
+    std::fs::write(&pull, stem).unwrap();
+    let reviews = api.join("repos_sample_widget_pulls_7_reviews.json");
+    std::fs::write(&reviews, "[]").unwrap();
+    with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    with_env(&mut home, "SYNTH_REVIEW_TOKEN", "synthetic-review");
+    let review = "careerbrew:review-pr https://example.com/sample/widget/pull/7";
+    for (text, check) in [
+        ("check sign-in", "careerbrew:signin"),
+        ("ask for review", review),
+    ] {
+        for argv in [
+            &[
+                "day",
+                "question",
+                "add",
+                "/careerbrew",
+                text,
+                "--recheck",
+                check,
+            ][..],
+            &["work", "session", "ask", "sess-1", text, "--recheck", check],
+        ] {
+            let (out, _) = compare_live(&home, argv, true, "live question before saving");
+            assert_eq!(out.code, Some(0), "{argv:?} {out:?}");
+        }
+    }
+    plant(
+        &home,
+        "day/work-2026-11-20.json",
+        r#"{"day":"2026-11-20","rows":[],"handled":{},"questions":[{"id":"q-review","step":"/careerbrew","text":"Ask for review","options":[],"pick":"","createdAt":"2026-11-20T08:00:00+00:00","recheck":"careerbrew:review-pr https://example.com/sample/widget/pull/7","source":"agent","closed":"","closedAt":""}]}"#,
+    );
+    let argv = ["day", "question", "recheck", "--json"];
+    let (open, _) = compare_live(&home, &argv, true, "open GitHub review");
+    assert!(
+        open.stdout.contains("review recheck: still open"),
+        "{open:?}"
+    );
+    std::fs::write(
+        reviews,
+        r#"[{"state":"APPROVED","user":{"login":"reviewer","type":"User"},"submitted_at":"2026-11-20T08:30:00Z"}]"#,
+    )
+    .unwrap();
+    let (closed, _) = compare_live(&home, &argv, true, "submitted GitHub review");
+    assert!(
+        closed
+            .stdout
+            .contains("review recheck: reviewer has responded"),
+        "{closed:?}"
+    );
+}
+
+#[test]
+fn day_end_text_retry_after_only_the_claim_matches_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "end-claim-and-monitor",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/work-2026-11-20.json",
+                r#"{"day":"2026-11-20","handled":{},"rows":[],"end":{"at":"2026-11-20T08:30+00:00","by":"owner"}}"#,
+            ),
+            (
+                "day/loops.json",
+                r#"{"passes":[],"inputs":{},"loops":[{"kind":"monitor","id":"synth-monitor","step":"/careerbrew","day":"2026-11-20","started":"2026-11-20T08:10+00:00","stopped":""}]}"#,
+            ),
+        ],
+    });
+    let before = observe(&home, &["--version"], &Side::Native);
+    let (retry, _) = compare_live(&home, &["day", "end"], true, "retry after the end claim");
+    assert_eq!(retry.code, Some(2));
+    assert!(retry.stdout.contains("waiting for 1 loop(s)"));
+    let without_locks = |files: Vec<String>| {
+        files
+            .into_iter()
+            .filter(|line| !line.split_once(' ').unwrap().0.ends_with(".lock"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(without_locks(retry.files), without_locks(before.files));
+}
+
+#[test]
+fn first_day_end_matches_python_with_a_calendar_and_evidence_sources() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "end-local-calendar-and-connectors",
+        cli: &[],
+        files: PAGES_OFF,
+    });
+    let calendar = home._dir.path().join("work.ics");
+    std::fs::write(
+        &calendar,
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:synthetic\r\nBEGIN:VEVENT\r\nUID:synthetic\r\nDTSTART:20261120T140000Z\r\nDTEND:20261120T150000Z\r\nSUMMARY:Synthetic review\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+    )
+    .unwrap();
+    plant(
+        &home,
+        "day/calendars.yaml",
+        &format!(
+            "calendars:\n- kind: ics\n  path: '{}'\n",
+            calendar.display()
+        ),
+    );
+    plant(&home, "work/sources.yaml", "sources: [{kind: gh}]\n");
+    plant(
+        &home,
+        "work/connectors.yaml",
+        "connectors: [{kind: slack}]\n",
+    );
+    // A fixed wall clock also controls the day-log planner.
+    with_env(&mut home, "TZ", "Etc/UTC");
+    let (end, _) = compare_live(
+        &home,
+        &["day", "end", "--json"],
+        true,
+        "first end with calendar and sources",
+    );
+    assert_eq!(end.code, Some(0), "{end:?}");
+}
+
+#[test]
+fn first_day_end_uses_the_team_pm_title() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "end-team-pm-title",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "run_pages: false\nselected_team: sample-team\n",
+            ),
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"sample":{"name":"sample","version":"1","origin":"plugin:sample"}}}"#,
+            ),
+            (
+                "plugins/sample/careerbrew-plugin.yaml",
+                "name: sample\nversion: '1'\nteam_settings: teams.yaml\n",
+            ),
+            (
+                "plugins/sample/teams.yaml",
+                "sample-team:\n  pm_report_title: Synthetic team update\n  pm_email: ignored@example.com\n",
+            ),
+        ],
+    });
+    let (end, _) = compare_live(
+        &home,
+        &["day", "end", "--json"],
+        true,
+        "first end with a team PM title",
+    );
+    assert_eq!(end.code, Some(0));
+}
+
+#[test]
+fn first_day_end_uses_personal_pm_settings_when_the_team_declares_only_delivery() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "end-team-pm-delivery",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "run_pages: false\nselected_team: sample-team\npm_report_title: Personal update\npm_send_via: email\npm_email: personal@example.com\n"),
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"sample":{"name":"sample","version":"1","origin":"plugin:sample"}}}"#,
+            ),
+            (
+                "plugins/sample/careerbrew-plugin.yaml",
+                "name: sample\nversion: '1'\nteam_settings: teams.yaml\n",
+            ),
+            (
+                "plugins/sample/teams.yaml",
+                "sample-team:\n  pm_send_via: slack\n  pm_slack: synthetic-channel\n",
+            ),
+        ],
+    });
+    let (end, _) = compare_live(
+        &home,
+        &["day", "end", "--json"],
+        true,
+        "team delivery does not override personal PM settings",
+    );
+    assert_eq!(end.code, Some(0));
+    let args = ["day", "end"];
+    let python = observe_tty(&home, &args, &Side::Python);
+    let native = observe_tty(&home, &args, &Side::Native);
+    let console = observe_tty(&home, &args, &Side::Console);
+    assert_eq!(native.code, Some(0));
+    assert!(python.stdout.contains("Personal update 2026-11-20"));
+    assert_eq!(native.stdout, python.stdout);
+    assert_eq!(console.stdout, python.stdout);
+    assert_eq!(native.events, python.events);
+    assert_eq!(console.events, python.events);
+}
+
+#[test]
+fn first_day_end_grades_the_selected_team_target_with_a_personal_override() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "end-team-target",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "run_pages: false\nselected_team: sample-team\n",
+            ),
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"sample":{"name":"sample","version":"1","origin":"plugin:sample"}}}"#,
+            ),
+            (
+                "plugins/sample/careerbrew-plugin.yaml",
+                "name: sample\nversion: '1'\nteam_settings: teams.yaml\n",
+            ),
+            (
+                "plugins/sample/teams.yaml",
+                "sample-team:\n  target_level: staff\n  feed_ask_overdue_hours: 5\n",
+            ),
+        ],
+    });
+    let args = ["day", "end", "--json"];
+    let (staff, _) = compare_live(&home, &args, true, "team grading target");
+    assert!(staff
+        .events
+        .iter()
+        .any(|row| row.contains("work.ladder_grade")));
+    plant(
+        &home,
+        "settings.yaml",
+        "run_pages: false\nselected_team: sample-team\ntarget_level: synthetic-unknown\n",
+    );
+    let (unknown, _) = compare_live(&home, &args, true, "personal grading target");
+    assert_eq!(unknown.code, Some(0));
+    assert!(unknown
+        .events
+        .iter()
+        .all(|row| !row.contains("work.ladder_grade")));
+    plant(
+        &home,
+        "plugins/sample/teams.yaml",
+        "sample-team:\n  feed_ask_overdue_hours: 5\n",
+    );
+    plant(
+        &home,
+        "settings.yaml",
+        "run_pages: false\nselected_team: sample-team\n",
+    );
+    let (overdue, _) = compare_live(&home, &args, true, "team ask aging does not change day end");
+    assert_eq!(overdue.code, Some(0));
+}
+
+#[test]
+fn first_day_end_grades_against_the_plugin_ladder() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "end-plugin-ladder",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "run_pages: false\nselected_team: sample-team\n"),
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"sample":{"name":"sample","version":"1","origin":"plugin:sample"}}}"#,
+            ),
+            (
+                "plugins/sample/careerbrew-plugin.yaml",
+                "name: sample\nversion: '1'\nteam_settings: teams.yaml\nprovides:\n  ladders: ladders/*.yaml\n",
+            ),
+            (
+                "plugins/sample/teams.yaml",
+                "sample-team:\n  ladder: sample-eng\n  target_level: one\n",
+            ),
+            (
+                "plugins/sample/ladders/engineering.yaml",
+                "id: sample-eng\nlevels: [one]\ncompetencies:\n- {id: review, name: Review, weight: 1, signals: {}, expect: {one: 1}}\n",
+            ),
+        ],
+    });
+    let (end, _) = compare_live(
+        &home,
+        &["day", "end", "--json"],
+        true,
+        "first end grades against the selected plugin ladder",
+    );
+    assert_eq!(end.code, Some(0));
+    assert!(end
+        .events
+        .iter()
+        .any(|row| row.contains("work.ladder_grade") && row.contains("none\": 1")));
+}
+
+#[test]
+fn first_day_end_matches_python_with_a_recorded_outlook_calendar() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "end-outlook-calendar",
+        cli: &[],
+        files: PAGES_OFF,
+    });
+    let fixtures = home._dir.path().join("outlook-http");
+    let graph = fixtures.join("graph.microsoft.com");
+    std::fs::create_dir_all(&graph).unwrap();
+    std::fs::write(
+        graph.join("v1.0_me_calendarView.json"),
+        r#"{"value":[{"id":"synthetic-meeting","subject":"Synthetic review","start":{"dateTime":"2026-11-20T14:30:00.0000000"},"end":{"dateTime":"2026-11-20T15:00:00.0000000"},"showAs":"busy"}]}"#,
+    )
+    .unwrap();
+    with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    with_env(&mut home, "SYNTHETIC_OUTLOOK", "synthetic");
+    let args = ["day", "end", "--json"];
+    plant(
+        &home,
+        "work/connectors.yaml",
+        "connectors:\n- {kind: outlook, token: 'env:SYNTHETIC_OUTLOOK'}\n",
+    );
+    let (end, _) = compare_live(
+        &home,
+        &args,
+        true,
+        "first end reads Outlook calendar events",
+    );
+    assert_eq!(end.code, Some(0));
+    let login = fixtures.join("login.microsoftonline.com");
+    std::fs::create_dir_all(&login).unwrap();
+    std::fs::write(
+        login.join("organizations_oauth2_v2.0_token.json"),
+        r#"{"access_token":"synthetic-access","expires_in":3600}"#,
+    )
+    .unwrap();
+    plant(&home, "work/outlook-auth.json", "{\"reconnect\": true}");
+    plant(
+        &home,
+        "work/connectors.yaml",
+        "connectors:\n- {kind: outlook, auth: device, client_id: synthetic, token: 'env:SYNTHETIC_OUTLOOK'}\n",
+    );
+    let (device, _) = compare_live(&home, &args, true, "first end refreshes Outlook sign-in");
+    assert_eq!(device.code, Some(0));
+    std::fs::write(
+        graph.join("v1.0_me_calendarView.json"),
+        r#"{"__status":503}"#,
+    )
+    .unwrap();
+    let (failed_calendar, _) = compare_live(
+        &home,
+        &args,
+        true,
+        "day end saves after a Graph outage following refresh",
+    );
+    assert_eq!(failed_calendar.code, Some(0));
+    assert!(failed_calendar
+        .events
+        .iter()
+        .any(|row| row.contains("calendar.error")
+            && row.contains("httperror")
+            && row.contains("graph")));
+    assert!(failed_calendar
+        .files
+        .iter()
+        .any(|file| file.starts_with("day/work-2026-11-20.json ")));
+    assert!(failed_calendar
+        .files
+        .iter()
+        .any(|file| file.starts_with("work/outlook-auth.json ")));
+
+    std::fs::write(graph.join("v1.0_me_calendarView.json"), r#"{"value":[]}"#).unwrap();
+    plant(&home, "work/connectors.yaml", "connectors: []\n");
+    plant(
+        &home,
+        "plugins.lock.json",
+        r#"{"plugins":{"sample":{"name":"sample","version":"1","origin":"plugin:sample"}}}"#,
+    );
+    plant(
+        &home,
+        "plugins/sample/careerbrew-plugin.yaml",
+        "name: sample\nversion: '1'\nprovides: {evidence_sources: sources.yaml}\n",
+    );
+    plant(
+        &home,
+        "plugins/sample/sources.yaml",
+        "sources: [{kind: outlook, token: 'env:SYNTHETIC_OUTLOOK'}]\n",
+    );
+    let (plugin, _) = compare_live(
+        &home,
+        &args,
+        true,
+        "first end reads a plugin Outlook calendar",
+    );
+    assert_eq!(plugin.code, Some(0));
+}
+
+#[test]
+fn github_review_recheck_uses_the_https_proxy_without_sending_the_bearer_to_it() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+    use std::time::{Duration, Instant};
+
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "questions-review-proxy",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "work/connectors.yaml",
+                "connectors: [{kind: github, api: 'https://api.example.com', token: 'env:SYNTH_REVIEW_TOKEN'}]\n",
+            ),
+            (
+                "day/work-2026-11-20.json",
+                r#"{"day":"2026-11-20","rows":[],"handled":{},"questions":[{"id":"q-review","step":"/careerbrew","text":"Ask for review","options":[],"pick":"","createdAt":"2026-11-20T08:00:00+00:00","recheck":"careerbrew:review-pr https://example.com/sample/widget/pull/7","source":"agent","closed":"","closedAt":""}]}"#,
+            ),
+        ],
+    });
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    listener.set_nonblocking(true).unwrap();
+    with_env(
+        &mut home,
+        "https_proxy",
+        &format!("http://{}", listener.local_addr().unwrap()),
+    );
+    with_env(&mut home, "NO_PROXY", "api.example.com:8443");
+    with_env(&mut home, "SYNTH_REVIEW_TOKEN", "synthetic-review");
+    let proxy = std::thread::spawn(move || {
+        let end = Instant::now() + Duration::from_secs(10);
+        let mut count = 0;
+        while count < 3 && Instant::now() < end {
+            match listener.accept() {
+                Ok((mut stream, _)) => {
+                    stream
+                        .set_read_timeout(Some(Duration::from_secs(2)))
+                        .unwrap();
+                    let mut reader = BufReader::new(&stream);
+                    let mut line = String::new();
+                    reader.read_line(&mut line).unwrap();
+                    assert!(line.starts_with("CONNECT api.example.com:443 "));
+                    while !line.trim().is_empty() {
+                        assert!(!line.to_lowercase().starts_with("authorization:"));
+                        assert!(!line.contains("synthetic-review"));
+                        line.clear();
+                        if reader.read_line(&mut line).unwrap() == 0 {
+                            break;
+                        }
+                    }
+                    stream.write_all(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+                    count += 1;
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                Err(error) => panic!("proxy accept: {error}"),
+            }
+        }
+        count
+    });
+    let (out, _) = compare_live(
+        &home,
+        &["day", "question", "recheck", "--json"],
+        true,
+        "review recheck uses the proxy despite a no-proxy entry for another port",
+    );
+    assert!(out
+        .stdout
+        .contains("review recheck: could not verify PR state"));
+    assert_eq!(proxy.join().unwrap(), 3);
+}
+
+/// Both clients trust this test's CA through their regular certificate loader.
+fn review_test_tls(dir: &std::path::Path) -> std::sync::Arc<rustls::ServerConfig> {
+    use rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer};
+
+    let openssl = |args: &[&str]| {
+        let out = std::process::Command::new("openssl")
+            .current_dir(dir)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+    openssl(&[
+        "req",
+        "-x509",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-days",
+        "2",
+        "-subj",
+        "/CN=Careerbrew Test CA",
+        "-addext",
+        "basicConstraints=critical,CA:TRUE",
+        "-keyout",
+        "ca.key",
+        "-out",
+        "ca.pem",
+    ]);
+    openssl(&[
+        "req",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-subj",
+        "/CN=localhost",
+        "-keyout",
+        "server.key",
+        "-out",
+        "server.csr",
+    ]);
+    std::fs::write(
+        dir.join("server.ext"),
+        "subjectAltName=DNS:localhost,IP:127.0.0.1\nextendedKeyUsage=serverAuth\n",
+    )
+    .unwrap();
+    openssl(&[
+        "x509",
+        "-req",
+        "-in",
+        "server.csr",
+        "-CA",
+        "ca.pem",
+        "-CAkey",
+        "ca.key",
+        "-CAcreateserial",
+        "-days",
+        "2",
+        "-extfile",
+        "server.ext",
+        "-out",
+        "server.pem",
+    ]);
+    let cert = CertificateDer::from_pem_file(dir.join("server.pem")).unwrap();
+    let key = PrivateKeyDer::from_pem_file(dir.join("server.key")).unwrap();
+    std::sync::Arc::new(
+        rustls::ServerConfig::builder()
+            .with_no_client_auth()
+            .with_single_cert(vec![cert], key)
+            .unwrap(),
+    )
+}
+
+#[test]
+fn github_review_recheck_refuses_live_same_and_cross_origin_redirects() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+    use std::time::{Duration, Instant};
+
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "questions-review-redirect",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/work-2026-11-20.json",
+                r#"{"day":"2026-11-20","rows":[],"handled":{},"questions":[{"id":"q-review","step":"/careerbrew","text":"Ask for review","options":[],"pick":"","createdAt":"2026-11-20T08:00:00+00:00","recheck":"careerbrew:review-pr https://127.0.0.1/sample/widget/pull/7","source":"agent","closed":"","closedAt":""}]}"#,
+            ),
+        ],
+    });
+    let certs = tempfile::tempdir().unwrap();
+    let tls = review_test_tls(certs.path());
+    with_env(
+        &mut home,
+        "SSL_CERT_FILE",
+        certs.path().join("ca.pem").to_str().unwrap(),
+    );
+    with_env(&mut home, "NO_PROXY", "*");
+    with_env(&mut home, "SYNTH_REVIEW_TOKEN", "synthetic-review");
+
+    for (status, cross) in [("307 Temporary Redirect", false), ("302 Found", true)] {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let address = listener.local_addr().unwrap();
+        plant(
+            &home,
+            "work/connectors.yaml",
+            &format!("connectors: [{{kind: github, api: 'https://{address}', token: 'env:SYNTH_REVIEW_TOKEN'}}]\n"),
+        );
+        let location = if cross {
+            format!("https://localhost:{}/redirected", address.port())
+        } else {
+            "/redirected".into()
+        };
+        let tls = tls.clone();
+        let (stop, stopped) = std::sync::mpsc::channel();
+        let server = std::thread::spawn(move || {
+            let end = Instant::now() + Duration::from_secs(20);
+            let mut requests = Vec::new();
+            while Instant::now() < end {
+                let stream = match listener.accept() {
+                    Ok((stream, _)) => stream,
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        match stopped.recv_timeout(Duration::from_millis(5)) {
+                            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+                            _ => break,
+                        }
+                    }
+                    Err(error) => panic!("review API accept: {error}"),
+                };
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(3)))
+                    .unwrap();
+                stream
+                    .set_write_timeout(Some(Duration::from_secs(3)))
+                    .unwrap();
+                let mut stream = rustls::StreamOwned::new(
+                    rustls::ServerConnection::new(tls.clone()).unwrap(),
+                    stream,
+                );
+                let mut reader = BufReader::new(&mut stream);
+                let mut request = String::new();
+                let mut line = String::new();
+                while reader.read_line(&mut line).unwrap() != 0 && line != "\r\n" {
+                    request.push_str(&line);
+                    line.clear();
+                }
+                let first = request.starts_with("GET /repos/sample/widget/pulls/7 ");
+                requests.push((
+                    first,
+                    request
+                        .to_ascii_lowercase()
+                        .contains("authorization: bearer synthetic-review\r\n"),
+                ));
+                if first {
+                    write!(stream, "HTTP/1.1 {status}\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+                } else {
+                    let closed = r#"{"html_url":"https://127.0.0.1/sample/widget/pull/7","number":7,"merged":false,"state":"closed"}"#;
+                    write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{closed}", closed.len()).unwrap();
+                }
+                stream.flush().unwrap();
+                stream.conn.send_close_notify();
+                let _ = stream.flush();
+            }
+            requests
+        });
+
+        let (out, _) = compare_live(
+            &home,
+            &["day", "question", "recheck", "--json"],
+            true,
+            status,
+        );
+        let _ = stop.send(());
+        assert_eq!(
+            server.join().unwrap(),
+            [(true, true); 3],
+            "{status}: only the original authenticated requests may reach the server"
+        );
+        assert!(
+            out.stdout
+                .contains("review recheck: could not verify PR state"),
+            "{out:?}"
+        );
+        let day = std::fs::read_to_string(home.data.join("day/work-2026-11-20.json")).unwrap();
+        let day: serde_json::Value = serde_json::from_str(&day).unwrap();
+        assert_eq!(day["questions"][0]["closed"], "");
+    }
 }

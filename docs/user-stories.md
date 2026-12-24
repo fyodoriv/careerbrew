@@ -288,9 +288,9 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Mode**: job helper
 - **As** an employee, **I want** an encrypted, verified backup, **so that** a lost laptop does not lose my case.
 - **Acceptance criteria**:
-  - Given my data, when I run `backup create`, then each target gets an encrypted file that verifies.
-  - Given a changed backup file, when I verify it, then verification fails.
-  - Given `backup_icloud` set to true, when I run `backup create`, then an encrypted copy also lands in iCloud Drive/careerbrew and restores (off by default; refused on a corporate machine).
+  - Given my data, when I run `backup create`, then each configured repository gets an encrypted snapshot that verifies.
+  - Given a damaged snapshot, when I verify it, then verification fails.
+  - Given `backup_icloud` set to true, when I run `backup create`, then an encrypted snapshot also lands in iCloud Drive/careerbrew and restores (off by default; refused on a corporate machine).
 - **Metric**: share of `backup.create` runs that verify. **Target**: 100%.
 - **Skill**: `skills/careerbrew-weekly-review`
 - **Web views**: none
@@ -2532,30 +2532,80 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given an agent without a terminal, when it tries to set a `grow` goal, then it is refused; only I set it (test: `test_only_the_owner_sets_a_grow_goal`).
   - Given no `grow` goal, when I run `careerbrew work growth`, then it names the one command that sets one, and nothing else in careerbrew changes (test: `test_without_a_grow_goal_the_key_only_says_how_to_set_one`).
   - Given a company plugin, when the native program is missing or fails, then the `growth` key says so in one sentence and the day still works (test: `test_a_missing_native_program_is_said_and_the_day_goes_on`).
-  - Given a `grow` goal, when I run `work growth` or open Goals, then I see the AI share of the hours I finished in the last 28 days, a target that starts at 10% and grows 10 points each full month up to 50%, the top open AI tasks, the ten areas and up to three next moves that are not already tasks (test: `a_goal_gives_the_share_the_moves_and_the_lane`).
+  - Given a `grow` goal, when I run `work growth` or open Goals, then I see the AI share of the hours I finished in the last 28 days, a target that starts 10 points above the share I had when I set the goal and grows 10 points each full month up to 50%, the top open AI tasks, the ten areas and up to three next moves that are not already tasks (tests: `a_goal_gives_the_share_the_moves_and_the_lane`, `the_target_starts_above_the_share_you_had`).
   - Given ordinary engineering titles that use `agent`, `model`, `context`, `safety`, `evaluation` or `search`, when the report reads them, then they do not count as AI work; an `ai-<area>` tag wins over the title (tests: `test_ordinary_engineering_titles_are_not_ai_work`, `test_an_ai_tag_wins_over_the_title`).
-  - Given a corporate-role machine, when I set the goal, then it drives lessons and study blocks even while a promotion or custom goal is current, and job-hunt goals stay refused (test: `test_a_grow_goal_drives_study_over_promotion_only_on_a_corporate_machine`).
-  - Given an agent that may not read business data, when it runs `work growth` or `day run`, then it gets task ids and areas, not titles, and not the goal's title or topics (test: `the_goals_own_words_are_hidden_as_task_titles_are`, `tests/e2e/us-133-corporate-growth.sh`).
-  - Given a `grow` goal, when careerbrew ranks my tasks, then an AI task gets 1.5 points plus up to 1.0 for the gap to the target, always less than a due date gets; with no goal every score is unchanged (test: `test_an_ai_task_ranks_up_only_with_a_goal_and_never_past_a_due_task`).
-  - Given a task due in 2 days or less that ranks above an AI task with the goal off, when the goal ranks them, then it stays above it, whatever their sizes and even when the goal takes its `ai-*` tag (tests: `test_a_task_due_soon_stays_above_an_ai_task_of_another_size`, `test_a_due_task_stays_above_when_the_goal_takes_its_ai_tag`, `a_due_task_stays_above_when_the_goal_takes_its_ai_tag`).
-  - Given a `grow` goal, when `/work` reads the report, then `order` lists the first open tasks in the planner's order, yesterday's unfinished ones first, and `idea` says today's real idea or why there is none (tests: `test_the_report_gets_the_planners_order_with_carry_over_first`, `todays_idea_is_the_real_one_and_a_lost_inbox_entry_comes_back`).
   - Given a day that ends by the clock or by me, when it ends, then the day's counts are saved, on the day of my time zone (tests: `test_every_end_of_day_saves_the_counts`, `an_evening_task_counts_on_the_local_day`).
   - Given an edit of the goal's minutes, when I save it, then its target keeps its start date (test: `test_editing_the_minutes_keeps_the_day_the_goal_was_set`).
-  - Given a `grow` goal, when `day start` or `work growth --propose` runs, then at most one idea a day waits in my inbox as a proposed task, none while 3 wait, and nothing is planned until I accept it (test: `one_idea_a_day_waits_in_the_inbox_and_the_day_keeps_counts`).
   - Given a `grow` goal, when `day end` runs, then the day's AI hours, all hours and target are kept, with no titles, and the report shows the last 4 weeks (test: `one_idea_a_day_waits_in_the_inbox_and_the_day_keeps_counts`, `tests/e2e/us-133-corporate-growth.sh`).
   - Given `growth_share_max` set from 10 to 100, when the target climbs, then it stops there (default 50).
-  - Given `/work` on any day, when it reads `day run --json`, then `growth` is computed again from the goal: absent goal, a suggestion and no lane; a goal, its share, tasks, moves and the AI lesson lane (tests: `tests/e2e/us-133-corporate-growth.sh`).
-  - Given an open lesson lane, when `/work` runs, then it opens one lesson session after the day plan, the session teaches one step, waits for my own answer and records it, and it never blocks a work step or a deadline (evals: `evals/cases/038-ai-lessons.yaml`; test: `tests/e2e/us-133-corporate-growth.sh`).
-  - Given the lane, when its files and commands are looked up, then each one exists (test: `the_lane_names_files_and_commands_that_exist`).
-  - Given MCP servers, agent memory, LLM gateways or cloud AI hosting, when I take my daily lessons, then their cards come without my asking and their minutes count; the reading course goes deeper, and a work move matches each one (tests: `each_agent_platform_topic_has_a_lesson_and_a_work_move`, `test_the_whole_course_on_a_corporate_machine`, `tests/e2e/us-133-corporate-growth.sh`).
-  - Given everything the lane can show on a corporate machine, when the shared work-safe word list checks it, then it finds no job-search word (test: `tests/e2e/us-133-corporate-growth.sh`).
+  - Given fewer than 5 finished tasks when I set the goal, when the target is set, then it starts at 10% (test: `the_target_starts_above_the_share_you_had`).
+  - Given a corporate-role machine and a nearer promotion or custom goal, when I run `goals show` or set the `grow` goal, then the answer says that lessons follow the `grow` goal, and with how many minutes (test: `the_goal_list_names_the_goal_that_drives_lessons`).
+  - Given a saved goal, when I run `goals remove` with its title or id, then it is gone and today is re-planned; an agent without a terminal is refused (tests: `only_the_owner_removes_a_goal`, `test_the_owner_removes_a_goal_by_title_or_id`).
 - **Metric**: AI share of finished work hours over 28 days (`careerbrew work growth --json`, `share.now`). **Target**: at or above `share.target` three months after the goal is set.
-- **Skill**: `skills/careerbrew-ai-lessons` (the lesson lane), with `skills/careerbrew-work-day`
+- **Skill**: `skills/careerbrew-work-day`
 - **Web views**: Goals
 
 | Case | Test | Log event |
 |---|---|---|
-| no goal, agent refusal, report, study block, job-hunt refusal | `tests/e2e/us-133-corporate-growth.sh` | `goals.update`, `cli.run` |
+| no goal, agent refusal, report, evening counts, goal list, removal | `tests/e2e/us-133-corporate-growth.sh` | `goals.update`, `cli.run` |
+
+## US-134: Do the AI task first when nothing urgent waits
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: platform
+- **As** a programmer with a growth goal, **I want** my AI tasks to move up and one new idea a day, **so that** I take on more AI work and still meet every deadline.
+- **Acceptance criteria**:
+  - Given a `grow` goal, when careerbrew ranks my tasks, then an AI task gets 1.5 points plus up to 1.0 for the gap to the target, always less than a due date gets; with no goal every score is unchanged (test: `test_an_ai_task_ranks_up_only_with_a_goal_and_never_past_a_due_task`).
+  - Given a task due in 2 days or less that ranks above an AI task with the goal off, when the goal ranks them, then it stays above it, whatever their sizes and even when the goal takes its `ai-*` tag (tests: `test_a_task_due_soon_stays_above_an_ai_task_of_another_size`, `test_a_due_task_stays_above_when_the_goal_takes_its_ai_tag`, `a_due_task_stays_above_when_the_goal_takes_its_ai_tag`).
+  - Given a `grow` goal, when `/work` reads the report, then `order` lists the first open tasks in the planner's order, yesterday's unfinished ones first, and `idea` says today's real idea or why there is none (tests: `test_the_report_gets_the_planners_order_with_carry_over_first`, `todays_idea_is_the_real_one_and_a_lost_inbox_entry_comes_back`).
+  - Given a `grow` goal, when `day start` or `work growth --propose` runs, then at most one idea a day waits in my inbox as a proposed task, none while 3 wait, and nothing is planned until I accept it (test: `one_idea_a_day_waits_in_the_inbox_and_the_day_keeps_counts`).
+- **Metric**: tasks due in 2 days or less that a growth goal puts below an AI task (`crates/projects/tests/growth_rank.rs`). **Target**: 0.
+- **Skill**: `skills/careerbrew-work-day`
+- **Web views**: none (the order shows in the day plan report)
+
+| Case | Test | Log event |
+|---|---|---|
+| order with and without the goal, one idea a day | `tests/e2e/us-134-growth-ranking.sh` | `growth.idea`, `cli.run` |
+
+## US-135: Learn AI engineering a little each work day
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: platform
+- **As** a programmer with a growth goal, **I want** one short AI lesson lane beside my work each day, **so that** I learn the skill without planning it.
+- **Acceptance criteria**:
+  - Given a corporate-role machine, when I set the goal, then it drives lessons and study blocks even while a promotion or custom goal is current, and job-hunt goals stay refused (test: `test_a_grow_goal_drives_study_over_promotion_only_on_a_corporate_machine`).
+  - Given a corporate-role machine and an AI goal, when I finish the AI exercises, then the lessons stay on AI engineering: one drill a day, system design included, a repeat and a new drill in turn, and no other subject; a drill about my own past project never comes (tests: `test_the_work_lane_serves_the_whole_ai_course_and_nothing_else`, `after_the_ai_exercises_every_drill_follows_and_no_other_subject`).
+  - Given `/work` on any day, when it reads `day run --json`, then `growth` is computed again from the goal: absent goal, a suggestion and no lane; a goal, its share, tasks, moves and the AI lesson lane (tests: `tests/e2e/us-135-ai-lesson-lane.sh`).
+  - Given an open lesson lane, when `/work` runs, then it opens one lesson session after the day plan, the session teaches one step, waits for my own answer and records it, and it never blocks a work step or a deadline (evals: `evals/cases/038-ai-lessons.yaml`; test: `tests/e2e/us-135-ai-lesson-lane.sh`).
+  - Given the lane, when its files and commands are looked up, then each one exists (test: `the_lane_names_files_and_commands_that_exist`).
+  - Given MCP servers, agent memory, LLM gateways or cloud AI hosting, when I take my daily lessons, then their cards come without my asking and their minutes count; the reading course goes deeper, and a work move matches each one (tests: `each_agent_platform_topic_has_a_lesson_and_a_work_move`, `test_the_whole_course_on_a_corporate_machine`, `tests/e2e/us-135-ai-lesson-lane.sh`).
+  - Given an AI lesson, when it ends, then its question is about the mistake that lesson warns of (test: `every_ai_lesson_has_its_own_check_question`).
+  - Given an answer to a drill that is about something else, when the session grades it, then no criterion counts as met (eval: `evals/cases/038-ai-lessons.yaml`).
+- **Metric**: drills of the AI course that the lane can serve at work, all system design drills included (`crates/cbcli/tests/work_lane.rs`). **Target**: every drill except those about a past project.
+- **Skill**: `skills/careerbrew-ai-lessons`, with `skills/careerbrew-work-day`
+- **Web views**: none (the lesson is in the agent session)
+
+| Case | Test | Log event |
+|---|---|---|
+| lane opens, lesson, minutes, agent platform topics, changed minutes, removed goal | `tests/e2e/us-135-ai-lesson-lane.sh` | `cli.run` |
+
+## US-136: Keep the growth goal private at work
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: platform
+- **As** a programmer who learns on a work machine, **I want** my goal and answers to stay private and free of job-search words, **so that** I can use the lane at work without worry.
+- **Acceptance criteria**:
+  - Given an agent that may not read business data, when it runs `work growth` or `day run`, then it gets task ids and areas, not titles, and not the goal's title or topics (test: `the_goals_own_words_are_hidden_as_task_titles_are`, `tests/e2e/us-136-growth-privacy.sh`).
+  - Given everything the lane can show on a corporate machine, when the shared work-safe word list checks it, then it finds no job-search word (test: `tests/e2e/us-136-growth-privacy.sh`).
+  - Given a corporate-role machine with a `grow` goal, when I set a job-hunt goal or start interview practice, then it is refused and says why (test: `tests/e2e/us-136-growth-privacy.sh`).
+  - Given a `grow` goal, when I read its files on disk, then the goal and the daily counts are encrypted, and the counts hold no task title (test: `tests/e2e/us-136-growth-privacy.sh`).
+- **Metric**: job-search words in everything the lane can show (`tests/e2e/us-136-growth-privacy.sh`). **Target**: 0.
+- **Skill**: `skills/careerbrew-ai-lessons`
+- **Web views**: none (it checks text and files)
+
+| Case | Test | Log event |
+|---|---|---|
+| hidden words, encryption, job-hunt refusal, word scan | `tests/e2e/us-136-growth-privacy.sh` | `cli.run` |
 
 ## US-481: Decide what happens to every open item in one project
 
@@ -2573,3 +2623,23 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | Record an item decision without revealing the note in restricted output | `tests/e2e/us-481-decision-round.sh` | none |
+
+## US-282: Send usage counts to my company's own log system
+
+<!-- careerbrew:dual-host-shared-memory -->
+- **Host contract**: dual-host-shared-memory
+- **Mode**: platform
+- **As** an engineer on a corporate machine, **I want** my company plugin to send anonymous usage counts to our Splunk HEC collector, **so that** we can measure use in our own log system.
+- **Acceptance criteria**:
+  - Given a local plugin with a malformed or unsupported sink, when I add or refresh it, then careerbrew names the invalid field and leaves the installation intact (test: `telemetry_sink_validation_names_the_field_never_the_token`; e2e below).
+  - Given an ask-mode collector, when I grant consent for a new destination or after opting out, then older rows stay local. Status names the collector, and a dry run leaves the log and cursor untouched (e2e below).
+  - Given a plugin sink installed over existing PostHog consent, when I remove it and give PostHog a new yes, then only newer events and whole weeks are eligible (e2e below).
+  - Given queued events and a readable host policy, when I send them, then the sender checks policy between batches and stops at the first refusal. A retry starts with the unaccepted batch (e2e below).
+  - Given a collector response, when I send an event, then the row names the event and only HTTP success with HEC code zero advances the cursor. A redirect sends nothing to its target, and refusal text keeps remote content private (tests: `hec_body_matches_the_documented_shape`, `hec_delivery_checks_the_answer_and_keeps_remote_text_private`; e2e below).
+- **Metric**: with a plugin sink set, requests reaching PostHog from the company's machines. **Target**: 0, with usage counts visible in the company's log system.
+- **Skill**: `skills/careerbrew-corporate-plugin` (the manifest contract; `careerbrew telemetry status` names the sink)
+- **Web views**: none
+
+| Case | Test | Log event |
+|---|---|---|
+| A plugin sink replaces PostHog; the body shape and refusals hold | `tests/e2e/us-282-telemetry-sink.sh` | `telemetry.send` |

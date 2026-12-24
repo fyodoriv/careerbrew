@@ -122,6 +122,10 @@ fn work_done_matches_python() {
     // "work.done": done, a capped ratio, an agent's task, and each error.
     let cases: Vec<(Vec<&str>, &str)> = vec![
         (vec!["work", "done", "t001", "1.5"], "done"),
+        (
+            vec!["work", "done", "t001", "0.0625"],
+            "halfway estimate ratio",
+        ),
         (vec!["work", "done", "t001", "0.3"], "under the estimate"),
         (
             vec!["work", "done", "t003", "4"],
@@ -452,14 +456,20 @@ fn work_priority_refuses_what_it_does_not_port() {
             (".plaintext", ""),
             (
                 "work/tasks.yaml",
-                "tasks:\n- id: t001\n  title: Fix PROJ-12\n",
+                "tasks:\n- id: t001\n  title: Fix PROJ-12\u{301}\n",
             ),
         ],
     });
     let bracket = prepare_setup(&Setup {
         id: "priority-bracket",
         cli: &[&["config", "set", "project_priority", "acme=[ab]*"]],
-        files: &[(".plaintext", "")],
+        files: &[
+            (".plaintext", ""),
+            (
+                "work/tasks.yaml",
+                "tasks:\n- id: t001\n  title: Alpha synthetic task\n",
+            ),
+        ],
     });
     for home in [&projects, &results, &ticket] {
         for (words, label) in [
@@ -479,7 +489,7 @@ fn work_priority_refuses_what_it_does_not_port() {
         &["work", "priority", "show"][..],
         &["work", "priority", "set", "zeta"],
     ] {
-        assert!(!check(&bracket, words, false, "bracket glob"));
+        check(&bracket, words, true, "bracket glob");
     }
     check(
         &projects,
@@ -1657,4 +1667,95 @@ fn a_promise_due_today_uses_the_local_day_of_the_message() {
     let python = run(Side::Python);
     assert_eq!(run(Side::Native), python);
     assert_eq!(run(Side::Console), python);
+}
+
+#[test]
+fn python_priority_globs_count_matching_tasks() {
+    strict(NOW);
+    const TASK: (&str, &str) = (
+        "work/tasks.yaml",
+        "tasks:\n- id: t001\n  title: Alpha synthetic Beta\n",
+    );
+    const PATTERNS: &[(&str, &[&[&str]], bool)] = &[
+        (
+            "double-star",
+            &[&["config", "set", "project_priority", "acme=alpha**beta"]],
+            true,
+        ),
+        (
+            "range",
+            &[&["config", "set", "project_priority", "acme=[a-c]*"]],
+            true,
+        ),
+        (
+            "negated",
+            &[&["config", "set", "project_priority", "acme=[!b-d]*"]],
+            true,
+        ),
+        (
+            "reversed",
+            &[&["config", "set", "project_priority", "acme=[z-a]*"]],
+            false,
+        ),
+        (
+            "unclosed",
+            &[&["config", "set", "project_priority", "acme=[alpha*"]],
+            false,
+        ),
+    ];
+    for (id, cli, matched) in PATTERNS {
+        let home = prepare_setup(&Setup {
+            id,
+            cli,
+            files: &[(".plaintext", ""), TASK],
+        });
+        let (seen, _) = compare_live(&home, &["work", "priority", "show"], true, id);
+        assert_eq!(
+            seen.stdout.contains("1 open task"),
+            *matched,
+            "{id}: {seen:?}"
+        );
+    }
+}
+
+#[test]
+fn unicode_priority_patterns_match_python_when_written_read_and_removed() {
+    strict(NOW);
+    const TASKS: &[(&str, &str)] = &[
+        (".plaintext", ""),
+        (
+            "work/tasks.yaml",
+            "tasks:\n- id: t001\n  title: Réviser le plan\n",
+        ),
+    ];
+    let home = prepare_setup(&Setup {
+        id: "unicode-priority-set",
+        cli: &[],
+        files: TASKS,
+    });
+    let (seen, _) = compare_live(
+        &home,
+        &["work", "priority", "set", "acme", "--match", "ré*"],
+        true,
+        "write a Unicode priority pattern",
+    );
+    assert!(seen.stdout.contains("1 open task"), "{seen:?}");
+    let ranked = prepare_setup(&Setup {
+        id: "unicode-priority-read",
+        cli: &[&["config", "set", "project_priority", "acme=ré*"]],
+        files: TASKS,
+    });
+    let (seen, _) = compare_live(
+        &ranked,
+        &["work", "priority", "show"],
+        true,
+        "read a Unicode priority pattern",
+    );
+    assert!(seen.stdout.contains("1 open task"), "{seen:?}");
+    compare_live(
+        &ranked,
+        &["work", "priority", "remove", "acme"],
+        true,
+        "remove a Unicode priority pattern",
+    );
 }

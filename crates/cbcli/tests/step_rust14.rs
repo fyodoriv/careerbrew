@@ -819,6 +819,11 @@ fn work_session_list_matches_python() {
             ],
             files: &[("work/sessions.json", SESSIONS)],
         },
+        Setup {
+            id: "sessions-naive-started",
+            cli: &[],
+            files: &[("work/sessions.json", NAIVE_STARTED)],
+        },
     ];
     for setup in &homes {
         let home = prepare_setup(setup);
@@ -842,11 +847,6 @@ fn work_session_list_refuses_what_it_cannot_copy() {
             id: "sessions-corrupt",
             cli: &[],
             files: &[("work/sessions.json", "{\"sessions\": [{}]}\n")],
-        },
-        Setup {
-            id: "sessions-naive-started",
-            cli: &[],
-            files: &[("work/sessions.json", NAIVE_STARTED)],
         },
     ];
     for setup in &homes {
@@ -932,6 +932,30 @@ fn work_session_end_stops_its_owned_loop_to_the_minute() {
     let loops: serde_json::Value =
         serde_json::from_slice(&std::fs::read(home.data.join("day/loops.json")).unwrap()).unwrap();
     assert_eq!(loops["loops"][0]["stopped"], "2026-11-20T09:04+00:00");
+}
+
+#[test]
+fn legacy_session_and_claim_timestamps_match_python() {
+    strict("2026-11-20T09:00:00");
+    let home = prepare_setup(&Setup {
+        id: "legacy-session-clock",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "work/sessions.json",
+                r#"{"sessions":[{"id":"sess-1","project":"sample","day":"2026-11-20","started":"2026-11-20 08:00+00:00","ended":"","handoff":"Synthetic pass","handoff_at":"2026-11-20 08:47+00:00","wrap_requested_at":"2026-11-20T08:40+00:00"}],"claims":[{"resource":"pr:example/repo#2","session":"sess-1","until":"2026-11-20 16:00"}]}"#,
+            ),
+        ],
+    });
+    for args in [
+        &["work", "session", "list"][..],
+        &["work", "session", "list", "--json"][..],
+        &["work", "session", "end", "sess-1", "--json"][..],
+    ] {
+        assert_same(&home, args, true, "legacy session and claim timestamps");
+    }
 }
 
 #[test]
@@ -1022,7 +1046,7 @@ fn live_start_accepts_a_home_relative_source_file() {
         files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
     });
     std::fs::write(
-        home._dir.path().join("snap/home/sources.yaml"),
+        home._dir.path().join("snap/home").join("sources.yaml"),
         SOURCES_YAML,
     )
     .unwrap();
@@ -2660,20 +2684,14 @@ fn a_plugin_without_a_business_grant_is_served() {
 }
 
 #[test]
-fn a_plugin_that_grants_business_reading_refuses() {
+fn a_plugin_that_grants_business_reading_matches_python() {
     strict("2026-11-20T09:00:00");
     let home = prepare_setup(&Setup {
         id: "guard-14-grant",
         cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
         files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
     });
-    assert!(!assert_same(
-        &home,
-        &["work", "session", "list"][..],
-        false,
-        "plugin grant"
-    ));
-    assert_refused_unwritten(&home, &["work", "session", "list"], "plugin grant");
+    assert_same(&home, &["work", "session", "list"], true, "plugin grant");
 }
 
 #[test]

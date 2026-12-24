@@ -1320,11 +1320,11 @@ pub struct Plan<'s> {
 }
 
 impl<'s> Plan<'s> {
-    fn open(store: &'s Store<'s>, root: &Path, now: &str) -> R<Self> {
+    fn open(store: &'s Store<'s>, root: &Path) -> R<Self> {
         let mut plan = Plan {
             store,
             root: root.to_path_buf(),
-            now: now.to_owned(),
+            now: String::new(),
             items: Vec::new(),
             tasks: None,
             projects: None,
@@ -2005,6 +2005,15 @@ impl<'s> Plan<'s> {
         &self.items
     }
 
+    /// Whether committing this decision would also rewrite a project.
+    pub fn changes_projects(&self) -> bool {
+        self.projects_changed
+    }
+
+    pub fn decision_stamp(&self) -> &str {
+        &self.now
+    }
+
     pub fn item(&self, id: &str) -> Option<&Canon> {
         self.items.iter().find(|i| cstr(i, "id") == Some(id))
     }
@@ -2061,14 +2070,14 @@ pub fn decide<'s>(
     id: &str,
     action: Action<'_>,
 ) -> R<Plan<'s>> {
-    decide_checked(store, root, now, id, action, |_| Ok(()))
+    decide_checked(store, root, || Ok(now.to_owned()), id, action, |_| Ok(()))
 }
 
 /// Decide against the locked inbox after the caller checks the current item.
 pub fn decide_checked<'s>(
     store: &'s Store<'s>,
     root: &Path,
-    now: &str,
+    clock: impl FnOnce() -> R<String>,
     id: &str,
     action: Action<'_>,
     check: impl FnOnce(Option<&Canon>) -> R<()>,
@@ -2077,8 +2086,9 @@ pub fn decide_checked<'s>(
     if matches!(action, Action::Answer(text) if join_words(text).is_empty()) {
         return inbox_error("give an answer".to_owned());
     }
-    let mut plan = Plan::open(store, root, now)?;
+    let mut plan = Plan::open(store, root)?;
     check(plan.item(id))?;
+    plan.now = clock()?;
     match action {
         Action::Accept => plan.accept(id, false)?,
         Action::AcceptNotification => plan.accept(id, true)?,
@@ -2116,8 +2126,7 @@ pub fn decide_group<'s>(
     decide_group_checked(
         store,
         root,
-        now,
-        utc,
+        || Ok((now.to_owned(), utc)),
         group,
         accept,
         shown,
@@ -2131,15 +2140,16 @@ pub fn decide_group<'s>(
 pub fn decide_group_checked<'s>(
     store: &'s Store<'s>,
     root: &Path,
-    now: &str,
-    utc: DateTime<Utc>,
+    clock: impl FnOnce() -> R<(String, DateTime<Utc>)>,
     group: &str,
     accept: bool,
     shown: &[String],
     check: impl FnOnce(&[&Canon]) -> R<()>,
     emit: &mut dyn FnMut(&Event),
 ) -> R<(Group, Result<(), ErrorKind>)> {
-    let mut plan = Plan::open(store, root, now)?;
+    let mut plan = Plan::open(store, root)?;
+    let (now, utc) = clock()?;
+    plan.now = now;
     let mut members = Vec::new();
     let mut kinds = Vec::new();
     for item in open_of(store, root, &plan.items, utc)? {
@@ -2171,9 +2181,12 @@ pub fn decide_group_checked<'s>(
             "none of the {count} suggestions you confirmed is still open in group {group}: look again (careerbrew day inbox)"
         ));
     }
+    // A decided row no longer needs a check. Still check open rows the owner
+    // confirmed, including ones that now belong to another group.
     let current = shown
         .iter()
         .filter_map(|id| plan.item(id))
+        .filter(|item| cstr(item, "status") == Some("open"))
         .collect::<Vec<_>>();
     check(&current)?;
     // A first pass in memory, so that every refusal comes before any write.
@@ -2194,7 +2207,7 @@ pub fn decide_group_checked<'s>(
             }
         }
     }
-    let stamp = format!("{group}@{now}");
+    let stamp = format!("{group}@{}", plan.decision_stamp());
     for item in &mut plan.items {
         let member = cstr(item, "id").is_some_and(|id| members.iter().any(|m| m == id));
         if member && matches!(cstr(item, "status"), Some("accepted" | "dismissed")) {

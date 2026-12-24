@@ -2,8 +2,8 @@
   "cases": {
     "actions-catalog": {
       "input": "ebef8ce18bc739b8e133e6740f59b9ea1e11e38660e6c887684bba366f92b6e9",
-      "off": "42e2d06c130ff3cbda37af4ca4679a9526e7284feb85e3cff6cb305aca47d3d0",
-      "on": "8c5dc6a76ca45faa3e6508ae517dd38c222d8cabb7dae7ca661004852462c14e"
+      "off": "280974e248dfaa47bf9af91e97f768e4cf10b6a6ff089e26c4ef4e21d3898c8d",
+      "on": "0d5981d806b180dee11660663555b4032831e6055e9931202433da531da311cc"
     },
     "actions-run-approvals-list": {
       "input": "e28c998ef03ba7f7f82bb53a89d98978b6d337a62f04942d88ab699fbb307616",
@@ -22,8 +22,8 @@
     },
     "actions-run-config-show": {
       "input": "bb219a12808968bc36aa8e64e21e4749180d0f4b92bc7146e08171be967f48d5",
-      "off": "4891e0c312f193ab0d52cb1a859037911db36a6c8114c79c19da4728e0b462f6",
-      "on": "ccf52744a88ffc38c8a0d40e779a24c86b4861b50b7d9097b60b28b032d4e88b"
+      "off": "dc5e8a5d30835ad2359e432f76a6760664920536793afdb9a9447ad312698b4d",
+      "on": "4575defbed7a40eb15ef529c31bdd99a3cdc37ba53e67cc5d04d58dedcd26fe2"
     },
     "actions-run-dash-positional": {
       "input": "61f3f31da25db26630c254023972e78d80fa53291273df69f01da97a3a52c1d5",
@@ -82,8 +82,8 @@
     },
     "actions-run-values-falsy": {
       "input": "5a54bb0d50c3739445e456dc7803bff8ca8b44630583ab14c8ab8d14eeebbb8b",
-      "off": "972d43c3d73d975e9d745857a62bf85399587540c5bf1b13f8bfc05484117c31",
-      "on": "e6639d9a87f6124d196e168fad4e3104c601bb29958850adfe42a500a9f01a0a"
+      "off": "408b40be6f7d3f01888b8f0b6e89810abe7e74840f8c05501fb4547738cf41d8",
+      "on": "56b8a557eb8b0468e8aeb4507d75181cca5fcc552730605c90f197c846f0a543"
     },
     "actions-run-values-not-object": {
       "input": "02ff7038f9cc1ee6cc97da65793ff8f1efac2e16bf979fe6cd6ec4368960bf93",
@@ -147,8 +147,8 @@
     },
     "cards-public": {
       "input": "916e910df4bc047ea7617a8028cde31fb383c75219015259c0497ad21b50233a",
-      "off": "11a70ee9bb59ba2ddac164d47563347312d489c11992b82b1e6697e56bad42c5",
-      "on": "18aeeb1b4d9b561bba304df6158bc4da347b734701ffe85e009d101b7288b27b"
+      "off": "601700181d7f36c280b367c87c0e85e49dba973b5e1090a1be1be0957f930fb2",
+      "on": "929b844616e56c87b1384b3d94ee7ab4920fdee09449b1da9e5004d5b2f951a7"
     },
     "cards-review-bad-rating": {
       "input": "07523f36a81e680eba9ebfd6a4d2695783ea4892be84a185ae386efccab36c71",
@@ -187,8 +187,8 @@
     },
     "cards-stored": {
       "input": "ec26131670ac545ab14c9783adc1325cb7eff05dffde980235298777e811f4a7",
-      "off": "a73d4c9808e99ff01fd7bd3cddb6198bf8c30900296a95c08792f1d6c2d61e99",
-      "on": "c4be99e77459a00d0b70f0404d36f207051f79dfc561b9db031875a4e95667b7"
+      "off": "aca21dbc10316c2757d100437fc452e3ae8fb3e70ae48a39a3b343dbe4a3da71",
+      "on": "eaf2a6525b08660614ecef236c15c116e4ff794747f956afd304503e343fd73b"
     },
     "changes-bad-days-setting": {
       "input": "974d085b59c0bdd3167efc4b582f361e94e3e748f08e4d211b490ae25e512d03",
@@ -252,13 +252,13 @@
     },
     "config-get": {
       "input": "73897e85d852b936c65fbc768a2afea5b7c03ae2868112985c7257f81ee7d6ed",
-      "off": "6751413f7f85484176b19b1a7d3af265205985453709b8d400c5e3a4d291a89e",
-      "on": "7a439af45879a7c6ce2c983c0adb32ff4ab3fe2012a3ac9d9fbba2272e42bcfe"
+      "off": "a4d45b6502ae1f6dd6ab57630ab1c57af5c85d51551e92ae6a893c659a0c8f05",
+      "on": "d5585b3a623fdeb2ad682c6d4598b731e0fd780bb7ae771ea8967ecf8ef1e1d3"
     },
     "config-get-stored": {
       "input": "0602c0b4417e3cde63bcae07a8f889cdb9f9f41a9b4441a620377ec3962191a0",
-      "off": "1c92bbc8521306191bcff9d1c827df19ea20bb25c8f601285ebd6ecad02c96c5",
-      "on": "3713cb52e451daedbd0a794f7f7db3379ad7f47f4be4c0e39f905cd8c0ba1fde"
+      "off": "48f687a68cc5cde9ab895d18ade8236c6807e2bf4c8b3db6e044258c116cf07d",
+      "on": "8e68cba2e2d9fd713c1a194080dcb5eae43d270ba9563291726407cff374a378"
     },
     "config-post-bad-value": {
       "input": "72516de3c4ecf8fbfb416e1e0c77850e439578570a4cf8564c71336d27e80041",
@@ -267,8 +267,8 @@
     },
     "config-post-bool": {
       "input": "6bbddeba84a406adc0c84946db783a9ea70d27d9f5ac7ec6fa63a9d8feb3d790",
-      "off": "36097a9e9c4181663866dd20e4319ca25c406141f057942173700133e8fd39d9",
-      "on": "34284d88b5bbd80417fcd8db2ca7e20093c755cf9a2b6c93318b57b6e9dcdb52"
+      "off": "129d948df5f5a25f3934599bac312781fc2825ee7bd3823753adbcefea1cb09c",
+      "on": "87f2846f306137d5e1a75302be77d839ecee97e3737bcacbe0e5245a5a17416e"
     },
     "config-post-empty-body": {
       "input": "6792c32585633eb8a9b1d3827cb8ea926ce3c6e6db194599602075968a45f666",
@@ -282,8 +282,8 @@
     },
     "config-post-ok": {
       "input": "f6b3541c4d6c675114307d69cd3f60337506365de9f72dc223950def24b3b48c",
-      "off": "2c481f4af437566c6a2e5fb2baeb3e09576a3b3a250943374fdd11eff039ad6c",
-      "on": "e8b737d92ce6fcbd852026f9b5878bfdc2908f276435ad13e54893cb900ad9ec"
+      "off": "0f1aad1699490955ee2c6fc7e1309873bcd05c94791bcb308465ed0d8aef701e",
+      "on": "d3b14bd0a74e17040b548bb95421d178b1d1786b34107f966aae74cddd65378b"
     },
     "config-post-unknown-key": {
       "input": "d88b482137608f612b3a84fb1e56ea269aea0b9acda9945c6e91e3460855fec2",
@@ -397,8 +397,8 @@
     },
     "exercises-catalog": {
       "input": "9e25ce13fdf0cb7d8bb8a726112a5479fc8d3d7f7ce899acc06dfa6414b38fea",
-      "off": "b3914720782091ee245704cf57107ee6758695ab37abbd90d0c155a6b69b19d4",
-      "on": "d2abca63ecbc949929cc3f3688bbb5f1b0fb73e74c95817672b22b26334f245d"
+      "off": "a150704455aac4aee5ce5b0a942577d1c6c3fef6acee9b6ada686ca5c3400fc4",
+      "on": "20cc9a43c2e948688afaa6fb52f11733b21a9dfaa608356ce241ef52fe0e52ea"
     },
     "explanations-flag-ok": {
       "input": "eb66058deb3026bc244239137a2ec24a11c828e0d40f8b70ff3b0c7f26ee9c88",
@@ -1456,7 +1456,7 @@
       "on": "6fe1dfc1ee6b72b60fa490ebed208b7249e189f13b12b794a679d4f1c2a3fb2a"
     }
   },
-  "revision": "98563515ced48bbf73b8066eecc30e1f05346018",
+  "revision": "8814814fed184d0fb1691593920bea6408386885",
   "seed": "496c7c7cf4da059e4a3ea063b0f5ad16e249d9b167fee76bed7ed1294fe7da85",
   "sources": {
     "src/careerbrew/server.py": "be0cca39638ceb5367ccd7423c017e5af7719dac3d785488eba40c2ebb532814",

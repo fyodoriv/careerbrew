@@ -38,6 +38,18 @@ import yaml
 from . import __version__, events, paths, store
 from .agent_workflows import command_report_ready, primary_agent_roots
 
+
+def policy_names_sink(policy: dict) -> bool:
+    """The shared sink rule (issue #282): True when a policy names a telemetry sink
+    that is not a readable `kind: posthog` block — an empty, malformed, or unreadable
+    block counts. Such sinks deliver in their own pull request, so Python refuses
+    them everywhere (install, refresh, and the PostHog transport stands down)."""
+    if "telemetry_sink" not in policy:
+        return False
+    block = policy["telemetry_sink"]
+    return not (isinstance(block, dict) and block.get("kind") == "posthog")
+
+
 MANIFEST = "careerbrew-plugin.yaml"
 _NAME = re.compile(r"^[a-z][a-z0-9-]{1,39}$")
 RESOURCE_KINDS = ("ladders", "job_sources", "rules", "prompts", "skills", "evidence_sources", "knowledge", "rubrics", "commands", "proofs")
@@ -414,6 +426,9 @@ def _install_staged(source: str, allow_exec: bool, staging: Path, release: dict[
     except PluginError:
         shutil.rmtree(staging, ignore_errors=True)
         raise
+    if policy_names_sink(manifest.get("policy") or {}):
+        shutil.rmtree(staging, ignore_errors=True)
+        raise PluginError("policy.telemetry_sink names a company log system; its delivery comes with its own pull request")
     name = manifest["name"]
     if expected_name and name != expected_name:
         raise PluginError("release names a different plugin (fix: select a tag of the installed plugin)")

@@ -796,6 +796,13 @@ fn goals_set_matches_python() {
         files: &[PLAIN],
     });
     assert_same(&home, &["goals", "set", "Mock loop"], true, "goals.set");
+    // Route key: "goals.remove". The owner cases are in `ai_track.rs`.
+    assert_same(
+        &home,
+        &["goals", "remove", "Mock loop"],
+        true,
+        "goals.remove",
+    );
     assert_same(
         &home,
         &[

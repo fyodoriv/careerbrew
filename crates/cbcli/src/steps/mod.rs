@@ -66,6 +66,7 @@ use careerbrew_workexec as _;
 // `step_modules!`, written by `build.rs`: every module file in this folder,
 // then the modules that declare a `STEP`, both in file-name order.
 include!(concat!(env!("OUT_DIR"), "/steps.rs"));
+pub use rust28b::github_headers;
 
 macro_rules! declare_steps {
     ($($module:ident),*; $($step:ident),*) => {
@@ -247,12 +248,17 @@ impl Ctx<'_> {
     /// Check terminal writes before reading plugin policy or taking a lock.
     /// Off a terminal each writer keeps its existing policy and output.
     pub fn terminal_write(&self) -> Option<bool> {
-        self.visible_write(self.shows_business()?)
+        self.check_terminal_write(self.shows_business()?)
+    }
+
+    /// Use for writers whose confirmation is safe with a plugin installed.
+    pub(super) fn terminal_write_with_plugins(&self) -> Option<bool> {
+        self.check_terminal_write(self.terminal())
     }
 
     /// Validate the output and machine role before a write that names business data.
-    fn visible_write(&self, show: bool) -> Option<bool> {
-        if !show {
+    pub(super) fn check_terminal_write(&self, shown: bool) -> Option<bool> {
+        if !shown {
             return Some(false);
         }
         if !unowned::utf8_stdout() {

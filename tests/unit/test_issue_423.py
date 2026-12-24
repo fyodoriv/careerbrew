@@ -41,13 +41,13 @@ def test_a_memory_index_is_refused_and_gets_no_log(home):
 
 
 def test_missing_key_for_sealed_replay_is_not_replaced(home):
-    from careerbrew import backup
+    from careerbrew import keyfile
 
     checkout = home / "learn" / "synthetic" / "replay" / "7"
     (checkout / ".git").mkdir(parents=True)
     head = checkout / ".git" / "HEAD"
     head.write_bytes(vault.seal_bytes(b"ref: refs/heads/main\n"))
-    key = backup.key_path()
+    key = keyfile.key_path()
     key.unlink()
     vault._fernet.cache_clear()
     with pytest.raises(vault.VaultError, match="missing"):

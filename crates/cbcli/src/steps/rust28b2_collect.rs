@@ -1189,6 +1189,28 @@ pub(super) fn plugin_sources(
     Some(out)
 }
 
+pub(super) fn evidence_sources(
+    root: &Path,
+    store: &careerbrew_vault::store::Store<'_>,
+    plugins: &[careerbrew_setup::plugins::Installed],
+) -> Option<Vec<(String, Canon)>> {
+    let mut items: Vec<(String, Canon)> = Vec::new();
+    for (rel, key) in [
+        ("work/sources.yaml", "sources"),
+        ("work/connectors.yaml", "connectors"),
+    ] {
+        match get(&read_yaml(root, rel)?, key) {
+            None => {}
+            Some(Canon::List(list)) => {
+                items.extend(list.iter().map(|item| ("user".to_owned(), item.clone())));
+            }
+            Some(_) => return None,
+        }
+    }
+    items.extend(plugin_sources(store, plugins)?);
+    Some(items)
+}
+
 /// The usual `work collect`; None refuses.
 pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
     let mut refreshed = false;
@@ -1225,20 +1247,7 @@ fn collect(ctx: &Ctx, refreshed: &mut bool) -> Option<Outcome> {
     let terms = careerbrew_setup::redaction::sensitive_terms(root, &plugins)?;
     // `evidence.sources_list`: the sources, then the connectors, both
     // "user", then each plugin's evidence files with its origin.
-    let mut items: Vec<(String, Canon)> = Vec::new();
-    for (rel, key) in [
-        ("work/sources.yaml", "sources"),
-        ("work/connectors.yaml", "connectors"),
-    ] {
-        match get(&read_yaml(root, rel)?, key) {
-            None => {}
-            Some(Canon::List(list)) => {
-                items.extend(list.iter().map(|item| ("user".to_owned(), item.clone())));
-            }
-            Some(_) => return None,
-        }
-    }
-    items.extend(plugin_sources(&store, &plugins)?);
+    let items = evidence_sources(root, &store, &plugins)?;
     let mut wanted = Vec::new();
     for (origin, item) in &items {
         if !matches!(item, Canon::Map(_)) {

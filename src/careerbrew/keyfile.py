@@ -1,9 +1,7 @@
 """The data key provider: where the key file lives and how it is read or created (rust-05a).
 
 The key lives outside the data root (default `~/.config/careerbrew/backup.key`,
-mode 600). Storage (`vault`) and backups both use it. `backup.key_path` and
-`backup.load_key` stay as thin names for existing callers, so the native port
-of storage never needs the backup module.
+mode 600). The vault and recovery of older archives use this key.
 """
 
 from __future__ import annotations

@@ -1,11 +1,4 @@
-"""Encrypted, verified backups of the data root.
-
-Each backup is a tar.gz of the data root (minus the rebuildable cache), encrypted
-with Fernet (AES-128-CBC + HMAC-SHA256, from the `cryptography` library), written
-to every configured target, then read back and verified. The key lives outside
-the data root (default `~/.config/careerbrew/backup.key`, mode 600), so a copied
-backup alone cannot be opened.
-"""
+"""Historical archive oracle for synthetic fixtures. The runtime uses Rust."""
 
 from __future__ import annotations
 
@@ -14,7 +7,6 @@ import binascii
 import fnmatch
 import hashlib
 import io
-import os
 import posixpath
 import tarfile
 from datetime import UTC, datetime
@@ -22,7 +14,8 @@ from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken
 
-from . import events, keyfile, paths, plugins, store
+from careerbrew import events, keyfile, paths, plugins, store
+from careerbrew.config import configured_backup_targets
 
 EXCLUDE_DIRS = {"cache", ".staging"}
 KEEP = 10
@@ -37,33 +30,13 @@ def load_key(create: bool = True) -> bytes:
     return keyfile.load_key(create, key_path())
 
 
-def icloud_dir() -> Path:
-    """The opt-in iCloud Drive target; macOS uploads this folder, careerbrew only writes files to it."""
-    env = os.environ.get("CAREERBREW_ICLOUD_DIR")
-    if env:
-        return Path(env).expanduser()
-    return Path.home() / "Library" / "Mobile Documents" / "com~apple~CloudDocs" / "careerbrew"
-
-
-def configured_targets() -> list[Path]:
-    settings = store.read_yaml(paths.data_root() / "settings.yaml", {}) or {}
-    configured = settings.get("backup_targets") or [str(Path.home() / "Backups" / "careerbrew")]
-    env = os.environ.get("CAREERBREW_BACKUP_DIRS")
-    if env:
-        configured = env.split(os.pathsep)
-    out = [Path(os.path.expanduser(t)) for t in configured]
-    if settings.get("backup_icloud") is True and icloud_dir() not in out:
-        out.append(icloud_dir())
-    return out
-
-
 def targets() -> list[Path]:
-    from . import machine
+    from careerbrew import machine
 
     allowed = plugins.effective_policy().get("backup_targets")
     corporate = machine.role() == "corporate"
     out = []
-    for p in configured_targets():
+    for p in configured_backup_targets():
         cloud = machine.cloud_synced(p) if corporate else ""
         if cloud:
             # A corporate backup does not go to a known cloud-synced folder, not even encrypted (docs/privacy.md).
@@ -138,7 +111,7 @@ def latest() -> Path | None:
 
 def _job_hunt_member(tar: tarfile.TarFile, member: tarfile.TarInfo) -> bool:
     """Whether an archived file is job-hunt data: the same folders, reports, and profile fields the corporate role refuses."""
-    from . import machine, vault
+    from careerbrew import machine, vault
 
     name = member.name.lower()  # the default macOS file system ignores case
     if name.split("/", 1)[0] in machine.PERSONAL_DIRS:
@@ -155,7 +128,7 @@ def _job_hunt_member(tar: tarfile.TarFile, member: tarfile.TarInfo) -> bool:
         if name == "goals.yaml":
             import yaml
 
-            from . import goals
+            from careerbrew import goals
 
             return goals.job_hunt_goals(yaml.safe_load(text)) > 0
     except Exception:  # noqa: BLE001 (a file this machine cannot read is refused, never restored unchecked)
@@ -164,7 +137,7 @@ def _job_hunt_member(tar: tarfile.TarFile, member: tarfile.TarInfo) -> bool:
 
 
 def restore(path: Path, dest: Path) -> int:
-    from . import machine
+    from careerbrew import machine
 
     dest = dest.expanduser().resolve()  # the real folder: every check below, and the write, use the same path with no link in it
     cloud = machine.cloud_synced(dest) if machine.role() == "corporate" else ""
@@ -196,3 +169,22 @@ def restore(path: Path, dest: Path) -> int:
         store.write_yaml(dest / "machine.yaml", machine.info())
     events.emit("backup.restore", status="ok", files=n)
     return n
+
+
+def cmd_backup_create(_args):
+    for path in create():
+        print(f"backup written and verified: {path}")
+    return 0
+
+
+def cmd_backup_verify(args):
+    path = Path(args.file)
+    print(f"ok: {path.name} decrypts, hash matches, {verify(path)} file(s)")
+    return 0
+
+
+def cmd_backup_restore(args):
+    count = restore(Path(args.file), Path(args.dest))
+    print(f"restored {count} file(s) to {args.dest}")
+    print("the machine role is not part of a backup: a folder restored on a corporate machine is marked corporate; check with `CAREERBREW_HOME=<folder> careerbrew machine show`")
+    return 0

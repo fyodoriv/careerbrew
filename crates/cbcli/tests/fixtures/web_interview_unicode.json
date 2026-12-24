@@ -1,0 +1,521 @@
+{
+  "/api/interviews/%C3%89QUIPE-DES-ROUTES": {
+    "company": "Équipe Relay",
+    "known": true,
+    "loop": [
+      {
+        "name": "Recruiter screen",
+        "description": "A short phone or video call with a recruiter. It checks basic fit, motivation, logistics, and pay range. The recruiter also explains the next steps and who you will meet.",
+        "evaluated": [
+          "Why you want this company and role.",
+          "Fit of your skills with the job description.",
+          "Logistics such as location, work permit, and notice period.",
+          "Whether your pay expectations fit the role's range.",
+          "Clear, concise communication about your background."
+        ],
+        "typical_minutes": "15-40",
+        "tips": [
+          {
+            "text": "Prepare a short, tailored self-introduction. Cover background, one or two highlights with numbers, and why this role.",
+            "sources": [
+              "handbook-gitlab-candidate-handbook-scree",
+              "google-google-careers-our-hiring-process",
+              "techinterviewhandbook-tech-interview-han",
+              "interviewing-interviewing-io-stripe-inte",
+              "kalzumeus-patrick-mckenzie-salary-negoti"
+            ]
+          },
+          {
+            "text": "Prepare a specific answer to 'Why this company?'.",
+            "sources": [
+              "handbook-gitlab-candidate-handbook-scree",
+              "google-google-careers-our-hiring-process",
+              "techinterviewhandbook-tech-interview-han",
+              "interviewing-interviewing-io-stripe-inte",
+              "kalzumeus-patrick-mckenzie-salary-negoti"
+            ]
+          },
+          {
+            "text": "Do not give a salary number first. Deflect or ask for the role's range.",
+            "sources": [
+              "handbook-gitlab-candidate-handbook-scree",
+              "google-google-careers-our-hiring-process",
+              "techinterviewhandbook-tech-interview-han",
+              "interviewing-interviewing-io-stripe-inte",
+              "kalzumeus-patrick-mckenzie-salary-negoti"
+            ]
+          },
+          {
+            "text": "Ask who you will meet and what technical exercises to expect.",
+            "sources": [
+              "handbook-gitlab-candidate-handbook-scree",
+              "google-google-careers-our-hiring-process",
+              "techinterviewhandbook-tech-interview-han",
+              "interviewing-interviewing-io-stripe-inte",
+              "kalzumeus-patrick-mckenzie-salary-negoti"
+            ]
+          },
+          {
+            "text": "Be on time. GitLab waits only 5 minutes before it marks a no-show.",
+            "sources": [
+              "handbook-gitlab-candidate-handbook-scree",
+              "google-google-careers-our-hiring-process",
+              "techinterviewhandbook-tech-interview-han",
+              "interviewing-interviewing-io-stripe-inte",
+              "kalzumeus-patrick-mckenzie-salary-negoti"
+            ]
+          },
+          {
+            "text": "Be honest about location, visa needs, and notice period.",
+            "sources": [
+              "handbook-gitlab-candidate-handbook-scree",
+              "google-google-careers-our-hiring-process",
+              "techinterviewhandbook-tech-interview-han",
+              "interviewing-interviewing-io-stripe-inte",
+              "kalzumeus-patrick-mckenzie-salary-negoti"
+            ]
+          }
+        ],
+        "traps": [
+          {
+            "text": "Giving a specific salary number or your pay history early.",
+            "sources": [
+              "handbook-gitlab-candidate-handbook-scree",
+              "google-google-careers-our-hiring-process",
+              "techinterviewhandbook-tech-interview-han",
+              "interviewing-interviewing-io-stripe-inte",
+              "kalzumeus-patrick-mckenzie-salary-negoti"
+            ]
+          },
+          {
+            "text": "A chronological 'history lesson' instead of a focused pitch.",
+            "sources": [
+              "handbook-gitlab-candidate-handbook-scree",
+              "google-google-careers-our-hiring-process",
+              "techinterviewhandbook-tech-interview-han",
+              "interviewing-interviewing-io-stripe-inte",
+              "kalzumeus-patrick-mckenzie-salary-negoti"
+            ]
+          },
+          {
+            "text": "A generic 'why us' answer that could fit any company.",
+            "sources": [
+              "handbook-gitlab-candidate-handbook-scree",
+              "google-google-careers-our-hiring-process",
+              "techinterviewhandbook-tech-interview-han",
+              "interviewing-interviewing-io-stripe-inte",
+              "kalzumeus-patrick-mckenzie-salary-negoti"
+            ]
+          },
+          {
+            "text": "Not asking about the process, so you prepare for the wrong rounds.",
+            "sources": [
+              "handbook-gitlab-candidate-handbook-scree",
+              "google-google-careers-our-hiring-process",
+              "techinterviewhandbook-tech-interview-han",
+              "interviewing-interviewing-io-stripe-inte",
+              "kalzumeus-patrick-mckenzie-salary-negoti"
+            ]
+          }
+        ],
+        "prep": [
+          "You practiced this: Prepare a short, tailored self-introduction. Cover background, one or two highlights with numbers, and why this role.",
+          "You practiced this: Prepare a specific answer to 'Why this company?'."
+        ],
+        "sources": [
+          "handbook-gitlab-candidate-handbook-scree",
+          "google-google-careers-our-hiring-process",
+          "techinterviewhandbook-tech-interview-han",
+          "interviewing-interviewing-io-stripe-inte",
+          "kalzumeus-patrick-mckenzie-salary-negoti"
+        ],
+        "id": "recruiter-screen",
+        "company_notes": "",
+        "company_sources": []
+      },
+      {
+        "name": "System design interview",
+        "description": "An open-ended discussion where you design a real-world system with several components. It is common for mid and senior roles and often affects your level.",
+        "evaluated": [
+          "Problem navigation: requirements, priorities, and a working design.",
+          "Solution design: core concepts, scaling, and performance.",
+          "Technical excellence: current technologies and common patterns.",
+          "Communication and collaboration with the interviewer."
+        ],
+        "typical_minutes": "45-60",
+        "tips": [
+          {
+            "text": "Start with a short list of top functional requirements and quantified non-functional requirements.",
+            "sources": [
+              "hellointerview-hello-interview-system-de",
+              "hellointerview-hello-interview-system-de-2",
+              "techinterviewhandbook-tech-interview-han-8",
+              "interviewing-interviewing-io-google-inte"
+            ]
+          },
+          {
+            "text": "Define core entities and the API before the high-level design.",
+            "sources": [
+              "hellointerview-hello-interview-system-de",
+              "hellointerview-hello-interview-system-de-2",
+              "techinterviewhandbook-tech-interview-han-8",
+              "interviewing-interviewing-io-google-inte"
+            ]
+          },
+          {
+            "text": "Reach a complete working design first, then deep-dive on bottlenecks.",
+            "sources": [
+              "hellointerview-hello-interview-system-de",
+              "hellointerview-hello-interview-system-de-2",
+              "techinterviewhandbook-tech-interview-han-8",
+              "interviewing-interviewing-io-google-inte"
+            ]
+          },
+          {
+            "text": "Discuss trade-offs out loud and leave room for interviewer probes.",
+            "sources": [
+              "hellointerview-hello-interview-system-de",
+              "hellointerview-hello-interview-system-de-2",
+              "techinterviewhandbook-tech-interview-han-8",
+              "interviewing-interviewing-io-google-inte"
+            ]
+          },
+          {
+            "text": "Ask clarifying questions about dependencies and SLAs.",
+            "sources": [
+              "hellointerview-hello-interview-system-de",
+              "hellointerview-hello-interview-system-de-2",
+              "techinterviewhandbook-tech-interview-han-8",
+              "interviewing-interviewing-io-google-inte"
+            ]
+          },
+          {
+            "text": "Practice the drawing tool before the interview.",
+            "sources": [
+              "hellointerview-hello-interview-system-de",
+              "hellointerview-hello-interview-system-de-2",
+              "techinterviewhandbook-tech-interview-han-8",
+              "interviewing-interviewing-io-google-inte"
+            ]
+          }
+        ],
+        "traps": [
+          {
+            "text": "Adding complexity too early and never finishing a working design.",
+            "sources": [
+              "hellointerview-hello-interview-system-de",
+              "hellointerview-hello-interview-system-de-2",
+              "techinterviewhandbook-tech-interview-han-8",
+              "interviewing-interviewing-io-google-inte"
+            ]
+          },
+          {
+            "text": "Vague requirements such as 'low latency' with no target.",
+            "sources": [
+              "hellointerview-hello-interview-system-de",
+              "hellointerview-hello-interview-system-de-2",
+              "techinterviewhandbook-tech-interview-han-8",
+              "interviewing-interviewing-io-google-inte"
+            ]
+          },
+          {
+            "text": "Capacity estimates that never change the design.",
+            "sources": [
+              "hellointerview-hello-interview-system-de",
+              "hellointerview-hello-interview-system-de-2",
+              "techinterviewhandbook-tech-interview-han-8",
+              "interviewing-interviewing-io-google-inte"
+            ]
+          },
+          {
+            "text": "Talking over the interviewer or getting defensive about feedback.",
+            "sources": [
+              "hellointerview-hello-interview-system-de",
+              "hellointerview-hello-interview-system-de-2",
+              "techinterviewhandbook-tech-interview-han-8",
+              "interviewing-interviewing-io-google-inte"
+            ]
+          }
+        ],
+        "prep": [
+          "You practiced this: Start with a short list of top functional requirements and quantified non-functional requirements.",
+          "You practiced this: Define core entities and the API before the high-level design."
+        ],
+        "sources": [
+          "hellointerview-hello-interview-system-de",
+          "hellointerview-hello-interview-system-de-2",
+          "techinterviewhandbook-tech-interview-han-8",
+          "interviewing-interviewing-io-google-inte"
+        ],
+        "id": "system-design",
+        "company_notes": "",
+        "company_sources": []
+      }
+    ],
+    "uncovered": [],
+    "company_tips": [],
+    "values": [],
+    "sources": [],
+    "remote_policy": null,
+    "local_presence": null,
+    "ai_policy": null,
+    "checked": null,
+    "source_list": {
+      "handbook-gitlab-candidate-handbook-scree": {
+        "checked": "2026-10-18",
+        "title": "GitLab Candidate Handbook (Screening Call)",
+        "url": "https://handbook.gitlab.com/handbook/hiring/candidate-faq/",
+        "kind": "official"
+      },
+      "google-google-careers-our-hiring-process": {
+        "checked": "2026-10-18",
+        "title": "Google Careers: Our hiring process",
+        "url": "https://www.google.com/about/careers/applications/how-we-hire/",
+        "kind": "official"
+      },
+      "hellointerview-hello-interview-system-de": {
+        "checked": "2026-10-18",
+        "title": "Hello Interview: System Design in a Hurry, Delivery framework",
+        "url": "https://www.hellointerview.com/learn/system-design/in-a-hurry/delivery",
+        "kind": "guide"
+      },
+      "hellointerview-hello-interview-system-de-2": {
+        "checked": "2026-10-18",
+        "title": "Hello Interview: System Design in a Hurry, Introduction",
+        "url": "https://www.hellointerview.com/learn/system-design/in-a-hurry/introduction",
+        "kind": "guide"
+      },
+      "interviewing-interviewing-io-google-inte": {
+        "checked": "2026-10-18",
+        "title": "interviewing.io: Google interview guide",
+        "url": "https://interviewing.io/google-interview-questions",
+        "kind": "guide"
+      },
+      "interviewing-interviewing-io-stripe-inte": {
+        "checked": "2026-10-18",
+        "title": "interviewing.io: Stripe interview guide (recruiter call advice)",
+        "url": "https://interviewing.io/stripe-interview-questions",
+        "kind": "guide"
+      },
+      "kalzumeus-patrick-mckenzie-salary-negoti": {
+        "checked": "2026-10-18",
+        "title": "Patrick McKenzie: Salary Negotiation",
+        "url": "https://www.kalzumeus.com/2012/01/23/salary-negotiation/",
+        "kind": "guide"
+      },
+      "techinterviewhandbook-tech-interview-han": {
+        "checked": "2026-10-18",
+        "title": "Tech Interview Handbook: Self introduction",
+        "url": "https://www.techinterviewhandbook.org/self-introduction/",
+        "kind": "guide"
+      },
+      "techinterviewhandbook-tech-interview-han-8": {
+        "checked": "2026-10-18",
+        "title": "Tech Interview Handbook: System design",
+        "url": "https://www.techinterviewhandbook.org/system-design/",
+        "kind": "guide"
+      }
+    },
+    "stale": {
+      "reason": "Synthetic loop changed"
+    }
+  },
+  "/api/interviews": {
+    "companies": [
+      {
+        "id": "amazon",
+        "name": "Amazon",
+        "steps": [
+          "online-assessment",
+          "recruiter-screen",
+          "technical-phone-screen",
+          "coding-onsite",
+          "system-design",
+          "behavioral",
+          "bar-raiser"
+        ],
+        "ai": "partial",
+        "checked": "2026-10-18",
+        "prep_score": null
+      },
+      {
+        "id": "datadog",
+        "name": "Datadog",
+        "steps": [
+          "recruiter-screen",
+          "technical-phone-screen",
+          "coding-onsite",
+          "system-design",
+          "take-home",
+          "hiring-manager",
+          "team-match"
+        ],
+        "ai": "partial",
+        "checked": "2026-10-18",
+        "prep_score": null
+      },
+      {
+        "id": "gitlab",
+        "name": "GitLab",
+        "steps": [
+          "recruiter-screen",
+          "online-assessment",
+          "take-home",
+          "pair-programming",
+          "behavioral",
+          "reference-check",
+          "offer-negotiation"
+        ],
+        "ai": "partial",
+        "checked": "2026-10-18",
+        "prep_score": null
+      },
+      {
+        "id": "google",
+        "name": "Google",
+        "steps": [
+          "online-assessment",
+          "recruiter-screen",
+          "take-home",
+          "technical-phone-screen",
+          "coding-onsite",
+          "system-design",
+          "behavioral",
+          "team-match"
+        ],
+        "ai": "partial",
+        "checked": "2026-10-18",
+        "prep_score": null
+      },
+      {
+        "id": "stripe",
+        "name": "Stripe",
+        "steps": [
+          "recruiter-screen",
+          "technical-phone-screen",
+          "coding-onsite",
+          "coding-onsite",
+          "coding-onsite",
+          "system-design",
+          "behavioral"
+        ],
+        "ai": "no",
+        "checked": "2026-10-18",
+        "prep_score": null
+      },
+      {
+        "id": "équipe-relay",
+        "name": "Équipe Relay",
+        "steps": [
+          "recruiter-screen",
+          "system-design"
+        ],
+        "ai": "unknown",
+        "checked": null,
+        "prep_score": 73
+      }
+    ],
+    "patterns": {
+      "companies": 6,
+      "step_share": {
+        "recruiter-screen": 1.0,
+        "system-design": 0.83,
+        "technical-phone-screen": 0.67,
+        "coding-onsite": 0.67,
+        "behavioral": 0.67,
+        "online-assessment": 0.5,
+        "take-home": 0.5,
+        "team-match": 0.33,
+        "bar-raiser": 0.17,
+        "hiring-manager": 0.17,
+        "pair-programming": 0.17,
+        "reference-check": 0.17,
+        "offer-negotiation": 0.17
+      },
+      "typical_order": [
+        "recruiter-screen",
+        "online-assessment",
+        "technical-phone-screen",
+        "take-home",
+        "coding-onsite",
+        "system-design",
+        "behavioral"
+      ],
+      "transitions": [
+        [
+          "technical-phone-screen",
+          "coding-onsite",
+          4
+        ],
+        [
+          "coding-onsite",
+          "system-design",
+          4
+        ],
+        [
+          "recruiter-screen",
+          "technical-phone-screen",
+          3
+        ],
+        [
+          "system-design",
+          "behavioral",
+          3
+        ],
+        [
+          "online-assessment",
+          "recruiter-screen",
+          2
+        ],
+        [
+          "coding-onsite",
+          "coding-onsite",
+          2
+        ],
+        [
+          "behavioral",
+          "bar-raiser",
+          1
+        ],
+        [
+          "system-design",
+          "take-home",
+          1
+        ]
+      ],
+      "ai_policy": {
+        "partial": 4,
+        "no": 1,
+        "unknown": 1
+      },
+      "ai_shared_patterns": [
+        {
+          "text": "The most common official rule: AI is fine for preparation and polishing a resume, but not during live interviews or assessments unless the company says so.",
+          "sources": [
+            "careers-interviewing-at-datadog-ai-guide",
+            "about-gitlab-using-ai-in-the-interview-p"
+          ]
+        },
+        {
+          "text": "A growing model is a separate, labeled AI round next to classic no-AI rounds. The candidate is told in advance which round allows AI.",
+          "sources": [
+            "careers-interviewing-at-datadog-ai-guide"
+          ]
+        },
+        {
+          "text": "Where AI is allowed, companies expect disclosure and want you to explain your prompts, choices, and how you checked the output.",
+          "sources": [
+            "about-gitlab-using-ai-in-the-interview-p"
+          ]
+        },
+        {
+          "text": "Using AI to invent experience or skills is a disqualifier everywhere it is mentioned.",
+          "sources": [
+            "about-gitlab-using-ai-in-the-interview-p",
+            "careers-interviewing-at-datadog-ai-guide"
+          ]
+        }
+      ]
+    }
+  }
+}

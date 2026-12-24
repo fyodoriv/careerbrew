@@ -45,7 +45,7 @@ const HOURS: &str = "timezone: America/Toronto\nwork_start: '09:00'\nwork_end: '
 /// Working hours across the hour that a clock change skips or doubles.
 const NIGHT: &str = "timezone: America/Toronto\nwork_start: '01:00'\nwork_end: '05:00'\n\
                      work_days: [0, 1, 2, 3, 4, 5, 6]\n";
-const LOCK: &str = r#"{"plugins":{"demo":{"origin":"plugin:demo"}}}"#;
+const LOCK: &str = r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#;
 const MANIFEST: &str = "plugins/demo/careerbrew-plugin.yaml";
 
 #[derive(PartialEq)]
@@ -277,8 +277,8 @@ fn cases() -> Vec<Case> {
         case("no-work-days", Python).file("settings.yaml", format!("{HOURS}work_days: []\n")),
         case("one-work-day", Same).file("settings.yaml", format!("{HOURS}work_days: [4]\n")),
         // Plugins and added knowledge.
-        team(case("team-plugin", Python)),
-        case("ladder-plugin", Python)
+        team(case("team-plugin", Same)),
+        case("ladder-plugin", Same)
             .file("plugins.lock.json", LOCK)
             .file(
                 MANIFEST,
@@ -287,8 +287,8 @@ fn cases() -> Vec<Case> {
             .file("plugins/demo/ladders/generic-swe.yaml", ladder),
         case("extra-knowledge", Python).env("CAREERBREW_EXTRA_KNOWLEDGE", "0"),
         // Other inputs that the port does not serve.
-        case("selected-team", Python).file("settings.yaml", selected.clone()),
-        case("missing-ladder", Python).file("settings.yaml", format!("{HOURS}ladder: missing\n")),
+        case("selected-team", Same).file("settings.yaml", selected.clone()),
+        case("missing-ladder", Same).file("settings.yaml", format!("{HOURS}ladder: missing\n")),
         case("bad-link", Python).file(
             "work/tasks.yaml",
             "tasks:\n- {id: a, title: A, links: [1]}\n",
@@ -298,10 +298,10 @@ fn cases() -> Vec<Case> {
         // A home with no `work/` folder: a native answer makes it, a
         // handed-over request does not.
         case("bare", Same).bare(),
-        case("bare-selected-team", Python)
+        case("bare-selected-team", Same)
             .bare()
             .file("settings.yaml", selected),
-        team(case("bare-team-plugin", Python).bare()),
+        team(case("bare-team-plugin", Same).bare()),
         // Refused before the planner reads the gaps, which makes `work/`.
         case("bare-doubled-goal", WeekPython)
             .bare()

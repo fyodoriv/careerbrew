@@ -84,7 +84,7 @@ fn parts(path: &str) -> Vec<&str> {
 
 /// `research.github_item(ref)`: the owner/repo/item path of a GitHub PR or
 /// issue link, Some(None) for any other link.
-fn github_item(reference: &str) -> Option<Option<Vec<String>>> {
+pub(in crate::steps) fn github_item(reference: &str) -> Option<Option<Vec<String>>> {
     let u = urlsplit(reference)?;
     let host = hostname(u.netloc)?.unwrap_or_default();
     let p = parts(u.path);

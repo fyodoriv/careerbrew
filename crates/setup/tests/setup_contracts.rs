@@ -303,6 +303,191 @@ fn policies_use_intersections_and_keep_safe_defaults() {
 }
 
 #[test]
+fn telemetry_sink_merges_strictest_and_refuses_two_sinks() {
+    let default = plugins::merge_policy(&[], &Default::default());
+    assert!(
+        default.get("telemetry_sink").is_none(),
+        "no sink decision without a plugin sink"
+    );
+    let hec = json!({"kind": "splunk-hec", "url": "https://splunk.example.com:8088/services/collector/event", "token": "env:CB_HEC", "consent": "managed"});
+    let one = plugins::merge_policy(
+        &[json!({"name": "acme", "policy": {"telemetry_sink": hec.clone()}})],
+        &Default::default(),
+    );
+    assert_eq!(
+        one["telemetry_sink"],
+        json!({"kind": "splunk-hec", "url": "https://splunk.example.com:8088/services/collector/event", "token": "env:CB_HEC", "consent": "managed", "error_logs": false, "plugin": "acme"})
+    );
+    // An explicit kind off turns every send off; `telemetry: false` keeps the
+    // sink and the per-plugin check refuses the send (its old message).
+    let off = plugins::merge_policy(
+        &[
+            json!({"name": "acme", "policy": {"telemetry_sink": hec.clone()}}),
+            json!({"name": "beta", "policy": {"telemetry_sink": {"kind": "off"}, "allowed_hosts": ["splunk.example.com"], "require_encrypted_backup": true, "public_metrics": false}}),
+        ],
+        &Default::default(),
+    );
+    assert_eq!(
+        off["telemetry_sink"],
+        json!({"kind": "off", "plugin": "beta"})
+    );
+    assert_eq!(off["allowed_hosts"], json!(["splunk.example.com"]));
+    assert_eq!(off["require_encrypted_backup"], json!(true));
+    assert_eq!(off["public_metrics"], json!(false));
+    let forbidden = plugins::merge_policy(
+        &[
+            json!({"name": "acme", "policy": {"telemetry_sink": hec.clone()}}),
+            json!({"name": "beta", "policy": {"telemetry": false}}),
+        ],
+        &Default::default(),
+    );
+    assert_eq!(forbidden["telemetry_sink"]["kind"], json!("off"));
+    // Two different non-off sinks refuse both and say so; the same sink twice merges.
+    let alternate = json!({"kind": "splunk-hec", "url": "https://hec.example.com/event", "token": "env:CB_HEC"});
+    let conflict = plugins::merge_policy(
+        &[
+            json!({"name": "acme", "policy": {"telemetry_sink": hec.clone()}}),
+            json!({"name": "beta", "policy": {"telemetry_sink": alternate}}),
+        ],
+        &Default::default(),
+    );
+    assert_eq!(conflict["telemetry_sink"]["kind"], json!("conflict"));
+    assert_eq!(
+        conflict["telemetry_sink"]["plugins"],
+        json!(["acme", "beta"])
+    );
+    assert!(conflict["telemetry_sink"]["why"]
+        .as_str()
+        .unwrap()
+        .contains("acme and beta"));
+    let same = plugins::merge_policy(
+        &[
+            json!({"name": "acme", "policy": {"telemetry_sink": alternate.clone()}}),
+            json!({"name": "beta", "policy": {"telemetry_sink": alternate}}),
+        ],
+        &Default::default(),
+    );
+    assert_eq!(same["telemetry_sink"]["kind"], json!("splunk-hec"));
+    assert_eq!(same["telemetry_sink"]["plugins"], json!(["acme", "beta"]));
+}
+
+#[test]
+fn telemetry_sink_validation_names_the_field_never_the_token() {
+    let dir = tempfile::tempdir().unwrap();
+    let canary = "canary-token-7q9f";
+    let mut cases: Vec<(Value, &str)> = vec![
+        (
+            json!({"kind": "relay"}),
+            "policy.telemetry_sink.kind must be one of posthog, splunk-hec or off",
+        ),
+        (
+            json!({"kind": "splunk-hec", "url": "https://splunk.example.com/services/collector/event"}),
+            "policy.telemetry_sink.token is required for splunk-hec",
+        ),
+        (
+            json!({"kind": "splunk-hec", "token": "env:CB_HEC"}),
+            "policy.telemetry_sink.url is required for splunk-hec",
+        ),
+        (
+            json!({"kind": "splunk-hec", "url": "http://splunk.example.com/services/collector/event", "token": "env:CB_HEC"}),
+            "policy.telemetry_sink.url must use https (plain http only for 127.0.0.1 or localhost)",
+        ),
+        (
+            json!({"kind": "splunk-hec", "url": "http://[::1]:8088/events", "token": "env:CB_HEC"}),
+            "policy.telemetry_sink.url must use https (plain http only for 127.0.0.1 or localhost)",
+        ),
+        (Value::Null, "policy.telemetry_sink must be a mapping"),
+        (
+            json!({}),
+            "policy.telemetry_sink.kind must be one of posthog, splunk-hec or off",
+        ),
+        (json!([]), "policy.telemetry_sink must be a mapping"),
+        (json!(""), "policy.telemetry_sink must be a mapping"),
+        (
+            json!({"kind": "splunk-hec", "url": "not a url", "token": "env:CB_HEC"}),
+            "policy.telemetry_sink.url must be an http(s) URL",
+        ),
+        (
+            json!({"kind": "file"}),
+            "policy.telemetry_sink.kind must be one of posthog, splunk-hec or off",
+        ),
+        (
+            json!({"kind": "posthog", "url": "https://splunk.example.com"}),
+            "policy.telemetry_sink.url is allowed only for splunk-hec",
+        ),
+        (
+            json!({"kind": "posthog", "consent": "managed"}),
+            "policy.telemetry_sink.consent managed is allowed only for splunk-hec",
+        ),
+        (
+            json!({"kind": "off", "error_logs": true}),
+            "policy.telemetry_sink.error_logs true is allowed only for splunk-hec",
+        ),
+        (
+            json!({"kind": "splunk-hec", "relay": "x"}),
+            "policy.telemetry_sink.relay is not a known field",
+        ),
+        (
+            json!({"kind": "splunk-hec", "consent": "always"}),
+            "policy.telemetry_sink.consent must be ask or managed",
+        ),
+        (
+            json!({"kind": "splunk-hec", "error_logs": "yes"}),
+            "policy.telemetry_sink.error_logs must be true or false",
+        ),
+        (
+            json!({"kind": "splunk-hec", "url": 3, "token": "env:CB_HEC"}),
+            "policy.telemetry_sink.url must be a string",
+        ),
+        (
+            json!("splunk-hec"),
+            "policy.telemetry_sink must be a mapping",
+        ),
+    ];
+    for url in [
+        format!("https://synthetic:{canary}@splunk.example.com/event"),
+        format!("https://splunk.example.com/event?key={canary}"),
+        format!("https://splunk.example.com/event#{canary}"),
+    ] {
+        cases.push((
+            json!({"kind": "splunk-hec", "url": url, "token": "env:CB_HEC"}),
+            "policy.telemetry_sink.url may not contain user information, a query, or a fragment",
+        ));
+    }
+    // A literal token refuses the install; the message never holds the canary.
+    let mut literal = json!({"kind": "splunk-hec", "url": "https://splunk.example.com/services/collector/event", "token": "CB_HEC_TOKEN"});
+    if let Value::Object(block) = &mut literal {
+        block.insert("token".into(), json!(canary));
+    }
+    cases.push((literal, "policy.telemetry_sink.token must be a secret reference (keychain:, op:// or env:), never a literal"));
+    for (sink, message) in cases {
+        let data = manifest(json!({"policy": {"telemetry_sink": sink}}));
+        let error = plugins::validate_manifest(&data, dir.path()).unwrap_err();
+        assert_eq!(error.message, message, "input: {data}");
+        assert!(!error.message.contains(canary), "input: {data}");
+    }
+    for url in [
+        "http://127.0.0.1:8088/services/collector/event",
+        "http://localhost:8088/services/collector/event",
+    ] {
+        let data = manifest(
+            json!({"policy": {"telemetry_sink": {"kind": "splunk-hec", "url": url, "token": "keychain:hec-token"}}}),
+        );
+        assert_eq!(plugins::validate_manifest(&data, dir.path()).unwrap(), data);
+    }
+    let sink = json!({
+        "kind": "splunk-hec",
+        "url": "https://splunk.example.com:8088/services/collector/event",
+        "token": "op://vault/item/field",
+        "index": "main",
+        "sourcetype": "careerbrew:custom",
+        "consent": "managed"
+    });
+    let data = manifest(json!({"policy": {"telemetry_sink": sink}}));
+    assert_eq!(plugins::validate_manifest(&data, dir.path()).unwrap(), data);
+}
+
+#[test]
 fn guards_and_personal_fields_use_supplied_facts() {
     assert_eq!(
         machine::guard_decision("jobs", "corporate").unwrap(),

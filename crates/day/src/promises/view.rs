@@ -112,28 +112,64 @@ fn required<'a>(row: &'a Value, key: &str) -> ProjectResult<&'a Value> {
     field(row, key).ok_or_else(unsupported)
 }
 
+struct Snapshot {
+    sent: Option<String>,
+    revision: String,
+    names: Vec<String>,
+    every: Value,
+}
+
+fn snapshot(root: &Path, prior: &str) -> Result<Snapshot> {
+    pm_learn::with_sent_lock(root, prior, || {
+        let feed_lock = careerbrew_feed::feed::feed_dir(root).join(".lock");
+        careerbrew_vault::lock::with_exact_lock(&feed_lock, || -> Result<_> {
+            let sent = pm_learn::pm_sent_text_locked(root, prior)?;
+            let revision = match sent {
+                Some(_) => pm_learn::outcome_revision_locked(root, prior)?,
+                None => String::new(),
+            };
+            let (names, every) = records(root)?;
+            Ok(Snapshot {
+                sent,
+                revision,
+                names,
+                every,
+            })
+        })?
+    })
+}
+
+/// Read the inputs under both locks for a caller that does not render the PM view.
+pub fn check_snapshot(root: &Path, prior: &str) -> Result<()> {
+    snapshot(root, prior).map(drop)
+}
+
 /// `view(day)`: the previous workday's promises and their state today.
-/// `live` holds the projects with a live session on `day`.
 pub fn view(
     root: &Path,
     day: NaiveDate,
     is_workday: Workdays,
     live: &BTreeSet<String>,
 ) -> Result<Value> {
+    view_with_live(root, day, is_workday, || Ok(live.clone()))
+}
+
+/// Read the live sessions after taking and releasing the PM snapshot locks.
+pub fn view_with_live(
+    root: &Path,
+    day: NaiveDate,
+    is_workday: Workdays,
+    live_projects: impl FnOnce() -> Result<BTreeSet<String>>,
+) -> Result<Value> {
     let prior = previous_workday(day, is_workday).to_string();
-    let (sent, revision, names, every) = pm_learn::with_sent_lock(root, &prior, || {
-        let feed_lock = careerbrew_feed::feed::feed_dir(root).join(".lock");
-        careerbrew_vault::lock::with_exact_lock(&feed_lock, || -> Result<_> {
-            let sent = pm_learn::pm_sent_text_locked(root, &prior)?;
-            let revision = match sent {
-                Some(_) => pm_learn::outcome_revision_locked(root, &prior)?,
-                None => String::new(),
-            };
-            let (names, every) = records(root)?;
-            Ok((sent, revision, names, every))
-        })?
-    })?;
+    let Snapshot {
+        sent,
+        revision,
+        names,
+        every,
+    } = snapshot(root, &prior)?;
     let pending = review_identities(&prior, &revision, &every);
+    let live = live_projects()?;
     let candidates = match &sent {
         Some(sent) => rows(root, &prior, sent, is_workday)?,
         None => names

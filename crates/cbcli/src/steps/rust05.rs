@@ -158,7 +158,7 @@ pub(super) fn editable_settings(
 ) -> Option<Vec<(Canon, Canon)>> {
     let path = root.join("settings.yaml");
     let raw = store.read_text(&path, Some(""), false).ok()??;
-    let value = careerbrew_vault::json_yaml::settings_for_edit(&raw).ok()?;
+    let value = careerbrew_vault::json_yaml::settings_for_edit_with_decimals(&raw).ok()?;
     let items = match value {
         Canon::Map(items) => items,
         Canon::Null | Canon::Bool(false) => Vec::new(),
@@ -179,7 +179,40 @@ pub(super) fn edit_setting(
     key: &str,
     change: Option<Canon>,
 ) -> Option<()> {
-    let mut items = before.to_vec();
+    edit_setting_checked(root, store, Some(before), key, change)?.ok()
+}
+
+fn edit_setting_checked(
+    root: &Path,
+    store: &Store,
+    expected: Option<&[(Canon, Canon)]>,
+    key: &str,
+    change: Option<Canon>,
+) -> Option<Result<(), ()>> {
+    // Keep the read-only preflight for unsupported shapes. Ordinary settings
+    // commands choose the final value only after acquiring Python's lock.
+    settings_text(editable_settings(root, store)?, key, change.clone())?;
+    let path = root.join("settings.yaml");
+    Some(
+        careerbrew_vault::lock::with_lock(&path, || {
+            let current = editable_settings(root, store).ok_or(())?;
+            if expected.is_some_and(|before| current != before) {
+                return Err(());
+            }
+            if let Some(text) = settings_text(current, key, change).ok_or(())? {
+                store.write_text(&path, &text).map_err(|_| ())?;
+            }
+            Ok(())
+        })
+        .unwrap_or(Err(())),
+    )
+}
+
+fn settings_text(
+    mut items: Vec<(Canon, Canon)>,
+    key: &str,
+    change: Option<Canon>,
+) -> Option<Option<String>> {
     let pos = items
         .iter()
         .position(|(k, _)| matches!(k, Canon::Str(name) if name==key));
@@ -195,29 +228,27 @@ pub(super) fn edit_setting(
         (Some(i), None) => items.remove(i).1 != Canon::Null,
         (None, None) => false,
     };
-    let text = if write {
-        Some(crate::pyyaml::safe_dump(&Canon::Map(items))?)
+    if write {
+        Some(Some(crate::pyyaml::safe_dump(&Canon::Map(items))?))
     } else {
-        None
-    };
-    let path = root.join("settings.yaml");
-    careerbrew_vault::lock::with_lock(&path, || {
-        if editable_settings(root, store)? != before {
-            return None;
-        }
-        if let Some(text) = text {
-            store.write_text(&path, &text).ok()?;
-        }
-        Some(())
-    })
-    .ok()?
+        Some(None)
+    }
 }
+
+const SETTING_RETRY: &str =
+    "could not save settings.yaml; check the settings file and local data key, then retry";
 
 fn config_unset(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let key = args.text("key")?;
-    let before = editable_settings(&ctx.root, store)?;
-    edit_setting(&ctx.root, store, &before, key, None)?;
+    if edit_setting_checked(&ctx.root, store, None, key, None)?.is_err() {
+        return Some(super::rust14::cli_error(
+            ctx,
+            "config",
+            "oserror",
+            SETTING_RETRY,
+        ));
+    }
     // `cli.main` names this run `config` (the subparser's dest is `action`,
     // not `sub`), so the row is written here, not by `main`.
     let ms = started.elapsed().as_millis() as u64;
@@ -550,8 +581,14 @@ fn config_set(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
     if !line.is_ascii() && !super::unowned::utf8_stdout() {
         return None;
     }
-    let before = editable_settings(&ctx.root, store)?;
-    edit_setting(&ctx.root, store, &before, key, Some(value))?;
+    if edit_setting_checked(&ctx.root, store, None, key, Some(value))?.is_err() {
+        return Some(super::rust14::cli_error(
+            ctx,
+            "config",
+            "oserror",
+            SETTING_RETRY,
+        ));
+    }
     append_row(ctx, &row(&[("event", "config.set"), ("status", "ok")], &[]));
     let ms = started.elapsed().as_millis() as u64;
     events::emit_command(&ctx.env.caps, "config", true, ms);
@@ -568,14 +605,22 @@ fn config_set(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
 /// fixed line. The shared settings writer validates the file before the lock.
 fn telemetry_off(ctx: &Ctx, store: &Store) -> Option<Outcome> {
     let started = std::time::Instant::now();
-    let before = editable_settings(&ctx.root, store)?;
-    edit_setting(
+    if edit_setting_checked(
         &ctx.root,
         store,
-        &before,
+        None,
         "telemetry_consent",
         Some(Canon::Str("no".into())),
-    )?;
+    )?
+    .is_err()
+    {
+        return Some(super::rust14::cli_error(
+            ctx,
+            "telemetry.off",
+            "oserror",
+            SETTING_RETRY,
+        ));
+    }
     append_row(ctx, &row(&[("event", "config.set"), ("status", "ok")], &[]));
     let ms = started.elapsed().as_millis() as u64;
     events::emit_command(&ctx.env.caps, "telemetry.off", true, ms);

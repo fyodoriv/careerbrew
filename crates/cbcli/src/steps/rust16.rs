@@ -88,25 +88,38 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ctx.terminal_write()?;
     }
     let started = std::time::Instant::now();
+    let promise_write = name.starts_with("work.promise.");
+    if promise_write && ctx.plugins_present() {
+        if ctx.incomplete_feed_plugins() {
+            return None;
+        }
+        careerbrew_setup::plugins::effective_policy()
+            .ok()?
+            .get("agent_may_read_business")?
+            .as_bool()?;
+    }
     // These three actions return a redacted confirmation before Python's
     // business-visible promise list. Check the terminal before any lock.
     if matches!(
         name,
         "work.promise.done" | "work.promise.dropped" | "work.promise.step"
     ) {
-        ctx.terminal_write()?;
+        ctx.terminal_write_with_plugins()?;
     }
     if matches!(name, "day.history" | "day.wrap" | "day.next" | "day.plan")
         && super::rust28c::plugin_folder_missing(ctx)
     {
         return None;
     }
-    if ctx.plugins_grant_business() {
+    if !promise_write
+        && !matches!(name, "day.handoff" | "day.next" | "day.plan")
+        && ctx.plugins_grant_business()
+    {
         return None;
     }
     if matches!(name, "day.loop" | "day.next" | "day.plan") {
         let team = team_work_hours(ctx)?;
-        if team && (name == "day.loop" || args.text("date").is_some()) {
+        if team && name == "day.loop" {
             return None;
         }
     }
@@ -1895,18 +1908,6 @@ fn map_or_empty(value: Option<&Canon>) -> Option<Vec<(Canon, Canon)>> {
     }
 }
 
-/// True when PyYAML could read `text` in a way this module does not model:
-/// anchors, aliases, tags, merge keys, directives, complex keys, a BOM or a
-/// carriage return.
-fn odd_projects_yaml(text: &str) -> bool {
-    text.contains(['&', '*', '!', '\r', '\u{feff}'])
-        || text.contains("<<")
-        || text.lines().any(|line| {
-            let line = line.trim_start();
-            line.starts_with('%') || line.starts_with('?')
-        })
-}
-
 /// What `projects._load()` returns, as pairs. Refuse a file that is not
 /// exactly `safe_dump` of what it parses to, or any shape Python would read
 /// differently or fail on.
@@ -1914,20 +1915,29 @@ pub(super) fn projects_load(
     store: &careerbrew_vault::store::Store,
     path: &Path,
 ) -> Option<Vec<(Canon, Canon)>> {
+    read_projects(store, path, false)
+}
+
+fn read_projects(
+    store: &careerbrew_vault::store::Store,
+    path: &Path,
+    allow_flow: bool,
+) -> Option<Vec<(Canon, Canon)>> {
     if std::fs::symlink_metadata(path).is_ok_and(|meta| !meta.is_file()) {
         return None;
     }
     let Some(text) = store.read_text(path, None, false).ok()? else {
         return Some(Vec::new());
     };
-    if odd_projects_yaml(&text) {
-        return None;
-    }
     let data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
-    // The parse is trusted only when it dumps back to the same bytes.
-    if crate::pyyaml::safe_dump(&data)? != text {
+    let data = if crate::pyyaml::safe_dump(&data)? == text {
+        data
+    } else if allow_flow {
+        // The edit parser accepts flow maps and rejects duplicate keys, anchors and tags.
+        careerbrew_vault::json_yaml::settings_for_edit_with_decimals(&text).ok()?
+    } else {
         return None;
-    }
+    };
     let top = map_or_empty(Some(&data))?;
     let projects = map_or_empty(pget(&top, "projects").ok()?)?;
     // Distinct text names: `records().get(name)` then finds the one entry.
@@ -2042,7 +2052,7 @@ fn promise_files(ctx: &Ctx) -> Option<PromiseFiles> {
     pin_clock(root)?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let path = root.join("work/projects.yaml");
-    let projects = projects_load(&context.store(), &path)?;
+    let projects = read_projects(&context.store(), &path, true)?;
     Some(PromiseFiles {
         context,
         path,
@@ -2050,13 +2060,14 @@ fn promise_files(ctx: &Ctx) -> Option<PromiseFiles> {
     })
 }
 
-/// Saves `{"projects": projects}` as `projects._save` does. The text is
-/// built before the lock is taken, so a refusal never follows a write.
-fn promise_save(files: &PromiseFiles, projects: Vec<(Canon, Canon)>) -> Option<()> {
+/// Save the ledger while the caller holds its lock.
+fn promise_save(
+    files: &PromiseFiles,
+    projects: Vec<(Canon, Canon)>,
+) -> Option<Result<(), careerbrew_vault::atomic::StoreError>> {
     let text =
         crate::pyyaml::safe_dump(&Canon::Map(vec![(ckey("projects"), Canon::Map(projects))]))?;
-    let _lock = projects_lock(&files.path)?;
-    files.context.store().write_text(&files.path, &text).ok()
+    Some(files.context.store().write_text(&files.path, &text))
 }
 
 fn with_project(
@@ -2077,10 +2088,31 @@ fn with_project(
 fn promise_close(args: &Parsed, ctx: &Ctx, how: &str) -> Option<Outcome> {
     let name = args.text("name")?;
     let files = promise_files(ctx)?;
-    let mut p = match promise_record(&files.projects, name) {
+    if let Err(outcome) = promise_record(&files.projects, name) {
+        return outcome;
+    }
+    let _lock = projects_lock(&files.path)?;
+    let projects = read_projects(&files.context.store(), &files.path, true)?;
+    let p = match promise_record(&projects, name) {
         Ok(p) => p,
         Err(outcome) => return outcome,
     };
+    if promise_save(
+        &files,
+        with_project(&projects, name, closed_promise(p, how)?),
+    )?
+    .is_err()
+    {
+        return Some(fail("could not close the promise", "US-99"));
+    }
+    promise_event(ctx, how);
+    Some(out(
+        format!("promise {name} {how}: it left Commitments and the handoff\n"),
+        0,
+    ))
+}
+
+fn closed_promise(mut p: Vec<(Canon, Canon)>, how: &str) -> Option<Vec<(Canon, Canon)>> {
     // `{**{k: v for k, v in promise.items() if k not in (...)}, "closed": how}`.
     let mut promise = map_or_empty(pget(&p, "promise").ok()?)?;
     promise.retain(
@@ -2089,12 +2121,7 @@ fn promise_close(args: &Parsed, ctx: &Ctx, how: &str) -> Option<Outcome> {
     pset(&mut promise, "closed", ckey(how));
     pset(&mut p, "promise", Canon::Map(promise));
     pset(&mut p, "archived_at", Canon::Str(utc_stamp()));
-    promise_save(&files, with_project(&files.projects, name, p))?;
-    promise_event(ctx, how);
-    Some(out(
-        format!("promise {name} {how}: it left Commitments and the handoff\n"),
-        0,
-    ))
+    Some(p)
 }
 
 /// The characters `str.split()` and `str.strip()` treat as whitespace.
@@ -2111,15 +2138,27 @@ fn promise_step(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let files = promise_files(ctx)?;
-    let mut p = match promise_record(&files.projects, name) {
+    let before = match promise_record(&files.projects, name) {
+        Ok(p) => p,
+        Err(outcome) => return outcome,
+    };
+    let closed = || {
+        fail(
+            &format!("{name} is closed (open it again: careerbrew work project unarchive {name})"),
+            "US-99",
+        )
+    };
+    if ptruthy(pget(&before, "archived_at").ok()?)? {
+        return Some(closed());
+    }
+    let _lock = projects_lock(&files.path)?;
+    let projects = read_projects(&files.context.store(), &files.path, true)?;
+    let mut p = match promise_record(&projects, name) {
         Ok(p) => p,
         Err(outcome) => return outcome,
     };
     if ptruthy(pget(&p, "archived_at").ok()?)? {
-        return Some(fail(
-            &format!("{name} is closed (open it again: careerbrew work project unarchive {name})"),
-            "US-99",
-        ));
+        return Some(closed());
     }
     // `projects.label(text, "a step note", UPDATE_MAX)`, then the empty
     // check: both raise inside `locked()`, which has made the lock file.
@@ -2142,7 +2181,6 @@ fn promise_step(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         _ => return None,
     };
     if let Some(problem) = problem {
-        projects_lock(&files.path)?;
         return Some(fail(&problem, "US-99"));
     }
     pset(&mut steps, which, Canon::Str(at.clone()));
@@ -2164,7 +2202,9 @@ fn promise_step(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let keep = updates.len().saturating_sub(UPDATES_KEPT);
     updates.drain(..keep);
     pset(&mut p, "updates", Canon::List(updates));
-    promise_save(&files, with_project(&files.projects, name, p))?;
+    if promise_save(&files, with_project(&projects, name, p))?.is_err() {
+        return Some(fail("could not save the promise step", "US-99"));
+    }
     promise_event(ctx, which);
     Some(out(
         format!("promise {name}: {which} recorded; next: {next}\n"),
@@ -2200,10 +2240,8 @@ fn json_truthy(value: Option<&Value>) -> bool {
     }
 }
 
-/// `store.read_jsonl(path)` as objects, read the way Python reads it; None
-/// (refuse) for a line separator `str.splitlines` splits on and this
-/// reader does not, a line either side could parse differently, or a row
-/// that is not an object.
+/// Read feed objects with Python's line boundaries. Refuse a row if its
+/// value could parse differently or is not an object.
 fn feed_rows(store: &careerbrew_vault::store::Store, path: &Path) -> Option<Vec<Value>> {
     if std::fs::symlink_metadata(path).is_ok_and(|meta| !meta.is_file()) {
         return None;
@@ -2212,14 +2250,8 @@ fn feed_rows(store: &careerbrew_vault::store::Store, path: &Path) -> Option<Vec<
         .read_text(path, Some(""), true)
         .ok()?
         .unwrap_or_default();
-    if text.contains([
-        '\r', '\u{b}', '\u{c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{1f}', '\u{85}', '\u{2028}',
-        '\u{2029}',
-    ]) {
-        return None;
-    }
     let mut rows = Vec::new();
-    for line in text.split('\n') {
+    for line in careerbrew_policy::text::splitlines(&text) {
         if line.trim_matches(py_space).is_empty() {
             continue;
         }
@@ -2272,7 +2304,7 @@ fn promise_scan(ctx: &Ctx) -> Option<Outcome> {
     let mut made = 0usize;
     if !pairs.is_empty() {
         let path = root.join("work/projects.yaml");
-        let projects = projects_load(&store, &path)?;
+        let projects = read_projects(&store, &path, true)?;
         let mut pending = Vec::new();
         for (id, row, source) in pairs {
             let name = promises::name_for(id);
@@ -2289,9 +2321,23 @@ fn promise_scan(ctx: &Ctx) -> Option<Outcome> {
         }
         if !pending.is_empty() {
             pin_clock(root)?;
-            let entries = project_priority::entries(root).ok()?;
+            let settings =
+                careerbrew_projects::read_yaml(root, "settings.yaml", Value::Null).ok()?;
+            let layers = ctx.team_layers()?;
+            let effective = settings.get("project_priority").cloned().or_else(|| {
+                layers
+                    .get("project_priority")
+                    .map(|(value, _)| careerbrew_setup::value::from_canon(value))
+            });
+            let entries = effective
+                .as_ref()
+                .map(project_priority::entries_from)
+                .unwrap_or_default();
+            if !project_priority::patterns_supported(&entries) {
+                return None;
+            }
             let _lock = projects_lock(&path)?;
-            let mut projects = projects_load(&store, &path)?;
+            let mut projects = read_projects(&store, &path, true)?;
             for (name, row, found) in pending {
                 if pget(&projects, &name).ok()?.is_some() {
                     continue;
@@ -2413,77 +2459,48 @@ fn scanned_promise(
     )
 }
 
-/// `work promise add`: its errors (a due day `date.fromisoformat` is sure
-/// to reject, a link that is not http(s), an empty text or an unknown
-/// parent), and (#291) the add itself in a folder whose
-/// `work/projects.yaml` is what `safe_dump` writes, when any due day is a
-/// plain `YYYY-MM-DD`. The new record holds a fresh random `incarnation_id`,
-/// as `projects.new_record()` makes one. Other due forms (`20261123`, a
-/// week day) go to Python.
+/// Normalize the calendar, compact, and week-date forms accepted by Python.
+fn promise_due(text: &str) -> Option<String> {
+    use chrono::Datelike;
+
+    let (date, format) = match text.as_bytes() {
+        [_, _, _, _, b'-', b'W', _, _] => (format!("{text}-1"), "%G-W%V-%u"),
+        [_, _, _, _, b'W', _, _] => (format!("{text}1"), "%GW%V%u"),
+        [_, _, _, _, b'-', b'W', _, _, b'-', _] => (text.to_owned(), "%G-W%V-%u"),
+        [_, _, _, _, b'W', _, _, _] => (text.to_owned(), "%GW%V%u"),
+        [_, _, _, _, b'-', _, _, b'-', _, _] => (text.to_owned(), "%Y-%m-%d"),
+        [_, _, _, _, _, _, _, _] => (text.to_owned(), "%Y%m%d"),
+        _ => return None,
+    };
+    let day = chrono::NaiveDate::parse_from_str(&date, format).ok()?;
+    ((1..=9999).contains(&day.year()) && day.format(format).to_string() == date)
+        .then(|| day.to_string())
+}
+
+/// `promises.add` writes a fresh random incarnation ID.
 fn promise_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let title = args.text("text")?;
     let due = args.text("due").unwrap_or("");
     let link = args.text("link").unwrap_or("");
-    let parent = args.text("parent").unwrap_or("");
-    let mut due_day = "";
-    if !due.is_empty() {
-        // Python 3.12 reads only 7, 8 or 10 characters, each a digit, `-`
-        // or the week mark `W`; of the rest, only a `YYYY-MM-DD` that is no
-        // real day is sure to fail here.
-        let day = due.trim_matches(py_space);
-        let invalid = !matches!(day.chars().count(), 7 | 8 | 10)
-            || day
-                .chars()
-                .any(|c| !(c.is_ascii_digit() || matches!(c, '-' | 'W' | 'w')))
-            || (day_form(day) && !real_day(day));
-        if invalid {
-            let shown = simple_repr(due)?;
-            return Some(fail(
-                &format!("the due day looks like 2026-11-03, not {shown}"),
-                "US-99",
-            ));
-        }
-        // `date.fromisoformat(due.strip()).isoformat()` is the same text
-        // for a plain real day; other accepted forms go to Python.
-        if !real_day(day) {
-            return None;
-        }
-        due_day = day;
-    }
+    let due_day = if due.is_empty() {
+        String::new()
+    } else if let Some(day) = promise_due(due.trim_matches(py_space)) {
+        day
+    } else {
+        let shown = simple_repr(due)?;
+        return Some(fail(
+            &format!("the due day looks like 2026-11-03, not {shown}"),
+            "US-99",
+        ));
+    };
     if !link.is_empty() && !(link.starts_with("https://") || link.starts_with("http://")) {
         return Some(fail("a promise's link is an http(s) link", "US-99"));
     }
-    // Python reads the clock and the projects, then takes the lock and fails
-    // inside `add_promise`.
     let root = ctx.root.as_path();
     pin_clock(root)?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let path = root.join("work/projects.yaml");
-    let projects = projects_load(&context.store(), &path)?;
-    let problem = if title.chars().all(py_space) {
-        "a promise needs one line of text: what you promised".to_owned()
-    } else if !parent.is_empty() && pget(&projects, parent).ok()?.is_none() {
-        let mut names: Vec<&str> = projects
-            .iter()
-            .filter_map(|(k, _)| match k {
-                Canon::Str(name) => Some(name.as_str()),
-                _ => None,
-            })
-            .collect();
-        names.sort_unstable();
-        let have = if names.is_empty() {
-            "none yet".to_owned()
-        } else {
-            names.join(", ")
-        };
-        format!(
-            "unknown project {parent} (fix: `careerbrew work project add {parent}`; have: {have})"
-        )
-    } else {
-        return promise_add_record(args, ctx, title, due_day, &context, &path);
-    };
-    projects_lock(&path)?;
-    Some(fail(&problem, "US-99"))
+    promise_add_record(args, ctx, title, &due_day, &context, &path)
 }
 
 /// `" ".join(text.split())`.
@@ -2514,7 +2531,7 @@ fn promise_add_record(
     // same pinned instant.
     let made_at = local_stamp();
     let _lock = projects_lock(path)?;
-    let projects = projects_load(&context.store(), path)?;
+    let projects = read_projects(&context.store(), path, true)?;
     // `name_for(f"manual:{made_at}:{title}:{n}")`, the first name not taken.
     let mut n = 0u32;
     let name = loop {
@@ -2526,20 +2543,42 @@ fn promise_add_record(
         n += 1;
     };
     let words = py_words(title);
-    // Errors Python raises inside `add_promise`: the caller's error path
-    // above prints them; here they would mean the file changed under us.
-    if words.is_empty() || (!parent.is_empty() && pget(&projects, parent).ok()?.is_none()) {
-        return None;
+    if words.is_empty() {
+        return Some(fail(
+            "a promise needs one line of text: what you promised",
+            "US-99",
+        ));
     }
-    // `label(title[:TITLE_MAX], "a promise", TITLE_MAX)`: one line already.
+    if !parent.is_empty() && pget(&projects, parent).ok()?.is_none() {
+        let mut names: Vec<&str> = projects
+            .iter()
+            .filter_map(|(key, _)| match key {
+                Canon::Str(name) => Some(name.as_str()),
+                _ => None,
+            })
+            .collect();
+        names.sort_unstable();
+        let have = if names.is_empty() {
+            "none yet".to_owned()
+        } else {
+            names.join(", ")
+        };
+        return Some(fail(
+            &format!("unknown project {parent} (fix: `careerbrew work project add {parent}`; have: {have})"),
+            "US-99",
+        ));
+    }
     let title: String = words.chars().take(TITLE_MAX).collect();
+    // Python stores the cut recipient in the promise payload as given.
     let to: String = py_words(to).chars().take(80).collect();
     let source = (!link.is_empty()).then_some(("url", link));
     let record = new_promise_record(&title, &to, due, "", &made_at, parent, source)?;
     let mut every = projects;
     every.push((ckey(&name), record));
     let text = crate::pyyaml::safe_dump(&Canon::Map(vec![(ckey("projects"), Canon::Map(every))]))?;
-    context.store().write_text(path, &text).ok()?;
+    if context.store().write_text(path, &text).is_err() {
+        return Some(fail("could not save the promise", "US-99"));
+    }
     promise_event(ctx, "add");
     Some(out(
         format!("promise {name} tracked; close it with: careerbrew work promise done {name}\n"),
@@ -2833,13 +2872,6 @@ fn day_group(command: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Optio
     Some(out(stdout, i32::from(!result.failed.is_empty())))
 }
 
-/// The characters `str.splitlines()` breaks on besides `\n`.
-fn odd_line_break(text: &str) -> bool {
-    text.contains([
-        '\r', '\u{b}', '\u{c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}', '\u{2029}',
-    ])
-}
-
 /// `f"{text:<width}"`: padded with spaces to `width` characters.
 fn pad(text: &str, width: usize) -> String {
     let n = text.chars().count();
@@ -2856,13 +2888,10 @@ pub(super) fn suggestion_rows(
         return None;
     }
     let text = store.read_text(&path, None, true).ok()?.unwrap_or_default();
-    if odd_line_break(&text) {
-        return None;
-    }
     // `_suggestion_rows()`: one row per (origin, ref); the last write wins,
     // at the first one's place.
     let mut rows: Vec<((String, String), Canon)> = Vec::new();
-    for line in text.split('\n') {
+    for line in careerbrew_policy::text::splitlines(&text) {
         if line.chars().all(py_space) {
             continue;
         }
@@ -3229,9 +3258,9 @@ fn with_live_promises(items: Vec<Canon>, promises: &[LivePromise]) -> Vec<Canon>
 }
 
 fn handoff(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
-    // A terminal with any plugin hands over, before `add` or `done` writes.
     // Python cannot print stored text where stdout is not UTF-8.
-    if ctx.shows_business()? && !super::unowned::utf8_stdout() {
+    let show = ctx.business_visibility()?;
+    if show && !super::unowned::utf8_stdout() {
         return None;
     }
     let action = args.text("action")?;
@@ -3239,13 +3268,21 @@ fn handoff(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     match action {
         "add" => super::said(handoff_add(args, ctx, section)?, terms, Said::One),
         "done" => super::said(handoff_done(ctx, section)?, terms, Said::One),
-        // A reader: its lines are redacted in the guarded form.
-        "show" => printed(
-            handoff_show(args, ctx)?,
-            terms,
-            args.flag("json"),
-            Said::Unknown,
-        ),
+        "show" => {
+            let outcome = printed(
+                handoff_show(args, ctx, show)?,
+                terms,
+                args.flag("json"),
+                Said::Unknown,
+            )?;
+            // Python creates these folders when looking up the saved records.
+            for folder in ["day", "work"] {
+                if std::fs::create_dir_all(ctx.root.join(folder)).is_err() {
+                    return handoff_fail("could not open the handoff folders");
+                }
+            }
+            Some(outcome)
+        }
         _ => None,
     }
 }
@@ -3396,51 +3433,45 @@ fn handoff_promise_done(
     path: &Path,
     name: &str,
 ) -> Option<Outcome> {
-    if ctx.terminal() {
+    ctx.terminal_write_with_plugins()?;
+    let files = promise_files(ctx)?;
+    if matches!(promise_record(&files.projects, name), Err(None)) {
         return None;
     }
-    let files = promise_files(ctx)?;
-    let projects = match promise_record(&files.projects, name) {
-        Ok(mut p) => {
-            let mut promise = map_or_empty(pget(&p, "promise").ok()?)?;
-            promise.retain(
-                |(k, _)| !matches!(k, Canon::Str(k) if k == "pm_removed" || k == "manual_kept_day"),
-            );
-            pset(&mut promise, "closed", ckey("done"));
-            pset(&mut p, "promise", Canon::Map(promise));
-            pset(&mut p, "archived_at", Canon::Str(utc_stamp()));
-            let projects = with_project(&files.projects, name, p);
-            // `promise_save` dumps again; check it can before any write.
-            crate::pyyaml::safe_dump(&Canon::Map(vec![(
-                ckey("projects"),
-                Canon::Map(projects.clone()),
-            )]))?;
-            Some(projects)
-        }
-        Err(Some(_)) => None,
-        Err(None) => return None,
-    };
     if !matches!(
         careerbrew_vault::lock::with_lock(path, || handoff_load(store, path)),
         Ok(Some(_))
     ) {
         return handoff_fail("could not check the handoff");
     }
-    let Some(projects) = projects else {
-        return handoff_fail(&format!(
+    let missing = || {
+        handoff_fail(&format!(
             "no promise {name} (see: careerbrew work promise list)"
-        ));
+        ))
     };
-    if promise_save(&files, projects).is_none() {
+    if promise_record(&files.projects, name).is_err() {
+        return missing();
+    }
+    let _lock = projects_lock(&files.path)?;
+    let projects = read_projects(&files.context.store(), &files.path, true)?;
+    let p = match promise_record(&projects, name) {
+        Ok(p) => p,
+        Err(Some(_)) => return missing(),
+        Err(None) => return None,
+    };
+    if promise_save(
+        &files,
+        with_project(&projects, name, closed_promise(p, "done")?),
+    )?
+    .is_err()
+    {
         return handoff_fail("could not close the promise");
     }
     promise_event(ctx, "done");
     Some(out(format!("handoff: promise {name} done\n"), 0))
 }
 
-fn handoff_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // `show` hides text only when `may_show_business()` is false.
-    let show = ctx.shows_business()?;
+fn handoff_show(args: &Parsed, ctx: &Ctx, show: bool) -> Option<Outcome> {
     let root = ctx.root.as_path();
     pin_clock(root)?;
     let today = careerbrew_workday::today().to_string();
@@ -3462,9 +3493,6 @@ fn handoff_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let open_q = careerbrew_workday::questions::open_records(root, careerbrew_workday::today())
         .ok()?
         .len();
-    // `paths.sub("day", ...)` and `paths.sub("work", ...)` make the folders.
-    std::fs::create_dir_all(root.join("day")).ok()?;
-    std::fs::create_dir_all(root.join("work")).ok()?;
     let mut stdout = String::new();
     if args.flag("json") {
         stdout.push_str("{\"day\": ");
@@ -3834,9 +3862,12 @@ fn day_next(ctx: &Ctx) -> Option<Outcome> {
     }
     let store = plan.context.store();
     let path = root.join(&rel);
+    let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
     if !stored_plan(&store, &path)? {
         let text = empty_plan(&plan.today, plan.free_minutes(Some(plan.now)));
-        store.write_text_if_changed(&path, &text).ok()?;
+        if store.write_text_if_changed(&path, &text).is_err() {
+            return Some(fail("could not save the plan", "US-24"));
+        }
         plan_event(ctx, DAY_PLAN_EVENT, "");
     }
     Some(out(
@@ -3849,14 +3880,14 @@ fn day_next(ctx: &Ctx) -> Option<Outcome> {
 /// empty plan and prints its one line. `cli.main` logs this command with
 /// `saves=day_plan`, so the `cli.run` row is written here.
 fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Outcome> {
-    if has_planner_inputs(ctx) && args.text("date").is_none() {
+    if has_planner_inputs(ctx) {
         let super::rust28c::TaskPlan {
             day,
             record,
             tasks,
             titles,
             pages,
-        } = super::rust28c::task_plan(ctx)?;
+        } = super::rust28c::task_plan(ctx, args.text("date"))?;
         let data = careerbrew_setup::value::from_canon(&record);
         let meetings = data["meetings"].as_array()?.len();
         let errors = data["calendar_errors"].as_array()?;
@@ -3911,11 +3942,7 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         };
         let context = careerbrew_vault::transfer::Context::from_env().ok()?;
         let path = ctx.root.join(format!("day/plan-{day}.json"));
-        if context
-            .store()
-            .write_json_if_changed(&path, &record)
-            .is_err()
-        {
+        if replace_plan(&context.store(), &path, &record)?.is_err() {
             return Some(out(
                 "error: could not save the plan (breaks US-24)\n".into(),
                 1,
@@ -3925,7 +3952,13 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         super::rust28c::plan_event(ctx, meetings, tasks);
         if let Some((run, terms, now)) = page {
             // The page holds the step lines.
-            line = finish_page(root, &run, &terms, now)?;
+            let Some(page_output) = finish_page(root, &run, &terms, now) else {
+                return Some(out(
+                    "error: could not write the plan page (breaks US-24)\n".into(),
+                    1,
+                ));
+            };
+            line = page_output;
         }
         return Some(plan_output(ctx, started, line));
     }
@@ -3953,7 +3986,7 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         return None;
     }
     let free = plan.free_minutes((day == plan.today).then_some(plan.now));
-    let text = empty_plan(&day, free);
+    let record = careerbrew_vault::json_yaml::json_read(&empty_plan(&day, free)).ok()?;
     // The page's terms and time, read and checked before the first write.
     let pages = if plan.run_pages_off {
         None
@@ -3962,14 +3995,15 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
     } else {
         return None;
     };
-    plan.context
-        .store()
-        .write_text_if_changed(&path, &text)
-        .ok()?;
+    if replace_plan(&plan.context.store(), &path, &record)?.is_err() {
+        return Some(fail("could not save the plan", "US-24"));
+    }
     plan_event(ctx, DAY_PLAN_EVENT, "");
     if let Some((terms, now)) = pages {
         let run = careerbrew_day::page::empty_day_plan(&day, free, focus(free));
-        let text = finish_page(root, &run, &terms, now)?;
+        let Some(text) = finish_page(root, &run, &terms, now) else {
+            return Some(fail("could not write the plan page", "US-24"));
+        };
         return Some(plan_output(ctx, started, text));
     }
     Some(plan_output(
@@ -3980,6 +4014,21 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
             focus(free)
         ),
     ))
+}
+
+/// Keep the stored blocks when the only change is when they would start.
+fn replace_plan(
+    store: &careerbrew_vault::store::Store,
+    path: &Path,
+    plan: &Canon,
+) -> Option<Result<(), careerbrew_vault::atomic::StoreError>> {
+    let _lock = careerbrew_vault::lock::acquire_parent(path).ok()?;
+    let saved = store.read_json(path, Canon::Null, false).ok()?;
+    Some(if careerbrew_day::planner::same_plan(&saved, plan)? {
+        Ok(())
+    } else {
+        store.write_json(path, plan)
+    })
 }
 
 /// `report.finish`: writes the page, logs it, and returns the two lines.

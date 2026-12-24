@@ -1097,3 +1097,526 @@ fn day_run_reads_the_previous_scheduled_day_and_sent_promises() {
         "scheduled PM promises",
     );
 }
+
+const TEAM_PLUGIN: &[(&str, &str)] = &[
+    PLAIN,
+    (
+        "plugins.lock.json",
+        r#"{"plugins":{"sample":{"name":"sample","version":"1","origin":"plugin:sample"}}}"#,
+    ),
+    (
+        "plugins/sample/careerbrew-plugin.yaml",
+        "name: sample\nversion: '1'\nteam_settings: teams.yaml\nsettings_defaults:\n  work_days: [0]\n  work_end: '16:00'\n  work_wrap_minutes: 25\n",
+    ),
+    (
+        "plugins/sample/teams.yaml",
+        "sample-team:\n  work_days: [2]\n  work_end: '18:00'\n  work_wrap_minutes: 40\n",
+    ),
+];
+
+fn team_day_home(settings: &str, held: bool) -> Home {
+    let h = start_home("team-day-plan", TEAM_PLUGIN, "current", "0", false);
+    let root = h._dir.path().join("snap/data");
+    std::fs::write(root.join("settings.yaml"), settings).unwrap();
+    if held {
+        std::fs::create_dir_all(root.join("day")).unwrap();
+        std::fs::write(
+            root.join("day/work-2026-11-20.json"),
+            r#"{"day":"2026-11-20","rows":[],"handled":{},"wrap_control":{"hold":true}}"#,
+        )
+        .unwrap();
+    }
+    h
+}
+
+#[test]
+fn installed_team_schedule_matches_python_in_the_five_day_plan_commands() {
+    strict(NOW);
+    let home = team_day_home(
+        "timezone: Etc/UTC\nselected_team: sample-team\nrun_pages: false\n",
+        true,
+    );
+    for args in [
+        &["day", "run", "--json"][..],
+        &["day", "start", "--json"],
+        &["day", "check", "--json"],
+        &["day", "render"],
+        &["day", "update", "/careerbrew", "--status", "running"],
+    ] {
+        let (native, _) = compare_live(&home, args, true, "selected team schedule");
+        assert!(native.stdout.len() > 4, "{args:?}");
+        assert!(
+            home.data.join("day/.pm-sent-2026-11-18.lock").is_file(),
+            "{args:?}"
+        );
+        if args[1] == "run" {
+            let view: serde_json::Value = serde_json::from_str(&native.stdout).unwrap();
+            assert_eq!(view["wrap_up"]["at"], "2026-11-20T17:20+00:00");
+            assert_eq!(view["pm_promises"]["from"], "2026-11-18");
+        }
+        if args[1] == "check" {
+            assert!(native.stdout.contains("2026-11-20T18:00+00:00"));
+        }
+    }
+}
+
+#[test]
+fn day_run_prefers_personal_over_team_and_team_over_plugin_defaults() {
+    strict(NOW);
+    for (settings, expected_day, expected_wrap) in [
+        (
+            "timezone: Etc/UTC\n",
+            "2026-11-16",
+            "2026-11-20T15:35+00:00",
+        ),
+        (
+            "timezone: Etc/UTC\nselected_team: sample-team\nwork_days: [1]\nwork_end: '17:00'\n",
+            "2026-11-17",
+            "2026-11-20T16:20+00:00",
+        ),
+    ] {
+        let home = team_day_home(settings, false);
+        let (native, _) = compare_live(
+            &home,
+            &["day", "run", "--json"],
+            true,
+            "schedule precedence",
+        );
+        let view: serde_json::Value = serde_json::from_str(&native.stdout).unwrap();
+        assert_eq!(view["wrap_up"]["at"], expected_wrap);
+        assert_eq!(view["pm_promises"]["from"], expected_day);
+        assert!(home
+            .data
+            .join(format!("day/.pm-sent-{expected_day}.lock"))
+            .is_file());
+    }
+}
+
+#[test]
+fn denied_plugin_verify_matches_python_and_keeps_the_step_unchanged() {
+    strict(NOW);
+    let home = team_day_home(
+        "timezone: Etc/UTC\nselected_team: sample-team\nrun_pages: false\n",
+        true,
+    );
+    let snap = home._dir.path().join("snap/data");
+    let manifest = snap.join("plugins/sample/careerbrew-plugin.yaml");
+    let base = std::fs::read_to_string(&manifest).unwrap();
+    for command in ["/usr/bin/false", "/usr/bin/test -f résumé.md"] {
+        std::fs::write(
+            &manifest,
+            format!("{base}work_steps:\n  - step: /sample-check\n    about: Check the synthetic update.\n    verify: {command}\n"),
+        ).unwrap();
+        let args = ["day", "update", "/sample-check", "--status", "done"];
+        let (out, _) = compare_live(&home, &args, true, "verify without permission");
+        assert_eq!(out.code, Some(2));
+        assert!(out.stdout.contains("which may not run commands"));
+        assert!(out.events.iter().all(|row| !row.contains("workday.verify")));
+        let day = "day/work-2026-11-20.json";
+        assert_eq!(
+            std::fs::read(home.data.join(day)).unwrap(),
+            std::fs::read(snap.join(day)).unwrap()
+        );
+    }
+}
+
+#[test]
+fn day_run_refuses_a_blocked_feed_lock_before_opening_the_sent_lock() {
+    strict(NOW);
+    let home = team_day_home("timezone: Etc/UTC\nselected_team: sample-team\n", false);
+    std::fs::create_dir_all(home._dir.path().join("snap/data/work/feed/.lock")).unwrap();
+    assert_refused_unwritten(&home, &["day", "run", "--json"], "blocked team plan lock");
+    assert!(!home.data.join("day/.pm-sent-2026-11-18.lock").exists());
+}
+
+#[test]
+fn day_run_reports_a_failed_locked_read_without_handing_over() {
+    strict(NOW);
+    let home = team_day_home("timezone: Etc/UTC\nselected_team: sample-team\n", false);
+    let day = home._dir.path().join("snap/data/day");
+    std::fs::create_dir_all(&day).unwrap();
+    std::fs::write(day.join("pm-sent-2026-11-18.md"), [0xff]).unwrap();
+    let out = observe(&home, &["day", "run", "--json"], &Side::Native);
+    assert_eq!(out.code, Some(2));
+    assert!(out
+        .stdout
+        .contains("could not finish reading the work-day plan"));
+    assert!(home.data.join("day/.pm-sent-2026-11-18.lock").is_file());
+    assert_eq!(
+        std::fs::read(home.data.join("day/pm-sent-2026-11-18.md")).unwrap(),
+        [0xff]
+    );
+}
+
+/// Wait until the command holds the first lock and is blocked on the feed.
+fn while_plan_waits_for_feed(
+    home: &Home,
+    args: &[&str],
+    side: &Side,
+    while_waiting: impl FnOnce() -> std::io::Result<()>,
+) -> Observed {
+    use std::time::{Duration, Instant};
+
+    restore(home);
+    let feed = careerbrew_vault::lock::acquire_exact(&home.data.join("work/feed/.lock")).unwrap();
+    let sent = home.data.join("day/.pm-sent-2026-11-18.lock");
+    std::thread::scope(move |scope| {
+        let command = scope.spawn(|| observe_current(home, args, side));
+        let deadline = Instant::now() + Duration::from_secs(12);
+        let mut waiting = false;
+        while !command.is_finished() && Instant::now() < deadline {
+            if std::fs::File::open(&sent)
+                .is_ok_and(|file| matches!(file.try_lock(), Err(std::fs::TryLockError::WouldBlock)))
+            {
+                waiting = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let edited = while_waiting();
+        drop(feed);
+        let output = command.join().unwrap();
+        assert!(
+            waiting,
+            "{args:?} completed or failed to take the sent lock: {output:?}"
+        );
+        edited.unwrap();
+        output
+    })
+}
+
+#[test]
+fn day_check_waits_for_the_feed_before_saving_a_retry() {
+    strict(NOW);
+    let home = team_day_home("timezone: Etc/UTC\nselected_team: sample-team\n", false);
+    let day = "day/work-2026-11-20.json";
+    let snap = home._dir.path().join("snap/data").join(day);
+    std::fs::create_dir_all(snap.parent().unwrap()).unwrap();
+    let running = r#"{"day":"2026-11-20","rows":[{"step":"/careerbrew","status":"running","started":"2026-11-20T07:00:00+00:00","attempt":0}],"handled":{}}"#;
+    std::fs::write(snap, running).unwrap();
+    let args = ["day", "check", "--json"];
+    let run = |side| {
+        let mut before_unlock = String::new();
+        let out = while_plan_waits_for_feed(&home, &args, side, || {
+            before_unlock = std::fs::read_to_string(home.data.join(day))?;
+            Ok(())
+        });
+        assert_eq!(before_unlock, running);
+        out
+    };
+    let python = run(&Side::Python);
+    let native = run(&Side::Native);
+    assert_eq!(native, python);
+    let result: serde_json::Value = serde_json::from_str(&native.stdout).unwrap();
+    assert_eq!(result["retry"], serde_json::json!(["/careerbrew"]));
+}
+
+#[test]
+fn day_run_reads_sessions_that_appear_while_the_feed_is_locked() {
+    strict(NOW);
+    let home = team_day_home("timezone: Etc/UTC\nselected_team: sample-team\n", false);
+    let work = home._dir.path().join("snap/data/work");
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::write(
+        work.join("projects.yaml"),
+        "projects:\n  sample-plan:\n    title: Review the synthetic plan\n    kind: promise\n    promise:\n      source: pm-update\n      pm_day: '2026-11-18'\n      identity_digest: fixture\n      due: '2026-11-20'\n      weight: 1\n",
+    )
+    .unwrap();
+    let args = ["day", "run", "--json"];
+    let run = |side| {
+        while_plan_waits_for_feed(&home, &args, side, || {
+            std::fs::write(
+                home.data.join("work/sessions.json"),
+                r#"{"sessions":[{"id":"sample-session","project":"sample-plan","day":"2026-11-20","started":"2026-11-20T08:55:00+00:00","ended":""}],"claims":[]}"#,
+            )
+        })
+    };
+    let python = run(&Side::Python);
+    let native = run(&Side::Native);
+    assert_eq!(native, python);
+    let result: serde_json::Value = serde_json::from_str(&native.stdout).unwrap();
+    assert_eq!(result["pm_promises"]["items"][0]["covered"], true);
+}
+
+#[test]
+fn local_plugin_with_team_settings_matches_python_day_plans() {
+    strict(NOW);
+    let fixtures: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/day_plugin.json")).unwrap();
+    let case = fixtures["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|case| case["name"] == "start")
+        .unwrap();
+    let home = start_home("local-plugin-team-day", &[PLAIN], "current", "0", false);
+    let root = home._dir.path().join("snap/data");
+    let source = home._dir.path().join("source");
+    std::fs::create_dir_all(&source).unwrap();
+    for (name, contents) in case["files"].as_object().unwrap() {
+        let path = if let Some(rel) = name.strip_prefix("../src/") {
+            source.join(rel)
+        } else {
+            root.join(name)
+        };
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let contents = contents
+            .as_str()
+            .unwrap()
+            .replace("<base>/src", source.to_str().unwrap());
+        std::fs::write(path, contents).unwrap();
+    }
+    let manifest = root.join("plugins/demo/careerbrew-plugin.yaml");
+    let mut plugin: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&manifest).unwrap()).unwrap();
+    plugin["team_settings"] = serde_json::json!("teams.yaml");
+    plugin["settings_defaults"] = serde_json::json!({"feed_ask_overdue_hours": 5});
+    std::fs::write(manifest, plugin.to_string()).unwrap();
+    std::fs::write(
+        root.join("plugins/demo/teams.yaml"),
+        "sample-team: {work_days: [2]}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("settings.yaml"),
+        "timezone: Etc/UTC\nwork_checkouts: []\nrun_pages: false\nselected_team: sample-team\n",
+    )
+    .unwrap();
+
+    for args in [
+        &["day", "start"][..],
+        &["day", "start", "--json"],
+        &["day", "run"],
+        &["day", "run", "--json"],
+        &["day", "check", "--json"],
+        &["day", "render"],
+        &["day", "update", "/demo-notes", "--status", "running"],
+    ] {
+        assert_same(&home, args, true, "local plugin with team settings");
+        assert!(
+            home.data.join("day/.pm-sent-2026-11-18.lock").is_file(),
+            "{args:?}"
+        );
+    }
+}
+
+#[test]
+fn day_run_matches_python_with_extra_row_fields_and_a_business_grant() {
+    strict(NOW);
+    let home = team_day_home(
+        "timezone: Etc/UTC\nselected_team: sample-team\nrun_pages: false\n",
+        false,
+    );
+    let root = home._dir.path().join("snap/data");
+    let manifest = root.join("plugins/sample/careerbrew-plugin.yaml");
+    let mut plugin = std::fs::read_to_string(&manifest).unwrap();
+    plugin.push_str("policy:\n  agent_may_read_business: true\n");
+    std::fs::write(manifest, plugin).unwrap();
+    std::fs::create_dir_all(root.join("day")).unwrap();
+    std::fs::write(
+        root.join("day/work-2026-11-20.json"),
+        r#"{"day":"2026-11-20","handled":{},"rows":[{"step":"/careerbrew","status":"done","at":"2026-11-20T08:30:00+00:00","summary":"Synthetic private summary","verify":"pass","added_by_previous_version":"keep on disk"}]}"#,
+    )
+    .unwrap();
+
+    for args in [&["day", "run"][..], &["day", "run", "--json"]] {
+        let (out, _) = compare_live(&home, args, true, "business grant with a saved extra field");
+        assert!(out.stdout.contains("Synthetic private summary"));
+        assert!(!out.stdout.contains("added_by_previous_version"));
+    }
+}
+
+#[test]
+fn start_and_run_with_a_growth_goal_match_python() {
+    strict(NOW);
+    let mut home = start_home("day-grow-goal", &[PLAIN], "current", "0", false);
+    with_env(&mut home, "CAREERBREW_NATIVE_BIN", BIN);
+    let root = home._dir.path().join("snap/data");
+    std::fs::write(
+        root.join("goals.yaml"),
+        "queue:\n- id: g1\n  kind: grow\n  title: Grow into AI engineering\n  topics: [ai engineering]\n  minutes_per_day: 30\n  set_at: '2026-10-01T09:00:00+00:00'\n",
+    )
+    .unwrap();
+    let (start, _) = compare_live(&home, &["day", "start", "--json"], true, "growth upkeep");
+    assert_eq!(start.code, Some(0));
+    assert!(start.events.iter().any(|row| row.contains("work.growth")));
+    let (run, _) = compare_live(&home, &["day", "run", "--json"], true, "growth view");
+    assert_eq!(run.code, Some(0));
+    let view: serde_json::Value = serde_json::from_str(&run.stdout).unwrap();
+    assert!(view["growth"]["goal"].is_object());
+}
+
+#[test]
+fn day_start_repairs_github_launchd_headers_like_python() {
+    strict(NOW);
+    let mut home = home("repair-github-launchd", &[ZONE, PLAIN]);
+    let used = home._dir.path().join("gh-called");
+    let used_path = used.to_str().unwrap();
+    with_env(&mut home, "SYNTH_GH_MARKER", used_path);
+    let gh = r#"printf 'called\n' > "$SYNTH_GH_MARKER"; printf 'synthetic-cli-token\n'"#;
+    fake_tools(&mut home, &[("launchctl", LAUNCHCTL), ("gh", gh)]);
+    with_env(&mut home, "SYNTH_LAUNCHD_TOKEN", "");
+    let config = home._dir.path().join("repair.json");
+    with_env(
+        &mut home,
+        "CAREERBREW_CLAUDE_CONFIG",
+        config.to_str().unwrap(),
+    );
+    let original = r#"{"mcpServers":{"sample":{"url":"https://api.githubcopilot.com/mcp/","headers":{"Authorization":"Bearer ${GITHUB_TOKEN}","X-Example":"keep"}}}}"#;
+    let args = ["day", "start", "--fix", "--yes", "--json"];
+    let run = |side: &Side| {
+        std::fs::write(&config, original).unwrap();
+        let observed = observe(&home, &args, side);
+        assert!(!used.exists(), "repair must not read the token");
+        assert_eq!(observed.code, Some(0), "{observed:?}");
+        let mut state: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&config).unwrap()).unwrap();
+        let helper = state["mcpServers"]["sample"]["headersHelper"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        state["mcpServers"]["sample"]
+            .as_object_mut()
+            .unwrap()
+            .remove("headersHelper");
+        let mut command = std::process::Command::new("/bin/sh");
+        base(&mut command, &home);
+        let output = command.arg("-c").arg(helper).output().unwrap();
+        assert!(output.status.success());
+        assert!(used.is_file());
+        std::fs::remove_file(&used).unwrap();
+        (
+            observed,
+            state,
+            serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap(),
+        )
+    };
+    let python = run(&Side::Python);
+    let native = run(&Side::Native);
+    assert_eq!(native, python);
+    assert_eq!(
+        native.1["mcpServers"]["sample"]["headers"],
+        serde_json::json!({"X-Example":"keep"})
+    );
+    assert_eq!(
+        native.2,
+        serde_json::json!({"Authorization":"Bearer synthetic-cli-token"})
+    );
+    assert_eq!(run(&Side::Console), python);
+
+    home_file(
+        &home,
+        ".config/agentbrew/state.yaml",
+        "mcpServers: [{name: sample}]\n",
+    );
+    std::fs::write(&config, original).unwrap();
+    let (protected, _) = compare_live(
+        &home,
+        &args,
+        true,
+        "registered connector remains managed by agentbrew",
+    );
+    assert_eq!(protected.code, Some(2));
+    assert!(protected.stdout.contains("agentbrew owns this connector"));
+    assert_eq!(std::fs::read_to_string(&config).unwrap(), original);
+}
+
+#[test]
+fn day_start_fix_refuses_a_toml_agent_config_like_python() {
+    strict(NOW);
+    let mut home = home("day-start-fix-toml", &[ZONE, PLAIN]);
+    let config = home_file(&home, "agent-config.toml", CODEX);
+    with_env(
+        &mut home,
+        "CAREERBREW_CLAUDE_CONFIG",
+        config.to_str().unwrap(),
+    );
+    let args = ["day", "start", "--fix", "--yes", "--json"];
+    let (out, _) = compare_live(&home, &args, true, "Claude repair pointed at a TOML file");
+    assert_eq!(out.code, Some(2));
+    assert!(out.stdout.contains("no repair was completed"));
+    assert_eq!(std::fs::read_to_string(config).unwrap(), CODEX);
+}
+
+#[test]
+fn day_start_update_only_refreshes_local_plugins_with_or_without_a_digest() {
+    strict(NOW);
+    let mut home = start_home("day-start-refresh-local", &[PLAIN], "current", "0", false);
+    let root = home._dir.path().join("snap/data");
+    let source = home._dir.path().join("source");
+    let installed = root.join("plugins/sample");
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::create_dir_all(&installed).unwrap();
+    let manifest = "careerbrew-plugin.yaml";
+    std::fs::write(source.join(manifest), "name: sample\nversion: '2'\n").unwrap();
+    std::fs::write(installed.join(manifest), "name: sample\nversion: '1'\n").unwrap();
+    let digest = careerbrew_setup::plugins::tree_hash(&installed).unwrap();
+    with_env(
+        &mut home,
+        "SYNTH_PYTHON",
+        repo().join(".venv/bin/python").to_str().unwrap(),
+    );
+    fake_tools(
+        &mut home,
+        &[(
+            "uv",
+            r#"
+if [ "$*" = sync ] && [ "${SYNTH_BLOCK_STAMP:-}" = 1 ]; then
+    mkdir -p "$CAREERBREW_HOME/work/update-success.json" || exit 1
+fi
+if [ "$*" = 'run careerbrew plugin refresh' ]; then
+    CAREERBREW_NATIVE=off exec "$SYNTH_PYTHON" -m careerbrew plugin refresh
+fi
+exit 0
+"#,
+        )],
+    );
+    let args = ["day", "start", "--update-only", "--force", "--json"];
+    for (digest, block_stamp) in [(Some(digest.as_str()), false), (None, false), (None, true)] {
+        with_env(
+            &mut home,
+            "SYNTH_BLOCK_STAMP",
+            if block_stamp { "1" } else { "0" },
+        );
+        let mut entry = serde_json::json!({
+            "name":"sample", "version":"1", "origin":"plugin:sample",
+            "source":"local-folder", "local_path":source,
+            "exec_allowed":false, "extends":null, "commands":[],
+            "installed_at":"2026-11-18T09:00:00+00:00",
+            "first_installed_at":"2026-11-18T09:00:00+00:00",
+        });
+        if let Some(digest) = digest {
+            entry["tree_sha256"] = serde_json::json!(digest);
+        }
+        std::fs::write(
+            root.join("plugins.lock.json"),
+            serde_json::json!({"plugins":{"sample":entry}}).to_string(),
+        )
+        .unwrap();
+        let label = if block_stamp {
+            "local plugin refresh saves once when the update stamp cannot be written"
+        } else {
+            "local plugin refresh"
+        };
+        let (out, _) = compare_live(&home, &args, true, label);
+        assert_eq!(out.code, Some(i32::from(block_stamp)), "{out:?}");
+        if block_stamp {
+            assert!(home.data.join("work/update-success.json").is_dir());
+            assert_eq!(
+                out.events
+                    .iter()
+                    .filter(|row| row.contains("plugin.add"))
+                    .count(),
+                1
+            );
+            assert!(out
+                .events
+                .iter()
+                .any(|row| row.contains("cli.error") && row.contains("isadirectoryerror")));
+        }
+        assert_eq!(
+            std::fs::read_to_string(home.data.join("plugins/sample").join(manifest)).unwrap(),
+            "name: sample\nversion: '2'\n"
+        );
+    }
+}

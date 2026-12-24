@@ -20,6 +20,8 @@ const WINDOW_DAYS: i64 = 28;
 const AI_TOPIC: &str = "ai engineering";
 const DEFAULT_MINUTES: i64 = 90;
 const MAX_WAITING: usize = 3;
+/// Fewer finished tasks say too little about the share a person starts from.
+const MIN_FINISHED: usize = 5;
 const DAYS: &str = "growth/days.jsonl";
 // Python reads the same file at run time.
 const WORK: &str = include_str!("../../../knowledge/curricula/ai-engineering/work.yaml");
@@ -37,15 +39,63 @@ fn ramp(work: &Value, key: &str) -> Result<i64> {
         .ok_or_else(|| ProjectError::value("work.yaml has no ramp"))
 }
 
-fn target(root: &Path, work: &Value, goal: &Value, day: NaiveDate) -> Result<i64> {
-    let since = text(field(goal, "set_at"));
+/// The share to reach. It starts one step above the share the person had when
+/// the goal was set, then grows each full month.
+fn target<Z: TimeZone>(
+    root: &Path,
+    work: &Value,
+    goal: &Value,
+    day: NaiveDate,
+    tasks: &[Value],
+    zone: Z,
+) -> Result<i64>
+where
+    Z::Offset: std::fmt::Display,
+{
     let settings = read_yaml(root, "settings.yaml", json!({}))?;
     // `growth_share_max` (10 to 100) moves the ceiling.
     let max = match field(&settings, "growth_share_max").and_then(Value::as_i64) {
         Some(set) if (10..=100).contains(&set) => set,
         _ => ramp(work, "max")?,
     };
-    Ok(max.min(ramp(work, "start")? + ramp(work, "step")? * months(&since, day)))
+    target_under(max, work, goal, day, tasks, zone)
+}
+
+fn target_under<Z: TimeZone>(
+    max: i64,
+    work: &Value,
+    goal: &Value,
+    day: NaiveDate,
+    tasks: &[Value],
+    zone: Z,
+) -> Result<i64>
+where
+    Z::Offset: std::fmt::Display,
+{
+    let since = text(field(goal, "set_at"));
+    let step = ramp(work, "step")?;
+    let first = share_before(tasks, work, &since, zone)
+        .map_or(0, |had| had + step)
+        .max(ramp(work, "start")?);
+    Ok(max.min(first + step * months(&since, day)))
+}
+
+/// The AI share up to the day before `since`; None below `MIN_FINISHED` tasks.
+fn share_before<Z: TimeZone>(tasks: &[Value], work: &Value, since: &str, zone: Z) -> Option<i64>
+where
+    Z::Offset: std::fmt::Display,
+{
+    // The local day: a goal set in the evening can have tomorrow's UTC date.
+    let start = match DateTime::parse_from_rfc3339(since) {
+        Ok(at) => at.with_timezone(&zone).date_naive(),
+        Err(_) => start_day(since)?,
+    };
+    let day = start.pred_opt()?;
+    let finished = tasks.iter().filter(|t| recent(t, day, &zone)).count();
+    if finished < MIN_FINISHED {
+        return None;
+    }
+    share_now(tasks, work, day, zone)
 }
 
 /// `growth.share_now`: the AI share of the work finished in the window.
@@ -87,9 +137,10 @@ pub fn push(root: &Path, day: NaiveDate) -> Result<Option<Push>> {
     };
     let work = work_file()?;
     let tasks = priorities::load(root)?;
+    let zone = crate::zone::local_zone(root);
     let amount = bonus(
-        share_now(&tasks, &work, day, crate::zone::local_zone(root)),
-        target(root, &work, &goal, day)?,
+        share_now(&tasks, &work, day, zone),
+        target(root, &work, &goal, day, &tasks, zone)?,
     );
     Ok(Some(Push {
         bonus: amount,
@@ -240,9 +291,13 @@ pub fn grow_goal(root: &Path) -> Result<Option<Value>> {
         .find(|goal| text(field(goal, "kind")) == "grow"))
 }
 
-fn months(since: &str, day: NaiveDate) -> i64 {
+fn start_day(since: &str) -> Option<NaiveDate> {
     let head = since.chars().take(10).collect::<String>();
-    let Ok(start) = NaiveDate::parse_from_str(&head, "%Y-%m-%d") else {
+    NaiveDate::parse_from_str(&head, "%Y-%m-%d").ok()
+}
+
+fn months(since: &str, day: NaiveDate) -> i64 {
+    let Some(start) = start_day(since) else {
         return 0;
     };
     let whole = i64::from(day.year() - start.year()) * 12 + i64::from(day.month())
@@ -454,8 +509,8 @@ pub fn report(
         .map(|(t, _)| task_row(t, None))
         .collect();
     let since = text(field(&goal, "set_at"));
-    let target = target(root, &work, &goal, day)?;
     let zone = crate::zone::local_zone(root);
+    let target = target(root, &work, &goal, day, &tasks, zone)?;
     let (done_share, open) = (share_now(&tasks, &work, day, zone), share(&waiting));
     let amount = bonus(done_share, target);
     let (areas, state) = areas(root, repo, &tasks, &areas_of)?;
@@ -679,15 +734,16 @@ pub fn record_day(root: &Path, now: DateTime<FixedOffset>) -> Result<Option<Valu
     let day = now.with_timezone(&zone).date_naive();
     let today = day.format("%Y-%m-%d").to_string();
     let work = work_file()?;
-    let finished = priorities::load(root)?
-        .into_iter()
+    let tasks = priorities::load(root)?;
+    let finished = tasks
+        .iter()
         .filter(|t| text(field(t, "status")) == "done" && done_day(t, &zone) == today)
         .collect::<Vec<_>>();
     let sum = |ai: bool| {
         let total = finished
             .iter()
             .filter(|t| !ai || area_of(t, &work).is_some())
-            .map(hours)
+            .map(|t| hours(t))
             .fold(0.0, |a, b| a + b);
         python_round(total, 2)
     };
@@ -695,7 +751,7 @@ pub fn record_day(root: &Path, now: DateTime<FixedOffset>) -> Result<Option<Valu
         "day": today,
         "ai_h": sum(true),
         "hours": sum(false),
-        "target": target(root, &work, &goal, day)?,
+        "target": target(root, &work, &goal, day, &tasks, zone)?,
     });
     let mut rows = read_jsonl(root, DAYS)?;
     rows.retain(|r| text(field(r, "day")) != today);
@@ -853,7 +909,10 @@ pub fn screen(r: &Canon) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{area_of, capped, get, lane, list, moves, shown, text, yaml_file, AI_TOPIC};
+    use super::{
+        area_of, capped, get, lane, list, moves, ramp, shown, target_under, text, yaml_file,
+        AI_TOPIC,
+    };
     use serde_json::{json, Value};
     use std::path::{Path, PathBuf};
 
@@ -887,6 +946,54 @@ mod tests {
         ] {
             file(path);
         }
+    }
+
+    #[test]
+    fn the_target_starts_above_the_share_you_had() {
+        let work = yaml_file(&repo().join("knowledge/curricula/ai-engineering/work.yaml")).unwrap();
+        let max = ramp(&work, "max").unwrap();
+        let goal = json!({"set_at": "2026-12-23T18:00:00+00:00"});
+        // `percent` AI hours of 100, in `count` finished tasks.
+        let finished = |percent: i64, count: usize, at: &str| {
+            let mut rows = vec![
+                json!({"title": "Synthetic", "status": "done", "done_at": at,
+                "actual_h": percent, "competencies": ["ai-evals"]}),
+            ];
+            rows.extend((1..count).map(|_| {
+                json!({"title": "Synthetic", "status": "done", "done_at": at,
+                    "actual_h": (100 - percent) as f64 / (count - 1) as f64})
+            }));
+            rows
+        };
+        let on = |tasks: &[Value], day: &str| {
+            let day = day.parse().unwrap();
+            target_under(max, &work, &goal, day, tasks, chrono::Utc).unwrap()
+        };
+        let before = "2026-12-20T12:00:00+00:00";
+        for (share, first) in [(0, 10), (17, 27), (25, 35), (45, 50), (80, 50)] {
+            let mut tasks = finished(share, 6, before);
+            if share == 0 {
+                tasks[0] = json!({"title": "Synthetic", "status": "open"});
+            }
+            assert_eq!(on(&tasks, "2026-12-23"), first, "share {share}");
+        }
+        let tasks = finished(17, 6, before);
+        assert_eq!(on(&tasks, "2027-01-23"), 37);
+        assert_eq!(on(&tasks, "2027-12-23"), 50);
+        // Too few tasks say nothing, and work after that day moves no target.
+        assert_eq!(on(&finished(25, 4, before), "2026-12-23"), 10);
+        let later = finished(45, 6, "2026-12-23T12:00:00+00:00");
+        assert_eq!(on(&later, "2026-12-24"), 10);
+        // Set at 9 pm on the 23rd, five hours behind UTC: that day's work stays out.
+        let evening = json!({"set_at": "2026-12-24T02:00:00+00:00"});
+        let zone = chrono::FixedOffset::west_opt(5 * 3600).unwrap();
+        let day = "2026-12-23".parse().unwrap();
+        let first = target_under(max, &work, &evening, day, &later, zone).unwrap();
+        assert_eq!(first, 10);
+        // No known start day: no known share.
+        let unknown = json!({});
+        let first = target_under(max, &work, &unknown, day, &tasks, zone).unwrap();
+        assert_eq!(first, 10);
     }
 
     #[test]

@@ -353,6 +353,9 @@ pub fn python(home: &Home, args: &[&str]) -> Command {
     let mut cmd = Command::new(repo().join(".venv/bin/python"));
     cmd.args(["-m", "careerbrew"]).args(args);
     base(&mut cmd, home);
+    if args.first() == Some(&"backup") {
+        cmd.env("CAREERBREW_NATIVE_BIN", BIN);
+    }
     cmd
 }
 
@@ -365,10 +368,18 @@ pub fn prepare(scenario: &Scenario) -> Home {
 
 pub fn python_setup(home: &Home, scenario: &Scenario) {
     for args in scenario.cli {
-        let done = python(home, args)
-            .env("CAREERBREW_NATIVE", "off")
-            .output()
-            .unwrap();
+        let mut child = if *args == ["backup", "create"] {
+            let mut child = Command::new(repo().join(".venv/bin/python"));
+            base(&mut child, home);
+            child.args([
+                "-c",
+                "from tests.oracles.legacy_archive import create; create()",
+            ]);
+            child
+        } else {
+            python(home, args)
+        };
+        let done = child.env("CAREERBREW_NATIVE", "off").output().unwrap();
         assert!(
             done.status.success(),
             "{}: setup {args:?}: {done:?}",
@@ -578,6 +589,28 @@ pub fn observation(home: &Home, output: std::process::Output) -> Observed {
         stdout: portable(String::from_utf8(output.stdout).unwrap(), &home.aliases),
         files,
         events,
+    }
+}
+
+/// Wait until a Linux child has opened the lock still held by the fixture.
+#[cfg(target_os = "linux")]
+pub fn waiting_on_lock(child: &std::process::Child, lock: &Path) -> bool {
+    let lock = lock.canonicalize().unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let fds = format!("/proc/{}/fd", child.id());
+    loop {
+        if std::fs::read_dir(&fds)
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .any(|fd| std::fs::read_link(fd.path()).as_ref().ok() == Some(&lock))
+        {
+            return true;
+        }
+        if std::time::Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
     }
 }
 

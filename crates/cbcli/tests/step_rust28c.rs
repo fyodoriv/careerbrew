@@ -184,6 +184,57 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
 
     a_home_with_tasks_is_served_for_work_focus();
     strict("2026-11-30T10:00:00");
+    let sources = common::prepare_setup(&Setup {
+        id: "focus-stale-source-order",
+        cli: &[],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"), ("work/tasks.yaml", TASKS), (
+            "work/projects.yaml",
+            "projects:
+  alpha:
+    title: Synthetic source project
+    tasks: []
+    stale_after_days: 7
+    sources:
+    - {kind: memory, ref: first.md}
+    - {kind: url, ref: 'https://example.com/old', reference: false, checked_at: '2026-11-01T10:00:00+00:00'}
+    - {kind: memory, ref: next.md}
+    - {kind: memory, ref: fourth.md, checked_at: '2026-11-08T20:00:00+00:00'}
+    - {kind: memory, ref: fresh.md, checked_at: '2026-11-29T10:00:00+00:00'}
+    - {kind: url, ref: 'https://example.com/reference', reference: true}
+",
+        )],
+    });
+    for args in [&["day", "next"][..], &["work", "focus"][..]] {
+        let (want, _) = common::compare_live(&sources, args, true, "stale source warnings");
+        let lines = want.stdout.lines().collect::<Vec<_>>();
+        assert!(lines[0].contains("first.md (never checked"));
+        assert!(lines[1].contains("next.md (never checked"));
+        assert!(lines[2].contains("example.com/old"));
+        assert_eq!(lines[3], "stale: 1 more (careerbrew work project list)");
+        assert!(!want.stdout.contains("fresh.md"));
+    }
+    let permitted = prepare_setup(&Setup {
+        id: "rust28c-business-grant",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (
+                "work/tasks.yaml",
+                "tasks: [{id: item, title: Synthetic task, status: open, estimate_h: 1}]\n",
+            ),
+            (
+                "day/pm-2026-11-30.md",
+                "Today:\n- Shipped a synthetic fix.\n",
+            ),
+        ],
+    });
+    for args in [
+        &["work", "focus"][..],
+        &["day", "pm-grade", "--json", "--record"],
+    ] {
+        assert_same(&permitted, args, true, "explicit plugin business grant");
+    }
     let plugin_plan = prepare_setup(&Setup {
         id: "rust28c-installed-plugin",
         cli: &[&[

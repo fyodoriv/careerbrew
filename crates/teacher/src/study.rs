@@ -12,6 +12,8 @@ use std::collections::{BTreeMap, BTreeSet};
 const INTERVIEW_HEADING: &str = "## In the interview";
 const TEAM_HEADING: &str = "## When you explain it to your team";
 const AI_DRILL_TOPICS: [&str; 3] = ["llm system design", "ai debugging", "ai project deep-dive"];
+/// Drills about a past project of your own. They prepare an interview, so work lessons skip them.
+const DEEP_DIVE: &str = "ai project deep-dive";
 const AREAS: &str = "knowledge/curricula/ai-engineering/areas.yaml";
 
 /// `machine.role() == "corporate"`.
@@ -296,11 +298,25 @@ fn plugin(ctx: &Ctx, kind: &str) -> Result<Vec<(String, std::path::PathBuf)>> {
     engine::resources(&ctx.root, &ctx.repo, kind)
 }
 
+/// `goals.teaches_ai`: the goal asks for AI engineering.
+pub fn teaches_ai(goal: &Value) -> bool {
+    goal.get("kind").and_then(Value::as_str) != Some("promotion")
+        && careerbrew_tutor::strings(field(goal, "topics"))
+            .iter()
+            .any(|topic| topic == seams::AI_TOPIC)
+}
+
 /// `_week_drill`: the drill of `day`'s week. A corporate machine never reads a
 /// plan and gets AI drills only.
 pub fn week_drill(ctx: &Ctx, goal: &Value, day: Option<NaiveDate>) -> Result<Option<Drill>> {
     let today = day.unwrap_or_else(|| today(ctx));
-    let since = today - Duration::days(i64::from(today.weekday().num_days_from_monday()));
+    let corporate = corporate(ctx)?;
+    let daily = corporate && teaches_ai(goal) && ai_exercises_done(ctx)?;
+    let since = if daily {
+        today
+    } else {
+        today - Duration::days(i64::from(today.weekday().num_days_from_monday()))
+    };
     let attempts = engine::attempts(&ctx.root)?;
     let mut tried = BTreeSet::new();
     for a in &attempts {
@@ -315,7 +331,6 @@ pub fn week_drill(ctx: &Ctx, goal: &Value, day: Option<NaiveDate>) -> Result<Opt
     }
     let knowledge = plugin(ctx, "knowledge")?;
     let items = engine::items(&ctx.root, &ctx.repo, &knowledge)?;
-    let corporate = corporate(ctx)?;
     if !corporate {
         let ids = items.keys().cloned().collect::<Vec<_>>();
         let named = plan_drills(ctx, today, &ids)?;
@@ -330,17 +345,9 @@ pub fn week_drill(ctx: &Ctx, goal: &Value, day: Option<NaiveDate>) -> Result<Opt
         }
     }
     let ai = |item: &Value| AI_DRILL_TOPICS.contains(&text(field(item, "topic")).as_str());
-    let teaches_ai = goal.get("kind").and_then(Value::as_str) != Some("promotion")
-        && careerbrew_tutor::strings(field(goal, "topics"))
-            .iter()
-            .any(|topic| topic == seams::AI_TOPIC);
-    if !teaches_ai || tried.iter().any(|id| items.get(id).is_some_and(ai)) {
+    if !teaches_ai(goal) || tried.iter().any(|id| items.get(id).is_some_and(ai)) {
         return Ok(None);
     }
-    let done = attempts
-        .iter()
-        .map(|a| text(field(a, "item")))
-        .collect::<BTreeSet<_>>();
     let states = engine::cards(&ctx.root)?;
     let all = areas(ctx)?;
     let known = confirmed(ctx)?;
@@ -356,22 +363,50 @@ pub fn week_drill(ctx: &Ctx, goal: &Value, day: Option<NaiveDate>) -> Result<Opt
                 .flat_map(|area| area.drills.clone()),
         );
     }
-    for id in ladder {
-        let Some(item) = items.get(&id).filter(|item| ai(item)) else {
-            continue;
-        };
-        let due = states
-            .get(&id)
-            .is_some_and(|card| card.due <= engine::now());
-        if done.contains(&id) && !due {
-            continue;
-        }
-        return Ok(Some(Drill {
-            item: item.clone(),
-            why: "One AI drill a week. Answer from memory, then mark what you covered.",
-        }));
-    }
-    Ok(None)
+    ladder.retain(|id| {
+        items
+            .get(id)
+            .is_some_and(|item| ai(item) && !(corporate && text(field(item, "topic")) == DEEP_DIVE))
+    });
+    let done = attempts
+        .iter()
+        .map(|a| text(field(a, "item")))
+        .filter(|id| ladder.contains(id))
+        .collect::<Vec<_>>();
+    let new = ladder.iter().find(|id| !done.contains(id));
+    let due = ladder
+        .iter()
+        .filter(|id| done.contains(id))
+        .filter_map(|id| states.get(id).map(|card| (card.due, id)))
+        .filter(|(at, _)| *at <= engine::now())
+        .min_by_key(|(at, _)| *at)
+        .map(|(_, id)| id);
+    // A repeat and a new drill take turns, so one hard drill never holds back
+    // the rest.
+    let repeated = done
+        .last()
+        .is_some_and(|last| done.iter().filter(|id| *id == last).count() > 1);
+    let pick = if repeated { new.or(due) } else { due.or(new) };
+    Ok(pick.map(|id| Drill {
+        item: items[id].clone(),
+        why: if daily {
+            "One AI drill a day, now that the exercises are done. Answer from memory, then mark what you covered."
+        } else {
+            "One AI drill a week. Answer from memory, then mark what you covered."
+        },
+    }))
+}
+
+fn ai_exercises_done(ctx: &Ctx) -> Result<bool> {
+    let status = seams::status(ctx)?;
+    Ok(seams::load(ctx)?
+        .iter()
+        .filter(|e| seams::AI_PATTERNS.contains(&text(field(e, "pattern")).as_str()))
+        .all(|e| {
+            status
+                .get(&text(field(e, "id")))
+                .is_some_and(|row| truthy(field(row, "solved")) || truthy(field(row, "synced")))
+        }))
 }
 
 pub fn drill_minutes(item: &Value) -> i64 {

@@ -826,7 +826,8 @@ pub fn settings_for_edit(text: &str) -> Result<Canon, String> {
     settings_document(text, false)
 }
 
-pub fn settings_for_sync(text: &str) -> Result<Canon, String> {
+/// Settings rewrites that can preserve finite decimal values.
+pub fn settings_for_edit_with_decimals(text: &str) -> Result<Canon, String> {
     settings_document(text, true)
 }
 

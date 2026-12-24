@@ -29,9 +29,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from . import __version__, backup, config, connectors, events, machine, paths, plugins, privacy, review, secrets, store, sync, vault
+from . import __version__, config, connectors, events, keyfile, machine, paths, plugins, privacy, review, secrets, store, sync, vault
 from .charts import Report
-from .console import AGENT_ENV, _native_route  # the agent env vars and the rust-03 route prelude
+from .console import AGENT_ENV, NATIVE_BIN, _native_route  # the agent env vars and the rust-03 route prelude
 from .jobs import strategy
 from .tutor import engine as tutor
 from .work import evidence, linkedin, priorities, promo
@@ -676,6 +676,26 @@ def cmd_goals_show(_a: argparse.Namespace) -> int:
         say(f"focus: {goals.focus(up)['why']}")
     else:
         say("no upcoming goal: `careerbrew goals set` (or Goals in the web app)")
+    study = goals.study_goal()
+    if study and (not up or study["id"] != up["id"]):  # at work a `grow` goal drives lessons from any place in the queue
+        say(f"lessons follow: {study['title']} [{study['kind']}] · {study['minutes_per_day']} min/day · {goals.focus(study)['why']}")
+    return 0
+
+
+def cmd_goals_remove(a: argparse.Namespace) -> int:
+    from . import goals
+
+    if not _owner_terminal():
+        return 1
+    name = " ".join(a.goal.split()).casefold()
+    before = goals.load()["queue"]
+    gone = next((g for g in before if a.goal == g["id"]), None) or next((g for g in before if name == g["title"].casefold()), None)  # an exact id wins
+    if not gone:
+        say("no saved goal has that name. Your goals: " + ("; ".join(g["title"] for g in before) or "none"))
+        return 1
+    r = goals.remove(gone["id"])
+    now = f" Upcoming goal: {r['upcoming']['title']}." if r["upcoming"] else " There is no upcoming goal."
+    say(f"goal removed: {gone['title']}.{now} Today is re-planned.")
     return 0
 
 
@@ -2065,7 +2085,7 @@ def cmd_day_pm_grade(a: argparse.Namespace) -> int:
 # ---------- data at rest ----------
 def cmd_data_status(_a: argparse.Namespace) -> int:
     st = vault.status()
-    say(f"encryption at rest: {'on' if st['enabled'] else 'off'} · {st['sealed']} of {st['files']} file(s) encrypted · key: {backup.key_path()}")
+    say(f"encryption at rest: {'on' if st['enabled'] else 'off'} · {st['sealed']} of {st['files']} file(s) encrypted · key: {keyfile.key_path()}")
     if st["enabled"] and st["plaintext"]:
         say(f"{st['plaintext']} file(s) still plaintext: run `careerbrew data encrypt`")
     return 0
@@ -2074,7 +2094,7 @@ def cmd_data_status(_a: argparse.Namespace) -> int:
 def cmd_data_encrypt(_a: argparse.Namespace) -> int:
     n = vault.encrypt_all()
     events.emit("data.encrypt", status="on", items=n)
-    say(f"encrypted {n} file(s); encryption at rest is on. Keep the key ({backup.key_path()}) in your password manager: without it the data cannot be opened")
+    say(f"encrypted {n} file(s); encryption at rest is on. Keep the key ({keyfile.key_path()}) in your password manager: without it the data cannot be opened")
     return 0
 
 
@@ -2215,26 +2235,22 @@ def cmd_data_edit(a: argparse.Namespace) -> int:
 
 
 # ---------- backup / plugin / privacy / review ----------
-def cmd_backup_create(_a: argparse.Namespace) -> int:
-    for p in backup.create():
-        say(f"backup written and verified: {p}")
-    return 0
+def cmd_backup_native(a: argparse.Namespace) -> int:
+    import subprocess
 
-
-def cmd_backup_verify(a: argparse.Namespace) -> int:
-    p = Path(a.file) if a.file else backup.latest()
-    if p is None:
-        say("no backup found (run `careerbrew backup create`)")
-        return 1
-    say(f"ok: {p.name} decrypts, hash matches, {backup.verify(p)} file(s)")
-    return 0
-
-
-def cmd_backup_restore(a: argparse.Namespace) -> int:
-    n = backup.restore(Path(a.file), Path(a.dest))
-    say(f"restored {n} file(s) to {a.dest}")
-    say("the machine role is not part of a backup: a folder restored on a corporate machine is marked corporate; check with `CAREERBREW_HOME=<folder> careerbrew machine show`")
-    return 0
+    binary = os.environ.get("CAREERBREW_NATIVE_BIN") or str(NATIVE_BIN)
+    files = [getattr(a, key) for key in ("file", "dest") if getattr(a, key, None) is not None]
+    env = {**os.environ, "CAREERBREW_NATIVE_REPO": str(paths.REPO_ROOT), "CAREERBREW_NATIVE_VIA": ran_via()}
+    try:
+        done = subprocess.run([binary, "backup", a.sub, "--", *files], env=env, capture_output=True, text=True, check=False)  # noqa: S603 (configured native binary)
+    except OSError:
+        done = None
+    if done is None or done.returncode == 64:
+        print("error: build the native backup command with scripts/build-native.sh")
+        return 2
+    print(done.stdout, end="")
+    print(done.stderr, end="", file=sys.stderr)
+    return done.returncode
 
 
 def cmd_plugin_add(a: argparse.Namespace) -> int:
@@ -3229,7 +3245,10 @@ def cmd_telemetry(a: argparse.Namespace) -> int:
         if res["status"] == "fail":
             say(f"send failed ({res['why']}); the events stay queued for the next send")
             return 1
-        say(f"sent {res['sent']} event(s)" if res["status"] == "ok" else f"nothing sent: {res['why']}")
+        if res.get("sink_refusal"):
+            print(f"nothing sent: {res['why']}")  # the plugin list may be unreadable: say() would read it again
+        else:
+            say(f"sent {res['sent']} event(s)" if res["status"] == "ok" else f"nothing sent: {res['why']}")
         return 0
     st = telemetry.status()
     say(f"telemetry: {'on' if st['on'] else 'off'} ({st['why']})")
@@ -5109,6 +5128,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--company")
     sp.add_argument("--topics", default="")
     sp.add_argument("--minutes", type=int, default=90)
+    add(gl, "remove", cmd_goals_remove, "remove a goal; today re-plans at once").add_argument("goal", help="the goal's title or id")
     sp = add(gl, "add-long-term", cmd_goals_long_term, "add a long-term goal")
     sp.add_argument("text")
     sp.add_argument("--by")
@@ -5553,9 +5573,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--keys", action="store_true", help="key names and value types only, never a value")
 
     bk = sub.add_parser("backup", help="encrypted backups").add_subparsers(dest="sub", required=True)
-    add(bk, "create", cmd_backup_create, "write and verify an encrypted backup")
-    add(bk, "verify", cmd_backup_verify, "verify a backup (latest by default)").add_argument("file", nargs="?")
-    sp = add(bk, "restore", cmd_backup_restore, "restore a backup into a folder")
+    add(bk, "create", cmd_backup_native, "write and verify an encrypted backup")
+    add(bk, "verify", cmd_backup_native, "verify a backup (latest by default)").add_argument("file", nargs="?")
+    sp = add(bk, "restore", cmd_backup_native, "restore a backup into a folder")
     sp.add_argument("file")
     sp.add_argument("dest")
 
@@ -5965,6 +5985,8 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("invalid data set arguments")
         parser.error("unrecognized arguments: " + " ".join(unknown))
     name = f"{args.cmd or 'start'}.{getattr(args, 'sub', '') or ''}".rstrip(".")  # a bare run has cmd None (subparser default): `start`
+    if args.fn is cmd_backup_native:
+        return cmd_backup_native(args)
     started = time.monotonic()
     try:
         if name not in REPO_CHECKS:

@@ -43,7 +43,7 @@
 //! Python's line (exit 2). Every other linkedin form calls the model route
 //! and goes to Python.
 #[path = "rust28absorb_link.rs"]
-mod refs;
+pub(super) mod refs;
 pub(super) use refs::no_reader;
 #[path = "rust29n_absorb.rs"]
 mod rest29;
@@ -63,7 +63,13 @@ use careerbrew_vault::store::Store;
 const REF_ONLY: &str = "absorbed: ref only (reading business data is off)";
 
 /// What one absorb does with the records it loaded.
-#[derive(PartialEq)]
+struct MemoryWrite {
+    path: String,
+    header: String,
+    notes: Vec<String>,
+    added_source: Option<String>,
+}
+
 enum Plan {
     /// A `ProjectError`; `locked` when a `@_writes` writer raises it.
     Error { message: String, locked: bool },
@@ -74,6 +80,7 @@ enum Plan {
         yaml: String,
         out: String,
         events: Vec<Vec<(&'static str, String)>>,
+        memory: Option<MemoryWrite>,
     },
 }
 
@@ -82,19 +89,9 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // `read_allowed=may_show_business()`: false only with no terminal, no
     // owner UI (never on the CLI) and no plugin policy. When the merged
     // plugin policy allows reading, use the same path as a terminal run.
-    let policy_reads = if absent(&ctx.root.join("plugins.lock.json")) {
-        false
-    } else {
-        match careerbrew_setup::plugins::effective_policy()
-            .ok()?
-            .get("agent_may_read_business")
-        {
-            Some(careerbrew_setup::serde_json::Value::Bool(allowed)) => *allowed,
-            Some(careerbrew_setup::serde_json::Value::Null) | None => false,
-            Some(_) => return None,
-        }
-    };
-    let terminal = ctx.terminal() || policy_reads;
+    let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+    let terminal = ctx.terminal() || policy.get("agent_may_read_business")?.as_bool()?;
+    let reading = super::rust24::project_reading(ctx, &policy)?;
     let first = args.text("first")?;
     // `(a.first, a.second) if a.second else (None, a.first)`.
     let (named, reference) = match args.text("second").filter(|s| !s.is_empty()) {
@@ -110,10 +107,23 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Ok(found) => found,
         Err(()) => return rest29::read_error(ctx, reference),
     };
-    // A terminal run reads a local file to match its project.
-    if terminal && kind == "doc" && named.is_none() {
-        return None;
-    }
+    let local_doc = kind == "doc" && std::path::Path::new(&norm).is_absolute();
+    let document = if terminal && local_doc && named.is_none() {
+        // Python uses only the first 20,000 characters to match a name.
+        // The ASCII subset has the same name boundaries on both sides.
+        let path = std::path::Path::new(&norm);
+        let meta = path.symlink_metadata().ok()?;
+        if !meta.is_file() || meta.len() > 1024 * 1024 {
+            return None;
+        }
+        let text = std::fs::read_to_string(path).ok()?;
+        if !text.is_ascii() {
+            return None;
+        }
+        Some(text)
+    } else {
+        None
+    };
     let vault = vault_context()?;
     let store = vault.store();
     let work = ctx.root.join("work");
@@ -125,11 +135,13 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     } else {
         utc_now(ctx, &store)?
     };
+    // Read a live connector once, outside the project writer lock.
+    let fetched = std::cell::OnceCell::new();
     let plan = || -> Option<Plan> {
         let every = load_projects(&store, &ctx.root)?;
         let name = match named {
             Some(name) => name.to_owned(),
-            None => match matched(&every, kind, &norm)? {
+            None => match matched(&every, kind, &norm, document.as_deref())? {
                 Ok(name) => name,
                 Err(message) => {
                     return Some(Plan::Error {
@@ -142,11 +154,66 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         if kind == "task" {
             link(&store, ctx, every, &name, &norm)
         } else {
-            let local_notes = || local_note_count(&store, &ctx.root, &norm);
-            add_and_check(every, &name, kind, &norm, &stamp, terminal, local_notes)
+            let read_notes = || {
+                if local_doc {
+                    return Some((
+                        std::path::Path::new(&norm)
+                            .file_name()?
+                            .to_str()?
+                            .to_owned(),
+                        local_notes(&store, &ctx.root, &norm)?,
+                    ));
+                }
+                if reading.reader(kind, &norm)? != "careerbrew" {
+                    return None;
+                }
+                fetched
+                    .get_or_init(|| match kind {
+                        "repo" => Some((norm.clone(), read_repo_notes(&vault, &norm)?)),
+                        "url" => super::rust24::github_item_notes(&vault, &norm),
+                        "tracker" | "chat" | "doc" => {
+                            let read =
+                                super::rust24::project_network_read(&vault, kind, &norm, None)?
+                                    .ok()?;
+                            Some((read.title, read.notes))
+                        }
+                        _ => None,
+                    })
+                    .clone()
+            };
+            let unavailable = reading.unreadable_reason(&norm, kind)?;
+            add_and_check(
+                every,
+                &name,
+                (kind, &norm),
+                &stamp,
+                terminal,
+                unavailable,
+                read_notes,
+            )
         }
     };
     let first = plan()?;
+    if let Plan::Save {
+        memory: Some(memory),
+        ..
+    } = &first
+    {
+        let work = ctx.root.join("work");
+        for name in [
+            ".projects.yaml.lock",
+            ".memory-sync.lock",
+            "memory-sync.json",
+        ] {
+            if !super::record_state::usable(&ctx.root, &work.join(name)) {
+                return None;
+            }
+        }
+        let doc = local_doc.then_some(norm.as_str());
+        usable_memory(ctx, memory, doc)?;
+        super::rust16::pin_clock(&ctx.root)?;
+        return Some(save_memory(ctx, &store, doc, plan));
+    }
     match &first {
         Plan::Error {
             message,
@@ -161,16 +228,28 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         _ => {
             let file = work.join("projects.yaml");
+            if !super::record_state::usable(&ctx.root, &work.join(".projects.yaml.lock")) {
+                return None;
+            }
+            let error = || {
+                project_error(ctx, "could not confirm the project write; check work project show before trying again")
+            };
             let done = under_lock(ctx, || -> Option<Plan> {
                 let again = plan()?;
-                if again != first {
+                if matches!(again, Plan::Save { memory: Some(_), .. }) {
                     return None;
                 }
                 if let Plan::Save { yaml, .. } = &again {
-                    store.write_text(&file, yaml).ok()?;
+                    if store.write_text(&file, yaml).is_err() {
+                        return Some(Plan::Error {
+                            message: "could not confirm the project write; check work project show before trying again".into(),
+                            locked: true,
+                        });
+                    }
                 }
                 Some(again)
-            })??;
+            }).flatten();
+            let Some(done) = done else { return error() };
             match done {
                 Plan::Save { out, events, .. } => {
                     for fields in &events {
@@ -179,7 +258,7 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     said(out, 0)
                 }
                 Plan::Error { message, .. } => project_error(ctx, &message),
-                Plan::Print(_) => None,
+                Plan::Print(out) => said(out, 0),
             }
         }
     }
@@ -220,6 +299,7 @@ fn link(
         yaml: save_yaml(&every)?,
         out: format!("absorbed task {task} into {name}\n"),
         events: Vec::new(),
+        memory: None,
     })
 }
 
@@ -245,11 +325,11 @@ fn sources_of(record: &Canon) -> Option<&Vec<Canon>> {
 fn add_and_check(
     mut every: Vec<(String, Canon)>,
     name: &str,
-    kind: &str,
-    norm: &str,
+    (kind, norm): (&str, &str),
     stamp: &str,
     terminal: bool,
-    local_notes: impl FnOnce() -> Option<usize>,
+    unavailable: String,
+    read_notes: impl FnOnce() -> Option<(String, Vec<String>)>,
 ) -> Option<Plan> {
     // `projects._get(projects._load(), name)`, before any writer.
     if let Some(message) = unknown_text(&every, name)? {
@@ -272,9 +352,20 @@ fn add_and_check(
         events.push(vec![("action", quoted("source")), ("status", quoted("ok"))]);
     }
     let lines = |note: &str| format!("absorbed {kind} {norm} into {name}\nnote: {note}\n");
+    let memory_path = if terminal {
+        let projects = careerbrew_setup::value::from_canon(&Canon::Map(
+            every
+                .iter()
+                .map(|(n, p)| (Canon::Str(n.clone()), p.clone()))
+                .collect(),
+        ));
+        careerbrew_projects::projects::notes_path(&projects, name)
+    } else {
+        String::new()
+    };
+    let source_yaml = (!exists && !memory_path.is_empty()).then(|| save_yaml(&every));
     let record = record_mut(&mut every, name)?;
-    let no_memory =
-        !get(record, "memory").is_some_and(truthy) && !get(record, "parent").is_some_and(truthy);
+    let own_memory = get(record, "memory").is_some_and(truthy);
     let Some(Canon::List(list)) = get_mut(record, "sources") else {
         return None;
     };
@@ -283,7 +374,7 @@ fn add_and_check(
     let why = match get(plain_map(src)?, "reference") {
         Some(Canon::Bool(true)) => "marked as a reference".to_owned(),
         Some(Canon::Bool(false)) => String::new(),
-        _ => refs::no_reader(norm)?,
+        _ => unavailable,
     };
     if !why.is_empty() {
         let out = lines(&format!(
@@ -296,15 +387,33 @@ fn add_and_check(
             yaml: save_yaml(&every)?,
             out,
             events,
+            memory: None,
         });
     }
-    let notes = if terminal {
-        if kind != "doc" || !no_memory {
-            return None;
-        }
-        Some(local_notes()?)
+    let (notes, memory) = if terminal {
+        let (title, notes) = read_notes()?;
+        let count = notes.len();
+        let memory = if notes.is_empty() || memory_path.is_empty() {
+            None
+        } else {
+            let title = title.chars().take(80).collect::<String>();
+            let mut header = format!("{} {kind} {norm}: {title}", stamp.get(..10)?);
+            if !own_memory {
+                header.push_str(&format!(" (project {name})"));
+            }
+            Some(MemoryWrite {
+                path: memory_path,
+                header,
+                notes,
+                added_source: match source_yaml {
+                    Some(yaml) => Some(yaml?),
+                    None => None,
+                },
+            })
+        };
+        (Some(count), memory)
     } else {
-        None
+        (None, None)
     };
     let status = notes.map_or_else(
         || REF_ONLY.to_owned(),
@@ -337,6 +446,8 @@ fn add_and_check(
         ]);
         if count == 0 {
             format!("absorbed {kind} {norm} into {name}\n")
+        } else if memory.is_some() {
+            format!("absorbed {kind} {norm} into {name}: {count} note(s) written to the project memory\n")
         } else {
             lines(&format!("no memory path, so the notes were not saved (fix: careerbrew work project memory {name} <path>)"))
         }
@@ -347,12 +458,140 @@ fn add_and_check(
         yaml: save_yaml(&every)?,
         out,
         events,
+        memory,
     })
 }
 
-/// Count the key lines the local reader would return. Keep the file body out
-/// of events and command output.
-fn local_note_count(store: &Store, root: &std::path::Path, norm: &str) -> Option<usize> {
+fn usable_memory(ctx: &Ctx, memory: &MemoryWrite, doc: Option<&str>) -> Option<()> {
+    let path = crate::events::expand_user(&memory.path, std::env::var("HOME").ok())?;
+    let path = ctx.root.join(path);
+    let usable = if path.starts_with(&ctx.root) {
+        super::record_state::usable(&ctx.root, &path)
+    } else {
+        path.is_absolute()
+            && path.parent().is_some_and(std::path::Path::is_dir)
+            && path.symlink_metadata().map_or_else(
+                |error| error.kind() == std::io::ErrorKind::NotFound,
+                |meta| meta.is_file(),
+            )
+    };
+    (usable
+        && !doc.is_some_and(|doc| {
+            path.canonicalize().ok().as_deref() == Some(std::path::Path::new(doc))
+        }))
+    .then_some(())
+}
+
+/// Match the memory synchronizer's lock order. Keep the project lock
+/// through path selection, catch-up, append, and the source stamp.
+fn save_memory(
+    ctx: &Ctx,
+    store: &Store,
+    doc: Option<&str>,
+    plan: impl Fn() -> Option<Plan>,
+) -> Outcome {
+    use careerbrew_memory::memory_sync::{append_locked, with_lock};
+    let changed = || {
+        careerbrew_memory::error(
+            "ProjectError",
+            "the project memory changed before notes could be written",
+        )
+    };
+    let write_error = || careerbrew_memory::error("OSError", "could not confirm the project write");
+    let file = ctx.root.join("work/projects.yaml");
+    let result = with_lock(&ctx.root, || {
+        careerbrew_projects::projects::with_lock(&ctx.root, || {
+            let Some(Plan::Save {
+                memory: Some(memory),
+                ..
+            }) = plan()
+            else {
+                return Err(changed());
+            };
+            usable_memory(ctx, &memory, doc).ok_or_else(changed)?;
+            if let Some(yaml) = &memory.added_source {
+                store.write_text(&file, yaml).map_err(|_| write_error())?;
+                emit_json(
+                    ctx,
+                    "work.project",
+                    &[("action", quoted("source")), ("status", quoted("ok"))],
+                );
+            }
+            let (yaml, out, events) = append_locked(
+                &ctx.root,
+                &memory.path,
+                &memory.header,
+                &memory.notes,
+                || match plan() {
+                    Some(Plan::Save {
+                        yaml,
+                        out,
+                        events,
+                        memory: Some(latest),
+                    }) if latest.path == memory.path
+                        && latest.header == memory.header
+                        && latest.notes == memory.notes
+                        && latest.added_source.is_none() =>
+                    {
+                        Ok((yaml, out, events))
+                    }
+                    _ => Err(changed()),
+                },
+            )?;
+            store.write_text(&file, &yaml).map_err(|_| write_error())?;
+            for fields in &events {
+                emit_json(ctx, "work.project", fields);
+            }
+            Ok(out)
+        })
+    });
+    match result {
+        Ok(stdout) => super::rust16::out(stdout, 0),
+        Err(error) => super::rust14::cli_error(
+            ctx,
+            "work.project",
+            &error.class.to_ascii_lowercase(),
+            "could not confirm the source notes and stamp; check project memory before retrying",
+        ),
+    }
+}
+
+fn read_repo_notes(
+    vault: &careerbrew_vault::transfer::Context,
+    reference: &str,
+) -> Option<Vec<String>> {
+    let pulls = super::rust24::repo_pulls(vault, reference)?.ok()?;
+    let merged = |pull: &serde_json::Value| {
+        pull.get("merged_at")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|stamp| !stamp.is_empty())
+    };
+    let merged_count = pulls.iter().filter(|pull| merged(pull)).count();
+    let mut notes = vec![format!(
+        "{} PR(s) updated, {merged_count} merged",
+        pulls.len()
+    )];
+    for pull in pulls.iter().take(7) {
+        let number = pull.get("number")?.as_i64()?;
+        let state = if merged(pull) {
+            "merged"
+        } else {
+            pull.get("state")
+                .map_or(Some(""), serde_json::Value::as_str)?
+        };
+        let title = pull
+            .get("title")
+            .map_or(Some(""), serde_json::Value::as_str)?
+            .chars()
+            .take(120)
+            .collect::<String>();
+        notes.push(format!("PR #{number} {state}: {title}"));
+    }
+    Some(notes)
+}
+
+/// Keep the file body out of events and command output.
+fn local_notes(store: &Store, root: &std::path::Path, norm: &str) -> Option<Vec<String>> {
     const MAX_BYTES: u64 = 1024 * 1024;
     const MAX_NOTES: usize = 8;
     let file = std::path::Path::new(norm);
@@ -374,11 +613,13 @@ fn local_note_count(store: &Store, root: &std::path::Path, norm: &str) -> Option
     static KEY_LINE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
     let key_line = KEY_LINE.get_or_init(|| regex::Regex::new(r"(?i)\b(decid\w*|agreed|scope|deadline|due|launch|ship|blocked|risk|owner|action|todo|open question|\d{4}-\d{2}-\d{2})\b|\?\s*$").expect("fixed note pattern"));
     Some(
-        text.split(['\n', '\r'])
+        careerbrew_policy::text::splitlines(&text)
+            .into_iter()
             .map(|line| line.trim_matches([' ', '-', '*', '#', '\t']))
             .filter(|line| key_line.is_match(line))
             .take(MAX_NOTES)
-            .count(),
+            .map(|line| line.chars().take(200).collect())
+            .collect(),
     )
 }
 
@@ -398,7 +639,7 @@ fn kept_as_is(kind: &str, reference: &str, marked: Option<&Canon>) -> Option<()>
 
 /// Some when `projects.normalize_sources()` would change nothing: every
 /// saved ref is kept as is and no project holds one source twice.
-fn normalized_already(every: &[(String, Canon)]) -> Option<()> {
+pub(super) fn normalized_already(every: &[(String, Canon)]) -> Option<()> {
     for (_, record) in every {
         let mut seen: Vec<(&str, &str)> = Vec::new();
         for source in sources_of(record)? {
@@ -410,6 +651,53 @@ fn normalized_already(every: &[(String, Canon)]) -> Option<()> {
             }
             seen.push((k, r));
         }
+    }
+    Some(())
+}
+
+/// Normalize and merge the source rows in stored order before adding one.
+fn normalize_for_add(every: &mut [(String, Canon)]) -> Option<()> {
+    for (_, record) in every {
+        let Canon::Map(fields) = record else {
+            return None;
+        };
+        let Some(Canon::List(sources)) = fields.iter_mut().find_map(|(key, value)| {
+            matches!(key, Canon::Str(key) if key == "sources").then_some(value)
+        }) else {
+            return None;
+        };
+        let mut normalized: Vec<(String, String, Pairs)> = Vec::new();
+        for source in sources.iter() {
+            let row = plain_map(source)?;
+            let (kind, reference) = kind_ref(source)?;
+            let marked = get(row, "reference") == Some(&Canon::Bool(true));
+            let saved = if marked && kind != "tracker" {
+                reference.to_owned()
+            } else {
+                refs::source_ref(kind, reference)?.unwrap_or_else(|()| reference.to_owned())
+            };
+            if let Some((_, _, earlier)) = normalized
+                .iter_mut()
+                .find(|(k, r, _)| k == kind && r == &saved)
+            {
+                if marked {
+                    careerbrew_projects::views::set(earlier, "reference", Canon::Bool(true));
+                }
+                continue;
+            }
+            let mut row = row.to_vec();
+            if saved != reference {
+                careerbrew_projects::views::set(&mut row, "ref", Canon::Str(saved.clone()));
+                careerbrew_projects::views::set(&mut row, "checked_at", Canon::Null);
+                careerbrew_projects::views::set(&mut row, "status", Canon::Str(String::new()));
+                row.retain(|(key, _)| key != &Canon::Str("stale_reason".into()));
+            }
+            normalized.push((kind.to_owned(), saved, row));
+        }
+        *sources = normalized
+            .into_iter()
+            .map(|(_, _, row)| Canon::Map(row))
+            .collect();
     }
     Some(())
 }
@@ -487,16 +775,17 @@ pub(super) fn source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let plan = || -> Option<Plan> {
         let mut every = load_projects(&store, &ctx.root)?;
-        normalized_already(&every)?;
+        let old = every.clone();
+        normalize_for_add(&mut every)?;
         if let Some(message) = unknown_text(&every, name)? {
-            return Some(Plan::Error {
+            return (old == every).then_some(Plan::Error {
                 message,
                 locked: true,
             });
         }
         let sources = sources_of(&every.iter().find(|(n, _)| n == name)?.1)?;
         if sources.iter().any(|s| kind_ref(s) == Some((kind, &norm))) {
-            return Some(Plan::Error {
+            return (old == every).then_some(Plan::Error {
                 message: format!("{kind} {norm} is already a source of {name}"),
                 locked: true,
             });
@@ -506,20 +795,32 @@ pub(super) fn source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             yaml: save_yaml(&every)?,
             out: format!("source added to {name}: {kind} {raw}\n"),
             events: vec![vec![("action", quoted("source")), ("status", quoted("ok"))]],
+            memory: None,
         })
     };
-    let first = plan()?;
+    plan()?;
+    if !super::record_state::usable(&ctx.root, &work.join(".projects.yaml.lock")) {
+        return None;
+    }
     let file = work.join("projects.yaml");
     let done = under_lock(ctx, || -> Option<Plan> {
         let again = plan()?;
-        if again != first {
-            return None;
-        }
         if let Plan::Save { yaml, .. } = &again {
-            store.write_text(&file, yaml).ok()?;
+            if store.write_text(&file, yaml).is_err() {
+                return Some(Plan::Error {
+                    message: "could not confirm the project write; check work project show before trying again".into(),
+                    locked: true,
+                });
+            }
         }
         Some(again)
-    })??;
+    }).flatten();
+    let Some(done) = done else {
+        return project_error(
+            ctx,
+            "could not confirm the project write; check work project show before trying again",
+        );
+    };
     match done {
         Plan::Save { out, events, .. } => {
             for fields in &events {
@@ -547,7 +848,12 @@ fn channel_id(reference: &str) -> bool {
 
 /// `research.match_project(kind, norm)`: Ok(name), or Err with the
 /// `ProjectError` text of no match or a tie.
-fn matched(every: &[(String, Canon)], kind: &str, norm: &str) -> Option<Result<String, String>> {
+fn matched(
+    every: &[(String, Canon)],
+    kind: &str,
+    norm: &str,
+    document: Option<&str>,
+) -> Option<Result<String, String>> {
     let mine = refs::tokens(kind, norm)?;
     let lower = norm.to_ascii_lowercase();
     let mut scores: Vec<(&str, usize)> = Vec::new();
@@ -564,7 +870,12 @@ fn matched(every: &[(String, Canon)], kind: &str, norm: &str) -> Option<Result<S
             let theirs = refs::tokens(k, r)?;
             score += mine.iter().filter(|t| theirs.contains(t)).count();
         }
-        if lower.contains(name.as_str()) {
+        let mentions = document.is_some_and(|text| {
+            let pattern = format!(r"(?i-u:\b{}\b)", regex::escape(name));
+            regex::Regex::new(&pattern)
+                .is_ok_and(|pattern| pattern.is_match(&text[..text.len().min(20_000)]))
+        });
+        if lower.contains(name.as_str()) || mentions {
             score += 1;
         }
         if score > 0 {

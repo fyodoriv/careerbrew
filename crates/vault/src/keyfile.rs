@@ -236,6 +236,37 @@ pub(crate) fn resolve(path: &Path) -> PathBuf {
     }
 }
 
+/// Follow final file links, including a missing target in an existing folder.
+pub fn file_destination(path: &Path) -> std::io::Result<PathBuf> {
+    use std::io::{Error, ErrorKind};
+
+    let mut target = path.to_path_buf();
+    for _ in 0..40 {
+        match std::fs::symlink_metadata(&target) {
+            Ok(meta) if meta.is_symlink() => {
+                let folder = target
+                    .parent()
+                    .ok_or(ErrorKind::InvalidInput)?
+                    .canonicalize()?;
+                target = folder.join(std::fs::read_link(&target)?);
+            }
+            Ok(_) => return Ok(target),
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                if target == path {
+                    return Ok(target);
+                }
+                let folder = target
+                    .parent()
+                    .ok_or(ErrorKind::InvalidInput)?
+                    .canonicalize()?;
+                return Ok(folder.join(target.file_name().ok_or(ErrorKind::InvalidInput)?));
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Err(Error::new(ErrorKind::InvalidInput, "too many file links"))
+}
+
 /// `paths.require_outside_data_root`.
 pub fn require_outside_data_root(path: &Path, data_root: &Path) -> Result<(), KeyError> {
     if resolve(path).starts_with(resolve(data_root)) {

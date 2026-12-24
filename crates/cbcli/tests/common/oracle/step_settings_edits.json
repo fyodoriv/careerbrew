@@ -362,7 +362,7 @@
         "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
         "state": {
           "keep": true,
-          "offset": 3
+          "offset": 7
         }
       },
       "start": "c4847a45ddafd2c51c9dc2f3d0d2f9a3c861a8a92ac671b45d46f00a68acdd84"
@@ -386,7 +386,7 @@
         "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
         "state": {
           "keep": true,
-          "offset": 3
+          "offset": 7
         }
       },
       "start": "3fd022249a4d299c023659bd3997f8bf8e19fd9616fa67a354a59ce98c44b2ad"
@@ -408,7 +408,7 @@
         "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
         "state": {
           "keep": true,
-          "offset": 3
+          "offset": 7
         }
       },
       "start": "db2ae796c00a77a9b642dae3291df75d8eeefba75b5000f4f016a96bcbca9ec8"
@@ -431,7 +431,7 @@
         "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
         "state": {
           "keep": true,
-          "offset": 3
+          "offset": 7
         }
       },
       "start": "bb0c76092b62bb784546110b33bdb8e54ef2dd1afb2f1fc07088055bb80a4059"

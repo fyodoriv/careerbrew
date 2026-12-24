@@ -57,6 +57,15 @@ fn age(value: &str, at: DateTime<Utc>, highwater: Option<&str>) -> Option<f64> {
     Some((at - stamp).num_milliseconds() as f64 / 1000.0)
 }
 
+fn review_timestamp(at: DateTime<Utc>) -> String {
+    let precision = if at.timestamp_subsec_micros() == 0 {
+        SecondsFormat::Secs
+    } else {
+        SecondsFormat::Micros
+    };
+    at.to_rfc3339_opts(precision, false)
+}
+
 pub fn complete(root: &Path, required: &[String], batch: &Value) -> Result<()> {
     complete_with(root, required, batch, |state| {
         let _ = live::standup(root, state, &[]);
@@ -431,8 +440,10 @@ fn snapshot_inner(root: &Path) -> Result<Value> {
         }
     }
     let saved = read_json(root, "work/standup.json", json!({}))?;
-    let saved_at = parse_utc(&text(field(&saved, "saved_at")));
-    let review_age = age(&text(field(&saved, "saved_at")), at, None);
+    let saved_at = parse_utc(&text(field(&saved, "saved_at"))).filter(|&stamp| stamp <= at);
+    let review_age = saved_at
+        .and_then(|stamp| (at - stamp).num_microseconds())
+        .map(|micros| micros as f64 / 1_000_000.0);
     let review_status = if review_age.is_none() {
         "unknown"
     } else if review_age.is_some_and(|age| age <= 3600.0) {
@@ -442,7 +453,7 @@ fn snapshot_inner(root: &Path) -> Result<Value> {
     };
     let review = json!({
         "status": review_status,
-        "checked_at": if saved_at.is_some() && review_age.is_some() { saved_at.map(|at| at.to_rfc3339_opts(SecondsFormat::Secs, false)).map(Value::from).unwrap_or(Value::Null) } else { Value::Null },
+        "checked_at": saved_at.filter(|_| review_age.is_some()).map(review_timestamp),
         "age_seconds": review_age.map(Value::from).unwrap_or(Value::Null),
         "max_age_minutes": 60,
     });
@@ -461,7 +472,7 @@ fn snapshot_inner(root: &Path) -> Result<Value> {
         "required": required.len(),
         "healthy": rows.iter().filter(|row| truthy(field(row, "required")) && text(field(row, "health")) == "healthy").count(),
         "sources": rows,
-        "next_expiry": expiries.into_iter().min().map(|at| at.to_rfc3339_opts(SecondsFormat::Secs, false)).map(Value::from).unwrap_or(Value::Null),
+        "next_expiry": expiries.into_iter().min().map(review_timestamp),
         "commands": commands,
         "row_review": review,
     }))

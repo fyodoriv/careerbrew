@@ -334,19 +334,50 @@ pub fn outcome_revision(root: &Path, day: &str) -> Result<String> {
 
 /// Caller holds the sent-day and feed locks until it finishes using the revision.
 pub fn outcome_revision_locked(root: &Path, day: &str) -> Result<String> {
+    revision_locked(root, day, None::<fn()>)
+}
+
+/// A CLI reader that has committed to serving can report an invalid receipt.
+pub fn outcome_revision_cli_locked(
+    root: &Path,
+    day: &str,
+    on_invalid: impl FnOnce(),
+) -> Result<String> {
+    revision_locked(root, day, Some(on_invalid))
+}
+
+fn revision_locked(root: &Path, day: &str, on_invalid: Option<impl FnOnce()>) -> Result<String> {
+    let report_receipt = on_invalid.is_some();
     let saved = store_read_text(root, &sent_relative(day))?.unwrap_or_default();
     let receipt = receipt_relative(day);
     if saved.is_empty() || !root.join(&receipt).try_exists()? {
         return Ok(String::new());
     }
-    let identity =
-        valid_receipt(root, &receipt).ok_or_else(|| value_error("unsupported receipt"))?;
+    let identity = match valid_receipt(root, &receipt) {
+        Some(identity) => identity,
+        None if report_receipt => {
+            if let Some(record_effect) = on_invalid {
+                record_effect();
+            }
+            receipt_id(root, day)?;
+            // Python rechecks the receipt against the manual text.
+            if !strip(&saved).is_empty() {
+                receipt_id(root, day)?;
+            }
+            return Ok(String::new());
+        }
+        None => return Err(value_error("unsupported receipt")),
+    };
     let current = sent_from_feed(root, day, &saved, &identity, true)?;
     if current.as_deref() != Some(strip(&saved)) {
         return Ok(String::new());
     }
     let digest = binding_digest(day, &identity, &saved)?;
-    let Some(Value::Object(binding)) = read_json_optional(root, &outcome_relative(day))? else {
+    let binding = match read_json_optional(root, &outcome_relative(day)) {
+        Err(error) if report_receipt && error.class == "ValueError" => None,
+        other => other?,
+    };
+    let Some(Value::Object(binding)) = binding else {
         return Ok(String::new());
     };
     if binding.len() != 2 || binding.get("digest").and_then(Value::as_str) != Some(digest.as_str())

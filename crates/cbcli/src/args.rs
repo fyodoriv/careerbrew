@@ -269,17 +269,32 @@ pub(crate) fn parse_command(
                 }
             };
             let signed_limit = name == "report.list" && flag == "--top" && spec.kind == "int";
-            let dash_stdin = word == "-"
+            let stdin_word = word == "-"
                 && matches!(
                     (name, flag),
                     ("work.feed.analyze", "--json")
                         | ("work.live.start", "--sources")
                         | ("work.review-ask", "--check")
+                        | ("work.proofs.save", "--file")
                 );
-            if word.starts_with('-') && !signed_limit && !dash_stdin {
+            if word.starts_with('-') && !signed_limit && !stdin_word {
                 return None;
             }
-            let value = value_of(spec, word)?;
+            let accepts_prd_exponent = name == "work.project.prd"
+                && flag == "--slot"
+                && word
+                    .split_once(['e', 'E'])
+                    .is_some_and(|(mantissa, exponent)| {
+                        let exponent = exponent.strip_prefix(['+', '-']).unwrap_or(exponent);
+                        is_number(mantissa)
+                            && !exponent.is_empty()
+                            && exponent.bytes().all(|byte| byte.is_ascii_digit())
+                    });
+            let value = if accepts_prd_exponent {
+                Value::Number(word.to_owned())
+            } else {
+                value_of(spec, word)?
+            };
             if spec.many {
                 let (Some(Value::List(items)), Value::Text(text)) =
                     (values.get_mut(spec.name), value)
