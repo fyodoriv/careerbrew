@@ -540,9 +540,14 @@ fn planned_home(files: &[(&str, &str)], now: &str) -> tempfile::TempDir {
     home
 }
 
+/// The horizon of one focus block, as the browser gets it.
 fn view(id: &str) -> serde_json::Value {
-    let body = native(id).unwrap_or_else(|| panic!("{id} handed over"));
-    serde_json::from_str(&body).unwrap()
+    let ctx = Context::from_env().unwrap();
+    let state = State::new(ctx, 8765, Some("synthetic".into()), repo().join("web/dist"));
+    let (_, body) = cached(&state, &format!("/api/focus/{id}"));
+    let mut body: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let key = if id == "tomorrow" { id } else { "horizon" };
+    body[key].take()
 }
 
 fn refs(view: &serde_json::Value) -> Vec<&str> {
