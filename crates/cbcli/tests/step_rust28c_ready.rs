@@ -217,3 +217,19 @@ fn machine_ready_refuses_what_it_cannot_match() {
     assert_same(&h, &["machine", "ready"], false, "machine.ready");
     assert_refused(&h, &["machine", "ready"], "machine.ready");
 }
+
+/// A repo scan that cannot finish is a failed row on both sides.
+#[test]
+fn machine_ready_reports_an_unfinished_repo_scan_like_python() {
+    strict(NOW);
+    let mut h = common::prepare_setup(&Setup {
+        id: "rust28c-ready-scan",
+        cli: &[],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    synthetic_index(&mut h);
+    let junk = h._dir.path().join("junk-index");
+    std::fs::write(&junk, "not an index").unwrap();
+    with_env(&mut h, "GIT_INDEX_FILE", junk.to_str().unwrap());
+    common::assert_same(&h, &["machine", "ready"], true, "machine.ready");
+}
