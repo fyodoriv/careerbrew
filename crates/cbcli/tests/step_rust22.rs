@@ -145,12 +145,9 @@ fn exercises_check_matches_python() {
         true,
         "exercises.check missing relative file",
     );
-    // A full row runs its reference solution in a child: Python's.
+    // A full row runs its reference solution in a child.
     let full = data_path(&home, "full.yaml");
-    assert!(
-        !assert_same(&home, &["exercises", "check", &full], false, "full row"),
-        "exercises.check full row served"
-    );
+    assert_same(&home, &["exercises", "check", &full], true, "full row");
     // Negative control: a row Python cannot read as a mapping.
     let scalar = data_path(&home, "scalar.yaml");
     assert!(
@@ -166,6 +163,86 @@ fn exercises_check_matches_python() {
             "dot path"
         ),
         "exercises.check dot path served"
+    );
+}
+
+/// A home whose catalog is the small fixture one, for both sides.
+fn practice_home(id: &'static str, files: &'static [(&'static str, &'static str)]) -> common::Home {
+    let mut home = prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files,
+    });
+    for (key, dir) in [
+        ("CAREERBREW_EXERCISES", "tests/fixtures/exercises"),
+        ("CAREERBREW_HTTP_FIXTURES", "tests/fixtures/http"),
+    ] {
+        let dir = common::repo().join(dir).display().to_string();
+        home.env.push((key.to_owned(), dir));
+    }
+    home
+}
+
+#[test]
+fn a_known_exercise_runs_and_records_as_python() {
+    strict(NOW);
+    let home = practice_home(
+        "exercises-run",
+        &[
+            PLAIN,
+            (
+                "good.py",
+                "def contains_duplicate(nums):\r\n    return len(set(nums)) != len(nums)\r\n",
+            ),
+            (
+                "bad.py",
+                "def contains_duplicate(nums):\n    return False\n",
+            ),
+        ],
+    );
+    for (file, label) in [
+        ("bad.py", "fails"),
+        ("bad.py", "fails again"),
+        ("good.py", "passes"),
+    ] {
+        let answer = data_path(&home, file);
+        assert_same(
+            &home,
+            &[
+                "exercises",
+                "submit",
+                "contains-duplicate",
+                &answer,
+                "--seconds",
+                "60",
+            ],
+            true,
+            label,
+        );
+    }
+    assert_same(
+        &home,
+        &["exercises", "check"],
+        true,
+        "exercises.check catalog",
+    );
+}
+
+#[test]
+fn a_leetcode_sync_matches_python() {
+    strict(NOW);
+    let home = practice_home("exercises-leetcode", &[PLAIN]);
+    assert_same(
+        &home,
+        &["exercises", "sync", "--leetcode", "someone"],
+        true,
+        "exercises.sync leetcode",
+    );
+    assert_same(
+        &home,
+        &["exercises", "sync", "--leetcode", "not a name"],
+        true,
+        "exercises.sync bad username",
     );
 }
 

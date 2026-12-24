@@ -368,6 +368,26 @@ fn teacher_ctx(
     }
 }
 
+/// The checkout's Python, which runs learner and reference code. None when
+/// the checkout has no environment.
+pub fn practice_runner(repo: &Path) -> Option<PythonPractice> {
+    // The runner starts it from an empty folder, so a relative path is lost.
+    let interpreter = std::path::absolute(repo.join(".venv/bin/python")).ok()?;
+    interpreter
+        .is_file()
+        .then_some(PythonPractice { interpreter })
+}
+
+/// The teacher that runs a submitted solution.
+pub fn practice_ctx(
+    vault: &Context,
+    repo: PathBuf,
+    public: PathBuf,
+) -> Option<careerbrew_teacher::Ctx> {
+    let runner = Box::new(practice_runner(&repo)?);
+    Some(teacher_ctx(vault, repo, public, runner))
+}
+
 /// `repo` is the checkout Python reads (`knowledge/`), `public` its card decks.
 pub fn read(vault: &Context, repo: PathBuf, public: PathBuf) -> Option<Answer> {
     // Python reads an empty override as unset.

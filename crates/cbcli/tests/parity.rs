@@ -516,9 +516,6 @@ fn corporate_content_checks_keep_personal_cards_off_limits() {
     let (seen, _) = compare_live(&home, &["cards", "public-check"], true, "public cards");
     assert_eq!(seen.code, Some(0));
     assert!(seen.stdout.contains("public cards:"));
-    // Complete exercises require the reference runner. The corporate gate
-    // test still checks the launcher's result for the full catalog.
-    assert_refused_unwritten(&home, &["exercises", "check"], "reference runner");
     for args in [
         &["cards", "stats"][..],
         &["cards", "explain-queue"],

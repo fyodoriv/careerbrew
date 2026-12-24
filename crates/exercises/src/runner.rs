@@ -406,17 +406,21 @@ pub struct PythonPractice {
 }
 
 impl PythonPractice {
-    pub fn run(&self, exercise: &Value, code: &str) -> Result<Value, String> {
+    /// The isolated interpreter program that runs one solution.
+    pub fn language(&self) -> Result<Language, String> {
         let harness = include_str!("../../../src/careerbrew/tutor/exercises.py")
             .split_once("HARNESS = r\"\"\"")
             .and_then(|(_, rest)| rest.split_once("\"\"\""))
             .map(|(body, _)| body)
             .ok_or("missing practice harness")?;
-        let language = Language {
+        Ok(Language {
             program: self.interpreter.clone(),
             args: vec!["-I".into(), "-c".into(), harness.into()],
-        };
-        run(&language, exercise, code, true)
+        })
+    }
+
+    pub fn run(&self, exercise: &Value, code: &str) -> Result<Value, String> {
+        run(&self.language()?, exercise, code, true)
     }
 
     fn readability(&self, code: &str) -> Option<Vec<String>> {

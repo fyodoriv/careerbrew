@@ -162,7 +162,9 @@ drill.answer;drill.speak;drill.session,"A drill record, rubric or setting has a 
 drill.answer;drill.speak;drill.session,"Drill grading reads only this checkout and data folder and a full audio path, so run careerbrew from its own folder and give the full path.",crates/cbcli/src/steps/rust21.rs::run,state,refuse,
 drill.progress,Plugin bank or incomplete progress history,crates/cbcli/src/steps/rust24.rs::drill_progress,normal,done,#1941
 drill.progress,"The drill history, the gap items or a plugin question bank is damaged, so recover that file and run careerbrew drill progress again.",crates/cbcli/src/steps/rust24.rs::drill_progress,rare,refuse,
-exercises.check;exercises.submit;exercises.sync,Run a known exercise submission or sync an exercise source,crates/cbcli/src/steps/rust22.rs::run,normal,port,#1836
+exercises.check;exercises.submit;exercises.sync,Run a known exercise submission or sync an exercise source,crates/cbcli/src/steps/rust22.rs::run,normal,done,#1941
+exercises.check;exercises.submit;exercises.sync,"An exercise file or practice record has a shape the app never writes, so fix that file and run the command again.",crates/cbcli/src/steps/rust22.rs::run,rare,refuse,
+exercises.check;exercises.submit;exercises.sync,"Running solutions needs the checkout Python environment, so run uv sync in the careerbrew folder and run the command again.",crates/cbcli/src/steps/rust22.rs::run,state,refuse,
 exercises.list;exercises.check;exercises.submit;exercises.sync,"The exercise catalog contains invalid entries, so restore the catalog and retry.",crates/cbcli/src/steps/rust22.rs::run,rare,refuse,
 goals.set;goals.add-long-term;goals.show,Goal updates on the agent path and goal views with supported configured scope,crates/cbcli/src/steps/rust21.rs::run,normal,port,#1836
 import.notion,Existing reimport state or interrupted write needs to preserve earlier cards,crates/cbcli/src/steps/rust20_import.rs::run,state,done,#1941
