@@ -438,21 +438,44 @@ fn upsert<T>(cards: &mut Vec<(String, T)>, id: String, card: T) {
 
 /// The saved explanations with these cards merged in, in question order. A
 /// saved card keeps the order of its keys.
-fn write_private(root: &Path, new: &[(String, Value)]) -> Result<()> {
+/// The saved private explanations by id. `publish` reads them before its
+/// first write: a damaged file stops it, and is never written over.
+fn saved_private(root: &Path) -> Result<Vec<(String, Canon)>> {
+    let path = root.join("tutor/private-explanations.yaml");
+    let saved = crate::context()?
+        .store()
+        .read_yaml(&path, Canon::Null, true)?;
+    let damaged =
+        || TutorError::value("tutor/private-explanations.yaml is damaged: fix it by hand");
+    let rows = match &saved {
+        Canon::Null => return Ok(Vec::new()),
+        Canon::Map(_) => match canon_field(&saved, "cards") {
+            None => return Ok(Vec::new()),
+            Some(Canon::List(rows)) => rows,
+            Some(_) => return Err(damaged()),
+        },
+        _ => return Err(damaged()),
+    };
+    let mut cards = Vec::new();
+    for card in rows {
+        match (canon_field(card, "id"), canon_field(card, "question")) {
+            (Some(Canon::Str(id)), Some(Canon::Str(_))) => {
+                upsert(&mut cards, id.clone(), card.clone())
+            }
+            _ => return Err(damaged()),
+        }
+    }
+    Ok(cards)
+}
+
+fn write_private(
+    root: &Path,
+    mut cards: Vec<(String, Canon)>,
+    new: &[(String, Value)],
+) -> Result<()> {
     let path = root.join("tutor/private-explanations.yaml");
     let context = crate::context()?;
     let store = context.store();
-    let saved = store.read_yaml(&path, Canon::Null, true)?;
-    let mut cards: Vec<(String, Canon)> = Vec::new();
-    if let Some(Canon::List(rows)) = canon_field(&saved, "cards") {
-        for card in rows {
-            let id = match canon_field(card, "id") {
-                Some(Canon::Str(id)) => id.clone(),
-                _ => return Err(TutorError::value("a saved explanation has no text id")),
-            };
-            upsert(&mut cards, id, card.clone());
-        }
-    }
     for (id, card) in new {
         upsert(&mut cards, id.clone(), ordered_card(card));
     }
@@ -549,6 +572,7 @@ pub fn publish(
         })
         .collect::<BTreeMap<_, _>>();
     let mut skip = skipped(root)?;
+    let mine = saved_private(root)?;
     let mut new: Vec<(String, Value)> = Vec::new();
     let mut new_private: Vec<(String, Value)> = Vec::new();
     let mut problems = Vec::new();
@@ -686,7 +710,7 @@ pub fn publish(
         )?;
     }
     if !new_private.is_empty() {
-        write_private(root, &new_private)?;
+        write_private(root, mine, &new_private)?;
     }
     let mut files = BTreeMap::<PathBuf, Vec<Value>>::new();
     for (_, card) in &merged {

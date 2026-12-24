@@ -5727,3 +5727,34 @@ fn learn_start_reads_the_repo_folder_as_python() {
     let got = observe(&home, &args, &Side::Native);
     assert_eq!(got.code, Some(0), "{got:?}");
 }
+
+/// A damaged private file stops `cards publish` before it writes anything.
+#[test]
+fn a_damaged_private_file_stops_publish_before_the_first_write() {
+    strict(NOW);
+    let public = tempfile::tempdir().unwrap();
+    let mut home = cards_home(
+        "cards-private-damaged",
+        &card(
+            "How would you explain a synthetic retry loop?",
+            "  private: true\n  source_id: synth02\n",
+        ),
+    );
+    plant(
+        &home,
+        "tutor/private-explanations.yaml",
+        "cards:\n- question: no id here\n",
+    );
+    plant(
+        &home,
+        "tutor/explanation-flags.json",
+        r#"{"me-synth02": {"note": "unclear", "at": "2026-11-20T09:00:00+00:00"}}"#,
+    );
+    with_env(
+        &mut home,
+        "CAREERBREW_PUBLIC_CARDS",
+        public.path().to_str().unwrap(),
+    );
+    let path = cards_path(&home);
+    assert_refused_unwritten(&home, &["cards", "publish", &path], "damaged private file");
+}
