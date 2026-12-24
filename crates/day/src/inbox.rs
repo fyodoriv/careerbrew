@@ -567,7 +567,7 @@ fn projects_of(file: &Canon) -> R<Pairs> {
 }
 
 /// `priorities.is_web`: an http(s) address whose host `urlsplit` can name.
-fn web(url: &str) -> R<bool> {
+pub(crate) fn web(url: &str) -> R<bool> {
     // `urlsplit` drops these anywhere in the text.
     let url = url.trim().replace(['\t', '\r', '\n'], "");
     let Some((scheme, rest)) = url.split_once("://") else {

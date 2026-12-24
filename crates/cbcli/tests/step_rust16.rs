@@ -2875,6 +2875,28 @@ fn web_addresses_with_a_port_or_brackets_match_python() {
         files: Box::leak(Box::new(files)),
     });
     assert_same(&home, &["day", "inbox"], true, "web hosts");
+    let files = [
+        (".plaintext", ""),
+        (
+            "day/inbox.json",
+            "{\"items\": [{\"created_at\": \"2026-11-19T08:00:00+00:00\", \"data\": {\"task\": \"t001\"}, \"expired\": {\"at\": \"2026-11-20T08:00:00+00:00\"}, \"id\": \"agent-task-aaaa0000\", \"kind\": \"agent-task\", \"status\": \"expired\", \"text\": \"Synthetic\", \"type\": \"proposal\"}]}",
+        ),
+        (
+            "work/tasks.yaml",
+            "tasks:\n- id: t001\n  title: Synthetic\n  why: synthetic\n  source: agent\n  status: proposed\n  links:\n  - label: Review\n    url: https://git.example.com:8443/org/repo/pull/7\n",
+        ),
+    ];
+    let home = prepare_setup(&Setup {
+        id: "web-port-reopen",
+        cli: &[],
+        files: Box::leak(Box::new(files)),
+    });
+    assert_same(
+        &home,
+        &["day", "reopen", "agent-task-aaaa0000"],
+        true,
+        "reopen a task linked on a port",
+    );
 }
 
 /// A ladder or feed file that cannot be read gets one sentence and no write.

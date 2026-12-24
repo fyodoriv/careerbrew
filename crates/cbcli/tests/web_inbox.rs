@@ -592,7 +592,13 @@ fn reopening_a_row_the_day_view_cannot_read_forwards_before_writing() {
                 ),
             );
         }
-        forwards(&home, &format!("/api/inbox/{id}/reopen"), &json!({}), kind);
+        let path = format!("/api/inbox/{id}/reopen");
+        if link_with_port {
+            // A port is an ordinary address: `step_rust16` compares it with Python.
+            assert_eq!(served(&home.post(&path, &json!({}))).0, 200, "{kind}");
+        } else {
+            forwards(&home, &path, &json!({}), kind);
+        }
     }
 }
 
