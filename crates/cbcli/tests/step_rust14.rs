@@ -540,6 +540,46 @@ fn accepting_a_project_source_notification_matches_python() {
 }
 
 #[test]
+fn accepting_a_feed_rule_notification_preserves_the_owner_rules_like_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "notify-feed-rule",
+        cli: &[&["work", "feed", "add", "~/../data/rule-event.jsonl", "--source", "chat"]],
+        files: &[
+            (".plaintext", ""),
+            ("day/notifications.json", NOTIFICATIONS),
+            (
+                "day/inbox.json",
+                r#"{"items":[{"id":"in-2","type":"proposal","kind":"feed-rule","status":"open","data":{"rule":{"name":"read-later","when":{"source":"chat","channel":"synthetic"},"triage":"fyi"}}}]}"#,
+            ),
+            (
+                "rule-event.jsonl",
+                concat!(
+                    r#"{"id":"ev-1","at":"2026-11-20T08:00:00Z","kind":"dm","channel":"synthetic","title":"Synthetic question","to_me":true}"#,
+                    "\n",
+                ),
+            ),
+            (
+                "work/feed-rules.yaml",
+                "rules:\n  # Keep this existing rule.\n  - name: somewhere-else\n    when:\n      channel: other\n    triage: noise\n",
+            ),
+        ],
+    });
+    let (want, _) = compare_live(
+        &home,
+        &["notify", "act", "n-0003", "accept"],
+        true,
+        "accept a feed rule from a notification",
+    );
+    assert_eq!(want.code, Some(0), "{want:?}");
+    let rules = std::fs::read_to_string(home.data.join("work/feed-rules.yaml")).unwrap();
+    assert!(rules.contains("# Keep this existing rule."));
+    assert!(rules.find("read-later").unwrap() < rules.find("somewhere-else").unwrap());
+    let feed = std::fs::read_to_string(home.data.join("work/feed/events.jsonl")).unwrap();
+    assert!(feed.contains(r#""triage": "fyi""#), "{feed}");
+}
+
+#[test]
 fn plugin_task_notification_accepts_a_task_like_python() {
     strict("2026-11-20T09:00:00+00:00");
     let home = prepare_setup(&Setup {

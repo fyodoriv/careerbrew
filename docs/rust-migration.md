@@ -12905,7 +12905,9 @@ locally if it cannot finish after running a plugin command.
 
 The notification action reads the current inbox item while holding the queue
 lock. Project-source proposals use the same locked decision plan as
-`day accept`. A stale feed-task suggestion remains open if its analysis changed.
+`day accept`. Accepting a generated feed-rule suggestion puts its rule first
+and keeps the comments in an existing block-style rules file. The feed
+is retriaged before the inbox and notification record the decision. A stale feed-task suggestion remains open if its analysis changed.
 An accepted plugin task uses the same task and inbox locks as other proposed
 tasks. A link's display label is computed at read time unless the suggestion
 supplied its own label. Feed and promotion commands leave an incomplete

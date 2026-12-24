@@ -1933,12 +1933,12 @@ pub fn act_for_cli(
     root: &Path,
     nid: &str,
     action: &str,
-    accept_source: impl Fn(&str) -> Result<()>,
+    accept_suggestion: impl Fn(&str) -> Result<()>,
 ) -> Result<Value> {
-    act_inner(root, nid, action, "cli", None, Some(&accept_source))
+    act_inner(root, nid, action, "cli", None, Some(&accept_suggestion))
 }
 
-type AcceptSource<'a> = dyn Fn(&str) -> Result<()> + 'a;
+type AcceptSuggestion<'a> = dyn Fn(&str) -> Result<()> + 'a;
 
 fn act_inner(
     root: &Path,
@@ -1946,7 +1946,7 @@ fn act_inner(
     action: &str,
     via: &str,
     selected_refs: Option<&[String]>,
-    accept_source: Option<&AcceptSource<'_>>,
+    accept_suggestion: Option<&AcceptSuggestion<'_>>,
 ) -> Result<Value> {
     if !ACTIONS.contains(&action) {
         return Err(notify_error(format!(
@@ -2003,13 +2003,13 @@ fn act_inner(
                     && via == "ui"
                 {
                     inbox_decide_ui(root, &item).map_err(|error| notify_error(error.message))?;
-                } else if let Some(apply) = accept_source
-                    .as_ref()
-                    .filter(|_| action == "accept" && text(field(&open_item, "kind")) == "source")
-                {
+                } else if let Some(apply) = accept_suggestion.as_ref().filter(|_| {
+                    action == "accept"
+                        && matches!(open_item["kind"].as_str(), Some("source" | "feed-rule"))
+                }) {
                     apply(&item)?;
                 } else {
-                    let cli = accept_source.is_some();
+                    let cli = accept_suggestion.is_some();
                     inbox_decide_checked(root, &item, action, false, cli).map_err(|error| {
                         if cli && error.class == "ValueError" {
                             error
@@ -2455,6 +2455,7 @@ pub fn cli_inbox_action(item: &Value, action: &str) -> bool {
             "goal" => true,
             "agent-task" | "task-done" => field(data, "task").and_then(Value::as_str).is_some(),
             "new-task" => field(data, "title").and_then(Value::as_str).is_some(),
+            "feed-rule" => data["rule"].is_object(),
             "source" => ["project", "kind", "ref"]
                 .iter()
                 .all(|key| field(data, key).and_then(Value::as_str).is_some()),
@@ -2505,7 +2506,8 @@ fn inbox_decide_checked(
         }
         if cli
             && (!cli_inbox_action(&items[index], action)
-                || (action == "accept" && items[index]["kind"] == "source"))
+                || (action == "accept"
+                    && matches!(items[index]["kind"].as_str(), Some("source" | "feed-rule"))))
         {
             return Err(notify_error(
                 "the inbox item changed; check it before retrying",

@@ -1272,6 +1272,7 @@ fn event(name: &'static str, fields: Vec<(&'static str, &str)>) -> Event {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Action<'a> {
     Accept,
+    AcceptNotification,
     Dismiss,
     Reopen,
     Answer(&'a str),
@@ -1286,6 +1287,7 @@ pub struct Plan<'s> {
     items: Vec<Canon>,
     tasks: Option<Vec<Canon>>,
     projects: Option<Pairs>,
+    feed_rules: Option<String>,
     evidence: Vec<Canon>,
     pub events: Vec<Event>,
     locks: Vec<(PathBuf, File)>,
@@ -1302,6 +1304,7 @@ impl<'s> Plan<'s> {
             items: Vec::new(),
             tasks: None,
             projects: None,
+            feed_rules: None,
             evidence: Vec::new(),
             events: Vec::new(),
             locks: Vec::new(),
@@ -1574,7 +1577,96 @@ impl<'s> Plan<'s> {
         }
     }
 
-    fn accept(&mut self, id: &str) -> R<()> {
+    fn prepare_feed_rule(&mut self, data: &Canon) -> R<()> {
+        use careerbrew_feed::feed;
+
+        let unsupported = Stop::Refuse("a feed rule this writer cannot apply");
+        let rule = get(data, "rule").ok_or_else(|| unsupported.clone())?;
+        let name = cstr(rule, "name").filter(|name| !name.is_empty());
+        let valid_when = matches!(get(rule, "when"), Some(Canon::Map(when)) if !when.is_empty()
+            && when.iter().all(|(key, value)|
+                matches!(key, Canon::Str(key) if matches!(key.as_str(), "source" | "channel" | "from"))
+                    && matches!(value, Canon::Str(text) if !text.is_empty())));
+        let changes_triage = cstr(rule, "triage") == Some("fyi") && get(rule, "personal").is_none();
+        let changes_privacy =
+            get(rule, "triage").is_none() && get(rule, "personal") == Some(&Canon::Bool(true));
+        if name.is_none()
+            || !valid_when
+            || !(changes_triage || changes_privacy)
+            || !matches!(rule, Canon::Map(fields) if fields.len() == 3)
+        {
+            return Err(unsupported);
+        }
+        feed::load(&self.root).map_err(|_| unsupported.clone())?;
+        feed::originals(&self.root).map_err(|_| unsupported.clone())?;
+        feed::roster(&self.root).map_err(|_| unsupported.clone())?;
+        let existing = feed::rules(&self.root).map_err(|_| unsupported.clone())?;
+        let owner_rules: Vec<_> = existing
+            .iter()
+            .filter(|rule| rule["builtin"] == false)
+            .collect();
+        let word = |value: &serde_json::Value| value.as_str().is_some_and(|word| !word.is_empty());
+        if owner_rules.iter().any(|rule| {
+            rule.get("triage").is_some_and(|value| !word(value))
+                || ["evidence", "personal"]
+                    .iter()
+                    .any(|key| rule.get(*key).is_some_and(|value| !value.is_boolean()))
+                || rule["when"].as_object().is_some_and(|fields| {
+                    fields.iter().any(|(key, value)| {
+                        !matches!(key.as_str(), "team" | "to_me")
+                            && !word(value)
+                            && !value
+                                .as_array()
+                                .is_some_and(|words| !words.is_empty() && words.iter().all(word))
+                    })
+                })
+        }) {
+            return Err(unsupported);
+        }
+        let count = owner_rules.len();
+        let path = self.root.join("work/feed-rules.yaml");
+        let old = self
+            .store
+            .read_text(&path, None, false)
+            .map_err(store_error)?;
+        let new = vec![rule.clone()];
+        let Some(old) = old.filter(|old| !old.trim().is_empty()) else {
+            self.feed_rules = Some(
+                pyyaml::safe_dump(&map(vec![("rules", Canon::List(new))])).ok_or(unsupported)?,
+            );
+            return Ok(());
+        };
+        let lines: Vec<_> = old.split_inclusive('\n').collect();
+        let at = lines
+            .iter()
+            .position(|line| line.trim_end() == "rules:")
+            .filter(|at| lines[*at].ends_with('\n'))
+            .ok_or_else(|| unsupported.clone())?;
+        let item = lines[at + 1..]
+            .iter()
+            .find(|line| line.trim_start().starts_with("- "))
+            .ok_or_else(|| unsupported.clone())?;
+        let pad = &item[..item.len() - item.trim_start().len()];
+        let added = pyyaml::safe_dump(&Canon::List(new)).ok_or_else(|| unsupported.clone())?;
+        let mut output = lines[..at + 1].concat();
+        for line in added.split_inclusive('\n') {
+            if !line.trim().is_empty() {
+                output.push_str(pad);
+            }
+            output.push_str(line);
+        }
+        output.push_str(&lines[at + 1..].concat());
+        let data =
+            careerbrew_vault::json_yaml::yaml_read(&output).map_err(|_| unsupported.clone())?;
+        let rules = list(&data, "rules")?;
+        if rules.len() != count + 1 || !rules.first().is_some_and(|first| first == rule) {
+            return Err(unsupported);
+        }
+        self.feed_rules = Some(output);
+        Ok(())
+    }
+
+    fn accept(&mut self, id: &str, allow_feed_rule: bool) -> R<()> {
         let at = self.find(id)?;
         if cstr(&self.items[at], "type") != Some("proposal") {
             return inbox_error(format!(
@@ -1596,6 +1688,7 @@ impl<'s> Plan<'s> {
                 )
             }
             "feed-task" => return Err(Stop::Refuse("accept of a feed-task suggestion")),
+            "feed-rule" if allow_feed_rule => self.prepare_feed_rule(&d)?,
             "feed-rule" => return Err(Stop::Refuse("accept of a feed-rule suggestion")),
             "task-done" => self.task_done(&need("task")?)?,
             "new-task" => self.add_task(ctext(need("title")?), "a ticket assigned to you", None)?,
@@ -1826,6 +1919,12 @@ impl<'s> Plan<'s> {
                 event.name != name
             });
         };
+        if let Some(text) = &self.feed_rules {
+            self.store
+                .write_text(&self.root.join("work/feed-rules.yaml"), text)
+                .map_err(write_kind)?;
+            careerbrew_feed::feed::retriage(&self.root).map_err(|_| ErrorKind::InvalidData)?;
+        }
         for (path, text, name) in files {
             self.store.write_text(path, text).map_err(write_kind)?;
             saved(name, emit);
@@ -1848,6 +1947,7 @@ impl<'s> Plan<'s> {
     fn forget_changes(&mut self) {
         self.tasks_changed = false;
         self.projects_changed = false;
+        self.feed_rules = None;
         self.evidence.clear();
         self.events.clear();
     }
@@ -1865,7 +1965,7 @@ impl<'s> Plan<'s> {
     /// decided.
     fn member(&mut self, id: &str, accept: bool) -> R<Option<String>> {
         let done = if accept {
-            self.accept(id)
+            self.accept(id, false)
         } else {
             self.dismiss(id)
         };
@@ -1957,7 +2057,8 @@ pub fn decide_checked<'s>(
     let mut plan = Plan::open(store, root, now)?;
     check(plan.item(id))?;
     match action {
-        Action::Accept => plan.accept(id)?,
+        Action::Accept => plan.accept(id, false)?,
+        Action::AcceptNotification => plan.accept(id, true)?,
         Action::Dismiss => plan.dismiss(id)?,
         Action::Reopen => plan.reopen(id)?,
         Action::Answer(text) => plan.answer(id, text)?,

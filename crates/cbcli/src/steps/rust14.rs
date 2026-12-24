@@ -791,16 +791,24 @@ pub(super) fn readable(ctx: &Ctx, id: &str) -> Option<()> {
     row_lists_ok(row).then_some(())
 }
 
-/// Apply the project-source proposal with the same plan as day accept.
-fn accept_notification_source(ctx: &Ctx, id: &str) -> careerbrew_live::Result<()> {
+/// Apply a project source or a feed rule with the locked inbox plan.
+fn accept_notification_suggestion(ctx: &Ctx, id: &str) -> careerbrew_live::Result<()> {
     use careerbrew_day::inbox::{self, Action, Stop};
     use careerbrew_live::error;
 
-    let unsupported = || error("UnsupportedSource", "unsupported notification source");
+    let unsupported = || {
+        error(
+            "UnsupportedSuggestion",
+            "unsupported notification suggestion",
+        )
+    };
     let vault = super::rust16::inbox_vault().ok_or_else(unsupported)?;
     let store = vault.store();
     let checked = |item: Option<&Canon>| {
-        if item.and_then(|item| string(item, "kind")) == Some("source") {
+        if matches!(
+            item.and_then(|item| string(item, "kind")),
+            Some("source" | "feed-rule")
+        ) {
             Ok(())
         } else {
             Err(Stop::Refuse("the current item has another kind"))
@@ -819,13 +827,13 @@ fn accept_notification_source(ctx: &Ctx, id: &str) -> careerbrew_live::Result<()
         &ctx.root,
         &careerbrew_live::stamp(),
         id,
-        Action::Accept,
+        Action::AcceptNotification,
         checked,
     )
     .map_err(stopped)?;
     plan.commit(&mut |event| super::rust16::inbox_event(ctx, event))
         .map_err(stopped)?
-        .map_err(|_| error("InboxWriteError", "could not save the project or inbox"))
+        .map_err(|_| error("InboxWriteError", "could not save the suggestion and inbox"))
 }
 
 fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
@@ -899,14 +907,14 @@ fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     }
     careerbrew_vault::write_mark::reset();
     let done = match careerbrew_live::notify::act_for_cli(root, id, action, |item| {
-        accept_notification_source(ctx, item)
+        accept_notification_suggestion(ctx, item)
     }) {
         Ok(done) => done,
         Err(error) => {
             // Under the queue lock, the action may have already saved a row.
             // Report the failure without asking the launcher to retry it.
             let class = match error.class {
-                "UnsupportedSource" if !careerbrew_vault::write_mark::started() => return None,
+                "UnsupportedSuggestion" if !careerbrew_vault::write_mark::started() => return None,
                 "NotifyError" => "notifyerror",
                 "ValueError" => "valueerror",
                 "ProjectError" => "projecterror",
