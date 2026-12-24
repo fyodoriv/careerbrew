@@ -100,14 +100,24 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let now = careerbrew_teacher::now_local(&ctx.root);
     let today = now.date_naive();
-    let since = today - chrono::Days::new(days as u64 - 1);
-    let report = tokens::report(&tokens::Input {
+    let Some(since) = tokens::first_day(today, days as u64, change) else {
+        let message = format!(
+            "error: --change-day is outside the window: use one of the last {} days (breaks US-137)\n",
+            tokens::MAX_DAYS
+        );
+        return Some(answer(String::new(), message, 2));
+    };
+    let mut report = tokens::report(&tokens::Input {
         claude: host("CLAUDE_CONFIG_DIR", ".claude", "projects"),
         codex: host("CODEX_HOME", ".codex", "sessions"),
         days: work_days(&ctx.root, since, today),
         sessions: session_ids(&ctx.root),
         since,
-        zone: *now.offset(),
+        zone: careerbrew_tutor::local_zone(&ctx.root),
+    });
+    // Before both answers: `said` covers only the text one.
+    tokens::rename_steps(&mut report, |step| {
+        careerbrew_policy::outputs::redact(step, &terms)
     });
     if json {
         let mut stdout: Value = tokens::json_report(&report, change);

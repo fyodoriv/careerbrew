@@ -6,6 +6,7 @@
 //! those names.
 
 use chrono::{DateTime, FixedOffset, NaiveDate};
+use chrono_tz::Tz;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::{BufRead, BufReader};
@@ -24,8 +25,9 @@ pub struct Input {
     pub sessions: BTreeSet<String>,
     /// The first day to count.
     pub since: NaiveDate,
-    /// The owner's zone: a chat time is UTC.
-    pub zone: FixedOffset,
+    /// The owner's named zone: a chat time is UTC, and the offset of each
+    /// time follows that zone's clock changes.
+    pub zone: Tz,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -87,6 +89,34 @@ impl Day {
 #[derive(Debug, Default)]
 pub struct Report {
     pub days: BTreeMap<NaiveDate, Day>,
+}
+
+/// The oldest day any answer reads, counted back from today.
+pub const MAX_DAYS: u64 = 90;
+/// The days read before a change date, to find five work days.
+const BEFORE_CHANGE: u64 = 30;
+
+/// The first day to read: `days` back from today, and far enough to reach the
+/// days before `change`. None when `change` is outside the last `MAX_DAYS`.
+pub fn first_day(today: NaiveDate, days: u64, change: Option<NaiveDate>) -> Option<NaiveDate> {
+    let since = today - chrono::Days::new(days.saturating_sub(1));
+    let Some(change) = change else {
+        return Some(since);
+    };
+    let oldest = today - chrono::Days::new(MAX_DAYS - 1);
+    (oldest..=today)
+        .contains(&change)
+        .then(|| since.min((change - chrono::Days::new(BEFORE_CHANGE)).max(oldest)))
+}
+
+/// Replaces each step name, to redact the owner's words before any answer.
+/// Names that become equal are added together.
+pub fn rename_steps(report: &mut Report, name: impl Fn(&str) -> String) {
+    for day in report.days.values_mut() {
+        for (step, count) in std::mem::take(&mut day.steps) {
+            day.steps.entry(name(&step)).or_default().add(count);
+        }
+    }
 }
 
 /// The middle value; the mean of the two middle ones for an even count.
@@ -158,16 +188,24 @@ fn said(content: &Value) -> String {
     }
 }
 
-fn runs_work(tool: &str, input: &Value) -> bool {
-    let text = |key: &str| input.get(key).and_then(Value::as_str).unwrap_or_default();
-    match tool {
-        "Skill" => matches!(text("skill"), "work" | "careerbrew-work-day"),
-        "Bash" | "exec" | "exec_command" | "shell" => {
-            let command = input.to_string();
-            command.contains("careerbrew day run") || command.contains("careerbrew day start")
-        }
-        _ => false,
+/// The words that start `/work` in a Codex message.
+const CODEX_WORK: [&str; 4] = [
+    "/work",
+    "$work",
+    "$careerbrew-work-day",
+    "$agentbrew-command-work",
+];
+
+/// The owner started `/work`. Claude Code writes a command tag at the start of
+/// the message; a tag quoted further down is only text.
+fn starts_work(text: &str, codex: bool) -> bool {
+    let text = text.trim_start();
+    if codex {
+        let first = text.split_whitespace().next().unwrap_or_default();
+        return CODEX_WORK.contains(&first);
     }
+    (text.starts_with("<command-name>") || text.starts_with("<command-message>"))
+        && text.contains("<command-name>/work</command-name>")
 }
 
 fn contract(text: &str) -> bool {
@@ -177,6 +215,9 @@ fn contract(text: &str) -> bool {
 struct Reader<'a> {
     input: &'a Input,
     chat: Chat,
+    /// Codex: the first `session_meta` names this chat. Later ones are the
+    /// copied history of a parent.
+    named: bool,
     /// Claude repeats one message on several lines; keep its largest counts.
     seen: HashMap<String, usize>,
     spoke: bool,
@@ -188,32 +229,22 @@ impl Reader<'_> {
     fn day(&mut self, line: &Value) -> Option<NaiveDate> {
         let at = DateTime::parse_from_rfc3339(line["timestamp"].as_str()?).ok()?;
         let at = at.with_timezone(&self.input.zone);
-        self.chat.first = Some(self.chat.first.map_or(at, |first| first.min(at)));
+        let fixed = at.fixed_offset();
+        self.chat.first = Some(self.chat.first.map_or(fixed, |first| first.min(fixed)));
         Some(at.date_naive())
     }
 
-    fn message(&mut self, day: NaiveDate, text: &str) {
+    fn message(&mut self, day: NaiveDate, text: &str, codex: bool) {
         if text.is_empty() {
             return;
         }
-        // A Claude slash command, or a Codex message that is the command.
-        let command = text.trim_start();
-        if command.contains("<command-name>/work</command-name>")
-            || command == "/work"
-            || command.starts_with("/work ")
-        {
+        if starts_work(text, codex) {
             self.chat.work_days.insert(day);
         }
         if !self.spoke {
             self.spoke = true;
             self.chat.briefed = contract(text);
             self.chat.brief.push_str(text);
-        }
-    }
-
-    fn tool(&mut self, day: NaiveDate, tool: &str, input: &Value) {
-        if runs_work(tool, input) {
-            self.chat.work_days.insert(day);
         }
     }
 
@@ -226,8 +257,13 @@ impl Reader<'_> {
         match line["type"].as_str() {
             Some("assistant") => {
                 let usage = &message["usage"];
-                if let (Some(id), true) = (message["id"].as_str(), usage.is_object()) {
-                    let n = |key: &str| usage[key].as_u64().unwrap_or(0);
+                let n = |key: &str| usage[key].as_u64().unwrap_or(0);
+                // A `<synthetic>` API-error row has no usage: it is no call.
+                let used = n("input_tokens")
+                    + n("cache_creation_input_tokens")
+                    + n("cache_read_input_tokens")
+                    + n("output_tokens");
+                if let (Some(id), true) = (message["id"].as_str(), used > 0) {
                     let count = Count {
                         new_input: n("input_tokens") + n("cache_creation_input_tokens"),
                         cached_input: n("cache_read_input_tokens"),
@@ -252,14 +288,16 @@ impl Reader<'_> {
                     }
                 }
                 for part in content.as_array().into_iter().flatten() {
-                    if part["type"] == "tool_use" {
-                        if let Some(tool) = part["name"].as_str() {
-                            self.tool(day, tool, &part["input"]);
-                        }
+                    let skill = part["input"]["skill"].as_str();
+                    if part["type"] == "tool_use"
+                        && part["name"] == "Skill"
+                        && matches!(skill, Some("work" | "careerbrew-work-day"))
+                    {
+                        self.chat.work_days.insert(day);
                     }
                 }
             }
-            Some("user") if line["isMeta"] != true => self.message(day, &said(content)),
+            Some("user") if line["isMeta"] != true => self.message(day, &said(content), false),
             _ => {}
         }
     }
@@ -267,6 +305,9 @@ impl Reader<'_> {
     fn codex(&mut self, line: &Value) {
         let payload = &line["payload"];
         if line["type"] == "session_meta" {
+            if std::mem::replace(&mut self.named, true) {
+                return;
+            }
             if let Some(id) = payload["id"].as_str() {
                 self.chat.id = id.to_owned();
             }
@@ -306,31 +347,20 @@ impl Reader<'_> {
                 let text = said(&payload["content"]);
                 // Codex puts the host's context in user messages too.
                 if !text.trim_start().starts_with('<') && !text.starts_with("# AGENTS.md") {
-                    self.message(day, &text);
+                    self.message(day, &text, true);
                 }
-            }
-            Some("function_call" | "custom_tool_call") => {
-                let Some(tool) = payload["name"].as_str() else {
-                    return;
-                };
-                let input = payload["arguments"]
-                    .as_str()
-                    .and_then(|text| serde_json::from_str::<Value>(text).ok())
-                    .unwrap_or_else(|| json!({"input": payload["input"]}));
-                self.tool(day, tool, &input);
             }
             _ => {}
         }
     }
 }
 
-/// A line is parsed only when it can hold a count, a message or a tool.
-const MARKS: [&str; 5] = [
+/// A line is parsed only when it can hold a count, a message or a skill.
+const MARKS: [&str; 4] = [
     "\"usage\"",
     "\"user\"",
     "\"session_meta\"",
     "\"token_count\"",
-    "_call",
 ];
 
 fn read_chat(input: &Input, path: &Path, codex: bool) -> Option<Chat> {
@@ -341,6 +371,7 @@ fn read_chat(input: &Input, path: &Path, codex: bool) -> Option<Chat> {
             id: path.file_stem()?.to_string_lossy().into_owned(),
             ..Chat::default()
         },
+        named: false,
         seen: HashMap::new(),
         spoke: false,
         total: 0,
@@ -668,9 +699,12 @@ mod tests {
                       "cache_read_input_tokens": 1000, "output_tokens": output}}})
     }
 
+    fn shell(command: &str) -> Value {
+        json!([{"type": "tool_use", "id": "t", "name": "Bash", "input": {"command": command}}])
+    }
+
     fn command() -> Value {
-        json!([{"type": "tool_use", "id": "t", "name": "Bash",
-                "input": {"command": format!("gh pr checks {SECRET}")}}])
+        shell(&format!("gh pr checks {SECRET}"))
     }
 
     fn input(root: &Path) -> Input {
@@ -688,7 +722,7 @@ mod tests {
             days,
             sessions: ["project-chat".to_owned()].into(),
             since: day("2026-01-01"),
-            zone: FixedOffset::east_opt(0).expect("UTC"),
+            zone: Tz::UTC,
         }
     }
 
@@ -705,6 +739,9 @@ mod tests {
                 said_by_model(at, "m1", 10, 2, command()),
                 // The same message again, with a larger output.
                 said_by_model(at, "m1", 10, 5, json!([{"type": "text", "text": SECRET}])),
+                json!({"type": "assistant", "timestamp": at, "message": {
+                    "id": "error", "model": "<synthetic>", "content": [],
+                    "usage": {"input_tokens": 0, "output_tokens": 0}}}),
             ],
         );
         let agents = project.join("main-chat/subagents");
@@ -732,7 +769,15 @@ mod tests {
             &project.join("dev-chat.jsonl"),
             &[
                 user(at, SECRET),
-                said_by_model(at, "d1", 999, 999, json!([])),
+                user(at, "why does <command-name>/work</command-name> fail?"),
+                said_by_model(at, "d1", 999, 999, shell("rg 'careerbrew day run' docs/")),
+                said_by_model(
+                    "2026-05-05T09:00:00Z",
+                    "d2",
+                    999,
+                    999,
+                    shell("CAREERBREW_HOME=/tmp/scratch careerbrew day start"),
+                ),
             ],
         );
         let usage = |total: u64| {
@@ -791,6 +836,74 @@ mod tests {
             assert!(answer.contains("/standup"), "{answer}");
             assert!(!answer.to_lowercase().contains(SECRET), "{answer}");
         }
+    }
+
+    #[test]
+    fn the_work_skill_starts_a_work_day() {
+        let temp = tempfile::tempdir().expect("a folder");
+        let at = "2026-05-06T09:00:00Z";
+        let skill = json!([{"type": "tool_use", "id": "t", "name": "Skill",
+                            "input": {"skill": "work"}}]);
+        write(
+            &temp.path().join("claude/p/chat.jsonl"),
+            &[said_by_model(at, "s1", 10, 2, skill)],
+        );
+        let got = report(&input(temp.path()));
+        assert_eq!(got.days[&day("2026-05-06")].main.output, 2);
+    }
+
+    #[test]
+    fn each_time_takes_the_offset_of_its_own_date() {
+        let temp = tempfile::tempdir().expect("a folder");
+        let summer = "2026-10-06T04:30:00Z";
+        let winter = "2026-12-06T04:30:00Z";
+        write(
+            &temp.path().join("claude/p/chat.jsonl"),
+            &[
+                user(summer, "<command-name>/work</command-name>"),
+                said_by_model(summer, "s", 1, 1, json!([])),
+                user(winter, "<command-name>/work</command-name>"),
+                said_by_model(winter, "w", 1, 1, json!([])),
+            ],
+        );
+        let mut input = input(temp.path());
+        input.zone = chrono_tz::America::Toronto;
+        let days: Vec<NaiveDate> = report(&input).days.into_keys().collect();
+        assert_eq!(days, [day("2026-10-06"), day("2026-12-05")]);
+    }
+
+    #[test]
+    fn a_codex_chat_keeps_its_first_id() {
+        let temp = tempfile::tempdir().expect("a folder");
+        let at = "2026-05-04T09:00:00Z";
+        write(
+            &temp.path().join("codex/2026/05/04/rollout-x.jsonl"),
+            &[
+                json!({"type": "session_meta", "payload": {"id": "project-chat"}}),
+                json!({"type": "session_meta", "payload": {"id": "parent-chat"}}),
+                json!({"type": "event_msg", "timestamp": at, "payload": {"type": "token_count", "info": {
+                    "total_token_usage": {"total_tokens": 9},
+                    "last_token_usage": {"input_tokens": 7, "output_tokens": 2}}}}),
+            ],
+        );
+        let got = report(&input(temp.path()));
+        assert_eq!(got.days[&day("2026-05-04")].sessions.len(), 1);
+    }
+
+    #[test]
+    fn the_window_reaches_the_change_date_or_refuses_it() {
+        let today = day("2026-12-24");
+        assert_eq!(first_day(today, 14, None), Some(day("2026-12-11")));
+        assert_eq!(
+            first_day(today, 14, Some(day("2026-12-04"))),
+            Some(day("2026-11-04"))
+        );
+        assert_eq!(
+            first_day(today, 14, Some(day("2026-09-27"))),
+            Some(day("2026-09-26"))
+        );
+        assert_eq!(first_day(today, 14, Some(day("2026-09-25"))), None);
+        assert_eq!(first_day(today, 14, Some(day("2026-12-25"))), None);
     }
 
     #[test]

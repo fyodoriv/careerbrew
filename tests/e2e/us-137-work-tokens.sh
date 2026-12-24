@@ -46,9 +46,28 @@ for role in personal corporate; do
   web="$(CAREERBREW_NATIVE=off cb work tokens --json)"
   expect "$web" '"median_new_tokens":330' "$role: the web app gets the same count"
   for answer in "$out" "$json" "$web"; do refute "$answer" "zebrafinch" "$role: no chat text in an answer"; done
+
+  # --change-day reads past the default 14 days, back to the change date
+  old="$chats/old.jsonl" now_at="$at"
+  at='"timestamp":"2026-10-12T14:00:00Z"'
+  asked "$old" "<command-name>/work</command-name>"
+  answered "$old" o1 400 40
+  at="$now_at"
+  expect "$(cb work tokens --change-day 2026-10-13)" "median 440 before (1 day(s))" "$role: the window reaches the change date"
+
+  # a step name that holds a private term is redacted in both answers
+  printf 'zzprivate\n' | data_write sensitive-terms.txt
+  cb day update /zzprivate-step --status done >/dev/null
+  asked "$chats/main/subagents/agent-2.jsonl" "Run /zzprivate-step"
+  answered "$chats/main/subagents/agent-2.jsonl" z1 5 5
+  json="$(cb work tokens --json)"
+  expect "$json" "[REDACTED]" "$role: a private step name is redacted in --json"
+  refute "$json" "zzprivate" "$role: and never printed"
+  refute "$(cb work tokens)" "zzprivate" "$role: nor in the text answer"
 done
 
 expect "$(cb work tokens --days 0 2>&1 || true)" "breaks US-137" "error case: --days out of range"
 expect "$(cb work tokens --change-day soon 2>&1 || true)" "breaks US-137" "error case: a date that is no date"
+expect "$(cb work tokens --change-day 2026-01-01 2>&1 || true)" "outside the window" "error case: a date too old to reach"
 event_seen "cli.run"
 echo "PASS us-137"
