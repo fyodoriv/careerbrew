@@ -223,6 +223,23 @@ fn bad_value(spec: &Spec, flag: &str, word: &str) -> Option<String> {
     }
 }
 
+/// The start of the one message that argparse's top parser words.
+pub(crate) const UNRECOGNIZED: &str = "unrecognized arguments: ";
+
+/// Whether argparse would only set this word aside: a leaf command, and
+/// printable text its message shows as it is.
+fn sets_aside(reg: &Registry, name: &str, word: &str) -> bool {
+    let parent = format!("{name}.");
+    !matches!(name, "data.set" | "ops.run" | "start")
+        && word.chars().all(|c| (' '..='~').contains(&c))
+        && !word.is_empty()
+        && !reg.rows.iter().any(|row| {
+            row.get("name")
+                .and_then(Json::as_str)
+                .is_some_and(|other| other.starts_with(&parent))
+        })
+}
+
 /// Parses `rest` (the words after the command's own words) for the
 /// registry command `name`.
 pub fn parse(reg: &Registry, name: &str, rest: &[String]) -> Option<Parsed> {
@@ -274,6 +291,7 @@ pub(crate) fn parse_command(
     let mut positionals_closed = false;
     let mut words: Vec<&str> = Vec::new();
     let mut given: Vec<&str> = Vec::new();
+    let mut extras: Vec<&str> = Vec::new();
     let mut i = 0;
     while i < rest.len() {
         // After the script name, argparse gives the child every word.
@@ -297,7 +315,17 @@ pub(crate) fn parse_command(
                     let mut near = specs
                         .iter()
                         .filter(|s| s.flag.is_some_and(|f| f.starts_with(flag)));
-                    let spec = near.next()?;
+                    let Some(spec) = near.next() else {
+                        // A word after it may be its value or a positional.
+                        let alone = attached.is_some()
+                            || rest.get(i + 1).is_none_or(|next| next.starts_with("--"));
+                        if "--help".starts_with(flag) || !alone || !sets_aside(reg, name, arg) {
+                            return None;
+                        }
+                        extras.push(arg);
+                        i += 1;
+                        continue;
+                    };
                     if near.next().is_some() || "--help".starts_with(flag) {
                         return None;
                     }
@@ -413,8 +441,17 @@ pub(crate) fn parse_command(
             values.insert(spec.name.to_owned(), value_of(spec, word)?);
         }
     }
-    if words.next().is_some() {
-        return None;
+    // A command with no positional sets every plain word aside, in order
+    // with the unknown options only when there is one kind of them.
+    let spare: Vec<&str> = words.collect();
+    if !spare.is_empty() {
+        if !positionals.is_empty()
+            || !extras.is_empty()
+            || !spare.iter().all(|word| sets_aside(reg, name, word))
+        {
+            return None;
+        }
+        extras = spare;
     }
     // argparse names every missing argument, in the parser's order.
     let missing: Vec<&str> = specs
@@ -475,6 +512,7 @@ pub(crate) fn parse_command(
     }
     match required_group {
         Some(message) => Some(Err(message)),
+        None if !extras.is_empty() => Some(Err(format!("{UNRECOGNIZED}{}", extras.join(" ")))),
         None => Some(Ok(Parsed { values })),
     }
 }

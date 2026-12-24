@@ -484,3 +484,35 @@ fn watch_once_with_an_own_profile_matches_python() {
     assert_eq!(mine.0, Some(0), "{}", mine.1);
     assert_eq!(mine, theirs);
 }
+
+/// An unknown option or a spare word: the top parser's usage and message.
+#[test]
+fn unrecognized_arguments_match_python() {
+    let h = prepare_setup(&Setup {
+        id: "handover-unknown",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    for args in [
+        &["checkup", "--bogus"][..],
+        &["checkup", "--offline", "--bogus=1", "--other"],
+        &["checkup", "now"],
+        &["changes", "one", "two"],
+        &["time", "report", "--verbose"],
+    ] {
+        let mut native = Command::new(BIN);
+        native.args(args);
+        base(&mut native, &h);
+        native.env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+        let native = native.output().unwrap();
+        let mut want = python(&h, args);
+        want.env("CAREERBREW_NATIVE", "off");
+        let want = want.output().unwrap();
+        assert_eq!(native.status.code(), want.status.code(), "{args:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&native.stderr),
+            String::from_utf8_lossy(&want.stderr),
+            "{args:?}"
+        );
+    }
+}
