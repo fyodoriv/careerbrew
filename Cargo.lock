@@ -614,6 +614,7 @@ dependencies = [
 name = "careerbrew-workday"
 version = "0.1.0"
 dependencies = [
+ "careerbrew-policy",
  "careerbrew-projects",
  "careerbrew-sessions",
  "careerbrew-setup",
