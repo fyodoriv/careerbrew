@@ -333,15 +333,29 @@ fn project_import_uses_the_https_proxy_for_sheets() {
     use std::time::Duration;
 
     strict(NOW);
+    let mut home = common::prepare_step(
+        &Setup {
+            id: "sheet-https-proxy",
+            cli: &[],
+            files: &[ZONE, PLAIN],
+        },
+        tempfile::tempdir().unwrap(),
+        |_, _| {},
+    );
+    let project_lock = home.data.join("work/.projects.yaml.lock");
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
     let proxy = format!("http://{}", listener.local_addr().unwrap());
     let server = std::thread::spawn(move || {
         let end = std::time::Instant::now() + Duration::from_secs(20);
         let mut served = 0;
+        let mut locked = 0;
         while served < 3 && std::time::Instant::now() < end {
             match listener.accept() {
                 Ok((mut stream, _)) => {
+                    if fs::File::open(&project_lock).is_ok_and(|lock| lock.try_lock().is_err()) {
+                        locked += 1;
+                    }
                     stream
                         .set_read_timeout(Some(Duration::from_secs(2)))
                         .unwrap();
@@ -364,17 +378,8 @@ fn project_import_uses_the_https_proxy_for_sheets() {
                 Err(error) => panic!("{error}"),
             }
         }
-        served
+        (served, locked)
     });
-    let mut home = common::prepare_step(
-        &Setup {
-            id: "sheet-https-proxy",
-            cli: &[],
-            files: &[ZONE, PLAIN],
-        },
-        tempfile::tempdir().unwrap(),
-        |_, _| {},
-    );
     common::with_env(&mut home, "https_proxy", &proxy);
     common::with_env(&mut home, "NO_PROXY", "");
     let (seen, _) = common::compare_live(
@@ -391,7 +396,7 @@ fn project_import_uses_the_https_proxy_for_sheets() {
     assert!(seen
         .stdout
         .contains("could not reach docs.google.com (URLError)"));
-    assert_eq!(server.join().unwrap(), 3);
+    assert_eq!(server.join().unwrap(), (3, 3));
 }
 
 #[test]
