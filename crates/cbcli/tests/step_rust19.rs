@@ -522,10 +522,10 @@ fn jobs_interview_gaps_matches_python() {
         &["jobs", "interview-gaps", "--top", "1"],
         "jobs.interview-gaps top scored",
     );
-    refused(
+    same(
         &scored,
         &["jobs", "interview-gaps", "--top=-1"],
-        "jobs.interview-gaps negative top",
+        "jobs.interview-gaps negative top, joined",
     );
     // The only scored company already has a sourced loop.
     let sourced = prepare_setup(&Setup {
@@ -662,7 +662,7 @@ fn prep_check_matches_python() {
         &["prep", "check", "Acme Co!", "--level", "5", "--json"],
         "prep.check unknown senior",
     );
-    refused(
+    same(
         &home,
         &[
             "prep",
@@ -671,7 +671,7 @@ fn prep_check_matches_python() {
             "--yes",
             "logistic,behavioral:readiness",
         ],
-        "invalid answers need the Python diagnostic",
+        "prep.check unknown answer",
     );
     let answers = home.data.join("answers.json");
     same(
