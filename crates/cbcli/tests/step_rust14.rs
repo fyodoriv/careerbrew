@@ -704,6 +704,159 @@ fn invalid_notification_queue_explains_recovery_before_writing() {
     );
 }
 
+/// Exit 2 with no event and no changed file, so no Python run is needed.
+fn assert_stops_unwritten(home: &Home, args: &[&str], label: &str) {
+    let tree = || {
+        let mut files = Vec::new();
+        walk(&home.data, &home.data, &mut files);
+        files.sort();
+        files
+    };
+    restore(home);
+    let before = tree();
+    let got = observe(home, args, &Side::Native);
+    assert_eq!(got.code, Some(2), "{label}: {got:?}");
+    assert!(got.events.is_empty(), "{label}: {got:?}");
+    assert_eq!(tree(), before, "{label}: wrote");
+}
+
+#[test]
+fn accepting_sources_python_rewrites_matches_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    const DOC: &str = "    - kind: doc\n      ref: https://docs.example.invalid/d/synthetic-plan\n";
+    let cases = [
+        // Added by hand after the proposal appeared, beside a doc link.
+        ("demo", "url", "https://example.invalid/notes", 0),
+        // Saved in another form: a channel id, a ticket link, a GitHub link.
+        ("demo", "chat", "#C0SYNTH1", 0),
+        (
+            "demo",
+            "tracker",
+            "https://tracker.example.invalid/browse/SYN-7",
+            0,
+        ),
+        (
+            "demo",
+            "repo",
+            "https://github.com/synth-owner/synth-repo/tree/main",
+            0,
+        ),
+        (
+            "demo",
+            "repo",
+            "https://github.com/pages/synth/site/index.html",
+            0,
+        ),
+        // The same source in another spelling, a link of another kind, a
+        // project that is gone.
+        (
+            "demo",
+            "tracker",
+            "https://tracker.example.invalid/browse/SYN-1",
+            2,
+        ),
+        (
+            "demo",
+            "repo",
+            "https://tracker.example.invalid/browse/SYN-9",
+            2,
+        ),
+        ("gone", "url", "https://example.invalid/other", 2),
+    ];
+    for (project, kind, reference, code) in cases {
+        let mut home = prepare_setup(&Setup {
+            id: "notify-source-forms",
+            cli: &[],
+            files: &[
+                (".plaintext", ""),
+                ("day/notifications.json", NOTIFICATIONS),
+            ],
+        });
+        let data = home._dir.path().join("snap/data");
+        std::fs::create_dir_all(data.join("work")).unwrap();
+        std::fs::write(
+            data.join("day/inbox.json"),
+            format!(
+                r#"{{"items":[{{"id":"in-2","type":"proposal","kind":"source","status":"open","data":{{"project":"{project}","kind":"{kind}","ref":"{reference}"}}}}]}}"#
+            ),
+        )
+        .unwrap();
+        std::fs::write(
+            data.join("work/projects.yaml"),
+            format!(
+                "projects:\n  demo:\n    sources:\n{DOC}    - kind: tracker\n      ref: SYN-1\n    - kind: url\n      ref: https://example.invalid/notes\n    proposed: []\n"
+            ),
+        )
+        .unwrap();
+        with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T09:00:00+00:00");
+        let (want, _) = compare_live(
+            &home,
+            &["notify", "act", "n-0003", "accept"],
+            true,
+            &format!("accept {kind} {reference} for {project}"),
+        );
+        assert_eq!(want.code, Some(code), "{kind} {reference}: {want:?}");
+    }
+}
+
+#[test]
+fn snoozing_across_a_clock_change_matches_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    for now in ["2026-11-01T01:30:00", "2027-03-14T01:30:00"] {
+        let mut home = prepare_setup(&Setup {
+            id: "notify-snooze-clock-change",
+            cli: &[],
+            files: &[
+                (".plaintext", ""),
+                ("settings.yaml", "timezone: America/Toronto\n"),
+                ("day/notifications.json", NOTIFICATIONS),
+                ("day/inbox.json", INBOX),
+            ],
+        });
+        with_env(&mut home, "CAREERBREW_NOW", now);
+        let (want, _) = compare_live(
+            &home,
+            &["notify", "act", "n-0004", "snooze"],
+            true,
+            &format!("snooze at {now}"),
+        );
+        assert_eq!(want.code, Some(0), "{want:?}");
+    }
+}
+
+#[test]
+fn notify_act_stops_on_records_no_command_writes() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "notify-damaged",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("day/notifications.json", NOTIFICATIONS),
+            ("day/inbox.json", INBOX),
+        ],
+    });
+    // The fixture's inbox items have no `type`.
+    for action in ["accept", "dismiss"] {
+        assert_stops_unwritten(&home, &["notify", "act", "n-0001", action], action);
+    }
+    assert_stops_unwritten(&home, &["notify", "act", "n-\u{e9}", "read"], "odd id");
+    let settings = prepare_setup(&Setup {
+        id: "notify-damaged-settings",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "notify_snooze_minutes: soon\n"),
+            ("day/notifications.json", NOTIFICATIONS),
+        ],
+    });
+    assert_stops_unwritten(
+        &settings,
+        &["notify", "act", "n-0004", "read"],
+        "unreadable notification setting",
+    );
+}
+
 #[test]
 fn notify_act_refuses_what_it_cannot_copy() {
     strict("2026-11-20T09:00:00");
@@ -722,9 +875,6 @@ fn notify_act_refuses_what_it_cannot_copy() {
         &format!("{NOTIFY_ACT} unknown id"),
     );
     for argv in [
-        // Accept and Dismiss of a suggestion decide the inbox item.
-        &["notify", "act", "n-0001", "accept"][..],
-        &["notify", "act", "n-0001", "dismiss"][..],
         // Closed rows and ordinary accept errors use the native queue lock.
         &["notify", "act", "n-0005", "dismiss"][..],
         &["notify", "act", "n-0004", "accept"][..],

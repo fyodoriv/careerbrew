@@ -738,35 +738,6 @@ pub(super) fn printable(text: &str) -> bool {
     !text.is_empty() && text.chars().all(|c| (' '..='~').contains(&c))
 }
 
-/// The local zone's UTC offset at `secs` since the epoch.
-fn zone_offset_at(secs: i64) -> Option<i32> {
-    let stamp = crate::events::stamp(u64::try_from(secs).ok()?);
-    let time = careerbrew_live::parse_time(&stamp)?;
-    let zone = careerbrew_feed::local_zone();
-    Some(
-        time.with_timezone(&zone)
-            .fixed_offset()
-            .offset()
-            .local_minus_utc(),
-    )
-}
-
-/// Python adds the snooze to the wall clock of a zoned `now` and takes the
-/// zone's offset then; the crate keeps `now`'s offset. They agree when the
-/// zone keeps one offset over the snooze (or the clock is pinned with an
-/// offset).
-fn snooze_clock_ok(minutes: i64) -> bool {
-    if clock_is_fixed() {
-        return true;
-    }
-    let now = careerbrew_feed::now();
-    let at = now.timestamp();
-    let offset = now.offset().local_minus_utc();
-    [at, at + (minutes + 120) * 60]
-        .iter()
-        .all(|secs| zone_offset_at(*secs) == Some(offset))
-}
-
 /// The lists `notify.act` reads from a row have the types it can change.
 fn row_lists_ok(row: &Canon) -> bool {
     let refs_ok = match get(row, "held_refs") {
@@ -806,7 +777,7 @@ fn accept_notification_suggestion(ctx: &Ctx, id: &str) -> careerbrew_live::Resul
     let unsupported = || {
         error(
             "UnsupportedSuggestion",
-            "unsupported notification suggestion",
+            "an unusable home folder or key file setting",
         )
     };
     let vault = super::rust16::inbox_vault().ok_or_else(unsupported)?;
@@ -822,20 +793,21 @@ fn accept_notification_suggestion(ctx: &Ctx, id: &str) -> careerbrew_live::Resul
         }
     };
     let stopped = |stop| match stop {
-        Stop::Refuse(_) => unsupported(),
+        Stop::Refuse(reason) => error("UnsupportedSuggestion", reason),
         Stop::Raise {
             class: "InboxError",
             message,
         } => careerbrew_live::notify_error(message),
         Stop::Raise { class, message } => error(class, message),
     };
-    let mut plan = inbox::decide_checked(
+    let mut plan = inbox::decide_with_sources(
         &store,
         &ctx.root,
         || Ok(careerbrew_live::stamp()),
         id,
         Action::AcceptNotification,
         checked,
+        Some(super::rust28absorb::accepted_source),
     )
     .map_err(stopped)?;
     plan.commit(&mut |event| super::rust16::inbox_event(ctx, event))
@@ -843,19 +815,37 @@ fn accept_notification_suggestion(ctx: &Ctx, id: &str) -> careerbrew_live::Resul
         .map_err(|_| error("InboxWriteError", "could not save the suggestion and inbox"))
 }
 
+/// A `notify.act` input no command writes: say what to do, before any write.
+fn notify_refusal(message: &str) -> Option<Outcome> {
+    Some(Outcome {
+        stdout: String::new(),
+        stderr: format!("error: {message}\n"),
+        code: 2,
+        emit_event: false,
+    })
+}
+
+const NOTIFY_SETTINGS: &str =
+    "a notification setting cannot be read, so correct it with careerbrew data edit settings.yaml.";
+const NOTIFY_SUGGESTION: &str = "the suggestion cannot be read, so restore day/inbox.json, day/notifications.json and the feed from a good backup.";
+
 fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     if !event_version_ok() {
-        return None;
+        return notify_refusal("CAREERBREW_VERSION is set, so unset it and try again.");
     }
     let id = args.text("id")?;
     let action = args.text("action")?;
-    if !printable(id) || !["read", "snooze", "dismiss", "accept"].contains(&action) {
-        return None;
+    if !["read", "snooze", "dismiss", "accept"].contains(&action) {
+        return None; // the argument parser's own error
+    }
+    if !printable(id) {
+        return notify_refusal(
+            "that is not a notification id, so copy one from careerbrew notify list.",
+        );
     }
     let root = &ctx.root;
-    let settings = read_yaml(root, "settings.yaml")?;
-    if !notify_settings_ok(&settings) {
-        return None;
+    if !read_yaml(root, "settings.yaml").is_some_and(|settings| notify_settings_ok(&settings)) {
+        return notify_refusal(NOTIFY_SETTINGS);
     }
     let invalid_state = || {
         Outcome {
@@ -882,35 +872,33 @@ fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     if let Some(row) = items.iter().find(|row| string(row, "id") == Some(id)) {
         if string(row, "kind") == Some("suggestion") && matches!(action, "accept" | "dismiss") {
             if !notify_inputs_ok(root) {
-                return None;
+                return notify_refusal(NOTIFY_SUGGESTION);
             }
-            let item_id = string(row, "item")?;
-            let inbox = read_json(root, "day/inbox.json")?;
+            let (Some(item_id), Some(inbox)) =
+                (string(row, "item"), read_json(root, "day/inbox.json"))
+            else {
+                return notify_refusal(NOTIFY_SUGGESTION);
+            };
             let items = match get(&inbox, "items") {
                 None => &[][..],
-                value => list(value)?,
+                value => match list(value) {
+                    Some(items) => items,
+                    None => return notify_refusal(NOTIFY_SUGGESTION),
+                },
             };
             if let Some(item) = items.iter().find(|item| {
                 string(item, "id") == Some(item_id) && string(item, "status") == Some("open")
             }) {
-                careerbrew_live::notify::cli_inbox_action(
+                if !careerbrew_live::notify::cli_inbox_action(
                     &careerbrew_setup::value::from_canon(item),
                     action,
-                )
-                .then_some(())?;
+                ) {
+                    return notify_refusal(NOTIFY_SUGGESTION);
+                }
             }
         }
-    } else {
-        super::rust16::pin_naive_clock(root)?;
-    }
-    if action == "snooze" {
-        let minutes = match get(&settings, "notify_snooze_minutes") {
-            None => 60,
-            value => int(value)?,
-        };
-        if !snooze_clock_ok(minutes) {
-            return None;
-        }
+    } else if super::rust16::pin_naive_clock(root).is_none() {
+        return notify_refusal("CAREERBREW_NOW is not a time, so unset it and try again.");
     }
     careerbrew_vault::write_mark::reset();
     let done = match careerbrew_live::notify::act_for_cli(root, id, action, |item| {
@@ -921,7 +909,12 @@ fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
             // Under the queue lock, the action may have already saved a row.
             // Report the failure without asking the launcher to retry it.
             let class = match error.class {
-                "UnsupportedSuggestion" if !careerbrew_vault::write_mark::started() => return None,
+                "UnsupportedSuggestion" if !careerbrew_vault::write_mark::started() => {
+                    return notify_refusal(&format!(
+                        "the suggestion was not applied because of {}, so check the inbox, projects and feed rule files.",
+                        error.message
+                    ))
+                }
                 "NotifyError" => "notifyerror",
                 "ValueError" => "valueerror",
                 "ProjectError" => "projecterror",

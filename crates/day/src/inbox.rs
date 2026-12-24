@@ -1302,6 +1302,10 @@ fn prepend_feed_rule_block(old: &str, added: &str, rule: &Canon, count: usize) -
     (rules.len() == count + 1 && rules.first() == Some(rule)).then_some(output)
 }
 
+/// `projects.add_source` for an accepted source, from a caller that reads
+/// references as Python does. It changes the projects map or raises.
+pub type AddSource = fn(&mut Pairs, &str, &str, &str) -> R<()>;
+
 /// The new state of one decision, built under the data locks.
 pub struct Plan<'s> {
     store: &'s Store<'s>,
@@ -1317,6 +1321,7 @@ pub struct Plan<'s> {
     locks: Vec<(PathBuf, File)>,
     tasks_changed: bool,
     projects_changed: bool,
+    source_rule: Option<AddSource>,
 }
 
 impl<'s> Plan<'s> {
@@ -1334,6 +1339,7 @@ impl<'s> Plan<'s> {
             locks: Vec::new(),
             tasks_changed: false,
             projects_changed: false,
+            source_rule: None,
         };
         plan.lock(root.join("day/inbox.lock"))?;
         plan.items = load(store, root)?.1;
@@ -1501,6 +1507,29 @@ impl<'s> Plan<'s> {
     /// accept path, which does nothing for a source added by hand meanwhile.
     fn add_source(&mut self, name: &str, kind: &str, reference: &str, skip_known: bool) -> R<()> {
         const KINDS: [&str; 6] = ["doc", "tracker", "repo", "chat", "memory", "url"];
+        if let Some(add) = self.source_rule.filter(|_| skip_known) {
+            // Python looks for the saved source before it reads the others.
+            let every = self.projects()?;
+            let known = every
+                .iter()
+                .find(|(k, _)| matches!(k, Canon::Str(k) if k == name))
+                .map(|(_, project)| list(project, "sources"))
+                .transpose()?
+                .is_some_and(|sources| {
+                    sources.iter().any(|source| {
+                        cstr(source, "kind") == Some(kind) && cstr(source, "ref") == Some(reference)
+                    })
+                });
+            if !known {
+                add(every, name, kind, reference)?;
+                self.projects_changed = true;
+                self.events.push(event(
+                    "work.project",
+                    vec![("action", "source"), ("status", "ok")],
+                ));
+            }
+            return Ok(());
+        }
         let unusual = Stop::Refuse("a project source that Python rewrites first");
         // A link of one kind given as another: Python rejects it by name.
         let wrong = wrong_kind(kind, reference);
@@ -2082,11 +2111,25 @@ pub fn decide_checked<'s>(
     action: Action<'_>,
     check: impl FnOnce(Option<&Canon>) -> R<()>,
 ) -> R<Plan<'s>> {
+    decide_with_sources(store, root, clock, id, action, check, None)
+}
+
+/// `decide_checked` that adds an accepted source with the caller's rule.
+pub fn decide_with_sources<'s>(
+    store: &'s Store<'s>,
+    root: &Path,
+    clock: impl FnOnce() -> R<String>,
+    id: &str,
+    action: Action<'_>,
+    check: impl FnOnce(Option<&Canon>) -> R<()>,
+    source_rule: Option<AddSource>,
+) -> R<Plan<'s>> {
     // Python checks an empty answer before it takes the inbox lock.
     if matches!(action, Action::Answer(text) if join_words(text).is_empty()) {
         return inbox_error("give an answer".to_owned());
     }
     let mut plan = Plan::open(store, root)?;
+    plan.source_rule = source_rule;
     check(plan.item(id))?;
     plan.now = clock()?;
     match action {

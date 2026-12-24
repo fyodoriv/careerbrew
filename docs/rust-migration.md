@@ -12965,12 +12965,11 @@ request. Notification actions that affect multiple records keep the inbox
 and task locks and stop locally on a write error. Task edits retain the saved
 YAML field order, and an already completed task leaves the suggestion open.
 
-The #1833 ledger has three open rows. Hosted Python comparisons covered
+The #1833 ledger has two open rows. Hosted Python comparisons covered
 terminal device sign-in, mixed mail and command sources, and live link
 opening with standup publication. They also covered all five forms of
 standard input and replay on handover. The remaining rows cover plugin
-routes outside the proven cases, notification state that can lose an
-action, and incomplete plugin installs.
+routes outside the proven cases and incomplete plugin installs.
 
 The console launcher buffers piped input in memory for the work commands that
 accept `-`. Native handlers for feed add, analyze and research, live start,
@@ -12992,7 +12991,10 @@ locally if it cannot finish after running a plugin command.
 
 The notification action reads the current inbox item while holding the queue
 lock. Project-source proposals use the same locked decision plan as
-`day accept`. Accepting a generated feed-rule suggestion puts its rule first
+`day accept`, and read the reference as `work project source` does: a source
+added by hand meanwhile stays, and another spelling takes its saved form.
+A snooze keeps the wall clock across a zone change. A record that no command
+writes stops the action with its next step, before any write. Accepting a generated feed-rule suggestion puts its rule first
 and keeps the comments in an existing block-style rules file. Inline lists
 are rewritten in the same order as Python. The feed
 is retriaged before the inbox and notification record the decision. A stale feed-task suggestion remains open if its analysis changed.

@@ -1940,6 +1940,20 @@ pub fn act_for_cli(
 
 type AcceptSuggestion<'a> = dyn Fn(&str) -> Result<()> + 'a;
 
+/// Python adds a snooze to the wall clock: a clock pinned with an offset keeps
+/// it, and a zoned clock takes the offset of the later wall time (`fold=0`).
+fn later(now_: DateTime<FixedOffset>, minutes: i64) -> Result<DateTime<FixedOffset>> {
+    let pinned = std::env::var("CAREERBREW_NOW")
+        .is_ok_and(|value| DateTime::parse_from_rfc3339(&value).is_ok());
+    let added = now_ + TimeDelta::minutes(minutes);
+    if pinned {
+        return Ok(added);
+    }
+    let wall = now_.naive_local() + TimeDelta::minutes(minutes);
+    careerbrew_memory::memory_sync::local_naive(careerbrew_feed::local_zone(), wall)
+        .ok_or_else(|| crate::error("ValueError", "the snooze time is out of range"))
+}
+
 fn act_inner(
     root: &Path,
     nid: &str,
@@ -1955,164 +1969,161 @@ fn act_inner(
         )));
     }
     let now_ = now();
-    let row =
-        locked(root, || {
-            let mut state = load(root)?;
-            let Some(index) = state["items"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .position(|row| text(field(row, "id")) == nid)
-            else {
-                return Err(notify_error(format!(
-                    "no notification {nid} (see: careerbrew notify list)"
-                )));
-            };
-            let mut row = state["items"][index].clone();
-            if action != "read" && !OPEN.contains(&text(field(&row, "status")).as_str()) {
-                return Err(notify_error(format!(
-                    "{nid} is already {}",
-                    text(field(&row, "status"))
-                )));
-            }
-            if action == "accept" && text(field(&row, "kind")) != "suggestion" {
-                return Err(notify_error(format!(
-                    "{nid} is not a suggestion: open it, snooze it, or dismiss it"
-                )));
-            }
-            if text(field(&row, "kind")) == "suggestion" && ["accept", "dismiss"].contains(&action)
-            {
-                let item = text(field(&row, "item"));
-                let open_item = inbox_load(root)?.into_iter().find(|item_| {
-                    text(field(item_, "id")) == item && text(field(item_, "status")) == "open"
-                });
-                let Some(open_item) = open_item else {
-                    row["status"] = json!("done");
-                    row["resolved"] = json!("decided");
-                    row["acted_at"] = json!(iso(now_));
-                    row["updated_at"] = json!(iso(now_));
-                    state["items"][index] = row;
-                    save(root, &state)?;
-                    return Err(notify_error(format!(
-                        "{nid}: the suggestion is already decided in the inbox; nothing changed"
-                    )));
-                };
-                if action == "accept"
-                    && text(field(&row, "kind")) == "suggestion"
-                    && text(field(&row, "sub")) == "goal"
-                    && via == "ui"
-                {
-                    inbox_decide_ui(root, &item).map_err(|error| notify_error(error.message))?;
-                } else if let Some(apply) = accept_suggestion.as_ref().filter(|_| {
-                    action == "accept"
-                        && matches!(open_item["kind"].as_str(), Some("source" | "feed-rule"))
-                }) {
-                    apply(&item)?;
-                } else {
-                    let cli = accept_suggestion.is_some();
-                    inbox_decide_checked(root, &item, action, false, cli).map_err(|error| {
-                        if cli && error.class == "ValueError" {
-                            error
-                        } else {
-                            notify_error(error.message)
-                        }
-                    })?;
-                }
-            }
-            let deferred_refs = row["held_refs"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(|value| text(Some(value)))
-                .chain(
-                    row["snoozed_until_by_ref"]
-                        .as_object()
-                        .into_iter()
-                        .flat_map(|refs| refs.keys())
-                        .cloned(),
-                )
-                .collect::<BTreeSet<_>>();
-            let partial = selected_refs.is_some_and(|selected| {
-                !deferred_refs.is_empty()
-                    && !selected.iter().any(|ref_| deferred_refs.contains(ref_))
+    let row = locked(root, || {
+        let mut state = load(root)?;
+        let Some(index) = state["items"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .position(|row| text(field(row, "id")) == nid)
+        else {
+            return Err(notify_error(format!(
+                "no notification {nid} (see: careerbrew notify list)"
+            )));
+        };
+        let mut row = state["items"][index].clone();
+        if action != "read" && !OPEN.contains(&text(field(&row, "status")).as_str()) {
+            return Err(notify_error(format!(
+                "{nid} is already {}",
+                text(field(&row, "status"))
+            )));
+        }
+        if action == "accept" && text(field(&row, "kind")) != "suggestion" {
+            return Err(notify_error(format!(
+                "{nid} is not a suggestion: open it, snooze it, or dismiss it"
+            )));
+        }
+        if text(field(&row, "kind")) == "suggestion" && ["accept", "dismiss"].contains(&action) {
+            let item = text(field(&row, "item"));
+            let open_item = inbox_load(root)?.into_iter().find(|item_| {
+                text(field(item_, "id")) == item && text(field(item_, "status")) == "open"
             });
-            let deferred_popup = if row.get("held_refs").is_some() {
-                "held:project"
-            } else {
-                "held:snooze"
+            let Some(open_item) = open_item else {
+                row["status"] = json!("done");
+                row["resolved"] = json!("decided");
+                row["acted_at"] = json!(iso(now_));
+                row["updated_at"] = json!(iso(now_));
+                state["items"][index] = row;
+                save(root, &state)?;
+                return Err(notify_error(format!(
+                    "{nid}: the suggestion is already decided in the inbox; nothing changed"
+                )));
             };
-            match action {
-                "read" => {
-                    if OPEN.contains(&text(field(&row, "status")).as_str()) && partial {
-                        row["status"] = json!("new");
-                        row["popup"] = json!(deferred_popup);
-                        row["popup_id"] = json!("");
-                    } else if OPEN.contains(&text(field(&row, "status")).as_str()) {
-                        row["status"] = json!("read");
+            if action == "accept"
+                && text(field(&row, "kind")) == "suggestion"
+                && text(field(&row, "sub")) == "goal"
+                && via == "ui"
+            {
+                inbox_decide_ui(root, &item).map_err(|error| notify_error(error.message))?;
+            } else if let Some(apply) = accept_suggestion.as_ref().filter(|_| {
+                action == "accept"
+                    && matches!(open_item["kind"].as_str(), Some("source" | "feed-rule"))
+            }) {
+                apply(&item)?;
+            } else {
+                let cli = accept_suggestion.is_some();
+                inbox_decide_checked(root, &item, action, false, cli).map_err(|error| {
+                    if cli && error.class == "ValueError" {
+                        error
+                    } else {
+                        notify_error(error.message)
                     }
-                }
-                "snooze" => {
-                    if partial {
-                        let mut snoozed = row["snoozed_until_by_ref"]
-                            .as_object()
-                            .cloned()
-                            .unwrap_or_default();
-                        for ref_ in selected_refs.unwrap_or(&[]) {
-                            snoozed.insert(
-                                ref_.clone(),
-                                json!(iso(now_
-                                    + TimeDelta::minutes(setting_i64(
-                                        root,
-                                        "notify_snooze_minutes",
-                                        60
-                                    )?))),
-                            );
-                        }
-                        row["status"] = json!("new");
-                        row["popup"] = json!(deferred_popup);
-                        row["popup_id"] = json!("");
-                        row["snoozed_until_by_ref"] = json!(snoozed);
-                    } else {
-                        row["status"] = json!("snoozed");
-                        row["snooze_until"] = json!(iso(now_
-                            + TimeDelta::minutes(setting_i64(root, "notify_snooze_minutes", 60)?)));
-                        row["popup"] = Value::Null;
-                    }
-                    let snoozes = row["snoozes"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .cloned()
-                        .chain([json!(iso(now_))])
-                        .collect::<Vec<_>>();
-                    row["snoozes"] = json!(snoozes
-                        .into_iter()
-                        .rev()
-                        .take(10)
-                        .collect::<Vec<_>>()
-                        .into_iter()
-                        .rev()
-                        .collect::<Vec<_>>());
-                }
-                _ => {
-                    row["status"] = json!(if action == "accept" {
-                        "done"
-                    } else {
-                        "dismissed"
-                    });
-                    row["resolved"] = json!(if action == "accept" {
-                        "accepted"
-                    } else {
-                        "dismissed"
-                    });
+                })?;
+            }
+        }
+        let deferred_refs = row["held_refs"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|value| text(Some(value)))
+            .chain(
+                row["snoozed_until_by_ref"]
+                    .as_object()
+                    .into_iter()
+                    .flat_map(|refs| refs.keys())
+                    .cloned(),
+            )
+            .collect::<BTreeSet<_>>();
+        let partial = selected_refs.is_some_and(|selected| {
+            !deferred_refs.is_empty() && !selected.iter().any(|ref_| deferred_refs.contains(ref_))
+        });
+        let deferred_popup = if row.get("held_refs").is_some() {
+            "held:project"
+        } else {
+            "held:snooze"
+        };
+        match action {
+            "read" => {
+                if OPEN.contains(&text(field(&row, "status")).as_str()) && partial {
+                    row["status"] = json!("new");
+                    row["popup"] = json!(deferred_popup);
+                    row["popup_id"] = json!("");
+                } else if OPEN.contains(&text(field(&row, "status")).as_str()) {
+                    row["status"] = json!("read");
                 }
             }
-            row["acted_at"] = json!(iso(now_));
-            row["updated_at"] = json!(iso(now_));
-            state["items"][index] = row.clone();
-            save(root, &state)?;
-            Ok(row)
-        })?;
+            "snooze" => {
+                if partial {
+                    let mut snoozed = row["snoozed_until_by_ref"]
+                        .as_object()
+                        .cloned()
+                        .unwrap_or_default();
+                    for ref_ in selected_refs.unwrap_or(&[]) {
+                        snoozed.insert(
+                            ref_.clone(),
+                            json!(iso(later(
+                                now_,
+                                setting_i64(root, "notify_snooze_minutes", 60)?
+                            )?)),
+                        );
+                    }
+                    row["status"] = json!("new");
+                    row["popup"] = json!(deferred_popup);
+                    row["popup_id"] = json!("");
+                    row["snoozed_until_by_ref"] = json!(snoozed);
+                } else {
+                    row["status"] = json!("snoozed");
+                    row["snooze_until"] = json!(iso(later(
+                        now_,
+                        setting_i64(root, "notify_snooze_minutes", 60)?
+                    )?));
+                    row["popup"] = Value::Null;
+                }
+                let snoozes = row["snoozes"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .cloned()
+                    .chain([json!(iso(now_))])
+                    .collect::<Vec<_>>();
+                row["snoozes"] = json!(snoozes
+                    .into_iter()
+                    .rev()
+                    .take(10)
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .rev()
+                    .collect::<Vec<_>>());
+            }
+            _ => {
+                row["status"] = json!(if action == "accept" {
+                    "done"
+                } else {
+                    "dismissed"
+                });
+                row["resolved"] = json!(if action == "accept" {
+                    "accepted"
+                } else {
+                    "dismissed"
+                });
+            }
+        }
+        row["acted_at"] = json!(iso(now_));
+        row["updated_at"] = json!(iso(now_));
+        state["items"][index] = row.clone();
+        save(root, &state)?;
+        Ok(row)
+    })?;
     emit(
         root,
         "notify.act",
