@@ -563,12 +563,19 @@ fn focus_by_kind(ctx: &Ctx, goal: &Value) -> Result<Value> {
             card_topics.extend(strings(&["behavioural", "leadership"]));
             card_topics.extend(topics);
             let patterns = if in_topics.is_empty() { all } else { in_topics };
+            let why = match &company {
+                Some(name) if !interview.known => format!(
+                    "shared default loop for {name}. Ask the careerbrew-company-research skill to research this company."
+                ),
+                Some(name) => format!("{name} interview loop"),
+                None => "the interview loop".to_owned(),
+            };
             Ok(json!({
                 "patterns": patterns,
                 "card_topics": card_topics,
                 "activities": activities,
                 "loop": steps,
-                "why": format!("{} interview loop", company.unwrap_or_else(|| "the".into())),
+                "why": why,
             }))
         }
         "learn" => {

@@ -20,8 +20,8 @@
 //! - `git config` cannot run or prints text that is not UTF-8 (since
 //!   rust-29n an empty email prints Python's `ValueError` line natively,
 //!   after the `--plugin` install, as `no_email` shows);
-//! - `--repos` is not an absolute plain path once `~` is expanded, a repo
-//!   path is not UTF-8, or a folder under it cannot be listed;
+//! - the repository search uses a special root spelling, a path is not
+//!   UTF-8 or a folder under it cannot be listed;
 //! - the manifest's policy, `allowed_connectors` or `connector_defaults`
 //!   has a shape Python would read another way, or a tool name holds a dot
 //!   or a character that is not printable ASCII;
@@ -32,9 +32,7 @@
 //!   changes, a run page reads differently (`unowned::summaries`), or the
 //!   clock or zone could differ from Python's.
 //!
-//! Once a plugin folder is installed, a later refusal leaves it installed;
-//! Python then skips the install (`plugins.installed()` is not empty) and
-//! ends in the same state.
+//! Once writes start, a later failure stops locally.
 use super::super::machine_facts;
 use super::super::plugin_install;
 use super::super::rust28c_policy::guide;
@@ -101,28 +99,20 @@ fn get<'a>(pairs: &'a [(Canon, Canon)], key: &str) -> Option<&'a Canon> {
         .map(|(_, v)| v)
 }
 
-/// Python's truth value of a JSON-like value.
-fn truthy(v: &Value) -> bool {
-    match v {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0),
-        Value::String(t) => !t.is_empty(),
-        Value::Array(a) => !a.is_empty(),
-        Value::Object(m) => !m.is_empty(),
+/// The spelling retained by Python's `Path` for a repository search root.
+fn repos_path(path: &str) -> Option<PathBuf> {
+    if path.contains('\0') || (path.starts_with("//") && !path.starts_with("///")) {
+        return None;
     }
-}
-
-/// True when `pathlib.Path` prints `path` unchanged.
-fn plain_path(path: &str) -> bool {
-    path.starts_with('/')
-        && !path.contains('\0')
-        && !(path.contains("//")
-            || path.contains("/./")
-            || path.contains("/../")
-            || path.ends_with("/.")
-            || path.ends_with("/..")
-            || (path.len() > 1 && path.ends_with('/')))
+    let normalized: PathBuf = Path::new(path)
+        .components()
+        .filter(|part| *part != std::path::Component::CurDir)
+        .collect();
+    Some(if normalized.as_os_str().is_empty() {
+        PathBuf::from(".")
+    } else {
+        normalized
+    })
 }
 
 /// `cli._git_config(key)`: `git config --get key`, stripped; None when git
@@ -165,7 +155,11 @@ fn find_repos(root: &Path) -> Option<Vec<PathBuf>> {
                 let path = entry.ok()?.path();
                 let name = path.file_name()?.to_str()?.to_owned();
                 if path.is_dir() && !name.starts_with('.') {
-                    kids.push(path);
+                    kids.push(if dir == Path::new(".") {
+                        path.strip_prefix(".").ok()?.to_path_buf()
+                    } else {
+                        path
+                    });
                 }
             }
             kids.sort();
@@ -181,56 +175,53 @@ fn tool_ok(tool: &str) -> bool {
     !tool.is_empty() && !tool.contains('.') && tool.bytes().all(|b| (b' '..=b'~').contains(&b))
 }
 
-/// `list(pol.get("allowed_connectors") or (manifest.get("connector_defaults")
-/// or {}).keys())`; None for a shape Python reads another way.
-fn tools_of(manifest: &Value) -> Option<Vec<String>> {
-    let pol = match manifest.get("policy") {
-        None => json!({}),
-        Some(v) if !truthy(v) => json!({}),
-        Some(v @ Value::Object(_)) => v.clone(),
-        Some(_) => return None,
-    };
-    let tools: Vec<String> = match pol.get("allowed_connectors") {
-        Some(v) if truthy(v) => v
-            .as_array()?
-            .iter()
-            .map(|t| t.as_str().map(str::to_owned))
-            .collect::<Option<_>>()?,
-        _ => match manifest.get("connector_defaults") {
-            None => Vec::new(),
-            Some(v) if !truthy(v) => Vec::new(),
-            // The manifest map is read sorted; Python keeps the file's
-            // order, so more than one key is left to Python.
-            Some(Value::Object(map)) if map.len() == 1 => map.keys().cloned().collect(),
-            Some(_) => return None,
-        },
-    };
-    tools.iter().all(|t| tool_ok(t)).then_some(tools)
+fn connector_map(value: Option<&Canon>) -> Option<&[(Canon, Canon)]> {
+    match value {
+        None => Some(&[]),
+        Some(v) if !super::super::rust24::truthy(v) => Some(&[]),
+        Some(Canon::Map(pairs)) => Some(pairs),
+        _ => None,
+    }
 }
 
-/// `connectors.plugin_defaults(tool)` for one plugin, without `token_page`;
-/// None for a shape Python reads another way.
-fn defaults_of(manifest: &Value, tool: &str) -> Option<Vec<(String, Value)>> {
-    let all = match manifest.get("connector_defaults") {
-        None => return Some(Vec::new()),
-        Some(v) if !truthy(v) => return Some(Vec::new()),
-        Some(Value::Object(map)) => map,
-        Some(_) => return None,
+/// The company plugin chooses the tools, in manifest order.
+fn tools_of(manifest: &[(Canon, Canon)]) -> Option<Vec<String>> {
+    let policy = connector_map(get(manifest, "policy"))?;
+    let configured = get(policy, "allowed_connectors");
+    let tools = if configured.is_some_and(super::super::rust24::truthy) {
+        let Canon::List(items) = configured? else {
+            return None;
+        };
+        items.iter()
+    } else {
+        return connector_map(get(manifest, "connector_defaults"))?
+            .iter()
+            .map(|(key, _)| tool_name(key))
+            .collect();
     };
-    match all.get(tool) {
-        None => Some(Vec::new()),
-        Some(v) if !truthy(v) => Some(Vec::new()),
-        Some(Value::Object(map)) => {
-            let kept: Vec<(String, Value)> = map
-                .iter()
-                .filter(|(k, _)| k.as_str() != "token_page")
-                .map(|(k, v)| (k.clone(), v.clone()))
-                .collect();
-            // Read sorted (see `tools_of`): one key keeps Python's order.
-            (kept.len() <= 1).then_some(kept)
+    tools.map(tool_name).collect()
+}
+
+fn tool_name(value: &Canon) -> Option<String> {
+    let Canon::Str(value) = value else {
+        return None;
+    };
+    tool_ok(value).then(|| value.clone())
+}
+
+/// First plugin to supply a field wins. Keep the YAML order of new fields.
+fn defaults_of(manifests: &[Vec<(Canon, Canon)>], tool: &str) -> Option<Vec<(String, Canon)>> {
+    let mut out = Vec::new();
+    for manifest in manifests {
+        let defaults = connector_map(get(manifest, "connector_defaults"))?;
+        for (key, value) in connector_map(get(defaults, tool))? {
+            let Canon::Str(key) = key else { return None };
+            if key != "token_page" && !out.iter().any(|(saved, _)| saved == key) {
+                out.push((key.clone(), value.clone()));
+            }
         }
-        Some(_) => None,
     }
+    Some(out)
 }
 
 /// Python's `repr` of a list of plain strings, or None when a string needs
@@ -249,26 +240,12 @@ fn py_list(items: &[String]) -> Option<String> {
     Some(format!("[{}]", out.join(", ")))
 }
 
-/// True when `out/reports` holds only plain files (Python unlinks each).
-fn reports_plain(ctx: &Ctx) -> Option<()> {
-    let Ok(entries) = std::fs::read_dir(reports_folder(ctx)) else {
-        return Some(());
-    };
-    for entry in entries {
-        let meta = std::fs::symlink_metadata(entry.ok()?.path()).ok()?;
-        if !meta.is_file() {
-            return None;
-        }
-    }
-    Some(())
-}
-
 /// `machine.yaml` as `set_role("corporate")` writes it: `{**info(), "role":
 /// "corporate", "label": info().get("label") or "corporate"}`; None for a
 /// file or label Python could read another way.
 fn machine_yaml(store: &careerbrew_vault::store::Store, ctx: &Ctx) -> Option<String> {
     let path = ctx.root.join("machine.yaml");
-    let mut pairs = match store.read_yaml(&path, Canon::Map(Vec::new()), true).ok()? {
+    let mut pairs = match store.read_yaml(&path, Canon::Map(Vec::new()), false).ok()? {
         Canon::Map(pairs) => pairs,
         Canon::Null => Vec::new(),
         _ => return None,
@@ -492,32 +469,30 @@ fn summary(run: &Run, page: &str, seq: i64, terms: &[String]) -> String {
 /// install when `--plugin` names one and none is installed.
 struct Company {
     name: String,
-    manifest: Value,
     install: Option<plugin_install::Prepared>,
 }
 
-fn company(args: &Parsed, ctx: &Ctx) -> Option<Company> {
-    let installed = machine_facts::plugins()?;
+fn company(
+    args: &Parsed,
+    ctx: &Ctx,
+    installed: &[careerbrew_setup::plugins::Installed],
+) -> Option<Company> {
     if let Some(first) = installed.first() {
         return Some(Company {
             name: first.name.clone(),
-            manifest: first.manifest.clone(),
             install: None,
         });
     }
-    let prepared = plugin_install::prepare(ctx, opt(args, "plugin")?, false)?;
-    // Defaults can affect report mode or clock settings before setup.
-    if let Some(Value::Object(defaults)) = prepared.manifest.get("settings_defaults") {
-        if defaults
-            .keys()
-            .any(|key| key != "ladder" && key != "target_level")
-        {
-            return None;
-        }
-    }
+    let source = opt(args, "plugin")?;
+    let local = crate::events::expand_user(source, std::env::var("HOME").ok())?;
+    let local = std::env::current_dir().ok()?.join(local);
+    let prepared = if local.is_dir() {
+        plugin_install::prepare(ctx, local.to_str()?, false)?
+    } else {
+        super::super::plugin_git::prepare_new_user(ctx, source)?
+    };
     Some(Company {
         name: prepared.name.clone(),
-        manifest: prepared.manifest.clone(),
         install: Some(prepared),
     })
 }
@@ -587,7 +562,21 @@ fn run_checked(args: &Parsed, ctx: &Ctx, writing: &mut bool) -> Option<Outcome> 
     let bug = bug_command()?;
 
     // Every input is read and checked before the first write.
-    let company = company(args, ctx)?;
+    let installed = machine_facts::plugins()?;
+    if installed.is_empty() && opt(args, "plugin").is_none() {
+        if opt(args, "email").is_none() {
+            git_config("user.email")?;
+        }
+        if opt(args, "name").is_none() {
+            git_config("user.name")?;
+        }
+        return ctx.python_error(
+            "machine.new-user",
+            "valueerror",
+            "install the company plugin first: careerbrew plugin add <its git URL or folder>",
+        );
+    }
+    let company = company(args, ctx, &installed)?;
     let email = match opt(args, "email") {
         Some(text) => text.to_owned(),
         None => git_config("user.email")?,
@@ -623,15 +612,30 @@ fn run_checked(args: &Parsed, ctx: &Ctx, writing: &mut bool) -> Option<Outcome> 
     let github_user = opt(args, "github_user").unwrap_or("").to_owned();
     let repos_arg = args.text("repos").unwrap_or("~/apps");
     let repos_root = crate::events::expand_user(repos_arg, std::env::var("HOME").ok())?;
-    if !plain_path(&repos_root) {
-        return None;
-    }
-    let repos = find_repos(Path::new(&repos_root))?;
+    let repos = find_repos(&repos_path(&repos_root)?)?;
     let repo_texts: Vec<String> = repos
         .iter()
         .map(|p| p.to_str().map(str::to_owned))
         .collect::<Option<_>>()?;
-    let tools = tools_of(&company.manifest)?;
+    let manifests = installed
+        .iter()
+        .map(|plugin| plugin.root.as_path())
+        .chain(company.install.iter().map(|plugin| plugin.source.as_path()))
+        .map(|root| {
+            match store
+                .read_yaml(
+                    &root.join(careerbrew_setup::plugins::MANIFEST),
+                    Canon::Null,
+                    false,
+                )
+                .ok()?
+            {
+                Canon::Map(pairs) => Some(pairs),
+                _ => None,
+            }
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let tools = tools_of(manifests.first()?)?;
     let prefix = format!(
         "careerbrew.p-{}",
         &careerbrew_vault::helpers::digest(&[s(&company.name)]).ok()?[..6]
@@ -643,8 +647,8 @@ fn run_checked(args: &Parsed, ctx: &Ctx, writing: &mut bool) -> Option<Outcome> 
             (s("kind"), s(tool)),
             (s("token"), s(&format!("keychain:{prefix}.{tool}"))),
         ];
-        for (k, v) in defaults_of(&company.manifest, tool)? {
-            put(&mut c, &k, value::to_canon(&v));
+        for (k, v) in defaults_of(&manifests, tool)? {
+            put(&mut c, &k, v);
         }
         if tool == "jira" {
             put(&mut c, "email", s(&email));
@@ -705,11 +709,13 @@ fn run_checked(args: &Parsed, ctx: &Ctx, writing: &mut bool) -> Option<Outcome> 
     )]);
     let sources_text = crate::pyyaml::safe_dump(&sources)?;
     let corporate = careerbrew_setup::machine::role().ok()? == "corporate";
-    let machine_text = if corporate {
+    let transition = if corporate {
         None
     } else {
-        reports_plain(ctx)?;
-        Some(machine_yaml(&store, ctx)?)
+        match super::super::rust07::corporate_transition(ctx, &store)? {
+            Ok(plan) => Some((plan, machine_yaml(&store, ctx)?)),
+            Err(message) => return ctx.python_error("machine.new-user", "roleerror", &message),
+        }
     };
 
     let prof_path = ctx.root.join("profile.yaml");
@@ -736,14 +742,11 @@ fn run_checked(args: &Parsed, ctx: &Ctx, writing: &mut bool) -> Option<Outcome> 
             .next()
             .unwrap_or_default(),
     };
-    if let Some(text) = &machine_text {
-        careerbrew_setup::machine::set_role("corporate", "").ok()?;
-        // The setup crate writes its keys sorted; Python keeps the file's
-        // order, then `role`, then `label`.
+    if let Some((plan, text)) = transition {
+        plan.apply(&ctx.root, &store)?;
         store
-            .write_text(&ctx.root.join("machine.yaml"), text)
+            .write_text(&ctx.root.join("machine.yaml"), &text)
             .ok()?;
-        // The corporate role change can replace an untouched example profile.
         prof = read_profile()?;
     }
     let placeholder = |v: Option<&Canon>, word: &str| match v {

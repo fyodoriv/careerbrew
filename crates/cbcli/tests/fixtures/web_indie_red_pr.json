@@ -1,0 +1,161 @@
+{
+  "answers": [
+    "{\"generated_at\": \"2026-11-20T10:00:00+00:00\", \"projects\": [{\"id\": \"sample-live\", \"path_exists\": true, \"read_at\": \"2026-11-20T10:00:00+00:00\", \"cached\": false, \"users\": {\"value\": null, \"source\": \"\", \"why\": \"no source: careerbrew indie bet sample-live --users-command '<command that prints the count>' (PostHog, D1, a script) or --users N\"}, \"mrr\": {\"value\": null, \"source\": \"\", \"why\": \"no source: careerbrew indie bet sample-live --mrr-stripe keychain:<item> (read-only key), --mrr-command '<command>', or --mrr N\"}, \"revenue\": {\"value\": null, \"source\": \"\", \"why\": \"no income recorded for 2026-10: careerbrew indie income --yes --month 2026-10 --amount N --bet sample-live\", \"month\": \"2026-10\"}, \"open_source\": {\"value\": true, \"source\": \"gh\", \"why\": \"\", \"visibility\": \"public\"}, \"license\": {\"value\": \"Apache-2.0\", \"source\": \"gh\", \"why\": \"\"}, \"ci\": {\"value\": \"free (public repo)\", \"source\": \"gh\", \"why\": \"\", \"status\": \"red\", \"workflows\": 1, \"branch\": \"main\"}, \"rust\": {\"value\": true, \"source\": \"gh\", \"why\": \"\", \"share_pct\": 72.5}, \"stars\": {\"value\": 17, \"source\": \"gh\", \"why\": \"\"}, \"open_prs\": {\"value\": 3, \"source\": \"gh\", \"why\": \"\"}, \"outside_authors\": {\"value\": 1, \"source\": \"gh\", \"why\": \"\", \"of_recent\": 50}, \"release\": {\"value\": \"v0.1.0\", \"source\": \"gh\", \"why\": \"\", \"at\": \"2026-11-18T12:00:00Z\"}, \"tasks\": {\"value\": \"tasks-md\", \"source\": \"TASKS.md\", \"why\": \"\", \"open\": {\"value\": 3, \"source\": \"TASKS.md\", \"why\": \"\"}}, \"bet\": {\"value\": \"active\", \"source\": \"indie bets\", \"why\": \"\", \"kind\": \"product\", \"hypothesis\": \"Synthetic interest increases\", \"metric\": \"readers\", \"success\": 5, \"pivot\": 1, \"lacks\": [], \"held\": false, \"reading\": \"no-data\", \"reading_at\": \"\", \"reading_change_pct\": null, \"deadline\": \"2026-11-28\", \"days_left\": 8}, \"goal\": {\"value\": \"Publish the sample\", \"source\": \"VISION.md\", \"why\": \"\"}, \"next\": {\"kind\": \"red_pr\", \"number\": 14, \"do\": \"fix failing checks on PR #14\"}, \"last_commit\": {\"value\": \"2026-11-18T14:00:00+02:00\", \"source\": \"git\", \"why\": \"\", \"days\": 1}, \"outcomes\": {\"value\": 1, \"source\": \"git (feat, fix, perf)\", \"why\": \"\", \"days\": 28}, \"agent_hours\": {\"value\": 2.5, \"source\": \"indie end\", \"why\": \"\", \"days\": 28, \"per_outcome\": 2.5}, \"attention\": {\"level\": \"now\", \"label\": \"needs you now\", \"reasons\": [\"CI is red on the default branch\", \"no users or revenue source\"]}}], \"totals\": {\"projects\": 1, \"users\": null, \"mrr\": null, \"revenue\": null, \"open_source\": 1, \"ci_green\": 0, \"rust\": 1, \"open_tasks\": 3, \"outcomes\": 1, \"agent_hours\": 2.5, \"needs_you\": 1}, \"cache_hours\": 6.0, \"goal\": {\"set\": true, \"by\": \"2027-01-31\", \"month\": \"2026-10\", \"percent\": 50.0, \"previous_percent\": 12.5, \"months_recorded\": 2}}",
+    "{\"generated_at\": \"2026-11-20T10:00:00+00:00\", \"projects\": [{\"id\": \"sample-live\", \"path_exists\": true, \"read_at\": \"2026-11-20T10:00:00+00:00\", \"cached\": true, \"users\": {\"value\": null, \"source\": \"\", \"why\": \"no source: careerbrew indie bet sample-live --users-command '<command that prints the count>' (PostHog, D1, a script) or --users N\"}, \"mrr\": {\"value\": null, \"source\": \"\", \"why\": \"no source: careerbrew indie bet sample-live --mrr-stripe keychain:<item> (read-only key), --mrr-command '<command>', or --mrr N\"}, \"revenue\": {\"value\": null, \"source\": \"\", \"why\": \"no income recorded for 2026-10: careerbrew indie income --yes --month 2026-10 --amount N --bet sample-live\", \"month\": \"2026-10\"}, \"open_source\": {\"value\": true, \"source\": \"gh\", \"why\": \"\", \"visibility\": \"public\"}, \"license\": {\"value\": \"Apache-2.0\", \"source\": \"gh\", \"why\": \"\"}, \"ci\": {\"value\": \"free (public repo)\", \"source\": \"gh\", \"why\": \"\", \"status\": \"red\", \"workflows\": 1, \"branch\": \"main\"}, \"rust\": {\"value\": true, \"source\": \"gh\", \"why\": \"\", \"share_pct\": 72.5}, \"stars\": {\"value\": 17, \"source\": \"gh\", \"why\": \"\"}, \"open_prs\": {\"value\": 3, \"source\": \"gh\", \"why\": \"\"}, \"outside_authors\": {\"value\": 1, \"source\": \"gh\", \"why\": \"\", \"of_recent\": 50}, \"release\": {\"value\": \"v0.1.0\", \"source\": \"gh\", \"why\": \"\", \"at\": \"2026-11-18T12:00:00Z\"}, \"tasks\": {\"value\": \"tasks-md\", \"source\": \"TASKS.md\", \"why\": \"\", \"open\": {\"value\": 3, \"source\": \"TASKS.md\", \"why\": \"\"}}, \"bet\": {\"value\": \"active\", \"source\": \"indie bets\", \"why\": \"\", \"kind\": \"product\", \"hypothesis\": \"Synthetic interest increases\", \"metric\": \"readers\", \"success\": 5, \"pivot\": 1, \"lacks\": [], \"held\": false, \"reading\": \"no-data\", \"reading_at\": \"\", \"reading_change_pct\": null, \"deadline\": \"2026-11-28\", \"days_left\": 8}, \"goal\": {\"value\": \"Publish the sample\", \"source\": \"VISION.md\", \"why\": \"\"}, \"next\": {\"kind\": \"red_pr\", \"number\": 14, \"do\": \"fix failing checks on PR #14\"}, \"last_commit\": {\"value\": \"2026-11-18T14:00:00+02:00\", \"source\": \"git\", \"why\": \"\", \"days\": 1}, \"outcomes\": {\"value\": 1, \"source\": \"git (feat, fix, perf)\", \"why\": \"\", \"days\": 28}, \"agent_hours\": {\"value\": 2.5, \"source\": \"indie end\", \"why\": \"\", \"days\": 28, \"per_outcome\": 2.5}, \"attention\": {\"level\": \"now\", \"label\": \"needs you now\", \"reasons\": [\"CI is red on the default branch\", \"no users or revenue source\"]}}], \"totals\": {\"projects\": 1, \"users\": null, \"mrr\": null, \"revenue\": null, \"open_source\": 1, \"ci_green\": 0, \"rust\": 1, \"open_tasks\": 3, \"outcomes\": 1, \"agent_hours\": 2.5, \"needs_you\": 1}, \"cache_hours\": 6.0, \"goal\": {\"set\": true, \"by\": \"2027-01-31\", \"month\": \"2026-10\", \"percent\": 50.0, \"previous_percent\": 12.5, \"months_recorded\": 2}}"
+  ],
+  "cache": {
+    "github": {
+      "visibility": "PUBLIC",
+      "stargazerCount": 17,
+      "owner": {
+        "login": "sample"
+      },
+      "licenseInfo": {
+        "spdxId": "Apache-2.0"
+      },
+      "defaultBranchRef": {
+        "name": "main",
+        "target": {
+          "statusCheckRollup": {
+            "state": "FAILURE"
+          }
+        }
+      },
+      "languages": {
+        "totalSize": 200,
+        "edges": [
+          {
+            "size": 145,
+            "node": {
+              "name": "Rust"
+            }
+          }
+        ]
+      },
+      "latestRelease": {
+        "tagName": "v0.1.0",
+        "publishedAt": "2026-11-18T12:00:00Z"
+      },
+      "pullRequests": {
+        "totalCount": 3
+      },
+      "issues": {
+        "nodes": [
+          {
+            "author": {
+              "login": "sample"
+            }
+          },
+          {
+            "author": {
+              "login": "new-reader"
+            }
+          },
+          {
+            "author": {
+              "login": "new-reader"
+            }
+          }
+        ]
+      },
+      "taskIssues": {
+        "totalCount": 4
+      },
+      "workflows": {
+        "entries": [
+          {
+            "name": "ci.yml"
+          }
+        ]
+      }
+    },
+    "users": null,
+    "mrr": null,
+    "read_at": "2026-11-20T10:00:00+00:00"
+  },
+  "count": 5,
+  "red": {
+    "data": {
+      "search": {
+        "nodes": [
+          {
+            "number": 11,
+            "viewerDidAuthor": false,
+            "state": "OPEN",
+            "repository": {
+              "nameWithOwner": "sample/work"
+            },
+            "commits": {
+              "nodes": [
+                {
+                  "commit": {
+                    "statusCheckRollup": {
+                      "state": "FAILURE"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "number": 12,
+            "viewerDidAuthor": true,
+            "state": "OPEN",
+            "repository": {
+              "nameWithOwner": "sample/other"
+            },
+            "commits": {
+              "nodes": [
+                {
+                  "commit": {
+                    "statusCheckRollup": {
+                      "state": "FAILURE"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "number": 13,
+            "viewerDidAuthor": true,
+            "state": "OPEN",
+            "repository": {
+              "nameWithOwner": "sample/work"
+            },
+            "commits": {
+              "nodes": [
+                {
+                  "commit": {
+                    "statusCheckRollup": {
+                      "state": "SUCCESS"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "number": 14,
+            "viewerDidAuthor": true,
+            "state": "OPEN",
+            "repository": {
+              "nameWithOwner": "Sample/Work"
+            },
+            "commits": {
+              "nodes": [
+                {
+                  "commit": {
+                    "statusCheckRollup": {
+                      "state": "FAILURE"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

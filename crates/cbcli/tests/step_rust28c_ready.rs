@@ -204,9 +204,9 @@ fn machine_ready_reads_an_edited_plugin_like_python() {
     assert_same(&h, &["machine", "ready"], true, "machine.ready");
 }
 
-/// A hidden file in a globbed plugin folder goes to Python.
+/// Unmatched notes in a globbed ladder folder leave readiness unchanged.
 #[test]
-fn machine_ready_refuses_what_it_cannot_match() {
+fn machine_ready_ignores_hidden_notes_outside_the_ladder_pattern() {
     strict(NOW);
     let h = home(
         "rust28c-ready-hidden",
@@ -214,6 +214,5 @@ fn machine_ready_refuses_what_it_cannot_match() {
         &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
     );
     plant(&h, "plugins/zyxquo/ladders/.notes", "synthetic\n");
-    assert_same(&h, &["machine", "ready"], false, "machine.ready");
-    assert_refused(&h, &["machine", "ready"], "machine.ready");
+    assert_same(&h, &["machine", "ready"], true, "machine.ready");
 }

@@ -49,7 +49,7 @@ pub fn block(ctx: &Context, dist: &Path, id: &str, at: DateTime<FixedOffset>) ->
     let days = if id == "tomorrow" { 8 } else { 7 };
     // A plan that `now` builds prints offsets, as the week does.
     if id == "now" {
-        one_offset_each(ctx, &at, 1)?;
+        schedule_times_ok(ctx, &at, 1)?;
     }
     let loaded = load(ctx, dist, &at, days)?;
     let labels = Labels::load(&ctx.root, &loaded.planner)?;
@@ -146,7 +146,7 @@ fn planned_horizon(
 /// time. The build is its own, so each plan it computes logs `day.plan`.
 pub fn all(ctx: &Context, dist: &Path) -> Option<J> {
     let at = focus_views::clock(ctx)?;
-    one_offset_each(ctx, &at, 1)?;
+    schedule_times_ok(ctx, &at, 1)?;
     // The planner refuses before it writes. Tomorrow reads an eighth day when
     // the next workday is a week away.
     let loaded = load(ctx, dist, &at, 8)?;
@@ -224,7 +224,7 @@ fn right_now(
         None
     };
     let step = focus::now_step(planner, now, at, saved.as_ref(), &|wall| {
-        loader::plan_time(root, wall)
+        plan_wall_time(root, wall)
     })?;
     let mut asks_folder = false;
     let item = match step.item {
@@ -363,6 +363,9 @@ pub(crate) fn load(
     } else {
         None
     };
+    day_plan.interview_loops = repo
+        .as_deref()
+        .map(|repo| crate::jobs_views::planning_loops(ctx, repo));
     let planner = loader::planner(
         root,
         repo.as_deref(),
@@ -493,9 +496,17 @@ impl Labels {
     }
 }
 
+/// Format a scheduled local minute with the same fold as Python zoneinfo.
+pub(crate) fn plan_wall_time(root: &Path, wall: i64) -> Option<String> {
+    let zone = careerbrew_tutor::local_zone(root);
+    let naive = chrono::DateTime::from_timestamp_micros(wall)?.naive_utc();
+    let at = careerbrew_career::when::attach(naive, zone);
+    (at.offset().local_minus_utc() % 60 == 0).then(|| at.format("%Y-%m-%dT%H:%M%:z").to_string())
+}
+
 /// The meetings and schedule blocks of one planned day.
 fn day_parts(root: &Path, loaded: &Loaded, labels: &Labels, day: &WeekDay) -> Option<(J, J)> {
-    let time = |wall| loader::plan_time(root, wall);
+    let time = |wall| plan_wall_time(root, wall);
     let meetings = loaded
         .planner
         .inputs
@@ -534,9 +545,8 @@ fn day_parts(root: &Path, loaded: &Loaded, labels: &Labels, day: &WeekDay) -> Op
     Some((J::List(meetings), J::List(schedule)))
 }
 
-/// The week, and a plan `now` keeps, print each block's offset. A clock change inside the working
-/// hours goes to Python here, before the planner, which makes `work/`.
-fn one_offset_each(ctx: &Context, at: &DateTime<FixedOffset>, days: i64) -> Option<()> {
+/// Check historical offset precision before the planner makes `work/`.
+fn schedule_times_ok(ctx: &Context, at: &DateTime<FixedOffset>, days: i64) -> Option<()> {
     const DAY_MINUTES: i64 = 24 * 60;
     let inputs = loader::web_planner_settings(&ctx.store(), &ctx.root)?.inputs;
     let midnight = at.date_naive().and_hms_opt(0, 0, 0)?.and_utc();
@@ -544,7 +554,7 @@ fn one_offset_each(ctx: &Context, at: &DateTime<FixedOffset>, days: i64) -> Opti
         let minutes = (inputs.start_min..inputs.end_min).step_by(15);
         for minute in minutes.chain([inputs.end_min]) {
             let wall = midnight.timestamp_micros() + (day * DAY_MINUTES + minute) * 60_000_000;
-            loader::plan_time(&ctx.root, wall)?;
+            plan_wall_time(&ctx.root, wall)?;
         }
     }
     Some(())
@@ -554,7 +564,7 @@ fn one_offset_each(ctx: &Context, at: &DateTime<FixedOffset>, days: i64) -> Opti
 pub fn week(ctx: &Context, dist: &Path, target: &str) -> Option<J> {
     let days = asked_days(target)?;
     let at = focus_views::clock(ctx)?;
-    one_offset_each(ctx, &at, days)?;
+    schedule_times_ok(ctx, &at, days)?;
     let loaded = load(ctx, dist, &at, days)?;
     let labels = Labels::load(&ctx.root, &loaded.planner)?;
     let plan = loaded

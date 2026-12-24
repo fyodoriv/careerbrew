@@ -255,6 +255,74 @@ fn check_installed_plugin_dashboard(home: &Home) {
     }
 }
 
+fn check_focus_projects() {
+    let case: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/web_focus_projects.json")).unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join("data");
+    for (name, text) in case["files"].as_object().unwrap() {
+        let path = root.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text.as_str().unwrap()).unwrap();
+    }
+    std::env::set_var("HOME", home.path());
+    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
+    std::env::set_var("CAREERBREW_NOW", case["now"].as_str().unwrap());
+    let state = State::new(
+        Context::from_env().unwrap(),
+        8765,
+        Some("synthetic".into()),
+        "web/dist".into(),
+    );
+    let answers = case["answer"].as_object().unwrap();
+    assert_eq!(answers.len(), 5);
+    for (route, answer) in answers {
+        let Outcome::Answer(served) = get(&state, route) else {
+            panic!("{route} forwarded");
+        };
+        assert_eq!(served.status, 200, "{route}");
+        assert_eq!(served.body, answer.as_str().unwrap().as_bytes(), "{route}");
+    }
+}
+
+fn check_plugin_ticket_links() {
+    let cases: Vec<serde_json::Value> =
+        serde_json::from_str(include_str!("fixtures/web_plugin_inbox_links.json")).unwrap();
+    assert_eq!(cases.len(), 2);
+    for case in cases {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().join("data");
+        for (name, text) in case["files"].as_object().unwrap() {
+            let path = root.join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text.as_str().unwrap()).unwrap();
+        }
+        std::env::set_var("HOME", home.path());
+        std::env::set_var("CAREERBREW_HOME", &root);
+        std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
+        std::env::set_var("CAREERBREW_NOW", "2026-11-20T10:00");
+        let state = State::new(
+            Context::from_env().unwrap(),
+            8765,
+            Some("synthetic".into()),
+            "web/dist".into(),
+        );
+        for (route, key) in [("/api/overview", "overview"), ("/api/inbox", "inbox")] {
+            let Outcome::Answer(answer) = get(&state, route) else {
+                panic!("{route} forwarded");
+            };
+            assert_eq!(answer.status, 200, "{route}");
+            assert_eq!(
+                answer.body,
+                case["answer"][key].as_str().unwrap().as_bytes(),
+                "{route} {}",
+                case["name"]
+            );
+        }
+    }
+}
+
 fn check_team_schedule() {
     let home = tempfile::tempdir().unwrap();
     let root = home.path().join("data");
@@ -366,6 +434,40 @@ fn check_replacement_ladder(fixture: &serde_json::Value) {
         "{}",
         fixture["name"]
     );
+}
+
+fn check_local_calendar_text() {
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/web_local_calendar_text.json")).unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join("data");
+    for (name, text) in fixture["files"].as_object().unwrap() {
+        let path = root.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text.as_str().unwrap()).unwrap();
+    }
+    std::fs::write(
+        home.path().join("synthetic.ics"),
+        fixture["calendar"].as_str().unwrap(),
+    )
+    .unwrap();
+    std::env::set_var("HOME", home.path());
+    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
+    std::env::set_var("CAREERBREW_NOW", PINS[0].1);
+    let state = State::new(
+        Context::from_env().unwrap(),
+        8765,
+        Some("synthetic".into()),
+        "web/dist".into(),
+    );
+    for (route, key) in [("/api/today", "today"), ("/api/week?days=2", "week")] {
+        let (_, answer) = cached(&state, route);
+        assert_eq!(answer, fixture[key].as_str().unwrap(), "{route}");
+    }
+    let plan = std::fs::read_to_string(root.join("day/plan-2026-11-20.json")).unwrap();
+    let plan: serde_json::Value = serde_json::from_str(&plan).unwrap();
+    assert_eq!(plan, fixture["saved"]);
 }
 
 fn check_plugin_calendar() {
@@ -563,8 +665,11 @@ fn the_focus_blocks_answer_as_python() {
         }
         std::env::remove_var("CAREERBREW_NOW");
     }
+    check_plugin_ticket_links();
+    check_focus_projects();
     check_team_schedule();
     check_replacement_ladders();
+    check_local_calendar_text();
     check_plugin_calendar();
     check_saved_plan_does_not_forward();
     // The planted files are read: without them these lines cannot appear.

@@ -645,10 +645,21 @@ pub fn compute(io: &Io) -> Option<J> {
     tutor_blank(&io.root)?;
     switch_blank(&io.root)?;
     tracker_blank(&io.root)?;
-    compute_with_applications(io, applications(io)?)
+    compute_with_applications(io, applications(io)?, None)
 }
 
-pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>) -> Option<J> {
+pub(crate) struct PlanTarget {
+    pub start: i64,
+    pub weeks: i64,
+    pub hours: f64,
+    pub pace: f64,
+}
+
+pub(crate) fn compute_with_applications(
+    io: &Io,
+    apps: Vec<App>,
+    plan: Option<PlanTarget>,
+) -> Option<J> {
     let s = settings(io)?;
     let today = today(&io.root)?;
     let logs = log_rows(io)?;
@@ -715,10 +726,35 @@ pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>) -> Option<J> {
     ]);
     let (bh, bw) = (s.baseline_hours, s.baseline_weeks);
     let has_offer = offer_day.is_some();
-    let target_weeks = py_round(bw / TARGET_FACTOR, 1);
-    let pivot_weeks = py_round(bw / PIVOT_FACTOR, 1);
-    let target_hours = py_round(bh / TARGET_FACTOR, 1);
-    let pivot_hours = py_round(bh / PIVOT_FACTOR, 1);
+    let target_weeks = plan
+        .as_ref()
+        .map_or_else(|| py_round(bw / TARGET_FACTOR, 1), |p| p.weeks as f64);
+    let target_hours = plan
+        .as_ref()
+        .map_or_else(|| py_round(bh / TARGET_FACTOR, 1), |p| p.hours);
+    let pivot_weeks = py_round(bw / PIVOT_FACTOR, 1).max(target_weeks);
+    let pivot_hours = py_round(bh / PIVOT_FACTOR, 1).max(target_hours);
+    let plan_weeks = plan.as_ref().map(|p| {
+        let begun = if today < p.start {
+            0
+        } else {
+            (today - p.start) / 7 + 1
+        };
+        let end = p.start + p.weeks * 7;
+        (begun as f64, ((end - since).div_euclid(7) + 1).max(1))
+    });
+    let plan_pivot = plan_weeks.filter(|_| pivot_weeks == target_weeks);
+    let target_name = if plan.is_some() { "saved plan's" } else { "3x" };
+    let week_why = if plan_pivot.is_some() {
+        "past the saved plan's pivot"
+    } else {
+        "under 2x better"
+    };
+    let hours_why = if pivot_hours > py_round(bh / PIVOT_FACTOR, 1) {
+        "past the saved plan's pivot"
+    } else {
+        "under 2x better"
+    };
     let whole = &week_hours[..week_hours.len().saturating_sub(1)];
     let over: Vec<bool> = whole.iter().map(|h| *h > s.cap_hours_week).collect();
     let hours = total.num();
@@ -726,10 +762,10 @@ pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>) -> Option<J> {
         ("over-cap", 1, format!("two weeks in a row over {} h: cut scope, do not add hours", fmt_g(s.cap_hours_week)?), over.windows(2).any(|w| w[0] && w[1])),
         ("few-screens", 6, "by week 6, 10+ applications but under 1 screen per 5: change positioning or ask for referrals".into(), n_weeks >= 6 && f[0] >= 10 && f[1] * 5 < f[0]),
         ("no-onsite", 10, "by week 10, no onsite: change the target list or the loop prep".into(), n_weeks >= 10 && f[2] == 0),
-        ("past-target", target_weeks as i64 + 1, format!("past week {} with no offer: the 3x target is missed", fmt_g(target_weeks)?), !has_offer && weeks_elapsed > target_weeks),
-        ("past-pivot", pivot_weeks as i64 + 1, format!("past week {} with no offer: under 2x better, pivot the approach", fmt_g(pivot_weeks)?), !has_offer && weeks_elapsed > pivot_weeks),
-        ("past-target-hours", 1, format!("over {} h with no offer: the 3x hours target is missed", fmt_g(target_hours)?), !has_offer && hours > target_hours),
-        ("past-pivot-hours", 1, format!("over {} h with no offer: under 2x better, pivot the approach", fmt_g(pivot_hours)?), !has_offer && hours > pivot_hours),
+        ("past-target", plan_weeks.map_or(target_weeks as i64 + 1, |(_, from)| from), format!("past week {} with no offer: the {target_name} target is missed", fmt_g(target_weeks)?), !has_offer && plan_weeks.map_or(weeks_elapsed, |(elapsed, _)| elapsed) > target_weeks),
+        ("past-pivot", plan_pivot.map_or(pivot_weeks as i64 + 1, |(_, from)| from), format!("past week {} with no offer: {week_why}, pivot the approach", fmt_g(pivot_weeks)?), !has_offer && plan_pivot.map_or(weeks_elapsed, |(elapsed, _)| elapsed) > pivot_weeks),
+        ("past-target-hours", 1, format!("over {} h with no offer: the {target_name} hours target is missed", fmt_g(target_hours)?), !has_offer && hours > target_hours),
+        ("past-pivot-hours", 1, format!("over {} h with no offer: {hours_why}, pivot the approach", fmt_g(pivot_hours)?), !has_offer && hours > pivot_hours),
     ];
     let mut lines = Vec::new();
     let mut any = false;
@@ -745,7 +781,10 @@ pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>) -> Option<J> {
         ]));
     }
     // The planned pace never passes the weekly limit, as in Python.
-    let pace = s.hours_per_week.min(s.cap_hours_week);
+    let pace = plan
+        .as_ref()
+        .map_or(s.hours_per_week, |p| p.pace)
+        .min(s.cap_hours_week);
     let comparison = |base: J, target: f64, pivot: f64, line: &str| {
         J::map(vec![
             ("baseline", base),
@@ -754,23 +793,13 @@ pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>) -> Option<J> {
             ("line", J::str(line)),
         ])
     };
-    let cost = comparison(
-        J::Float(bh),
-        py_round(bh / TARGET_FACTOR, 1),
-        py_round(bh / PIVOT_FACTOR, 1),
-        "past-pivot-hours",
-    );
+    let cost = comparison(J::Float(bh), target_hours, pivot_hours, "past-pivot-hours");
     let mut comparisons = vec![
         ("hours-total", cost.clone()),
         ("hours-per-offer", cost),
         (
             "weeks-to-offer",
-            comparison(
-                J::Float(bw),
-                py_round(bw / TARGET_FACTOR, 1),
-                py_round(bw / PIVOT_FACTOR, 1),
-                "past-pivot",
-            ),
+            comparison(J::Float(bw), target_weeks, pivot_weeks, "past-pivot"),
         ),
         (
             "hours-week",
@@ -864,11 +893,14 @@ pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>) -> Option<J> {
             J::map(vec![
                 ("hours", J::Float(bh)),
                 ("weeks", J::Float(bw)),
-                ("target_hours", J::Float(py_round(bh / TARGET_FACTOR, 1))),
-                ("target_weeks", J::Float(py_round(bw / TARGET_FACTOR, 1))),
-                ("target_source", J::str("factor")),
-                ("pivot_hours", J::Float(py_round(bh / PIVOT_FACTOR, 1))),
-                ("pivot_weeks", J::Float(py_round(bw / PIVOT_FACTOR, 1))),
+                ("target_hours", J::Float(target_hours)),
+                ("target_weeks", J::Float(target_weeks)),
+                (
+                    "target_source",
+                    J::str(if plan.is_some() { "plan" } else { "factor" }),
+                ),
+                ("pivot_hours", J::Float(pivot_hours)),
+                ("pivot_weeks", J::Float(pivot_weeks)),
             ]),
         ),
         (

@@ -21,6 +21,20 @@ pub fn check_refusals(setup: &Setup, commands: &[&[&str]]) {
         before.sort();
         for args in commands {
             let got = common::native_terminal(&home, args);
+            // A lock with no plugin in it can be served: then Python decides.
+            if contents == r#"{"plugins":{}}"# && got.code != Some(64) {
+                // A new pairing key is random, so leave its line out.
+                let [mut python, mut native] = [common::Side::Python, common::Side::Native]
+                    .map(|side| common::observe_tty(&home, args, &side));
+                if args.first() == Some(&"pair") {
+                    for seen in [&mut python, &mut native] {
+                        assert!(seen.stdout.starts_with("pairing key"), "{seen:?}");
+                        seen.stdout = seen.stdout.lines().next().unwrap().to_owned();
+                    }
+                }
+                assert_eq!(native, python, "{args:?} {file}");
+                continue;
+            }
             assert_eq!(got.code, Some(64), "{args:?} {file}");
             assert!(got.events.is_empty(), "{args:?} {file}");
             assert!(got

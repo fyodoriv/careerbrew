@@ -163,9 +163,38 @@ fn only_study_focus_fills_the_gaps_in_a_partial_loop() {
     for (route, body) in expected.as_object().unwrap() {
         assert_eq!(detail(&state, route), *body, "{route}");
     }
+    let case: Value =
+        serde_json::from_str(include_str!("fixtures/web_interview_ambiguous.json")).unwrap();
+    for (name, content) in case["files"].as_object().unwrap() {
+        let path = root.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content.as_str().unwrap()).unwrap();
+    }
+    env::set_var("CAREERBREW_EVENTS", "on");
+    let (status, answer) = detail_response(&state, case["route"].as_str().unwrap());
+    assert_eq!(json!(status), case["status"]);
+    assert_eq!(answer, case["answer"]);
+    let text = fs::read_to_string(root.join("logs/events.jsonl")).unwrap();
+    let mut event: Value = serde_json::from_str(text.lines().last().unwrap()).unwrap();
+    for key in ["ts", "ms", "v"] {
+        event.as_object_mut().unwrap().remove(key);
+    }
+    assert_eq!(event, case["event"]);
+    for (name, content) in case["files"].as_object().unwrap() {
+        assert_eq!(
+            fs::read_to_string(root.join(name)).unwrap(),
+            content.as_str().unwrap()
+        );
+    }
 }
 
 fn detail(state: &careerbrew_web::server::State, path: &str) -> Value {
+    let (status, answer) = detail_response(state, path);
+    assert_eq!(status, 200, "{answer}");
+    answer
+}
+
+fn detail_response(state: &careerbrew_web::server::State, path: &str) -> (u16, Value) {
     let request = careerbrew_web::http::Request {
         method: "GET".into(),
         target: path.into(),
@@ -178,6 +207,5 @@ fn detail(state: &careerbrew_web::server::State, path: &str) -> Value {
     let careerbrew_web::server::Outcome::Answer(answer) = state.handle(&request, b"") else {
         panic!("{path} handed over");
     };
-    assert_eq!(answer.status, 200);
-    serde_json::from_slice(&answer.body).unwrap()
+    (answer.status, serde_json::from_slice(&answer.body).unwrap())
 }

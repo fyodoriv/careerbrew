@@ -120,22 +120,36 @@ struct Snapshot {
 }
 
 fn snapshot(root: &Path, prior: &str) -> Result<Snapshot> {
+    let feed_lock = careerbrew_feed::feed::feed_dir(root).join(".lock");
+    let read = || -> Result<Snapshot> {
+        let sent = pm_learn::pm_sent_text_locked(root, prior)?;
+        let revision = match sent {
+            Some(_) => pm_learn::outcome_revision_locked(root, prior)?,
+            None => String::new(),
+        };
+        let (names, every) = records(root)?;
+        Ok(Snapshot {
+            sent,
+            revision,
+            names,
+            every,
+        })
+    };
+    // An Inbox decision can hold the feed or the projects lock while it checks
+    // its result. A promise outcome takes the sent day, then the feed, then the
+    // projects, so a holder of a later lock never waits for an earlier one.
+    if careerbrew_vault::lock::held_here(&feed_lock) {
+        return pm_learn::try_with_sent_lock(root, prior, read);
+    }
+    let projects = careerbrew_vault::lock::lock_path(&root.join("work/projects.yaml"));
+    if careerbrew_vault::lock::held_here(&projects) {
+        return pm_learn::try_with_sent_lock(root, prior, || {
+            careerbrew_vault::lock::try_with_exact_lock(&feed_lock, read)?
+                .unwrap_or_else(|| Err(std::io::Error::from(std::io::ErrorKind::WouldBlock).into()))
+        });
+    }
     pm_learn::with_sent_lock(root, prior, || {
-        let feed_lock = careerbrew_feed::feed::feed_dir(root).join(".lock");
-        careerbrew_vault::lock::with_exact_lock(&feed_lock, || -> Result<_> {
-            let sent = pm_learn::pm_sent_text_locked(root, prior)?;
-            let revision = match sent {
-                Some(_) => pm_learn::outcome_revision_locked(root, prior)?,
-                None => String::new(),
-            };
-            let (names, every) = records(root)?;
-            Ok(Snapshot {
-                sent,
-                revision,
-                names,
-                every,
-            })
-        })?
+        careerbrew_vault::lock::with_exact_lock(&feed_lock, read)?
     })
 }
 

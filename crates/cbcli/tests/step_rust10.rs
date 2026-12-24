@@ -1477,3 +1477,21 @@ fn a_plugin_that_grants_business_reading_refuses() {
     });
     assert_same(&home, &["work", "agent", "show"][..], true, "plugin grant");
 }
+
+#[test]
+fn draft_check_is_independent_of_a_plugin_business_grant() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "draft-check-plugin-grant",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: &[("synthetic-draft.txt", "synthetic draft\n")],
+    });
+    let path = home.data.join("synthetic-draft.txt");
+    let path = path.to_str().unwrap();
+    assert!(assert_same(
+        &home,
+        &["draft", "check", "--sent", path, "--read-back", path],
+        true,
+        "draft check with a plugin grant",
+    ));
+}

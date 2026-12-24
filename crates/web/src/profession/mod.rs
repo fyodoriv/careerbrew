@@ -1,8 +1,11 @@
 //! Native Job hunt routes. Only a new public search starts the source reader.
 
+mod classify;
 mod compute;
 mod model;
+mod public;
 mod rules;
+mod sample;
 mod view;
 
 use crate::json::{self, J};
@@ -492,7 +495,50 @@ fn mapping<'a>(body: &'a [(String, J)], name: &str) -> ApiResult<&'a [(String, J
     }
 }
 
-pub fn check(ctx: &Context, python: &Path, body: &[(String, J)]) -> ApiResult<J> {
+/// Check the outgoing search words before any source reader can start.
+pub(crate) fn query_refusal(ctx: &Context, body: &[(String, J)]) -> Option<Failure> {
+    let from = text(body, "from", "");
+    let to = text(body, "to", "");
+    let country = text(body, "country", "CA").to_uppercase();
+    let place = text(body, "place", "any").to_lowercase();
+    if from.trim().is_empty()
+        || to.trim().is_empty()
+        || rules::country(&country).is_none()
+        || !rules::PLACES.contains(&place.as_str())
+        || input_edits(mapping(body, "me").ok()?).is_err()
+    {
+        return None;
+    }
+    let words = search_meanings(body).ok()?;
+    let terms = careerbrew_feed::sources::redaction_terms(&ctx.root).ok()?;
+    let search = std::iter::once(from)
+        .chain(std::iter::once(to))
+        .chain(words)
+        .collect::<Vec<_>>()
+        .join("\n");
+    careerbrew_policy::assert_clean(
+        &careerbrew_policy::Rules::python(),
+        &search,
+        "a public job search",
+        &terms,
+    )
+    .err()
+    .map(|_| refuse("blocked: the public job search contains a sensitive term"))
+}
+
+fn search_meanings(body: &[(String, J)]) -> ApiResult<Vec<String>> {
+    Ok(match field(body, "meanings").filter(|v| truthy(v)) {
+        Some(J::List(items)) => items.iter().map(py_text).collect(),
+        Some(J::Obj(items)) => items.iter().map(|(key, _)| key.clone()).collect(),
+        Some(J::Str(items)) => items.chars().map(|c| c.to_string()).collect(),
+        Some(_) => return Err(bad_input("meanings must be iterable", true)),
+        None => Vec::new(),
+    })
+}
+
+type InputEdits = Vec<(Canon, Option<Canon>)>;
+
+fn checked_inputs(body: &[(String, J)]) -> ApiResult<(InputEdits, Value)> {
     let edits = input_edits(mapping(body, "me")?)?;
     let from = text(body, "from", "");
     let to = text(body, "to", "");
@@ -517,18 +563,40 @@ pub fn check(ctx: &Context, python: &Path, body: &[(String, J)]) -> ApiResult<J>
     if from.trim().is_empty() || to.trim().is_empty() {
         return Err(refuse("name both professions"));
     }
-    let meanings: Vec<_> = match field(body, "meanings").filter(|v| truthy(v)) {
-        Some(J::List(items)) => items.iter().map(py_text).collect(),
-        Some(J::Obj(items)) => items.iter().map(|(key, _)| key.clone()).collect(),
-        Some(J::Str(items)) => items.chars().map(|c| c.to_string()).collect(),
-        Some(_) => return Err(bad_input("meanings must be iterable", true)),
-        None => Vec::new(),
-    };
+    let meanings = search_meanings(body)?;
     let fresh = field(body, "fresh").is_some_and(truthy);
     // Only public search fields cross this boundary. No private report or input
     // values are in the request or in the reader's response.
     let request = json!([from, to, country, place, meanings, fresh]);
-    let mut value = public_facts(ctx, python, &request)?;
+    Ok((edits, request))
+}
+
+pub fn check(ctx: &Context, python: &Path, body: &[(String, J)]) -> ApiResult<J> {
+    let (edits, request) = checked_inputs(body)?;
+    let report = public_facts(ctx, python, &request)?;
+    save_check(ctx, edits, report)
+}
+
+pub(crate) fn check_native(
+    ctx: &Context,
+    repo: &Path,
+    body: &[(String, J)],
+) -> Option<ApiResult<J>> {
+    let (edits, request) = match checked_inputs(body) {
+        Ok(parsed) => parsed,
+        Err(error) => return Some(Err(error)),
+    };
+    let read = match public::collect(ctx, repo, &request)? {
+        Ok(read) => read,
+        Err(error) => return Some(Err(error)),
+    };
+    if read.save_caches(ctx).is_none() {
+        return Some(Err(server_error("could not save the public source cache")));
+    }
+    Some(save_check(ctx, edits, read.report))
+}
+
+fn save_check(ctx: &Context, edits: InputEdits, mut value: Value) -> ApiResult<J> {
     let folder = ctx.root.join(FOLDER);
     let inputs_path = ctx.root.join(INPUTS);
     lock::with_lock(&inputs_path, || {
