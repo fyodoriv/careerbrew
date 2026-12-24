@@ -1,8 +1,8 @@
 """Self-update runs before the old plan can be read (#330)."""
 
-import fcntl
-import os
 import subprocess
+import sys
+import threading
 
 import pytest
 
@@ -141,8 +141,7 @@ def test_fast_forward_reports_changed_instructions_and_plan_reads_new_step(monke
     assert "/old" not in {s["step"] for s in plan.build()["steps"]}
 
 
-def test_a_repair_can_lock_the_data_folder_during_an_update(monkeypatch, tmp_path):
-    """`careerbrew plugin refresh` locks the data folder, so the update must not hold it (#1949)."""
+def _update_with_repair(monkeypatch, tmp_path, repair):
     from careerbrew.workday import self_update
 
     monkeypatch.setattr(paths, "REPO_ROOT", tmp_path)
@@ -150,15 +149,37 @@ def test_a_repair_can_lock_the_data_folder_during_an_update(monkeypatch, tmp_pat
     monkeypatch.setattr(start, "refresh_one", lambda top: {"status": "current", "path": top})
     monkeypatch.setattr(self_update, "declared_steps", lambda: [])
     monkeypatch.setattr(self_update, "primary_agent_roots", lambda: {})
-    monkeypatch.setattr(self_update, "launcher_ready", lambda: True)
+    monkeypatch.setattr(self_update, "repair_detail", repair)
+    return self_update
 
-    def locks_data_folder(argv, cwd):
-        fd = os.open(paths.data_root(), os.O_RDONLY)
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)  # raises while the update holds the folder
-        finally:
-            os.close(fd)
+
+def test_a_repair_child_can_lock_the_data_folder_during_an_update(monkeypatch, tmp_path):
+    """`careerbrew plugin refresh` locks the data folder, so the update must not hold it (#1949)."""
+    child = "import fcntl, os, sys; fcntl.flock(os.open(sys.argv[1], os.O_RDONLY), fcntl.LOCK_EX)"
+
+    def repair(argv, cwd):
+        subprocess.run([sys.executable, "-c", child, str(paths.data_root())], check=True, timeout=20)
         return True, ""
 
-    monkeypatch.setattr(self_update, "repair_detail", locks_data_folder)
-    assert self_update.run(force=True)["ok"]
+    assert _update_with_repair(monkeypatch, tmp_path, repair).run(force=True)["ok"]
+
+
+def test_two_updates_do_not_run_at_once(monkeypatch, tmp_path):
+    entered, release = threading.Semaphore(0), threading.Event()
+
+    def repair(argv, cwd):
+        entered.release()
+        assert release.wait(20)
+        return True, ""
+
+    self_update = _update_with_repair(monkeypatch, tmp_path, repair)
+    runs = [threading.Thread(target=self_update.run, kwargs={"force": True}, daemon=True) for _ in range(2)]
+    for run in runs:
+        run.start()
+    assert entered.acquire(timeout=20)
+    overlapped = entered.acquire(timeout=1)
+    release.set()
+    for run in runs:
+        run.join(20)
+    assert not overlapped and not any(run.is_alive() for run in runs)
+    assert (paths.data_root() / ".update.lock").stat().st_mode & 0o777 == 0o600
