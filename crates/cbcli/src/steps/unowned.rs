@@ -1370,14 +1370,22 @@ fn real_day(year: u32, month: u32, day: u32) -> bool {
 /// `YYYY-MM-DDTHH:MM:SS` with no zone, `Z`, or `+HH:MM`/`-HH:MM`: forms
 /// Python's `fromisoformat` and `careerbrew_feed::now` read as one instant.
 pub(super) fn review_clock_ok() -> bool {
-    let value = match std::env::var("CAREERBREW_NOW") {
-        Ok(value) => value,
-        Err(std::env::VarError::NotPresent) => return true,
-        Err(_) => return false,
-    };
-    if value.is_empty() {
-        return true;
+    match std::env::var("CAREERBREW_NOW") {
+        Ok(value) => value.is_empty() || full_clock(&value),
+        Err(std::env::VarError::NotPresent) => true,
+        Err(_) => false,
     }
+}
+
+/// `review` also reads a pin to the minute with no zone, as every clock it
+/// uses does (the eval story pins one).
+fn review_pin_ok() -> bool {
+    review_clock_ok()
+        || std::env::var("CAREERBREW_NOW")
+            .is_ok_and(|value| value.len() == 16 && full_clock(&format!("{value}:00")))
+}
+
+fn full_clock(value: &str) -> bool {
     let b = value.as_bytes();
     if b.len() < 19 || !b.is_ascii() {
         return false;
@@ -1514,7 +1522,7 @@ fn review_run(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     use super::run_page::{Count, Item, Run};
     use careerbrew_reports::review::{get, Clock, Reader};
 
-    if !review_clock_ok() {
+    if !review_pin_ok() {
         return None;
     }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;

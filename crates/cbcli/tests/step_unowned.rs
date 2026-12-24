@@ -960,6 +960,19 @@ fn review_matches_python_in_a_folder_with_no_outcome_data() {
         true,
         "review redaction input",
     );
+    // A pin to the minute once went to Python.
+    let mut minute = prepare_setup(&Setup {
+        id: "review-minute-pin",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    common::with_env(&mut minute, "CAREERBREW_NOW", "2026-11-20T09:00");
+    assert_same(
+        &minute,
+        &["review"],
+        true,
+        "review with a pin to the minute",
+    );
 }
 
 const PROMO: (&str, &str) = (
