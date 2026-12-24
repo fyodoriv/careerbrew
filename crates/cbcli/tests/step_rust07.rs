@@ -646,6 +646,59 @@ fn split_moves_local_plugin_evidence_into_the_private_store() {
 }
 
 #[test]
+fn split_moves_several_local_evidence_files_in_one_install() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "split-multiple-evidence-files",
+        cli: &[&["plugin", "add", "~/src"]],
+        files: &[
+            (".plaintext", ""),
+            (
+                concat!("../ho", "me/src/careerbrew-plugin.yaml"),
+                "name: samplekit\nversion: '1'\nprovides: {evidence_sources: [sources.yaml, tools.yaml]}\n",
+            ),
+            (
+                concat!("../ho", "me/src/sources.yaml"),
+                "sources: [{kind: git, path: '~/example'}]\n",
+            ),
+            (
+                concat!("../ho", "me/src/tools.yaml"),
+                "sources: [{kind: git, path: '~/example'}]\nconnectors: [{kind: jira, user: synthetic}]\n",
+            ),
+        ],
+    });
+    assert!(split(&h, true, true));
+    let run = |side| {
+        let got = observe(&h, &["machine", "split-plugin-evidence"], side);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        assert!(got
+            .stdout
+            .contains("evidence sources work collect reads: 3 -> 2"));
+        let edited = ["sources.yaml", "tools.yaml"]
+            .map(|file| fs::read(h.home.join("src").join(file)).unwrap());
+        (got, edited)
+    };
+    assert_eq!(run(&Side::Native), run(&Side::Python));
+
+    // Two copies can have different unsaved edits. Leave both intact.
+    let saved = h._dir.path().join("snap").join("data");
+    let installed = saved.join("plugins/samplekit/tools.yaml");
+    let edited = b"connectors: [{kind: jira, user: another-synthetic-user}]\n";
+    fs::write(&installed, edited).unwrap();
+    let got = observe(&h, &["machine", "split-plugin-evidence"], &Side::Native);
+    assert_eq!(got.code, Some(2), "{got:?}");
+    assert!(got.stdout.contains("review both copies"));
+    assert_eq!(
+        fs::read(h.data.join("plugins/samplekit/tools.yaml")).unwrap(),
+        edited
+    );
+    assert!(fs::read_to_string(h.home.join("src/tools.yaml"))
+        .unwrap()
+        .contains("~/example"));
+    assert!(!h.data.join("work/connectors.yaml").exists());
+}
+
+#[test]
 fn split_reports_remote_evidence_without_a_local_checkout() {
     strict(NOW);
     let home = prepare_setup(&Setup {

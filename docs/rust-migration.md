@@ -12301,6 +12301,7 @@ A first command plugin writes the same YAML source fragment as Python and runs A
 It checks configured clients against the deployer's report when clients are present.
 The evidence mover saves private records first, updates the shared local evidence file and reinstalls that copy.
 Without a local checkout, the evidence mover reports the skipped plugin files and leaves them intact.
+It can move evidence from several files in one local plugin and preserves both copies when their evidence differs.
 Terminal and plugin visibility also applies to the supported draft, team and day readers.
 
 ## Real hand-overs to Python (#1602)
