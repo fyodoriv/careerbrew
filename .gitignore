@@ -732,3 +732,5 @@ __pycache__/
 !/xtask/src/import_research.rs
 !/xtask/tests/import_research.rs
 !/xtask/src/check_unit_test_map.rs
+!/crates/cbcli/tests/teach_flow.rs
+!/crates/cbcli/tests/pinned_outputs.rs
