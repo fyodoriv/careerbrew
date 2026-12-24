@@ -109,11 +109,14 @@ mod tests {
 
     #[test]
     fn a_short_flag_and_an_attached_value_keep_the_full_name() {
-        let found = check("demo --remove-l --val=1 --yes", |args| {
-            reads_the_rest(args);
-            Some(0)
-        });
-        assert_eq!(found, ["--remove-last", "--value"]);
+        // The registry takes `--value` or `--remove-last`, never both.
+        for (typed, full) in [("--remove-l", "--remove-last"), ("--val=1", "--value")] {
+            let found = check(&format!("demo {typed} --yes"), |args| {
+                reads_the_rest(args);
+                Some(0)
+            });
+            assert_eq!(found, [full]);
+        }
     }
 
     #[test]
