@@ -46,6 +46,8 @@ def fake(home, monkeypatch):
     monkeypatch.setattr(server, "time", clock)
     monkeypatch.setattr(server, "stop_untracked", lambda *a, **k: 0)
     monkeypatch.setattr(server, "listening_pids", lambda port: set())
+    # Linux can give these fixed ports to another test at any time, so do not probe the real port.
+    monkeypatch.setattr(server, "_port_is_free", lambda port: True)
 
     def popen(*a, exits=False, **k):
         procs.append(_Proc(exits))
