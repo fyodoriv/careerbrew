@@ -128,7 +128,11 @@ fn subscribed(
         Ok(url) => url,
         Err(error) => {
             note_missing(reference, &error);
-            return Some(Err(error.class));
+            // Python cannot start the secret tool.
+            return Some(Err(match error.class {
+                "OSError" => "FileNotFoundError",
+                class => class,
+            }));
         }
     };
     if let Some(path) = url.strip_prefix("file://") {
