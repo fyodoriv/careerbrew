@@ -999,7 +999,7 @@ fn check_easy_due(card: &mut serde_json::Value, row: &mut serde_json::Value, std
 }
 
 #[test]
-fn first_drill_grade_matches_python_and_a_repeat_forwards_unwritten() {
+fn first_drill_grade_and_its_repeat_match_python() {
     compare_first_grade("clarify", false);
 }
 
@@ -1121,8 +1121,24 @@ fn compare_first_grade(met: &str, easy: bool) {
         let mut cards: Value = serde_json::from_str(&read("cards.json")).unwrap();
         // The first grade's ID is the clock of whichever side ran last.
         cards[item].as_object_mut().unwrap().remove("card_id");
-        let rows = ["attempts.jsonl", "readiness.jsonl"].map(read);
-        (result.stdout, result.events, cards, rows)
+        let mut rows = ["attempts.jsonl", "readiness.jsonl"].map(read);
+        let mut stdout = result.stdout;
+        if easy {
+            // The scheduler fuzzes this interval too: check it, then mask it.
+            let last: Value = serde_json::from_str(rows[0].lines().last().unwrap()).unwrap();
+            assert_eq!(cards[item]["due"], last["due"]);
+            let due = last["due"].as_str().unwrap().to_owned();
+            let day = due.split_once('T').unwrap().0.to_owned();
+            assert!(
+                ("2026-11-28".."2026-12-20").contains(&day.as_str()),
+                "{due}"
+            );
+            assert!(stdout.contains(&day), "{stdout}");
+            stdout = stdout.replace(&day, "<day>");
+            rows = rows.map(|text| text.replace(&due, "<due>"));
+            cards[item]["due"] = Value::from("<due>");
+        }
+        (stdout, result.events, cards, rows)
     };
     let want = repeat(Side::Python);
     assert_eq!(repeat(Side::Native), want);
