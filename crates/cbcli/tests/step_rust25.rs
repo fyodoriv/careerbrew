@@ -1378,6 +1378,71 @@ fn indie_run_reads_declared_issue_queues_as_python_does() {
 }
 
 #[test]
+fn indie_run_picks_a_failing_pull_request_as_python_does() {
+    strict(NOW);
+    // Route key: "indie.run".
+    let mut home = prepare_setup(&Setup {
+        id: "run-red-pr",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nrun_pages: false\nindie_roots: /nonexistent/roots\nindie_red_first: true\n",
+            ),
+            (
+                "work/sources.yaml",
+                "sources:\n- kind: github\n  user: me\n  token: env:SYNTHETIC_RED_TOKEN\n",
+            ),
+        ],
+    });
+    let pr = |number: u32, repo: &str, state: &str| {
+        format!(
+            r#"{{"number":{number},"state":"OPEN","viewerDidAuthor":true,"repository":{{"nameWithOwner":"{repo}"}},"commits":{{"nodes":[{{"commit":{{"statusCheckRollup":{{"state":"{state}"}}}}}}]}}}}"#
+        )
+    };
+    let recorded = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(recorded.path().join("api.github.com")).unwrap();
+    std::fs::write(
+        recorded.path().join("api.github.com/graphql.json"),
+        format!(
+            r#"{{"data":{{"search":{{"nodes":[{},{},{}]}}}}}}"#,
+            pr(3, "me/other", "FAILURE"),
+            pr(4, "me/red", "SUCCESS"),
+            pr(7, "Me/Red", "ERROR")
+        ),
+    )
+    .unwrap();
+    common::with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        recorded.path().to_str().unwrap(),
+    );
+    common::with_env(&mut home, "SYNTHETIC_RED_TOKEN", "synthetic");
+    let mut bets = String::from("bets:\n");
+    for (bet, origin) in [
+        ("red", "git@github.com:me/red.git"),
+        ("green", "https://github.com/me/green"),
+        ("local", "/nonexistent/origin"),
+    ] {
+        let path = home.data.join("repos").join(bet);
+        bets.push_str(&format!(
+            "  {bet}:\n    path: {}\n    state: active\n",
+            path.display()
+        ));
+        git_repo(&home, &format!("repos/{bet}"), Some(origin));
+    }
+    plant(&home, "indie/bets.yaml", &bets);
+    assert_same(&home, &["indie", "run"], true, "indie.run red pull request");
+    assert_same(
+        &home,
+        &["indie", "run", "--json"],
+        true,
+        "indie.run red pull request json",
+    );
+}
+
+#[test]
 fn indie_scan_matches_python() {
     strict(NOW);
     // Route key: "indie.scan".

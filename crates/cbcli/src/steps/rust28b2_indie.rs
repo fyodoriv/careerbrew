@@ -8,7 +8,6 @@
 //! goal and income records, each bet's `git log` and `TASKS.md`.
 //!
 //! It refuses (exit 64, and Python runs it) before any write or event when:
-//! - `indie_red_first` is on (a red pull request is read over GitHub's API);
 //! - a setting, bet or record has a type Python would read otherwise
 //!   (a string session cap, a bet with no state or path, an hour that is
 //!   not a number, a day not `YYYY-MM-DD`);
@@ -643,8 +642,144 @@ fn issue_action(repo: &str, bet: &str) -> Option<Next> {
     }
 }
 
+/// `connectors.github_red_pr`: the GitHub source a red pull request is read
+/// with.
+struct RedPrs {
+    transport: careerbrew_sources::transport::Transport,
+    allowed: Option<Vec<String>>,
+    token: String,
+}
+
+const RED_PR_QUERY: &str = "query($filter: String!) {\n  search(type: ISSUE, first: 10, query: $filter) {\n    nodes { ... on PullRequest { number state viewerDidAuthor repository { nameWithOwner }\n      commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }\n    } }\n  }\n}";
+
+/// The source `github_red_pr` picks. `Some(None)`: no query can run, so no
+/// pull request is red. None: a setting cannot be read, or a proxy is set.
+fn red_source(root: &Path) -> Option<Option<RedPrs>> {
+    let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+    let strings = |name: &str| -> Option<Option<Vec<String>>> {
+        match policy.get(name) {
+            None | Some(serde_json::Value::Null) => Some(None),
+            Some(list) => list
+                .as_array()?
+                .iter()
+                .map(|item| item.as_str().map(str::to_owned))
+                .collect::<Option<Vec<_>>>()
+                .map(Some),
+        }
+    };
+    if strings("allowed_connectors")?.is_some_and(|kinds| !kinds.iter().any(|k| k == "github")) {
+        return Some(None);
+    }
+    let allowed = strings("allowed_hosts")?;
+    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let store = context.store();
+    let plugins = careerbrew_setup::redaction::installed()?;
+    let sources = super::rust28b2_collect::evidence_sources(root, &store, &plugins)?;
+    let api = "https://api.github.com";
+    let Some((_, Canon::Map(source))) = sources.iter().find(|(_, row)| {
+        let Canon::Map(row) = row else { return false };
+        matches!(get_pair(row, "kind"), Some(Canon::Str(kind)) if kind == "github")
+            && match get_pair(row, "api") {
+                None | Some(Canon::Null) => true,
+                Some(Canon::Str(url)) => url.is_empty() || url.trim_end_matches('/') == api,
+                Some(_) => false,
+            }
+    }) else {
+        return Some(None);
+    };
+    let Some(Canon::Str(reference)) = get_pair(source, "token") else {
+        return Some(None);
+    };
+    let transport = careerbrew_sources::transport::Transport::from_env();
+    if transport.proxied("api.github.com") {
+        return None;
+    }
+    let Ok(token) = careerbrew_sources::transport::secret(reference) else {
+        return Some(None);
+    };
+    Some(Some(RedPrs {
+        transport,
+        allowed,
+        token,
+    }))
+}
+
+fn get_pair<'a>(map: &'a [(Canon, Canon)], name: &str) -> Option<&'a Canon> {
+    map.iter()
+        .find(|(k, _)| matches!(k, Canon::Str(k) if k == name))
+        .map(|(_, v)| v)
+}
+
+impl RedPrs {
+    /// The oldest open pull request of mine with failing checks in `origin`.
+    fn number(&self, origin: &str) -> Option<u64> {
+        let shape = regex::Regex::new(r"^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)([a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+?)(?:\.git)?/?$").ok()?;
+        let repo = shape.captures(origin)?.get(1)?.as_str().to_owned();
+        let query = format!("repo:{repo} is:pr is:open author:@me status:failure sort:created-asc");
+        let answer = self
+            .transport
+            .within(std::time::Duration::from_secs(5))
+            .post_json(
+                "https://api.github.com/graphql",
+                &[("Authorization", format!("Bearer {}", self.token))],
+                &serde_json::json!({"query": RED_PR_QUERY, "variables": {"filter": query}}),
+                self.allowed.as_deref(),
+            )
+            .ok()?;
+        let failed = answer.get("errors").is_some_and(|errors| {
+            !errors.is_null() && errors.as_array().is_none_or(|list| !list.is_empty())
+        });
+        if failed {
+            return None;
+        }
+        for pr in answer
+            .get("data")?
+            .get("search")?
+            .get("nodes")?
+            .as_array()?
+        {
+            let owner = pr.get("repository");
+            if pr.get("state")?.as_str()? != "OPEN"
+                || pr.get("viewerDidAuthor")?.as_bool() != Some(true)
+                || careerbrew_learn::casefold(owner?.get("nameWithOwner")?.as_str()?)
+                    != careerbrew_learn::casefold(&repo)
+            {
+                continue;
+            }
+            let commits = pr.get("commits")?.get("nodes")?.as_array()?;
+            let state = match commits.last() {
+                Some(last) => last
+                    .get("commit")?
+                    .get("statusCheckRollup")
+                    .and_then(|rollup| rollup.get("state"))
+                    .and_then(serde_json::Value::as_str),
+                None => None,
+            };
+            if matches!(state, Some("FAILURE" | "ERROR")) {
+                if let Some(number) = pr.get("number")?.as_u64().filter(|n| *n > 0) {
+                    return Some(number);
+                }
+            }
+        }
+        None
+    }
+}
+
 /// `indie.next_action`.
-fn next_action(path: &str, bet: &str, origin: Option<&Canon>) -> Option<Next> {
+fn next_action(
+    path: &str,
+    bet: &str,
+    origin: Option<&Canon>,
+    red: Option<&RedPrs>,
+) -> Option<Next> {
+    if let Some(red) = red {
+        let remote = git_out(path, &["remote", "get-url", "origin"])?;
+        if let Some(number) = red.number(&remote) {
+            let mut action = Next::new("red_pr", format!("fix failing checks on PR #{number}"));
+            action.number = Some(number);
+            return Some(action);
+        }
+    }
     let (backend, declared) = task_backend(path)?;
     if backend == "github-issues" {
         let repo = if declared.is_empty() {
@@ -780,13 +915,20 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if !matches!(settings, Canon::Map(_)) {
         return None;
     }
-    // A red pull request is read over GitHub's API, which Python does.
-    if !matches!(
-        get(&settings, "indie_red_first"),
-        None | Some(Canon::Bool(false))
-    ) {
-        return None;
-    }
+    // `config.get("indie_red_first") is True`.
+    let red = if matches!(get(&settings, "indie_red_first"), Some(Canon::Bool(true))) {
+        let Some(source) = red_source(root) else {
+            return Some(Outcome {
+                stdout: String::new(),
+                stderr: "error: failing pull requests cannot be read here (a proxy, or a connector setting that cannot be read); set indie_red_first to false with careerbrew config set indie_red_first false\n".into(),
+                code: 2,
+                emit_event: false,
+            });
+        };
+        source
+    } else {
+        None
+    };
     let start = match session_start(&settings)? {
         Ok(start) => start,
         Err(error) => {
@@ -1028,7 +1170,7 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 );
             }
             row.recent = recent;
-            row.next = next_action(&b.path, id, b.origin.as_ref())?;
+            row.next = next_action(&b.path, id, b.origin.as_ref(), red.as_ref())?;
         }
         ranked.push(row);
     }

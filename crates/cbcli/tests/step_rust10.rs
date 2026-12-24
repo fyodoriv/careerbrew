@@ -1240,6 +1240,16 @@ fn wave10_hunt_commands_refuse_what_they_do_not_port() {
     check(&account, &["mail", "scan"], false, "mail.scan: an account");
 }
 
+/// Writes a data file into the home and the snapshot each run restores.
+fn add_data(home: &Home, rel: &str, text: &str) {
+    let snap = home.home.parent().unwrap().with_file_name("snap");
+    for root in [home.data.clone(), snap.join("data")] {
+        let path = root.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+}
+
 /// A recorded page: the first fetch, the same page again, then a changed one.
 #[test]
 fn research_page_reads_a_recorded_page() {
