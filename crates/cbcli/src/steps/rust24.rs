@@ -5057,9 +5057,7 @@ const SYNC_IDLE: &str = concat!(
 
 const SYNC_NOTES_OFF: &str = "note: business reading is off here: no notes written (run it in your terminal, or a plugin sets agent_may_read_business)\n";
 
-/// `work project sync` when it changes nothing: every project has no
-/// source and no memory file, and no feed event exists. On the owner's
-/// terminal Python may write notes, so no evidence may exist either.
+/// Preflight the stored inputs and locks before handing sync to the memory engine.
 fn project_sync(ctx: &Ctx) -> Option<Outcome> {
     let show = ctx.business_visibility()?;
     if show && !super::unowned::utf8_stdout() {
@@ -5091,21 +5089,25 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     if show
-        && (!absent(&work.join("evidence.jsonl"))
-            || !matches!(
-                get(&settings, "project_priority"),
-                None | Some(Canon::List(_))
-            ))
+        && !matches!(
+            get(&settings, "project_priority"),
+            None | Some(Canon::List(_))
+        )
     {
         return None;
     }
+    if show {
+        store.read_jsonl(&work.join("evidence.jsonl"), false).ok()?;
+    }
     let every = load_projects(&store, &ctx.root)?;
     let mut has_memory = false;
+    let mut has_sources = false;
     for (_, record) in &every {
         let pairs = plain_map(record)?;
         let Some(Canon::List(sources)) = get(pairs, "sources") else {
             return None;
         };
+        has_sources |= !sources.is_empty();
         if let Some(memory) = get(pairs, "memory").filter(|value| truthy(value)) {
             let Canon::Str(memory) = memory else {
                 return None;
@@ -5128,8 +5130,6 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
                 std::fs::read_to_string(&file).ok()?;
             }
             has_memory = true;
-        } else if !sources.is_empty() {
-            return None;
         }
     }
     let has_personal = feed.iter().any(|row| {
@@ -5149,7 +5149,7 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
             }
         }
     }
-    if has_memory || has_personal {
+    if has_sources || has_memory || has_personal {
         super::rust28absorb::normalized_already(&every)?;
         for name in [
             ".projects.yaml.lock",

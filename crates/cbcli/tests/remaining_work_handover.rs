@@ -220,6 +220,7 @@ fn proof_save_accepts_a_yaml_list_on_standard_input() {
         "  window: 2026-11\n  co-owners: [Sample Colleague, Sample Colleague]\n",
         "  role: Co_Led\n  status: review\n  verdict: pass\n",
         "  url: https://example.com/demo/?tab=work#notes\n  fetched_at: '2026-11-20T08:45:01.250Z'\n",
+        "  snapshot: {status: ok, score: [1, null]}\n",
     )).unwrap();
     // The input sits beside the data root. Restore the home before each child.
     let outside = home._dir.path().join("proof-input.yaml");
@@ -332,15 +333,29 @@ fn project_import_uses_the_https_proxy_for_sheets() {
     use std::time::Duration;
 
     strict(NOW);
+    let mut home = common::prepare_step(
+        &Setup {
+            id: "sheet-https-proxy",
+            cli: &[],
+            files: &[ZONE, PLAIN],
+        },
+        tempfile::tempdir().unwrap(),
+        |_, _| {},
+    );
+    let project_lock = home.data.join("work/.projects.yaml.lock");
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
     let proxy = format!("http://{}", listener.local_addr().unwrap());
     let server = std::thread::spawn(move || {
         let end = std::time::Instant::now() + Duration::from_secs(20);
         let mut served = 0;
+        let mut locked = 0;
         while served < 3 && std::time::Instant::now() < end {
             match listener.accept() {
                 Ok((mut stream, _)) => {
+                    if fs::File::open(&project_lock).is_ok_and(|lock| lock.try_lock().is_err()) {
+                        locked += 1;
+                    }
                     stream
                         .set_read_timeout(Some(Duration::from_secs(2)))
                         .unwrap();
@@ -363,17 +378,8 @@ fn project_import_uses_the_https_proxy_for_sheets() {
                 Err(error) => panic!("{error}"),
             }
         }
-        served
+        (served, locked)
     });
-    let mut home = common::prepare_step(
-        &Setup {
-            id: "sheet-https-proxy",
-            cli: &[],
-            files: &[ZONE, PLAIN],
-        },
-        tempfile::tempdir().unwrap(),
-        |_, _| {},
-    );
     common::with_env(&mut home, "https_proxy", &proxy);
     common::with_env(&mut home, "NO_PROXY", "");
     let (seen, _) = common::compare_live(
@@ -390,7 +396,7 @@ fn project_import_uses_the_https_proxy_for_sheets() {
     assert!(seen
         .stdout
         .contains("could not reach docs.google.com (URLError)"));
-    assert_eq!(server.join().unwrap(), 3);
+    assert_eq!(server.join().unwrap(), (3, 3));
 }
 
 #[test]
@@ -786,4 +792,216 @@ fn linkedin_uses_the_policy_approved_remote_route_and_matches_its_unavailability
         .events
         .iter()
         .any(|event| event.contains("llm.unavailable") && event.contains("sample-model")));
+}
+
+#[test]
+fn proof_import_rejects_a_cache_without_an_index_or_json_lines() {
+    strict(NOW);
+    let home = common::prepare_step(
+        &Setup {
+            id: "empty-proof-cache",
+            cli: &[],
+            files: &[PLAIN, ZONE],
+        },
+        tempfile::tempdir().unwrap(),
+        |home, _| {
+            fs::create_dir(home.home.join("empty-cache")).unwrap();
+        },
+    );
+    let (result, _) = common::compare_live(
+        &home,
+        &["work", "proofs", "import", "~/empty-cache"],
+        true,
+        "empty cache",
+    );
+    assert_eq!(result.code, Some(2));
+    assert!(result.stdout.contains("the folder has no index file"));
+    assert!(!result
+        .files
+        .iter()
+        .any(|file| file.starts_with("work/proofs/")));
+}
+
+#[cfg(target_os = "linux")]
+fn spawn_native_tty(home: &common::Home, args: &[&str]) -> (std::process::Child, fs::File) {
+    let (reader, tty) = common::terminal_pair();
+    let mut cmd = std::process::Command::new(common::BIN);
+    common::base(&mut cmd, home);
+    let child = cmd
+        .args(args)
+        .stdin(tty.try_clone().unwrap())
+        .stdout(tty.try_clone().unwrap())
+        .stderr(tty)
+        .spawn()
+        .unwrap();
+    (child, reader)
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn promise_accept_keeps_an_unrelated_edit_made_while_waiting() {
+    strict(NOW);
+    let home = common::prepare_setup(&Setup {
+        id: "promise-accept-unrelated-edit",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ZONE,
+            SAVED_PM,
+            RECEIPT,
+            BINDING,
+            (
+                "work/projects.yaml",
+                "projects:
+  sample:
+    kind: promise
+    promise:
+      due: '2026-11-19'
+      pm_observation:
+        day: '2026-11-19'
+        revision: 0123456789abcdef0123456789abcdef
+        state: done
+        due: ''
+",
+            ),
+        ],
+    });
+    let listed = observe(
+        &home,
+        &["work", "promise", "outcomes", "--json"],
+        &Side::Python,
+    );
+    let rows: serde_json::Value = serde_json::from_str(&listed.stdout).unwrap();
+    let proposal = rows["outcomes"][0]["id"].as_str().unwrap();
+    common::restore(&home);
+    let path = home.data.join("day/.pm-sent-2026-11-19.lock");
+    let lock = careerbrew_vault::lock::acquire_exact(&path).unwrap();
+    let (mut child, _terminal) =
+        spawn_native_tty(&home, &["work", "promise", "accept", proposal, "--yes"]);
+    assert!(common::waiting_on_lock(&child, &path));
+    let projects = home.data.join("work/projects.yaml");
+    let before = fs::read_to_string(&projects).unwrap();
+    fs::write(
+        &projects,
+        format!("{before}  other:\n    title: Concurrent edit\n"),
+    )
+    .unwrap();
+    drop(lock);
+    assert!(child.wait().unwrap().success());
+    let saved = fs::read_to_string(projects).unwrap();
+    assert!(saved.contains("Concurrent edit") && saved.contains("closed: done"));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn absorb_uses_the_memory_path_current_when_the_lock_is_acquired() {
+    strict(NOW);
+    let home = common::prepare_setup(&Setup {
+        id: "absorb-memory-path-race",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            (
+                "work/projects.yaml",
+                "projects: {alpha: {sources: [], memory: old.md}}\n",
+            ),
+            (
+                "decision.md",
+                "Owner agreed to ship the synthetic sample.\n",
+            ),
+            ("old.md", "# Old notes\n"),
+            ("new.md", "# New notes\n"),
+        ],
+    });
+    let lock_path = home.data.join("work/.memory-sync.lock");
+    let lock = careerbrew_vault::lock::acquire_exact(&lock_path).unwrap();
+    let source = home.data.join("decision.md");
+    let (mut child, _terminal) = spawn_native_tty(
+        &home,
+        &[
+            "work",
+            "project",
+            "absorb",
+            "alpha",
+            source.to_str().unwrap(),
+        ],
+    );
+    assert!(common::waiting_on_lock(&child, &lock_path));
+    let projects = home.data.join("work/projects.yaml");
+    let before = fs::read_to_string(&projects).unwrap();
+    fs::write(&projects, before.replace("old.md", "new.md")).unwrap();
+    drop(lock);
+    assert!(child.wait().unwrap().success());
+    assert_eq!(
+        fs::read_to_string(home.data.join("old.md")).unwrap(),
+        "# Old notes\n"
+    );
+    let notes = fs::read_to_string(home.data.join("new.md")).unwrap();
+    assert_eq!(notes.matches("Owner agreed to ship").count(), 1);
+    assert!(fs::read_to_string(projects)
+        .unwrap()
+        .contains("absorbed: 1 note(s)"));
+}
+
+#[test]
+fn draft_replace_names_the_claimed_draft_in_the_owner_terminal() {
+    strict(NOW);
+    let home = common::prepare_setup(&Setup {
+        id: "owner-claimed-draft",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("in/draft.txt", "Thanks for the synthetic update.\n"),
+            (
+                "work/sessions.json",
+                r#"{"claims": [{"at": "2026-11-20T08:00:00+00:00", "resource": "slack-draft:C999/1", "session": "sess-7", "until": "2026-11-21T23:00:00+00:00"}], "sessions": [{"day": "2026-11-20", "ended": "", "id": "sess-7", "project": "synth", "started": "2026-11-20T08:00:00+00:00"}]}"#,
+            ),
+        ],
+    });
+    let path = home.data.join("in/draft.txt");
+    let args = [
+        "draft",
+        "replace",
+        "C999/1",
+        "--file",
+        path.to_str().unwrap(),
+    ];
+    let want = common::observe_tty(&home, &args, &Side::Python);
+    assert_eq!(want.code, Some(1));
+    assert!(want.stdout.contains("slack-draft:C999/1 is claimed"));
+    common::assert_same_tty(&home, &args, "show the claimed draft to the owner");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn adding_a_source_keeps_an_edit_made_while_waiting_for_projects() {
+    strict(NOW);
+    let home = common::prepare_setup(&Setup {
+        id: "source-project-lock-race",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            (
+                "work/projects.yaml",
+                "projects: {alpha: {sources: []}, other: {title: Before, sources: []}}\n",
+            ),
+        ],
+    });
+    let lock_path = home.data.join("work/.projects.yaml.lock");
+    let lock = careerbrew_vault::lock::acquire_exact(&lock_path).unwrap();
+    let (mut child, _terminal) = spawn_native_tty(
+        &home,
+        &["work", "project", "source", "alpha", "tracker", "DEMO-7"],
+    );
+    assert!(common::waiting_on_lock(&child, &lock_path));
+    let projects = home.data.join("work/projects.yaml");
+    let before = fs::read_to_string(&projects).unwrap();
+    fs::write(&projects, before.replace("Before", "Concurrent edit")).unwrap();
+    drop(lock);
+    assert!(child.wait().unwrap().success());
+    let text = fs::read_to_string(projects).unwrap();
+    assert!(text.contains("Concurrent edit") && text.contains("DEMO-7"));
 }

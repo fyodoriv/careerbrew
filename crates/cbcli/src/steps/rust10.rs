@@ -1946,8 +1946,13 @@ pub(crate) mod work {
                 if !plain(session) {
                     return None;
                 }
+                let resource = if show_work_records(ctx, false)? {
+                    res.as_str()
+                } else {
+                    "slack-draft:(hidden)"
+                };
                 emit(ctx, "draft.replace", &[("status", quote("claimed"))]);
-                return draft_fail(&format!("slack-draft:(hidden) is claimed by session {session} until {hhmm}: skip it, or pass that session's --session"), 1);
+                return draft_fail(&format!("{resource} is claimed by session {session} until {hhmm}: skip it, or pass that session's --session"), 1);
             }
         } else {
             let claim = take_claim(&uses, session, None, ctx, true)?;

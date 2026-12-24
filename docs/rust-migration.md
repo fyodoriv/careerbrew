@@ -12985,3 +12985,12 @@ proposal stale and records the same receipt errors as Python.
 The LinkedIn proof pack filters evidence and writes its private HTML and
 content-free summary natively. The LinkedIn block can use an explicitly
 granted HTTPS model route under the existing business model policy.
+
+The #1914 review comparisons cover evidence-backed project sync,
+structured snapshots, empty caches and claimed draft names on a terminal.
+Promise acceptance and source addition recheck the selected records under
+the project lock. Absorb takes the memory lock before the project lock and
+keeps both through the append and source stamp. Project import takes the
+project lock before it reads the spreadsheet.
+Project sync also handles saved sources without a memory file. It checks
+the locks first and leaves the sync state file absent when no memory changed.
