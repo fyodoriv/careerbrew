@@ -50,7 +50,7 @@ pub fn now_local(root: &Path) -> DateTime<FixedOffset> {
     let Ok(value) = std::env::var("CAREERBREW_NOW") else {
         return Utc::now().with_timezone(&zone).fixed_offset();
     };
-    if let Ok(at) = DateTime::parse_from_rfc3339(&value) {
+    if let Some(at) = careerbrew_tutor::aware_pin(&value) {
         return at;
     }
     let naive = chrono::NaiveDateTime::parse_from_str(&value, "%Y-%m-%dT%H:%M:%S%.f")

@@ -149,38 +149,40 @@ const COLUMNS: &str = "name, title, group, parent, links, trackers";
 
 fn project_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let source = args.text("source")?;
-    if source.is_empty() || !printable(source) || source.trim() != source {
+    if source.is_empty()
+        || !source.chars().all(careerbrew_policy::text::is_printable)
+        || (!source.is_ascii() && !super::unowned::utf8_stdout())
+    {
         return None;
     }
     if source.starts_with("https://docs.google.com/spreadsheets/d/") {
         let url = careerbrew_memory::project_import::sheet_csv_url(source).ok()?;
         let allowed = careerbrew_sources::allowed_hosts().ok()?;
         let transport = careerbrew_sources::transport::Transport::from_env();
-        if transport.proxied("docs.google.com") {
-            return None;
-        }
-        let fetched = transport
-            .within(std::time::Duration::from_secs(30))
-            .get_bytes(&url, allowed.as_deref());
-        const SHARE: &str = "fix: use File > Download > CSV and import the file (recommended); use a shared link only when the sheet's owner and your company policy allow it";
-        let rows = match fetched {
-            Ok(bytes) => {
-                let text = String::from_utf8_lossy(&bytes);
-                if text.trim_start_matches('\u{feff}').trim_start().starts_with('<') {
-                    Err(format!("the link returned a sign-in page, not CSV: the sheet is private ({SHARE})"))
-                } else {
-                    parse_input_rows(&text, false)?
+        return import_locked(args.flag("dry_run"), ctx, || {
+            let fetched = transport
+                .within(std::time::Duration::from_secs(30))
+                .get_bytes(&url, allowed.as_deref());
+            const SHARE: &str = "fix: use File > Download > CSV and import the file (recommended); use a shared link only when the sheet's owner and your company policy allow it";
+            let rows = match fetched {
+                Ok(bytes) => {
+                    let text = String::from_utf8_lossy(&bytes);
+                    if text.trim_start_matches('\u{feff}').trim_start().starts_with('<') {
+                        Err(format!("the link returned a sign-in page, not CSV: the sheet is private ({SHARE})"))
+                    } else {
+                        parse_input_rows(&text, false)?
+                    }
                 }
-            }
-            Err(error) if matches!(error.class, "URLError" | "TimeoutError") => {
-                Err(format!("could not reach docs.google.com ({}); download the sheet as CSV and import the file", error.class))
-            }
-            Err(error) => {
-                let status = error.status?;
-                Err(format!("the sheet answered HTTP {status} ({SHARE})"))
-            }
-        };
-        return import_rows(rows, args.flag("dry_run"), ctx);
+                Err(error) if matches!(error.class, "URLError" | "TimeoutError") => {
+                    Err(format!("could not reach docs.google.com ({}); download the sheet as CSV and import the file", error.class))
+                }
+                Err(error) => {
+                    let status = error.status?;
+                    Err(format!("the sheet answered HTTP {status} ({SHARE})"))
+                }
+            };
+            Some(rows)
+        });
     }
     if is_link(source) && source.to_ascii_lowercase().contains("docs.google.com") {
         return None;
@@ -188,15 +190,14 @@ fn project_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let message = if is_link(source) {
         "import reads a .csv or .json file, or a Google Sheets link (https://docs.google.com/spreadsheets/d/<id>/...); for another site, download the sheet as CSV and import the file".to_owned()
     } else {
-        let path = if source == "~" || source.starts_with("~/") {
-            let home = PathBuf::from(std::env::var_os("HOME")?);
-            source
-                .strip_prefix("~/")
-                .map_or(home.clone(), |path| home.join(path.trim_start_matches('/')))
-        } else if source.starts_with('~') {
-            return None;
-        } else {
-            PathBuf::from(source)
+        let path = match crate::events::expand_user(source, std::env::var("HOME").ok()) {
+            Some(path) => PathBuf::from(path),
+            // The argument names an account explicitly. Use the same
+            // password database lookup as the vault's file paths.
+            None if source.starts_with('~') && !source.starts_with("~/") && source != "~" => {
+                careerbrew_vault::keyfile::expand_user(source, std::path::Path::new("")).ok()?
+            }
+            None => return None,
         };
         if std::fs::symlink_metadata(&path).is_err() {
             format!("no file {source} (fix: give a .csv or .json file, or a Google Sheets link)")
@@ -590,7 +591,7 @@ fn read_rows(path: &Path, ctx: &Ctx) -> Option<ReadRows> {
     };
     let text = if real.starts_with(ctx.root.canonicalize().ok()?) {
         // `store.read_text`: a sealed file opens, and no newline changes.
-        match vault_context()?.store().read_text(path, None, true) {
+        match vault_context()?.store().read_text(path, None, false) {
             Ok(text) => text.unwrap_or_default(),
             Err(StoreError::Utf8) => return not_text(),
             Err(_) => return None,
@@ -1058,16 +1059,27 @@ fn merge(
 /// data root: its read errors, its numbered problem list, and the write
 /// (or, with `--dry-run`, the check) of its rows.
 fn import_file(path: &Path, dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
-    import_rows(read_rows(path, ctx)?, dry_run, ctx)
+    import_locked(dry_run, ctx, || read_rows(path, ctx))
+}
+
+/// Python holds the project lock while reading the sheet and applying it.
+fn import_locked(
+    dry_run: bool,
+    ctx: &Ctx,
+    read: impl FnOnce() -> Option<ReadRows>,
+) -> Option<Outcome> {
+    if !super::record_state::usable(&ctx.root, &ctx.root.join("work/.projects.yaml.lock")) {
+        return None;
+    }
+    under_lock(ctx, || import_rows(read()?, dry_run, ctx))
+        .flatten()
+        .or_else(|| project_error(ctx, "could not finish importing the project sheet; check work project list before trying again"))
 }
 
 fn import_rows(input: ReadRows, dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
     let (rows, ignored) = match input {
         Ok(found) => found,
-        Err(message) => {
-            under_lock(ctx, || ())?;
-            return project_error(ctx, &message);
-        }
+        Err(message) => return project_error(ctx, &message),
     };
     let (parsed, problems) = parse_rows(&rows)?;
     let vault = vault_context()?;
@@ -1079,8 +1091,7 @@ fn import_rows(input: ReadRows, dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     let stamp = now_iso(ctx, &store)?;
-    // One fresh `uuid4().hex` per row, drawn before the lock so the plan
-    // made before and under it is the same.
+    // Python draws one fresh incarnation id per imported row.
     let ids: Vec<String> = parsed
         .iter()
         .map(|_| {
@@ -1125,31 +1136,22 @@ fn import_rows(input: ReadRows, dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
         }
         Some(Ok(merged))
     };
-    let _ = plan()?;
-    let file = work.join("projects.yaml");
-    let done = under_lock(ctx, || -> Option<Result<Merged, String>> {
-        let merged = match plan()? {
-            Ok(merged) => merged,
-            Err(message) => return Some(Err(message)),
-        };
-        if !dry_run {
-            let projects = merged
-                .every
-                .iter()
-                .map(|(name, record)| (canon_str(name), record.clone()))
-                .collect();
-            let yaml = crate::pyyaml::safe_dump(&Canon::Map(vec![(
-                canon_str("projects"),
-                Canon::Map(projects),
-            )]))?;
-            store.write_text(&file, &yaml).ok()?;
-        }
-        Some(Ok(merged))
-    })??;
-    let done = match done {
+    let done = match plan()? {
         Ok(done) => done,
         Err(message) => return project_error(ctx, &message),
     };
+    if !dry_run {
+        let projects = done
+            .every
+            .iter()
+            .map(|(name, record)| (canon_str(name), record.clone()))
+            .collect();
+        let yaml = crate::pyyaml::safe_dump(&Canon::Map(vec![(
+            canon_str("projects"),
+            Canon::Map(projects),
+        )]))?;
+        store.write_text(&work.join("projects.yaml"), &yaml).ok()?;
+    }
     if !dry_run {
         emit_raw(
             ctx,

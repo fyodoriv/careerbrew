@@ -257,7 +257,7 @@ fn extras(value: &Canon) -> Option<Vec<String>> {
 
 /// `store.read_yaml(profile.yaml, {}) or {}`: the map, and the terms of its
 /// `sensitive` value. None for a value Python would not read as a map.
-fn profile(root: &Path) -> Option<(serde_json::Map<String, Value>, Vec<String>)> {
+pub fn profile(root: &Path) -> Option<(serde_json::Map<String, Value>, Vec<String>)> {
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let raw = context
         .store()

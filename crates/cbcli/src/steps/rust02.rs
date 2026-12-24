@@ -1,7 +1,11 @@
 //! Native CLI handlers owned by `rust-02` (see `steps/mod.rs`).
+use super::rust24;
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
+use careerbrew_reports::sink::{self, Hec, Sink};
+use careerbrew_vault::canon::Canon;
+use serde_json::json;
 
 /// The route keys this module serves. Each one must be routed `native` in
 /// `config/native-routes.txt` and have a parity case in
@@ -17,22 +21,25 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 /// Off switches and the PostHog role check can stop a send locally.
-/// The Python transport handles every request that may leave the machine.
+/// The Python transport handles every default (PostHog) request that may
+/// leave the machine; a company plugin sink delivers here (issue #282).
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // Each command prints one `say` text. The terms are read first.
+    if name == "telemetry.send" {
+        if let Some(out) = company_command(name, args.flag("dry_run"), args.flag("json"), ctx) {
+            return Some(out);
+        }
+    }
     let terms = ctx.say_terms()?;
     let why = env_off()?;
     let line = match name {
-        // `telemetry.send()` returns `off` on `env_off()` first, before any
-        // lock, file or network. `--dry-run` reads the queue: refuse.
         "telemetry.send" => {
             if args.flag("dry_run") || args.flag("json") {
                 return None;
             }
             let reason = match why {
                 Some(off) => off,
-                None if super::rust24::posthog_destination("CAREERBREW_TELEMETRY_URL") => {
-                    super::rust24::posthog_refusal(ctx)??
+                None if rust24::posthog_destination("CAREERBREW_TELEMETRY_URL") => {
+                    rust24::posthog_refusal(ctx)??
                 }
                 None => return None,
             };
@@ -59,6 +66,380 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         emit_event: true,
     };
     super::said(out, &terms, super::Said::One)
+}
+
+const BATCH: usize = 500;
+const BACKLOG: usize = 2000;
+const POLICY_ERROR: &str = "Telemetry is off. Check plugins.lock.json and careerbrew-plugin.yaml. Restore a damaged lock from backup, then run `careerbrew plugin refresh`.";
+
+/// Company commands share the send lock. Only the default destination can
+/// return to the legacy handler, before reading or writing any send state.
+pub(super) fn company_command(
+    name: &str,
+    dry: bool,
+    json_only: bool,
+    ctx: &Ctx,
+) -> Option<Outcome> {
+    if careerbrew_setup::plugins::lock_path(&ctx.root)
+        .symlink_metadata()
+        .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+    {
+        return None;
+    }
+    let mut terms = None;
+    let result = company(ctx, name, dry, &mut terms).unwrap_or_else(|why| Some((why.into(), 1)));
+    let (message, code) = result?;
+    let (stdout, code) = if dry {
+        let preview = match serde_json::from_str::<serde_json::Value>(&message) {
+            Ok(value) => value,
+            Err(_) => json!({"would_send": false, "why": message}),
+        };
+        let mut text = format!("{preview}\n");
+        if !json_only {
+            text.push_str("dry run: nothing sent\n");
+        }
+        (text, 0)
+    } else {
+        (format!("{message}\n"), code)
+    };
+    let out = Outcome {
+        stdout,
+        stderr: String::new(),
+        code,
+        emit_event: !dry,
+    };
+    match terms {
+        Some(terms) if !dry => super::said(out, &terms, super::Said::Lines),
+        _ => Some(out),
+    }
+}
+
+fn company(
+    ctx: &Ctx,
+    name: &str,
+    dry: bool,
+    terms: &mut Option<Vec<String>>,
+) -> Result<Option<(String, i32)>, &'static str> {
+    let mut sent = 0;
+    let stopped = |sent, why: &str| {
+        let line = if sent == 0 {
+            format!("nothing sent: {why}")
+        } else {
+            format!("sent {sent} event(s)\nstopped: {why}")
+        };
+        Ok(Some((line, if name == "telemetry.on" { 2 } else { 0 })))
+    };
+    let status = name == "telemetry.status";
+    let enable = name == "telemetry.on";
+    let read_only = dry || status;
+    let policy_failure = |sent| {
+        let code = if status {
+            0
+        } else if enable {
+            2
+        } else {
+            1
+        };
+        let message = if sent == 0 {
+            POLICY_ERROR.to_owned()
+        } else {
+            format!("sent {sent} event(s)\n{POLICY_ERROR}")
+        };
+        Some((message, code))
+    };
+    // Use the existing plugins directory as the lock inode. A legacy
+    // command or a preview can inspect policy without creating a file.
+    // Plugin changes replace children of this directory, not the inode.
+    let lock = match std::fs::File::open(ctx.root.join("plugins")) {
+        Ok(directory) => Ok(directory),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            std::fs::File::open(&ctx.root)
+        }
+        Err(error) => Err(error),
+    };
+    let Ok(lock) = lock else {
+        return Ok(policy_failure(0));
+    };
+    let held = if read_only {
+        lock.try_lock_shared()
+    } else {
+        lock.try_lock()
+    };
+    if held.is_err() {
+        return stopped(0, "another send is running");
+    }
+
+    let mut initial = None;
+    let mut limit = None;
+    loop {
+        let Ok(policy) = careerbrew_setup::plugins::effective_policy() else {
+            return Ok(policy_failure(sent));
+        };
+        let selected = Sink::from_policy(&policy);
+        if matches!(selected, Sink::Posthog) && initial.is_none() {
+            return Ok(None);
+        }
+        if terms.is_none() {
+            *terms = Some(
+                ctx.say_terms()
+                    .ok_or("the telemetry privacy settings could not be read")?,
+            );
+        }
+        let hec = match selected {
+            Sink::Posthog => return stopped(sent, "the telemetry destination changed"),
+            Sink::Off { plugin } => {
+                return stopped(sent, &format!("telemetry is off (set by plugin {plugin})"));
+            }
+            Sink::Conflict { why, .. } => return stopped(sent, &why),
+            Sink::Hec(hec) => hec,
+        };
+        let id = destination_key(&hec);
+        if initial.get_or_insert_with(|| id.clone()) != &id {
+            return stopped(sent, "the telemetry destination changed");
+        }
+        let url = careerbrew_sources::http::parse_url(&hec.url)
+            .map_err(|_| "invalid telemetry collector URL")?;
+        // Require a literal DNS name or IPv4 address so the policy check
+        // and HTTP client see the same host.
+        if !url
+            .host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
+        {
+            return Err("invalid telemetry collector host");
+        }
+        let host = url.host.trim_end_matches('.');
+        let posthog = host == "posthog.com" || host.ends_with(".posthog.com");
+        let refusal =
+            rust24::posthog_refusal(ctx).unwrap_or(Some("the machine role could not be read"));
+        let corporate = refusal == Some(rust24::CORPORATE_POSTHOG_REFUSAL);
+        let host_block = refusal.filter(|_| !corporate || posthog);
+        let allowed = careerbrew_sources::allowed_hosts_from_policy(&policy)
+            .map_err(|_| "the host policy could not be read")?;
+        let permitted = allowed.as_ref().map_or(!corporate, |hosts| {
+            hosts.iter().any(|allowed| host == allowed)
+        });
+        let vault = rust24::vault_context().ok_or("the telemetry store could not be opened")?;
+        let store = vault.store();
+        let settings = super::rust05::editable_settings(&ctx.root, &store)
+            .ok_or("the telemetry settings could not be read")?;
+        let answer = rust24::get(&settings, "telemetry_consent");
+        let user_no = matches!(answer, Some(Canon::Str(value)) if value == "no");
+        let legacy_no = !matches!(answer, Some(Canon::Str(value)) if value == "yes")
+            && rust24::get(&settings, "telemetry") == Some(&Canon::Bool(false));
+        let path = ctx.root.join("telemetry-hec.json");
+        let mut state =
+            rust24::json_map(&store, &path).ok_or("the telemetry cursor could not be read")?;
+        let bound = rust24::get(&state, "destination") == Some(&Canon::Str(id.clone()));
+        let managed = hec.consent == "managed";
+        let destination = hec.destination();
+        let question = format!("Send anonymous usage counts to your organization's log system at {destination}? To agree, run careerbrew telemetry on");
+        let off = env_off().ok_or("the telemetry environment could not be read")?;
+        let blocked = host_block
+            .or_else(|| (!permitted).then_some("the host policy forbids this collector"))
+            .or(off)
+            .or_else(|| {
+                (user_no || legacy_no).then_some("you said no; turn on: careerbrew telemetry on")
+            })
+            .or_else(|| (!managed && !bound).then_some(question.as_str()));
+        if status {
+            let mode = if managed { "managed" } else { "ask" };
+            let state = blocked.map_or_else(|| "on".to_owned(), |why| format!("off ({why})"));
+            return Ok(Some((format!(
+                "telemetry: {state}\nsink: splunk-hec to {destination} (set by plugin {}; consent: {mode})",
+                hec.plugin
+            ), 0)));
+        }
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|_| "the telemetry clock could not be read")?
+            .as_secs();
+        let log = ctx.root.join("logs/events.jsonl");
+        let save = |state: rust24::Pairs| {
+            store
+                .write_json_if_changed(&path, &Canon::Map(state))
+                .map_err(|_| "the telemetry cursor could not be saved")
+        };
+        if enable || (!bound && managed && !read_only && blocked.is_none()) {
+            if host_block.is_some() || !permitted {
+                return stopped(
+                    sent,
+                    blocked.unwrap_or("the host policy forbids this collector"),
+                );
+            }
+            if !bound || user_no || legacy_no {
+                // Include any partial tail in the checkpoint so a record started
+                // before consent cannot be sent after its newline arrives.
+                let offset = match std::fs::metadata(&log) {
+                    Ok(meta) => meta.len(),
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => 0,
+                    Err(_) => return Err("the event log could not be read"),
+                };
+                if !bound {
+                    let install = rust24::random_install_id()
+                        .ok_or("could not create a telemetry install id")?;
+                    state.clear();
+                    rust24::put(&mut state, "destination", Canon::Str(id));
+                    rust24::put(&mut state, "install_id", Canon::Str(install));
+                }
+                rust24::put(&mut state, "since", Canon::Str(crate::events::stamp(now)));
+                rust24::put(&mut state, "offset", Canon::Int(offset.into()));
+                save(state)?;
+            }
+            if enable {
+                // A company yes must not turn on PostHog when the plugin is removed.
+                if user_no || legacy_no {
+                    super::rust05::edit_setting(
+                        &ctx.root,
+                        &store,
+                        &settings,
+                        "telemetry_consent",
+                        None,
+                    )
+                    .ok_or("the telemetry settings could not be saved")?;
+                    let current = super::rust05::editable_settings(&ctx.root, &store)
+                        .ok_or("the telemetry settings could not be read")?;
+                    if rust24::get(&current, "telemetry") == Some(&Canon::Bool(false)) {
+                        super::rust05::edit_setting(&ctx.root, &store, &current, "telemetry", None)
+                            .ok_or("the telemetry settings could not be saved")?;
+                    }
+                }
+                return Ok(Some((format!(
+                    "telemetry on: anonymous usage counts go to your organization's log system at {destination}"
+                ), 0)));
+            }
+            return Ok(Some((
+                format!(
+                    "sent 0 event(s); managed telemetry to {destination} (set by plugin {})",
+                    hec.plugin
+                ),
+                0,
+            )));
+        }
+        if let Some(why) = blocked {
+            if !read_only && !bound && rust24::get(&state, "destination").is_some() {
+                save(Vec::new())?;
+            }
+            return stopped(sent, why);
+        }
+        let install = match rust24::get(&state, "install_id") {
+            Some(Canon::Str(id)) if bound => id.clone(),
+            _ if dry => "<install_id>".into(),
+            _ => return Err("the telemetry install id could not be read"),
+        };
+        let (events, offset, end, waiting) = if bound {
+            pending(&log, &state, &install, now, limit)?
+        } else {
+            (Vec::new(), 0, 0, 0)
+        };
+        limit = Some(end);
+        let body = sink::hec_body(&events, &install, &hec, sink::error_logs_on(&policy));
+        if dry {
+            return Ok(Some((
+                json!({
+                    "url": hec.url,
+                    "body": body,
+                    "authorization": "Splunk <token>",
+                    "events_pending": waiting,
+                    "would_send": true,
+                    "why": ""
+                })
+                .to_string(),
+                0,
+            )));
+        }
+        if !events.is_empty() {
+            if let Err(why) = sink::deliver(&hec, &body, allowed.as_deref()) {
+                return Ok(Some((format!(
+                    "sent {sent} event(s)\nsend failed ({why}); the events stay queued for the next send"
+                ), 1)));
+            }
+            sent += events.len();
+        }
+        rust24::put(&mut state, "offset", Canon::Int((offset as u64).into()));
+        if save(state).is_err() {
+            return Ok(Some((
+                format!("sent {sent} event(s); the telemetry cursor could not be saved"),
+                1,
+            )));
+        }
+        if waiting <= BATCH {
+            super::unowned::emit_fields(
+                &ctx.root,
+                "telemetry.send",
+                &[
+                    ("status", Canon::Str("ok".into())),
+                    ("count", super::unowned::canon_int(sent)),
+                    ("story", Canon::Str("us-89".into())),
+                ],
+            );
+            return Ok(Some((format!("sent {sent} event(s)"), 0)));
+        }
+    }
+}
+
+fn destination_key(hec: &Hec) -> String {
+    json!([hec.url, hec.index, hec.token, hec.plugin, hec.consent]).to_string()
+}
+
+/// Read complete lines up to the send's initial end, dropping old backlog.
+type Pending = (Vec<serde_json::Value>, usize, usize, usize);
+
+fn pending(
+    log: &std::path::Path,
+    state: &rust24::Pairs,
+    install: &str,
+    now: u64,
+    limit: Option<usize>,
+) -> Result<Pending, &'static str> {
+    let offset = match rust24::get(state, "offset") {
+        Some(Canon::Int(n)) => n
+            .to_string()
+            .parse()
+            .map_err(|_| "invalid telemetry offset")?,
+        _ => return Err("missing telemetry offset"),
+    };
+    let cap = crate::events::stamp(now.saturating_sub(30 * 86_400));
+    let since = match rust24::get(state, "since") {
+        Some(Canon::Str(text)) => cap.as_str().max(text),
+        _ => return Err("missing telemetry consent time"),
+    };
+    let data = match std::fs::read(log) {
+        Ok(data) => data,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Ok((Vec::new(), offset, 0, 0))
+        }
+        Err(_) => return Err("the event log could not be read"),
+    };
+    let data = &data[..limit.unwrap_or(data.len()).min(data.len())];
+    let mut pos = if offset > data.len() { 0 } else { offset };
+    let mut queue = std::collections::VecDeque::new();
+    while let Some(len) = data[pos..].iter().position(|b| *b == b'\n') {
+        let next = pos + len + 1;
+        if let Ok(record) = serde_json::from_slice::<serde_json::Value>(&data[pos..next - 1]) {
+            let event = careerbrew_reports::telemetry::to_event(&record, install, since);
+            if !event.is_null() {
+                queue.push_back((event, next));
+                if queue.len() > BACKLOG {
+                    queue.pop_front();
+                }
+            }
+        }
+        pos = next;
+    }
+    let waiting = queue.len();
+    let mut offset = pos;
+    let events = queue
+        .into_iter()
+        .take(BATCH)
+        .map(|(event, next)| {
+            if waiting > BATCH {
+                offset = next;
+            }
+            event
+        })
+        .collect();
+    Ok((events, offset, pos, waiting))
 }
 
 /// `telemetry.env_off()`: Some(Some(why)) when a switch is set, Some(None)

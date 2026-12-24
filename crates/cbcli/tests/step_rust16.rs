@@ -4016,7 +4016,7 @@ fn terminal_proofs_print_pythons_full_form() {
 }
 
 #[test]
-fn terminal_proofs_refuse_with_a_plugin_or_without_utf8() {
+fn terminal_proofs_follow_plugin_redaction_and_refuse_without_utf8() {
     strict(NOW);
     let plugin = prepare_setup(&Setup {
         id: "tty-proofs-plugin",
@@ -4030,7 +4030,7 @@ fn terminal_proofs_refuse_with_a_plugin_or_without_utf8() {
     });
     with_env(&mut latin, "LC_ALL", "en_US.ISO8859-1");
     for args in TERMINAL_PROOFS {
-        assert_refused_tty(&plugin, args, &format!("plugin {args:?}"));
+        assert_same_tty(&plugin, args, &format!("plugin {args:?}"));
         assert_refused_tty(&latin, args, &format!("latin-1 {args:?}"));
     }
 }
@@ -4047,8 +4047,7 @@ fn terminal_reads_follow_plugin_support() {
         files: TERMINAL_FILES,
     });
     for args in [
-        &["draft", "show", "chat:a1"][..],
-        &["work", "team", "list"],
+        &["work", "team", "list"][..],
         &["day", "question", "list"],
         &["day", "history"],
         &["day", "results", "--date", "2026-11-20"],
@@ -4056,6 +4055,11 @@ fn terminal_reads_follow_plugin_support() {
         assert_refused_tty(&plugin, args, &format!("plugin {args:?}"));
     }
     assert_same_tty(&plugin, &["signals"], "signals in the owner terminal");
+    assert_same_tty(
+        &plugin,
+        &["draft", "show", "chat:a1"],
+        "draft in the owner terminal",
+    );
     for args in [&["work", "claim", "list"][..], &["work", "agent", "show"]] {
         assert_same_tty(&plugin, args, "plugin terminal work record");
     }

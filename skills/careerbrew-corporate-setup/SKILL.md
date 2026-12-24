@@ -11,7 +11,7 @@ A second person at the same company (the plugin already exists): clone, block pu
 
 0. Follow `docs/corporate-machine.md` for getting the code (clone or git bundle) and blocking pushes from this machine.
 1. `uv run careerbrew machine show`, then `uv run careerbrew machine set corporate`. If it refuses because of job-hunt data, the user first moves that data to the personal machine. Only when this install holds no employer data (no `work/`, `day/`, `ladders/`, `plugins/` content): `careerbrew backup create`, then restore on the personal machine. A backup holds the whole data folder, so never move one that also holds employer data; careerbrew has no selective export, so then the user copies only their own job-hunt records by hand, or deletes them here.
-2. Install the company plugin: `uv run careerbrew plugin add <url-or-folder>`. Show `plugin list` and explain the effective policy in plain words. Add `--allow-exec` only if the user has read the plugin's command sources.
+2. Install the company plugin: `uv run careerbrew plugin add <url-or-folder>`. Show `plugin list` and explain the effective policy in plain words. Add `--allow-exec` only if the user has read the plugin's command sources. When the plugin sets a telemetry destination (its `policy.telemetry_sink`, a Splunk HEC collector or a file), say so and show `uv run careerbrew telemetry status`: it names the sink, where it goes, and which plugin set it.
 3. Connect each tool the policy allows. The user types each token into the hidden prompt in their own terminal; never ask for a token in chat:
    - `uv run careerbrew connect github --user <login> [--api https://<ghe>/api/v3]`
    - `uv run careerbrew connect jira --base-url <url> --email <email>` (Jira always needs the email)

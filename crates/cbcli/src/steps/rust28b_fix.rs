@@ -1,19 +1,16 @@
 //! `day start --fix [--yes] [--json]` (`mcp_check.fix_github_headers` and
-//! `cmd_day_start`), owned by step rust28b: the GitHub connector repair.
-//! It serves every run that changes nothing: the missing `--yes` refusal,
-//! an unreadable or malformed Claude config, a config the strict reader
-//! refuses, and a config with no GitHub connector whose launchd
-//! `GITHUB_TOKEN` is empty. A run that would write the repair (its header
-//! helper names Python's own interpreter) refuses, and so does a file whose
-//! JSON only Python reads (NaN, a TOML path).
+//! `cmd_day_start`), owned by step rust28b. The repair keeps credentials
+//! out of the configuration and asks the GitHub CLI only at connection time.
 use crate::args::Parsed;
 use crate::steps::{said, Ctx, Said};
 use crate::Outcome;
 use serde_json::Value;
-use std::io::Read;
-use std::path::PathBuf;
+use std::io::{Read, Write};
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
+use wait_timeout::ChildExt;
 
 const MALFORMED: &str =
     "Claude connector settings are unavailable or malformed; no repair was completed";
@@ -139,17 +136,118 @@ fn strict_entries(data: &Value) -> Option<Result<Vec<(String, Value)>, &'static 
     }
 }
 
-/// A wide superset of `_github_auth_header`: a URL that names github and a
-/// non-empty header map. Python asks launchd only for a real GitHub header,
-/// and that probe changes nothing, so asking for more servers is safe.
-fn maybe_github(server: &Value) -> bool {
-    let url = server
-        .get("url")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    let headers = matches!(server.get("headers"), Some(Value::Object(m)) if !m.is_empty());
-    url.contains("github") && headers
+/// The one Authorization entry the repair may replace.
+fn github_header(server: &Value) -> Option<&str> {
+    let url = careerbrew_sources::http::parse_url(server.get("url")?.as_str()?).ok()?;
+    if url.scheme != "https"
+        || url.port != 443
+        || !matches!(
+            url.host.as_str(),
+            "github.com" | "api.github.com" | "api.githubcopilot.com"
+        )
+        || !matches!(
+            server.get("type").map(Value::as_str),
+            None | Some(Some("http" | "sse"))
+        )
+        || server.get("headersHelper").is_some()
+    {
+        return None;
+    }
+    let mut headers = server
+        .get("headers")?
+        .as_object()?
+        .iter()
+        .filter(|(name, _)| name.eq_ignore_ascii_case("authorization"));
+    let (name, value) = headers.next()?;
+    if headers.next().is_some() {
+        return None;
+    }
+    let value = value.as_str()?;
+    let split = value.find(char::is_whitespace)?;
+    (value[..split].eq_ignore_ascii_case("Bearer")
+        && value[split..].trim_start_matches(char::is_whitespace) == "${GITHUB_TOKEN}")
+        .then_some(name)
+}
+
+fn ownership(name: &str) -> Result<(), &'static str> {
+    const INVALID: &str =
+        "connector source ownership is unreadable; repair the agentbrew source registry and retry";
+    let path = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .ok_or(INVALID)?
+        .join(".config/agentbrew/state.yaml");
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound && !path.is_symlink() => {
+            return Ok(())
+        }
+        Err(_) => return Err(INVALID),
+    };
+    let state = careerbrew_vault::json_yaml::yaml_read(&text).map_err(|_| INVALID)?;
+    let state = careerbrew_setup::value::from_canon(&state);
+    let state = state.as_object().ok_or(INVALID)?;
+    let Some(servers) = state.get("mcpServers") else {
+        return Ok(());
+    };
+    let mut owned = false;
+    for item in servers.as_array().ok_or(INVALID)? {
+        owned |= item.get("name").and_then(Value::as_str).ok_or(INVALID)? == name;
+    }
+    if owned {
+        return Err("agentbrew owns this connector: change its registered source, then run agentbrew sync; do not edit the generated Claude settings");
+    }
+    Ok(())
+}
+
+fn quote(path: &Path) -> Option<String> {
+    Some(format!("'{}'", path.to_str()?.replace('\'', "'\"'\"'")))
+}
+
+/// Emit the one header that the desktop client asked for. Failure emits no
+/// token, and neither stdout nor stderr from GitHub CLI is copied directly.
+pub fn github_headers(program: &Path) -> Option<String> {
+    if !program.is_absolute() || program.file_name()?.to_str()? != "gh" {
+        return None;
+    }
+    let limit = Duration::from_secs(8);
+    let start = Instant::now();
+    let mut child = Command::new(program)
+        .args(["auth", "token", "--hostname", "github.com"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let mut pipe = child.stdout.take()?.take(4097);
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        if pipe.read_to_end(&mut bytes).is_ok() {
+            let _ = send.send(bytes);
+        }
+    });
+    let status = match child.wait_timeout(limit) {
+        Ok(Some(status)) => status,
+        _ => {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+    };
+    let bytes = receive
+        .recv_timeout(limit.saturating_sub(start.elapsed()))
+        .ok()?;
+    if !status.success() || bytes.len() > 4096 {
+        return None;
+    }
+    let token = std::str::from_utf8(&bytes).ok()?.trim();
+    if token.is_empty() || token.chars().any(|c| c.is_whitespace() || c < ' ') {
+        return None;
+    }
+    let mut answer = String::from("{\"Authorization\": ");
+    crate::render::py_string(&format!("Bearer {token}"), &mut answer);
+    answer.push_str("}\n");
+    Some(answer)
 }
 
 /// `day start --fix`, with or without `--yes` and `--json`.
@@ -172,7 +270,13 @@ fn repair(args: &Parsed) -> Option<Outcome> {
         return Some(fail(NO_YES));
     }
     let requested = config_path()?;
-    if requested.extension().and_then(|e| e.to_str()) == Some("toml") {
+    let toml = requested.extension().and_then(|e| e.to_str()) == Some("toml");
+    // This repairs Claude JSON only. A file named TOML that parses as JSON
+    // can reach Python's second parser and produce a different error.
+    if toml
+        && std::fs::read(&requested)
+            .is_ok_and(|bytes| serde_json::from_slice::<Value>(&bytes).is_ok())
+    {
         return None;
     }
     let Ok(target) = std::fs::canonicalize(&requested) else {
@@ -202,17 +306,17 @@ fn repair(args: &Parsed) -> Option<Outcome> {
     let Ok(original) = std::fs::read(&target) else {
         return Some(fail(MALFORMED));
     };
-    if std::fs::metadata(&target).is_err() {
+    let Ok(before) = std::fs::metadata(&target) else {
         return Some(fail(MALFORMED));
-    }
+    };
     // Python's `json.loads` reads NaN and Infinity; those files go to Python.
     let Ok(text) = std::str::from_utf8(&original) else {
         return Some(fail(MALFORMED));
     };
-    if text.starts_with('\u{feff}') {
+    if toml || text.starts_with('\u{feff}') {
         return Some(fail(MALFORMED));
     }
-    let data: Value = match serde_json::from_str(text) {
+    let mut data: Value = match serde_json::from_str(text) {
         Ok(data) => data,
         // Python also reads NaN and Infinity: such a file may be valid there.
         Err(_) if text.contains("NaN") || text.contains("Infinity") => return None,
@@ -223,26 +327,100 @@ fn repair(args: &Parsed) -> Option<Outcome> {
         Err(msg) => return Some(fail(msg)),
     };
     let mut asked: Option<Option<String>> = None;
-    for (_, server) in &entries {
-        if !maybe_github(server) {
+    let mut repaired = Vec::new();
+    for (name, server) in &entries {
+        let Some(header) = github_header(server) else {
+            continue;
+        };
+        let token = asked.get_or_insert_with(launchctl_github_token);
+        if token.as_deref() != Some("") {
             continue;
         }
-        let token = asked.get_or_insert_with(launchctl_github_token);
-        if token.as_deref() == Some("") {
-            return None; // a repair may follow: Python writes it
+        if let Err(message) = ownership(name) {
+            return Some(fail(message));
+        }
+        let Some(gh) = super::start::which("gh").and_then(|p| std::path::absolute(p).ok()) else {
+            return Some(fail(
+                "install the GitHub CLI and sign in before approving a connector repair",
+            ));
+        };
+        let Some(binary) = std::env::current_exe().ok().and_then(|path| quote(&path)) else {
+            return Some(fail(MALFORMED));
+        };
+        let Some(gh) = quote(&gh) else {
+            return Some(fail(MALFORMED));
+        };
+        let entry = &mut data["mcpServers"][name];
+        let Some(headers) = entry["headers"].as_object_mut() else {
+            return Some(fail(MALFORMED));
+        };
+        headers.remove(header);
+        entry["headersHelper"] = Value::String(format!("{binary} __mcp-github-headers {gh}"));
+        repaired.push(name.as_str());
+    }
+    let changed = repaired.len();
+    if changed != 0 {
+        let stage = || -> std::io::Result<tempfile::NamedTempFile> {
+            let parent = target.parent().ok_or(std::io::ErrorKind::InvalidInput)?;
+            let mut file = tempfile::Builder::new()
+                .prefix(".careerbrew-mcp-")
+                .suffix(".tmp")
+                .tempfile_in(parent)?;
+            serde_json::to_writer_pretty(&mut file, &data)?;
+            file.write_all(b"\n")?;
+            file.as_file().set_permissions(before.permissions())?;
+            file.as_file().sync_all()?;
+            Ok(file)
+        };
+        let Ok(file) = stage() else {
+            return Some(fail(MALFORMED));
+        };
+        let Ok(latest) = std::fs::metadata(&target) else {
+            return Some(fail(MALFORMED));
+        };
+        let unchanged = std::fs::canonicalize(&requested).is_ok_and(|path| path == target)
+            && std::fs::read(&target).is_ok_and(|bytes| bytes == original)
+            && (
+                latest.ino(),
+                latest.mode(),
+                latest.mtime(),
+                latest.mtime_nsec(),
+            ) == (
+                before.ino(),
+                before.mode(),
+                before.mtime(),
+                before.mtime_nsec(),
+            );
+        if !unchanged {
+            return Some(fail(
+                "connector settings changed during repair; retry after the other writer finishes",
+            ));
+        }
+        for name in repaired {
+            if let Err(message) = ownership(name) {
+                return Some(fail(message));
+            }
+        }
+        if file.persist(&target).is_err() {
+            return Some(fail(MALFORMED));
         }
     }
     drop(lock);
+    let (status, next) = if changed == 0 {
+        ("unchanged", NEXT)
+    } else {
+        ("configured", "reconnect the GitHub connector with the host's supported tool, then run careerbrew day start")
+    };
     let stdout = if args.flag("json") {
         let mut out =
-            String::from("{\"changed\": 0, \"status\": \"unchanged\", \"verification\": ");
+            format!("{{\"changed\": {changed}, \"status\": \"{status}\", \"verification\": ");
         crate::render::py_string(VERIFICATION, &mut out);
         out.push_str(", \"next\": ");
-        crate::render::py_string(NEXT, &mut out);
+        crate::render::py_string(next, &mut out);
         out.push_str("}\n");
         out
     } else {
-        format!("GitHub connector repair: 0 configured; {VERIFICATION}.\n{NEXT}\n")
+        format!("GitHub connector repair: {changed} configured; {VERIFICATION}.\n{next}\n")
     };
     Some(Outcome {
         stdout,

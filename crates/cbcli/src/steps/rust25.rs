@@ -2084,8 +2084,7 @@ chart: {}",
     )));
     let mut code = 0;
     if args.flag("show") {
-        // The caller already handed agent grants to Python.
-        if ctx.terminal() {
+        if ctx.terminal() || ctx.plugins_grant_business() {
             stdout.push_str(&said(text.clone()));
         } else {
             code = 3;

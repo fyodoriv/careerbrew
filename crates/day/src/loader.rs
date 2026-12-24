@@ -113,6 +113,7 @@ pub struct Cfg {
     pub email: String,
     pub slack: String,
     pub level: String,
+    pub ladder: String,
 }
 
 /// Settings these commands never read (`config.DEFAULTS` keys outside the
@@ -206,19 +207,28 @@ pub fn settings_with_schedule(
     layers: Option<careerbrew_setup::team_settings::Layers>,
     grading: bool,
 ) -> Option<Cfg> {
-    planner_settings(store, root, wide, layers, grading, false)
+    planner_settings(store, root, wide, layers, grading, false, false)
 }
 
 /// Effective schedule and ranking for Today, Week and the planner in Focus.
 pub fn web_planner_settings(store: &Store, root: &Path) -> Option<Cfg> {
     let layers = careerbrew_career::strategy::team_layers(root)?;
-    planner_settings(store, root, true, Some(layers), false, true)
+    planner_settings(store, root, true, Some(layers), false, true, false)
 }
 
 /// Planner settings and draft title for the web day log.
 pub fn web_log_settings(store: &Store, root: &Path) -> Option<Cfg> {
     let layers = careerbrew_career::strategy::team_layers(root)?;
-    planner_settings(store, root, true, Some(layers), true, true)
+    planner_settings(store, root, true, Some(layers), true, true, false)
+}
+
+/// The PM draft grades against the effective ladder and target level.
+pub fn settings_for_end(
+    store: &Store,
+    root: &Path,
+    layers: Option<careerbrew_setup::team_settings::Layers>,
+) -> Option<Cfg> {
+    planner_settings(store, root, true, layers, true, false, true)
 }
 
 fn planner_settings(
@@ -228,8 +238,8 @@ fn planner_settings(
     layers: Option<careerbrew_setup::team_settings::Layers>,
     grading: bool,
     web: bool,
+    day_end: bool,
 ) -> Option<Cfg> {
-    let mut ladder = "generic-swe".to_owned();
     let mut cfg = Cfg {
         inputs: plan::Inputs::default(),
         title: "Daily update".to_string(),
@@ -237,6 +247,7 @@ fn planner_settings(
         email: String::new(),
         slack: String::new(),
         level: "senior".into(),
+        ladder: "generic-swe".into(),
     };
     let mut pairs = match store
         .read_yaml(&root.join("settings.yaml"), Canon::Null, false)
@@ -298,7 +309,7 @@ fn planner_settings(
                 }
                 cfg.inputs.days = days;
             }
-            "ladder" if web => ladder = text()?.to_owned(),
+            "ladder" if web || day_end => cfg.ladder = text()?.to_owned(),
             "ladder" if text()? == "generic-swe" => {}
             "target_level" if grading || web => cfg.level = text()?.to_owned(),
             "target_level" if text()? == "senior" => {}
@@ -338,8 +349,8 @@ fn planner_settings(
             _ => return None,
         }
     }
-    if web {
-        cfg.inputs.promotion = Some((ladder, cfg.level.clone()));
+    if web || day_end {
+        cfg.inputs.promotion = Some((cfg.ladder.clone(), cfg.level.clone()));
     }
     Some(cfg)
 }
@@ -639,6 +650,7 @@ pub fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::
         zone.name(),
         plan.day.0..plan.day.0 + plan.days,
         plan.remote_calendars.then_some(outlook),
+        plan.outlook_refresh_started.as_deref(),
     )
 }
 
@@ -846,6 +858,7 @@ pub struct DayPlan {
     pub interview_loops: Option<std::rc::Rc<dyn careerbrew_teacher::seams::Loops>>,
     /// A calendar read before a decision changes the saved records.
     pub calendar_snapshot: Option<meetings::Calendar>,
+    pub outlook_refresh_started: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 }
 
 impl DayPlan {
@@ -863,6 +876,7 @@ impl DayPlan {
             projects: None,
             interview_loops: None,
             calendar_snapshot: None,
+            outlook_refresh_started: None,
         }
     }
 }

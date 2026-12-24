@@ -12,6 +12,7 @@ use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 type Fields = Vec<(Canon, Canon)>;
@@ -21,7 +22,8 @@ pub const FILE: &str = "day/calendars.yaml";
 
 const MISSING: &str = "ics: FileNotFoundError";
 
-const RECONNECT: &str = "Reconnect Outlook: run `careerbrew connect outlook` in your terminal";
+/// The note of an Outlook sign-in that ended.
+pub const RECONNECT: &str = "Reconnect Outlook: run `careerbrew connect outlook` in your terminal";
 
 /// One busy event.
 #[derive(Clone)]
@@ -38,15 +40,21 @@ pub struct Meeting {
 pub struct Calendar {
     /// Any calendar is configured.
     pub connected: bool,
-    /// `events_for`'s notes; the same for every day.
+    /// The missing local sources, shared by all days.
     pub errors: Vec<String>,
     days: BTreeMap<i64, Vec<Meeting>>,
+    day_errors: BTreeMap<i64, Vec<String>>,
 }
 
 impl Calendar {
     /// Known reconnect notes are safe to display in web planner views.
     pub(crate) fn only_reconnect_notes(&self) -> bool {
         self.errors.iter().all(|error| error == RECONNECT)
+    }
+
+    /// Notes from the sources for this day, in configuration order.
+    pub fn errors_on(&self, day: i64) -> &[String] {
+        self.day_errors.get(&day).unwrap_or(&self.errors)
     }
 
     /// The busy events of one loaded day, by start.
@@ -94,10 +102,12 @@ fn ics_path(row: &Fields, home: &Path) -> Option<PathBuf> {
 
 enum Source {
     Ics(String),
+    /// A source that gives only its note: a missing file or a failed sign-in.
+    Note(String),
     Graph(Fields),
 }
 
-fn graph_config(row: &Fields, network: &Transport) -> Option<()> {
+fn graph_config(row: &Fields, network: &Transport, allowed: Option<&[String]>) -> Option<()> {
     match field(row, "api") {
         None => {}
         Some(Canon::Str(api)) if api.trim_end_matches('/') == GRAPH_API => {}
@@ -106,7 +116,13 @@ fn graph_config(row: &Fields, network: &Transport) -> Option<()> {
     let Some(Canon::Str(_)) = field(row, "token") else {
         return None;
     };
-    (!device(row) || !network.proxied("login.microsoftonline.com")).then_some(())
+    if !device(row) {
+        return Some(());
+    }
+    if network.proxied("login.microsoftonline.com") {
+        return None;
+    }
+    careerbrew_sources::http::check_host("login.microsoftonline.com", allowed).ok()
 }
 
 fn device(row: &Fields) -> bool {
@@ -183,6 +199,7 @@ pub fn load(
     zone: &str,
     days: std::ops::Range<i64>,
     outlook: Option<Vec<Fields>>,
+    refresh_started: Option<&AtomicBool>,
 ) -> Option<Calendar> {
     let mut rows = configured(store, root)?;
     let remote = outlook.is_some();
@@ -236,6 +253,7 @@ pub fn load(
                 Ok(text) if plain_ics(&text) => sources.push(Source::Ics(text)),
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                     out.errors.push(MISSING.to_string());
+                    sources.push(Source::Note(MISSING.to_string()));
                 }
                 _ => return None,
             },
@@ -248,7 +266,7 @@ pub fn load(
                     }
                     allowed_hosts = Some(allowed);
                 }
-                graph_config(&row, &network)?;
+                graph_config(&row, &network, allowed_hosts.as_ref()?.as_deref())?;
                 sources.push(Source::Graph(row));
             }
             _ => return None,
@@ -256,24 +274,33 @@ pub fn load(
     }
     enum CalendarFeed {
         Ics(String),
+        Note(String),
         Graph { token: String, device: bool },
     }
     let mut calendars = Vec::new();
     for source in sources {
         match source {
             Source::Ics(text) => calendars.push(CalendarFeed::Ics(text)),
+            Source::Note(note) => calendars.push(CalendarFeed::Note(note)),
             Source::Graph(row) => {
                 let device = device(&row);
                 if device {
                     // Refresh may replace the credential. A later view failure
                     // cannot restart this request in Python.
                     careerbrew_vault::write_mark::mark();
+                    if let Some(started) = refresh_started {
+                        started.store(true, Ordering::Relaxed);
+                    }
                 }
                 let cfg = careerbrew_setup::value::from_canon(&Canon::Map(row));
                 let allowed = allowed_hosts.as_ref()?.as_deref();
                 match transport::outlook_bearer(&network, &cfg, allowed) {
                     Ok(token) => calendars.push(CalendarFeed::Graph { token, device }),
-                    Err(error) if device => out.errors.push(graph_error(error)),
+                    Err(error) if device => {
+                        let note = graph_error(error);
+                        out.errors.push(note.clone());
+                        calendars.push(CalendarFeed::Note(note));
+                    }
                     Err(_) => return None,
                 }
             }
@@ -283,9 +310,14 @@ pub fn load(
     for day in days {
         let date = epoch.checked_add_signed(chrono::Duration::days(day))?;
         let mut meetings = Vec::new();
+        let mut errors = Vec::new();
         for source in &calendars {
             let events = match source {
                 CalendarFeed::Ics(text) => calendar::parse_ics(text, date, zone, &[]).ok()?,
+                CalendarFeed::Note(note) => {
+                    errors.push(note.clone());
+                    continue;
+                }
                 CalendarFeed::Graph { token, device } => {
                     let headers = [
                         ("Authorization", format!("Bearer {token}")),
@@ -295,11 +327,12 @@ pub fn load(
                     let mut fetch = |url: &str| network.get_json(url, &headers, allowed);
                     match calendar::graph_calendar(date, zone, GRAPH_API, &mut fetch) {
                         Ok(events) => events,
-                        Err(error) if *device => {
+                        Err(error) if *device || refresh_started.is_some() => {
                             let error = graph_error(error);
-                            if !out.errors.contains(&error) {
-                                out.errors.push(error);
+                            if *device && !out.errors.contains(&error) {
+                                out.errors.push(error.clone());
                             }
+                            errors.push(error);
                             continue;
                         }
                         Err(_) => return None,
@@ -326,6 +359,7 @@ pub fn load(
         }
         meetings.sort_by_key(|m| m.start);
         out.days.insert(day, meetings);
+        out.day_errors.insert(day, errors);
     }
     Some(out)
 }
