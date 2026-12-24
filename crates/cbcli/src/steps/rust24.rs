@@ -4626,7 +4626,9 @@ pub(super) fn add_project(ctx: &Ctx, name: &str) -> Option<()> {
     {
         return Some(());
     }
-    super::rust16::pin_clock(&ctx.root)?;
+    // `pin_clock` leaves a pin it does not take (minutes with an offset)
+    // alone, and `now_local` reads that one itself.
+    let _ = super::rust16::pin_clock(&ctx.root);
     let created = careerbrew_teacher::now_local(&ctx.root)
         .to_utc()
         .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
