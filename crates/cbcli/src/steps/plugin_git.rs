@@ -389,6 +389,12 @@ pub(super) fn install(
     } else {
         None
     };
+    let expected = existing.as_ref().map(|old| old.name);
+    if let Some(message) =
+        plugin_install::source_refusal(&store, &checkout.root, expected, &installed.plugins)
+    {
+        return failed(&message);
+    }
     let mut prepared = plugin_install::prepare_source(
         ctx,
         &store,

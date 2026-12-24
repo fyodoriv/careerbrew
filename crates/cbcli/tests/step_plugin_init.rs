@@ -1524,3 +1524,120 @@ fn an_invalid_time_zone_stops_a_local_add_before_writing() {
     assert_eq!(got.code, Some(64), "{got:?}");
     assert_eq!(got.files, before, "{got:?}");
 }
+
+/// A source folder in the saved home, with the given manifest and files.
+fn folder(h: &Home, name: &str, manifest: &str, files: &[(&str, &str)]) -> String {
+    let source = h._dir.path().join("snap/home").join(name);
+    std::fs::create_dir_all(&source).unwrap();
+    if !manifest.is_empty() {
+        std::fs::write(source.join("careerbrew-plugin.yaml"), manifest).unwrap();
+    }
+    for (file, text) in files {
+        std::fs::write(source.join(file), text).unwrap();
+    }
+    h.home.join(name).to_str().unwrap().to_owned()
+}
+
+#[test]
+fn a_plugin_folder_python_refuses_gets_the_same_line() {
+    let h = home();
+    for (name, manifest) in [
+        ("no-manifest", ""),
+        ("bad-name", "name: Bad\nversion: '1'\n"),
+        ("no-version", "name: demo\n"),
+        (
+            "unknown-kind",
+            "name: demo\nversion: '1'\nprovides: {widgets: a.yaml}\n",
+        ),
+        (
+            "missing-path",
+            "name: demo\nversion: '1'\nprovides: {ladders: none.yaml}\n",
+        ),
+        (
+            "too-new",
+            "name: demo\nversion: '1'\nrequires: '>=999.0.0'\n",
+        ),
+        (
+            "no-base",
+            "name: demo\nversion: '1'\nextends: absent-base\n",
+        ),
+    ] {
+        let source = folder(&h, name, manifest, &[]);
+        assert!(assert_same(&h, &["plugin", "add", &source], true, name));
+    }
+}
+
+#[test]
+fn a_second_plugin_with_the_same_ladder_id_is_refused_like_python() {
+    let h = home();
+    let manifest =
+        |name: &str| format!("name: {name}\nversion: '1'\nprovides: {{ladders: ladder.yaml}}\n");
+    let ladder = [("ladder.yaml", "id: synthetic-ladder\nlevels: []\n")];
+    let first = folder(&h, "first", &manifest("first"), &ladder);
+    let second = folder(&h, "second", &manifest("second"), &ladder);
+    prepare(&h, &["plugin", "add", &first]);
+    assert!(assert_same(
+        &h,
+        &["plugin", "add", &second],
+        true,
+        "same ladder"
+    ));
+}
+
+#[test]
+fn a_linked_source_folder_is_added_like_python() {
+    let h = home();
+    folder(
+        &h,
+        "real",
+        "name: linked\nversion: '1'\nteam_settings: teams.yaml\n",
+        &[("teams.yaml", "crew: {}\n")],
+    );
+    let links = h._dir.path().join("snap/home");
+    std::os::unix::fs::symlink("real", links.join("link")).unwrap();
+    let link = h.home.join("link").to_str().unwrap().to_owned();
+    assert!(assert_same(
+        &h,
+        &["plugin", "add", &link],
+        true,
+        "linked folder"
+    ));
+}
+
+#[test]
+fn a_refresh_python_refuses_gets_the_same_line() {
+    for (label, manifest) in [("moved", ""), ("broken", "name: Bad\nversion: '1'\n")] {
+        let h = home();
+        let source = folder(&h, "acme", "name: acme\nversion: '1'\n", &[]);
+        prepare(&h, &["plugin", "add", &source]);
+        let saved = h._dir.path().join("snap/home/acme");
+        if manifest.is_empty() {
+            std::fs::remove_dir_all(saved).unwrap();
+        } else {
+            std::fs::write(saved.join("careerbrew-plugin.yaml"), manifest).unwrap();
+        }
+        assert!(assert_same(&h, &["plugin", "refresh"], true, label));
+    }
+}
+
+#[test]
+fn a_refused_second_refresh_keeps_the_first_like_python() {
+    let h = home();
+    let first = folder(&h, "first", "name: first\nversion: '1'\n", &[]);
+    let second = folder(&h, "second", "name: second\nversion: '1'\n", &[]);
+    prepare(&h, &["plugin", "add", &first]);
+    prepare(&h, &["plugin", "add", &second]);
+    let saved = h._dir.path().join("snap/home");
+    std::fs::write(
+        saved.join("first/careerbrew-plugin.yaml"),
+        "name: first\nversion: '2'\n",
+    )
+    .unwrap();
+    std::fs::remove_dir_all(saved.join("second")).unwrap();
+    assert!(assert_same(
+        &h,
+        &["plugin", "refresh"],
+        true,
+        "partial refresh"
+    ));
+}

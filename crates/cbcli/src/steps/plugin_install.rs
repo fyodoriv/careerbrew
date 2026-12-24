@@ -254,7 +254,8 @@ pub(super) fn prepare_source(
         return None;
     }
     let source_path = PathBuf::from(&expanded);
-    if !std::fs::symlink_metadata(&source_path).ok()?.is_dir() {
+    // A link to a folder is a folder, as for Python's `is_dir`.
+    if !source_path.is_dir() {
         return None; // not a folder: Python runs `git clone`
     }
     let local = std::fs::canonicalize(&source_path).ok()?;
@@ -952,6 +953,61 @@ fn sink_refusal(
     })
 }
 
+/// Python's refusal for a plugin folder it reads and does not install, in
+/// `plugins._install_staged`'s order. It writes nothing. None means that no
+/// such refusal applies.
+pub(super) fn source_refusal(
+    store: &careerbrew_vault::store::Store,
+    source: &Path,
+    expected: Option<&str>,
+    installed: &[Installed],
+) -> Option<String> {
+    let file = careerbrew_setup::plugins::MANIFEST;
+    if !source.is_dir() {
+        return None;
+    }
+    if !source.join(file).exists() {
+        return Some(format!("no {file} at the plugin root"));
+    }
+    let manifest = store
+        .read_yaml(&source.join(file), Canon::Null, false)
+        .ok()?;
+    let manifest = value::from_canon(&manifest);
+    if let Err(error) = careerbrew_setup::plugins::validate_manifest(&manifest, source) {
+        return Some(error.message);
+    }
+    let name = manifest.get("name")?.as_str()?;
+    if expected.is_some_and(|expected| expected != name) {
+        return Some(
+            "release names a different plugin (fix: select a tag of the installed plugin)".into(),
+        );
+    }
+    let base = manifest.get("extends").and_then(Value::as_str);
+    if let Some(base) = base.filter(|base| !base.is_empty()) {
+        if !installed.iter().any(|plugin| plugin.name == base) {
+            return Some(format!(
+                "plugin {name} extends {base}, which is not installed (fix: `careerbrew plugin add <{base} repo>` first)"
+            ));
+        }
+    }
+    let mine = plugins::resource_ids(&manifest, source).ok()?;
+    for other in installed.iter().filter(|other| other.name != name) {
+        let ids = plugins::resource_ids(&other.manifest, &other.root).ok()?;
+        let clash = mine
+            .intersection(&ids)
+            .map(|id| careerbrew_policy::approvals::py_repr(id))
+            .collect::<Vec<_>>();
+        if !clash.is_empty() {
+            let other = &other.name;
+            return Some(format!(
+                "plugin {name} conflicts with {other} on [{}] (fix: rename the ids or remove {other})",
+                clash.join(", ")
+            ));
+        }
+    }
+    None
+}
+
 /// `plugin add <folder> [--allow-exec]` (`cli.cmd_plugin_add`).
 pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !super::unowned::review_clock_ok() {
@@ -973,6 +1029,9 @@ pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let source = std::env::current_dir().ok()?.join(source);
     if let Some(refused) = sink_refusal(ctx, &store, source.to_str()?) {
         return Some(refused);
+    }
+    if let Some(message) = source_refusal(&store, &source, None, &installed.plugins) {
+        return ctx.python_error("plugin.add", "pluginerror", &message);
     }
     let mut prepared = prepare_source(
         ctx,
@@ -1032,6 +1091,12 @@ pub(super) fn serve_refresh(
     if let Some(refused) = sink_refusal(ctx, store, source) {
         return Some(refused);
     }
+    if !Path::new(source).is_dir() {
+        return ctx.python_error("plugin.refresh", "pluginerror", &moved_source(name));
+    }
+    if let Some(message) = source_refusal(store, Path::new(source), None, &[]) {
+        return ctx.python_error("plugin.refresh", "pluginerror", &message);
+    }
     let mode = if owned.is_empty() {
         SourceMode::Local
     } else {
@@ -1082,7 +1147,12 @@ pub(super) fn serve_refresh(
     }
 }
 
-/// Plan every refresh before replacing any installed folder.
+fn moved_source(name: &str) -> String {
+    format!("plugin {name}: its source folder was moved or deleted (fix: `careerbrew plugin add <its new folder>`); the installed copy is unchanged")
+}
+
+/// Plan every refresh before replacing any installed folder. Python
+/// reinstalls one plugin at a time, so a refusal keeps the earlier ones.
 pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
     if !super::unowned::review_clock_ok() || !ctx.root.is_dir() {
         return None;
@@ -1102,6 +1172,7 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
     let current_plugins = installed.plugins.clone();
     let mut plans = Vec::new();
     let mut settings = None;
+    let mut refused = None;
     for name in order {
         let index = installed
             .plugins
@@ -1118,10 +1189,19 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
         let allowed = entry.get("exec_allowed")?.as_bool()?;
         let source = entry.get("source")?.as_str()?;
         let mut plan = if source == "local-folder" {
+            let local = entry.get("local_path")?.as_str()?;
+            refused = if Path::new(local).is_dir() {
+                source_refusal(&store, Path::new(local), None, &installed.plugins)
+            } else {
+                Some(moved_source(&name))
+            };
+            if refused.is_some() {
+                break;
+            }
             prepare_source(
                 ctx,
                 &store,
-                entry.get("local_path")?.as_str()?,
+                local,
                 allowed,
                 Some((&name, first)),
                 SourceMode::LocalAdd,
@@ -1142,7 +1222,10 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
             };
             match super::plugin_git::prepare_refresh(ctx, &store, source, allowed, old, release)? {
                 Ok(plan) => plan,
-                Err(message) => return ctx.python_error("plugin.refresh", "pluginerror", &message),
+                Err(message) => {
+                    refused = Some(message);
+                    break;
+                }
             }
         };
         plan.check_ladder_ids(&installed.plugins)?;
@@ -1211,7 +1294,10 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
         };
         entries = installed.entries;
     }
-    super::unowned::ok(stdout, 0)
+    match refused {
+        Some(message) => ctx.python_error("plugin.refresh", "pluginerror", &message),
+        None => super::unowned::ok(stdout, 0),
+    }
 }
 
 #[cfg(test)]
