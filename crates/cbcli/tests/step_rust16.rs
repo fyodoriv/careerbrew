@@ -4684,3 +4684,35 @@ fn a_business_grant_serves_inbox_and_wrap_commands_like_python() {
         assert_same(&home, args, true, "plugin grant");
     }
 }
+
+#[test]
+fn grouped_actions_under_a_business_grant_match_python() {
+    strict(NOW);
+    let items: Vec<String> = (1..=5)
+        .map(|n| {
+            format!(
+                "{{\"data\": {{\"accept\": \"Read it\", \"link\": \"\", \"plugin\": \"demo\", \"ref\": \"r{n}\", \"task\": \"\", \"what\": \"Synthetic idea {n}\"}}, \"id\": \"plugin-0000000{n}\", \"kind\": \"plugin\", \"origin\": \"plugin:demo\", \"status\": \"open\", \"type\": \"proposal\"}}"
+            )
+        })
+        .collect();
+    let inbox = format!("{{\"items\": [{}]}}", items.join(", "));
+    let home = prepare_setup(&Setup {
+        id: "grant-grouped",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: &[(".plaintext", "")],
+    });
+    std::fs::create_dir_all(home._dir.path().join("snap/data/day")).unwrap();
+    std::fs::write(home._dir.path().join("snap/data/day/inbox.json"), inbox).unwrap();
+    let listed = observe(&home, &["day", "inbox"], &Side::Python);
+    let at = listed.stdout.find("grp-").expect("a group of five");
+    let group = &listed.stdout[at..at + 14];
+    for sub in ["accept-all", "dismiss-all"] {
+        assert_same(&home, &["day", sub, group], true, "grouped preview");
+        assert_same(
+            &home,
+            &["day", sub, group, "--yes", "--count", "5"],
+            true,
+            "grouped action",
+        );
+    }
+}

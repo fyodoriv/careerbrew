@@ -121,11 +121,6 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             | "day.next"
     );
     if !promise_write && !uses_visibility {
-        // No grouped action is compared under a plugin grant yet.
-        let grouped = matches!(name, "day.accept-all" | "day.dismiss-all");
-        if grouped && ctx.plugins_grant_business() {
-            return None;
-        }
         ctx.business_visibility()?;
     }
     if matches!(name, "day.loop" | "day.next" | "day.plan") {
@@ -2845,7 +2840,7 @@ fn day_group(command: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Optio
     let count = ids.len();
     if !args.flag("yes") {
         let mut stdout = String::new();
-        if ctx.terminal() {
+        if ctx.business_visibility()? {
             let line = format!(
                 "would {action} all {count}: {}\n{}",
                 cstr(row, "label")?,
