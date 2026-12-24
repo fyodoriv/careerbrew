@@ -1402,7 +1402,7 @@ fn accept_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             },
         );
     }
-    for (index, (name, record)) in initial.iter().enumerate() {
+    for (name, record) in &initial {
         let Canon::Map(row) = record else {
             return None;
         };
@@ -1437,53 +1437,58 @@ fn accept_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             let revision =
                 careerbrew_day::pm_learn::outcome_revision_cli_locked(&ctx.root, &day, || {})
                     .ok()?;
-            let decision = map_or_empty(lookup(stored, "pm_decision").ok()?)?;
-            let state = stored_text(lookup(obs, "state").ok()?)?.to_owned();
-            if revision.is_empty()
-                || !is_str(lookup(obs, "revision").ok()?, &revision)
-                || is_str(lookup(decision, "revision").ok()?, &revision)
-                || truthy(lookup(row, "archived_at").ok()?)?
-                || !matches!(state.as_str(), "done" | "moved")
-            {
-                return Some(stale());
-            }
-            let due = lookup(obs, "due").ok()??.clone();
-            let mut updated = initial.clone();
-            let Canon::Map(row) = &mut updated[index].1 else {
-                return None;
-            };
-            let mut fields = stored.to_vec();
-            let stamp = utc_stamp();
-            let accepted = Canon::Map(vec![
-                (ckey("revision"), ckey(&revision)),
-                (ckey("state"), ckey(&state)),
-                (ckey("day"), ckey(&day)),
-                (ckey("due"), due.clone()),
-                (ckey("accepted_at"), ckey(&stamp)),
-            ]);
-            pset(&mut fields, "pm_decision", accepted);
-            if state == "moved" {
-                if lookup(&fields, "original_due").ok()?.is_none() {
-                    let original = lookup(&fields, "due").ok()??.clone();
-                    pset(&mut fields, "original_due", original);
-                }
-                pset(&mut fields, "due", due);
-                pset(&mut fields, "pm_moved", Canon::Bool(true));
-            } else {
-                pset(&mut fields, "closed", ckey("done"));
-                pset(row, "archived_at", ckey(&stamp));
-            }
-            pset(row, "promise", Canon::Map(fields));
-            let text = crate::pyyaml::safe_dump(&Canon::Map(vec![(
-                ckey("projects"),
-                Canon::Map(updated),
-            )]))?;
-            // From the first possible file creation, return a final status even
-            // if a later store operation fails. A second writer must never run.
             let result = careerbrew_vault::lock::with_lock(&path, || {
-                if projects_load(&store, &path).as_ref() != Some(&initial) {
+                let mut updated = projects_load(&store, &path)?;
+                let Some(index) = updated.iter().position(|(candidate, _)| candidate == name)
+                else {
+                    return Some(stale());
+                };
+                let Canon::Map(current) = &updated[index].1 else {
+                    return None;
+                };
+                if lookup(current, "promise").ok()? != Some(promise) {
                     return Some(stale());
                 }
+                let decision = map_or_empty(lookup(stored, "pm_decision").ok()?)?;
+                let state = stored_text(lookup(obs, "state").ok()?)?.to_owned();
+                if revision.is_empty()
+                    || !is_str(lookup(obs, "revision").ok()?, &revision)
+                    || is_str(lookup(decision, "revision").ok()?, &revision)
+                    || truthy(lookup(current, "archived_at").ok()?)?
+                    || !matches!(state.as_str(), "done" | "moved")
+                {
+                    return Some(stale());
+                }
+                let due = lookup(obs, "due").ok()??.clone();
+                let Canon::Map(row) = &mut updated[index].1 else {
+                    return None;
+                };
+                let mut fields = stored.to_vec();
+                let stamp = utc_stamp();
+                let accepted = Canon::Map(vec![
+                    (ckey("revision"), ckey(&revision)),
+                    (ckey("state"), ckey(&state)),
+                    (ckey("day"), ckey(&day)),
+                    (ckey("due"), due.clone()),
+                    (ckey("accepted_at"), ckey(&stamp)),
+                ]);
+                pset(&mut fields, "pm_decision", accepted);
+                if state == "moved" {
+                    if lookup(&fields, "original_due").ok()?.is_none() {
+                        let original = lookup(&fields, "due").ok()??.clone();
+                        pset(&mut fields, "original_due", original);
+                    }
+                    pset(&mut fields, "due", due);
+                    pset(&mut fields, "pm_moved", Canon::Bool(true));
+                } else {
+                    pset(&mut fields, "closed", ckey("done"));
+                    pset(row, "archived_at", ckey(&stamp));
+                }
+                pset(row, "promise", Canon::Map(fields));
+                let text = crate::pyyaml::safe_dump(&Canon::Map(vec![(
+                    ckey("projects"),
+                    Canon::Map(updated),
+                )]))?;
                 store.write_text(&path, &text).ok()?;
                 Some(out("PM promise outcome accepted\n".into(), 0))
             });

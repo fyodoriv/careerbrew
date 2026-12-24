@@ -816,3 +816,73 @@ fn proof_import_rejects_a_cache_without_an_index_or_json_lines() {
         .iter()
         .any(|file| file.starts_with("work/proofs/")));
 }
+
+#[cfg(target_os = "linux")]
+fn spawn_native_tty(home: &common::Home, args: &[&str]) -> (std::process::Child, fs::File) {
+    let (reader, tty) = common::terminal_pair();
+    let mut cmd = std::process::Command::new(common::BIN);
+    common::base(&mut cmd, home);
+    let child = cmd
+        .args(args)
+        .stdin(tty.try_clone().unwrap())
+        .stdout(tty.try_clone().unwrap())
+        .stderr(tty)
+        .spawn()
+        .unwrap();
+    (child, reader)
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn promise_accept_keeps_an_unrelated_edit_made_while_waiting() {
+    strict(NOW);
+    let home = common::prepare_setup(&Setup {
+        id: "promise-accept-unrelated-edit",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ZONE,
+            SAVED_PM,
+            RECEIPT,
+            BINDING,
+            (
+                "work/projects.yaml",
+                "projects:
+  sample:
+    kind: promise
+    promise:
+      due: '2026-11-19'
+      pm_observation:
+        day: '2026-11-19'
+        revision: 0123456789abcdef0123456789abcdef
+        state: done
+        due: ''
+",
+            ),
+        ],
+    });
+    let listed = observe(
+        &home,
+        &["work", "promise", "outcomes", "--json"],
+        &Side::Python,
+    );
+    let rows: serde_json::Value = serde_json::from_str(&listed.stdout).unwrap();
+    let proposal = rows["outcomes"][0]["id"].as_str().unwrap();
+    common::restore(&home);
+    let path = home.data.join("day/.pm-sent-2026-11-19.lock");
+    let lock = careerbrew_vault::lock::acquire_exact(&path).unwrap();
+    let (mut child, _terminal) =
+        spawn_native_tty(&home, &["work", "promise", "accept", proposal, "--yes"]);
+    assert!(common::waiting_on_lock(&child, &path));
+    let projects = home.data.join("work/projects.yaml");
+    let before = fs::read_to_string(&projects).unwrap();
+    fs::write(
+        &projects,
+        format!("{before}  other:\n    title: Concurrent edit\n"),
+    )
+    .unwrap();
+    drop(lock);
+    assert!(child.wait().unwrap().success());
+    let saved = fs::read_to_string(projects).unwrap();
+    assert!(saved.contains("Concurrent edit") && saved.contains("closed: done"));
+}
