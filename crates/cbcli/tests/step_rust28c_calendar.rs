@@ -272,13 +272,13 @@ fn local_calendar_files_match_python() {
     serve("calendar-missing", &[PLAIN, UTC, TASKS, MISSING], DAY);
     serve("calendar-two", &[PLAIN, UTC, TASKS, TWO], DAY);
 
-    // A remote calendar and a secret reference refuse before any write.
+    // A secret tool that cannot start gives a note, as in Python.
     for (id, files) in [
         ("calendar-link", &[PLAIN, UTC, TASKS, LINK]),
         ("calendar-reference", &[PLAIN, UTC, TASKS, REFERENCE]),
     ] {
         for args in FORMS {
-            refuses(id, files, DAY, args);
+            assert_same(&home(id, files, DAY), args, true, id);
         }
     }
 
