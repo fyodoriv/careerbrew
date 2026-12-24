@@ -680,22 +680,13 @@ fn split_moves_several_local_evidence_files_in_one_install() {
     };
     assert_eq!(run(&Side::Native), run(&Side::Python));
 
-    // Two copies can have different unsaved edits. Leave both intact.
+    // Python moves the source's records and reinstalls over the edited copy.
     let saved = h._dir.path().join("snap").join("data");
     let installed = saved.join("plugins/samplekit/tools.yaml");
     let edited = b"connectors: [{kind: jira, user: another-synthetic-user}]\n";
     fs::write(&installed, edited).unwrap();
-    let got = observe(&h, &["machine", "split-plugin-evidence"], &Side::Native);
-    assert_eq!(got.code, Some(2), "{got:?}");
-    assert!(got.stdout.contains("review both copies"));
-    assert_eq!(
-        fs::read(h.data.join("plugins/samplekit/tools.yaml")).unwrap(),
-        edited
-    );
-    assert!(fs::read_to_string(h.home.join("src/tools.yaml"))
-        .unwrap()
-        .contains("~/example"));
-    assert!(!h.data.join("work/connectors.yaml").exists());
+    assert!(split(&h, true, true));
+    assert!(split(&h, false, true));
 }
 
 #[test]
