@@ -1,0 +1,2 @@
+crates/day/src/board.rs,keep-native,rust-00,Read the local message board for /work within a size limit (1959)
+crates/day/tests/board.rs,keep-native,rust-00,Synthetic board cases for the /work reader (1959)
