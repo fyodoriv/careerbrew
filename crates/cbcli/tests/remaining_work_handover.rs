@@ -1022,10 +1022,11 @@ fn project_commands_read_a_pinned_clock_without_seconds() {
         ],
     });
     common::with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T09:00+00:00");
-    for args in [
-        &["work", "project", "check", "nope", "--since"][..],
-        &["work", "project", "sync"],
+    // `sync` still gives this clock form to Python (#1935); both must agree.
+    for (args, must_serve) in [
+        (&["work", "project", "check", "nope", "--since"][..], true),
+        (&["work", "project", "sync"], false),
     ] {
-        common::compare_live(&home, args, true, "a clock without seconds");
+        common::compare_live(&home, args, must_serve, "a clock without seconds");
     }
 }
