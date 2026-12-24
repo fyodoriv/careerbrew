@@ -12287,6 +12287,7 @@ Sync import reads ladders from nested files when a plugin provides the ladder di
 A plugin can also select nested ladder files with a recursive pattern.
 
 A corporate transition checks all job-hunt folders before cleanup.
+It also checks report paths before cleanup so an unexpected report folder cannot interrupt a partial transition.
 It removes matching examples and derived reports and keeps work records.
 New-user setup uses the same role-transition checks before it installs a plugin or changes the profile.
 Without a company plugin, new-user setup asks for the plugin and leaves the existing profile intact.

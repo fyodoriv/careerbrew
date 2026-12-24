@@ -534,6 +534,9 @@ pub(super) fn corporate_transition(
             )));
         }
     }
+    let report_recovery = || {
+        Some(Err("a job-hunt report path is not a regular file; move it out of the reports folder and retry".into()))
+    };
     let out = ctx.root.join("out");
     if !absent(&out)? {
         if !std::fs::symlink_metadata(&out).ok()?.is_dir() {
@@ -545,12 +548,12 @@ pub(super) fn corporate_transition(
             let name = basename.to_str()?;
             if name == "reports" {
                 if !entry.file_type().ok()?.is_dir() {
-                    return None;
+                    return report_recovery();
                 }
                 for report in std::fs::read_dir(entry.path()).ok()? {
                     let report = report.ok()?;
                     if !report.file_type().ok()?.is_file() {
-                        return None;
+                        return report_recovery();
                     }
                     plan.disposable.push(report.path());
                 }
@@ -558,7 +561,7 @@ pub(super) fn corporate_transition(
                 || (name.starts_with("interview-") && name.ends_with(".md"))
             {
                 if !entry.file_type().ok()?.is_file() {
-                    return None;
+                    return report_recovery();
                 }
                 plan.disposable.push(entry.path());
             }

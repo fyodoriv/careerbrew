@@ -344,6 +344,33 @@ fn machine_set_corporate_preserves_a_used_work_home() {
 }
 
 #[test]
+fn corporate_transition_checks_report_paths_before_cleanup() {
+    strict(NOW);
+    let files = &[
+        (".plaintext", ""),
+        ("machine.yaml", "role: personal\n"),
+        ("profile.yaml", "name: Synthetic Person\n"),
+        ("jobs/.DS_Store", "synthetic folder metadata"),
+        ("out/reports/archive/kept.md", "saved note\n"),
+    ];
+    let home = prepare_setup(&Setup {
+        id: "corporate-check-reports-first",
+        cli: &[],
+        files,
+    });
+    // Python discovers the nested report directory after cleaning the job
+    // folders. Rust stops first and leaves every record in place.
+    let got = observe(&home, &["machine", "set", "corporate"], &Side::Native);
+    assert_eq!(got.code, Some(2), "{got:?}");
+    assert!(got
+        .stdout
+        .contains("a job-hunt report path is not a regular file"));
+    for (name, content) in files {
+        assert_eq!(fs::read(home.data.join(name)).unwrap(), content.as_bytes());
+    }
+}
+
+#[test]
 fn selecting_a_team_preserves_structured_settings_and_decimals() {
     strict(NOW);
     let home = prepare_setup(&Setup {
