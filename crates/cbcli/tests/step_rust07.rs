@@ -1782,3 +1782,49 @@ fn new_user_hands_over_an_unsupported_ladder_before_writing() {
         "non-native ladder",
     );
 }
+
+/// One local plugin whose source or installed copy changed after the install.
+fn split_after(id: &'static str, change: fn(&std::path::Path, &std::path::Path)) {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    let saved = home._dir.path().join("snap");
+    let source = saved.join("home/shared");
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: shared\nversion: '1'\nprovides: {evidence_sources: evidence.yaml}\n",
+    )
+    .unwrap();
+    std::fs::write(source.join("evidence.yaml"), SOURCES).unwrap();
+    let folder = home.home.join("shared");
+    common::restore(&home);
+    let args = ["plugin", "add", folder.to_str().unwrap()];
+    let done = common::observe_current(&home, &args, &common::Side::Python);
+    assert_eq!(done.code, Some(0), "{done:?}");
+    // Keep the installed state as the home every comparison starts from.
+    let live = home.home.parent().unwrap();
+    std::fs::remove_dir_all(&saved).unwrap();
+    common::copy_tree(live, &saved);
+    change(&source, &saved.join("data/plugins/shared"));
+    assert!(split(&home, true, true));
+    assert!(split(&home, false, true));
+}
+
+#[test]
+fn split_after_a_source_edit_matches_python() {
+    split_after("split-source-edit", |source, _| {
+        let text = format!("{SOURCES}- kind: gh\n  repo: example/second\n");
+        std::fs::write(source.join("evidence.yaml"), text).unwrap();
+    });
+}
+
+#[test]
+fn split_over_a_finder_file_matches_python() {
+    split_after("split-finder-file", |_, copy| {
+        std::fs::write(copy.join(".DS_Store"), "synthetic finder file\n").unwrap();
+    });
+}

@@ -708,13 +708,6 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
     let state = super::plugin_install::read_installed(&ctx.root, &store)?;
     let resources = redaction::plugin_resources(&state.plugins, "evidence_sources")?;
     let terms = super::machine_facts::terms_for(ctx, &state.plugins)?;
-    let changed = || {
-        super::said(
-        super::recovery("the local and installed plugin evidence may differ; review both copies before moving records"),
-        &terms,
-        super::Said::One,
-    )
-    };
     let work = ctx.root.join("work");
     if !matches!(kind(&work)?, Kind::Dir | Kind::Absent) {
         return None;
@@ -736,7 +729,8 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
     let mut count = 0;
     let mut left = Vec::new();
     let mut edits = Vec::new();
-    let mut checked_plugins = Vec::new();
+    // Python counts and checks the installed copies; it moves the source's.
+    let mut copies = Vec::new();
     let mut reinstall = Vec::new();
     let mut skipped = 0;
     let mut stdout = String::new();
@@ -779,23 +773,20 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
         {
             return None;
         }
-        if !checked_plugins.contains(&plugin.name) {
-            if plugins::tree_hash(&plugin.root).ok()?.as_str()
-                != plugin.entry.get("tree_sha256")?.as_str()?
-            {
-                return changed();
-            }
-            checked_plugins.push(plugin.name.clone());
-        }
         let source_root = source.canonicalize().ok()?;
         let path = source.join(relative);
         let metadata = std::fs::symlink_metadata(&path).ok()?;
-        let original = std::fs::read(installed).ok()?;
-        if path.canonicalize().ok()? != source_root.join(relative)
-            || !metadata.is_file()
-            || std::fs::read(&path).ok()? != original
-        {
-            return changed();
+        if path.canonicalize().ok()? != source_root.join(relative) || !metadata.is_file() {
+            return None;
+        }
+        let original = std::fs::read(&path).ok()?;
+        let copy = super::rust24::read_map(&store, installed)?;
+        let mut copy_count = 0;
+        let mut copy_flagged = false;
+        for key in keys {
+            let rows = evidence_rows(&copy, key)?;
+            copy_count += rows.len();
+            copy_flagged |= rows.iter().any(plugins_per_user);
         }
         let mut shared = super::rust24::read_map(&store, &path)?;
         let mut moved = [0; 2];
@@ -830,12 +821,15 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
                 super::rust24::put(&mut shared, key, Canon::List(kept));
             }
         }
-        total += shared_count;
         let removed = moved.iter().sum::<usize>();
         count += removed;
-        if flagged || (dry_run && removed > 0) {
-            left.push(format!("{origin}:{}", relative.file_name()?.to_str()?));
-        }
+        total += copy_count;
+        copies.push((
+            plugin.name.clone(),
+            format!("{origin}:{}", relative.file_name()?.to_str()?),
+            (copy_count, copy_flagged),
+            (shared_count - removed, flagged),
+        ));
         if removed > 0 {
             stdout.push_str(&format!(
                 "plugin {} {file}: {shared_count} evidence entries -> {} shared ({verb} {} source(s), {} connector(s))\n",
@@ -852,7 +846,20 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
     }
     let after = [private[0].2.len(), private[1].2.len()];
     let added = after.iter().sum::<usize>() - before.iter().sum::<usize>();
-    let after_total = total - count + added;
+    // A reinstalled plugin's copy becomes its source; the others stay.
+    let moving = !edits.is_empty();
+    let mut after_total = total + added - if moving { 0 } else { count };
+    for (name, label, installed_copy, source_copy) in copies {
+        let flagged = if reinstall.contains(&name) {
+            after_total = after_total + source_copy.0 - installed_copy.0;
+            source_copy.1
+        } else {
+            installed_copy.1
+        };
+        if flagged {
+            left.push(label);
+        }
+    }
     let unsupported = || {
         Some(super::recovery(
         "could not finish moving evidence; check the private evidence files and the plugin copy before retrying",
@@ -925,7 +932,13 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
     }
     for (path, _, before, _) in &edits {
         if !std::fs::read(path).is_ok_and(|current| current == *before) {
-            return changed();
+            return super::said(
+                super::recovery(
+                    "a plugin evidence file changed during the move; run the command again",
+                ),
+                &terms,
+                super::Said::One,
+            );
         }
     }
     if std::fs::create_dir_all(&work).is_err() {
