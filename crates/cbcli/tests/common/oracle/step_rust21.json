@@ -737,6 +737,25 @@
         "goals",
         "show"
       ],
+      "label": "show-week-date",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"goals.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 83 af414a03ed2b7b3c"
+        ],
+        "stdout": "→ A [learn] · 2026-W48-1\nupcoming: A [learn] · 3 day(s) left · 20 min/day\nfocus: your learning topics\n"
+      },
+      "served": false,
+      "start": "0104e959d153b55f0a99746225ba62569f7072f083b46da2455495202ab126dc"
+    },
+    "goals_show_matches_python#11": {
+      "args": [
+        "goals",
+        "show"
+      ],
       "label": "show-list",
       "python": {
         "code": 1,
@@ -751,7 +770,7 @@
       "served": false,
       "start": "9517ce3530fab8ee43732364b33a2d64850841ed53d5049b685b652eda0825d3"
     },
-    "goals_show_matches_python#11": {
+    "goals_show_matches_python#12": {
       "args": [
         "goals",
         "show"
@@ -771,7 +790,7 @@
       "served": false,
       "start": "0ac41641059550f2383a886dd149b6e5172ec6598a062366e17fd310760d2564"
     },
-    "goals_show_matches_python#12": {
+    "goals_show_matches_python#13": {
       "args": [
         "goals",
         "show"
@@ -905,10 +924,29 @@
         ],
         "stdout": "→ Interview at Synthco [interview]\nupcoming: Interview at Synthco [interview] · 120 min/day\nfocus: shared default loop for Synthco. Ask the careerbrew-company-research skill to research this company.\n"
       },
-      "served": false,
+      "served": true,
       "start": "0ac60ce98d36c08ec6e8ea8bfb80176fa7e854a988f65dcd012a626403027b94"
     },
     "goals_show_matches_python#8": {
+      "args": [
+        "goals",
+        "show"
+      ],
+      "label": "show-known",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"goals.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 103 998e41f422f15dc7"
+        ],
+        "stdout": "→ Interview at Stripe [interview]\nupcoming: Interview at Stripe [interview] · 60 min/day\nfocus: Stripe interview loop\n"
+      },
+      "served": true,
+      "start": "328092aac16412121389b4ae58798c4a6e53fdfd5d587e6c892845294e70b1ef"
+    },
+    "goals_show_matches_python#9": {
       "args": [
         "goals",
         "show"
@@ -926,25 +964,6 @@
       },
       "served": false,
       "start": "894844dcee28338c902eca2e1870d118b334b0d9c6d179a2970aa1dfd73025bd"
-    },
-    "goals_show_matches_python#9": {
-      "args": [
-        "goals",
-        "show"
-      ],
-      "label": "show-week-date",
-      "python": {
-        "code": 0,
-        "events": [
-          "command\": \"goals.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "goals.yaml 83 af414a03ed2b7b3c"
-        ],
-        "stdout": "→ A [learn] · 2026-W48-1\nupcoming: A [learn] · 3 day(s) left · 20 min/day\nfocus: your learning topics\n"
-      },
-      "served": false,
-      "start": "0104e959d153b55f0a99746225ba62569f7072f083b46da2455495202ab126dc"
     },
     "lines_are_redacted_as_say_does#0": {
       "args": [
