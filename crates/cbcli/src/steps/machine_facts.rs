@@ -366,7 +366,7 @@ fn strip(ladder: &Value, keys: &[&str]) -> Value {
 pub(super) fn readiness(ctx: &Ctx) -> Option<Value> {
     let context = Context::from_env().ok()?;
     let store = context.store();
-    let settings = match store
+    let mut settings = match store
         .read_yaml(
             &ctx.root.join("settings.yaml"),
             Canon::Map(Vec::new()),
@@ -433,6 +433,17 @@ pub(super) fn readiness(ctx: &Ctx) -> Option<Value> {
                 .is_some_and(|o| o.starts_with("plugin:"))
         })
         .any(|ladder| strip(ladder, &["id", "name", "origin"]) != generic);
+    let selected = settings.get("selected_team").map(value::to_canon);
+    let defaults =
+        careerbrew_setup::team_settings::layers(&context, selected.as_ref(), false).ok()?;
+    let saved = settings.as_object_mut()?;
+    for key in ["ladder", "target_level"] {
+        if let Some((default, _)) = defaults.get(key) {
+            saved
+                .entry(key)
+                .or_insert_with(|| value::from_canon(default));
+        }
+    }
     let ladder = setting_text(&settings, "ladder", "generic-swe")?;
     let target = setting_text(&settings, "target_level", "senior")?;
     if target.chars().any(|c| !(' '..='~').contains(&c)) {

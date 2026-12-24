@@ -322,6 +322,43 @@ fn new_user_merges_connector_defaults_in_plugin_and_field_order() {
     }
 }
 
+#[test]
+fn new_user_checks_the_ladder_inherited_from_the_selected_team() {
+    strict(NOW);
+    let mut h = home(
+        "new-user-inherited-ladder",
+        &[],
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\nselected_team: demo\n"),
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"team-demo":{"name":"team-demo","version":"1","origin":"plugin:team-demo"}}}"#,
+            ),
+            (
+                "plugins/team-demo/careerbrew-plugin.yaml",
+                "name: team-demo\nversion: '1'\nteam_settings: teams.yaml\nprovides: {ladders: ladder.yaml}\n",
+            ),
+            ("plugins/team-demo/teams.yaml", "demo: {ladder: team-ladder, target_level: staff}\n"),
+            (
+                "plugins/team-demo/ladder.yaml",
+                "id: team-ladder\nlevels: [staff]\ncompetencies:\n- {id: work, name: Work, weight: 1, signals: [], expect: {staff: Guide}}\n",
+            ),
+        ],
+    );
+    fake_tools(&mut h, &[("bash", CURRENT_BUILD)]);
+    let args = args(&[]);
+    let got = observe(&h, &args, &Side::Native);
+    assert!(matches!(got.code, Some(0 | 1)), "{got:?}");
+    assert!(
+        !got.stdout.contains("the active ladder comes from a plugin"),
+        "{got:?}"
+    );
+    if common::repo().join(".venv/bin/python").is_file() {
+        assert_eq!(got, observe(&h, &args, &Side::Python));
+    }
+}
+
 /// Unsupported Git transport stays with Python.
 #[test]
 fn new_user_hands_over_what_it_cannot_match() {
