@@ -1092,10 +1092,6 @@ pub(super) fn configured_review(args: &Parsed, ctx: &Ctx, terms: &[String]) -> O
     }
     let check_name = args.text("check").filter(|name| !name.is_empty());
     let grant = ctx.plugins_grant_business();
-    // A draft may include sensitive text. Checking a draft reports only counts.
-    if check_name.is_none() && grant && !terms.is_empty() {
-        return None;
-    }
     let show = check_name.is_none() && (grant || ctx.shows_business()?);
     if show && !super::unowned::utf8_stdout() {
         return None;
@@ -1110,12 +1106,18 @@ pub(super) fn configured_review(args: &Parsed, ctx: &Ctx, terms: &[String]) -> O
         Some(name) => Some(careerbrew_live::read_plain(&input_file(name)?)),
         None => None,
     };
+    use careerbrew_live::cli::ReviewDraft;
+    let draft = match (show, ctx.terminal()) {
+        (false, _) => ReviewDraft::Hidden,
+        (true, false) => ReviewDraft::Redacted,
+        (true, true) => ReviewDraft::Terminal,
+    };
     let result = careerbrew_live::cli::review_ask_with_view(
         &ctx.root,
         args.text("url")?,
         args.list("reviewer"),
         check,
-        show,
+        draft,
         terms,
     );
     Some(Outcome {

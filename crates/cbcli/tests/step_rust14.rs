@@ -2290,7 +2290,7 @@ fn notifications_use_the_installed_team_priority_and_business_grant() {
 }
 
 #[test]
-fn review_check_reports_only_counts_with_an_installed_business_grant() {
+fn review_asks_protect_sensitive_terms_with_an_installed_business_grant() {
     strict("2026-11-20T09:00:00+00:00");
     let mut home = prepare_setup(&Setup {
         id: "plugin-review-check",
@@ -2330,6 +2330,35 @@ fn review_check_reports_only_counts_with_an_installed_business_grant() {
         want.stdout,
         "ok: the draft names 2 person(s) for 2 required approvals\n"
     );
+    let args = [
+        "work",
+        "review-ask",
+        "https://github.com/example/shop/pull/7",
+    ];
+    let (clean, _) = compare_live(&home, &args, true, "clean draft with installed policy");
+    assert!(clean.stdout.contains("@ana-dev"));
+
+    std::fs::write(
+        home._dir.path().join("snap/data/plugins/demo/terms.txt"),
+        "ana-dev\nretry This PR needs\n",
+    )
+    .unwrap();
+    for side in [Side::Native, Side::Console] {
+        let out = observe(&home, &args, &side);
+        assert_eq!(out.code, clean.code, "{out:?}");
+        let without_terms = |files: &[String]| {
+            files
+                .iter()
+                .filter(|row| !row.starts_with("plugins/demo/terms.txt "))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(without_terms(&out.files), without_terms(&clean.files));
+        assert_eq!(out.events, clean.events);
+        assert!(out.stdout.contains("@[REDACTED]"));
+        assert!(!out.stdout.contains("ana-dev"));
+        assert!(!out.stdout.contains("retry\nThis PR needs"));
+    }
 }
 
 #[test]

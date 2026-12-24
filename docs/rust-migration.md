@@ -12890,8 +12890,8 @@ accept `-`. Native handlers for feed add, analyze and research, live start,
 and review checking use the same validation as their file or inline forms.
 When Rust hands over before a write, Python receives the same input bytes.
 Review checking reports approval counts under a plugin business grant, even
-when the plugin defines sensitive terms. Draft generation keeps its handover
-on that input.
+when the plugin defines sensitive terms. The grant also allows Rust to show
+the draft. Nonterminal output redacts matching terms across the whole draft.
 
 Outlook device sign-in streams the browser prompt to the owner's terminal.
 It checks the connector and proxy policy before asking for the code. The

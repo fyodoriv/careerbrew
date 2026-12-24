@@ -324,8 +324,21 @@ impl PipeEmpty for String {
     }
 }
 
+pub enum ReviewDraft {
+    Hidden,
+    Redacted,
+    Terminal,
+}
+
 pub fn review_ask(root: &Path, url: &str, extra: &[String], check: Option<&Path>) -> Value {
-    review_ask_with_view(root, url, extra, check.map(read_plain), false, &[])
+    review_ask_with_view(
+        root,
+        url,
+        extra,
+        check.map(read_plain),
+        ReviewDraft::Hidden,
+        &[],
+    )
 }
 
 pub fn review_ask_with_view(
@@ -333,7 +346,7 @@ pub fn review_ask_with_view(
     url: &str,
     extra: &[String],
     check: Option<crate::Result<String>>,
-    show: bool,
+    draft: ReviewDraft,
     terms: &[String],
 ) -> Value {
     let say = |line: String| {
@@ -361,10 +374,10 @@ pub fn review_ask_with_view(
             if status == "short" {
                 out.push_str(&say(format!("refused: {} more person(s) needed (fix: add --reviewer <login> per person) (breaks US-90)", needed - people as i64)));
             }
-            if show {
-                out.push_str(&text(field(&result, "text")));
-            } else {
-                out.push_str(&say("draft hidden: stdout is not a terminal and no plugin policy allows agents to read business data".into()));
+            match draft {
+                ReviewDraft::Redacted => out.push_str(&say(text(field(&result, "text")))),
+                ReviewDraft::Terminal => out.push_str(&text(field(&result, "text"))),
+                ReviewDraft::Hidden => out.push_str(&say("draft hidden: stdout is not a terminal and no plugin policy allows agents to read business data".into())),
             }
             invocation(i32::from(status != "ready"), out)
         })
