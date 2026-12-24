@@ -381,7 +381,8 @@ fn settings_after(
 }
 
 impl Prepared {
-    /// Select a registered replacement and preserve an independently edited install.
+    /// Select a registered replacement. A copy with local changes is Python's:
+    /// adding the source again is how a person repairs it (US-12).
     /// The caller holds the plugin lock for the check and installation.
     pub(super) fn replace_installed(
         &mut self,
@@ -397,7 +398,7 @@ impl Prepared {
             if plugins::tree_hash(&prior.root).ok()?.as_str()
                 != prior.entry.get("tree_sha256")?.as_str()?
             {
-                return Some(Err("the installed plugin has local changes; review them before replacing the installed copy"));
+                return None;
             }
             self.refresh_first_install = Some(
                 prior

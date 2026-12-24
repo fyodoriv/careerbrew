@@ -12335,7 +12335,8 @@ Work focus, day plan and day next use the plugin read grant for task titles as w
 
 The day inbox uses the active business grant for supported proposals, with the resource checks applied before the inbox write.
 
-Re-adding a plugin from a moved local or remote source keeps the original install time and other installed plugins, and stops if the installed copy has its own edits.
+Re-adding a plugin from a moved local or remote source keeps the original install time and other installed plugins.
+An installed copy with its own edits stays with Python, which replaces it from the source.
 
 Feed pulls, cached checkout updates and growth reports use the shared visibility check instead of treating an unreadable policy as permission.
 
