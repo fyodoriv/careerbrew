@@ -611,6 +611,31 @@ printf '# Synthetic helper\n' > "$target/helper.md"
     assert!(data.contains("remote-command/helper.md"));
     prepare(&h, &args);
     assert_same(&h, &["plugin", "refresh"], true, "refresh remote commands");
+
+    let source = h.home.join("local-companion");
+    let saved = h._dir.path().join("snap/home/local-companion");
+    std::fs::create_dir_all(&saved).unwrap();
+    std::fs::write(
+        saved.join("careerbrew-plugin.yaml"),
+        "name: local-companion\nversion: '1'\nprovides: {commands: local.md}\n",
+    )
+    .unwrap();
+    std::fs::write(saved.join("local.md"), "# Local synthetic helper\n").unwrap();
+    prepare(&h, &["plugin", "add", source.to_str().unwrap()]);
+    std::fs::write(saved.join("local.md"), "# Refreshed synthetic helper\n").unwrap();
+    let args = ["plugin", "refresh"];
+    assert!(assert_same(
+        &h,
+        &args,
+        true,
+        "refresh local and remote commands together"
+    ));
+    let result = observe(&h, &args, &Side::Native);
+    assert_eq!(result.code, Some(0), "{result:?}");
+    assert!(result.stdout.contains("local-companion, remote-command"));
+    let fragment = std::fs::read_to_string(h.data.join("agentbrew/Agentfile.yaml")).unwrap();
+    assert!(fragment.contains("local-companion/local.md"), "{fragment}");
+    assert!(fragment.contains("remote-command/helper.md"), "{fragment}");
 }
 
 #[test]

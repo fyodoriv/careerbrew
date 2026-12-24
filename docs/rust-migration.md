@@ -12859,3 +12859,5 @@ The terminal data reader applies the installed plugin's redaction terms.
 When more than one plugin is installed, new-user setup uses the first plugin in the same order as Python.
 New-user setup checks readiness inputs before it writes and stops locally if a later write fails.
 Bulk encryption skips symlinks. Damaged installed files can still go through the Python plugin removal path.
+
+Plugin refresh prepares mixed local and supported remote sources in dependency order before changing any installed copy.

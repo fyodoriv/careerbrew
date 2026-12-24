@@ -180,6 +180,12 @@ pub(super) struct Deployment {
 }
 
 /// A plugin folder checked and ready to install; nothing written yet.
+struct RemoteCheckout {
+    source: String,
+    _scratch: tempfile::TempDir,
+    release_fields: Vec<(Canon, Canon)>,
+}
+
 pub(super) struct Prepared {
     pub(super) source: PathBuf,
     entries: Vec<(PathBuf, bool)>,
@@ -194,7 +200,7 @@ pub(super) struct Prepared {
     other_plugins: Vec<Installed>,
     commands: Vec<PathBuf>,
     deployment: Option<Deployment>,
-    checkout: Option<(String, tempfile::TempDir)>,
+    checkout: Option<RemoteCheckout>,
 }
 
 /// `plugins.add(source, allow_exec)`'s checks and texts.
@@ -277,7 +283,7 @@ pub(super) fn prepare_source(
         None if !absent(&plugins.join(&name)) => return None,
         _ => {}
     }
-    if !(absent(&ctx.root.join("agentbrew/Agentfile.yaml")) || matches!(mode, SourceMode::LocalAdd))
+    if !deploy && !absent(&ctx.root.join("agentbrew/Agentfile.yaml"))
     {
         return None;
     }
@@ -526,14 +532,27 @@ impl Prepared {
     }
 
     pub(super) fn apply(&self, ctx: &Ctx) -> Option<()> {
-        if let Some((source, _)) = &self.checkout {
-            return self.apply_git(ctx, source, std::iter::empty());
+        if let Some(checkout) = &self.checkout {
+            return self.apply_git(ctx, &checkout.source, checkout.release_fields.iter().cloned());
         }
         self.apply_source(ctx, "local-folder", s(&self.local_text), std::iter::empty())
     }
 
-    pub(super) fn with_checkout(mut self, source: &str, scratch: tempfile::TempDir) -> Self {
-        self.checkout = Some((source.to_owned(), scratch));
+    pub(super) fn with_checkout(self, source: &str, scratch: tempfile::TempDir) -> Self {
+        self.with_release_checkout(source, scratch, Vec::new())
+    }
+
+    pub(super) fn with_release_checkout(
+        mut self,
+        source: &str,
+        scratch: tempfile::TempDir,
+        release_fields: Vec<(Canon, Canon)>,
+    ) -> Self {
+        self.checkout = Some(RemoteCheckout {
+            source: source.to_owned(),
+            _scratch: scratch,
+            release_fields,
+        });
         self
     }
 
@@ -947,7 +966,7 @@ pub(super) fn serve_refresh(
     }
 }
 
-/// Plan every local refresh before replacing any installed folder.
+/// Plan every refresh before replacing any installed folder.
 pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
     if !super::unowned::review_clock_ok() || !ctx.root.is_dir() {
         return None;
@@ -974,26 +993,43 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
             .position(|plugin| plugin.name == name)?;
         let plugin = &installed.plugins[index];
         let entry = &plugin.entry;
-        if entry.get("tag").is_some()
-            || entry.get("source").and_then(Value::as_str) != Some("local-folder")
-            || plugins::tree_hash(&plugin.root).ok()?.as_str()
-                != entry.get("tree_sha256")?.as_str()?
-        {
-            return None;
+        if plugins::tree_hash(&plugin.root).ok()?.as_str() != entry.get("tree_sha256")?.as_str()? {
+            return ctx.python_error("plugin.refresh", "pluginerror",
+                "the installed plugin has local changes; review them before replacing the installed copy");
         }
         let mut current_tree = Vec::new();
         tree(&plugin.root, &plugin.root, true, &mut current_tree)?;
-        let source = entry.get("local_path")?.as_str()?;
-        let first = entry.get("first_installed_at")?.as_str()?;
+        let first = entry.get("first_installed_at").or_else(|| entry.get("installed_at"))?.as_str()?;
         let allowed = entry.get("exec_allowed")?.as_bool()?;
-        let mut plan = prepare_source(
-            ctx,
-            &store,
-            source,
-            allowed,
-            Some((&name, first)),
-            SourceMode::LocalAdd,
-        )?;
+        let source = entry.get("source")?.as_str()?;
+        let mut plan = if source == "local-folder" {
+            prepare_source(
+                ctx,
+                &store,
+                entry.get("local_path")?.as_str()?,
+                allowed,
+                Some((&name, first)),
+                SourceMode::LocalAdd,
+            )?
+        } else {
+            let release = if let Some(tag) = entry.get("tag") {
+                Some(super::plugin_git::Release {
+                    tag: tag.as_str()?,
+                    signer: entry.get("signer")?.as_str()?,
+                })
+            } else {
+                None
+            };
+            let old = super::plugin_git::Existing {
+                name: &name,
+                first,
+                pin: entry.get("tag_oid").and_then(Value::as_str),
+            };
+            match super::plugin_git::prepare_refresh(ctx, &store, source, allowed, old, release)? {
+                Ok(plan) => plan,
+                Err(message) => return ctx.python_error("plugin.refresh", "pluginerror", &message),
+            }
+        };
         plan.check_ladder_ids(&installed.plugins)?;
         plan.other_plugins = installed
             .plugins

@@ -231,6 +231,101 @@ pub(super) fn prepare_new_user(ctx: &Ctx, source: &str) -> Option<plugin_install
     Some(prepared.with_checkout(source, scratch))
 }
 
+struct Checkout {
+    scratch: tempfile::TempDir,
+    root: PathBuf,
+    release_fields: Vec<(Canon, Canon)>,
+}
+
+fn prepare_checkout(
+    source: &str,
+    release: Option<&Release<'_>>,
+    pin: Option<&str>,
+) -> Option<Result<Checkout, String>> {
+    git_available(source)?;
+    if let Some(release) = release {
+        let signer = release.signer;
+        let public_key = signer.split_once(' ').is_some_and(|(kind, _)| {
+            kind.starts_with("ssh-") || kind.starts_with("ecdsa-") || kind.starts_with("sk-")
+        });
+        if !public_key && !Path::new(signer).is_absolute() && !signer.starts_with("~/") {
+            return None;
+        }
+    }
+    // Checkout is preparation only. Keep it outside the vault so a source
+    // that needs Python does not leave any native data changes behind.
+    let scratch = tempfile::Builder::new()
+        .prefix("careerbrew-plugin-")
+        .tempdir()
+        .ok()?;
+    let checkout = scratch.path().join("plugin");
+    let release_fields = if let Some(release) = release {
+        let Some(fields) = verified_checkout(source, release.tag, release.signer, scratch.path())
+        else {
+            return Some(Err(VERIFY_ERROR.into()));
+        };
+        if let Some(pin) = pin {
+            if !fields
+                .iter()
+                .any(|(key, value)| *key == "tag_oid" && value == pin)
+            {
+                return Some(Err(
+                    "installed release tag moved (fix: choose a new signed tag with plugin update)".into(),
+                ));
+            }
+        }
+        fields
+    } else {
+        let cloned = git(
+            scratch.path(),
+            &["clone", "--depth", "1", "--", source, checkout.to_str()?],
+        )?;
+        if !cloned.status.success() {
+            let detail: String = String::from_utf8_lossy(&cloned.stderr)
+                .trim()
+                .chars()
+                .take(200)
+                .collect();
+            return Some(Err(format!(
+                "could not clone plugin source (fix: check the URL and your git access): {detail}"
+            )));
+        }
+        Vec::new()
+    };
+    let checkout = std::fs::canonicalize(&checkout).ok()?;
+    let release_fields = release_fields
+        .into_iter()
+        .map(|(key, value)| (Canon::Str(key.into()), Canon::Str(value)))
+        .collect();
+    Some(Ok(Checkout { scratch, root: checkout, release_fields }))
+}
+
+pub(super) fn prepare_refresh(
+    ctx: &Ctx,
+    store: &careerbrew_vault::store::Store,
+    source: &str,
+    allow_exec: bool,
+    existing: Existing<'_>,
+    release: Option<Release<'_>>,
+) -> Option<Result<plugin_install::Prepared, String>> {
+    let checkout = match prepare_checkout(source, release.as_ref(), existing.pin)? {
+        Ok(checkout) => checkout,
+        Err(message) => return Some(Err(message)),
+    };
+    let prepared = plugin_install::prepare_source(
+        ctx,
+        store,
+        checkout.root.to_str()?,
+        allow_exec,
+        Some((existing.name, existing.first)),
+        plugin_install::SourceMode::Git {
+            include_history: release.is_none(),
+            deploy: true,
+        },
+    )?;
+    Some(Ok(prepared.with_release_checkout(source, checkout.scratch, checkout.release_fields)))
+}
+
 pub(super) fn install(
     ctx: &Ctx,
     command: &str,
@@ -248,16 +343,6 @@ pub(super) fn install(
             return None;
         }
     }
-    git_available(source)?;
-    if let Some(release) = &release {
-        let signer = release.signer;
-        let public_key = signer.split_once(' ').is_some_and(|(kind, _)| {
-            kind.starts_with("ssh-") || kind.starts_with("ecdsa-") || kind.starts_with("sk-")
-        });
-        if !public_key && !Path::new(signer).is_absolute() && !signer.starts_with("~/") {
-            return None;
-        }
-    }
     let terms = ctx.say_terms()?;
     let failed = |message: &str| {
         super::said(
@@ -266,47 +351,10 @@ pub(super) fn install(
             super::Said::One,
         )
     };
-    // Checkout is preparation only. Keep it outside the vault so a source
-    // that needs Python does not leave any native data changes behind.
-    let scratch = tempfile::Builder::new()
-        .prefix("careerbrew-plugin-")
-        .tempdir()
-        .ok()?;
-    let checkout = scratch.path().join("plugin");
-    let release_fields = if let Some(release) = &release {
-        let Some(fields) = verified_checkout(source, release.tag, release.signer, scratch.path())
-        else {
-            return failed(VERIFY_ERROR);
-        };
-        if let Some(pin) = existing.as_ref().and_then(|old| old.pin) {
-            if !fields
-                .iter()
-                .any(|(key, value)| *key == "tag_oid" && value == pin)
-            {
-                return failed(
-                    "installed release tag moved (fix: choose a new signed tag with plugin update)",
-                );
-            }
-        }
-        fields
-    } else {
-        let cloned = git(
-            scratch.path(),
-            &["clone", "--depth", "1", "--", source, checkout.to_str()?],
-        )?;
-        if !cloned.status.success() {
-            let detail: String = String::from_utf8_lossy(&cloned.stderr)
-                .trim()
-                .chars()
-                .take(200)
-                .collect();
-            return failed(&format!(
-                "could not clone plugin source (fix: check the URL and your git access): {detail}"
-            ));
-        }
-        Vec::new()
+    let checkout = match prepare_checkout(source, release.as_ref(), existing.as_ref().and_then(|old| old.pin))? {
+        Ok(checkout) => checkout,
+        Err(message) => return failed(&message),
     };
-    let checkout = std::fs::canonicalize(&checkout).ok()?;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
     let lock_path = careerbrew_setup::plugins::lock_path(&ctx.root);
@@ -338,7 +386,7 @@ pub(super) fn install(
     let mut prepared = plugin_install::prepare_source(
         ctx,
         &store,
-        checkout.to_str()?,
+        checkout.root.to_str()?,
         allow_exec,
         refresh,
         plugin_install::SourceMode::Git {
@@ -370,10 +418,7 @@ pub(super) fn install(
         ),
     };
     let stdout = super::say_text(&line, &after);
-    let release_fields = release_fields
-        .into_iter()
-        .map(|(key, value)| (Canon::Str(key.into()), Canon::Str(value)));
-    if prepared.apply_git(ctx, source, release_fields).is_none() {
+    if prepared.apply_git(ctx, source, checkout.release_fields.into_iter()).is_none() {
         return failed(INSTALL_ERROR);
     }
     super::unowned::ok(stdout, 0)
