@@ -705,6 +705,10 @@ fn readding_over_an_edited_installed_copy_stays_with_python() {
         .join("snap/data/plugins/acme/owner-note.txt");
     std::fs::write(&saved, "installed version\n").unwrap();
     let source = home.home.join("acme");
+    common::restore(&home);
+    let mut before = Vec::new();
+    common::walk(&home.data, &home.data, &mut before);
+    before.sort();
     let result = observe(
         &home,
         &["plugin", "add", source.to_str().unwrap()],
@@ -713,7 +717,7 @@ fn readding_over_an_edited_installed_copy_stays_with_python() {
     // Python replaces the edited copy from the source (US-12), so the
     // native command must hand over before any write.
     assert_eq!(result.code, Some(64), "{result:?}");
-    assert!(result.events.is_empty(), "{result:?}");
+    assert_eq!(result.files, before, "{result:?}");
     for (path, want) in [
         (
             home.data.join("plugins/acme/owner-note.txt"),
