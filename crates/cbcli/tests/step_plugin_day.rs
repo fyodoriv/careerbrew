@@ -229,7 +229,9 @@ fn an_escaped_outlook_source_is_read_like_python() {
         ("plugins/demo/s.yaml", source),
     ]);
     for args in SERVED {
-        assert_same(&h, args, true, "escaped outlook");
+        // The grade and the send of a day not yet saved stay Python's.
+        let plan = matches!(args[1], "next" | "plan");
+        assert_same(&h, args, plan, "escaped outlook");
     }
 }
 

@@ -3880,13 +3880,16 @@ fn a_failed_outlook_read_adds_a_note_like_python() {
             &["day", "send"],
             &["day", "log"],
         ] {
-            let files = [
+            let mut files = vec![
                 (".plaintext", ""),
                 ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
                 ("work/connectors.yaml", connectors),
             ];
-            // `day send` sends a saved log.
-            let cli: &[&[&str]] = if args[1] == "send" {
+            // The grade and the send of a saved day read Outlook. A file the
+            // first build does not know sends them there.
+            let saved = matches!(args[1], "pm-grade" | "send");
+            let cli: &[&[&str]] = if saved {
+                files.push(("work/synthetic-note.txt", "synthetic\n"));
                 &[&["day", "log"]]
             } else {
                 &[]
@@ -3894,7 +3897,7 @@ fn a_failed_outlook_read_adds_a_note_like_python() {
             let mut home = prepare_setup(&Setup {
                 id,
                 cli,
-                files: Box::leak(Box::new(files)),
+                files: files.leak(),
             });
             let fixtures = home._dir.path().join("http");
             for (host, file, body) in [
