@@ -261,6 +261,13 @@ fn parser_errors_match_python_at_other_widths() {
             }
         }
     }
+    // A flag with no value after it.
+    cases.push(["indie", "review", "--weeks"].map(str::to_owned).to_vec());
+    cases.push(
+        ["indie", "review", "--weeks", "--json"]
+            .map(str::to_owned)
+            .to_vec(),
+    );
     // A number outside a list of numbers.
     cases.push(
         ["indie", "review", "--weeks", "30"]

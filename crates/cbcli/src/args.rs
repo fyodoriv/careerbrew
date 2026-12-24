@@ -351,9 +351,16 @@ pub(crate) fn parse_command(
             let word = match attached {
                 Some(word) => word,
                 None => {
-                    let word = rest.get(i)?.as_str();
+                    let next = rest.get(i).map(String::as_str);
+                    // The end of the line or another long option.
+                    if next.is_none_or(|word| word.starts_with("--") && word != "--") {
+                        if spec.many || reg.exclusive.get(name).is_some() {
+                            return None;
+                        }
+                        return Some(Err(format!("argument {flag}: expected one argument")));
+                    }
                     i += 1;
-                    word
+                    next?
                 }
             };
             let signed_limit = name == "report.list" && flag == "--top" && spec.kind == "int";
