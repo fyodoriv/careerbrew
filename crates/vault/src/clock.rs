@@ -5,7 +5,7 @@
 //! and an empty value is no pin. Every Rust reader starts here, so a story can
 //! pin its clock without seconds and still get one answer (#1935).
 
-use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, NaiveTime, Offset, TimeZone, Utc};
+use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, NaiveDateTime, NaiveTime, Offset, TimeZone, Utc};
 use std::env::VarError;
 
 /// The variable that pins the clock. Tests set it, and a command sets it for
@@ -123,7 +123,11 @@ pub fn date(text: &str) -> std::result::Result<NaiveDate, String> {
     if !shape {
         return Err("not an ISO date".into());
     }
-    NaiveDate::parse_from_str(text, "%Y-%m-%d").map_err(|_| "not a calendar date".into())
+    // Python's years start at 1.
+    NaiveDate::parse_from_str(text, "%Y-%m-%d")
+        .ok()
+        .filter(|day| day.year() > 0)
+        .ok_or_else(|| "not a calendar date".into())
 }
 
 #[cfg(test)]
@@ -177,6 +181,7 @@ mod tests {
         for text in [
             "",
             "today",
+            "0000-01-01T09:00",
             "2026-13-01T09:00",
             "2026-10-19T9:00",
             "2026-10-19T09:00+5",
