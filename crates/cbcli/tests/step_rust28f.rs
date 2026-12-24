@@ -364,7 +364,7 @@ fn plan_matches_python() {
             ),
         ],
     );
-    refused(&tight, &["jobs", "plan", "--json"], "plan over the cap");
+    same(&tight, &["jobs", "plan", "--json"], "plan over the cap");
 }
 
 /// Drills, cards, exercises and lessons add hours, scores and recall.
@@ -729,4 +729,72 @@ fn practice_settings_shape_the_plan_as_python_does() {
     let got = observe(&bad, &["jobs", "plan", "--json"], &Side::Native);
     assert_eq!(got.code, Some(2), "an unknown drill area");
     assert!(got.stdout.is_empty() && got.events.is_empty());
+}
+
+/// The saved job-switch plan sets the weeks and hours of `jobs plan`.
+#[test]
+fn a_saved_strategy_sets_the_plan_as_in_python() {
+    strict(NOW);
+    const WHOLE: (&str, &str) = (
+        "out/reports/job-switch-2026-11-01.json",
+        "{\"version\": 1, \"weeks\": [{\"week\": 2, \"date\": \"2026-11-23\", \"stage\": \"Top   Pick\", \"hours\": 6}, {\"week\": 1, \"date\": \"2026-11-16\", \"stage\": \"private words\", \"hours\": 8}]}",
+    );
+    const PARTS: (&str, &str) = (
+        "out/reports/job-switch-2026-11-01.json",
+        "{\"version\": 1, \"weeks\": [{\"week\": 1, \"date\": \"2026-11-16\", \"stage\": \"prep\", \"hours\": 4.1}, {\"week\": 2, \"date\": \"2026-11-23\", \"hours\": 5.2}, {\"week\": 3, \"date\": \"2026-11-30\", \"hours\": 6}]}",
+    );
+    const LATER: (&str, &str) = (
+        "out/reports/job-switch-2026-11-01.json",
+        "{\"version\": 1, \"weeks\": [{\"week\": 1, \"date\": \"2027-01-04\", \"hours\": 5}]}",
+    );
+    for (id, files) in [
+        ("rust28f-switch-whole", &[ZONE, PLAIN, WHOLE]),
+        ("rust28f-switch-parts", &[ZONE, PLAIN, PARTS]),
+    ] {
+        let files: &'static [(&str, &str); 3] = Box::leak(Box::new(*files));
+        let h = home(id, files);
+        same(&h, &["jobs", "plan", "--json"], "strategy plan json");
+        same(&h, &["jobs", "plan"], "strategy plan page");
+        same(
+            &h,
+            &["jobs", "plan", "--start", "2026-11-09"],
+            "another start",
+        );
+    }
+    let later = home("rust28f-switch-later", &[ZONE, PLAIN, LATER]);
+    same(&later, &["jobs", "plan", "--json"], "a future strategy");
+    let empty = home(
+        "rust28f-switch-empty",
+        &[
+            ZONE,
+            PLAIN,
+            ("out/reports/job-switch-2026-11-01.json", "{\"version\": 1}"),
+        ],
+    );
+    same(
+        &empty,
+        &["jobs", "plan", "--json"],
+        "a strategy with no weeks",
+    );
+    let over = home(
+        "rust28f-switch-over",
+        &[
+            ZONE,
+            PLAIN,
+            (
+                "out/reports/job-switch-2026-11-01.json",
+                "{\"version\": 1, \"weeks\": [{\"week\": 1, \"date\": \"2026-11-16\", \"hours\": 90}]}",
+            ),
+        ],
+    );
+    same(&over, &["jobs", "plan"], "a week over the cap");
+    let preferred = home(
+        "rust28f-preferences",
+        &[ZONE, PLAIN, ("jobs/preferences-2027.yaml", "{}\n")],
+    );
+    same(
+        &preferred,
+        &["jobs", "plan"],
+        "preferences with no strategy",
+    );
 }

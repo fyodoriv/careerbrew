@@ -844,33 +844,46 @@ fn plan_weeks(data: &serde_json::Map<String, serde_json::Value>) -> &[serde_json
         .map_or(&[], Vec::as_slice)
 }
 
-/// `search.plan_target()`. `Some(None)`: no saved plan sets a target. None:
-/// a plan file cannot be read.
-fn plan_target(io: &Io, today: i64) -> Option<Option<Plan>> {
+/// The newest job-switch file in `out/reports/`, with the study plan of an
+/// older one when it has none. `None` inside: no version 1 object to read.
+/// The flag: some file is named like a job-switch file.
+type SwitchPage = (bool, Option<serde_json::Map<String, serde_json::Value>>);
+
+fn switch_page(io: &Io) -> Option<SwitchPage> {
     let folder = std::path::Path::join(&io.root, "out").join("reports");
     let mut files = Vec::new();
+    let mut named = false;
     if folder.is_dir() {
         for entry in std::fs::read_dir(&folder).ok()? {
             let path = entry.ok()?.path();
             let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
                 continue;
             };
-            let day = name
+            let Some(day) = name
                 .strip_prefix("job-switch-")
                 .and_then(|n| n.strip_suffix(".json"))
-                .filter(|d| d.len() == 10 && day_number(d).is_some_and(|n| civil(n) == *d))
-                .map(str::to_owned);
-            if let Some(day) = day {
-                files.push((day, path));
+                .filter(|d| {
+                    d.len() == 10
+                        && d.bytes().enumerate().all(|(i, c)| match i {
+                            4 | 7 => c == b'-',
+                            _ => c.is_ascii_digit(),
+                        })
+                })
+            else {
+                continue;
+            };
+            named = true;
+            if day_number(day).is_some_and(|n| civil(n) == day) {
+                files.push((day.to_owned(), path));
             }
         }
     }
     files.sort();
     let Some((_, page)) = files.pop() else {
-        return Some(None);
+        return Some((named, None));
     };
     let Some(mut data) = plan_file(io, &page)? else {
-        return Some(None);
+        return Some((named, None));
     };
     if plan_weeks(&data).is_empty() {
         for (_, older) in files.iter().rev() {
@@ -882,6 +895,69 @@ fn plan_target(io: &Io, today: i64) -> Option<Option<Plan>> {
             }
         }
     }
+    Some((named, Some(data)))
+}
+
+/// One dated week of the saved job-switch plan.
+pub struct SwitchWeek {
+    pub day: i64,
+    pub week: i64,
+    pub hours: serde_json::Number,
+    /// The stage words, one space apart.
+    pub stage: String,
+}
+
+/// The dated weeks `jobs plan` builds from, by date. `Some(None)`: no
+/// job-switch file. `Some(Some(None))`: a plan with no usable dated weeks.
+pub fn switch_weeks(io: &Io) -> Option<Option<Option<Vec<SwitchWeek>>>> {
+    let (named, data) = switch_page(io)?;
+    let Some(data) = data else {
+        return Some(named.then_some(None));
+    };
+    let mut weeks: Vec<SwitchWeek> = Vec::new();
+    for row in plan_weeks(&data) {
+        let day = match row.as_object() {
+            Some(row) => plan_day(row.get("date"))?,
+            None => None,
+        };
+        let number = row.get("week").and_then(serde_json::Value::as_i64);
+        let hours = match row.get("hours") {
+            Some(serde_json::Value::Number(n))
+                if n.as_f64().is_some_and(|h| h.is_finite() && h > 0.0) =>
+            {
+                Some(n.clone())
+            }
+            _ => None,
+        };
+        let (Some(day), Some(week), Some(hours)) = (day, number, hours) else {
+            return Some(Some(None));
+        };
+        if weeks.iter().any(|w| w.week == week) {
+            return Some(Some(None));
+        }
+        let stage = match row.get("stage") {
+            Some(serde_json::Value::String(text)) => {
+                text.split_whitespace().collect::<Vec<_>>().join(" ")
+            }
+            _ => String::new(),
+        };
+        weeks.push(SwitchWeek {
+            day,
+            week,
+            hours,
+            stage,
+        });
+    }
+    weeks.sort_by_key(|w| w.day);
+    Some(Some((!weeks.is_empty()).then_some(weeks)))
+}
+
+/// `search.plan_target()`. `Some(None)`: no saved plan sets a target. None:
+/// a plan file cannot be read.
+fn plan_target(io: &Io, today: i64) -> Option<Option<Plan>> {
+    let Some(data) = switch_page(io)?.1 else {
+        return Some(None);
+    };
     let mut weeks: Vec<(i64, i64, f64)> = Vec::new();
     for row in plan_weeks(&data) {
         let start = match row.as_object() {
@@ -915,8 +991,8 @@ fn plan_target(io: &Io, today: i64) -> Option<Option<Plan>> {
     }))
 }
 
-/// A folder with a saved job-switch plan: its target comes from
-/// `center.switch`, which stays Python.
+/// A folder with a saved job-switch plan: Command center's view of it
+/// (`center.switch`) stays Python.
 pub fn switch_blank(root: &Path) -> Option<()> {
     let dir = root.join("out").join("reports");
     if !dir.exists() {

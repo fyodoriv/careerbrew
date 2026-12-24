@@ -41,8 +41,8 @@ use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_career::search::{
     civil, compute, dumps, float_repr, fmt_g, funnel, funnel_counts, funnel_json, inputs, log_rows,
-    pct, py_day, settings, started, switch_blank, today, tracked_applications, Io, Parsed2,
-    Settings, CAP_HOURS_WEEK, J,
+    pct, py_day, settings, started, sum_round, switch_weeks, today, tracked_applications, Io,
+    Parsed2, Settings, SwitchWeek, CAP_HOURS_WEEK, J,
 };
 pub(super) use careerbrew_career::stored::py_round;
 use careerbrew_career::when;
@@ -1064,12 +1064,132 @@ struct Week {
     steps: Vec<Block>,
 }
 
+/// A number of hours as Python holds it: a whole number stays whole.
+#[derive(Clone, Copy)]
+struct Hours {
+    value: f64,
+    whole: bool,
+}
+
+impl Hours {
+    fn of(n: &serde_json::Number) -> Option<Self> {
+        Some(Self {
+            value: n.as_f64()?,
+            whole: !n.is_f64(),
+        })
+    }
+
+    fn json(self) -> J {
+        if self.whole {
+            J::Int(self.value as i64)
+        } else {
+            J::Float(self.value)
+        }
+    }
+
+    fn repr(self) -> Option<String> {
+        if self.whole {
+            Some((self.value as i64).to_string())
+        } else {
+            float_repr(self.value)
+        }
+    }
+}
+
+/// `STRATEGY_STAGES`: the only stage words that reach the output.
+const STRATEGY_STAGES: [&str; 9] = [
+    "study",
+    "foundations",
+    "prep",
+    "warm-up",
+    "applications",
+    "top pick",
+    "stretch",
+    "interview loops",
+    "negotiation",
+];
+
+/// A week of the starter plan or of the saved strategy.
+struct Planned {
+    week: Week,
+    hours: Hours,
+}
+
+/// The fifteen-week starter plan, with the practice blocks first.
+fn starter_weeks(since: i64, practice: &[Block]) -> Vec<Planned> {
+    let mut planned = Vec::new();
+    for (lo_week, hi_week, phase, outcome, steps) in PHASES {
+        for n in *lo_week..=*hi_week {
+            let blocks: Vec<Block> = if practice.is_empty() {
+                steps.iter().chain(DAILY).copied().collect()
+            } else {
+                practice
+                    .iter()
+                    .chain(*steps)
+                    .chain(std::iter::once(&cards_step(practice)))
+                    .chain(&DAILY[1..])
+                    .copied()
+                    .collect()
+            };
+            let hours = py_round(blocks.iter().fold(0.0, |a, b| a + b.0), 2);
+            let lo = since + 7 * (n - 1);
+            planned.push(Planned {
+                week: Week {
+                    n,
+                    from: civil(lo),
+                    to: civil(lo + 6),
+                    phase,
+                    outcome,
+                    hours,
+                    steps: blocks,
+                },
+                hours: Hours {
+                    value: hours,
+                    whole: false,
+                },
+            });
+        }
+    }
+    planned
+}
+
+/// The weeks of the saved job-switch plan: its hours, no steps.
+fn strategy_weeks(rows: &[SwitchWeek]) -> Option<Vec<Planned>> {
+    rows.iter()
+        .map(|row| {
+            let hours = Hours::of(&row.hours)?;
+            let stage = row.stage.to_lowercase();
+            Some(Planned {
+                week: Week {
+                    n: row.week,
+                    from: civil(row.day),
+                    to: civil(row.day + 6),
+                    phase: STRATEGY_STAGES
+                        .into_iter()
+                        .find(|known| *known == stage)
+                        .unwrap_or("saved strategy"),
+                    outcome: "See the weekly task and checkpoint in Command center.",
+                    hours: hours.value,
+                    steps: Vec::new(),
+                },
+                hours,
+            })
+        })
+        .collect()
+}
+
+/// `cli.main` on a `SearchError` from `jobs plan`.
+fn plan_stop(ctx: &Ctx, terms: &[String], message: &str) -> Outcome {
+    let message = super::say_text(message, terms);
+    super::rust14::cli_error(ctx, "jobs.plan", "searcherror", &message)
+}
+
 /// `runs.search_plan` (`started` is the week-1 day; a preview saves nothing).
 fn plan_page(
     weeks: &[Week],
     started: i64,
-    total: f64,
-    max: f64,
+    total: Hours,
+    max: Hours,
     change: (f64, f64),
     preview: bool,
 ) -> Option<run_page::Run> {
@@ -1101,6 +1221,14 @@ fn plan_page(
             ..Default::default()
         })
         .collect();
+    if next.is_empty() {
+        next.push(run_page::Item {
+            label: "Open Job search → Command center for the weekly tasks and checkpoints".into(),
+            id: "strategy".into(),
+            command: "careerbrew open".into(),
+            ..Default::default()
+        });
+    }
     next.truncate(12);
     let (hours_pct, weeks_pct) = change;
     let day = civil(started);
@@ -1108,9 +1236,9 @@ fn plan_page(
         ": {} weeks ({}%), {} h ({}%) against the baseline; at most {} h a week",
         weeks.len(),
         fmt_signed(weeks_pct),
-        fmt_g(total)?,
+        fmt_g(total.value)?,
         fmt_signed(hours_pct),
-        fmt_g(max)?
+        fmt_g(max.value)?
     );
     let date = chrono::NaiveDate::parse_from_str(&day, "%Y-%m-%d").ok()?;
     let words = format!("{} {}", date.format("%a %b"), date.format("%-d"));
@@ -1139,8 +1267,8 @@ fn plan_page(
         next,
         counts: vec![
             count("weeks", weeks.len().to_string(), weeks.len().to_string()),
-            count("hours", fmt_g(total)?, float_repr(total)?),
-            count("max_week_hours", fmt_g(max)?, float_repr(max)?),
+            count("hours", fmt_g(total.value)?, total.repr()?),
+            count("max_week_hours", fmt_g(max.value)?, max.repr()?),
         ],
         commands: &["careerbrew jobs plan", "careerbrew jobs week"],
         tables: vec![run_page::Table {
@@ -1154,70 +1282,107 @@ fn plan_page(
 }
 
 fn plan(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> {
-    switch_blank(&ctx.root)?;
-    if io.jobs("preferences-2027.yaml")?.try_exists().ok()? {
-        return None;
-    }
     let preferences = read_map_yaml(&ctx.root.join("settings.yaml"))?;
     let practice = match practice_blocks(&preferences) {
         Ok(practice) => practice,
         Err(stop) => return Some(stop),
     };
     let cur = settings(io)?;
-    // `start()` runs with `--start`. With no start day set yet the plan is a
-    // preview that saves nothing (issue 764) and begins today.
-    let start = match args.text("start") {
-        Some(day) => Some(start_values(ctx, io, Some(day), None, None, None)?),
-        None => None,
-    };
-    let preview = start.is_none() && cur.started.is_none();
-    let s = start.as_ref().map_or(&cur, |st| &st.settings);
-    let since = match &start {
-        Some(st) => st.started,
-        None => match cur.started {
-            Some(day) => day,
-            None => today(&ctx.root)?,
-        },
-    };
-    let mut planned = Vec::new();
-    let mut weeks = Vec::new();
-    let mut week_hours = Vec::new();
-    for (lo_week, hi_week, phase, outcome, steps) in PHASES {
-        for n in *lo_week..=*hi_week {
-            let blocks: Vec<Block> = if practice.is_empty() {
-                steps.iter().chain(DAILY).copied().collect()
-            } else {
-                practice
-                    .iter()
-                    .chain(*steps)
-                    .chain(std::iter::once(&cards_step(&practice)))
-                    .chain(&DAILY[1..])
-                    .copied()
-                    .collect()
+    let today = today(&ctx.root)?;
+    let given = args.text("start");
+    let (planned, since, saved) = match switch_weeks(io)? {
+        Some(rows) => {
+            let Some(rows) = rows else {
+                return Some(plan_stop(
+                    ctx,
+                    terms,
+                    "open the strategy page in Command center and update its dated weeks and hours",
+                ));
             };
-            let hours = py_round(blocks.iter().fold(0.0, |a, b| a + b.0), 2);
-            week_hours.push(hours);
-            let lo = since + 7 * (n - 1);
-            planned.push(Week {
-                n,
-                from: civil(lo),
-                to: civil(lo + 6),
-                phase,
-                outcome,
-                hours,
-                steps: blocks.clone(),
-            });
-            weeks.push(J::map(vec![
-                ("week", J::Int(n)),
-                ("from", J::Str(civil(lo))),
-                ("to", J::Str(civil(lo + 6))),
-                ("phase", J::str(phase)),
-                ("outcome", J::str(outcome)),
-                ("hours", J::Float(hours)),
+            let since = rows.first()?.day;
+            if let Some(day) = given {
+                if arg_day(Some(day), today)? != since {
+                    return Some(plan_stop(ctx, terms, "the start date differs from the saved strategy; update the strategy or omit --start"));
+                }
+            }
+            (strategy_weeks(&rows)?, since, true)
+        }
+        None => {
+            if io.jobs("preferences-2027.yaml")?.try_exists().ok()? {
+                return Some(plan_stop(ctx, terms, "jobs/preferences-2027.yaml disables the starter plan even when empty. No strategy with dated weeks was found. Ask your agent to use careerbrew-switch-strategy to save dated weeks with hours, then rerun careerbrew jobs plan."));
+            }
+            let since = match (given, cur.started) {
+                (Some(day), _) => arg_day(Some(day), today)?,
+                (None, Some(day)) => day,
+                (None, None) => today,
+            };
+            (starter_weeks(since, &practice), since, false)
+        }
+    };
+    let total = if planned.iter().all(|p| p.hours.whole) {
+        Hours {
+            value: planned.iter().map(|p| p.hours.value).sum(),
+            whole: true,
+        }
+    } else {
+        Hours {
+            value: sum_round(planned.iter().map(|p| p.hours.value), 1).num(),
+            whole: false,
+        }
+    };
+    // `max` keeps the first of equal weeks, and with it int or float.
+    let max = planned
+        .iter()
+        .map(|p| p.hours)
+        .reduce(|a, b| if b.value > a.value { b } else { a })?;
+    if max.value > cur.cap_hours_week {
+        let message = format!(
+            "a plan week needs {} h, over the {} h cap",
+            max.repr()?,
+            fmt_g(cur.cap_hours_week)?
+        );
+        return Some(plan_stop(ctx, terms, &message));
+    }
+    // `start()` runs with `--start`, and for a saved strategy with no start
+    // yet. A starter plan with no start is a preview that saves nothing
+    // (issue 764) and begins today.
+    let preview = !saved && given.is_none() && cur.started.is_none();
+    let start = if given.is_some() || (saved && cur.started.is_none()) {
+        if since > today {
+            return Some(plan_stop(
+                ctx,
+                terms,
+                "search start cannot be in the future",
+            ));
+        }
+        Some(start_values(
+            ctx,
+            io,
+            Some(&civil(since)),
+            None,
+            None,
+            None,
+        )?)
+    } else {
+        None
+    };
+    let s = start.as_ref().map_or(&cur, |st| &st.settings);
+    let week_count = planned.len();
+    let weeks: Vec<J> = planned
+        .iter()
+        .map(|p| {
+            let w = &p.week;
+            J::map(vec![
+                ("week", J::Int(w.n)),
+                ("from", J::Str(w.from.clone())),
+                ("to", J::Str(w.to.clone())),
+                ("phase", J::str(w.phase)),
+                ("outcome", J::str(w.outcome)),
+                ("hours", p.hours.json()),
                 (
                     "steps",
                     J::List(
-                        blocks
+                        w.steps
                             .iter()
                             .map(|(h, d, c)| {
                                 J::map(vec![
@@ -1229,23 +1394,19 @@ fn plan(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> 
                             .collect(),
                     ),
                 ),
-            ]));
-        }
-    }
-    let total = py_round(week_hours.iter().fold(0.0, |a, b| a + b), 1);
-    let max = week_hours.iter().copied().fold(f64::MIN, f64::max);
-    if max > s.cap_hours_week {
-        return None;
-    }
+            ])
+        })
+        .collect();
+    let planned: Vec<Week> = planned.into_iter().map(|p| p.week).collect();
     let change = (
-        pct(total, s.baseline_hours),
-        pct(week_hours.len() as f64, s.baseline_weeks),
+        pct(total.value, s.baseline_hours),
+        pct(week_count as f64, s.baseline_weeks),
     );
     let mut fields = vec![
         ("started", J::Str(civil(since))),
         ("weeks", J::List(weeks)),
-        ("total_hours", J::Float(total)),
-        ("max_week_hours", J::Float(max)),
+        ("total_hours", total.json()),
+        ("max_week_hours", max.json()),
         ("cap_hours_week", J::Float(s.cap_hours_week)),
         (
             "baseline",
@@ -1308,8 +1469,8 @@ fn plan(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> 
         "search.plan",
         vec![
             ("action", J::str("set")),
-            ("weeks", J::Int(week_hours.len() as i64)),
-            ("hours", J::Float(total)),
+            ("weeks", J::Int(week_count as i64)),
+            ("hours", total.json()),
         ],
     )?;
     end(text)
