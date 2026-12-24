@@ -28,8 +28,8 @@ for role in personal corporate; do
   expect "$(cb work tokens)" "no data: no /work chat" "$role: no chats is no data"
   expect "$(cb work tokens --json)" '"median_new_tokens":null' "$role: and no median"
 
-  cb config set work_steps "/standup" >/dev/null
-  cb day update /standup --status done --summary "zebrafinch posted" >/dev/null
+  cb config set work_steps "/standup, /zzprivate-step" >/dev/null
+  cb day update /standup --status done --summary "zebrafinch posted"
   asked "$chats/main.jsonl" "<command-name>/work</command-name>"
   answered "$chats/main.jsonl" m1 100 10
   asked "$chats/main/subagents/agent-1.jsonl" "Run /standup for zebrafinch"
@@ -57,7 +57,7 @@ for role in personal corporate; do
 
   # a step name that holds a private term is redacted in both answers
   printf 'zzprivate\n' | data_write sensitive-terms.txt
-  cb day update /zzprivate-step --status done >/dev/null
+  cb day update /zzprivate-step --status done
   asked "$chats/main/subagents/agent-2.jsonl" "Run /zzprivate-step"
   answered "$chats/main/subagents/agent-2.jsonl" z1 5 5
   json="$(cb work tokens --json)"
