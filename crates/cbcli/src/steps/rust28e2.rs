@@ -22,7 +22,7 @@ use crate::Outcome;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use std::io::{Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// The route keys this module serves. Each one must be routed `native` in
 /// `config/native-routes.txt` and have a parity case in
@@ -51,7 +51,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 fn page_command(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let renders_page = !args.flag("show_url") && args.text("save_url").is_none_or(str::is_empty);
     // Team layers hold no clock or report key, so only unreadable ones stop.
-    if !plain_root(&ctx.root) || (renders_page && ctx.team_layers().is_none()) {
+    if !ctx.root.is_absolute() || (renders_page && ctx.team_layers().is_none()) {
         return None;
     }
     let terms = ctx.say_terms()?;
@@ -86,19 +86,6 @@ fn out(stdout: String, code: i32) -> Option<Outcome> {
         code,
         emit_event: true,
     })
-}
-
-/// A data root Python's `Path` prints the same way.
-fn plain_root(root: &Path) -> bool {
-    let Some(text) = root.to_str() else {
-        return false;
-    };
-    root.is_absolute()
-        && text.len() > 1
-        && !text.ends_with('/')
-        && !text.contains("//")
-        && !text.contains("/./")
-        && !text.ends_with("/.")
 }
 
 fn vault_context() -> Option<Context> {
@@ -145,7 +132,8 @@ fn add_pin_seconds() {
 // ---------- the three forms ----------
 
 fn sessions_page(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
-    let root = ctx.root.as_path();
+    let root: PathBuf = ctx.root.components().collect();
+    let root = root.as_path();
     add_pin_seconds();
     // `pin_clock` stops on a clock-change day; the local pin covers that day.
     let settings = match pin_clock(root) {

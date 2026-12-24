@@ -422,6 +422,9 @@ fn all_summaries(ctx: &Context) -> Option<Vec<J>> {
         let Ok(bytes) = std::fs::read(&path) else {
             continue;
         };
+        if careerbrew_reports::python_skips_json(&bytes) {
+            continue;
+        }
         let text = String::from_utf8(bytes).ok()?;
         let text = text.replace("\r\n", "\n").replace('\r', "\n");
         let J::Obj(mut items) = parse(&text)? else {

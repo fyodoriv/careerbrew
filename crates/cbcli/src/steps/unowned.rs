@@ -42,7 +42,7 @@ pub const STEP: super::Step = super::Step {
 };
 
 /// The sentence for a public export that cannot be built.
-pub const PUBLIC_REFUSED: &str = "check that --out is a folder you can write and that the .metrics files and saved report pages hold only what careerbrew wrote.";
+pub const PUBLIC_REFUSED: &str = "check that --out is not another user's ~ folder and that the .metrics files and saved report pages hold only what careerbrew wrote.";
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
@@ -319,7 +319,11 @@ pub(crate) fn summaries(folder: &Path) -> Option<Vec<Summary>> {
         if !meta.is_file() {
             return None;
         }
-        let text = String::from_utf8(std::fs::read(&path).ok()?).ok()?;
+        let bytes = std::fs::read(&path).ok()?;
+        if careerbrew_reports::python_skips_json(&bytes) {
+            continue;
+        }
+        let text = String::from_utf8(bytes).ok()?;
         if !strict_strings(&text) {
             return None;
         }
@@ -361,7 +365,8 @@ pub(crate) fn summaries(folder: &Path) -> Option<Vec<Summary>> {
 
 /// The data root as Python prints it, or None when `pathlib` would fold it.
 pub(super) fn shown_root(ctx: &Ctx) -> Option<String> {
-    let text = ctx.root.to_str()?.to_owned();
+    let root: PathBuf = ctx.root.components().collect();
+    let text = root.to_str()?.to_owned();
     plain_path(&text).then_some(text)
 }
 
@@ -696,21 +701,42 @@ pub(super) fn repo_root() -> Option<PathBuf> {
     }
 }
 
-/// True when no path component is `.` or `..`, so `Path.resolve()` and the
-/// native `resolve` walk the same names.
-fn no_dot_parts(path: &Path) -> bool {
-    path.components().all(|part| {
-        !matches!(
-            part,
-            std::path::Component::CurDir | std::path::Component::ParentDir
-        )
-    })
-}
-
-/// `Path(text).resolve()` when Python and the native reader agree on it.
-fn py_resolve(text: &str) -> Option<PathBuf> {
-    let path = Path::new(text);
-    (plain_path(text) && no_dot_parts(path)).then(|| careerbrew_reports::resolve(path))
+/// `Path.resolve()`: each link is followed as it is met, so a later `..`
+/// leaves the link's target. None after a link loop.
+fn realpath(path: &Path) -> Option<PathBuf> {
+    let parts = |path: &Path| -> Vec<std::ffi::OsString> {
+        path.components()
+            .map(|part| part.as_os_str().to_owned())
+            .collect()
+    };
+    let mut done = std::env::current_dir().ok()?;
+    let mut todo: std::collections::VecDeque<_> = parts(path).into();
+    let mut links = 0;
+    while let Some(part) = todo.pop_front() {
+        match part.to_str() {
+            Some("/") => done = PathBuf::from("/"),
+            Some(".") => {}
+            Some("..") => {
+                done.pop();
+            }
+            _ => {
+                let next = done.join(&part);
+                match std::fs::read_link(&next) {
+                    Ok(target) => {
+                        links += 1;
+                        if links > 40 {
+                            return None;
+                        }
+                        for part in parts(&target).into_iter().rev() {
+                            todo.push_front(part);
+                        }
+                    }
+                    Err(_) => done = next,
+                }
+            }
+        }
+    }
+    Some(done)
 }
 
 /// True when a `.metrics` file reads the same in Python's `json.loads`
@@ -818,14 +844,17 @@ fn distinct_keys(value: &Json) -> bool {
 }
 
 /// True when every gate row in the event log is one the native export
-/// counts as Python does: a line that parses (a torn line goes to Python),
-/// a plain stamp, and no negative zero seconds.
+/// counts as Python does: a torn line is skipped, else a plain stamp, and no negative zero seconds.
 fn gate_rows_ok(path: &Path) -> bool {
     let Ok(text) = std::fs::read_to_string(path) else {
         return true;
     };
     for line in text.lines() {
         if line.trim().is_empty() {
+            continue;
+        }
+        // Python skips a torn line (the gate appends while this reads).
+        if serde_json::from_str::<serde_json::Value>(line).is_err() {
             continue;
         }
         if !strict_strings(line) {
@@ -870,55 +899,33 @@ pub(super) fn os_error_name(error: &std::io::Error) -> &'static str {
 enum OutPlan {
     /// `write_rows` refuses: the target is inside this private folder.
     Inside(String),
-    /// The resolved folder, which the run can create and write.
-    Write(PathBuf),
+    /// The resolved folder, and `--out` as Python prints it.
+    Write(PathBuf, String),
 }
 
-/// The `--out` plan, or None when Python could resolve, refuse or fail it
-/// differently.
+/// The `--out` plan, or None for a `~` form this reader cannot expand.
 fn out_plan(out: &str, ctx: &Ctx, repo_root: &Path, repo: &Path) -> Option<OutPlan> {
-    use std::os::unix::fs::MetadataExt;
     let home = std::env::var("HOME")
         .ok()
         .filter(|home| home.starts_with('/'));
     let expanded = crate::events::expand_user(out, home)?;
-    let target = py_resolve(&expanded)?;
+    let target = realpath(Path::new(&expanded))?;
     target.to_str()?;
-    let repo_private = repo.join("private");
-    if !no_dot_parts(&repo_private) {
-        return None;
-    }
-    for private in [
-        careerbrew_reports::resolve(&ctx.root),
-        careerbrew_reports::resolve(&repo_root.join("private")),
-        careerbrew_reports::resolve(&repo_private),
-    ] {
+    for private in [&ctx.root, &repo_root.join("private"), &repo.join("private")] {
+        let private = realpath(private)?;
         if target.starts_with(&private) {
             return Some(OutPlan::Inside(private.to_str()?.to_owned()));
         }
     }
-    // The folder (or its nearest existing parent) must be a real folder this
-    // user owns and may write, so `mkdir`, `unlink` and `write_text` succeed.
-    let mut base = target.clone();
-    while std::fs::symlink_metadata(&base).is_err() {
-        base = base.parent()?.to_path_buf();
-    }
-    let meta = std::fs::symlink_metadata(&base).ok()?;
-    let owner = std::fs::metadata(&ctx.root).ok()?.uid();
-    if !meta.is_dir() || meta.uid() != owner || meta.mode() & 0o300 != 0o300 {
-        return None;
-    }
-    if base == target {
-        for name in ["summary", "steps", "daily"] {
-            match std::fs::symlink_metadata(target.join(format!("{name}.json"))) {
-                Ok(meta) if meta.is_dir() => return None,
-                Ok(_) => {}
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-                Err(_) => return None,
-            }
-        }
-    }
-    Some(OutPlan::Write(target))
+    let shown: PathBuf = Path::new(&expanded)
+        .components()
+        .filter(|part| !matches!(part, std::path::Component::CurDir))
+        .collect();
+    let shown = match shown.to_str()? {
+        "" => ".",
+        text => text,
+    };
+    Some(OutPlan::Write(target, shown.to_owned()))
 }
 
 /// `json.dumps(value, indent=1)` nested one level deeper, as a value inside
@@ -991,13 +998,12 @@ fn report_public(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> 
                 &format!("--out must be outside {private}: these files are meant to be published"),
             )
         }
-        Some(OutPlan::Write(target)) => {
+        Some(OutPlan::Write(target, shown)) => {
             if let Err(error) = std::fs::create_dir_all(&target) {
                 return public_refused(
                     ctx,
                     &format!(
-                        "--out {} is not a folder careerbrew can write ({})",
-                        out.unwrap_or_default(),
+                        "--out {shown} is not a folder careerbrew can write ({})",
                         os_error_name(&error)
                     ),
                 );

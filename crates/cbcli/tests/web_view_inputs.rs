@@ -128,13 +128,21 @@ fn populated_views_answer_as_python() {
         assert_eq!(got, expected, "{path}");
     }
 
+    // A half-written or damaged run page is left out, as Python leaves it.
+    let (old, new) = (home("web-views"), home("web-views"));
+    for home in [&old, &new] {
+        std::fs::write(
+            home.data
+                .join("out/reports/day-sessions-20261118-090000.json"),
+            "{\"run\": \"day-se",
+        )
+        .unwrap();
+    }
+    let expected = python(&old, "/api/reports");
+    assert_eq!(expected[0], 200, "{expected}");
+    assert_eq!(native(&new, "/api/reports"), expected);
+
     for (file, text, path, message) in [
-        (
-            "out/reports/day-sessions-20261118-090000.json",
-            "not json",
-            "/api/reports",
-            "A run page record cannot be read",
-        ),
         (
             "goals.yaml",
             "metrics: 1\n",

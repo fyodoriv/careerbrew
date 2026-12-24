@@ -2187,6 +2187,31 @@ fn weekly_metrics_hide_a_plugin_term_in_the_note() {
     }
 }
 
+/// A review that cannot be measured leaves `keep_share` out, as Python's
+/// `except` does; the report is still written.
+#[test]
+fn weekly_metrics_skip_a_review_that_cannot_be_measured() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "weekly-bad-review",
+        cli: &[],
+        files: &[
+            PLAIN,
+            SHARE_ID,
+            (
+                "tutor/attempts.jsonl",
+                "{\"item\": \"a\", \"score\": 1, \"at\": \"x\"}\n",
+            ),
+        ],
+    });
+    assert_same(
+        &h,
+        &["metrics", "weekly", "--dry-run"],
+        true,
+        "weekly metrics without a review",
+    );
+}
+
 /// The plugin allows sharing, and one evidence row is its own: the review
 /// row holds its setup time, and the weekly file is written.
 #[test]

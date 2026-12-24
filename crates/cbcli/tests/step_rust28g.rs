@@ -357,9 +357,18 @@ fn users_request() {
     );
 
     let mut proxied = make("rust28g-users-proxy");
-    with_env(&mut proxied, "CAREERBREW_POSTHOG_API_URL", &address);
-    with_env(&mut proxied, "http_proxy", "http://127.0.0.1:9");
-    users_stopped(&proxied, "a proxy is set", "users behind a proxy");
+    // Nothing listens on port 9, so only the proxy (the server) can answer.
+    with_env(
+        &mut proxied,
+        "CAREERBREW_POSTHOG_API_URL",
+        "http://127.0.0.1:9",
+    );
+    with_env(&mut proxied, "http_proxy", &address);
+    same(&proxied, &["telemetry", "users"], "users behind a proxy");
+    let mut unusable = make("rust28g-users-all-proxy");
+    with_env(&mut unusable, "CAREERBREW_POSTHOG_API_URL", &address);
+    with_env(&mut unusable, "all_proxy", "socks5://127.0.0.1:9");
+    users_stopped(&unusable, "the proxy settings", "users with only all_proxy");
     for (id, other) in [
         ("rust28g-users-other", "http://posthog.example.invalid"),
         ("rust28g-users-tls", "https://127.0.0.1:9"),

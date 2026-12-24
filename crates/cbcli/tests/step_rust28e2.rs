@@ -296,6 +296,15 @@ fn the_page_comparison_detects_a_planted_difference() {
     assert_ne!(a.files, b.files);
 }
 
+#[test]
+fn the_sessions_page_takes_a_data_root_with_a_trailing_slash() {
+    strict(NOW);
+    let mut slash = home("page-slash-root", &[SETTINGS, PLAIN]);
+    let root = format!("{}/", slash.data.display());
+    with_env(&mut slash, "CAREERBREW_HOME", &root);
+    same_in(&slash, HOST, "slash root");
+}
+
 /// `team_settings.layers` raises on a saved team that is not text.
 #[test]
 fn the_sessions_page_refuses_a_saved_team_that_is_not_text() {

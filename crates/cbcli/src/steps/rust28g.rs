@@ -5,7 +5,7 @@
 //! - `telemetry users` (`cmd_telemetry`, `telemetry.users`): the whole
 //!   command: the argument checks, the read key (environment, then the
 //!   Keychain) and the one PostHog query. A corporate machine is told no
-//!   before any read of a key. A proxy, an unreadable plugin, a slow
+//!   before any read of a key. Unusable proxy settings, an unreadable plugin, a slow
 //!   Keychain and a `CAREERBREW_POSTHOG_API_URL` override (except a plain
 //!   HTTP address on 127.0.0.1 with a role that may send) each end with one
 //!   sentence and exit 1.
@@ -66,7 +66,7 @@ const OTHER_ADDRESS: &str =
     "this machine cannot send to the address in CAREERBREW_POSTHOG_API_URL, so unset it and retry.";
 const SLOW_KEYCHAIN: &str = "the Keychain did not answer in time, so unlock it and retry.";
 const PROXY: &str =
-    "a proxy is set for PostHog, so unset the proxy variables for this command and retry.";
+    "the proxy settings cannot be used, so set HTTPS_PROXY to an http proxy address or unset them and retry.";
 const BAD_PLUGINS: &str =
     "the installed plugins cannot be read, so fix or remove the broken plugin and retry.";
 const BAD_EVIDENCE: &str = "the evidence is a public PR or commit URL (https://github.com/<owner>/<repo>/pull/N), an event id (event:<name>@<ts>, from logs/events.jsonl), or a drill score id (drill:<item>@<at>)";
@@ -169,8 +169,8 @@ fn users(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             None => return fail(BAD_ROLE_FILE),
         }
     }
-    let (base, host) = match address {
-        None => (format!("https://{POSTHOG_HOST}"), POSTHOG_HOST),
+    let base = match address {
+        None => format!("https://{POSTHOG_HOST}"),
         Some(raw) => {
             let Some(base) = raw.to_str().and_then(loopback) else {
                 return fail(OTHER_ADDRESS);
@@ -178,7 +178,7 @@ fn users(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             if super::rust24::posthog_refusal(ctx) != Some(None) {
                 return fail(OTHER_ADDRESS);
             }
-            (base, LOOPBACK)
+            base
         }
     };
     let Some(key) = read_key(ctx) else {
@@ -192,7 +192,7 @@ fn users(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return out(String::new(), format!("{note}error: {READ_NO_KEY}\n"), 2);
     }
     let transport = Transport::from_env().within(READ_TIMEOUT);
-    if transport.proxied(host) {
+    if transport.requires_proxy_handoff() {
         return fail(PROXY);
     }
     let Ok(allowed) = careerbrew_sources::allowed_hosts() else {

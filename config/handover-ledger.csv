@@ -267,7 +267,7 @@ privacy.scan,"The draft file cannot be opened, so check its path and permissions
 report.latest;report.list;report.public;review,"A saved report has invalid fields or encoding, so open a fresh report after checking the file.",crates/cbcli/src/steps/unowned.rs::run;crates/cbcli/src/steps/run_page.rs::open,rare,refuse,
 report.public;review,Publishing report content or reviewing a populated home outside the native report path,crates/cbcli/src/steps/unowned.rs::run,normal,done,#1940
 review,"The review cannot be built, so check goals.yaml, settings.yaml, the saved report pages and the files under tutor, work, jobs and day with careerbrew data show.",crates/cbcli/src/steps/unowned.rs::run,rare,refuse,
-report.public,check that --out is a folder you can write and that the .metrics files and saved report pages hold only what careerbrew wrote.,crates/cbcli/src/steps/unowned.rs::run,rare,refuse,
+report.public,check that --out is not another user's ~ folder and that the .metrics files and saved report pages hold only what careerbrew wrote.,crates/cbcli/src/steps/unowned.rs::run,rare,refuse,
 research.page,Live research page generation,crates/cbcli/src/steps/rust10.rs::research_page,normal,port,#1837
 research.stale,Saved source pages or plugin research inputs outside native stale checks,crates/cbcli/src/steps/rust19.rs::run,normal,port,#1837
 signals,Signal output needing plugin visibility or a reset outside native handling,crates/cbcli/src/steps/rust24.rs::signals,normal,done,#1902
@@ -299,7 +299,7 @@ telemetry.send,Enabled send or queue dry run and JSON output,crates/cbcli/src/st
 telemetry.status;telemetry.on,Consent and status with configured telemetry or input outside native setup,crates/cbcli/src/steps/rust24.rs::telemetry_status;crates/cbcli/src/steps/rust24.rs::telemetry_on,normal,port,#1835
 telemetry.users,Configured telemetry query outside the native transport subset,crates/cbcli/src/steps/rust28g.rs::run,normal,done,#1940
 telemetry.users,"This machine cannot send to the address in CAREERBREW_POSTHOG_API_URL, so unset it and retry.",crates/cbcli/src/steps/rust28g.rs::run,state,refuse,
-telemetry.users,"A proxy is set for PostHog, so unset the proxy variables for this command and retry.",crates/cbcli/src/steps/rust28g.rs::run,state,refuse,
+telemetry.users,"The proxy settings cannot be used, so set HTTPS_PROXY to an HTTP proxy address or unset them and retry.",crates/cbcli/src/steps/rust28g.rs::run,state,refuse,
 telemetry.users,"The Keychain did not answer in time, so unlock it and retry.",crates/cbcli/src/steps/rust28g.rs::run,state,refuse,
 telemetry.users,"The installed plugins cannot be read, so fix or remove the broken plugin and retry.",crates/cbcli/src/steps/rust28g.rs::run,rare,refuse,
 telemetry.users,"machine.yaml cannot be read safely, so run careerbrew machine set personal or careerbrew machine set corporate.",crates/cbcli/src/steps/rust28g.rs::run,rare,refuse,

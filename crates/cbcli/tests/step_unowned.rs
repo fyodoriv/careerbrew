@@ -789,21 +789,34 @@ fn report_public_matches_python() {
         "report.public no metrics",
     );
 
-    // A torn event line is a damaged file: refused (Python skips it).
+    // A torn event line is skipped, as the gate can be appending.
     let torn = repo_dir.path().join("torn");
     synthetic_repo(
         &torn,
         &format!("{GATE_EVENTS}{{\"event\": \"check.step\", \"name\": \"do"),
     );
-    let native = observe_repo(&home, &torn, &["report", "public"], true);
-    assert_eq!(native.code, Some(1), "report.public torn line served");
-    assert!(
-        native.stdout.starts_with("public export refused:"),
-        "{}",
-        native.stdout
+    public_same(
+        &home,
+        &torn,
+        &["report", "public"],
+        "report.public torn line",
     );
-    let python = observe_repo(&home, &torn, &["report", "public"], false);
-    assert_eq!(python.code, Some(0), "report.public torn line in Python");
+    // `--out` spellings that `Path.resolve()` accepts.
+    let dir = public_dir(&home);
+    let dir = dir.to_str().unwrap();
+    for out in [
+        format!("{dir}/"),
+        format!("{dir}/./"),
+        format!("{dir}/new/.."),
+        "~/../public".to_owned(),
+    ] {
+        public_same(
+            &home,
+            &repo,
+            &["report", "public", "--out", &out],
+            "report.public out spelling",
+        );
+    }
 }
 
 // ---------- data.set ----------

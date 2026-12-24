@@ -11073,9 +11073,9 @@ Its rows in `config/python-need.csv`:
 | plugin | `python,exit-64` | `native,handled` |
 | tty | `python,exit-64` | `native,handled` |
 
-Python still runs it behind a proxy, and with `CAREERBREW_POSTHOG_API_URL` set
-to anything but a plain HTTP address on 127.0.0.1 for a role that may send.
-It also runs it when the system settings name a proxy and only `NO_PROXY` is set.
+Rust sends the request through the proxy the shared client picks, as `urllib` does (#1838).
+Proxy settings the client cannot use end the command with one sentence.
+So does `CAREERBREW_POSTHOG_API_URL` set to anything but a plain HTTP address on 127.0.0.1 for a role that may send.
 
 Rust is stricter than Python in the client: it bounds the answer size
 and refuses plain HTTP outside this machine.
