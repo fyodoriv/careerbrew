@@ -99,3 +99,174 @@ fn used_feed_imports_and_analyzer_match_python() {
         }
     }
 }
+
+#[test]
+fn home_relative_feed_files_match_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "handover-feed-home-paths",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "feed_tool_sources: ['mcp__chat__*=chat']\n",
+            ),
+            (
+                "work/feed/events.jsonl",
+                r#"{"id":"demo-existing","at":"2026-11-20T07:00:00Z","source":"chat","title":"Stored example","triage":"fyi","links":["https://example.com/demo"]}"#,
+            ),
+        ],
+    });
+    native_checkout(&mut home);
+    let input = home._dir.path().join("snap/home");
+    let event =
+        "{\"id\":\"demo-new\",\"at\":\"2026-11-20T08:30:00Z\",\"title\":\"Synthetic update\"}";
+    std::fs::write(input.join("events.jsonl"), format!("{event}\r\n")).unwrap();
+    std::fs::write(input.join("session.jsonl"), SESSION).unwrap();
+    std::fs::write(
+        input.join("research.json"),
+        r#"[{"url":"https://example.com/demo","summary":"Synthetic route"}]"#,
+    )
+    .unwrap();
+    for (args, expected) in [
+        (
+            &["work", "feed", "add", "~/events.jsonl"][..],
+            "added 1 event(s)",
+        ),
+        (
+            &[
+                "work",
+                "feed",
+                "transcript",
+                "~/session.jsonl",
+                "--since",
+                "1h",
+            ],
+            "stored 1 new event(s)",
+        ),
+        (
+            &[
+                "work",
+                "feed",
+                "research",
+                "demo-existing",
+                "~/research.json",
+            ],
+            "1 link(s) researched",
+        ),
+    ] {
+        let (want, _) = compare_live(&home, args, true, "home-relative feed input");
+        assert_eq!(want.code, Some(0));
+        assert!(want.stdout.contains(expected), "{want:?}");
+    }
+}
+
+#[test]
+fn explicit_source_without_a_saved_cycle_matches_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "handover-feed-explicit-source",
+        cli: &[],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    native_checkout(&mut home);
+    let args = ["work", "feed", "cycle", "--require", "chat", "--json"];
+    let (want, _) = compare_live(&home, &args, true, "explicit source, empty batch");
+    assert_eq!(want.code, Some(1));
+    assert!(
+        want.stdout.contains("\"not_stored\": [\"chat\"]"),
+        "{want:?}"
+    );
+}
+
+#[test]
+fn research_refuses_duplicate_saved_ids_before_creating_a_lock() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "handover-research-duplicate",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "work/feed/events.jsonl",
+                concat!(
+                    r#"{"id":"duplicate","at":"2026-11-20T07:00:00Z"}"#,
+                    "\n",
+                    r#"{"id":"duplicate","at":"2026-11-20T08:00:00Z"}"#,
+                    "\n",
+                ),
+            ),
+            (
+                "research.json",
+                r#"[{"url":"https://example.com/demo","summary":"Synthetic route"}]"#,
+            ),
+        ],
+    });
+    let input = home.data.join("research.json");
+    let args = [
+        "work",
+        "feed",
+        "research",
+        "duplicate",
+        input.to_str().unwrap(),
+    ];
+    common::assert_refused(&home, &args, "duplicate saved feed ids");
+    assert!(!home.data.join("work/feed/.lock").exists());
+}
+
+#[test]
+fn feed_research_waits_for_the_first_import() {
+    use std::process::Stdio;
+
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "handover-research-first-import",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("work/feed/.lock", ""),
+            (
+                "research.json",
+                r#"[{"url":"https://example.com/demo","summary":"Synthetic route"}]"#,
+            ),
+        ],
+    });
+    let feed = home.data.join("work/feed");
+    let input = home.data.join("research.json");
+    let args = [
+        "work",
+        "feed",
+        "research",
+        "demo-existing",
+        input.to_str().unwrap(),
+    ];
+    let run = |mut command: std::process::Command| {
+        common::restore(&home);
+        let lock = careerbrew_vault::lock::acquire_exact(&feed.join(".lock")).unwrap();
+        let child = command
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        // The import owns the feed lock before research starts. Give research
+        // a chance to observe the feed before the first events file exists.
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        std::fs::write(
+            feed.join("events.jsonl"),
+            r#"{"id":"demo-existing","at":"2026-11-20T07:00:00Z","source":"chat","triage":"fyi","links":["https://example.com/demo"]}"#,
+        )
+        .unwrap();
+        drop(lock);
+        common::observation(&home, child.wait_with_output().unwrap())
+    };
+    let mut python = common::python(&home, &args);
+    python.env("CAREERBREW_NATIVE", "off");
+    let want = run(python);
+    let mut native = std::process::Command::new(common::BIN);
+    native.args(args);
+    common::base(&mut native, &home);
+    let got = run(native);
+    assert_eq!(want.code, Some(0), "{want:?}");
+    assert_eq!(got, want);
+}

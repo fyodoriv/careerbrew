@@ -51,7 +51,10 @@ pub const STEP: super::Step = super::Step {
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = Instant::now();
-    if !context_ok(ctx) || ctx.plugins_grant_business() {
+    if !context_ok(ctx)
+        || (!matches!(name, "work.session.list" | "work.session.end")
+            && ctx.plugins_grant_business())
+    {
         return None;
     }
     if name == "work.live.status"
@@ -799,7 +802,7 @@ fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     let invalid_state = || {
         Outcome {
         stdout: String::new(),
-        stderr: "error: notification queue could not be safely read. Check day/notifications.json with careerbrew data show day/notifications.json --keys before retrying.\n".into(),
+        stderr: "error: notification queue could not be safely read. Restore a readable copy of day/notifications.json from your backup before retrying.\n".into(),
         code: 2,
         emit_event: false,
     }
@@ -828,10 +831,27 @@ fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         return ctx.python_error("notify.act", "notifyerror", &message);
     };
     let kind = string(row, "kind")?;
-    // Decisions can update the inbox and other records, so only handle
-    // ordinary queue transitions here.
     if kind == "suggestion" && matches!(action, "accept" | "dismiss") {
-        return None;
+        let item_id = string(row, "item")?;
+        if !notify_inputs_ok(root) {
+            return None;
+        }
+        let inbox = read_json(root, "day/inbox.json")?;
+        let items = match get(&inbox, "items") {
+            None => &[][..],
+            value => list(value)?,
+        };
+        // A goal dismissal only records the inbox and queue decisions.
+        // Other approvals can change tasks, rules or project records.
+        let item = items
+            .iter()
+            .find(|item| string(item, "id") == Some(item_id))?;
+        if action != "dismiss"
+            || string(item, "type") != Some("proposal")
+            || string(item, "kind") != Some("goal")
+        {
+            return None;
+        }
     }
     if action == "snooze" {
         let minutes = match get(&settings, "notify_snooze_minutes") {
@@ -854,12 +874,20 @@ fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         }
     };
     let done = careerbrew_setup::value::to_canon(&done);
-    let status = string(&done, "status")?;
+    let status = match string(&done, "status") {
+        Some(status) => status,
+        None => return Some(invalid_state()),
+    };
     let mut line = format!("{id}: {status}");
     if status == "snoozed" {
-        let until = string(&done, "snooze_until")?;
+        let Some(until) = string(&done, "snooze_until").and_then(|until| until.get(11..16)) else {
+            return Some(invalid_state());
+        };
         line.push_str(" until ");
-        line.push_str(until.get(11..16)?);
+        line.push_str(until);
+    }
+    if string(&done, "kind") == Some("suggestion") && matches!(action, "accept" | "dismiss") {
+        line.push_str(" (the suggestion is decided in the inbox too)");
     }
     line.push('\n');
     Some(written(ctx, "notify.act", started, line))
@@ -901,10 +929,16 @@ fn no_live_sources(root: &Path) -> bool {
     absent(root, "work/live-sources.yaml")
 }
 
-/// Read a regular CLI input once. Leave stdin, pipes and home expansion to Python.
-fn input_file(name: &str) -> Option<&Path> {
-    let path = Path::new(name);
-    (name != "-" && !name.starts_with('~') && path.is_file()).then_some(path)
+/// Read a regular CLI input once. Leave stdin and other users' homes to Python.
+fn input_file(name: &str) -> Option<std::path::PathBuf> {
+    if name == "-" {
+        return None;
+    }
+    let path = std::path::PathBuf::from(crate::events::expand_user(
+        name,
+        std::env::var("HOME").ok(),
+    )?);
+    path.is_file().then_some(path)
 }
 
 /// Keep the source field order of Python's check_source and the caller's
@@ -1043,14 +1077,16 @@ fn live_start(args: &Parsed, ctx: &Ctx, started: Instant, terms: &[String]) -> O
     })
 }
 
-pub(super) fn configured_review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // The caller reads the terms and redacts the result.
+pub(super) fn configured_review(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if !context_ok(ctx)
         || !event_version_ok()
-        || ctx.terminal()
         || ctx.plugins_grant_business()
         || (ctx.plugins_present() && !ctx.root.join("plugins").is_dir())
     {
+        return None;
+    }
+    let show = ctx.shows_business()?;
+    if show && !super::unowned::utf8_stdout() {
         return None;
     }
     let configs = careerbrew_feed::sources::inventory(&ctx.root).ok()?;
@@ -1062,11 +1098,13 @@ pub(super) fn configured_review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Some(name) => Some(input_file(name)?),
         None => None,
     };
-    let result = careerbrew_live::cli::review_ask(
+    let result = careerbrew_live::cli::review_ask_with_view(
         &ctx.root,
         args.text("url")?,
         args.list("reviewer"),
-        check,
+        check.as_deref(),
+        show,
+        terms,
     );
     Some(Outcome {
         stdout: result["stdout"].as_str()?.to_owned(),
@@ -1484,9 +1522,9 @@ fn session_ok(session: &Canon) -> bool {
         && !project.is_empty()
         && paired
         && record_ok
-        && matches!(iso(started), Some(Some(_)))
+        && careerbrew_workexec::parse_iso(started).is_some()
         && plain_day(string(session, "day").unwrap_or(""))
-        && (ended.is_empty() || iso(ended).is_some())
+        && (ended.is_empty() || careerbrew_workexec::parse_iso(ended).is_some())
         && get(session, "session_start_actual").is_none_or(|actual| {
             matches!(actual, Canon::Map(pairs) if pairs.len() == 2
                 && string(actual, "model").is_some()
@@ -1497,14 +1535,15 @@ fn session_ok(session: &Canon) -> bool {
             .all(|key| matches!(get(session, key), None | Some(Canon::Str(_))))
 }
 
-/// One saved claim as Python's `_load` accepts it; an aware `until`, so
-/// `_prune` compares it the same way.
+/// One saved claim as Python's `_load` accepts it.
 fn claim_ok(claim: &Canon) -> bool {
     matches!(claim, Canon::Map(_))
         && ["resource", "session", "until"]
             .iter()
             .all(|key| string(claim, key).is_some_and(|text| !text.is_empty()))
-        && matches!(string(claim, "until").and_then(iso), Some(Some(_)))
+        && string(claim, "until")
+            .and_then(careerbrew_workexec::parse_iso)
+            .is_some()
 }
 
 /// Python's `_fresh_handoff`; None when Python could read a stamp this
@@ -1521,11 +1560,11 @@ fn fresh_handoff(session: &Canon) -> Option<bool> {
     if written.is_empty() {
         return Some(false);
     }
-    let (Some(_), Some(_)) = (iso(written)?, iso(wrap)?) else {
+    use careerbrew_workexec::{parse_iso, Stamp};
+    let (Stamp::Aware(written), Stamp::Aware(wrap)) = (parse_iso(written)?, parse_iso(wrap)?)
+    else {
         return Some(false);
     };
-    let written = careerbrew_live::parse_time(written)?;
-    let wrap = careerbrew_live::parse_time(wrap)?;
     Some(written > wrap)
 }
 
@@ -1539,9 +1578,11 @@ fn int_setting(settings: &Canon, key: &str, default: i64) -> Option<i64> {
 
 fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
-    // `run` ruled out a business grant. A terminal with no plugin shows
-    // projects and handoffs.
-    let show = ctx.shows_business()?;
+    let show = if ctx.terminal() {
+        ctx.shows_business()?
+    } else {
+        ctx.business_visibility()?
+    };
     // Python cannot print stored text where stdout is not UTF-8.
     if show && !super::unowned::utf8_stdout() {
         return None;
@@ -1592,7 +1633,7 @@ fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .iter()
         .filter(|c| {
             string(c, "until")
-                .and_then(careerbrew_live::parse_time)
+                .and_then(|until| careerbrew_sessions::sessions::claim_time(until, *now.offset()))
                 .is_some_and(|until| until > now)
                 && string(c, "session").is_some_and(|s| open_ids.contains(&s))
         })
@@ -1868,10 +1909,10 @@ mod tests {
         };
         let args = crate::args::parse(ctx.reg, "work.review-ask", &["invalid-url".into()]).unwrap();
         // Even a local URL validation error is a served review.
-        assert!(super::configured_review(&args, &ctx).is_some());
+        assert!(super::configured_review(&args, &ctx, &[]).is_some());
         let lock = ctx.root.join("plugins.lock.json");
         fs::write(&lock, r#"{"plugins":{}}"#).unwrap();
-        assert!(super::configured_review(&args, &ctx).is_none());
+        assert!(super::configured_review(&args, &ctx, &[]).is_none());
 
         let profile = ctx.root.join("profile.yaml");
         fs::write(&profile, "sensitive: [2026-11-20, '2026-11-21']\n").unwrap();

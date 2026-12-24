@@ -232,6 +232,8 @@ fn pings(h: &Home, port: &u16) -> bool {
 }
 
 /// Stops a web app a command left running, so the next one finds the port free.
+/// Waits for its end: a server that still writes makes the next `restore` fail
+/// with "Directory not empty".
 fn stop_web(h: &Home) {
     let keys = |create| key_for_data(&h.data, Path::new(&h.key), create);
     let store = Store::new(&h.data, true, &keys);
@@ -242,7 +244,31 @@ fn stop_web(h: &Home) {
     let state: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
     if let Some(pid) = state["pid"].as_i64().filter(|pid| *pid > 1) {
         // SAFETY: the pid is the server this census just started.
-        unsafe { libc::kill(pid as libc::pid_t, libc::SIGTERM) };
+        let pid = pid as libc::pid_t;
+        if unsafe { libc::kill(pid, libc::SIGTERM) } != 0 {
+            return;
+        }
+        // The next case replaces the whole home. Wait for the server to stop
+        // writing before it can race that cleanup.
+        for _ in 0..100 {
+            // SAFETY: signal 0 only checks whether the process still exists.
+            if unsafe { libc::kill(pid, 0) } != 0 {
+                return;
+            }
+            #[cfg(target_os = "linux")]
+            if fs::read_to_string(format!("/proc/{pid}/stat"))
+                .ok()
+                .and_then(|stat| {
+                    stat.rsplit_once(") ")
+                        .map(|(_, tail)| tail.starts_with("Z "))
+                })
+                == Some(true)
+            {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        panic!("the census web server did not stop after SIGTERM");
     }
 }
 

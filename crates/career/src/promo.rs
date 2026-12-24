@@ -111,7 +111,7 @@ pub fn ladder_files() -> Result<Vec<(String, PathBuf)>> {
     let plugins = careerbrew_setup::plugins::installed()
         .map_err(|error| crate::Error::new(error.class, error.message))?;
     found.extend(
-        careerbrew_setup::redaction::plugin_resources(&plugins, "ladders")
+        careerbrew_setup::redaction::plugin_ladders(&plugins)
             .ok_or_else(|| crate::Error::value("a plugin ladder this port does not read"))?,
     );
     let user = crate::root()?.join("ladders");

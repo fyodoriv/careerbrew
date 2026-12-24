@@ -24,6 +24,7 @@ pub(in crate::steps) struct Saved {
     pub(super) kept: bool,
     pub(in crate::steps) work_days: [bool; 7],
     pub(in crate::steps) ranked: Vec<Value>,
+    pub(in crate::steps) promotion: (String, String),
     pub(in crate::steps) title: String,
     pub(in crate::steps) via: &'static str,
     pub(in crate::steps) to: String,
@@ -288,7 +289,8 @@ fn save<T>(
             !show && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
         }
         View::Grading(_) => std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none(),
-        View::Standard { .. } => hidden_view(ctx)?,
+        View::Standard { web: true, .. } => super::planner_policy(ctx)?,
+        View::Standard { web: false, .. } => hidden_view(ctx)?,
     };
     if !served {
         return None;
@@ -303,7 +305,7 @@ fn save<T>(
         if log {
             super::planner_settings(ctx, &store, true)
         } else if web {
-            careerbrew_day::loader::web_settings(&store, root)
+            careerbrew_day::loader::web_log_settings(&store, root)
         } else {
             settings(&store, root, true)
         }
@@ -427,12 +429,14 @@ fn save<T>(
     .ok()?;
     let text = log_view::render(&log_build::log_day(&built));
     let work_days = cfg_days;
+    let (ladder, level) = planner.inputs.promotion_target();
     let mut saved = Saved {
         day: built,
         text,
         kept: false,
         work_days,
         ranked: ranked.clone(),
+        promotion: (ladder.to_owned(), level.to_owned()),
         title: cfg.title,
         via: cfg.via,
         to: if cfg.via == "slack" {

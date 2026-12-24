@@ -4,10 +4,11 @@ import os
 
 import pytest
 
-from careerbrew import backup, goals, machine, plugins, review, secrets, store, sync
+from careerbrew import goals, machine, plugins, review, secrets, store, sync
 from careerbrew.cli import main
 from careerbrew.jobs import strategy
 from careerbrew.work import evidence, promo
+from tests.oracles import legacy_archive as backup
 
 
 def test_plugin_remove_clears_derived_outputs_that_embed_plugin_terms(home, acme_plugin):

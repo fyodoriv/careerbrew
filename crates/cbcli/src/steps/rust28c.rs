@@ -141,10 +141,14 @@ fn planner_settings(
 }
 
 fn planner_hidden(ctx: &Ctx) -> Option<bool> {
-    if plugin_folder_missing(ctx)
-        || ctx.terminal()
-        || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some()
-    {
+    if plugin_folder_missing(ctx) {
+        return Some(false);
+    }
+    planner_policy(ctx)
+}
+
+fn planner_policy(ctx: &Ctx) -> Option<bool> {
+    if ctx.terminal() || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some() {
         return Some(false);
     }
     let policy = careerbrew_setup::plugins::effective_policy().ok()?;
@@ -199,13 +203,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
     let cfg = if focus_or_grade {
-        let mut cfg = careerbrew_day::loader::day_planning_settings(
-            &store,
-            &ctx.root,
-            Some(ctx.team_layers()?),
-        )?;
-        cfg.level.clone_from(&cfg.inputs.level);
-        cfg
+        careerbrew_day::loader::day_planning_settings(&store, &ctx.root, Some(ctx.team_layers()?))?
     } else {
         planner_settings(ctx, &store, true)?
     };
@@ -304,7 +302,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     let focus = name == "work.focus";
-    if grading && (cfg.inputs.ladder != "generic-swe" || cfg.level != "senior") {
+    if grading && (cfg.inputs.promotion_target().0 != "generic-swe" || cfg.level != "senior") {
         return grade_saved_day(args, ctx, owner, cfg, &terms);
     }
     if !focus && !cfg.inputs.project_priority.is_empty() {
@@ -830,7 +828,7 @@ fn grade_saved_day(
     let wall = wall_now(ctx)?;
     let day = DayPlan::new(wall).day.to_string();
     let edited = format!("day/pm-{day}.md");
-    let ladder = cfg.inputs.ladder.clone();
+    let ladder = cfg.inputs.promotion_target().0.to_owned();
     let level = cfg.level.clone();
     let failure = |message| {
         super::said(

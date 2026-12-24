@@ -450,6 +450,20 @@ pub fn exec_allowed(plugin: &Installed) -> Option<bool> {
 /// `plugins.resources(kind)`'s plugin part: (origin, file) for each file a
 /// plugin provides, in lock order.
 pub fn plugin_resources(plugins: &[Installed], kind: &str) -> Option<Vec<(String, PathBuf)>> {
+    plugin_resource_files(plugins, kind, false)
+}
+
+/// Ladder manifests may name a directory. Load its plain files in the
+/// same order as Python's sorted recursive glob.
+pub fn plugin_ladders(plugins: &[Installed]) -> Option<Vec<(String, PathBuf)>> {
+    plugin_resource_files(plugins, "ladders", true)
+}
+
+fn plugin_resource_files(
+    plugins: &[Installed],
+    kind: &str,
+    recursive: bool,
+) -> Option<Vec<(String, PathBuf)>> {
     let mut out = Vec::new();
     for plugin in plugins {
         let rel = match plugin.manifest.get("provides") {
@@ -473,7 +487,13 @@ pub fn plugin_resources(plugins: &[Installed], kind: &str) -> Option<Vec<(String
             for found in glob(&plugin.root, &item)? {
                 let meta = std::fs::symlink_metadata(&found).ok()?;
                 if meta.is_dir() {
-                    return None; // Python reads the folder with `rglob`
+                    if !recursive {
+                        return None;
+                    }
+                    let mut files = Vec::new();
+                    folder_files(&found, &mut files)?;
+                    files.sort();
+                    out.extend(files.into_iter().map(|file| (origin.clone(), file)));
                 }
                 if meta.is_file() {
                     out.push((origin.clone(), found));
@@ -482,6 +502,23 @@ pub fn plugin_resources(plugins: &[Installed], kind: &str) -> Option<Vec<(String
         }
     }
     Some(out)
+}
+
+fn folder_files(dir: &Path, out: &mut Vec<PathBuf>) -> Option<()> {
+    for entry in std::fs::read_dir(dir).ok()? {
+        let entry = entry.ok()?;
+        entry.file_name().to_str()?;
+        let path = entry.path();
+        let kind = entry.file_type().ok()?;
+        if kind.is_dir() {
+            folder_files(&path, out)?;
+        } else if kind.is_file() {
+            out.push(path);
+        } else {
+            return None;
+        }
+    }
+    Some(())
 }
 
 /// True when every entry under `dir` is a plain file or folder with a

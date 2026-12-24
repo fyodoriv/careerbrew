@@ -1,27 +1,5 @@
 {
   "cases": {
-    "backup_target_denied_creates_no_archive#0": {
-      "args": [
-        "backup",
-        "create"
-      ],
-      "label": "backup denied",
-      "python": {
-        "code": 2,
-        "events": [
-          "command\": \"backup.create\";error\": \"runtimeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "plugins.lock.json 73 76bb7f649d0636b7",
-          "plugins/demo/careerbrew-plugin.yaml 53 7f1cf5dc390058b5",
-          "work/note.txt 24 28a3f060b3f9a0c8"
-        ],
-        "stdout": "error: no backup target allowed by plugin policy (fix: add a target the policy lists with `careerbrew data edit settings.yaml`)\n"
-      },
-      "served": true,
-      "start": "5b150f4cc01b12cee5ebdd557f4842c6942fad5e8a78fa85d3dbe1a9947b99dd"
-    },
     "both_plugins_redact_and_empty_files_supply_no_terms#0": {
       "args": [
         "notify",

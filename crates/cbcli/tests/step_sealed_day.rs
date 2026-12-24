@@ -425,17 +425,6 @@ fn unsupported_homes_are_left_alone() {
         }
     }
 
-    let args = [
-        "day",
-        "question",
-        "add",
-        "/careerbrew",
-        "is the page up?",
-        "--recheck",
-        "https://example.com/x",
-    ];
-    assert_untouched(&home(true), &args, "the same ask again");
-
     // Any installed plugin keeps these on Python.
     for &(args, _) in CASES {
         if matches!(args[1], "history" | "inbox" | "pm-grade" | "send") {

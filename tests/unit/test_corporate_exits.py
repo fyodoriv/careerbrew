@@ -6,8 +6,9 @@ have their own tests listed in docs/privacy.md.
 
 import pytest
 
-from careerbrew import backup, machine, models, privacy, sync
+from careerbrew import machine, models, privacy, sync
 from careerbrew.work import evidence
+from tests.oracles import legacy_archive as backup
 
 
 @pytest.fixture

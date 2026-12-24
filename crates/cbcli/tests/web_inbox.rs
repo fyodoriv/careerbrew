@@ -249,6 +249,45 @@ fn ranked_and_empty_project_accepts_match_python() {
 }
 
 #[test]
+fn accepting_an_attached_source_matches_python() {
+    let record = fixture();
+    let case: Value =
+        serde_json::from_str(include_str!("fixtures/web_inbox_existing_source.json")).unwrap();
+    let home = Home::new(&record, "plain");
+    let route = case["route"].as_str().unwrap();
+    for (name, text) in case["before"].as_object().unwrap() {
+        home.write(name, text.as_str().unwrap());
+    }
+    let (status, answer) = served(&home.post(route, &json!({})));
+    assert_eq!(json!(status), case["status"]);
+    assert_eq!(answer, case["answer"].as_str().unwrap());
+    assert_eq!(home.files(), case["files"]);
+    assert_eq!(home.events(), case["events"]);
+}
+
+#[test]
+fn an_unattached_source_hands_over_unwritten() {
+    let record = fixture();
+    let case: Value =
+        serde_json::from_str(include_str!("fixtures/web_inbox_existing_source.json")).unwrap();
+    let home = Home::new(&record, "plain");
+    home.write(
+        "day/inbox.json",
+        case["before"]["day/inbox.json"].as_str().unwrap(),
+    );
+    home.write(
+        "work/projects.yaml",
+        "projects:\n  sample: {title: Sample, tasks: [], sources: []}\n",
+    );
+    forwards(
+        &home,
+        case["route"].as_str().unwrap(),
+        &json!({}),
+        "the source still needs attaching",
+    );
+}
+
+#[test]
 fn an_open_priority_bracket_is_literal_during_acceptance() {
     let record = fixture();
     let home = Home::new(&record, "plain");
@@ -336,45 +375,78 @@ fn two_accepts_at_once_both_land() {
 
 #[test]
 fn a_waiting_decision_checks_the_replaced_inbox_before_writing() {
+    waiting_decision("question-synthetic", |item| {
+        item["status"] = json!("unknown-synthetic-state");
+    });
+}
+
+#[test]
+fn a_waiting_decision_refuses_a_valid_replacement_of_its_target() {
+    waiting_decision("", |item| {
+        item["text"] = json!("A different valid suggestion");
+        item["data"]["task"] = json!("t003");
+    });
+}
+
+#[test]
+fn dismiss_all_skips_a_member_dismissed_while_waiting() {
+    let record = fixture();
+    let case: Value =
+        serde_json::from_str(include_str!("fixtures/web_inbox_group_after_dismiss.json")).unwrap();
+    let home = Home::new(&record, "plain");
+    let path = home.data().join("day/inbox.lock");
+    let lock = careerbrew_vault::lock::acquire_exact(&path).unwrap();
+    let child = home.start(case["route"].as_str().unwrap(), &case["body"]);
+    wait_for_inbox_lock(&child, &path);
+    for (file, text) in case["before"].as_object().unwrap() {
+        home.write(file, text.as_str().unwrap());
+    }
+    drop(lock);
+
+    let (status, answer) = served(&child.wait_with_output().unwrap());
+    assert_eq!(json!(status), case["status"]);
+    assert_eq!(answer, case["answer"].as_str().unwrap());
+    assert_eq!(home.files(), case["files"]);
+    assert_eq!(home.events(), case["events"]);
+}
+
+#[test]
+fn a_waiting_decision_reads_its_clock_after_taking_the_lock() {
+    let record = fixture();
+    let (ids, _) = plain(&record);
+    let home = Home::new(&record, "plain");
+    home.write("settings.yaml", "timezone: Etc/UTC\n");
+    let path = home.data().join("day/inbox.lock");
+    let lock = careerbrew_vault::lock::acquire_exact(&path).unwrap();
+    let child = home.start(&format!("/api/inbox/{}/dismiss", ids[0]), &json!({}));
+    wait_for_inbox_lock(&child, &path);
+    home.write("settings.yaml", "timezone: America/New_York\n");
+    drop(lock);
+
+    let (status, answer) = served(&child.wait_with_output().unwrap());
+    assert_eq!(status, 200, "{answer}");
+    let response: Value = serde_json::from_str(&answer).unwrap();
+    assert_eq!(response["item"]["decided_at"], "2026-11-20T10:00:00-05:00");
+}
+
+fn waiting_decision(id: &str, replace: impl FnOnce(&mut Value)) {
     let record = fixture();
     let (ids, _) = plain(&record);
     let home = Home::new(&record, "plain");
     let path = home.data().join("day/inbox.lock");
     let lock = careerbrew_vault::lock::acquire_exact(&path).unwrap();
     let child = home.start(&format!("/api/inbox/{}/dismiss", ids[0]), &json!({}));
-
-    // Wait until the child opens the lock it will block on.
-    #[cfg(target_os = "linux")]
-    {
-        let fds = format!("/proc/{}/fd", child.id());
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        loop {
-            let opened = std::fs::read_dir(&fds)
-                .unwrap()
-                .flatten()
-                .any(|fd| std::fs::read_link(fd.path()).is_ok_and(|target| target == path));
-            if opened {
-                break;
-            }
-            assert!(
-                std::time::Instant::now() < deadline,
-                "the child did not reach the inbox lock"
-            );
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-    }
-    #[cfg(not(target_os = "linux"))]
-    std::thread::sleep(std::time::Duration::from_millis(500));
+    wait_for_inbox_lock(&child, &path);
     let mut inbox: Value =
         serde_json::from_str(&std::fs::read_to_string(home.data().join("day/inbox.json")).unwrap())
             .unwrap();
-    let unrelated = inbox["items"]
+    let changed = inbox["items"]
         .as_array_mut()
         .unwrap()
         .iter_mut()
-        .find(|item| item["id"] == "question-synthetic")
+        .find(|item| item["id"] == if id.is_empty() { ids[0].as_str() } else { id })
         .unwrap();
-    unrelated["status"] = json!("unknown-synthetic-state");
+    replace(changed);
     home.write("day/inbox.json", &inbox.to_string());
     let before = home.files();
     drop(lock);
@@ -385,6 +457,32 @@ fn a_waiting_decision_checks_the_replaced_inbox_before_writing() {
     assert!(message.contains("reload Today"), "{message}");
     assert_eq!(home.files(), before);
     assert_eq!(home.events(), json!([]));
+}
+
+/// Wait until the child opens the file and blocks on the held lock.
+#[cfg(target_os = "linux")]
+fn wait_for_inbox_lock(child: &Child, path: &Path) {
+    let fds = format!("/proc/{}/fd", child.id());
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        let opened = std::fs::read_dir(&fds)
+            .unwrap()
+            .flatten()
+            .any(|fd| std::fs::read_link(fd.path()).is_ok_and(|target| target == path));
+        if opened {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the child did not reach the inbox lock"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn wait_for_inbox_lock(_: &Child, _: &Path) {
+    std::thread::sleep(std::time::Duration::from_millis(500));
 }
 
 /// The plain home with one member of its group changed.

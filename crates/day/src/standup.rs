@@ -31,13 +31,6 @@ pub struct StandupWindow {
     pub tz_name: String,
 }
 
-/// Text that is printable ASCII only, so every Python string operation on
-/// it (`split`, `strip`, `\d`, `json.dumps`, `yaml.safe_load`) agrees with
-/// the byte operations here.
-fn printable(text: &str) -> bool {
-    text.bytes().all(|b| (0x20..0x7f).contains(&b))
-}
-
 fn strings(value: Option<&Value>) -> Option<Vec<String>> {
     value?
         .as_array()?
@@ -112,12 +105,10 @@ pub fn cfg(root: &Path) -> Option<StandupCfg> {
     let ranked = if falsy("project_priority") {
         Vec::new()
     } else {
-        strings(settings.get("project_priority"))?;
-        careerbrew_projects::project_priority::entries_from(settings.get("project_priority")?)
+        let priority = settings.get("project_priority")?;
+        strings(Some(priority))?;
+        careerbrew_projects::project_priority::entries_from(priority)
     };
-    if !careerbrew_projects::project_priority::patterns_supported(&ranked) {
-        return None;
-    }
     let tz = if falsy("standup_tz") {
         zone_name(root)?
     } else {
@@ -230,10 +221,6 @@ fn jsonl(path: &Path) -> Option<Vec<Value>> {
 pub fn updated(saved_at: &str, w: &StandupWindow, cfg: &StandupCfg) -> Option<String> {
     if saved_at.is_empty() {
         return Some(String::new());
-    }
-    let b = saved_at.as_bytes();
-    if b.len() != 25 || !printable(saved_at) || b[10] != b'T' || !matches!(b[19], b'+' | b'-') {
-        return None;
     }
     let (naive, offset) = when::parse(saved_at).ok()?;
     let at = when::into(&when::fixed(naive, offset?), when::zone(&cfg.tz).ok()?);

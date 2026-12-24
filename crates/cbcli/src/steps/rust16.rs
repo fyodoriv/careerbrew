@@ -1984,7 +1984,7 @@ fn read_projects(
         data
     } else if allow_flow {
         // The edit parser accepts flow maps and rejects duplicate keys, anchors and tags.
-        careerbrew_vault::json_yaml::settings_for_sync(&text).ok()?
+        careerbrew_vault::json_yaml::settings_for_edit_with_decimals(&text).ok()?
     } else {
         return None;
     };

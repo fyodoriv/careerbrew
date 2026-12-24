@@ -470,6 +470,7 @@ fn check_backend(kind: &str) -> Result<()> {
     {
         return Ok(());
     }
+    let allowed = careerbrew_setup::cli::python_repr(allowed);
     Err(SourceError::new(
         "SecretError",
         format!("secret backend {kind} is not allowed by plugin policy (allowed: {allowed})"),

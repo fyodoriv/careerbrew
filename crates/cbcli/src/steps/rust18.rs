@@ -303,7 +303,9 @@ fn ladder_levels(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> 
                         .get(key)
                         .filter(|v| careerbrew_career::truthy(Some(v)))
                     {
-                        strings(Some(list))?;
+                        if !list.is_string() {
+                            strings(Some(list))?;
+                        }
                     }
                 }
             }
@@ -409,9 +411,26 @@ fn work_gaps(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
 /// `cli._assessment(a)`, when every value it reads has a shape Rust reads
 /// as Python does.
 pub(super) fn assessment(args: &Parsed, ctx: &Ctx) -> Option<promo::Assessment> {
-    // Commands that show the ranked gaps still hand goal weighting to Python.
-    if ctx.root.join("goals.yaml").exists() {
-        return None;
+    let store = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let file = ctx.root.join("goals.yaml");
+    if let Some(text) = store.store().read_text(&file, None, false).ok()? {
+        let goals = careerbrew_setup::value::yaml_read(&text).ok()?;
+        let goals = goals.as_object()?;
+        for key in ["long_term", "queue"] {
+            if let Some(value) = goals.get(key).filter(|value| !value.is_null()) {
+                for goal in value.as_array()? {
+                    let goal = goal.as_object()?;
+                    for field in ["text", "date"] {
+                        if goal
+                            .get(field)
+                            .is_some_and(|v| !v.is_string() && !v.is_null())
+                        {
+                            return None;
+                        }
+                    }
+                }
+            }
+        }
     }
     coverage_assessment(args, ctx)
 }
@@ -565,7 +584,11 @@ fn lacks_parts(data: &Canon) -> bool {
 /// anchors and aliases (shared objects dump with `&id001`), tags, merge
 /// keys, directives, complex keys, a BOM or a carriage return.
 fn odd_yaml(text: &str) -> bool {
-    text.contains(['&', '*', '!', '\r', '\u{feff}'])
+    static SPECIAL_TOKEN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"(^|[\s\[\]{},:])[&*!][^\s\[\]{},]+").expect("YAML token")
+    });
+    text.contains(['\r', '\u{feff}'])
+        || SPECIAL_TOKEN.is_match(text)
         || text.contains("<<")
         || text.lines().any(|line| {
             let line = line.trim_start();
@@ -600,6 +623,8 @@ fn ladder_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let text = String::from_utf8(raw).ok()?;
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    let text = text.replace("\r\n", "\n").replace('\r', "\n");
     if odd_yaml(&text) {
         return None;
     }
@@ -620,8 +645,14 @@ fn ladder_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if store.encryption_enabled() {
         store.read_bytes(&path, false).ok()?;
     }
-    std::fs::create_dir_all(&dir).ok()?;
-    store.write_text(&path, &dump).ok()?;
+    if store.write_text(&path, &dump).is_err() {
+        return Some(super::rust14::cli_error(
+            ctx,
+            "ladder.import",
+            "oserror",
+            "could not confirm the ladder write; check ladder list before retrying",
+        ));
+    }
     ok(format!("imported ladder {id}\n"), 0)
 }
 
@@ -630,29 +661,9 @@ fn ladder_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// `f"{value:g}"`: six significant digits, trailing zeros dropped, and the
 /// exponent form outside 1e-4 to 1e6.
 pub(super) fn py_g(value: f64) -> Option<String> {
-    if !value.is_finite() {
-        return None;
-    }
-    if value == 0.0 {
-        return Some(if value.is_sign_negative() { "-0" } else { "0" }.into());
-    }
-    let sci = format!("{value:.5e}");
-    let (mantissa, exp) = sci.split_once('e')?;
-    let exp: i32 = exp.parse().ok()?;
-    let trim = |text: &str| -> String {
-        if text.contains('.') {
-            text.trim_end_matches('0').trim_end_matches('.').to_owned()
-        } else {
-            text.to_owned()
-        }
-    };
-    if (-4..6).contains(&exp) {
-        let precision = (5 - exp) as usize;
-        Some(trim(&format!("{value:.precision$}")))
-    } else {
-        let sign = if exp < 0 { '-' } else { '+' };
-        Some(format!("{}e{sign}{:02}", trim(mantissa), exp.abs()))
-    }
+    value
+        .is_finite()
+        .then(|| careerbrew_projects::python_g(value))
 }
 
 /// `float(value)` for a stored task field, or `default` where Python's

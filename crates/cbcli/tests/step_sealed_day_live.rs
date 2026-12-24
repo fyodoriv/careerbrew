@@ -39,3 +39,23 @@ fn pm_commands_match_python_with_sealed_records() {
         }
     }
 }
+
+#[test]
+fn repeating_a_sealed_ask_keeps_the_original_record() {
+    common::strict("2026-11-20T09:00:00");
+    let h = sealed_day::home(common::prepare_setup, true);
+    let args = [
+        "day",
+        "question",
+        "add",
+        "/careerbrew",
+        "is the page up?",
+        "--recheck",
+        "https://example.com/x",
+    ];
+    common::restore(&h);
+    let before = sealed_day::sealed_texts(&h);
+    common::assert_same(&h, &args, true, "repeat sealed ask");
+    common::observe(&h, &args, &common::Side::Native);
+    assert_eq!(sealed_day::sealed_texts(&h), before);
+}

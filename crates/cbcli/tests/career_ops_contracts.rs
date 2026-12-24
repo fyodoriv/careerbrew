@@ -129,7 +129,13 @@ fn ops_files_stay_readable_but_travel_inside_the_encrypted_backup() {
     assert!(!String::from_utf8(out.stdout)
         .unwrap()
         .contains("still plaintext"));
-    let archives = backup::create(&root, &key, &[base.join("backups")], "20261207-090000").unwrap();
+    let archives = careerbrew_vault::synthetic_transfer::write_legacy_fixture(
+        &root,
+        &key,
+        &[base.join("backups")],
+        "20261207-090000",
+    )
+    .unwrap();
     assert_eq!(archives.len(), 1);
     let bytes = fs::read(&archives[0]).unwrap();
     assert!(!bytes.windows(b"Synthetic".len()).any(|s| s == b"Synthetic"));

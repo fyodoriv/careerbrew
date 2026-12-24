@@ -206,26 +206,39 @@ pub fn settings_with_schedule(
     layers: Option<careerbrew_setup::team_settings::Layers>,
     grading: bool,
 ) -> Option<Cfg> {
-    settings_for(store, root, wide, layers, grading, false)
+    planner_settings(store, root, wide, layers, grading, false)
 }
 
-/// Day planning reads the configured promotion ladder and its target level.
+/// Day planning reads the selected promotion target and schedule.
 pub fn day_planning_settings(
     store: &Store,
     root: &Path,
     layers: Option<careerbrew_setup::team_settings::Layers>,
 ) -> Option<Cfg> {
-    settings_for(store, root, true, layers, false, true)
+    planner_settings(store, root, true, layers, false, true)
 }
 
-fn settings_for(
+/// Effective schedule and ranking for Today, Week and the planner in Focus.
+pub fn web_planner_settings(store: &Store, root: &Path) -> Option<Cfg> {
+    let layers = careerbrew_career::strategy::team_layers(root)?;
+    planner_settings(store, root, true, Some(layers), false, true)
+}
+
+/// Planner settings and draft title for the web day log.
+pub fn web_log_settings(store: &Store, root: &Path) -> Option<Cfg> {
+    let layers = careerbrew_career::strategy::team_layers(root)?;
+    planner_settings(store, root, true, Some(layers), true, true)
+}
+
+fn planner_settings(
     store: &Store,
     root: &Path,
     wide: bool,
     layers: Option<careerbrew_setup::team_settings::Layers>,
     grading: bool,
-    planning: bool,
+    web: bool,
 ) -> Option<Cfg> {
+    let mut ladder = "generic-swe".to_owned();
     let mut cfg = Cfg {
         inputs: plan::Inputs::default(),
         title: "Daily update".to_string(),
@@ -245,6 +258,10 @@ fn settings_for(
     let team = layers.is_some();
     for (key, (value, _)) in layers.into_iter().flatten() {
         if key == "work_wrap_minutes"
+            || (web
+                && (UNREAD.contains(&key.as_str())
+                    || matches!(key.as_str(), "feed_ask_overdue_hours" | "standup_me")
+                    || (key == "pm_report_title" && !grading)))
             || pairs
                 .iter()
                 .any(|(saved, _)| matches!(saved, Canon::Str(saved) if *saved == key))
@@ -254,12 +271,9 @@ fn settings_for(
         if !(matches!(
             key.as_str(),
             "work_start" | "work_end" | "work_days" | "project_priority" | "ladder"
-        ) || ((grading || planning) && key == "target_level")
+        ) || ((grading || web) && key == "target_level")
             || (grading && key == "pm_report_title"))
         {
-            if planning {
-                continue;
-            }
             return None;
         }
         pairs.push((Canon::Str(key), value));
@@ -293,13 +307,9 @@ fn settings_for(
                 }
                 cfg.inputs.days = days;
             }
-            "ladder" if planning => cfg.inputs.ladder = text()?.to_owned(),
+            "ladder" if web => ladder = text()?.to_owned(),
             "ladder" if text()? == "generic-swe" => {}
-            "target_level" if planning => cfg.inputs.level = text()?.to_owned(),
-            "target_level" if grading => {
-                cfg.level = text()?.to_owned();
-                cfg.inputs.level.clone_from(&cfg.level);
-            }
+            "target_level" if grading || web => cfg.level = text()?.to_owned(),
             "target_level" if text()? == "senior" => {}
             "pm_report_title" => cfg.title = text()?.to_string(),
             "pm_send_via" => {
@@ -336,6 +346,9 @@ fn settings_for(
             k if UNREAD.contains(&k) || k.starts_with("time_baseline_") => {}
             _ => return None,
         }
+    }
+    if web {
+        cfg.inputs.promotion = Some((ladder, cfg.level.clone()));
     }
     Some(cfg)
 }
@@ -592,15 +605,23 @@ fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::Cale
             })
             .collect::<Option<Vec<_>>>()?
     } else {
-        no_plugin_outlook(store)?;
-        let mut rows = Vec::new();
+        let mut sources = Vec::new();
         for (file, key) in [
             ("work/sources.yaml", "sources"),
             ("work/connectors.yaml", "connectors"),
         ] {
-            rows.extend(outlook_sources(store, &root.join(file), key)?);
+            sources.extend(source_rows(store, &root.join(file), &[key])?);
         }
-        rows
+        if plan.remote_calendars {
+            let plugins = careerbrew_setup::redaction::installed()?;
+            sources.extend(plugin_source_rows(store, &plugins)?);
+        } else {
+            no_plugin_outlook(store)?;
+        }
+        sources
+            .into_iter()
+            .filter(|row| matches!(field(row, "kind"), Some(Canon::Str(kind)) if kind == "outlook"))
+            .collect::<Vec<_>>()
     };
     if (!plan.remote_calendars && !outlook.is_empty())
         || (plan.refresh_outlook
@@ -626,28 +647,39 @@ fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::Cale
     )
 }
 
-/// The Outlook rows in a source file, or None for an unsupported shape.
-fn outlook_sources(store: &Store, path: &Path, key: &str) -> Option<Vec<Vec<(Canon, Canon)>>> {
+/// The installed plugins' source and connector rows in evidence source order.
+pub fn plugin_source_rows(
+    store: &Store,
+    plugins: &[careerbrew_setup::plugins::Installed],
+) -> Option<Vec<Vec<(Canon, Canon)>>> {
+    let mut sources = Vec::new();
+    for (_, path) in careerbrew_setup::redaction::plugin_resources(plugins, "evidence_sources")? {
+        sources.extend(source_rows(store, &path, &["sources", "connectors"])?);
+    }
+    Some(sources)
+}
+
+fn source_rows(store: &Store, path: &Path, keys: &[&str]) -> Option<Vec<Vec<(Canon, Canon)>>> {
     let top = match store.read_yaml(path, Canon::Null, false).ok()? {
         Canon::Null => return Some(Vec::new()),
         Canon::Map(top) => top,
         _ => return None,
     };
-    let rows = match field(&top, key) {
-        None => return Some(Vec::new()),
-        Some(Canon::List(rows)) => rows,
-        Some(_) => return None,
-    };
-    let mut outlook = Vec::new();
-    for row in rows {
-        let Canon::Map(row) = row else {
-            return None;
+    let mut sources = Vec::new();
+    for key in keys {
+        let rows = match field(&top, key) {
+            None => continue,
+            Some(Canon::List(rows)) => rows,
+            Some(_) => return None,
         };
-        if matches!(field(row, "kind"), Some(Canon::Str(kind)) if kind == "outlook") {
-            outlook.push(row.clone());
+        for row in rows {
+            let Canon::Map(row) = row else {
+                return None;
+            };
+            sources.push(row.clone());
         }
     }
-    Some(outlook)
+    Some(sources)
 }
 
 /// The planner over the task list and the home's other inputs. `repo` is the

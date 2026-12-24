@@ -544,26 +544,110 @@ fn finish(
         );
         return Some(out(text, status));
     }
-    let state = if edited { "your edit" } else { "generated" };
-    let mut said = vec![format!(
-        "  PM draft ({state}, {lines} line(s), not sent): edit or send it on the Dashboard: {DASHBOARD}"
+    let hidden = business_hidden(ctx);
+    let report = EndText {
+        edited,
+        lines,
+        checks,
+        unlinked,
+        counts: ready.counts,
+        page: &shown_page,
+        content: (!hidden).then_some((subject, body)),
+    };
+    end_text(
+        Vec::new(),
+        report,
+        stopped,
+        running,
+        hidden,
+        &plan.steps,
+        terms,
+    )
+}
+
+struct EndText<'a> {
+    edited: bool,
+    lines: usize,
+    checks: usize,
+    unlinked: usize,
+    counts: [usize; 3],
+    page: &'a str,
+    content: Option<(&'a str, &'a str)>,
+}
+
+pub(super) fn ended_text(
+    end: &Canon,
+    running: &[Value],
+    hidden: bool,
+    steps: &[Value],
+    terms: &[String],
+) -> Option<Outcome> {
+    let count = |record, key| usize::try_from(super::int(super::get(record, key))?).ok();
+    let pm = super::get(end, "pm")?;
+    let edited = match super::get(pm, "edited")? {
+        Canon::Bool(edited) => *edited,
+        _ => return None,
+    };
+    let counts = if let Some(handoff) = super::get(end, "handoff") {
+        [
+            count(handoff, "prs")?,
+            count(handoff, "questions")?,
+            count(handoff, "other")?,
+        ]
+    } else {
+        [0; 3]
+    };
+    let report = EndText {
+        edited,
+        lines: count(pm, "lines")?,
+        checks: count(pm, "checks")?,
+        unlinked: count(pm, "unlinked")?,
+        counts,
+        page: super::string(end, "page")?,
+        content: (!hidden).then_some(("", "")),
+    };
+    let at = super::string(end, "at")?;
+    let said = vec![format!(
+        "end of day: already requested at {at}; waiting for {} loop(s) or project reports before they can stop.",
+        running.len()
     )];
+    end_text(said, report, &[], running, hidden, steps, terms)
+}
+
+fn end_text(
+    mut said: Vec<String>,
+    report: EndText<'_>,
+    stopped: &[Value],
+    running: &[Value],
+    hidden: bool,
+    steps: &[Value],
+    terms: &[String],
+) -> Option<Outcome> {
+    let EndText {
+        edited,
+        lines,
+        checks,
+        unlinked,
+        counts: [prs, questions, other],
+        page: shown_page,
+        content,
+    } = report;
+    let state = if edited { "your edit" } else { "generated" };
+    said.push(format!(
+        "  PM draft ({state}, {lines} line(s), not sent): edit or send it on the Dashboard: {DASHBOARD}"
+    ));
     if unlinked > 0 || checks > 0 {
         said.push(format!(
             "    fix first: {unlinked} line(s) name a PR or ticket with no link, {checks} content check(s)"
         ));
     }
-    if !business_hidden(ctx) {
+    if let Some((subject, body)) = content {
         said.push(format!("\n{subject}\n{body}\n"));
     }
     said.push(format!(
         "  handoff for tomorrow: {prs} open PR(s), {questions} open question(s), {other} other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today"
     ));
-    let names = super::super::rust28b::day::run::end_loop_labels(
-        running,
-        business_hidden(ctx),
-        &plan.steps,
-    );
+    let names = super::super::rust28b::day::run::end_loop_labels(running, hidden, steps);
     for lp in stopped {
         said.push(format!(
             "  stopped {}",
@@ -585,15 +669,17 @@ fn finish(
     if !shown_page.is_empty() {
         said.push(format!("page: {shown_page}"));
     }
+    let total = prs.checked_add(questions)?.checked_add(other)?;
     said.push(format!(
-        "end of day: PM draft ready (not sent), {} handoff item(s), {} loop(s) stopped, {} running",
-        prs + questions + other,
+        "end of day: PM draft ready (not sent), {total} handoff item(s), {} loop(s) stopped, {} running",
         stopped.len(),
         running.len()
     ));
     Some(out(
-        said.iter().map(|line| redact(line) + "\n").collect(),
-        status,
+        said.iter()
+            .map(|line| super::say_text(line, terms))
+            .collect(),
+        i32::from(!running.is_empty()),
     ))
 }
 

@@ -240,15 +240,12 @@ fn ladder_items(
     planner: &plan::Planner,
     parts: &focus::Build,
 ) -> Option<[Option<(String, String)>; 3]> {
-    let level = &planner.inputs.level;
-    let asm = careerbrew_career::promo::assess(
-        &planner.inputs.ladder,
-        level,
-        &careerbrew_teacher::now_local(root),
-    )
-    .ok()?;
+    let (ladder_id, level) = planner.inputs.promotion_target();
+    let asm =
+        careerbrew_career::promo::assess(ladder_id, level, &careerbrew_teacher::now_local(root))
+            .ok()?;
     let ladders = careerbrew_career::promo::ladders().ok()?;
-    let ladder = ladders.get(&planner.inputs.ladder)?;
+    let ladder = ladders.get(ladder_id)?;
 
     let quarter = if let Some((id, title)) = &parts.quarter_first {
         let gap = row(&asm.rows, id)?;
@@ -332,9 +329,9 @@ fn ladder_items(
 }
 
 pub(super) fn ladder_empty(planner: &plan::Planner) -> Option<[String; 3]> {
-    let level = &planner.inputs.level;
+    let (ladder_id, level) = planner.inputs.promotion_target();
     let ladders = careerbrew_career::promo::ladders().ok()?;
-    let ladder = ladders.get(&planner.inputs.ladder)?;
+    let ladder = ladders.get(ladder_id)?;
     let company = if ladder["origin"].as_str()?.starts_with("plugin:") {
         "Your company ladder has no weighted competencies: add them to the plugin's ladder, then `careerbrew plugin refresh`."
     } else {

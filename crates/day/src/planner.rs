@@ -56,9 +56,6 @@ pub struct Task {
 /// What the planner reads besides the task list: the work hours and days
 /// (`settings.yaml`), yesterday's planned task ids and the estimate ratios.
 pub struct Inputs {
-    /// Effective promotion ladder and level used by the daily planner.
-    pub ladder: String,
-    pub level: String,
     /// `work_start` and `work_end`, minutes after local midnight.
     pub start_min: i64,
     pub end_min: i64,
@@ -72,6 +69,8 @@ pub struct Inputs {
     pub gates: BTreeMap<i64, Vec<Gate>>,
     /// `projects.task_projects()`: task id to the first project linking it.
     pub projects: BTreeMap<String, String>,
+    /// The effective promotion ladder and level for authenticated views.
+    pub promotion: Option<(String, String)>,
     /// Saved ranked project entries for the web planner and day log.
     pub project_priority: Vec<Value>,
     /// `growth.push`: the bonus of an open AI task while a `grow` goal exists.
@@ -318,8 +317,6 @@ fn work(block: &Canon) -> Option<(Vec<(&str, &Canon)>, i64)> {
 impl Default for Inputs {
     fn default() -> Self {
         Inputs {
-            ladder: "generic-swe".into(),
-            level: "senior".into(),
             start_min: 9 * 60,
             end_min: 17 * 60 + 30,
             days: [true, true, true, true, true, false, false],
@@ -327,6 +324,7 @@ impl Default for Inputs {
             ratios: Vec::new(),
             gates: BTreeMap::new(),
             projects: BTreeMap::new(),
+            promotion: None,
             project_priority: Vec::new(),
             growth: None,
             calendar: Calendar::default(),
@@ -335,6 +333,15 @@ impl Default for Inputs {
 }
 
 impl Inputs {
+    /// The ladder that supplies promotion signals for this plan.
+    pub fn promotion_target(&self) -> (&str, &str) {
+        self.promotion
+            .as_ref()
+            .map_or(("generic-swe", "senior"), |(ladder, level)| {
+                (ladder.as_str(), level.as_str())
+            })
+    }
+
     /// `planner.is_workday(day)`.
     pub fn workday(&self, day: i64) -> bool {
         let wd = usize::try_from((day + 3).rem_euclid(7)).unwrap_or(0);
@@ -566,15 +573,18 @@ impl Planner {
         at: &chrono::DateTime<chrono::FixedOffset>,
         inputs: Inputs,
     ) -> Option<Planner> {
-        let gp: BTreeMap<String, f64> =
-            match careerbrew_career::promo::assess(&inputs.ladder, &inputs.level, at) {
-                Ok(assessment) => careerbrew_career::promo::gaps(&assessment)
-                    .into_iter()
-                    .map(|gap| (gap.id, gap.priority))
-                    .collect(),
-                Err(error) if error.class == "LadderError" => BTreeMap::new(),
-                Err(_) => return None,
-            };
+        let (ladder, level) = inputs.promotion_target();
+        let gp: BTreeMap<String, f64> = match careerbrew_career::promo::assess(ladder, level, at) {
+            Ok(assessment) => careerbrew_career::promo::gaps(&assessment)
+                .into_iter()
+                .map(|gap| (gap.id, gap.priority))
+                .collect(),
+            // Web plans still schedule work when the saved ladder or level is gone.
+            Err(error) if inputs.promotion.is_some() && error.class == "LadderError" => {
+                BTreeMap::new()
+            }
+            Err(_) => return None,
+        };
         let top = {
             let m = gp.values().copied().fold(None, |acc: Option<f64>, v| {
                 Some(acc.map_or(v, |a| a.max(v)))
@@ -607,7 +617,7 @@ impl Planner {
                 inputs.growth.is_some(),
             );
             let dims: Vec<String> = if tags.is_empty() {
-                careerbrew_career::ladder_grade::dims_of(&t.title, Some(&inputs.ladder))
+                careerbrew_career::ladder_grade::dims_of(&t.title, Some(ladder))
                     .ok()?
                     .into_iter()
                     .map(|v| v.as_str().map(str::to_string))

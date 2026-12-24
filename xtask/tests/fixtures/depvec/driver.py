@@ -24,7 +24,7 @@ import fsrs
 import yaml
 from cryptography.fernet import Fernet
 
-from careerbrew import backup, calendar, connectors, store, vault
+from careerbrew import calendar, connectors, keyfile, store, vault
 from careerbrew.tutor import cards, exercises
 
 
@@ -162,7 +162,7 @@ def fernet(op, data):
             if len(token) % 4 or not token:
                 raise ValueError("not strict base64")
             base64.b64decode(token, altchars=b"-_", validate=True)
-            return Fernet(backup.load_key(create=False)).decrypt(token).hex()
+            return Fernet(keyfile.load_key(create=False)).decrypt(token).hex()
         if op == "seal":
             sealed = vault.seal_bytes(bytes.fromhex(data["plaintext_hex"]))
             raw = base64.urlsafe_b64decode(sealed[len(vault.MAGIC) :])
