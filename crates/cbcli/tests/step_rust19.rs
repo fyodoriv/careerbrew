@@ -1160,30 +1160,58 @@ fn jobs_strategy_refuses_before_writing() {
     strict(NOW);
     let args = ["jobs", "strategy"];
     same(&corporate("season-corp"), &args, "jobs.strategy corporate");
-    const CASES: &[&[(&str, &str)]] = &[
-        &[("career-ops/reports/1-a.md", "# Société — Engineer\n**Score:** 4/5\n")],
-        &[("career-ops/data/liveness-checks.tsv", "https://example.org/1\t2026-09-01\tactive\nhttps://example.org/1\t2026-09-02\texpired\n")],
-        &[("settings.yaml", "target_level: staff\n"), ("jobs/strategy.json", "{}"), ("out/strategy.md", "existing")],
-        &[("jobs/chosen.json", r#"{"two words":"dream"}"#)],
+}
+
+/// Names in any script, links with a port or a query, a staff target and a
+/// saved choice a shell must quote.
+#[test]
+fn jobs_strategy_ordinary_inputs() {
+    strict(NOW);
+    const CASES: &[(&str, &[(&str, &str)])] = &[
+        (
+            "names",
+            &[
+                (".plaintext", ""),
+                ("career-ops/reports/1-a.md", "# Soci\u{e9}t\u{e9} G\u{e9}n\u{e9}rale \u{2014} Engineer\n**Score:** 4/5\n"),
+                ("career-ops/reports/2-b.md", "# SOCI\u{c9}T\u{c9} G\u{c9}N\u{c9}RALE Inc. \u{2014} Lead\n**Score:** 5/5\n"),
+                ("jobs/applications.jsonl", "{\"company\":\"Z\u{fc}rich AG\",\"tier\":\"practice\",\"stage\":\"screen\",\"at\":\"2026-10-01\"}\n"),
+            ],
+        ),
+        (
+            "links",
+            &[
+                (".plaintext", ""),
+                ("career-ops/reports/1-a.md", "# Demo \u{2014} Engineer\n**URL:** https://Example.org:8443/jobs/?gh_jid=7&utm_source=x&a=b+c#top\n**Score:** 4/5\n"),
+                ("career-ops/reports/2-b.md", "# Labs \u{2014} Engineer\n**URL:** https://example.org/jobs?b=2&a=1\n**Score:** 3/5\n"),
+                ("career-ops/data/liveness-checks.tsv", "http://example.org:8443/jobs?a=b%20c&gh_jid=7\t2026-10-01\texpired\nhttps://example.org/jobs/?a=1&b=2&fbclid=z\t2026-10-01\texpired\nmailto:x\t2026-10-01\tactive\n"),
+            ],
+        ),
+        (
+            "staff",
+            &[
+                (".plaintext", ""),
+                ("settings.yaml", "target_level: Staff\n"),
+                ("tutor/gap-items.yaml", "items: []\n"),
+                ("career-ops/reports/1-a.md", "# Demo \u{2014} Engineer\n**Score:** 4/5\n"),
+            ],
+        ),
+        (
+            "quoted",
+            &[
+                (".plaintext", ""),
+                ("jobs/chosen.json", "{\"two words\":\"dream\",\"it's\":\"target\"}"),
+                ("career-ops/reports/1-a.md", "# Demo \u{2014} Engineer\n**Score:** 4/5\n"),
+            ],
+        ),
     ];
-    for files in CASES {
+    for (label, files) in CASES {
         let home = prepare_setup(&Setup {
-            id: "season-refuse",
+            id: "season-ordinary",
             cli: &[],
             files,
         });
-        // Two checks of one URL: the newest one counts, as in Python.
-        if files[0].0 == "career-ops/data/liveness-checks.tsv" {
-            same(&home, &args, files[0].0);
-            continue;
-        }
-        let mut before = Vec::new();
-        walk(&home.data, &home.data, &mut before);
-        before.sort();
-        let direct = observe(&home, &args, &Side::Native);
-        assert_eq!(direct.code, Some(64), "{}", files[0].0);
-        assert_eq!(direct.files, before);
-        refused(&home, &args, files[0].0);
+        same(&home, &["jobs", "strategy"], label);
+        same(&home, &["jobs", "strategy", "--json"], label);
     }
 }
 

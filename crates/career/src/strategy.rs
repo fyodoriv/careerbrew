@@ -1,13 +1,12 @@
 //! Season planning (`jobs/strategy.py`), shared by the CLI and the web
 //! server. Build and render both outputs before touching either file.
 use crate::career_ops::{
-    company_key, digits_id, plugin_tutor_knowledge, report_files, report_files_utf8, report_id,
-    report_text, tracker_stages, tracker_stages_utf8, ReportFile,
+    company_key, digits_id, plugin_tutor_knowledge, report_files_utf8, report_id, report_text,
+    tracker_stages, tracker_stages_utf8, ReportFile,
 };
 use crate::clock::py_now_utc;
 use crate::stored::{
-    ascii_fold, float_repr, get, j_write, pairs, pct, plain_path, py_round, score_of, text_or,
-    unique, J,
+    float_repr, get, j_write, pairs, pct, plain_path, py_round, score_of, text_or, unique, J,
 };
 use crate::when;
 use careerbrew_vault::atomic::StoreError;
@@ -64,9 +63,13 @@ pub(crate) fn reports(root: &Path, files: Vec<ReportFile>) -> Option<Vec<Report>
                 let authority = url
                     .split_once("://")
                     .map(|(_, tail)| tail.split(['/', '?', '#']).next().unwrap_or(""));
+                let bad_port = |host: &str| {
+                    host.split_once(':')
+                        .is_some_and(|(_, port)| !port.is_empty() && port.parse::<u16>().is_err())
+                };
                 if url.is_empty()
                     || url.contains(['[', ']', '\t'])
-                    || authority.is_some_and(|host| !host.is_ascii() || host.contains(':'))
+                    || authority.is_some_and(|host| !host.is_ascii() || bad_port(host))
                 {
                     return None;
                 }
@@ -75,7 +78,7 @@ pub(crate) fn reports(root: &Path, files: Vec<ReportFile>) -> Option<Vec<Report>
         let (location, advertised_comp) = report_summary(&file.text);
         rows.push(Report {
             id: file.id,
-            key: key(&file.company)?,
+            key: company_key(&file.company),
             company: file.company,
             title: file.title,
             want,
@@ -97,6 +100,9 @@ pub(crate) fn reports(root: &Path, files: Vec<ReportFile>) -> Option<Vec<Report>
             }
             let mut fields = line.split('\t');
             let url = url_key(fields.next()?.trim())?;
+            if url.is_empty() {
+                continue;
+            }
             let stamp = fields.next()?.trim();
             let (date, offset) = when::parse(stamp).ok()?;
             // Python only accepts a date or full seconds with an optional offset.
@@ -134,6 +140,8 @@ pub(crate) fn reports(root: &Path, files: Vec<ReportFile>) -> Option<Vec<Report>
 fn report_summary(text: &str) -> (String, Option<String>) {
     let mut location = String::new();
     let mut compensation = None;
+    // Python reads the file with universal newlines.
+    let text = text.replace("\r\n", "\n");
     if let Some((_, summary)) = text.rsplit_once("\n## Machine Summary\n") {
         if let Some(block) = summary
             .trim_start()
@@ -173,7 +181,7 @@ fn report_summary(text: &str) -> (String, Option<String>) {
 /// `jobs.strategy.report_rows()` as (company, want): the scored reports, by
 /// report number. None where Python might read a report another way.
 pub fn scored_companies(root: &Path) -> Option<Vec<(String, f64)>> {
-    let mut rows = reports(root, report_files(root)?)?;
+    let mut rows = reports(root, report_files_utf8(root)?)?;
     rows.sort_by_key(|row| row.id.parse::<u64>().unwrap_or(0));
     Some(
         rows.into_iter()
@@ -182,25 +190,121 @@ pub fn scored_companies(root: &Path) -> Option<Vec<(String, f64)>> {
     )
 }
 
+/// Tracking parameters `career_ops.url_key` drops.
+const TRACKING: &[&str] = &[
+    "gh_src",
+    "fbclid",
+    "gclid",
+    "mc_cid",
+    "mc_eid",
+    "igshid",
+    "_hsenc",
+    "_hsmi",
+    "trk",
+    "trackingid",
+    "msclkid",
+    "gbraid",
+    "wbraid",
+    "yclid",
+    "ttclid",
+    "twclid",
+    "li_fat_id",
+    "mkt_tok",
+];
+
+/// `career_ops.url_key`: the comparable form of a posting URL. An empty key
+/// is a link Python compares with nothing; None stays Python.
 fn url_key(url: &str) -> Option<String> {
-    let rest = url
-        .strip_prefix("https://")
-        .or_else(|| url.strip_prefix("http://"))?;
-    let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+    let url = url.split('#').next().unwrap_or("");
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return Some(String::new());
+    };
+    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+        return Some(String::new());
+    }
+    let (rest, query) = rest.split_once('?').unwrap_or((rest, ""));
+    let (authority, path) = match rest.find('/') {
+        Some(at) => rest.split_at(at),
+        None => (rest, "/"),
+    };
+    let (host, port) = authority.split_once(':').unwrap_or((authority, ""));
     if host.is_empty()
         || !host
             .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b".-".contains(&b))
-        || host.ends_with('.')
-        || path.contains(['?', '#'])
+            .all(|b| b.is_ascii_alphanumeric() || b".-_".contains(&b))
     {
         return None;
     }
-    Some(format!(
-        "{}/{}",
-        host.to_ascii_lowercase(),
-        path.strip_suffix('/').unwrap_or(path)
-    ))
+    let mut netloc = host.to_ascii_lowercase();
+    if !netloc.ends_with("..") && netloc.ends_with('.') {
+        netloc.pop();
+    }
+    if !port.is_empty() {
+        let port: u16 = port.parse().ok()?;
+        if port != 0 {
+            netloc = format!("{netloc}:{port}");
+        }
+    }
+    let path = match path.strip_suffix('/') {
+        Some(short) if path.len() > 1 => short,
+        _ => path,
+    };
+    let mut pairs: Vec<(String, String)> = query
+        .split('&')
+        .filter(|part| !part.is_empty())
+        .map(|part| {
+            let (key, value) = part.split_once('=').unwrap_or((part, ""));
+            (unquote_plus(key), unquote_plus(value))
+        })
+        .filter(|(key, _)| {
+            let key = key.to_ascii_lowercase();
+            !key.starts_with("utm_") && !TRACKING.contains(&key.as_str())
+        })
+        .collect();
+    pairs.sort();
+    let query = pairs
+        .iter()
+        .map(|(key, value)| format!("{}={}", quote_plus(key), quote_plus(value)))
+        .collect::<Vec<_>>()
+        .join("&");
+    let mark = if query.is_empty() { "" } else { "?" };
+    Some(format!("https://{netloc}{path}{mark}{query}"))
+}
+
+/// `urllib.parse.unquote_plus`.
+fn unquote_plus(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let hex = |at: usize| bytes.get(at).and_then(|b| char::from(*b).to_digit(16));
+        match bytes[i] {
+            b'%' => match (hex(i + 1), hex(i + 2)) {
+                (Some(high), Some(low)) => {
+                    out.push((high * 16 + low) as u8);
+                    i += 2;
+                }
+                _ => out.push(b'%'),
+            },
+            b'+' => out.push(b' '),
+            other => out.push(other),
+        }
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// `urllib.parse.quote_plus`.
+fn quote_plus(text: &str) -> String {
+    let mut out = String::new();
+    for b in text.bytes() {
+        match b {
+            b' ' => out.push('+'),
+            b if b.is_ascii_alphanumeric() || b"_.-~".contains(&b) => out.push(char::from(b)),
+            b => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
 }
 
 struct Application {
@@ -352,18 +456,11 @@ fn readiness(root: &Path, vault: &Context, knowledge: &Path, now: when::At) -> O
             .read_yaml(&root.join("settings.yaml"), Canon::Map(vec![]), false)
             .ok()?,
     )?;
-    let level = ascii_fold(&text_or(&settings, "target_level", "senior")?)?;
+    let level = text_or(&settings, "target_level", "senior")?.to_lowercase();
     if !unique(&settings)
         || team_defaults_present(root)
         || get(&settings, "selected_team").is_some()
         || knowledge.join("knowledge").exists()
-        || root.join("tutor/gap-items.yaml").try_exists().ok()?
-        || level.replace(['-', '_'], " ").split_whitespace().any(|w| {
-            matches!(
-                w,
-                "staff" | "staff+" | "principal" | "distinguished" | "fellow"
-            )
-        })
     {
         return None;
     }
@@ -388,7 +485,22 @@ fn readiness(root: &Path, vault: &Context, knowledge: &Path, now: when::At) -> O
             return None;
         }
     }
-    let topics = ["data structures", "system design", "behavioral"].map(String::from);
+    // `engine.target_topics`: a staff target adds the staff rounds.
+    let staff = level.replace(['-', '_'], " ").split_whitespace().any(|w| {
+        matches!(
+            w,
+            "staff" | "staff+" | "principal" | "distinguished" | "fellow"
+        )
+    });
+    let mut topics = vec!["data structures", "system design", "behavioral"];
+    if staff {
+        topics.extend([
+            "staff system design",
+            "staff behavioral",
+            "project deep-dive",
+        ]);
+    }
+    let topics: Vec<String> = topics.into_iter().map(String::from).collect();
     let items = plugin_tutor_knowledge()?;
     let ready =
         careerbrew_tutor::engine::readiness(root, knowledge.parent()?, &items, &[], &topics, now)
@@ -458,6 +570,15 @@ fn groups(rows: &Groups, chosen: bool) -> J {
         .collect())
 }
 
+/// `shlex.quote`.
+fn shell_quote(word: &str) -> String {
+    let safe = |b: u8| b.is_ascii_alphanumeric() || b"_@%+=:,./-".contains(&b);
+    if !word.is_empty() && word.bytes().all(safe) {
+        return word.to_owned();
+    }
+    format!("'{}'", word.replace('\'', "'\"'\"'"))
+}
+
 fn steps(
     phase: &str,
     percent: &str,
@@ -480,7 +601,7 @@ fn steps(
     if !stale.is_empty() {
         let commands = stale
             .iter()
-            .map(|id| format!("`careerbrew jobs unchoose {id}`"))
+            .map(|id| format!("`careerbrew jobs unchoose {}`", shell_quote(id)))
             .collect::<Vec<_>>()
             .join(", ");
         out.push(format!(
@@ -759,7 +880,7 @@ pub fn prepare(
         return None;
     }
     let now = py_now_utc(root)?;
-    let history = applications(root, vault, &files, &picks, now, false)?;
+    let history = applications(root, vault, &files, &picks, now, true)?;
     let reports = reports(root, files)?;
     let ready = readiness(root, vault, knowledge, now)?;
     let percent = pct(ready)?;
@@ -836,13 +957,6 @@ pub fn prepare(
                 tiers[t].push(Entry::new(r, t, ready)?)
             }
         } else {
-            if id.is_empty()
-                || !id
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"_@%+=:,./-".contains(&b))
-            {
-                return None;
-            }
             stale.insert(id.as_str());
         }
     }
