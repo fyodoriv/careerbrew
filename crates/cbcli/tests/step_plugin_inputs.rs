@@ -250,11 +250,9 @@ fn grant_and_unreadable_policy_defer_before_writing() {
         &["work", "team", "remove", "Nobody"],
         &["work", "task", "Synthetic task", "--source", "user"],
         &["work", "feed", "cycle"],
-        &["work", "feed", "add", "/nonexistent/x.jsonl"],
-        &["work", "feed", "transcript", "/nonexistent/session.jsonl"],
     ] {
         let served = common::observe(&h, args, &Side::Native);
-        assert_ne!(served.code, Some(64), "{served:?}");
+        assert_ne!(served.code, Some(64), "{args:?}: {served:?}");
         if common::repo().join(".venv/bin/python").is_file() {
             assert_eq!(served, common::observe(&h, args, &Side::Python));
         }

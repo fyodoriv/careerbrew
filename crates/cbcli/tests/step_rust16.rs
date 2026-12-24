@@ -4695,16 +4695,18 @@ fn grouped_actions_under_a_business_grant_match_python() {
             )
         })
         .collect();
-    let inbox = format!("{{\"items\": [{}]}}", items.join(", "));
+    let inbox: &'static str =
+        Box::leak(format!("{{\"items\": [{}]}}", items.join(", ")).into_boxed_str());
     let home = prepare_setup(&Setup {
         id: "grant-grouped",
         cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
-        files: &[(".plaintext", "")],
+        files: Box::leak(Box::new([(".plaintext", ""), ("day/inbox.json", inbox)])),
     });
-    std::fs::create_dir_all(home._dir.path().join("snap/data/day")).unwrap();
-    std::fs::write(home._dir.path().join("snap/data/day/inbox.json"), inbox).unwrap();
     let listed = observe(&home, &["day", "inbox"], &Side::Python);
-    let at = listed.stdout.find("grp-").expect("a group of five");
+    let at = listed
+        .stdout
+        .find("grp-")
+        .unwrap_or_else(|| panic!("no group: {listed:?}"));
     let group = &listed.stdout[at..at + 14];
     for sub in ["accept-all", "dismiss-all"] {
         assert_same(&home, &["day", sub, group], true, "grouped preview");

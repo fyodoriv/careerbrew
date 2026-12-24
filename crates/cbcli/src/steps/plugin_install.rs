@@ -287,7 +287,14 @@ pub(super) fn prepare_source(
     let name = manifest.get("name")?.as_str()?.to_owned();
     let version = match manifest.get("version")? {
         Value::String(text) => text.clone(),
-        Value::Number(n) if n.is_i64() || n.is_u64() => n.to_string(),
+        // Outside this range Python and serde write a float differently.
+        Value::Number(n)
+            if n.is_i64()
+                || n.is_u64()
+                || n.as_f64().is_some_and(|v| (1e-4..1e16).contains(&v)) =>
+        {
+            n.to_string()
+        }
         _ => return None,
     };
     let commands = plugins::command_files(&manifest, &source_path).ok()?;

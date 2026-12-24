@@ -1053,6 +1053,11 @@ fn plugin_refresh_refuses_before_writes() {
             }
             _ => unreachable!(),
         }
+        // A moved source and a link are refused with Python's line.
+        if matches!(case, "missing" | "link") {
+            assert!(assert_same(&home, &["plugin", "refresh"], true, case));
+            continue;
+        }
         let mut before = Vec::new();
         let baseline = snap.join("data");
         walk(&baseline, &baseline, &mut before);
@@ -1207,22 +1212,18 @@ fn plugin_add_and_remove_refuse_what_python_must_run() {
         "sealed"
     ));
     // A manifest beyond name and version: `plugin_install` serves it, and
-    // it must match Python. A bad name and a float version go to Python.
+    // it must match Python, as a refused name and a float version do.
     for (id, manifest, served) in [
         (
             "plugin-add-provides",
             "name: synth-plugin\nversion: 0.1.0\nprovides:\n  rules: rules\n",
             true,
         ),
-        (
-            "plugin-add-bad-name",
-            "name: Synth\nversion: 0.1.0\n",
-            false,
-        ),
+        ("plugin-add-bad-name", "name: Synth\nversion: 0.1.0\n", true),
         (
             "plugin-add-float-version",
             "name: synth-plugin\nversion: 1.0\n",
-            false,
+            true,
         ),
     ] {
         let files: &'static [(&'static str, &'static str)] = Box::leak(Box::new([
@@ -1250,10 +1251,10 @@ fn plugin_add_and_remove_refuse_what_python_must_run() {
             (concat!("../ho", "me/src/readme.md"), "synthetic\n"),
         ],
     });
-    assert!(!assert_same(
+    assert!(assert_same(
         &home,
         &["plugin", "add", "~/src"],
-        false,
+        true,
         "no manifest"
     ));
     let terms = prepare_setup(&Setup {
@@ -1317,7 +1318,7 @@ fn plugin_add_and_remove_refuse_what_python_must_run() {
     ));
 }
 
-/// Negative controls: a refused add writes nothing natively, and the
+/// Negative controls: a refused add writes no file, and the
 /// comparison sees the difference `--allow-exec` makes.
 #[test]
 fn plugin_add_negative_controls() {
@@ -1333,9 +1334,14 @@ fn plugin_add_negative_controls() {
             ),
         ],
     });
+    assert!(assert_same(
+        &home,
+        &["plugin", "add", "~/src"],
+        true,
+        "missing base"
+    ));
     let refused = observe(&home, &["plugin", "add", "~/src"], &Side::Native);
-    assert_eq!(refused.code, Some(64));
-    assert!(refused.stdout.is_empty() && refused.events.is_empty());
+    assert_eq!(refused.code, Some(2));
     assert_eq!(refused.files, vec![file_line(".plaintext", b"")]);
     let plain = prepare_setup(&Setup {
         id: "plugin-add-control-exec",
@@ -1817,11 +1823,7 @@ fn split_over_a_finder_file_matches_python() {
 
 #[test]
 fn split_counts_a_new_evidence_file_in_the_source_like_python() {
-    split_after(
-        "split-new-file",
-        "[evidence.yaml, extra.yaml]",
-        |source, _| {
-            std::fs::write(source.join("extra.yaml"), SOURCES).unwrap();
-        },
-    );
+    split_after("split-new-file", "'evidence*.yaml'", |source, _| {
+        std::fs::write(source.join("evidence-extra.yaml"), SOURCES).unwrap();
+    });
 }

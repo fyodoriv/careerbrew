@@ -146,15 +146,14 @@ fn plugin_add_redacts_overlapping_terms_longest_first() {
     }
 }
 
-/// A plugin that extends another goes to Python.
+/// A plugin that extends one not installed gets Python's line.
 #[test]
-fn plugin_add_refuses_what_it_cannot_match() {
+fn plugin_add_refuses_a_missing_base_like_python() {
     strict(NOW);
     let h = home(
         "plugin-install-extends",
         &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
     );
     let folder = plant_plugin(&h, &format!("{MANIFEST}extends: other\n"));
-    assert_same(&h, &["plugin", "add", &folder], false, "plugin.add");
-    assert_refused(&h, &["plugin", "add", &folder], "plugin.add");
+    assert_same(&h, &["plugin", "add", &folder], true, "plugin.add");
 }
