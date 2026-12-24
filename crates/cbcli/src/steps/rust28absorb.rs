@@ -211,26 +211,10 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 return None;
             }
         }
-        let path = crate::events::expand_user(&memory.path, std::env::var("HOME").ok())?;
-        let path = ctx.root.join(path);
-        let usable = if path.starts_with(&ctx.root) {
-            super::record_state::usable(&ctx.root, &path)
-        } else {
-            path.is_absolute()
-                && path.parent().is_some_and(std::path::Path::is_dir)
-                && path.symlink_metadata().map_or_else(
-                    |error| error.kind() == std::io::ErrorKind::NotFound,
-                    |meta| meta.is_file(),
-                )
-        };
-        if !usable
-            || (local_doc
-                && path.canonicalize().ok().as_deref() == Some(std::path::Path::new(&norm)))
-        {
-            return None;
-        }
+        let doc = local_doc.then_some(norm.as_str());
+        usable_memory(ctx, memory, doc)?;
         super::rust16::pin_clock(&ctx.root)?;
-        return Some(save_memory(ctx, &store, &first, memory, plan));
+        return Some(save_memory(ctx, &store, doc, plan));
     }
     match &first {
         Plan::Error {
@@ -254,7 +238,7 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             };
             let done = under_lock(ctx, || -> Option<Plan> {
                 let again = plan()?;
-                if again != first {
+                if matches!(again, Plan::Save { memory: Some(_), .. }) {
                     return None;
                 }
                 if let Plan::Save { yaml, .. } = &again {
@@ -276,7 +260,7 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     said(out, 0)
                 }
                 Plan::Error { message, .. } => project_error(ctx, &message),
-                Plan::Print(_) => None,
+                Plan::Print(out) => said(out, 0),
             }
         }
     }
@@ -480,80 +464,98 @@ fn add_and_check(
     })
 }
 
-/// The memory writer can import owner edits under the project lock. Release
-/// that lock before appending, then build the check from the latest records.
+fn usable_memory(ctx: &Ctx, memory: &MemoryWrite, doc: Option<&str>) -> Option<()> {
+    let path = crate::events::expand_user(&memory.path, std::env::var("HOME").ok())?;
+    let path = ctx.root.join(path);
+    let usable = if path.starts_with(&ctx.root) {
+        super::record_state::usable(&ctx.root, &path)
+    } else {
+        path.is_absolute()
+            && path.parent().is_some_and(std::path::Path::is_dir)
+            && path.symlink_metadata().map_or_else(
+                |error| error.kind() == std::io::ErrorKind::NotFound,
+                |meta| meta.is_file(),
+            )
+    };
+    (usable
+        && !doc.is_some_and(|doc| {
+            path.canonicalize().ok().as_deref() == Some(std::path::Path::new(doc))
+        }))
+    .then_some(())
+}
+
+/// Match the memory synchronizer's lock order. Keep the project lock
+/// through path selection, catch-up, append, and the source stamp.
 fn save_memory(
     ctx: &Ctx,
     store: &Store,
-    first: &Plan,
-    memory: &MemoryWrite,
+    doc: Option<&str>,
     plan: impl Fn() -> Option<Plan>,
 ) -> Outcome {
-    let failure = || {
-        super::rust14::cli_error(
-            ctx,
-            "work.project",
-            "oserror",
-            "could not finish saving the source notes",
+    use careerbrew_memory::memory_sync::{append_locked, with_lock};
+    let changed = || {
+        careerbrew_memory::error(
+            "ProjectError",
+            "the project memory changed before notes could be written",
         )
     };
+    let write_error = || careerbrew_memory::error("OSError", "could not confirm the project write");
     let file = ctx.root.join("work/projects.yaml");
-    let begin = under_lock(ctx, || {
-        if plan().as_ref() != Some(first) {
-            return None;
-        }
-        if let Some(yaml) = &memory.added_source {
-            store.write_text(&file, yaml).ok()?;
-        }
-        Some(())
-    })
-    .flatten();
-    if begin.is_none() {
-        return failure();
-    }
-    if memory.added_source.is_some() {
-        emit_json(
+    let result = with_lock(&ctx.root, || {
+        careerbrew_projects::projects::with_lock(&ctx.root, || {
+            let Some(Plan::Save {
+                memory: Some(memory),
+                ..
+            }) = plan()
+            else {
+                return Err(changed());
+            };
+            usable_memory(ctx, &memory, doc).ok_or_else(changed)?;
+            if let Some(yaml) = &memory.added_source {
+                store.write_text(&file, yaml).map_err(|_| write_error())?;
+                emit_json(
+                    ctx,
+                    "work.project",
+                    &[("action", quoted("source")), ("status", quoted("ok"))],
+                );
+            }
+            let (yaml, out, events) = append_locked(
+                &ctx.root,
+                &memory.path,
+                &memory.header,
+                &memory.notes,
+                || match plan() {
+                    Some(Plan::Save {
+                        yaml,
+                        out,
+                        events,
+                        memory: Some(latest),
+                    }) if latest.path == memory.path
+                        && latest.header == memory.header
+                        && latest.notes == memory.notes
+                        && latest.added_source.is_none() =>
+                    {
+                        Ok((yaml, out, events))
+                    }
+                    _ => Err(changed()),
+                },
+            )?;
+            store.write_text(&file, &yaml).map_err(|_| write_error())?;
+            for fields in &events {
+                emit_json(ctx, "work.project", fields);
+            }
+            Ok(out)
+        })
+    });
+    match result {
+        Ok(stdout) => super::rust16::out(stdout, 0),
+        Err(error) => super::rust14::cli_error(
             ctx,
             "work.project",
-            &[("action", quoted("source")), ("status", quoted("ok"))],
-        );
-    }
-    if !matches!(
-        careerbrew_memory::memory_sync::append(
-            &ctx.root,
-            &memory.path,
-            &memory.header,
-            &memory.notes
+            &error.class.to_ascii_lowercase(),
+            "could not confirm the source notes and stamp; check project memory before retrying",
         ),
-        Ok(true)
-    ) {
-        return failure();
     }
-    let finish = under_lock(ctx, || {
-        let Plan::Save {
-            yaml,
-            out,
-            events,
-            memory: Some(latest),
-        } = plan()?
-        else {
-            return None;
-        };
-        if latest.path != memory.path
-            || latest.header != memory.header
-            || latest.notes != memory.notes
-            || latest.added_source.is_some()
-        {
-            return None;
-        }
-        store.write_text(&file, &yaml).ok()?;
-        for fields in &events {
-            emit_json(ctx, "work.project", fields);
-        }
-        said(out, 0)
-    })
-    .flatten();
-    finish.unwrap_or_else(failure)
 }
 
 fn read_repo_notes(

@@ -886,3 +886,55 @@ fn promise_accept_keeps_an_unrelated_edit_made_while_waiting() {
     let saved = fs::read_to_string(projects).unwrap();
     assert!(saved.contains("Concurrent edit") && saved.contains("closed: done"));
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn absorb_uses_the_memory_path_current_when_the_lock_is_acquired() {
+    strict(NOW);
+    let home = common::prepare_setup(&Setup {
+        id: "absorb-memory-path-race",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            (
+                "work/projects.yaml",
+                "projects: {alpha: {sources: [], memory: old.md}}\n",
+            ),
+            (
+                "decision.md",
+                "Owner agreed to ship the synthetic sample.\n",
+            ),
+            ("old.md", "# Old notes\n"),
+            ("new.md", "# New notes\n"),
+        ],
+    });
+    let lock_path = home.data.join("work/.memory-sync.lock");
+    let lock = careerbrew_vault::lock::acquire_exact(&lock_path).unwrap();
+    let source = home.data.join("decision.md");
+    let (mut child, _terminal) = spawn_native_tty(
+        &home,
+        &[
+            "work",
+            "project",
+            "absorb",
+            "alpha",
+            source.to_str().unwrap(),
+        ],
+    );
+    assert!(common::waiting_on_lock(&child, &lock_path));
+    let projects = home.data.join("work/projects.yaml");
+    let before = fs::read_to_string(&projects).unwrap();
+    fs::write(&projects, before.replace("old.md", "new.md")).unwrap();
+    drop(lock);
+    assert!(child.wait().unwrap().success());
+    assert_eq!(
+        fs::read_to_string(home.data.join("old.md")).unwrap(),
+        "# Old notes\n"
+    );
+    let notes = fs::read_to_string(home.data.join("new.md")).unwrap();
+    assert_eq!(notes.matches("Owner agreed to ship").count(), 1);
+    assert!(fs::read_to_string(projects)
+        .unwrap()
+        .contains("absorbed: 1 note(s)"));
+}
