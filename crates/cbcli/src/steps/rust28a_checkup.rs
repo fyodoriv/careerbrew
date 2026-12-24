@@ -99,19 +99,36 @@ fn file_arch(path: &Path) -> Option<&'static str> {
     None
 }
 
+const NO_KEY: &str = "The data folder is encrypted and its storage key is missing, so restore the key file and run `careerbrew checkup` again.";
+const OTHER_CPU: &str = "The Python in .venv is built for another CPU, so delete .venv, run `uv sync`, and run `careerbrew checkup` again.";
+const NO_TOOL: &str = "A plugin checkup command is not found, so install it or remove that step from the plugin, then run `careerbrew checkup` again.";
+
+/// A machine state the checkup cannot work in: say what to do, write nothing.
+fn blocked(why: &str) -> Option<Outcome> {
+    Some(Outcome {
+        stdout: format!("error: {why}\n"),
+        stderr: String::new(),
+        code: 2,
+        emit_event: false,
+    })
+}
+
+/// The checkout's venv Python is known to be built for another CPU.
+fn other_cpu() -> Option<bool> {
+    let py = own_arch()?;
+    Some(
+        super::checkout_python()
+            .as_deref()
+            .and_then(file_arch)
+            .is_some_and(|found| found != py),
+    )
+}
+
 /// `arch_step()`: the venv Python's CPU on this hardware. The venv Python
 /// is this binary's CPU; a venv Python known to be built for another CPU
 /// refuses.
 fn arch_row() -> Option<CheckRow> {
     let py = own_arch()?;
-    let built = super::checkout_python();
-    if built
-        .as_deref()
-        .and_then(file_arch)
-        .is_some_and(|found| found != py)
-    {
-        return None;
-    }
     let hw = if cfg!(target_os = "macos") {
         match std::process::Command::new("sysctl")
             .args(["-n", "hw.optional.arm64"])
@@ -280,6 +297,8 @@ enum PluginStep {
         argv: Vec<String>,
         cwd: PathBuf,
     },
+    /// An allowed step whose command is not found.
+    Missing,
 }
 
 /// The file `subprocess.run` would start for `program` with `cwd`: a path
@@ -352,7 +371,10 @@ fn plugin_steps(plugins: &[Installed]) -> Option<Vec<PluginStep>> {
             if argv.iter().any(|arg| arg.contains('\0')) {
                 return None;
             }
-            let program = resolve(&argv[0], &plugin.root)?;
+            let Some(program) = resolve(&argv[0], &plugin.root) else {
+                out.push(PluginStep::Missing);
+                continue;
+            };
             out.push(PluginStep::Run {
                 name,
                 program,
@@ -415,6 +437,8 @@ fn plugin_row(step: &PluginStep) -> Result<CheckRow, StepFail> {
             argv,
             cwd,
         } => (name, program, argv, cwd),
+        // `run` stops before any write when a command is missing.
+        PluginStep::Missing => return Ok(row("plugin checkup", false, NO_TOOL)),
     };
     let out = std::process::Command::new(program)
         .arg0(&argv[0])
@@ -596,7 +620,10 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     if store.encryption_enabled() && !context.key_file.is_file() {
-        return None;
+        return blocked(NO_KEY);
+    }
+    if other_cpu()? {
+        return blocked(OTHER_CPU);
     }
     let plugins = redaction::installed()?;
     let terms = redaction::sensitive_terms(&ctx.root, &plugins)?;
@@ -630,6 +657,9 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     let steps = plugin_steps(&plugins)?;
+    if steps.iter().any(|step| matches!(step, PluginStep::Missing)) {
+        return blocked(NO_TOOL);
+    }
     // Once a plugin command starts, the run is never handed over (Python
     // would run it again). So every hand-over a later step could need is
     // decided here: a stdout or child decoding that is not UTF-8.

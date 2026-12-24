@@ -197,7 +197,7 @@ fn checkup_runs_plugin_steps_and_flags_a_changed_plugin() {
     assert_same(&h, &["checkup", "--offline"], true, "checkup exec changed");
 }
 
-/// A step command that is not found goes to Python.
+/// A step command that is not found is refused with what to do.
 #[test]
 fn checkup_hands_over_plugin_cases_it_cannot_match() {
     strict(NOW);
@@ -210,7 +210,15 @@ fn checkup_hands_over_plugin_cases_it_cannot_match() {
         ),
         true,
     );
-    assert_refused(&h, &["checkup", "--offline"], "checkup missing tool");
+    let out = observe(&h, &["checkup", "--offline"], &Side::Native);
+    assert_eq!(out.code, Some(2), "{}", out.stdout);
+    assert!(
+        out.stdout
+            .starts_with("error: A plugin checkup command is not found"),
+        "{}",
+        out.stdout
+    );
+    assert!(out.events.is_empty());
 }
 
 const GH_SOURCE: (&str, &str) = (

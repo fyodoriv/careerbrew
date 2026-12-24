@@ -73,7 +73,7 @@ cards.*;library.*;drill.*,"The study file has invalid data or encoding, so check
 cards.next;cards.grade;cards.add;cards.stats;cards.unsuspend;cards.explain-queue;library.list;library.show;drill.list;drill.next;cards.review,"Valid deck, queue or library entries supplied by user content and plugins outside native reader",crates/cbcli/src/steps/rust20.rs::run,normal,port,#1836
 cards.publish,Confirmed public deck publication,crates/cbcli/src/steps/rust24.rs::run,normal,port,#1836
 changes,"Remote fetch, plugin changes or a full promotion replan",crates/cbcli/src/steps/rust25.rs::run,normal,port,#1835
-checkup,"Interpreter architecture, missing storage key or unavailable plugin command blocks setup",crates/cbcli/src/steps/rust28a_checkup.rs::run,state,port,#1835
+checkup,"Interpreter architecture, missing storage key or unavailable plugin command blocks setup",crates/cbcli/src/steps/rust28a_checkup.rs::run,state,done,#1939
 checkup,Online checkup with configured sources or plugin commands,crates/cbcli/src/steps/rust28a_checkup.rs::run,normal,done,#1939
 config.show;config.set;config.unset;telemetry.off,Settings that use team layers or values outside the native setting subset,crates/cbcli/src/steps/rust05.rs::config_show;crates/cbcli/src/steps/rust05.rs::config_set;crates/cbcli/src/steps/rust05.rs::config_unset;crates/cbcli/src/steps/rust05.rs::telemetry_off,normal,done,#1903
 config.show;config.set;config.unset;telemetry.off,"The settings file uses YAML anchors or duplicate keys, so replace them with a single explicit value for each setting.",crates/cbcli/src/steps/rust05.rs::config_show;crates/cbcli/src/steps/rust05.rs::config_set;crates/cbcli/src/steps/rust05.rs::config_unset;crates/cbcli/src/steps/rust05.rs::telemetry_off,rare,refuse,
@@ -378,3 +378,6 @@ POST /api/inbox/*,Accept a source suggestion for a source already attached to it
 web.rotate-token,"The web_token_max_days setting is not a whole number, so set it to a number of days and run the command again.",crates/cbcli/src/steps/rust25.rs::run,rare,refuse,
 checklist,"A goal date in goals.yaml is not quoted text, so put the date in quotes and run the command again.",crates/cbcli/src/steps/rust24.rs::checklist,rare,refuse,
 metrics.time-saved,"The event log holds a timestamp that careerbrew did not write, so remove that hand-edited row and run the command again.",crates/cbcli/src/steps/rust24.rs::time_saved,rare,refuse,
+checkup,"The data folder is encrypted and its storage key is missing, so restore the key file and run `careerbrew checkup` again.",crates/cbcli/src/steps/rust28a_checkup.rs::run,state,refuse,
+checkup,"The Python in .venv is built for another CPU, so delete .venv, run `uv sync`, and run `careerbrew checkup` again.",crates/cbcli/src/steps/rust28a_checkup.rs::run,state,refuse,
+checkup,"A plugin checkup command is not found, so install it or remove that step from the plugin, then run `careerbrew checkup` again.",crates/cbcli/src/steps/rust28a_checkup.rs::run,state,refuse,

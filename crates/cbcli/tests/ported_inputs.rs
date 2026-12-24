@@ -186,3 +186,51 @@ fn telemetry_record_install_without_a_switch_matches_python() {
         assert_same(&home, &args("1"), true, "record-install old");
     }
 }
+
+/// A missing storage key and a venv for another CPU stop the checkup with
+/// one sentence, before the first write.
+#[test]
+fn checkup_names_a_blocked_setup_and_writes_nothing() {
+    strict(NOW);
+    let sealed = prepare_setup(&Setup {
+        id: "handover-checkup-no-key",
+        cli: &[],
+        files: &[ZONE],
+    });
+    let mut h = checkup_home("handover-checkup-cpu", &[PLAIN, ZONE]);
+    let other = if cfg!(target_arch = "x86_64") {
+        0xb7
+    } else {
+        0x3e
+    };
+    let mut head = [0u8; 20];
+    head[..6].copy_from_slice(&[0x7f, b'E', b'L', b'F', 2, 1]);
+    head[18] = other;
+    let python = h._dir.path().join("other-cpu-python");
+    std::fs::write(&python, head).unwrap();
+    std::fs::set_permissions(&python, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", python.to_str().unwrap());
+    let mut keyless = sealed;
+    let absent = keyless._dir.path().join("no-key");
+    with_env(
+        &mut keyless,
+        "CAREERBREW_KEY_FILE",
+        absent.to_str().unwrap(),
+    );
+    for (home, said) in [
+        (&keyless, "error: The data folder is encrypted"),
+        (&h, "error: The Python in .venv is built for another CPU"),
+    ] {
+        restore(home);
+        let mut before = Vec::new();
+        walk(&home.data, &home.data, &mut before);
+        let out = observe(home, &["checkup", "--offline"], &Side::Native);
+        assert_eq!(out.code, Some(2), "{}", out.stdout);
+        assert!(out.stdout.starts_with(said), "{}", out.stdout);
+        assert!(out.events.is_empty(), "{said}");
+        let mut after = out.files.clone();
+        before.sort();
+        after.sort();
+        assert_eq!(after, before, "{said}: wrote");
+    }
+}
