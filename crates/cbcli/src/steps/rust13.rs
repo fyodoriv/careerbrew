@@ -87,22 +87,38 @@ const HIDDEN: &str =
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if matches!(name, "work.promo" | "work.feed.add") && ctx.incomplete_feed_plugins() {
+    if matches!(name, "work.promo" | "work.feed.add") {
+        if let Some(stop) = ctx.incomplete_plugin_stop() {
+            return Some(stop);
+        }
+    }
+    if name == "work.team.add"
+        && ctx.terminal()
+        && ctx.plugins_present()
+        && careerbrew_setup::redaction::installed()?.is_empty()
+    {
         return None;
     }
-    let show_name = name == "work.team.add" && ctx.terminal_write()?;
-    let grant_supported = matches!(
+    let show_name =
+        name == "work.team.add" && ctx.check_terminal_write(ctx.business_visibility()?)?;
+    let reads_visibility = matches!(
         name,
-        "day.inbox"
-            | "work.promo"
+        "work.team.list"
+            | "work.team.add"
+            | "work.team.feed"
+            | "work.feed.show"
+            | "work.feed.links"
+            | "work.feed.open"
             | "work.feed.pending"
             | "work.feed.rules"
-            | "work.team.list"
-            | "work.team.feed"
+            | "work.team.remove"
+            | "work.feed.cycle"
             | "work.feed.mark"
             | "work.feed.retriage"
+            | "work.promo"
+            | "day.inbox"
     );
-    if !ctx.root.is_absolute() || (!grant_supported && ctx.plugins_grant_business()) {
+    if !ctx.root.is_absolute() || (!reads_visibility && ctx.plugins_grant_business()) {
         return None;
     }
     // Read before any write: this refusal must come first.
@@ -137,7 +153,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 lines(outcome)
             }
         }
-        "work.feed.cycle" => lines(feed_cycle(args, ctx)?),
+        "work.feed.cycle" => lines(feed_cycle(args, ctx, &terms)?),
         // An item id comes from the stored inbox, and the inbox is written
         // after the lines are built: this one redacts each text inside.
         "day.inbox" => day_inbox(args, ctx, &terms),
@@ -158,11 +174,6 @@ fn done(stdout: String) -> Option<Outcome> {
         code: 0,
         emit_event: true,
     })
-}
-
-/// `run` already excluded a plugin grant. Only a terminal can show names.
-fn hidden(ctx: &Ctx) -> bool {
-    !ctx.terminal() && !ctx.plugins_grant_business()
 }
 
 /// True when nothing (not even a dangling symlink) is at `path`.
@@ -301,10 +312,9 @@ fn rules(ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
 }
 
 /// The stored feed events, and whether this run prints business text.
-/// None refuses a plugin terminal, a terminal that is not UTF-8 and a row
-/// that Python could read or print another way.
+/// Check that the selected view and the stored rows can be printed.
 fn feed_rows(ctx: &Ctx) -> Option<(Vec<serde_json::Value>, bool)> {
-    let show = ctx.shows_business()?;
+    let show = ctx.business_visibility()?;
     if show && !super::unowned::utf8_stdout() {
         return None;
     }
@@ -557,7 +567,7 @@ fn truthy_field(row: &serde_json::Value, key: &str) -> bool {
 /// `work feed open` checks `may_show_business()` before it reads anything.
 /// `work feed open <id>`: one event and its original text, for the owner.
 fn open(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
-    if !ctx.shows_business()? {
+    if !ctx.business_visibility()? {
         return super::said(done(format!("hidden: {HIDDEN}\n"))?, terms, Said::One);
     }
     // Python cannot print stored text where stdout is not UTF-8.
@@ -682,7 +692,7 @@ fn roster(root: &Path) -> Option<Vec<[String; 4]>> {
 /// `work team list`: the roster where business data shows, else names hidden
 /// and each field as true or false (`--json` is `json.dumps(..., indent=2)`).
 fn team_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let show = ctx.plugins_grant_business() || ctx.shows_business()?;
+    let show = ctx.business_visibility()?;
     let root = &ctx.root;
     let rows = roster(root)?;
     if show && !rows.iter().flatten().all(|text| printable(text)) {
@@ -1345,6 +1355,10 @@ fn clock_ok() -> bool {
 fn team_feed(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     use careerbrew_feed::{cli, feed};
     use serde_json::Value;
+    let show = ctx.business_visibility()?;
+    if show && !super::unowned::utf8_stdout() {
+        return None;
+    }
     let root = &ctx.root;
     let days = args.int("days")?;
     let top = args.int("top")?;
@@ -1406,7 +1420,7 @@ fn team_feed(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         return done(say_text(&empty, terms));
     }
     let mut out = say_text(&cli::team_feed_summary(&rows, days), terms);
-    if hidden(ctx) {
+    if !show {
         out.push_str(&say_text(&format!("titles hidden: {HIDDEN}"), terms));
         return done(out);
     }
@@ -1617,16 +1631,11 @@ const NOT_A_LIST: &str =
 /// `work feed research ID FILE`: `cmd_work_feed` and `feed.research`.
 fn feed_research(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let id = args.text("id")?;
-    let file = feed_file(args.text("file")?)?;
     let root = &ctx.root;
     if !printable(id) {
         return None;
     }
-    let meta = std::fs::metadata(&file).ok()?;
-    if !meta.is_file() {
-        return None;
-    }
-    let text = std::fs::read_to_string(file).ok()?;
+    let text = read_feed_input(args.text("file")?)?;
     match python_json(&text) {
         PyJson::Rejects => return done_code(NOT_JSON.to_owned(), 2),
         PyJson::Unknown => return None,
@@ -2016,6 +2025,15 @@ fn feed_file(name: &str) -> Option<std::path::PathBuf> {
     crate::events::expand_user(name, std::env::var("HOME").ok()).map(Into::into)
 }
 
+fn read_feed_input(name: &str) -> Option<String> {
+    if name == "-" {
+        return super::stdin_text();
+    }
+    let path = feed_file(name)?;
+    path.is_file().then_some(())?;
+    std::fs::read_to_string(path).ok()
+}
+
 fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use super::rust09::populated::{memory, ready, Ingest};
     use careerbrew_feed::transcript;
@@ -2070,7 +2088,7 @@ fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// `work feed cycle` when `feed.mark_cycle` finds no required source: no
 /// tool map, no owner or plugin sources, and a `--require` with no
 /// name in it.
-fn feed_cycle(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn feed_cycle(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let root = &ctx.root;
     let declared = careerbrew_live::health::declared(root).ok()?;
     let explicit_requirement = args
@@ -2080,7 +2098,7 @@ fn feed_cycle(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         || !absent(&careerbrew_feed::feed::cycle_path(root))
         || !declared.1.is_empty()
     {
-        return cycle::run(args, ctx);
+        return cycle::run(args, ctx, terms);
     }
     let root = &ctx.root;
     if !absent(&root.join("work/live-sources.yaml")) {
@@ -2100,16 +2118,11 @@ fn json_start(c: char) -> bool {
     matches!(c, '"' | '{' | '[' | 'n' | 't' | 'f' | 'N' | 'I' | '-') || c.is_ascii_digit()
 }
 
-/// Validate all lines before ingest. Stdin cannot be read twice on hand-over.
+/// Validate all lines before ingest.
 fn feed_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let file = feed_file(args.text("file")?)?;
+    let text = read_feed_input(args.text("file")?)?;
     let plugin = args.text("plugin").unwrap_or("");
     let source = args.text("source").unwrap_or("");
-    let meta = std::fs::metadata(&file).ok()?;
-    if !meta.is_file() {
-        return None;
-    }
-    let text = std::fs::read_to_string(file).ok()?;
     let text = text.replace("\r\n", "\n").replace('\r', "\n");
     // `str.splitlines` also splits
     // on these; `str.strip` and `str.trim` differ on \x1c to \x1f.
@@ -2411,11 +2424,56 @@ fn complete_proposals(
     Some((expired, maybe))
 }
 
+/// The first installed Jira source provides assignments before inbox writes.
+fn assigned_ticket_candidates(config: &Canon, tracked: &str) -> Option<Vec<(String, Pairs)>> {
+    use careerbrew_sources::{allowed_hosts, connectors, http, transport};
+
+    let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+    if !policy["allowed_connectors"].is_null()
+        && !policy["allowed_connectors"]
+            .as_array()?
+            .iter()
+            .any(|kind| kind == "jira")
+    {
+        return None;
+    }
+    let transport = transport::Transport::from_env().within(std::time::Duration::from_secs(30));
+    if transport.requires_proxy_handoff() {
+        return None;
+    }
+    let base = cstr(config, "base_url")?.trim_end_matches('/');
+    let url = format!("{base}/rest/api/3/search/jql?jql=assignee%20=%20currentUser()%20AND%20statusCategory%20!=%20Done&fields=summary&maxResults=50");
+    let allowed = allowed_hosts().ok()?;
+    http::check_host(&url, allowed.as_deref()).ok()?;
+    let email = cstr(config, "email").unwrap_or_default();
+    let token = transport::secret(cstr(config, "token")?).ok()?;
+    let headers = [("Authorization", connectors::jira_auth(email, &token))];
+    let answer = match transport.get_json(&url, &headers, allowed.as_deref()) {
+        Ok(answer) => answer,
+        Err(_) => return Some(Vec::new()),
+    };
+    let issues = match answer.get("issues") {
+        Some(issues) => issues.as_array()?.as_slice(),
+        None => &[],
+    };
+    let mut candidates = Vec::new();
+    for issue in issues {
+        let key = issue["key"].as_str()?;
+        if !tracked.contains(key) {
+            let summary = match issue["fields"].get("summary") {
+                None | Some(serde_json::Value::Null) => "",
+                Some(summary) => summary.as_str()?,
+            };
+            candidates.push(inbox::assigned_ticket_item(key, summary).ok()?);
+        }
+    }
+    Some(candidates)
+}
+
 /// Refresh the promotion goal and ungrouped agent proposals.
 /// Leave unsupported sources, grouping and learned order to Python.
 fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
-    // A terminal with no plugin prints the suggestion texts.
-    let show = ctx.plugins_grant_business() || ctx.shows_business()?;
+    let show = ctx.business_visibility()?;
     if (show && !super::unowned::utf8_stdout()) || !super::rust18::same_repo() {
         return None;
     }
@@ -2440,18 +2498,19 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if !plain_or_absent(&lock) {
         return None;
     }
-    if ctx.plugins_present() {
-        // Python only fetches assigned tickets from Jira on this path.
-        // Other source records and installed proof files are read-only here.
+    let jira = if ctx.plugins_present() {
         let plugins = careerbrew_setup::redaction::installed()?;
         let sources = super::rust28b2_collect::plugin_sources(&store, &plugins)?;
-        if sources
-            .iter()
-            .any(|(_, row)| cstr(row, "kind").is_none_or(|kind| kind == "jira"))
-        {
-            return None;
+        let mut jira = None;
+        for (_, source) in sources {
+            if cstr(&source, "kind")? == "jira" && jira.is_none() {
+                jira = Some(source);
+            }
         }
-    }
+        jira
+    } else {
+        None
+    };
     let (before, stored) = inbox_items(&store, &path)?;
     let mut when = day;
     for _ in 0..90 {
@@ -2463,6 +2522,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let mut proposed = Vec::new();
     // Open tasks with no competency: (id, title, who added it).
     let mut unmapped = Vec::new();
+    let mut tracked = Vec::new();
     for task in task_list(&store, &root.join("work/tasks.yaml"))? {
         let task = Canon::Map(task);
         // No `status` is an open task, as in `priorities.is_open`.
@@ -2476,6 +2536,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             // Python joins the open titles, so each one must be text.
             if status == "open" {
                 let title = cstr(&task, "title")?;
+                tracked.push(title.to_owned());
                 if unmapped_task(&task)? {
                     let tid = cstr(&task, "id")?;
                     if !ids.insert(tid.to_owned()) {
@@ -2519,6 +2580,9 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             continue;
         }
         fresh.push(inbox::stored_plugin_item(&row).ok()?);
+    }
+    if let Some(config) = jira {
+        fresh.extend(assigned_ticket_candidates(&config, &tracked.join(" "))?);
     }
     use careerbrew_setup::value::from_canon;
     let evidence = store
@@ -3368,6 +3432,7 @@ fn work_promo(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 fn feed_pending(ctx: &Ctx) -> Option<Outcome> {
+    let show = ctx.business_visibility()?;
     let rows = vault_context()?
         .store()
         .read_jsonl(&ctx.root.join("work/feed/events.jsonl"), false)
@@ -3378,7 +3443,7 @@ fn feed_pending(ctx: &Ctx) -> Option<Outcome> {
             pending.push((cstr(row, "at")?, cstr(row, "id")?, row));
         }
     }
-    if hidden(ctx) {
+    if !show {
         make_dirs(&ctx.root, &["work", "feed"])?;
         return done(format!("{} pending event(s)\n", pending.len()));
     }
@@ -3406,11 +3471,14 @@ fn feed_pending(ctx: &Ctx) -> Option<Outcome> {
 
 fn feed_analyze(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let id = args.text("id")?;
-    let raw = args.text("json")?;
-    // `-` reads stdin: Python runs it.
-    if raw == "-" {
-        return None;
-    }
+    let input;
+    let raw = match args.text("json")? {
+        "-" => {
+            input = super::stdin_text()?;
+            input.as_str()
+        }
+        text => text,
+    };
     let refused = |message| cli_error(ctx, "work.feed", "feederror", message);
     match python_json(raw) {
         PyJson::Rejects => return refused("analysis must be a valid JSON object"),
@@ -3503,15 +3571,18 @@ mod cycle {
     use serde_json::{json, Value};
     use std::collections::BTreeSet;
 
-    struct Publish;
+    struct Publish<'a> {
+        ctx: &'a Ctx<'a>,
+        terms: &'a [String],
+    }
 
-    impl ComponentProvider for Publish {
+    impl ComponentProvider for Publish<'_> {
         fn declaration(&self, root: &Path) -> Result<Declaration> {
             Provider.declaration(root)
         }
 
         fn complete(&self, root: &Path, required: &[String], batch: &Value) -> Result<()> {
-            health::complete_with(root, required, batch, || {
+            health::complete_with(root, required, batch, |state| {
                 // Use the IDs actually taken under the feed lock. Another
                 // ingest can extend the batch after the read-only checks.
                 let ids = batch["ids"]
@@ -3522,11 +3593,13 @@ mod cycle {
                     .collect::<BTreeSet<_>>();
                 let mut days = BTreeSet::new();
                 let mut items = Vec::new();
+                let mut fresh = Vec::new();
                 for row in feed::load(root)? {
-                    if row["evidence"] != true
-                        || row["personal"] == true
-                        || !row["id"].as_str().is_some_and(|id| ids.contains(id))
-                    {
+                    if !row["id"].as_str().is_some_and(|id| ids.contains(id)) {
+                        continue;
+                    }
+                    fresh.push(row.clone());
+                    if row["evidence"] != true || row["personal"] == true {
                         continue;
                     }
                     let Some(day) = row["at"].as_str().and_then(careerbrew_day::local_day) else {
@@ -3542,6 +3615,7 @@ mod cycle {
                 for day in days {
                     results::append(root, &results::evidence_rows(&items, day), day)?;
                 }
+                rust14::publish_cycle_standup(self.ctx, self.terms, state, &fresh);
                 Ok(())
             })
         }
@@ -3555,7 +3629,7 @@ mod cycle {
         }
     }
 
-    pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    pub(super) fn run(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         use rust14::{get, list, read_json, string};
         let root = &ctx.root;
         if !rust14::context_ok(ctx) || !rust14::event_version_ok() {
@@ -3563,12 +3637,7 @@ mod cycle {
         }
         let context = Context::from_env().ok()?;
         let store = context.store();
-        let standup = read_json(root, "work/standup.json")?;
-        if let Some(rows) = get(&standup, "rows") {
-            if !list(Some(rows))?.is_empty() {
-                return None;
-            }
-        }
+        rust14::standup_ready(root)?;
         let batch = store
             .read_json(&feed::cycle_path(root), Canon::Map(Vec::new()), false)
             .ok()?;
@@ -3629,7 +3698,7 @@ mod cycle {
         }
 
         // The cycle lock and every write are below the last hand-over.
-        match feed::mark_cycle(root, Some(&require), &Publish) {
+        match feed::mark_cycle(root, Some(&require), &Publish { ctx, terms }) {
             Err(e) => cli_error(ctx, "work.feed", &e.class.to_ascii_lowercase(), &e.message),
             Ok(result) => {
                 let out = careerbrew_feed::cli::cycle_output(&result, args.flag("json"));

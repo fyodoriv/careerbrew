@@ -1,36 +1,12 @@
 //! The PM update's machine checks from `day/log.py`: `content_checks`
 //! (issue #226) and `unlinked_refs` (issue #227).
 //!
-//! `content_checks_for` reads any text with Python's `re` rules.
-//! `content_checks` and `unlinked_refs` serve `day send` for a day with no
-//! done rows. `unlinked_refs` uses ASCII rules: it is right only for text
-//! that `plain_text` accepts.
 //! No state: every call reads only its arguments.
 use crate::pm_text::{is_draft, plain, Ticket, DRAFT_PREFIX};
 use crate::{casefold_full, field, splitlines, strip, text, words};
 use careerbrew_career::py::{self, Re};
-use regex::Regex;
 use serde_json::Value;
 use std::collections::BTreeSet;
-use std::sync::LazyLock;
-
-fn re(pattern: &str) -> Regex {
-    Regex::new(pattern).expect("static pattern")
-}
-
-static URL: LazyLock<Regex> = LazyLock::new(|| re(r"https?://\S+"));
-static LINKED: LazyLock<Regex> = LazyLock::new(|| {
-    re(r"\[[^\]\n]*\]\([^)\s]*\)|<(?:https?://|mailto:|[#@!])[^>\n]*>|https?://\S+")
-});
-static TICKET: LazyLock<Regex> = LazyLock::new(|| re(r"\b([A-Z][A-Z0-9]+)-\d+\b"));
-static TRACKER: LazyLock<Regex> = LazyLock::new(|| re(r"/browse/([A-Z][A-Z0-9]+)-\d+\b"));
-
-/// `project_priority.STANDARDS`: key-shaped words that are never keys when
-/// no ranked project names a ticket project.
-const STANDARDS: &[&str] = &[
-    "AES", "ANSI", "CVE", "CWE", "ECMA", "IEC", "IEEE", "ISO", "PEP", "RFC", "RSA", "SHA", "TLS",
-    "UCS", "UTF",
-];
 
 /// The non-ASCII marks a served text may hold: none is a word, digit,
 /// space or line break in either language, and none has a case.
@@ -229,74 +205,28 @@ pub fn content_checks(value: &str) -> Vec<&'static str> {
         .collect()
 }
 
-/// Python's `\w` for a `plain_text` character.
-fn word(c: char) -> bool {
-    c.is_ascii_alphanumeric() || c == '_'
-}
-
-/// True when a reference could touch a character that is part of a word for
-/// Rust's `\b` and not for Python's: a combining mark, a join control or a
-/// connector other than `_`. The two then disagree on where a ticket ends.
-pub fn reads_marks_apart(text: &str) -> bool {
-    static APART: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"[[\p{M}\p{Join_Control}\p{Pc}]--_]").expect("fixed pattern"));
-    text.chars().any(|c| c.is_ascii_digit()) && APART.is_match(text)
-}
-
-/// `_PR_REF.search(bare)`: `(?<![\w&/#])#\d+\b`.
-fn pr_ref(bare: &str) -> bool {
-    let chars: Vec<char> = bare.chars().collect();
-    for (i, &c) in chars.iter().enumerate() {
-        if c != '#' {
-            continue;
-        }
-        if i > 0 && (word(chars[i - 1]) || matches!(chars[i - 1], '&' | '/' | '#')) {
-            continue;
-        }
-        let mut j = i + 1;
-        while j < chars.len() && chars[j].is_ascii_digit() {
-            j += 1;
-        }
-        if j > i + 1 && (j == chars.len() || !word(chars[j])) {
-            return true;
-        }
-    }
-    false
-}
-
-/// `unlinked_refs(text)` with no ranked project: how many lines name a PR
-/// number or a ticket key outside a link. A key is any upper-case key but
-/// a standard, or a standard a tracker link in the text names.
+/// Count the lines with unlinked references when no projects are ranked.
 pub fn unlinked_refs(text: &str) -> usize {
-    unlinked_refs_for(text, &BTreeSet::new())
+    unlinked_lines(text, &[]).len()
 }
 
-/// Count unlinked references with the project's effective ticket prefixes.
-pub fn unlinked_refs_for(text: &str, named: &BTreeSet<String>) -> usize {
-    let linked: BTreeSet<String> = URL
-        .find_iter(text)
-        .flat_map(|url| {
-            TRACKER
-                .captures_iter(url.as_str())
-                .map(|m| m[1].to_owned())
-                .collect::<Vec<_>>()
+/// The displayed lines with unlinked references, using the effective ranking.
+pub fn unlinked_lines(text: &str, ranked: &[Value]) -> Vec<String> {
+    let urls = Re::new(WEB, false).find_iter(text);
+    let links = urls.iter().map(|(url, _)| url.as_str()).collect::<Vec<_>>();
+    let ticket = Ticket::new(ranked, &links);
+    let linked = Re::new(
+        r"\[[^\]\n]*\]\([^)\s]*\)|<(?:https?://|mailto:|[#@!])[^>\n]*>|https?://\S+",
+        false,
+    );
+    let pr = Re::new(r"(?<![\w&/#])#\d+\b", false);
+    splitlines(text)
+        .into_iter()
+        .filter_map(|line| {
+            let bare = linked.sub(&line, " ");
+            (pr.search(&bare) || ticket.search(&bare)).then(|| strip(&line).to_owned())
         })
-        .collect();
-    text.lines()
-        .filter(|line| {
-            let bare = LINKED.replace_all(line, " ");
-            pr_ref(&bare)
-                || TICKET.captures_iter(&bare).any(|m| {
-                    let prefix = &m[1];
-                    linked.contains(prefix)
-                        || if named.is_empty() {
-                            !STANDARDS.contains(&prefix)
-                        } else {
-                            named.contains(prefix)
-                        }
-                })
-        })
-        .count()
+        .collect()
 }
 
 #[cfg(test)]

@@ -351,7 +351,7 @@ fn update_only_uses_the_cache_with_a_plugin_and_preserves_it_on_refusal() {
             ),
             (
                 "plugins/demo-cache/careerbrew-plugin.yaml",
-                "name: demo-cache\nversion: 1.0.0\nsensitive_terms: terms.txt\n",
+                "name: demo-cache\nversion: 1.0.0\nsensitive_terms: terms.txt\npolicy: {agent_may_read_business: true}\n",
             ),
             ("plugins/demo-cache/terms.txt", "refresh\n"),
         ])),
@@ -360,6 +360,7 @@ fn update_only_uses_the_cache_with_a_plugin_and_preserves_it_on_refusal() {
         false,
     );
     assert_same(&h, &args, true, "cached refresh with installed terms");
+    assert_same_tty(&h, &args, "cached refresh in a plugin terminal");
     let got = observe(&h, &args, &Side::Native);
     assert!(got.stdout.contains("[REDACTED]: skipped"), "{got:?}");
     assert_same(
@@ -445,10 +446,10 @@ fn machine_new_user_refuses_a_plugin() {
         "rust28b-new-user-lock",
         &[ZONE, PLAIN, ("plugins.lock.json", "{\"plugins\": {}}")],
     );
-    assert!(!assert_same(
+    assert!(assert_same(
         &h,
         &["machine", "new-user"],
-        false,
+        true,
         "machine.new-user lock"
     ));
 }

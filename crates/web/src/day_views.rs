@@ -311,7 +311,7 @@ pub fn inbox_answer(out: std::io::Result<std::process::Output>) -> Option<Answer
 const BAD_DAY: &str = "use a date like 2026-10-20";
 
 /// The calendar and week forms accepted by Python's `date.fromisoformat`.
-fn iso_day(day: &str) -> Option<NaiveDate> {
+pub(crate) fn iso_day(day: &str) -> Option<NaiveDate> {
     if !day
         .bytes()
         .all(|c| c.is_ascii_digit() || matches!(c, b'W' | b'-'))

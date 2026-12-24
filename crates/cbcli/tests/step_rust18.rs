@@ -1259,19 +1259,32 @@ fn plugin_grant_shows_work_plan_and_standup_titles() {
         files: &[
             ZONE,
             PLAIN,
+            ("day/log-2026-11-19.md", "working notes\n"),
             (
                 "work/tasks.yaml",
                 "tasks:\n- {id: t001, title: Synthetic task, estimate_h: 1}\n",
             ),
         ],
     });
-    for args in [&["work", "plan"][..], &["work", "standup", "--show"]] {
-        same(&h, args, "business text with an explicit plugin grant");
+    for args in [
+        &["work", "plan"][..],
+        &["work", "standup", "--show"],
+        &["day", "log", "--date", "2026-11-19", "--show"],
+    ] {
+        same(&h, args, "plugin grants business reading");
     }
-    let args = &["day", "log", "--show"];
-    refused(&h, args, "day log still hands over with a plugin grant");
-    assert_refused(&h, args, "day log grant before writes");
-    assert!(!h.data.join("day/log-2026-11-20.md").exists());
+    let given = observe(
+        &h,
+        &["day", "log", "--date", "2026-11-19", "--show"],
+        &Side::Native,
+    );
+    assert_eq!(given.stdout, "[REDACTED] notes\n\n");
+    same(
+        &h,
+        &["day", "log", "--show"],
+        "today's log with a plugin grant",
+    );
+    assert!(h.data.join("day/log-2026-11-20.md").is_file());
 }
 
 #[test]

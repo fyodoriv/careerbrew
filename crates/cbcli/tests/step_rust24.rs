@@ -4458,7 +4458,12 @@ fn plugin_business_grant_displays_signals_and_project_views() {
         &["work", "project", "rules", "alpha"],
         &["work", "project", "rules", "alpha", "--json"],
         &["work", "project", "show", "alpha"],
+        &["work", "project", "sync"],
     ] {
+        if args == ["work", "project", "sync"] {
+            same(&home, args, "project view with a business reading grant");
+            continue;
+        }
         let (seen, _) = compare_live(&home, args, true, "business reading grant");
         assert_eq!(seen.code, Some(0));
         let expected = if args == ["work", "project", "list"] {
@@ -4468,11 +4473,6 @@ fn plugin_business_grant_displays_signals_and_project_views() {
         };
         assert!(seen.stdout.contains(expected), "{seen:?}");
     }
-    assert_plugin_refusal_before_writes(
-        &home,
-        &["work", "project", "sync"],
-        "business reading grant",
-    );
 }
 
 #[test]

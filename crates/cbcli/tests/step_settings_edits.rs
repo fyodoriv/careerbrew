@@ -82,6 +82,49 @@ fn initial_settings_match_python() {
 }
 
 #[test]
+fn config_show_redacts_a_multiline_setting_as_one_row() {
+    strict(NOW);
+    let h = home(
+        false,
+        true,
+        "pm_report_title: |-
+  weekly status
+  project priority
+",
+    );
+    let args = ["config", "show"];
+    let got = common::observe(&h, &args, &Side::Native);
+    assert_eq!(got.code, Some(0), "{got:?}");
+    assert!(got.stdout.contains("weekly status\nproject [REDACTED]"));
+    assert!(!got.stdout.contains("project priority"));
+    if common::repo().join(".venv/bin/python").is_file() {
+        assert_eq!(got, common::observe(&h, &args, &Side::Python));
+    }
+}
+
+#[test]
+fn config_writes_windows_settings_as_python_does() {
+    strict(NOW);
+    let h = home(
+        false,
+        false,
+        "serve_port: 9000\r\nretention: {ratio: 0.5}\r\n",
+    );
+    for args in [
+        &["config", "set", "serve_port", "8800"][..],
+        &["config", "unset", "serve_port"],
+        &["telemetry", "off"],
+    ] {
+        let direct = common::observe(&h, args, &Side::Native);
+        assert_eq!(direct.code, Some(0), "{direct:?}");
+        assert!(!bytes(&h, "settings.yaml").contains(&b'\r'));
+        if common::repo().join(".venv/bin/python").is_file() {
+            assert_eq!(direct, common::observe(&h, args, &Side::Python));
+        }
+    }
+}
+
+#[test]
 fn nested_settings_keep_pyyaml_bytes() {
     strict(NOW);
     let long = "k".repeat(150);
@@ -149,7 +192,7 @@ fn ambiguous_inputs_refuse_before_the_lock() {
         "x: &a hand\ny: *a\n",
         "x: !!str 1\n",
         "x: {<<: {key: a}}\n",
-        "x: a\r\n",
+        "x: a\r",
         "\u{feff}ladder: x\n",
         "a: 1 # n\u{85}b: 2\n",
         "a: 1 # n\u{2028}b: 2\n",

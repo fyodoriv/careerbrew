@@ -188,6 +188,20 @@ fn the_goals_own_words_are_hidden_as_task_titles_are() {
 }
 
 #[test]
+fn growth_cannot_treat_an_unreadable_policy_as_a_grant() {
+    let home = home(
+        "growth-unreadable-policy",
+        &[
+            CORPORATE,
+            GOAL,
+            TASKS,
+            ("plugins.lock.json", "CBV1\nsynthetic\n"),
+        ],
+    );
+    common::assert_refused_unwritten(&home, &["work", "growth", "--json"], "unknown policy");
+}
+
+#[test]
 fn a_refused_word_is_in_the_refusal_only() {
     let home = home("growth-refused", &[CORPORATE]);
     let got = observe_configured(&home, &["day", "run", "--json"], &Side::Native, |cmd| {

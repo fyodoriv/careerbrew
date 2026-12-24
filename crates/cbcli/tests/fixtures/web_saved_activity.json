@@ -1,0 +1,147 @@
+{
+  "now": "2026-11-01T00:45",
+  "before": {
+    ".plaintext": "",
+    "settings.yaml": "timezone: America/Toronto\nagent_keep_days: 7\nagent_quiet_minutes: 15\nnotify_snooze_minutes: 30\n",
+    "day/inbox.json": "{\"items\": [{\"id\": \"synthetic-proposal\", \"type\": \"proposal\", \"kind\": \"new-task\", \"status\": \"open\", \"text\": \"Add the sample task\", \"why\": \"Synthetic assignment\", \"data\": {\"title\": \"Review the sample\"}}]}",
+    "day/notifications.json": "{\"items\": [{\"id\": \"sample\", \"kind\": \"suggestion\", \"source\": \"inbox\", \"item\": \"synthetic-proposal\", \"headline\": \"Synthetic notice\", \"why\": \"Synthetic\", \"next\": \"Decide\", \"priority\": 2, \"priority_why\": \"Synthetic\", \"count\": 1, \"at\": \"2026-11-01T00:15:00\", \"status\": \"new\", \"snooze_until\": \"\", \"resolved\": \"\", \"popup_id\": \"sample-popup\"}], \"popups\": [{\"id\": \"sample-popup\", \"at\": \"2026-11-01T00:20:00\", \"launch_state\": \"reserved\"}]}",
+    "work/agents/events.jsonl": "{\"agent\": \"sample\", \"run\": \"quiet\", \"status\": \"running\", \"project\": \"one\", \"at\": \"2026-11-01T04:10:00+00:00\", \"title\": \"Review dates\"}\r\n{\"agent\": \"sample\", \"run\": \"active\", \"status\": \"running\", \"project\": \"two\", \"at\": \"2026-11-01T04:40:00+00:00\", \"title\": \"Check status\"}\r\n{\"agent\": \"sample\", \"run\": \"old\", \"status\": \"done\", \"project\": \"old\", \"at\": \"2026-10-12T04:30:00+00:00\", \"title\": \"Old status\"}\r\n"
+  },
+  "agents": {
+    "counts": {
+      "running": 1,
+      "quiet": 1,
+      "done": 0,
+      "failed": 0
+    },
+    "quiet_minutes": 15,
+    "groups": [
+      {
+        "project": "two",
+        "running": 1,
+        "last_at": "2026-11-01T04:40:00+00:00",
+        "runs": [
+          {
+            "agent": "sample",
+            "run": "active",
+            "project": "two",
+            "status": "running",
+            "title": "Check status",
+            "url": "",
+            "at": "2026-11-01T04:40:00+00:00",
+            "started_at": "2026-11-01T04:40:00+00:00",
+            "events": 1
+          }
+        ]
+      },
+      {
+        "project": "one",
+        "running": 0,
+        "last_at": "2026-11-01T04:10:00+00:00",
+        "runs": [
+          {
+            "agent": "sample",
+            "run": "quiet",
+            "project": "one",
+            "status": "quiet",
+            "title": "Review dates",
+            "url": "",
+            "at": "2026-11-01T04:10:00+00:00",
+            "started_at": "2026-11-01T04:10:00+00:00",
+            "events": 1
+          }
+        ]
+      }
+    ]
+  },
+  "notifications": {
+    "items": [
+      {
+        "id": "sample",
+        "kind": "suggestion",
+        "source": "inbox",
+        "headline": "Synthetic notice",
+        "why": "Synthetic",
+        "next": "Decide",
+        "priority": 2,
+        "priority_why": "Synthetic",
+        "count": 1,
+        "at": "2026-11-01T00:15:00",
+        "status": "new",
+        "snooze_until": "",
+        "resolved": "",
+        "title": "New task: Review the sample",
+        "url": "#/today",
+        "link_label": "See it in Today",
+        "accept_label": "Accept",
+        "actions": [
+          "accept",
+          "snooze",
+          "dismiss"
+        ],
+        "popup": "delivery not confirmed"
+      }
+    ],
+    "status": {
+      "enabled": false,
+      "min_priority": 4,
+      "quiet_hours": "19:00-08:00",
+      "daily_cap": 6,
+      "batch_minutes": 10,
+      "snooze_minutes": 30,
+      "backend": "auto",
+      "backend_kind": "none",
+      "backend_note": "off (CAREERBREW_NOTIFY=off); every notification is in the web app's Notifications view",
+      "quiet_now": true,
+      "sent_today": 1,
+      "open": 1,
+      "unread": 1
+    }
+  },
+  "route": "/api/notifications/sample/snooze",
+  "answer": {
+    "items": [
+      {
+        "id": "sample",
+        "kind": "suggestion",
+        "source": "inbox",
+        "headline": "Synthetic notice",
+        "why": "Synthetic",
+        "next": "Decide",
+        "priority": 2,
+        "priority_why": "Synthetic",
+        "count": 1,
+        "at": "2026-11-01T00:15:00",
+        "status": "snoozed",
+        "snooze_until": "2026-11-01T01:15:00-04:00",
+        "resolved": "",
+        "title": "New task: Review the sample",
+        "url": "#/today",
+        "link_label": "See it in Today",
+        "accept_label": "Accept",
+        "actions": [
+          "accept",
+          "snooze",
+          "dismiss"
+        ],
+        "popup": "delivery not confirmed"
+      }
+    ],
+    "status": {
+      "enabled": false,
+      "min_priority": 4,
+      "quiet_hours": "19:00-08:00",
+      "daily_cap": 6,
+      "batch_minutes": 10,
+      "snooze_minutes": 30,
+      "backend": "auto",
+      "backend_kind": "none",
+      "backend_note": "off (CAREERBREW_NOTIFY=off); every notification is in the web app's Notifications view",
+      "quiet_now": true,
+      "sent_today": 1,
+      "open": 1,
+      "unread": 0
+    }
+  },
+  "saved": "{\n  \"items\": [\n    {\n      \"acted_at\": \"2026-11-01T00:45:00-04:00\",\n      \"at\": \"2026-11-01T00:15:00\",\n      \"count\": 1,\n      \"headline\": \"Synthetic notice\",\n      \"id\": \"sample\",\n      \"item\": \"synthetic-proposal\",\n      \"kind\": \"suggestion\",\n      \"next\": \"Decide\",\n      \"popup\": null,\n      \"popup_id\": \"sample-popup\",\n      \"priority\": 2,\n      \"priority_why\": \"Synthetic\",\n      \"resolved\": \"\",\n      \"snooze_until\": \"2026-11-01T01:15:00-04:00\",\n      \"snoozes\": [\n        \"2026-11-01T00:45:00-04:00\"\n      ],\n      \"source\": \"inbox\",\n      \"status\": \"snoozed\",\n      \"updated_at\": \"2026-11-01T00:45:00-04:00\",\n      \"why\": \"Synthetic\"\n    }\n  ],\n  \"popups\": [\n    {\n      \"at\": \"2026-11-01T00:20:00\",\n      \"id\": \"sample-popup\",\n      \"launch_state\": \"reserved\"\n    }\n  ]\n}"
+}

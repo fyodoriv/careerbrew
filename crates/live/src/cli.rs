@@ -324,16 +324,29 @@ impl PipeEmpty for String {
     }
 }
 
+pub enum ReviewDraft {
+    Hidden,
+    Redacted,
+    Terminal,
+}
+
 pub fn review_ask(root: &Path, url: &str, extra: &[String], check: Option<&Path>) -> Value {
-    review_ask_with_view(root, url, extra, check, false, &[])
+    review_ask_with_view(
+        root,
+        url,
+        extra,
+        check.map(read_plain),
+        ReviewDraft::Hidden,
+        &[],
+    )
 }
 
 pub fn review_ask_with_view(
     root: &Path,
     url: &str,
     extra: &[String],
-    check: Option<&Path>,
-    show: bool,
+    check: Option<crate::Result<String>>,
+    draft: ReviewDraft,
     terms: &[String],
 ) -> Value {
     let say = |line: String| {
@@ -341,7 +354,7 @@ pub fn review_ask_with_view(
         format!("{}\n", careerbrew_policy::outputs::redact(line, terms))
     };
     let result = if let Some(check) = check {
-        read_plain(check).and_then(|text| review::check_pr(root, url, &text)).map(|result| {
+        check.and_then(|text| review::check_pr(root, url, &text)).map(|result| {
             if !truthy(field(&result, "ok")) {
                 return invocation(1, say(format!("refused: the draft names {} person(s) and {} group handle(s); this PR needs {} named people (group handles do not count) (breaks US-90)", result["people"].as_i64().unwrap_or_default(), result["groups"].as_i64().unwrap_or_default(), result["needed"].as_i64().unwrap_or_default())));
             }
@@ -361,10 +374,10 @@ pub fn review_ask_with_view(
             if status == "short" {
                 out.push_str(&say(format!("refused: {} more person(s) needed (fix: add --reviewer <login> per person) (breaks US-90)", needed - people as i64)));
             }
-            if show {
-                out.push_str(&text(field(&result, "text")));
-            } else {
-                out.push_str(&say("draft hidden: stdout is not a terminal and no plugin policy allows agents to read business data".into()));
+            match draft {
+                ReviewDraft::Redacted => out.push_str(&say(text(field(&result, "text")))),
+                ReviewDraft::Terminal => out.push_str(&text(field(&result, "text"))),
+                ReviewDraft::Hidden => out.push_str(&say("draft hidden: stdout is not a terminal and no plugin policy allows agents to read business data".into())),
             }
             invocation(i32::from(status != "ready"), out)
         })

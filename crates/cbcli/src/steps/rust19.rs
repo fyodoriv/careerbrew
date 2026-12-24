@@ -239,6 +239,7 @@ fn jobs_choose(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     if !TIERS.contains(&tier) {
         return None;
     }
+    let _lock = careerbrew_vault::lock::acquire_parent(&ctx.root.join("jobs/chosen.json")).ok()?;
     let (path, picks) = match strategy_core::choose(&ctx.root, io.ctx, posting, tier)? {
         // `say(str(KeyError(msg)).strip("'\""))`: the message itself.
         Choice::Unknown(message) | Choice::Refused(message) => {
@@ -259,6 +260,7 @@ fn jobs_choose(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
 
 fn jobs_unchoose(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     let posting = args.text("posting")?;
+    let _lock = careerbrew_vault::lock::acquire_parent(&ctx.root.join("jobs/chosen.json")).ok()?;
     let (path, kept) = strategy_core::unchoose(&ctx.root, io.ctx, posting)?;
     let count = kept.len();
     io.write_json(&path, &Canon::Map(kept))?;
