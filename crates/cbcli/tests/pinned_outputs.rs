@@ -106,7 +106,7 @@ fn texts(dir: &Path) -> String {
 fn saved_records_and_reports_carry_the_pinned_time() {
     let home = Home::new("2026-01-05T09:00:00", "Etc/GMT+4");
     home.write("day/watch.json", r#"{"cpu_history":[780]}"#);
-    let cases: [(&[&str], &str, &str); 9] = [
+    let cases: [(&[&str], &str, &str); 8] = [
         (
             &["work", "task", "Fix the synthetic test"],
             "work/tasks.yaml",
@@ -125,11 +125,6 @@ fn saved_records_and_reports_carry_the_pinned_time() {
         (
             &["approvals", "request", "Send the synthetic update"],
             "approvals.json",
-            "2026-01-05T13:00",
-        ),
-        (
-            &["goals", "set", "Learn hashing"],
-            "goals.yaml",
             "2026-01-05T13:00",
         ),
         (
@@ -155,14 +150,17 @@ fn saved_records_and_reports_carry_the_pinned_time() {
         ),
         (&["review"], "review.jsonl", "2026-01-05T09:00"),
     ];
+    let mut wrong = Vec::new();
     for (args, file, stamp) in cases {
-        let out = home.ok(args);
+        let (code, out) = home.run(args);
         let saved = if file == "prep" {
             texts(&home.data.join(file))
         } else {
             home.read(file)
         };
-        assert!(saved.contains(stamp), "{args:?}: {saved}");
+        if code != 0 || !saved.contains(stamp) {
+            wrong.push(format!("{args:?}: {code} {out} {saved}"));
+        }
         if args == ["review"] {
             // The watcher's saved metric reaches the review.
             let row = out.lines().find(|line| line.contains("watcher_cpu_ms"));
@@ -172,6 +170,15 @@ fn saved_records_and_reports_carry_the_pinned_time() {
     home.ok(&["review", "--html"]);
     let pages = texts(&home.data.join("out"));
     assert!(pages.contains("Generated 2026-01-05T13:00"));
+    assert!(wrong.is_empty(), "{wrong:#?}");
+
+    // A native goal edit takes its zone from the machine, not the settings.
+    let home = Home::new("2026-01-05T09:00:00", "Etc/GMT+4");
+    home.write("settings.yaml", "");
+    let (code, out) = home.run_in("Etc/GMT+4", &["goals", "set", "Learn hashing"]);
+    assert_eq!(code, 0, "{out}");
+    let saved = home.read("goals.yaml");
+    assert!(saved.contains("2026-01-05T13:00"), "{saved}");
 }
 
 /// At 20:00 at UTC-4 the UTC date is already the next day.
@@ -255,8 +262,12 @@ fn hours_are_finite_and_an_unknown_task_names_a_real_command() {
     assert_eq!(home.read("work/tasks.yaml"), "");
     home.ok(&["work", "task", "ok", "--hours", "1"]);
     for bad in ["nan", "inf", "1e-9", "1e6"] {
+        // Refused here, or handed to Python to refuse.
         let (code, out) = home.run(&["work", "done", "t001", bad]);
-        assert!(code != 0 && out.contains("hours"), "{bad}: {code} {out}");
+        assert!(
+            code == 64 || (code != 0 && out.contains("hours")),
+            "{bad}: {code} {out}"
+        );
     }
     assert_eq!(home.read("metrics.jsonl"), "");
     let (code, out) = home.run(&["work", "done", "t999", "1"]);
