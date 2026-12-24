@@ -40,14 +40,28 @@ fn refused(stop: Stop) -> Option<Answer> {
 
 /// A stop after a write never goes to Python: it would decide the rest in a
 /// second run.
+/// Whether the project a staged source changes keeps the rebuild native. A
+/// decision that changes no project does.
+fn open_gates(plan: &inbox::Plan<'_>, id: &str) -> Option<bool> {
+    let Some(projects) = plan.updated_projects() else {
+        return Some(true);
+    };
+    // A shown row that is gone, or a member of another kind, names no project.
+    let Some(name) = plan
+        .item(id)
+        .and_then(|item| cstr(inbox::get(item, "data")?, "project"))
+    else {
+        return Some(true);
+    };
+    let project = inbox::get(inbox::get(&projects, "projects")?, name)?;
+    Some(match cstr(project, "kind") {
+        None | Some("" | "project" | "promise") => true,
+        Some("prep") => cstr(project, "event_on").is_some_and(|event| !event.is_empty()),
+        _ => false,
+    })
+}
+
 fn stopped(stop: Stop) -> Option<Answer> {
-    eprintln!(
-        "DIAG stop {}",
-        match &stop {
-            Stop::Refuse(why) => *why,
-            _ => "other",
-        }
-    );
     if careerbrew_vault::write_mark::started() {
         return Some((500, HALF.into()));
     }
@@ -196,6 +210,15 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
                     Some("new-task") => {}
                     Some("source" | "task-done" | "feed-task" | "feed-rule" | "goal") if !group => {
                     }
+                    Some("source") => {
+                        let data = inbox::get(item, "data").ok_or(unavailable.clone())?;
+                        if ["project", "ref"]
+                            .iter()
+                            .any(|key| cstr(data, key).is_none_or(str::is_empty))
+                        {
+                            return Err(unavailable);
+                        }
+                    }
                     Some("plugin") => {
                         let data = inbox::get(item, "data").ok_or(unavailable.clone())?;
                         if cstr(data, "plugin").is_none_or(str::is_empty) {
@@ -258,6 +281,9 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
             &shown,
             check,
             |plan| {
+                if !shown.iter().all(|id| open_gates(plan, id) == Some(true)) {
+                    return Err(Stop::Refuse("a source that could change a prep gate"));
+                }
                 validate(plan, None)
                     .ok_or(Stop::Refuse("the group result cannot rebuild the day log"))
             },
@@ -300,14 +326,8 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
         Err(stop) => return stopped(stop),
     };
     let item = plan.item(&id)?;
-    if let Some(projects) = plan.updated_projects() {
-        let name = cstr(inbox::get(item, "data")?, "project")?;
-        let project = inbox::get(inbox::get(&projects, "projects")?, name)?;
-        match cstr(project, "kind") {
-            None | Some("" | "project" | "promise") => {}
-            Some("prep") if cstr(project, "event_on").is_some_and(|event| !event.is_empty()) => {}
-            _ => return None,
-        }
+    if !open_gates(&plan, &id)? {
+        return None;
     }
     let goal = if let Some(proposal) = plan.accepted_goal() {
         let repo = crate::steps::rust21::repo()?;
@@ -320,11 +340,7 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
     } else {
         None
     };
-    eprintln!("DIAG planned");
-    if validate(&plan, goal.as_ref().map(|goal| goal.goals())).is_none() {
-        eprintln!("DIAG validate");
-        return None;
-    }
+    validate(&plan, goal.as_ref().map(|goal| goal.goals()))?;
     let item = canon_j(item)?;
     if let Some(goal) = goal {
         if let Err(error) = goal.save(&context) {

@@ -326,24 +326,6 @@ fn staged_inbox_decisions_rebuild_the_log_as_python_does() {
         serde_json::from_str(include_str!("fixtures/web_inbox_task_decisions.json")).unwrap();
     assert_eq!(cases.len(), 14);
     let record = fixture();
-    let mut handed = String::new();
-    for (index, case) in cases.iter().enumerate() {
-        let home = Home::new(&record, "plain");
-        for (name, text) in case["before"].as_object().unwrap() {
-            home.write(name, text.as_str().unwrap());
-        }
-        for (name, text) in case["home_files"].as_object().into_iter().flatten() {
-            let path = home.dir.path().join("home").join(name);
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(path, text.as_str().unwrap()).unwrap();
-        }
-        let body = case.get("body").cloned().unwrap_or_else(|| json!({}));
-        let output = home.post(case["route"].as_str().unwrap(), &body);
-        if output.status.code() != Some(0) {
-            handed += &format!("DIAG case {index}: {output:?}\n");
-        }
-    }
-    assert!(handed.is_empty(), "{handed}");
     for case in cases {
         compare_decision(&record, &case);
     }

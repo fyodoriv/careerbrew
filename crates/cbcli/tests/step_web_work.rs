@@ -423,7 +423,12 @@ fn locked_decision_views() {
         std::env::remove_var("CAREERBREW_HTTP_FIXTURES");
         std::env::remove_var("SYNTHETIC_OUTLOOK");
         assert_eq!(serde_json::json!(status), case["status"], "{route}");
-        assert_eq!(answer, case["answer"], "{route}");
+        // Some cases keep the Python body as its JSON text.
+        let expected = case["answer"].as_str().map_or_else(
+            || case["answer"].clone(),
+            |body| serde_json::from_str(body).unwrap(),
+        );
+        assert_eq!(answer, expected, "{route}");
         for (name, content) in case["files"].as_object().unwrap() {
             assert_eq!(
                 std::fs::read_to_string(root.join(name)).unwrap(),
