@@ -666,6 +666,19 @@ fn apply_queue<T>(
     let Some(plan) = day_plan(ctx, teacher, now) else {
         return Some(Err(failed()));
     };
+    // `calendar.events_for` logs each calendar it cannot read.
+    for note in &plan.errors {
+        if let Some((kind, error)) = note.split_once(": ") {
+            emit(
+                &ctx.root,
+                "calendar.error",
+                vec![
+                    ("error", s(&error.to_ascii_lowercase())),
+                    ("source_kind", s(kind)),
+                ],
+            );
+        }
+    }
     let Some(answer) = respond(&saved, plan.answer, plan.study) else {
         return Some(Err(failed()));
     };
@@ -727,6 +740,7 @@ struct DayPlan {
     blocks: usize,
     meetings: usize,
     study: usize,
+    errors: Vec<String>,
 }
 
 /// Study blocks never reach the teacher's runner or planner.
@@ -838,6 +852,7 @@ fn day_plan(
         study,
         answer: plan_answer(&file)?,
         meetings: planner.inputs.calendar.day(day).len(),
+        errors: planner.inputs.calendar.errors_on(day).to_vec(),
         path,
         blocks: built.len(),
         write: (!same).then_some(file),

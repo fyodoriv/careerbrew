@@ -91,9 +91,55 @@ fn ics_path(row: &Fields, home: &Path) -> Option<PathBuf> {
     path.is_absolute().then_some(path)
 }
 
+/// The secret link of a subscribed calendar. None for a row with a `path`.
+fn link(row: &Fields) -> Option<&str> {
+    let empty = |v: &Canon| matches!(v, Canon::Null) || matches!(v, Canon::Str(s) if s.is_empty());
+    if field(row, "path").is_some_and(|path| !empty(path)) {
+        return None;
+    }
+    match field(row, "url") {
+        Some(Canon::Str(url)) => Some(url),
+        _ => None,
+    }
+}
+
+/// `calendar._ics_text` for a `url`: the text, or the name of the error
+/// Python raises. None when only Python can fetch it.
+fn subscribed(
+    reference: &str,
+    network: &Transport,
+    allowed: Option<&[String]>,
+) -> Option<std::result::Result<String, &'static str>> {
+    let url = match transport::secret(reference) {
+        Ok(url) => url,
+        Err(error) => return Some(Err(error.class)),
+    };
+    if let Some(path) = url.strip_prefix("file://") {
+        return Some(
+            std::fs::read_to_string(path).map_err(|error| match error.kind() {
+                std::io::ErrorKind::NotFound => "FileNotFoundError",
+                std::io::ErrorKind::InvalidData => "UnicodeDecodeError",
+                _ => "OSError",
+            }),
+        );
+    }
+    let url = url.replacen("webcal://", "https://", 1);
+    let host = careerbrew_sources::http::parse_url(&url).ok()?.host;
+    if network.proxied(&host) {
+        return None;
+    }
+    Some(match network.get_bytes(&url, allowed) {
+        Ok(bytes) => Ok(String::from_utf8_lossy(&bytes).into_owned()),
+        // `urllib` raises URLError for a host it cannot reach.
+        Err(error) if error.class == "OSError" => Err("URLError"),
+        Err(error) => Err(error.class),
+    })
+}
+
 enum Source {
     Ics(String),
-    MissingIcs,
+    /// A calendar that could not be read, with its note.
+    Failed(String),
     Graph(String),
 }
 
@@ -235,11 +281,22 @@ pub fn load(
             return None;
         };
         match kind.as_str() {
+            "ics" if remote && link(&row).is_some() => {
+                if allowed_hosts.is_none() {
+                    allowed_hosts = Some(careerbrew_sources::allowed_hosts().ok()?);
+                }
+                let allowed = allowed_hosts.as_ref()?.as_deref();
+                match subscribed(link(&row)?, &network, allowed)? {
+                    Ok(text) if plain_ics(&text) => sources.push(Source::Ics(text)),
+                    Ok(_) => return None,
+                    Err(class) => sources.push(Source::Failed(format!("ics: {class}"))),
+                }
+            }
             "ics" => match std::fs::read_to_string(ics_path(&row, home)?) {
                 Ok(text) if plain_ics(&text) => sources.push(Source::Ics(text)),
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                     out.errors.push(MISSING.to_string());
-                    sources.push(Source::MissingIcs);
+                    sources.push(Source::Failed(MISSING.to_string()));
                 }
                 _ => return None,
             },
@@ -270,8 +327,8 @@ pub fn load(
         for source in &sources {
             let events = match source {
                 Source::Ics(text) => calendar::parse_ics(text, date, zone, &[]).ok()?,
-                Source::MissingIcs => {
-                    errors.push(MISSING.to_string());
+                Source::Failed(note) => {
+                    errors.push(note.clone());
                     continue;
                 }
                 Source::Graph(token) => {

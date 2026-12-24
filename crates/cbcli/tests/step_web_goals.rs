@@ -431,4 +431,26 @@ fn goal_saves_match_the_python_handler() {
     for home in [&calendar, &projects, &ladder] {
         same(home, "UTC", false, &[UP_LEARN, QUEUE]);
     }
+    // A subscribed calendar: its link is a secret reference, here a variable.
+    let mut linked = home(
+        "web-goals-linked-calendar",
+        &[],
+        &[
+            PLAIN,
+            PERSONAL,
+            (
+                "day/calendars.yaml",
+                "calendars:\n- {kind: ics, url: 'env:SYNTH_ICS_LINK'}\n",
+            ),
+            (
+                "linked.ics",
+                "BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:a\nDTSTART:20261120T100000Z\nDTEND:20261120T110000Z\nSUMMARY:Synthetic review\nEND:VEVENT\nEND:VCALENDAR\n",
+            ),
+        ],
+    );
+    let link = format!("file://{}", linked.data.join("linked.ics").display());
+    with_env(&mut linked, "SYNTH_ICS_LINK", &link);
+    std::env::set_var("SYNTH_ICS_LINK", &link);
+    same(&linked, "UTC", false, &[UP_LEARN]);
+    std::env::remove_var("SYNTH_ICS_LINK");
 }
