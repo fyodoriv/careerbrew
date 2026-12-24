@@ -144,7 +144,7 @@ pub fn planning_loops(
             know.steps().ok_or_else(unread)?;
             let company = company.trim_matches(is_space);
             let found = find_company(&companies, company).ok_or_else(unread)?;
-            let (steps, uncovered) = match found {
+            let (steps, uncovered, known) = match found {
                 CompanyMatch::Found(row) => {
                     let steps = loop_steps(row)
                         .ok_or_else(unread)?
@@ -156,15 +156,20 @@ pub fn planning_loops(
                     } else {
                         uncovered(&know.patterns(&companies).ok_or_else(unread)?, &steps, 3)
                     };
-                    (steps, uncovered)
+                    (steps, uncovered, true)
                 }
                 CompanyMatch::Missing => (
                     default_loop(&know.patterns(&companies).ok_or_else(unread)?, 3),
                     Vec::new(),
+                    false,
                 ),
                 CompanyMatch::Ambiguous(_) => return Err(unread()),
             };
-            Ok(InterviewLoop { steps, uncovered })
+            Ok(InterviewLoop {
+                steps,
+                uncovered,
+                known,
+            })
         }
     }
 
