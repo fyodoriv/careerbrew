@@ -360,6 +360,7 @@ async function actionForms(page: Page, add: (keys: string[], state: string) => v
   const buttons = page.getByRole("region", { name: /^Actions \(\d+\)$/ }).getByRole("listitem").getByRole("button");
   const names = await buttons.allTextContents();
   expect(names.length).toBeGreaterThan(100);
+  test.setTimeout(VISITS.length * 10_000 + names.length * 500);
   for (const [i, name] of names.entries()) {
     await buttons.nth(i).click();
     await expect(page.getByRole("heading", { level: 2, name, exact: true })).toBeVisible();
@@ -370,7 +371,8 @@ async function actionForms(page: Page, add: (keys: string[], state: string) => v
 for (const corporate of [false, true]) {
   const machine = corporate ? "corporate" : "personal";
   test(`inventory on a ${machine} machine: each control is in controls.json with a test that exists`, async ({ page }) => {
-    test.setTimeout(240_000);
+    // The work grows with each view state and each action, so the limit does too: a fixed 240 s failed on a slow Mac (#1937).
+    test.setTimeout(VISITS.length * 10_000);
     const errors: string[] = [];
     if (corporate) {
       // As in app.spec.ts: the seeded server is personal, so the page plays a corporate machine.

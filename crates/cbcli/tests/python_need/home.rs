@@ -17,8 +17,11 @@ exit 97
 
 pub fn snapshot(plugin: bool) -> Home {
     let dir = tempfile::tempdir().unwrap();
-    let live = dir.path().join("live");
-    let bin = dir.path().join("bin");
+    // A Mac's temp folder is behind the `/var` link. A plugin home behind a
+    // link goes to Python by design, and that is not the home this measures.
+    let base = dir.path().canonicalize().unwrap();
+    let live = base.join("live");
+    let bin = base.join("bin");
     fs::create_dir(&bin).unwrap();
     // Checkup scans tracked sources via Git. Keep its transport local.
     std::os::unix::fs::symlink("/usr/bin/git", bin.join("git")).unwrap();
@@ -82,7 +85,7 @@ pub fn snapshot(plugin: bool) -> Home {
 // installer itself still needs Python. Use the native folder installer on
 // the verified release and fill in the release fields from _fetch_release.
 fn install(h: &Home) {
-    let dir = h._dir.path();
+    let dir = &h._dir.path().canonicalize().unwrap();
     let repo = dir.join("plugin");
     fs::create_dir(&repo).unwrap();
     let tool = |name: &str, args: &[&str]| {
@@ -280,6 +283,8 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
         .env_remove("CAREERBREW_POSTHOG_PERSONAL_KEY")
         .env("GIT_ALLOW_PROTOCOL", "file")
         .env("GIT_TERMINAL_PROMPT", "0")
+        // The closed PATH has no `osascript`, which a Mac needs for a pop-up.
+        .env("CAREERBREW_NOTIFY", "off")
         .env("CAREERBREW_NOW", "2026-12-03T10:00:00")
         // Most users are not in UTC. A command that runs in Rust only in UTC
         // still needs Python, on every machine that takes this census.
@@ -307,7 +312,12 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
     // A suspended worker must not spend the whole child budget during
     // one queue pause. Wait for the same process in bounded intervals.
     // `serve` runs until it is stopped: after this long it must answer.
-    let limit = if name == "serve" { 5 } else { 30 };
+    // `checkup` scans the whole checkout and reached 30 s on a busy runner.
+    let limit = match name {
+        "serve" => 5,
+        "checkup" => 120,
+        _ => 30,
+    };
     let status = (0..limit).find_map(|_| child.wait_timeout(Duration::from_secs(1)).unwrap());
     // Ask a running server before it is stopped.
     let answers = name == "serve" && status.is_none() && pings(h, &port);
