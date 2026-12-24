@@ -202,13 +202,24 @@ fn growth_cannot_treat_an_unreadable_policy_as_a_grant() {
         ],
     );
     let args = ["work", "growth", "--json"];
+    // The exit code and the number of event rows, as Python leaves them.
     let python = oracle::answer(
         "unreadable-policy",
         serde_json::json!([oracle::start(&home, &args)]),
-        || serde_json::json!(observe(&home, &args, &Side::Python).code),
+        || {
+            let got = observe(&home, &args, &Side::Python);
+            serde_json::json!([got.code, got.events.len()])
+        },
     );
-    assert_eq!(python, 1);
-    common::assert_failed_unwritten(&home, &args, "unknown policy");
+    let native = observe(&home, &args, &Side::Native);
+    assert_eq!(
+        serde_json::json!([native.code, native.events.len()]),
+        python
+    );
+    assert_eq!(python[0], 1);
+    assert!(native.stdout.is_empty(), "{}", native.stdout);
+    assert!(!native.files.iter().any(|f| f.starts_with("growth/")));
+    assert!(!home.data.join("day/inbox.json").exists());
 }
 
 #[test]
