@@ -484,7 +484,8 @@ fn ready(ctx: &careerbrew_teacher::Ctx, step: &Value, result: &Value) -> Option<
                 && met
                     .iter()
                     .all(|m| known.iter().any(|c| m.is_string() && c["id"] == *m))
-                && teacher::item_exists(ctx, id).ok()?
+                && (result["answer"].as_str().is_none_or(|a| a.trim().is_empty())
+                    || teacher::item_exists(ctx, id).ok()?)
         }
         "approve" => {
             let id = step["approval"]["id"].as_str()?;
@@ -551,7 +552,9 @@ pub fn complete(vault: &Context, repo: PathBuf, public: PathBuf, body: &Value) -
     }
     let since = Instant::now();
     // Every file the next step reads must be one Rust reads.
+    eprintln!("teach-trace: read");
     read(vault, repo.clone(), public.clone())?.ok()?;
+    eprintln!("teach-trace: ready");
     // The runner starts it from an empty folder, so a relative path is lost.
     let interpreter = std::path::absolute(repo.join(".venv/bin/python")).ok()?;
     if step["kind"] == "exercise" && !interpreter.is_file() {
@@ -562,6 +565,7 @@ pub fn complete(vault: &Context, repo: PathBuf, public: PathBuf, body: &Value) -
     if !ready(&ctx, step, result)? {
         return None;
     }
+    eprintln!("teach-trace: complete");
     let done = match teacher::complete(&ctx, step, result) {
         Ok(done) => done,
         // The runner fails before the first write.
