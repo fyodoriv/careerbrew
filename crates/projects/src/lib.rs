@@ -3,6 +3,7 @@
 //! No production route selects this crate. Every mutation is scoped to the
 //! invocation's synthetic data root and the native project-file lock.
 
+pub mod checks;
 pub mod cli;
 pub mod focus;
 pub mod growth;

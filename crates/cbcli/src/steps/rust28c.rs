@@ -729,6 +729,8 @@ const UNREAD_FILES: &[&str] = &[
     "day/web-token.json",
     "day/suggestions.jsonl",
     "changes/snapshot.json",
+    // Read by the check list, never by the planner.
+    "work/checks.yaml",
 ];
 
 /// A run page or its summary as `report.write` names them: the planner

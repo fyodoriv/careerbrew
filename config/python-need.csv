@@ -198,6 +198,9 @@ web.rotate-token,init,native,handled
 work.agent.event,init,native,handled
 work.agent.show,init,native,handled
 work.claim.list,init,native,handled
+work.check.add,init,native,handled
+work.check.done,init,native,handled
+work.check.list,init,native,handled
 work.claim.release,init,native,handled
 work.claim.take,init,native,handled
 work.collect,init,native,handled
@@ -287,6 +290,7 @@ GET /api/changes,init,native,native-route
 GET /api/tab-key,init,native,native-route
 GET /api/ping,init,native,native-route
 GET /api/handovers,init,native,native-route
+GET /api/checks,init,native,ported
 GET /api/overview,init,native,ported
 GET /api/today,init,native,ported
 GET /api/week,init,native,ported
@@ -551,6 +555,9 @@ web.rotate-token,plugin,native,handled
 work.agent.event,plugin,native,handled
 work.agent.show,plugin,native,handled
 work.claim.list,plugin,native,handled
+work.check.add,plugin,native,handled
+work.check.done,plugin,native,handled
+work.check.list,plugin,native,handled
 work.claim.release,plugin,native,handled
 work.claim.take,plugin,native,handled
 work.collect,plugin,native,handled
@@ -640,6 +647,7 @@ GET /api/changes,plugin,native,native-route
 GET /api/tab-key,plugin,native,native-route
 GET /api/ping,plugin,native,native-route
 GET /api/handovers,plugin,native,native-route
+GET /api/checks,plugin,native,ported
 GET /api/overview,plugin,native,ported
 GET /api/today,plugin,native,ported
 GET /api/week,plugin,native,ported
@@ -904,6 +912,9 @@ web.rotate-token,tty,native,handled
 work.agent.event,tty,native,handled
 work.agent.show,tty,native,handled
 work.claim.list,tty,native,handled
+work.check.add,tty,native,handled
+work.check.done,tty,native,handled
+work.check.list,tty,native,handled
 work.claim.release,tty,native,handled
 work.claim.take,tty,native,handled
 work.collect,tty,native,handled
@@ -993,6 +1004,7 @@ GET /api/changes,tty,native,native-route
 GET /api/tab-key,tty,native,native-route
 GET /api/ping,tty,native,native-route
 GET /api/handovers,tty,native,native-route
+GET /api/checks,tty,native,ported
 GET /api/overview,tty,native,ported
 GET /api/today,tty,native,ported
 GET /api/week,tty,native,ported

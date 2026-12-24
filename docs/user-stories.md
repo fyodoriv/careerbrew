@@ -2643,3 +2643,23 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | A plugin sink replaces PostHog; the body shape and refusals hold | `tests/e2e/us-282-telemetry-sink.sh` | `telemetry.send` |
+
+## US-138: Keep my recurring checks from going unseen
+
+- **Mode**: job helper
+- **As** an engineer who runs the same checks every week, **I want** careerbrew to keep when each one last ran, what it found and what is still pending, **so that** an overdue check does not go unseen.
+- **Acceptance criteria**:
+  - Given a check I defined, when I record a run, then the list shows the last day, the result, the pending items, the next due day and its state (`never`, `overdue`, `due`, `ok`), with overdue rows first (e2e below; test: `a_state_follows_the_next_due_day`).
+  - Given a check with many runs, when I record one more, then the last 20 are kept, encrypted like my other work records (e2e below).
+  - Given a plugin that provides `checks`, when its entry has `last_known`, then that run counts only until my first `done` (test: `last_known_counts_only_until_the_first_done`).
+  - Given a plugin entry with any other key, such as a command, when the list is read, then the entry is skipped and counted: a checks file is data only (test: `a_plugin_entry_is_data_only`).
+  - Given an agent without my terminal, when it lists checks, then it sees names, states, days and counts, never a result or a pending item (test: `a_hidden_row_holds_no_result_and_no_pending_text`).
+  - Given a check that is overdue, due or never run, when I plan the day or the day log is rebuilt, then both name it (`recurring_checks` in the plan record), and `/api/checks` gives the rows (e2e below).
+- **Metric**: checks overdue for more than 7 days (`careerbrew work check list --due --json`). **Target**: 0.
+- **Skill**: `skills/careerbrew-work-companion`
+- **Web views**: none
+- **Host contract**: dual-host-shared-memory
+
+| Case | Test | Log event |
+|---|---|---|
+| add, record, list, agent view, plugin list, day plan, day log, web API | `tests/e2e/us-138-work-check.sh` | `cli.run` |

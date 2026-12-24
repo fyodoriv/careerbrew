@@ -156,6 +156,9 @@ work.review-ask native
 work.focus native
 work.note native
 work.growth native
+work.check.add native
+work.check.done native
+work.check.list native
 work.promo native
 work.gaps native
 work.plan native

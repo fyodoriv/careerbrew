@@ -195,6 +195,9 @@ time.baseline
 web.rotate-token
 work.agent.event
 work.agent.show
+work.check.add
+work.check.done
+work.check.list
 work.claim.list
 work.claim.release
 work.claim.take

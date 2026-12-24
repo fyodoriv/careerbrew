@@ -74,6 +74,7 @@ fn data_file(rel: &str) -> bool {
             | "work/feed/events.jsonl"
             | "work/feed/originals.jsonl"
             | "work/feed-rules.yaml"
+            | "work/checks.yaml"
     ) || rel
         .strip_prefix("day/")
         .and_then(|name| name.strip_suffix(".jsonl"))
@@ -391,13 +392,17 @@ fn save<T>(
         cfg.inputs,
         &now,
     )?;
-    let notes = match sources {
+    let mut notes = match sources {
         Some(file) if web => {
             careerbrew_web::focus_views::day_housekeeping_in(&context, &now, &file)?
         }
         Some(file) => housekeeping(&file, now)?,
         None => Vec::new(),
     };
+    notes.extend(careerbrew_projects::checks::due_lines(
+        root,
+        careerbrew_teacher::now_local(root).date_naive(),
+    ));
     if root.join(PROJECTS).exists() && !week_gates_read(&ctx.root, &today, &planner) {
         return None;
     }

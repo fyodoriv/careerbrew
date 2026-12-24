@@ -137,7 +137,7 @@ def cap(rows: list[tuple[float, dict[str, Any]]]) -> None:
             t["score"], parts["growth_bonus"] = new, round(parts.get("growth_bonus", 0.0) + (new - score) * math.sqrt(parts["size_h"]), 2)
 
 
-def native(*flags: str, show: bool = False, ranked: list[str] | None = None) -> str:
+def native(*flags: str, show: bool = False, ranked: list[str] | None = None, command: tuple[str, str] = ("work", "growth")) -> str:
     """What `careerbrew-native work growth` prints; RuntimeError when it is missing or fails.
 
     `show`: task titles may be printed. `ranked`: the planner's order ([] is no open task, None lets the program rank). The report alone logs no event.
@@ -147,12 +147,22 @@ def native(*flags: str, show: bool = False, ranked: list[str] | None = None) -> 
     env.pop("CAREERBREW_GROWTH_RANKED", None)
     if ranked is not None:
         env["CAREERBREW_GROWTH_RANKED"] = json.dumps(ranked)
-    if flags == ("--json",):
+    if flags[-1:] == ("--json",):  # a read for a view logs no event
         env["CAREERBREW_EVENTS"] = "off"
     try:
-        return subprocess.run([str(binary), "work", "growth", *flags], capture_output=True, text=True, check=True, timeout=60, env=env).stdout
+        return subprocess.run([str(binary), *command, *flags], capture_output=True, text=True, check=True, timeout=60, env=env).stdout
     except (OSError, subprocess.SubprocessError) as e:
         raise RuntimeError(NO_NATIVE) from e
+
+
+def due_checks() -> list[dict[str, Any]]:
+    """The checks that wait (US-138), for the plan and the log that Python still builds when the native ones refuse."""
+    if not any((paths.data_root() / name).exists() for name in ("work/checks.yaml", "plugins.lock.json")):
+        return []
+    try:
+        return json.loads(native("list", "--due", "--json", command=("work", "check")))["checks"]
+    except (RuntimeError, ValueError):
+        return []
 
 
 def summary(show: bool) -> dict[str, Any]:

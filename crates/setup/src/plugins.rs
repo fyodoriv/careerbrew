@@ -25,6 +25,7 @@ pub const RESOURCE_KINDS: &[&str] = &[
     "rubrics",
     "commands",
     "proofs",
+    "checks",
 ];
 const LIST_POLICY: &[&str] = &[
     "allowed_routes",
