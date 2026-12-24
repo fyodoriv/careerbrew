@@ -711,7 +711,7 @@ fn learn_concepts_reimport_matches_python() {
         ("queue", "correct", "medium", "apply", "quiz"),
     ];
     let home = learn_home("concepts-reimport", CONCEPTS, mastered, None);
-    let text = "concepts:\r\n- {id: deploy, section: R&D, title: A & B, cites: [file:readme], questions: [{bloom: apply, prompt: How?, answer: make ship.}]}\r\n";
+    let text = "concepts:\r\n- {id: deploy, section: R&D, title: A & B, cites: [file:readme], questions: [{bloom: apply, prompt: \"How?\", answer: make ship.}]}\r\n";
     let file = concepts_file(&home, "in/again.yaml", text);
     // A changed source marks the project stale.
     let changed = in_home(&home, "in/changed.md");
