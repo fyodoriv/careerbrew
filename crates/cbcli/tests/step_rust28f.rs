@@ -85,11 +85,34 @@ fn search_start_matches_python() {
     strict(NOW);
     let h = home("rust28f-start", &[ZONE, PLAIN]);
     same(&h, &["jobs", "search-start"], "search-start default");
-    refused(
+    same(
         &h,
-        &["jobs", "search-start", "--baseline-funnel", "40,10,4,1"],
-        "an aggregate baseline is written by Python",
+        &["jobs", "search-start", "--baseline-funnel", "40, 10,4,1"],
+        "search-start with a baseline funnel",
     );
+    let saved = home(
+        "rust28f-start-funnel",
+        &[
+            ZONE,
+            PLAIN,
+            (
+                "jobs/search.json",
+                "{\"started\": \"2026-10-05\", \"baseline_funnel\": {\"applied\": 40, \"screen\": 10, \"onsite\": 4, \"offer\": 1}}",
+            ),
+            APPS,
+        ],
+    );
+    every_metric(&saved, "saved funnel");
+    same(&saved, &["jobs", "week", "--json"], "saved funnel week");
+    same(
+        &saved,
+        &["jobs", "search-start", "--hours-per-week", "5"],
+        "search-start keeps the funnel",
+    );
+    let rising = ["jobs", "search-start", "--baseline-funnel", "1,2,3,4"];
+    let got = observe(&h, &rising, &Side::Native);
+    assert_eq!(got.code, Some(2), "a rising funnel");
+    assert!(got.stdout.is_empty() && got.events.is_empty());
     same(
         &h,
         &[

@@ -327,6 +327,29 @@ pub struct Settings {
     pub baseline_weeks: f64,
     pub cap_hours_week: f64,
     pub hours_per_week: f64,
+    /// The last search's counts per stage, set with `--baseline-funnel`.
+    pub baseline_funnel: Option<[i64; 4]>,
+}
+
+/// `_funnel_counts`: four nonnegative counts in descending stage order.
+pub fn funnel_counts(counts: &[i64]) -> Option<[i64; 4]> {
+    let counts: [i64; 4] = counts.try_into().ok()?;
+    (counts.iter().all(|n| *n >= 0) && counts.windows(2).all(|w| w[0] >= w[1])).then_some(counts)
+}
+
+/// A stored funnel that is not four such counts is dropped, as in Python.
+fn saved_funnel(value: Option<&Canon>) -> Option<[i64; 4]> {
+    let Some(Canon::Map(saved)) = value else {
+        return None;
+    };
+    let counts = FUNNEL
+        .iter()
+        .map(|stage| match get(saved, stage) {
+            Some(Canon::Int(n)) => n.to_string().parse().ok(),
+            _ => None,
+        })
+        .collect::<Option<Vec<i64>>>()?;
+    funnel_counts(&counts)
 }
 
 pub fn falsy(value: &Canon) -> bool {
@@ -363,10 +386,6 @@ pub fn settings(io: &Io) -> Option<Settings> {
         Canon::Map(pairs) => pairs,
         _ => Vec::new(),
     };
-    // The Python handler validates and preserves aggregate historical counts.
-    if get(&pairs, "baseline_funnel").is_some() {
-        return None;
-    }
     let num = |key: &str, default: f64| -> Option<f64> {
         let Some(value) = get(&pairs, key) else {
             return Some(default);
@@ -396,6 +415,7 @@ pub fn settings(io: &Io) -> Option<Settings> {
         baseline_weeks: num("baseline_weeks", BASELINE_WEEKS)?,
         cap_hours_week: num("cap_hours_week", CAP_HOURS_WEEK)?,
         hours_per_week: num("hours_per_week", HOURS_PER_WEEK)?,
+        baseline_funnel: saved_funnel(get(&pairs, "baseline_funnel")),
     })
 }
 
@@ -1096,7 +1116,9 @@ pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>, extras: &Extras
             ),
         ),
     ];
-    let prior = funnel(&apps, None, Some(since.min(before)));
+    let prior = s
+        .baseline_funnel
+        .unwrap_or_else(|| funnel(&apps, None, Some(since.min(before))));
     for (name, index, target, pivot, id) in [
         ("applied-to-screen", Some(0usize), 0.25, 0.2, "few-screens"),
         (

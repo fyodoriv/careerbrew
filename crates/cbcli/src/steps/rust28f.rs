@@ -40,8 +40,8 @@ use super::{run_page, Ctx};
 use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_career::search::{
-    civil, compute, dumps, float_repr, fmt_g, inputs, pct, py_day, settings, switch_blank, today,
-    Io, Parsed2, Settings, CAP_HOURS_WEEK, J,
+    civil, compute, dumps, float_repr, fmt_g, funnel_counts, funnel_json, inputs, pct, py_day,
+    settings, switch_blank, today, Io, Parsed2, Settings, CAP_HOURS_WEEK, J,
 };
 pub(super) use careerbrew_career::stored::py_round;
 use careerbrew_career::when;
@@ -382,6 +382,7 @@ fn start_values(
             baseline_weeks: bw,
             cap_hours_week: cap,
             hours_per_week: hpw,
+            baseline_funnel: cur.baseline_funnel,
         },
         started,
     })
@@ -390,13 +391,16 @@ fn start_values(
 /// Writes the settings and emits `search.start`.
 fn write_start(ctx: &Ctx, io: &Io, s: &Start) -> Option<()> {
     let st = &s.settings;
-    let value = J::map(vec![
+    let mut value = J::map(vec![
         ("started", J::Str(civil(s.started))),
         ("baseline_hours", J::Float(st.baseline_hours)),
         ("baseline_weeks", J::Float(st.baseline_weeks)),
         ("cap_hours_week", J::Float(st.cap_hours_week)),
         ("hours_per_week", J::Float(st.hours_per_week)),
     ]);
+    if let (J::Map(fields), Some(counts)) = (&mut value, st.baseline_funnel) {
+        fields.push(("baseline_funnel".into(), funnel_json(counts)));
+    }
     io.store()
         .write_json(&io.jobs("search.json")?, &value.canon())
         .ok()?;
@@ -413,11 +417,30 @@ fn write_start(ctx: &Ctx, io: &Io, s: &Start) -> Option<()> {
 }
 
 fn search_start(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
-    if args.text("baseline_funnel").is_some() {
-        return None;
-    }
+    // `int(part)` for each part; None keeps a spelling only Python reads.
+    let counts = match args.text("baseline_funnel") {
+        None => None,
+        Some(text) if text.contains('_') || !text.is_ascii() => return None,
+        Some(text) => {
+            let counts = text
+                .split(',')
+                .map(|part| part.trim().parse())
+                .collect::<Result<Vec<i64>, _>>()
+                .ok()
+                .and_then(|counts| funnel_counts(&counts));
+            let Some(counts) = counts else {
+                return Some(Outcome {
+                    stdout: String::new(),
+                    stderr: "error: baseline funnel needs four nonnegative counts in descending stage order: applied,screen,onsite,offer\n".into(),
+                    code: 2,
+                    emit_event: false,
+                });
+            };
+            Some(counts)
+        }
+    };
     let kept = args.text("date").is_none() && settings(io)?.started.is_some();
-    let s = start_values(
+    let mut s = start_values(
         ctx,
         io,
         args.text("date"),
@@ -425,6 +448,7 @@ fn search_start(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
         args.text("baseline_weeks"),
         args.text("hours_per_week"),
     )?;
+    s.settings.baseline_funnel = counts.or(s.settings.baseline_funnel);
     let st = &s.settings;
     let head = if kept {
         format!(
