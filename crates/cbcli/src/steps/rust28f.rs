@@ -9,26 +9,11 @@
 //! (`super::run_page`).
 //!
 //! Refused (exit 64, Python runs them):
-//! - without `--json`: a team settings layer, or a zone the page clock could
+//! - a team settings layer, or for a run page a zone the page clock could
 //!   read differently.
-//! - a folder with any `tutor/` file or a teach log: card reviews, drill and
-//!   exercise attempts and lessons add hours and practice numbers through the
-//!   tutor modules, which stay Python. With neither, every clock is empty and
-//!   both practice numbers are 0.
-//! - a bad date or number, a cap under the plan's week,
-//!   and any value Python would read or print in a way
-//!   this module does not copy byte for byte (a non-ISO date Python still
-//!   parses, a non-ASCII company, a float outside the plain `repr` range).
-//! - `jobs hours` for a day before a set start (a note says no total counts
-//!   it, issue 767).
-//! - a folder with a saved job-switch plan (`out/reports/job-switch-*.json`):
-//!   its weeks set the hours and weeks target (issue 534), and reading that
-//!   plan stays Python (`center.switch`). Without one the target is 3x the
-//!   baseline and `target_source` is "factor".
-//!
-//! - a folder with a career-ops tracker (`career-ops/data/applications.md`
-//!   or `career-ops/applications.md`): its rows join the funnel (issue 715),
-//!   and reading them stays Python (`career_ops.applications`).
+//! - a number with digit separators or non-ASCII digits, an ISO week date,
+//!   and any stored value Python would read or print in a way this module
+//!   does not copy byte for byte (a float outside the plain `repr` range).
 //!
 //! Every refusal comes before any write.
 //!
@@ -313,33 +298,43 @@ fn emit(ctx: &Ctx, event: &str, fields: Vec<(&str, J)>) -> Option<()> {
 
 // ---------- commands ----------
 
-/// `float(text)` for a plain decimal CLI value in [low, high]; None refuses.
-fn number(text: Option<&str>, low: f64, high: f64) -> Option<Option<f64>> {
+/// A CLI value, or the `SearchError` text Python prints for it. The outer
+/// None keeps a spelling only Python reads.
+type Read<T> = Option<Result<T, String>>;
+
+/// `search._number` for an ASCII spelling without digit separators.
+fn number(text: Option<&str>, name: &str, low: f64, high: f64) -> Read<Option<f64>> {
     let Some(text) = text else {
-        return Some(None);
+        return Some(Ok(None));
     };
-    let (int, frac) = text.split_once('.').unwrap_or((text, "0"));
-    let digits = |s: &str| !s.is_empty() && s.len() <= 9 && s.bytes().all(|b| b.is_ascii_digit());
-    if !digits(int) || !digits(frac) {
+    if !text.is_ascii() || text.contains('_') {
         return None;
     }
-    let n: f64 = text.parse().ok()?;
-    if !(low..=high).contains(&n) {
-        return None;
+    let Ok(n) = text.trim().parse::<f64>() else {
+        return Some(Err(format!("{name} must be a number")));
+    };
+    if !n.is_finite() || !(low..=high).contains(&n) {
+        let (low, high) = (fmt_g(low)?, fmt_g(high)?);
+        return Some(Err(format!("{name} must be between {low} and {high}")));
     }
     float_repr(n)?;
-    Some(Some(n))
+    Some(Ok(Some(n)))
 }
 
-/// A `--date` value: None refuses (a bad date is an error in Python).
-fn arg_day(text: Option<&str>, today: i64) -> Option<i64> {
-    match text {
-        None => Some(today),
-        Some(t) => match py_day(t)? {
-            Parsed2::Day(d) => Some(d),
-            Parsed2::Bad => None,
-        },
-    }
+/// A `--date` value, also in the compact `YYYYMMDD` form.
+fn arg_day(text: Option<&str>, today: i64) -> Read<i64> {
+    let Some(text) = text.filter(|text| !text.is_empty()) else {
+        return Some(Ok(today));
+    };
+    let compact = (text.len() == 8 && text.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| format!("{}-{}-{}", &text[..4], &text[4..6], &text[6..]));
+    Some(match py_day(compact.as_deref().unwrap_or(text))? {
+        Parsed2::Day(day) => Ok(day),
+        Parsed2::Bad => Err(format!(
+            "not a date: use YYYY-MM-DD (got {})",
+            careerbrew_career::py::repr(text)
+        )),
+    })
 }
 
 /// The new settings `search.start` writes (validated, nothing written).
@@ -355,28 +350,41 @@ fn start_values(
     bh: Option<&str>,
     bw: Option<&str>,
     hpw: Option<&str>,
-) -> Option<Start> {
+) -> Read<Start> {
     let today = today(&ctx.root)?;
     let cur = settings(io)?;
+    let day = day.filter(|day| !day.is_empty());
+    let given = match arg_day(day, today)? {
+        Ok(given) => given,
+        Err(message) => return Some(Err(message)),
+    };
+    // A start in the future is refused (issue 399).
+    if day.is_some() && given > today {
+        return Some(Err("search start cannot be in the future".into()));
+    }
     // Without `--date`, a start already set stays (issue 827).
     let started = match (day, cur.started) {
-        (None, Some(d)) => d,
-        _ => arg_day(day, today)?,
+        (None, Some(set)) => set,
+        _ => given,
     };
-    // A start in the future is refused (issue 399); Python prints the refusal.
-    if day.is_some() && started > today {
-        return None;
+    macro_rules! value {
+        ($text:expr, $name:expr, $low:expr, $high:expr) => {
+            match number($text, $name, $low, $high)? {
+                Ok(value) => value,
+                Err(message) => return Some(Err(message)),
+            }
+        };
     }
-    let bh = number(bh, 1.0, 5000.0)?.unwrap_or(cur.baseline_hours);
-    let bw = number(bw, 1.0, 260.0)?.unwrap_or(cur.baseline_weeks);
-    let pace = number(hpw, 0.5, MAX_HOURS_PER_WEEK)?;
+    let pace = value!(hpw, "hours per week", 0.5, MAX_HOURS_PER_WEEK);
+    let bh = value!(bh, "baseline hours", 1.0, 5000.0).unwrap_or(cur.baseline_hours);
+    let bw = value!(bw, "baseline weeks", 1.0, 260.0).unwrap_or(cur.baseline_weeks);
     let cap = pace.map_or(cur.cap_hours_week, |hours| CAP_HOURS_WEEK.max(hours));
     let hpw = pace.unwrap_or(cur.hours_per_week);
     for value in [bh, bw, hpw, cap] {
         float_repr(value)?;
         fmt_g(value)?;
     }
-    Some(Start {
+    Some(Ok(Start {
         settings: Settings {
             started: Some(started),
             baseline_hours: bh,
@@ -386,7 +394,33 @@ fn start_values(
             baseline_funnel: cur.baseline_funnel,
         },
         started,
-    })
+    }))
+}
+
+/// `--baseline-funnel`: `int(part)` for each part, then `_funnel_counts`.
+/// The count type is what `funnel_counts` returns.
+fn arg_funnel(text: &str) -> Read<[i64; 4]> {
+    if text.contains('_') || !text.is_ascii() {
+        return None;
+    }
+    let parts: Result<Vec<i64>, _> = text.split(',').map(|part| part.trim().parse()).collect();
+    let Ok(parts) = parts else {
+        return Some(Err(
+            "baseline funnel needs four integer counts: applied,screen,onsite,offer".into(),
+        ));
+    };
+    Some(funnel_counts(&parts).ok_or_else(|| {
+        "baseline funnel needs four nonnegative counts in descending stage order: applied,screen,onsite,offer".into()
+    }))
+}
+
+fn search_error(ctx: &Ctx, command: &str, message: &str) -> Option<Outcome> {
+    Some(super::rust14::cli_error(
+        ctx,
+        command,
+        "searcherror",
+        message,
+    ))
 }
 
 /// Writes the settings and emits `search.start`.
@@ -418,38 +452,24 @@ fn write_start(ctx: &Ctx, io: &Io, s: &Start) -> Option<()> {
 }
 
 fn search_start(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
-    // `int(part)` for each part; None keeps a spelling only Python reads.
-    let counts = match args.text("baseline_funnel") {
-        None => None,
-        Some(text) if text.contains('_') || !text.is_ascii() => return None,
-        Some(text) => {
-            let counts = text
-                .split(',')
-                .map(|part| part.trim().parse())
-                .collect::<Result<Vec<i64>, _>>()
-                .ok()
-                .and_then(|counts| funnel_counts(&counts));
-            let Some(counts) = counts else {
-                return Some(Outcome {
-                    stdout: String::new(),
-                    stderr: "error: baseline funnel needs four nonnegative counts in descending stage order: applied,screen,onsite,offer\n".into(),
-                    code: 2,
-                    emit_event: false,
-                });
-            };
-            Some(counts)
-        }
-    };
     let kept = args.text("date").is_none() && settings(io)?.started.is_some();
-    let mut s = start_values(
+    let mut s = match start_values(
         ctx,
         io,
         args.text("date"),
         args.text("baseline_hours"),
         args.text("baseline_weeks"),
         args.text("hours_per_week"),
-    )?;
-    s.settings.baseline_funnel = counts.or(s.settings.baseline_funnel);
+    )? {
+        Ok(start) => start,
+        Err(message) => return search_error(ctx, "jobs.search-start", &message),
+    };
+    if let Some(text) = args.text("baseline_funnel") {
+        match arg_funnel(text)? {
+            Ok(counts) => s.settings.baseline_funnel = Some(counts),
+            Err(message) => return search_error(ctx, "jobs.search-start", &message),
+        }
+    }
     let st = &s.settings;
     let head = if kept {
         format!(
@@ -475,16 +495,25 @@ fn hours(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     if !KINDS.contains(&kind) {
         return None;
     }
-    let h = number(Some(args.text("hours")?), 0.05, 16.0)??;
-    let h = py_round(h, 2);
-    let day = arg_day(args.text("date"), today(&ctx.root)?)?;
-    // A day before a set start prints a note (issue 767), which stays Python.
-    if settings(io)?.started.is_some_and(|s| day < s) {
-        return None;
-    }
+    let h = match number(Some(args.text("hours")?), "hours", 0.05, 16.0)? {
+        Ok(h) => py_round(h?, 2),
+        Err(message) => return search_error(ctx, "jobs.hours", &message),
+    };
+    let day = match arg_day(args.text("date"), today(&ctx.root)?)? {
+        Ok(day) => day,
+        Err(message) => return search_error(ctx, "jobs.hours", &message),
+    };
+    // Issue 767: the row is kept, but no total counts a day before the start.
+    let started = settings(io)?.started.filter(|started| day < *started);
     let day = civil(day);
     let at = when::iso_seconds(&py_now_utc(ctx)?);
-    let line = format!("logged {} h {kind} on {day}\n", fmt_g(h)?);
+    let mut line = format!("logged {} h {kind} on {day}\n", fmt_g(h)?);
+    if let Some(started) = started {
+        line.push_str(&format!(
+            "note: {day} is before the search start {}, so no total counts it; to count it: careerbrew jobs search-start --date {day}\n",
+            civil(started)
+        ));
+    }
     float_repr(h)?;
     let row = J::map(vec![
         ("day", J::Str(day)),
@@ -1181,7 +1210,8 @@ fn strategy_weeks(rows: &[SwitchWeek]) -> Option<Vec<Planned>> {
 /// `cli.main` on a `SearchError` from `jobs plan`.
 fn plan_stop(ctx: &Ctx, terms: &[String], message: &str) -> Outcome {
     let message = super::say_text(message, terms);
-    super::rust14::cli_error(ctx, "jobs.plan", "searcherror", &message)
+    let message = message.strip_suffix('\n').unwrap_or(&message);
+    super::rust14::cli_error(ctx, "jobs.plan", "searcherror", message)
 }
 
 /// `runs.search_plan` (`started` is the week-1 day; a preview saves nothing).
@@ -1300,9 +1330,13 @@ fn plan(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> 
                 ));
             };
             let since = rows.first()?.day;
-            if let Some(day) = given {
-                if arg_day(Some(day), today)? != since {
-                    return Some(plan_stop(ctx, terms, "the start date differs from the saved strategy; update the strategy or omit --start"));
+            if let Some(day) = given.filter(|day| !day.is_empty()) {
+                match arg_day(Some(day), today)? {
+                    Ok(day) if day == since => {}
+                    Ok(_) => {
+                        return Some(plan_stop(ctx, terms, "the start date differs from the saved strategy; update the strategy or omit --start"));
+                    }
+                    Err(message) => return Some(plan_stop(ctx, terms, &message)),
                 }
             }
             (strategy_weeks(&rows)?, since, true)
@@ -1312,9 +1346,12 @@ fn plan(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> 
                 return Some(plan_stop(ctx, terms, "jobs/preferences-2027.yaml disables the starter plan even when empty. No strategy with dated weeks was found. Ask your agent to use careerbrew-switch-strategy to save dated weeks with hours, then rerun careerbrew jobs plan."));
             }
             let since = match (given, cur.started) {
-                (Some(day), _) => arg_day(Some(day), today)?,
-                (None, Some(day)) => day,
-                (None, None) => today,
+                (Some(day), _) if !day.is_empty() => match arg_day(Some(day), today)? {
+                    Ok(day) => day,
+                    Err(message) => return Some(plan_stop(ctx, terms, &message)),
+                },
+                (_, Some(day)) => day,
+                (_, None) => today,
             };
             (starter_weeks(since, &practice), since, false)
         }
@@ -1355,14 +1392,7 @@ fn plan(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> 
                 "search start cannot be in the future",
             ));
         }
-        Some(start_values(
-            ctx,
-            io,
-            Some(&civil(since)),
-            None,
-            None,
-            None,
-        )?)
+        Some(start_values(ctx, io, Some(&civil(since)), None, None, None)?.ok()?)
     } else {
         None
     };

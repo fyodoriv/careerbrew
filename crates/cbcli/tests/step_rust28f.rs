@@ -141,12 +141,12 @@ fn search_start_matches_python() {
         &["jobs", "search-start", "--baseline-hours", "300"],
         "search-start keeps the start",
     );
-    refused(
+    same(
         &h,
         &["jobs", "search-start", "--date", "2026-02-30"],
         "search-start bad date",
     );
-    refused(
+    same(
         &h,
         &["jobs", "search-start", "--date", "2026-12-01"],
         "future search start",
@@ -156,12 +156,12 @@ fn search_start_matches_python() {
         &["jobs", "search-start", "--hours-per-week", "10"],
         "search-start raises the cap for a longer weekly pace",
     );
-    refused(
+    same(
         &h,
         &["jobs", "search-start", "--hours-per-week", "169"],
         "search-start refuses more hours than a week contains",
     );
-    refused(
+    same(
         &h,
         &["jobs", "search-start", "--baseline-hours", "1e2"],
         "search-start odd number",
@@ -192,24 +192,44 @@ fn hours_matches_python() {
         &["jobs", "hours", "0.5", "--kind", "interview"],
         "hours fresh",
     );
-    refused(&h, &["jobs", "hours", "17"], "hours over the range");
-    // Issue 767: a day before a set start prints a note, in Python.
+    same(&h, &["jobs", "hours", "17"], "hours over the range");
+    // Issue 767: a day before a set start prints a note.
     let set = home("rust28f-hours-set", &[ZONE, PLAIN, SETTINGS]);
     same(
         &set,
         &["jobs", "hours", "1", "--date", "2026-10-05"],
         "hours on the start day",
     );
-    refused(
+    same(
         &set,
         &["jobs", "hours", "1", "--date", "2026-10-04"],
         "hours before the start",
     );
-    refused(&h, &["jobs", "hours", "abc"], "hours not a number");
-    refused(
+    same(&h, &["jobs", "hours", "abc"], "hours not a number");
+    same(
         &h,
         &["jobs", "hours", "1", "--date", "2026-13-01"],
         "hours bad date",
+    );
+    same(
+        &h,
+        &["jobs", "hours", "1", "--date", "20261120"],
+        "hours compact date",
+    );
+    same(
+        &h,
+        &["jobs", "search-start", "--date", "20261005"],
+        "search-start compact date",
+    );
+    same(
+        &h,
+        &["jobs", "search-start", "--baseline-funnel", "9,4,2,x"],
+        "search-start funnel not a number",
+    );
+    same(
+        &h,
+        &["jobs", "search-start", "--baseline-funnel", "1,2,3,4"],
+        "search-start funnel order",
     );
 }
 
@@ -311,7 +331,7 @@ fn plan_matches_python() {
         &["jobs", "plan", "--json", "--start", "2026-11-23"],
         "plan json restart",
     );
-    refused(
+    same(
         &h,
         &["jobs", "plan", "--json", "--start", "2026-12-07"],
         "future plan start",
@@ -322,7 +342,7 @@ fn plan_matches_python() {
         &["jobs", "plan", "--start", "2026-11-23"],
         "plan page restart",
     );
-    refused(
+    same(
         &h,
         &["jobs", "plan", "--json", "--start", "nope"],
         "plan bad start",

@@ -184,7 +184,11 @@ interview;prep.check;jobs.interview-gaps,"Two company files match this name, so 
 interview;prep.check;jobs.interview-gaps,"The interview or preparation record has invalid fields, so review its stored format before retrying.",crates/cbcli/src/steps/rust19.rs::prep_check;crates/cbcli/src/steps/rust19.rs::run,rare,refuse,
 jobs.log;jobs.choose;jobs.unchoose,Existing search records or destination state prevent a safe write,crates/cbcli/src/steps/rust19.rs::run,state,done,#1938
 jobs.log;jobs.choose;jobs.unchoose,"A career-ops report or job-search file cannot be read, so fix it with careerbrew data edit and run careerbrew doctor.",crates/cbcli/src/steps/rust19.rs::jobs_stop,rare,refuse,
-jobs.search-start;jobs.hours;jobs.metric;jobs.week;jobs.plan,"Active search history, application data, calendar or supported plan beyond the native starter",crates/cbcli/src/steps/rust28f.rs::run,normal,port,#1837
+jobs.search-start;jobs.hours;jobs.metric;jobs.week;jobs.plan,"Active search history, application data, calendar or supported plan beyond the native starter",crates/cbcli/src/steps/rust28f.rs::run,normal,done,#1938
+jobs.plan,"Job-search plans do not read team settings, so remove the team settings file and run careerbrew jobs plan again.",crates/cbcli/src/steps/rust28f.rs::run,state,refuse,
+jobs.week;jobs.plan,"The timezone setting cannot date a run page, so set a standard zone name with careerbrew config set timezone.",crates/cbcli/src/steps/rust28f.rs::week;crates/cbcli/src/steps/rust28f.rs::plan,state,refuse,
+jobs.search-start;jobs.hours,"Type the number with plain digits and at most one decimal point.",crates/cbcli/src/steps/rust28f.rs::number,rare,refuse,
+jobs.search-start;jobs.hours;jobs.plan,"Give the date as YYYY-MM-DD.",crates/cbcli/src/steps/rust28f.rs::arg_day,rare,refuse,
 jobs.metric;jobs.week,"A saved practice or job-switch file cannot be read, so fix it with careerbrew data edit and run careerbrew doctor.",crates/cbcli/src/steps/rust28f.rs::practice_stop,rare,refuse,
 jobs.plan;jobs.metric,"The saved jobs_weakest_first or jobs_last_funnel setting is not valid, so set it again with careerbrew config set.",crates/cbcli/src/steps/rust28f.rs::setting_stop,state,refuse,
 jobs.strategy,Saved strategy inputs requiring a source or plan beyond the native builder,crates/cbcli/src/steps/rust19_strategy.rs::run,normal,port,#1837
