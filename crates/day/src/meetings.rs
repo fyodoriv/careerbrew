@@ -167,9 +167,7 @@ fn plain_ics(text: &str) -> bool {
         .replace("\n\t", "");
     unfolded.starts_with("BEGIN:VCALENDAR")
         && unfolded.lines().all(|line| {
-            !["DURATION", "EXRULE"]
-                .iter()
-                .any(|name| line.starts_with(name))
+            !line.starts_with("EXRULE")
                 && !line.contains(";RANGE=")
                 && !lower_name(line)
                 // Python unescapes text values.
@@ -320,7 +318,6 @@ mod tests {
             "DTSTART;TZID=America/Toronto:20261130T100000"
         )));
         for line in [
-            "DURATION:PT1H",
             "EXRULE:FREQ=DAILY",
             "rrule:FREQ=DAILY",
             "DTSTART;tzid=America/Toronto:20261130T100000",

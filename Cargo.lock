@@ -482,6 +482,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "icalendar",
+ "iso8601",
  "libc",
  "regex",
  "rrule",

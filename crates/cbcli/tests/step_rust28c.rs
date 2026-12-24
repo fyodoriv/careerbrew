@@ -166,7 +166,7 @@ fn a_remote_calendar_with_extra_dates_matches_python() {
         "BEGIN:VEVENT",
         "UID:synthetic-series",
         "DTSTART:20261124T100000Z",
-        "DTEND:20261124T110000Z",
+        "DURATION:PT1H",
         "RRULE:FREQ=WEEKLY;COUNT=3",
         "RDATE:20261130T100000Z,20261130T140000Z",
         "EXDATE:20261130T140000Z",
@@ -200,7 +200,13 @@ fn a_remote_calendar_with_extra_dates_matches_python() {
         "SYNTHETIC_ICS",
         &format!("http://{address}/calendar.ics"),
     );
-    for args in [&["day", "plan"][..], &["day", "next"], &["work", "focus"]] {
+    for args in [
+        &["day", "plan"][..],
+        &["day", "next"],
+        &["work", "focus"],
+        &["day", "pm-grade", "--json"],
+        &["day", "send", "--via", "email"],
+    ] {
         let (want, _) = compare_live(&home, args, true, "remote calendar with an extra date");
         if args[1] == "plan" {
             assert!(want.stdout.contains(": 1 meeting(s),"), "{want:?}");

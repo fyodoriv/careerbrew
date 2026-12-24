@@ -119,6 +119,36 @@ fn occurrence(
     }
 }
 
+/// RFC 5545 durations allow weeks or whole days, hours, minutes and seconds.
+fn ics_duration(text: &str) -> Result<Duration> {
+    let invalid = || SourceError::value("bad calendar duration");
+    let text = text.strip_prefix('+').unwrap_or(text);
+    if !text
+        .bytes()
+        .all(|byte| byte.is_ascii_digit() || b"PWDTHMS".contains(&byte))
+        || !text.bytes().any(|byte| byte.is_ascii_digit())
+        || text.ends_with('T')
+    {
+        return Err(invalid());
+    }
+    let (remainder, parsed) =
+        iso8601::parsers::parse_duration(text.as_bytes()).map_err(|_| invalid())?;
+    if !remainder.is_empty() {
+        return Err(invalid());
+    }
+    match parsed {
+        iso8601::Duration::Weeks(_)
+        | iso8601::Duration::YMDHMS {
+            year: 0,
+            month: 0,
+            millisecond: 0,
+            ..
+        } => {}
+        _ => return Err(invalid()),
+    }
+    Duration::from_std(parsed.into()).map_err(|_| invalid())
+}
+
 fn occurrences(
     event: &Component,
     tz: Tz,
@@ -139,8 +169,27 @@ fn occurrences(
                 .ok_or_else(|| SourceError::value("bad event end"))?
                 .0
         }
-        None if all_day => start + Duration::days(1),
-        None => start,
+        None => {
+            let duration = property_text(event, "DURATION")
+                .map(|text| ics_duration(&text))
+                .transpose()?
+                .unwrap_or_else(|| {
+                    if all_day {
+                        Duration::days(1)
+                    } else {
+                        Duration::zero()
+                    }
+                });
+            let end = start
+                .naive_local()
+                .checked_add_signed(duration)
+                .ok_or_else(|| SourceError::value("calendar duration ends out of range"))?;
+            start
+                .timezone()
+                .from_local_datetime(&end)
+                .earliest()
+                .ok_or_else(|| SourceError::value("no such local calendar time"))?
+        }
     };
     // Python swaps reversed ends.
     if end < start {
@@ -154,8 +203,7 @@ fn occurrences(
     if rule.is_some() && start.timezone() != end.timezone() {
         return Err(SourceError::value("series ends in another time zone"));
     }
-    let wall = rule
-        .is_some()
+    let wall = (rule.is_some() || all_day || prop(event, "DURATION").is_some())
         .then(|| end.naive_local() - start.naive_local());
     let mut set = match rule {
         Some(rule) => rule
