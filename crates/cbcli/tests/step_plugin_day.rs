@@ -286,6 +286,26 @@ fn team_home(default: &str, personal: &str, tasks: bool) -> Home {
 }
 
 #[test]
+fn wrap_with_a_business_grant_matches_python() {
+    let manifest = format!(
+        "{HEAD}team_settings: teams.yaml\nsettings_defaults:\n  work_end: '15:00'\npolicy:\n  agent_may_read_business: true\n"
+    );
+    let home = written_home(&[LOCK, TEAMS, (MANIFEST, &manifest), SETTINGS]);
+    for args in [
+        &["day", "wrap", "--json"][..],
+        &["day", "wrap", "--hold"],
+        &["day", "wrap", "--at", "16:30"],
+    ] {
+        assert_same(
+            &home,
+            args,
+            true,
+            "team wrap with an explicit business grant",
+        );
+    }
+}
+
+#[test]
 fn a_teams_wrap_hold_matches_python_and_is_saved() {
     let h = plugin_home(
         "team_settings: teams.yaml\nsettings_defaults:\n  work_end: '15:00'\n  notify_min_priority: 2",

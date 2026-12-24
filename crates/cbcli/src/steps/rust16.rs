@@ -97,7 +97,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         || name.starts_with("work.promise.")
         || matches!(
             name,
-            "day.suggest" | "day.suggestions" | "day.accept-all" | "day.dismiss-all"
+            "day.wrap" | "day.suggest" | "day.suggestions" | "day.accept-all" | "day.dismiss-all"
         );
     if checked_plugin && ctx.plugins_present() {
         if ctx.incomplete_feed_plugins() {
@@ -2782,9 +2782,9 @@ fn inbox_not_saved(ctx: &Ctx, command: &str, kind: ErrorKind, terms: &[String]) 
     super::said(outcome, terms, Said::One)
 }
 
-/// The local time and the same instant in UTC, after `pin_clock`.
+/// The local time and the same instant in UTC for the inbox.
 pub(crate) fn inbox_now(root: &Path) -> Option<(String, chrono::DateTime<chrono::Utc>)> {
-    pin_clock(root)?;
+    pin_local_clock(root)?;
     let now = local_stamp();
     let utc = chrono::DateTime::parse_from_rfc3339(&now)
         .ok()?

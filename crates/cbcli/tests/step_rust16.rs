@@ -2690,6 +2690,41 @@ fn day_suggest_matches_python() {
 }
 
 #[test]
+fn a_saved_suggestion_keeps_numeric_metadata_on_a_clock_change_day() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "suggestion-clock-change",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-team"]],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: America/Toronto\n"),
+            (
+                "day/suggestions.jsonl",
+                "{\"origin\": \"plugin:demo-team\", \"plugin\": \"demo-team\", \"ref\": \"previous\", \"what\": \"Synthetic item\", \"why\": \"For review\", \"accept\": \"Review it\", \"task\": \"\", \"link\": \"\", \"at\": \"2027-03-13T09:00:00-05:00\", \"score\": 1.5}\n",
+            ),
+        ],
+    });
+    with_env(&mut home, "CAREERBREW_NOW", "2027-03-14T09:00:00");
+    assert_same(
+        &home,
+        &[
+            "day",
+            "suggest",
+            "--plugin",
+            "demo-team",
+            "--what",
+            "Review synthetic notes",
+            "--why",
+            "Confirm the summary",
+            "--accept",
+            "Open the notes",
+        ],
+        true,
+        "saved suggestion on a clock-change day",
+    );
+}
+
+#[test]
 fn day_suggest_refuses_what_it_cannot_match() {
     strict(NOW);
     native_refuses(
