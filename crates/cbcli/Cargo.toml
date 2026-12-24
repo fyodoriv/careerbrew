@@ -52,7 +52,9 @@ tempfile = "=3.23.0"
 regex = "=1.13.2"
 wait-timeout = "=0.2.1"
 rpassword = "=7.5.5"
+unicode-normalization = "=0.1.26"
 
 [dev-dependencies]
+rustls = { version = "=0.23.47", default-features = false, features = ["ring", "std", "tls12"] }
 proc-macro2 = "=1.0.107"
 syn = { version = "=2.0.119", features = ["full"] }

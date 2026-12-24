@@ -9,6 +9,7 @@ publish = false
 regex = "=1.13.2"
 careerbrew-vault = { path = "../vault" }
 careerbrew-setup = { path = "../setup" }
+careerbrew-sources = { path = "../sources" }
 careerbrew-policy = { path = "../policy" }
 careerbrew-projects = { path = "../projects" }
 careerbrew-tutor = { path = "../tutor" }

@@ -185,6 +185,12 @@ items:
     rubric: llm-system-design
     teach: "A shared gateway owns keys, limits, logging, cost per team, fallbacks and caching. Name its users, its contract, what it must never log, and what happens when it is down."
     prompt: "Design one shared way for many teams in a company to call models."
+  - id: ai-sd-host-1
+    topic: llm system design
+    round: system-design
+    rubric: llm-system-design
+    teach: "A cloud host runs and scales your agent and gives it an identity. Its rights, state, tests and way back stay your job. Say which host you pick and why, where each conversation is saved, what the agent may reach, and how you stop it."
+    prompt: "An agent works on one laptop. Design how it runs on a cloud AI host for 2,000 people, so that it survives a restart, reads only what each person may read, and can go back to the last version in minutes."
   - id: ai-sd-search-1
     topic: llm system design
     round: system-design

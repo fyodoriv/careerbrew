@@ -1,11 +1,19 @@
 //! `cargo xtask ai-coverage`: is every AI engineering area ready to study (docs/ai-engineering.md)?
 use careerbrew_setup::value::yaml_read;
+use chrono::NaiveDate;
 use serde_json::Value;
 use std::{collections::HashSet, fs, path::Path, process::ExitCode};
 
 const COURSE: &str = "knowledge/curricula/ai-engineering";
 const OPEN: &[&str] = &["MIT", "Apache-2.0", "CC-BY-SA-4.0"];
 const AREAS: usize = 10;
+/// The platform around an agent. Each topic needs something the learner is graded on.
+const PLATFORM: [&str; 4] = [
+    "mcp-servers",
+    "agent-memory",
+    "llm-gateways",
+    "cloud-ai-hosting",
+];
 
 fn rows(v: &Value) -> &[Value] {
     v.as_array().map(Vec::as_slice).unwrap_or_default()
@@ -69,16 +77,116 @@ fn check_links(guides: &Value, areas: &[Value], exercises: &[Value]) -> Result<(
     Ok(())
 }
 
-/// One report line per area and the number of ready areas.
-fn report(root: &Path) -> Result<(Vec<String>, usize), String> {
+/// Why a card's `sources` do not hold up, or None: at least one row, each with an `https://` page
+/// and the day someone read it.
+fn source_problem(card: &Value) -> Option<String> {
+    let sources = rows(&card["sources"]);
+    if sources.is_empty() {
+        return Some("no source".into());
+    }
+    for source in sources {
+        let url = text(&source["url"]);
+        let host = url
+            .strip_prefix("https://")
+            .and_then(|rest| rest.split('/').next())
+            .unwrap_or_default();
+        let named = host.contains('.') && host.split('.').all(|part| !part.is_empty());
+        if !named || url.contains(char::is_whitespace) {
+            return Some(format!("'{url}' is not an https:// page"));
+        }
+        let day = text(&source["checked"]);
+        if day.len() != 10 || NaiveDate::parse_from_str(day, "%Y-%m-%d").is_err() {
+            return Some(format!("'{url}' has no check date (YYYY-MM-DD)"));
+        }
+    }
+    None
+}
+
+/// The count of course cards with a source, and one line per card without one.
+fn check_sources(areas: &[Value], cards: &[Value]) -> (Vec<String>, bool) {
+    let course = cards
+        .iter()
+        .flat_map(|deck| rows(&deck["cards"]))
+        .filter(|card| {
+            let tags = rows(&card["tags"]);
+            areas.iter().any(|area| tags.contains(&area["card_tag"]))
+        })
+        .collect::<Vec<_>>();
+    let bad = course
+        .iter()
+        .filter_map(|card| {
+            source_problem(card).map(|why| format!("card {}: {why}", text(&card["id"])))
+        })
+        .collect::<Vec<_>>();
+    let good = course.len() - bad.len();
+    let ok = bad.is_empty();
+    let mut lines = vec![format!("card sources: {good} of {}", course.len())];
+    lines.extend(bad);
+    (lines, ok)
+}
+
+/// One line per platform topic with its count of graded items: exercises with tests and drills
+/// with a rubric (`drills` holds only those). False when a topic has none.
+fn check_platform(
+    topics: &[Value],
+    exercises: &[Value],
+    drills: &[Value],
+) -> Result<(Vec<String>, bool), String> {
+    let mut lines = Vec::new();
+    let mut ok = true;
+    for id in PLATFORM {
+        let mut graded = HashSet::new();
+        for topic in topics.iter().filter(|topic| text(&topic["id"]) == id) {
+            for item in rows(&topic["graded"]) {
+                let exercise = exercises
+                    .iter()
+                    .any(|e| e["id"] == *item && !rows(&e["tests"]).is_empty());
+                let drill = drills.iter().any(|d| d["id"] == *item);
+                if text(item).is_empty() || !(exercise || drill) {
+                    return Err(format!(
+                        "areas.yaml: {id}: '{}' is no exercise with tests and no drill with a rubric",
+                        text(item)
+                    ));
+                }
+                graded.insert(text(item));
+            }
+        }
+        ok &= !graded.is_empty();
+        lines.push(format!(
+            "topic {id}: graded items {}{}",
+            graded.len(),
+            if graded.is_empty() { " · missing" } else { "" }
+        ));
+    }
+    Ok((lines, ok))
+}
+
+/// A rubric grades an answer only when each criterion has an id and a text.
+fn has_criteria(rubric: &Value) -> bool {
+    let criteria = rows(&rubric["criteria"]);
+    !criteria.is_empty()
+        && criteria
+            .iter()
+            .all(|c| !text(&c["id"]).trim().is_empty() && !text(&c["text"]).trim().is_empty())
+}
+
+struct Report {
+    lines: Vec<String>,
+    ready: usize,
+    /// Every check outside the areas passes too.
+    ok: bool,
+}
+
+/// One line per area, then the platform topics and the card sources.
+fn report(root: &Path) -> Result<Report, String> {
     let course = root.join(COURSE);
-    let areas = read(&course.join("areas.yaml"))?;
+    let file = read(&course.join("areas.yaml"))?;
     let guides = read(&course.join("guides.yaml"))?;
     let drills = read(&root.join("knowledge/topics.yaml"))?;
     let exercises = folder(&root.join("knowledge/exercises"))?;
     let cards = folder(&root.join("knowledge/cards"))?;
     let concepts = read(&course.join("concepts.yaml"))?;
-    let areas = rows(&areas["areas"]);
+    let areas = rows(&file["areas"]);
     if areas.len() != AREAS {
         return Err(format!(
             "areas.yaml: {} areas, expected {AREAS}",
@@ -86,6 +194,16 @@ fn report(root: &Path) -> Result<(Vec<String>, usize), String> {
         ));
     }
     check_links(&guides, areas, &exercises)?;
+    let rubrics = folder(&root.join("knowledge/rubrics"))?;
+    let graded_drills = rows(&drills["items"])
+        .iter()
+        .filter(|drill| {
+            rubrics
+                .iter()
+                .any(|r| r["id"] == drill["rubric"] && has_criteria(r))
+        })
+        .cloned()
+        .collect::<Vec<_>>();
     let mut lines = Vec::new();
     let mut ready = 0;
     let mut area_ids = HashSet::new();
@@ -126,7 +244,11 @@ fn report(root: &Path) -> Result<(Vec<String>, usize), String> {
             worked |= text(&item["stage"]) == "worked";
         }
         let lesson = worked || own.first().is_some_and(|e| !text(&e["lesson"]).is_empty());
-        let drill_count = rows(&area["drills"]).len();
+        // Only a drill with a rubric can be graded, so only that one counts.
+        let drill_count = rows(&area["drills"])
+            .iter()
+            .filter(|id| graded_drills.iter().any(|drill| drill["id"] == **id))
+            .count();
         let card_count = cards
             .iter()
             .flat_map(|deck| rows(&deck["cards"]))
@@ -149,18 +271,26 @@ fn report(root: &Path) -> Result<(Vec<String>, usize), String> {
             if ok { "ready" } else { "not ready" },
         ));
     }
-    Ok((lines, ready))
+    let (platform, graded) =
+        check_platform(rows(&file["platform_topics"]), &exercises, &graded_drills)?;
+    let (sources, sourced) = check_sources(areas, &cards);
+    lines.extend(platform.into_iter().chain(sources));
+    Ok(Report {
+        lines,
+        ready,
+        ok: graded && sourced,
+    })
 }
 
-/// Exit 0: all areas ready; 1: fewer; 2: a file is missing or wrong.
+/// Exit 0: all areas ready, every platform topic graded and every card sourced; 1: not yet; 2: a file is missing or wrong.
 pub fn command(root: &Path) -> ExitCode {
     match report(root) {
-        Ok((lines, ready)) => {
+        Ok(Report { lines, ready, ok }) => {
             for line in lines {
                 println!("{line}");
             }
             println!("ready: {ready} of {AREAS} areas");
-            ExitCode::from(u8::from(ready < AREAS))
+            ExitCode::from(u8::from(ready < AREAS || !ok))
         }
         Err(error) => {
             eprintln!("ai-coverage: {error}");

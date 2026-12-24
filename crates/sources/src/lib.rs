@@ -120,7 +120,12 @@ pub fn secret_backend(reference: &str) -> Result<&'static str> {
 /// existing unrestricted policy; a malformed list is never read as unrestricted.
 pub fn allowed_hosts() -> Result<Option<Vec<String>>> {
     let policy = careerbrew_setup::plugins::effective_policy()?;
-    match field(&policy, "allowed_hosts") {
+    allowed_hosts_from_policy(&policy)
+}
+
+/// Read the host restriction from the same policy snapshot as the caller.
+pub fn allowed_hosts_from_policy(policy: &serde_json::Value) -> Result<Option<Vec<String>>> {
+    match field(policy, "allowed_hosts") {
         None | Some(serde_json::Value::Null) => Ok(None),
         Some(serde_json::Value::Array(hosts)) => hosts
             .iter()

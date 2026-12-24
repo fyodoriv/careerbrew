@@ -303,6 +303,13 @@ impl Context {
         Store::new(&self.root, encryption_env(), &self.keys)
     }
 
+    /// Detect a missing key before taking locks for an encrypted write.
+    pub fn missing_key_with_sealed_data(&self) -> bool {
+        self.store().encryption_enabled()
+            && !self.key_file.exists()
+            && crate::keyfile::has_sealed_data(&self.root)
+    }
+
     pub fn role(&self) -> Result<sync::Role, TransferError> {
         let store = self.store();
         let info = store.read_yaml(

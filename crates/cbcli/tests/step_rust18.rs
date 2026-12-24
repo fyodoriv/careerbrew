@@ -301,11 +301,6 @@ fn same_owned(home: &Home, args: &[String], label: &str) {
     same(home, &args, label);
 }
 
-fn refused_owned(home: &Home, args: &[String], label: &str) {
-    let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    refused(home, &args, label);
-}
-
 #[test]
 fn ladder_import_matches_python() {
     strict(NOW);
@@ -352,10 +347,10 @@ fn ladder_import_matches_python() {
         &import_args(&home, "bad.yaml"),
         "ladder.import invalid ladder",
     );
-    refused_owned(
+    same_owned(
         &home,
         &import_args(&home, "star.yaml"),
-        "ladder.import glob keyword (alias syntax)",
+        "ladder.import glob keyword",
     );
     same_owned(
         &home,
@@ -590,7 +585,7 @@ fn work_standup_saved_work_and_input_fallback() {
             ("work/standup-notes.json", "{}"),
         ],
     });
-    refused(
+    same(
         &notes,
         &["work", "standup"],
         "work.standup agent notes file",
@@ -680,6 +675,18 @@ fn standup_json_inputs_save_one_report() {
     assert!(html.contains("Shipped &lt;today&gt;"));
     assert!(html.contains("Checked status"));
     assert!(html.contains("merged"));
+    let snap = home.home.parent().unwrap().with_file_name("snap");
+    let snap_home = snap.join(home.home.file_name().unwrap());
+    std::fs::copy(
+        snap.join("data/rows.json"),
+        snap_home.join("standup-rows.json"),
+    )
+    .unwrap();
+    same(
+        &home,
+        &["work", "standup", "--rows", "~/standup-rows.json"],
+        "standup loads a home-relative row file",
+    );
     assert_refused(
         &home,
         &[
@@ -694,6 +701,68 @@ fn standup_json_inputs_save_one_report() {
     );
     assert!(!home.data.join("work/standup.json").exists());
     assert!(!home.data.join("work/standup-notes.json").exists());
+}
+
+#[test]
+fn standup_clears_notes_from_the_previous_window() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "standup-expired-notes",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("work/standup.json", r#"{"rows":[{"title":"Export"}]}"#),
+            (
+                "work/standup-notes.json",
+                r#"{"window":"2026-11-18T10:00:00+00:00","talk":{"Export":["Earlier note"]},"extra":[],"proof":null}"#,
+            ),
+        ],
+    });
+    same(&home, &["work", "standup"], "standup clears expired notes");
+    assert!(!home.data.join("work/standup-notes.json").exists());
+}
+
+#[test]
+fn standup_cleanup_keeps_notes_saved_while_building_the_report() {
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "standup-concurrent-notes",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("work/standup.json", ROWS),
+            ("work/standup-notes.json", "{}"),
+        ],
+    });
+    let path = home.data.join("work/standup-notes.json");
+    let lock = careerbrew_vault::lock::acquire_parent(&path).unwrap();
+    let mut cmd = Command::new(common::BIN);
+    common::base(&mut cmd, &home);
+    let mut child = cmd
+        .args(["work", "standup"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !home.data.join("out").is_dir() {
+        if child.try_wait().unwrap().is_some() || Instant::now() > deadline {
+            let _ = child.kill();
+            panic!("the standup did not reach report publication");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let notes = r#"{"window":"2026-11-19T10:00:00+00:00","talk":{"Export":["A new note"]},"extra":[],"proof":null}"#;
+    std::fs::write(&path, notes).unwrap();
+    drop(lock);
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(std::fs::read_to_string(path).unwrap(), notes);
 }
 
 #[test]
@@ -1020,7 +1089,7 @@ fn work_standup_on_a_terminal_matches_python() {
 
 /// Python names a failed proof row by its title on a terminal.
 #[test]
-fn work_standup_show_with_a_failed_proof_stays_with_python_on_a_terminal() {
+fn work_standup_show_names_a_failed_proof_only_with_business_visibility() {
     strict(NOW);
     const NOTES: &str = r#"{"window":"2026-11-19T10:00:00+00:00","talk":{},"extra":[],"proof":{"Export":{"verdict":"fail","reason":"synthetic reason","proofs":[]}}}"#;
     let home = prepare_setup(&Setup {
@@ -1041,8 +1110,11 @@ fn work_standup_show_with_a_failed_proof_stays_with_python_on_a_terminal() {
         "{}",
         piped.stdout
     );
-    assert_refused_tty(&home, args, "a failed row title");
-    assert!(!home.data.join("out/standup.html").exists());
+    assert!(!piped.stdout.contains("failed row 1 Export"));
+    assert_same_tty(&home, args, "a failed row title");
+    let terminal = common::native_terminal(&home, args);
+    assert!(terminal.stdout.contains("failed row 1 Export"));
+    assert!(home.data.join("out/standup.html").exists());
     let notes = std::fs::read_to_string(home.data.join("work/standup-notes.json")).unwrap();
     assert_eq!(notes, NOTES);
 }
@@ -1179,7 +1251,7 @@ fn work_and_ladder_commands_use_installed_plugin_inputs() {
 }
 
 #[test]
-fn plugin_grant_matches_plan_standup_and_saved_log() {
+fn plugin_grant_shows_work_plan_and_standup_titles() {
     strict(NOW);
     let h = prepare_setup(&Setup {
         id: "rust18-business-grant",
@@ -1249,4 +1321,93 @@ fn a_settings_file_that_cannot_be_read_refuses() {
     ] {
         refused(&home, args, "settings cannot be read");
     }
+}
+
+#[test]
+fn importing_a_windows_ladder_preserves_the_record() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "import-windows",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    let source = home._dir.path().join("windows.yaml");
+    std::fs::write(
+        &source,
+        format!("\u{feff}{}", IMPORT_LADDER.replace('\n', "\r\n")),
+    )
+    .unwrap();
+    let (seen, _) = compare_live(
+        &home,
+        &["ladder", "import", source.to_str().unwrap()],
+        true,
+        "Windows ladder with UTF-8 BOM and CRLF",
+    );
+    assert_eq!(seen.code, Some(0));
+    assert!(seen
+        .files
+        .iter()
+        .any(|file| file.starts_with("ladders/imported-ladder.yaml ")));
+}
+
+#[test]
+fn goal_weight_and_scalar_ladder_examples_match_python() {
+    strict(NOW);
+    let home = prepare_step(
+        &Setup {
+            id: "goal-weighted-ladder",
+            cli: &[],
+            files: &[
+                ZONE,
+                (".plaintext", ""),
+                (
+                    "goals.yaml",
+                    "long_term: [{text: Improve synthetic craft}]\n",
+                ),
+            ],
+        },
+        tempfile::tempdir().unwrap(),
+        |home, _| {
+            std::fs::create_dir_all(home.data.join("ladders")).unwrap();
+            std::fs::write(
+                home.data.join("ladders/synthetic-ladder.yaml"),
+                USER_LADDER.replace("[a synthetic launch]", "'é!'"),
+            )
+            .unwrap();
+        },
+    );
+    let (levels, _) = compare_live(
+        &home,
+        &[
+            "ladder",
+            "levels",
+            "--ladder",
+            "synthetic-ladder",
+            "--level",
+            "two",
+            "--json",
+        ],
+        true,
+        "scalar ladder examples",
+    );
+    let parsed: serde_json::Value = serde_json::from_str(&levels.stdout).unwrap();
+    assert_eq!(
+        parsed["dimensions"][0]["looks_like"],
+        serde_json::json!(["é", "!"])
+    );
+    let (gaps, _) = compare_live(
+        &home,
+        &[
+            "work",
+            "gaps",
+            "--ladder",
+            "synthetic-ladder",
+            "--level",
+            "two",
+        ],
+        true,
+        "goal-weighted gaps",
+    );
+    // Weight 2 divided by default effort 2, with a 1.5 goal boost.
+    assert!(gaps.stdout.contains("priority 1.5"), "{gaps:?}");
 }

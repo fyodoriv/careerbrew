@@ -12311,6 +12311,87 @@ Without a local checkout, the evidence mover reports the skipped plugin files an
 It moves evidence from several files and local plugins, and preserves both copies when their evidence differs.
 Terminal and plugin visibility also applies to the supported draft, team and day readers.
 
+Plugin refresh prepares mixed local and supported remote sources in dependency order before changing any installed copy. A single command plugin also uses the deployment path on refresh.
+
+Feed show, links, open, pending and teammate activity use the native terminal and plugin visibility policy while still redacting plugin terms.
+
+Native project list, rules, show and idle sync use the same terminal and plugin visibility decision as the project view.
+
+Notification titles and work session listings honor the installed business reading policy in piped and terminal output. Status commands that report no business text use the same native path with or without a read grant.
+
+The work plan, standup report and day logs show business text according to the terminal and installed policy.
+
+Day handoff reads use terminal access or a plugin business reading grant, with the same redaction as Python for text views.
+
+Opening a work session decides whether to show the project brief before changing the session records.
+
+Adding a teammate uses the installed read grant for its confirmation and keeps plugin terms redacted.
+
+Authorized question lists preserve all fields in JSON, and closing a question uses the same writer with or without a read grant.
+
+Question recheck retains the persisted JSON field order for authorized readers and checks the stored question shapes before writing.
+
+Work focus, day plan and day next use the plugin read grant for task titles as well as terminal visibility.
+
+The day inbox uses the active business grant for supported proposals, with the resource checks applied before the inbox write.
+
+Re-adding a plugin from a moved local or remote source keeps the original install time and other installed plugins, and stops if the installed copy has its own edits.
+
+Feed pulls, cached checkout updates and growth reports use the shared visibility check instead of treating an unreadable policy as permission.
+
+Draft operations that print only diagnostics or counts keep the same native path when a plugin grants business reading.
+
+**Focus promotion context (#1831).** Quarter, Year and Company use the
+planner's task-link reader when a competency ID matches a stored task.
+They also show its project, if one links to the task. Focus explains a
+missing ladder or level and reads stale HTTP links with either scheme case.
+The stale view also recognizes links with a query or fragment on the host
+root, and links with IPv6 addresses or international domain names.
+
+Today, Week, the day log and the planner parts of Focus read team work
+hours and work days when personal settings omit them. Today, Week and the
+planner in Focus also read the team's promotion target and project rankings.
+A plugin ladder can replace the bundled ladder when the web planner ranks
+tasks. The plugin can name the ladder file or its folder.
+When a saved ladder or level is gone, the web planner still schedules
+work without promotion bonus points.
+The full day log uses the same promotion target for Focus advice and PM
+draft grading.
+The web planner can use a plugin's Outlook calendar with the same
+supported token and transport as a personal Outlook connector.
+The day log also shows Slack delivery when the installed plugin supplies
+a Slack source. Rebuilding the log does not contact Slack.
+
+If a native dashboard rebuild has already written a record, the server
+returns an error when the rebuild cannot finish. It keeps the saved record
+and does not run the Python handler again.
+
+The Work dashboard uses the same repeated-wildcard priority matching as
+Today. A saved rank such as `sync**` still applies to matching tasks.
+Work displays a legacy single task link without rewriting the task. The
+link also counts when Work checks which project rank applies.
+Standup reads saved timestamps with a UTC suffix and fractional seconds.
+The live feed review keeps those fractions in the saved time, age and expiry.
+Team defaults set the Standup days, window and project ranks when the user
+has not saved personal values for those settings.
+
+Inbox decisions compare the selected rows again under the inbox lock.
+If a selected row changed while the request waited, Today asks the user
+to reload and review the suggestion again before saving a decision.
+Group actions skip members already decided while the request waited.
+The inbox reads the decision clock under the lock, including decisions
+started in Notifications.
+An inbox source suggestion can be accepted after the project already has
+that source. The day-log preflight skips open source proposals when it
+reads questions. The lock check leaves the project record as it is.
+An empty lock left after the last plugin was removed allows the day log
+to rebuild without the plugin folder.
+
+Jobs opens an interview loop from a saved company alias or an equivalent
+company name. It includes the sources used by individual tips and traps.
+The interview list and guide recognize accented company names and join
+them to the saved practice score and stale marker.
+
 ## Real hand-overs to Python (#1602)
 
 **Hypothesis.** Fewer than 15 command and reason pairs account for at
@@ -12860,32 +12941,124 @@ When more than one plugin is installed, new-user setup uses the first plugin in 
 New-user setup checks readiness inputs before it writes and stops locally if a later write fails.
 Bulk encryption skips symlinks. Damaged installed files can still go through the Python plugin removal path.
 
-Plugin refresh prepares mixed local and supported remote sources in dependency order before changing any installed copy. A single command plugin also uses the deployment path on refresh.
+## Feed and connector input audit (#1833)
 
-Feed show, links, open, pending and teammate activity use the native terminal and plugin visibility policy while still redacting plugin terms.
+The train X baseline leaves 17 port rows on #1833. This table names the input
+boundaries to cover or keep open. A supported input must have a Python
+comparison before its ledger row can close. A missing plugin tree remains
+a handover while an interrupted install could leave records incomplete.
 
-Native project list, rules, show and idle sync use the same terminal and plugin visibility decision as the project view.
+| Area | Inputs to check |
+| --- | --- |
+| Connector setup and collection | Proxy-aware verification and collection, interactive Outlook device sign-in, and connector kinds without a native reader. |
+| Mail and review | IMAP and mixed mailboxes, Outlook sources declared by a plugin, configured proxies, and terminal review output. |
+| Notification queue | Accepting or dismissing an inbox suggestion, settings inherited from a plugin, and unreadable or unusual queue records. |
+| Plugin scaffolding | Interactive setup, prior plugins with resources that can conflict, and an interrupted installation. |
+| Feed import and analysis | Standard input, home-relative paths, ordinary tool replies, and malformed input or unavailable records. |
+| Feed views and roster | Research files and standard input, plugin policy grants, configured plugin rosters, and malformed saved rows. |
+| Coverage and live cycles | Explicit source requirements, plugin sources, setup files, and cycles with a saved standup. |
+| Promotion and inbox | Installed ladders, saved team priorities, plugin proof and evidence files, and inputs whose model route is unavailable natively. |
 
-Notification titles and work session listings honor the installed business reading policy in piped and terminal output. Status commands that report no business text use the same native path with or without a read grant.
+The routine cases in this package include home-relative feed inputs and live
+source files, explicit first-cycle requirements, dismissal of a goal proposal
+from the notification queue, and invalid Unicode promotion levels.
 
-The work plan, standup report and day logs show business text according to the terminal and installed policy.
+The draft ledger has 14 ports. The broader configured live cycle,
+promotion and inbox, plugin roster actions, and team priority and source rows
+stay open until their inputs have Python comparisons. The rows for an interrupted plugin install and
+a notification action that risks losing work stay open. The other ports name
+standard input, proxy settings, missing source adapters, initial Outlook
+device sign-in, installed plugin resource overrides, interactive scaffolding,
+notification settings and actions, and live acquisition or standup publishing.
+The refusal notes cover damaged notification and feed records and paths to
+another user's home. Research checks saved records before creating its lock.
+If the feed changes under the lock or the save fails, Rust reports the error
+without replaying the operation in Python.
 
-Day handoff reads use terminal access or a plugin business reading grant, with the same redaction as Python for text views.
+Plugin creation reloads the installed registrations after Git initializes the
+scaffold. A plugin registered while Git runs keeps its entry. Research waits
+on the feed lock when the first import is still saving its events. Live
+cycles keep the fractional time in the saved cycle and its state, and review
+asks continue to the next CODEOWNERS location if the first file is empty.
 
-Opening a work session decides whether to show the project brief before changing the session records.
+The native team feed reads inherited project priorities before it reports an
+empty feed. The plugin source fixture also compares a first feed cycle that
+needs a required source from the plugin, including the missing-coverage output
+and saved receipts.
 
-Adding a teammate uses the installed read grant for its confirmation and keeps plugin terms redacted.
+Draft #1909 records two hosted comparisons that passed in #1901
+(run 51429722801). The configured live cycle preserves the file-backed
+coverage receipt and fractional time. Team removal changes the local roster
+when an installed plugin also supplies members. The narrower rows for
+remaining live acquisition and populated plugin feed states stay open.
+The next draft has 12 open #1833 rows.
 
-Authorized question lists preserve all fields in JSON, and closing a question uses the same writer with or without a read grant.
+A configured live cycle can run with a validated installed roster and a
+saved standup. Intake uses the merged roster. The team list shows the local
+roster and can read a plaintext home without an encryption key. An authorized terminal shows pull hints on live start and available
+follow-up details during a cycle. Live link opening still hands over before
+the cycle writes. Native publication rebuilds the page under the cycle lock
+when rows match newly stored events, the report is stale, or standup is near
+in its configured time zone. An unreadable standup file also hands over
+before the cycle writes.
 
-Question recheck retains the persisted JSON field order for authorized readers and checks the stored question shapes before writing.
+Team edits load the current roster under its lock, then retriage with the
+feed lock. Inbox refresh likewise merges against the decisions it reads
+under the inbox lock. If a later operation fails, Rust reports the error
+without retrying the writes in Python.
 
-Work focus, day plan and day next use the plugin read grant for task titles as well as terminal visibility.
+The inbox accepts installed proof files and inherited priorities. It leaves
+a plugin Jira source with Python before requesting assigned tickets. Feed
+pull accepts one configured plugin source, including an existing Outlook
+sign-in. Mail scan reads plugin Outlook through the Graph metadata reader
+and keeps job-hunt writes disabled on corporate homes.
 
-The day inbox uses the active business grant for supported proposals, with the resource checks applied before the inbox write.
+Notification status, checks, and lists use installed team defaults when no
+user setting takes precedence. An agent can show notification titles only
+when the installed policy grants business access. Complex inbox actions
+still use the pre-write handover.
 
-Re-adding a plugin from a moved local or remote source keeps the original install time and other installed plugins, and stops if the installed copy has its own edits.
+Connectors can use an HTTP tunnel proxy for HTTPS requests. Outlook uses the
+same transport to refresh an existing sign-in and fetch the calendar. The
+configured bypass list is checked on every request and redirect. Unsupported
+proxy settings still hand over before a connector reads a token or starts a
+request. Notification actions that affect multiple records keep the inbox
+and task locks and stop locally on a write error. Task edits retain the saved
+YAML field order, and an already completed task leaves the suggestion open.
 
-Feed pulls, cached checkout updates and growth reports use the shared visibility check instead of treating an unreadable policy as permission.
+The #1833 ledger has seven open rows. The remaining work covers device
+sign-in, adapters the native commands cannot run, queue decisions that can
+lose work, standard input, installed plugin routes outside the proven cases,
+recovery of incomplete plugin installs, and live cycles that open links.
+The new Python comparisons run in hosted native-cli.
 
-Draft operations that print only diagnostics or counts keep the same native path when a plugin grants business reading.
+The work parity suite compares proof saves from standard input and indexed
+text snapshots with Python. Promise outcomes and stats take the sent-day
+lock before the feed lock, including in a new home where neither exists.
+A session draft with no saved project reports an unknown project and leaves
+the session and draft unchanged.
+
+Project parity covers a repository check and absorb through a configured
+GitHub API, source notes in the project's own or inherited memory file,
+and removal of a personal feed note from a memory file outside the data
+root. Public Sheets imports can use the HTTP CONNECT proxy configured by
+`https_proxy` or `HTTPS_PROXY`. The shared transport still checks target
+hosts and redirects on each request.
+
+The connector comparisons include Jira, Slack, Google Docs and a GitHub
+pull request on a configured host. Sheets imports also accept a CSV path
+in a named Unix home. A saved PM receipt with an invalid field keeps the
+proposal stale and records the same receipt errors as Python.
+
+The LinkedIn proof pack filters evidence and writes its private HTML and
+content-free summary natively. The LinkedIn block can use an explicitly
+granted HTTPS model route under the existing business model policy.
+
+The #1914 review comparisons cover evidence-backed project sync,
+structured snapshots, empty caches and claimed draft names on a terminal.
+Promise acceptance and source addition recheck the selected records under
+the project lock. Absorb takes the memory lock before the project lock and
+keeps both through the append and source stamp. Project import takes the
+project lock before it reads the spreadsheet.
+Project sync also handles saved sources without a memory file. It checks
+the locks first and leaves the sync state file absent when no memory changed.

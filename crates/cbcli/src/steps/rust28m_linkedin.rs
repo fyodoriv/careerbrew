@@ -13,12 +13,14 @@
 //! not send the run to Python.
 //!
 //! Python still runs:
-//! - `--pack` (the private proof pack page);
-//! - a plugin that hides metrics, grants agent access or allows a remote business route;
-//! - a `--max` below 0, a `--since` that is not a `YYYY-MM-DD` date (the
+//! - a remote business model route without an explicit HTTPS host grant;
+//! - a `--since` that is not a `YYYY-MM-DD` date (the
 //!   `rust28absorb` line serves the plain wrong ones);
 //! - a data context, clock, time zone or event version the domain crates
 //!   could read another way, and an error before the model step.
+
+#[path = "rust28m_proof_pack.rs"]
+mod proof_pack;
 
 use crate::args::Parsed;
 use crate::steps::rust14::{cli_error, event_version_ok, pinned_clock_ok, zone_ok};
@@ -31,9 +33,9 @@ use serde_json::Value;
 /// The prompt `linkedin.build` sends before the intro.
 const PROMPT: &str = "Rewrite as one plain sentence for a LinkedIn Experience section. No names, no codenames, no numbers that are not given: ";
 
-/// `work linkedin` without `--pack`; None hands the run to Python.
+/// `work linkedin`; None hands the run to Python.
 pub(super) fn usual(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if args.flag("pack") || !ctx.root.is_absolute() {
+    if !ctx.root.is_absolute() {
         return None;
     }
     let since = args.text("since").filter(|s| !s.is_empty());
@@ -65,11 +67,30 @@ pub(super) fn usual(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let terms = ctx.say_terms()?;
     let repo = crate::steps::unowned::repo_root()?;
+    if args.flag("pack") {
+        return proof_pack::run(ctx, &repo, role, since, public_metrics, &terms);
+    }
     careerbrew_voice::models::set_config_dir(Some(repo.join("config")));
     if ctx.plugins_present() && std::env::var("CAREERBREW_LLM").as_deref() != Ok("off") {
         use careerbrew_voice::models::{allowed_routes, on_this_machine};
-        if !allowed_routes("business").ok()?.iter().all(on_this_machine) {
-            return None;
+        let routes = allowed_routes("business").ok()?;
+        if routes.iter().any(|route| !on_this_machine(route)) {
+            let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+            let names = policy["allowed_routes"].as_array()?;
+            let hosts = careerbrew_sources::allowed_hosts().ok()??;
+            let transport = careerbrew_sources::transport::Transport::from_env();
+            for route in routes.iter().filter(|route| !on_this_machine(route)) {
+                let url = careerbrew_sources::http::parse_url(&route.base_url).ok()?;
+                if url.scheme != "https"
+                    || !names
+                        .iter()
+                        .any(|name| name.as_str() == Some(route.name.as_str()))
+                    || !careerbrew_sources::http::host_allowed(&url.host, Some(&hosts))
+                    || transport.proxied(&url.host)
+                {
+                    return None;
+                }
+            }
         }
     }
 

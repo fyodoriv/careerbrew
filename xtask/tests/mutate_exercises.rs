@@ -315,7 +315,7 @@ fn a_run_without_a_test_result_fails() {
 fn refuses(part: i64) {
     let root = checkout();
     let mut rows = chosen(&root, &[]).unwrap();
-    assert_eq!(rows.len(), 51);
+    assert_eq!(rows.len(), 52);
     rows.retain(|(order, _)| order % 4 == part);
     let mut failures = Vec::new();
     measure(&root, &rows, Limits { cpu: 2, wall: 15 }, |report| {

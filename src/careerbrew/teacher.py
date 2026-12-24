@@ -179,12 +179,25 @@ def _new_area_card(patterns: list[str]) -> dict[str, Any] | None:
 
 def _lesson_name(pattern: str) -> str:
     """The course's own name for an AI engineering pattern, with its capitals; else the pattern."""
+    return _course_text(pattern, "title", pattern)
+
+
+def _lesson_check(ex: dict[str, Any]) -> str:
+    """The question that ends a lesson. An AI lesson asks about its own trap."""
+    ai = ex["pattern"] in exercises.AI_PATTERNS
+    plain = "In one sentence, what is the trap in this lesson, and how do you avoid it?" if ai else f"In one sentence, when would you use {ex['pattern']}?"
+    opens = next(e["id"] for e in exercises.load() if e["pattern"] == ex["pattern"]) == ex["id"]
+    return _course_text(ex["pattern"], "check", plain) if opens else plain
+
+
+def _course_text(pattern: str, key: str, plain: str) -> str:
+    """One text of an AI engineering area; else `plain`."""
     if pattern not in exercises.AI_PATTERNS:
-        return pattern
+        return plain
     path = paths.REPO_ROOT / "knowledge" / "curricula" / "ai-engineering" / "areas.yaml"
     data = yaml.safe_load(path.read_text(encoding="utf-8")) if path.is_file() else None
     areas = data.get("areas") if isinstance(data, dict) else None
-    return next((t for a in (areas if isinstance(areas, list) else []) if isinstance(a, dict) and a.get("pattern") == pattern and isinstance(t := a.get("title"), str) and t.strip()), pattern)
+    return next((t for a in (areas if isinstance(areas, list) else []) if isinstance(a, dict) and a.get("pattern") == pattern and isinstance(t := a.get(key), str) and t.strip()), plain)
 
 
 def _local_day(at: str) -> date:
@@ -226,29 +239,39 @@ def _ai_ladder() -> list[str]:
     return out
 
 
+DEEP_DIVE = "ai project deep-dive"
+
+
 def _week_drill(goal: dict[str, Any], day: date | None = None) -> tuple[dict[str, Any], str] | None:
     """The drill of `day`'s week and why, or None. A corporate machine never reads a plan and gets AI drills only."""
     today = day or calendar.now().astimezone(calendar.local_tz()).date()
-    since = today - timedelta(days=today.weekday())  # Monday
+    corporate = machine.role() == "corporate"
+    daily = corporate and goals.teaches_ai(goal) and _ai_exercises_done()
+    since = today if daily else today - timedelta(days=today.weekday())  # Monday
     tried = {a["item"] for a in engine.attempts() if _local_day(a["at"]) >= since}
     tried |= {r["ref"] for r in log() if r["kind"] == "drill" and _local_day(r["at"]) >= since}
     items = engine.items()
-    corporate = machine.role() == "corporate"
     if not corporate and (named := _plan_drills(today, list(items))):
         pick = next((i for i in named if i not in tried), None)
         return (items[pick], "Your plan names this drill for this week.") if pick else None
     if not goals.teaches_ai(goal) or any(items[i]["topic"] in engine.AI_DRILL_TOPICS for i in tried if i in items):
         return None
-    done = {a["item"] for a in engine.attempts()}
+    # At work, skip the drills about a past project of your own: they prepare an interview.
+    topics = [t for t in engine.AI_DRILL_TOPICS if not (corporate and t == DEEP_DIVE)]
+    ladder = [i for i in _ai_ladder() if i in items and items[i]["topic"] in topics]
+    done = [a["item"] for a in engine.attempts() if a["item"] in ladder]
     states = engine.cards()
-    for i in _ai_ladder():
-        item = items.get(i)
-        if item is None or item["topic"] not in engine.AI_DRILL_TOPICS:
-            continue
-        if i in done and not (i in states and states[i].due <= engine.now()):
-            continue
-        return item, "One AI drill a week. Answer from memory, then mark what you covered."
-    return None
+    new = next((i for i in ladder if i not in done), None)
+    due = min((i for i in ladder if i in done and i in states and states[i].due <= engine.now()), key=lambda i: states[i].due, default=None)
+    # A repeat and a new drill take turns, so one hard drill never holds back the rest.
+    pick = (new or due) if done and done.count(done[-1]) > 1 else (due or new)
+    pace = "One AI drill a day, now that the exercises are done." if daily else "One AI drill a week."
+    return (items[pick], f"{pace} Answer from memory, then mark what you covered.") if pick else None
+
+
+def _ai_exercises_done() -> bool:
+    st = exercises.status()
+    return all(st.get(e["id"], {}).get("solved") or st.get(e["id"], {}).get("synced") for e in exercises.load() if e["pattern"] in exercises.AI_PATTERNS)
 
 
 def _drill_step(item: dict[str, Any], why: str) -> dict[str, Any]:
@@ -334,7 +357,9 @@ def next_step() -> dict[str, Any]:
     tags = {a["card_tag"] for a in _areas()} if machine.role() == "corporate" else None
     due = cards.queue(limit=1, topics=focus.get("card_topics"), tags=tags)
     low = _low_rated_kinds()
-    if (back := _retry_due()) is not None:  # the exercise the solution was shown for comes back, as promised (issue #185)
+    # At work an AI goal stays on AI: its drills and cards follow the last exercise, never interview puzzles.
+    only_ai = machine.role() == "corporate" and goals.teaches_ai(goal)
+    if (back := _retry_due(only_ai)) is not None:  # the exercise the solution was shown for comes back, as promised (issue #185)
         return back
     if due and due[0]["mode"] == "review" and not ("card" in low and "exercise" not in low):
         c = due[0]
@@ -344,6 +369,8 @@ def next_step() -> dict[str, Any]:
     later = {r["ref"] for r in _today_rows() if r["kind"] == "lesson" and r["outcome"] == "skipped"}  # back tomorrow
     skip = set(state().get("retry_later", [])) | {e["id"] for e in exercises.load() if e["pattern"] in later}
     ex = exercises.next_exercise(focus["patterns"], skip=skip) if "exercise" in focus["activities"] or not goal else None
+    if ex and only_ai and ex["pattern"] not in exercises.AI_PATTERNS:
+        ex = None
     if drill and (ex is None or any(r["kind"] == "exercise" and r["outcome"] == "pass" for r in _today_rows())):
         # After the day's exercises, when it still fits; a day with no study yet always has room.
         if _today_minutes() + _drill_minutes(drill[0]) <= budget or not _today_rows():
@@ -362,7 +389,7 @@ def next_step() -> dict[str, Any]:
             f"You are about to start {ex['pattern']} exercises; learn the idea first.",
             pattern=ex["pattern"],
             lesson=ex["lesson"],
-            prompt=f"In one sentence, when would you use {ex['pattern']}?",
+            prompt=_lesson_check(ex),
             **extra,
         )
     if ex:
@@ -414,7 +441,7 @@ RETRY_DAYS = 3  # an exercise the reference solution was shown for comes back af
 LOW_RATING, LOW_TIMES, LOW_DAYS = 2, 2, 30  # this many feedback ratings of LOW_RATING or less on one step kind move it later
 
 
-def _retry_due() -> dict[str, Any] | None:
+def _retry_due(only_ai: bool = False) -> dict[str, Any] | None:
     """The first exercise on the retry list whose last failed try is RETRY_DAYS old and that is still unsolved."""
     # Reads only: the view refetches this, so the retry leaves the list when it is tried (`complete`), not when shown.
     solved = {k for k, v in exercises.status().items() if v.get("solved")}
@@ -424,6 +451,8 @@ def _retry_due() -> dict[str, Any] | None:
         tries = exercises.attempts(ex_id)
         if tries and str(tries[-1].get("at", "")) <= cut:
             ex = exercises.get(ex_id)
+            if only_ai and ex["pattern"] not in exercises.AI_PATTERNS:
+                continue
             public = {k: ex[k] for k in ("id", "order", "pattern", "difficulty", "title", "statement", "signature", "lesson")}
             public["starter"] = drafts().get(ex_id) or ex.get("starter") or f"{ex['signature']}\n    pass\n"
             public["hints"], public["watch_out"] = [], watch_out(ex)

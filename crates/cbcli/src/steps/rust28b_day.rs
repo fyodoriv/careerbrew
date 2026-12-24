@@ -32,7 +32,9 @@ pub(crate) mod rest;
 pub(crate) mod run;
 use crate::args::Parsed;
 use crate::steps::rust14::{context_ok, event_version_ok, get};
-use crate::steps::rust15::{local_path, plan_locks, plan_with, step_source, Opts};
+use crate::steps::rust15::{
+    local_path, plan_locks, plan_locks_ready, plan_with, step_source, Opts,
+};
 use crate::steps::Ctx;
 use crate::Outcome;
 use careerbrew_setup::plugins::Installed;
@@ -1735,11 +1737,14 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     let terms = ctx.say_terms()?;
     let json = args.flag("json");
     let root = ctx.root.as_path();
+    let growth = careerbrew_projects::growth::grow_goal(root).ok()?.is_some();
     let plan = plan_with(
         ctx,
         Opts {
             started: true,
+            growth,
             sessions: true,
+            team: true,
             used: true,
             ended: true,
             stamped: true,
@@ -1933,15 +1938,19 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     let folders = workflow_rows(&repo, &home, &plan.steps, &agents, &plan.installed)?;
 
     // The sweep after the start reads these two. A store it cannot read
-    // refuses here. The agent store makes its folder, so every other refusal
-    // comes first.
+    // refuses here. Read without creating the agent folder or a vault key.
     careerbrew_sessions::sessions::load(root).ok()?;
-    careerbrew_sessions::agents::runs(root).ok()?;
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    vault
+        .store()
+        .read_jsonl(&root.join("work/agents/events.jsonl"), false)
+        .ok()?;
 
     // Open the plan's sent-day and feed lock files before reconciling promises.
     // Once reconciliation starts, Python must not repeat the command.
-    plan_locks(root, &plan)?;
+    plan_locks_ready(root, &plan)?;
     *started = true;
+    plan_locks(root, &plan)?;
     {
         use careerbrew_day::{
             pm_learn,
@@ -1976,7 +1985,9 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         ctx,
         Opts {
             started: true,
+            growth,
             sessions: true,
+            team: true,
             used: true,
             ended: true,
             stamped: true,
@@ -2098,6 +2109,11 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         ));
     }
 
+    let stderr = if growth {
+        crate::steps::rust30::keep_proposal(ctx, &repo)
+    } else {
+        String::new()
+    };
     // `cmd_day_start`: a folder name may name the company.
     let got = if hidden {
         rest::redact(&J::M(record), &labels)
@@ -2198,7 +2214,7 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     }
     Some(Outcome {
         stdout,
-        stderr: String::new(),
+        stderr,
         code: 0,
         emit_event: true,
     })

@@ -195,7 +195,7 @@ fn day_inbox_refreshes_saved_structured_plugin_suggestions() {
                 "day/suggestions.jsonl",
                 concat!(
                     r#"{"plugin":"demo-team","origin":"plugin:demo-team","ref":"synthetic","what":"Earlier words","why":"Synthetic evidence","accept":"Review the synthetic task","task":"","link":"https://example.com/action"}"#,
-                    "\n",
+                    "\r\n",
                     r#"{"at":"2026-11-20T09:00:00+00:00","task":"t1"}"#,
                     "\n",
                     r#"{"plugin":"demo-team","origin":"plugin:demo-team","ref":"synthetic","what":"Updated words","why":"Synthetic evidence","accept":"Review the synthetic task","task":"","link":"https://example.com/action"}"#,
@@ -210,6 +210,25 @@ fn day_inbox_refreshes_saved_structured_plugin_suggestions() {
         &["day", "inbox"],
         true,
         "latest saved plugin suggestion",
+    );
+    assert_same(
+        &home,
+        &[
+            "day",
+            "suggest",
+            "--plugin",
+            "demo-team",
+            "--what",
+            "Updated request",
+            "--why",
+            "Synthetic evidence",
+            "--accept",
+            "Review the task",
+            "--ref",
+            "synthetic",
+        ],
+        true,
+        "replace a saved suggestion from an installed plugin",
     );
 }
 
@@ -1510,6 +1529,24 @@ const PROMISES: Setup = Setup {
     files: &[(".plaintext", ""), ("work/projects.yaml", PROJECTS_YAML)],
 };
 
+#[test]
+fn saved_promise_text_with_punctuation_matches_python() {
+    strict(NOW);
+    let home = prepare_setup(&PROMISES);
+    let projects = PROJECTS_YAML.replace("Send the synthetic report", "Send the report & notes!");
+    std::fs::write(
+        home._dir.path().join("snap/data/work/projects.yaml"),
+        projects,
+    )
+    .unwrap();
+    for args in [
+        &["work", "promise", "done", "promise-aaaa1111"][..],
+        &["day", "handoff", "done", "promise-aaaa1111"],
+    ] {
+        assert_same(&home, args, true, "punctuation in a saved promise title");
+    }
+}
+
 const PROMISES_REDACTION: Setup = Setup {
     id: "promises-redaction",
     cli: &[],
@@ -1628,7 +1665,7 @@ fn work_promise_writers_refuse_what_they_cannot_match() {
     ];
     for (label, args) in cases {
         refuses(&prepare_setup(&PROMISES_REDACTION), args, label);
-        refuses(&prepare_setup(&PROMISES_FLOW), args, label);
+        assert_same(&prepare_setup(&PROMISES_FLOW), args, true, label);
         assert_same(&prepare_setup(&PROMISES_SEALED), args, true, label);
     }
     // argparse's choices.
@@ -1637,6 +1674,42 @@ fn work_promise_writers_refuse_what_they_cannot_match() {
         &["work", "promise", "step", "promise-aaaa1111", "review", "x"],
         "work.promise.step",
     );
+}
+
+#[test]
+fn promise_writers_on_a_terminal_with_a_plugin_match_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "promise-plugin-writes",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: PROMISES.files,
+    });
+    assert_same(
+        &home,
+        &["work", "promise", "scan"],
+        true,
+        "promise scan with a valid policy grant",
+    );
+    for args in [
+        &["work", "promise", "done", "promise-aaaa1111"][..],
+        &["work", "promise", "dropped", "promise-aaaa1111"],
+        &[
+            "work",
+            "promise",
+            "step",
+            "promise-aaaa1111",
+            "research",
+            "Checked",
+        ],
+    ] {
+        assert_same_tty(&home, args, "terminal promise writer with a plugin");
+        assert_same(
+            &home,
+            args,
+            true,
+            "piped promise writer with a policy grant",
+        );
+    }
 }
 
 /// Negative control: closing a promise and closing a missing one print,
@@ -1781,9 +1854,51 @@ fn work_promise_scan_matches_python() {
     strict(NOW);
     let label = "work.promise.scan";
     let args = &["work", "promise", "scan"];
-    for setup in [&PLAIN, &FEED_TRACKED, &SEALED_EMPTY, &FEED_SEALED] {
+    for setup in [
+        &PLAIN,
+        &FEED_TRACKED,
+        &SEALED_EMPTY,
+        &FEED_SEALED,
+        &FEED_CRLF,
+    ] {
         assert_same(&prepare_setup(setup), args, true, label);
     }
+}
+
+#[test]
+fn scanning_promises_uses_the_inherited_ticket_patterns() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "promise-inherited-ticket-patterns",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-team"]],
+        files: &[
+            (".plaintext", ""),
+            ("work/feed/events.jsonl", concat!(
+                "{\"actor\":\"me\",\"at\":\"2026-11-19T10:00:00Z\",\"id\":\"ev-1\",\"kind\":\"message\",\"source\":\"slack\",\"channel\":\"eng\",\"url\":\"https://example.com/tickets/SYN-7\"}\n",
+                "{\"actor\":\"other\",\"at\":\"2026-11-19T09:00:00Z\",\"id\":\"ev-3\",\"kind\":\"message\",\"source\":\"slack\",\"from\":\"Sam\",\"url\":\"https://example.com/tickets/SYN-7\"}\n",
+            )),
+            ("work/feed/originals.jsonl", FEED_ORIGINALS),
+        ],
+    });
+    let manifest = home
+        ._dir
+        .path()
+        .join("snap/data/plugins/demo-team/careerbrew-plugin.yaml");
+    let original = std::fs::read_to_string(&manifest).unwrap();
+    std::fs::write(
+        manifest,
+        format!("{original}\nsettings_defaults:\n  project_priority: ['alpha=API-*']\n"),
+    )
+    .unwrap();
+    let args = &["work", "promise", "scan"];
+    let (want, want_text, _) = add_run(&home, args, &Side::Python);
+    let (got, got_text, _) = add_run(&home, args, &Side::Native);
+    assert_eq!(got.code, Some(0));
+    assert_eq!(got.stdout, want.stdout);
+    assert_eq!(got.events, want.events);
+    assert_eq!(file_names(&got), file_names(&want));
+    assert_eq!(got_text, want_text);
+    assert!(got_text.contains("#eng"), "{got_text}");
 }
 
 #[test]
@@ -1791,9 +1906,7 @@ fn work_promise_scan_refuses_what_it_cannot_match() {
     strict(NOW);
     let label = "work.promise.scan";
     let args = &["work", "promise", "scan"];
-    for setup in [&FEED_CRLF, &FEED_REDACTION] {
-        refuses(&prepare_setup(setup), args, label);
-    }
+    refuses(&prepare_setup(&FEED_REDACTION), args, label);
     let home = prepare_setup(&FEED_NEW);
     let (want, want_text, _) = add_run(&home, args, &Side::Python);
     let (got, got_text, ids) = add_run(&home, args, &Side::Native);
@@ -1855,8 +1968,7 @@ fn work_promise_add_errors_match_python() {
 fn work_promise_add_refuses_what_it_cannot_match() {
     strict(NOW);
     let label = "work.promise.add";
-    // An error `say` would redact, a quote `repr` escapes, and project files
-    // this module does not read (flow style, sealed).
+    // An error `say` may redact, and a quote `repr` may escape.
     refuses(
         &prepare_setup(&PROMISES_REDACTION),
         &["work", "promise", "add", "x", "--due", "tomorrow"],
@@ -1867,21 +1979,16 @@ fn work_promise_add_refuses_what_it_cannot_match() {
         &["work", "promise", "add", "x", "--due", "it's"],
         label,
     );
-    refuses(
+    assert_same(
         &prepare_setup(&PROMISES_FLOW),
         &["work", "promise", "add", "   "],
+        true,
         label,
     );
     assert_same(
         &prepare_setup(&PROMISES_SEALED),
         &["work", "promise", "add", "x", "--parent", "missing-proj"],
         true,
-        label,
-    );
-    // A compact date still needs Python.
-    native_refuses(
-        &prepare_setup(&PROMISES),
-        &["work", "promise", "add", "x", "--due", "20261123"],
         label,
     );
     for setup in [&PROMISES_SEALED, &SEALED_EMPTY] {
@@ -1919,6 +2026,112 @@ fn identities(home: &Home) -> Vec<String> {
 }
 
 /// A Python or console run, then its masked file text and identities.
+#[test]
+fn work_promise_add_normalizes_compact_and_week_dates() {
+    strict(NOW);
+    let home = prepare_setup(&PROMISES);
+    for due in ["20261123", "2026-W48-1", "2026-W48", "2026W481", "2026W48"] {
+        let args = &[
+            "work",
+            "promise",
+            "add",
+            "Synthetic follow-up",
+            "--due",
+            due,
+        ];
+        let (want, want_text, _) = add_run(&home, args, &Side::Python);
+        let (got, got_text, _) = add_run(&home, args, &Side::Native);
+        assert_eq!(got.code, Some(0), "{due}: {got:?}");
+        assert_eq!(got.stdout, want.stdout, "{due}");
+        assert_eq!(got.events, want.events, "{due}");
+        assert_eq!(file_names(&got), file_names(&want), "{due}");
+        assert_eq!(got_text, want_text, "{due}");
+        assert!(got_text.contains("due: '2026-11-23'"), "{due}: {got_text}");
+    }
+}
+
+#[test]
+fn work_promise_add_handles_a_space_at_the_title_and_recipient_limits() {
+    strict(NOW);
+    let home = prepare_setup(&PLAIN);
+    let title = format!("{} more", "x".repeat(199));
+    let to = format!("{} more", "y".repeat(79));
+    let args = &["work", "promise", "add", &title, "--to", &to];
+    let (want, want_text, _) = add_run(&home, args, &Side::Python);
+    let (got, got_text, _) = add_run(&home, args, &Side::Native);
+    assert_eq!(got.code, Some(0), "{got:?}");
+    assert_eq!(got.stdout, want.stdout);
+    assert_eq!(got.events, want.events);
+    assert_eq!(file_names(&got), file_names(&want));
+    assert_eq!(got_text, want_text);
+    let data = careerbrew_vault::json_yaml::yaml_read(&got_text).unwrap();
+    let value = careerbrew_setup::value::from_canon(&data);
+    let promise = value["projects"]
+        .as_object()
+        .unwrap()
+        .values()
+        .next()
+        .unwrap();
+    assert_eq!(promise["title"], "x".repeat(199));
+    assert_eq!(promise["promise"]["to"], format!("{} ", "y".repeat(79)));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn adding_a_promise_checks_its_parent_after_the_project_lock() {
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    strict(NOW);
+    let home = prepare_setup(&PROMISES);
+    let projects = home.data.join("work/projects.yaml");
+    let lock = careerbrew_vault::lock::lock_path(&projects);
+    let held = careerbrew_vault::lock::acquire_exact(&lock).unwrap();
+    let mut cmd = Command::new(common::BIN);
+    common::base(&mut cmd, &home);
+    let mut child = cmd
+        .args([
+            "work",
+            "promise",
+            "add",
+            "Synthetic review",
+            "--parent",
+            "new-parent",
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let fd = format!("/proc/{}/fd", child.id());
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !std::fs::read_dir(&fd).is_ok_and(|mut files| {
+        files.any(|entry| {
+            entry
+                .ok()
+                .and_then(|entry| std::fs::read_link(entry.path()).ok())
+                .as_ref()
+                == Some(&lock)
+        })
+    }) {
+        if child.try_wait().unwrap().is_some() || Instant::now() > deadline {
+            let _ = child.kill();
+            panic!("the promise writer did not open the project lock");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    std::fs::write(
+        &projects,
+        format!("{PROJECTS_YAML}  new-parent:\n    title: New parent\n"),
+    )
+    .unwrap();
+    drop(held);
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(std::fs::read_to_string(projects)
+        .unwrap()
+        .contains("    parent: new-parent"));
+}
+
 fn add_run(home: &Home, args: &[&str], side: &Side) -> (Observed, String, Vec<String>) {
     let got = observe(home, args, side);
     (got, masked_projects(home), identities(home))
@@ -2583,7 +2796,7 @@ fn day_handoff_on_a_terminal_matches_python() {
 }
 
 #[test]
-fn day_handoff_in_a_terminal_with_a_plugin_matches_python() {
+fn day_handoff_on_a_terminal_with_a_plugin_matches_python() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "handoff-tty-plugin",
@@ -2699,7 +2912,9 @@ fn day_handoff_done_closes_a_promise_like_python() {
     for setup in [&PROMISES, &HANDOFF_EARLIER] {
         let home = prepare_setup(setup);
         for id in ["promise-aaaa1111", "promise-bbbb2222", "promise-missing"] {
-            assert_same(&home, &["day", "handoff", "done", id], true, label);
+            let args = ["day", "handoff", "done", id];
+            assert_same(&home, &args, true, label);
+            assert_same_tty(&home, &args, label);
         }
     }
 }
@@ -2776,11 +2991,12 @@ fn day_handoff_refuses_what_it_cannot_match() {
         &["day", "handoff", "show"],
         label,
     );
-    // The read-only handoff accepts a project file written in flow style.
+    // Handoff reads and promise closure accept a project file in flow style.
     let flow = prepare_setup(&PROMISES_FLOW);
     for args in [
         &["day", "handoff", "show"][..],
         &["day", "handoff", "show", "--json"],
+        &["day", "handoff", "done", "promise-aaaa1111"],
     ] {
         assert_same(&flow, args, true, label);
     }
@@ -2827,6 +3043,44 @@ fn day_handoff_refuses_what_it_cannot_match() {
         &["day", "handoff", "show"],
         label,
     );
+}
+
+#[test]
+fn closing_a_handoff_promise_keeps_a_writer_update() {
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    strict(NOW);
+    let home = prepare_setup(&PROMISES);
+    let projects = home.data.join("work/projects.yaml");
+    let held = careerbrew_vault::lock::acquire_exact(&careerbrew_vault::lock::lock_path(&projects))
+        .unwrap();
+    let mut cmd = Command::new(common::BIN);
+    common::base(&mut cmd, &home);
+    let mut child = cmd
+        .args(["day", "handoff", "done", "promise-aaaa1111"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let handoff_lock =
+        careerbrew_vault::lock::lock_path(&home.data.join("day/handoff-2026-11-20.json"));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !handoff_lock.exists() {
+        if child.try_wait().unwrap().is_some() || Instant::now() > deadline {
+            let _ = child.kill();
+            panic!("the handoff did not take its lock");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let updated = PROJECTS_YAML.replace("Review the synthetic plan", "Updated by another writer");
+    std::fs::write(&projects, updated).unwrap();
+    drop(held);
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let saved = std::fs::read_to_string(projects).unwrap();
+    assert!(saved.contains("title: Updated by another writer"));
+    assert!(saved.contains("closed: done"));
 }
 
 /// Negative control: an added item and a missing id print, exit and write
@@ -3414,6 +3668,25 @@ fn a_plugin_that_grants_business_reading_matches_python() {
     }
 }
 
+#[test]
+fn a_plugin_that_grants_business_reading_shows_handoff_promises() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "handoff-business-grant",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: PROMISES.files,
+    });
+    let args = &["day", "handoff", "show", "--today", "--json"];
+    let (want, _) = common::compare_live(&home, args, true, "handoff with policy grant");
+    assert!(want.stdout.contains("Send the synthetic report"));
+    assert_same(
+        &home,
+        &["day", "handoff", "done", "promise-aaaa1111"],
+        true,
+        "close a handoff promise with a plugin",
+    );
+}
+
 /// Private terms that occur in the stored text of the terminal reads (#1420).
 const TERMINAL_FILES: &[(&str, &str)] = &[
     ("settings.yaml", "timezone: Etc/UTC\n"),
@@ -3806,8 +4079,7 @@ fn terminal_reads_follow_plugin_support() {
         files: TERMINAL_FILES,
     });
     for args in [
-        &["draft", "show", "chat:a1"][..],
-        &["work", "team", "list"],
+        &["work", "team", "list"][..],
         &["day", "question", "list"],
         &["day", "results", "--date", "2026-11-20"],
     ] {
@@ -3833,6 +4105,11 @@ fn terminal_reads_follow_plugin_support() {
         "history in a plugin terminal",
     );
     assert_same_tty(&plugin, &["signals"], "signals in the owner terminal");
+    assert_same_tty(
+        &plugin,
+        &["draft", "show", "chat:a1"],
+        "draft in the owner terminal",
+    );
     for args in [&["work", "claim", "list"][..], &["work", "agent", "show"]] {
         assert_same_tty(&plugin, args, "plugin terminal work record");
     }

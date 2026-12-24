@@ -164,7 +164,7 @@ impl ResponseCache {
         let ttl = Duration::from_secs(token::cache_seconds(ctx));
         if ttl.is_zero() {
             return Some(
-                view.build(self, ctx, dist, target)?
+                crate::server::once(|| view.build(self, ctx, dist, target))?
                     .map(|body| (body, false)),
             );
         }
@@ -243,7 +243,7 @@ impl ResponseCache {
             }
             entries.generation
         };
-        let body = match view.build(self, ctx, dist, target)? {
+        let body = match crate::server::once(|| view.build(self, ctx, dist, target))? {
             Ok(body) => body,
             Err(error) => return Some(Err(error)),
         };

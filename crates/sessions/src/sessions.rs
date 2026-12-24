@@ -59,7 +59,7 @@ pub fn load(root: &Path) -> Result<Value> {
                 .any(|key| !field(session, key).is_some_and(Value::is_string))
             || text(field(session, "id")).is_empty()
             || text(field(session, "project")).is_empty()
-            || DateTime::parse_from_rfc3339(&text(field(session, "started"))).is_err()
+            || claim_time(&text(field(session, "started")), *now().offset()).is_none()
             || chrono::NaiveDate::parse_from_str(&text(field(session, "day")), "%Y-%m-%d").is_err()
         {
             return Err(error(
@@ -118,7 +118,10 @@ fn with_lock<T>(root: &Path, f: impl FnOnce() -> Result<T>) -> Result<T> {
 }
 
 fn parse_time(value: &str) -> Option<DateTime<FixedOffset>> {
-    DateTime::parse_from_rfc3339(value).ok()
+    let value = value.replace(' ', "T");
+    DateTime::parse_from_rfc3339(&value)
+        .or_else(|_| DateTime::parse_from_str(&value, "%Y-%m-%dT%H:%M%:z"))
+        .ok()
 }
 
 /// `max(at, floor)` as Python: `at` on a tie, so its offset is written.
@@ -130,7 +133,8 @@ fn later(at: DateTime<FixedOffset>, floor: DateTime<FixedOffset>) -> DateTime<Fi
     }
 }
 
-fn claim_time(value: &str, offset: FixedOffset) -> Option<DateTime<FixedOffset>> {
+/// Resolve a legacy claim timestamp in the same fixed offset as the current clock.
+pub fn claim_time(value: &str, offset: FixedOffset) -> Option<DateTime<FixedOffset>> {
     let value = value.replace(' ', "T");
     parse_time(&value)
         .or_else(|| DateTime::parse_from_str(&value, "%Y-%m-%dT%H:%M%:z").ok())
@@ -831,7 +835,7 @@ pub fn write_handoff_with_start(
         let mut at = now();
         if let Some(requested) = field(current, "wrap_requested_at")
             .and_then(Value::as_str)
-            .and_then(parse_time)
+            .and_then(|stamp| claim_time(stamp, *at.offset()))
         {
             at = later(at, requested + Duration::microseconds(1));
         }

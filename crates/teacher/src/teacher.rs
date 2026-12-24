@@ -139,12 +139,30 @@ fn sent_jobs(ctx: &Ctx) -> Result<BTreeSet<String>> {
 
 /// `teacher._lesson_name`: the course's own name for an AI engineering pattern; else the pattern.
 pub fn lesson_name(repo: &std::path::Path, pattern: &str) -> Result<String> {
+    course_text(repo, pattern, "title", pattern)
+}
+
+/// `teacher._lesson_check`: the question that ends a lesson. An AI lesson asks about its own trap.
+pub fn lesson_check(repo: &std::path::Path, pattern: &str) -> Result<String> {
+    course_text(repo, pattern, "check", &plain_check(pattern))
+}
+
+/// Each AI lesson names its trap, so a later lesson of an area can ask for it.
+pub fn plain_check(pattern: &str) -> String {
+    if seams::AI_PATTERNS.contains(&pattern) {
+        return "In one sentence, what is the trap in this lesson, and how do you avoid it?".into();
+    }
+    format!("In one sentence, when would you use {pattern}?")
+}
+
+/// `teacher._course_text`: one text of an AI engineering area; else `plain`.
+fn course_text(repo: &std::path::Path, pattern: &str, key: &str, plain: &str) -> Result<String> {
     if !seams::AI_PATTERNS.contains(&pattern) {
-        return Ok(pattern.to_string());
+        return Ok(plain.to_string());
     }
     let path = repo.join("knowledge/curricula/ai-engineering/areas.yaml");
     if !path.is_file() {
-        return Ok(pattern.to_string());
+        return Ok(plain.to_string());
     }
     let data = std::fs::read_to_string(path)?;
     let canon = careerbrew_vault::json_yaml::yaml_read(&data)
@@ -156,9 +174,9 @@ pub fn lesson_name(repo: &std::path::Path, pattern: &str) -> Result<String> {
             rows.iter()
                 .find(|row| row["pattern"].as_str() == Some(pattern))
         })
-        .and_then(|row| row["title"].as_str())
-        .filter(|title| !title.trim().is_empty())
-        .unwrap_or(pattern)
+        .and_then(|row| row[key].as_str())
+        .filter(|words| !words.trim().is_empty())
+        .unwrap_or(plain)
         .to_string())
 }
 
@@ -374,7 +392,12 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
         tags.as_ref(),
     )?;
     let low = low_rated_kinds(ctx)?;
-    if let Some(back) = retry_due(ctx)? {
+    // At work an AI goal stays on AI: its drills and cards follow the last
+    // exercise, never interview puzzles.
+    let only_ai = study::corporate(ctx)? && study::teaches_ai(&goal);
+    let allowed =
+        |ex: &Value| !only_ai || seams::AI_PATTERNS.contains(&text(field(ex, "pattern")).as_str());
+    if let Some(back) = retry_due(ctx, allowed)? {
         return Ok(back);
     }
     let review_first = due
@@ -420,6 +443,7 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
     } else {
         None
     };
+    let ex = ex.filter(allowed);
     let confirmed = list_of(&s, "confirmed_patterns");
     if let Some(drill) = drill.as_ref() {
         let rows = today_rows(ctx)?;
@@ -437,10 +461,15 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
     if let Some(ex) = ex.as_ref() {
         let pattern = text(field(ex, "pattern"));
         if !confirmed.contains(&pattern) {
+            // The course question is about the area's first lesson.
+            let opens = seams::load(ctx)?
+                .iter()
+                .find(|e| text(field(e, "pattern")) == pattern)
+                .is_some_and(|first| field(first, "id") == field(ex, "id"));
             let mut data = json!({
                 "pattern": pattern,
                 "lesson": field(ex, "lesson"),
-                "prompt": format!("In one sentence, when would you use {pattern}?"),
+                "prompt": if opens { lesson_check(&ctx.repo, &pattern)? } else { plain_check(&pattern) },
             });
             let not_yet = log(ctx)?.iter().any(|row| {
                 text(field(row, "kind")) == "lesson"
@@ -584,7 +613,7 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
 }
 
 /// `_retry_due`: the first retry exercise whose last try is RETRY_DAYS old.
-fn retry_due(ctx: &Ctx) -> Result<Option<Value>> {
+fn retry_due(ctx: &Ctx, allowed: impl Fn(&Value) -> bool) -> Result<Option<Value>> {
     let st = seams::status(ctx)?;
     let keep = list_of(&state(ctx)?, "retry_later")
         .into_iter()
@@ -596,6 +625,9 @@ fn retry_due(ctx: &Ctx) -> Result<Option<Value>> {
         let Some(last) = tries.last() else { continue };
         if crate::py_str(field(last, "at").or(Some(&json!("")))) <= cut {
             let ex = seams::get(ctx, &id)?;
+            if !allowed(&ex) {
+                continue;
+            }
             let mut public = public_exercise(ctx, &ex)?;
             public["hints"] = json!([]);
             public["watch_out"] = json!(watch_out(ctx, &ex)?);

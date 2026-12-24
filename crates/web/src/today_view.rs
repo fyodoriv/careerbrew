@@ -348,7 +348,7 @@ pub fn today(ctx: &Context, dist: &Path) -> Option<J> {
     let path = ctx.root.join(format!("day/plan-{iso}.json"));
     // An unreadable saved plan is rebuilt, as Python does.
     let same = match ctx.store().read_json(&path, Canon::Null, false) {
-        Ok(saved) => goals_act::same_plan(&saved, &file)?,
+        Ok(saved) => careerbrew_day::planner::same_plan(&saved, &file)?,
         Err(_) => false,
     };
     let plan = label_plan(goals_act::plan_answer(&file)?, &loaded, &labels)?;

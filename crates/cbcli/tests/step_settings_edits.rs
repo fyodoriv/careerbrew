@@ -309,7 +309,8 @@ fn new_consent_uses_wall_time_and_preserves_state() {
             assert_eq!(actual, want, "{key}");
             assert_eq!(actual["state"]["keep"], true);
             if id == "partial" {
-                assert_eq!(actual["state"]["offset"], 3);
+                // Consent starts after every byte already in the log.
+                assert_eq!(actual["state"]["offset"], 7);
             }
         }
     }

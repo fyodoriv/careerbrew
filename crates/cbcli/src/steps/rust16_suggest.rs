@@ -40,12 +40,9 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome>
         return None;
     }
     let old = store.read_text(&path, None, true).ok()?.unwrap_or_default();
-    if odd_line_break(&old) {
-        return None;
-    }
     let key = |row: &Canon| (get(row, "origin").cloned(), get(row, "ref").cloned());
     let mut rows = String::new();
-    for line in old.split('\n') {
+    for line in careerbrew_policy::text::splitlines(&old) {
         if line.chars().all(py_space) {
             continue;
         }
@@ -61,6 +58,13 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome>
     let items = inbox::load(&store, root).ok()?.1;
     let (items, status) = inbox::offer(&items, &new.item, &new.id, now).ok()?;
     let body = inbox::inbox_json(&items).ok()?;
+    let id = &new.id;
+    let line = if status == "decided" {
+        format!("{id} was already decided; it does not come back (see: careerbrew day suggestions --plugin {plugin})")
+    } else {
+        format!("suggested {id} ({status}, plugin {plugin}): it waits in the inbox until the owner accepts or dismisses it")
+    };
+    let line = say_one(&line, terms)?;
     // Writes start here: a failure is reported, never handed to Python.
     let written = store.write_text(&path, &rows).and_then(|()| {
         if status == "decided" {
@@ -79,11 +83,5 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome>
             ("status", Canon::Str(status.to_owned())),
         ],
     );
-    let id = &new.id;
-    let line = if status == "decided" {
-        format!("{id} was already decided; it does not come back (see: careerbrew day suggestions --plugin {plugin})")
-    } else {
-        format!("suggested {id} ({status}, plugin {plugin}): it waits in the inbox until the owner accepts or dismisses it")
-    };
-    Some(out(say_one(&line, terms)?, 0))
+    Some(out(line, 0))
 }

@@ -416,8 +416,6 @@ fn check_prior_plugins(
             || plugin.manifest.get("name")?.as_str()? != plugin.name
             || !plugin.entry.get("commands")?.as_array()?.is_empty()
             || !plugin.entry.get("extends")?.is_null()
-            // Python checks for ladder ID collisions across installed plugins.
-            || plugin.manifest.get("provides").and_then(|p| p.get("ladders")).is_some()
             || plugin.manifest.as_object()?.keys().any(|key| {
                 !matches!(
                     key.as_str(),
@@ -486,6 +484,32 @@ fn merge_connectors(
     crate::pyyaml::safe_dump(&Canon::Map(saved))
 }
 
+fn check_scaffold_lock(
+    store: &careerbrew_vault::store::Store<'_>,
+    lock: &mut Canon,
+    name: &str,
+    ladder_id: &str,
+) -> Option<()> {
+    let entries = scaffold_entries(lock)?;
+    let plugins = careerbrew_setup::redaction::installed()?;
+    check_prior_plugins(name, entries.len(), &plugins)?;
+    for (_, path) in careerbrew_setup::redaction::plugin_resources(&plugins, "ladders")? {
+        let ladder = store.read_yaml(&path, Canon::Map(Vec::new()), false).ok()?;
+        let Canon::Map(_) = ladder else {
+            return None;
+        };
+        let id = match super::rust14::get(&ladder, "id") {
+            Some(Canon::Str(id)) => id,
+            None => path.file_stem()?.to_str()?,
+            _ => return None,
+        };
+        if id == ladder_id {
+            return None; // Python reports the collision with its owning plugin.
+        }
+    }
+    Some(())
+}
+
 fn scaffold(
     args: &Parsed,
     ctx: &Ctx,
@@ -495,9 +519,7 @@ fn scaffold(
     writing: &mut bool,
 ) -> Option<Outcome> {
     use std::io::IsTerminal;
-    if !args.flag("no_prompt") && std::io::stdin().is_terminal() {
-        return None; // `wizard.connect_prompts` asks for each token
-    }
+    let interactive = !args.flag("no_prompt") && std::io::stdin().is_terminal();
     if !review_clock_ok() || !plain(company) {
         return None;
     }
@@ -539,19 +561,17 @@ fn scaffold(
     let lock_path = ctx.root.join(super::PLUGIN_LOCK);
     // Keep Canon for the rewrite. Rebuilding installed entries through
     // value::to_canon rounds integers outside the i64/u64 range to f64.
-    let mut lock = store
-        .read_json(
-            &lock_path,
-            map(vec![("plugins", Canon::Map(Vec::new()))]),
-            false,
-        )
-        .ok()?;
-    let entries = scaffold_entries(&mut lock)?;
-    check_prior_plugins(
-        &name,
-        entries.len(),
-        &careerbrew_setup::redaction::installed()?,
-    )?;
+    let read_lock = || {
+        store
+            .read_json(
+                &lock_path,
+                map(vec![("plugins", Canon::Map(Vec::new()))]),
+                false,
+            )
+            .ok()
+    };
+    let ladder_id = format!("{name}-eng");
+    check_scaffold_lock(&store, &mut read_lock()?, &name, &ladder_id)?;
     let installed = ctx.root.join("plugins").join(&name);
     for path in [
         installed.clone(),
@@ -567,34 +587,37 @@ fn scaffold(
 
     // `settings.yaml`: `run_pages`, then the plugin's ladder default.
     let settings_path = ctx.root.join("settings.yaml");
-    let mut settings = match store
-        .read_yaml(&settings_path, Canon::Map(Vec::new()), false)
-        .ok()?
-    {
-        Canon::Map(pairs) => pairs,
-        _ => return None,
+    let scaffold_settings = || {
+        let mut settings = match store
+            .read_yaml(&settings_path, Canon::Map(Vec::new()), false)
+            .ok()?
+        {
+            Canon::Map(pairs) => pairs,
+            _ => return None,
+        };
+        let pages = pages_on(&settings)?;
+        let at = settings
+            .iter()
+            .position(|(k, _)| matches!(k, Canon::Str(k) if k == "ladder"));
+        let replace = match at.map(|i| &settings[i].1) {
+            None | Some(Canon::Null) => true,
+            Some(Canon::Str(current)) => current == "generic-swe",
+            Some(_) => return None,
+        };
+        match at {
+            Some(i) if replace => settings[i].1 = s(&ladder_id),
+            None => settings.push((s("ladder"), s(&ladder_id))),
+            Some(_) => {}
+        }
+        let settings_text = crate::pyyaml::safe_dump(&Canon::Map(settings))?;
+        let kept = if pages {
+            summaries(&reports_folder(ctx))?
+        } else {
+            Vec::new()
+        };
+        Some((settings_text, pages, kept))
     };
-    let pages = pages_on(&settings)?;
-    let ladder_id = format!("{name}-eng");
-    let at = settings
-        .iter()
-        .position(|(k, _)| matches!(k, Canon::Str(k) if k == "ladder"));
-    let replace = match at.map(|i| &settings[i].1) {
-        None | Some(Canon::Null) => true,
-        Some(Canon::Str(current)) => current == "generic-swe",
-        Some(_) => return None,
-    };
-    match at {
-        Some(i) if replace => settings[i].1 = s(&ladder_id),
-        None => settings.push((s("ladder"), s(&ladder_id))),
-        Some(_) => {}
-    }
-    let settings_text = crate::pyyaml::safe_dump(&Canon::Map(settings))?;
-    let kept = if pages {
-        summaries(&reports_folder(ctx))?
-    } else {
-        Vec::new()
-    };
+    scaffold_settings()?;
 
     // `wizard.scaffold`: every text first, so a refusal writes nothing.
     let generic_text =
@@ -768,6 +791,21 @@ fn scaffold(
     // `plugins.add(str(folder))`.
     let local_path = std::fs::canonicalize(&dest).ok()?;
     let local_text = local_path.to_str()?.to_owned();
+    // Git can take long enough for another plugin to be installed.
+    let registration_lock = careerbrew_vault::lock::acquire_parent(&lock_path).ok()?;
+    let mut lock = read_lock()?;
+    check_scaffold_lock(&store, &mut lock, &name, &ladder_id)?;
+    let (settings_text, pages, kept) = scaffold_settings()?;
+    let mut terms = ctx.say_terms()?;
+    terms.extend(terms_of(&terms_text));
+    super::machine_facts::dedupe_longest_first(&mut terms);
+    if careerbrew_policy::canary::overlapping_ties(&terms) {
+        return None;
+    }
+    let entries = scaffold_entries(&mut lock)?;
+    if !absent(&installed) {
+        return None;
+    }
     let plugins_dir = ctx.root.join("plugins");
     std::fs::create_dir_all(&plugins_dir).ok()?;
     let staging = plugins_dir.join(".staging");
@@ -792,6 +830,7 @@ fn scaffold(
     ]);
     entries.push((s(&name), entry));
     store.write_json(&lock_path, &lock).ok()?;
+    drop(registration_lock);
     emit_fields(&ctx.root, "plugin.add", &[("status", s("ok"))]);
     std::fs::create_dir_all(ctx.root.join("work")).ok()?;
     // The scaffold and install may take time. Merge the file as it exists
@@ -800,6 +839,42 @@ fn scaffold(
     let connectors_text = merge_connectors(&store, &connectors_path, tools, &conns)?;
     store.write_text(&connectors_path, &connectors_text).ok()?;
     drop(_connector_lock);
+
+    let mut pending = Vec::new();
+    for (cmd, (tool, guide)) in todo.iter().zip(tools.iter().zip(&guides)) {
+        if interactive {
+            let prompt = format!("{tool} token for {name} (input hidden, Enter to skip): ");
+            let token = match rpassword::prompt_password(prompt) {
+                Ok(token) => token,
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {
+                    return ok(String::new(), 130);
+                }
+                Err(_) => {
+                    return Some(super::rust14::cli_error(
+                        ctx,
+                        "plugin.new",
+                        "oserror",
+                        "could not read the hidden input; use your terminal",
+                    ));
+                }
+            };
+            if !token.is_empty() {
+                if let Err(error) = careerbrew_sources::transport::store_keychain(
+                    &format!("{prefix}.{tool}"),
+                    &token,
+                ) {
+                    return Some(super::rust14::cli_error(
+                        ctx,
+                        "plugin.new",
+                        &error.class.to_ascii_lowercase(),
+                        &error.message,
+                    ));
+                }
+                continue;
+            }
+        }
+        pending.push((cmd, tool, guide));
+    }
 
     // From here `privacy.redact` reads the plugin's terms.
     let say = |text: &str| format!("{}\n", careerbrew_policy::outputs::redact(text, &terms));
@@ -815,7 +890,7 @@ fn scaffold(
         "plugin {name} created at {folder} and installed ({origin})"
     )));
     lines.push_str(&say(&format!("connectors: {joined}; {POLICY_LINE}")));
-    for (cmd, (tool, g)) in todo.iter().zip(tools.iter().zip(&guides)) {
+    for (cmd, tool, g) in &pending {
         lines.push_str(&say(&format!(
             "  {tool}: create a token at {} (it looks like {}), then run: {cmd}",
             g.0, g.1
@@ -854,10 +929,9 @@ fn scaffold(
             )
         },
     ];
-    let mut next: Vec<Item> = todo
+    let mut next: Vec<Item> = pending
         .iter()
-        .zip(tools.iter().zip(&guides))
-        .map(|(cmd, (tool, g))| {
+        .map(|(cmd, tool, g)| {
             item(
                 &format!("token-{tool}"),
                 format!(
@@ -897,7 +971,7 @@ fn scaffold(
     let headline = format!(
         "plugin created and installed: {} connector(s), {} token(s) to type",
         tools.len(),
-        todo.len()
+        pending.len()
     );
     if !pages {
         return ok(printable(lines)?, 0);
@@ -928,7 +1002,10 @@ fn scaffold(
         at,
         id,
         headline,
-        counts: [("connectors", tools.len()), ("tokens_to_type", todo.len())],
+        counts: [
+            ("connectors", tools.len()),
+            ("tokens_to_type", pending.len()),
+        ],
         done,
         blockers,
         next,

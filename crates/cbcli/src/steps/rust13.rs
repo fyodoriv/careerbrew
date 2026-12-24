@@ -103,24 +103,14 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             | "work.feed.links"
             | "work.feed.open"
             | "work.feed.pending"
+            | "work.feed.rules"
+            | "work.feed.mark"
+            | "work.feed.retriage"
+            | "work.promo"
             | "day.inbox"
     );
     if !ctx.root.is_absolute() || (!reads_visibility && ctx.plugins_grant_business()) {
         return None;
-    }
-    if ctx.plugins_present() && name == "day.inbox" {
-        // These inputs can add candidates beyond the ladder proposal.
-        let layers = ctx.team_layers()?;
-        if layers.contains_key("project_priority") {
-            return None;
-        }
-        use careerbrew_setup::redaction::{installed, plugin_resources};
-        let plugins = installed()?;
-        if !plugin_resources(&plugins, "evidence_sources")?.is_empty()
-            || !plugin_resources(&plugins, "proofs")?.is_empty()
-        {
-            return None;
-        }
     }
     // Read before any write: this refusal must come first.
     let terms = ctx.say_terms()?;
@@ -618,10 +608,6 @@ fn open(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     done(out)
 }
 
-fn key_present() -> bool {
-    careerbrew_vault::transfer::Context::from_env().is_ok_and(|ctx| ctx.key_file.is_file())
-}
-
 /// `serde_json::Value`, named through a public alias of a domain crate:
 /// this crate does not depend on `serde_json` directly (a private copy of
 /// the alias in `rust16`).
@@ -662,7 +648,8 @@ fn roster(root: &Path) -> Option<Vec<[String; 4]>> {
         Err(_) => return Some(Vec::new()),
         Ok(meta) => meta,
     };
-    if !meta.is_file() || !key_present() {
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    if !meta.is_file() || (vault.store().encryption_enabled() && !vault.key_file.is_file()) {
         return None;
     }
     let data: Value =
@@ -698,22 +685,7 @@ fn roster(root: &Path) -> Option<Vec<[String; 4]>> {
 fn team_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let show = ctx.business_visibility()?;
     let root = &ctx.root;
-    let rows = if ctx.plugins_present() {
-        careerbrew_feed::feed::roster(root)
-            .ok()?
-            .iter()
-            .map(|row| {
-                Some([
-                    row["name"].as_str()?.to_owned(),
-                    row["chat"].as_str()?.to_owned(),
-                    row["email"].as_str()?.to_owned(),
-                    row["login"].as_str()?.to_owned(),
-                ])
-            })
-            .collect::<Option<Vec<_>>>()?
-    } else {
-        roster(root)?
-    };
+    let rows = roster(root)?;
     if show && !rows.iter().flatten().all(|text| printable(text)) {
         return None;
     }
@@ -1015,33 +987,6 @@ fn touch(path: &Path) -> Option<()> {
         .map(|_| ())
 }
 
-/// True when `feed.retriage()` has no event to look at and no rule file of
-/// the owner's to read: it then changes nothing and counts 0.
-fn retriage_trivial(root: &Path) -> bool {
-    dirs_ok(root, &["work", "feed"])
-        && absent(&root.join("work/feed/events.jsonl"))
-        && absent(&root.join("work/feed/originals.jsonl"))
-        && absent(&root.join("work/feed-rules.yaml"))
-        && plain_or_absent(&root.join("work/feed/.lock"))
-}
-
-/// `feed.retriage()` in the case `retriage_trivial` allows: the folders,
-/// the lock file, and the event row. Returns the changed count (0).
-fn retriage(ctx: &Ctx) -> Option<usize> {
-    make_dirs(&ctx.root, &["work", "feed"])?;
-    touch(&ctx.root.join("work/feed/.lock"))?;
-    emit(
-        ctx,
-        "work.feed.retriage",
-        &[
-            ("changed", Field::Int(0)),
-            ("count", Field::Int(0)),
-            ("status", Field::Id("ok")),
-        ],
-    );
-    Some(0)
-}
-
 /// What a team writer needs before it touches anything: the vault, the
 /// roster, and a plain lock path.
 fn team_setup(ctx: &Ctx) -> Option<(Context, Vec<[String; 4]>)> {
@@ -1054,28 +999,38 @@ fn team_setup(ctx: &Ctx) -> Option<(Context, Vec<[String; 4]>)> {
     Some((vault, rows))
 }
 
-/// Takes `work/.team.lock` as `team._locked()` does, and writes the roster
-/// text under it when there is one.
-fn team_write(
-    ctx: &Ctx,
-    store: &Store,
-    rows_before: &[[String; 4]],
-    text: Option<&str>,
-) -> Option<()> {
-    make_dirs(&ctx.root, &["work"])?;
-    let lock = ctx.root.join("work/.team.lock");
-    careerbrew_vault::lock::with_exact_lock(&lock, || -> Option<()> {
-        if team_rows(store, &ctx.root)? != rows_before {
-            return None;
+fn team_change_error() -> Outcome {
+    Outcome {
+        stdout: String::new(),
+        stderr: "error: could not update the team roster; check the roster before retrying\n"
+            .into(),
+        code: 2,
+        emit_event: false,
+    }
+}
+
+/// Recompute the edit from whichever roster is current under the team lock.
+fn add_teammate(
+    rows: &mut Vec<[String; 4]>,
+    name: &str,
+    given: &[String; 3],
+) -> (usize, bool, bool) {
+    let lower = name.to_ascii_lowercase();
+    let found = rows
+        .iter()
+        .position(|row| row[0].to_ascii_lowercase() == lower);
+    let added = found.is_none();
+    let at = found.unwrap_or_else(|| {
+        rows.push([name.to_owned(), String::new(), String::new(), String::new()]);
+        rows.len() - 1
+    });
+    let before = rows[at].clone();
+    for (i, value) in given.iter().enumerate() {
+        if !value.is_empty() {
+            rows[at][i + 1].clone_from(value);
         }
-        if let Some(text) = text {
-            store
-                .write_text(&ctx.root.join("work/team.yaml"), text)
-                .ok()?;
-        }
-        Some(())
-    })
-    .ok()?
+    }
+    (at, added, added || rows[at] != before)
 }
 
 /// `team.FIELDS` a row has, as `cmd_work_team` lists them.
@@ -1148,34 +1103,31 @@ fn team_add(args: &Parsed, ctx: &Ctx, show_name: bool) -> Option<Outcome> {
         return error(&format!("--email '{}' is not an email address", given[1]));
     }
     let (vault, rows_before) = team_setup(ctx)?;
-    let mut rows = rows_before.clone();
     let store = vault.store();
-    let lower = name.to_ascii_lowercase();
-    let found = rows
-        .iter()
-        .position(|row| row[0].to_ascii_lowercase() == lower);
-    let added = found.is_none();
-    let at = match found {
-        Some(at) => at,
-        None => {
-            rows.push([name.clone(), String::new(), String::new(), String::new()]);
-            rows.len() - 1
-        }
+    let mut planned = rows_before.clone();
+    if add_teammate(&mut planned, &name, &given).2 {
+        retriage_ready(ctx)?;
+        team_yaml(&planned)?;
+    }
+    let Ok(lock) = careerbrew_vault::lock::acquire_exact(&ctx.root.join("work/.team.lock")) else {
+        return Some(team_change_error());
     };
-    let before = rows[at].clone();
-    for (i, value) in given.iter().enumerate() {
-        if !value.is_empty() {
-            rows[at][i + 1] = value.clone();
+    let Some(mut rows) = team_rows(&store, &ctx.root) else {
+        return Some(team_change_error());
+    };
+    let (at, added, changed) = add_teammate(&mut rows, &name, &given);
+    if changed {
+        let Some(text) = team_yaml(&rows).filter(|_| retriage_ready(ctx).is_some()) else {
+            return Some(team_change_error());
+        };
+        if store
+            .write_text(&ctx.root.join("work/team.yaml"), &text)
+            .is_err()
+        {
+            return Some(team_change_error());
         }
     }
-    let changed = added || rows[at] != before;
-    let text = if changed {
-        retriage_ready(ctx)?;
-        Some(team_yaml(&rows)?)
-    } else {
-        None
-    };
-    team_write(ctx, &store, &rows_before, text.as_deref())?;
+    drop(lock);
     emit(
         ctx,
         "work.team",
@@ -1210,34 +1162,46 @@ fn team_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let name = one_line(given).to_ascii_lowercase();
-    let (vault, rows) = team_setup(ctx)?;
+    let (vault, before) = team_setup(ctx)?;
     let store = vault.store();
-    let kept: Vec<[String; 4]> = rows
-        .iter()
-        .filter(|row| row[0].to_ascii_lowercase() != name)
-        .cloned()
-        .collect();
-    if kept.len() == rows.len() {
-        team_write(ctx, &store, &rows, None)?;
+    let matches = |row: &[String; 4]| row[0].to_ascii_lowercase() == name;
+    if before.iter().any(matches) {
+        retriage_ready(ctx)?;
+    }
+    let Ok(lock) = careerbrew_vault::lock::acquire_exact(&ctx.root.join("work/.team.lock")) else {
+        return Some(team_change_error());
+    };
+    let Some(mut rows) = team_rows(&store, &ctx.root) else {
+        return Some(team_change_error());
+    };
+    let count = rows.len();
+    rows.retain(|row| !matches(row));
+    if rows.len() == count {
         return cli_error(
             ctx,
             "work.team",
             "teamerror",
             &format!(
-                "that name is not on your team ({} teammate(s); see: careerbrew work team list)",
-                rows.len()
+                "that name is not on your team ({count} teammate(s); see: careerbrew work team list)",
             ),
         );
     }
-    retriage_ready(ctx)?;
-    let text = team_yaml(&kept)?;
-    team_write(ctx, &store, &rows, Some(&text))?;
+    let Some(text) = team_yaml(&rows).filter(|_| retriage_ready(ctx).is_some()) else {
+        return Some(team_change_error());
+    };
+    if store
+        .write_text(&ctx.root.join("work/team.yaml"), &text)
+        .is_err()
+    {
+        return Some(team_change_error());
+    }
+    drop(lock);
     emit(
         ctx,
         "work.team",
         &[
             ("action", Field::Id("remove")),
-            ("count", Field::Int(kept.len())),
+            ("count", Field::Int(rows.len())),
             ("status", Field::Id("ok")),
         ],
     );
@@ -1258,9 +1222,6 @@ fn retriage_ready(ctx: &Ctx) -> Option<()> {
     let context = vault_context()?;
     let store = context.store();
     team_rows(&store, root)?;
-    if retriage_trivial(root) {
-        return Some(());
-    }
     if !event_version_ok()
         || !dirs_ok(root, &["work", "feed"])
         || !plain_or_absent(&feed::feed_dir(root).join(".lock"))
@@ -1298,12 +1259,6 @@ fn feed_retriage(ctx: &Ctx) -> Option<Outcome> {
     use careerbrew_feed::feed;
     retriage_ready(ctx)?;
     let root = &ctx.root;
-    if retriage_trivial(root) {
-        let changed = retriage(ctx)?;
-        return done(format!(
-            "triaged 0 event(s) with kept originals again: {changed} changed\n"
-        ));
-    }
     make_dirs(root, &["work", "feed"])?;
     match feed::retriage(root) {
         Ok(stats) => done(format!(
@@ -1324,9 +1279,6 @@ fn retriage_after_team_write(ctx: &Ctx) -> Result<u64, Outcome> {
     }
     };
     let root = &ctx.root;
-    if retriage_trivial(root) {
-        return retriage(ctx).map(|count| count as u64).ok_or_else(failure);
-    }
     make_dirs(root, &["work", "feed"]).ok_or_else(failure)?;
     careerbrew_feed::feed::retriage(root)
         .ok()
@@ -1411,11 +1363,16 @@ fn team_feed(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         .get("project_priority")
         .map(|(value, _)| careerbrew_setup::value::from_canon(value));
     let priority = settings.get("project_priority").or(defaults.as_ref());
+    if let Some(priority) = priority {
+        if !priority.as_array()?.iter().all(Value::is_string) {
+            return None;
+        }
+    }
     let empty = format!("no kept teammate events in the last {days} day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)");
     let path = feed::events_path(root);
     if absent(&path) {
         if !absent(&root.join("work/projects.yaml"))
-            || priority.is_some()
+            || settings.contains_key("project_priority")
             || settings.contains_key("selected_team")
         {
             return None;
@@ -1425,11 +1382,6 @@ fn team_feed(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     if !plain_or_absent(&path) || !super::rust14::context_ok(ctx) {
         return None;
-    }
-    if let Some(priority) = priority {
-        if !priority.as_array()?.iter().all(Value::is_string) {
-            return None;
-        }
     }
     let projects = super::rust18::peek_map_yaml(&root.join("work/projects.yaml"))?;
     if let Some(records) = projects.get("projects") {
@@ -1670,16 +1622,16 @@ const NOT_A_LIST: &str =
 /// `work feed research ID FILE`: `cmd_work_feed` and `feed.research`.
 fn feed_research(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let id = args.text("id")?;
-    let file = args.text("file")?;
+    let file = feed_file(args.text("file")?)?;
     let root = &ctx.root;
-    if !printable(id) || file.is_empty() || file == "-" || file.starts_with('~') {
+    if !printable(id) {
         return None;
     }
-    let meta = std::fs::metadata(file).ok()?;
+    let meta = std::fs::metadata(&file).ok()?;
     if !meta.is_file() {
         return None;
     }
-    let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
+    let text = std::fs::read_to_string(file).ok()?;
     match python_json(&text) {
         PyJson::Rejects => return done_code(NOT_JSON.to_owned(), 2),
         PyJson::Unknown => return None,
@@ -1692,11 +1644,6 @@ fn feed_research(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         _ => return cli_error(ctx, "work.feed", "feederror", NOT_A_LIST),
     };
     let unknown = format!("no feed event {id} (see: careerbrew work feed links)");
-    if feed_lock_no_events(root) {
-        make_dirs(root, &["work", "feed"])?;
-        touch(&root.join("work/feed/.lock"))?;
-        return cli_error(ctx, "work.feed", "feederror", &unknown);
-    }
     let vault = vault_context()?;
     if vault.root != ctx.root {
         return None;
@@ -1708,38 +1655,23 @@ fn feed_research(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     {
         return None;
     }
-    careerbrew_vault::lock::with_exact_lock(&lock_path, || {
-        let mut rows = store.read_jsonl(&path, false).ok()?;
-        // Python keys the rows by id and sorts them by (at, id).
-        let mut keys = Vec::new();
-        for row in &rows {
-            keys.push((cstr(row, "at")?.to_owned(), cstr(row, "id")?.to_owned()));
-        }
-        let mut ids: Vec<&str> = keys.iter().map(|key| key.1.as_str()).collect();
-        ids.sort_unstable();
-        if ids.windows(2).any(|pair| pair[0] == pair[1]) {
-            return None;
-        }
-        let Some(at) = keys.iter().position(|key| key.1 == id) else {
-            return cli_error(ctx, "work.feed", "feederror", &unknown);
+    let prepare = || {
+        let rows = store.read_jsonl(&path, false).ok()?;
+        prepare_research(id, rows, entries, &unknown)
+    };
+    let _ = prepare()?;
+    let failed = "could not update feed research; check the saved feed before retrying";
+    match careerbrew_vault::lock::with_exact_lock(&lock_path, || {
+        let Some(result) = prepare() else {
+            return cli_error(ctx, "work.feed", "feederror", failed);
         };
-        let out = match researched(id, &rows[at], entries)? {
-            Ok(out) => out,
+        let (rows, count, opened) = match result {
+            Ok(plan) => plan,
             Err(message) => return cli_error(ctx, "work.feed", "feederror", &message),
         };
-        let opened = out
-            .iter()
-            .filter(|e| matches!(super::rust14::get(e, "opened"), Some(Canon::Bool(true))))
-            .count();
-        let count = out.len();
-        let Canon::Map(fields) = &mut rows[at] else {
-            return None;
-        };
-        set_key(fields, "research", Canon::List(out));
-        let mut order: Vec<usize> = (0..rows.len()).collect();
-        order.sort_by(|a, b| keys[*a].cmp(&keys[*b]));
-        let rows: Vec<Canon> = order.iter().map(|i| rows[*i].clone()).collect();
-        store.write_jsonl(&path, &rows).ok()?;
+        if store.write_jsonl(&path, &rows).is_err() {
+            return cli_error(ctx, "work.feed", "feederror", failed);
+        }
         emit(
             ctx,
             "work.feed.research",
@@ -1753,8 +1685,52 @@ fn feed_research(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "{id}: {count} link(s) researched ({opened} opened, {} not opened, with the reason)\n",
             count - opened
         ))
-    })
-    .ok()?
+    }) {
+        Ok(result) => result,
+        Err(_) => cli_error(ctx, "work.feed", "feederror", failed),
+    }
+}
+
+type ResearchPlan = (Vec<Canon>, usize, usize);
+
+fn prepare_research(
+    id: &str,
+    rows: Vec<Canon>,
+    entries: &[Canon],
+    unknown: &str,
+) -> Option<Result<ResearchPlan, String>> {
+    // Python keys the rows by id and sorts them by (at, id).
+    let mut keyed = Vec::new();
+    let mut ids = std::collections::BTreeSet::new();
+    for row in rows {
+        let key = (cstr(&row, "at")?.to_owned(), cstr(&row, "id")?.to_owned());
+        if !ids.insert(key.1.clone()) {
+            return None;
+        }
+        keyed.push((key, row));
+    }
+    let Some((_, row)) = keyed.iter_mut().find(|(key, _)| key.1 == id) else {
+        return Some(Err(unknown.to_owned()));
+    };
+    let out = match researched(id, row, entries)? {
+        Ok(out) => out,
+        Err(message) => return Some(Err(message)),
+    };
+    let opened = out
+        .iter()
+        .filter(|e| matches!(super::rust14::get(e, "opened"), Some(Canon::Bool(true))))
+        .count();
+    let count = out.len();
+    let Canon::Map(fields) = row else {
+        return None;
+    };
+    set_key(fields, "research", Canon::List(out));
+    keyed.sort_by(|(a, _), (b, _)| a.cmp(b));
+    Some(Ok((
+        keyed.into_iter().map(|(_, row)| row).collect(),
+        count,
+        opened,
+    )))
 }
 
 /// The checks of `feed.research` on one event: the rows it stores, or the
@@ -2038,6 +2014,13 @@ fn tool_source_count(root: &Path) -> Option<usize> {
     }
 }
 
+fn feed_file(name: &str) -> Option<std::path::PathBuf> {
+    if name.is_empty() || name == "-" {
+        return None;
+    }
+    crate::events::expand_user(name, std::env::var("HOME").ok()).map(Into::into)
+}
+
 fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use super::rust09::populated::{memory, ready, Ingest};
     use careerbrew_feed::transcript;
@@ -2049,8 +2032,8 @@ fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         make_dirs(root, &[])?;
         return cli_error(ctx, "work.feed", "feederror", NO_TOOL_MAP);
     }
-    let path = Path::new(file);
-    if !file.starts_with('~') && !path.is_file() {
+    let path = feed_file(file)?;
+    if !path.is_file() {
         make_dirs(root, &[])?;
         return cli_error(ctx, "work.feed", "feederror", NO_TRANSCRIPT);
     }
@@ -2058,7 +2041,7 @@ fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let allowed = ready(ctx)?;
     let sources = transcript::mapped_sources(&transcript::tool_map(root).ok()?);
     let result =
-        match transcript::store(root, path, args.text("since").unwrap_or(""), &Ingest(root)) {
+        match transcript::store(root, &path, args.text("since").unwrap_or(""), &Ingest(root)) {
             Ok(result) => result,
             Err(error) => {
                 return cli_error(
@@ -2095,14 +2078,14 @@ fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 fn feed_cycle(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
     let declared = careerbrew_live::health::declared(root).ok()?;
-    if !absent(&careerbrew_feed::feed::cycle_path(root)) || !declared.1.is_empty() {
+    let explicit_requirement = args
+        .text("require")
+        .is_some_and(|value| value.split(',').any(|part| !part.trim().is_empty()));
+    if explicit_requirement
+        || !absent(&careerbrew_feed::feed::cycle_path(root))
+        || !declared.1.is_empty()
+    {
         return cycle::run(args, ctx);
-    }
-    // `[x.strip() for x in a.require.split(",") if x.strip()]` is empty.
-    if let Some(require) = args.text("require") {
-        if !require.chars().all(|c| matches!(c, ',' | ' ' | '\t')) {
-            return None;
-        }
     }
     let root = &ctx.root;
     if !absent(&root.join("work/live-sources.yaml")) {
@@ -2124,24 +2107,21 @@ fn json_start(c: char) -> bool {
 
 /// Validate all lines before ingest. Stdin cannot be read twice on hand-over.
 fn feed_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let file = args.text("file")?;
+    let file = feed_file(args.text("file")?)?;
     let plugin = args.text("plugin").unwrap_or("");
     let source = args.text("source").unwrap_or("");
-    // `-` reads stdin; `~` is `expanduser`.
-    if file.is_empty() || file == "-" || file.starts_with('~') {
-        return None;
-    }
-    let meta = std::fs::metadata(file).ok()?;
+    let meta = std::fs::metadata(&file).ok()?;
     if !meta.is_file() {
         return None;
     }
-    let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
-    // `read_text` turns `\r` into `\n`, and `str.splitlines` also splits
+    let text = std::fs::read_to_string(file).ok()?;
+    let text = text.replace("\r\n", "\n").replace('\r', "\n");
+    // `str.splitlines` also splits
     // on these; `str.strip` and `str.trim` differ on \x1c to \x1f.
     if text.chars().any(|c| {
         matches!(
             c,
-            '\r' | '\u{0b}' | '\u{0c}' | '\u{1c}'..='\u{1f}' | '\u{85}' | '\u{2028}' | '\u{2029}'
+            '\u{0b}' | '\u{0c}' | '\u{1c}'..='\u{1f}' | '\u{85}' | '\u{2028}' | '\u{2029}'
         )
     }) {
         return None;
@@ -2271,10 +2251,11 @@ const INBOX_ABSENT: [&str; 8] = [
 ];
 
 /// The settings keys this handler reads as Python does. Any other key could
-/// change a `config.get` value (`inbox_expire_done`, `project_priority`).
-const INBOX_SETTINGS: [&str; 5] = [
+/// change a `config.get` value such as `inbox_expire_done`.
+const INBOX_SETTINGS: [&str; 6] = [
     "backup_targets",
     "ladder",
+    "project_priority",
     "selected_team",
     "target_level",
     "timezone",
@@ -2463,6 +2444,18 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if !plain_or_absent(&lock) {
         return None;
     }
+    if ctx.plugins_present() {
+        // Python only fetches assigned tickets from Jira on this path.
+        // Other source records and installed proof files are read-only here.
+        let plugins = careerbrew_setup::redaction::installed()?;
+        let sources = super::rust28b2_collect::plugin_sources(&store, &plugins)?;
+        if sources
+            .iter()
+            .any(|(_, row)| cstr(row, "kind").is_none_or(|kind| kind == "jira"))
+        {
+            return None;
+        }
+    }
     let (before, stored) = inbox_items(&store, &path)?;
     let mut when = day;
     for _ in 0..90 {
@@ -2591,8 +2584,20 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         )
     };
     let checked = merge(stored)?;
-    let _lock = careerbrew_vault::lock::acquire_exact(&lock).ok()?;
-    let (current, latest) = inbox_items(&store, &path)?;
+    let failed = || {
+        cli_error(
+            ctx,
+            "day.inbox",
+            "oserror",
+            "could not refresh the inbox; check the saved inbox before retrying",
+        )
+    };
+    let Ok(_lock) = careerbrew_vault::lock::acquire_exact(&lock) else {
+        return failed();
+    };
+    let Some((current, latest)) = inbox_items(&store, &path) else {
+        return failed();
+    };
     let Refresh {
         body,
         stdout,
@@ -2601,12 +2606,17 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         maybe,
     } = if current == before {
         checked
+    } else if let Some(refreshed) = merge(latest) {
+        refreshed
     } else {
-        merge(latest)?
+        return failed();
     };
-    make_dirs(root, &["work", "feed"])?;
-    store.prepare_write_key().ok()?;
-    store.write_text(&path, &body).ok()?;
+    if make_dirs(root, &["work", "feed"]).is_none()
+        || store.prepare_write_key().is_err()
+        || store.write_text(&path, &body).is_err()
+    {
+        return failed();
+    }
     emit(
         ctx,
         "day.inbox",
@@ -3058,28 +3068,26 @@ fn done_code(stdout: String, code: i32) -> Option<Outcome> {
     })
 }
 
-/// `work task TITLE ...` (`cmd_work_task`) when the caller is not the
-/// owner (no terminal or marked owner fixture): an agent
-/// proposal (`priorities.add` with `source="agent"`, then
-/// `inbox.offer_task`), the `--source user` refusal, and the missing
-/// `--why` error. Every text
-/// must be printable ASCII. Anything else refuses before any write.
+/// Add an owner's task or save an agent proposal with its inbox item.
+/// The owner check runs before either file can be written.
 fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use super::record_state;
     use super::rust10::work;
-    if ctx.owner_input() {
-        return None;
-    }
-    let source = args.text("source").unwrap_or("agent");
-    if source == "user" {
+    let owner = ctx.owner_input();
+    let source = args
+        .text("source")
+        .filter(|source| !source.is_empty())
+        .unwrap_or(if owner { "user" } else { "agent" });
+    if source == "user" && !owner {
         return done_code(
             "only you add tasks directly: agents pass --source agent --why \"...\" and the task waits in your inbox\n".into(),
             3,
         );
     }
-    if source != "agent" {
+    if !matches!(source, "agent" | "user") {
         return None;
     }
+    let agent = source == "agent";
     let title = args.text("title")?;
     let competencies = args.text("competencies").unwrap_or("");
     let due = args.text("due");
@@ -3133,7 +3141,7 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return task_error();
     }
     let why = why.trim_matches(' ');
-    if why.is_empty() {
+    if agent && why.is_empty() {
         make_dirs(root, &["work"])?;
         let mut out = cli_error(
             ctx,
@@ -3155,27 +3163,32 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "check that the lock is a regular file and its directory is writable, then retry",
         ))
     };
-    if !record_state::usable(root, &lock) {
-        return lock_error("the task inbox lock");
-    }
     if !record_state::usable(root, &task_lock) {
         return lock_error("the task record lock");
     }
-    // Inbox decisions also take the inbox lock first, then the task lock.
-    let Ok(_inbox_lock) = careerbrew_vault::lock::acquire_exact(&lock) else {
-        return lock_error("the task inbox lock");
-    };
     let inbox_error = || {
         Some(record_state::refused(
             "the task inbox",
             "check or restore day/inbox.json, then retry",
         ))
     };
-    if !record_state::usable(root, &inbox) || store.read_text(&inbox, None, false).is_err() {
-        return inbox_error();
-    }
-    let Some((_, stored)) = inbox_items(&store, &inbox) else {
-        return inbox_error();
+    let inbox_state = if agent {
+        if !record_state::usable(root, &lock) {
+            return lock_error("the task inbox lock");
+        }
+        // Inbox decisions also take the inbox lock first, then the task lock.
+        let Ok(inbox_lock) = careerbrew_vault::lock::acquire_exact(&lock) else {
+            return lock_error("the task inbox lock");
+        };
+        if !record_state::usable(root, &inbox) || store.read_text(&inbox, None, false).is_err() {
+            return inbox_error();
+        }
+        let Some((_, stored)) = inbox_items(&store, &inbox) else {
+            return inbox_error();
+        };
+        Some((inbox_lock, stored))
+    } else {
+        None
     };
     let Ok(_task_lock) = careerbrew_projects::priorities::lock_tasks(root) else {
         return lock_error("the task record lock");
@@ -3213,8 +3226,11 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         (ctext("estimate_h"), Canon::Float(hours)),
         (ctext("competencies"), Canon::List(comps)),
         (ctext("due"), due.map_or(Canon::Null, ctext)),
-        (ctext("status"), ctext("proposed")),
-        (ctext("source"), ctext("agent")),
+        (
+            ctext("status"),
+            ctext(if agent { "proposed" } else { "open" }),
+        ),
+        (ctext("source"), ctext(source)),
         (ctext("added_at"), ctext(&added_at)),
         (ctext("why"), Canon::Str(why.clone())),
         (ctext("links"), Canon::List(link_list)),
@@ -3223,8 +3239,26 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ctext("tasks"),
         Canon::List(tasks.into_iter().map(Canon::Map).collect()),
     )]))?;
-    let (iid, item) = inbox::agent_task_item(&tid, title, &why).ok()?;
     let web_links = links.iter().filter(|l| l.2).count();
+    let Some((_inbox_lock, stored)) = inbox_state else {
+        if store.write_text(&tasks_path, &tasks_text).is_err() {
+            return task_error();
+        }
+        emit(
+            ctx,
+            "work.task",
+            &[
+                ("links", Field::Int(links.len())),
+                ("source_kind", Field::Id("user")),
+                ("status", Field::Id("open")),
+                ("story", Field::Id("us-70")),
+                ("web_links", Field::Int(web_links)),
+            ],
+        );
+        stdout.push_str(&format!("added {tid}\n"));
+        return done_code(stdout, 0);
+    };
+    let (iid, item) = inbox::agent_task_item(&tid, title, &why).ok()?;
     let Ok((items, status)) = inbox::offer(&stored, &item, &iid, added_at) else {
         return inbox_error();
     };
@@ -3304,7 +3338,11 @@ fn work_promo(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     let ladder = pick("ladder", "ladder", "generic-swe")?;
     let level = pick("level", "target_level", "senior")?;
-    if !printable(&ladder) || !printable(&level) {
+    if [&ladder, &level]
+        .iter()
+        .any(|value| value.chars().any(char::is_control))
+        || ((!ladder.is_ascii() || !level.is_ascii()) && !super::unowned::utf8_stdout())
+    {
         return None;
     }
     let lads = promo::ladders().ok()?;
@@ -3335,7 +3373,6 @@ fn work_promo(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 fn feed_pending(ctx: &Ctx) -> Option<Outcome> {
     let show = ctx.business_visibility()?;
-    make_dirs(&ctx.root, &["work", "feed"])?;
     let rows = vault_context()?
         .store()
         .read_jsonl(&ctx.root.join("work/feed/events.jsonl"), false)
@@ -3347,6 +3384,7 @@ fn feed_pending(ctx: &Ctx) -> Option<Outcome> {
         }
     }
     if !show {
+        make_dirs(&ctx.root, &["work", "feed"])?;
         return done(format!("{} pending event(s)\n", pending.len()));
     }
     pending.sort_by_key(|&(at, id, _)| (at, id));
@@ -3367,6 +3405,7 @@ fn feed_pending(ctx: &Ctx) -> Option<Outcome> {
         text.push('}');
     }
     text.push_str("]\n");
+    make_dirs(&ctx.root, &["work", "feed"])?;
     done(text)
 }
 
@@ -3424,8 +3463,11 @@ fn feed_analyze(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !plain_or_absent(&path) || !plain_or_absent(&lock_path) {
         return None;
     }
+    for row in store.read_jsonl(&path, false).ok()? {
+        cstr(&row, "id")?;
+    }
     make_dirs(&ctx.root, &["work", "feed"])?;
-    careerbrew_vault::lock::with_exact_lock(&lock_path, || {
+    let result = careerbrew_vault::lock::with_exact_lock(&lock_path, || {
         let mut rows = store.read_jsonl(&path, false).ok()?;
         for row in &mut rows {
             if cstr(row, "id")? != id {
@@ -3450,8 +3492,11 @@ fn feed_analyze(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return done("analysis stored\n".into());
         }
         cli_error(ctx, "work.feed", "feederror", "unknown feed event")
-    })
-    .ok()?
+    });
+    result
+        .ok()
+        .flatten()
+        .or_else(|| cli_error(ctx, "work.feed", "oserror", "cannot write feed analysis"))
 }
 
 mod cycle {

@@ -386,10 +386,19 @@ pub fn open_records(root: &Path, day: NaiveDate) -> Result<Vec<Value>> {
 }
 
 pub fn listed(root: &Path, day: NaiveDate, include_closed: bool) -> Result<Vec<Value>> {
+    listed_from(day, include_closed, |current| records(root, current))
+}
+
+/// List one snapshot using the supplied reader for each carried day.
+pub fn listed_from(
+    day: NaiveDate,
+    include_closed: bool,
+    mut read: impl FnMut(NaiveDate) -> Result<Vec<Value>>,
+) -> Result<Vec<Value>> {
     let at = crate::now();
     let mut out: Vec<Value> = Vec::new();
     for current in days(day).into_iter().rev() {
-        for question in records(root, current)? {
+        for question in read(current)? {
             let ident = text(field(&question, "id"));
             out.retain(|old| text(field(old, "id")) != ident);
             if include_closed || text(field(&question, "closed")).is_empty() {
@@ -612,10 +621,20 @@ pub fn quiet_question(root: &Path, step: &str, day: &str, today: &str) -> Result
 }
 
 pub fn recheck(root: &Path, day: NaiveDate, provider: &dyn RecheckProvider) -> Result<Value> {
+    recheck_records(root, day, provider, open_records(root, day)?)
+}
+
+/// Recheck the exact snapshot a caller validated before taking any write path.
+pub fn recheck_records(
+    root: &Path,
+    day: NaiveDate,
+    provider: &dyn RecheckProvider,
+    open: Vec<Value>,
+) -> Result<Value> {
     let mut ask = Vec::new();
     let mut dropped = Vec::new();
     let mut deferred = Vec::new();
-    for question in open_records(root, day)? {
+    for question in open {
         if quiet_question(
             root,
             &text(field(&question, "step")),

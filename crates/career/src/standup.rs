@@ -710,6 +710,13 @@ fn actions_html(actions: &[Action], w: &Window) -> String {
     html + "</ul>"
 }
 
+pub struct FailedProof {
+    pub row: usize,
+    pub title: String,
+    pub errors: Vec<String>,
+    pub reason: Option<String>,
+}
+
 #[derive(Default)]
 pub struct Report {
     pub sections: Vec<String>,
@@ -719,7 +726,7 @@ pub struct Report {
     pub yours: usize,
     pub hidden: usize,
     pub gated: bool,
-    pub failed: Vec<String>,
+    pub failed: Vec<FailedProof>,
     pub groups: Vec<(String, usize)>,
     /// The shown rows and the groups as `GET /api/standup` sends them.
     pub rows: Vec<Value>,
@@ -735,6 +742,48 @@ pub struct Inputs<'a> {
     pub feed: &'a [Value],
     pub ranked: &'a [Value],
     pub me: &'a [String],
+}
+
+/// Check whether newly stored events match saved standup rows.
+pub fn matches_live_rows(saved: &Value, events: &[Value], at: At) -> Option<bool> {
+    let valid_key = Regex::new(r"^[A-Za-z][A-Za-z0-9]+-\d+$").ok()?;
+    let rows = list(&saved["rows"])?;
+    let groups = list(&saved["groups"])?;
+    let targets = rows
+        .iter()
+        .map(|row| Target::new(row, String::new(), &valid_key))
+        .collect::<Option<Vec<_>>>()?;
+    let mut prefixes = words(&saved["ticket_projects"])?
+        .into_iter()
+        .map(|prefix| prefix.to_ascii_uppercase())
+        .collect::<BTreeSet<_>>();
+    for row in rows.iter().chain(groups) {
+        for key in words(&row["keys"])? {
+            prefixes.insert(key.split_once('-')?.0.to_ascii_uppercase());
+        }
+    }
+    let tickets = Tickets {
+        prefixes,
+        pattern: Regex::new(r"([a-zA-Z][a-zA-Z0-9]+)-\d+").ok()?,
+    };
+    Some(events.iter().any(|event| {
+        let title = event["title"].as_str().unwrap_or_default();
+        let action = Action {
+            at,
+            title: title.to_owned(),
+            repo: String::new(),
+            url: String::new(),
+            project: project(&event["project"]),
+            keys: tickets.keys(title),
+            kinds: Vec::new(),
+            via: String::new(),
+            extra: false,
+            ids: Vec::new(),
+        };
+        targets
+            .iter()
+            .any(|target| (0..4).any(|level| target.hit(&action, level).is_some()))
+    }))
 }
 
 pub fn build(w: &Window, input: Inputs<'_>) -> Option<Report> {
@@ -910,9 +959,12 @@ pub fn build(w: &Window, input: Inputs<'_>) -> Option<Report> {
             let mut errors = vec![];
             proofs = w.gate(check, &mut errors)?;
             if !errors.is_empty() {
-                report
-                    .failed
-                    .push(format!("  failed row {}: {}\n", i + 1, errors.join("; ")));
+                report.failed.push(FailedProof {
+                    row: i + 1,
+                    title: t.title.clone(),
+                    errors,
+                    reason: field(&check["reason"]).map(str::to_owned),
+                });
                 continue;
             }
             for p in list(&check["proofs"])? {

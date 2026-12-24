@@ -20,12 +20,12 @@ def shipped_exercises(monkeypatch):
 
 
 def _ai_exercises():
-    return [e for e in exercises.load() if 201 <= e["order"] <= 251]
+    return [e for e in exercises.load() if 201 <= e["order"] <= 252]
 
 
 def test_every_ai_exercise_passes_the_content_check():
     rows = _ai_exercises()
-    assert len(rows) == 51
+    assert len(rows) == 52
     assert [f"{e['id']}: {p}" for e in rows for p in exercises.validate(e)] == []
 
 
@@ -39,7 +39,7 @@ def test_no_ai_exercise_accepts_an_empty_or_a_constant_answer():
     rows = _ai_exercises()
     assert _passes(rows[0], rows[0]["solution"])  # the check can say yes
     functions = [e for e in rows if "ops" not in e["tests"][0]]  # a class exercise has no single answer to repeat
-    assert (len(rows), len(functions)) == (51, 48)
+    assert (len(rows), len(functions)) == (52, 49)
     empty = {e["id"]: f"{e['signature']}\n    pass\n" for e in rows}
     constant = {e["id"]: f"def {e['function']}(*args, **kwargs):\n    return {e['tests'][0]['expected']!r}\n" for e in functions}
     assert [e["id"] for e in rows if _passes(e, empty[e["id"]])] == []

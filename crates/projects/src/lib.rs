@@ -186,11 +186,30 @@ pub fn python_float(value: f64) -> String {
     value.to_string()
 }
 
+/// Python's default general format rounds to six significant digits.
 pub fn python_g(value: f64) -> String {
-    if value.fract() == 0.0 {
-        format!("{value:.0}")
+    if value.is_nan() {
+        return "nan".into();
+    }
+    if !value.is_finite() || value == 0.0 {
+        return value.to_string();
+    }
+    let sci = format!("{value:.5e}");
+    let (mantissa, exponent) = sci.split_once('e').expect("scientific notation");
+    let exponent: i32 = exponent.parse().expect("decimal exponent");
+    let trim = |text: &str| -> String {
+        if text.contains('.') {
+            text.trim_end_matches('0').trim_end_matches('.').to_owned()
+        } else {
+            text.to_owned()
+        }
+    };
+    if (-4..6).contains(&exponent) {
+        let precision = (5 - exponent) as usize;
+        trim(&format!("{value:.precision$}"))
     } else {
-        value.to_string()
+        let sign = if exponent < 0 { '-' } else { '+' };
+        format!("{}e{sign}{:02}", trim(mantissa), exponent.abs())
     }
 }
 

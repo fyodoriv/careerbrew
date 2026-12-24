@@ -2,7 +2,7 @@
 
 Use this index to find the workflow for a CLI action, web view, user story, agent skill or agent command. The [ranked guide](features.md) explains the benefits, attention estimates and scoring.
 
-Snapshot coverage is 43 workflows, 285 registered actions, 18 web views, 126 user stories, 39 skills and 4 repo-owned agent commands.
+Snapshot coverage is 43 workflows, 286 registered actions, 18 web views, 129 user stories, 39 skills and 4 repo-owned agent commands.
 
 Each entry has one primary home. Other workflows can reuse the same action or view. The shared action catalog lists command arguments, browser availability, confirmation requirements and agent notes. A command in the catalog may have role or policy checks when it runs.
 
@@ -60,9 +60,9 @@ The native privacy scanner can check an explicit checkout or just its staged cha
 
 With a study goal and no tasks yet, `day plan` and `day next` can schedule study without creating a task file.
 
-Today's plan uses the time left in the workday, including when you approve a goal. An owner can use `goals set` to queue a later goal while the nearer one still drives today’s plan. `goals add-long-term` leaves that plan unchanged. The `day plan` report lists tasks that need to be split or moved.
+Today's plan uses the time left in the workday, including when you approve a goal. An owner can use `goals set` to queue a later goal while the nearer one still drives today’s plan, and `goals remove` to drop one by its title. `goals add-long-term` leaves that plan unchanged. The `day plan` report lists tasks that need to be split or moved.
 
-The native planner and work focus use the selected team's work hours and days when there is no personal override.
+The native planner and work focus use the selected team's work hours, work days, and project priorities when there is no personal override.
 
 The native PM grade uses the selected team's target level on the generic ladder and keeps the command's usual output visibility.
 
@@ -162,7 +162,10 @@ Native PM send and PM grade use a saved edit when one exists. PM grade can build
 
 **Work · Rank 5.** `careerbrew work linkedin --pack`. [Workflow guide](privacy.md).
 
-The native LinkedIn draft uses the plugin’s public metrics policy.
+The native LinkedIn draft uses the plugin’s public metrics policy. It uses a
+remote business model when the plugin explicitly allows the route and the
+HTTPS host. The native proof pack keeps approved links on the private
+report and lists only counts in the report summary.
 
 **Setup (3/5)** — Work evidence. A plugin can supply extra proof rows.
 
@@ -176,7 +179,7 @@ The native LinkedIn draft uses the plugin’s public metrics policy.
 
 **Work · Rank 5.** Work, `careerbrew work project list`, `careerbrew work priority show`. [Workflow guide](web.md).
 
-Native priority commands use saved project links and daily work results in their counts. A saved ranking takes precedence over a plugin or team default.
+Native priority commands use saved project links and daily work results in their counts. A saved ranking takes precedence over a plugin or team default. The native ranking accepts simple bracket classes and repeated stars.
 `work project source --remove` prints a command that restores the last source removed from that project.
 On a pipe without a business access grant, `work project list --json` lists active sources without project titles, check messages or update text.
 
@@ -189,8 +192,10 @@ to replace a project's standing instructions.
 If another writer saves while `data edit work/projects.yaml` is open,
 the editor refuses the stale save. Reopen the file and apply the edit again.
 
-`work project check <name> --since` lists sources to read without changing their check times.
-Rust can report unread sources, explicit references and remote sources when reading is off.
+`work project check <name> --since` lists sources to read without changing their check times. For a local document or memory source it checks the file timestamp.
+Rust can also read changes through the configured GitHub, Jira, Slack or
+Google Docs connector when business reading is on. Absorb can save the
+fetched notes in the project's memory or the nearest parent's memory.
 
 - **Actions** — `work.priority.show`, `work.priority.set`, `work.priority.remove`, `work.project.add`, `work.project.set`, `work.project.import`, `work.project.source`, `work.project.check`, `work.project.list`, `work.project.archive`, `work.project.unarchive`, `work.project.remove`, `work.project.show`
 - **Stories** — `US-50`, `US-60`, `US-70`, `US-77`, `US-82`
@@ -208,6 +213,7 @@ key before reading it. Neither the results reader nor watcher status creates a k
 A dated count of plaintext results works even when linked settings need a key.
 
 - **Actions** — `work.collect`, `work.note`, `day.watch`, `day.results`, `day.log`, `work.proofs.save`, `work.proofs.import`, `work.proofs.list`, `work.proofs.view`, `work.proofs.correct`, `work.proofs.retire`
+Proof intake accepts YAML lists and cache folders with a local index. Select those files with a home-relative path when they live under your home directory.
 - **Stories** — `US-07`, `US-23`, `US-129`
 - **Skills** — `careerbrew-day-watch`
 - Bare start and the Setup control can launch the native watcher. The manual cycle also runs natively in quiet homes with terms-only plugins.
@@ -231,7 +237,7 @@ A dated count of plaintext results works even when linked settings need a key.
 
 `careerbrew work project update` keeps the latest 20 changes per project.
 The [native command](rust-migration.md#native-project-updates-1538-303) saves printable ASCII updates in plain and encrypted homes.
-Native project commands list populated records, report prep readiness, and apply saved gate and quiz results under the project lock. See [project tracking](integrations.md).
+Native project commands list populated records, respect business-read grants for lists and standing rules, and edit parent links and prep dates. They report prep readiness and apply gate and quiz results under the project lock. See [project tracking](integrations.md).
 
 **Setup (3/5)** — A tracked project, source links and any memory file or gate. Include the event's local start time for same-day prep.
 
@@ -251,7 +257,7 @@ Native gap and level views use the effective ladder and level from the selected 
 **Setup (4/5)** — Evidence and your actual promotion ladder.
 
 - **Actions** — `work.promo`, `work.gaps`, `ladder.list`, `ladder.import`, `ladder.levels`
-- **Native ladder inputs** — Installed plugin ladders and inherited promotion settings.
+- **Native ladder inputs** — Installed plugin ladders, inherited promotion settings, and imports with Windows line endings.
 - **Web views** — `work`
 - **Stories** — `US-09`, `US-28`
 - **Skills** — `careerbrew-promo-research`
@@ -277,13 +283,17 @@ Accepting a suggestion to mark a task done closes it without recording hours.
 
 If the native loop command reports an unreadable loop record, restore `day/loops.json` from a good backup. When the day watcher holds the shutdown lock, `careerbrew day loop end` uses the existing watcher shutdown path.
 
-The native handoff can read existing promise links in project files written in YAML flow style. Work plans and the daily schedule use saved project priority when ranking tasks. Standup accepts YAML row files with project fields and source links.
+The native handoff can read existing promise links in project files written in YAML flow style. Promise scans and plugin suggestions accept the line breaks used in saved feeds. Promise writers accept checked flow-style project files and can record a step or close a promise while a plugin is installed. A manual promise accepts compact and ISO week dates. Work plans and the daily schedule use saved or inherited project priority when ranking tasks. Work plans also use the team's promotion target and show titles when the plugin policy allows them. A dated day plan uses the selected team's schedule. Standup accepts YAML row files with project fields and source links and clears notes from the previous standup window. The `--show` flag includes failed proof titles and agent reasons when business text is visible.
 
 A native late catch-up that another pass already completed stays current.
 
+`careerbrew day next` can name a task that fits outside the saved plan. A terminal or an explicit plugin policy grant can show task titles, handoff text, focus details, and PM grade hints. A dated plan can use projects that have saved source links. Day next and Work focus list the oldest tracked sources before their planning advice.
+An explicit PM email preview uses the owner's recipient and the team's subject and opens as a draft in the mail app.
+A dated plan keeps its saved blocks when the work and duration stay the same. Closing a handoff promise preserves other project updates, and standup keeps notes saved while it builds the report.
+
 - **Actions** — `day.run`, `day.update`, `day.check`, `day.start`, `day.active`, `day.history`, `day.render`, `day.question.add`, `day.question.list`, `day.question.recheck`, `day.question.close`, `day.loop`
 - **Watch loop** — `day loop pass`, `run`, and `catch-up` use the Rust executor in [supported configurations](plugins.md#work-steps).
-- **Questions** — `day question list --all` includes closed questions. Piped JSON hides command recheck reasons. `day question close --already-done <id>` records that the work was already done and reports an event log failure if the close was saved.
+- **Questions** — `day question list --all` includes closed questions. `day question recheck --json` shows saved fields to the owner and to agents with permission to read business data. Restricted JSON hides question text and command recheck reasons. `day question close --already-done <id>` records that the work was already done and reports an event log failure if the close was saved.
 - **Stories** — `US-52`, `US-94`, `US-96`, `US-100`, `US-102`, `US-103`, `US-104`, `US-105`, `US-124`, `US-127`
 - **Skills** — `careerbrew-work-day`, `careerbrew-work-plan`
 - **Agent commands** — `/work`
@@ -527,9 +537,9 @@ Native task changes report damaged records and invalid lock paths with a repair 
 
 **Setup (2/5)** — An owner-set goal and learning context.
 
-- **Actions** — `goals.show`, `goals.set`, `goals.add-long-term`, `work.growth`, `teach.next`, `teach.complete`, `teach.improvements`, `teach.feedback`
+- **Actions** — `goals.show`, `goals.set`, `goals.remove`, `goals.add-long-term`, `work.growth`, `teach.next`, `teach.complete`, `teach.improvements`, `teach.feedback`
 - **Web views** — `goals`, `teach`
-- **Stories** — `US-45`, `US-47`, `US-49`, `US-133`
+- **Stories** — `US-45`, `US-47`, `US-49`, `US-133`, `US-134`, `US-135`, `US-136`
 - **Skills** — `careerbrew-teacher`, `careerbrew-ai-lessons` (the AI lesson lane of `/work`, [start guide](ai-growth-at-work.md))
 
 <a name="sessions"></a>
@@ -583,9 +593,9 @@ and hyphens, up to 64 characters in total.
 <a name="metrics"></a>
 ### Opt-in team and field signals
 
-**Maintainer · Rank 41.** `careerbrew telemetry status`, `careerbrew metrics field`, [`careerbrew metrics field --handovers`](observability.md#python-hand-overs). [Workflow guide](observability.md).
+**Maintainer · Rank 41.** `careerbrew telemetry status`, `careerbrew metrics field`, [`careerbrew metrics field --handovers`](observability.md#python-hand-overs). [Workflow guide](observability.md). A company plugin can send anonymous counts to Splunk HEC (US-282, [plugin contract](plugins.md)).
 
 **Setup (3/5)** — Consent and role/policy eligibility.
 
 - **Actions** — `telemetry.status`, `telemetry.on`, `telemetry.off`, `telemetry.send`, `telemetry.users`, `telemetry.record-install`, `metrics.field`
-- **Stories** — `US-54`, `US-89`
+- **Stories** — `US-54`, `US-89`, `US-282`

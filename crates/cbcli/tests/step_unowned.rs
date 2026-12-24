@@ -376,7 +376,11 @@ fn data_show_applies_the_target_policy_to_path_aliases() {
     let saved = h._dir.path().join("snap");
     std::fs::write(saved.join("home/outside.txt"), "synthetic outside note\n").unwrap();
     std::os::unix::fs::symlink("work/Plan.yaml", saved.join("data/alias.yaml")).unwrap();
-    std::os::unix::fs::symlink("../home/outside.txt", saved.join("data/outside.txt")).unwrap();
+    std::os::unix::fs::symlink(
+        std::path::Path::new("../home").join("outside.txt"),
+        saved.join("data/outside.txt"),
+    )
+    .unwrap();
     let absolute = h.data.join("notes.txt");
     for (name, code) in [
         ("./notes.txt", 0),

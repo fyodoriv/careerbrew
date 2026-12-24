@@ -222,6 +222,16 @@ fn plain_ts_number(text: &str) -> bool {
         && (text == "0" || !text.starts_with('0'))
 }
 
+/// The number's shortest JSON spelling must match Python's float spelling.
+fn plain_fractional_ts(text: &str) -> bool {
+    text.contains('.')
+        && plain_ts_text(text)
+        && text.parse::<f64>().ok().is_some_and(|value| {
+            serde_json::to_string(&value)
+                .is_ok_and(|shown| shown == careerbrew_vault::json_yaml::python_json_float(value))
+        })
+}
+
 /// One thread message whose reading is certain on both sides.
 fn plain_message(message: &Json) -> bool {
     let Json::Object(pairs) = message else {
@@ -238,7 +248,7 @@ fn plain_message(message: &Json) -> bool {
     let ts_ok = match message.get("ts") {
         None => true,
         Some(Json::Str(text)) => plain_ts_text(text),
-        Some(Json::Number(text)) => plain_ts_number(text),
+        Some(Json::Number(text)) => plain_ts_number(text) || plain_fractional_ts(text),
         Some(_) => false,
     };
     let mine_ok = matches!(message.get("mine"), None | Some(Json::Bool(_)));
@@ -319,10 +329,12 @@ fn thread_error(path: &str) -> Option<&'static str> {
 
 fn draft_fit(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let thread = args.text("thread")?;
-    if !plain_path(thread) {
+    if thread.is_empty() {
         return None;
     }
-    if let Some(class) = thread_error(thread) {
+    let home = || std::env::var("HOME").ok();
+    let thread = crate::events::expand_user(thread, home())?;
+    if let Some(class) = thread_error(&thread) {
         let failed = Outcome {
             stdout: format!("error: could not read the thread file: {class} (breaks US-98)\n"),
             stderr: String::new(),
@@ -331,16 +343,20 @@ fn draft_fit(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         };
         return super::said(failed, terms, super::Said::One);
     }
-    if !plain_thread(&read_text(thread)?) {
+    if !plain_thread(&read_text(&thread)?) {
         return None;
     }
     // Python reads `--draft ""` as no draft.
-    let draft = args.text("draft").filter(|path| !path.is_empty());
-    if let Some(path) = draft {
-        if !plain_path(path) || !draft_text(&read_text(path)?) {
-            return None;
+    let draft = match args.text("draft").filter(|path| !path.is_empty()) {
+        Some(path) => {
+            let path = crate::events::expand_user(path, home())?;
+            if !draft_text(&read_text(&path)?) {
+                return None;
+            }
+            Some(path)
         }
-    }
+        None => None,
+    };
     let seen = args.text("seen");
     if seen.is_some_and(|value| !plain_ts_text(value)) {
         return None;
@@ -351,8 +367,8 @@ fn draft_fit(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     let (code, json) = careerbrew_sessions::cli::draft_fit(
         &ctx.root,
-        Path::new(thread),
-        draft.map(Path::new),
+        Path::new(&thread),
+        draft.as_deref().map(Path::new),
         seen,
         major,
         true,
@@ -938,6 +954,7 @@ pub(crate) mod work {
 
     enum Live {
         Session(Pairs),
+        MissingProject(String),
         /// A `SessionError` whose text is fixed or built from plain store text.
         Refused(String),
     }
@@ -974,7 +991,13 @@ pub(crate) mod work {
             Some(value) if !truthy(value) => Vec::new(),
             Some(value) => map(value)?.clone(),
         };
-        let record = map(get(&projects, project)?)?;
+        let Some(record) = get(&projects, project) else {
+            let every = super::super::rust24::project_pairs(&top)?;
+            return Some(Live::MissingProject(super::super::rust24::unknown_text(
+                &every, project,
+            )??));
+        };
+        let record = map(record)?;
         let quiet = match get(record, "quiet_until") {
             None => false,
             Some(value) if !truthy(value) => false,
@@ -1074,23 +1097,42 @@ pub(crate) mod work {
     // ---------- work claim take ----------
 
     pub(super) fn claim_take(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-        let session = args.text("session")?;
+        take_claim(
+            args.text("resource")?,
+            args.text("session")?,
+            args.int("minutes"),
+            ctx,
+            false,
+        )
+    }
+
+    fn take_claim(
+        resource_arg: &str,
+        session: &str,
+        requested_minutes: Option<i64>,
+        ctx: &Ctx,
+        for_draft: bool,
+    ) -> Option<Outcome> {
+        let session_error = |message: &str| {
+            if for_draft {
+                draft_fail(message, 2)
+            } else {
+                served(format!("error: {message} (breaks US-107)\n"), 2)
+            }
+        };
         if !plain(session) {
             return None;
         }
-        let res = resource(args.text("resource")?)?;
+        let res = resource(resource_arg)?;
         let vault = vault()?;
         let store = vault.store();
         let b = base(&store, ctx)?;
-        let minutes = match args.int("minutes") {
+        let minutes = match requested_minutes {
             Some(minutes) => minutes,
             None => setting_int(&b.settings, "work_claim_minutes", 30)?,
         };
         if !(1..=480).contains(&minutes) {
-            return served(
-                "error: --minutes: a claim lasts 1 to 480 minutes (breaks US-107)\n".into(),
-                2,
-            );
+            return session_error("--minutes: a claim lasts 1 to 480 minutes");
         }
         let path = ctx.root.join(SESSIONS);
         let lock = careerbrew_vault::lock::lock_path(&path);
@@ -1105,29 +1147,34 @@ pub(crate) mod work {
                 && [text(s, "id"), text(s, "project")].contains(&Some(session)))
         });
         if !known {
-            let terms = ctx.say_terms()?;
             let message = super::super::rust15::no_session(session)?;
+            if for_draft {
+                return session_error(&message);
+            }
+            let terms = ctx.say_terms()?;
             let line = format!("error: {message} (breaks US-107)");
             let line = careerbrew_policy::outputs::redact(&line, &terms);
             return served(format!("{line}\n"), 2);
         }
         let s = match live(session, &st, &b.today, &store, &ctx.root)? {
             Live::Session(s) => s,
-            Live::Refused(message) => {
-                return served(format!("error: {message} (breaks US-107)\n"), 2)
-            }
+            Live::Refused(message) => return session_error(&message),
+            Live::MissingProject(message) if for_draft => return draft_fail(&message, 2),
+            Live::MissingProject(_) => return None,
         };
         let sid = text(&s, "id")?.to_owned();
-        let now = b.clock.at.timestamp();
-        let at = when::iso_seconds(&b.clock.at);
-        let until = when::iso_seconds(&plus_minutes(&b.clock, minutes)?);
-        let keep = keep_date(&b.today, b.keep_days)?;
         let Ok(write_lock) = careerbrew_vault::lock::acquire_exact(&lock) else {
             return session_refusal();
         };
         let Some((_, mut st)) = load_sessions(&store, &path) else {
             return damaged_sessions(&store, &path);
         };
+        let clock = clock(&b.settings)?;
+        let now = clock.at.timestamp();
+        let at = when::iso_seconds(&clock.at);
+        let until = when::iso_seconds(&plus_minutes(&clock, minutes)?);
+        let today = when::strftime(&clock.at, "%Y-%m-%d");
+        let keep = keep_date(&today, b.keep_days)?;
         let before = st.clone();
         let open = open_ids(&st);
         if !open.contains(&sid) {
@@ -1144,7 +1191,25 @@ pub(crate) mod work {
             // Another session holds it: Python's message shows the
             // resource only where business data may show.
             if text(c, "session") != Some(sid.as_str()) {
-                return None;
+                let owner = text(c, "session")?;
+                let hhmm = text(c, "until")?.get(11..16)?;
+                if !plain(owner) {
+                    return None;
+                }
+                let resource = if show_work_records(ctx, false)? {
+                    res.clone()
+                } else {
+                    format!("{}:(hidden)", res.split(':').next()?)
+                };
+                emit(ctx, "work.claim", &[("status", quote("held"))]);
+                let message = format!(
+                    "{resource} is claimed by session {owner} until {hhmm}: skip it (the claim ends when that session releases it, ends, or at that time)"
+                );
+                if for_draft {
+                    emit(ctx, "draft.replace", &[("status", quote("claimed"))]);
+                    return draft_fail(&message, 1);
+                }
+                return served(format!("error: {message} (breaks US-107)\n"), 1);
             }
         }
         let Some(claims) = list_mut(&mut st, "claims") else {
@@ -1171,6 +1236,9 @@ pub(crate) mod work {
             "work.claim",
             &[("status", quote(status)), ("minutes", minutes.to_string())],
         );
+        if for_draft {
+            return served(String::new(), 0);
+        }
         let verb = if renewed { "renewed" } else { "claimed" };
         let hhmm = until.get(11..16)?;
         served(
@@ -1326,9 +1394,12 @@ pub(crate) mod work {
             given("run"),
             given("session"),
         );
-        if ![agent, title, status, project, url, run, session]
+        if ![agent, status, project, url, run, session]
             .iter()
             .all(|text| plain(text))
+            || !title
+                .chars()
+                .all(|c| !c.is_control() || careerbrew_policy::text::is_space(c))
             || !["running", "done", "failed"].contains(&status)
         {
             return None;
@@ -1349,6 +1420,7 @@ pub(crate) mod work {
                 Live::Refused(message) => {
                     return served(format!("error: {message} (breaks US-107)\n"), 2)
                 }
+                Live::MissingProject(_) => return None,
                 Live::Session(s) => {
                     let (id, own) = (text(&s, "id")?, text(&s, "project")?);
                     if (!run.is_empty() && run != id) || (!project.is_empty() && project != own) {
@@ -1363,7 +1435,12 @@ pub(crate) mod work {
         // `agents._check`, in its order.
         let agent = strip(agent);
         let run = strip(if run.is_empty() { agent } else { &run }).to_owned();
-        let (title, project, url) = (one_line(title), one_line(&project), strip(url));
+        let title = title
+            .split(careerbrew_policy::text::is_space)
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
+        let (project, url) = (one_line(&project), strip(url));
         if !name_ok(agent) || !name_ok(&run) {
             return None;
         }
@@ -1372,10 +1449,10 @@ pub(crate) mod work {
                 "the title is empty: say in one line what the agent did or does now",
             );
         }
-        if title.len() > 200 {
+        let title_len = title.chars().count();
+        if title_len > 200 {
             return agent_fail(&format!(
-                "the title has {} characters; the limit is 200: keep it to one short line",
-                title.len()
+                "the title has {title_len} characters; the limit is 200: keep it to one short line"
             ));
         }
         if project.len() > 80 {
@@ -1439,7 +1516,7 @@ pub(crate) mod work {
     }
     // ---------- work claim list ----------
 
-    fn show_work_records(ctx: &Ctx, json: bool) -> Option<bool> {
+    pub(super) fn show_work_records(ctx: &Ctx, json: bool) -> Option<bool> {
         let business = ctx.terminal()
             || (ctx.plugins_present()
                 && careerbrew_setup::plugins::effective_policy()
@@ -1811,19 +1888,20 @@ pub(crate) mod work {
         )
     }
 
-    /// `cmd_draft_replace` without `--session`,
-    /// for a draft file of printable ASCII lines.
+    /// Replace one draft after checking or taking the session's claim.
     pub(super) fn draft_replace(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-        let file = args.text("file")?;
-        if !super::plain_path(file) || !args.text("session").unwrap_or("").is_empty() {
+        let raw_file = args.text("file")?;
+        let session = args.text("session").unwrap_or("");
+        if raw_file.is_empty() {
             return None;
         }
         // `_draft_text(a.file)` runs before `drafts.replace` checks the target.
-        let body = match super::read(file)? {
+        let file = crate::events::expand_user(raw_file, std::env::var("HOME").ok())?;
+        let body = match super::read(&file)? {
             super::Read::Text(body) if super::draft_text(&body) => super::universal_lines(body),
             super::Read::Text(_) => return None,
             super::Read::Missing => {
-                let name = super::file_name(file)?;
+                let name = super::file_name(raw_file)?;
                 return draft_fail(&format!("could not read {name}: FileNotFoundError"), 2);
             }
         };
@@ -1839,41 +1917,65 @@ pub(crate) mod work {
         }
         let vault = vault()?;
         let store = vault.store();
-        // `drafts._claim(target, "")`: `sessions.holder(res)`.
-        let res = resource(&format!("slack-draft:{target}"))?;
-        let b = base(&store, ctx)?;
-        let (_, st) = load_sessions(&store, &ctx.root.join(SESSIONS))?;
-        let now = b.clock.at.timestamp();
-        let open = open_ids(&st);
-        let held = list(&st, "claims").iter().find(|c| {
-            matches!(c, Canon::Map(c) if text(c, "resource") == Some(res.as_str()))
-                && holds(c, now, &open)
-        });
-        if let Some(Canon::Map(c)) = held {
-            let session = text(c, "session")?;
-            let hhmm = text(c, "until")?.get(11..16)?;
-            if !plain(session) {
-                return None;
-            }
-            emit(ctx, "draft.replace", &[("status", quote("claimed"))]);
-            return draft_fail(&format!("slack-draft:(hidden) is claimed by session {session} until {hhmm}: skip it, or pass that session's --session"), 1);
-        }
         let path = draft_path(&ctx.root, &target);
-        // A missing or incorrect key must not discard the saved draft.
+        let uses = format!("slack-draft:{target}");
+        // Validate the draft store before taking a claim that may be saved.
         if store.encryption_enabled() {
             store.read_bytes(&path, false).ok()?;
         }
-        let lock = careerbrew_sessions::drafts::locked(
+        if session.is_empty() {
+            let res = resource(&uses)?;
+            let b = base(&store, ctx)?;
+            let (_, st) = load_sessions(&store, &ctx.root.join(SESSIONS))?;
+            let now = b.clock.at.timestamp();
+            let open = open_ids(&st);
+            let held = list(&st, "claims").iter().find(|c| {
+                matches!(c, Canon::Map(c) if text(c, "resource") == Some(res.as_str()))
+                    && holds(c, now, &open)
+            });
+            if let Some(Canon::Map(c)) = held {
+                let session = text(c, "session")?;
+                let hhmm = text(c, "until")?.get(11..16)?;
+                if !plain(session) {
+                    return None;
+                }
+                let resource = if show_work_records(ctx, false)? {
+                    res.as_str()
+                } else {
+                    "slack-draft:(hidden)"
+                };
+                emit(ctx, "draft.replace", &[("status", quote("claimed"))]);
+                return draft_fail(&format!("{resource} is claimed by session {session} until {hhmm}: skip it, or pass that session's --session"), 1);
+            }
+        } else {
+            let claim = take_claim(&uses, session, None, ctx, true)?;
+            if claim.code != 0 {
+                return Some(claim);
+            }
+        }
+        let lock = match careerbrew_sessions::drafts::locked(
             &target,
             std::time::Duration::from_secs(10),
             &ctx.root.join("drafts"),
-        )
-        .ok()?;
-        // Recheck under the draft lock and replace atomically through Store.
-        if store.encryption_enabled() {
-            store.read_bytes(&path, false).ok()?;
+        ) {
+            Ok(lock) => lock,
+            Err(error) => {
+                if error.class == "DraftBusy" {
+                    emit(ctx, "draft.replace", &[("status", quote("busy"))]);
+                }
+                return draft_fail(&error.message, 2);
+            }
+        };
+        // Recheck under the draft lock and never hand over after a claim.
+        if store.encryption_enabled() && store.read_bytes(&path, false).is_err() {
+            return draft_fail("could not read the saved draft", 1);
         }
-        store.write_text(&path, &body).ok()?;
+        if store.write_text(&path, &body).is_err() {
+            return draft_fail(
+                "could not confirm the draft write; check the saved draft before retrying",
+                1,
+            );
+        }
         let Ok(back) = store.read_text(&path, None, false) else {
             return draft_fail("could not read the saved draft", 1);
         };
@@ -1895,7 +1997,6 @@ pub(crate) mod work {
             "draft.replace",
             &[("chars", sent.to_string()), ("status", quote("ok"))],
         );
-        let uses = format!("slack-draft:{target}");
         if args.flag("json") {
             return served(
                 format!("{{\"same\": true, \"sent_chars\": {sent}, \"uses\": {}, \"storage\": \"local\", \"chat_tool_saved\": false}}\n", quote(&uses)),
@@ -2009,20 +2110,40 @@ mod hunt {
         let mut outlook = Vec::new();
         let allowed = policy.get("allowed_connectors")?;
         if allowed.is_null() || allowed.as_array()?.iter().any(|kind| kind == "outlook") {
-            use careerbrew_setup::redaction::{installed, plugin_resources};
-            // Python resolves plugin evidence sources for mail. Keep that
-            // path until their inventory can distinguish missing and empty.
-            if !plugin_resources(&installed()?, "evidence_sources")?.is_empty() {
+            if !absent(
+                &super::super::unowned::repo_root()?,
+                "knowledge/evidence_sources",
+            )? {
                 return None;
             }
-            for cfg in careerbrew_feed::sources::inventory(root).ok()? {
+            let plugins = careerbrew_setup::redaction::installed()?;
+            let mut entries = Vec::new();
+            for (file, key) in [
+                ("work/sources.yaml", "sources"),
+                ("work/connectors.yaml", "connectors"),
+            ] {
+                let data = read_map_yaml(&store, &root.join(file))?;
+                match get(&data, key) {
+                    None => {}
+                    Some(Canon::List(rows)) => {
+                        entries.extend(rows.iter().cloned().map(|row| ("user".to_owned(), row)));
+                    }
+                    Some(_) => return None,
+                }
+            }
+            entries.extend(super::super::rust28b2_collect::plugin_sources(
+                &store, &plugins,
+            )?);
+            for (origin, row) in entries {
+                let cfg = careerbrew_setup::value::from_canon(&row);
+                cfg.as_object()?;
                 if cfg["kind"] != "outlook" || cfg["token"].as_str().is_none_or(str::is_empty) {
                     continue;
                 }
                 let mut account = json!({
                     "kind": "graph", "token": cfg["token"], "name": "outlook",
                     "api": cfg["api"].as_str().unwrap_or(careerbrew_sources::connectors::GRAPH_API),
-                    "machine": if cfg["origin"] == "user" { "any" } else { "corporate" },
+                    "machine": if origin == "user" { "any" } else { "corporate" },
                 });
                 for key in ["auth", "client_id", "tenant"] {
                     if let Some(value) = cfg.get(key) {
@@ -2134,7 +2255,10 @@ mod hunt {
                     emit(
                         ctx,
                         "mail.error",
-                        &[("source_kind", quote(kind)), ("error", quote(error.class))],
+                        &[
+                            ("source_kind", quote(kind)),
+                            ("error", quote(&error.class.to_ascii_lowercase())),
+                        ],
                     );
                     let detail = if error.status == Some(401)
                         && kind == "graph"

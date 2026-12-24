@@ -11,7 +11,6 @@
 //! owner's terminal, which also gets the row texts and the unredacted
 //! `--json`. It refuses (exit 64) before any write but the folders and locks
 //! `plan.build` makes too:
-//! - a plugin grant that shows business text off a terminal;
 //! - a plugin's step, a step name with a backslash (a label is a `re.sub`
 //!   replacement), a probe `shlex` may split differently, a checkout path
 //!   pathlib would normalize;
@@ -26,8 +25,9 @@ use super::{
     truthy, workflow_rows, J,
 };
 use crate::args::Parsed;
-use crate::steps::rust15::{local_path, plan_locks, plan_with, plugin_steps, step_source, Opts};
-use crate::steps::rust16::business_hidden;
+use crate::steps::rust15::{
+    local_path, plan_locks, plan_locks_ready, plan_with, plugin_steps, step_source, Opts,
+};
 use crate::steps::rust28b::start::{commit, primary_agents, shown, toplevel};
 use crate::steps::Ctx;
 use crate::Outcome;
@@ -650,10 +650,18 @@ fn question_public(q: &Value) -> Option<O> {
 }
 
 pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let mut started = false;
+    build_run(args, ctx, &mut started).or_else(|| {
+        started.then(|| {
+            crate::steps::rust16::fail("could not finish reading the work-day plan", "US-94")
+        })
+    })
+}
+
+fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     use chrono::Datelike;
-    // `may_show_business()`: true on the owner's terminal.
-    let hidden = business_hidden(ctx);
-    if !hidden && !ctx.terminal() {
+    let hidden = !ctx.business_visibility()?;
+    if !hidden && !crate::steps::unowned::utf8_stdout() {
         return None;
     }
     let json = args.flag("json");
@@ -662,6 +670,9 @@ pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ctx,
         Opts {
             started: true,
+            growth: careerbrew_projects::growth::grow_goal(root).ok()?.is_some(),
+            extra_rows: true,
+            team: true,
             used: true,
             ended: true,
             stamped: true,
@@ -779,9 +790,6 @@ pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let mut rows = Vec::new();
     for (step, row) in plan.steps.iter().zip(&raw_rows) {
         let map = row.as_object()?;
-        if map.len() != ROW_KEYS.len() {
-            return None;
-        }
         let mut pairs = Vec::new();
         for key in ROW_KEYS {
             pairs.push(((*key).to_owned(), from_value(map.get(*key)?)?));
@@ -865,11 +873,8 @@ pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         add(source.clone(), format!("step:{name}"), false);
     }
 
-    // Writes start here: `plan.build` takes the sent-day lock and the
-    // feed lock (`pm_promises.view`).
-    plan_locks(root, &plan)?;
-
     if !json {
+        let terms = ctx.say_terms()?;
         let mut text = format!(
             "{title} ({role_text} machine): {} step(s); {} done, {} running, {} waiting, {} blocked, {} failed, {} need(s) you\n",
             plan.steps.len(),
@@ -946,7 +951,14 @@ pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             ));
         }
         text.push_str("agents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n");
-        return Some(crate::steps::rust16::out(text, 0));
+        plan_locks_ready(root, &plan)?;
+        *started = true;
+        plan_locks(root, &plan)?;
+        return crate::steps::said(
+            crate::steps::rust16::out(text, 0),
+            &terms,
+            crate::steps::Said::Lines,
+        );
     }
 
     // `start.view`'s checkouts: a dev checkout is watched before a clone of
@@ -1145,25 +1157,22 @@ pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ("hold", from_value(wrap.get("hold")?)?),
         ("end_at", from_value(wrap.get("end_at")?)?),
     ]);
-    let live = careerbrew_sessions::sessions::load(root).ok()?;
-    let live = live["sessions"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|row| careerbrew_sessions::sessions::session_state(row, day) == "live")
-        .filter_map(|row| row["project"].as_str().map(str::to_owned))
-        .collect();
-    let is_workday = |date: chrono::NaiveDate| {
-        let weekday = date.weekday().num_days_from_monday();
-        settings
-            .get("work_days")
-            .and_then(Value::as_array)
-            .map_or(weekday < 5, |days| {
-                days.iter()
-                    .any(|day| day.as_u64() == Some(u64::from(weekday)))
-            })
-    };
-    let view = careerbrew_day::promises::view::view(root, day, &is_workday, &live).ok()?;
+    let is_workday = |date| plan.is_workday(date);
+    // Read the live sessions only after the sent update and projects have
+    // been read under the two snapshot locks.
+    plan_locks_ready(root, &plan)?;
+    *started = true;
+    let view = careerbrew_day::promises::view::view_with_live(root, day, &is_workday, || {
+        let live = careerbrew_sessions::sessions::load(root)?;
+        Ok(live["sessions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|row| careerbrew_sessions::sessions::session_state(row, day) == "live")
+            .filter_map(|row| row["project"].as_str().map(str::to_owned))
+            .collect())
+    })
+    .ok()?;
     let view = if hidden {
         careerbrew_day::promises::view::public(view)
     } else {

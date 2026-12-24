@@ -97,7 +97,9 @@ fn install_acme(h: &Home, extra: &str, files: &[(&str, &str)]) {
     )
     .unwrap();
     for (name, text) in files {
-        std::fs::write(folder.join(name), text).unwrap();
+        let path = folder.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
     }
     let source = h.home.join("acme").to_str().unwrap().to_owned();
     prepare(h, &["plugin", "add", &source]);
@@ -147,9 +149,88 @@ fn scaffold_retains_the_signed_release_and_its_terms() {
 }
 
 #[test]
+fn scaffold_prompts_and_stores_or_skips_a_connector_token() {
+    let mut h = home();
+    common::fake_tools(
+        &mut h,
+        &[(
+            "security",
+            r#"test "$1" = "-i" || exit 1
+            read -r command
+            case "$command" in
+                *" -w synthetic-test-value") touch "$CAREERBREW_HOME/work/connector-saved" ;;
+                *) exit 1 ;;
+            esac"#,
+        )],
+    );
+    std::fs::write(
+        h._dir.path().join("snap/data/settings.yaml"),
+        "run_pages: false\n",
+    )
+    .unwrap();
+    let args = ["plugin", "new", "Samplekit", "--connect", "slack"];
+    let pty = r#"
+import errno, os, pty, select, signal, sys, time
+pid, fd = pty.fork()
+if pid == 0:
+    os.execv(sys.argv[1], sys.argv[1:])
+out = b""
+sent = False
+deadline = time.monotonic() + 30
+while True:
+    if not select.select([fd], [], [], max(0, deadline - time.monotonic()))[0]:
+        os.kill(pid, signal.SIGKILL)
+        os.waitpid(pid, 0)
+        raise RuntimeError("plugin did not finish its terminal prompt")
+    try:
+        chunk = os.read(fd, 65536)
+    except OSError as e:
+        if e.errno != errno.EIO:
+            raise
+        break
+    if not chunk:
+        break
+    out += chunk
+    if not sent and b"token for samplekit (input hidden, Enter to skip): " in out:
+        time.sleep(0.1)
+        os.write(fd, os.environ["SYNTHETIC_RESPONSE"].encode() + b"\n")
+        sent = True
+_, status = os.waitpid(pid, 0)
+sys.stdout.buffer.write(out.replace(b"\r\n", b"\n"))
+sys.exit(os.waitstatus_to_exitcode(status))
+"#;
+    let run = |native: bool, response: &str| {
+        restore(&h);
+        let py = common::repo().join(".venv/bin/python");
+        let mut cmd = std::process::Command::new(&py);
+        cmd.arg("-c").arg(pty);
+        if native {
+            cmd.arg(common::BIN);
+        } else {
+            cmd.arg(&py).args(["-m", "careerbrew"]);
+        }
+        cmd.args(args);
+        common::base(&mut cmd, &h);
+        cmd.env("CAREERBREW_NATIVE", "off")
+            .env("SYNTHETIC_RESPONSE", response);
+        common::observation(&h, cmd.output().unwrap())
+    };
+    for response in ["", "synthetic-test-value"] {
+        let want = run(false, response);
+        assert_eq!(want.code, Some(0), "{want:?}");
+        assert!(want.stdout.contains("Enter to skip"));
+        assert!(!want.stdout.contains("synthetic-test-value"));
+        assert_eq!(
+            h.data.join("work/connector-saved").exists(),
+            !response.is_empty()
+        );
+        assert_eq!(run(true, response), want);
+    }
+}
+
+#[test]
 fn scaffold_refuses_before_writing() {
     for case in [
-        "interactive",
         "unknown tool",
         "destination",
         "staging",
@@ -162,12 +243,6 @@ fn scaffold_refuses_before_writing() {
         let dest = "careerbrew-plugins/careerbrew-samplekit";
         let mut args = vec!["plugin", "new", "Samplekit", "--no-prompt"];
         match case {
-            "interactive" => {
-                args.pop();
-                common::native_tty_refusal(&h, &args, case);
-                assert!(!h.home.join(dest).exists());
-                continue;
-            }
             "unknown tool" => args.extend(["--connect", "unknown"]),
             "destination" => std::fs::create_dir_all(snap.join("home").join(dest)).unwrap(),
             "staging" => std::fs::create_dir_all(root.join("plugins/.staging")).unwrap(),
@@ -253,6 +328,75 @@ fn scaffold_with_an_existing_empty_connector_map_matches_python() {
     std::fs::write(work.join("connectors.yaml"), "{}\n").unwrap();
     let args = ["plugin", "new", "Samplekit", "--no-prompt"];
     assert_same(&h, &args, true, "existing empty connector map");
+}
+
+#[test]
+fn scaffold_with_a_distinct_installed_ladder_matches_python() {
+    let h = home();
+    install_acme(
+        &h,
+        "provides:\n  ladders: earlier.yaml\n",
+        &[("earlier.yaml", "id: earlier-eng\n")],
+    );
+    let file = "plugins/acme/earlier.yaml";
+    let original = std::fs::read(h._dir.path().join("snap/data").join(file)).unwrap();
+    let args = ["plugin", "new", "Samplekit", "--no-prompt"];
+    assert_same(&h, &args, true, "installed ladder with a different ID");
+    assert_eq!(std::fs::read(h.data.join(file)).unwrap(), original);
+}
+
+#[test]
+fn scaffold_keeps_a_plugin_registered_during_git_init() {
+    let mut h = home();
+    install_acme(
+        &h,
+        "sensitive_terms: terms.txt\n",
+        &[("terms.txt", "promotion criteria\n")],
+    );
+    let incoming = h._dir.path().join("incoming");
+    std::fs::create_dir(&incoming).unwrap();
+    let saved = h._dir.path().join("snap/data");
+    std::fs::rename(saved.join(PLUGIN_LOCK), incoming.join(PLUGIN_LOCK)).unwrap();
+    std::fs::rename(saved.join("plugins/acme"), incoming.join("acme")).unwrap();
+    common::with_env(&mut h, "STAGED_PLUGIN", incoming.to_str().unwrap());
+    common::fake_tools(
+        &mut h,
+        &[(
+            "git",
+            r#"if [ "$1" = init ]; then
+                mkdir -p "$CAREERBREW_HOME/plugins"
+                cp -R "$STAGED_PLUGIN/acme" "$CAREERBREW_HOME/plugins/acme"
+                cp "$STAGED_PLUGIN/plugins.lock.json" "$CAREERBREW_HOME/plugins.lock.json"
+            fi"#,
+        )],
+    );
+
+    let args = ["plugin", "new", "Samplekit", "--no-prompt"];
+    let (want, _) = common::compare_live(&h, &args, true, "plugin registered during git init");
+    assert_eq!(want.code, Some(0));
+    assert!(!want.stdout.contains("promotion criteria"));
+    let keys = |create| careerbrew_vault::synthetic::key_for_data(&h.data, h.key.as_ref(), create);
+    let store = careerbrew_vault::store::Store::new(&h.data, true, &keys);
+    let lock = store
+        .read_text(&h.data.join(PLUGIN_LOCK), None, false)
+        .unwrap()
+        .unwrap();
+    let lock: serde_json::Value = serde_json::from_str(&lock).unwrap();
+    assert_eq!(lock["plugins"]["acme"]["name"], "acme");
+    assert_eq!(lock["plugins"]["samplekit"]["name"], "samplekit");
+}
+
+#[test]
+fn scaffold_checks_an_installed_ladder_resource_glob() {
+    let h = home();
+    install_acme(
+        &h,
+        "provides:\n  ladders: ladders/*.yaml\n",
+        &[("ladders/earlier.yaml", "id: earlier-eng\n")],
+    );
+    let args = ["plugin", "new", "Samplekit", "--no-prompt"];
+    assert_same(&h, &args, true, "nonconflicting installed ladder glob");
+    assert!(h.data.join("plugins/acme/ladders/earlier.yaml").is_file());
 }
 
 #[test]
@@ -490,7 +634,7 @@ fn local_add_preserves_another_plugin_and_uses_its_redaction_terms() {
         "sensitive_terms: terms.txt\n",
         &[("terms.txt", "second-plugin\n")],
     );
-    let folder = h._dir.path().join("snap/home/second-plugin");
+    let folder = h._dir.path().join("snap/home").join("second-plugin");
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(
         folder.join("careerbrew-plugin.yaml"),
@@ -529,7 +673,7 @@ fn local_add_preserves_another_plugin_and_uses_its_redaction_terms() {
     ));
     prepare(&h, &add_again);
 
-    let first = h._dir.path().join("snap/home/acme");
+    let first = h._dir.path().join("snap/home").join("acme");
     let second = moved;
     std::fs::write(first.join("terms.txt"), "synthetic-updated-term\n").unwrap();
     std::fs::write(second.join("new.txt"), "synthetic added file\n").unwrap();
