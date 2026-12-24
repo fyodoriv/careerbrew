@@ -1389,8 +1389,13 @@ fn learn_start_matches_python() {
         files: &[],
     });
     // Its own page: the size of a sealed copy is in the answer, so the README
-    // of the checkout would make each edit of it fail here.
-    learn_extend(&sealed, &[("README.md", "# Synthetic queue\n")], &[]);
+    // of the checkout would make each edit of it fail here. The text differs
+    // from the setup's page, so the command has something to write.
+    learn_extend(
+        &sealed,
+        &[("README.md", "# Another synthetic queue\n")],
+        &[],
+    );
     let readme = format!("readme:{}", home_path(&sealed, "README.md"));
     assert_same(
         &sealed,
