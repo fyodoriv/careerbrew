@@ -522,7 +522,7 @@ fn jobs_interview_gaps_matches_python() {
         &["jobs", "interview-gaps", "--top", "1"],
         "jobs.interview-gaps top scored",
     );
-    refused(
+    same(
         &scored,
         &["jobs", "interview-gaps", "--top=-1"],
         "jobs.interview-gaps negative top, joined",

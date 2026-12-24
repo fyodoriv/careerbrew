@@ -265,7 +265,9 @@ pub(crate) fn parse_command(
                     word
                 }
             };
-            let signed_limit = name == "report.list" && flag == "--top" && spec.kind == "int";
+            let signed_limit = matches!(name, "report.list" | "jobs.interview-gaps")
+                && flag == "--top"
+                && spec.kind == "int";
             let proof_stdin = name == "work.proofs.save" && flag == "--file" && word == "-";
             if word.starts_with('-') && !signed_limit && !proof_stdin {
                 return None;
