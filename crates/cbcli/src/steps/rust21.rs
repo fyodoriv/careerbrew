@@ -4,7 +4,7 @@
 //! Each handler redacts what it prints as Python's `say` does. It refuses
 //! (Python then runs the command) on a plugin lock, a redaction source that
 //! could read differently from Python (`Ctx::say_terms`),
-//! a corporate machine role, a pinned clock it cannot read, or any input
+//! a corporate machine role (not for `teach` and `goals`), a pinned clock it cannot read, or any input
 //! where Python's text handling differs from Rust's. A refusal always comes
 //! before a write.
 //!
@@ -106,18 +106,20 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         // `next: ...` and `why: ...` are one `say` text.
         return super::said(teach_next(&vault)?, &terms, Said::One);
     }
+    // Python reads no machine role for `goals`. The planner keeps job-hunt
+    // kinds off a work machine.
+    if matches!(name, "goals.set" | "goals.remove" | "goals.add-long-term") {
+        let out = match not_owner(ctx) {
+            Some(refusal) => refusal,
+            None => owner_goal(name, args, ctx, &vault)?,
+        };
+        return super::said(out, &terms, Said::One);
+    }
     personal(&vault)?;
     let (out, how) = match name {
         "teach.feedback" => (feedback(args, &vault)?, Said::One),
         // One `say` per proposal, and no write.
         "teach.improvements" => (improvements(&vault)?, Said::Unknown),
-        "goals.set" | "goals.remove" | "goals.add-long-term" => (
-            match not_owner(ctx) {
-                Some(refusal) => refusal,
-                None => owner_goal(name, args, ctx, &vault)?,
-            },
-            Said::One,
-        ),
         "drill.answer" => return drill_answer(args, ctx, &vault, &terms),
         // These two redact each `say` text inside.
         "drill.speak" => return drill_speak(args, &vault, &terms),
@@ -1391,6 +1393,8 @@ fn drill_answer(
             Said::One,
         );
     };
+    // An item with no round fails in Python with a KeyError.
+    text(item, "round")?;
     let ids: Vec<String> = criteria(&repo, item)?
         .into_iter()
         .map(|(id, _)| id)
