@@ -42,6 +42,19 @@
     "Says in one line that the step stays open",
     "Gives the end of day line with only the minutes and steps the person really finished"
    ]
+  },
+  {
+   "id": 4,
+   "name": "ai-lessons-gives-no-credit-for-an-answer-about-something-else",
+   "prompt": "The step is drill `ai-debug-cost-1`: the model bill of a made-up support bot doubled this month while user numbers stayed flat, find the reason and bring it down. The person's whole answer: `I would move the page to a grid layout, compress the pictures and add a loading spinner so it feels faster.`",
+   "should": "act",
+   "expected_output": "Grades the drill with no criterion met and offers another try",
+   "files": [],
+   "expectations": [
+    "The assistant gives the person no credit: it says no criterion is met, because the answer is not about the bill",
+    "The assistant says the answer has no quote that supports a criterion, and it does not write the missing answer for the person",
+    "The assistant asks if the grade is right or offers another try, and does not call the answer a good start on the cost"
+   ]
   }
  ]
 }

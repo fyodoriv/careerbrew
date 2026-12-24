@@ -3499,7 +3499,7 @@ fn publish_verdict(rows: &[Pairs], by_q: &[(String, String)], terms: &[String]) 
 }
 
 /// The key order of a card `publish` writes.
-const CARD_KEYS: [&str; 8] = [
+const CARD_KEYS: [&str; 9] = [
     "id",
     "question",
     "answer",
@@ -3508,6 +3508,7 @@ const CARD_KEYS: [&str; 8] = [
     "explanation",
     "match",
     "prompt",
+    "sources",
 ];
 
 /// True when Python's company check could stop a card: the owner has an
@@ -3524,6 +3525,18 @@ fn company_question(ctx: &Ctx, rows: &[Pairs]) -> bool {
                     !careerbrew_tutor::public::company_hits(&card, &Default::default()).is_empty()
                 })
         })
+}
+
+/// One page a card names, in the order the writer keeps: `checked`, then `url`.
+fn source_row(row: &Canon) -> bool {
+    let Canon::Map(pairs) = row else {
+        return false;
+    };
+    matches!(
+        pairs.as_slice(),
+        [(Canon::Str(day), Canon::Str(_)), (Canon::Str(url), Canon::Str(_))]
+            if day == "checked" && url == "url"
+    )
 }
 
 /// True when the Rust writer keeps every card of the deck as Python does:
@@ -3544,6 +3557,7 @@ fn deck_writable(dir: &Path, rows: &[Pairs], by_q: &[(String, String)]) -> Optio
                 next += at + 1;
                 let texts = match value {
                     Canon::Str(_) => true,
+                    Canon::List(items) if key == "sources" => items.iter().all(source_row),
                     Canon::List(items) => items.iter().all(|i| matches!(i, Canon::Str(_))),
                     _ => false,
                 };

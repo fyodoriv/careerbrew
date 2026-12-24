@@ -56,15 +56,26 @@ def grow_goal() -> dict[str, Any] | None:
     return next((g for g in goals.load()["queue"] if g.get("kind") == "grow"), None)
 
 
-def target(goal: dict[str, Any], day: date, ramp: dict[str, int]) -> int:
-    """The share to reach: it grows each full month from the day the goal was set."""
+def target(goal: dict[str, Any], day: date, ramp: dict[str, int], tasks: list[dict[str, Any]] | None = None, work: dict[str, Any] | None = None) -> int:
+    """The share to reach: one step above the share before the goal was set, then up each full month."""
     try:
         start = date.fromisoformat(str(goal.get("set_at", ""))[:10])
     except ValueError:
         start = day
     months = max(0, (day.year - start.year) * 12 + day.month - start.month - (day.day < start.day))
     top = config.get("growth_share_max")
-    return min(top if type(top) is int and top in range(10, 101) else ramp["max"], ramp["start"] + ramp["step"] * months)
+    return min(top if type(top) is int and top in range(10, 101) else ramp["max"], max(ramp["start"], _had(goal, tasks or [], work or {}) + ramp["step"]) + ramp["step"] * months)
+
+
+def _had(goal: dict[str, Any], tasks: list[dict[str, Any]], work: dict[str, Any]) -> int:
+    """The AI share up to the local day before the goal was set; 0 when fewer than 5 finished tasks say too little."""
+    try:
+        day = date.fromisoformat(_local_day(str(goal.get("set_at", "")))) - timedelta(days=1)
+    except ValueError:
+        return 0
+    first = (day - timedelta(days=27)).isoformat()
+    known = [t for t in tasks if t.get("status") == "done" and first <= _done_day(t) <= day.isoformat()]
+    return (share_now(day, known, work) or 0) if len(known) >= 5 else 0
 
 
 def _hours(task: dict[str, Any]) -> float:
@@ -75,8 +86,11 @@ def _hours(task: dict[str, Any]) -> float:
 
 
 def _done_day(task: dict[str, Any]) -> str:
-    """The day a task was finished, in the configured time zone; a stamp without an offset is local."""
-    stamp = str(task.get("done_at", ""))
+    return _local_day(str(task.get("done_at", "")))
+
+
+def _local_day(stamp: str) -> str:
+    """The day of a stamp in the configured time zone; a stamp without an offset is local."""
     try:
         at = datetime.fromisoformat(stamp)
     except ValueError:
@@ -104,7 +118,7 @@ def push(day: date, tasks: list[dict[str, Any]]) -> tuple[float, dict[str, Any]]
     if not goal:
         return None
     work = work_file()
-    return bonus(share_now(day, tasks, work), target(goal, day, work["ramp"])), work
+    return bonus(share_now(day, tasks, work), target(goal, day, work["ramp"], tasks, work)), work
 
 
 def cap(rows: list[tuple[float, dict[str, Any]]]) -> None:

@@ -58,6 +58,7 @@ learn.tour.approve native
 learn.tour.export native
 goals.show native
 goals.set native
+goals.remove native
 goals.add-long-term native
 approvals.request native
 approvals.list native
