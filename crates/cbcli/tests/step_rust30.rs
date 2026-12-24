@@ -311,3 +311,18 @@ fn a_waiting_first_move_offers_the_second_one() {
     assert_eq!(moves.len(), 1, "{report}");
     assert_eq!(moves[0]["move"], second, "{report}");
 }
+
+/// A task file nobody can read stops before the first write, with what to do.
+#[test]
+fn damaged_records_are_refused_with_the_next_step() {
+    let home = home("growth-damaged", &[GOAL, TASKS]);
+    std::fs::write(home.data.join("work/tasks.yaml"), "{[\n").unwrap();
+    let got = observe_current(&home, &["work", "growth", "--propose"], &Side::Native);
+    assert_eq!(got.code, Some(1), "{}", got.stdout);
+    assert!(got.stdout.is_empty(), "{}", got.stdout);
+    assert_eq!(
+        std::fs::read_to_string(home.data.join("work/tasks.yaml")).unwrap(),
+        "{[\n"
+    );
+    assert!(!home.data.join("day/inbox.json").exists());
+}

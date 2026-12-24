@@ -186,11 +186,24 @@ fn done(stdout: String) -> Outcome {
     }
 }
 
-/// Runs one of `COMMANDS`; None refuses (exit 64).
+/// The refusal when a record the report reads or writes cannot be used.
+/// Python's `work growth` runs this program, so it has no other reader.
+pub const BAD_RECORDS: &str = "The growth records cannot be read or saved, so check goals.yaml, work/tasks.yaml and day/inbox.json with careerbrew data show.";
+
+/// Runs one of `COMMANDS`.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name != "work.growth" {
         return None;
     }
+    Some(growth_command(args, ctx).unwrap_or_else(|| Outcome {
+        stdout: String::new(),
+        stderr: format!("error: {BAD_RECORDS}\n"),
+        code: 1,
+        emit_event: true,
+    }))
+}
+
+fn growth_command(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if args.flag("record_day") {
         record_day(ctx)?;
         return Some(done(String::new()));
