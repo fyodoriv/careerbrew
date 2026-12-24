@@ -4688,19 +4688,57 @@ fn a_business_grant_serves_inbox_and_wrap_commands_like_python() {
 #[test]
 fn grouped_actions_under_a_business_grant_match_python() {
     strict(NOW);
-    let items: Vec<String> = (1..=5)
-        .map(|n| {
-            format!(
-                "{{\"data\": {{\"accept\": \"Read it\", \"link\": \"\", \"plugin\": \"demo\", \"ref\": \"r{n}\", \"task\": \"\", \"what\": \"Synthetic idea {n}\"}}, \"id\": \"plugin-0000000{n}\", \"kind\": \"plugin\", \"origin\": \"plugin:demo\", \"status\": \"open\", \"type\": \"proposal\"}}"
-            )
-        })
-        .collect();
-    let inbox: &'static str =
-        Box::leak(format!("{{\"items\": [{}]}}", items.join(", ")).into_boxed_str());
     let home = prepare_setup(&Setup {
         id: "grant-grouped",
-        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
-        files: Box::leak(Box::new([(".plaintext", ""), ("day/inbox.json", inbox)])),
+        cli: &[
+            &["plugin", "add", "tests/fixtures/plugin-1249-business"],
+            &[
+                "work",
+                "task",
+                "Synthetic idea 1",
+                "--source",
+                "agent",
+                "--why",
+                "same reason",
+            ],
+            &[
+                "work",
+                "task",
+                "Synthetic idea 2",
+                "--source",
+                "agent",
+                "--why",
+                "same reason",
+            ],
+            &[
+                "work",
+                "task",
+                "Synthetic idea 3",
+                "--source",
+                "agent",
+                "--why",
+                "same reason",
+            ],
+            &[
+                "work",
+                "task",
+                "Synthetic idea 4",
+                "--source",
+                "agent",
+                "--why",
+                "same reason",
+            ],
+            &[
+                "work",
+                "task",
+                "Synthetic idea 5",
+                "--source",
+                "agent",
+                "--why",
+                "same reason",
+            ],
+        ],
+        files: &[(".plaintext", "")],
     });
     let listed = observe(&home, &["day", "inbox"], &Side::Python);
     let at = listed

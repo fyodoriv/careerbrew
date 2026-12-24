@@ -9,25 +9,35 @@ use std::process::{Command, Output, Stdio};
 const VERIFY_ERROR: &str = "release verification failed (fix: supply an SSH-signed tag and its trusted public key or allowed-signers file)";
 const INSTALL_ERROR: &str = "could not install the plugin safely; check its manifest, settings and installed copy before retrying";
 
+/// Git for a signed release: only the file, https and ssh transports.
 fn git(dir: &Path, args: &[&str]) -> Option<Output> {
+    let release = [
+        "-c",
+        "protocol.allow=never",
+        "-c",
+        "protocol.file.allow=always",
+        "-c",
+        "protocol.https.allow=always",
+        "-c",
+        "protocol.ssh.allow=always",
+    ];
+    run_git(dir, &release, args)
+}
+
+/// A plain clone keeps git's own transport policy, as Python's `_fetch` does.
+fn clone(dir: &Path, source: &str, checkout: &str) -> Option<Output> {
+    run_git(dir, &[], &["clone", "--depth", "1", "--", source, checkout])
+}
+
+fn run_git(dir: &Path, policy: &[&str], args: &[&str]) -> Option<Output> {
     let mut cmd = Command::new("git");
     cmd.current_dir(dir)
         .env("LC_ALL", "C")
         .env("GIT_NO_REPLACE_OBJECTS", "1")
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_CONFIG_COUNT", "0")
-        .args([
-            "-c",
-            "core.hooksPath=/dev/null",
-            "-c",
-            "protocol.allow=never",
-            "-c",
-            "protocol.file.allow=always",
-            "-c",
-            "protocol.https.allow=always",
-            "-c",
-            "protocol.ssh.allow=always",
-        ])
+        .args(["-c", "core.hooksPath=/dev/null"])
+        .args(policy)
         .args(args)
         .stdin(Stdio::null());
     for key in [
@@ -207,10 +217,7 @@ pub(super) fn prepare_new_user(ctx: &Ctx, source: &str) -> Option<plugin_install
         .tempdir()
         .ok()?;
     let checkout = scratch.path().join("plugin");
-    successful(
-        scratch.path(),
-        &["clone", "--depth", "1", "--", source, checkout.to_str()?],
-    )?;
+    clone(scratch.path(), source, checkout.to_str()?).filter(|result| result.status.success())?;
     let checkout = checkout.canonicalize().ok()?;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     if vault.root != ctx.root {
@@ -281,10 +288,7 @@ fn prepare_checkout(
         }
         fields
     } else {
-        let cloned = git(
-            scratch.path(),
-            &["clone", "--depth", "1", "--", source, checkout.to_str()?],
-        )?;
+        let cloned = clone(scratch.path(), source, checkout.to_str()?)?;
         if !cloned.status.success() {
             let detail: String = String::from_utf8_lossy(&cloned.stderr)
                 .trim()
