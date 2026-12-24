@@ -775,6 +775,7 @@ fn a_saved_strategy_sets_the_plan_as_in_python() {
         let h = home(id, files);
         same(&h, &["jobs", "plan", "--json"], "strategy plan json");
         same(&h, &["jobs", "plan"], "strategy plan page");
+        same(&h, &["jobs", "week"], "strategy week page names the plan");
         same(
             &h,
             &["jobs", "plan", "--start", "2026-11-09"],

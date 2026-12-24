@@ -866,10 +866,15 @@ fn week_page(data: &J) -> Option<run_page::Run> {
         evidence,
         ..Default::default()
     };
+    // The label names a target that the saved job-switch plan set.
+    let source = match at(data, &["baseline", "target_source"]) {
+        Some(J::Str(from)) if from == "plan" => " from the saved plan",
+        _ => "",
+    };
     let mut done = vec![
         item(
             format!(
-                "Hours so far: {} (baseline {} per offer, target {}, pivot over {})",
+                "Hours so far: {} (baseline {} per offer, target {}{source}, pivot over {})",
                 shown("hours-total")?,
                 base("hours")?,
                 base("target_hours")?,
@@ -883,7 +888,7 @@ fn week_page(data: &J) -> Option<run_page::Run> {
         ),
         item(
             format!(
-                "Weeks so far: {} (baseline {}, target {}, pivot over {})",
+                "Weeks so far: {} (baseline {}, target {}{source}, pivot over {})",
                 shown("weeks-to-offer")?,
                 base("weeks")?,
                 base("target_weeks")?,

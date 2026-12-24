@@ -34,6 +34,11 @@ pub const STEP: super::Step = super::Step {
 /// Replay and peer status never hand over: what they cannot read is damaged.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let done = handled(name, args, ctx);
+    // A pinned clock or a zone that this reader does not share still hands
+    // over: that is no damage to the repository or a record.
+    if !(context_ok(ctx) && event_version_ok()) {
+        return done;
+    }
     match name {
         "learn.replay.measure" => done.or_else(|| {
             unreadable("the repository cannot be read; give a git repository as an absolute path, check it with git fsck, then run careerbrew doctor")
