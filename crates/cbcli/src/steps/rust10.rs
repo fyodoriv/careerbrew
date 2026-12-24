@@ -55,13 +55,6 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if !matches!(
-        name,
-        "research.page" | "mail.scan" | "work.agent.show" | "work.claim.list" | "draft.show"
-    ) && ctx.plugins_grant_business()
-    {
-        return None;
-    }
     // Read before any write: a refusal here leaves the home as it was.
     let terms = ctx.say_terms()?;
     let json = args.flag("json");

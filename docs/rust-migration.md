@@ -12887,3 +12887,5 @@ The day inbox uses the active business grant for supported proposals, with the r
 Re-adding a plugin from a moved local or remote source keeps the original install time and other installed plugins, and stops if the installed copy has its own edits.
 
 Feed pulls, cached checkout updates and growth reports use the shared visibility check instead of treating an unreadable policy as permission.
+
+Draft operations that print only diagnostics or counts keep the same native path when a plugin grants business reading.
