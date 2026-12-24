@@ -4603,6 +4603,60 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     )
 }
 
+/// Whether `add_project` can read the project records: ask before the first
+/// write of a command that ends by adding one.
+pub(super) fn can_add_project(ctx: &Ctx) -> bool {
+    let Some(vault) = vault_context() else {
+        return false;
+    };
+    (ctx.root.join("work").is_dir() || absent(&ctx.root.join("work")))
+        && load_projects(&vault.store(), &ctx.root).is_some()
+}
+
+/// `projects.add(name)` that ignores `ProjectError`: a name it will not take
+/// or a record already there changes nothing. None when the write failed.
+pub(super) fn add_project(ctx: &Ctx, name: &str) -> Option<()> {
+    if !valid_name(name) {
+        return Some(());
+    }
+    let vault = vault_context()?;
+    let every = load_projects(&vault.store(), &ctx.root)?;
+    if every.iter().any(|(known, _)| known == name)
+        || add_record(&every, name, "7", "", "", "", &[], "", "")?.is_err()
+    {
+        return Some(());
+    }
+    super::rust16::pin_clock(&ctx.root)?;
+    let created = careerbrew_teacher::now_local(&ctx.root)
+        .to_utc()
+        .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+    let id = careerbrew_projects::projects::new_record()["incarnation_id"]
+        .as_str()?
+        .to_owned();
+    project_write(ctx, |store| {
+        let mut every = load_projects(store, &ctx.root)?;
+        let fields = add_record(&every, name, "7", "", "", "", &[], "", "")?.ok()?;
+        let text = |v: &str| Canon::Str(v.into());
+        let mut record: Pairs = vec![
+            (text("incarnation_id"), text(&id)),
+            (text("created_at"), text(&created)),
+            (text("memory"), text("")),
+            (text("stale_after_days"), Canon::Int(7.into())),
+            (text("sources"), Canon::List(Vec::new())),
+            (text("tasks"), Canon::List(Vec::new())),
+        ];
+        record.extend(fields);
+        every.push((name.to_owned(), Canon::Map(record)));
+        Some(Change::Save {
+            yaml: save_yaml(&every)?,
+            out: String::new(),
+            event: Some(vec![("action", quoted("add")), ("status", quoted("ok"))]),
+        })
+    })
+    .filter(|outcome| outcome.code == 0)
+    .map(|_| ())
+}
+
 // ---------- wave 7: work project show ----------
 
 /// The pinned `_now()` in UTC seconds when Python reads it for sure: a

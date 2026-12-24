@@ -504,16 +504,15 @@ fn undone_readings_keep_their_place_as_python_does() {
             cli: &[],
             files: &[("settings.yaml", "timezone: Etc/UTC\n"), (".plaintext", "")],
         });
-        std::fs::create_dir_all(home.data.join("indie")).unwrap();
-        std::fs::write(home.data.join(measures.0), measures.1).unwrap();
-        std::fs::write(
-            home.data.join("indie/bets.yaml"),
-            format!(
+        plant(&home, measures.0, measures.1);
+        plant(
+            &home,
+            "indie/bets.yaml",
+            &format!(
                 "bets:\n  alpha:\n    path: {}\n    origin: ''\n    kind: product\n    hypothesis: synthetic devs pay\n    metric: users\n    success: 10.0\n    pivot: 2.0\n    higher_is_better: true\n    measure: echo 1\n    state: active\n    decided_at: ''\n    decided_readings: 2\n",
                 home.data.join("indie").display()
             ),
-        )
-        .unwrap();
+        );
         assert_same(
             &home,
             &["indie", "bets", "--json"],
@@ -547,15 +546,75 @@ fn indie_bet_matches_python() {
         true,
         "indie.bet unknown with fields",
     );
-    // Showing a bet depends on may_show_business: Python runs it.
-    refuses(
-        &Setup {
-            id: "bet-show",
-            cli: &[],
-            files: &[BETS],
-        },
+    for args in [
+        &["indie", "bet", "alpha"][..],
         &["indie", "bet", "alpha", "--json"],
-        "indie.bet show",
+        &["indie", "bet", "beta"],
+        &["indie", "bet", "beta", "--json"],
+    ] {
+        assert_same(&home, args, true, "indie.bet show");
+    }
+}
+
+/// Every field, typed number and error of `indie bet` as Python saves it.
+#[test]
+fn indie_bet_saves_as_python_does() {
+    strict(NOW);
+    assert_saves(
+        "bet-save",
+        &[BETS],
+        &[
+            &[
+                "indie",
+                "bet",
+                "beta",
+                "--kind",
+                "product",
+                "--hypothesis",
+                "  synthetic   devs pay, tri\u{e9} ",
+                "--metric",
+                "users",
+                "--success",
+                "10",
+                "--pivot",
+                "2.5",
+                "--measure",
+                "echo '5 users'",
+                "--lower-is-better",
+                "--first-reading",
+                "20270301",
+                "--deadline",
+                "2027-W09-1",
+                "--goal",
+                "synthetic goal",
+                "--users",
+                "5",
+                "--mrr",
+                "20.5",
+            ],
+            &[
+                "indie",
+                "bet",
+                "alpha",
+                "--kind",
+                "tool",
+                "--users-command",
+                "echo 3",
+                "--mrr-stripe",
+                "env:SYNTHETIC",
+                "--json",
+            ],
+            &["indie", "bet", "alpha", "--users", "7"],
+            &["indie", "bet", "alpha", "--success", "inf", "--yes"],
+            &["indie", "bet", "beta", "--first-reading", "soon"],
+            &["indie", "bet", "beta", "--deadline", "2027-02-30"],
+            &["indie", "bet", "beta", "--mrr-stripe", "plain"],
+            &["indie", "bet", "beta", "--measure", "echo '5"],
+            &["indie", "bet", "beta", "--measure", "cd x"],
+            &["indie", "bet", "beta", "--measure", "echo 1 | cat"],
+            &["indie", "bet", "beta", "--measure", "echo ~/x"],
+            &["indie", "bet", "beta", "--mrr-command", "echo \"a"],
+        ],
     );
 }
 
@@ -587,14 +646,11 @@ fn indie_bet_change_without_yes_refuses_natively() {
             "{flag}: a typed number was saved"
         );
     }
-    // An unchanged value is no change: the native binary leaves it to Python.
-    refuses(
-        &Setup {
-            id: "bet-unchanged",
-            cli: &[],
-            files: &[BETS_STORED],
-        },
-        &[
+    // An unchanged value is no change.
+    assert_saves(
+        "bet-unchanged",
+        &[BETS_STORED],
+        &[&[
             "indie",
             "bet",
             "alpha",
@@ -602,8 +658,7 @@ fn indie_bet_change_without_yes_refuses_natively() {
             " echo  5 ",
             "--success",
             "10",
-        ],
-        "indie.bet unchanged",
+        ]],
     );
 }
 
@@ -634,15 +689,50 @@ fn indie_decide_matches_python() {
         true,
         "indie.decide lacks",
     );
-    refuses(
-        &Setup {
-            id: "decide-write",
-            cli: &[],
-            files: &[BETS, MEASURES],
-        },
-        &["indie", "decide", "alpha", "pause", "--yes"],
-        "indie.decide write",
+}
+
+/// A home with one complete proposed bet, `alpha`, whose repo folder exists
+/// and whose measure command is `command`.
+fn proposed_home(id: &'static str, plain: bool, command: &str) -> Home {
+    let files: &[(&str, &str)] = if plain {
+        &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")]
+    } else {
+        &[("settings.yaml", "timezone: Etc/UTC\n")]
+    };
+    let home = prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files: Box::leak(files.to_vec().into_boxed_slice()),
+    });
+    plant(&home, "repo/keep", "");
+    plant(
+        &home,
+        "indie/bets.yaml",
+        &format!(
+            "bets:\n  alpha:\n    path: {}\n    origin: ''\n    kind: product\n    hypothesis: synthetic devs pay\n    metric: users\n    success: 10.0\n    pivot: 2.0\n    higher_is_better: true\n    measure: {command}\n    state: proposed\n    decided_at: ''\n",
+            home.data.join("repo").display()
+        ),
     );
+    home
+}
+
+#[test]
+fn indie_decide_saves_as_python_does() {
+    strict(NOW);
+    for (id, plain, command) in [
+        ("decide-plain", true, "echo 5"),
+        ("decide-sealed", false, "echo 12"),
+        ("decide-fails", true, "'false'"),
+        ("decide-words", true, "echo many"),
+        ("decide-missing", true, "synthetic-no-such-tool"),
+        ("decide-silent", true, "'true'"),
+    ] {
+        let home = proposed_home(id, plain, command);
+        for decision in ["activate", "persevere", "pause", "pivot", "kill"] {
+            let args = ["indie", "decide", "alpha", decision, "--yes"];
+            assert_same(&home, &args, true, id);
+        }
+    }
 }
 
 #[test]
@@ -672,14 +762,47 @@ fn indie_measure_matches_python() {
         true,
         "indie.measure no command",
     );
-    refuses(
-        &Setup {
-            id: "measure-write",
-            cli: &[],
-            files: &[BETS],
-        },
-        &["indie", "measure", "--yes", "alpha", "--value", "3"],
-        "indie.measure write",
+}
+
+#[test]
+fn indie_measure_saves_as_python_does() {
+    strict(NOW);
+    for (id, plain, command) in [
+        ("measure-plain", true, "echo 1"),
+        ("measure-sealed", false, "echo 1_000"),
+        ("measure-fails", true, "'false'"),
+        ("measure-words", true, "echo many"),
+    ] {
+        let home = proposed_home(id, plain, command);
+        for flags in [
+            &[][..],
+            &["--json"],
+            &["--value", "3", "--yes"],
+            &["--value", "11", "--yes", "--json"],
+            &["--value", "inf", "--yes"],
+        ] {
+            let mut args = vec!["indie", "measure", "alpha"];
+            args.extend_from_slice(flags);
+            assert_same(&home, &args, true, id);
+        }
+    }
+    // Held, and a first reading that is not due yet.
+    assert_saves(
+        "measure-held",
+        &[BETS_STORED, MEASURES],
+        &[&["indie", "measure", "alpha", "--value", "1", "--yes"]],
+    );
+    let later = proposed_home("measure-later", true, "echo 1");
+    let first = "2027-03-31";
+    let set = ["indie", "bet", "alpha", "--first-reading", first];
+    assert_same(&later, &set, true, "first reading date");
+    assert_saves(
+        "measure-early",
+        &[(
+            "indie/bets.yaml",
+            "bets:\n  alpha:\n    path: ''\n    first_reading: '2027-03-31'\n    state: active\n",
+        )],
+        &[&["indie", "measure", "alpha", "--value", "1", "--yes"]],
     );
 }
 
@@ -778,24 +901,39 @@ fn indie_end_matches_python() {
         true,
         "indie.end no value",
     );
-    // A value that could be a float ("nan") and a valid one: Python runs it.
-    refuses(
-        &Setup {
-            id: "end-nan",
-            cli: &[],
-            files: &[BETS],
-        },
-        &["indie", "end", "--hours", "alpha=nan"],
-        "indie.end nan",
-    );
-    refuses(
-        &Setup {
-            id: "end-write",
-            cli: &[],
-            files: &[BETS],
-        },
+    for args in [
+        &["indie", "end", "--hours", "alpha=nan"][..],
+        &["indie", "end"],
         &["indie", "end", "--hours", "alpha=1.5"],
-        "indie.end write",
+        &[
+            "indie",
+            "end",
+            "--hours",
+            "alpha=1",
+            "--hours",
+            "alpha=2.345",
+            "--json",
+        ],
+        &["indie", "end", "--hours", "beta=25"],
+        &["indie", "end", "--hours", "alpha=1", "--hours", "nobody=1"],
+    ] {
+        assert_same(&home, args, true, "indie.end save");
+    }
+    // A day with a session: its time and id are recorded.
+    let session = prepare_setup(&Setup {
+        id: "end-session",
+        cli: &[
+            &["work", "project", "add", "alpha"],
+            &["work", "session", "open", "alpha", "--id", "sess-1"],
+        ],
+        files: &[BETS],
+    });
+    assert_same(&session, &["indie", "end"], true, "indie.end session");
+    assert_same(
+        &session,
+        &["indie", "end", "--hours", "alpha=2", "--json"],
+        true,
+        "indie.end session hours",
     );
 }
 
@@ -992,6 +1130,16 @@ const SCAN_TREE: &[(&str, &str)] = &[
 
 /// A checkout under the data folder that both sides' `git` reads. The home
 /// snapshot that each run restores holds it too.
+/// Writes a file into the home and into the snapshot each run restores.
+fn plant(home: &Home, rel: &str, text: &str) {
+    let snap = home.home.parent().unwrap().with_file_name("snap");
+    for root in [home.data.clone(), snap.join("data")] {
+        let path = root.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+}
+
 fn git_repo(home: &Home, folder: &str, origin: Option<&str>) {
     let snap = home.home.parent().unwrap().with_file_name("snap");
     for root in [home.data.clone(), snap.join("data")] {
