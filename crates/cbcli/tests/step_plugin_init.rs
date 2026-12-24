@@ -1641,3 +1641,22 @@ fn a_refused_second_refresh_keeps_the_first_like_python() {
         "partial refresh"
     ));
 }
+
+#[test]
+fn unicode_folder_version_and_settings_are_added_like_python() {
+    let h = home();
+    let saved = h._dir.path().join("snap/data");
+    std::fs::write(saved.join("settings.yaml"), "name: Zo\u{eb} Synthetic\n").unwrap();
+    let source = folder(
+        &h,
+        "plug\u{ed}n",
+        "name: uni\nversion: '1-\u{e9}'\nsettings_defaults: {ladder: acme-swe}\n",
+        &[],
+    );
+    assert!(assert_same(
+        &h,
+        &["plugin", "add", &source],
+        true,
+        "unicode add"
+    ));
+}

@@ -250,7 +250,7 @@ pub(super) fn prepare_source(
     mode: SourceMode,
 ) -> Option<Prepared> {
     let expanded = crate::events::expand_user(source, std::env::var("HOME").ok())?;
-    if !expanded.starts_with('/') || !expanded.is_ascii() {
+    if !expanded.starts_with('/') {
         return None;
     }
     let source_path = PathBuf::from(&expanded);
@@ -286,7 +286,7 @@ pub(super) fn prepare_source(
     careerbrew_setup::plugins::validate_manifest(&manifest, &source_path).ok()?;
     let name = manifest.get("name")?.as_str()?.to_owned();
     let version = match manifest.get("version")? {
-        Value::String(text) if text.is_ascii() => text.clone(),
+        Value::String(text) => text.clone(),
         Value::Number(n) if n.is_i64() || n.is_u64() => n.to_string(),
         _ => return None,
     };
@@ -400,8 +400,8 @@ fn settings_after(
             None => settings.push((s(key), s(new))),
         }
     }
-    let text = crate::pyyaml::safe_dump(&Canon::Map(settings))?;
-    text.is_ascii().then_some(Some(text))
+    // `safe_dump` writes Unicode as `store.write_yaml` does.
+    crate::pyyaml::safe_dump(&Canon::Map(settings)).map(Some)
 }
 
 impl Prepared {
