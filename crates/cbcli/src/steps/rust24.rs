@@ -6355,13 +6355,13 @@ fn telemetry_consent(restricted: bool, settings: &Pairs, state: &Pairs) -> Optio
 
 /// `telemetry.blocked()` for the default endpoint. An override still
 /// goes to Python for URL validation.
-fn telemetry_blocked(refusal: Option<&'static str>, consent: &str) -> Option<&'static str> {
+fn telemetry_blocked(refusal: Option<&'static str>, consent: &str) -> Option<String> {
     let off = telemetry_env_off()?;
     if !off.is_empty() {
-        return Some(off);
+        return Some(off.to_owned());
     }
     if let Some(why) = refusal {
-        return Some(why);
+        return Some(why.to_owned());
     }
     let installed = careerbrew_setup::redaction::installed()?;
     if installed.iter().any(|plugin| {
@@ -6371,22 +6371,22 @@ fn telemetry_blocked(refusal: Option<&'static str>, consent: &str) -> Option<&'s
             .and_then(|policy| policy.get("telemetry"))
             == Some(&serde_json::Value::Bool(false))
     }) {
-        return Some("a plugin policy forbids telemetry on this machine");
+        return Some("a plugin policy forbids telemetry on this machine".to_owned());
     }
     match consent {
-        "no" => return Some("you said no; turn on: careerbrew telemetry on"),
+        "no" => return Some("you said no; turn on: careerbrew telemetry on".to_owned()),
         "yes" => {}
-        _ => return Some("not answered yet; turn on: careerbrew telemetry on"),
+        _ => return Some("not answered yet; turn on: careerbrew telemetry on".to_owned()),
     }
-    if std::env::var_os("CAREERBREW_TELEMETRY_URL").is_some() {
-        return None;
-    }
+    let Ok(url) = careerbrew_sources::http::parse_url(&telemetry_endpoint()?) else {
+        return Some("the telemetry endpoint is not a valid address".to_owned());
+    };
     let hosts = careerbrew_sources::allowed_hosts().ok()?;
     Some(
-        if careerbrew_sources::http::host_allowed("eu.i.posthog.com", hosts.as_deref()) {
-            ""
+        if careerbrew_sources::http::host_allowed(&url.host, hosts.as_deref()) {
+            String::new()
         } else {
-            "the plugin policy allowed_hosts does not list eu.i.posthog.com"
+            format!("the plugin policy allowed_hosts does not list {}", url.host)
         },
     )
 }
@@ -6436,22 +6436,93 @@ pub(super) fn random_install_id() -> Option<String> {
     Some(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
+const TELEMETRY_UNREADABLE: &str = "Telemetry cannot read its files here, so check machine.yaml, settings.yaml and telemetry.json, then run the command again.";
+
+/// Damaged telemetry input: one sentence instead of a hand-over. A profile
+/// whose redaction terms cannot be read keeps its own path.
+fn telemetry_or_refuse(ctx: &Ctx, run: fn(&Ctx) -> Option<Outcome>) -> Option<Outcome> {
+    ctx.say_terms()?;
+    run(ctx).or_else(|| {
+        Some(Outcome {
+            stdout: format!("error: {TELEMETRY_UNREADABLE}\n"),
+            stderr: String::new(),
+            code: 2,
+            emit_event: false,
+        })
+    })
+}
+
+/// `telemetry.endpoint()`: the collector, or the override.
+fn telemetry_endpoint() -> Option<String> {
+    let Some(url) = std::env::var_os("CAREERBREW_TELEMETRY_URL") else {
+        return Some(TELEMETRY_ENDPOINT.to_owned());
+    };
+    Some(format!("{}/batch/", url.to_str()?.trim_end_matches('/')))
+}
+
+/// `_destination_block`: a corporate machine may still use its own,
+/// non-PostHog collector.
+fn destination_refusal(ctx: &Ctx) -> Option<Option<&'static str>> {
+    let refusal = posthog_refusal(ctx)?;
+    let own = !posthog_destination("CAREERBREW_TELEMETRY_URL");
+    Some(refusal.filter(|why| !own || *why != CORPORATE_POSTHOG_REFUSAL))
+}
+
+/// `len(telemetry.pending()[0])`: the events after the cursor that may
+/// leave, stamped after the yes and within the backlog days.
+fn pending_count(state: &Pairs, log: &Path, install: &str) -> Option<usize> {
+    let offset = match get(state, "offset") {
+        Some(Canon::Int(n)) => n.to_string().parse::<usize>().unwrap_or(0),
+        Some(Canon::Bool(yes)) => usize::from(*yes),
+        _ => 0,
+    };
+    let Some(Canon::Str(yes)) = get(state, "telemetry_consent_time").filter(|v| truthy(v)) else {
+        return Some(0);
+    };
+    let data = match std::fs::read(log) {
+        Ok(data) => data,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(0),
+        Err(_) => return None,
+    };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_secs();
+    let cap = crate::events::stamp(now.saturating_sub(30 * 24 * 60 * 60));
+    let since = yes.as_str().max(cap.as_str());
+    let tail = data.get(offset..).unwrap_or(&data);
+    let count = tail
+        .split_inclusive(|byte| *byte == b'\n')
+        .filter(|line| line.ends_with(b"\n"))
+        .filter_map(|line| serde_json::from_slice::<serde_json::Value>(line).ok())
+        .filter(|row| !careerbrew_reports::telemetry::to_event(row, install, since).is_null())
+        .count();
+    Some(count.min(2000))
+}
+
 /// `telemetry status`. It writes a random install id when none is saved.
 /// Refuses when Python would write a consent time, parse an endpoint
 /// override, or count pending events from the log, its own
 /// `secret.missing` rows included.
 fn telemetry_status(ctx: &Ctx) -> Option<Outcome> {
+    telemetry_or_refuse(ctx, status_of)
+}
+
+fn status_of(ctx: &Ctx) -> Option<Outcome> {
     let from_env = std::env::var_os("CAREERBREW_POSTHOG_KEY").is_some();
-    if std::env::var_os("CAREERBREW_TELEMETRY_URL").is_some() {
-        return None;
-    }
+    let endpoint = telemetry_endpoint()?;
     let vault = vault_context()?;
     let store = vault.store();
     let settings = stored_settings(&store)?;
     let settings = plain_map(&settings)?.clone();
-    let state = json_map(&store, &ctx.root.join("telemetry.json"))?;
-    let refusal = posthog_refusal(ctx)?;
-    let consent = telemetry_consent(refusal.is_some(), &settings, &state)?;
+    let path = ctx.root.join("telemetry.json");
+    let mut state = json_map(&store, &path)?;
+    let refusal = destination_refusal(ctx)?;
+    // A yes saved with `config set` has no time yet: Python stamps one.
+    let stamp = refusal.is_none()
+        && matches!(get(&settings, "telemetry_consent"), Some(Canon::Str(a)) if a == "yes")
+        && !get(&state, "telemetry_consent_time").is_some_and(truthy);
+    let consent = telemetry_consent(refusal.is_some() || stamp, &settings, &state)?;
     let blocked = telemetry_blocked(refusal, consent)?;
     // `install_id()` writes a new random id unless one is saved.
     let saved = match get(&state, "install_id") {
@@ -6472,13 +6543,13 @@ fn telemetry_status(ctx: &Ctx) -> Option<Outcome> {
         Some(_) => return None,
     }
     let log = ctx.root.join("logs").join("events.jsonl");
-    let log_exists = match std::fs::metadata(&log) {
-        Ok(_) => true,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
-        Err(_) => return None,
-    };
-    if log_exists && get(&state, "telemetry_consent_time").is_some_and(truthy) {
+    if std::fs::metadata(&log).is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound) {
         return None;
+    }
+    if stamp {
+        make_dirs(&ctx.root, &["logs"])?;
+        accept_consent(&store, &path, &log)?;
+        state = json_map(&store, &path)?;
     }
     let since = match state_text(&state, "telemetry_consent_time", "")? {
         text if text.is_empty() => String::new(),
@@ -6496,10 +6567,6 @@ fn telemetry_status(ctx: &Ctx) -> Option<Outcome> {
         (has_key, source, 0)
     } else {
         let (has_key, missing) = telemetry_keychain_key()?;
-        // After a yes, Python counts its own `secret.missing` rows as pending.
-        if missing && get(&state, "telemetry_consent_time").is_some_and(truthy) {
-            return None;
-        }
         let lookups = if blocked.is_empty() { 2 } else { 1 };
         let source = if has_key { "keychain" } else { "none" };
         (has_key, source, if missing { lookups } else { 0 })
@@ -6513,24 +6580,29 @@ fn telemetry_status(ctx: &Ctx) -> Option<Outcome> {
             let id = fresh?;
             let mut next = state.clone();
             put(&mut next, "install_id", Canon::Str(id.clone()));
-            store
-                .write_json_if_changed(&ctx.root.join("telemetry.json"), &Canon::Map(next))
-                .ok()?;
+            store.write_json_if_changed(&path, &Canon::Map(next)).ok()?;
             id
         }
     };
-    for _ in 0..misses {
+    // Python counts after its first lookup, so that `secret.missing` row
+    // is pending and the second one is not.
+    let early = usize::from(misses == 2);
+    for _ in 0..early {
+        emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
+    }
+    let pending = pending_count(&json_map(&store, &path)?, &log, &install)?;
+    for _ in early..misses {
         emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
     }
     let (on, why) = if !blocked.is_empty() {
         (false, blocked)
     } else if !has_key {
-        (false, TELEMETRY_NO_KEY)
+        (false, TELEMETRY_NO_KEY.to_owned())
     } else {
-        (true, "on")
+        (true, "on".to_owned())
     };
     let out = format!(
-        "telemetry: {} ({why})\nconsent: {consent}{since}  key: {source}\nendpoint: {TELEMETRY_ENDPOINT}  install id: {install} (random)\npending: 0 event(s); last send: {last}\nsee exactly what would be sent: careerbrew telemetry send --dry-run\n",
+        "telemetry: {} ({why})\nconsent: {consent}{since}  key: {source}\nendpoint: {endpoint}  install id: {install} (random)\npending: {pending} event(s); last send: {last}\nsee exactly what would be sent: careerbrew telemetry send --dry-run\n",
         if on { "on" } else { "off" }
     );
     said(out, 0)
@@ -6716,10 +6788,11 @@ pub(super) fn posthog_refusal(ctx: &Ctx) -> Option<Option<&'static str>> {
 }
 
 fn telemetry_on(ctx: &Ctx) -> Option<Outcome> {
-    if !posthog_destination("CAREERBREW_TELEMETRY_URL") {
-        return None;
-    }
-    let refusal = posthog_refusal(ctx)?;
+    telemetry_or_refuse(ctx, turn_on)
+}
+
+fn turn_on(ctx: &Ctx) -> Option<Outcome> {
+    let refusal = destination_refusal(ctx)?;
     if let Some(why) = refusal {
         return Some(Outcome {
             stdout: format!("error: {why}\n"),
@@ -6753,10 +6826,17 @@ fn telemetry_on(ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let blocked = telemetry_blocked(refusal, "yes")?;
+    let mut missing = false;
     let note = if !blocked.is_empty() {
         format!("note: nothing is sent while {blocked}\n")
     } else {
-        let (has_key, _) = telemetry_key()?;
+        let has_key = if std::env::var_os("CAREERBREW_POSTHOG_KEY").is_some() {
+            telemetry_key()?.0
+        } else {
+            let (has_key, absent) = telemetry_keychain_key()?;
+            missing = absent;
+            has_key
+        };
         if has_key {
             String::new()
         } else {
@@ -6787,6 +6867,9 @@ fn telemetry_on(ctx: &Ctx) -> Option<Outcome> {
             "oserror",
             "could not record the install event",
         );
+    }
+    if missing {
+        emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
     }
     said(
         format!(

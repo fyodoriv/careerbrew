@@ -254,7 +254,7 @@ teach.next;teach.complete;teach.feedback;teach.improvements,"Plugin exercises, i
 telemetry.record-install,Enabled install event recording,crates/cbcli/src/steps/rust02.rs::run,normal,done,#1939
 telemetry.record-install,"The install event flags are invalid, so rerun the installer.",crates/cbcli/src/steps/rust02.rs::run,rare,refuse,
 telemetry.send,Enabled send or queue dry run and JSON output,crates/cbcli/src/steps/rust02.rs::run,normal,port,#1835
-telemetry.status;telemetry.on,Consent and status with configured telemetry or input outside native setup,crates/cbcli/src/steps/rust24.rs::telemetry_status;crates/cbcli/src/steps/rust24.rs::telemetry_on,normal,port,#1835
+telemetry.status;telemetry.on,Consent and status with configured telemetry or input outside native setup,crates/cbcli/src/steps/rust24.rs::telemetry_status;crates/cbcli/src/steps/rust24.rs::telemetry_on,normal,done,#1939
 telemetry.users,Configured telemetry query outside the native transport subset,crates/cbcli/src/steps/rust28g.rs::run,normal,port,#1838
 time.baseline;metrics.time-saved;checklist,Custom time baseline or checklist and event data supplied by an active home,crates/cbcli/src/steps/rust24.rs::time_baseline;crates/cbcli/src/steps/rust24.rs::time_saved;crates/cbcli/src/steps/rust24.rs::checklist,normal,done,#1939
 web.rotate-token,Current web token or lock state prevents safe rotation,crates/cbcli/src/steps/rust25.rs::run,state,done,#1939
@@ -384,3 +384,4 @@ checkup,"A plugin checkup command is not found, so install it or remove that ste
 open;notify.open;serve,"No web server can start here, so run `uv sync`, build the web app with `cd web && npm ci && npm run build`, check CAREERBREW_WEB_BIN, and try again.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
 open;notify.open;serve,"day/web.json names a server that has no sign-in token, so stop that server, delete day/web.json and try again.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
 start,"This `careerbrew` program was built from another checkout, so run `uv sync` in this checkout and run `careerbrew start` again.",crates/cbcli/src/steps/rust28a_start.rs::start,state,refuse,
+telemetry.status;telemetry.on,"Telemetry cannot read its files here, so check machine.yaml, settings.yaml and telemetry.json, then run the command again.",crates/cbcli/src/steps/rust24.rs::telemetry_status,rare,refuse,
