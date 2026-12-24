@@ -149,14 +149,8 @@ fn ics_duration(text: &str) -> Result<Duration> {
     Duration::from_std(parsed.into()).map_err(|_| invalid())
 }
 
-fn occurrences(
-    event: &Component,
-    tz: Tz,
-    from: DateTime<Tz>,
-    to: DateTime<Tz>,
-    me: &[String],
-    exceptions: &BTreeMap<DateTime<Tz>, &Component>,
-) -> Result<Vec<Event>> {
+/// The first start and end of one component, and whether it is a whole day.
+fn span(event: &Component, tz: Tz) -> Result<(DateTime<Tz>, DateTime<Tz>, bool)> {
     let start_property =
         prop(event, "DTSTART").ok_or_else(|| SourceError::value("event has no start"))?;
     let (start, all_day) = *when(start_property, tz)?
@@ -195,6 +189,136 @@ fn occurrences(
     if end < start {
         return Err(SourceError::value("event ends before it starts"));
     }
+    Ok((start, end, all_day))
+}
+
+struct Facts {
+    title: String,
+    transparent: bool,
+    personal: bool,
+    led: bool,
+}
+
+fn facts(event: &Component, me: &[String]) -> Facts {
+    let organizer = property_text(event, "ORGANIZER")
+        .unwrap_or_default()
+        .to_lowercase();
+    let organizer = organizer.strip_prefix("mailto:").unwrap_or(&organizer);
+    Facts {
+        title: property_text(event, "SUMMARY").unwrap_or_default(),
+        transparent: property_text(event, "TRANSP")
+            .is_some_and(|value| value.eq_ignore_ascii_case("TRANSPARENT")),
+        personal: property_text(event, "CLASS")
+            .is_some_and(|value| value.eq_ignore_ascii_case("PRIVATE")),
+        led: !me.is_empty() && me.iter().any(|address| address == organizer),
+    }
+}
+
+/// The clock time between two instants, as Python subtracts them: in one zone
+/// a clock change does not count.
+fn clock_between(later: DateTime<Tz>, earlier: DateTime<Tz>) -> Duration {
+    if later.timezone() == earlier.timezone() {
+        later.naive_local() - earlier.naive_local()
+    } else {
+        later - earlier
+    }
+}
+
+fn clock_add(at: DateTime<Tz>, by: Duration) -> Result<DateTime<Tz>> {
+    let local = at
+        .naive_local()
+        .checked_add_signed(by)
+        .ok_or_else(|| SourceError::value("calendar time out of range"))?;
+    at.timezone()
+        .from_local_datetime(&local)
+        .earliest()
+        .ok_or_else(|| SourceError::value("no such local calendar time"))
+}
+
+/// A `RECURRENCE-ID;RANGE=THISANDFUTURE` change: later instances move by the
+/// same clock time and take its length and text.
+struct Onward {
+    after: DateTime<Tz>,
+    shift: Duration,
+    length: Duration,
+    all_day: bool,
+    facts: Facts,
+}
+
+fn onward(
+    exceptions: &BTreeMap<DateTime<Tz>, &Component>,
+    tz: Tz,
+    me: &[String],
+) -> Result<Vec<Onward>> {
+    let mut out = Vec::new();
+    for (after, event) in exceptions {
+        let ranged = prop(event, "RECURRENCE-ID").is_some_and(|property| {
+            property.params.iter().any(|param| {
+                param.key.as_str().eq_ignore_ascii_case("RANGE")
+                    && param
+                        .val
+                        .as_ref()
+                        .is_some_and(|value| value.as_str() == "THISANDFUTURE")
+            })
+        });
+        if ranged {
+            let (start, end, all_day) = span(event, tz)?;
+            out.push(Onward {
+                after: *after,
+                shift: clock_between(start, *after),
+                length: clock_between(end, start),
+                all_day,
+                facts: facts(event, me),
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// `RDATE` values written as `start/end` or `start/duration`.
+fn periods(property: &Property, tz: Tz) -> Result<Vec<(DateTime<Tz>, Duration)>> {
+    let one = |value: &str| {
+        let property = Property {
+            name: property.name.clone(),
+            val: value.to_owned().into(),
+            params: property.params.clone(),
+        };
+        when(&property, tz)?
+            .first()
+            .copied()
+            .ok_or_else(|| SourceError::value("bad calendar period"))
+    };
+    property
+        .val
+        .as_str()
+        .split(',')
+        .map(|raw| {
+            let (first, last) = raw
+                .split_once('/')
+                .ok_or_else(|| SourceError::value("bad calendar period"))?;
+            let start = one(first)?.0;
+            let length = if last.starts_with(['P', '+']) {
+                ics_duration(last)?
+            } else {
+                clock_between(one(last)?.0, start)
+            };
+            if length < Duration::zero() {
+                return Err(SourceError::value("event ends before it starts"));
+            }
+            Ok((start, length))
+        })
+        .collect()
+}
+
+fn occurrences(
+    event: &Component,
+    tz: Tz,
+    from: DateTime<Tz>,
+    to: DateTime<Tz>,
+    me: &[String],
+    exceptions: &BTreeMap<DateTime<Tz>, &Component>,
+) -> Result<Vec<Event>> {
+    let (start, end, all_day) = span(event, tz)?;
     let length = end - start;
     let rule = property_text(event, "RRULE");
     let recurring = rule.is_some() || prop(event, "RECURRENCE-ID").is_some();
@@ -213,11 +337,20 @@ fn occurrences(
             .map_err(|_| SourceError::value("bad recurrence rule"))?,
         None => RRuleSet::new(start).rdate(start),
     };
+    let mut lengths = BTreeMap::new();
     for property in event
         .properties
         .iter()
         .filter(|p| p.name.as_str().eq_ignore_ascii_case("RDATE"))
     {
+        if property.val.as_str().contains('/') {
+            for (date, length) in periods(property, tz)? {
+                let date = date.with_timezone(&start.timezone());
+                lengths.insert(date, length);
+                set = set.rdate(date);
+            }
+            continue;
+        }
         for (date, date_only) in when(property, tz)? {
             if date_only != all_day || date.timezone() != start.timezone() {
                 return Err(SourceError::value(
@@ -240,49 +373,59 @@ fn occurrences(
             set = set.exdate(date);
         }
     }
-    let found = set.before(to).all(u16::MAX);
+    let changes = if prop(event, "RECURRENCE-ID").is_some() {
+        Vec::new()
+    } else {
+        onward(exceptions, tz, me)?
+    };
+    // An instance moved earlier can start past the window's end.
+    let reach = changes
+        .iter()
+        .map(|change| -change.shift)
+        .fold(Duration::zero(), Duration::max);
+    let found = set.before(clock_add(to, reach)?).all(u16::MAX);
     if found.limited {
         return Err(SourceError::value("recurrence limit reached"));
     }
-    let starts = found.dates;
-    let transparent = property_text(event, "TRANSP")
-        .is_some_and(|value| value.eq_ignore_ascii_case("TRANSPARENT"));
-    let personal =
-        property_text(event, "CLASS").is_some_and(|value| value.eq_ignore_ascii_case("PRIVATE"));
-    let organizer = property_text(event, "ORGANIZER")
-        .unwrap_or_default()
-        .to_lowercase();
-    let organizer = organizer.strip_prefix("mailto:").unwrap_or(&organizer);
-    let led = !me.is_empty() && me.iter().any(|address| address == organizer);
-    let title = property_text(event, "SUMMARY").unwrap_or_default();
-    let mut found = Vec::new();
-    for start in starts {
+    let own = facts(event, me);
+    let mut out = Vec::new();
+    for instant in found.dates {
         // RECURRENCE-ID replaces this exact instant, including across a DST
         // transition. The exception component renders itself once separately.
-        if exceptions.contains_key(&start) {
+        if exceptions.contains_key(&instant) {
             continue;
         }
-        let end = match wall {
-            Some(wall) => start
-                .timezone()
-                .from_local_datetime(&(start.naive_local() + wall))
-                .earliest()
-                .ok_or_else(|| SourceError::value("no such local calendar time"))?,
+        let change = changes.iter().rev().find(|change| change.after < instant);
+        let (start, whole_day, text) = match change {
+            Some(change) => (
+                clock_add(instant, change.shift)?,
+                change.all_day,
+                &change.facts,
+            ),
+            None => (instant, all_day, &own),
+        };
+        let by_clock = lengths
+            .get(&instant)
+            .copied()
+            .or_else(|| change.map(|change| change.length))
+            .or(wall);
+        let end = match by_clock {
+            Some(by) => clock_add(start, by)?,
             None => start + length,
         };
         if start < to && (end > from || (start == end && start >= from)) {
-            found.push(occurrence(
+            out.push(occurrence(
                 start,
                 end,
-                &title,
-                !all_day && !transparent,
-                personal,
-                led,
+                &text.title,
+                !whole_day && !text.transparent,
+                text.personal,
+                text.led,
                 recurring,
             ));
         }
     }
-    Ok(found)
+    Ok(out)
 }
 
 pub fn ics_text(
@@ -303,10 +446,25 @@ pub fn ics_text(
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
+/// Python reads `begin:vevent` as `BEGIN:VEVENT`.
+pub fn upper_markers(unfolded: &str) -> String {
+    unfolded
+        .split_inclusive('\n')
+        .map(|line| {
+            let upper = line.to_ascii_uppercase();
+            if upper.starts_with("BEGIN:") || upper.starts_with("END:") {
+                upper
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect()
+}
+
 pub fn parse_ics(source: &str, day: NaiveDate, tz: Tz, me: &[String]) -> Result<Vec<Event>> {
     let from = midnight(day, tz)?;
     let to = midnight(day + Duration::days(1), tz)?;
-    let unfolded = unfold(source);
+    let unfolded = upper_markers(&unfold(source));
     let calendar = read_calendar(&unfolded).map_err(|_| SourceError::value("bad calendar"))?;
     let events = calendar
         .components

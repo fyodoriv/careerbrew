@@ -168,16 +168,7 @@ fn plain_ics(text: &str) -> bool {
         .replace("\r\n\t", "")
         .replace("\n ", "")
         .replace("\n\t", "");
-    unfolded.starts_with("BEGIN:VCALENDAR")
-        && unfolded.lines().all(|line| {
-            let upper = line.to_ascii_uppercase();
-            let component = upper.starts_with("BEGIN:") || upper.starts_with("END:");
-            !upper.starts_with("EXRULE")
-                && !upper.contains(";RANGE=")
-                && (!component || line == upper)
-                // Python unescapes text values.
-                && !(upper.starts_with("SUMMARY") && line.contains('\\'))
-        })
+    calendar::upper_markers(&unfolded).starts_with("BEGIN:VCALENDAR")
 }
 
 fn wall(at: chrono::NaiveDateTime) -> i64 {
