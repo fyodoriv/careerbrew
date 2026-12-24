@@ -27,7 +27,7 @@ pub fn enabled(root: &Path) -> Result<bool> {
         .unwrap_or(true))
 }
 
-fn with_lock<T>(root: &Path, f: impl FnOnce() -> Result<T>) -> Result<T> {
+pub fn with_lock<T>(root: &Path, f: impl FnOnce() -> Result<T>) -> Result<T> {
     let path = root.join("work/memory-sync");
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
@@ -1229,33 +1229,46 @@ pub fn append(root: &Path, memory: &str, header: &str, notes: &[String]) -> Resu
     if memory.is_empty() || notes.is_empty() {
         return Ok(false);
     }
+    with_lock(root, || {
+        append_locked(root, memory, header, notes, || Ok(true))
+    })
+}
+
+/// Append while the caller holds the memory lock. Prepare the next project
+/// write after importing existing notes and before appending new ones.
+pub fn append_locked<T>(
+    root: &Path,
+    memory: &str,
+    header: &str,
+    notes: &[String],
+    prepare: impl FnOnce() -> Result<T>,
+) -> Result<T> {
     let path = path(root, memory);
     let key = key(root, memory);
     let section = section(header, notes);
-    with_lock(root, || {
-        let mut state = read_json(root, "work/memory-sync.json", json!({"files": {}}))?;
-        let before = read(root, &path)?;
-        if enabled(root)? {
-            catch_up(root, &key, before.as_deref(), &mut state)?;
-        }
-        append_file(root, &path, before.as_deref().unwrap_or_default(), &section)?;
-        let mut rec = state["files"]
-            .get(&key)
-            .cloned()
-            .unwrap_or_else(|| json!({}));
-        if enabled(root)? {
-            record(
-                root,
-                &path,
-                &format!("{}{}", before.as_deref().unwrap_or_default(), section),
-                &mut rec,
-            )?;
-        }
-        wrote(&mut rec, before.as_deref().unwrap_or_default(), &section);
-        state["files"][&key] = rec;
-        write_json(root, "work/memory-sync.json", &state)?;
-        Ok(true)
-    })
+    let mut state = read_json(root, "work/memory-sync.json", json!({"files": {}}))?;
+    let before = read(root, &path)?;
+    if enabled(root)? {
+        catch_up(root, &key, before.as_deref(), &mut state)?;
+    }
+    let planned = prepare()?;
+    append_file(root, &path, before.as_deref().unwrap_or_default(), &section)?;
+    let mut rec = state["files"]
+        .get(&key)
+        .cloned()
+        .unwrap_or_else(|| json!({}));
+    if enabled(root)? {
+        record(
+            root,
+            &path,
+            &format!("{}{}", before.as_deref().unwrap_or_default(), section),
+            &mut rec,
+        )?;
+    }
+    wrote(&mut rec, before.as_deref().unwrap_or_default(), &section);
+    state["files"][&key] = rec;
+    write_json(root, "work/memory-sync.json", &state)?;
+    Ok(planned)
 }
 
 pub fn run(root: &Path, allowed: bool) -> Result<Value> {
