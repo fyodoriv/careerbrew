@@ -195,6 +195,20 @@ fn bad_value(spec: &Spec, flag: &str, word: &str) -> Option<String> {
         return None;
     }
     match &spec.choices {
+        // Numbers as choices are `type=int` in Python: it converts first,
+        // then names the number without quotes.
+        Some(choices) if choices.iter().all(|choice| is_int(choice)) => {
+            let listed = choices.join(", ");
+            match word.parse::<i64>() {
+                Err(_) if !is_int(word) => {
+                    Some(format!("argument {flag}: invalid int value: '{word}'"))
+                }
+                Ok(number) if !choices.contains(&number.to_string().as_str()) => Some(format!(
+                    "argument {flag}: invalid choice: {number} (choose from {listed})"
+                )),
+                _ => None,
+            }
+        }
         Some(choices) if spec.kind != "int" && !choices.contains(&word) => {
             // CPython 3.12.16 prints the choices without quotes.
             Some(format!(

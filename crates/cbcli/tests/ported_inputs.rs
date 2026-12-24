@@ -261,6 +261,12 @@ fn parser_errors_match_python_at_other_widths() {
             }
         }
     }
+    // A number outside a list of numbers.
+    cases.push(
+        ["indie", "review", "--weeks", "30"]
+            .map(str::to_owned)
+            .to_vec(),
+    );
     let mut served = 0;
     let mut wrong = Vec::new();
     for (at, case) in cases.iter().enumerate() {
@@ -293,4 +299,65 @@ fn parser_errors_match_python_at_other_widths() {
         wrong.join("\n")
     );
     assert!(served > 30, "only {served} errors served");
+}
+
+/// A saved page under a data folder with a space: the browser gets the same
+/// escaped address from both sides.
+#[test]
+fn open_report_with_a_space_in_the_path_matches_python() {
+    let h = prepare_setup(&Setup {
+        id: "handover-open-space",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    let id = "start-20261130-090000";
+    let data = h.home.join("Career Reports");
+    let pages = data.join("out/reports");
+    std::fs::create_dir_all(&pages).unwrap();
+    std::fs::write(data.join(".plaintext"), "").unwrap();
+    let summary = format!(
+        "{{\"id\": \"{id}\", \"run\": \"start\", \"at\": \"2026-11-30T09:00:00+00:00\", \"seq\": 1}}"
+    );
+    std::fs::write(pages.join(format!("{id}.json")), summary).unwrap();
+    std::fs::write(pages.join(format!("{id}.html")), "<p>page</p>").unwrap();
+    // A checkout with no built web app: the page file is what opens.
+    let bare = h.home.join("bare-repo");
+    std::fs::create_dir_all(&bare).unwrap();
+    let seen = h.home.join("seen");
+    let browser = h.home.join("browser");
+    std::fs::write(
+        &browser,
+        format!("#!/bin/sh\necho \"$1\" >> {}\n", seen.display()),
+    )
+    .unwrap();
+    std::fs::set_permissions(
+        &browser,
+        std::os::unix::fs::PermissionsExt::from_mode(0o755),
+    )
+    .unwrap();
+    let args = ["open", "--report", id];
+    let run = |mut cmd: Command| {
+        let _ = std::fs::remove_file(&seen);
+        let out = cmd
+            .env("CAREERBREW_HOME", &data)
+            .env("CAREERBREW_ENCRYPT", "off")
+            .env("BROWSER", &browser)
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+            std::fs::read_to_string(&seen).unwrap_or_default(),
+        )
+    };
+    let mut native = Command::new(BIN);
+    native.args(args);
+    base(&mut native, &h);
+    native.env("CAREERBREW_NATIVE_REPO", &bare);
+    let mine = run(native);
+    let mut theirs = python(&h, &args);
+    theirs.env("CAREERBREW_NATIVE", "off");
+    let theirs = run(theirs);
+    assert_eq!(mine, theirs);
+    assert!(mine.2.contains("Career%20Reports"), "{mine:?}");
 }
