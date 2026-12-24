@@ -337,6 +337,14 @@ fn days_before(
 
 /// `len(indie.outcome_times(b, since))`.
 fn outcomes_since(path: &str, since: &chrono::DateTime<chrono::FixedOffset>) -> Option<usize> {
+    outcome_times(path, since).map(|times| times.len())
+}
+
+/// `indie.outcome_times(b, since)`.
+pub(super) fn outcome_times(
+    path: &str,
+    since: &chrono::DateTime<chrono::FixedOffset>,
+) -> Option<Vec<chrono::DateTime<chrono::FixedOffset>>> {
     let reference = git_out(
         path,
         &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
@@ -362,7 +370,7 @@ fn outcomes_since(path: &str, since: &chrono::DateTime<chrono::FixedOffset>) -> 
     ]) {
         return None;
     }
-    let mut n = 0;
+    let mut times = Vec::new();
     for line in out.lines() {
         let Some((stamp, subject)) = line.split_once('\t') else {
             continue;
@@ -375,10 +383,10 @@ fn outcomes_since(path: &str, since: &chrono::DateTime<chrono::FixedOffset>) -> 
             if !strict {
                 return None;
             }
-            n += 1;
+            times.push(chrono::DateTime::parse_from_rfc3339(stamp).ok()?);
         }
     }
-    Some(n)
+    Some(times)
 }
 
 /// One `next` action; `number`, `id`, `priority` and `line` show only in the

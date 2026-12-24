@@ -165,7 +165,11 @@ indie.bets,Saved bets or plugin visibility outside native list formatting,crates
 indie.goal;indie.income;indie.bets;indie.bet;indie.decide;indie.measure;indie.end;indie.scan;peer.experiment,"A saved indie or peer record or setting is damaged, so fix it with careerbrew data edit and run careerbrew doctor.",crates/cbcli/src/steps/rust25.rs::answered,rare,refuse,
 indie.dashboard;career.gain.add;career.gain.judge;career.gains,"Live dashboard, saved career gains, or a model-judged gain",crates/cbcli/src/steps/rust28g.rs::run,normal,port,#1838
 indie.goal;indie.income,Saving a goal or income entry,crates/cbcli/src/steps/rust25.rs::run,normal,done,#1938
-indie.review,Review with live repo or income inputs,crates/cbcli/src/steps/rust24.rs::run,normal,port,#1837
+indie.review,Review with live repo or income inputs,crates/cbcli/src/steps/rust24.rs::run,normal,done,#1938
+indie.review,"A day in the indie day log is not a date like 2026-12-31 or has a damaged field, so fix it with careerbrew data edit indie/days.jsonl.",crates/cbcli/src/steps/rust24.rs::indie_review,rare,refuse,
+indie.review,"A saved bet or reading is damaged, so fix it with careerbrew data edit and run careerbrew doctor.",crates/cbcli/src/steps/rust24.rs::indie_review,rare,refuse,
+indie.review,"A bet folder cannot be checked, git cannot run or a commit subject holds a control character, so check the folder and git.",crates/cbcli/src/steps/rust24.rs::indie_review,state,refuse,
+indie.review,"The agent time command is empty or prints a toolMs that is not a number, so fix indie_agent_time_command.",crates/cbcli/src/steps/rust24.rs::indie_review,state,refuse,
 indie.run,A saved measurement history contains an undo marker in the readings after the last decision,crates/cbcli/src/steps/rust28b2_indie.rs::held,normal,done,#1938
 indie.run,Declared issue backend or live inputs for a real indie workflow,crates/cbcli/src/steps/rust28b2_indie.rs::usual,normal,done,#1938
 indie.run,"Failing pull requests cannot be read through this proxy or connector setting, so set indie_red_first to false.",crates/cbcli/src/steps/rust28b2_indie.rs::red_source,state,refuse,
