@@ -104,6 +104,7 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name != "cards.public-check" {
         let group = name.split_once('.')?.0;
         if let Some(message) = careerbrew_setup::machine::guard_decision(group, &files.role()?) {
+            args.accept(&["check"]); // The role refuses the command.
             return ctx.python_error(name, "roleerror", &message);
         }
     }

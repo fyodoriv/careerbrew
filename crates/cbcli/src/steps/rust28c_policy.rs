@@ -184,6 +184,8 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     use careerbrew_sources::{http, transport};
     use std::io::IsTerminal;
     let kind = args.text("kind")?;
+    // Read first: several refusals end before the check of the token.
+    let no_verify = args.flag("no_verify");
     let (page, looks_like, needs, scope) = guide(kind)?;
     // `plugins.effective_policy()` comes before any prompt, token read or
     // sign-in call.
@@ -198,7 +200,7 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 .map(|item| item.as_str())
                 .collect::<Option<Vec<_>>>()?;
             if !allowed.contains(&kind) {
-                args.accept(&["paste", "no_verify"]); // Nothing connects.
+                args.accept(&["paste"]); // Nothing connects.
                 let list = repr_list(allowed.iter().copied())?;
                 return served(
                     super::say_text(
@@ -327,7 +329,7 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             });
         }
     }
-    if !args.flag("no_verify") && transport::Transport::from_env().requires_proxy_handoff() {
+    if !no_verify && transport::Transport::from_env().requires_proxy_handoff() {
         return None;
     }
     let token = match transport::secret(reference) {
@@ -352,7 +354,7 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         }
         Err(_) => return None,
     };
-    if !args.flag("no_verify") {
+    if !no_verify {
         let fixtures = std::env::var("CAREERBREW_HTTP_FIXTURES")
             .ok()
             .filter(|v| !v.is_empty());

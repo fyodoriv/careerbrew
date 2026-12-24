@@ -319,14 +319,7 @@ fn draft_judge(args: &Parsed) -> Option<Outcome> {
         Ok(directory) => directory,
         Err(message) => return fail(&message, 2),
     };
-    let fails = access::judge(
-        &Rules::python(),
-        &draft,
-        channel,
-        &directory,
-        new_thread,
-    )
-    .ok()?;
+    let fails = access::judge(&Rules::python(), &draft, channel, &directory, new_thread).ok()?;
     if fails.is_empty() {
         return served(format!("draft judge: passes for {channel}\n"), 0);
     }
