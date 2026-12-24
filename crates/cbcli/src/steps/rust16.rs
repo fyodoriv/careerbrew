@@ -2778,7 +2778,7 @@ fn inbox_stopped(ctx: &Ctx, command: &str, stop: inbox::Stop, terms: &[String]) 
 
 /// The sentence for a damaged, hand-made or special input. Any other reason
 /// is left to Python.
-fn saved_refusal(reason: &str) -> Option<&'static str> {
+pub(super) fn saved_refusal(reason: &str) -> Option<&'static str> {
     Some(match reason {
         "a tasks file that careerbrew did not write as it is" => {
             "work/tasks.yaml was edited by hand, so restore it from a good backup before deciding this item."
@@ -2799,6 +2799,18 @@ fn saved_refusal(reason: &str) -> Option<&'static str> {
         }
         "a signal-resets file that is not JSON" | "a signal-resets file of another shape" => {
             "the saved signal resets are damaged, so restore day/signal-resets.json from a good backup."
+        }
+        "an installed plugin source this reader cannot read" => {
+            "a source file of an installed plugin cannot be read, so run careerbrew plugin list and update or remove that plugin."
+        }
+        "a ladder file this reader cannot read" => {
+            "a ladder file cannot be read, so correct it or remove it from the ladders folder."
+        }
+        "a feed this reader cannot read" => {
+            "the work feed cannot be read, so restore work/feed/events.jsonl from a good backup."
+        }
+        "a feed or a rule file this reader cannot read" => {
+            "the work feed or its rules cannot be read, so correct work/feed-rules.yaml with careerbrew data edit work/feed-rules.yaml."
         }
         _ => return None,
     })

@@ -234,6 +234,7 @@ pub fn named_refusal(got: &Observed) -> bool {
             "was edited by hand",
             "another account's home folder",
             "careerbrew data edit work/tasks.yaml",
+            "cannot be read, so",
         ]
         .iter()
         .any(|said| got.stdout.contains(said))

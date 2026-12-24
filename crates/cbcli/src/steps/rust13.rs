@@ -2568,6 +2568,12 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     // As in inbox.regenerate, gather candidates and signals outside the lock.
     // Validate before creating a lock. A concurrent writer may change the
     // decisions while we wait, so merge those same candidates into its version.
+    // A plugin source file that cannot be read is named before any write.
+    if let Err(inbox::Stop::Refuse(reason)) = inbox::open_view(&store, root, &stored, at.to_utc()) {
+        if let Some(sentence) = super::rust16::saved_refusal(reason) {
+            return cli_error(ctx, "day.inbox", "inboxerror", sentence);
+        }
+    }
     let view = |items: &[Canon]| inbox::open_view(&store, root, items, at.to_utc()).ok();
     let merge = |items| {
         merge_inbox(

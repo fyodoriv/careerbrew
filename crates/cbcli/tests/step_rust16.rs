@@ -2828,6 +2828,41 @@ fn web_addresses_with_a_port_or_brackets_match_python() {
     assert_same(&home, &["day", "inbox"], true, "web hosts");
 }
 
+/// A ladder or feed file that cannot be read gets one sentence and no write.
+#[test]
+fn an_unreadable_ladder_or_feed_is_named_before_writing() {
+    strict(NOW);
+    for (id, item, file, text, args) in [
+        (
+            "bad-ladder",
+            "{\"items\": [{\"data\": {\"task\": \"t001\"}, \"id\": \"competency-aaaa0000\", \"kind\": \"competency\", \"status\": \"open\", \"type\": \"question\"}]}",
+            "ladders/broken.yaml",
+            "name: [\n",
+            &["day", "answer", "competency-aaaa0000", "design"][..],
+        ),
+        (
+            "bad-feed",
+            "{\"items\": [{\"data\": {\"event\": \"e1\", \"project\": \"alpha\", \"title\": \"Synthetic ask\"}, \"id\": \"feed-task-aaaa0000\", \"kind\": \"feed-task\", \"status\": \"open\", \"type\": \"proposal\", \"why\": \"synthetic\"}]}",
+            "work/feed/events.jsonl",
+            "{[\n",
+            &["day", "accept", "feed-task-aaaa0000"][..],
+        ),
+    ] {
+        let files = [(".plaintext", ""), ("day/inbox.json", item), (file, text)];
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: Box::leak(Box::new(files)),
+        });
+        native_refuses(&home, args, id);
+        restore(&home);
+        assert!(
+            common::named_refusal(&observe(&home, args, &Side::Native)),
+            "{id}"
+        );
+    }
+}
+
 #[test]
 fn old_task_links_match_python() {
     strict(NOW);
