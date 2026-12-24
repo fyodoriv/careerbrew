@@ -177,9 +177,24 @@ fn cannot_start(ctx: &Ctx) -> Option<Outcome> {
     refused(NO_SERVER)
 }
 
+/// `Path.as_uri` for an absolute POSIX path: every byte but the unreserved
+/// ones and `/` is percent-encoded.
+fn file_uri(path: &str) -> String {
+    use std::fmt::Write;
+    let mut out = String::from("file://");
+    for byte in path.bytes() {
+        if byte.is_ascii_alphanumeric() || b"/_.-~".contains(&byte) {
+            out.push(char::from(byte));
+        } else {
+            let _ = write!(out, "%{byte:02X}");
+        }
+    }
+    out
+}
+
 /// `careerbrew open --report R`: the run page through the web app when it is
-/// built, else the page file. None refuses a page folder or a path that could
-/// read differently from Python.
+/// built, else the page file. None refuses a page folder that could read
+/// differently from Python.
 fn open_report(ctx: &Ctx, wanted: &str) -> Option<Outcome> {
     use crate::registry::Json;
     let terms = ctx.say_terms()?;
@@ -207,12 +222,7 @@ fn open_report(ctx: &Ctx, wanted: &str) -> Option<Outcome> {
             Err(why) => return Some(start_error(ctx, "open", &why, &terms)),
         }
     } else {
-        // `Path.as_uri` escapes every other character: Python does that.
-        let plain = |c: char| c.is_ascii_alphanumeric() || "/_.-~".contains(c);
-        if !page.chars().all(plain) {
-            return None;
-        }
-        format!("file://{page}")
+        file_uri(&page)
     };
     if !server::open_browser(&url) {
         return say(
@@ -1046,4 +1056,19 @@ fn handoff(name: &str, args: &Parsed) -> Option<Outcome> {
         .env_remove("CAREERBREW_NATIVE_HANDOFF")
         .exec();
     None
+}
+
+#[cfg(test)]
+mod uri_tests {
+    /// The answers are CPython's `Path(p).as_uri()`.
+    #[test]
+    fn a_file_uri_escapes_as_python_does() {
+        for (path, want) in [
+            ("/a/b_c-d.e~/f.html", "file:///a/b_c-d.e~/f.html"),
+            ("/My Data/r#1?.html", "file:///My%20Data/r%231%3F.html"),
+            ("/\u{e9}/100%.html", "file:///%C3%A9/100%25.html"),
+        ] {
+            assert_eq!(super::file_uri(path), want);
+        }
+    }
 }
