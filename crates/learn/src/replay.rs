@@ -116,10 +116,7 @@ pub fn repo(root: &Path, project_name: &str, supplied: Option<&str>) -> Result<P
             (Some(rest), Some(home)) => PathBuf::from(home).join(rest),
             _ => PathBuf::from(repo),
         };
-        return match path.canonicalize() {
-            Ok(found) => Ok(found),
-            Err(_) => Ok(std::path::absolute(path)?),
-        };
+        return project::resolve(&path);
     }
     let manifest = project::manifest(root, project_name)?;
     let repo = manifest.get("sources").and_then(Value::as_array).into_iter().flatten().find(|source| text(field(source, "kind")) == "repo").ok_or_else(|| error("ValueError", format!("{project_name} has no staged repo: pass --repo PATH or run `careerbrew learn start {project_name} --repo PATH`")))?;

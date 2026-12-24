@@ -9,7 +9,7 @@ use regex::Regex;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
 pub const KINDS: &[&str] = &["repo", "doc", "web", "context", "file"];
@@ -97,10 +97,32 @@ fn git(repo: &Path, args: &[&str]) -> String {
         .unwrap_or_default()
 }
 
+/// `Path.resolve()`: links are followed in the part that exists, and the
+/// rest of the path is kept.
+pub(crate) fn resolve(path: &Path) -> Result<PathBuf> {
+    let mut out = PathBuf::new();
+    for part in std::path::absolute(path)?.components() {
+        match part {
+            Component::ParentDir => {
+                out.pop();
+            }
+            part => {
+                out.push(part);
+                if let Ok(real) = out.canonicalize() {
+                    out = real;
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
 fn repo_docs(repo: &Path) -> Result<Vec<PathBuf>> {
     let mut found = BTreeSet::new();
+    // Only the pattern is a glob: `[` in the folder's own path is literal.
+    let base = glob::Pattern::escape(&repo.to_string_lossy());
     for pattern in REPO_DOCS {
-        let full = repo.join(pattern).to_string_lossy().into_owned();
+        let full = format!("{base}/{pattern}");
         for path in glob::glob(&full)
             .map_err(|_| error("ValueError", "invalid repository document pattern"))?
         {
@@ -129,15 +151,7 @@ fn source(kind: &str, spec: &str) -> Result<Source> {
         } else {
             PathBuf::from(spec)
         };
-        let repo = expanded.canonicalize().map_err(|_| {
-            error(
-                "FileNotFoundError",
-                format!(
-                    "no folder {}: pass a local checkout with --repo",
-                    expanded.display()
-                ),
-            )
-        })?;
+        let repo = resolve(&expanded)?;
         if !repo.is_dir() {
             return Err(error(
                 "FileNotFoundError",

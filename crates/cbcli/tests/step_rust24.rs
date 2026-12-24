@@ -5702,3 +5702,28 @@ fn learn_replay_start_matches_python() {
     assert_eq!(want.code, Some(0));
     assert_eq!(outcome(&Side::Native), want);
 }
+
+#[test]
+fn learn_start_reads_the_repo_folder_as_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "start-repo-folder",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    // A relative folder that is not there is named by its absolute path.
+    same(
+        &home,
+        &["learn", "start", "alpha", "--repo", "./gone"],
+        "learn.start missing relative folder",
+    );
+    // `[` in the folder's own path is not a pattern.
+    let scratch = tempfile::tempdir().unwrap();
+    let repo = scratch.path().join("app [old]");
+    std::fs::create_dir(&repo).unwrap();
+    std::fs::write(repo.join("README.md"), "# Synthetic\n").unwrap();
+    let args = ["learn", "start", "alpha", "--repo", repo.to_str().unwrap()];
+    same(&home, &args, "learn.start bracket folder");
+    let got = observe(&home, &args, &Side::Native);
+    assert_eq!(got.code, Some(0), "{got:?}");
+}
