@@ -4,7 +4,7 @@
 
 use serde_json::{json, Map, Value};
 use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 
@@ -86,7 +86,7 @@ impl Home {
     }
 
     fn post(&self, path: &str, body: &Value) -> Output {
-        self.start(path, body).wait_with_output().unwrap()
+        finish(self.start(path, body), path)
     }
 
     /// Every data file but the event log and the lock files.
@@ -138,6 +138,35 @@ fn still(body: &str) -> String {
         out = format!("{out}{KEY}<saved>{rest}");
     }
     out
+}
+
+/// A request takes under a second. A longer one is stuck, most often on a
+/// lock that its own process already holds.
+const LIMIT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// The child's output, or a failure that names the request and, on Linux, the
+/// files the child holds open and every lock of the machine.
+fn finish(child: Child, what: &str) -> Output {
+    let id = child.id();
+    let (sent, received) = std::sync::mpsc::channel();
+    std::thread::spawn(move || sent.send(child.wait_with_output()));
+    if let Ok(output) = received.recv_timeout(LIMIT) {
+        return output.unwrap();
+    }
+    let open = std::fs::read_dir(format!("/proc/{id}/fd"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let file = std::fs::read_link(entry.path()).ok()?;
+            let inode = std::fs::metadata(entry.path()).ok()?.ino();
+            Some(format!("{inode} {}", file.display()))
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let locks = std::fs::read_to_string("/proc/locks").unwrap_or_default();
+    let _ = Command::new("kill").args(["-9", &id.to_string()]).status();
+    panic!("{what} did not end in {LIMIT:?}; child {id}\nopen files:\n{open}\nlocks:\n{locks}");
 }
 
 /// The status and the body of a served answer.
@@ -394,7 +423,7 @@ fn two_accepts_at_once_both_land() {
         .map(|id| home.start(&format!("/api/inbox/{id}/accept"), &json!({})))
         .collect();
     for child in running {
-        assert_eq!(served(&child.wait_with_output().unwrap()).0, 200);
+        assert_eq!(served(&finish(child, "a waiting decision")).0, 200);
     }
     let inbox: Value =
         serde_json::from_str(&std::fs::read_to_string(home.data().join("day/inbox.json")).unwrap())
@@ -451,7 +480,7 @@ fn finishing_a_task_from_inbox_checks_its_title_under_the_task_lock() {
     home.write("work/tasks.yaml", &replaced);
     let saved = home.files();
     drop(lock);
-    let (status, answer) = served(&child.wait_with_output().unwrap());
+    let (status, answer) = served(&finish(child, "a waiting decision"));
     assert_eq!(status, 409, "{answer}");
     assert!(answer.contains("the task changed"));
     assert_eq!(home.files(), saved);
@@ -472,7 +501,7 @@ fn dismiss_all_skips_a_member_dismissed_while_waiting() {
     }
     drop(lock);
 
-    let (status, answer) = served(&child.wait_with_output().unwrap());
+    let (status, answer) = served(&finish(child, "a waiting decision"));
     assert_eq!(json!(status), case["status"]);
     assert_eq!(answer, case["answer"].as_str().unwrap());
     assert_eq!(home.files(), case["files"]);
@@ -492,7 +521,7 @@ fn a_waiting_decision_reads_its_clock_after_taking_the_lock() {
     home.write("settings.yaml", "timezone: America/New_York\n");
     drop(lock);
 
-    let (status, answer) = served(&child.wait_with_output().unwrap());
+    let (status, answer) = served(&finish(child, "a waiting decision"));
     assert_eq!(status, 200, "{answer}");
     let response: Value = serde_json::from_str(&answer).unwrap();
     assert_eq!(response["item"]["decided_at"], "2026-11-20T10:00:00-05:00");
@@ -520,7 +549,7 @@ fn waiting_decision(id: &str, replace: impl FnOnce(&mut Value)) {
     let before = home.files();
     drop(lock);
 
-    let output = child.wait_with_output().unwrap();
+    let output = finish(child, "a waiting decision");
     let (status, message) = served(&output);
     assert_eq!(status, 409);
     assert!(message.contains("reload Today"), "{message}");
