@@ -6946,7 +6946,7 @@ orchestration and path checks.
 
 #### Hosted gate test coverage (#303, 2026-12-16)
 
-The [hosted checks](agent-hosts.md#hosted-check-coverage-303-2026-12-16)
+The [hosted checks](agent-hosts-development.md#hosted-check-coverage-303-2026-12-16)
 in `xtask/tests/repo_controls.rs` replace `test_hosted_ci.py` and
 `test_no_conflict_markers.py`. The Rust integration tests
 `browser_test_receipts` and `visual_pictures` replace the corresponding
@@ -7011,7 +7011,7 @@ repair fixture remains TypeScript.
   Rust checks the original error, process exits and bounded diagnostics.
 
 Run these tests with the web dependencies installed from the lockfile.
-Every invocation uses a temporary home. See [the prediction and commands](agent-hosts.md#browser-harness-tests-303-2026-12-17).
+Every invocation uses a temporary home. See [the prediction and commands](agent-hosts-development.md#browser-harness-tests-303-2026-12-17).
 
 #### Repository checkup tests (#303, 2026-12-17)
 
@@ -7027,7 +7027,7 @@ Every invocation uses a temporary home. See [the prediction and commands](agent-
   the verdict, blockers, next steps, escaping and output location.
   Each run owns a fresh temporary report store.
 
-See [the prediction and commands](agent-hosts.md#repository-checkup-tests-303-2026-12-17).
+See [the prediction and commands](agent-hosts-development.md#repository-checkup-tests-303-2026-12-17).
 
 #### Python source checks (#303, 2026-12-19)
 
@@ -7051,7 +7051,7 @@ doctor cases from `test_rust_readiness.py` and `test_doctor_rust_deps.py`.
 Each test owns a temporary checkout with a separate tool directory and
 call log. The tests exercise the real shell entrypoints. The doctor
 still uses Python to read metadata and check the Node version.
-See [the prediction and commands](agent-hosts.md#install-and-doctor-regression-tests-303-2026-12-16).
+See [the prediction and commands](agent-hosts-development.md#install-and-doctor-regression-tests-303-2026-12-16).
 
 #### Readiness and install tests in Rust (#303, 2026-12-22)
 

@@ -56,7 +56,7 @@ See the [command reference](docs/agent-commands.md) for migration, measurement, 
 | Task | Where to look | Doc to update |
 |---|---|---|
 | Change a feature, CLI action, integration, or web view | [Feature change map](docs/agent-change-map.md) lists the implementation, tests, and owner for each area | The doc in the matching row |
-| Change agent workflows or deployment | [Agent hosts](docs/agent-hosts.md) and [portability notes](docs/agent-gotchas.md#agent-host-portability) | Agent hosts |
+| Change agent workflows or deployment | [Agent hosts](docs/agent-hosts.md), [development](docs/agent-hosts-development.md) and [portability notes](docs/agent-gotchas.md#agent-host-portability) | Agent hosts |
 | Plan a job-search change | Check [career-ops coverage](docs/career-ops.md) before adding a feature | Career-ops |
 | Change where data goes | [Privacy](docs/privacy.md) | Privacy exits table |
 
