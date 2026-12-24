@@ -757,3 +757,105 @@ fn a_lost_child_answers_500_and_is_never_forwarded() {
     assert_eq!(status, 500);
     assert!(message.contains("check it before you repeat it"));
 }
+
+fn task_decision(name: &str) -> Value {
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("fixtures/web_inbox_task_decisions.json")).unwrap();
+    cases.into_iter().find(|case| case["name"] == name).unwrap()
+}
+
+/// The plain home with the files a recorded decision starts from.
+fn home_of(record: &Value, case: &Value) -> Home {
+    let home = Home::new(record, "plain");
+    for (name, text) in case["before"].as_object().unwrap() {
+        home.write(name, text.as_str().unwrap());
+    }
+    home
+}
+
+/// A device sign-in that gives no token: there is no recorded answer for it.
+fn with_device_outlook(home: &Home) {
+    std::fs::create_dir_all(home.dir.path().join("home/http")).unwrap();
+    home.write(
+        "work/connectors.yaml",
+        "connectors:\n- {kind: outlook, auth: device, client_id: synthetic, token: 'env:SYNTHETIC_OUTLOOK'}\n",
+    );
+}
+
+#[test]
+fn a_refusal_after_a_device_sign_in_still_hands_over() {
+    let record = fixture();
+    let case = task_decision("task-done");
+    let home = home_of(&record, &case);
+    with_device_outlook(&home);
+    home.write("work/tasks.yaml", "tasks: []\n");
+    forwards(
+        &home,
+        case["route"].as_str().unwrap(),
+        &json!({}),
+        "a task that is gone",
+    );
+}
+
+#[test]
+fn a_source_accept_never_waits_for_a_sent_day_under_the_projects_lock() {
+    let record = fixture();
+    let case = task_decision("source-prep");
+    let home = home_of(&record, &case);
+    let projects = careerbrew_vault::lock::lock_path(&home.data().join("work/projects.yaml"));
+    let held = careerbrew_vault::lock::acquire_exact(&projects).unwrap();
+    let child = home.start(case["route"].as_str().unwrap(), &json!({}));
+    wait_for_inbox_lock(&child, &projects);
+    // A promise outcome takes the sent day first and the projects after it.
+    let sent =
+        careerbrew_vault::lock::acquire_exact(&home.data().join("day/.pm-sent-2026-11-19.lock"))
+            .unwrap();
+    let before = home.files();
+    drop(held);
+    let output = finish(child, "a source accept beside a promise outcome");
+    assert_eq!(output.status.code(), Some(FORWARD), "{output:?}");
+    assert_eq!(home.files(), before);
+    drop(sent);
+}
+
+#[test]
+fn accepting_a_feed_rule_that_is_already_saved_accepts_the_suggestion() {
+    let record = fixture();
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("fixtures/web_inbox_task_decisions.json")).unwrap();
+    let case = cases
+        .iter()
+        .find(|case| case["route"] == "/api/inbox/proposal-rule/accept")
+        .unwrap();
+    let home = home_of(&record, case);
+    let inbox: Value =
+        serde_json::from_str(case["before"]["day/inbox.json"].as_str().unwrap()).unwrap();
+    let rule = &inbox["items"][0]["data"]["rule"];
+    home.write(
+        "work/feed-rules.yaml",
+        &json!({"rules": [rule]}).to_string(),
+    );
+    let (status, answer) = served(&home.post(case["route"].as_str().unwrap(), &json!({})));
+    assert_eq!(status, 200, "{answer}");
+    let saved: Value =
+        serde_json::from_str(&std::fs::read_to_string(home.data().join("day/inbox.json")).unwrap())
+            .unwrap();
+    assert_eq!(saved["items"][0]["status"], "accepted");
+}
+
+#[test]
+fn a_task_renamed_before_the_request_is_marked_done() {
+    let record = fixture();
+    let case = task_decision("task-done");
+    let home = home_of(&record, &case);
+    let path = home.data().join("work/tasks.yaml");
+    let tasks = std::fs::read_to_string(&path).unwrap();
+    let renamed = tasks.replacen("write the synthetic doc", "a renamed synthetic task", 1);
+    assert_ne!(tasks, renamed);
+    home.write("work/tasks.yaml", &renamed);
+    let (status, answer) = served(&home.post(case["route"].as_str().unwrap(), &json!({})));
+    assert_eq!(status, 200, "{answer}");
+    let saved = std::fs::read_to_string(path).unwrap();
+    assert!(saved.contains("a renamed synthetic task"), "{saved}");
+    assert!(saved.contains("status: done"), "{saved}");
+}
