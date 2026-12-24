@@ -133,6 +133,7 @@ __pycache__/
 /crates/day/*
 !/crates/day/src/
 /crates/day/src/*
+!/crates/day/src/board.rs
 !/crates/day/src/inbox.rs
 !/crates/day/src/signals.rs
 !/crates/day/src/log_view.rs
@@ -156,6 +157,7 @@ __pycache__/
 !/crates/day/src/bin/pm-sent-coverage.rs
 !/crates/day/tests/
 /crates/day/tests/*
+!/crates/day/tests/board.rs
 !/crates/day/tests/log_parts.rs
 !/crates/day/tests/log_detail.rs
 !/crates/day/tests/pm_report.rs

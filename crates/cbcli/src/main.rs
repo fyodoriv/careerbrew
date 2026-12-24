@@ -87,6 +87,16 @@ fn main() {
     if args.first().map(String::as_str) == Some("__day-watch") {
         std::process::exit(careerbrew_cli::steps::rust28a::run_watcher(&args[1..]));
     }
+    // The message board as `/work` reads it (#1959): no command of its own.
+    if args == ["__board"] {
+        let board = careerbrew_day::board::text(
+            &[careerbrew_day::board::PROGRAM],
+            careerbrew_day::board::DEADLINE,
+        );
+        std::process::exit(i32::from(
+            std::io::stdout().write_all(board.as_bytes()).is_err(),
+        ));
+    }
     // The hand-over report (#1682): no command of its own, so not counted.
     if args.first().map(String::as_str) == Some("__handovers") {
         let report = handovers::report(args.get(1).map(String::as_str) == Some("line"));
