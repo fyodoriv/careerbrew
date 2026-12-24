@@ -531,20 +531,25 @@ fn unrecognized_arguments_match_python() {
         &["changes", "one", "two"],
         &["time", "report", "--verbose"],
     ] {
-        let mut native = Command::new(BIN);
-        native.args(args);
-        base(&mut native, &h);
-        native.env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
-        let native = native.output().unwrap();
-        let mut want = python(&h, args);
-        want.env("CAREERBREW_NATIVE", "off");
-        let want = want.output().unwrap();
-        assert_eq!(native.status.code(), want.status.code(), "{args:?}");
-        assert_eq!(
-            String::from_utf8_lossy(&native.stderr),
-            String::from_utf8_lossy(&want.stderr),
-            "{args:?}"
-        );
+        // The top parser's usage wraps at the width too.
+        for columns in ["80", "50"] {
+            let mut native = Command::new(BIN);
+            native.args(args);
+            base(&mut native, &h);
+            native
+                .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
+                .env("COLUMNS", columns);
+            let native = native.output().unwrap();
+            let mut want = python(&h, args);
+            want.env("CAREERBREW_NATIVE", "off").env("COLUMNS", columns);
+            let want = want.output().unwrap();
+            assert_eq!(native.status.code(), want.status.code(), "{args:?}");
+            assert_eq!(
+                String::from_utf8_lossy(&native.stderr),
+                String::from_utf8_lossy(&want.stderr),
+                "{args:?} at {columns}"
+            );
+        }
     }
 }
 
@@ -585,16 +590,19 @@ fn unknown_commands_match_python() {
         }
     }
     let mut wrong = Vec::new();
-    for group in &groups {
+    for (at, group) in groups.iter().enumerate() {
+        let columns = ["80", "120", "50"][at % 3];
         let mut args: Vec<&str> = group.split_whitespace().collect();
         args.push("zz");
         let mut native = Command::new(BIN);
         native.args(&args);
         base(&mut native, &h);
-        native.env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+        native
+            .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
+            .env("COLUMNS", columns);
         let native = native.output().unwrap();
         let mut want = python(&h, &args);
-        want.env("CAREERBREW_NATIVE", "off");
+        want.env("CAREERBREW_NATIVE", "off").env("COLUMNS", columns);
         let want = want.output().unwrap();
         let said = String::from_utf8_lossy(&native.stderr).into_owned();
         let want_said = String::from_utf8_lossy(&want.stderr).into_owned();

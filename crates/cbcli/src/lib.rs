@@ -78,7 +78,7 @@ const ACTION_GROUPS: [&str; 15] = [
 
 /// argparse's "invalid choice" for a word that names no command of the
 /// group before it. None for every other line, which is read elsewhere.
-fn unknown_command(args: &[String], reg: &registry::Registry) -> Option<Outcome> {
+fn unknown_command(args: &[String], env: &Env, reg: &registry::Registry) -> Option<Outcome> {
     if args.iter().any(|arg| arg == "-h" || arg.starts_with("--h")) {
         return None;
     }
@@ -118,6 +118,11 @@ fn unknown_command(args: &[String], reg: &registry::Registry) -> Option<Outcome>
     } else {
         format!("careerbrew {path}")
     };
+    let mut usage = usage.to_owned();
+    if !help::width_is_80(env.columns.as_deref(), env.stdout_is_terminal) {
+        let columns = help::columns(env.columns.as_deref());
+        usage = help::usage_at(&usage, &prog, columns, |_| false)?;
+    }
     Some(Outcome {
         stdout: String::new(),
         stderr: format!(
@@ -378,10 +383,8 @@ fn serve(args: &[String], env: &Env) -> Outcome {
             return done(page.to_owned());
         }
     }
-    if help::width_is_80(env.columns.as_deref(), env.stdout_is_terminal) {
-        if let Some(outcome) = unknown_command(args, &reg) {
-            return gone_stop().unwrap_or(outcome);
-        }
+    if let Some(outcome) = unknown_command(args, env, &reg) {
+        return gone_stop().unwrap_or(outcome);
     }
     if let Some(outcome) = routed::run(args, env, &reg) {
         return outcome;

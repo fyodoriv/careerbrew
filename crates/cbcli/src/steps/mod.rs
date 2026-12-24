@@ -428,11 +428,12 @@ pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
     let parsed = match crate::args::parse_command(reg, name, &args[take..]) {
         Some(Ok(parsed)) => parsed,
         Some(Err(message)) if message.starts_with(crate::args::UNRECOGNIZED) => {
-            // The top parser's usage is native at the help width only.
-            if !crate::help::width_is_80(env.columns.as_deref(), env.stdout_is_terminal) {
-                return Some(refuse(name, "arguments"));
-            }
             let (usage, _) = reg.help("")?.split_once("\n\n")?;
+            let mut usage = usage.to_owned();
+            if !crate::help::width_is_80(env.columns.as_deref(), env.stdout_is_terminal) {
+                let columns = crate::help::columns(env.columns.as_deref());
+                usage = crate::help::usage_at(&usage, "careerbrew", columns, |_| false)?;
+            }
             return Some(Outcome {
                 stdout: String::new(),
                 stderr: format!("{usage}\ncareerbrew: error: {message}\n"),
