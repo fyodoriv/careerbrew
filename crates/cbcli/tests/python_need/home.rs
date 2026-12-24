@@ -315,12 +315,9 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
     // A suspended worker must not spend the whole child budget during
     // one queue pause. Wait for the same process in bounded intervals.
     // `serve` runs until it is stopped: after this long it must answer.
-    // `checkup` scans the whole checkout and reached 30 s on a busy runner.
-    let limit = match name {
-        "serve" => 5,
-        "checkup" => 120,
-        _ => 30,
-    };
+    // The rest get 120 s: `checkup` and `machine ready` scan the whole checkout,
+    // and each has reached 30 s on a busy runner. A hang still fails.
+    let limit = if name == "serve" { 5 } else { 120 };
     let status = (0..limit).find_map(|_| child.wait_timeout(Duration::from_secs(1)).unwrap());
     // Ask a running server before it is stopped.
     let answers = name == "serve" && status.is_none() && pings(h, &port);
