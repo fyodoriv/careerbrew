@@ -3,6 +3,7 @@
 use crate::{append_jsonl, error, field, project, read_json, stamp, text, write_json, Result};
 use regex::Regex;
 use serde_json::{json, Value};
+use std::ffi::OsStr;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -111,22 +112,48 @@ pub fn candidates(repo: &Path, limit: usize) -> Result<Vec<Value>> {
 
 pub fn repo(root: &Path, project_name: &str, supplied: Option<&str>) -> Result<PathBuf> {
     if let Some(repo) = supplied {
-        return PathBuf::from(repo)
-            .canonicalize()
-            .map_err(|_| error("FileNotFoundError", "replay repo does not exist"));
+        let path = match (repo.strip_prefix("~/"), std::env::var_os("HOME")) {
+            (Some(rest), Some(home)) => PathBuf::from(home).join(rest),
+            _ => PathBuf::from(repo),
+        };
+        return project::resolve(&path);
     }
     let manifest = project::manifest(root, project_name)?;
     let repo = manifest.get("sources").and_then(Value::as_array).into_iter().flatten().find(|source| text(field(source, "kind")) == "repo").ok_or_else(|| error("ValueError", format!("{project_name} has no staged repo: pass --repo PATH or run `careerbrew learn start {project_name} --repo PATH`")))?;
     Ok(PathBuf::from(text(field(repo, "path"))))
 }
 
-fn command(tests: &[String], python: Option<&str>) -> Vec<String> {
-    let selected = python
+/// The replayed tests set up their own data folder: never hand them, or the
+/// project's Python, the real one or its key.
+fn hide_ours(process: &mut Command) {
+    for (key, _) in std::env::vars_os() {
+        if key.to_string_lossy().starts_with("CAREERBREW_") {
+            process.env_remove(&key);
+        }
+    }
+    process.env_remove("PYTHONHOME");
+}
+
+/// `--python`, else the checkout's, as Python uses its own interpreter. The
+/// project's `.venv` is never picked: an editable install there can import
+/// the original checkout, and `check` would pass with no work done.
+fn test_python(supplied: Option<&str>, checkout: Option<&str>) -> Result<String> {
+    // `CAREERBREW_RUST12_PYTHON` is set by the tests and xtask only.
+    supplied
         .map(str::to_owned)
         .or_else(|| std::env::var("CAREERBREW_RUST12_PYTHON").ok())
-        .unwrap_or_else(|| "python3".into());
+        .or_else(|| checkout.map(str::to_owned))
+        .ok_or_else(|| {
+            error(
+                "ValueError",
+                "no Python to run the tests with: pass --python PATH",
+            )
+        })
+}
+
+fn command(tests: &[String], python: &str) -> Vec<String> {
     vec![
-        selected,
+        python.to_owned(),
         "-m".into(),
         "pytest".into(),
         "-q".into(),
@@ -141,18 +168,18 @@ fn command(tests: &[String], python: Option<&str>) -> Vec<String> {
     .collect()
 }
 
-fn run(folder: &Path, command: &[String]) -> Result<(bool, String)> {
+/// `now` is the `CAREERBREW_NOW` the caller was started with.
+fn run(folder: &Path, command: &[String], now: Option<&OsStr>) -> Result<(bool, String)> {
     let mut process = Command::new(&command[0]);
     process
         .args(&command[1..])
         .current_dir(folder)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    process.envs(
-        std::env::vars()
-            .filter(|(key, _)| !key.starts_with("CAREERBREW_") || key == "CAREERBREW_NOW"),
-    );
-    process.env_remove("PYTHONHOME");
+    hide_ours(&mut process);
+    if let Some(now) = now {
+        process.env("CAREERBREW_NOW", now);
+    }
     process.env(
         "PYTHONPATH",
         format!(
@@ -239,6 +266,7 @@ pub fn start(
     pr: u64,
     supplied_repo: Option<&str>,
     python: Option<&str>,
+    checkout: Option<&str>,
 ) -> Result<Value> {
     let repo = repo(root, project_name, supplied_repo)?;
     let candidate = pick(&repo, pr)?;
@@ -250,11 +278,13 @@ pub fn start(
     let parent = git(&repo, &["rev-parse", &format!("{sha}^")], true)?
         .trim()
         .to_owned();
+    // Refuses before the clone, the first write.
+    let python = test_python(python, checkout)?;
     let dest = project::folder(root, project_name)
         .join("replay")
         .join(pr.to_string());
     clone(&repo, &dest, &parent, &sha, &tests)?;
-    let task = json!({"pr": pr, "title": text(field(&candidate, "title")), "sha": sha, "parent": parent, "tests": tests, "dir": dest, "cmd": command(&tests, python), "started": stamp()});
+    let task = json!({"pr": pr, "title": text(field(&candidate, "title")), "sha": sha, "parent": parent, "tests": tests, "dir": dest, "cmd": command(&tests, &python), "started": stamp()});
     write_json(
         root,
         &format!("learn/{}/replay/{pr}.json", project::slug(project_name)),
@@ -264,13 +294,19 @@ pub fn start(
 }
 
 pub fn check(root: &Path, project_name: &str, pr: u64) -> Result<Value> {
+    let now = std::env::var_os("CAREERBREW_NOW");
+    check_at(root, project_name, pr, now.as_deref())
+}
+
+/// `check` for a caller that has pinned its own clock: the tests get `now`.
+pub fn check_at(root: &Path, project_name: &str, pr: u64, now: Option<&OsStr>) -> Result<Value> {
     let relative = format!("learn/{}/replay/{pr}.json", project::slug(project_name));
     let task = read_json(root, &relative, Value::Null)?;
     if task.is_null() {
         return Err(error("KeyError", format!("no replay task #{pr} in {project_name}; start it with `careerbrew learn replay start {project_name} {pr}`")));
     }
     let command = crate::strings(field(&task, "cmd"));
-    let (passed, last) = run(Path::new(&text(field(&task, "dir"))), &command)?;
+    let (passed, last) = run(Path::new(&text(field(&task, "dir"))), &command, now)?;
     let row = json!({"pr": pr, "passed": passed, "at": stamp()});
     append_jsonl(
         root,
@@ -306,13 +342,14 @@ pub fn runnable(repo: &Path, candidate: &Value, python: Option<&str>) -> Result<
         .tempdir()?;
     let dest = temp.path().join("clone");
     clone(repo, &dest, &parent, &sha, &tests)?;
-    let command = command(&tests, python);
-    let (before, _) = run(&dest, &command)?;
+    let command = command(&tests, &test_python(python, None)?);
+    let now = std::env::var_os("CAREERBREW_NOW");
+    let (before, _) = run(&dest, &command, now.as_deref())?;
     if before {
         return Ok((false, "the tests already pass before the PR".into()));
     }
     git(&dest, &["checkout", "-q", "--detach", &sha], true)?;
-    let (after, last) = run(&dest, &command)?;
+    let (after, last) = run(&dest, &command, now.as_deref())?;
     if after {
         Ok((true, "fails before, passes after".into()))
     } else {
@@ -342,4 +379,21 @@ pub fn measure(repo: &Path, limit: usize, python: Option<&str>) -> Result<Value>
         ))
     };
     Ok(json!({"prs": rows.len(), "runnable": runnable, "share": share, "rows": rows}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `--python`, else the checkout's, else a refusal that names the option.
+    /// The project's own environment is not an input.
+    #[test]
+    fn replay_takes_the_supplied_python_then_the_checkouts() {
+        let supplied = test_python(Some("/mine/python"), Some("/checkout/python"));
+        assert_eq!(supplied.unwrap(), "/mine/python");
+        let fallback = test_python(None, Some("/checkout/python"));
+        assert_eq!(fallback.unwrap(), "/checkout/python");
+        let refused = test_python(None, None).unwrap_err();
+        assert!(refused.message.contains("--python"), "{}", refused.message);
+    }
 }

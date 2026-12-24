@@ -397,9 +397,7 @@ pub const PROJECTS: &str = "work/projects.yaml";
 
 pub const GOALS: &str = "goals.yaml";
 
-/// The teacher's providers that study blocks never reach. An interview goal
-/// that names a company needs `interview.loop_for`, so it fails here and
-/// Python runs the command.
+/// The teacher's providers that study blocks never reach.
 struct Unserved;
 
 impl careerbrew_teacher::seams::Runner for Unserved {
@@ -412,15 +410,6 @@ impl careerbrew_teacher::seams::Runner for Unserved {
         _: &str,
         _: &serde_json::Value,
     ) -> careerbrew_teacher::Result<serde_json::Value> {
-        Err(unserved())
-    }
-}
-
-impl careerbrew_teacher::seams::Loops for Unserved {
-    fn loop_steps(
-        &self,
-        _: &str,
-    ) -> careerbrew_teacher::Result<careerbrew_teacher::seams::InterviewLoop> {
         Err(unserved())
     }
 }
@@ -447,7 +436,16 @@ fn plain_goals(root: &Path) -> Option<()> {
         return None;
     }
     let text = |v: &Value| v.as_str().is_some_and(|s| !s.contains('\n'));
-    for goal in data.get("queue")?.as_array()? {
+    // `goals.load`: a file from before the queue holds one `upcoming` goal.
+    let queue = match data.get("queue") {
+        None | Some(Value::Null) => match data.get("upcoming") {
+            None | Some(Value::Null) => Vec::new(),
+            Some(Value::Object(goal)) if goal.is_empty() => Vec::new(),
+            Some(goal) => vec![goal.clone()],
+        },
+        Some(queue) => queue.as_array()?.clone(),
+    };
+    for goal in &queue {
         let goal = goal.as_object()?;
         if !["id", "kind", "title"]
             .iter()
@@ -486,8 +484,13 @@ fn study_blocks(
     }
     let seams = careerbrew_teacher::seams::Seams {
         runner: Box::new(Unserved),
+        // The web passes its own reader, which also has the researched rounds.
         loops: loops.map_or_else(
-            || Box::new(Unserved) as Box<dyn careerbrew_teacher::seams::Loops>,
+            || {
+                Box::new(careerbrew_teacher::interview::KnowledgeLoops {
+                    base: repo.join("knowledge"),
+                }) as Box<dyn careerbrew_teacher::seams::Loops>
+            },
             |loops| Box::new(loops),
         ),
         planner: Box::new(Unserved),

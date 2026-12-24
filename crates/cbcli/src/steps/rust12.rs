@@ -19,6 +19,7 @@
 //! `concepts_ok` names.
 use super::{Ctx, Said};
 use crate::args::Parsed;
+use crate::registry::Json;
 use crate::{events, Outcome};
 use careerbrew_learn::project as lp;
 use careerbrew_vault::canon::Canon;
@@ -72,8 +73,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "learn.next" => (next(args, ctx)?, Said::Unknown),
         // `say(project.note(...))` and `saved note ...` are one text each.
         "learn.note" => (note(args, ctx)?, Said::One),
-        "learn.tour.approve" => (no_tour(args, ctx, true)?, Said::One),
-        "learn.tour.export" => (no_tour(args, ctx, false)?, Said::One),
+        "learn.tour.approve" => (tour(args, ctx, true)?, Said::One),
+        "learn.tour.export" => (tour(args, ctx, false)?, Said::One),
         // `--check` prints one `say` per problem and writes nothing; an
         // import prints one line.
         "learn.concepts" if args.flag("check") => (concepts(args, ctx)?, Said::Unknown),
@@ -270,6 +271,149 @@ fn list(ctx: &Ctx) -> Option<Outcome> {
     done(out.stdout)
 }
 
+/// A JSON value with no objects, as the registry writes it.
+fn json_of(value: &Value) -> Option<Json> {
+    Some(if value.is_null() {
+        Json::Null
+    } else if let Some(flag) = value.as_bool() {
+        Json::Bool(flag)
+    } else if let Some(number) = value.as_u64() {
+        Json::Number(number.to_string())
+    } else if let Some(number) = value.as_i64() {
+        Json::Number(number.to_string())
+    } else if let Some(number) = value.as_f64() {
+        Json::Number(careerbrew_projects::python_float(number))
+    } else if let Some(text) = value.as_str() {
+        Json::Str(text.to_owned())
+    } else {
+        Json::Array(
+            value
+                .as_array()?
+                .iter()
+                .map(json_of)
+                .collect::<Option<_>>()?,
+        )
+    })
+}
+
+/// A YAML value as `json.dumps` writes it, keys in file order.
+fn json_of_canon(value: &Canon) -> Option<Json> {
+    Some(match value {
+        Canon::Null => Json::Null,
+        Canon::Bool(flag) => Json::Bool(*flag),
+        Canon::Int(number) => Json::Number(number.to_string()),
+        Canon::Str(text) => Json::Str(text.clone()),
+        Canon::List(items) => Json::Array(items.iter().map(json_of_canon).collect::<Option<_>>()?),
+        Canon::Map(_) => Json::Object(
+            str_map(value)?
+                .into_iter()
+                .map(|(key, value)| Some((key.to_owned(), json_of_canon(value)?)))
+                .collect::<Option<_>>()?,
+        ),
+        _ => return None,
+    })
+}
+
+/// `json.dumps(value, indent=2)`. No string holds a raw newline, so only
+/// the indent of `py_dumps` needs doubling.
+fn dumps_two(value: &Json) -> String {
+    let mut out = String::new();
+    for line in crate::render::py_dumps(value).split('\n') {
+        let indent = line.len() - line.trim_start_matches(' ').len();
+        out.push_str(&line[..indent]);
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
+}
+
+/// The dict `project.status` returns, in its key order.
+fn status_json(st: &Value, order: &[String]) -> Option<String> {
+    let sections = st.get("sections")?.as_object()?;
+    let mut rows = Vec::new();
+    for name in order {
+        let row = sections.get(name)?;
+        let fields = ["concepts", "mastered", "remaining", "known_pct"]
+            .iter()
+            .map(|key| Some(((*key).to_owned(), json_of(row.get(*key)?)?)))
+            .collect::<Option<Vec<_>>>()?;
+        rows.push((name.clone(), Json::Object(fields)));
+    }
+    let mut sections = Some(Json::Object(rows));
+    let fields = [
+        "project",
+        "concepts",
+        "mastered",
+        "sections",
+        "taught",
+        "scheduled_share",
+        "due_reviews",
+        "due_retests",
+        "retention_7d",
+        "retest_retained_7d",
+        "brier",
+        "answers",
+        "sources",
+        "stale",
+    ]
+    .iter()
+    .map(|key| {
+        let value = if *key == "sections" {
+            sections.take()?
+        } else {
+            json_of(st.get(*key)?)?
+        };
+        Some(((*key).to_owned(), value))
+    })
+    .collect::<Option<Vec<_>>>()?;
+    Some(dumps_two(&Json::Object(fields)))
+}
+
+/// The dict `next_step` returns. The question and the cites are the
+/// concept's own values, in the order its file writes them.
+fn step_json(root: &Path, slug: &str, step: &Value) -> Option<String> {
+    let plain = |key: &str| Some((key.to_owned(), json_of(step.get(key)?)?));
+    let mut fields = vec![plain("mode")?, plain("why")?];
+    if let Some(id) = str_of(step, "concept") {
+        for key in ["concept", "section", "title", "level"] {
+            fields.push(plain(key)?);
+        }
+        let path = root.join("learn").join(slug).join("concepts.yaml");
+        let doc = careerbrew_vault::transfer::Context::from_env()
+            .ok()?
+            .store()
+            .read_yaml(&path, Canon::Null, false)
+            .ok()?;
+        let top = str_map(&doc)?;
+        let Canon::List(concepts) = lookup(&top, "concepts")? else {
+            return None;
+        };
+        let concept = concepts
+            .iter()
+            .filter_map(str_map)
+            .find(|row| matches!(lookup(row, "id"), Some(Canon::Str(known)) if known == id))?;
+        let asked = step.get("question")?;
+        let (prompt, level) = (str_of(asked, "prompt")?, str_of(asked, "bloom")?);
+        let Canon::List(questions) = lookup(&concept, "questions")? else {
+            return None;
+        };
+        // The first question with this level and prompt: the stable sort of
+        // `_step` keeps file order among equal levels.
+        let question = questions.iter().find(|question| {
+            str_map(question).is_some_and(|row| {
+                matches!(lookup(&row, "bloom"), Some(Canon::Str(b)) if b == level)
+                    && matches!(lookup(&row, "prompt"), Some(Canon::Str(p)) if p == prompt)
+            })
+        })?;
+        fields.push(("question".to_owned(), json_of_canon(question)?));
+        fields.push((
+            "cites".to_owned(),
+            json_of_canon(lookup(&concept, "cites")?)?,
+        ));
+    }
+    Some(dumps_two(&Json::Object(fields)))
+}
+
 /// The checks `project.note` makes before it reads or writes, so that a
 /// refusal never follows a write: the project exists, and the note path is
 /// plain (no empty, `.` or `..` part, ends in `.md`).
@@ -286,8 +430,31 @@ fn note(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return Some(outcome);
         }
     }
-    if !key_present() {
+    let plaintext = careerbrew_vault::transfer::Context::from_env()
+        .is_ok_and(|ctx| !ctx.store().encryption_enabled());
+    if !(plaintext || key_present()) {
         return None;
+    }
+    if let Some(source) = set {
+        // A mistyped `--set` file is Python's first error, for a path that
+        // `str(Path(..))` prints as typed.
+        let printed = !source.contains("//")
+            && !source.ends_with('/')
+            && !source.starts_with("./")
+            && !source.contains("/./")
+            && !source.chars().any(char::is_control);
+        if printed && matches!(Path::new(source).try_exists(), Ok(false)) {
+            return ctx.python_error(
+                "learn.note",
+                "filenotfounderror",
+                &format!("[Errno 2] No such file or directory: {}", py_repr(source)),
+            );
+        }
+        if Path::new(source).is_file() {
+            if let Some(outcome) = unknown_project(ctx, "learn.note", project) {
+                return Some(outcome);
+            }
+        }
     }
     let slug = lp::slug(project);
     let manifest = careerbrew_learn::read_json(
@@ -298,12 +465,23 @@ fn note(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     .ok()?;
     manifest.as_object().filter(|rows| !rows.is_empty())?;
     let rel = given.trim_matches('/');
-    if rel.is_empty()
-        || !rel.ends_with(".md")
-        || rel.contains('\0')
-        || rel
-            .split('/')
-            .any(|part| part.is_empty() || part == "." || part == "..")
+    if rel.contains('\0') {
+        return None;
+    }
+    // `cmd_learn_note` reads the `--set` file first: a bad path is the
+    // error only after that read works.
+    if (!rel.ends_with(".md") || rel.split('/').any(|part| part == ".."))
+        && set.is_none_or(|source| Path::new(source).is_file())
+    {
+        return ctx.python_error(
+            "learn.note",
+            "valueerror",
+            "a note path is relative and ends in .md, e.g. 01-overview/data-flow.md",
+        );
+    }
+    if rel
+        .split('/')
+        .any(|part| part.is_empty() || part == "." || part == "..")
     {
         return None;
     }
@@ -335,10 +513,10 @@ fn note(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
             let bytes = std::fs::read(source).ok()?;
             // `Path.read_text` turns `\r\n` and `\r` into `\n`.
-            if bytes.contains(&b'\r') {
-                return None;
-            }
-            let text = String::from_utf8(bytes).ok()?;
+            let text = String::from_utf8(bytes)
+                .ok()?
+                .replace("\r\n", "\n")
+                .replace('\r', "\n");
             lp::note(root, project, rel, Some(&text)).ok()?;
             if consume {
                 // After the write: a failure here sends the run to Python,
@@ -349,6 +527,13 @@ fn note(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             done(format!("saved note {given}\n"))
         }
         None => {
+            if !target.exists() {
+                return ctx.python_error(
+                    "learn.note",
+                    "filenotfounderror",
+                    &format!("no note {rel} in {project}"),
+                );
+            }
             if !target.is_file() {
                 return None;
             }
@@ -589,9 +774,6 @@ fn study_shape(root: &Path, slug: &str) -> Option<Vec<Value>> {
 /// `cmd_learn_status` without `--json`: sections in Python's order, then the
 /// summary line and any stale sources.
 fn status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if args.flag("json") {
-        return None;
-    }
     let project = args.text("project")?;
     let root = &ctx.root;
     let slug = lp::slug(project);
@@ -600,6 +782,11 @@ fn status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let concepts = study_shape(root, &slug)?;
     let st = lp::status(root, project, None).ok()?;
+    if args.flag("json") {
+        let text = status_json(&st, &section_order(&concepts))?;
+        touch_dirs(root, &[root.join("learn").join(&slug).join("srs")])?;
+        return done(text);
+    }
     let sections = st.get("sections")?.as_object()?;
     let mut out = String::new();
     for name in section_order(&concepts) {
@@ -644,10 +831,7 @@ fn status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 /// The concept, question and log shapes Python's `next_step` reads without
-/// an error, and the cases where the learn crate picks the same step: unique
-/// ids, and sections whose first appearance is already in sorted order (the
-/// crate breaks ties between equally weak sections by name, Python by that
-/// order).
+/// an error, with unique ids.
 fn next_shape(root: &Path, slug: &str, concepts: &[Value]) -> Option<()> {
     let mut ids: Vec<&str> = Vec::new();
     for concept in concepts {
@@ -673,12 +857,6 @@ fn next_shape(root: &Path, slug: &str, concepts: &[Value]) -> Option<()> {
             return None;
         }
     }
-    let order = section_order(concepts);
-    let mut sorted = order.clone();
-    sorted.sort();
-    if order != sorted {
-        return None;
-    }
     for row in careerbrew_learn::read_jsonl(root, &format!("learn/{slug}/log.jsonl")).ok()? {
         str_of(&row, "section")?;
     }
@@ -687,9 +865,7 @@ fn next_shape(root: &Path, slug: &str, concepts: &[Value]) -> Option<()> {
 
 /// `cmd_learn_next` without `--json`, through the learn crate's text form.
 fn next(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if args.flag("json") {
-        return None;
-    }
+    let json = args.flag("json");
     let project = args.text("project")?;
     let root = &ctx.root;
     let slug = lp::slug(project);
@@ -697,6 +873,10 @@ fn next(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if no_folder(root, project) {
         super::rust16::pin_naive_clock(root)?;
         touch_dirs(root, &[root.join("learn").join(&slug)])?;
+        if json {
+            let step = lp::next_step(root, project, None).ok()?;
+            return done(step_json(root, &slug, &step)?);
+        }
         return done("build: (no concepts yet: write notes, then `careerbrew learn concepts` (skills/careerbrew-learn-project))\n".into());
     }
     let concepts = study_shape(root, &slug)?;
@@ -711,6 +891,12 @@ fn next(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let mut dirs = vec![folder.clone()];
     if !(out.stdout.starts_with("build: ") || out.stdout.starts_with("retest: ")) {
         dirs.push(folder.join("srs"));
+    }
+    if json {
+        let step = lp::next_step(root, project, None).ok()?;
+        let text = step_json(root, &slug, &step)?;
+        touch_dirs(root, &dirs)?;
+        return done(text);
     }
     touch_dirs(root, &dirs)?;
     done(out.stdout)
@@ -796,14 +982,13 @@ fn dirs_ok(root: &Path, parts: &[&str]) -> bool {
 /// `tour.approve` and `tour.export` both start with `_load`: a bad tour
 /// name is a `ValueError` before any folder is made; otherwise `lp.folder`
 /// makes `learn/<slug>/`, and a missing tour file is a `KeyError` (printed
-/// as its repr). A tour file that exists, and any project text whose repr
-/// is not plain single quotes, go to Python.
-fn no_tour(args: &Parsed, ctx: &Ctx, approve: bool) -> Option<Outcome> {
+/// as its repr). A tour that is there is approved or exported. A damaged
+/// tour or project, and a project name with characters `repr` may escape,
+/// go to Python.
+fn tour(args: &Parsed, ctx: &Ctx, approve: bool) -> Option<Outcome> {
     let project = args.text("project")?;
     let name = args.text("name")?;
-    if approve {
-        args.text("by")?;
-    }
+    let by = if approve { args.text("by")? } else { "" };
     if !tour_name(name) {
         return cli_error(
             ctx,
@@ -811,7 +996,7 @@ fn no_tour(args: &Parsed, ctx: &Ctx, approve: bool) -> Option<Outcome> {
             "a tour name is lowercase letters, digits, and hyphens",
         );
     }
-    if !project.chars().all(|c| (' '..='~').contains(&c)) || project.contains(['\'', '"', '\\']) {
+    if project.chars().any(char::is_control) {
         return None;
     }
     let slug = lp::slug(project);
@@ -824,17 +1009,233 @@ fn no_tour(args: &Parsed, ctx: &Ctx, approve: bool) -> Option<Outcome> {
         .join(&slug)
         .join("tours")
         .join(format!("{name}.json"));
-    if std::fs::symlink_metadata(&file).is_ok() {
+    match std::fs::symlink_metadata(&file) {
+        Ok(meta) if meta.is_file() => return present_tour(ctx, project, name, &file, approve, by),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        _ => return None,
+    }
+    let plain = |c: char| (' '..='~').contains(&c) || c.is_alphanumeric();
+    if !project.chars().all(plain) {
         return None;
     }
     touch_dirs(root, &[root.join("learn").join(&slug)])?;
-    cli_error(
-        ctx,
-        "keyerror",
-        &format!(
-            "'no tour {name} in {project}; add one with `careerbrew learn tour add {project} {name} FILE`'"
-        ),
+    let message = format!(
+        "no tour {name} in {project}; add one with `careerbrew learn tour add {project} {name} FILE`"
+    );
+    cli_error(ctx, "keyerror", &py_repr(&message))
+}
+
+/// `repr` of a text of printable characters.
+fn py_repr(text: &str) -> String {
+    let quote = if text.contains('\'') && !text.contains('"') {
+        '"'
+    } else {
+        '\''
+    };
+    let mut out = String::from(quote);
+    for c in text.chars() {
+        if c == '\\' || c == quote {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out.push(quote);
+    out
+}
+
+/// A tour as `tour add` writes it: the staged repository it names, a title,
+/// and at least one step with a file, a line and a description.
+struct Tour {
+    record: Value,
+    repo: PathBuf,
+}
+
+fn read_tour(root: &Path, project: &str, name: &str) -> Option<Tour> {
+    let slug = lp::slug(project);
+    let relative = format!("learn/{slug}/tours/{name}.json");
+    let record = careerbrew_learn::read_json(root, &relative, Value::Null).ok()?;
+    let fields = record.as_object()?;
+    fields.get("title")?.as_str()?;
+    let steps = fields.get("steps")?.as_array()?;
+    if steps.is_empty() {
+        return None;
+    }
+    for step in steps {
+        str_of(step, "file")?;
+        step.get("line")?.as_u64()?;
+        str_of(step, "description")?;
+        if step
+            .get("concept")
+            .is_some_and(|c| !(c.is_null() || c.is_string()))
+        {
+            return None;
+        }
+    }
+    let approved = fields.get("approved");
+    if approved.is_some_and(|a| !a.is_null() && str_of(a, "sha").is_none()) {
+        return None;
+    }
+    let label = str_of(&record, "repo")?;
+    let manifest = lp::manifest(root, project).ok()?;
+    let mut repo = None;
+    for source in manifest.get("sources")?.as_array()? {
+        if str_of(source, "kind")? == "repo" && str_of(source, "label")? == label {
+            repo = Some(PathBuf::from(str_of(source, "path")?));
+        }
+    }
+    Some(Tour {
+        repo: repo?,
+        record,
+    })
+}
+
+/// `tour.approve` and `tour.export` of a tour that is there.
+fn present_tour(
+    ctx: &Ctx,
+    project: &str,
+    name: &str,
+    file: &Path,
+    approve: bool,
+    by: &str,
+) -> Option<Outcome> {
+    let root = &ctx.root;
+    super::rust16::pin_naive_clock(root)?;
+    let plaintext = careerbrew_vault::transfer::Context::from_env()
+        .is_ok_and(|ctx| !ctx.store().encryption_enabled());
+    if !(clock_ok() && (plaintext || key_present())) {
+        return None;
+    }
+    let tour = read_tour(root, project, name)?;
+    // `subprocess.run(["git", ...])` raises without git on PATH.
+    let git = std::process::Command::new("git").arg("--version").output();
+    if !git.is_ok_and(|out| out.status.success()) {
+        return None;
+    }
+    let slug = lp::slug(project);
+    if approve {
+        touch_dirs(
+            root,
+            &[root.join("learn").join(&slug), file.parent()?.to_path_buf()],
+        )?;
+        let record = careerbrew_learn::tour::approve(root, project, name, by).ok()?;
+        let sha = record["approved"]["sha"].as_str()?.to_owned();
+        let _ = careerbrew_feed::emit(
+            root,
+            "learn.tour",
+            vec![("action", Canon::Str("approve".into()))],
+        );
+        return done(format!(
+            "tour {name} approved at {}\n",
+            sha.chars().take(12).collect::<String>()
+        ));
+    }
+    export_tour(ctx, project, name, &tour)
+}
+
+/// `json.dumps(codetour, indent=2)`: insertion order and ASCII escapes.
+fn codetour(title: &str, steps: &[(String, u64, String)]) -> String {
+    let quote = |text: &str| {
+        let mut out = String::new();
+        crate::render::py_string(text, &mut out);
+        out
+    };
+    let steps = steps
+        .iter()
+        .map(|(file, line, description)| {
+            format!(
+                "    {{\n      \"file\": {},\n      \"line\": {line},\n      \"description\": {}\n    }}",
+                quote(file),
+                quote(description)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",\n");
+    format!(
+        "{{\n  \"$schema\": \"https://aka.ms/codetour-schema\",\n  \"title\": {},\n  \"steps\": [\n{steps}\n  ]\n}}",
+        quote(title)
     )
+}
+
+fn export_tour(ctx: &Ctx, project: &str, name: &str, tour: &Tour) -> Option<Outcome> {
+    let root = &ctx.root;
+    let slug = lp::slug(project);
+    let concepts = concept_rows(root, &slug)?;
+    let mut titles = Vec::new();
+    for concept in &concepts {
+        titles.push((str_of(concept, "id")?, str_of(concept, "title")?));
+    }
+    let log = careerbrew_learn::read_jsonl(root, &format!("learn/{slug}/log.jsonl")).ok()?;
+    if !log.iter().all(|row| {
+        ["concept", "mode", "result", "confidence", "level"]
+            .iter()
+            .all(|key| str_of(row, key).is_some())
+    }) {
+        return None;
+    }
+    let log = lp::by_concept(&log);
+    let out_dir = root.join("out").join("tours");
+    let out = out_dir.join(format!("{slug}-{name}.tour"));
+    let plain_or_absent = |path: &Path| {
+        std::fs::symlink_metadata(path).map_or_else(
+            |error| error.kind() == std::io::ErrorKind::NotFound,
+            |meta| meta.is_file(),
+        )
+    };
+    if !dirs_ok(root, &["out", "tours"]) || !plain_or_absent(&out) {
+        return None;
+    }
+    let shown = out.to_str()?;
+    let (state, changed) = careerbrew_learn::tour::review_state(root, project, &tour.record)
+        .ok()
+        .filter(|_| tour.repo.is_dir())?;
+    let mut steps = Vec::new();
+    let mut faded = 0_usize;
+    for step in tour.record.get("steps")?.as_array()? {
+        let concept = str_of(step, "concept").unwrap_or_default();
+        let mastered =
+            !concept.is_empty() && lp::mastered(log.get(concept).map_or(&[], Vec::as_slice));
+        let description = if mastered {
+            faded += 1;
+            let title = titles.iter().rev().find(|(id, _)| *id == concept)?.1;
+            careerbrew_learn::tour::FADED.replace("{title}", title)
+        } else {
+            str_of(step, "description")?.to_owned()
+        };
+        steps.push((
+            str_of(step, "file")?.to_owned(),
+            step.get("line")?.as_u64()?,
+            description,
+        ));
+    }
+    if state != "approved" {
+        let note = if state == "unreviewed" {
+            "No maintainer has approved this tour yet.".to_owned()
+        } else {
+            format!(
+                "Changed since a maintainer approved it: {}. Read with care.",
+                changed.join(", ")
+            )
+        };
+        let first = &mut steps.first_mut()?.2;
+        *first = format!("**{note}**\n\n{first}");
+    }
+    touch_dirs(root, &[root.join("learn").join(&slug), out_dir])?;
+    std::fs::write(&out, codetour(tour.record.get("title")?.as_str()?, &steps)).ok()?;
+    let count = |n: usize| Canon::Int((n as u64).into());
+    let _ = careerbrew_feed::emit(
+        root,
+        "learn.tour",
+        vec![
+            ("action", Canon::Str("export".into())),
+            ("status", Canon::Str(state.clone())),
+            ("steps", count(steps.len())),
+            ("faded", count(faded)),
+        ],
+    );
+    done(format!(
+        "tour {name}: {state}, {faded}/{} step(s) faded to a prediction; open {shown} with CodeTour: Open Tour File\n",
+        steps.len()
+    ))
 }
 
 // ---------- wave 7: learn concepts ----------
@@ -1011,9 +1412,9 @@ fn notes_ok(dir: &Path) -> Option<()> {
     Some(())
 }
 
-/// `model.json` when `import_concepts` keeps it: absent, or a map whose
-/// `retests` (when there) is a map keyed by concept ids only.
-fn model_kept(root: &Path, slug: &str, ids: &[&str]) -> Option<()> {
+/// The `model.json` that `import_concepts` writes: the old one without the
+/// retests of concepts that are gone, or nothing to write.
+fn model_kept(root: &Path, slug: &str, ids: &[&str]) -> Option<Option<Canon>> {
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let model = context
         .store()
@@ -1024,33 +1425,55 @@ fn model_kept(root: &Path, slug: &str, ids: &[&str]) -> Option<()> {
         )
         .ok()?;
     if matches!(model, Canon::Null) {
-        return Some(());
+        return Some(None);
     }
     let map = str_map(&model)?;
-    match lookup(&map, "retests") {
-        None => Some(()),
-        Some(retests) => {
-            let rows = str_map(retests)?;
-            rows.iter().all(|(id, _)| ids.contains(id)).then_some(())
-        }
+    let Some(retests) = lookup(&map, "retests") else {
+        return Some(None);
+    };
+    let rows = str_map(retests)?;
+    if rows.iter().all(|(id, _)| ids.contains(id)) {
+        return Some(None);
     }
+    let kept = rows
+        .into_iter()
+        .filter(|(id, _)| ids.contains(id))
+        .map(|(id, value)| (Canon::Str(id.to_owned()), value.clone()))
+        .collect();
+    Some(Some(with_value(&model, "retests", Canon::Map(kept))?))
 }
 
-/// What a successful import writes, worked out before anything is written:
-/// the `concepts.yaml` and deck texts. None when Python would write
-/// anything else (a stale list to clear, retests to drop), or when a text
-/// cannot be proven identical.
-fn import_plan(
-    root: &Path,
-    slug: &str,
-    rows: &[Canon],
-    manifest: &Canon,
-) -> Option<(String, String)> {
+/// `{**map, key: value}` for a key the map already has.
+fn with_value(map: &Canon, key: &str, value: Canon) -> Option<Canon> {
+    let mut pairs = map_pairs(map)?.to_vec();
+    let slot = pairs
+        .iter_mut()
+        .find(|(known, _)| matches!(known, Canon::Str(known) if known == key))?;
+    slot.1 = value;
+    Some(Canon::Map(pairs))
+}
+
+/// What a successful import writes, worked out before anything is written.
+struct Plan {
+    concepts: String,
+    deck: String,
+    /// The manifest with its stale list cleared.
+    manifest: Option<Canon>,
+    /// The model without the retests of concepts that are gone.
+    model: Option<Canon>,
+}
+
+/// None when a text cannot be proven identical.
+fn import_plan(root: &Path, slug: &str, rows: &[Canon], manifest: &Canon) -> Option<Plan> {
+    let mut cleared = None;
     if !matches!(manifest, Canon::Null) {
         let map = str_map(manifest)?;
         match lookup(&map, "stale") {
             None | Some(Canon::Null) => {}
             Some(Canon::List(items)) if items.is_empty() => {}
+            Some(Canon::List(_)) => {
+                cleared = Some(with_value(manifest, "stale", Canon::List(Vec::new()))?);
+            }
             Some(_) => return None,
         }
     }
@@ -1095,14 +1518,19 @@ fn import_plan(
         }
         cards.push(Canon::Map(card));
     }
-    model_kept(root, slug, &ids)?;
+    let model = model_kept(root, slug, &ids)?;
     let key = |text: &str| Canon::Str(text.to_owned());
     let concepts = crate::pyyaml::safe_dump(&Canon::Map(vec![(
         key("concepts"),
         Canon::List(rows.to_vec()),
     )]))?;
     let deck = crate::pyyaml::safe_dump(&Canon::Map(vec![(key("cards"), Canon::List(cards))]))?;
-    Some((concepts, deck))
+    Some(Plan {
+        concepts,
+        deck,
+        manifest: cleared,
+        model,
+    })
 }
 
 /// Appends one `learn.concepts` row as `events.emit` writes it (keys sorted).
@@ -1134,6 +1562,22 @@ fn emit_concepts(ctx: &Ctx, count: usize) {
     }
 }
 
+/// True when an `&` could start an anchor: not inside a word, such as
+/// `R&D`, and not alone, such as `A & B`.
+fn may_anchor(text: &str) -> bool {
+    text.match_indices('&').any(|(at, _)| {
+        let inside = text[..at]
+            .chars()
+            .next_back()
+            .is_some_and(char::is_alphanumeric);
+        let alone = text[at + 1..]
+            .chars()
+            .next()
+            .is_none_or(char::is_whitespace);
+        !(inside || alone)
+    })
+}
+
 /// `learn concepts PROJECT FILE [--check] [--consume]`: the check (any data
 /// folder), the import's "not imported" error, and an import
 /// that writes only `concepts.yaml` and the deck.
@@ -1159,16 +1603,34 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     {
         return None;
     }
+    // A mistyped path, printed as `str(Path(..))` prints it.
+    let printed = !file.contains("//")
+        && !file.ends_with('/')
+        && !file.starts_with("./")
+        && !file.contains("/./")
+        && !file.chars().any(char::is_control);
+    if printed && matches!(Path::new(file).try_exists(), Ok(false)) {
+        return ctx.python_error(
+            "learn.concepts",
+            "filenotfounderror",
+            &format!("[Errno 2] No such file or directory: {}", py_repr(file)),
+        );
+    }
     let meta = std::fs::metadata(file).ok()?;
     if !meta.is_file() {
         return None;
     }
-    let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
-    // `read_text` turns `\r` into `\n`; anchors make PyYAML share objects
-    // (and write `&id001`); a BOM, tabs, directives and control characters
-    // are where the two YAML readers could part.
+    // `read_text` turns `\r\n` and `\r` into `\n`.
+    let text = String::from_utf8(std::fs::read(file).ok()?)
+        .ok()?
+        .replace("\r\n", "\n")
+        .replace('\r', "\n");
+    // Anchors make PyYAML share objects (and write `&id001`); a BOM, tabs,
+    // directives and control characters are where the two YAML readers could
+    // part.
     if !plain_text(&text)
-        || text.contains(['\t', '&'])
+        || text.contains('\t')
+        || may_anchor(&text)
         || text.lines().any(|line| line.starts_with('%'))
     {
         return None;
@@ -1273,16 +1735,24 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             emit_event: false,
         });
     }
-    let (concepts_yaml, deck_yaml) = plan?;
+    let plan = plan?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     store
-        .write_text(&folder.join("concepts.yaml"), &concepts_yaml)
+        .write_text(&folder.join("concepts.yaml"), &plan.concepts)
         .ok()?;
+    for (name, value) in [
+        ("manifest.json", &plan.manifest),
+        ("model.json", &plan.model),
+    ] {
+        if let Some(value) = value {
+            store.write_json(&folder.join(name), value).ok()?;
+        }
+    }
     let decks = folder.join("srs").join("decks");
     std::fs::create_dir_all(&decks).ok()?;
     store
-        .write_text(&decks.join("concepts.yaml"), &deck_yaml)
+        .write_text(&decks.join("concepts.yaml"), &plan.deck)
         .ok()?;
     emit_concepts(ctx, rows.len());
     if consume {

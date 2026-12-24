@@ -4,22 +4,18 @@
 //! Each handler redacts what it prints as Python's `say` does. It refuses
 //! (Python then runs the command) on a plugin lock, a redaction source that
 //! could read differently from Python (`Ctx::say_terms`),
-//! a corporate machine role, a pinned clock it cannot read, or any input
+//! a corporate machine role (not for `teach` and `goals`), a pinned clock it cannot read, or any input
 //! where Python's text handling differs from Rust's. A refusal always comes
 //! before a write.
 //!
-//! `goals.show` is served except for an interview goal with a company (its
-//! focus line reads the interview loop, rust-19), a clock or zone Python
-//! could read differently, and any goal value Python would format, compare
-//! or parse differently. Python reads no machine role for `goals`.
+//! `goals.show` is served except for an interview company that is blank or
+//! ambiguous, a clock or zone Python could read differently, and any goal
+//! value Python would format, compare or parse differently. Python reads no machine role for `goals`.
 //!
 //! Served only in part, with the reason:
-//! - `teach.next`: the text form only for these steps: an approval an agent
-//!   waits on, no upcoming goal, a recent repeat mistake, and today's study
-//!   time used up or the first curriculum lesson or exercise (never when the
-//!   teacher would pick a drill or a card there). `--json` comes from the
-//!   whole teacher (`careerbrew_web::teach_view::current`), as `teach.complete`
-//!   does.
+//! - `teach.next`: the whole teacher
+//!   (`careerbrew_web::teach_view::current`), as `teach.complete` does, on a
+//!   corporate machine too.
 //! - `teach.complete`: every step, on a corporate machine too. It refuses
 //!   where the web view refuses, and for an exercise without the checkout's
 //!   Python. Standard input is read last, after every other refusal.
@@ -35,13 +31,14 @@
 //!   is `/dev/null`) while no item has a card or an attempt: the first
 //!   question prints, input ends, and nothing is recorded. Any answer read
 //!   from stdin stays in Python.
-//! - `teach.improvements`: recorded steps, attempts, mistakes and feedback.
-//!   Custom decks and card scheduling data need the full Python stats reader.
+//! - `teach.improvements`: recorded steps, attempts, mistakes, feedback and
+//!   the suspended cards of every deck.
 //!
 //! The small value helpers here are private copies of the ones in
 //! `rust20.rs`: step modules may not share code outside their own file.
 use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
+use crate::interrupt::{Prompts, Reply};
 use crate::Outcome;
 use careerbrew_teacher::teacher;
 use careerbrew_vault::canon::Canon;
@@ -86,9 +83,6 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if name == "drill.session" && ctx.team_defaults_present() {
-        return None;
-    }
     // Every line prints through `say`. The terms are read before any write.
     let terms = ctx.say_terms()?;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
@@ -104,23 +98,29 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name == "teach.complete" {
         return teach_complete(args, ctx, &vault, &terms);
     }
-    if name == "teach.next" && args.flag("json") {
-        return teach_next_json(&vault);
+    if name == "teach.next" {
+        // Python stops on a time zone it does not know.
+        zone_valid(&vault)?;
+        if args.flag("json") {
+            return teach_next_json(&vault);
+        }
+        // `next: ...` and `why: ...` are one `say` text.
+        return super::said(teach_next(&vault)?, &terms, Said::One);
+    }
+    // Python reads no machine role for `goals`. The planner keeps job-hunt
+    // kinds off a work machine.
+    if matches!(name, "goals.set" | "goals.remove" | "goals.add-long-term") {
+        let out = match not_owner(ctx) {
+            Some(refusal) => refusal,
+            None => owner_goal(name, args, ctx, &vault)?,
+        };
+        return super::said(out, &terms, Said::One);
     }
     personal(&vault)?;
     let (out, how) = match name {
         "teach.feedback" => (feedback(args, &vault)?, Said::One),
         // One `say` per proposal, and no write.
         "teach.improvements" => (improvements(&vault)?, Said::Unknown),
-        // `next: ...` and `why: ...` are one `say` text.
-        "teach.next" => (teach_next(&vault)?, Said::One),
-        "goals.set" | "goals.remove" | "goals.add-long-term" => (
-            match not_owner(ctx) {
-                Some(refusal) => refusal,
-                None => owner_goal(name, args, ctx, &vault)?,
-            },
-            Said::One,
-        ),
         "drill.answer" => return drill_answer(args, ctx, &vault, &terms),
         // These two redact each `say` text inside.
         "drill.speak" => return drill_speak(args, &vault, &terms),
@@ -279,19 +279,6 @@ fn mistakes(vault: &careerbrew_vault::transfer::Context) -> Option<Vec<Value>> {
 }
 
 fn improvements(vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
-    let sources = [
-        "tutor/card-state.json",
-        "tutor/card-reviews.jsonl",
-        "tutor/decks",
-        "tutor/private-explanations.yaml",
-    ];
-    if sources
-        .iter()
-        .any(|file| vault.root.join(file).try_exists().unwrap_or(true))
-        || std::env::var_os("CAREERBREW_PUBLIC_CARDS").is_some_and(|dir| !dir.is_empty())
-    {
-        return None;
-    }
     let repo = repo()?;
     zone_valid(vault)?;
     let _ = careerbrew_tutor::now();
@@ -334,12 +321,9 @@ fn improvements(vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> 
         }
     }
     if !suspended.is_empty() {
-        let public = careerbrew_tutor::public::load(&repo.join("knowledge/cards")).ok()?;
-        suspended.retain(|id| {
-            public
-                .iter()
-                .any(|card| card["id"].as_str() == Some(id.as_str()))
-        });
+        let public = public_cards(&repo)?;
+        let cards = careerbrew_tutor::cards::all_cards(&vault.root, &public).ok()?;
+        suspended.retain(|id| cards.contains_key(id));
     }
     let suspended = suspended.into_iter().collect::<Vec<_>>();
     let items = teacher::proposals(&steps, &attempts, &mistakes, &suspended, &written);
@@ -382,7 +366,7 @@ fn owner_goal(
     ctx: &Ctx,
     vault: &careerbrew_vault::transfer::Context,
 ) -> Option<Outcome> {
-    if ctx.plugins_present() || ctx.team_defaults_present() || !ctx.root.is_absolute() {
+    if !ctx.root.is_absolute() {
         return None;
     }
     let day = today(vault)?;
@@ -761,7 +745,7 @@ fn goals_show(vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
                 Canon::Int(minutes) => minutes.to_string(),
                 _ => return None,
             };
-            let why = focus_why(up)?;
+            let why = shown_why(vault, up)?;
             out.push_str(&format!("upcoming: {} [{}]", up.title, up.kind));
             if let Some(date) = &up.date {
                 let left = (day_number(date)? - day_number(&today)?).max(0);
@@ -789,6 +773,35 @@ fn goals_show(vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
         }
     }
     ok(out, 0)
+}
+
+/// `focus()["why"]` for `goals show`: an interview goal with a company says
+/// whether that company's loop is researched.
+fn shown_why(vault: &careerbrew_vault::transfer::Context, goal: &Goal) -> Option<String> {
+    let company = match goal.kind.as_str() {
+        "interview" => optional_text(&goal.raw, "company")?,
+        _ => None,
+    };
+    let Some(company) = company else {
+        return focus_why(goal).map(str::to_owned);
+    };
+    // Python strips the name and fails on an empty one.
+    if company.trim().is_empty() {
+        return None;
+    }
+    // The other values `focus_why` checks.
+    match get(&goal.raw, "topics") {
+        None | Some(Canon::Null) => {}
+        Some(Canon::List(items)) if items.iter().all(|t| matches!(t, Canon::Str(_))) => {}
+        Some(_) => return None,
+    }
+    let base = repo()?.join("knowledge");
+    let (_, known, _) = careerbrew_teacher::interview::loop_for(vault, &base, company.trim(), 3)?;
+    Some(if known {
+        format!("{company} interview loop")
+    } else {
+        format!("shared default loop for {company}. Ask the careerbrew-company-research skill to research this company.")
+    })
 }
 
 // ---------- teach next ----------
@@ -861,315 +874,12 @@ fn printable(text: &str) -> bool {
     !text.contains('\u{fffd}')
 }
 
-/// `approvals.pending()[:1]` after `validate_records`, or None where Python
-/// raises or reads the file differently.
-fn first_pending(vault: &careerbrew_vault::transfer::Context) -> Option<Option<String>> {
-    let path = vault.root.join("approvals.json");
-    let data = vault.store().read_json(&path, Canon::Null, false).ok()?;
-    if falsy(&data) {
-        return Some(None);
-    }
-    let Canon::List(items) = data else {
-        return None;
-    };
-    let mut seen = std::collections::BTreeSet::new();
-    let mut first = None;
-    for item in &items {
-        if !plain_map(item) {
-            return None;
-        }
-        let id = text(item, "id")?;
-        let status = text(item, "status")?;
-        let title = text(item, "title")?;
-        text(item, "at")?;
-        if !["pending", "approved", "rejected"].contains(&status) {
-            return None;
-        }
-        if status != "pending" {
-            text(item, "decided_at")?;
-        }
-        if !seen.insert(id.to_owned()) {
-            return None;
-        }
-        if status == "pending" && first.is_none() {
-            first = Some(title.to_owned());
-        }
-    }
-    Some(first)
-}
-
-/// `int((goal or {}).get("minutes_per_day") or DEFAULT_MINUTES)`, for the
-/// value shapes Python and this read the same way.
-fn budget(goal: Option<&Goal>) -> Option<i64> {
-    let Some(goal) = goal else {
-        return Some(90);
-    };
-    match get(&goal.raw, "minutes_per_day") {
-        None | Some(Canon::Null) => Some(90),
-        Some(Canon::Int(minutes)) => {
-            let minutes: i64 = minutes.to_string().parse().ok()?;
-            Some(if minutes == 0 { 90 } else { minutes })
-        }
-        Some(_) => None,
-    }
-}
-
-/// `YYYY-MM-DDTHH:MM:SS` then `+HH:MM` or `Z`: the stamp form
-/// `teacher._record` writes, which Python's `fromisoformat` and RFC 3339
-/// read as the same instant.
-fn utc_stamp_shape(stamp: &str) -> bool {
-    let b = stamp.as_bytes();
-    let digits = |range: std::ops::Range<usize>| b[range].iter().all(u8::is_ascii_digit);
-    let base = b.len() >= 20
-        && digits(0..4)
-        && b[4] == b'-'
-        && digits(5..7)
-        && b[7] == b'-'
-        && digits(8..10)
-        && b[10] == b'T'
-        && digits(11..13)
-        && b[13] == b':'
-        && digits(14..16)
-        && b[16] == b':'
-        && digits(17..19)
-        && &stamp[17..19] < "60";
-    base && match &b[19..] {
-        [b'Z'] => true,
-        [sign, h1, h2, b':', m1, m2] => {
-            matches!(sign, b'+' | b'-')
-                && [h1, h2, m1, m2].iter().all(|d| d.is_ascii_digit())
-                && &stamp[20..22] < "24"
-                && &stamp[23..25] < "60"
-        }
-        _ => false,
-    }
-}
-
-/// `_today_minutes()`, with the checks `summary()` needs too (it reads
-/// every today row's `seconds` and `kind`), or None where Python raises or
-/// could count another day.
-fn today_minutes(vault: &careerbrew_vault::transfer::Context) -> Option<i64> {
-    zone_valid(vault)?;
-    let tz = careerbrew_tutor::local_zone(&vault.root);
-    let today = careerbrew_teacher::now_local(&vault.root)
-        .with_timezone(&tz)
-        .date_naive();
-    let rows = vault
-        .store()
-        .read_jsonl(&vault.root.join("teach/steps.jsonl"), false)
-        .ok()?;
-    let mut seconds: i64 = 0;
-    for row in &rows {
-        if !plain_map(row) {
-            return None;
-        }
-        let at = text(row, "at")?;
-        if !utc_stamp_shape(at) {
-            return None;
-        }
-        let at = careerbrew_tutor::parse_at(at).ok()?;
-        if at.with_timezone(&tz).date_naive() != today {
-            continue;
-        }
-        let Some(Canon::Int(value)) = get(row, "seconds") else {
-            return None;
-        };
-        text(row, "kind")?;
-        let value: i64 = value.to_string().parse().ok()?;
-        seconds = seconds.checked_add(value)?;
-    }
-    Some(seconds.div_euclid(60))
-}
-
-fn next_text(title: &str, why: &str) -> Option<Outcome> {
-    ok(format!("next: {title}\nwhy: {why}\n"), 0)
-}
-
-/// Before the first attempt there are no solved exercises, retries or due
-/// reviews. New cards rank below lessons and exercises. Never execute code.
-fn first_curriculum_step(
-    vault: &careerbrew_vault::transfer::Context,
-    goal: &Goal,
-) -> Option<Outcome> {
-    use careerbrew_teacher::seams;
-    if goal.kind == "promotion"
-        || std::env::var_os("CAREERBREW_EXERCISES").is_some()
-        || std::env::var_os("CAREERBREW_PUBLIC_CARDS").is_some()
-    {
-        return None;
-    }
-    for path in [
-        "tutor/card-state.json",
-        "tutor/card-reviews.jsonl",
-        "tutor/card-meta.json",
-        "tutor/decks",
-        "tutor/private-explanations.yaml",
-        "tutor/exercise-attempts.jsonl",
-        "tutor/synced-solved.json",
-        "tutor/mistakes.jsonl",
-        "teach/drafts.json",
-        "teach/feedback.jsonl",
-    ] {
-        if vault.root.join(path).try_exists().ok()? {
-            return None;
-        }
-    }
-    let topics = match get(&goal.raw, "topics") {
-        Some(Canon::List(values)) => values
-            .iter()
-            .map(|item| match item {
-                Canon::Str(topic) => Some(topic.clone()),
-                _ => None,
-            })
-            .collect::<Option<Vec<_>>>()?,
-        _ => Vec::new(),
-    };
-    let ai = goal.kind != "promotion" && topics.iter().any(|t| t == seams::AI_TOPIC);
-    let mut patterns = topics
-        .into_iter()
-        .filter(|topic| seams::PATTERNS.contains(&topic.as_str()))
-        .collect::<Vec<_>>();
-    if ai {
-        if patterns.is_empty() {
-            patterns = seams::PATTERNS.iter().map(|p| (*p).to_owned()).collect();
-        }
-        patterns.splice(0..0, seams::AI_PATTERNS.iter().map(|p| (*p).to_owned()));
-    }
-    if goal.kind == "learn" && patterns.is_empty() {
-        return None;
-    }
-    let state = vault
-        .store()
-        .read_json(
-            &vault.root.join("teach/state.json"),
-            Canon::Map(Vec::new()),
-            false,
-        )
-        .ok()?;
-    if !plain_map(&state) || get(&state, "retry_later").is_some_and(|v| !falsy(v)) {
-        return None;
-    }
-    let catalog = seams::track_order(
-        seams::catalog(&repo()?.join("knowledge/exercises")).ok()?,
-        &patterns,
-    );
-    let ex = seams::preferred(&catalog, &patterns)?;
-    let pattern = ex["pattern"].as_str()?;
-    let known = match get(&state, "confirmed_patterns") {
-        None => false,
-        Some(Canon::List(items)) => items
-            .iter()
-            .any(|v| matches!(v, Canon::Str(s) if s == pattern)),
-        _ => return None,
-    };
-    if known {
-        let title = ex["title"].as_str()?;
-        let why = focus_why(goal)?;
-        let difficulty = ex["difficulty"].as_str()?;
-        return next_text(
-            title,
-            &format!("Next in the curriculum for {why}: {pattern}, {difficulty}."),
-        );
-    }
-    let name = careerbrew_teacher::teacher::lesson_name(&repo()?, pattern).ok()?;
-    next_text(
-        &format!("Lesson: {name}"),
-        &format!("You are about to start {pattern} exercises; learn the idea first."),
-    )
-}
-
 /// `careerbrew teach next` (text form), for the steps this serves.
 fn teach_next(vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
-    let goal = upcoming_goal(vault)?;
-    // Drills and new AI cards come from the full teacher. Ask it only where
-    // one can be due, so the other homes are read as before.
-    let may_study = goal.as_ref().is_some_and(|g| teaches_ai_goal(&g.raw))
-        || vault.root.join("out/reports").is_dir();
-    // A skipped lesson moves the order, which only the full teacher follows.
-    let skipped = vault
-        .store()
-        .read_jsonl(&vault.root.join("teach/steps.jsonl"), false)
-        .ok()?
-        .iter()
-        .any(|row| {
-            matches!(get(row, "kind"), Some(Canon::Str(k)) if k == "lesson")
-                && matches!(get(row, "outcome"), Some(Canon::Str(o)) if o == "skipped")
-        });
-    if (may_study || skipped) && goal.is_some() {
-        let current = full_teacher(vault)?;
-        if matches!(current.step["kind"].as_str(), Some("drill" | "card")) {
-            return None;
-        }
-        if skipped {
-            let title = current.step["title"].as_str()?;
-            if !printable(title) {
-                return None;
-            }
-            return next_text(title, current.step["why"].as_str()?);
-        }
-    }
-    // `goals.focus(goal)` runs first; an interview loop is rust-19's.
-    if let Some(goal) = &goal {
-        focus_why(goal)?;
-    }
-    let budget = budget(goal.as_ref())?;
-    if let Some(title) = first_pending(vault)? {
-        if !printable(&title) {
-            return None;
-        }
-        return next_text(
-            &format!("Approve or reject: {title}"),
-            "An agent is waiting for your decision.",
-        );
-    }
-    let Some(goal) = goal else {
-        return next_text(
-            "Set a goal first",
-            "Lessons and exercises follow your upcoming goal, and none is set yet.",
-        );
-    };
-    let rows = mistakes(vault)?;
-    if rows.iter().rev().take(5).any(|row| row["repeat"] == true) {
-        let state = vault
-            .store()
-            .read_json(&vault.root.join("teach/state.json"), Canon::Null, false)
-            .ok()?;
-        let alarm = match &state {
-            Canon::Null => "",
-            row if plain_map(row) => match get(row, "last_alarm") {
-                None => "",
-                Some(Canon::Str(at)) => at,
-                _ => return None,
-            },
-            _ => return None,
-        };
-        for row in rows
-            .iter()
-            .rev()
-            .take(5)
-            .filter(|row| row["repeat"] == true)
-        {
-            row["at"].as_str()?;
-        }
-        if let Some(rep) = teacher::recent_repeat(&rows, alarm) {
-            let step = teacher::mistake_step(rep);
-            let title = step["title"].as_str()?;
-            if !printable(title) {
-                return None;
-            }
-            return next_text(title, step["why"].as_str()?);
-        }
-    }
-    if today_minutes(vault)? < budget {
-        return first_curriculum_step(vault, &goal);
-    }
-    if !printable(&goal.title) {
-        return None;
-    }
-    next_text(
-        "That is today's study time. Well done.",
-        &format!("You used your {budget} minutes for {}.", goal.title),
-    )
+    let current = full_teacher(vault)?;
+    let title = current.step["title"].as_str()?;
+    let why = current.step["why"].as_str()?;
+    ok(format!("next: {title}\nwhy: {why}\n"), 0)
 }
 
 fn teaches_ai_goal(goal: &Canon) -> bool {
@@ -1671,12 +1381,6 @@ fn drill_answer(
         .collect();
     // `record` reads the clock first.
     today(vault)?;
-    // A goal with the AI engineering topic picks its drill topics in Python.
-    if upcoming_goal(vault)?
-        .is_some_and(|goal| format!("{:?}", goal.raw).contains("\"ai engineering\""))
-    {
-        return None;
-    }
     let repo = repo()?;
     let items = drill_items(&repo, vault)?;
     let Some((_, item)) = items.iter().find(|(id, _)| id == item_id) else {
@@ -1690,6 +1394,8 @@ fn drill_answer(
             Said::One,
         );
     };
+    // An item with no round fails in Python with a KeyError.
+    text(item, "round")?;
     let ids: Vec<String> = criteria(&repo, item)?
         .into_iter()
         .map(|(id, _)| id)
@@ -1702,10 +1408,13 @@ fn drill_answer(
         .into_iter()
         .collect();
     if bad.is_empty() {
-        if ctx.plugins_present() || ids.is_empty() || text(item, "origin")? != "base" {
+        if ids.is_empty() {
             return None;
         }
-        return first_grade(vault, terms, &repo, item_id, &met, args.int("seconds"));
+        return match grade(vault, &repo, item_id, &met, args.int("seconds"))? {
+            Ok(lines) => ok(grade_feedback(&lines, terms), 0),
+            Err(()) => ok(super::say_text(UNFINISHED, terms), 1),
+        };
     }
     let message = format!(
         "unknown criteria {}; this rubric has {}",
@@ -1720,36 +1429,19 @@ fn drill_answer(
     )
 }
 
-/// Only add a new card to a schedule that the tutor can read back intact.
-/// The tutor writes the card before it appends the attempt and readiness.
-/// Once recording starts an error must never trigger a second writer.
-fn first_grade(
-    vault: &careerbrew_vault::transfer::Context,
-    terms: &[String],
-    repo: &Path,
-    item: &str,
-    met: &[String],
-    seconds: Option<i64>,
-) -> Option<Outcome> {
-    use careerbrew_tutor::{engine, fsrs};
-    use voice::{Practice, TutorPractice};
+const UNFINISHED: &str =
+    "error: could not finish the grade. Check drill progress before trying again.";
 
-    if repo != careerbrew_voice::repo_root() || careerbrew_voice::data_root().ok()? != vault.root {
+/// Every record a grade reads is one the tutor can read back intact. It
+/// writes nothing.
+fn grade_ready(vault: &careerbrew_vault::transfer::Context) -> Option<()> {
+    use careerbrew_tutor::{engine, fsrs};
+
+    if careerbrew_voice::data_root().ok()? != vault.root {
         return None;
     }
     zone_valid(vault)?;
-    let root = &vault.root;
-    let dir = root.join("tutor");
-    if !grade_paths(&dir) {
-        return None;
-    }
-    let practice = TutorPractice::open().ok()?;
-    if !practice.items().ok()?.contains_key(item) {
-        return None;
-    }
-    // A different process may have graded this item while we waited.
-    // Check the current schedule before creating a key or writing any row.
-    let schedule = engine::lock_schedule(root).ok()?;
+    let dir = vault.root.join("tutor");
     if !grade_paths(&dir) {
         return None;
     }
@@ -1761,8 +1453,7 @@ fn first_grade(
         return None;
     }
     let snapshot = careerbrew_setup::value::from_canon(&raw);
-    let cards = engine::cards_from_json(&snapshot).ok()?;
-    if cards.contains_key(item) || fsrs::states_json(&cards) != snapshot {
+    if fsrs::states_json(&engine::cards_from_json(&snapshot).ok()?) != snapshot {
         return None;
     }
     let attempts = store.read_jsonl(&dir.join("attempts.jsonl"), false).ok()?;
@@ -1770,22 +1461,38 @@ fn first_grade(
         return None;
     }
     store.read_jsonl(&dir.join("readiness.jsonl"), false).ok()?;
-    store.prepare_write_key().ok()?;
+    Some(())
+}
+
+/// Record one self-grade. None refuses before any write; `Err` is a grade
+/// that stopped part way, which a second writer must never repeat.
+fn grade(
+    vault: &careerbrew_vault::transfer::Context,
+    repo: &Path,
+    item: &str,
+    met: &[String],
+    seconds: Option<i64>,
+) -> Option<Result<Vec<String>, ()>> {
+    use voice::{Practice, TutorPractice};
+
+    grade_ready(vault)?;
+    let practice = TutorPractice::open_at(repo.to_path_buf()).ok()?;
+    if !practice.items().ok()?.contains_key(item) {
+        return None;
+    }
+    // A different process may have graded this item while we waited.
+    let schedule = careerbrew_tutor::engine::lock_schedule(&vault.root).ok()?;
+    grade_ready(vault)?;
+    vault.store().prepare_write_key().ok()?;
     careerbrew_tutor::pin_event_version(crate::events::version());
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let row = practice.record_locked(schedule, item, met, seconds, "self")?;
         practice.feedback(&row)
     }));
-    match result {
-        Ok(Ok(lines)) => ok(grade_feedback(&lines, terms), 0),
-        _ => ok(
-            super::say_text(
-                "error: could not finish the grade. Check drill progress before trying again.",
-                terms,
-            ),
-            1,
-        ),
-    }
+    Some(match result {
+        Ok(Ok(lines)) => Ok(lines),
+        _ => Err(()),
+    })
 }
 
 fn grade_paths(dir: &Path) -> bool {
@@ -1992,19 +1699,6 @@ fn drill_speak(
     ok(stdout, 0)
 }
 
-/// True when stdin is `/dev/null`, so Python's `input()` reads end of file
-/// at once and nothing this binary does consumes an answer.
-fn stdin_is_null() -> bool {
-    use std::os::unix::fs::{FileTypeExt, MetadataExt};
-    let (Ok(stdin), Ok(null)) = (
-        std::fs::metadata("/dev/fd/0"),
-        std::fs::metadata("/dev/null"),
-    ) else {
-        return false;
-    };
-    stdin.file_type().is_char_device() && stdin.rdev() == null.rdev()
-}
-
 /// Show the lesson only when learning a new item.
 fn print_item(
     repo: &Path,
@@ -2037,8 +1731,19 @@ fn print_item(
     Some(out)
 }
 
-/// `careerbrew drill session` with nothing to grade: a count of 0 or less,
-/// or input that ends at the first prompt before any grade.
+fn stdin_is_null() -> bool {
+    use std::os::unix::fs::{FileTypeExt, MetadataExt};
+    let (Ok(stdin), Ok(null)) = (
+        std::fs::metadata("/dev/fd/0"),
+        std::fs::metadata("/dev/null"),
+    ) else {
+        return false;
+    };
+    stdin.file_type().is_char_device() && stdin.rdev() == null.rdev()
+}
+
+/// `careerbrew drill session`: question, your answer, then a self-grade per
+/// criterion. Each grade is saved before the next question.
 fn drill_session(
     args: &Parsed,
     vault: &careerbrew_vault::transfer::Context,
@@ -2046,31 +1751,98 @@ fn drill_session(
 ) -> Option<Outcome> {
     let say = |text: &str| say_text(text, terms);
     let count = args.int("count")?;
-    let done = say("session done: 0 item(s). Progress: careerbrew drill progress");
     if count <= 0 {
-        return ok(done, 0);
-    }
-    if !stdin_is_null() {
-        return None;
-    }
-    match vault.root.join("tutor").symlink_metadata() {
-        Ok(meta) if meta.is_dir() => {}
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        _ => return None,
+        return ok(
+            say("session done: 0 item(s). Progress: careerbrew drill progress"),
+            0,
+        );
     }
     let repo = repo()?;
     let items = drill_items(&repo, vault)?;
-    let mut out = String::new();
-    if let Some((id, mode)) = super::rust20::session_drill(vault, &items)? {
-        let (_, item) = items.iter().find(|(key, _)| *key == id)?;
-        out.push_str(&print_item(&repo, &id, item, &mode, &say)?);
-        // `input()` writes its prompt as it is; `say("")` ends the line.
-        out.push_str("Answer out loud or on paper, then press Enter to grade... ");
-        out.push_str(&say(""));
+    let mut first = Some(super::rust20::session_drill(vault, &items)?);
+    // Every record a grade reads, before the first prompt. A null input can
+    // grade nothing, so it reads none.
+    if matches!(first, Some(Some(_))) && !stdin_is_null() {
+        grade_ready(vault)?;
     }
-    out.push_str(&done);
     tutor_dir(vault)?;
-    ok(out, 0)
+    let show = |text: &str| {
+        use std::io::Write;
+        let mut out = std::io::stdout().lock();
+        // A closed pipe must not stop a grade from being saved.
+        let _ = out.write_all(text.as_bytes()).and_then(|()| out.flush());
+    };
+    // `input()` writes its prompt as it is.
+    let prompts = Prompts::start();
+    let ask = |prompt: &str| {
+        show(prompt);
+        match prompts.read() {
+            Reply::Line(line) => Reply::Line(line.trim().to_lowercase()),
+            other => other,
+        }
+    };
+    let stopped = |line: &str, code: i32| {
+        show(&say(line));
+        ok(String::new(), code)
+    };
+    let mut done = 0;
+    'session: while done < count {
+        let next = match first.take() {
+            Some(next) => next,
+            None => match super::rust20::session_drill(vault, &items) {
+                Some(next) => next,
+                None => return stopped(UNFINISHED, 1),
+            },
+        };
+        let Some((id, mode)) = next else {
+            break;
+        };
+        let (_, item) = items.iter().find(|(key, _)| *key == id)?;
+        let (Some(text), Some(rubric)) = (
+            print_item(&repo, &id, item, &mode, &say),
+            criteria(&repo, item),
+        ) else {
+            return stopped(UNFINISHED, 1);
+        };
+        show(&text);
+        let mut met = Vec::new();
+        let mut reply = ask("Answer out loud or on paper, then press Enter to grade... ");
+        let mut rest = rubric.iter();
+        loop {
+            match &reply {
+                // Input ended mid-question: record nothing half-graded.
+                Reply::End => {
+                    show(&say(""));
+                    break 'session;
+                }
+                Reply::Interrupted => {
+                    show(&say(""));
+                    return stopped(&format!("session stopped: {done} item(s)"), 130);
+                }
+                Reply::Line(line) if line == "q" => {
+                    show(&say(""));
+                    return stopped(&format!("session stopped: {done} item(s)"), 0);
+                }
+                Reply::Line(_) => {}
+            }
+            let Some((criterion, words)) = rest.next() else {
+                break;
+            };
+            reply = ask(&format!("  {words}? [y/N] "));
+            if matches!(&reply, Reply::Line(line) if line.starts_with('y')) {
+                met.push(criterion.clone());
+            }
+        }
+        match grade(vault, &repo, &id, &met, None) {
+            Some(Ok(lines)) => show(&grade_feedback(&lines, terms)),
+            _ => return stopped(UNFINISHED, 1),
+        }
+        done += 1;
+    }
+    stopped(
+        &format!("session done: {done} item(s). Progress: careerbrew drill progress"),
+        0,
+    )
 }
 
 #[cfg(test)]
@@ -2172,7 +1944,20 @@ mod competing_goal {
                 fs::read_to_string(root.join("goals.yaml")).unwrap(),
                 changed
             );
-            assert_eq!(fs::read_dir(root).unwrap().count(), 3, "extra write");
+            // The plan's inputs are read before the queue. That read can leave
+            // an empty folder or a lock, as Python's planner does.
+            let written = |entry: &fs::DirEntry| {
+                !entry.path().is_dir()
+                    || fs::read_dir(entry.path()).unwrap().any(|file| {
+                        !file
+                            .unwrap()
+                            .path()
+                            .extension()
+                            .is_some_and(|e| e == "lock")
+                    })
+            };
+            let kept = fs::read_dir(root).unwrap().map(Result::unwrap);
+            assert_eq!(kept.filter(written).count(), 3, "extra write");
             return;
         }
         let args = args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();

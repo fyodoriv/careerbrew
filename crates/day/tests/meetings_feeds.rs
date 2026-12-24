@@ -1,0 +1,74 @@
+//! `meetings::load` on subscribed and refused calendar feeds. The data folder
+//! is an environment setting, so these run in their own process.
+use careerbrew_day::meetings::{load, Calendar, FILE};
+use careerbrew_vault::store::Store;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::OnceLock;
+use tempfile::TempDir;
+
+/// One synthetic home for the whole process.
+fn home() -> &'static Path {
+    static HOME: OnceLock<TempDir> = OnceLock::new();
+    HOME.get_or_init(|| {
+        let home = tempfile::tempdir().unwrap();
+        std::env::set_var("HOME", home.path());
+        std::env::set_var("CAREERBREW_HOME", home.path().join("data"));
+        std::env::set_var("CAREERBREW_EVENTS", "off");
+        std::env::set_var("CAREERBREW_ENCRYPT", "off");
+        std::env::set_var("SYNTH_HTTP_FEED", "http://calendar.invalid/work.ics");
+        std::env::remove_var("SYNTH_UNSET_TOKEN");
+        std::fs::create_dir(home.path().join("data")).unwrap();
+        home
+    })
+    .path()
+}
+
+/// Load one day from a data folder that holds `calendars`.
+fn read(name: &str, calendars: &str, started: &AtomicBool) -> Option<Calendar> {
+    let root = home().join(name);
+    std::fs::create_dir_all(root.join("day")).unwrap();
+    std::fs::write(root.join(FILE), calendars).unwrap();
+    let keys = |_| unreachable!("plain files need no key");
+    let store = Store::new(&root, false, &keys);
+    load(
+        &store,
+        &root,
+        &root,
+        "UTC",
+        20787..20788,
+        Some(Vec::new()),
+        Some(started),
+    )
+}
+
+/// The planner reads a subscribed `http://` link: the host is tried and not
+/// found, where any other request would refuse plain HTTP.
+#[test]
+fn a_subscribed_http_link_is_fetched() {
+    let calendars = "calendars:\n- {kind: ics, url: 'env:SYNTH_HTTP_FEED'}\n";
+    let loaded = read("http", calendars, &AtomicBool::new(false)).unwrap();
+    // A feed's note is kept for each planned day.
+    assert_eq!(loaded.errors_on(20787), ["ics: URLError"]);
+}
+
+#[test]
+fn a_refused_feed_hands_over_before_a_token_refresh() {
+    let feed = home().join("work.ics");
+    let calendars = format!(
+        "calendars:\n- {{kind: ics, path: '{}'}}\n- {{kind: graph, auth: device, token: 'env:SYNTH_UNSET_TOKEN'}}\n",
+        feed.display()
+    );
+    let write = |zone: &str| {
+        std::fs::write(&feed, format!("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID={zone}:20261130T100000\r\nDTEND;TZID={zone}:20261130T110000\r\nSUMMARY:Synthetic\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")).unwrap();
+    };
+    // A feed that parses reaches the refresh.
+    write("America/Toronto");
+    let started = AtomicBool::new(false);
+    assert!(read("refused", &calendars, &started).is_some());
+    assert!(started.load(Ordering::Relaxed));
+    write("Eastern Standard Time");
+    let started = AtomicBool::new(false);
+    assert!(read("refused", &calendars, &started).is_none());
+    assert!(!started.load(Ordering::Relaxed));
+}
