@@ -264,7 +264,12 @@ telemetry.record-install,Enabled install event recording,crates/cbcli/src/steps/
 telemetry.record-install,"The install event flags are invalid, so rerun the installer.",crates/cbcli/src/steps/rust02.rs::run,rare,refuse,
 telemetry.send,Enabled send or queue dry run and JSON output,crates/cbcli/src/steps/rust02.rs::run,normal,port,#1835
 telemetry.status;telemetry.on,Consent and status with configured telemetry or input outside native setup,crates/cbcli/src/steps/rust24.rs::telemetry_status;crates/cbcli/src/steps/rust24.rs::telemetry_on,normal,port,#1835
-telemetry.users,Configured telemetry query outside the native transport subset,crates/cbcli/src/steps/rust28g.rs::run,normal,port,#1838
+telemetry.users,Configured telemetry query outside the native transport subset,crates/cbcli/src/steps/rust28g.rs::run,normal,done,#1940
+telemetry.users,"This machine cannot send to the address in CAREERBREW_POSTHOG_API_URL, so unset it and retry.",crates/cbcli/src/steps/rust28g.rs::run,state,refuse,
+telemetry.users,"A proxy is set for PostHog, so unset the proxy variables for this command and retry.",crates/cbcli/src/steps/rust28g.rs::run,state,refuse,
+telemetry.users,"The Keychain did not answer in time, so unlock it and retry.",crates/cbcli/src/steps/rust28g.rs::run,state,refuse,
+telemetry.users,"The installed plugins cannot be read, so fix or remove the broken plugin and retry.",crates/cbcli/src/steps/rust28g.rs::run,rare,refuse,
+telemetry.users,"machine.yaml cannot be read safely, so run careerbrew machine set personal or careerbrew machine set corporate.",crates/cbcli/src/steps/rust28g.rs::run,rare,refuse,
 time.baseline;metrics.time-saved;checklist,Custom time baseline or checklist and event data supplied by an active home,crates/cbcli/src/steps/rust24.rs::time_baseline;crates/cbcli/src/steps/rust24.rs::time_saved;crates/cbcli/src/steps/rust24.rs::checklist,normal,port,#1835
 web.rotate-token,Current web token or lock state prevents safe rotation,crates/cbcli/src/steps/rust25.rs::run,state,port,#1835
 work.agent.event;work.claim.take;work.claim.release,Agent event or claim update cannot preserve existing records under the current storage state,crates/cbcli/src/steps/rust10.rs::agent_event;crates/cbcli/src/steps/rust10.rs::claim_take;crates/cbcli/src/steps/rust10.rs::claim_release,state,done,#1896

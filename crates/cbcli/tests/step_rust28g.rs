@@ -166,7 +166,7 @@ fn users_allowed(answers: &std::path::Path, recorded: &std::path::Path) {
         "CAREERBREW_POSTHOG_API_URL",
         "ftp://eu.posthog.com",
     );
-    assert!(!assert_same(&wrong, &args, false, "users wrong address"));
+    same(&wrong, &args, "users wrong address");
 
     let (address, seen) = fake_posthog();
     let setup = Setup {
@@ -194,15 +194,20 @@ fn users_allowed(answers: &std::path::Path, recorded: &std::path::Path) {
         &shaped_key(),
     );
     with_env(&mut listed, "CAREERBREW_POSTHOG_API_URL", &address);
-    let (want, served) = compare_live(&listed, &args, false, "users listed host");
-    assert!(!served, "a corporate machine sends through Python only");
-    assert_eq!(
-        (want.code, want.stdout.as_str()),
-        (Some(0), "42\n"),
-        "{want:?}"
-    );
-    // Python and the console script, never the binary on its own.
-    assert_eq!(seen.lock().unwrap().len(), 2);
+    users_stopped(&listed, "CAREERBREW_POSTHOG_API_URL", "users listed host");
+    assert_eq!(seen.lock().unwrap().len(), 0, "a corporate machine sent");
+}
+
+/// Rust ends the command itself: exit 1, no count, and one sentence.
+fn users_stopped(home: &Home, needle: &str, label: &str) {
+    let mut direct = std::process::Command::new(BIN);
+    direct.args(["telemetry", "users"]);
+    base(&mut direct, home);
+    let done = direct.output().unwrap();
+    let error = String::from_utf8_lossy(&done.stderr);
+    assert_eq!(done.status.code(), Some(1), "{label}: {error}");
+    assert!(done.stdout.is_empty(), "{label}");
+    assert!(error.contains(needle), "{label}: {error}");
 }
 
 /// No key variable: both sides ask the Keychain. A fake `security`, first in
@@ -296,10 +301,7 @@ fn users_roles(answers: &std::path::Path, recorded: &std::path::Path) {
         // A local server that would answer any request.
         let mut h = make();
         with_env(&mut h, "CAREERBREW_POSTHOG_API_URL", &address);
-        assert!(
-            !assert_same(&h, &["telemetry", "users"], false, id),
-            "{id}: served with another address"
-        );
+        users_stopped(&h, "CAREERBREW_POSTHOG_API_URL", id);
         assert_eq!(seen.lock().unwrap().len(), 0, "{id}: a request left");
     }
 }
@@ -357,7 +359,7 @@ fn users_request() {
     let mut proxied = make("rust28g-users-proxy");
     with_env(&mut proxied, "CAREERBREW_POSTHOG_API_URL", &address);
     with_env(&mut proxied, "http_proxy", "http://127.0.0.1:9");
-    assert_refused(&proxied, &["telemetry", "users"], "users behind a proxy");
+    users_stopped(&proxied, "a proxy is set", "users behind a proxy");
     for (id, other) in [
         ("rust28g-users-other", "http://posthog.example.invalid"),
         ("rust28g-users-tls", "https://127.0.0.1:9"),
@@ -365,9 +367,16 @@ fn users_request() {
     ] {
         let mut h = make(id);
         with_env(&mut h, "CAREERBREW_POSTHOG_API_URL", other);
-        assert_refused(&h, &["telemetry", "users"], id);
+        users_stopped(&h, "CAREERBREW_POSTHOG_API_URL", id);
     }
-    assert_eq!(seen.lock().unwrap().len(), 3, "a handed-over run sent");
+    assert_eq!(seen.lock().unwrap().len(), 3, "a stopped run sent");
+    let mut h = home("rust28g-users-line", &[ZONE, PLAIN]);
+    with_env(
+        &mut h,
+        "CAREERBREW_POSTHOG_PERSONAL_KEY",
+        &format!("{}\n", shaped_key()),
+    );
+    same(&h, &["telemetry", "users"], "users key with a line break");
 }
 
 /// A made-up value of the key shape, built at run time (no key literal).

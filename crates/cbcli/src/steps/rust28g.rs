@@ -5,9 +5,10 @@
 //! - `telemetry users` (`cmd_telemetry`, `telemetry.users`): the whole
 //!   command: the argument checks, the read key (environment, then the
 //!   Keychain) and the one PostHog query. A corporate machine is told no
-//!   before any read of a key. A proxy refuses, and so does a
-//!   `CAREERBREW_POSTHOG_API_URL` override, except a plain HTTP address on
-//!   127.0.0.1 with a role that may send: Python runs the rest.
+//!   before any read of a key. A proxy, an unreadable plugin, a slow
+//!   Keychain and a `CAREERBREW_POSTHOG_API_URL` override (except a plain
+//!   HTTP address on 127.0.0.1 with a role that may send) each end with one
+//!   sentence and exit 1.
 //! - `career gains` (`career_gains.gains` and `count`): the whole list, text
 //!   and `--json`, when every row has the plain shape `public` reads.
 //! - `career gain judge`: "no pending gain" and "no such gain" only; a judge
@@ -20,9 +21,10 @@
 //!   gh, git and Stripe and stay Python; `--json` carries the goal block and
 //!   a stamp and stays Python.
 //!
-//! Refused (exit 64, Python runs them): for all but `telemetry users`, a
-//! corporate machine or one with no `machine.yaml`; for every command, unreadable redaction terms, any value outside printable ASCII,
-//! and every case not listed above. Every refusal comes before any write.
+//! Handed over (exit 64, Python runs them): for all but `telemetry users`, a
+//! corporate machine or one with no `machine.yaml`, unreadable redaction
+//! terms, any value outside printable ASCII, and every case not listed above.
+//! Every hand-over comes before any write.
 use super::Ctx;
 use crate::args::{Parsed, Value};
 use crate::Outcome;
@@ -58,16 +60,28 @@ const READ_TIMEOUT: Duration = Duration::from_secs(20);
 /// A count past this is not a real one.
 const MAX_COUNT: u64 = 1_000_000_000_000;
 const BAD_PROJECT: &str = "the project must be a PostHog project id (digits) or @current";
+const BAD_ADDRESS: &str = "the PostHog API address is not a valid address";
+const BAD_ROLE_FILE: &str = "machine.yaml cannot be read safely, so run `careerbrew machine set personal` or `careerbrew machine set corporate`.";
+const OTHER_ADDRESS: &str =
+    "this machine cannot send to the address in CAREERBREW_POSTHOG_API_URL, so unset it and retry.";
+const SLOW_KEYCHAIN: &str = "the Keychain did not answer in time, so unlock it and retry.";
+const PROXY: &str =
+    "a proxy is set for PostHog, so unset the proxy variables for this command and retry.";
+const BAD_PLUGINS: &str =
+    "the installed plugins cannot be read, so fix or remove the broken plugin and retry.";
 const BAD_EVIDENCE: &str = "the evidence is a public PR or commit URL (https://github.com/<owner>/<repo>/pull/N), an event id (event:<name>@<ts>, from logs/events.jsonl), or a drill score id (drill:<item>@<at>)";
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    // Python prints the count with plain `print`, so no redaction applies.
+    if name == "telemetry.users" {
+        return users(args, ctx);
+    }
     if !ctx.root.is_absolute() {
         return None;
     }
     let terms = ctx.say_terms()?;
     let out = match name {
-        "telemetry.users" => return users(args, ctx),
         "indie.dashboard" if personal(ctx) && !args.flag("json") => dashboard(args, ctx),
         "career.gains" if personal(ctx) => return gains(args, ctx, &terms),
         "career.gain.judge" if personal(ctx) => judge(args, ctx),
@@ -130,9 +144,6 @@ fn users(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let project = args.text("project")?;
-    if !printable(project) {
-        return None;
-    }
     let note = format!("{USERS_NOTE} (last {days} days)\n");
     let valid = project == "@current"
         || (!project.is_empty()
@@ -141,51 +152,63 @@ fn users(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !valid {
         return out(String::new(), format!("{note}error: {BAD_PROJECT}\n"), 1);
     }
+    let fail = |why: &str| out(String::new(), format!("{note}error: {why}\n"), 1);
     // Python checks that the address is http or https before it checks the
     // role (`users_url`, then `_destination_block`).
-    if let Some(raw) = std::env::var_os("CAREERBREW_POSTHOG_API_URL") {
-        let raw = raw.to_str()?;
-        if !(raw.starts_with("http://") || raw.starts_with("https://")) {
-            return None;
+    let address = std::env::var_os("CAREERBREW_POSTHOG_API_URL");
+    if let Some(raw) = &address {
+        let lower = raw.to_string_lossy().to_ascii_lowercase();
+        if !(lower.starts_with("http://") || lower.starts_with("https://")) {
+            return fail(BAD_ADDRESS);
         }
     }
     if super::rust24::posthog_destination("CAREERBREW_POSTHOG_API_URL") {
-        if let Some(why) = super::rust24::posthog_refusal(ctx)? {
-            return out(String::new(), format!("{note}error: {why}\n"), 1);
+        match super::rust24::posthog_refusal(ctx) {
+            Some(Some(why)) => return fail(why),
+            Some(None) => {}
+            None => return fail(BAD_ROLE_FILE),
         }
     }
-    let (base, host) = match std::env::var_os("CAREERBREW_POSTHOG_API_URL") {
+    let (base, host) = match address {
         None => (format!("https://{POSTHOG_HOST}"), POSTHOG_HOST),
         Some(raw) => {
-            // Python words a refusal for another address, so it decides.
-            let base = loopback(raw.to_str()?)?;
-            if super::rust24::posthog_refusal(ctx)?.is_some() {
-                return None;
+            let Some(base) = raw.to_str().and_then(loopback) else {
+                return fail(OTHER_ADDRESS);
+            };
+            if super::rust24::posthog_refusal(ctx) != Some(None) {
+                return fail(OTHER_ADDRESS);
             }
             (base, LOOPBACK)
         }
     };
-    let key = read_key(ctx)?;
-    // Python's pattern also takes a key with one line break at its end.
-    if key.ends_with('\n') {
-        return None;
+    let Some(key) = read_key(ctx) else {
+        return fail(SLOW_KEYCHAIN);
+    };
+    // Python takes a key with one line break at its end, then cannot send it.
+    if key.strip_suffix('\n').is_some_and(is_read_key) {
+        return fail("could not read PostHog (ValueError)");
     }
-    let is_key = key
-        .strip_prefix("phx_")
-        .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_alphanumeric()));
-    if !is_key {
+    if !is_read_key(&key) {
         return out(String::new(), format!("{note}error: {READ_NO_KEY}\n"), 2);
     }
     let transport = Transport::from_env().within(READ_TIMEOUT);
     if transport.proxied(host) {
-        return None;
+        return fail(PROXY);
     }
-    let allowed = careerbrew_sources::allowed_hosts().ok()?;
+    let Ok(allowed) = careerbrew_sources::allowed_hosts() else {
+        return fail(BAD_PLUGINS);
+    };
     let url = format!("{base}/api/projects/{project}/query/");
     match count(&transport, &key, &url, days, allowed.as_deref()) {
         Ok(count) => out(format!("{count}\n"), note, 0),
         Err(why) => out(String::new(), format!("{note}error: {why}\n"), 1),
     }
+}
+
+/// `telemetry.READ_KEY` without the line break that `$` allows.
+fn is_read_key(key: &str) -> bool {
+    key.strip_prefix("phx_")
+        .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_alphanumeric()))
 }
 
 /// An API address that is plain HTTP on this machine, without a path.
