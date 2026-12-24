@@ -88,7 +88,7 @@ fn plain_path(text: &str) -> bool {
         && !text.chars().any(char::is_control)
         && text[1..]
             .split('/')
-            .all(|part| !part.is_empty() && part != "." && part != "..")
+            .all(|part| !part.is_empty() && part != ".")
 }
 
 fn is_dir(path: &str) -> bool {

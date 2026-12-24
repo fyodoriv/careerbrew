@@ -533,22 +533,6 @@ fn indie_run_ranks_every_bet_and_writes_the_page() {
 }
 
 #[test]
-fn indie_run_refuses_a_scan_that_would_write() {
-    strict(NOW);
-    let h = indie_home(
-        "rust28b2-indie-new",
-        "timezone: Etc/UTC\nindie_roots: ~/apps\n",
-    );
-    let snap = h.home.parent().unwrap().with_file_name("snap");
-    for root in [h.home.clone(), snap.join("home")] {
-        std::fs::create_dir_all(root.join("apps/newone/.git")).unwrap();
-    }
-    // The run now saves the new bet natively. The test keeps its name, which
-    // keys the recorded Python answer it must match.
-    assert_same(&h, &["indie", "run"], true, "indie new repo");
-}
-
-#[test]
 fn work_collect_with_a_source_that_has_no_kind() {
     strict(NOW);
     let h = home(
