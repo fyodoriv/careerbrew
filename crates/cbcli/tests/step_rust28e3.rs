@@ -532,7 +532,11 @@ fn weekly_metrics_declines_protected_and_linked_destinations_before_writing() {
             .env("CAREERBREW_METRICS_DIR", &dir)
             .output()
             .unwrap();
-        assert_eq!(run.status.code(), Some(64), "{dir:?}: {run:?}");
+        assert_eq!(run.status.code(), Some(1), "{dir:?}: {run:?}");
+        assert!(
+            run.stdout.starts_with(b"error: The weekly metrics"),
+            "{dir:?}"
+        );
         assert_eq!(fs::read(&review).ok(), before);
         assert_eq!(fs::read_to_string(&original).unwrap(), "synthetic original");
         assert!(!protected.join("new").exists());
