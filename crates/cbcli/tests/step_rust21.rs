@@ -1309,3 +1309,64 @@ fn lines_are_redacted_as_say_does() {
         "plugin drill criteria error",
     );
 }
+
+/// The steps the text form left to Python before: an interview company, the
+/// AI track, a plugin, and the suspended cards of the owner's own deck.
+#[test]
+fn teach_next_and_improvements_read_every_home() {
+    strict(NOW);
+    let cases: [(&str, &'static [(&str, &str)]); 2] = [
+        ("full-company", &[UTC, ("goals.yaml", COMPANY)]),
+        (
+            "full-ai",
+            &[
+                UTC,
+                (
+                    "goals.yaml",
+                    "queue:\n- {id: ai, kind: job-search, title: AI role, topics: [ai engineering], minutes_per_day: 60}\n",
+                ),
+            ],
+        ),
+    ];
+    for (id, files) in cases {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        assert_same(&home, &["teach", "next"], true, id);
+    }
+    let plugin = prepare_setup(&Setup {
+        id: "full-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[UTC, (".plaintext", ""), ("goals.yaml", SHORT_GOAL)],
+    });
+    assert_same(
+        &plugin,
+        &["teach", "next"],
+        true,
+        "teach.next with a plugin",
+    );
+    let deck = prepare_setup(&Setup {
+        id: "full-deck",
+        cli: &[],
+        files: &[
+            UTC,
+            (".plaintext", ""),
+            (
+                "tutor/decks/mine.yaml",
+                "cards:\n- {id: mine-1, question: Q, answer: A, topic: t, tags: []}\n",
+            ),
+            (
+                "tutor/card-meta.json",
+                "{\"suspended\": [\"mine-1\", \"unknown-card\"]}",
+            ),
+        ],
+    });
+    assert_same(
+        &deck,
+        &["teach", "improvements"],
+        true,
+        "teach.improvements own deck",
+    );
+}

@@ -13,12 +13,9 @@
 //! value Python would format, compare or parse differently. Python reads no machine role for `goals`.
 //!
 //! Served only in part, with the reason:
-//! - `teach.next`: the text form only for these steps: an approval an agent
-//!   waits on, no upcoming goal, a recent repeat mistake, and today's study
-//!   time used up or the first curriculum lesson or exercise (never when the
-//!   teacher would pick a drill or a card there). `--json` comes from the
-//!   whole teacher (`careerbrew_web::teach_view::current`), as `teach.complete`
-//!   does.
+//! - `teach.next`: the whole teacher
+//!   (`careerbrew_web::teach_view::current`), as `teach.complete` does, on a
+//!   corporate machine too.
 //! - `teach.complete`: every step, on a corporate machine too. It refuses
 //!   where the web view refuses, and for an exercise without the checkout's
 //!   Python. Standard input is read last, after every other refusal.
@@ -34,8 +31,8 @@
 //!   is `/dev/null`) while no item has a card or an attempt: the first
 //!   question prints, input ends, and nothing is recorded. Any answer read
 //!   from stdin stays in Python.
-//! - `teach.improvements`: recorded steps, attempts, mistakes and feedback.
-//!   Custom decks and card scheduling data need the full Python stats reader.
+//! - `teach.improvements`: recorded steps, attempts, mistakes, feedback and
+//!   the suspended cards of every deck.
 //!
 //! The small value helpers here are private copies of the ones in
 //! `rust20.rs`: step modules may not share code outside their own file.
@@ -103,16 +100,18 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name == "teach.complete" {
         return teach_complete(args, ctx, &vault, &terms);
     }
-    if name == "teach.next" && args.flag("json") {
-        return teach_next_json(&vault);
+    if name == "teach.next" {
+        if args.flag("json") {
+            return teach_next_json(&vault);
+        }
+        // `next: ...` and `why: ...` are one `say` text.
+        return super::said(teach_next(&vault)?, &terms, Said::One);
     }
     personal(&vault)?;
     let (out, how) = match name {
         "teach.feedback" => (feedback(args, &vault)?, Said::One),
         // One `say` per proposal, and no write.
         "teach.improvements" => (improvements(&vault)?, Said::Unknown),
-        // `next: ...` and `why: ...` are one `say` text.
-        "teach.next" => (teach_next(&vault)?, Said::One),
         "goals.set" | "goals.remove" | "goals.add-long-term" => (
             match not_owner(ctx) {
                 Some(refusal) => refusal,
@@ -278,19 +277,6 @@ fn mistakes(vault: &careerbrew_vault::transfer::Context) -> Option<Vec<Value>> {
 }
 
 fn improvements(vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
-    let sources = [
-        "tutor/card-state.json",
-        "tutor/card-reviews.jsonl",
-        "tutor/decks",
-        "tutor/private-explanations.yaml",
-    ];
-    if sources
-        .iter()
-        .any(|file| vault.root.join(file).try_exists().unwrap_or(true))
-        || std::env::var_os("CAREERBREW_PUBLIC_CARDS").is_some_and(|dir| !dir.is_empty())
-    {
-        return None;
-    }
     let repo = repo()?;
     zone_valid(vault)?;
     let _ = careerbrew_tutor::now();
@@ -333,12 +319,9 @@ fn improvements(vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> 
         }
     }
     if !suspended.is_empty() {
-        let public = careerbrew_tutor::public::load(&repo.join("knowledge/cards")).ok()?;
-        suspended.retain(|id| {
-            public
-                .iter()
-                .any(|card| card["id"].as_str() == Some(id.as_str()))
-        });
+        let public = public_cards(&repo)?;
+        let cards = careerbrew_tutor::cards::all_cards(&vault.root, &public).ok()?;
+        suspended.retain(|id| cards.contains_key(id));
     }
     let suspended = suspended.into_iter().collect::<Vec<_>>();
     let items = teacher::proposals(&steps, &attempts, &mistakes, &suspended, &written);
@@ -889,315 +872,12 @@ fn printable(text: &str) -> bool {
     !text.contains('\u{fffd}')
 }
 
-/// `approvals.pending()[:1]` after `validate_records`, or None where Python
-/// raises or reads the file differently.
-fn first_pending(vault: &careerbrew_vault::transfer::Context) -> Option<Option<String>> {
-    let path = vault.root.join("approvals.json");
-    let data = vault.store().read_json(&path, Canon::Null, false).ok()?;
-    if falsy(&data) {
-        return Some(None);
-    }
-    let Canon::List(items) = data else {
-        return None;
-    };
-    let mut seen = std::collections::BTreeSet::new();
-    let mut first = None;
-    for item in &items {
-        if !plain_map(item) {
-            return None;
-        }
-        let id = text(item, "id")?;
-        let status = text(item, "status")?;
-        let title = text(item, "title")?;
-        text(item, "at")?;
-        if !["pending", "approved", "rejected"].contains(&status) {
-            return None;
-        }
-        if status != "pending" {
-            text(item, "decided_at")?;
-        }
-        if !seen.insert(id.to_owned()) {
-            return None;
-        }
-        if status == "pending" && first.is_none() {
-            first = Some(title.to_owned());
-        }
-    }
-    Some(first)
-}
-
-/// `int((goal or {}).get("minutes_per_day") or DEFAULT_MINUTES)`, for the
-/// value shapes Python and this read the same way.
-fn budget(goal: Option<&Goal>) -> Option<i64> {
-    let Some(goal) = goal else {
-        return Some(90);
-    };
-    match get(&goal.raw, "minutes_per_day") {
-        None | Some(Canon::Null) => Some(90),
-        Some(Canon::Int(minutes)) => {
-            let minutes: i64 = minutes.to_string().parse().ok()?;
-            Some(if minutes == 0 { 90 } else { minutes })
-        }
-        Some(_) => None,
-    }
-}
-
-/// `YYYY-MM-DDTHH:MM:SS` then `+HH:MM` or `Z`: the stamp form
-/// `teacher._record` writes, which Python's `fromisoformat` and RFC 3339
-/// read as the same instant.
-fn utc_stamp_shape(stamp: &str) -> bool {
-    let b = stamp.as_bytes();
-    let digits = |range: std::ops::Range<usize>| b[range].iter().all(u8::is_ascii_digit);
-    let base = b.len() >= 20
-        && digits(0..4)
-        && b[4] == b'-'
-        && digits(5..7)
-        && b[7] == b'-'
-        && digits(8..10)
-        && b[10] == b'T'
-        && digits(11..13)
-        && b[13] == b':'
-        && digits(14..16)
-        && b[16] == b':'
-        && digits(17..19)
-        && &stamp[17..19] < "60";
-    base && match &b[19..] {
-        [b'Z'] => true,
-        [sign, h1, h2, b':', m1, m2] => {
-            matches!(sign, b'+' | b'-')
-                && [h1, h2, m1, m2].iter().all(|d| d.is_ascii_digit())
-                && &stamp[20..22] < "24"
-                && &stamp[23..25] < "60"
-        }
-        _ => false,
-    }
-}
-
-/// `_today_minutes()`, with the checks `summary()` needs too (it reads
-/// every today row's `seconds` and `kind`), or None where Python raises or
-/// could count another day.
-fn today_minutes(vault: &careerbrew_vault::transfer::Context) -> Option<i64> {
-    zone_valid(vault)?;
-    let tz = careerbrew_tutor::local_zone(&vault.root);
-    let today = careerbrew_teacher::now_local(&vault.root)
-        .with_timezone(&tz)
-        .date_naive();
-    let rows = vault
-        .store()
-        .read_jsonl(&vault.root.join("teach/steps.jsonl"), false)
-        .ok()?;
-    let mut seconds: i64 = 0;
-    for row in &rows {
-        if !plain_map(row) {
-            return None;
-        }
-        let at = text(row, "at")?;
-        if !utc_stamp_shape(at) {
-            return None;
-        }
-        let at = careerbrew_tutor::parse_at(at).ok()?;
-        if at.with_timezone(&tz).date_naive() != today {
-            continue;
-        }
-        let Some(Canon::Int(value)) = get(row, "seconds") else {
-            return None;
-        };
-        text(row, "kind")?;
-        let value: i64 = value.to_string().parse().ok()?;
-        seconds = seconds.checked_add(value)?;
-    }
-    Some(seconds.div_euclid(60))
-}
-
-fn next_text(title: &str, why: &str) -> Option<Outcome> {
-    ok(format!("next: {title}\nwhy: {why}\n"), 0)
-}
-
-/// Before the first attempt there are no solved exercises, retries or due
-/// reviews. New cards rank below lessons and exercises. Never execute code.
-fn first_curriculum_step(
-    vault: &careerbrew_vault::transfer::Context,
-    goal: &Goal,
-) -> Option<Outcome> {
-    use careerbrew_teacher::seams;
-    if goal.kind == "promotion"
-        || std::env::var_os("CAREERBREW_EXERCISES").is_some()
-        || std::env::var_os("CAREERBREW_PUBLIC_CARDS").is_some()
-    {
-        return None;
-    }
-    for path in [
-        "tutor/card-state.json",
-        "tutor/card-reviews.jsonl",
-        "tutor/card-meta.json",
-        "tutor/decks",
-        "tutor/private-explanations.yaml",
-        "tutor/exercise-attempts.jsonl",
-        "tutor/synced-solved.json",
-        "tutor/mistakes.jsonl",
-        "teach/drafts.json",
-        "teach/feedback.jsonl",
-    ] {
-        if vault.root.join(path).try_exists().ok()? {
-            return None;
-        }
-    }
-    let topics = match get(&goal.raw, "topics") {
-        Some(Canon::List(values)) => values
-            .iter()
-            .map(|item| match item {
-                Canon::Str(topic) => Some(topic.clone()),
-                _ => None,
-            })
-            .collect::<Option<Vec<_>>>()?,
-        _ => Vec::new(),
-    };
-    let ai = goal.kind != "promotion" && topics.iter().any(|t| t == seams::AI_TOPIC);
-    let mut patterns = topics
-        .into_iter()
-        .filter(|topic| seams::PATTERNS.contains(&topic.as_str()))
-        .collect::<Vec<_>>();
-    if ai {
-        if patterns.is_empty() {
-            patterns = seams::PATTERNS.iter().map(|p| (*p).to_owned()).collect();
-        }
-        patterns.splice(0..0, seams::AI_PATTERNS.iter().map(|p| (*p).to_owned()));
-    }
-    if goal.kind == "learn" && patterns.is_empty() {
-        return None;
-    }
-    let state = vault
-        .store()
-        .read_json(
-            &vault.root.join("teach/state.json"),
-            Canon::Map(Vec::new()),
-            false,
-        )
-        .ok()?;
-    if !plain_map(&state) || get(&state, "retry_later").is_some_and(|v| !falsy(v)) {
-        return None;
-    }
-    let catalog = seams::track_order(
-        seams::catalog(&repo()?.join("knowledge/exercises")).ok()?,
-        &patterns,
-    );
-    let ex = seams::preferred(&catalog, &patterns)?;
-    let pattern = ex["pattern"].as_str()?;
-    let known = match get(&state, "confirmed_patterns") {
-        None => false,
-        Some(Canon::List(items)) => items
-            .iter()
-            .any(|v| matches!(v, Canon::Str(s) if s == pattern)),
-        _ => return None,
-    };
-    if known {
-        let title = ex["title"].as_str()?;
-        let why = focus_why(goal)?;
-        let difficulty = ex["difficulty"].as_str()?;
-        return next_text(
-            title,
-            &format!("Next in the curriculum for {why}: {pattern}, {difficulty}."),
-        );
-    }
-    let name = careerbrew_teacher::teacher::lesson_name(&repo()?, pattern).ok()?;
-    next_text(
-        &format!("Lesson: {name}"),
-        &format!("You are about to start {pattern} exercises; learn the idea first."),
-    )
-}
-
 /// `careerbrew teach next` (text form), for the steps this serves.
 fn teach_next(vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
-    let goal = upcoming_goal(vault)?;
-    // Drills and new AI cards come from the full teacher. Ask it only where
-    // one can be due, so the other homes are read as before.
-    let may_study = goal.as_ref().is_some_and(|g| teaches_ai_goal(&g.raw))
-        || vault.root.join("out/reports").is_dir();
-    // A skipped lesson moves the order, which only the full teacher follows.
-    let skipped = vault
-        .store()
-        .read_jsonl(&vault.root.join("teach/steps.jsonl"), false)
-        .ok()?
-        .iter()
-        .any(|row| {
-            matches!(get(row, "kind"), Some(Canon::Str(k)) if k == "lesson")
-                && matches!(get(row, "outcome"), Some(Canon::Str(o)) if o == "skipped")
-        });
-    if (may_study || skipped) && goal.is_some() {
-        let current = full_teacher(vault)?;
-        if matches!(current.step["kind"].as_str(), Some("drill" | "card")) {
-            return None;
-        }
-        if skipped {
-            let title = current.step["title"].as_str()?;
-            if !printable(title) {
-                return None;
-            }
-            return next_text(title, current.step["why"].as_str()?);
-        }
-    }
-    // `goals.focus(goal)` runs first; an interview loop is rust-19's.
-    if let Some(goal) = &goal {
-        focus_why(goal)?;
-    }
-    let budget = budget(goal.as_ref())?;
-    if let Some(title) = first_pending(vault)? {
-        if !printable(&title) {
-            return None;
-        }
-        return next_text(
-            &format!("Approve or reject: {title}"),
-            "An agent is waiting for your decision.",
-        );
-    }
-    let Some(goal) = goal else {
-        return next_text(
-            "Set a goal first",
-            "Lessons and exercises follow your upcoming goal, and none is set yet.",
-        );
-    };
-    let rows = mistakes(vault)?;
-    if rows.iter().rev().take(5).any(|row| row["repeat"] == true) {
-        let state = vault
-            .store()
-            .read_json(&vault.root.join("teach/state.json"), Canon::Null, false)
-            .ok()?;
-        let alarm = match &state {
-            Canon::Null => "",
-            row if plain_map(row) => match get(row, "last_alarm") {
-                None => "",
-                Some(Canon::Str(at)) => at,
-                _ => return None,
-            },
-            _ => return None,
-        };
-        for row in rows
-            .iter()
-            .rev()
-            .take(5)
-            .filter(|row| row["repeat"] == true)
-        {
-            row["at"].as_str()?;
-        }
-        if let Some(rep) = teacher::recent_repeat(&rows, alarm) {
-            let step = teacher::mistake_step(rep);
-            let title = step["title"].as_str()?;
-            if !printable(title) {
-                return None;
-            }
-            return next_text(title, step["why"].as_str()?);
-        }
-    }
-    if today_minutes(vault)? < budget {
-        return first_curriculum_step(vault, &goal);
-    }
-    if !printable(&goal.title) {
-        return None;
-    }
-    next_text(
-        "That is today's study time. Well done.",
-        &format!("You used your {budget} minutes for {}.", goal.title),
-    )
+    let current = full_teacher(vault)?;
+    let title = current.step["title"].as_str()?;
+    let why = current.step["why"].as_str()?;
+    ok(format!("next: {title}\nwhy: {why}\n"), 0)
 }
 
 fn teaches_ai_goal(goal: &Canon) -> bool {

@@ -258,7 +258,9 @@ sync.import,"The sync bundle is invalid, so export a fresh bundle from the sourc
 sync.import;sync.export,Existing pairing or data paths fail validation or the transfer cannot be opened or saved,crates/cbcli/src/steps/rust06.rs::import;crates/cbcli/src/steps/rust06.rs::export,state,done,#1903
 sync.import;sync.export,"The pairing key or bundle path cannot be opened safely, so restore the key or choose an accessible path, with export outside the data folder.",crates/cbcli/src/steps/rust06.rs::import;crates/cbcli/src/steps/rust06.rs::export,state,refuse,
 sync.import;sync.export,"The pairing key file is invalid, so pair the machines again.",crates/cbcli/src/steps/rust06.rs::import;crates/cbcli/src/steps/rust06.rs::export,rare,refuse,
-teach.next;teach.complete;teach.feedback;teach.improvements,"Plugin exercises, interview focus or supported teaching milestones outside the native tutor",crates/cbcli/src/steps/rust21.rs::run,normal,port,#1836
+teach.next;teach.complete;teach.feedback;teach.improvements,"Plugin exercises, interview focus or supported teaching milestones outside the native tutor",crates/cbcli/src/steps/rust21.rs::run,normal,done,#1941
+teach.next;teach.complete;teach.feedback;teach.improvements,"A teaching, card or exercise record is damaged, so repair the file under teach/ or tutor/ and run the command again.",crates/cbcli/src/steps/rust21.rs::run,rare,refuse,
+teach.next;teach.complete;teach.feedback;teach.improvements,"An exercise step needs the Python in the checkout, so run uv sync and try again.",crates/cbcli/src/steps/rust21.rs::run,state,refuse,
 telemetry.record-install,Enabled install event recording,crates/cbcli/src/steps/rust02.rs::run,normal,port,#1835
 telemetry.record-install,"The install event flags are invalid, so rerun the installer.",crates/cbcli/src/steps/rust02.rs::run,rare,refuse,
 telemetry.send,Enabled send or queue dry run and JSON output,crates/cbcli/src/steps/rust02.rs::run,normal,port,#1835
