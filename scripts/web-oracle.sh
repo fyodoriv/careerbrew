@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # rust-tooling: build the web case driver and its native CLI sibling.
 set -euo pipefail
-pin=68d909adf4186a471dca151a6ae2c0f311d965e5
+pin=e5bfa3c5721f86fe9724adc404a463c28b19bca9
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 record=xtask/tests/fixtures/oracle/web.json
