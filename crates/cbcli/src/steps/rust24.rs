@@ -6882,6 +6882,152 @@ fn consent_offset(log: &Path) -> Option<usize> {
     }
 }
 
+/// What `telemetry.ask_on_start` does on this terminal.
+pub(super) enum StartQuestion {
+    /// Nothing to ask; `missing` when Python would log the absent key.
+    Skip { missing: bool },
+    /// Consent is unset and a key is here: ask after the start's writes.
+    Ask,
+}
+
+/// The question's conditions, read before any write. None hands the start
+/// to Python: a saved yes (it sends after the command), or settings or a
+/// role this cannot read for certain.
+pub(super) fn start_question(ctx: &Ctx) -> Option<StartQuestion> {
+    let skip = StartQuestion::Skip { missing: false };
+    if !telemetry_env_off()?.is_empty() {
+        return Some(skip);
+    }
+    let vault = vault_context()?;
+    let store = vault.store();
+    let settings = stored_settings(&store)?;
+    let saved = plain_map(&settings)?;
+    match get(saved, "telemetry_consent") {
+        Some(Canon::Str(answer)) if answer == "no" => return Some(skip),
+        Some(Canon::Str(answer)) if answer == "yes" => return None,
+        _ => {}
+    }
+    if get(saved, "telemetry") == Some(&Canon::Bool(false)) {
+        return Some(skip);
+    }
+    match posthog_refusal(ctx)? {
+        None => {}
+        Some(CORPORATE_POSTHOG_REFUSAL) => return Some(skip),
+        Some(_) => return None,
+    }
+    let (has_key, missing) = if std::env::var_os("CAREERBREW_POSTHOG_KEY").is_some() {
+        (telemetry_key()?.0, false)
+    } else {
+        telemetry_keychain_key()?
+    };
+    if !has_key {
+        return Some(StartQuestion::Skip { missing });
+    }
+    // A yes writes these: each must be readable before the start begins.
+    editable_settings(&ctx.root, &store)?;
+    json_map(&store, &ctx.root.join("telemetry.json"))?;
+    consent_offset(&ctx.root.join("logs/events.jsonl"))?;
+    Some(StartQuestion::Ask)
+}
+
+const TELEMETRY_QUESTION: &str = "Share anonymous usage counts? [y/n] ";
+
+/// `_ask_locked`: the question on stderr, at most once a day and three
+/// times. It never fails the start, as in Python.
+pub(super) fn ask_on_start(ctx: &Ctx) {
+    let _ = ask_locked(ctx);
+}
+
+fn ask_locked(ctx: &Ctx) -> Option<()> {
+    let lock = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(ctx.root.join("telemetry-ask.lock"))
+        .ok()?;
+    // Another terminal is asking now.
+    lock.try_lock().ok()?;
+    let vault = vault_context()?;
+    let store = vault.store();
+    let settings = stored_settings(&store)?;
+    if matches!(
+        get(plain_map(&settings)?, "telemetry_consent"),
+        Some(Canon::Str(answer)) if answer == "yes" || answer == "no"
+    ) {
+        return None;
+    }
+    let path = ctx.root.join("telemetry.json");
+    let mut state = json_map(&store, &path)?;
+    let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
+    let asked = match get(&state, "ask_count") {
+        Some(Canon::Int(n)) => n.to_string().parse::<u64>().ok()?,
+        Some(other) if truthy(other) => return None,
+        _ => 0,
+    };
+    if matches!(get(&state, "asked_day"), Some(Canon::Str(day)) if *day == today) || asked >= 3 {
+        return None;
+    }
+    put(&mut state, "asked_day", Canon::Str(today));
+    put(&mut state, "ask_count", Canon::Int((asked + 1).into()));
+    store
+        .write_json_if_changed(&path, &Canon::Map(state))
+        .ok()?;
+    eprint!(
+        "\ncareerbrew: share anonymous usage counts?\n  What is sent: {TELEMETRY_WHAT}.\n  What is never sent: {TELEMETRY_NEVER}.\n  Where it goes: {TELEMETRY_WHERE}.\n  See the exact request first: careerbrew telemetry send --dry-run\n  Change it any time: careerbrew telemetry on | off (or DO_NOT_TRACK=1)\n"
+    );
+    for _ in 0..3 {
+        eprint!("{TELEMETRY_QUESTION}");
+        let mut line = String::new();
+        std::io::stdin().read_line(&mut line).ok()?;
+        match line.trim().to_lowercase().as_str() {
+            "y" | "yes" => return answer_yes(ctx, &store, &path),
+            "n" | "no" => {
+                save_consent(ctx, &store, "no")?;
+                eprintln!(
+                    "Telemetry is off. Nothing is sent. Change it any time: careerbrew telemetry on"
+                );
+                return Some(());
+            }
+            "" => break,
+            _ => {}
+        }
+    }
+    eprintln!("No answer. Nothing is sent. Answer later: careerbrew telemetry on | off");
+    Some(())
+}
+
+fn save_consent(ctx: &Ctx, store: &Store, answer: &str) -> Option<()> {
+    let settings = editable_settings(&ctx.root, store)?;
+    edit_setting(
+        &ctx.root,
+        store,
+        &settings,
+        "telemetry_consent",
+        Some(Canon::Str(answer.into())),
+    )?;
+    emit(ctx, "config.set", &[("status", "ok")]);
+    Some(())
+}
+
+/// `set_consent("yes")`: the refusal of a destination, else the answer, the
+/// consent clock and the saved install numbers.
+fn answer_yes(ctx: &Ctx, store: &Store, path: &Path) -> Option<()> {
+    if let Some(why) = destination_refusal(ctx)? {
+        eprintln!("{why}");
+        return Some(());
+    }
+    save_consent(ctx, store, "yes")?;
+    accept_consent(store, path, &ctx.root.join("logs/events.jsonl"))?;
+    let state = json_map(store, path)?;
+    if !get(&state, "install_sent").is_some_and(truthy)
+        && matches!(get(&state, "install"), Some(Canon::Map(_)))
+        && ctx.env.caps.events_on
+    {
+        emit_install(ctx, store, path, "personal")?;
+    }
+    eprintln!("Thank you. Telemetry is on. Change it any time: careerbrew telemetry off");
+    Some(())
+}
+
 /// The consent clock follows events.utc_now even when the planner is pinned.
 /// Read the latest state again so an unrelated update survives the patch.
 fn accept_consent(store: &Store, path: &Path, log: &Path) -> Option<()> {

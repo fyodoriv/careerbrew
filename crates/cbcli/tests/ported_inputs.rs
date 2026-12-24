@@ -361,3 +361,61 @@ fn open_report_with_a_space_in_the_path_matches_python() {
     assert_eq!(mine, theirs);
     assert!(mine.2.contains("Career%20Reports"), "{mine:?}");
 }
+
+/// Runs a command on a new terminal and types `argv[1]` at the question.
+const ANSWER_PTY: &str = "import os, pty, sys\npid, fd = pty.fork()\nif pid == 0:\n    os.execv(sys.argv[2], sys.argv[2:])\nout = b''\nsent = False\nwhile True:\n    try:\n        chunk = os.read(fd, 65536)\n    except OSError:\n        break\n    if not chunk:\n        break\n    out += chunk\n    if not sent and b'[y/n] ' in out:\n        os.write(fd, (sys.argv[1] + '\\n').encode())\n        sent = True\n_, status = os.waitpid(pid, 0)\nsys.stdout.write(out.decode().replace('\\r\\n', '\\n'))\nsys.exit(os.waitstatus_to_exitcode(status))\n";
+
+/// The one-time telemetry question of a bare start reads, asks and saves as
+/// Python does; a second start after a no is served too.
+#[test]
+fn start_asks_the_telemetry_question_as_python_does() {
+    let args = ["start", "--no-watch", "--no-web", "--no-refresh"];
+    for answer in ["n", ""] {
+        let h = prepare_setup(&Setup {
+            id: "handover-start-question",
+            cli: &[],
+            files: &[PLAIN],
+        });
+        let venv = repo().join(".venv/bin/python");
+        let run = |native: bool| {
+            let mut cmd = Command::new(&venv);
+            cmd.arg("-c").arg(ANSWER_PTY).arg(answer);
+            if native {
+                cmd.arg(BIN).args(args);
+            } else {
+                cmd.arg(&venv).args(["-m", "careerbrew"]).args(args);
+            }
+            base(&mut cmd, &h);
+            cmd.env_remove("DO_NOT_TRACK")
+                .env("CAREERBREW_POSTHOG_KEY", "phc_canary")
+                .env("CAREERBREW_TELEMETRY_URL", "http://127.0.0.1:9");
+            if native {
+                cmd.env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+            } else {
+                cmd.env("CAREERBREW_NATIVE", "off");
+            }
+            let out = cmd.output().unwrap();
+            let text = String::from_utf8_lossy(&out.stdout).into_owned();
+            assert_eq!(out.status.code(), Some(0), "{answer:?}: {text}");
+            let asked = text.find("careerbrew: share").map(|from| {
+                let tail = &text[from..];
+                let end = tail.find("\nchange a default").or(tail.find("\npage: "));
+                tail[..end.unwrap_or(tail.len())].to_owned()
+            });
+            let state = std::fs::read_to_string(h.data.join("telemetry.json")).unwrap();
+            let settings = std::fs::read_to_string(h.data.join("settings.yaml")).unwrap();
+            (asked, state, settings)
+        };
+        restore(&h);
+        let theirs = run(false);
+        restore(&h);
+        let mine = run(true);
+        assert!(mine.0.is_some(), "{answer:?}: no question");
+        assert_eq!(mine, theirs, "{answer:?}");
+        if answer == "n" {
+            // Served again with the saved no, and no second question.
+            let again = run(true);
+            assert_eq!(again.0, None);
+        }
+    }
+}

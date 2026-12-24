@@ -426,16 +426,19 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
     // On a terminal: what `say` redacts in the link, and Python's telemetry
     // question.
-    let (link_terms, missing_key) = if ctx.terminal() {
-        let missing = no_question()?;
+    let (link_terms, asks) = if ctx.terminal() {
+        let asks = question(ctx)?;
         let terms = if want_web {
             Some(ctx.say_terms()?)
         } else {
             None
         };
-        (terms, missing)
+        (terms, asks)
     } else {
-        (None, false)
+        (
+            None,
+            super::super::rust24::StartQuestion::Skip { missing: false },
+        )
     };
 
     // `runs.start`.
@@ -650,9 +653,19 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             let _ = std::fs::remove_file(reports.join(format!("{old_id}.html")));
         }
     }
-    // Python's `key()` reports the Keychain secret it did not find.
-    if missing_key {
-        super::super::rust24::emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
+    match asks {
+        // Python's `key()` reports the Keychain secret it did not find.
+        super::super::rust24::StartQuestion::Skip { missing: true } => {
+            super::super::rust24::emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
+        }
+        super::super::rust24::StartQuestion::Skip { missing: false } => {}
+        // The link is on screen before the question, as in Python.
+        super::super::rust24::StartQuestion::Ask => {
+            print!("{link}");
+            link.clear();
+            let _ = std::io::Write::flush(&mut std::io::stdout());
+            super::super::rust24::ask_on_start(ctx);
+        }
     }
     emit_fields(
         &root,
@@ -673,24 +686,13 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     })
 }
 
-/// `telemetry.ask_on_start()` on a terminal stdout. None when it could ask:
-/// every stream is a terminal, no off switch is set and a key exists (saved
-/// answers, other files and limits are not read, so this hands over more
-/// often than Python asks). Otherwise whether the Keychain held no key.
-fn no_question() -> Option<bool> {
-    use super::super::rust24::{telemetry_env_off, telemetry_key, telemetry_keychain_key};
+/// Python asks only when stdin, stdout and stderr are all terminals.
+fn question(ctx: &Ctx) -> Option<super::super::rust24::StartQuestion> {
     use std::io::IsTerminal;
     if !(std::io::stdin().is_terminal() && std::io::stderr().is_terminal()) {
-        return Some(false);
+        return Some(super::super::rust24::StartQuestion::Skip { missing: false });
     }
-    if !telemetry_env_off()?.is_empty() {
-        return Some(false);
-    }
-    if std::env::var_os("CAREERBREW_POSTHOG_KEY").is_some() {
-        return (!telemetry_key()?.0).then_some(false);
-    }
-    let (has_key, missing) = telemetry_keychain_key()?;
-    (!has_key).then_some(missing)
+    super::super::rust24::start_question(ctx)
 }
 
 /// The watcher and web app state files a served home may hold.
@@ -701,6 +703,9 @@ const STATE_FILES: &[&str] = &[
     "day/web.json",
     "day/web.lock",
     "day/web-token.json",
+    "telemetry.json",
+    "telemetry.lock",
+    "telemetry-ask.lock",
 ];
 
 /// The settings keys a served `settings.yaml` may set beyond its example.
@@ -713,6 +718,8 @@ const START_KEYS: &[&str] = &[
     "work_end",
     "watch_interval_s",
     "watch_weekends",
+    "telemetry_consent",
+    "telemetry",
 ];
 
 /// `watch.start()` waits 50 times 0.1 s for a new watcher's lock.
@@ -745,6 +752,9 @@ fn start_settings(store: &Store<'_>, example: &str) -> Option<bool> {
             | ("start_watch" | "start_web" | "watch_weekends", Canon::Bool(_))
             | ("work_start" | "work_end", Canon::Str(_)) => true,
             ("web_server", Canon::Str(value)) => matches!(value.as_str(), "python" | "native"),
+            // The saved answer of the one-time question.
+            ("telemetry_consent", Canon::Str(value)) => matches!(value.as_str(), "yes" | "no"),
+            ("telemetry", Canon::Bool(_)) => true,
             _ => false,
         };
         if !ok || !START_KEYS.contains(&name.as_str()) {
