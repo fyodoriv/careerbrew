@@ -12869,3 +12869,5 @@ Native project list, rules, show and idle sync use the same terminal and plugin 
 Notification titles and work session listings honor the installed business reading policy in piped and terminal output.
 
 The work plan, standup report and saved day logs show business text according to the terminal and installed policy.
+
+Day handoff reads use terminal access or a plugin business reading grant, with the same redaction as Python for text views.

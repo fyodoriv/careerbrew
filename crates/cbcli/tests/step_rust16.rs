@@ -2583,7 +2583,7 @@ fn day_handoff_on_a_terminal_matches_python() {
 }
 
 #[test]
-fn day_handoff_on_a_terminal_refuses_with_a_plugin() {
+fn day_handoff_in_a_terminal_with_a_plugin_matches_python() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "handoff-tty-plugin",
@@ -2595,8 +2595,36 @@ fn day_handoff_on_a_terminal_refuses_with_a_plugin() {
         &["day", "handoff", "done", "h-absent"],
         &["day", "handoff", "show"],
     ] {
-        assert_refused_tty(&home, args, &format!("plugin {args:?}"));
+        assert_same_tty(&home, args, &format!("plugin {args:?}"));
     }
+}
+
+#[test]
+fn day_handoff_uses_the_plugin_business_grant() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "handoff-plugin-grant",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/handoff-2026-11-20.json",
+                r#"{"day":"2026-11-20","items":[{"id":"h-00000001","section":"waiting","text":"working on a synthetic handoff"}]}"#,
+            ),
+        ],
+    });
+    for args in [
+        &["day", "handoff", "show", "--today"][..],
+        &["day", "handoff", "show", "--today", "--json"],
+    ] {
+        assert!(assert_same(&home, args, true, "handoff business grant"));
+    }
+    let args = ["day", "handoff", "show", "--today"];
+    let got = observe(&home, &args, &Side::Native);
+    assert!(
+        got.stdout.contains("[REDACTED] on a synthetic handoff"),
+        "{got:?}"
+    );
 }
 
 #[test]

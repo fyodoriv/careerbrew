@@ -101,7 +101,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     {
         return None;
     }
-    if !matches!(name, "day.question.list" | "day.history") && ctx.plugins_grant_business() {
+    let uses_visibility = matches!(name, "day.question.list" | "day.history" | "day.handoff");
+    if !uses_visibility && ctx.plugins_grant_business() {
         return None;
     }
     if matches!(name, "day.loop" | "day.next" | "day.plan") {
@@ -3229,9 +3230,9 @@ fn with_live_promises(items: Vec<Canon>, promises: &[LivePromise]) -> Vec<Canon>
 }
 
 fn handoff(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
-    // A terminal with any plugin hands over, before `add` or `done` writes.
-    // Python cannot print stored text where stdout is not UTF-8.
-    if ctx.shows_business()? && !super::unowned::utf8_stdout() {
+    let show = ctx.business_visibility()?;
+    // Check output encoding before a write.
+    if show && !super::unowned::utf8_stdout() {
         return None;
     }
     let action = args.text("action")?;
@@ -3241,7 +3242,7 @@ fn handoff(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         "done" => super::said(handoff_done(ctx, section)?, terms, Said::One),
         // A reader: its lines are redacted in the guarded form.
         "show" => printed(
-            handoff_show(args, ctx)?,
+            handoff_show(args, ctx, show)?,
             terms,
             args.flag("json"),
             Said::Unknown,
@@ -3438,9 +3439,7 @@ fn handoff_promise_done(
     Some(out(format!("handoff: promise {name} done\n"), 0))
 }
 
-fn handoff_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // `show` hides text only when `may_show_business()` is false.
-    let show = ctx.shows_business()?;
+fn handoff_show(args: &Parsed, ctx: &Ctx, show: bool) -> Option<Outcome> {
     let root = ctx.root.as_path();
     pin_clock(root)?;
     let today = careerbrew_workday::today().to_string();
