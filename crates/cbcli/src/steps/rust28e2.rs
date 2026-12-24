@@ -121,7 +121,7 @@ fn odd_char(c: char) -> bool {
 /// Python reads a pin such as `2026-11-29T10:00+00:00`; the shared clock
 /// readers want its seconds.
 fn add_pin_seconds() {
-    let Ok(pin) = std::env::var("CAREERBREW_NOW") else {
+    let Ok(pin) = careerbrew_vault::clock::read() else {
         return;
     };
     if pin.len() == 22 && pin.is_ascii() && matches!(pin.as_bytes()[16], b'+' | b'-') {

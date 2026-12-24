@@ -294,7 +294,7 @@ pub fn start(
 }
 
 pub fn check(root: &Path, project_name: &str, pr: u64) -> Result<Value> {
-    let now = std::env::var_os("CAREERBREW_NOW");
+    let now = careerbrew_vault::clock::raw();
     check_at(root, project_name, pr, now.as_deref())
 }
 
@@ -343,7 +343,7 @@ pub fn runnable(repo: &Path, candidate: &Value, python: Option<&str>) -> Result<
     let dest = temp.path().join("clone");
     clone(repo, &dest, &parent, &sha, &tests)?;
     let command = command(&tests, &test_python(python, None)?);
-    let now = std::env::var_os("CAREERBREW_NOW");
+    let now = careerbrew_vault::clock::raw();
     let (before, _) = run(&dest, &command, now.as_deref())?;
     if before {
         return Ok((false, "the tests already pass before the PR".into()));

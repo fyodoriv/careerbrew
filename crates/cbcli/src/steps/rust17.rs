@@ -2603,7 +2603,7 @@ mod learnw {
 
     /// Runs `work` under the clock Python reads, then puts the pin back.
     fn pinned<T>(root: &Path, work: impl FnOnce() -> T) -> Option<T> {
-        let pin = std::env::var("CAREERBREW_NOW").ok();
+        let pin = careerbrew_vault::clock::read().ok();
         let ok = pin_clock(root).is_some();
         let out = ok.then(work);
         match &pin {
@@ -2884,7 +2884,7 @@ mod learnw {
             );
         }
         // The PR's tests get the clock this command was started with.
-        let now = std::env::var_os("CAREERBREW_NOW");
+        let now = careerbrew_vault::clock::raw();
         let check = || replay::check_at(root, project, pr, now.as_deref());
         let result = match pinned(root, check)? {
             Ok(result) => result,
