@@ -193,7 +193,8 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
                         }
                     }
                     Some("new-task") => {}
-                    Some("source" | "task-done" | "feed-task" | "feed-rule") if !group => {}
+                    Some("source" | "task-done" | "feed-task" | "feed-rule" | "goal") if !group => {
+                    }
                     Some("plugin") => {
                         let data = inbox::get(item, "data").ok_or(unavailable.clone())?;
                         if cstr(data, "plugin").is_none_or(str::is_empty) {
@@ -213,7 +214,7 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
         }
         Ok(())
     };
-    let validate = |plan: &inbox::Plan<'_>| -> Option<()> {
+    let validate = |plan: &inbox::Plan<'_>, goals: Option<Vec<Value>>| -> Option<()> {
         let utc = chrono::DateTime::parse_from_rfc3339(plan.decision_stamp())
             .ok()?
             .with_timezone(&chrono::Utc);
@@ -222,8 +223,8 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
         super::real::questions_in(&store, root, plan.items(), true)?;
         let tasks = plan.updated_tasks();
         let feed = plan.updated_feed();
-        if tasks.is_some() || feed.is_some() {
-            daylog_web::ready_with_changes(tasks, feed)?;
+        if tasks.is_some() || feed.is_some() || goals.is_some() {
+            daylog_web::ready_with_changes(tasks, feed, goals)?;
         }
         Some(())
     };
@@ -241,7 +242,8 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
             &shown,
             check,
             |plan| {
-                validate(plan).ok_or(Stop::Refuse("the group result cannot rebuild the day log"))
+                validate(plan, None)
+                    .ok_or(Stop::Refuse("the group result cannot rebuild the day log"))
             },
             &mut emit,
         );
@@ -294,8 +296,21 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
         let now = careerbrew_teacher::now_local(root);
         careerbrew_web::focus_views::day_housekeeping_in(&context, &now, &projects)?;
     }
-    validate(&plan)?;
+    let goal = if let Some(proposal) = plan.accepted_goal() {
+        let repo = crate::steps::rust21::repo()?;
+        Some(careerbrew_web::goals_act::prepare_inbox_goal(
+            &context, &repo, proposal,
+        )?)
+    } else {
+        None
+    };
+    validate(&plan, goal.as_ref().map(|goal| goal.goals()))?;
     let item = canon_j(item)?;
+    if let Some(goal) = goal {
+        if let Err(error) = goal.save(&context) {
+            return Some(error);
+        }
+    }
     if plan.commit(&mut emit).ok()?.is_err() {
         return Some((500, NOT_SAVED.into()));
     }

@@ -1055,7 +1055,7 @@ impl State {
         let answer = once(|| match path {
             "/api/config" => crate::views::config_post(&self.ctx, &parsed),
             "/api/drill/voice" => crate::drill_views::voice(&self.ctx, &parsed),
-            p if crate::work_rest::posts(p) => crate::work_rest::post(&self.ctx, p),
+            p if crate::work_rest::posts(p) => crate::work_rest::post(&self.ctx, &self.dist, p),
             p if p.starts_with("/api/actions/") => crate::actions_run::post(p, &parsed),
             p if p.starts_with("/api/watch/") && parsed.is_object() => {
                 crate::watch_acts::post(&self.ctx, p)

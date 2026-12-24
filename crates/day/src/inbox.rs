@@ -1381,6 +1381,7 @@ pub struct Plan<'s> {
     projects: Option<Pairs>,
     evidence: Vec<Canon>,
     feed_edit: Option<FeedEdit>,
+    goal: Option<Canon>,
     pub events: Vec<Event>,
     locks: Vec<(PathBuf, File)>,
     tasks_changed: bool,
@@ -1398,6 +1399,7 @@ impl<'s> Plan<'s> {
             projects: None,
             evidence: Vec::new(),
             feed_edit: None,
+            goal: None,
             events: Vec::new(),
             locks: Vec::new(),
             tasks_changed: false,
@@ -1793,6 +1795,7 @@ impl<'s> Plan<'s> {
         };
         let kind = cstr(&self.items[at], "kind").unwrap_or("").to_owned();
         match kind.as_str() {
+            GOAL if web => self.goal = Some(d),
             GOAL => {
                 return inbox_error(
                     "goal suggestions are approved in the web app only (careerbrew, then the Today view)"
@@ -2078,6 +2081,7 @@ impl<'s> Plan<'s> {
         self.projects_changed = false;
         self.evidence.clear();
         self.feed_edit = None;
+        self.goal = None;
         self.events.clear();
     }
 
@@ -2125,6 +2129,11 @@ impl<'s> Plan<'s> {
     /// Task records in the pending decision, still under the task lock.
     pub fn updated_tasks(&self) -> Option<&[Canon]> {
         self.tasks.as_deref().filter(|_| self.tasks_changed)
+    }
+
+    /// The goal proposal to save under the Goals queue lock before commit.
+    pub fn accepted_goal(&self) -> Option<&Canon> {
+        self.goal.as_ref()
     }
 
     /// The feed rows after applying a staged rule.

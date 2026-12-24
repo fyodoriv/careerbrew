@@ -467,8 +467,11 @@ fn study_blocks(
     repo: &Path,
     day: i64,
     days: i64,
+    queue: Option<&[serde_json::Value]>,
 ) -> Option<Vec<(i64, Vec<plan::Gate>)>> {
-    plain_goals(root)?;
+    if queue.is_none() {
+        plain_goals(root)?;
+    }
     let seams = careerbrew_teacher::seams::Seams {
         runner: Box::new(Unserved),
         loops: Box::new(Unserved),
@@ -482,7 +485,11 @@ fn study_blocks(
     let mut out = Vec::new();
     for d in day..day + days {
         let date = chrono::NaiveDate::parse_from_str(&plan::iso_day(d), "%Y-%m-%d").ok()?;
-        let blocks = careerbrew_teacher::goals::study_blocks(&teacher, Some(date)).ok()?;
+        let blocks = match queue {
+            Some(queue) => careerbrew_teacher::goals::study_blocks_for(&teacher, queue, Some(date)),
+            None => careerbrew_teacher::goals::study_blocks(&teacher, Some(date)),
+        }
+        .ok()?;
         let blocks = blocks
             .iter()
             .map(plan::Gate::study)
@@ -740,9 +747,15 @@ pub fn planner_with_sources(
             sources = Some(every);
         }
     }
-    if root.join(GOALS).exists() {
+    if root.join(GOALS).exists() || day_plan.goal_queue.is_some() {
         // After the prep gates, as `build` lists them.
-        for (d, blocks) in study_blocks(root, repo?, day_plan.day.0, day_plan.days)? {
+        for (d, blocks) in study_blocks(
+            root,
+            repo?,
+            day_plan.day.0,
+            day_plan.days,
+            day_plan.goal_queue.as_deref(),
+        )? {
             inputs.gates.entry(d).or_default().extend(blocks);
         }
     }
@@ -792,6 +805,8 @@ pub struct DayPlan {
     pub task_rows: Option<Vec<serde_json::Value>>,
     /// Feed rows after applying a staged Inbox rule.
     pub feed_rows: Option<Vec<serde_json::Value>>,
+    /// A goal queue staged before it is saved.
+    pub goal_queue: Option<Vec<serde_json::Value>>,
 }
 
 impl DayPlan {
@@ -805,6 +820,7 @@ impl DayPlan {
             remote_calendars: false,
             task_rows: None,
             feed_rows: None,
+            goal_queue: None,
         }
     }
 }

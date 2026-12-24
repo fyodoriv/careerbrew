@@ -282,10 +282,10 @@ fn decisions_with_open_proposals_match_python() {
 }
 
 #[test]
-fn task_and_feed_decisions_rebuild_the_log_as_python_does() {
+fn staged_inbox_decisions_rebuild_the_log_as_python_does() {
     let cases: Vec<Value> =
         serde_json::from_str(include_str!("fixtures/web_inbox_task_decisions.json")).unwrap();
-    assert_eq!(cases.len(), 7);
+    assert_eq!(cases.len(), 8);
     let record = fixture();
     for case in cases {
         compare_decision(&record, &case);

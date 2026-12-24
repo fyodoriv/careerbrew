@@ -52,10 +52,10 @@ pub fn posts(path: &str) -> bool {
 }
 
 /// The answer of one served POST; None forwards the request.
-pub fn post(ctx: &Context, path: &str) -> Option<Answer> {
+pub fn post(ctx: &Context, dist: &std::path::Path, path: &str) -> Option<Answer> {
     match target(path)? {
         ("promises", name, how) => promise_close(ctx, &crate::acts::unquote(name)?, how),
-        ("notifications", id, action) => notify_act(ctx, &crate::acts::unquote(id)?, action),
+        ("notifications", id, action) => notify_act(ctx, dist, &crate::acts::unquote(id)?, action),
         _ => None,
     }
 }
@@ -497,7 +497,7 @@ fn later(ctx: &Context, now: DateTime<FixedOffset>, minutes: i64) -> Option<Date
 }
 
 /// `notify.act(nid, action, via="ui")`, then `notify.view()`.
-fn notify_act(ctx: &Context, nid: &str, action: &str) -> Option<Answer> {
+fn notify_act(ctx: &Context, dist: &std::path::Path, nid: &str, action: &str) -> Option<Answer> {
     if !clock_ok(ctx) {
         return None;
     }
@@ -627,6 +627,13 @@ fn notify_act(ctx: &Context, nid: &str, action: &str) -> Option<Answer> {
                 let feed = decision.as_ref().and_then(inbox::Plan::updated_feed);
                 Ok(crate::views::notifications_in(ctx, &state, inbox, feed)?)
             };
+            if let Some(proposal) = decision.as_ref().and_then(inbox::Plan::accepted_goal) {
+                let repo = crate::tutor_views::repo(dist)?;
+                let goal = crate::goals_act::prepare_inbox_goal(ctx, &repo, proposal)?;
+                if let Err(failure) = goal.save(ctx) {
+                    return Some(Err(failure));
+                }
+            }
             if let Some(plan) = &mut decision {
                 if let Err(failure) = commit_notice(ctx, plan)? {
                     return Some(Err(failure));
@@ -674,12 +681,6 @@ fn plan_notice<'s>(
             return Err(inbox::Stop::Refuse(
                 "a suggestion already decided in the inbox",
             ));
-        }
-        // The UI can approve a goal, which the terminal decision does not apply.
-        if action == inbox::Action::AcceptWeb
-            && item.and_then(|item| inbox::cstr(item, "kind")) == Some("goal")
-        {
-            return Err(inbox::Stop::Refuse("a suggestion approving a goal"));
         }
         Ok(())
     };

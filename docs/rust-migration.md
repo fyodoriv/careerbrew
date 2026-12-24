@@ -12920,6 +12920,8 @@ Career-ops application history accepts UTF-8 names and notes with Windows line e
 
 Accepting a feed rule in Today or Notifications stages the recalculated feed under its lock. The new rule keeps the owner’s existing comments and takes priority. Rust builds the next view from the staged feed before saving it.
 
+Accepting a learning goal in Today or Notifications uses the same queue edit as the Goals page. Rust prepares the new queue and daily plan before it saves. Today also checks the day log with the staged study blocks.
+
 The Jobs strategy ignores liveness rows without a supported timestamp or verdict. The newest valid verdict still controls the posting.
 
 ## Feed and connector input audit (#1833)

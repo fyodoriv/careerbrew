@@ -258,12 +258,14 @@ pub(super) fn save_web<T>(
     remote_calendars: bool,
     task_rows: Option<Vec<Value>>,
     feed_rows: Option<Vec<Value>>,
+    goal_queue: Option<Vec<Value>>,
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
     let mut today = DayPlan::new(wall);
     today.remote_calendars = remote_calendars;
     today.task_rows = task_rows;
     today.feed_rows = feed_rows;
+    today.goal_queue = goal_queue;
     save(ctx, today, false, true, None, &|_| false, check)
 }
 
