@@ -280,7 +280,7 @@ pub(super) fn prepare_source(
     }
     match refresh {
         Some((expected, _)) if name != expected || local_text != source => return None,
-        None if !matches!(mode, SourceMode::LocalAdd) && !absent(&plugins.join(&name)) => {
+        None if !deploy && !absent(&plugins.join(&name)) => {
             return None;
         }
         _ => {}
@@ -378,6 +378,41 @@ fn settings_after(
 }
 
 impl Prepared {
+    /// Select a registered replacement and preserve an independently edited install.
+    /// The caller holds the plugin lock for the check and installation.
+    pub(super) fn replace_installed(
+        &mut self,
+        ctx: &Ctx,
+        installed: &mut InstalledState,
+    ) -> Option<Result<bool, &'static str>> {
+        let replaced = installed
+            .plugins
+            .iter()
+            .position(|plugin| plugin.name == self.name);
+        if let Some(index) = replaced {
+            let prior = &installed.plugins[index];
+            if plugins::tree_hash(&prior.root).ok()?.as_str()
+                != prior.entry.get("tree_sha256")?.as_str()?
+            {
+                return Some(Err("the installed plugin has local changes; review them before replacing the installed copy"));
+            }
+            self.refresh_first_install = Some(
+                prior
+                    .entry
+                    .get("first_installed_at")
+                    .or_else(|| prior.entry.get("installed_at"))?
+                    .as_str()?
+                    .to_owned(),
+            );
+            installed.plugins.remove(index);
+            Some(Ok(true))
+        } else if absent(&ctx.root.join("plugins").join(&self.name)) {
+            Some(Ok(false))
+        } else {
+            None
+        }
+    }
+
     fn check_command_conflicts(&self) -> Result<(), String> {
         if self.commands.is_empty() {
             return Ok(());
@@ -864,31 +899,12 @@ pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         SourceMode::LocalAdd,
     )?;
     let current_plugins = installed.plugins.clone();
-    let replaced = installed
-        .plugins
-        .iter()
-        .position(|plugin| plugin.name == prepared.name);
-    if let Some(index) = replaced {
-        let prior = installed.plugins.remove(index);
-        if plugins::tree_hash(&prior.root).ok()?.as_str()
-            != prior.entry.get("tree_sha256")?.as_str()?
-        {
-            return ctx.python_error("plugin.add", "pluginerror",
-                "the installed plugin has local changes; review them before replacing the installed copy");
-        }
-        prepared.refresh_first_install = Some(
-            prior
-                .entry
-                .get("first_installed_at")
-                .or_else(|| prior.entry.get("installed_at"))?
-                .as_str()?
-                .to_owned(),
-        );
-    } else if !absent(&ctx.root.join("plugins").join(&prepared.name)) {
-        return None;
-    }
+    let replaced = match prepared.replace_installed(ctx, &mut installed)? {
+        Ok(replaced) => replaced,
+        Err(message) => return ctx.python_error("plugin.add", "pluginerror", message),
+    };
     let mut prepared = prepared.with_installed(ctx, &store, installed)?;
-    let deployment = if replaced.is_some() {
+    let deployment = if replaced {
         prepared.plan_redeployment(&vault, &current_plugins)
     } else {
         prepared.plan_deployment(&vault)

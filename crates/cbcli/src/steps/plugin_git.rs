@@ -373,7 +373,7 @@ pub(super) fn install(
     let lock_path = careerbrew_setup::plugins::lock_path(&ctx.root);
     let _guard = careerbrew_vault::lock::acquire_parent(&lock_path).ok()?;
     let mut installed = plugin_install::read_installed(&ctx.root, &store)?;
-    let current_plugins = existing.as_ref().map(|_| installed.plugins.clone());
+    let current_plugins = installed.plugins.clone();
     let refresh = if let Some(old) = &existing {
         let index = installed
             .plugins
@@ -406,10 +406,18 @@ pub(super) fn install(
             include_history: release.is_none(),
             deploy: true,
         },
-    )?
-    .with_installed(ctx, &store, installed)?;
-    let deployment = if let Some(current) = current_plugins {
-        prepared.plan_redeployment(&vault, &current)
+    )?;
+    let replaced = if existing.is_some() {
+        true
+    } else {
+        match prepared.replace_installed(ctx, &mut installed)? {
+            Ok(replaced) => replaced,
+            Err(message) => return failed(message),
+        }
+    };
+    let mut prepared = prepared.with_installed(ctx, &store, installed)?;
+    let deployment = if replaced {
+        prepared.plan_redeployment(&vault, &current_plugins)
     } else {
         prepared.plan_deployment(&vault)
     };

@@ -653,6 +653,14 @@ printf '# Synthetic helper\n' > "$target/helper.md"
     let data = std::fs::read_to_string(h.data.join("agentbrew/Agentfile.yaml")).unwrap();
     assert!(data.contains("remote-command/helper.md"));
     prepare(&h, &args);
+    let relocated = ["plugin", "add", "ssh://example.com/relocated.git"];
+    assert!(assert_same(
+        &h,
+        &relocated,
+        true,
+        "re-add a remote command plugin"
+    ));
+    prepare(&h, &relocated);
     assert_same(&h, &["plugin", "refresh"], true, "refresh remote commands");
 
     let source = h.home.join("local-companion");
