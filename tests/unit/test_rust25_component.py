@@ -1414,6 +1414,28 @@ def test_step_data_rust_does_not_read_goes_to_python(candidate: Path, tmp_path: 
     assert _teach_native(candidate, env, status=True) != "200"
 
 
+_DECIDED = json.dumps([{"id": "ap1", "title": "Send the draft", "detail": "", "by": "agent", "at": "2026-11-20T08:00:00+00:00", "status": "approved", "note": ""}])
+_REFUSED = {
+    "drill-blank": ({"kind": "drill", "drill": {"id": "any", "criteria": []}}, {"answer": "   ", "met": []}, {}),
+    "approve-decided": ({"kind": "approve", "approval": {"id": "ap1"}}, {"decision": "approved"}, {"approvals.json": _DECIDED}),
+}
+
+
+@pytest.mark.parametrize("name", sorted(_REFUSED))
+def test_teach_complete_refuses_as_python_does_and_writes_nothing(candidate: Path, tmp_path: Path, name: str) -> None:
+    """#1836: a blank drill answer and an approval decided in another tab never reach Python."""
+    step, result, files = _REFUSED[name]
+    body = json.dumps({"step": step, "result": result})
+    env = synthetic_env(tmp_path)
+    _teach_setup(env, "teach-no-goal")
+    _teach_files(env, files)
+    before = _done_files(env)
+    code = "import json, sys; from careerbrew import server\ntry:\n    server.post('/api/teach/complete', json.loads(sys.argv[1]))\nexcept ValueError:\n    print('refused')"
+    assert run([sys.executable, "-B", "-c", code, body], env).strip() == "refused"
+    assert _teach_native(candidate, env, status=True, sent=body) == "400"
+    assert _done_files(env) == before
+
+
 _DONE_FILES = ("approvals.json", "teach/steps.jsonl", "teach/state.json", "teach/explanations.jsonl", "tutor/decks/mine.yaml", "tutor/decks/mistakes.yaml", "tutor/mistakes.jsonl", "tutor/exercise-attempts.jsonl", "jobs/applications.jsonl")
 _DUPLICATE = "def contains_duplicate(nums):\n    return {answer}\n"
 _EXERCISE = {"kind": "exercise", "exercise": {"id": "contains-duplicate", "hints": []}}

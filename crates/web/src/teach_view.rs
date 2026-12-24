@@ -459,9 +459,8 @@ fn ready(ctx: &careerbrew_teacher::Ctx, step: &Value, result: &Value) -> Option<
             let id = step["drill"]["id"].as_str()?;
             let met = result["met"].as_array()?;
             let known = step["drill"]["criteria"].as_array()?;
-            result["answer"]
-                .as_str()
-                .is_some_and(|answer| !answer.trim().is_empty())
+            // A blank answer is refused by the teacher before any write.
+            (result["answer"].is_null() || result["answer"].is_string())
                 && met
                     .iter()
                     .all(|m| known.iter().any(|c| m.is_string() && c["id"] == *m))
@@ -471,8 +470,11 @@ fn ready(ctx: &careerbrew_teacher::Ctx, step: &Value, result: &Value) -> Option<
             let id = step["approval"]["id"].as_str()?;
             matches!(result["decision"].as_str(), Some("approved" | "rejected"))
                 && result.get("note").is_none_or(Value::is_string)
-                && teacher::pending(ctx)
+                // Another tab can have decided it: the teacher then refuses
+                // before any write.
+                && careerbrew_teacher::read_json(&ctx.root, "approvals.json", json!([]))
                     .ok()?
+                    .as_array()?
                     .iter()
                     .any(|row| row["id"] == id)
         }
