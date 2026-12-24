@@ -768,3 +768,68 @@ fn telemetry_send_stops_when_consent_is_withdrawn() {
     let cursor = format!("\"offset\": {}", row.len() * 500);
     assert!(state.contains(&cursor), "{state}");
 }
+
+/// A `start` with a saved yes and no terminal makes the day's one send.
+#[test]
+fn start_without_a_terminal_makes_the_daily_send() {
+    use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "handover-start-daily-send",
+        cli: &[&["init"]],
+        files: &[
+            PLAIN,
+            ZONE,
+            (
+                "telemetry.json",
+                "{\"telemetry_consent_time\": \"2026-01-01T00:00:00+00:00\", \"offset\": 0}\n",
+            ),
+        ],
+    });
+    restore(&h);
+    let settings = h.data.join("settings.yaml");
+    let text = std::fs::read_to_string(&settings).unwrap_or_default();
+    std::fs::write(&settings, format!("{text}telemetry_consent: 'yes'\n")).unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let (sent, received) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut reader = BufReader::new(stream.unwrap());
+            let mut length = 0;
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                    length = value.trim().parse().unwrap();
+                }
+                if line.trim().is_empty() {
+                    break;
+                }
+            }
+            let mut body = vec![0; length];
+            reader.read_exact(&mut body).unwrap();
+            sent.send(String::from_utf8(body).unwrap()).unwrap();
+            let answer = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
+            reader.get_mut().write_all(answer).unwrap();
+        }
+    });
+    let start = || {
+        let mut cmd = Command::new(BIN);
+        cmd.args(["start", "--no-web", "--no-watch", "--no-refresh"]);
+        base(&mut cmd, &h);
+        cmd.env("DO_NOT_TRACK", "0")
+            .env("CAREERBREW_POSTHOG_KEY", "phc_synthetic0000")
+            .env("CAREERBREW_TELEMETRY_URL", &url)
+            .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+        let out = cmd.output().unwrap();
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        assert_eq!(out.status.code(), Some(0), "{text}");
+    };
+    start();
+    let bodies: Vec<String> = received.try_iter().collect();
+    assert_eq!(bodies.len(), 1, "one send");
+    assert!(bodies[0].contains("cli.run"), "{}", bodies[0]);
+    start();
+    assert_eq!(received.try_iter().count(), 0, "one try a day");
+}

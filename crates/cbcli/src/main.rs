@@ -115,6 +115,10 @@ fn main() {
             Some(command) => events::emit_command(&env.caps, command, outcome.code == 0, ms),
             None => events::emit(&env.caps, ms),
         }
+        // After the `cli.run` row, as `cli.main` does.
+        if outcome.code == 0 && careerbrew_cli::command_name(&args) == Some("start") {
+            careerbrew_cli::steps::daily_send(&env);
+        }
     }
     // `--version` and `where` never reach Python, and launchers ask them often.
     if args != ["--version"]

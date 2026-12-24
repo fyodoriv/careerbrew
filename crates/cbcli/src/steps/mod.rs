@@ -367,6 +367,23 @@ pub fn present_notification(id: &str, env: &Env) -> bool {
     .is_ok()
 }
 
+/// Python's `telemetry.maybe_send()` after a command; it never fails.
+pub fn daily_send(env: &Env) {
+    let Ok(reg) = Registry::load() else {
+        return;
+    };
+    let Ok(root) = careerbrew_live::root() else {
+        return;
+    };
+    let ctx = Ctx {
+        env,
+        root,
+        reg: &reg,
+        reason: Default::default(),
+    };
+    rust24::daily_send(&ctx);
+}
+
 /// Every route key a step module serves.
 pub fn commands() -> impl Iterator<Item = &'static str> {
     STEPS.iter().flat_map(|step| step.commands.iter().copied())

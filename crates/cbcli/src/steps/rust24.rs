@@ -6609,10 +6609,16 @@ fn plugin_sink_named() -> Option<bool> {
 
 /// The PostHog half of `telemetry send`; a company sink ran before this.
 pub(super) fn telemetry_send(ctx: &Ctx, dry: bool, json_only: bool) -> Option<Outcome> {
-    telemetry_or_refuse(ctx, |ctx| send_of(ctx, dry, json_only))
+    telemetry_or_refuse(ctx, |ctx| send_of(ctx, dry, json_only, None))
 }
 
-fn send_of(ctx: &Ctx, dry: bool, json_only: bool) -> Option<Outcome> {
+/// `total` is the daily send's time limit; the rest waits for the next send.
+fn send_of(
+    ctx: &Ctx,
+    dry: bool,
+    json_only: bool,
+    total: Option<std::time::Duration>,
+) -> Option<Outcome> {
     let terms = ctx.say_terms()?;
     let done = |stdout: String, code: i32| {
         let out = Outcome {
@@ -6647,29 +6653,6 @@ fn send_of(ctx: &Ctx, dry: bool, json_only: bool) -> Option<Outcome> {
         accept_consent(&store, &path, &log)?;
         state = json_map(&store, &path)?;
     }
-    let lookup = || -> Option<(Option<String>, bool)> {
-        let from_env = std::env::var("CAREERBREW_POSTHOG_KEY");
-        let value = match from_env {
-            Ok(value) => Ok(value),
-            Err(std::env::VarError::NotPresent) => {
-                careerbrew_sources::transport::secret("keychain:posthog_key")
-            }
-            Err(std::env::VarError::NotUnicode(_)) => return None,
-        };
-        let (value, missing) = match value {
-            Ok(value) => (value, false),
-            Err(error) if error.class == "MissingSecretError" => (String::new(), true),
-            Err(error) if matches!(error.class, "SecretError" | "OSError") => {
-                (String::new(), false)
-            }
-            Err(_) => return None,
-        };
-        let body = value.strip_suffix('\n').unwrap_or(&value);
-        let ok = body.strip_prefix("phc_").is_some_and(|rest| {
-            !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_alphanumeric())
-        });
-        Some((ok.then_some(value), missing))
-    };
     let miss = |missing: bool| {
         if missing {
             emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
@@ -6702,7 +6685,7 @@ fn send_of(ctx: &Ctx, dry: bool, json_only: bool) -> Option<Outcome> {
     if dry {
         let (items, _) = pending_events(&state, &log, &install)?;
         let (key, missing) = if blocked.is_empty() {
-            lookup()?
+            send_key()?
         } else {
             (None, false)
         };
@@ -6738,7 +6721,7 @@ fn send_of(ctx: &Ctx, dry: bool, json_only: bool) -> Option<Outcome> {
     if !blocked.is_empty() {
         return done(format!("nothing sent: {blocked}\n"), 0);
     }
-    let (key, missing) = lookup()?;
+    let (key, missing) = send_key()?;
     let Some(key) = key else {
         miss(missing);
         return done(format!("nothing sent: {TELEMETRY_NO_KEY}\n"), 0);
@@ -6790,7 +6773,14 @@ fn send_of(ctx: &Ctx, dry: bool, json_only: bool) -> Option<Outcome> {
         )
     };
     let mut sent = 0;
+    let deadline = total.map(|total| std::time::Instant::now() + total);
     for (index, chunk) in items.chunks(500).enumerate() {
+        let wait = deadline.map_or(std::time::Duration::from_secs(10), |end| {
+            end.saturating_duration_since(std::time::Instant::now())
+        });
+        if wait.is_zero() {
+            break;
+        }
         let batch: Vec<_> = chunk.iter().map(|(e, _)| e.clone()).collect();
         let body = spaced_json(&serde_json::json!({"api_key": key, "batch": batch}));
         match gate() {
@@ -6799,7 +6789,7 @@ fn send_of(ctx: &Ctx, dry: bool, json_only: bool) -> Option<Outcome> {
             None => return fail("OSError"),
         }
         let posted = transport
-            .within(std::time::Duration::from_secs(10))
+            .within(wait)
             .post_text(&endpoint, &agent, &body, hosts.as_deref());
         if let Err(error) = posted {
             return fail(if error.status.is_some() {
@@ -6834,6 +6824,216 @@ fn send_of(ctx: &Ctx, dry: bool, json_only: bool) -> Option<Outcome> {
         ],
     );
     done(format!("sent {sent} event(s)\n"), 0)
+}
+
+/// `telemetry.resolve_key()`: a valid key, and whether the Keychain entry is
+/// missing.
+fn send_key() -> Option<(Option<String>, bool)> {
+    let value = match std::env::var("CAREERBREW_POSTHOG_KEY") {
+        Ok(value) => Ok(value),
+        Err(std::env::VarError::NotPresent) => {
+            careerbrew_sources::transport::secret("keychain:posthog_key")
+        }
+        Err(std::env::VarError::NotUnicode(_)) => return None,
+    };
+    let (value, missing) = match value {
+        Ok(value) => (value, false),
+        Err(error) if error.class == "MissingSecretError" => (String::new(), true),
+        Err(error) if matches!(error.class, "SecretError" | "OSError") => (String::new(), false),
+        Err(_) => return None,
+    };
+    let body = value.strip_suffix('\n').unwrap_or(&value);
+    let ok = body
+        .strip_prefix("phc_")
+        .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_alphanumeric()));
+    Some((ok.then_some(value), missing))
+}
+
+/// `telemetry.maybe_send()`: at most one try a day, only after a yes and with
+/// a key, three seconds in all. It never fails the command.
+pub(super) fn daily_send(ctx: &Ctx) {
+    let _ = daily(ctx);
+}
+
+fn daily(ctx: &Ctx) -> Option<()> {
+    if !telemetry_env_off()?.is_empty() {
+        return None;
+    }
+    let vault = vault_context()?;
+    let store = vault.store();
+    let now = super::rust18::py_now(ctx)
+        .map(|at| at.date_naive())
+        .unwrap_or_else(|| chrono::Local::now().date_naive());
+    let path = ctx.root.join("telemetry.json");
+    let state = json_map(&store, &path)?;
+    let today = now.to_string();
+    if matches!(get(&state, "last_attempt_day"), Some(Canon::Str(day)) if *day == today) {
+        return None;
+    }
+    let settings = stored_settings(&store)?;
+    let settings = plain_map(&settings)?;
+    let refusal = destination_refusal(ctx)?;
+    // A yes saved with `config set` has no time yet: Python stamps one.
+    if refusal.is_none()
+        && matches!(get(settings, "telemetry_consent"), Some(Canon::Str(a)) if a == "yes")
+        && !get(&state, "telemetry_consent_time").is_some_and(truthy)
+    {
+        make_dirs(&ctx.root, &["logs"])?;
+        accept_consent(&store, &path, &ctx.root.join("logs/events.jsonl"))?;
+    }
+    let state = json_map(&store, &path)?;
+    let consent = telemetry_consent(refusal.is_some(), settings, &state)?;
+    if !telemetry_blocked(refusal, role_consent(ctx, consent)?)?.is_empty() {
+        return None;
+    }
+    let patch = |name: &str, value: String| -> Option<()> {
+        let mut state = json_map(&store, &path)?;
+        put(&mut state, name, Canon::Str(value));
+        store
+            .write_json_if_changed(&path, &Canon::Map(state))
+            .ok()?;
+        Some(())
+    };
+    patch("last_attempt_day", today)?;
+    let (key, missing) = send_key()?;
+    if missing {
+        emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
+    }
+    key?;
+    // `_record_upgrade`: the first version seen is only the baseline.
+    let version = events::version();
+    let release = |text: &str| {
+        let parts: Vec<&str> = text.split('.').collect();
+        parts.len() == 3
+            && parts
+                .iter()
+                .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+    };
+    let seen = match get(&state, "last_version") {
+        Some(Canon::Str(seen)) => Some(seen.clone()),
+        _ => None,
+    };
+    if seen.as_deref() != Some(version) && release(version) {
+        if let Some(seen) = seen.filter(|seen| release(seen)) {
+            emit_json(
+                ctx,
+                "careerbrew.upgrade",
+                &[("from_version", quoted(&seen)), ("story", quoted("us-89"))],
+            );
+        }
+        patch("last_version", version.to_owned())?;
+    }
+    record_week(ctx, &vault, &state, &patch);
+    send_of(ctx, false, false, Some(std::time::Duration::from_secs(3)))?;
+    Some(())
+}
+
+/// `_record_week`: the counts of the last finished ISO week, once, and only
+/// for a whole week after the current yes. A count that cannot be read is
+/// left out.
+fn record_week(
+    ctx: &Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+    state: &Pairs,
+    patch: &dyn Fn(&str, String) -> Option<()>,
+) -> Option<()> {
+    use careerbrew_reports::review::{Clock, Reader};
+    use chrono::{Datelike, Duration};
+    if !ctx.env.caps.events_on {
+        return None;
+    }
+    let clock = Clock::now(&ctx.root)?;
+    let today = clock.date();
+    let start = today - Duration::days(i64::from(today.weekday().num_days_from_monday()) + 7);
+    let end = start + Duration::days(7);
+    let week = format!(
+        "{}-W{:02}",
+        start.iso_week().year(),
+        start.iso_week().week()
+    );
+    if matches!(get(state, "week_recorded"), Some(Canon::Str(done)) if *done == week) {
+        return None;
+    }
+    let Some(Canon::Str(yes)) = get(state, "telemetry_consent_time") else {
+        return None;
+    };
+    let accepted = chrono::DateTime::parse_from_rfc3339(yes).ok()?;
+    let monday = start
+        .and_hms_opt(0, 0, 0)?
+        .and_local_timezone(*clock.at.offset())
+        .single()?;
+    if monday < accepted {
+        return None;
+    }
+    let reader = Reader {
+        store: vault.store(),
+        root: ctx.root.clone(),
+    };
+    let text = |row: &[(Canon, Canon)], name: &str| -> Option<String> {
+        row.iter().find_map(|(key, value)| match (key, value) {
+            (Canon::Str(key), Canon::Str(value)) if key == name => Some(value.clone()),
+            _ => None,
+        })
+    };
+    let in_week = |row: &Pairs, name: &str| {
+        text(row, name)
+            .and_then(|stamp| clock.local_day(&stamp).ok().flatten())
+            .is_some_and(|day| start <= day && day < end)
+    };
+    let rows = |rel: &str| reader.rows(&reader.path(rel));
+    let days = rows("logs/events.jsonl").map(|rows| {
+        rows.iter()
+            .filter(|row| {
+                text(row, "event").as_deref() == Some("cli.run")
+                    && text(row, "command").is_some_and(|command| {
+                        careerbrew_reports::allowlists::USER_COMMANDS.contains(&command.as_str())
+                    })
+                    && in_week(row, "ts")
+            })
+            .filter_map(|row| text(row, "ts")?.get(..10).map(str::to_owned))
+            .collect::<std::collections::BTreeSet<_>>()
+            .len()
+    });
+    let cards = rows("tutor/card-reviews.jsonl")
+        .map(|rows| rows.iter().filter(|row| in_week(row, "at")).count());
+    let exercises = rows("tutor/exercise-attempts.jsonl").map(|rows| {
+        rows.iter()
+            .filter(|row| get(row, "correct").is_some_and(truthy) && in_week(row, "at"))
+            .filter_map(|row| text(row, "exercise"))
+            .collect::<std::collections::BTreeSet<_>>()
+            .len()
+    });
+    let work_days = std::fs::read_dir(ctx.root.join("day")).map_or(0, |entries| {
+        let (from, to) = (start.to_string(), end.to_string());
+        entries
+            .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+            .filter_map(|name| {
+                Some(
+                    name.strip_prefix("work-")?
+                        .strip_suffix(".json")?
+                        .to_owned(),
+                )
+            })
+            .filter(|day| day.len() == 10 && *day >= from && *day < to)
+            .count()
+    });
+    let evidence = rows("work/evidence.jsonl")
+        .map(|rows| rows.iter().filter(|row| in_week(row, "at")).count());
+    let mut fields = vec![("story", quoted("us-89"))];
+    let counts = [
+        ("days_active", days),
+        ("cards_reviewed", cards),
+        ("exercises_solved", exercises),
+        ("work_days_started", Some(work_days)),
+        ("evidence_items", evidence),
+    ];
+    for (name, count) in counts {
+        if let Some(count) = count {
+            fields.push((name, count.to_string()));
+        }
+    }
+    emit_json(ctx, "careerbrew.week", &fields);
+    patch("week_recorded", week)
 }
 
 /// `telemetry status`. It writes a random install id when none is saved.
