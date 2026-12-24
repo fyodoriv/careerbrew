@@ -1696,17 +1696,25 @@ impl<'s> Plan<'s> {
             return Err(unsupported);
         }
         use careerbrew_feed::feed;
-        self.lock(feed::feed_dir(&self.root).join(".lock"))?;
-        let asks = feed::open_asks(&self.root, None, false)
-            .map_err(|_| Stop::Refuse("the current feed asks cannot be read"))?;
-        let current = asks
-            .iter()
-            .find(|row| row["id"] == event && row.get("agent_analysis").is_some());
-        if current.is_none_or(|row| row["title"] != title || row["project"] != project) {
-            return inbox_error(
-                "feed analysis changed; refresh suggestions before accepting".to_owned(),
-            );
-        }
+        let root = self.root.clone();
+        let current = || -> R<()> {
+            let asks = feed::open_asks(&root, None, false)
+                .map_err(|_| Stop::Refuse("the current feed asks cannot be read"))?;
+            let ask = asks
+                .iter()
+                .find(|row| row["id"] == event && row.get("agent_analysis").is_some());
+            if ask.is_none_or(|row| row["title"] != title || row["project"] != project) {
+                return inbox_error(
+                    "feed analysis changed; refresh suggestions before accepting".to_owned(),
+                );
+            }
+            Ok(())
+        };
+        // Python takes no lock here, so a refusal leaves no new lock file.
+        // Under the lock the ask is read again, before the task is added.
+        current()?;
+        self.lock(feed::feed_dir(&root).join(".lock"))?;
+        current()?;
         self.add_task(ctext(title), why, None)
     }
 
