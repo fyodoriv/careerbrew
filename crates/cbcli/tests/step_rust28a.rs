@@ -1730,3 +1730,21 @@ fn open_renews_an_expired_token() {
         .count();
     assert_eq!(renewed, 2, "{events}");
 }
+
+/// `start` from a program another checkout built says so and writes nothing.
+#[test]
+fn start_names_a_program_from_another_checkout() {
+    let mut h = rust_home("rust28a-other-checkout", vec![PLAIN]);
+    let other = h._dir.path().join("other-checkout");
+    std::fs::create_dir_all(&other).unwrap();
+    with_env(&mut h, "CAREERBREW_NATIVE_REPO", other.to_str().unwrap());
+    let out = observe(&h, &["start", "--no-watch"], &Side::Native);
+    assert_eq!(out.code, Some(2), "{}", out.stdout);
+    assert!(
+        out.stdout
+            .starts_with("error: This `careerbrew` program was built from another checkout"),
+        "{}",
+        out.stdout
+    );
+    assert!(!h.data.join("profile.yaml").exists());
+}
