@@ -143,6 +143,71 @@ fn send_uses_the_draft_built_from_saved_results() {
     assert!(want.stdout.contains("mailto:"), "{want:?}");
 }
 
+fn a_remote_calendar_with_extra_dates_matches_python() {
+    use std::io::{BufRead, BufReader, Write};
+
+    strict("2026-11-30T10:00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "calendar-remote-extra-dates",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (
+                "day/calendars.yaml",
+                "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n",
+            ),
+        ],
+    });
+    let lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:synthetic",
+        "BEGIN:VEVENT",
+        "UID:synthetic-series",
+        "DTSTART:20261124T100000Z",
+        "DTEND:20261124T110000Z",
+        "RRULE:FREQ=WEEKLY;COUNT=3",
+        "RDATE:20261130T100000Z,20261130T140000Z",
+        "EXDATE:20261130T140000Z",
+        "SUMMARY:Synthetic series",
+        "END:VEVENT",
+        "END:VCALENDAR",
+        "",
+    ];
+    let body = lines.join("\r\n");
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let address = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().map_while(Result::ok) {
+            stream
+                .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+                .unwrap();
+            let mut reader = BufReader::new(&mut stream);
+            let mut line = String::new();
+            while reader.read_line(&mut line).is_ok_and(|bytes| bytes > 2) {
+                line.clear();
+            }
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: text/calendar\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len(),
+            );
+        }
+    });
+    with_env(
+        &mut home,
+        "SYNTHETIC_ICS",
+        &format!("http://{address}/calendar.ics"),
+    );
+    for args in [&["day", "plan"][..], &["day", "next"], &["work", "focus"]] {
+        let (want, _) = compare_live(&home, args, true, "remote calendar with an extra date");
+        if args[1] == "plan" {
+            assert!(want.stdout.contains(": 1 meeting(s),"), "{want:?}");
+        }
+    }
+}
+
 #[test]
 fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
     damaged_send_marks_stop_before_the_day_log_is_saved();
@@ -150,6 +215,7 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
     send_stops_before_writing_when_a_lock_is_blocked();
     send_compares_owner_content_checks_and_unlinked_refs();
     send_uses_the_draft_built_from_saved_results();
+    a_remote_calendar_with_extra_dates_matches_python();
     // Monday inside work hours, before them, after them, a few seconds
     // before the end, a Saturday and a Sunday (the next and previous
     // workdays move), and a pin with no seconds.

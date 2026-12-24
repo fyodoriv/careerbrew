@@ -68,20 +68,47 @@ fn configured(store: &Store, root: &Path) -> Option<Vec<Fields>> {
     }
 }
 
-fn ics_path(row: &Fields, home: &Path) -> Option<PathBuf> {
-    // `me` only says who led a meeting, which a plan does not print.
-    if field(row, "url").is_some() || field(row, "token").is_some() {
-        return None;
-    }
-    let Some(Canon::Str(path)) = field(row, "path") else {
-        return None;
-    };
+fn ics_path(path: &str, home: &Path) -> Option<PathBuf> {
     let path = match path.strip_prefix("~/") {
         Some(rest) => home.join(rest),
         None => PathBuf::from(path),
     };
     // A relative path depends on the folder the command runs in.
     path.is_absolute().then_some(path)
+}
+
+fn ics_text(
+    row: &Fields,
+    home: &Path,
+    network: &Transport,
+    allow_remote: bool,
+) -> Option<std::io::Result<String>> {
+    match field(row, "path") {
+        Some(Canon::Str(path)) if !path.is_empty() => {
+            return Some(std::fs::read_to_string(ics_path(path, home)?));
+        }
+        None | Some(Canon::Null) | Some(Canon::Str(_)) => {}
+        _ => return None,
+    }
+    if !allow_remote {
+        return None;
+    }
+    let Canon::Str(reference) = field(row, "url")? else {
+        return None;
+    };
+    let url = transport::secret(reference).ok()?;
+    if let Some(path) = url.strip_prefix("file://") {
+        let path = Path::new(path);
+        return path.is_absolute().then(|| std::fs::read_to_string(path));
+    }
+    let url = url.replacen("webcal://", "https://", 1);
+    let host = careerbrew_sources::http::parse_url(&url).ok()?.host;
+    if network.proxied(&host) {
+        return None;
+    }
+    let allowed = careerbrew_sources::allowed_hosts().ok()?;
+    let bytes = network.get_bytes(&url, allowed.as_deref()).ok()?;
+    Some(Ok(String::from_utf8_lossy(&bytes).into_owned()))
 }
 
 enum Source {
@@ -140,7 +167,7 @@ fn plain_ics(text: &str) -> bool {
         .replace("\n\t", "");
     unfolded.starts_with("BEGIN:VCALENDAR")
         && unfolded.lines().all(|line| {
-            !["DURATION", "RDATE", "EXRULE"]
+            !["DURATION", "EXRULE"]
                 .iter()
                 .any(|name| line.starts_with(name))
                 && !line.contains(";RANGE=")
@@ -213,7 +240,7 @@ pub fn load(
             return None;
         };
         match kind.as_str() {
-            "ics" => match std::fs::read_to_string(ics_path(&row, home)?) {
+            "ics" => match ics_text(&row, home, &network, refresh_outlook)? {
                 Ok(text) if plain_ics(&text) => sources.push(Source::Ics(text)),
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                     out.errors.push(MISSING.to_string());
@@ -294,7 +321,6 @@ mod tests {
         )));
         for line in [
             "DURATION:PT1H",
-            "RDATE:20261130T100000Z",
             "EXRULE:FREQ=DAILY",
             "rrule:FREQ=DAILY",
             "DTSTART;tzid=America/Toronto:20261130T100000",

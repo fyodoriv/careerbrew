@@ -4,7 +4,7 @@
 use crate::{field, resolve, text, Result, SourceError};
 use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
 use icalendar::parser::{read_calendar, unfold, Component, Property};
-use rrule::{RRule, Tz, Unvalidated};
+use rrule::{RRule, RRuleSet, Tz, Unvalidated};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -157,34 +157,46 @@ fn occurrences(
     let wall = rule
         .is_some()
         .then(|| end.naive_local() - start.naive_local());
-    let starts = match &rule {
-        Some(rule) => {
-            let mut set = rule
-                .parse::<RRule<Unvalidated>>()
-                .map_err(|_| SourceError::value("bad recurrence rule"))?
-                .build(start)
-                .map_err(|_| SourceError::value("bad recurrence rule"))?;
-            for property in event
-                .properties
-                .iter()
-                .filter(|property| property.name.as_str() == "EXDATE")
-            {
-                for (excluded, date) in when(property, tz)? {
-                    // Python drops the whole day for a date on a timed series.
-                    if date != all_day {
-                        return Err(SourceError::value("excluded date of another type"));
-                    }
-                    set = set.exdate(excluded);
-                }
-            }
-            let found = set.before(to).all(u16::MAX);
-            if found.limited {
-                return Err(SourceError::value("recurrence limit reached"));
-            }
-            found.dates
-        }
-        None => vec![start],
+    let mut set = match rule {
+        Some(rule) => rule
+            .parse::<RRule<Unvalidated>>()
+            .map_err(|_| SourceError::value("bad recurrence rule"))?
+            .build(start)
+            .map_err(|_| SourceError::value("bad recurrence rule"))?,
+        None => RRuleSet::new(start).rdate(start),
     };
+    for property in event
+        .properties
+        .iter()
+        .filter(|p| p.name.as_str() == "RDATE")
+    {
+        for (date, date_only) in when(property, tz)? {
+            if date_only != all_day || date.timezone() != start.timezone() {
+                return Err(SourceError::value(
+                    "recurrence date has another type or time zone",
+                ));
+            }
+            set = set.rdate(date);
+        }
+    }
+    for property in event
+        .properties
+        .iter()
+        .filter(|p| p.name.as_str() == "EXDATE")
+    {
+        for (date, date_only) in when(property, tz)? {
+            // Python drops the whole day for a date on a timed series.
+            if date_only != all_day {
+                return Err(SourceError::value("excluded date of another type"));
+            }
+            set = set.exdate(date);
+        }
+    }
+    let found = set.before(to).all(u16::MAX);
+    if found.limited {
+        return Err(SourceError::value("recurrence limit reached"));
+    }
+    let starts = found.dates;
     let transparent = property_text(event, "TRANSP")
         .is_some_and(|value| value.eq_ignore_ascii_case("TRANSPARENT"));
     let personal =
