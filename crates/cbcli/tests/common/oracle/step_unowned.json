@@ -872,6 +872,78 @@
       },
       "start": "2b1c886e8ee4c57fca412f2194e5dd32b9917493e21dee49bee99579fdd21ac4"
     },
+    "public/report_public_matches_python#12": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "days\": 2;event\": \"report.public\";status\": \"ok\";steps\": 3;v\": \"0.1.0\";",
+          "command\": \"report.public\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "<root>/live/public/daily.json: {\n \"rows\": [\n  {\n   \"day\": \"2026-11-19\",\n   \"failed_steps\": 1,\n   \"gate_runs\": 1,\n   \"step_runs\": 2\n  },\n  {\n   \"day\": \"2026-11-20\",\n   \"failed_steps\": 1,\n   \"gate_runs\": 1,\n   \"step_runs\": 3\n  }\n ]\n}\n",
+          "<root>/live/public/steps.json: {\n \"rows\": [\n  {\n   \"failed\": 1,\n   \"failure_rate\": 1.0,\n   \"runs\": 1,\n   \"seconds_avg\": 0.1,\n   \"step\": \"lint\"\n  },\n  {\n   \"failed\": 1,\n   \"failure_rate\": 0.5,\n   \"runs\": 2,\n   \"seconds_avg\": 21.1,\n   \"step\": \"unit\"\n  },\n  {\n   \"failed\": 0,\n   \"failure_rate\": 0.0,\n   \"runs\": 2,\n   \"seconds_avg\": 1.8,\n   \"step\": \"docs\"\n  }\n ]\n}\n",
+          "<root>/live/public/summary.json: {\n \"rows\": [\n  {\n   \"checkup_at\": \"2026-11-20T08:00:00\",\n   \"checkup_blockers\": 1,\n   \"checkup_next\": 3,\n   \"checkup_status\": \"blocked\",\n   \"e2e_passed\": 2,\n   \"e2e_total\": 3,\n   \"failed_steps\": 2,\n   \"failure_rate\": 0.4,\n   \"gate_runs\": 2,\n   \"gate_seconds_avg\": 22.9,\n   \"generated_at\": \"2026-11-20T09:00:00+00:00\",\n   \"open_prs\": 2,\n   \"step_runs\": 5,\n   \"window_days\": 28\n  }\n ]\n}\n",
+          "out/reports/repo-checkup-20261120-080000.json 242 75f311867688709f",
+          "out/reports/review-20261119-080000.json 362 2c0d758e4cf2e562"
+        ],
+        "stdout": "repo health, last 28 days: 2 gate run(s), 2/5 step run(s) failed, e2e 2/3, checkup blocked, 2 open PR(s)\n  lint           1/1 failed, 0.1 s on average\n  unit           1/2 failed, 21.1 s on average\n  docs           0/2 failed, 1.8 s on average\nwrote <root>/live/public/summary.json\nwrote <root>/live/public/steps.json\nwrote <root>/live/public/daily.json\n"
+      },
+      "start": "85cebe47e57d0dfa3e85d472b6a193653ae2ddfae54e1ce074640ba3ef44f301"
+    },
+    "public/report_public_matches_python#13": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "days\": 2;event\": \"report.public\";status\": \"ok\";steps\": 3;v\": \"0.1.0\";",
+          "command\": \"report.public\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "<root>/live/public/daily.json: {\n \"rows\": [\n  {\n   \"day\": \"2026-11-19\",\n   \"failed_steps\": 1,\n   \"gate_runs\": 1,\n   \"step_runs\": 2\n  },\n  {\n   \"day\": \"2026-11-20\",\n   \"failed_steps\": 1,\n   \"gate_runs\": 1,\n   \"step_runs\": 3\n  }\n ]\n}\n",
+          "<root>/live/public/steps.json: {\n \"rows\": [\n  {\n   \"failed\": 1,\n   \"failure_rate\": 1.0,\n   \"runs\": 1,\n   \"seconds_avg\": 0.1,\n   \"step\": \"lint\"\n  },\n  {\n   \"failed\": 1,\n   \"failure_rate\": 0.5,\n   \"runs\": 2,\n   \"seconds_avg\": 21.1,\n   \"step\": \"unit\"\n  },\n  {\n   \"failed\": 0,\n   \"failure_rate\": 0.0,\n   \"runs\": 2,\n   \"seconds_avg\": 1.8,\n   \"step\": \"docs\"\n  }\n ]\n}\n",
+          "<root>/live/public/summary.json: {\n \"rows\": [\n  {\n   \"checkup_at\": \"2026-11-20T08:00:00\",\n   \"checkup_blockers\": 1,\n   \"checkup_next\": 3,\n   \"checkup_status\": \"blocked\",\n   \"e2e_passed\": 2,\n   \"e2e_total\": 3,\n   \"failed_steps\": 2,\n   \"failure_rate\": 0.4,\n   \"gate_runs\": 2,\n   \"gate_seconds_avg\": 22.9,\n   \"generated_at\": \"2026-11-20T09:00:00+00:00\",\n   \"open_prs\": 2,\n   \"step_runs\": 5,\n   \"window_days\": 28\n  }\n ]\n}\n",
+          "out/reports/repo-checkup-20261120-080000.json 242 75f311867688709f",
+          "out/reports/review-20261119-080000.json 362 2c0d758e4cf2e562"
+        ],
+        "stdout": "repo health, last 28 days: 2 gate run(s), 2/5 step run(s) failed, e2e 2/3, checkup blocked, 2 open PR(s)\n  lint           1/1 failed, 0.1 s on average\n  unit           1/2 failed, 21.1 s on average\n  docs           0/2 failed, 1.8 s on average\nwrote <root>/live/public/summary.json\nwrote <root>/live/public/steps.json\nwrote <root>/live/public/daily.json\n"
+      },
+      "start": "f057c9e87eb1d9e62f9977980353821278a6c398bc4e5c21388d6a798b29c3cc"
+    },
+    "public/report_public_matches_python#14": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "days\": 2;event\": \"report.public\";status\": \"ok\";steps\": 3;v\": \"0.1.0\";",
+          "command\": \"report.public\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "<root>/live/public/daily.json: {\n \"rows\": [\n  {\n   \"day\": \"2026-11-19\",\n   \"failed_steps\": 1,\n   \"gate_runs\": 1,\n   \"step_runs\": 2\n  },\n  {\n   \"day\": \"2026-11-20\",\n   \"failed_steps\": 1,\n   \"gate_runs\": 1,\n   \"step_runs\": 3\n  }\n ]\n}\n",
+          "<root>/live/public/steps.json: {\n \"rows\": [\n  {\n   \"failed\": 1,\n   \"failure_rate\": 1.0,\n   \"runs\": 1,\n   \"seconds_avg\": 0.1,\n   \"step\": \"lint\"\n  },\n  {\n   \"failed\": 1,\n   \"failure_rate\": 0.5,\n   \"runs\": 2,\n   \"seconds_avg\": 21.1,\n   \"step\": \"unit\"\n  },\n  {\n   \"failed\": 0,\n   \"failure_rate\": 0.0,\n   \"runs\": 2,\n   \"seconds_avg\": 1.8,\n   \"step\": \"docs\"\n  }\n ]\n}\n",
+          "<root>/live/public/summary.json: {\n \"rows\": [\n  {\n   \"checkup_at\": \"2026-11-20T08:00:00\",\n   \"checkup_blockers\": 1,\n   \"checkup_next\": 3,\n   \"checkup_status\": \"blocked\",\n   \"e2e_passed\": 2,\n   \"e2e_total\": 3,\n   \"failed_steps\": 2,\n   \"failure_rate\": 0.4,\n   \"gate_runs\": 2,\n   \"gate_seconds_avg\": 22.9,\n   \"generated_at\": \"2026-11-20T09:00:00+00:00\",\n   \"open_prs\": 2,\n   \"step_runs\": 5,\n   \"window_days\": 28\n  }\n ]\n}\n",
+          "out/reports/repo-checkup-20261120-080000.json 242 75f311867688709f",
+          "out/reports/review-20261119-080000.json 362 2c0d758e4cf2e562"
+        ],
+        "stdout": "repo health, last 28 days: 2 gate run(s), 2/5 step run(s) failed, e2e 2/3, checkup blocked, 2 open PR(s)\n  lint           1/1 failed, 0.1 s on average\n  unit           1/2 failed, 21.1 s on average\n  docs           0/2 failed, 1.8 s on average\nwrote <root>/live/public/summary.json\nwrote <root>/live/public/steps.json\nwrote <root>/live/public/daily.json\n"
+      },
+      "start": "750937a37ed67b8badd61cbb5fee72243930266a3a7fc6f2d558b458ba89a062"
+    },
+    "public/report_public_matches_python#15": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "days\": 2;event\": \"report.public\";status\": \"ok\";steps\": 3;v\": \"0.1.0\";",
+          "command\": \"report.public\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "<root>/live/public/daily.json: {\n \"rows\": [\n  {\n   \"day\": \"2026-11-19\",\n   \"failed_steps\": 1,\n   \"gate_runs\": 1,\n   \"step_runs\": 2\n  },\n  {\n   \"day\": \"2026-11-20\",\n   \"failed_steps\": 1,\n   \"gate_runs\": 1,\n   \"step_runs\": 3\n  }\n ]\n}\n",
+          "<root>/live/public/steps.json: {\n \"rows\": [\n  {\n   \"failed\": 1,\n   \"failure_rate\": 1.0,\n   \"runs\": 1,\n   \"seconds_avg\": 0.1,\n   \"step\": \"lint\"\n  },\n  {\n   \"failed\": 1,\n   \"failure_rate\": 0.5,\n   \"runs\": 2,\n   \"seconds_avg\": 21.1,\n   \"step\": \"unit\"\n  },\n  {\n   \"failed\": 0,\n   \"failure_rate\": 0.0,\n   \"runs\": 2,\n   \"seconds_avg\": 1.8,\n   \"step\": \"docs\"\n  }\n ]\n}\n",
+          "<root>/live/public/summary.json: {\n \"rows\": [\n  {\n   \"checkup_at\": \"2026-11-20T08:00:00\",\n   \"checkup_blockers\": 1,\n   \"checkup_next\": 3,\n   \"checkup_status\": \"blocked\",\n   \"e2e_passed\": 2,\n   \"e2e_total\": 3,\n   \"failed_steps\": 2,\n   \"failure_rate\": 0.4,\n   \"gate_runs\": 2,\n   \"gate_seconds_avg\": 22.9,\n   \"generated_at\": \"2026-11-20T09:00:00+00:00\",\n   \"open_prs\": 2,\n   \"step_runs\": 5,\n   \"window_days\": 28\n  }\n ]\n}\n",
+          "out/reports/repo-checkup-20261120-080000.json 242 75f311867688709f",
+          "out/reports/review-20261119-080000.json 362 2c0d758e4cf2e562"
+        ],
+        "stdout": "repo health, last 28 days: 2 gate run(s), 2/5 step run(s) failed, e2e 2/3, checkup blocked, 2 open PR(s)\n  lint           1/1 failed, 0.1 s on average\n  unit           1/2 failed, 21.1 s on average\n  docs           0/2 failed, 1.8 s on average\nwrote <root>/live/public/summary.json\nwrote <root>/live/public/steps.json\nwrote <root>/live/public/daily.json\n"
+      },
+      "start": "24ef5573a84e972626eb49fc7125008f7be60a375d0a100a4ae13289e0bd02a8"
+    },
     "public/report_public_matches_python#3": {
       "answer": {
         "code": 0,
