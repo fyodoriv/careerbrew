@@ -2754,6 +2754,50 @@ fn rewritten_sources_and_odd_answers_match_python() {
     }
 }
 
+/// The owner deleted the task or the project after the suggestion.
+#[test]
+fn an_item_for_a_gone_task_or_project_matches_python() {
+    strict(NOW);
+    const GONE_TASK: Setup = Setup {
+        id: "gone-task",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/inbox.json",
+                "{\"items\": [{\"data\": {\"task\": \"t009\"}, \"id\": \"task-done-aaaa0000\", \"kind\": \"task-done\", \"status\": \"open\", \"type\": \"proposal\"}]}",
+            ),
+            (
+                "work/tasks.yaml",
+                "tasks:\n- id: t001\n  title: Synthetic task\n",
+            ),
+        ],
+    };
+    assert_same(
+        &prepare_setup(&GONE_TASK),
+        &["day", "accept", "task-done-aaaa0000"],
+        true,
+        "day.accept gone task",
+    );
+    const GONE_PROJECT: Setup = Setup {
+        id: "gone-project",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/inbox.json",
+                "{\"items\": [{\"data\": {\"project\": \"beta\"}, \"id\": \"memory-aaaa0000\", \"kind\": \"memory\", \"status\": \"open\", \"type\": \"question\"}]}",
+            ),
+        ],
+    };
+    assert_same(
+        &prepare_setup(&GONE_PROJECT),
+        &["day", "answer", "memory-aaaa0000", "notes.md"],
+        true,
+        "day.answer gone project",
+    );
+}
+
 #[test]
 fn old_task_links_match_python() {
     strict(NOW);

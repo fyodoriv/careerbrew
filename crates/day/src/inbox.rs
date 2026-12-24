@@ -1533,7 +1533,11 @@ impl<'s> Plan<'s> {
             .tasks()?
             .iter_mut()
             .find(|t| cstr(t, "id") == Some(id))
-            .ok_or(Stop::Refuse("a suggestion for a task that is gone"))?;
+            // Python's `KeyError`, printed with its quotes.
+            .ok_or_else(|| Stop::Raise {
+                class: "KeyError",
+                message: format!("'unknown task {id} (see `careerbrew work plan`)'"),
+            })?;
         if cstr(task, "status") == Some("done") {
             return Err(Stop::Raise {
                 class: "ValueError",
@@ -1909,11 +1913,26 @@ impl<'s> Plan<'s> {
     /// agent memory index is refused.
     fn set_memory(&mut self, name: &str, memory: &str) -> R<()> {
         let every = self.projects()?;
-        if !every
+        let mut have = every
             .iter()
-            .any(|(k, _)| matches!(k, Canon::Str(k) if k == name))
-        {
-            return Err(Stop::Refuse("a question about a project that is gone"));
+            .filter_map(|(k, _)| match k {
+                Canon::Str(k) => Some(k.as_str()),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        if !have.contains(&name) {
+            have.sort_unstable();
+            let have = if have.is_empty() {
+                "none yet".to_owned()
+            } else {
+                have.join(", ")
+            };
+            return Err(Stop::Raise {
+                class: "ProjectError",
+                message: format!(
+                    "unknown project {name} (fix: `careerbrew work project add {name}`; have: {have})"
+                ),
+            });
         }
         let under_home = match memory.strip_prefix('~') {
             Some(rest) if rest.is_empty() || rest.starts_with('/') => {
