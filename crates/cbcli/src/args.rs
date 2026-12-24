@@ -267,7 +267,8 @@ pub(crate) fn parse_command(
             let standup_stream = name == "work.standup"
                 && matches!(flag, "--rows" | "--talk" | "--extra" | "--proof")
                 && word == "-";
-            if word.starts_with('-') && !signed_limit && !standup_stream {
+            let proof_stdin = name == "work.proofs.save" && flag == "--file" && word == "-";
+            if word.starts_with('-') && !signed_limit && !standup_stream && !proof_stdin {
                 return None;
             }
             let accepts_prd_exponent = name == "work.project.prd"

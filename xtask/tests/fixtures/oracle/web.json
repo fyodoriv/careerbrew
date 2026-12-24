@@ -2,8 +2,8 @@
   "cases": {
     "actions-catalog": {
       "input": "ebef8ce18bc739b8e133e6740f59b9ea1e11e38660e6c887684bba366f92b6e9",
-      "off": "42e2d06c130ff3cbda37af4ca4679a9526e7284feb85e3cff6cb305aca47d3d0",
-      "on": "8c5dc6a76ca45faa3e6508ae517dd38c222d8cabb7dae7ca661004852462c14e"
+      "off": "280974e248dfaa47bf9af91e97f768e4cf10b6a6ff089e26c4ef4e21d3898c8d",
+      "on": "0d5981d806b180dee11660663555b4032831e6055e9931202433da531da311cc"
     },
     "actions-run-approvals-list": {
       "input": "e28c998ef03ba7f7f82bb53a89d98978b6d337a62f04942d88ab699fbb307616",
@@ -147,8 +147,8 @@
     },
     "cards-public": {
       "input": "916e910df4bc047ea7617a8028cde31fb383c75219015259c0497ad21b50233a",
-      "off": "11a70ee9bb59ba2ddac164d47563347312d489c11992b82b1e6697e56bad42c5",
-      "on": "18aeeb1b4d9b561bba304df6158bc4da347b734701ffe85e009d101b7288b27b"
+      "off": "601700181d7f36c280b367c87c0e85e49dba973b5e1090a1be1be0957f930fb2",
+      "on": "929b844616e56c87b1384b3d94ee7ab4920fdee09449b1da9e5004d5b2f951a7"
     },
     "cards-review-bad-rating": {
       "input": "07523f36a81e680eba9ebfd6a4d2695783ea4892be84a185ae386efccab36c71",
@@ -187,8 +187,8 @@
     },
     "cards-stored": {
       "input": "ec26131670ac545ab14c9783adc1325cb7eff05dffde980235298777e811f4a7",
-      "off": "a73d4c9808e99ff01fd7bd3cddb6198bf8c30900296a95c08792f1d6c2d61e99",
-      "on": "c4be99e77459a00d0b70f0404d36f207051f79dfc561b9db031875a4e95667b7"
+      "off": "aca21dbc10316c2757d100437fc452e3ae8fb3e70ae48a39a3b343dbe4a3da71",
+      "on": "eaf2a6525b08660614ecef236c15c116e4ff794747f956afd304503e343fd73b"
     },
     "changes-bad-days-setting": {
       "input": "974d085b59c0bdd3167efc4b582f361e94e3e748f08e4d211b490ae25e512d03",
@@ -397,8 +397,8 @@
     },
     "exercises-catalog": {
       "input": "9e25ce13fdf0cb7d8bb8a726112a5479fc8d3d7f7ce899acc06dfa6414b38fea",
-      "off": "b3914720782091ee245704cf57107ee6758695ab37abbd90d0c155a6b69b19d4",
-      "on": "d2abca63ecbc949929cc3f3688bbb5f1b0fb73e74c95817672b22b26334f245d"
+      "off": "a150704455aac4aee5ce5b0a942577d1c6c3fef6acee9b6ada686ca5c3400fc4",
+      "on": "20cc9a43c2e948688afaa6fb52f11733b21a9dfaa608356ce241ef52fe0e52ea"
     },
     "explanations-flag-ok": {
       "input": "eb66058deb3026bc244239137a2ec24a11c828e0d40f8b70ff3b0c7f26ee9c88",
@@ -1456,7 +1456,7 @@
       "on": "6fe1dfc1ee6b72b60fa490ebed208b7249e189f13b12b794a679d4f1c2a3fb2a"
     }
   },
-  "revision": "11a825c9d9fe52f94227fab563f96f1b4e7f81de",
+  "revision": "8814814fed184d0fb1691593920bea6408386885",
   "seed": "496c7c7cf4da059e4a3ea063b0f5ad16e249d9b167fee76bed7ed1294fe7da85",
   "sources": {
     "src/careerbrew/server.py": "be0cca39638ceb5367ccd7423c017e5af7719dac3d785488eba40c2ebb532814",

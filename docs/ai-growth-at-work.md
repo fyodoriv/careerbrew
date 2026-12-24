@@ -9,6 +9,8 @@ This works on a corporate machine.
 cd ~/apps/careerbrew && git pull --ff-only && scripts/install.sh && scripts/doctor.sh
 ```
 
+The first time on this machine? Follow [the corporate machine guide](corporate-machine.md) instead, then come back.
+
 The last check can say `FAIL claude CLI installed; local auth: needs login`.
 Sign in with `claude` if you use Claude Code there. If you use only Codex, that line does not stop `/work`.
 
@@ -24,9 +26,9 @@ careerbrew goals set "Grow into AI engineering" --kind grow --topics "ai enginee
 
 `--minutes` is your lesson time per work day.
 
-Do you have another goal with a date? Then the answer starts with `goal added to the queue`. Keep both goals:
-on a corporate machine the growth goal drives your lessons from any place in the queue.
-`careerbrew goals show` still puts the arrow on the other goal. `careerbrew work growth` shows that the growth goal works.
+Do you have a promotion goal, or a goal of your own kind, with a date? Then the answer starts with `goal added to the queue`. Keep both goals:
+on a corporate machine the growth goal still drives your lessons. A `learn` goal with a date comes first until that date.
+`careerbrew goals show` puts the arrow on the goal with the date. Its last line, `lessons follow`, names your growth goal and its minutes.
 
 ## 3. Run `/work`
 
@@ -35,14 +37,16 @@ It opens one session named `AI lessons` and keeps it all day.
 Each step is short: a lesson, an exercise, a card or a drill.
 You give the answers. The agent never answers for you.
 `/work teach` starts the lesson at any time.
+A lesson ends with one question about the mistake it warns of.
 You get one drill a week. After the last AI exercise you get one a day, through all of system design.
 A repeat and a new drill take turns. No other subject starts.
+Drills that ask about your own past projects stay out: they prepare an interview.
 
 ## 4. The three morning lines
 
 | Line | What it means |
 |---|---|
-| Your share against the target | The part of your finished work hours, last 28 days, that was AI engineering. The target starts at 10% and grows 10 points each month, up to 50%. |
+| Your share against the target | The part of your finished work hours, last 28 days, that was AI engineering. The target starts 10 points above the share you had when you set the goal, and grows 10 points each month, up to 50%. With fewer than 5 finished tasks at that time, it starts at 10%. |
 | Top AI task | The open task of yours that builds the skill most, in careerbrew's order. |
 | Today's idea | One piece of real work you could take on. |
 
@@ -61,10 +65,14 @@ careerbrew day dismiss <id>
 
 careerbrew adds at most one idea a day, and none while 3 wait.
 
+A line that ends in `goal  (accept or dismiss)` is not an idea.
+careerbrew wrote it while you had no goal: it suggests a goal for your biggest promotion gap.
+Dismiss it if you do not want that goal. To accept it, use Notifications in the web app. Your growth goal still drives your lessons.
+
 ## 6. Change or stop
 
 - **Change the time:** run the `goals set` command again with a new `--minutes`.
-- **Stop:** remove the goal in the web app, under Goals. The next `/work` has no lane and no AI ranking.
+- **Stop:** run `careerbrew goals remove "Grow into AI engineering"` in your own terminal, or remove it in the web app, under Goals. The next `/work` has no lane and no AI ranking.
 - **Skip a day:** say so. An open step waits.
 
 ## 7. Where the data lives

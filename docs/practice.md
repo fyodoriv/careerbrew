@@ -205,7 +205,7 @@ With the topic set:
 - `careerbrew drill next` picks new items from `llm system design`, `ai debugging` and `ai project deep-dive` first, after due reviews.
 - The default card topics include `ai engineering`.
 
-The track has 51 exercises (ids 201 to 251) in `knowledge/exercises/`.
+The track has 52 exercises (ids 201 to 252) in `knowledge/exercises/`.
 They use only the Python standard library, with no network or model call.
 A lesson can carry up to two `guides` (`title` and an `https://` `url`), shown as "Read more" links under the lesson.
 The native exercise reference runner covers only the classic curriculum, so `careerbrew exercises check` checks these solutions in Python.

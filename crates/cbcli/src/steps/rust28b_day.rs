@@ -1737,10 +1737,12 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     let terms = ctx.say_terms()?;
     let json = args.flag("json");
     let root = ctx.root.as_path();
+    let growth = careerbrew_projects::growth::grow_goal(root).ok()?.is_some();
     let plan = plan_with(
         ctx,
         Opts {
             started: true,
+            growth,
             sessions: true,
             team: true,
             used: true,
@@ -1983,6 +1985,7 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         ctx,
         Opts {
             started: true,
+            growth,
             sessions: true,
             team: true,
             used: true,
@@ -2106,6 +2109,11 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         ));
     }
 
+    let stderr = if growth {
+        crate::steps::rust30::keep_proposal(ctx, &repo)
+    } else {
+        String::new()
+    };
     // `cmd_day_start`: a folder name may name the company.
     let got = if hidden {
         rest::redact(&J::M(record), &labels)
@@ -2206,7 +2214,7 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     }
     Some(Outcome {
         stdout,
-        stderr: String::new(),
+        stderr,
         code: 0,
         emit_event: true,
     })

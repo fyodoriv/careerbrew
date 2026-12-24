@@ -2,7 +2,7 @@
 
 Use this index to find the workflow for a CLI action, web view, user story, agent skill or agent command. The [ranked guide](features.md) explains the benefits, attention estimates and scoring.
 
-Snapshot coverage is 43 workflows, 285 registered actions, 18 web views, 126 user stories, 39 skills and 4 repo-owned agent commands.
+Snapshot coverage is 43 workflows, 286 registered actions, 18 web views, 129 user stories, 39 skills and 4 repo-owned agent commands.
 
 Each entry has one primary home. Other workflows can reuse the same action or view. The shared action catalog lists command arguments, browser availability, confirmation requirements and agent notes. A command in the catalog may have role or policy checks when it runs.
 
@@ -60,7 +60,7 @@ The native privacy scanner can check an explicit checkout or just its staged cha
 
 With a study goal and no tasks yet, `day plan` and `day next` can schedule study without creating a task file.
 
-Today's plan uses the time left in the workday, including when you approve a goal. An owner can use `goals set` to queue a later goal while the nearer one still drives today’s plan. `goals add-long-term` leaves that plan unchanged. The `day plan` report lists tasks that need to be split or moved.
+Today's plan uses the time left in the workday, including when you approve a goal. An owner can use `goals set` to queue a later goal while the nearer one still drives today’s plan, and `goals remove` to drop one by its title. `goals add-long-term` leaves that plan unchanged. The `day plan` report lists tasks that need to be split or moved.
 
 The native planner and work focus use the selected team's work hours, work days, and project priorities when there is no personal override.
 
@@ -164,7 +164,10 @@ The send command uses the selected team's PM settings and saved draft. On a term
 
 **Work · Rank 5.** `careerbrew work linkedin --pack`. [Workflow guide](privacy.md).
 
-The native LinkedIn draft uses the plugin’s public metrics policy.
+The native LinkedIn draft uses the plugin’s public metrics policy. It uses a
+remote business model when the plugin explicitly allows the route and the
+HTTPS host. The native proof pack keeps approved links on the private
+report and lists only counts in the report summary.
 
 **Setup (3/5)** — Work evidence. A plugin can supply extra proof rows.
 
@@ -192,7 +195,9 @@ If another writer saves while `data edit work/projects.yaml` is open,
 the editor refuses the stale save. Reopen the file and apply the edit again.
 
 `work project check <name> --since` lists sources to read without changing their check times. For a local document or memory source it checks the file timestamp.
-Rust can report unread sources, explicit references and remote sources when reading is off.
+Rust can also read changes through the configured GitHub, Jira, Slack or
+Google Docs connector when business reading is on. Absorb can save the
+fetched notes in the project's memory or the nearest parent's memory.
 
 - **Actions** — `work.priority.show`, `work.priority.set`, `work.priority.remove`, `work.project.add`, `work.project.set`, `work.project.import`, `work.project.source`, `work.project.check`, `work.project.list`, `work.project.archive`, `work.project.unarchive`, `work.project.remove`, `work.project.show`
 - **Stories** — `US-50`, `US-60`, `US-70`, `US-77`, `US-82`
@@ -210,6 +215,7 @@ key before reading it. Neither the results reader nor watcher status creates a k
 A dated count of plaintext results works even when linked settings need a key.
 
 - **Actions** — `work.collect`, `work.note`, `day.watch`, `day.results`, `day.log`, `work.proofs.save`, `work.proofs.import`, `work.proofs.list`, `work.proofs.view`, `work.proofs.correct`, `work.proofs.retire`
+Proof intake accepts YAML lists and cache folders with a local index. Select those files with a home-relative path when they live under your home directory.
 - **Stories** — `US-07`, `US-23`, `US-129`
 - **Skills** — `careerbrew-day-watch`
 - Bare start and the Setup control can launch the native watcher. The manual cycle also runs natively in quiet homes with terms-only plugins.
@@ -535,9 +541,9 @@ Native task changes report damaged records and invalid lock paths with a repair 
 
 **Setup (2/5)** — An owner-set goal and learning context.
 
-- **Actions** — `goals.show`, `goals.set`, `goals.add-long-term`, `work.growth`, `teach.next`, `teach.complete`, `teach.improvements`, `teach.feedback`
+- **Actions** — `goals.show`, `goals.set`, `goals.remove`, `goals.add-long-term`, `work.growth`, `teach.next`, `teach.complete`, `teach.improvements`, `teach.feedback`
 - **Web views** — `goals`, `teach`
-- **Stories** — `US-45`, `US-47`, `US-49`, `US-133`
+- **Stories** — `US-45`, `US-47`, `US-49`, `US-133`, `US-134`, `US-135`, `US-136`
 - **Skills** — `careerbrew-teacher`, `careerbrew-ai-lessons` (the AI lesson lane of `/work`, [start guide](ai-growth-at-work.md))
 
 <a name="sessions"></a>
@@ -591,9 +597,9 @@ and hyphens, up to 64 characters in total.
 <a name="metrics"></a>
 ### Opt-in team and field signals
 
-**Maintainer · Rank 41.** `careerbrew telemetry status`, `careerbrew metrics field`, [`careerbrew metrics field --handovers`](observability.md#python-hand-overs). [Workflow guide](observability.md).
+**Maintainer · Rank 41.** `careerbrew telemetry status`, `careerbrew metrics field`, [`careerbrew metrics field --handovers`](observability.md#python-hand-overs). [Workflow guide](observability.md). A company plugin can send anonymous counts to Splunk HEC (US-282, [plugin contract](plugins.md)).
 
 **Setup (3/5)** — Consent and role/policy eligibility.
 
 - **Actions** — `telemetry.status`, `telemetry.on`, `telemetry.off`, `telemetry.send`, `telemetry.users`, `telemetry.record-install`, `metrics.field`
-- **Stories** — `US-54`, `US-89`
+- **Stories** — `US-54`, `US-89`, `US-282`

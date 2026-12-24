@@ -5,7 +5,7 @@
 //! home `rust28c` refuses for another file or setting, and on a row only
 //! Python can read.
 use super::{
-    calendar_errors, focus_parts, focus_writes, hidden_view, home, output_terms_file, settings,
+    calendar_errors_on, focus_parts, focus_writes, hidden_view, home, output_terms_file, settings,
     week_gates_read, week_reads, Ctx, DayPlan, GOALS, PROJECTS,
 };
 use careerbrew_career::py::Re;
@@ -241,7 +241,7 @@ pub(in crate::steps) fn save_today<T>(
 }
 
 /// PM grading has already checked the effective schedule and ladder.
-pub(super) fn save_for_grading<T>(
+pub(in crate::steps) fn save_for_grading<T>(
     ctx: &Ctx,
     wall: i64,
     cfg: careerbrew_day::loader::Cfg,
@@ -249,6 +249,22 @@ pub(super) fn save_for_grading<T>(
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
     save(ctx, wall, View::Grading(Box::new(cfg)), also, check)
+}
+
+/// A first day end can read an Outlook calendar with a saved bearer token.
+pub(in crate::steps) fn save_for_end<T>(
+    ctx: &Ctx,
+    wall: i64,
+    cfg: Option<careerbrew_day::loader::Cfg>,
+    refresh_started: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    also: &dyn Fn(&str) -> bool,
+    check: impl FnOnce(&Saved) -> Option<T>,
+) -> Option<Option<(Saved, T)>> {
+    let view = View::End {
+        cfg: cfg.map(Box::new),
+        refresh_started,
+    };
+    save(ctx, wall, view, also, check)
 }
 
 pub(super) fn save_for_sending<T>(
@@ -270,10 +286,17 @@ pub(super) fn save_log(
 }
 
 enum View {
-    Standard { show: bool, web: bool },
+    Standard {
+        show: bool,
+        web: bool,
+    },
     Grading(Box<careerbrew_day::loader::Cfg>),
     Sending(Box<careerbrew_day::loader::Cfg>),
     Log(Option<NaiveDate>),
+    End {
+        cfg: Option<Box<careerbrew_day::loader::Cfg>>,
+        refresh_started: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    },
 }
 
 fn save<T>(
@@ -289,6 +312,11 @@ fn save<T>(
             !show && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
         }
         View::Grading(_) => std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none(),
+        View::End { .. } if ctx.terminal() => {
+            std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
+        }
+        View::End { cfg: Some(_), .. } => super::planner_hidden(ctx)?,
+        View::End { cfg: None, .. } => hidden_view(ctx)?,
         View::Standard { web: true, .. } => super::planner_policy(ctx)?,
         View::Standard { web: false, .. } => hidden_view(ctx)?,
     };
@@ -310,18 +338,26 @@ fn save<T>(
             settings(&store, root, true)
         }
     };
+    let refresh_started = match &view {
+        View::End {
+            refresh_started, ..
+        } => Some(refresh_started.clone()),
+        _ => None,
+    };
+    let remote = calendars || refresh_started.is_some();
     let requested = match &view {
         View::Log(day) => *day,
         _ => None,
     };
     let cfg = match view {
-        View::Grading(cfg) | View::Sending(cfg) => *cfg,
+        View::Grading(cfg) | View::Sending(cfg) | View::End { cfg: Some(cfg), .. } => *cfg,
         _ => read_cfg()?,
     };
     let cfg_days = cfg.inputs.days;
     let mut today = DayPlan::new(wall);
-    today.remote_calendars = calendars;
+    today.remote_calendars = remote;
     today.refresh_outlook = calendars;
+    today.outlook_refresh_started = refresh_started.clone();
     let historical = requested.filter(|day| day.to_string() != today.day.to_string());
     let mut report_clock = historical
         .map(|day| {
@@ -329,8 +365,9 @@ fn save<T>(
                 .map(|at| DayPlan::new(at.and_utc().timestamp_micros()))
         })
         .unwrap_or_else(|| Some(DayPlan::new(wall)))?;
-    report_clock.remote_calendars = calendars;
+    report_clock.remote_calendars = remote;
     report_clock.refresh_outlook = calendars;
+    report_clock.outlook_refresh_started = refresh_started;
     let day = report_clock.day.0;
     let load_home = |day| {
         home(root, day, true, true, &|rel| {
@@ -448,7 +485,6 @@ fn save<T>(
     // Every refusal of this function comes before `check`, which may write.
     let reads = week_reads(focus_planner, &today)?;
     let items = i64::try_from(done_count(&saved.day)).ok()?;
-    let days = usize::try_from(ahead + 1).ok()?;
     let path = root.join(format!("day/log-{}.md", report_clock.day));
     // A dated request must keep a log another writer saved while we built it.
     let lock = if log {
@@ -477,13 +513,13 @@ fn save<T>(
     // The writes and event rows, in Python's order: the week plan reads the
     // calendar each day, then the focus build, then the log.
     let calendar = &focus_planner.inputs.calendar;
-    calendar_errors(ctx, planner.inputs.calendar.errors.len(), days);
+    calendar_errors_on(ctx, &planner.inputs.calendar, day..=day + ahead);
     let written = focus_writes(ctx, &store, &today, calendar, &parts, lock.is_some())
         .and_then(|()| store.write_text_if_changed(&path, &saved.text).ok());
     if written.is_none() {
         return Some(None);
     }
-    calendar_errors(ctx, calendar.errors.len(), reads);
+    calendar_errors_on(ctx, calendar, reads);
     super::emit(
         ctx,
         "day.log",

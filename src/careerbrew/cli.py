@@ -676,6 +676,26 @@ def cmd_goals_show(_a: argparse.Namespace) -> int:
         say(f"focus: {goals.focus(up)['why']}")
     else:
         say("no upcoming goal: `careerbrew goals set` (or Goals in the web app)")
+    study = goals.study_goal()
+    if study and (not up or study["id"] != up["id"]):  # at work a `grow` goal drives lessons from any place in the queue
+        say(f"lessons follow: {study['title']} [{study['kind']}] · {study['minutes_per_day']} min/day · {goals.focus(study)['why']}")
+    return 0
+
+
+def cmd_goals_remove(a: argparse.Namespace) -> int:
+    from . import goals
+
+    if not _owner_terminal():
+        return 1
+    name = " ".join(a.goal.split()).casefold()
+    before = goals.load()["queue"]
+    gone = next((g for g in before if a.goal == g["id"]), None) or next((g for g in before if name == g["title"].casefold()), None)  # an exact id wins
+    if not gone:
+        say("no saved goal has that name. Your goals: " + ("; ".join(g["title"] for g in before) or "none"))
+        return 1
+    r = goals.remove(gone["id"])
+    now = f" Upcoming goal: {r['upcoming']['title']}." if r["upcoming"] else " There is no upcoming goal."
+    say(f"goal removed: {gone['title']}.{now} Today is re-planned.")
     return 0
 
 
@@ -3225,7 +3245,10 @@ def cmd_telemetry(a: argparse.Namespace) -> int:
         if res["status"] == "fail":
             say(f"send failed ({res['why']}); the events stay queued for the next send")
             return 1
-        say(f"sent {res['sent']} event(s)" if res["status"] == "ok" else f"nothing sent: {res['why']}")
+        if res.get("sink_refusal"):
+            print(f"nothing sent: {res['why']}")  # the plugin list may be unreadable: say() would read it again
+        else:
+            say(f"sent {res['sent']} event(s)" if res["status"] == "ok" else f"nothing sent: {res['why']}")
         return 0
     st = telemetry.status()
     say(f"telemetry: {'on' if st['on'] else 'off'} ({st['why']})")
@@ -5105,6 +5128,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--company")
     sp.add_argument("--topics", default="")
     sp.add_argument("--minutes", type=int, default=90)
+    add(gl, "remove", cmd_goals_remove, "remove a goal; today re-plans at once").add_argument("goal", help="the goal's title or id")
     sp = add(gl, "add-long-term", cmd_goals_long_term, "add a long-term goal")
     sp.add_argument("text")
     sp.add_argument("--by")

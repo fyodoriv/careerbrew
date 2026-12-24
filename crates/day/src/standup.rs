@@ -253,7 +253,7 @@ pub fn report(
 }
 
 /// `standup.load_rows()`: the stored rows, normalized again as Python does.
-fn load_rows(root: &Path) -> Option<Value> {
+pub fn load_rows(root: &Path) -> Option<Value> {
     let data = careerbrew_career::read_json(&root.join("work/standup.json"), json!({})).ok()?;
     if !data["rows"].is_array() {
         return Some(json!({}));
@@ -263,6 +263,33 @@ fn load_rows(root: &Path) -> Option<Value> {
         Some(value) => value.as_str()?,
     };
     standup::parse_rows(&data, saved_at)
+}
+
+/// `standup.due` for a live cycle with saved rows.
+pub fn live_due(root: &Path, state: &Value, fresh: &[Value]) -> Option<Option<&'static str>> {
+    use chrono::{Datelike, Duration, NaiveTime};
+    let cfg = cfg(root)?;
+    let saved = load_rows(root)?;
+    if saved["rows"].as_array().is_none_or(Vec::is_empty) {
+        return Some(None);
+    }
+    let now = py_now(root)?;
+    if standup::matches_live_rows(&saved, fresh, now)? {
+        return Some(Some("match"));
+    }
+    let last = state["standup_at"].as_str().unwrap_or_default();
+    let previous = chrono::DateTime::parse_from_rfc3339(last).ok();
+    if previous.is_none_or(|last| now - last > Duration::minutes(60)) {
+        return Some(Some("stale"));
+    }
+    let local = when::into(&now, when::zone(&cfg.tz).ok()?);
+    let day = i64::from(local.weekday().num_days_from_monday());
+    let start = NaiveTime::from_hms_opt(cfg.hh, cfg.mm, 0)?;
+    let until = start - local.time();
+    Some(
+        (cfg.days.contains(&day) && until > Duration::zero() && until <= Duration::minutes(20))
+            .then_some("standup next"),
+    )
 }
 
 /// `standup.load_notes(w)`: the notes of this window; older ones are ignored.

@@ -1108,7 +1108,7 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             None
         };
         match standup_report(args, ctx, terms, input) {
-            Some(result) => result,
+            Some((stdout, code, _)) => (stdout, code),
             None if input.is_some() && !careerbrew_vault::write_mark::started() => {
                 return standup_handover(args, ctx, terms, &bytes);
             }
@@ -1195,12 +1195,17 @@ fn standup_handover(args: &Parsed, ctx: &Ctx, terms: &[String], input: &[u8]) ->
     })
 }
 
+pub(super) fn publish_live_standup(ctx: &Ctx, terms: &[String]) -> Option<usize> {
+    let (_, code, rows) = standup_report(&Parsed::default(), ctx, terms, None)?;
+    (code == 0).then_some(rows)
+}
+
 fn standup_report(
     args: &Parsed,
     ctx: &Ctx,
     terms: &[String],
     stdin: Option<&[u8]>,
-) -> Option<(String, i32)> {
+) -> Option<(String, i32, usize)> {
     // `--show` adds row titles when the current output can show business text.
     let show = ctx.business_visibility()?;
     if show && !super::unowned::utf8_stdout() {
@@ -1458,11 +1463,15 @@ fn standup_report(
     // Once writes start, never restart the transaction in Python.
     for dir in ["work", "work/feed", "out"] {
         if std::fs::create_dir_all(ctx.root.join(dir)).is_err() {
-            return Some(("error: could not prepare the standup folders\n".into(), 1));
+            return Some((
+                "error: could not prepare the standup folders\n".into(),
+                1,
+                0,
+            ));
         }
     }
     let Ok(_notes_lock) = careerbrew_vault::lock::acquire_parent(&notes_path) else {
-        return Some(("error: could not check standup notes\n".into(), 1));
+        return Some(("error: could not check standup notes\n".into(), 1, 0));
     };
     if save_notes {
         let latest = careerbrew_career::read_json(&notes_path, Value::Null);
@@ -1470,6 +1479,7 @@ fn standup_report(
             return Some((
                 "error: standup notes changed while preparing the report; retry\n".into(),
                 1,
+                0,
             ));
         }
     }
@@ -1479,14 +1489,14 @@ fn standup_report(
     ] {
         if !fields.is_empty() {
             if careerbrew_career::write_json(path, value).is_err() {
-                return Some(("error: could not save standup data\n".into(), 1));
+                return Some(("error: could not save standup data\n".into(), 1, 0));
             }
             standup_emit(ctx, fields);
         }
     }
     if notes_path.is_file() {
         let Ok(latest) = careerbrew_career::read_json(&notes_path, Value::Null) else {
-            return Some(("error: could not check standup notes\n".into(), 1));
+            return Some(("error: could not check standup notes\n".into(), 1, 0));
         };
         let empty = latest["window"] != window
             || (!careerbrew_career::truthy(latest.get("talk"))
@@ -1496,11 +1506,15 @@ fn standup_report(
             && std::fs::remove_file(&notes_path)
                 .is_err_and(|error| error.kind() != std::io::ErrorKind::NotFound)
         {
-            return Some(("error: could not clear expired standup notes\n".into(), 1));
+            return Some((
+                "error: could not clear expired standup notes\n".into(),
+                1,
+                0,
+            ));
         }
     }
     if std::fs::write(&page, html).is_err() {
-        return Some(("error: could not write standup page\n".into(), 1));
+        return Some(("error: could not write standup page\n".into(), 1, 0));
     }
     standup_emit(
         ctx,
@@ -1516,7 +1530,7 @@ fn standup_report(
             ("status", "\"ok\"".to_owned()),
         ],
     );
-    Some((out, 0))
+    Some((out, 0, shown_rows.len()))
 }
 
 /// Appends one event row whose values are JSON text already, with `ts`

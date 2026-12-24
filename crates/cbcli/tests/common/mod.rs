@@ -592,6 +592,28 @@ pub fn observation(home: &Home, output: std::process::Output) -> Observed {
     }
 }
 
+/// Wait until a Linux child has opened the lock still held by the fixture.
+#[cfg(target_os = "linux")]
+pub fn waiting_on_lock(child: &std::process::Child, lock: &Path) -> bool {
+    let lock = lock.canonicalize().unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let fds = format!("/proc/{}/fd", child.id());
+    loop {
+        if std::fs::read_dir(&fds)
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .any(|fd| std::fs::read_link(fd.path()).as_ref().ok() == Some(&lock))
+        {
+            return true;
+        }
+        if std::time::Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
 pub fn argv(name: &str) -> Vec<&str> {
     name.split('.').collect()
 }

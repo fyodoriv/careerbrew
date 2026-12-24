@@ -1,1 +1,3 @@
-crates/cbcli/src/steps/rust28m_linkedin.rs,keep-native,rust-00,native work linkedin owned by step rust28ework: the usual run with the model step through the voice crate (llm.call and llm.unavailable tested with a fake local model); redacted lines; leak errors; serves plugin terms and local routes; refuses pack hidden metrics agent access remote business routes and odd since or max
+crates/cbcli/src/steps/rust28m_linkedin.rs,keep-native,rust-00,LinkedIn block with plugin metrics and an authorized model route
+crates/cbcli/src/steps/rust28m_proof_pack.rs,keep-native,rust-00,Private LinkedIn report and content-free summary
+crates/career/src/proof_pack.rs,keep-native,rust-00,Public-facts filter for evidence and plugin proof rows

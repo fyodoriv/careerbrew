@@ -1061,7 +1061,14 @@ impl Planner {
             ),
             (
                 s("calendar_errors"),
-                Canon::List(self.inputs.calendar.errors.iter().map(|e| s(e)).collect()),
+                Canon::List(
+                    self.inputs
+                        .calendar
+                        .errors_on(day)
+                        .iter()
+                        .map(|e| s(e))
+                        .collect(),
+                ),
             ),
             (s("calibration"), cal),
             (s("day"), s(&iso_day(day))),

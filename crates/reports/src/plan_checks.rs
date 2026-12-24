@@ -801,6 +801,22 @@ mod tests {
     }
 
     #[test]
+    fn the_old_card_label_is_named() {
+        assert_eq!(
+            work_words("Name the levers. Follow-ups ask about queueing and rate limits."),
+            ["follow-ups ask"]
+        );
+        assert_eq!(
+            work_words("Name the levers. A follow-up asks about queueing."),
+            ["follow-up asks"]
+        );
+        assert_eq!(
+            work_words("Name the levers. To go deeper, ask about queueing."),
+            Vec::<&str>::new()
+        );
+    }
+
+    #[test]
     fn a_refusal_never_prints_a_supplied_key() {
         let plan = json!({"Sample private note": "Ask HR about your CV."});
         assert_eq!(employer(&plan.to_string()), Err(refusal("plan.#1")));

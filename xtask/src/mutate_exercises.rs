@@ -539,7 +539,7 @@ pub fn chosen(root: &Path, ids: &[String]) -> Result<Vec<(i64, Canon)>, String> 
     let mut rows = exercises(root)?;
     rows.retain(|(order, exercise)| {
         if ids.is_empty() {
-            (201..=251).contains(order)
+            (201..=252).contains(order)
         } else {
             need_str(exercise, "id").is_ok_and(|id| ids.iter().any(|want| want == id))
         }

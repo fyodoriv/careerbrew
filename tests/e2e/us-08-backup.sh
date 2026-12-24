@@ -2,7 +2,8 @@
 # US-08: encrypted, verified backups I can restore.
 source "$(dirname "$0")/lib.sh"
 seed_jobs
-export RESTIC_PASSWORD_FILE="$SCRATCH/repository-password"
+# The app gives restic the resolved path; on a Mac, /var is a link to /private/var.
+export RESTIC_PASSWORD_FILE="$(cd "$SCRATCH" && pwd -P)/repository-password"
 export RESTIC_REPOSITORY="$SCRATCH/backups"
 printf 'synthetic-fixture-only\n' > "$RESTIC_PASSWORD_FILE"
 chmod 600 "$RESTIC_PASSWORD_FILE"
@@ -123,10 +124,10 @@ done
 mkdir "$SCRATCH/other-vault"
 printf 'unbacked vault\n' > "$SCRATCH/other-vault/note.txt"
 for file in '' "$f"; do
-  args=()
+  args=()  # a Mac has bash 3.2: an empty "${args[@]}" is an error there
   [ -z "$file" ] || args+=("$file")
   rc=0
-  out="$(CAREERBREW_HOME="$SCRATCH/other-vault" cb backup verify "${args[@]}")" || rc=$?
+  out="$(CAREERBREW_HOME="$SCRATCH/other-vault" cb backup verify ${args[@]+"${args[@]}"})" || rc=$?
   [ "$rc" -eq 2 ] || fail "another vault's snapshot must fail verification"
   expect "$out" "this vault has no backup" "explain why verification refused"
   refute "$out" "ok:" "never report another vault's backup as healthy"
@@ -169,7 +170,7 @@ expect "$(cb backup verify)" "${f##*/}" "latest skips the newer unverified snaps
 for verb in verify restore; do
   dest=()
   [ "$verb" = verify ] || dest=("$SCRATCH/from-pending")
-  expect "$(cb backup "$verb" "$RESTIC_REPOSITORY/snapshots/$pending" "${dest[@]}" || true)" "unverified" "explicit $verb refuses an unverified snapshot"
+  expect "$(cb backup "$verb" "$RESTIC_REPOSITORY/snapshots/$pending" ${dest[@]+"${dest[@]}"} || true)" "unverified" "explicit $verb refuses an unverified snapshot"
 done
 [ ! -e "$SCRATCH/from-pending" ] || fail "pending snapshot was published"
 

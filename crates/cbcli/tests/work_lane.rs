@@ -82,7 +82,11 @@ fn after_the_ai_exercises_every_drill_follows_and_no_other_subject() {
         .iter()
         .flat_map(|area| area["drills"].as_array().unwrap())
         .map(|id| id.as_str().unwrap().to_owned())
+        // A drill about your own past project prepares an interview: never at work.
+        .filter(|id| !id.starts_with("ai-deep-"))
         .collect::<BTreeSet<_>>();
+    let design = wanted.iter().filter(|id| id.starts_with("ai-sd-"));
+    assert_eq!(design.count(), 11, "all system design drills stay");
     let answer = home.join("answer.txt");
     fs::write(&answer, "a synthetic answer").unwrap();
     let answer = answer.to_str().unwrap();
@@ -100,6 +104,7 @@ fn after_the_ai_exercises_every_drill_follows_and_no_other_subject() {
                 "{day}: {}",
                 step["title"]
             );
+            assert_ne!(step["drill"]["topic"], "ai project deep-dive", "{day}");
             let id = step["id"].as_str().unwrap();
             // One drill the learner keeps failing holds back no other drill.
             let hard = step["drill"]["id"] == "ai-debug-rag-1";
@@ -118,6 +123,12 @@ fn after_the_ai_exercises_every_drill_follows_and_no_other_subject() {
                 args.extend(["--answer-file", answer, "--met", &met]);
             }
             run(home, &now, &args);
+            if hard {
+                // No quote for any criterion (`--met ''`): the answer earns nothing.
+                let log = fs::read_to_string(home.join("tutor/attempts.jsonl")).unwrap();
+                let row: Value = serde_json::from_str(log.lines().last().unwrap()).unwrap();
+                assert_eq!((&row["met"], &row["score"]), (&json!([]), &json!(0.0)));
+            }
             if kind == "drill" {
                 served.insert(step["drill"]["id"].as_str().unwrap().to_owned());
                 break;
@@ -128,4 +139,13 @@ fn after_the_ai_exercises_every_drill_follows_and_no_other_subject() {
         }
     }
     assert_eq!(served, wanted);
+}
+
+/// The skill tells the agent when an answer earns nothing.
+#[test]
+fn the_lesson_skill_gives_no_credit_for_an_answer_about_something_else() {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let skill = fs::read_to_string(repo.join("skills/careerbrew-ai-lessons/SKILL.md")).unwrap();
+    assert!(skill.contains("An answer about something else meets no criterion."));
+    assert!(skill.contains("No quote at all: `--met ''`"));
 }

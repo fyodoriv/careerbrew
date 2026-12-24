@@ -51,7 +51,66 @@ policy:
   agent_may_read_business: false   # true only if the company approved your AI provider
   public_metrics: true             # false: every digit and number word is removed from the LinkedIn block and the proof pack; `plugin new` writes false on a corporate machine
   metrics_share: false             # forbid the opt-in weekly metrics file on this machine
+  telemetry_sink:                  # send the anonymous usage counts to the company's log system instead of PostHog: see "Company log sink"
+    {kind: splunk-hec, url: 'https://splunk.example.com:8088/services/collector/event',
+     token: 'keychain:hec-token', index: main, consent: managed}
 ```
+
+## Company log sink
+
+A plugin can send careerbrew's anonymous usage counts to a Splunk HEC
+collector (US-282). Set `policy.telemetry_sink` in the plugin manifest.
+The native CLI handles the company send. The Python telemetry path blocks
+PostHog while the company sink is configured. Installing the sink ends
+any saved PostHog yes. After removal, run `careerbrew telemetry on` to
+give PostHog a new yes. Only events and whole weeks after that yes are
+eligible.
+
+```yaml
+policy:
+  allowed_hosts: [splunk.example.com]
+  telemetry_sink:
+    kind: splunk-hec
+    url: https://splunk.example.com:8088/services/collector/event
+    token: keychain:hec-token
+    consent: ask
+    error_logs: false
+```
+
+Use the full collector URL and a `keychain:`, `op://`, or `env:` token
+reference. The URL must have no user information, query, or fragment.
+Plain HTTP is allowed for `127.0.0.1` and `localhost`.
+Set `index` and `sourcetype` if your collector needs them. The default
+sourcetype is `careerbrew:event`. Only `splunk-hec` accepts collector
+settings, `consent: managed` or `error_logs: true`. Use `kind: posthog`
+for the default service and `kind: 'off'` to stop sends. Quote `off` so YAML
+reads it as a string. A plugin with
+`telemetry: false` also stops sends. If two plugins name different sinks,
+careerbrew stops sends and names the conflict.
+
+`careerbrew telemetry status` names the active host and the plugin that
+set it. With `consent: ask`, run `careerbrew telemetry on` to accept that
+destination. With `consent: managed`, the first send sets the starting point
+and names the plugin. Either mode starts at the current end of the event log
+for a new destination or when you turn telemetry back on after opting out.
+Repeating `telemetry on` while already on for the same destination keeps
+the cursor. `careerbrew telemetry off` and `DO_NOT_TRACK=1` stop
+sends. The native program must be built (`scripts/build-native.sh`).
+
+`careerbrew telemetry send --dry-run --json` previews the first batch
+without resolving a token or updating telemetry state. A send posts
+newline-separated HEC objects with `Authorization: Splunk <token>`.
+Each object's `event` contains the event name, allowlisted properties and a
+random install ID. The envelope includes the event time in epoch seconds,
+`host` and `source` set to `careerbrew`, `sourcetype`, and `index` when set.
+`error_logs: true` includes the exception class of a failed web control.
+
+On a corporate machine, list the collector by its exact host in
+`allowed_hosts`, including loopback. The sender checks policy before each batch. It refuses
+redirects and PostHog collectors on corporate machines. It reads up to the
+newest 2,000 eligible events from the last 30 days, in batches of up to 500.
+An HTTP success with HEC code zero advances the cursor. On a refusal, the
+sender stops and keeps the unaccepted events queued.
 
 A nonempty variable in `detect.env` or an existing path in
 `detect.paths` suggests the corporate role. An empty path means the current directory.
