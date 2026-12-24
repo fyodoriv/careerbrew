@@ -12881,3 +12881,5 @@ Authorized question lists preserve all fields in JSON, and closing a question us
 Question recheck retains the persisted JSON field order for authorized readers and checks the stored question shapes before writing.
 
 Work focus and day plan use the plugin read grant for task titles as well as terminal visibility.
+
+The day inbox uses the active business grant for supported proposals, with the resource checks applied before the inbox write.

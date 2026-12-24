@@ -103,6 +103,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             | "work.feed.links"
             | "work.feed.open"
             | "work.feed.pending"
+            | "day.inbox"
     );
     if !ctx.root.is_absolute() || (!reads_visibility && ctx.plugins_grant_business()) {
         return None;
@@ -2437,8 +2438,7 @@ fn complete_proposals(
 /// Refresh the promotion goal and ungrouped agent proposals.
 /// Leave unsupported sources, grouping and learned order to Python.
 fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
-    // A terminal with no plugin prints the suggestion texts.
-    let show = ctx.shows_business()?;
+    let show = ctx.business_visibility()?;
     if (show && !super::unowned::utf8_stdout()) || !super::rust18::same_repo() {
         return None;
     }

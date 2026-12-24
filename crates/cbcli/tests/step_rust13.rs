@@ -135,6 +135,19 @@ fn adding_a_teammate_uses_the_business_grant() {
 }
 
 #[test]
+fn inbox_uses_the_plugin_business_grant() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "inbox-business-grant",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: &[PLAIN],
+    });
+    let args = ["day", "inbox"];
+    assert!(assert_same(&home, &args, true, "inbox from a plugin grant"));
+    assert_same_tty(&home, &args, "inbox in a plugin terminal");
+}
+
+#[test]
 fn feed_commands_refuse_what_they_cannot_repeat() {
     strict(NOW);
     // The owner's own rules file: Python prints them first.
