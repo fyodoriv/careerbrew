@@ -1,0 +1,179 @@
+//! Inputs that issue #1835 moved to Rust, compared with the running Python
+//! CLI. The recorded step suites cannot start Python, so these live here.
+mod common;
+
+use common::*;
+use std::process::Command;
+
+const NOW: &str = "2026-11-30T09:00:00";
+const PLAIN: (&str, &str) = (".plaintext", "");
+const ZONE: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\n");
+
+/// What the recorded checkup suites set up: a throwaway index, the CPU
+/// probe and its row, and no Python for the native side.
+fn checkup_home(id: &'static str, files: &'static [(&'static str, &'static str)]) -> Home {
+    let mut h = prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files,
+    });
+    synthetic_index(&mut h);
+    fake_tools(&mut h, &[("sysctl", "echo 0"), ("true", "exit 0")]);
+    let cpu = match std::env::consts::ARCH {
+        "aarch64" if cfg!(target_os = "macos") => "arm64",
+        arch => arch,
+    };
+    h.aliases.push((
+        format!("venv architecture {cpu} on {cpu} hardware"),
+        "venv architecture on matching hardware",
+    ));
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+    h
+}
+
+/// The online run collects from the user's source, as `work collect` does.
+#[test]
+fn checkup_online_with_a_git_source_matches_python() {
+    strict(NOW);
+    let h = checkup_home(
+        "handover-checkup-online",
+        &[
+            PLAIN,
+            ZONE,
+            (
+                "work/sources.yaml",
+                "sources: [{kind: git, path: /nonexistent, authors: [a@example.com]}]\n",
+            ),
+        ],
+    );
+    assert_same(&h, &["checkup"], true, "checkup git source");
+}
+
+/// The same with a source from an installed plugin.
+#[test]
+fn checkup_online_with_a_plugin_source_matches_python() {
+    strict(NOW);
+    let h = checkup_home("handover-checkup-plugin", &[PLAIN, ZONE]);
+    let folder = h.home.join("plugin-src");
+    std::fs::create_dir_all(&folder).unwrap();
+    for (file, text) in [
+        (
+            "careerbrew-plugin.yaml",
+            "name: handoverfixture\nversion: 0.1.0\ndescription: Synthetic plugin.\nprovides:\n  evidence_sources: evidence.yaml\n",
+        ),
+        (
+            "evidence.yaml",
+            "sources:\n- kind: git\n  path: /nonexistent-synthetic\n",
+        ),
+    ] {
+        std::fs::write(folder.join(file), text).unwrap();
+    }
+    let mut add = Command::new(BIN);
+    add.args(["plugin", "add"]).arg(&folder);
+    base(&mut add, &h);
+    let done = add.output().unwrap();
+    assert!(done.status.success(), "plugin add: {done:?}");
+    let _ = std::fs::remove_file(h.data.join("logs/events.jsonl"));
+    let live = h.home.parent().unwrap();
+    let snap = live.with_file_name("snap");
+    std::fs::remove_dir_all(&snap).unwrap();
+    copy_tree(live, &snap);
+    assert_same(&h, &["checkup"], true, "checkup plugin source");
+}
+
+/// The repo scan reads a staged picture, and an index it cannot read is a
+/// failed row. Each case uses its own throwaway index.
+#[test]
+fn machine_ready_scans_the_index_like_python() {
+    strict(NOW);
+    let shot = "web/visual/__screenshots__/us-04-strategy.spec.ts/season-strategy-phone-linux.png";
+    for (id, staged) in [
+        ("handover-ready-shot", true),
+        ("handover-ready-scan", false),
+    ] {
+        let mut h = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: &[PLAIN, ZONE],
+        });
+        synthetic_index(&mut h);
+        if staged {
+            let mut add = Command::new("git");
+            add.args(["add", "--", shot]);
+            base(&mut add, &h);
+            add.envs(h.env.iter().map(|(key, value)| (key, value)));
+            assert!(add.status().unwrap().success());
+        } else {
+            let junk = h._dir.path().join("junk-index");
+            std::fs::write(&junk, "not an index").unwrap();
+            with_env(&mut h, "GIT_INDEX_FILE", junk.to_str().unwrap());
+        }
+        assert_same(&h, &["machine", "ready"], true, "machine.ready");
+    }
+}
+
+/// With no off switch the numbers are saved, and after a yes they become
+/// the one install event. The duration is read from the clock, so the fresh
+/// cases compare everything but its digits.
+#[test]
+fn telemetry_record_install_without_a_switch_matches_python() {
+    strict(NOW);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis();
+    let started: &'static str = (now - 60_000).to_string().leak();
+    let args = |started: &'static str| {
+        [
+            "telemetry",
+            "record-install",
+            "--started",
+            started,
+            "--ok",
+            "true",
+        ]
+    };
+    let digitless = |events: &[String]| -> Vec<String> {
+        events
+            .iter()
+            .map(|row| match row.split_once("\"duration_ms\":") {
+                Some((head, tail)) => {
+                    let tail = tail.trim_start_matches(|c: char| c == ' ' || c.is_ascii_digit());
+                    format!("{head}\"duration_ms\":{tail}")
+                }
+                None => row.clone(),
+            })
+            .collect()
+    };
+    let names = |files: &[String]| -> Vec<String> {
+        files
+            .iter()
+            .map(|line| line.split(' ').next().unwrap().to_owned())
+            .collect()
+    };
+    for (id, settings) in [
+        ("handover-install-fresh", "{}\n"),
+        ("handover-install-yes", "telemetry_consent: 'yes'\n"),
+    ] {
+        let files: &'static [(&'static str, &'static str)] =
+            Box::leak(Box::new([PLAIN, ("settings.yaml", settings)]));
+        let mut home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        with_env(&mut home, "DO_NOT_TRACK", "0");
+        let want = observe(&home, &args(started), &Side::Python);
+        let native = observe(&home, &args(started), &Side::Native);
+        assert_eq!(native.code, want.code, "{id}: exit");
+        assert_eq!(native.stdout, want.stdout, "{id}: stdout");
+        assert_eq!(names(&native.files), names(&want.files), "{id}: files");
+        assert_eq!(
+            digitless(&native.events),
+            digitless(&want.events),
+            "{id}: events"
+        );
+        // A time long past is the same error on both sides.
+        assert_same(&home, &args("1"), true, "record-install old");
+    }
+}
