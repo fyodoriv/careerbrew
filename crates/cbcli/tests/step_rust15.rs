@@ -3131,3 +3131,32 @@ fn github_review_recheck_refuses_live_same_and_cross_origin_redirects() {
         assert_eq!(day["questions"][0]["closed"], "");
     }
 }
+
+#[test]
+fn a_business_grant_serves_day_and_session_commands_like_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "grant-day-session",
+        cli: &[
+            &["plugin", "add", "tests/fixtures/plugin-1249-business"],
+            &["work", "project", "add", "synth-proj"],
+            &["work", "session", "open", "synth-proj", "--id", "sess-1"],
+        ],
+        files: PLAIN,
+    });
+    for args in [
+        &["day", "active"][..],
+        &["day", "render"][..],
+        &["day", "check"][..],
+        &["day", "update", "/careerbrew", "--status", "running"][..],
+        &[
+            "work",
+            "session",
+            "handoff",
+            "sess-1",
+            "first status; next: review the draft",
+        ][..],
+    ] {
+        assert_same(&home, args, true, "plugin grant");
+    }
+}

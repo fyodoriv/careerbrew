@@ -81,6 +81,28 @@ fn refuses(setup: &Setup, args: &[&str], label: &str) {
     );
 }
 
+/// A damaged record: one plain line, exit 2, and no output.
+fn stops(setup: &Setup, args: &[&str], label: &str) {
+    let home = prepare_setup(setup);
+    let seen = observe(&home, args, &Side::Native);
+    assert_eq!(seen.code, Some(2), "{label}: {args:?}");
+    assert!(seen.stdout.is_empty(), "{label}: {args:?}");
+}
+
+/// Each saving command, in a plaintext home, writes and prints what Python does.
+fn assert_saves(id: &'static str, files: &[(&'static str, &'static str)], commands: &[&[&str]]) {
+    let mut all = vec![(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")];
+    all.extend_from_slice(files);
+    let home = prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files: Box::leak(all.into_boxed_slice()),
+    });
+    for args in commands {
+        assert_same(&home, args, true, id);
+    }
+}
+
 #[test]
 fn web_rotate_token_matches_python() {
     strict(NOW);
@@ -220,31 +242,62 @@ fn indie_goal_matches_python() {
         true,
         "indie.goal plain json",
     );
-    // Writes goal.yaml through PyYAML: Python runs it.
-    refuses(
-        &Setup {
-            id: "goal-write",
-            cli: &[],
-            files: &[],
-        },
-        &["indie", "goal", "--yes", "--monthly", "1200"],
-        "indie.goal write",
+    assert_saves(
+        "goal-write",
+        &[],
+        &[
+            &["indie", "goal", "--yes", "--monthly", "1200"],
+            &[
+                "indie",
+                "goal",
+                "--yes",
+                "--monthly",
+                "99.5",
+                "--by",
+                "20271231",
+                "--json",
+            ],
+            &[
+                "indie",
+                "goal",
+                "--yes",
+                "--monthly",
+                "100000000000000000000",
+                "--by",
+                "2027-W52-5",
+            ],
+            &[
+                "indie",
+                "goal",
+                "--yes",
+                "--monthly",
+                "1000",
+                "--by",
+                "2027-13-01",
+            ],
+            &[
+                "indie",
+                "goal",
+                "--yes",
+                "--monthly",
+                "1000",
+                "--by",
+                "soon",
+            ],
+        ],
     );
     // 12.5 of 1000 is 1.25%: an exact tie for round(..., 1).
-    refuses(
-        &Setup {
-            id: "goal-tie",
-            cli: &[
-                &["indie", "goal", "--yes", "--monthly", "1000"],
-                &[
-                    "indie", "income", "--yes", "--month", "2026-10", "--amount", "12.5",
-                ],
+    let tie = prepare_setup(&Setup {
+        id: "goal-tie",
+        cli: &[
+            &["indie", "goal", "--yes", "--monthly", "1000"],
+            &[
+                "indie", "income", "--yes", "--month", "2026-10", "--amount", "12.5",
             ],
-            files: &[],
-        },
-        &["indie", "goal"],
-        "indie.goal tie",
-    );
+        ],
+        files: &[],
+    });
+    assert_same(&tie, &["indie", "goal"], true, "indie.goal tie");
     refuses(
         &Setup {
             id: "goal-corp",
@@ -254,7 +307,7 @@ fn indie_goal_matches_python() {
         &["indie", "goal"],
         "indie.goal corporate",
     );
-    refuses(
+    stops(
         &Setup {
             id: "goal-bad",
             cli: &[],
@@ -317,18 +370,46 @@ fn indie_income_matches_python() {
         files: &[],
     });
     assert_same(&empty, &["indie", "income"], true, "indie.income none");
-    refuses(
-        &Setup {
-            id: "income-write",
-            cli: &[],
-            files: &[],
-        },
+    assert_saves(
+        "income-write",
+        &[BETS, MEASURES],
         &[
-            "indie", "income", "--yes", "--month", "2026-10", "--amount", "5",
+            &[
+                "indie", "income", "--yes", "--month", "2026-10", "--amount", "5",
+            ],
+            &[
+                "indie", "income", "--yes", "--month", "2026-09", "--amount", "0.25", "--bet",
+                "alpha", "--json",
+            ],
         ],
-        "indie.income write",
     );
-    refuses(
+    // A sealed home stays sealed and holds the row Python writes.
+    let sealed = prepare_setup(&Setup {
+        id: "income-sealed",
+        cli: INCOME,
+        files: &[],
+    });
+    let args = &[
+        "indie", "income", "--yes", "--month", "2026-08", "--amount", "7",
+    ];
+    let read = || {
+        let path = sealed.data.join("indie/income.jsonl");
+        assert!(std::fs::read(&path)
+            .unwrap()
+            .starts_with(careerbrew_vault::MAGIC));
+        let keys = |create| key_for_data(&sealed.data, Path::new(&sealed.key), create);
+        Store::new(&sealed.data, true, &keys)
+            .read_text(&path, None, false)
+            .unwrap()
+            .unwrap()
+    };
+    let python = observe(&sealed, args, &Side::Python);
+    let expected = read();
+    let native = observe(&sealed, args, &Side::Native);
+    assert_eq!(native.code, Some(0));
+    assert_eq!(native.stdout, python.stdout);
+    assert_eq!(read(), expected);
+    stops(
         &Setup {
             id: "income-bad-row",
             cli: &[],
@@ -376,18 +457,25 @@ fn indie_bets_matches_python() {
         true,
         "indie.bets none json",
     );
-    refuses(
-        &Setup {
-            id: "bets-no-state",
-            cli: &[],
-            files: &[(
-                "indie/bets.yaml",
-                "bets:\n  gamma:\n    path: /nonexistent/gamma\n",
-            )],
-        },
-        &["indie", "bets"],
-        "indie.bets no state",
-    );
+    // A damaged bet stops with one plain line.
+    let damaged = prepare_setup(&Setup {
+        id: "bets-no-state",
+        cli: &[],
+        files: &[(
+            "indie/bets.yaml",
+            "bets:\n  gamma:\n    path: /nonexistent/gamma\n",
+        )],
+    });
+    let stopped = observe(&damaged, &["indie", "bets"], &Side::Native);
+    assert_eq!(stopped.code, Some(2));
+    assert!(stopped.stdout.is_empty());
+    // A term that matches across two lines hides nothing: one `say` each.
+    let across = prepare_setup(&Setup {
+        id: "bets-across",
+        cli: &[],
+        files: &[BETS, ("sensitive-terms.txt", "measure bets\n")],
+    });
+    assert_same(&across, &["indie", "bets"], true, "indie.bets across lines");
     refuses(
         &Setup {
             id: "bets-terms",
@@ -406,6 +494,50 @@ fn indie_bets_matches_python() {
         &["indie", "bets"],
         "indie.bets corporate",
     );
+}
+
+/// An undo keeps the reading's place, so a past decision still points at the
+/// same reading. The decision came after two readings; the second is undone.
+const UNDONE_ONE: (&str, &str) = (
+    "indie/measures.jsonl",
+    "{\"at\": \"2026-11-02T09:00:00+00:00\", \"bet\": \"alpha\", \"status\": \"PIVOT\", \"value\": 1.0}\n{\"bet\": \"alpha\", \"removed\": true}\n{\"at\": \"2026-11-09T09:00:00+00:00\", \"bet\": \"alpha\", \"status\": \"PIVOT\", \"value\": 1.0}\n",
+);
+const UNDONE_TWO: (&str, &str) = (
+    "indie/measures.jsonl",
+    "{\"at\": \"2026-11-02T09:00:00+00:00\", \"bet\": \"alpha\", \"status\": \"PIVOT\", \"value\": 1.0}\n{\"bet\": \"alpha\", \"removed\": true}\n{\"at\": \"2026-11-09T09:00:00+00:00\", \"bet\": \"alpha\", \"status\": \"PIVOT\", \"value\": 1.0}\n{\"at\": \"2026-11-16T09:00:00+00:00\", \"bet\": \"alpha\", \"status\": \"PIVOT\", \"value\": 1.5}\n",
+);
+
+#[test]
+fn undone_readings_keep_their_place_as_python_does() {
+    strict(NOW);
+    for (id, measures, held) in [
+        ("undone-one", UNDONE_ONE, false),
+        ("undone-two", UNDONE_TWO, true),
+    ] {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: &[("settings.yaml", "timezone: Etc/UTC\n"), (".plaintext", "")],
+        });
+        plant(&home, measures.0, measures.1);
+        plant(
+            &home,
+            "indie/bets.yaml",
+            &format!(
+                "bets:\n  alpha:\n    path: {}\n    origin: ''\n    kind: product\n    hypothesis: synthetic devs pay\n    metric: users\n    success: 10.0\n    pivot: 2.0\n    higher_is_better: true\n    measure: echo 1\n    state: active\n    decided_at: ''\n    decided_readings: 2\n",
+                home.data.join("indie").display()
+            ),
+        );
+        assert_same(
+            &home,
+            &["indie", "bets", "--json"],
+            true,
+            "undone indie.bets",
+        );
+        let bets = observe(&home, &["indie", "bets"], &Side::Native);
+        assert_eq!(bets.stdout.contains(" HELD"), held, "{id}");
+        assert_same(&home, &["indie", "run"], true, "undone indie.run");
+    }
 }
 
 #[test]
@@ -429,15 +561,74 @@ fn indie_bet_matches_python() {
         true,
         "indie.bet unknown with fields",
     );
-    // Showing a bet depends on may_show_business: Python runs it.
-    refuses(
-        &Setup {
-            id: "bet-show",
-            cli: &[],
-            files: &[BETS],
-        },
+    for args in [
+        &["indie", "bet", "alpha"][..],
         &["indie", "bet", "alpha", "--json"],
-        "indie.bet show",
+        &["indie", "bet", "beta"],
+        &["indie", "bet", "beta", "--json"],
+    ] {
+        assert_same(&home, args, true, "indie.bet show");
+    }
+}
+
+/// Every field, typed number and error of `indie bet` as Python saves it.
+#[test]
+fn indie_bet_saves_as_python_does() {
+    strict(NOW);
+    assert_saves(
+        "bet-save",
+        &[BETS],
+        &[
+            &[
+                "indie",
+                "bet",
+                "beta",
+                "--kind",
+                "product",
+                "--hypothesis",
+                "  synthetic   devs pay, tri\u{e9} ",
+                "--metric",
+                "users",
+                "--success",
+                "10",
+                "--pivot",
+                "2.5",
+                "--measure",
+                "echo '5 users'",
+                "--lower-is-better",
+                "--first-reading",
+                "20270301",
+                "--deadline",
+                "2027-W09-1",
+                "--goal",
+                "synthetic goal",
+                "--users",
+                "5",
+                "--mrr",
+                "20.5",
+            ],
+            &[
+                "indie",
+                "bet",
+                "alpha",
+                "--kind",
+                "product",
+                "--users-command",
+                "echo 3",
+                "--mrr-stripe",
+                "env:SYNTHETIC",
+                "--json",
+            ],
+            &["indie", "bet", "alpha", "--users", "7"],
+            &["indie", "bet", "beta", "--first-reading", "soon"],
+            &["indie", "bet", "beta", "--deadline", "2027-02-30"],
+            &["indie", "bet", "beta", "--mrr-stripe", "plain"],
+            &["indie", "bet", "beta", "--measure", "echo '5"],
+            &["indie", "bet", "beta", "--measure", "cd x"],
+            &["indie", "bet", "beta", "--measure", "echo 1 | cat"],
+            &["indie", "bet", "beta", "--measure", "echo ~/x"],
+            &["indie", "bet", "beta", "--mrr-command", "echo \"a"],
+        ],
     );
 }
 
@@ -469,14 +660,11 @@ fn indie_bet_change_without_yes_refuses_natively() {
             "{flag}: a typed number was saved"
         );
     }
-    // An unchanged value is no change: the native binary leaves it to Python.
-    refuses(
-        &Setup {
-            id: "bet-unchanged",
-            cli: &[],
-            files: &[BETS_STORED],
-        },
-        &[
+    // An unchanged value is no change.
+    assert_saves(
+        "bet-unchanged",
+        &[BETS_STORED],
+        &[&[
             "indie",
             "bet",
             "alpha",
@@ -484,8 +672,7 @@ fn indie_bet_change_without_yes_refuses_natively() {
             " echo  5 ",
             "--success",
             "10",
-        ],
-        "indie.bet unchanged",
+        ]],
     );
 }
 
@@ -516,15 +703,70 @@ fn indie_decide_matches_python() {
         true,
         "indie.decide lacks",
     );
-    refuses(
-        &Setup {
-            id: "decide-write",
-            cli: &[],
-            files: &[BETS, MEASURES],
-        },
-        &["indie", "decide", "alpha", "pause", "--yes"],
-        "indie.decide write",
+}
+
+/// A home with one complete proposed bet, `alpha`, whose repo folder exists
+/// and whose measure command is `command`.
+fn proposed_home(id: &'static str, plain: bool, command: &str) -> Home {
+    let files: &[(&str, &str)] = if plain {
+        &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")]
+    } else {
+        &[("settings.yaml", "timezone: Etc/UTC\n")]
+    };
+    let home = prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files: Box::leak(files.to_vec().into_boxed_slice()),
+    });
+    plant(&home, "repo/keep", "");
+    plant(
+        &home,
+        "indie/bets.yaml",
+        &format!(
+            "bets:\n  alpha:\n    path: {}\n    origin: ''\n    kind: product\n    hypothesis: synthetic devs pay\n    metric: users\n    success: 10.0\n    pivot: 2.0\n    higher_is_better: true\n    measure: {command}\n    state: proposed\n    decided_at: ''\n",
+            home.data.join("repo").display()
+        ),
     );
+    home
+}
+
+/// A new project record holds a random id, so its file is compared as text
+/// without the id line, and the rest as usual.
+fn assert_same_but_project_id(home: &Home, args: &[&str], plain: bool, label: &str) {
+    let run = |side: &Side| {
+        let mut seen = observe(home, args, side);
+        seen.files
+            .retain(|file| !file.starts_with("work/projects.yaml "));
+        let projects = plain.then(|| {
+            std::fs::read_to_string(home.data.join("work/projects.yaml"))
+                .unwrap_or_default()
+                .lines()
+                .filter(|line| !line.contains("incarnation_id"))
+                .collect::<Vec<_>>()
+                .join("\n")
+        });
+        (seen, projects)
+    };
+    assert_eq!(run(&Side::Native), run(&Side::Python), "{label}: {args:?}");
+}
+
+#[test]
+fn indie_decide_saves_as_python_does() {
+    strict(NOW);
+    for (id, plain, command) in [
+        ("decide-plain", true, "echo 5"),
+        ("decide-sealed", false, "echo 12"),
+        ("decide-fails", true, "'false'"),
+        ("decide-words", true, "echo many"),
+        ("decide-missing", true, "synthetic-no-such-tool"),
+        ("decide-silent", true, "'true'"),
+    ] {
+        let home = proposed_home(id, plain, command);
+        for decision in ["activate", "persevere", "pause", "pivot", "kill"] {
+            let args = ["indie", "decide", "alpha", decision, "--yes"];
+            assert_same_but_project_id(&home, &args, plain, id);
+        }
+    }
 }
 
 #[test]
@@ -554,14 +796,46 @@ fn indie_measure_matches_python() {
         true,
         "indie.measure no command",
     );
-    refuses(
-        &Setup {
-            id: "measure-write",
-            cli: &[],
-            files: &[BETS],
-        },
-        &["indie", "measure", "--yes", "alpha", "--value", "3"],
-        "indie.measure write",
+}
+
+#[test]
+fn indie_measure_saves_as_python_does() {
+    strict(NOW);
+    for (id, plain, command) in [
+        ("measure-plain", true, "echo 1"),
+        ("measure-sealed", false, "echo 1_000"),
+        ("measure-fails", true, "'false'"),
+        ("measure-words", true, "echo many"),
+    ] {
+        let home = proposed_home(id, plain, command);
+        for flags in [
+            &[][..],
+            &["--json"],
+            &["--value", "3", "--yes"],
+            &["--value", "11", "--yes", "--json"],
+        ] {
+            let mut args = vec!["indie", "measure", "alpha"];
+            args.extend_from_slice(flags);
+            assert_same(&home, &args, true, id);
+        }
+    }
+    // Held, and a first reading that is not due yet.
+    assert_saves(
+        "measure-held",
+        &[BETS_STORED, MEASURES],
+        &[&["indie", "measure", "alpha", "--value", "1", "--yes"]],
+    );
+    let later = proposed_home("measure-later", true, "echo 1");
+    let first = "2027-03-31";
+    let set = ["indie", "bet", "alpha", "--first-reading", first];
+    assert_same(&later, &set, true, "first reading date");
+    assert_saves(
+        "measure-early",
+        &[(
+            "indie/bets.yaml",
+            "bets:\n  alpha:\n    path: ''\n    first_reading: '2027-03-31'\n    state: active\n",
+        )],
+        &[&["indie", "measure", "alpha", "--value", "1", "--yes"]],
     );
 }
 
@@ -660,24 +934,39 @@ fn indie_end_matches_python() {
         true,
         "indie.end no value",
     );
-    // A value that could be a float ("nan") and a valid one: Python runs it.
-    refuses(
-        &Setup {
-            id: "end-nan",
-            cli: &[],
-            files: &[BETS],
-        },
-        &["indie", "end", "--hours", "alpha=nan"],
-        "indie.end nan",
-    );
-    refuses(
-        &Setup {
-            id: "end-write",
-            cli: &[],
-            files: &[BETS],
-        },
+    for args in [
+        &["indie", "end", "--hours", "alpha=nan"][..],
+        &["indie", "end"],
         &["indie", "end", "--hours", "alpha=1.5"],
-        "indie.end write",
+        &[
+            "indie",
+            "end",
+            "--hours",
+            "alpha=1",
+            "--hours",
+            "alpha=2.345",
+            "--json",
+        ],
+        &["indie", "end", "--hours", "beta=25"],
+        &["indie", "end", "--hours", "alpha=1", "--hours", "nobody=1"],
+    ] {
+        assert_same(&home, args, true, "indie.end save");
+    }
+    // A day with a session: its time and id are recorded.
+    let session = prepare_setup(&Setup {
+        id: "end-session",
+        cli: &[
+            &["work", "project", "add", "alpha"],
+            &["work", "session", "open", "alpha", "--id", "sess-1"],
+        ],
+        files: &[BETS],
+    });
+    assert_same(&session, &["indie", "end"], true, "indie.end session");
+    assert_same(
+        &session,
+        &["indie", "end", "--hours", "alpha=2", "--json"],
+        true,
+        "indie.end session hours",
     );
 }
 
@@ -788,26 +1077,7 @@ fn peer_experiment_matches_python() {
         true,
         "peer.experiment empty",
     );
-    // A known metric measures and appends a trial: Python runs it.
-    refuses(
-        &Setup {
-            id: "peer-start",
-            cli: &[],
-            files: &[TRIALS],
-        },
-        &[
-            "peer",
-            "experiment",
-            "--side",
-            "indie",
-            "--start",
-            "try the batch order",
-            "--metric",
-            "hours_per_outcome",
-        ],
-        "peer.experiment start",
-    );
-    refuses(
+    stops(
         &Setup {
             id: "peer-bad-row",
             cli: &[],
@@ -819,6 +1089,81 @@ fn peer_experiment_matches_python() {
         &["peer", "experiment"],
         "peer.experiment bad row",
     );
+}
+
+/// Two open trials that ran long enough: one tries a peer lesson.
+const RAN: (&str, &str) = (
+    "peer/experiments.jsonl",
+    "{\"baseline\": 1.5, \"change\": \"batch the merges\", \"closed\": \"\", \"id\": \"x-indie-1\", \"lesson\": \"L-work-1\", \"metric\": \"outcomes_per_week\", \"side\": \"indie\", \"started\": \"2026-11-01T09:00:00+00:00\", \"value\": null, \"verdict\": \"\"}\n{\"baseline\": 0.5, \"change\": \"check the gate first, tri\u{e9}\", \"closed\": \"\", \"id\": \"x-work-1\", \"lesson\": \"\", \"metric\": \"step_fail_rate\", \"side\": \"work\", \"started\": \"2026-11-10T09:00:00+00:00\", \"value\": null, \"verdict\": \"\"}\n",
+);
+/// Four step runs, one failed, one blocked.
+const STEPS: (&str, &str) = (
+    "day/work-history.json",
+    "{\"days\": {\"2026-11-19\": {\"a\": {\"status\": \"done\", \"seconds\": 90}, \"b\": {\"status\": \"failed\"}}, \"2026-11-12\": {\"a\": {\"status\": \"done\", \"seconds\": 200}, \"b\": {\"status\": \"blocked\"}}}}",
+);
+
+#[test]
+fn peer_trials_start_and_close_as_python_does() {
+    strict(NOW);
+    let zone = ("settings.yaml", "timezone: Etc/UTC\n");
+    let start = |side: &'static str, metric: &'static str, change: &'static str| {
+        [
+            "peer",
+            "experiment",
+            "--side",
+            side,
+            "--metric",
+            metric,
+            "--start",
+            change,
+        ]
+    };
+    for (id, plain) in [("peer-start", true), ("peer-start-sealed", false)] {
+        let mut files = vec![zone, STEPS];
+        if plain {
+            files.push((".plaintext", ""));
+        }
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: Box::leak(files.into_boxed_slice()),
+        });
+        for (side, metric) in [
+            ("work", "step_fail_rate"),
+            ("work", "step_blocked_rate"),
+            ("work", "step_minutes"),
+            ("indie", "hours_per_outcome"),
+            ("indie", "outcomes_per_week"),
+        ] {
+            let args = start(side, metric, "  try the   batch order ");
+            assert_same(&home, &args, true, id);
+            let mut json = args.to_vec();
+            json.extend(["--lesson", "L-nobody-1", "--json"]);
+            assert_same(&home, &json, true, id);
+        }
+        for lesson in ["L-indie-1", "L-indie-1] more", "L-indie 1", "L-indie-"] {
+            let mut args = start("work", "step_minutes", "try the batch order").to_vec();
+            args.extend(["--lesson", lesson, "--json"]);
+            assert_same(&home, &args, true, id);
+        }
+    }
+    for (id, plain) in [("peer-close", true), ("peer-close-sealed", false)] {
+        let mut files = vec![zone, STEPS, RAN];
+        if plain {
+            files.push((".plaintext", ""));
+        }
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: Box::leak(files.into_boxed_slice()),
+        });
+        for side in ["indie", "work"] {
+            let args = ["peer", "experiment", "--side", side, "--close"];
+            assert_same(&home, &args, true, id);
+            let json = ["peer", "experiment", "--side", side, "--close", "--json"];
+            assert_same(&home, &json, true, id);
+        }
+    }
 }
 
 /// Negative control: two sides list different trials, so the comparison
@@ -872,6 +1217,231 @@ const SCAN_TREE: &[(&str, &str)] = &[
     ("roots/wt/child/.git/HEAD", "ref: refs/heads/main\n"),
 ];
 
+/// A checkout under the data folder that both sides' `git` reads. The home
+/// snapshot that each run restores holds it too.
+/// Writes a file into the home and into the snapshot each run restores.
+fn plant(home: &Home, rel: &str, text: &str) {
+    let snap = home.home.parent().unwrap().with_file_name("snap");
+    for root in [home.data.clone(), snap.join("data")] {
+        let path = root.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+}
+
+fn git_repo(home: &Home, folder: &str, origin: Option<&str>) {
+    let snap = home.home.parent().unwrap().with_file_name("snap");
+    for root in [home.data.clone(), snap.join("data")] {
+        let path = root.join(folder);
+        std::fs::create_dir_all(&path).unwrap();
+        let git = |args: &[&str]| {
+            let done = std::process::Command::new("git")
+                .arg("-C")
+                .arg(&path)
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(done.status.success(), "git {args:?}");
+        };
+        git(&["init", "-q"]);
+        if let Some(origin) = origin {
+            git(&["remote", "add", "origin", origin]);
+        }
+    }
+}
+
+#[test]
+fn indie_run_reads_declared_issue_queues_as_python_does() {
+    strict(NOW);
+    // Route key: "indie.run".
+    let mut home = prepare_setup(&Setup {
+        id: "run-issues",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nrun_pages: false\nindie_roots: /nonexistent/roots\n",
+            ),
+        ],
+    });
+    let issue = |number: u32, labels: &str, body: &str| {
+        format!(r#"{{"number":{number},"labels":[{labels}],"body":{body}}}"#)
+    };
+    let page = [
+        issue(3, r#"{"name":"priority/P2"}"#, r#""- **ID**: later""#),
+        issue(
+            5,
+            r#"{"name":"priority/P3"}"#,
+            r#""- **ID**: mine\r\n- **Bet**: queue\r\n""#,
+        ),
+        issue(1, r#"{"name":"blocked"}"#, "null"),
+        issue(2, "", r#""- **Blocked by**: x""#),
+        issue(4, "", "null"),
+    ]
+    .join(",");
+    common::fake_tools(
+        &mut home,
+        &[(
+            "gh",
+            &format!(
+                "case \"$*\" in\n*repos/me/broken/*) exit 1;;\n*repos/me/empty/*) echo '[[]]';;\n*) cat <<'JSON'\n[[{page}]]\nJSON\n;;\nesac"
+            ),
+        )],
+    );
+    let mut bets = String::from("bets:\n");
+    for (bet, origin, file, config) in [
+        (
+            "queue",
+            Some("git@github.com:me/queue.git"),
+            "Agentfile.yaml",
+            "task_backend: github-issues\n",
+        ),
+        (
+            "other",
+            Some("https://github.com/me/other"),
+            ".tasksmd.json",
+            "{\"backend\": \"github-issues\"}",
+        ),
+        (
+            "empty",
+            None,
+            ".agents/tasks.config.yaml",
+            "task_backend: github-issues\nrepo: me/empty\n",
+        ),
+        (
+            "broken",
+            None,
+            "Agentfile.yaml",
+            "task_backend: github-issues\nrepo: me/broken\n",
+        ),
+        (
+            "noslug",
+            None,
+            "Agentfile.yaml",
+            "task_backend: github-issues\n",
+        ),
+        ("plainfile", None, "Agentfile.yaml", "task_backend: jira\n"),
+        ("notyaml", None, "Agentfile.yaml", "a: [\n"),
+    ] {
+        let folder = home.data.join("repos").join(bet);
+        bets.push_str(&format!(
+            "  {bet}:\n    path: {}\n    state: active\n",
+            folder.display()
+        ));
+        if let Some(origin) = origin {
+            bets.push_str(&format!("    origin: {origin}\n"));
+        }
+        plant(&home, &format!("repos/{bet}/{file}"), config);
+        plant(
+            &home,
+            &format!("repos/{bet}/TASKS.md"),
+            "## P1\n\n- [ ] one\n  - **ID**: from-file\n",
+        );
+    }
+    for (bet, extra) in [
+        (
+            "unmeasured",
+            "    state: active\n    kind: product\n    hypothesis: h\n    metric: m\n    success: 2\n    pivot: 1\n    first_reading: '2999-01-01'\n",
+        ),
+        ("asleep", "    state: killed\n"),
+        ("fresh", "    state: proposed\n    measure: echo 1\n"),
+    ] {
+        let folder = home.data.join("repos").join(bet);
+        bets.push_str(&format!(
+            "  {bet}:\n    path: {}\n{extra}",
+            folder.display()
+        ));
+        plant(&home, &format!("repos/{bet}/note.txt"), "x");
+    }
+    bets.push_str("  gone:\n    path: /nonexistent/gone\n    state: active\n");
+    plant(&home, "indie/bets.yaml", &bets);
+    plant(&home, "indie/goal.yaml", "monthly: 100\nby: '2999-12-31'\n");
+    assert_same(&home, &["indie", "run"], true, "indie.run issue queues");
+    assert_same(
+        &home,
+        &["indie", "run", "--json"],
+        true,
+        "indie.run json plan",
+    );
+    plant(
+        &home,
+        "settings.yaml",
+        "timezone: Etc/UTC\nrun_pages: false\nindie_roots: /nonexistent/roots\nindie_red_first: false\nindie_session_model: gone\nindie_session_effort: Low\n",
+    );
+    assert_same(
+        &home,
+        &["indie", "run", "--json"],
+        true,
+        "indie.run json plan with stale session settings",
+    );
+}
+
+#[test]
+fn indie_run_picks_a_failing_pull_request_as_python_does() {
+    strict(NOW);
+    // Route key: "indie.run".
+    let mut home = prepare_setup(&Setup {
+        id: "run-red-pr",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nrun_pages: false\nindie_roots: /nonexistent/roots\nindie_red_first: true\n",
+            ),
+            (
+                "work/sources.yaml",
+                "sources:\n- kind: github\n  user: me\n  token: env:SYNTHETIC_RED_TOKEN\n",
+            ),
+        ],
+    });
+    let pr = |number: u32, repo: &str, state: &str| {
+        format!(
+            r#"{{"number":{number},"state":"OPEN","viewerDidAuthor":true,"repository":{{"nameWithOwner":"{repo}"}},"commits":{{"nodes":[{{"commit":{{"statusCheckRollup":{{"state":"{state}"}}}}}}]}}}}"#
+        )
+    };
+    let recorded = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(recorded.path().join("api.github.com")).unwrap();
+    std::fs::write(
+        recorded.path().join("api.github.com/graphql.json"),
+        format!(
+            r#"{{"data":{{"search":{{"nodes":[{},{},{}]}}}}}}"#,
+            pr(3, "me/other", "FAILURE"),
+            pr(4, "me/red", "SUCCESS"),
+            pr(7, "Me/Red", "ERROR")
+        ),
+    )
+    .unwrap();
+    common::with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        recorded.path().to_str().unwrap(),
+    );
+    common::with_env(&mut home, "SYNTHETIC_RED_TOKEN", "synthetic");
+    let mut bets = String::from("bets:\n");
+    for (bet, origin) in [
+        ("red", "git@github.com:me/red.git"),
+        ("green", "https://github.com/me/green"),
+        ("local", "/nonexistent/origin"),
+    ] {
+        let path = home.data.join("repos").join(bet);
+        bets.push_str(&format!(
+            "  {bet}:\n    path: {}\n    state: active\n",
+            path.display()
+        ));
+        git_repo(&home, &format!("repos/{bet}"), Some(origin));
+    }
+    plant(&home, "indie/bets.yaml", &bets);
+    assert_same(&home, &["indie", "run"], true, "indie.run red pull request");
+    assert_same(
+        &home,
+        &["indie", "run", "--json"],
+        true,
+        "indie.run red pull request json",
+    );
+}
+
 #[test]
 fn indie_scan_matches_python() {
     strict(NOW);
@@ -911,21 +1481,49 @@ fn indie_scan_matches_python() {
         true,
         "indie.scan skipped folders json",
     );
-    // A repo under the roots: Python asks git for its origin and saves it.
-    refuses(
-        &Setup {
-            id: "scan-repo",
-            cli: &[],
-            files: &[
-                SCAN_BETS,
-                SCAN_ROOTS,
-                ("roots/group/proj/.git/HEAD", "ref: refs/heads/main\n"),
-            ],
-        },
-        &["indie", "scan"],
-        "indie.scan repo found",
+    // Real checkouts: two new repos (one in a non-ASCII group, one a second
+    // clone of the same origin, which is skipped) and one moved bet.
+    let repos = prepare_setup(&Setup {
+        id: "scan-repo",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "indie/bets.yaml",
+                "bets:\n  alpha:\n    path: /nonexistent/alpha\n    state: active\n    hypothesis: a long synthetic sentence that PyYAML folds because it is far wider than eighty columns of text\n    success: 10.0\n",
+            ),
+            SCAN_ROOTS,
+        ],
+    });
+    for (folder, origin) in [
+        ("roots/alpha", Some("https://example.com/me/alpha.git")),
+        (
+            "roots/Проект/new-thing",
+            Some("https://example.com/me/new.git"),
+        ),
+        ("roots/twin", Some("https://example.com/me/alpha.git")),
+        ("roots/local_only", None),
+    ] {
+        git_repo(&repos, folder, origin);
+    }
+    let saved = |side: &Side| {
+        let seen = observe(&repos, &["indie", "scan"], side);
+        assert_eq!(seen.code, Some(0));
+        let bets = std::fs::read_to_string(repos.data.join("indie/bets.yaml")).unwrap();
+        (seen, bets)
+    };
+    let python = saved(&Side::Python);
+    let native = saved(&Side::Native);
+    assert_eq!(native, python, "indie.scan saves the found repos");
+    assert!(native.0.stdout.contains("new: "));
+    assert_same(
+        &repos,
+        &["indie", "scan", "--json"],
+        true,
+        "indie.scan repos json",
     );
-    refuses(
+    assert_same(&repos, &["indie", "run"], true, "indie.run with new repos");
+    stops(
         &Setup {
             id: "scan-odd-roots",
             cli: &[],
@@ -2374,4 +2972,68 @@ fn review_prints_story_metrics_with_a_plugin() {
             "{rows}"
         );
     }
+}
+
+#[test]
+fn indie_scan_skips_a_file_with_a_control_character() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "scan-icon-file",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    git_repo(&home, "apps/alpha", None);
+    std::fs::write(home.data.join("apps/Icon\r"), "").unwrap();
+    plant(
+        &home,
+        "settings.yaml",
+        &format!(
+            "timezone: Etc/UTC\nindie_roots: {}\n",
+            home.data.join("apps").display()
+        ),
+    );
+    let done = observe(&home, &["indie", "scan"], &Side::Native);
+    assert_eq!(done.code, Some(0), "{done:?}");
+    assert!(done.stdout.contains("alpha"), "{done:?}");
+}
+
+#[test]
+fn indie_run_behind_a_proxy_still_prints_the_plan() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "run-red-pr-proxy",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nrun_pages: false\nindie_roots: /nonexistent/roots\nindie_red_first: true\n",
+            ),
+            (
+                "work/sources.yaml",
+                "sources:\n- kind: github\n  user: me\n  token: env:SYNTHETIC_RED_TOKEN\n",
+            ),
+        ],
+    });
+    git_repo(&home, "repos/red", Some("https://github.com/me/red"));
+    let bet = format!(
+        "bets:\n  red:\n    path: {}\n    state: active\n",
+        home.data.join("repos/red").display()
+    );
+    plant(&home, "indie/bets.yaml", &bet);
+    common::with_env(&mut home, "SYNTHETIC_RED_TOKEN", "synthetic");
+    // Nothing listens on port 1, so no request leaves the machine.
+    common::with_env(&mut home, "HTTPS_PROXY", "http://127.0.0.1:1");
+    let done = observe(&home, &["indie", "run"], &Side::Native);
+    assert_eq!(done.code, Some(0), "{done:?}");
+    assert!(done.stdout.contains("red"), "{done:?}");
+    common::with_env(&mut home, "HTTPS_PROXY", "ftp://127.0.0.1:1");
+    let noted = common::native_terminal(&home, &["indie", "run"]);
+    assert_eq!(noted.code, Some(0), "{noted:?}");
+    assert!(
+        noted
+            .stdout
+            .contains("failing pull requests were not checked"),
+        "{noted:?}"
+    );
 }

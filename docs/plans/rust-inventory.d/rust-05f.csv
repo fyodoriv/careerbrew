@@ -6,6 +6,7 @@ crates/vault/src/store.rs,port,rust-05,Component-only storage readers and writer
 crates/vault/src/receipts.rs,port,rust-05,Approval receipt IO over pure policy decisions
 crates/vault/src/secrets.rs,port,rust-05,Secret references behind injected adapters
 crates/vault/src/cli.rs,port,rust-05,Data edit and secret set behind injected adapters
+crates/vault/src/clock.rs,port,rust-05,Shared reader of the pinned test clock
 crates/vault/src/data.rs,port,rust-05,Synthetic DATA execution transport
 crates/vault/src/synthetic.rs,port,rust-05,Synthetic stateful native component workload
 xtask/src/rust05.rs,keep-native,rust-00,Custom semantic rust-05 verification runner

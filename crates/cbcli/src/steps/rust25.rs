@@ -4,20 +4,14 @@
 //! any write.
 //!
 //! What is served, per command:
-//! - `indie.goal`, `indie.income`: the progress line or JSON (no write), and
-//!   the argument errors Python raises before it writes. A form that would
-//!   write `goal.yaml` or `income.jsonl` refuses.
+//! - `indie.goal`, `indie.income`: the progress line or JSON, the argument
+//!   errors, and the confirmed save of `goal.yaml` or an `income.jsonl` row.
 //! - `indie.bets`: the whole view (read only).
-//! - `indie.bet`, `indie.decide`, `indie.measure`: the error lines raised
-//!   before a write (an unknown bet, no `--yes`, a bet that cannot be
-//!   active yet, no measure command). `indie.measure --remove-last` also
-//!   runs natively. Other forms still need Python to show business data,
-//!   write a record, or run a measure command.
-//! - `indie.scan`: the run that finds no repo to read (no folder with a
-//!   `.git` folder under `indie_roots`, two levels deep): it counts the
-//!   bets and their missing folders, writes nothing and logs `indie.scan`.
-//!   A run that finds a repo asks `git` for its origin and may write
-//!   `bets.yaml`: Python runs it.
+//! - `indie.bet`, `indie.decide`, `indie.measure`, `indie.end`: every usual
+//!   form, the writes included. A decision that activates a bet runs its
+//!   measure command and adds its project record.
+//! - `indie.scan`: the repos under `indie_roots`, each new one saved as a
+//!   `proposed` bet, a moved one with its new path.
 //! - `indie.end`: the `--hours` error, when a value is certainly not a
 //!   float. Every other form writes and refuses.
 //! - `peer.experiment`: the trial list, and the errors `--start` and
@@ -54,6 +48,7 @@
 //! - `start`: the whole start-up (watcher, web server, refresh, run page).
 //! - `indie.run`, `indie.review`, `peer.status`: git subprocesses (every
 //!   form) and run pages.
+use super::rust28b2_indie::{bets_yaml, found_repos, merge_scan, scan_scope};
 use super::{Ctx, Said};
 use crate::args::{Parsed, Value};
 use crate::Outcome;
@@ -88,6 +83,8 @@ pub const STEP: super::Step = super::Step {
 
 const INDIE_STORY: &str = "US-112";
 const PEER_STORY: &str = "US-113";
+/// `indie.MAX_SESSION_HOURS`.
+const MAX_SESSION_HOURS: f64 = 12.0;
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
@@ -108,14 +105,25 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         _ if out.code == 2 => Said::One,
         // `_indie` prints its JSON with `print`: nothing is redacted.
         _ if json && name.starts_with("indie.") => return Some(out),
-        // One `say` per row over stored text, and no write: the guarded form.
-        "indie.bets" => Said::Unknown,
+        // Each line is redacted inside.
+        "indie.bets" => return Some(out),
         "changes" => return Some(out),
         "peer.experiment" if !json => Said::Unknown,
         // One `say` text: one line, or the JSON text of `peer experiment`.
         _ => Said::One,
     };
     super::said(out, &terms, how)
+}
+
+const UNREADABLE: &str = "error: a saved indie or peer record or setting holds a value careerbrew cannot read; fix it with careerbrew data edit, then run careerbrew doctor\n";
+
+fn answered(out: Option<Outcome>) -> Option<Outcome> {
+    Some(out.unwrap_or_else(|| Outcome {
+        stdout: String::new(),
+        stderr: UNREADABLE.into(),
+        code: 2,
+        emit_event: false,
+    }))
 }
 
 fn handle(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
@@ -131,21 +139,23 @@ fn handle(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outc
         vault: &vault,
     };
     match name {
-        "peer.experiment" => peer_experiment(args, &files),
+        // Each handler reads all it needs before its first write, so what it
+        // cannot read is an answer, not a handover.
+        "peer.experiment" => answered(peer_experiment(args, ctx, &files)),
         "changes" => changes(args, ctx, &files, terms),
         _ => {
             files.personal()?;
-            match name {
+            answered(match name {
                 "indie.goal" => indie_goal(args, &files),
                 "indie.income" => indie_income(args, &files),
-                "indie.bets" => indie_bets(args, &files),
-                "indie.bet" => indie_bet(args, &files),
-                "indie.decide" => indie_decide(args, &files),
-                "indie.measure" => indie_measure(args, &files),
-                "indie.end" => indie_end(args),
+                "indie.bets" => indie_bets(args, &files, terms),
+                "indie.bet" => indie_bet(args, ctx, &files),
+                "indie.decide" => indie_decide(args, ctx, &files),
+                "indie.measure" => indie_measure(args, ctx, &files),
+                "indie.end" => indie_end(args, ctx, &files),
                 "indie.scan" => indie_scan(args, ctx, &files),
-                _ => None,
-            }
+                _ => return None,
+            })
         }
     }
 }
@@ -184,7 +194,7 @@ fn rotate_token(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if vault.root != ctx.root {
         return None;
     }
-    if std::env::var("CAREERBREW_NOW")
+    if careerbrew_vault::clock::read()
         .is_ok_and(|now| !now.is_empty() && token::parse_iso(&now).is_none())
     {
         return None;
@@ -374,8 +384,7 @@ fn pin_shape(pin: &str) -> Option<bool> {
     let tail = &b[if seconds { 19 } else { 16 }..];
     match tail {
         [] => Some(false),
-        _ if !seconds => None,
-        [b'Z'] => Some(true),
+        [b'Z'] if seconds => Some(true),
         [sign, h1, h2, b':', m1, m2]
             if matches!(sign, b'+' | b'-')
                 && [h1, h2, m1, m2].iter().all(|d| d.is_ascii_digit()) =>
@@ -405,7 +414,7 @@ fn zone_ok(name: &str, resolved: &str) -> bool {
 /// `calendar.now()` reads without an error: a pinned clock in a form both
 /// sides read, and a zone setting Python's `ZoneInfo` loads. None refuses.
 fn clock_ok(files: &Files) -> Option<()> {
-    let zone_read = match std::env::var("CAREERBREW_NOW") {
+    let zone_read = match careerbrew_vault::clock::read() {
         Err(std::env::VarError::NotPresent) => true,
         Ok(pin) => !pin_shape(&pin)?,
         Err(_) => return None,
@@ -580,6 +589,12 @@ impl Files<'_> {
         }
     }
 
+    /// The bets as the pairs `indie._save` writes back.
+    fn bet_pairs(&self) -> Option<Vec<(Canon, Canon)>> {
+        let bets = self.bets()?.into_iter();
+        Some(bets.map(|(k, v)| (Canon::Str(k), v)).collect())
+    }
+
     /// `indie.bets()`: the bets by id, in file order, each a text-keyed map.
     fn bets(&self) -> Option<Vec<(String, Canon)>> {
         let data = self.yaml("indie/bets.yaml")?;
@@ -644,73 +659,20 @@ fn py_stat(path: &Path, want_dir: bool) -> Option<bool> {
     }
 }
 
-/// The folders of `dir` whose names do not start with a dot, as
-/// `d.iterdir()` filtered on `is_dir()`; None on any read error.
-fn sub_dirs(dir: &Path) -> Option<Vec<PathBuf>> {
-    let mut out = Vec::new();
-    for entry in std::fs::read_dir(dir).ok()? {
-        let path = entry.ok()?.path();
-        let hidden = path
-            .file_name()
-            .is_some_and(|name| name.as_encoded_bytes().starts_with(b"."));
-        if !hidden && py_stat(&path, true)? {
-            out.push(path);
-        }
-    }
-    Some(out)
-}
-
-/// `config.get("indie_roots")` split as `indie._roots` does, in printable
-/// ASCII only (so `str.strip` and this trim agree); None refuses.
-fn indie_roots(files: &Files, home: Option<String>) -> Option<Vec<PathBuf>> {
-    let settings = files.yaml("settings.yaml")?;
-    let value = if falsy(&settings) {
+/// `config.get(key)` as text for the two scan settings.
+fn setting_text(settings: &Canon, key: &str, default: &str) -> Option<String> {
+    let value = if falsy(settings) {
         None
-    } else if plain_map(&settings) {
-        get(&settings, "indie_roots")
+    } else if plain_map(settings) {
+        get(settings, key)
     } else {
         return None;
     };
-    let raw = match value {
-        None => "~/apps".to_owned(),
-        Some(Canon::Str(text)) => text.clone(),
-        Some(_) => return None,
-    };
-    if !raw.chars().all(|c| (' '..='~').contains(&c)) {
-        return None;
+    match value {
+        None => Some(default.to_owned()),
+        Some(Canon::Str(text)) => Some(text.clone()),
+        Some(_) => None,
     }
-    raw.split(',')
-        .map(|part| part.trim_matches(' '))
-        .filter(|part| !part.is_empty())
-        .map(|part| crate::events::expand_user(part, home.clone()).map(PathBuf::from))
-        .collect()
-}
-
-/// Some(true) when `indie.found_repos` finds no repo, so it runs no `git`;
-/// Some(false) when it finds one; None on a read Python might fail on.
-fn no_repo_found(roots: &[PathBuf]) -> Option<bool> {
-    for root in roots {
-        if !py_stat(root, true)? {
-            continue;
-        }
-        let level1 = sub_dirs(root)?;
-        let mut all = level1.clone();
-        for d in &level1 {
-            let noindex = d
-                .file_name()
-                .is_some_and(|name| name.as_encoded_bytes().ends_with(b".noindex"));
-            if !py_stat(&d.join(".git"), false)? && !noindex {
-                all.extend(sub_dirs(d)?);
-            }
-        }
-        for d in &all {
-            if py_stat(&d.join(".git"), true)? {
-                // A repo: Python asks `git` for its origin.
-                return Some(false);
-            }
-        }
-    }
-    Some(true)
 }
 
 /// Appends one `events.emit` row whose fields are all ints, keys sorted.
@@ -748,21 +710,29 @@ fn emit_counts(ctx: &Ctx, event: &str, fields: &[(&str, usize)]) {
     }
 }
 
-/// `indie scan` when it finds no repo: every bet stays as it is, so it
-/// writes nothing but the `indie` folder `paths.sub` makes.
+/// `indie scan`: the repos under the roots, saved as bets.
 fn indie_scan(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
-    let mut bets = files.bets()?;
-    let home = match std::env::var("HOME") {
-        Ok(home) => Some(home),
-        Err(std::env::VarError::NotPresent) => None,
-        Err(_) => return None,
+    let mut bets = files.bet_pairs()?;
+    let home = std::env::var("HOME").ok()?;
+    let settings = files.yaml("settings.yaml")?;
+    let (roots, want) = scan_scope(
+        &setting_text(&settings, "indie_roots", "~/apps")?,
+        &setting_text(&settings, "indie_repos", "")?,
+        &home,
+    )?;
+    let found = found_repos(&roots, &want)?;
+    let (added, changed) = merge_scan(&mut bets, &found)?;
+    let saved = if changed {
+        Some(bets_yaml(&bets)?)
+    } else {
+        None
     };
-    let roots = indie_roots(files, home)?;
-    if !no_repo_found(&roots)? {
-        return None;
-    }
+    let mut ids = Vec::new();
     let mut missing = Vec::new();
     for (ident, b) in &bets {
+        let Canon::Str(ident) = ident else {
+            return None;
+        };
         if !plain_map(b) {
             return None;
         }
@@ -775,30 +745,48 @@ fn indie_scan(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
         if !py_stat(Path::new(path), true)? {
             missing.push(ident.clone());
         }
+        ids.push(ident.clone());
     }
     missing.sort();
-    bets.sort_by(|a, b| a.0.cmp(&b.0));
-    let ids: Vec<String> = bets.into_iter().map(|(k, _)| k).collect();
+    ids.sort();
     files.touch("indie")?;
+    if let Some(saved) = saved {
+        let store = files.vault.store();
+        store.prepare_write_key().ok()?;
+        store
+            .write_text(&files.root.join("indie/bets.yaml"), &saved)
+            .ok()?;
+    }
     emit_counts(
         ctx,
         "indie.scan",
-        &[("found", 0), ("added", 0), ("missing", missing.len())],
+        &[
+            ("found", found.len()),
+            ("added", added.len()),
+            ("missing", missing.len()),
+        ],
     );
     if args.flag("json") {
         return ok(
             format!(
-                "{{\"added\": [], \"missing\": {}, \"bets\": {}}}\n",
+                "{{\"added\": {}, \"missing\": {}, \"bets\": {}}}\n",
+                json_list(&added),
                 json_list(&missing),
                 json_list(&ids)
             ),
             0,
         );
     }
+    let new = if added.is_empty() {
+        String::new()
+    } else {
+        format!("; new: {}", added.join(", "))
+    };
     ok(
         format!(
-            "bets: {} (0 new, {} with no folder)\n",
+            "bets: {} ({} new, {} with no folder){new}\n",
             ids.len(),
+            added.len(),
             missing.len()
         ),
         0,
@@ -835,6 +823,16 @@ fn bet_is(row: &Canon, ident: &str) -> bool {
     matches!(get(row, "bet"), Some(Canon::Str(bet)) if bet == ident)
 }
 
+/// `indie.readings(ident)`: the bet's rows with their position among all
+/// of them. A removed reading keeps its place and is not returned.
+fn live<'a>(ident: &'a str, rows: &'a [Canon]) -> impl Iterator<Item = (usize, &'a Canon)> {
+    rows.iter()
+        .filter(move |r| bet_is(r, ident))
+        .enumerate()
+        .filter(|(_, r)| get(r, "removed").is_none_or(falsy))
+        .map(|(index, r)| (index + 1, r))
+}
+
 /// `indie.held`: two PIVOT readings in a row since the last decision.
 fn held(ident: &str, b: &Canon, rows: &[Canon]) -> Option<bool> {
     let skip = match get(b, "decided_readings") {
@@ -843,10 +841,9 @@ fn held(ident: &str, b: &Canon, rows: &[Canon]) -> Option<bool> {
         Some(Canon::Int(n)) => usize::try_from(i64::try_from(n.clone()).ok()?).ok()?,
         Some(_) => return None,
     };
-    let mine: Vec<&Canon> = rows
-        .iter()
-        .filter(|r| bet_is(r, ident))
-        .skip(skip)
+    let mine: Vec<&Canon> = live(ident, rows)
+        .filter(|(position, _)| *position > skip)
+        .map(|(_, row)| row)
         .collect();
     Some(
         mine.len() >= 2
@@ -864,7 +861,7 @@ fn early_readings(ident: &str, b: &Canon, rows: &[Canon]) -> Option<usize> {
         Some(_) => return None,
     };
     let mut count = 0;
-    for row in rows.iter().filter(|r| bet_is(r, ident)) {
+    for (_, row) in live(ident, rows) {
         if get(row, "baseline").is_some_and(|value| !falsy(value)) {
             continue;
         }
@@ -887,7 +884,7 @@ struct BetRow {
     last_read_day: Option<String>,
 }
 
-fn indie_bets(args: &Parsed, files: &Files) -> Option<Outcome> {
+fn indie_bets(args: &Parsed, files: &Files, terms: &[String]) -> Option<Outcome> {
     let rows = files.readings()?;
     let mut bets = files.bets()?;
     bets.sort_by(|a, b| a.0.cmp(&b.0));
@@ -904,7 +901,7 @@ fn indie_bets(args: &Parsed, files: &Files) -> Option<Outcome> {
         };
         let mut status = "no-data".to_owned();
         let mut last_read_day = None;
-        for row in rows.iter().filter(|r| bet_is(r, ident)) {
+        for (_, row) in live(ident, &rows) {
             last_read_day = text(row, "at")
                 .and_then(|at| at.get(..10))
                 .filter(|day| {
@@ -950,51 +947,427 @@ fn indie_bets(args: &Parsed, files: &Files) -> Option<Outcome> {
             .collect();
         return ok(format!("{{\"bets\": [{}]}}\n", items.join(", ")), 0);
     }
+    // One `say` per line.
     let mut stdout = String::new();
     for r in &out {
         let kind = if r.kind.is_empty() { "-" } else { &r.kind };
-        stdout.push_str(&format!(
+        let mut line = format!(
             "  {:<24} {:<9} {:<10} {:<8}",
             r.bet, r.state, kind, r.status
-        ));
+        );
         if r.held {
-            stdout.push_str(" HELD");
+            line.push_str(" HELD");
         }
         if !r.lacks.is_empty() {
-            stdout.push_str(&format!("  lacks: {}", r.lacks.join(", ")));
+            line.push_str(&format!("  lacks: {}", r.lacks.join(", ")));
         }
-        stdout.push('\n');
+        stdout.push_str(&super::say_text(&line, terms));
     }
-    stdout.push_str(&format!(
-        "bets: {}, {} active, {} waiting for a hypothesis\n",
-        out.len(),
-        out.iter().filter(|r| r.state == "active").count(),
-        out.iter().filter(|r| r.state == "proposed").count()
+    stdout.push_str(&super::say_text(
+        &format!(
+            "bets: {}, {} active, {} waiting for a hypothesis",
+            out.len(),
+            out.iter().filter(|r| r.state == "active").count(),
+            out.iter().filter(|r| r.state == "proposed").count()
+        ),
+        terms,
     ));
     ok(stdout, 0)
 }
 
-/// `indie bet <id>`: served only for an unknown id (with or without
-/// fields, `set_bet` looks the bet up first) and for a change of a stored
-/// measure command or line with no `--yes` (issue #1230).
-fn indie_bet(args: &Parsed, files: &Files) -> Option<Outcome> {
+/// `indie bet <id>`: show one bet, or fill in its fields.
+fn indie_bet(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
     let ident = args.text("id")?;
     let Some(b) = files.bet(ident)? else {
         files.touch("indie")?;
         return indie_error(&no_bet(ident));
     };
-    if args.flag("yes") || !plain_map(&b) {
+    if !plain_map(&b) {
         return None;
     }
-    let changed = owner_changes(args, &b)?;
-    if changed.is_empty() {
-        return None;
+    if !args.flag("yes") {
+        let changed = owner_changes(args, &b)?;
+        if !changed.is_empty() {
+            files.touch("indie")?;
+            return indie_error(&format!(
+                "changing {} of bet {ident} is the owner's call: add --yes after the owner says so",
+                changed.join(", ")
+            ));
+        }
+    }
+    let (after, edited) = match set_bet(args, &b)? {
+        Ok(set) => set,
+        Err(message) => {
+            files.touch("indie")?;
+            return indie_error(&message);
+        }
+    };
+    let mut typed = Vec::new();
+    for field in ["users", "mrr"] {
+        if let Some(value) = float_arg(args, field)? {
+            // Python fails after it saved the bet: left to it.
+            if !value.is_finite() || value < 0.0 {
+                return None;
+            }
+            typed.push((field, value));
+        }
+    }
+    let show = ctx.business_visibility()?;
+    let stdout = bet_text(args.flag("json"), show, ident, &after)?;
+    let yaml = if edited {
+        let mut all = files.bet_pairs()?;
+        let key = Canon::Str(ident.into());
+        all.iter_mut().find(|(k, _)| *k == key)?.1 = after;
+        Some(bets_yaml(&all)?)
+    } else {
+        None
+    };
+    let mut facts = Vec::new();
+    if !typed.is_empty() {
+        clock_ok(files)?;
+        let at = careerbrew_teacher::now_local(&files.root)
+            .to_utc()
+            .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+        for (field, value) in typed {
+            facts.push(record(vec![
+                ("bet", Canon::Str(ident.into())),
+                ("field", Canon::Str(field.into())),
+                ("value", Canon::Float(value)),
+                ("source", Canon::Str("typed".into())),
+                ("at", Canon::Str(at.clone())),
+            ]));
+        }
     }
     files.touch("indie")?;
-    indie_error(&format!(
-        "changing {} of bet {ident} is the owner's call: add --yes after the owner says so",
-        changed.join(", ")
+    let store = files.vault.store();
+    if yaml.is_some() || !facts.is_empty() {
+        store.prepare_write_key().ok()?;
+    }
+    if let Some(yaml) = &yaml {
+        store
+            .write_text(&files.root.join("indie/bets.yaml"), yaml)
+            .ok()?;
+    }
+    for row in facts {
+        // After the first write an error is an answer, not a handover.
+        if store
+            .append_jsonl(&files.root.join("indie/facts.jsonl"), &[row])
+            .is_err()
+        {
+            return indie_error("could not save the typed number; try again");
+        }
+    }
+    ok(stdout, 0)
+}
+
+fn set_key(bet: &mut Canon, key: &str, value: Canon) {
+    if let Canon::Map(pairs) = bet {
+        let name = Canon::Str(key.into());
+        match pairs.iter_mut().find(|(k, _)| *k == name) {
+            Some((_, old)) => *old = value,
+            None => pairs.push((name, value)),
+        }
+    }
+}
+
+/// `indie.set_bet` on a copy: the bet and whether any field was given, or
+/// the error Python prints. None for a value Python would read otherwise.
+fn set_bet(args: &Parsed, bet: &Canon) -> Option<Result<(Canon, bool), String>> {
+    let mut b = bet.clone();
+    let mut edited = false;
+    for key in [
+        "kind",
+        "hypothesis",
+        "metric",
+        "success",
+        "pivot",
+        "measure",
+        "first_reading",
+        "deadline",
+        "goal",
+        "users_command",
+        "mrr_command",
+        "mrr_stripe",
+    ] {
+        if matches!(key, "success" | "pivot") {
+            let Some(value) = float_arg(args, key)? else {
+                continue;
+            };
+            if !value.is_finite() {
+                return Some(Err(format!("{key} is a number")));
+            }
+            set_key(&mut b, key, Canon::Float(value));
+            edited = true;
+            continue;
+        }
+        let Some(value) = args.text(key) else {
+            continue;
+        };
+        edited = true;
+        let mut value = value.to_owned();
+        if matches!(
+            key,
+            "hypothesis" | "metric" | "measure" | "goal" | "users_command" | "mrr_command"
+        ) {
+            // Python also splits at these four control characters.
+            if value.contains(|c| ('\u{1c}'..='\u{1f}').contains(&c)) {
+                return None;
+            }
+            value = value.split_whitespace().collect::<Vec<_>>().join(" ");
+            if value.chars().count() > 400 {
+                return Some(Err(format!("keep the {key} under 400 characters")));
+            }
+        }
+        if key == "first_reading" && !value.is_empty() {
+            let Some(day) = py_day(&value) else {
+                return Some(Err("--first-reading is a date like 2027-03-31".into()));
+            };
+            value = day.format("%Y-%m-%d").to_string();
+        }
+        if key == "deadline" && !value.is_empty() && py_day(&value).is_none() {
+            return Some(Err("--deadline is a date like 2027-03-31".into()));
+        }
+        if key == "mrr_stripe"
+            && !value.is_empty()
+            && !["keychain:", "op://", "env:"]
+                .iter()
+                .any(|prefix| value.starts_with(prefix))
+        {
+            return Some(Err("--mrr-stripe takes a secret reference (keychain:<item>, op://vault/item/field, or env:NAME), never the key itself".into()));
+        }
+        set_key(&mut b, key, Canon::Str(value));
+    }
+    if args.flag("lower_is_better") {
+        set_key(&mut b, "higher_is_better", Canon::Bool(false));
+        edited = true;
+    }
+    if !edited {
+        return Some(Ok((b, false)));
+    }
+    for key in ["measure", "users_command", "mrr_command"] {
+        let command = match get(&b, key) {
+            None => continue,
+            Some(value) if falsy(value) => continue,
+            Some(Canon::Str(command)) => command,
+            Some(_) => return None,
+        };
+        let Some(argv) = split_command(command) else {
+            return Some(Err(format!(
+                "the {} has an unbalanced quote",
+                key.replace('_', " ")
+            )));
+        };
+        if key == "measure" && args.text(key).is_some() {
+            if let Some(message) = measure_syntax(command, &argv) {
+                return Some(Err(message));
+            }
+        }
+    }
+    Some(Ok((b, true)))
+}
+
+/// `shlex.split(text)`; None where it raises.
+fn split_command(text: &str) -> Option<Vec<String>> {
+    let mut words = Vec::new();
+    let mut word: Option<String> = None;
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            ' ' | '\t' | '\r' | '\n' => words.extend(word.take()),
+            '\\' => word.get_or_insert_default().push(chars.next()?),
+            '\'' => {
+                let out = word.get_or_insert_default();
+                loop {
+                    match chars.next()? {
+                        '\'' => break,
+                        c => out.push(c),
+                    }
+                }
+            }
+            '"' => {
+                let out = word.get_or_insert_default();
+                loop {
+                    match chars.next()? {
+                        '"' => break,
+                        '\\' => match chars.next()? {
+                            c @ ('"' | '\\') => out.push(c),
+                            c => out.extend(['\\', c]),
+                        },
+                        c => out.push(c),
+                    }
+                }
+            }
+            c => word.get_or_insert_default().push(c),
+        }
+    }
+    words.extend(word);
+    Some(words)
+}
+
+/// `indie._check_measure_syntax`: the message for shell syntax.
+fn measure_syntax(command: &str, argv: &[String]) -> Option<String> {
+    if argv.first().is_some_and(|word| word == "cd") {
+        return Some("the measure command runs with no shell: remove cd and run the executable directly in the bet's repo".into());
+    }
+    // Mask literal text before looking for operators.
+    let chars: Vec<char> = command.chars().collect();
+    let mut unquoted = String::new();
+    let mut at = 0;
+    while at < chars.len() {
+        let c = chars[at];
+        let end = match c {
+            '\\' if at + 1 < chars.len() => Some(at + 1),
+            '\'' => chars[at + 1..]
+                .iter()
+                .position(|&c| c == '\'')
+                .map(|n| at + 1 + n),
+            '"' => {
+                let mut end = at + 1;
+                while end < chars.len() && chars[end] != '"' {
+                    end += if chars[end] == '\\' { 2 } else { 1 };
+                }
+                (end < chars.len()).then_some(end)
+            }
+            _ => None,
+        };
+        match end {
+            Some(end) => {
+                unquoted.push('x');
+                at = end + 1;
+            }
+            None => {
+                unquoted.push(c);
+                at += 1;
+            }
+        }
+    }
+    let mut before = ' ';
+    for c in unquoted.chars() {
+        if c == '~' && before.is_whitespace() {
+            return Some("the measure command runs with no shell: replace ~ with an absolute or repo-relative path".into());
+        }
+        before = c;
+    }
+    let operator = ["&&", "|", ";"]
+        .iter()
+        .filter_map(|op| unquoted.find(op).map(|at| (at, *op)))
+        .min()?
+        .1;
+    Some(format!(
+        "the measure command runs with no shell: put the {operator} operation in an executable script"
     ))
+}
+
+/// `str(value)` of a stored scalar.
+fn py_str(value: Option<&Canon>) -> Option<String> {
+    Some(match value {
+        None | Some(Canon::Null) => "None".to_owned(),
+        Some(Canon::Str(text)) => text.clone(),
+        Some(Canon::Int(n)) => n.to_string(),
+        Some(Canon::Float(f)) => careerbrew_reports::py_repr(*f),
+        Some(_) => return None,
+    })
+}
+
+/// `indie.income_bet_lines`: the careerbrew bet's own two lines.
+fn income_lines(ident: &str, b: &Canon) -> Option<(String, String)> {
+    let Some(Canon::Str(command)) = get(b, "measure") else {
+        return None;
+    };
+    if ident != "careerbrew" {
+        return None;
+    }
+    let argv = split_command(command)?;
+    let name = |word: &str| Path::new(word).file_name().map(|n| n.to_owned());
+    let mut args = &argv[..];
+    if args.len() >= 2 && name(&args[0]).is_some_and(|n| n == "uv") && args[1] == "run" {
+        args = &args[2..];
+    }
+    if args.len() != 4
+        || name(&args[0]).is_none_or(|n| n != "careerbrew")
+        || args[1..] != ["jobs", "metric", "income-per-hour"]
+    {
+        return None;
+    }
+    let line = |key: &str| match get(b, key) {
+        Some(Canon::Int(n)) => n.to_string(),
+        Some(Canon::Float(f)) if f.is_finite() => careerbrew_reports::py_repr(*f),
+        _ => "None".to_owned(),
+    };
+    Some((line("success"), line("pivot")))
+}
+
+/// What `indie bet` prints.
+fn bet_text(json: bool, show: bool, ident: &str, b: &Canon) -> Option<String> {
+    let state = text(b, "state")?;
+    let empty = Canon::Str(String::new());
+    let lacks = ready(b);
+    let set = |key: &str| !matches!(get(b, key), None | Some(Canon::Null));
+    let has = |key: &str| get(b, key).is_some_and(|value| !falsy(value));
+    if json {
+        let value = |key: &str, default: &Canon| {
+            let mut out = String::new();
+            dump(get(b, key).unwrap_or(default), &mut out)?;
+            Some(out)
+        };
+        let mut out = format!(
+            "{{\"bet\": {}, \"state\": {}, \"kind\": {}, \"lacks\": {}, \"has_success\": {}, \"has_pivot\": {}, \"higher_is_better\": {}, \"has_measure\": {}, \"deadline\": {}, \"first_reading\": {}, \"has_goal\": {}, \"has_users_source\": {}, \"has_mrr_source\": {}",
+            json_str(ident),
+            json_str(state),
+            value("kind", &empty)?,
+            json_list(&lacks),
+            set("success"),
+            set("pivot"),
+            value("higher_is_better", &Canon::Bool(true))?,
+            has("measure"),
+            value("deadline", &empty)?,
+            value("first_reading", &empty)?,
+            has("goal"),
+            has("users_command"),
+            has("mrr_command") || has("mrr_stripe"),
+        );
+        if show {
+            for key in [
+                "hypothesis",
+                "metric",
+                "measure",
+                "path",
+                "success",
+                "pivot",
+            ] {
+                out.push_str(&format!(", \"{key}\": {}", value(key, &empty)?));
+            }
+        }
+        out.push_str("}\n");
+        return Some(out);
+    }
+    let kind = if has("kind") {
+        py_str(get(b, "kind"))?
+    } else {
+        "-".to_owned()
+    };
+    let mut out = format!("bet {ident}: {state}, kind {kind}");
+    if lacks.is_empty() {
+        out.push_str(", ready");
+    } else {
+        out.push_str(&format!(", lacks {}", lacks.join(", ")));
+    }
+    if show {
+        out.push_str(&format!(
+            "\n  hypothesis: {}\n  metric: {} (success {}, pivot {})",
+            py_str(get(b, "hypothesis").or(Some(&empty)))?,
+            py_str(get(b, "metric").or(Some(&empty)))?,
+            py_str(get(b, "success"))?,
+            py_str(get(b, "pivot"))?,
+        ));
+    }
+    out.push('\n');
+    if !show {
+        if let Some((target, pivot)) = income_lines(ident, b) {
+            out.push_str(&format!("  success: {target}, pivot: {pivot}\n"));
+        }
+    }
+    Some(out)
 }
 
 /// `indie.owner_changes`; None for a stored value or an argument that
@@ -1025,16 +1398,236 @@ fn owner_changes(args: &Parsed, bet: &Canon) -> Option<Vec<&'static str>> {
     Some(changed)
 }
 
-fn indie_decide(args: &Parsed, files: &Files) -> Option<Outcome> {
+/// Python's `float(text)`, for the digits, signs and words a person types.
+fn py_float(text: &str) -> Option<f64> {
+    let text = text.trim();
+    let bytes = text.as_bytes();
+    let between_digits = bytes.iter().enumerate().all(|(i, &b)| {
+        b != b'_'
+            || (i > 0
+                && bytes[i - 1].is_ascii_digit()
+                && bytes.get(i + 1).is_some_and(u8::is_ascii_digit))
+    });
+    if !between_digits {
+        return None;
+    }
+    text.replace('_', "").parse().ok()
+}
+
+/// The bet's `measure` command: run in its repo with no shell. The reading
+/// is the last line it prints.
+fn run_measure(ident: &str, b: &Canon, command: &str) -> Option<Result<f64, String>> {
+    run_measure_within(ident, b, command, std::time::Duration::from_secs(120))
+}
+
+/// The limit covers the command and the end of its output: a process it
+/// leaves behind can hold the pipes open.
+fn run_measure_within(
+    ident: &str,
+    b: &Canon,
+    command: &str,
+    limit: std::time::Duration,
+) -> Option<Result<f64, String>> {
+    use std::io::Read;
+    use std::os::unix::process::ExitStatusExt;
+    use std::process::{Command, Stdio};
+
+    let argv = split_command(command)?;
+    let program = argv.first()?;
+    let dir = text(b, "path")?;
+    let failed = |kind: &str| {
+        Some(Err(format!(
+            "the measure command of {ident} did not run ({kind})"
+        )))
+    };
+    let mut child = match Command::new(program)
+        .args(&argv[1..])
+        .current_dir(if dir.is_empty() { "." } else { dir })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+    {
+        Ok(child) => child,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return failed("FileNotFoundError"),
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+            return failed("PermissionError")
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotADirectory => {
+            return failed("NotADirectoryError")
+        }
+        Err(_) => return failed("OSError"),
+    };
+    let drain = |mut pipe: Box<dyn Read + Send>| {
+        let (done, output) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut out = Vec::new();
+            let _ = pipe.read_to_end(&mut out);
+            let _ = done.send(out);
+        });
+        output
+    };
+    let stdout = drain(Box::new(child.stdout.take()?));
+    let stderr = drain(Box::new(child.stderr.take()?));
+    let deadline = std::time::Instant::now() + limit;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return failed("TimeoutExpired");
+            }
+        }
+    };
+    let left = || deadline.saturating_duration_since(std::time::Instant::now());
+    let (Ok(printed), Ok(_)) = (stdout.recv_timeout(left()), stderr.recv_timeout(left())) else {
+        return failed("TimeoutExpired");
+    };
+    if !status.success() {
+        let code = status
+            .code()
+            .unwrap_or_else(|| -status.signal().unwrap_or(0));
+        return Some(Err(format!(
+            "the measure command of {ident} failed (exit {code}): no reading recorded"
+        )));
+    }
+    let printed = String::from_utf8_lossy(&printed).into_owned();
+    let last = printed
+        .split([
+            '\n', '\r', '\x0b', '\x0c', '\x1c', '\x1d', '\x1e', '\u{85}', '\u{2028}', '\u{2029}',
+        ])
+        .rfind(|line| !line.trim().is_empty());
+    Some(last.and_then(py_float).ok_or_else(|| {
+        format!("the measure command of {ident} must print a number on its last line (exit 0)")
+    }))
+}
+
+/// `indie.status(value, b)`; None for a line that is no number.
+fn reading_status(value: f64, b: &Canon) -> Option<&'static str> {
+    let line = |key: &str| match get(b, key) {
+        None | Some(Canon::Null) => Some(None),
+        Some(value) => number(value).map(Some),
+    };
+    let (Some(success), Some(pivot)) = (line("success")?, line("pivot")?) else {
+        return Some("no-data");
+    };
+    let higher = get(b, "higher_is_better").is_none_or(|value| !falsy(value));
+    let (good, bad) = if higher {
+        (value >= success, value < pivot)
+    } else {
+        (value <= success, value > pivot)
+    };
+    Some(if good {
+        "KEEP"
+    } else if bad {
+        "PIVOT"
+    } else {
+        "WATCH"
+    })
+}
+
+/// One recorded reading.
+struct Reading {
+    value: f64,
+    status: &'static str,
+    at: String,
+    baseline: bool,
+}
+
+impl Reading {
+    fn row(&self, ident: &str) -> Canon {
+        let mut fields = vec![
+            ("bet", Canon::Str(ident.into())),
+            ("at", Canon::Str(self.at.clone())),
+            ("value", Canon::Float(self.value)),
+            ("status", Canon::Str(self.status.into())),
+        ];
+        if self.baseline {
+            fields.push(("baseline", Canon::Bool(true)));
+        }
+        record(fields)
+    }
+}
+
+/// `indie.measure` after its checks: the reading to record. Every read that
+/// can hand over comes before the command runs.
+fn take_reading(
+    files: &Files,
+    ident: &str,
+    b: &Canon,
+    value: Option<f64>,
+    baseline: bool,
+) -> Option<Result<Reading, String>> {
+    clock_ok(files)?;
+    reading_status(0.0, b)?;
+    files.readings()?;
+    let value = match value {
+        Some(value) => value,
+        None => {
+            let command = match get(b, "measure") {
+                Some(Canon::Str(command)) if !command.is_empty() => command,
+                Some(value) if !falsy(value) => return None,
+                _ => {
+                    return Some(Err(format!("bet {ident} has no measure command: pass --value with --yes, or set one with careerbrew indie bet {ident} --measure '<command>'")))
+                }
+            };
+            files.vault.store().prepare_write_key().ok()?;
+            match run_measure(ident, b, command)? {
+                Ok(value) => value,
+                Err(message) => return Some(Err(message)),
+            }
+        }
+    };
+    if !value.is_finite() {
+        return Some(Err("a reading is a finite number".into()));
+    }
+    Some(Ok(Reading {
+        value,
+        status: reading_status(value, b)?,
+        at: stamp_now(files),
+        baseline,
+    }))
+}
+
+/// Appends the reading and logs `indie.measure`; false when the write fails.
+fn save_reading(ctx: &Ctx, files: &Files, ident: &str, reading: &Reading) -> bool {
+    let store = files.vault.store();
+    let path = files.root.join("indie/measures.jsonl");
+    if files.touch("indie").is_none()
+        || store.prepare_write_key().is_err()
+        || store.append_jsonl(&path, &[reading.row(ident)]).is_err()
+    {
+        return false;
+    }
+    emit_counts(
+        ctx,
+        "indie.measure",
+        &[
+            ("keep", usize::from(reading.status == "KEEP")),
+            ("pivot", usize::from(reading.status == "PIVOT")),
+        ],
+    );
+    true
+}
+
+const NOT_SAVED: &str = "could not save; check careerbrew indie bets and try again";
+
+fn indie_decide(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
     let ident = args.text("id")?;
     let decision = args.text("decision")?;
     if !args.flag("yes") {
         return indie_error(&format!("a decision on a bet is the owner's: add --yes after the owner says so (careerbrew indie decide {ident} {decision} --yes)"));
     }
-    let active = matches!(decision, "activate" | "persevere");
-    if !active && !matches!(decision, "pause" | "pivot" | "kill") {
-        return None;
-    }
+    let state = match decision {
+        "activate" | "persevere" => "active",
+        "pause" => "paused",
+        "pivot" => "pivot",
+        "kill" => "killed",
+        _ => return None,
+    };
     let Some(b) = files.bet(ident)? else {
         files.touch("indie")?;
         return indie_error(&no_bet(ident));
@@ -1043,31 +1636,154 @@ fn indie_decide(args: &Parsed, files: &Files) -> Option<Outcome> {
         return None;
     }
     let lack = ready(&b);
-    if active && !lack.is_empty() {
+    if state == "active" && !lack.is_empty() {
         files.touch("indie")?;
         return indie_error(&format!("bet {ident} cannot be active yet: it lacks {} (careerbrew indie bet {ident} --kind ... --hypothesis ... --metric ... --success N --pivot N --measure '<command>')", lack.join(", ")));
     }
-    None
+    clock_ok(files)?;
+    let rows = files.readings()?;
+    if state == "active" && !super::rust24::can_add_project(ctx) {
+        return None;
+    }
+    // Python rewrites the whole file: every other bet must be writable.
+    bets_yaml(&files.bet_pairs()?)?;
+    let mut position = live(ident, &rows).map(|(at, _)| at).last().unwrap_or(0);
+    let mut measured = false;
+    if state == "active" && text(&b, "state")? != "active" {
+        let reading = match take_reading(files, ident, &b, None, true)? {
+            Ok(reading) => reading,
+            Err(message) => {
+                files.touch("indie")?;
+                return indie_error(&format!(
+                    "bet {ident} cannot be active yet: its baseline reading failed: {message}"
+                ));
+            }
+        };
+        if !save_reading(ctx, files, ident, &reading) {
+            return indie_error(NOT_SAVED);
+        }
+        measured = true;
+        position = rows.iter().filter(|row| bet_is(row, ident)).count() + 1;
+    }
+    // Once the reading is saved, an error is an answer, not a handover.
+    let stop = |measured: bool| {
+        if measured {
+            indie_error(NOT_SAVED)
+        } else {
+            None
+        }
+    };
+    let mut decided = b.clone();
+    set_key(&mut decided, "state", Canon::Str(state.into()));
+    set_key(&mut decided, "decided_at", Canon::Str(stamp_now(files)));
+    set_key(
+        &mut decided,
+        "decided_readings",
+        Canon::Int(position.into()),
+    );
+    let Some(mut all) = files.bet_pairs() else {
+        return stop(measured);
+    };
+    let key = Canon::Str(ident.into());
+    match all.iter_mut().find(|(k, _)| *k == key) {
+        Some((_, old)) => *old = decided,
+        None => all.push((key, decided)),
+    }
+    let Some(yaml) = bets_yaml(&all) else {
+        return stop(measured);
+    };
+    let store = files.vault.store();
+    if files.touch("indie").is_none()
+        || store.prepare_write_key().is_err()
+        || store
+            .write_text(&files.root.join("indie/bets.yaml"), &yaml)
+            .is_err()
+    {
+        return indie_error(NOT_SAVED);
+    }
+    emit_counts(
+        ctx,
+        "indie.decide",
+        &[
+            ("active", usize::from(state == "active")),
+            ("bets", all.len()),
+        ],
+    );
+    let mut out = ok(format!("bet {ident}: {state}\n"), 0)?;
+    // A session needs a project record.
+    if state == "active" && super::rust24::add_project(ctx, ident).is_none() {
+        out.stderr = format!(
+            "warning: the project record was not added; run careerbrew work project add {ident}\n"
+        );
+    }
+    Some(out)
 }
 
-fn indie_measure(args: &Parsed, files: &Files) -> Option<Outcome> {
+fn indie_measure(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
     let ident = args.text("id")?;
-    if args.flag("remove_last") {
-        return indie_remove_last(args, files, ident);
-    }
     let value = float_arg(args, "value")?;
     if value.is_some() && !args.flag("yes") {
         return indie_error("pass --yes with --value after the owner confirms");
+    }
+    if args.flag("remove_last") {
+        return indie_remove_last(args, files, ident);
     }
     let Some(b) = files.bet(ident)? else {
         files.touch("indie")?;
         return indie_error(&no_bet(ident));
     };
-    if value.is_none() && plain_map(&b) && get(&b, "measure").is_none_or(falsy) {
-        files.touch("indie")?;
-        return indie_error(&format!("bet {ident} has no measure command: pass --value with --yes, or set one with careerbrew indie bet {ident} --measure '<command>'"));
+    if !plain_map(&b) {
+        return None;
     }
-    None
+    clock_ok(files)?;
+    match get(&b, "first_reading") {
+        Some(Canon::Str(first)) if !first.is_empty() => {
+            if careerbrew_teacher::today(&files.root).to_string() < *first {
+                files.touch("indie")?;
+                return indie_error(&format!("bet {ident}: first reading is due {first}"));
+            }
+        }
+        Some(value) if !falsy(value) => return None,
+        _ => {}
+    }
+    let show = ctx.business_visibility()?;
+    let mut rows = files.readings()?;
+    held(ident, &b, &rows)?;
+    let reading = match take_reading(files, ident, &b, value, false)? {
+        Ok(reading) => reading,
+        Err(message) => {
+            files.touch("indie")?;
+            return indie_error(&message);
+        }
+    };
+    if !save_reading(ctx, files, ident, &reading) {
+        return indie_error(NOT_SAVED);
+    }
+    rows.push(reading.row(ident));
+    let number = careerbrew_reports::py_repr(reading.value);
+    if args.flag("json") {
+        let mut out = format!(
+            "{{\"bet\": {}, \"at\": {}",
+            json_str(ident),
+            json_str(&reading.at)
+        );
+        if show {
+            out.push_str(&format!(", \"value\": {number}"));
+        }
+        out.push_str(&format!(", \"status\": {}}}\n", json_str(reading.status)));
+        return ok(out, 0);
+    }
+    let shown = if show {
+        format!(" ({number})")
+    } else {
+        String::new()
+    };
+    let hold = if held(ident, &b, &rows) == Some(true) {
+        "; held until the owner decides"
+    } else {
+        ""
+    };
+    ok(format!("bet {ident}: {}{shown}{hold}\n", reading.status), 0)
 }
 
 fn indie_remove_last(args: &Parsed, files: &Files, ident: &str) -> Option<Outcome> {
@@ -1111,32 +1827,146 @@ fn indie_remove_last(args: &Parsed, files: &Files, ident: &str) -> Option<Outcom
     .ok()?
 }
 
-/// True when Python's `float(text)` certainly raises: an empty value, or
-/// letters and digits only with no digit, that do not spell nan or inf.
-fn not_a_float(text: &str) -> bool {
-    if text.is_empty() {
-        return true;
+/// `indie end`: today's agent time and owner asks per bet.
+fn indie_end(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
+    let mut hours: Vec<(String, f64)> = Vec::new();
+    for item in args.list("hours") {
+        let (name, value) = item.split_once('=').unwrap_or((item.as_str(), ""));
+        let Some(value) = py_float(value) else {
+            return indie_error("--hours looks like <bet>=<hours>, for example sidequest=1.5");
+        };
+        match hours.iter_mut().find(|(n, _)| n == name) {
+            Some(entry) => entry.1 = value,
+            None => hours.push((name.to_owned(), value)),
+        }
     }
-    if !text.chars().all(|ch| ch.is_ascii_alphanumeric())
-        || text.chars().any(|ch| ch.is_ascii_digit())
-    {
-        return false;
+    clock_ok(files)?;
+    let now = careerbrew_teacher::now_local(&files.root);
+    let day = now.date_naive();
+    let today = day.to_string();
+    let bets: Vec<String> = files.bets()?.into_iter().map(|(id, _)| id).collect();
+    let asked: Vec<String> = careerbrew_workday::questions::records(&files.root, day)
+        .ok()?
+        .iter()
+        .filter_map(|q| q.get("step")?.as_str().map(str::to_owned))
+        .collect();
+    let listed = careerbrew_workday::work_session::listing(&files.root, true).ok()?;
+    // (bet, hours, asks, the id of the newest session)
+    let mut seen: Vec<(String, f64, usize, String)> = Vec::new();
+    for s in &listed {
+        let field = |key: &str| s.get(key).and_then(|v| v.as_str()).unwrap_or("");
+        let project = field("project");
+        if !bets.iter().any(|id| id == project) || field("day") != today {
+            continue;
+        }
+        let parse = |text: &str| chrono::DateTime::parse_from_rfc3339(text).ok();
+        let stop = match field("ended") {
+            "" => now,
+            ended => parse(ended)?,
+        };
+        let took = (stop - parse(field("started"))?).num_microseconds()? as f64 / 1e6 / 3600.0;
+        let at = match seen.iter().position(|row| row.0 == project) {
+            Some(at) => at,
+            None => {
+                seen.push((project.to_owned(), 0.0, 0, field("id").to_owned()));
+                seen.len() - 1
+            }
+        };
+        let step = careerbrew_workday::work_session::step_of(field("id"));
+        seen[at].1 += took.clamp(0.0, MAX_SESSION_HOURS);
+        seen[at].2 += asked.iter().filter(|a| **a == step).count();
     }
-    !matches!(
-        text.to_ascii_lowercase().as_str(),
-        "nan" | "inf" | "infinity"
+    let mut planned: Vec<(String, f64, usize, String)> = Vec::new();
+    for (ident, took, asks, session) in &seen {
+        let typed = hours.iter().find(|(n, _)| n == ident).map(|(_, h)| *h);
+        let took = typed.unwrap_or_else(|| took.min(MAX_SESSION_HOURS));
+        planned.push((ident.clone(), took, *asks, session.clone()));
+    }
+    for (ident, value) in &hours {
+        if !seen.iter().any(|row| row.0 == *ident) {
+            planned.push((ident.clone(), *value, 0, String::new()));
+        }
+    }
+    // Python writes row by row and stops at the first bad one.
+    let mut records = Vec::new();
+    let (mut sum, mut total_asks) = (0.0, 0);
+    let mut problem = None;
+    for (ident, value, asks, session) in planned {
+        if !bets.contains(&ident) {
+            problem = Some(no_bet(&ident));
+            break;
+        }
+        if !value.is_finite() || !(0.0..=24.0).contains(&value) {
+            problem = Some("hours is a number from 0 to 24".to_owned());
+            break;
+        }
+        let value = careerbrew_reports::py_round(value, 2);
+        sum += value;
+        total_asks += asks;
+        records.push(record(vec![
+            ("id", Canon::Str(format!("{today}:{ident}"))),
+            ("day", Canon::Str(today.clone())),
+            ("bet", Canon::Str(ident)),
+            ("hours", Canon::Float(value)),
+            ("asks", Canon::Int(asks.into())),
+            ("session", Canon::Str(session)),
+        ]));
+    }
+    let path = files.root.join("indie/days.jsonl");
+    let store = files.vault.store();
+    store.read_jsonl(&path, false).ok()?;
+    files.touch("indie")?;
+    if !records.is_empty() {
+        store.prepare_write_key().ok()?;
+    }
+    for (at, row) in records.iter().enumerate() {
+        let saved = store.upsert_jsonl(
+            &path,
+            std::slice::from_ref(row),
+            &["hours", "asks", "session"],
+        );
+        if saved.is_err() {
+            if at == 0 {
+                return None;
+            }
+            return indie_error(NOT_SAVED);
+        }
+    }
+    if let Some(problem) = problem {
+        return indie_error(&problem);
+    }
+    let count = records.len();
+    let total = careerbrew_reports::py_round(sum, 2);
+    // `sum([])` is the integer 0.
+    let (hours, shown) = if records.is_empty() {
+        (Canon::Int(0.into()), "0".to_owned())
+    } else {
+        (Canon::Float(total), careerbrew_reports::py_repr(total))
+    };
+    let _ = careerbrew_feed::emit(
+        &ctx.root,
+        "indie.end",
+        vec![
+            ("bets", Canon::Int(count.into())),
+            ("hours", hours),
+            ("asks", Canon::Int(total_asks.into())),
+        ],
+    );
+    if args.flag("json") {
+        let mut items = Vec::new();
+        for row in &records {
+            let mut out = String::new();
+            dump(row, &mut out)?;
+            items.push(out);
+        }
+        return ok(format!("{{\"days\": [{}]}}\n", items.join(", ")), 0);
+    }
+    ok(
+        format!(
+            "indie day recorded: {count} bet(s), {shown} agent-hour(s), {total_asks} ask(s); next: careerbrew indie review\n"
+        ),
+        0,
     )
-}
-
-fn indie_end(args: &Parsed) -> Option<Outcome> {
-    let bad = args.list("hours").iter().any(|item| {
-        let value = item.split_once('=').map_or("", |(_, value)| value);
-        not_a_float(value)
-    });
-    if bad {
-        return indie_error("--hours looks like <bet>=<hours>, for example sidequest=1.5");
-    }
-    None
 }
 
 // ---------- indie: goal and income ----------
@@ -1153,17 +1983,18 @@ struct Progress {
 /// `round(value, 1)`, or None at an exact tie (`n.25`, `n.75`), where a
 /// half-even rule could round differently.
 fn round1(value: f64) -> Option<f64> {
-    let quarter = value * 4.0;
-    if quarter.fract() == 0.0 && quarter.abs() < 9.0e15 && (quarter as i64) % 2 != 0 {
-        return None;
-    }
     let out = careerbrew_reports::py_round(value, 1);
     out.is_finite().then_some(out)
 }
 
-/// `indie.progress()`.
-fn progress(files: &Files) -> Option<Progress> {
-    let goal = files.yaml("indie/goal.yaml")?;
+/// `indie.progress()`, or as it reads after a save: with the new goal, or
+/// with one more income row. It runs before the write, so a refusal writes
+/// nothing.
+fn progress_with(files: &Files, saved: Option<&Canon>, added: Option<&Canon>) -> Option<Progress> {
+    let goal = match saved {
+        Some(goal) => goal.clone(),
+        None => files.yaml("indie/goal.yaml")?,
+    };
     let goal = if falsy(&goal) {
         Canon::Map(Vec::new())
     } else if plain_map(&goal) {
@@ -1191,7 +2022,9 @@ fn progress(files: &Files) -> Option<Progress> {
         return None;
     }
     let mut by_month: Vec<(String, f64)> = Vec::new();
-    for row in files.jsonl("indie/income.jsonl")? {
+    let mut rows = files.jsonl("indie/income.jsonl")?;
+    rows.extend(added.cloned());
+    for row in rows {
         if !plain_map(&row) {
             return None;
         }
@@ -1238,7 +2071,18 @@ fn progress_json(p: &Progress) -> Option<String> {
     ))
 }
 
+/// `indie.progress()` as JSON, for the `indie run` plan.
+pub(super) fn progress(root: &std::path::Path) -> Option<String> {
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let files = Files {
+        root: root.to_path_buf(),
+        vault: &vault,
+    };
+    progress_with(&files, None, None).and_then(|p| progress_json(&p))
+}
+
 fn indie_goal(args: &Parsed, files: &Files) -> Option<Outcome> {
+    let mut saved = None;
     if let Some(monthly) = float_arg(args, "monthly")? {
         if !args.flag("yes") {
             return indie_error("pass --yes with --monthly after the owner confirms");
@@ -1246,13 +2090,38 @@ fn indie_goal(args: &Parsed, files: &Files) -> Option<Outcome> {
         if !monthly.is_finite() || monthly <= 0.0 {
             return indie_error("the monthly income target is a number above 0");
         }
-        // A valid target writes `goal.yaml` (PyYAML): Python does it.
-        return None;
+        let by = args.text("by").unwrap_or("");
+        if !by.is_empty() && py_day(by).is_none() {
+            files.touch("indie")?;
+            return indie_error("--by is a date like 2027-12-31");
+        }
+        clock_ok(files)?;
+        saved = Some(record(vec![
+            ("monthly", Canon::Float(monthly)),
+            ("by", Canon::Str(by.into())),
+            ("set_at", Canon::Str(stamp_now(files))),
+        ]));
     }
-    let p = progress(files)?;
+    let p = progress_with(files, saved.as_ref(), None)?;
+    let saved = match saved {
+        Some(goal) => Some(crate::pyyaml::safe_dump(&goal)?),
+        None => None,
+    };
+    let json = if args.flag("json") {
+        Some(progress_json(&p)?)
+    } else {
+        None
+    };
     files.touch("indie")?;
-    if args.flag("json") {
-        return ok(progress_json(&p)?, 0);
+    if let Some(goal) = saved {
+        let store = files.vault.store();
+        store.prepare_write_key().ok()?;
+        store
+            .write_text(&files.root.join("indie/goal.yaml"), &goal)
+            .ok()?;
+    }
+    if let Some(json) = json {
+        return ok(json, 0);
     }
     if !p.set {
         return ok("goal: not set. You type it (it stays encrypted, and is never printed): careerbrew indie goal --yes --monthly <amount> --by YYYY-MM-DD\n".to_owned(), 0);
@@ -1274,6 +2143,56 @@ fn indie_goal(args: &Parsed, files: &Files) -> Option<Outcome> {
     )
 }
 
+/// A stored record with its keys in the order Python writes them.
+fn record(fields: Vec<(&str, Canon)>) -> Canon {
+    Canon::Map(
+        fields
+            .into_iter()
+            .map(|(key, value)| (Canon::Str(key.into()), value))
+            .collect(),
+    )
+}
+
+/// `calendar.now().isoformat(timespec="seconds")`; call `clock_ok` first.
+fn stamp_now(files: &Files) -> String {
+    careerbrew_teacher::now_local(&files.root).to_rfc3339_opts(chrono::SecondsFormat::Secs, false)
+}
+
+/// `date.fromisoformat(text)`: the calendar day, extended or basic, and the
+/// week forms with or without a day of the week.
+fn py_day(text: &str) -> Option<chrono::NaiveDate> {
+    let shape: String = text
+        .chars()
+        .map(|c| if c.is_ascii_digit() { '0' } else { c })
+        .collect();
+    let number = |from: usize, to: usize| text[from..to].parse::<u32>().ok();
+    let year = || {
+        number(0, 4)
+            .filter(|year| *year > 0)
+            .map(|year| year as i32)
+    };
+    let week = |w: usize, day: Option<usize>| {
+        let day = match day {
+            Some(at) => number(at, at + 1)?,
+            None => 1,
+        };
+        let day = chrono::Weekday::try_from(u8::try_from(day.checked_sub(1)?).ok()?).ok()?;
+        chrono::NaiveDate::from_isoywd_opt(year()?, number(w, w + 2)?, day)
+    };
+    let calendar = |month: usize, day: usize| {
+        chrono::NaiveDate::from_ymd_opt(year()?, number(month, month + 2)?, number(day, day + 2)?)
+    };
+    match shape.as_str() {
+        "0000-00-00" => calendar(5, 8),
+        "00000000" => calendar(4, 6),
+        "0000-W00" => week(6, None),
+        "0000-W00-0" => week(6, Some(9)),
+        "0000W00" => week(5, None),
+        "0000W000" => week(5, Some(7)),
+        _ => None,
+    }
+}
+
 /// `re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month)` for ASCII text; None
 /// for text with other digits, which `\d` could also read.
 fn month_ok(month: &str) -> Option<bool> {
@@ -1293,6 +2212,7 @@ fn month_ok(month: &str) -> Option<bool> {
 }
 
 fn indie_income(args: &Parsed, files: &Files) -> Option<Outcome> {
+    let mut added = None;
     if let Some(amount) = float_arg(args, "amount")? {
         if !args.flag("yes") {
             return indie_error("pass --yes with --amount after the owner confirms");
@@ -1312,13 +2232,30 @@ fn indie_income(args: &Parsed, files: &Files) -> Option<Outcome> {
             files.touch("indie")?;
             return indie_error(&format!("no bet {bet} (careerbrew indie bets)"));
         }
-        // A valid row appends to `income.jsonl`: Python does it.
-        return None;
+        clock_ok(files)?;
+        added = Some(record(vec![
+            ("month", Canon::Str(month.into())),
+            ("amount", Canon::Float(amount)),
+            ("bet", Canon::Str(bet.into())),
+            ("at", Canon::Str(stamp_now(files))),
+        ]));
     }
-    let p = progress(files)?;
+    let p = progress_with(files, None, added.as_ref())?;
+    let json = if args.flag("json") {
+        Some(progress_json(&p)?)
+    } else {
+        None
+    };
     files.touch("indie")?;
-    if args.flag("json") {
-        return ok(progress_json(&p)?, 0);
+    if let Some(row) = added {
+        let store = files.vault.store();
+        store.prepare_write_key().ok()?;
+        store
+            .append_jsonl(&files.root.join("indie/income.jsonl"), &[row])
+            .ok()?;
+    }
+    if let Some(json) = json {
+        return ok(json, 0);
     }
     let got = match p.percent {
         None => "no record".to_owned(),
@@ -1374,27 +2311,205 @@ fn open_experiment<'a>(rows: &'a [Canon], side: &str) -> Option<&'a Canon> {
         .find(|row| text(row, "side") == Some(side) && get(row, "closed").is_none_or(falsy))
 }
 
-/// `--lesson`: Some(true) when it names a lesson of `peer`, Some(false)
-/// when it certainly does not, None when the regex could read it either
-/// way (any character but ASCII letters, digits and `-`).
+/// `--lesson`: whether it names a lesson of `peer`, as the pattern that
+/// reads `- [<lesson>]` does. None for a digit of another script.
 fn lesson_ok(lesson: &str, peer: &str) -> Option<bool> {
-    if !lesson
-        .chars()
-        .all(|ch| ch.is_ascii_alphanumeric() || ch == '-')
-    {
+    let Some(rest) = lesson.strip_prefix(&format!("L-{peer}-")) else {
+        return Some(false);
+    };
+    let after = rest.trim_start_matches(|c: char| c.is_ascii_digit());
+    if after.starts_with(|c: char| !c.is_ascii() && c.is_numeric()) {
         return None;
     }
-    let Some(rest) = lesson.strip_prefix("L-") else {
+    if after.len() == rest.len() {
         return Some(false);
-    };
-    let Some((side, number)) = rest.split_once('-') else {
+    }
+    if after.is_empty() {
+        return Some(true);
+    }
+    if !after.starts_with(']') {
         return Some(false);
-    };
-    let digits = !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit());
-    Some(digits && matches!(side, "indie" | "work") && side == peer)
+    }
+    (!after.contains('\n')).then_some(true)
 }
 
-fn peer_experiment(args: &Parsed, files: &Files) -> Option<Outcome> {
+/// `peers.start` after its checks: measure the baseline, append the trial.
+fn start_trial(
+    ctx: &Ctx,
+    files: &Files,
+    args: &Parsed,
+    rows: &[Canon],
+    (side, change, metric, lesson): (&str, &str, &str, &str),
+) -> Option<Outcome> {
+    clock_ok(files)?;
+    let baseline = super::rust28b2::measure(ctx, side, metric, 14)?;
+    let number = rows
+        .iter()
+        .filter(|row| text(row, "side") == Some(side))
+        .count()
+        + 1;
+    let ident = format!("x-{side}-{number}");
+    let row = record(vec![
+        ("id", Canon::Str(ident.clone())),
+        ("side", Canon::Str(side.into())),
+        ("change", Canon::Str(change.into())),
+        ("metric", Canon::Str(metric.into())),
+        ("lesson", Canon::Str(lesson.into())),
+        ("started", Canon::Str(stamp_now(files))),
+        ("baseline", baseline.map_or(Canon::Null, Canon::Float)),
+        ("closed", Canon::Str(String::new())),
+        ("value", Canon::Null),
+        ("verdict", Canon::Str(String::new())),
+    ]);
+    let stdout = if args.flag("json") {
+        let mut out = String::new();
+        dump(&row, &mut out)?;
+        out.push('\n');
+        out
+    } else {
+        format!(
+            "trial {ident} started on {metric} (baseline {}); close it after 3 day(s) or more: careerbrew peer experiment --side {side} --close\n",
+            baseline.map_or("no-data".to_owned(), careerbrew_reports::py_repr)
+        )
+    };
+    files.touch("peer")?;
+    let store = files.vault.store();
+    store.prepare_write_key().ok()?;
+    store
+        .append_jsonl(&files.root.join("peer/experiments.jsonl"), &[row])
+        .ok()?;
+    emit_counts(
+        ctx,
+        "peer.experiment",
+        &[("closed", 0), ("keep", 0), ("started", 1)],
+    );
+    ok(stdout, 0)
+}
+
+/// `peers.verdict`: KEEP or REVERT needs a 10% move.
+fn verdict(metric: &str, baseline: Option<f64>, value: Option<f64>) -> &'static str {
+    let (Some(baseline), Some(value)) = (baseline, value) else {
+        return "NO-DATA";
+    };
+    let sign = if metric == "outcomes_per_week" {
+        1.0
+    } else {
+        -1.0
+    };
+    if baseline == 0.0 {
+        return if value == 0.0 {
+            "NEUTRAL"
+        } else if value * sign > 0.0 {
+            "KEEP"
+        } else {
+            "REVERT"
+        };
+    }
+    let better = (value - baseline) / baseline * sign;
+    if better >= 0.10 {
+        "KEEP"
+    } else if better <= -0.10 {
+        "REVERT"
+    } else {
+        "NEUTRAL"
+    }
+}
+
+/// `peers.close` for a trial that ran long enough.
+fn close_trial(
+    ctx: &Ctx,
+    files: &Files,
+    args: &Parsed,
+    cur: &Canon,
+    side: &str,
+    ran: i64,
+) -> Option<Outcome> {
+    let metric = text(cur, "metric")?;
+    let before = get(cur, "baseline")?;
+    let baseline = match before {
+        Canon::Null => None,
+        value => Some(number(value)?),
+    };
+    let value = super::rust28b2::measure(ctx, side, metric, ran)?;
+    let outcome = verdict(metric, baseline, value);
+    let mut done = cur.clone();
+    set_key(&mut done, "closed", Canon::Str(stamp_now(files)));
+    set_key(&mut done, "value", value.map_or(Canon::Null, Canon::Float));
+    set_key(&mut done, "verdict", Canon::Str(outcome.into()));
+    let shown = value.map_or("None".to_owned(), careerbrew_reports::py_repr);
+    let was = py_str(Some(before))?;
+    let change = text(&done, "change")?;
+    let numbers = format!("(metric {metric}: {was} -> {shown}, {outcome})");
+    let tried = match get(&done, "lesson") {
+        Some(Canon::Str(lesson)) => lesson.clone(),
+        _ => return None,
+    };
+    let body = if outcome == "NO-DATA" {
+        String::new()
+    } else if !tried.is_empty() {
+        let word = if outcome == "KEEP" {
+            "adopted"
+        } else {
+            "declined"
+        };
+        format!("{word}: {change} {numbers}")
+    } else if outcome == "KEEP" {
+        format!("{change} {numbers}")
+    } else {
+        String::new()
+    };
+    let write = if body.is_empty() {
+        String::new()
+    } else if tried.is_empty() {
+        let next = super::rust28b2::next_lesson(side)?;
+        format!("- [L-{side}-{next}] {body}")
+    } else {
+        format!("- [{tried}] {body}")
+    };
+    let ident = text(&done, "id")?;
+    let stdout = if args.flag("json") {
+        let mut report = done.clone();
+        set_key(&mut report, "write", Canon::Str(write));
+        let mut out = String::new();
+        dump(&report, &mut out)?;
+        out.push('\n');
+        out
+    } else {
+        let next = if !write.is_empty() {
+            format!(
+                "add to skills/careerbrew-{}/LESSONS.md by pull request: {write}",
+                if side == "indie" { "indie" } else { "work-day" }
+            )
+        } else if outcome == "NO-DATA" {
+            "no data: neither adopted nor declined".to_owned()
+        } else {
+            "nothing to keep: undo the change".to_owned()
+        };
+        format!("trial {ident}: {outcome} ({metric}: {was} -> {shown})\n  {next}\n")
+    };
+    files.touch("peer")?;
+    let store = files.vault.store();
+    store.prepare_write_key().ok()?;
+    store
+        .upsert_jsonl(
+            &files.root.join("peer/experiments.jsonl"),
+            std::slice::from_ref(&done),
+            &["closed", "value", "verdict"],
+        )
+        .ok()?;
+    emit_counts(
+        ctx,
+        "peer.experiment",
+        &[
+            ("closed", 1),
+            ("keep", usize::from(outcome == "KEEP")),
+            ("started", 0),
+        ],
+    );
+    ok(stdout, 0)
+}
+
+fn peer_experiment(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
     let side = args.text("side");
     if let Some(change) = args.text("start").filter(|start| !start.is_empty()) {
         let (Some(side), Some(metric)) = (side, args.text("metric").filter(|m| !m.is_empty()))
@@ -1402,10 +2517,12 @@ fn peer_experiment(args: &Parsed, files: &Files) -> Option<Outcome> {
             return peer_error("--start needs --side and --metric");
         };
         let metrics = SIDES.iter().find(|(name, _)| *name == side)?.1;
-        if change.chars().any(|ch| ('\u{1c}'..='\u{1f}').contains(&ch)) {
-            return None;
-        }
-        let change = change.split_whitespace().collect::<Vec<_>>().join(" ");
+        // Python also splits at these four control characters.
+        let change = change
+            .split(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
+            .filter(|word| !word.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
         if !(8..=300).contains(&change.chars().count()) {
             return peer_error("describe the change in one line of 8 to 300 characters");
         }
@@ -1423,8 +2540,7 @@ fn peer_experiment(args: &Parsed, files: &Files) -> Option<Outcome> {
             files.touch("peer")?;
             return peer_error(&format!("{side} metrics: {}", metrics.join(", ")));
         }
-        // A known metric measures and appends the trial: Python does it.
-        return None;
+        return start_trial(ctx, files, args, &rows, (side, &change, metric, lesson));
     }
     if args.flag("close") {
         let Some(side) = side else {
@@ -1449,8 +2565,7 @@ fn peer_experiment(args: &Parsed, files: &Files) -> Option<Outcome> {
                 text(cur, "id")?
             ));
         }
-        // A trial that ran long enough is measured and closed: Python does it.
-        return None;
+        return close_trial(ctx, files, args, cur, side, ran);
     }
     let rows: Vec<Canon> = experiments(files)?
         .into_iter()
@@ -2089,7 +3204,7 @@ chart: {}",
     )));
     let mut code = 0;
     if args.flag("show") {
-        if ctx.terminal() || ctx.plugins_grant_business() {
+        if ctx.business_visibility()? {
             stdout.push_str(&said(text.clone()));
         } else {
             code = 3;
@@ -2807,4 +3922,25 @@ pub(crate) fn snapshot_check(
     );
     let text = careerbrew_vault::json_yaml::json_write(&snapshot).ok()?;
     Some((old_text, text))
+}
+
+#[cfg(test)]
+mod measure_tests {
+    use super::*;
+
+    #[test]
+    fn a_command_that_leaves_stdout_open_times_out() {
+        let bet = Canon::Map(vec![(
+            Canon::Str("path".to_owned()),
+            Canon::Str(".".to_owned()),
+        )]);
+        let got = run_measure_within(
+            "demo",
+            &bet,
+            "sh -c 'sleep 5 & echo 1'",
+            std::time::Duration::from_millis(500),
+        );
+        let want = "the measure command of demo did not run (TimeoutExpired)";
+        assert_eq!(got, Some(Err(want.to_owned())));
+    }
 }

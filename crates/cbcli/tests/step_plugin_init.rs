@@ -1461,3 +1461,320 @@ fn an_edited_legacy_command_is_kept_like_python() {
     legacy_copy(&h, "# My own edit\n");
     command_changes_match(&h, "edited legacy command");
 }
+
+#[test]
+fn readding_a_plain_versioned_plugin_over_an_edited_copy_matches_python() {
+    let h = home();
+    let folder = h._dir.path().join("snap/home").join("demo");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("careerbrew-plugin.yaml"),
+        "name: demo\nversion: 1.0.0\n",
+    )
+    .unwrap();
+    let source = h.home.join("demo");
+    let args = ["plugin", "add", source.to_str().unwrap()];
+    prepare(&h, &args);
+    edit_installed(&h, "demo");
+    assert!(assert_same(
+        &h,
+        &args,
+        true,
+        "plain version over an edited copy"
+    ));
+}
+
+#[test]
+fn refreshing_two_command_plugins_without_a_fragment_matches_python() {
+    let h = command_home();
+    let other = h.home.join("other");
+    prepare(&h, &["plugin", "add", other.to_str().unwrap()]);
+    let saved = h._dir.path().join("snap/data/agentbrew/Agentfile.yaml");
+    std::fs::remove_file(saved).unwrap();
+    assert!(assert_same(
+        &h,
+        &["plugin", "refresh"],
+        true,
+        "two command plugins, no fragment"
+    ));
+}
+
+#[test]
+fn an_invalid_time_zone_stops_a_local_add_before_writing() {
+    let h = home();
+    let saved = h._dir.path().join("snap");
+    let folder = saved.join("home/demo");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("careerbrew-plugin.yaml"),
+        "name: demo\nversion: '1'\n",
+    )
+    .unwrap();
+    std::fs::write(saved.join("data/settings.yaml"), "timezone: Mars/Olympus\n").unwrap();
+    restore(&h);
+    let mut before = Vec::new();
+    common::walk(&h.data, &h.data, &mut before);
+    before.sort();
+    let source = h.home.join("demo");
+    let got = observe(
+        &h,
+        &["plugin", "add", source.to_str().unwrap()],
+        &Side::Native,
+    );
+    assert_eq!(got.code, Some(64), "{got:?}");
+    assert_eq!(got.files, before, "{got:?}");
+}
+
+/// A source folder in the saved home, with the given manifest and files.
+fn folder(h: &Home, name: &str, manifest: &str, files: &[(&str, &str)]) -> String {
+    let source = h._dir.path().join("snap/home").join(name);
+    std::fs::create_dir_all(&source).unwrap();
+    if !manifest.is_empty() {
+        std::fs::write(source.join("careerbrew-plugin.yaml"), manifest).unwrap();
+    }
+    for (file, text) in files {
+        std::fs::write(source.join(file), text).unwrap();
+    }
+    h.home.join(name).to_str().unwrap().to_owned()
+}
+
+#[test]
+fn a_plugin_folder_python_refuses_gets_the_same_line() {
+    let h = home();
+    for (name, manifest) in [
+        ("no-manifest", ""),
+        ("bad-name", "name: Bad\nversion: '1'\n"),
+        ("no-version", "name: demo\n"),
+        (
+            "unknown-kind",
+            "name: demo\nversion: '1'\nprovides: {widgets: a.yaml}\n",
+        ),
+        (
+            "missing-path",
+            "name: demo\nversion: '1'\nprovides: {ladders: none.yaml}\n",
+        ),
+        (
+            "too-new",
+            "name: demo\nversion: '1'\nrequires: '>=999.0.0'\n",
+        ),
+        (
+            "no-base",
+            "name: demo\nversion: '1'\nextends: absent-base\n",
+        ),
+    ] {
+        let source = folder(&h, name, manifest, &[]);
+        assert!(assert_same(&h, &["plugin", "add", &source], true, name));
+    }
+}
+
+#[test]
+fn a_second_plugin_with_the_same_ladder_id_is_refused_like_python() {
+    let h = home();
+    let manifest =
+        |name: &str| format!("name: {name}\nversion: '1'\nprovides: {{ladders: ladder.yaml}}\n");
+    let ladder = [("ladder.yaml", "id: synthetic-ladder\nlevels: []\n")];
+    let first = folder(&h, "first", &manifest("first"), &ladder);
+    let second = folder(&h, "second", &manifest("second"), &ladder);
+    prepare(&h, &["plugin", "add", &first]);
+    assert!(assert_same(
+        &h,
+        &["plugin", "add", &second],
+        true,
+        "same ladder"
+    ));
+}
+
+#[test]
+fn a_linked_source_folder_is_added_like_python() {
+    let h = home();
+    folder(
+        &h,
+        "real",
+        "name: linked\nversion: '1'\nteam_settings: teams.yaml\n",
+        &[("teams.yaml", "crew: {}\n")],
+    );
+    let links = h._dir.path().join("snap/home");
+    std::os::unix::fs::symlink("real", links.join("link")).unwrap();
+    let link = h.home.join("link").to_str().unwrap().to_owned();
+    assert!(assert_same(
+        &h,
+        &["plugin", "add", &link],
+        true,
+        "linked folder"
+    ));
+}
+
+#[test]
+fn a_refresh_python_refuses_gets_the_same_line() {
+    for (label, manifest) in [("moved", ""), ("broken", "name: Bad\nversion: '1'\n")] {
+        let h = home();
+        let source = folder(&h, "acme", "name: acme\nversion: '1'\n", &[]);
+        prepare(&h, &["plugin", "add", &source]);
+        let saved = h._dir.path().join("snap/home").join("acme");
+        if manifest.is_empty() {
+            std::fs::remove_dir_all(saved).unwrap();
+        } else {
+            std::fs::write(saved.join("careerbrew-plugin.yaml"), manifest).unwrap();
+        }
+        assert!(assert_same(&h, &["plugin", "refresh"], true, label));
+    }
+}
+
+#[test]
+fn a_refused_second_refresh_keeps_the_first_like_python() {
+    let h = home();
+    let first = folder(&h, "first", "name: first\nversion: '1'\n", &[]);
+    let second = folder(&h, "second", "name: second\nversion: '1'\n", &[]);
+    prepare(&h, &["plugin", "add", &first]);
+    prepare(&h, &["plugin", "add", &second]);
+    let saved = h._dir.path().join("snap/home");
+    std::fs::write(
+        saved.join("first/careerbrew-plugin.yaml"),
+        "name: first\nversion: '2'\n",
+    )
+    .unwrap();
+    std::fs::remove_dir_all(saved.join("second")).unwrap();
+    assert!(assert_same(
+        &h,
+        &["plugin", "refresh"],
+        true,
+        "partial refresh"
+    ));
+}
+
+#[test]
+fn unicode_folder_version_and_settings_are_added_like_python() {
+    let h = home();
+    let saved = h._dir.path().join("snap/data");
+    std::fs::write(saved.join("settings.yaml"), "name: Zo\u{eb} Synthetic\n").unwrap();
+    let source = folder(
+        &h,
+        "plug\u{ed}n",
+        "name: uni\nversion: '1-\u{e9}'\nsettings_defaults: {ladder: acme-swe}\n",
+        &[],
+    );
+    assert!(assert_same(
+        &h,
+        &["plugin", "add", &source],
+        true,
+        "unicode add"
+    ));
+}
+
+#[test]
+fn another_transport_is_cloned_or_refused_like_python() {
+    let h = home();
+    let release = [
+        "plugin",
+        "add",
+        "http://127.0.0.1:1/demo.git@v1",
+        "--signer",
+        "ssh-ed25519 AAAA",
+    ];
+    assert!(assert_same(&h, &release, true, "release over http"));
+    // The clone names its own temporary folder, so compare without that line.
+    let clone = ["plugin", "add", "git://127.0.0.1:1/demo.git"];
+    let outcome = |side: &Side| {
+        restore(&h);
+        let done = observe_current(&h, &clone, side);
+        let lines = done
+            .stdout
+            .lines()
+            .filter(|line| !line.contains("Cloning into"))
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
+        (done.code, lines)
+    };
+    assert_eq!(outcome(&Side::Native), outcome(&Side::Python));
+}
+
+#[test]
+fn a_renamed_manifest_is_refreshed_like_python() {
+    for others in [false, true] {
+        let h = home();
+        let source = folder(&h, "acme", "name: acme\nversion: '1'\n", &[]);
+        prepare(&h, &["plugin", "add", &source]);
+        if others {
+            let second = folder(&h, "second", "name: second\nversion: '1'\n", &[]);
+            prepare(&h, &["plugin", "add", &second]);
+        }
+        let saved = h
+            ._dir
+            .path()
+            .join("snap/home")
+            .join("acme/careerbrew-plugin.yaml");
+        std::fs::write(saved, "name: renamed\nversion: '2'\n").unwrap();
+        assert!(assert_same(&h, &["plugin", "refresh"], true, "renamed"));
+    }
+}
+
+fn commit(repo: &std::path::Path, manifest: &str) {
+    std::fs::write(repo.join("careerbrew-plugin.yaml"), manifest).unwrap();
+    for args in [&["add", "-A"][..], &["commit", "-qm", "synthetic"]] {
+        let done = std::process::Command::new("git")
+            .current_dir(repo)
+            .args([
+                "-c",
+                "user.name=Synthetic",
+                "-c",
+                "user.email=s@example.invalid",
+            ])
+            .args(args)
+            .status()
+            .unwrap();
+        assert!(done.success());
+    }
+}
+
+#[test]
+fn a_renamed_git_source_is_refreshed_like_python() {
+    let h = home();
+    let repo = h._dir.path().join("snap/home").join("remote");
+    std::fs::create_dir_all(&repo).unwrap();
+    let done = std::process::Command::new("git")
+        .current_dir(&repo)
+        .args(["init", "-q"])
+        .status()
+        .unwrap();
+    assert!(done.success());
+    commit(&repo, "name: acme\nversion: '1'\n");
+    let url = format!("file://{}", h.home.join("remote").display());
+    prepare(&h, &["plugin", "add", &url]);
+    commit(&repo, "name: renamed\nversion: '2'\n");
+    // A git index and reflog record times, so they differ on every clone.
+    let outcome = |side: &Side| {
+        restore(&h);
+        let mut done = observe_current(&h, &["plugin", "refresh"], side);
+        done.files
+            .retain(|line| !line.contains(".git/index ") && !line.contains(".git/logs/"));
+        done
+    };
+    let native = outcome(&Side::Native);
+    assert_eq!(native.code, Some(0), "{native:?}");
+    assert_eq!(native, outcome(&Side::Python));
+}
+
+#[test]
+fn a_file_as_a_source_gets_the_clone_error() {
+    let h = home();
+    std::fs::write(
+        h._dir.path().join("snap/home").join("notes.txt"),
+        "synthetic\n",
+    )
+    .unwrap();
+    let file = h.home.join("notes.txt").to_str().unwrap().to_owned();
+    let args = ["plugin", "add", &file];
+    // Git's later lines name the clone's own temporary folder, cut at 200
+    // characters, so compare the first line.
+    let outcome = |side: &Side| {
+        restore(&h);
+        let done = observe_current(&h, &args, side);
+        let first = done
+            .stdout
+            .lines()
+            .find(|line| !line.contains("Cloning into"))
+            .map(str::to_owned);
+        (done.code, first, done.files)
+    };
+    assert_eq!(outcome(&Side::Native), outcome(&Side::Python));
+}

@@ -118,8 +118,13 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             | "work.promo"
             | "day.inbox"
     );
-    if !ctx.root.is_absolute() || (!reads_visibility && ctx.plugins_grant_business()) {
+    if !ctx.root.is_absolute() {
         return None;
+    }
+    // Python never reads the grant for the other commands, so a readable
+    // one is served; a policy Rust cannot read hands over.
+    if !reads_visibility {
+        ctx.business_visibility()?;
     }
     // Read before any write: this refusal must come first.
     let terms = ctx.say_terms()?;
@@ -1298,7 +1303,7 @@ fn retriage_after_team_write(ctx: &Ctx) -> Result<u64, Outcome> {
 /// True for a `CAREERBREW_NOW` that `datetime.fromisoformat` reads (or none):
 /// `YYYY-MM-DDTHH:MM[:SS]` with no zone, `Z` or `+HH:MM`, in range.
 fn clock_ok() -> bool {
-    let Ok(value) = std::env::var("CAREERBREW_NOW") else {
+    let Ok(value) = careerbrew_vault::clock::read() else {
         return true;
     };
     if value.is_empty() {

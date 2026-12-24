@@ -1447,7 +1447,10 @@ fn fresh_review_home(root: &Path) -> bool {
                     return false;
                 }
             } else if !(meta.is_file()
-                && (plugin || rel == super::PLUGIN_LOCK || REVIEW_FILES.contains(&rel)))
+                && (plugin
+                    || rel == super::PLUGIN_LOCK
+                    || careerbrew_vault::lock::is_update_lock(rel)
+                    || REVIEW_FILES.contains(&rel)))
             {
                 return false;
             }
@@ -1520,7 +1523,7 @@ fn real_day(year: u32, month: u32, day: u32) -> bool {
 /// `YYYY-MM-DDTHH:MM:SS` with no zone, `Z`, or `+HH:MM`/`-HH:MM`: forms
 /// Python's `fromisoformat` and `careerbrew_feed::now` read as one instant.
 pub(super) fn review_clock_ok() -> bool {
-    let value = match std::env::var("CAREERBREW_NOW") {
+    let value = match careerbrew_vault::clock::read() {
         Ok(value) => value,
         Err(std::env::VarError::NotPresent) => return true,
         Err(_) => return false,

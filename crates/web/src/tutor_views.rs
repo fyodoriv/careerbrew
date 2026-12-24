@@ -36,7 +36,7 @@ use crate::json::{self, J};
 use crate::views::Answer;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
-use chrono::{DateTime, FixedOffset, NaiveDate, TimeZone, Utc};
+use chrono::{DateTime, FixedOffset, NaiveDate, Utc};
 use serde_json::Value;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::panic::AssertUnwindSafe;
@@ -490,18 +490,10 @@ fn read_rows(ctx: &Context, path: &Path) -> Option<Vec<Canon>> {
 /// the wall clock take the settings zone.
 fn now_local(root: &Path) -> Option<DateTime<FixedOffset>> {
     let zone = careerbrew_memory::memory_sync::local_zone(root);
-    let Ok(value) = std::env::var("CAREERBREW_NOW") else {
-        return Some(Utc::now().with_timezone(&zone).fixed_offset());
-    };
-    if let Ok(at) = DateTime::parse_from_rfc3339(&value) {
-        return Some(at);
+    match careerbrew_vault::clock::text() {
+        Some(value) => careerbrew_tutor::pinned(&value, zone),
+        None => Some(Utc::now().with_timezone(&zone).fixed_offset()),
     }
-    let naive = chrono::NaiveDateTime::parse_from_str(&value, "%Y-%m-%dT%H:%M:%S%.f")
-        .or_else(|_| chrono::NaiveDateTime::parse_from_str(&value, "%Y-%m-%dT%H:%M"))
-        .ok()?;
-    zone.from_local_datetime(&naive)
-        .earliest()
-        .map(|at| at.fixed_offset())
 }
 
 /// `calendar.now_utc()` in microseconds since the epoch.

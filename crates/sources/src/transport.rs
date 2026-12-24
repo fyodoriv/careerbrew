@@ -122,6 +122,22 @@ impl Transport {
         }
     }
 
+    /// A public page, read under this `User-Agent` like `connectors.http_get`.
+    pub fn get_page(&self, url: &str, agent: &str, allowed: Option<&[String]>) -> Result<Vec<u8>> {
+        match self {
+            Self::Recorded(root) => http::get_bytes(root, url, allowed),
+            Self::Network { deadline } => {
+                let headers = [("User-Agent", agent.to_owned())];
+                let (code, reason, body) =
+                    request(url, &headers, None, *deadline, allowed, None, false)?;
+                if !(200..300).contains(&code) {
+                    return Err(status_error(code, &reason));
+                }
+                Ok(body)
+            }
+        }
+    }
+
     /// Public link reads pin validated addresses and cannot use a proxy to
     /// resolve the remote host. Check this before starting a live cycle.
     pub fn public_page_requires_handoff(&self) -> bool {
