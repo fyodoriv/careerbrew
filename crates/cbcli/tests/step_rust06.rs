@@ -239,6 +239,65 @@ fn sync_uses_a_standard_base64_key_saved_by_pair_join() {
     assert_eq!(import(&Side::Native), import(&Side::Python));
 }
 
+#[test]
+fn sync_export_accepts_a_normalized_relative_bundle_path() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "sync-relative-path",
+        cli: &[&["pair", "init"]],
+        files: &[("settings.yaml", SETTINGS)],
+    });
+    let file = "./exports//./bundle.enc";
+    let run = |side| {
+        restore(&home);
+        std::fs::create_dir(home.home.join("exports")).unwrap();
+        let got = observe_configured(&home, &["sync", "export", file], side, |cmd| {
+            cmd.current_dir(&home.home);
+        });
+        assert_eq!(got.code, Some(0), "{got:?}");
+        assert!(got.stdout.contains(file), "{got:?}");
+        (
+            got,
+            open_bundle(
+                &home,
+                home.home.join("exports/bundle.enc").to_str().unwrap(),
+            ),
+        )
+    };
+    assert_eq!(run(&Side::Native), run(&Side::Python));
+}
+
+// Python checks the expanded path but writes with the original spelling.
+#[test]
+fn sync_export_fixes_pythons_tilde_check_write_mismatch() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "sync-quoted-tilde",
+        cli: &[&["pair", "init"]],
+        files: &[("settings.yaml", SETTINGS)],
+    });
+    restore(&home);
+    let cwd = home.home.join("working");
+    std::fs::create_dir(&cwd).unwrap();
+    let args = ["sync", "export", "~/bundle.enc"];
+    let got = observe_configured(&home, &args, &Side::Native, |cmd| {
+        cmd.current_dir(&cwd);
+    });
+    assert_eq!(got.code, Some(0), "{got:?}");
+    assert!(got.stdout.contains("~/bundle.enc"), "{got:?}");
+    assert!(cwd.read_dir().unwrap().next().is_none());
+    let saved = bundle(&home);
+    let observed = open_bundle(&home, &saved);
+    assert!(!observed.is_empty());
+    let absolute = ["sync", "export", saved.as_str()];
+    let wanted = observe(&home, &absolute, &Side::Python);
+    assert_eq!(got.code, wanted.code);
+    assert_eq!(got.files, wanted.files);
+    assert_eq!(got.events, wanted.events);
+    assert_eq!(got.stdout, wanted.stdout.replace(&saved, "~/bundle.enc"));
+    assert_eq!(observed, open_bundle(&home, &saved));
+}
+
 /// The bundle's `at` is UTC, also for a pinned local time outside UTC.
 #[test]
 fn sync_export_stamps_a_local_time_in_utc() {
@@ -545,7 +604,59 @@ fn sync_import_checks_levels_in_a_weighted_ladder() {
         &[
             (".plaintext", ""),
             ("settings.yaml", "ladder: synthetic-ladder\n"),
-            ("ladders/weighted.yaml", "id: synthetic-ladder\nlevels: [senior, staff]\ncompetencies:\n- {id: delivery, name: Delivery, weight: 0.5, signals: [], expect: {senior: Deliver, staff: Guide}}\n"),
+            ("ladders/.weighted.yaml", "id: synthetic-ladder\nlevels: [senior, staff]\ncompetencies:\n- {id: delivery, name: Delivery, weight: 0.5, signals: [], expect: {senior: Deliver, staff: Guide}}\n"),
+            ("in.cbsync", LEVEL_ONLY),
+        ],
+        true,
+    );
+}
+
+#[test]
+fn sync_import_reads_a_ladder_in_a_plugin_resource_directory() {
+    strict(NOW);
+    import_case(
+        "import-plugin-ladder-directory",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "ladder: synthetic-ladder\n"),
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"ladder-plugin":{"name":"ladder-plugin","version":"1","origin":"plugin:ladder-plugin"}}}"#,
+            ),
+            (
+                "plugins/ladder-plugin/careerbrew-plugin.yaml",
+                "name: ladder-plugin\nversion: '1'\nprovides: {ladders: ladders}\n",
+            ),
+            (
+                "plugins/ladder-plugin/ladders/engineering/criteria.yaml",
+                "id: synthetic-ladder\nlevels: [senior, staff]\ncompetencies:\n- {id: delivery, name: Delivery, weight: 0.5, signals: [], expect: {senior: Deliver, staff: Guide}}\n",
+            ),
+            ("in.cbsync", LEVEL_ONLY),
+        ],
+        true,
+    );
+}
+
+#[test]
+fn sync_import_reads_a_ladder_with_a_recursive_plugin_pattern() {
+    strict(NOW);
+    import_case(
+        "import-recursive-plugin-ladder",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "ladder: synthetic-ladder\n"),
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"ladder-plugin":{"name":"ladder-plugin","version":"1","origin":"plugin:ladder-plugin"}}}"#,
+            ),
+            (
+                "plugins/ladder-plugin/careerbrew-plugin.yaml",
+                "name: ladder-plugin\nversion: '1'\nprovides: {ladders: 'ladders/**/criteria?.yaml'}\n",
+            ),
+            (
+                "plugins/ladder-plugin/ladders/engineering/criteria1.yaml",
+                "id: synthetic-ladder\nlevels: [senior, staff]\ncompetencies:\n- {id: delivery, name: Delivery, weight: 0.5, signals: [], expect: {senior: Deliver, staff: Guide}}\n",
+            ),
             ("in.cbsync", LEVEL_ONLY),
         ],
         true,

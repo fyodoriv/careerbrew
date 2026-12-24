@@ -1177,11 +1177,7 @@
     "plugin/web-choose-filled": {
       "answer": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T23:30:00+00:00\",\n      \"installed_at\": \"2026-11-20T23:30:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
       "start": "d848be01db8aa6d52f69779e742337b2e542d156c0d26ff0b54ea16b86f3b2b0"
-    },
-    "plugin/web-choose-team": {
-      "answer": "{\n  \"plugins\": {\n    \"demo-team\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T23:30:00+00:00\",\n      \"installed_at\": \"2026-11-20T23:30:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-team\",\n      \"name\": \"demo-team\",\n      \"origin\": \"plugin:demo-team\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"72136dbfc7a7a16ddf0ef9ad547b582d7fefd834a8c4c5d764e01750aef955c6\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
-      "start": "135bfaee821138f508fcba30a85f34265ef60e4f1a3de2f6758319147139fd6e"
     }
   },
-  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+  "revision": "afb7e2521e34af5455be8ce4c67edbfc6a34fa6a"
 }

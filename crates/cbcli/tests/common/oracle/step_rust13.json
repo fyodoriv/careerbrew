@@ -153,6 +153,35 @@
       },
       "start": "f3cfbd07e0c62740dd3fc77df15ba57579400ab1f2fa619993dcce86f844882d"
     },
+    "adding_a_teammate_uses_the_business_grant#1": {
+      "args": [
+        "work",
+        "team",
+        "add",
+        "Still working"
+      ],
+      "label": "team add with business grant",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";count\": 1;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
+          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 516 91604a0bdc834c5c",
+          "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+          "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 28 ee952ce5c0816de9"
+        ],
+        "stdout": "on your team: Still [REDACTED] (a name only); feed events retriaged: 0 changed\n"
+      },
+      "served": true,
+      "start": "91fa9c1246bdb219288d829ed5e8ee844fdcf312bdb53d0e3f9e93f48c02a8c0"
+    },
     "another_level_gives_another_ladder_error#0": {
       "answer": {
         "args": [
@@ -624,6 +653,31 @@
       },
       "served": true,
       "start": "421d9b1235283e3dc9b8a20272446bc77edbce924318470d622d31cf02c6f9db"
+    },
+    "day_decisions_match_python#21": {
+      "args": [
+        "day",
+        "accept",
+        "feed-task-1"
+      ],
+      "label": "day.accept: accept feed task",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.accept\";error\": \"inboxerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 6813 246593dd675a444c",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 517 4dbd74acd850f733"
+        ],
+        "stdout": "error: feed analysis changed; refresh suggestions before accepting\n"
+      },
+      "served": true,
+      "start": "ef89e6b6289ce2b9102df496d67cb0cff5b997098286c21ecdb00cc3ab556854"
     },
     "day_decisions_match_python#3": {
       "args": [
@@ -1435,7 +1489,7 @@
         ],
         "stdout": "added 1 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
       },
-      "served": false,
+      "served": true,
       "start": "e7cdfa9b9edbfba8acd868f1634278f83ce37d41e24b0a06da4a5b375072b14a"
     },
     "feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#1": {
@@ -1459,7 +1513,7 @@
         ],
         "stdout": "added 0 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
       },
-      "served": false,
+      "served": true,
       "start": "3d6363b040b97d14ca16d4347d9ed4c5693977295ef8e73b854d9308d1874e9e"
     },
     "feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#10": {
@@ -1617,7 +1671,7 @@
         ],
         "stdout": "cycle: stored 0 of 1 required source(s); coverage 0 of 1\nnot stored  chat: required acquisition coverage is missing or invalid (fix: pull it again, then careerbrew work feed add or transcript)\n"
       },
-      "served": false,
+      "served": true,
       "start": "4528517288a6d8dafc672b7d6a220927d1428650d8508ac64a4a8afc5bf531ac"
     },
     "feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#8": {
@@ -1640,7 +1694,7 @@
         ],
         "stdout": "error: unsupported transcript format (use Claude/native JSONL, or careerbrew work feed add)\n"
       },
-      "served": false,
+      "served": true,
       "start": "25e3d82ed8101ce41378a6ba8692519cfa6b73099dcd6b6f0026d2354c1ca5a6"
     },
     "feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#9": {
@@ -1667,7 +1721,7 @@
         ],
         "stdout": "cycle: stored 0 of 2 required source(s); coverage 0 of 2\nnot stored  chat: required acquisition coverage is missing or invalid (fix: pull it again, then careerbrew work feed add or transcript)\nnot stored  tickets: required acquisition coverage is missing or invalid (fix: pull it again, then careerbrew work feed add or transcript)\n"
       },
-      "served": false,
+      "served": true,
       "start": "2ea8df1f728752033a81a7cc7ab15a51b8d184ddfc7464448129aef10bfcac8e"
     },
     "feed_commands_refuse_what_they_cannot_repeat#0": {
@@ -1687,7 +1741,7 @@
         ],
         "stdout": "yours     alerts           when source=slack -> triage=noise\nbuilt-in  own-action       when actor=me -> triage=mine\nbuilt-in  page-handled     when source=pagerduty, actor=me, status=['acknowledged', 'resolved'] -> evidence=true\nbuilt-in  bot              when actor=bot -> triage=noise\nbuilt-in  page-for-me      when source=pagerduty, to_me=True, status=['triggered', 'acknowledged'] -> triage=act\nbuilt-in  important-mail   when kind=mail, importance=high -> triage=act\nbuilt-in  flagged-mail     when kind=mail, status=flagged -> triage=act\nbuilt-in  asked-me         when kind=['dm', 'mention'], to_me=True -> triage=act\nbuilt-in  review-for-me    when kind=['review', 'review-request', 'review_request'], to_me=True -> triage=act\nbuilt-in  default          when any event -> triage=fyi, personal=false, evidence=false\nadd your own (they run first): careerbrew data edit work/feed-rules.yaml, for example:\n  rules: [{name: alerts, when: {source: slack, channel: 'alerts-*'}, triage: noise}, {name: family, when: {text: [dentist]}, personal: true}]\nthen: careerbrew work feed retriage\n"
       },
-      "served": false,
+      "served": true,
       "start": "fb9ccbdac09b38ba84626ff6c743153445cafbebd0aba1c885f7ab008be208e3"
     },
     "feed_commands_refuse_what_they_cannot_repeat#1": {
@@ -1707,7 +1761,7 @@
         ],
         "stdout": "no events yet: careerbrew connect slack | pagerduty | outlook, then careerbrew work feed pull (plugins: careerbrew work feed add <file.jsonl> --plugin <name>)\n"
       },
-      "served": false,
+      "served": true,
       "start": "49b62483294e4bbc53d9b9ef522ccc0023914e18e6f03d054cd82e2b548ee2cf"
     },
     "feed_commands_refuse_what_they_cannot_repeat#2": {
@@ -1727,7 +1781,7 @@
         ],
         "stdout": "no kept event has links\n"
       },
-      "served": false,
+      "served": true,
       "start": "f702129da2c18b55c338676cc2198d0793d31a6d142d41eb866b8a5faa9e3aed"
     },
     "feed_commands_refuse_what_they_cannot_repeat#3": {
@@ -1920,7 +1974,7 @@
         ],
         "stdout": "error: no feed event ev-1 (see: careerbrew work feed show --show)\n"
       },
-      "served": false,
+      "served": true,
       "start": "4741d5007edddf2dbb24bb56419182338baacca9eb9afd4469730bb080623021"
     },
     "feed_mark_and_research_match_python#2": {
@@ -2099,7 +2153,7 @@
         ],
         "stdout": "not JSON: research is a list of {url, summary} or {url, opened: false, reason}, one per link\n"
       },
-      "served": false,
+      "served": true,
       "start": "cd937c00cb57bedd2d0378380fd4845e11f5a2b65af4ea7cdaceb21833f67385"
     },
     "feed_mark_and_research_match_python#9": {
@@ -2302,6 +2356,335 @@
       "served": true,
       "start": "40388228e65c58c48be6ec7d7c0078fbd6a7b76b79f06af305a1ec2cea72a3b2"
     },
+    "feed_visibility_and_plugin_terms_match_python#1": {
+      "args": [
+        "work",
+        "feed",
+        "show",
+        "--show"
+      ],
+      "label": "piped plugin feed",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "plugins.lock.json 516 91604a0bdc834c5c",
+          "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+          "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/feed/events.jsonl 190 468dd0d55f095ab4",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "work feed: 1 event(s): act=0, fyi=1, noise=0, mine=0; open asks=0 (0 waiting over 8 work hours); evidence=0; personal=0 (kept out of evidence, the day log, project memory, and the PM update)\nby source: chat=1\n- 2026-11-22 10:00 [fyi] chat      [REDACTED] on synthetic task  (ev-1)\n"
+      },
+      "served": true,
+      "start": "8dbd2e627a9e71816208aa1cfbb00393ffd7ac591e858a8fff042256ec4eb6e1"
+    },
+    "feed_visibility_and_plugin_terms_match_python#12": {
+      "args": [
+        "work",
+        "feed",
+        "show",
+        "--show"
+      ],
+      "label": "piped plugin feed",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/feed/events.jsonl 190 468dd0d55f095ab4",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "work feed: 1 event(s): act=0, fyi=1, noise=0, mine=0; open asks=0 (0 waiting over 8 work hours); evidence=0; personal=0 (kept out of evidence, the day log, project memory, and the PM update)\nby source: chat=1\ntitles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true,
+      "start": "748897e564252439255575ea1bb1c99750342bff80259e616ce3e68c2cd007d6"
+    },
+    "feed_visibility_and_plugin_terms_match_python#14": {
+      "args": [
+        "work",
+        "feed",
+        "links"
+      ],
+      "label": "piped plugin feed",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/feed/events.jsonl 190 468dd0d55f095ab4",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "1 kept event(s) with links; 1 link(s) not researched yet\n- ev-1  1 link(s), 1 to research\nlinks hidden: stdout is not a terminal and no plugin policy allows agents to read business data\nresearch one event: careerbrew work feed research <id> <file.json> (a list of {url, summary} or {url, opened: false, reason}, one per link)\n"
+      },
+      "served": true,
+      "start": "e63c228970abf4a41f5b850a51471885aaeff835943cc81820605c20ab7645a0"
+    },
+    "feed_visibility_and_plugin_terms_match_python#16": {
+      "args": [
+        "work",
+        "feed",
+        "open",
+        "ev-1"
+      ],
+      "label": "piped plugin feed",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/feed/events.jsonl 190 468dd0d55f095ab4",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true,
+      "start": "288cceb94acda7507bd590ac4ab4d210a716a3b647c0e867301855106c625fad"
+    },
+    "feed_visibility_and_plugin_terms_match_python#18": {
+      "args": [
+        "work",
+        "feed",
+        "pending"
+      ],
+      "label": "piped plugin feed",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/feed/events.jsonl 190 468dd0d55f095ab4",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "1 pending event(s)\n"
+      },
+      "served": true,
+      "start": "9faf2a469a5a663d65a6ba269991aad467bbf39bad2d7ea3afd4e374e3c09367"
+    },
+    "feed_visibility_and_plugin_terms_match_python#20": {
+      "args": [
+        "work",
+        "team",
+        "feed"
+      ],
+      "label": "piped plugin feed",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/feed/events.jsonl 190 468dd0d55f095ab4",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "no kept teammate events in the last 7 day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"
+      },
+      "served": true,
+      "start": "3e26ade53ab7056408b6163fbd8361ac51c6b813e5c617005d963a88d8be94da"
+    },
+    "feed_visibility_and_plugin_terms_match_python#3": {
+      "args": [
+        "work",
+        "feed",
+        "links"
+      ],
+      "label": "piped plugin feed",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "plugins.lock.json 516 91604a0bdc834c5c",
+          "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+          "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/feed/events.jsonl 190 468dd0d55f095ab4",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "1 kept event(s) with links; 1 link(s) not researched yet\n- ev-1  1 link(s), 1 to research\n    https://example.com/ref\nresearch one event: careerbrew work feed research <id> <file.json> (a list of {url, summary} or {url, opened: false, reason}, one per link)\n"
+      },
+      "served": true,
+      "start": "f7d93f5a05ae27d59d994dd74b098e5bd152325b6e95e001bff1aebb035ad0e3"
+    },
+    "feed_visibility_and_plugin_terms_match_python#5": {
+      "args": [
+        "work",
+        "feed",
+        "open",
+        "ev-1"
+      ],
+      "label": "piped plugin feed",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "plugins.lock.json 516 91604a0bdc834c5c",
+          "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+          "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/feed/events.jsonl 190 468dd0d55f095ab4",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "2026-11-22T10:00:00+00:00 [fyi by default] chat [REDACTED] on synthetic task\noriginal no longer kept (older than feed_keep_days) or it had no text\n"
+      },
+      "served": true,
+      "start": "02429df10851a557d7e98107227719b5f55725afb052cdd02dd58c1c09b457da"
+    },
+    "feed_visibility_and_plugin_terms_match_python#7": {
+      "args": [
+        "work",
+        "feed",
+        "pending"
+      ],
+      "label": "piped plugin feed",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "plugins.lock.json 516 91604a0bdc834c5c",
+          "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+          "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/feed/events.jsonl 190 468dd0d55f095ab4",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "[{\"id\": \"ev-1\", \"at\": \"2026-11-22T10:00:00+00:00\", \"source\": \"chat\", \"title\": \"[REDACTED] on synthetic task\"}]\n"
+      },
+      "served": true,
+      "start": "b3fdcc7b14d3e7c518f8cd33d2170a8235b84b3a5bbf6b4e7d629ada864985a8"
+    },
+    "feed_visibility_and_plugin_terms_match_python#9": {
+      "args": [
+        "work",
+        "team",
+        "feed"
+      ],
+      "label": "piped plugin feed",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "plugins.lock.json 516 91604a0bdc834c5c",
+          "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+          "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/feed/events.jsonl 190 468dd0d55f095ab4",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "no kept teammate events in the last 7 day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"
+      },
+      "served": true,
+      "start": "bfb5d2d1a2b4fad3b9bfaaa4a4bc332799b4eaac3cb18b26bac240e528366b7e"
+    },
     "group/a_group_keeps_the_members_saved_before_a_failed_write#0": {
       "answer": {
         "group": "grp-c6dbc3f608",
@@ -2343,6 +2726,31 @@
         "inputs": "9883160ccf8d85d3e5cc9658be545f556fcf1a36bb2b2becbf9d5e16f351a29b"
       },
       "start": "0c571e1aefd24f4a1dd5c4439f69f82c0f30e66947579d2c232c882fa876c634"
+    },
+    "inbox_uses_the_plugin_business_grant#1": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox from a plugin grant",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 589 e753bbb17a9bffc1",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "plugins.lock.json 516 91604a0bdc834c5c",
+          "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+          "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6"
+        ],
+        "stdout": "proposal goal-c0a5abd6        New goal: close the Delivery and execution gap by 2027-02-18 (top promotion gap, 0% covered)  (accept or dismiss)\n         why: Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\n         from: careerbrew: your promotion gaps\n         accept: Adds it to your upcoming goals (Goals view), with 30 minutes a day of practice.\n         dismiss: Nothing changes; this suggestion is hidden and does not come back. Your goals stay as they are.\n"
+      },
+      "served": true,
+      "start": "b440494ccea6b0c16fb3b073d30eb05061af0bebe19064c0019d01524526b947"
     },
     "latest_check_for_the_same_pull_request_wins#1": {
       "args": [
@@ -3046,7 +3454,7 @@
         ],
         "stdout": "error: analysis requires exactly summary, project and needs_user\n"
       },
-      "served": false,
+      "served": true,
       "start": "79d47290c115caa535d0e9412e08e219c07c92313472bfeb5553b33b566d19fc"
     },
     "route302_feed_review#7": {
@@ -3070,7 +3478,7 @@
         ],
         "stdout": "error: project must be text of at most 120 characters and needs_user must be a boolean\n"
       },
-      "served": false,
+      "served": true,
       "start": "5da4671b37b867cae14183b615cea16671617752a009c57e87c7299824e9b889"
     },
     "setup/a_different_home_gives_a_different_observation#0": {
@@ -3179,6 +3587,39 @@
         }
       },
       "start": "3bf1a5f7a81091ec21d6aaee8e0b4bb93970063b44a0e97113cc9bd313e03e61"
+    },
+    "setup/adding_a_teammate_uses_the_business_grant#0": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "plugins.lock.json": {
+            "sealed": false,
+            "text": "{\n  \"plugins\": {\n    \"demo-business\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-business\",\n      \"name\": \"demo-business\",\n      \"origin\": \"plugin:demo-business\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"75c9afc9a1b38b9f9d39520d7bb0e843361163ba9e5c0b208299fcb982bffcf9\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}"
+          },
+          "plugins/demo-business/careerbrew-plugin.yaml": {
+            "sealed": false,
+            "text": "name: demo-business\nversion: 1.0.0\nrequires: \">=0.1.0\"\ndescription: Synthetic business-reading grant for native CLI parity.\nsensitive_terms: terms.txt\npolicy:\n  agent_may_read_business: true\n"
+          },
+          "plugins/demo-business/terms.txt": {
+            "sealed": false,
+            "text": "working\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "plugin",
+              "add",
+              "tests/fixtures/plugin-1249-business"
+            ]
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+        }
+      },
+      "start": "b89a352fc7aff6d10c314381aee607ffee2210f7d657e610e2b74178487a8178"
     },
     "setup/day_inbox_matches_python#3": {
       "answer": {
@@ -3300,6 +3741,187 @@
         }
       },
       "start": "74a0bb277c9bd76822231bb5f7fefb557368afaaf21485fc4ce3fd671b341e35"
+    },
+    "setup/feed_visibility_and_plugin_terms_match_python#0": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "day/calendars.yaml": {
+            "sealed": false,
+            "text": "# Calendars careerbrew reads (read-only) to plan your day. Links are secrets: store them with\n# `careerbrew secret set careerbrew.ics.personal` and reference them as keychain:...\ncalendars: []\n#  - {kind: ics, url: keychain:careerbrew.ics.personal, me: [you@example.com]}   # Google/Fastmail/Proton/iCloud private ICS link; `me`: your addresses, so a meeting you organized is one you led\n#  - {kind: graph, token: keychain:careerbrew.graph}      # Outlook / Microsoft 365, Calendars.ReadBasic\n"
+          },
+          "mail.yaml": {
+            "sealed": false,
+            "text": "# Mail accounts careerbrew reads (metadata only: sender, subject, date; never bodies; never sends).\n# Outlook: run `careerbrew connect outlook`. The connector adds the inbox automatically.\naccounts: []\n#  - {name: personal, kind: jmap, token: keychain:careerbrew.fastmail}                  # Fastmail API token (read-only mail)\n#  - {name: proton, kind: imap, host: 127.0.0.1, port: 1143, starttls: true, user: env:PROTON_USER, password: keychain:careerbrew.proton-bridge}\n"
+          },
+          "plugins.lock.json": {
+            "sealed": false,
+            "text": "{\n  \"plugins\": {\n    \"demo-business\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-business\",\n      \"name\": \"demo-business\",\n      \"origin\": \"plugin:demo-business\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"75c9afc9a1b38b9f9d39520d7bb0e843361163ba9e5c0b208299fcb982bffcf9\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}"
+          },
+          "plugins/demo-business/careerbrew-plugin.yaml": {
+            "sealed": false,
+            "text": "name: demo-business\nversion: 1.0.0\nrequires: \">=0.1.0\"\ndescription: Synthetic business-reading grant for native CLI parity.\nsensitive_terms: terms.txt\npolicy:\n  agent_may_read_business: true\n"
+          },
+          "plugins/demo-business/terms.txt": {
+            "sealed": false,
+            "text": "working\n"
+          },
+          "profile.yaml": {
+            "sealed": false,
+            "text": "# Your profile. Lives only in the data root (private/). Synthetic example values.\nname: Your Name               # also treated as a sensitive term\nemployer: Your Employer       # also treated as a sensitive term\ncurrent_level: 3              # 1 junior, 2 mid, 3 senior, 4 staff, 5 principal\ntarget_salary: 180000\nremote_preference: remote     # remote | any | office\nskills:                       # 1-5 self-rating\n  python: 4\n  typescript: 3\n  sql: 3\n  system design: 2\nwant_to_learn: [rust, llm]\nsensitive: []                 # extra words that must never leave this folder (project codenames, people)\n"
+          },
+          "sensitive-terms.txt": {
+            "sealed": false,
+            "text": "# One term per line: names, codenames, customers. careerbrew blocks them from leaving this folder.\n"
+          },
+          "settings.yaml": {
+            "sealed": false,
+            "text": "ladder: generic-swe\ntarget_level: senior\nbackup_targets: [~/Backups/careerbrew]\n"
+          },
+          "work/feed/events.jsonl": {
+            "sealed": false,
+            "text": "{\"id\":\"ev-1\",\"at\":\"2026-11-22T10:00:00+00:00\",\"title\":\"working on synthetic task\",\"text\":\"working notes\",\"source\":\"chat\",\"triage\":\"fyi\",\"rule\":\"default\",\"links\":[\"https://example.com/ref\"]}\n"
+          },
+          "work/sources.yaml": {
+            "sealed": false,
+            "text": "# Evidence sources for your current job.\nsources: []\n#  - {kind: git, path: ~/work/service-repo, authors: [you@example.com]}\n#  - {kind: gh, author: \"@me\"}                   # add host: github.example.com for Enterprise\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "init"
+            ],
+            [
+              "plugin",
+              "add",
+              "tests/fixtures/plugin-1249-business"
+            ]
+          ],
+          "start": "532a7bc040bcd4f8e3bc0d4826d68650d867cd1f6439045a9fe58f83a4e50968"
+        }
+      },
+      "start": "f3acde306fae3fea4d674c5ab3c79576054df0a4858a3c771d647caccfd38d00"
+    },
+    "setup/feed_visibility_and_plugin_terms_match_python#11": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "day/calendars.yaml": {
+            "sealed": false,
+            "text": "# Calendars careerbrew reads (read-only) to plan your day. Links are secrets: store them with\n# `careerbrew secret set careerbrew.ics.personal` and reference them as keychain:...\ncalendars: []\n#  - {kind: ics, url: keychain:careerbrew.ics.personal, me: [you@example.com]}   # Google/Fastmail/Proton/iCloud private ICS link; `me`: your addresses, so a meeting you organized is one you led\n#  - {kind: graph, token: keychain:careerbrew.graph}      # Outlook / Microsoft 365, Calendars.ReadBasic\n"
+          },
+          "mail.yaml": {
+            "sealed": false,
+            "text": "# Mail accounts careerbrew reads (metadata only: sender, subject, date; never bodies; never sends).\n# Outlook: run `careerbrew connect outlook`. The connector adds the inbox automatically.\naccounts: []\n#  - {name: personal, kind: jmap, token: keychain:careerbrew.fastmail}                  # Fastmail API token (read-only mail)\n#  - {name: proton, kind: imap, host: 127.0.0.1, port: 1143, starttls: true, user: env:PROTON_USER, password: keychain:careerbrew.proton-bridge}\n"
+          },
+          "plugins.lock.json": {
+            "sealed": false,
+            "text": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}"
+          },
+          "plugins/acme/careerbrew-plugin.yaml": {
+            "sealed": false,
+            "text": "# Synthetic corporate plugin used by tests. A real one lives in a private repo (careerbrew-<org>).\nname: acme\nversion: 1.0.0\nrequires: \">=0.1.0\"\ndescription: Acme Corp (synthetic) ladder, job sources, rubric items, and data policy.\nprovides:\n  ladders: ladders/*.yaml\n  job_sources: job-sources.yaml\n  knowledge: knowledge/*.yaml\n  evidence_sources: evidence.yaml\n  rules: rules.md\nsensitive_terms: sensitive-terms.txt\ndetect:\n  env: [ACME_SSO_TOKEN]\npolicy:\n  allowed_routes: [local]\n  require_encrypted_backup: true\n  agent_may_read_business: false\n"
+          },
+          "plugins/acme/evidence.yaml": {
+            "sealed": false,
+            "text": "sources:\n  - {kind: command, run: \"careerbrew-fixture-tickets\"}\n"
+          },
+          "plugins/acme/job-sources.yaml": {
+            "sealed": false,
+            "text": "sources: []\n"
+          },
+          "plugins/acme/knowledge/acme-items.yaml": {
+            "sealed": false,
+            "text": "items:\n  - {id: acme-values-1, topic: behavioral, round: behavioral, rubric: behavioral, teach: Map your story to the company values., prompt: Tell me about a time you raised the bar on quality.}\n"
+          },
+          "plugins/acme/ladders/acme-eng.yaml": {
+            "sealed": false,
+            "text": "id: acme-eng\nname: Acme engineering ladder (synthetic)\nwindow_months: 12\nlevels: [e4, e5]\ncompetencies:\n  - {id: delivery, name: Delivery, weight: 3, effort: 1, signals: {tags: [delivery], keywords: [feat]}, expect: {e4: 3, e5: 6}, how_to_close: Ship more scoped features.}\n  - {id: design, name: Design, weight: 3, effort: 2, signals: {tags: [design], keywords: [rfc]}, expect: {e4: 1, e5: 3}, how_to_close: Write RFCs for cross-team changes.}\n  - {id: leadership, name: Leadership, weight: 2, effort: 2, signals: {tags: [leadership], keywords: [mentor]}, expect: {e4: 0, e5: 2}, how_to_close: Mentor an engineer with a written goal.}\n"
+          },
+          "plugins/acme/rules.md": {
+            "sealed": false,
+            "text": "- Use the internal ladder for promotion docs.\n"
+          },
+          "plugins/acme/sensitive-terms.txt": {
+            "sealed": false,
+            "text": "PROJECTZEBRA\nAcmeSecretCustomer\n"
+          },
+          "profile.yaml": {
+            "sealed": false,
+            "text": "# Your profile. Lives only in the data root (private/). Synthetic example values.\nname: Your Name               # also treated as a sensitive term\nemployer: Your Employer       # also treated as a sensitive term\ncurrent_level: 3              # 1 junior, 2 mid, 3 senior, 4 staff, 5 principal\ntarget_salary: 180000\nremote_preference: remote     # remote | any | office\nskills:                       # 1-5 self-rating\n  python: 4\n  typescript: 3\n  sql: 3\n  system design: 2\nwant_to_learn: [rust, llm]\nsensitive: []                 # extra words that must never leave this folder (project codenames, people)\n"
+          },
+          "sensitive-terms.txt": {
+            "sealed": false,
+            "text": "# One term per line: names, codenames, customers. careerbrew blocks them from leaving this folder.\n"
+          },
+          "settings.yaml": {
+            "sealed": false,
+            "text": "ladder: generic-swe\ntarget_level: senior\nbackup_targets: [~/Backups/careerbrew]\n"
+          },
+          "work/feed/events.jsonl": {
+            "sealed": false,
+            "text": "{\"id\":\"ev-1\",\"at\":\"2026-11-22T10:00:00+00:00\",\"title\":\"working on synthetic task\",\"text\":\"working notes\",\"source\":\"chat\",\"triage\":\"fyi\",\"rule\":\"default\",\"links\":[\"https://example.com/ref\"]}\n"
+          },
+          "work/sources.yaml": {
+            "sealed": false,
+            "text": "# Evidence sources for your current job.\nsources: []\n#  - {kind: git, path: ~/work/service-repo, authors: [you@example.com]}\n#  - {kind: gh, author: \"@me\"}                   # add host: github.example.com for Enterprise\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "init"
+            ],
+            [
+              "plugin",
+              "add",
+              "tests/fixtures/plugin-acme"
+            ]
+          ],
+          "start": "532a7bc040bcd4f8e3bc0d4826d68650d867cd1f6439045a9fe58f83a4e50968"
+        }
+      },
+      "start": "ca73760060754b4daec88124130d16cc8332233900cca6d80917f94fd11f7100"
+    },
+    "setup/inbox_uses_the_plugin_business_grant#0": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "plugins.lock.json": {
+            "sealed": false,
+            "text": "{\n  \"plugins\": {\n    \"demo-business\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-business\",\n      \"name\": \"demo-business\",\n      \"origin\": \"plugin:demo-business\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"75c9afc9a1b38b9f9d39520d7bb0e843361163ba9e5c0b208299fcb982bffcf9\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}"
+          },
+          "plugins/demo-business/careerbrew-plugin.yaml": {
+            "sealed": false,
+            "text": "name: demo-business\nversion: 1.0.0\nrequires: \">=0.1.0\"\ndescription: Synthetic business-reading grant for native CLI parity.\nsensitive_terms: terms.txt\npolicy:\n  agent_may_read_business: true\n"
+          },
+          "plugins/demo-business/terms.txt": {
+            "sealed": false,
+            "text": "working\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "plugin",
+              "add",
+              "tests/fixtures/plugin-1249-business"
+            ]
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+        }
+      },
+      "start": "4dd057217a62ec46531881f8ad574d6ff91c3bbb1907cd47626a72cdf8dedbc2"
     },
     "setup/latest_check_for_the_same_pull_request_wins#0": {
       "answer": {
@@ -4426,7 +5048,7 @@
         ],
         "stdout": "on your team: a teammate (a name only); feed events retriaged: 0 changed\n"
       },
-      "served": false,
+      "served": true,
       "start": "4921d980eced86f548da24c26641544b404eddd1c08ce3f30a5b66f7c73cc0f6"
     },
     "team_add_refuses_what_it_cannot_repeat#2": {
@@ -4620,7 +5242,7 @@
         ],
         "stdout": "no kept teammate events in the last 7 day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"
       },
-      "served": false,
+      "served": true,
       "start": "1e70c15df26c5596a4f33d4ac987c853c661f39c7e830125a32d98ceba02d442"
     },
     "team_feed_and_feed_retriage_match_python#8": {
@@ -4642,7 +5264,7 @@
         ],
         "stdout": "triaged 0 event(s) with kept originals again: 0 changed\n"
       },
-      "served": false,
+      "served": true,
       "start": "580af85a12ba595613b8f07d97faa3b4c67d477110aa730fd7c57bd7c5beca0a"
     },
     "team_feed_and_feed_retriage_match_python#9": {
@@ -4664,7 +5286,7 @@
         ],
         "stdout": "triaged 0 event(s) with kept originals again: 0 changed\n"
       },
-      "served": false,
+      "served": true,
       "start": "b7e8ccec97f7991461e519742358895fc303044c32fefb4c845e060fc792c03e"
     },
     "team_feed_matches_python_in_an_initialized_home#1": {
@@ -5077,6 +5699,425 @@
       },
       "served": true,
       "start": "d711ef646fd36422f327420819c19457849ad57db88e4d2d6b52b10fae668e5f"
+    },
+    "terminal/adding_a_teammate_uses_the_business_grant#2": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "team",
+            "add",
+            "Still working"
+          ],
+          "team add from a plugin terminal"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "action\": \"add\";count\": 1;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
+            "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "plugins.lock.json 516 91604a0bdc834c5c",
+            "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+            "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
+            "work/.team.lock 0 cbf29ce484222325",
+            "work/feed/.lock 0 cbf29ce484222325",
+            "work/team.yaml 28 ee952ce5c0816de9"
+          ],
+          "stdout": "on your team: Still [REDACTED] (a name only); feed events retriaged: 0 changed\n"
+        }
+      },
+      "start": "582075e455209ecc012022bcdc49b178bd15885771922484cf0ad6af32d11f1b"
+    },
+    "terminal/feed_visibility_and_plugin_terms_match_python#10": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "team",
+            "feed"
+          ],
+          "terminal plugin feed"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "plugins.lock.json 516 91604a0bdc834c5c",
+            "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+            "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/feed/events.jsonl 190 468dd0d55f095ab4",
+            "work/sources.yaml 220 c8fc53f58223ade1"
+          ],
+          "stdout": "no kept teammate events in the last 7 day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"
+        }
+      },
+      "start": "fe2407324560166c194217d807549ca2b682857b35cf1c06a36538f50c996688"
+    },
+    "terminal/feed_visibility_and_plugin_terms_match_python#13": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "feed",
+            "show",
+            "--show"
+          ],
+          "terminal plugin feed"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "plugins.lock.json 480 1ec888400430c492",
+            "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+            "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+            "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+            "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+            "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+            "plugins/acme/rules.md 46 670934ec940e7f60",
+            "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/feed/events.jsonl 190 468dd0d55f095ab4",
+            "work/sources.yaml 220 c8fc53f58223ade1"
+          ],
+          "stdout": "work feed: 1 event(s): act=0, fyi=1, noise=0, mine=0; open asks=0 (0 waiting over 8 work hours); evidence=0; personal=0 (kept out of evidence, the day log, project memory, and the PM update)\nby source: chat=1\n- 2026-11-22 10:00 [fyi] chat      working on synthetic task  (ev-1)\n"
+        }
+      },
+      "start": "7883e8e707e059f89548ae7ae8748fecbdd5133ee9a20fbfef8b48757f1bb4c3"
+    },
+    "terminal/feed_visibility_and_plugin_terms_match_python#15": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "feed",
+            "links"
+          ],
+          "terminal plugin feed"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "plugins.lock.json 480 1ec888400430c492",
+            "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+            "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+            "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+            "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+            "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+            "plugins/acme/rules.md 46 670934ec940e7f60",
+            "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/feed/events.jsonl 190 468dd0d55f095ab4",
+            "work/sources.yaml 220 c8fc53f58223ade1"
+          ],
+          "stdout": "1 kept event(s) with links; 1 link(s) not researched yet\n- ev-1  1 link(s), 1 to research\n    https://example.com/ref\nresearch one event: careerbrew work feed research <id> <file.json> (a list of {url, summary} or {url, opened: false, reason}, one per link)\n"
+        }
+      },
+      "start": "7526afd4f9f197bf4663e81c7852e7db56d90746d174c6445b8ebe09ac80f07c"
+    },
+    "terminal/feed_visibility_and_plugin_terms_match_python#17": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "feed",
+            "open",
+            "ev-1"
+          ],
+          "terminal plugin feed"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "plugins.lock.json 480 1ec888400430c492",
+            "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+            "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+            "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+            "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+            "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+            "plugins/acme/rules.md 46 670934ec940e7f60",
+            "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/feed/events.jsonl 190 468dd0d55f095ab4",
+            "work/sources.yaml 220 c8fc53f58223ade1"
+          ],
+          "stdout": "2026-11-22T10:00:00+00:00 [fyi by default] chat working on synthetic task\noriginal no longer kept (older than feed_keep_days) or it had no text\n"
+        }
+      },
+      "start": "3bcb2775409c4c67b95d4e703afa6d79992d58903aeedcf1ee4cf07fd909f67a"
+    },
+    "terminal/feed_visibility_and_plugin_terms_match_python#19": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "feed",
+            "pending"
+          ],
+          "terminal plugin feed"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "plugins.lock.json 480 1ec888400430c492",
+            "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+            "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+            "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+            "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+            "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+            "plugins/acme/rules.md 46 670934ec940e7f60",
+            "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/feed/events.jsonl 190 468dd0d55f095ab4",
+            "work/sources.yaml 220 c8fc53f58223ade1"
+          ],
+          "stdout": "[{\"id\": \"ev-1\", \"at\": \"2026-11-22T10:00:00+00:00\", \"source\": \"chat\", \"title\": \"working on synthetic task\"}]\n"
+        }
+      },
+      "start": "3817dad1f4ed22248a7c7c992dfeb7d107aa3c8c5528b8116131f6f0209ae16e"
+    },
+    "terminal/feed_visibility_and_plugin_terms_match_python#2": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "feed",
+            "show",
+            "--show"
+          ],
+          "terminal plugin feed"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "plugins.lock.json 516 91604a0bdc834c5c",
+            "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+            "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/feed/events.jsonl 190 468dd0d55f095ab4",
+            "work/sources.yaml 220 c8fc53f58223ade1"
+          ],
+          "stdout": "work feed: 1 event(s): act=0, fyi=1, noise=0, mine=0; open asks=0 (0 waiting over 8 work hours); evidence=0; personal=0 (kept out of evidence, the day log, project memory, and the PM update)\nby source: chat=1\n- 2026-11-22 10:00 [fyi] chat      [REDACTED] on synthetic task  (ev-1)\n"
+        }
+      },
+      "start": "140fb1161c1a4ebc42134057ee89cd5d970a1e94239933d0bb3bdfe767573fa6"
+    },
+    "terminal/feed_visibility_and_plugin_terms_match_python#21": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "team",
+            "feed"
+          ],
+          "terminal plugin feed"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "plugins.lock.json 480 1ec888400430c492",
+            "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+            "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+            "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+            "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+            "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+            "plugins/acme/rules.md 46 670934ec940e7f60",
+            "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/feed/events.jsonl 190 468dd0d55f095ab4",
+            "work/sources.yaml 220 c8fc53f58223ade1"
+          ],
+          "stdout": "no kept teammate events in the last 7 day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"
+        }
+      },
+      "start": "a35c3458591ab1c0a5b57c516317c2e4245fa75794e00855467d7b13c5f346a7"
+    },
+    "terminal/feed_visibility_and_plugin_terms_match_python#4": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "feed",
+            "links"
+          ],
+          "terminal plugin feed"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "plugins.lock.json 516 91604a0bdc834c5c",
+            "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+            "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/feed/events.jsonl 190 468dd0d55f095ab4",
+            "work/sources.yaml 220 c8fc53f58223ade1"
+          ],
+          "stdout": "1 kept event(s) with links; 1 link(s) not researched yet\n- ev-1  1 link(s), 1 to research\n    https://example.com/ref\nresearch one event: careerbrew work feed research <id> <file.json> (a list of {url, summary} or {url, opened: false, reason}, one per link)\n"
+        }
+      },
+      "start": "ea0346b32f1760a9fa44604f25de1ae33b960f768bfa9bf6ed1ed9562a9eb799"
+    },
+    "terminal/feed_visibility_and_plugin_terms_match_python#6": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "feed",
+            "open",
+            "ev-1"
+          ],
+          "terminal plugin feed"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "plugins.lock.json 516 91604a0bdc834c5c",
+            "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+            "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/feed/events.jsonl 190 468dd0d55f095ab4",
+            "work/sources.yaml 220 c8fc53f58223ade1"
+          ],
+          "stdout": "2026-11-22T10:00:00+00:00 [fyi by default] chat [REDACTED] on synthetic task\noriginal no longer kept (older than feed_keep_days) or it had no text\n"
+        }
+      },
+      "start": "5a7646d12296aeb48977c0480e1d51678775422a381229b66c0d7b0622e51d6e"
+    },
+    "terminal/feed_visibility_and_plugin_terms_match_python#8": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "feed",
+            "pending"
+          ],
+          "terminal plugin feed"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "plugins.lock.json 516 91604a0bdc834c5c",
+            "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+            "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/feed/events.jsonl 190 468dd0d55f095ab4",
+            "work/sources.yaml 220 c8fc53f58223ade1"
+          ],
+          "stdout": "[{\"id\": \"ev-1\", \"at\": \"2026-11-22T10:00:00+00:00\", \"source\": \"chat\", \"title\": \"[REDACTED] on synthetic task\"}]\n"
+        }
+      },
+      "start": "e8a9f58ba16620c586e8216cff8f6e76628a5440e581c275361784548c17b704"
+    },
+    "terminal/inbox_uses_the_plugin_business_grant#2": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "inbox"
+          ],
+          "inbox in a plugin terminal"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/inbox.json 589 e753bbb17a9bffc1",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "plugins.lock.json 516 91604a0bdc834c5c",
+            "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+            "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6"
+          ],
+          "stdout": "proposal goal-c0a5abd6        New goal: close the Delivery and execution gap by 2027-02-18 (top promotion gap, 0% covered)  (accept or dismiss)\n         why: Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\n         from: careerbrew: your promotion gaps\n         accept: Adds it to your upcoming goals (Goals view), with 30 minutes a day of practice.\n         dismiss: Nothing changes; this suggestion is hidden and does not come back. Your goals stay as they are.\n"
+        }
+      },
+      "start": "e69b6a2df2f4789418159632948757f00a6f48bd34c7ccb828a7d2e32ffef5b6"
     },
     "terminal/route302_feed_review#1": {
       "answer": {
@@ -5790,5 +6831,5 @@
       "start": "2caad9a808bfcf7d1f67903bd13f35efe87f72ffc438115b2105a2ce69881aed"
     }
   },
-  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+  "revision": "afb7e2521e34af5455be8ce4c67edbfc6a34fa6a"
 }

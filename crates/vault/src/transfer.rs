@@ -768,7 +768,8 @@ impl Clock for EventClock {
     }
 
     fn version(&self) -> String {
-        std::env::var("CAREERBREW_VERSION").unwrap_or_else(|_| "0.1.0".into())
+        std::env::var("CAREERBREW_VERSION")
+            .unwrap_or_else(|_| crate::events::project_version().into())
     }
 }
 

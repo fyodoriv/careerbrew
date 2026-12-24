@@ -311,7 +311,18 @@ fn init(ctx: &Ctx) -> Option<Outcome> {
         }
         let target = ctx.root.join(&relative);
         match std::fs::symlink_metadata(&target) {
-            Ok(meta) if meta.is_file() => continue,
+            Ok(meta) if meta.is_file() || meta.is_dir() => continue,
+            Ok(meta) if meta.file_type().is_symlink() => {
+                let linked_inside = target
+                    .canonicalize()
+                    .ok()
+                    .zip(ctx.root.canonicalize().ok())
+                    .is_some_and(|(target, root)| target.starts_with(root));
+                if linked_inside && target.exists() {
+                    continue;
+                }
+                return failed(INIT_RECOVERY);
+            }
             Ok(_) => return failed(INIT_RECOVERY),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(_) => return failed(INIT_RECOVERY),
@@ -402,9 +413,9 @@ fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         value if !super::rust24::truthy(&value) => Vec::new(),
         _ => return None,
     };
-    let profile_change = if role == "corporate" {
-        match corporate_profile(ctx, &store)? {
-            Ok(profile) => profile,
+    let transition = if role == "corporate" {
+        match corporate_transition(ctx, &store)? {
+            Ok(plan) => Some(plan),
             Err(message) => return ctx.python_error("machine.set", "roleerror", &message),
         }
     } else {
@@ -423,12 +434,8 @@ fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let Some(text) = crate::pyyaml::safe_dump(&Canon::Map(pairs)) else {
         return failed();
     };
-    if let Some(profile) = profile_change {
-        if store.prepare_write_key().is_err()
-            || store
-                .write_text(&ctx.root.join(PROFILE_FILE), &profile)
-                .is_err()
-        {
+    if let Some(plan) = transition {
+        if plan.apply(&ctx.root, &store).is_none() {
             return failed();
         }
     }
@@ -443,11 +450,43 @@ fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     })
 }
 
-/// Plan a corporate transition that needs no job-hunt files removed.
-fn corporate_profile(
+pub(super) struct CorporateTransition {
+    profile: Option<String>,
+    templates: Vec<(PathBuf, String)>,
+    disposable: Vec<PathBuf>,
+    folders: Vec<PathBuf>,
+}
+
+impl CorporateTransition {
+    pub(super) fn apply(self, root: &Path, store: &careerbrew_vault::store::Store) -> Option<()> {
+        // Check again before deleting anything. Remove only named files,
+        // then empty folders, so a new file cannot vanish in a recursive delete.
+        for (path, expected) in &self.templates {
+            if store.read_text_nofollow(path, false).ok()? != *expected {
+                return None;
+            }
+        }
+        store.prepare_write_key().ok()?;
+        for (path, _) in self.templates {
+            std::fs::remove_file(path).ok()?;
+        }
+        for path in self.disposable {
+            std::fs::remove_file(path).ok()?;
+        }
+        for path in self.folders {
+            std::fs::remove_dir(path).ok()?;
+        }
+        if let Some(profile) = self.profile {
+            store.write_text(&root.join(PROFILE_FILE), &profile).ok()?;
+        }
+        Some(())
+    }
+}
+
+pub(super) fn corporate_transition(
     ctx: &Ctx,
     store: &careerbrew_vault::store::Store,
-) -> Option<Result<Option<String>, String>> {
+) -> Option<Result<CorporateTransition, String>> {
     use careerbrew_setup::machine;
 
     let profile = ctx.root.join(PROFILE_FILE);
@@ -474,11 +513,30 @@ fn corporate_profile(
     if goals > 0 {
         return Some(Err("job-hunt goals found in goals.yaml (interview or job-search, upcoming or past); move the file to your personal machine, then retry".into()));
     }
-    for folder in machine::PERSONAL_DIRS {
-        if !absent(&ctx.root.join(folder))? {
+    let examples = examples_dir()?;
+    let mut plan = CorporateTransition {
+        profile: untouched.then(|| machine::work_profile(&text)),
+        templates: Vec::new(),
+        disposable: Vec::new(),
+        folders: Vec::new(),
+    };
+    for name in machine::PERSONAL_DIRS {
+        let folder = ctx.root.join(name);
+        if absent(&folder)? {
+            continue;
+        }
+        if !std::fs::symlink_metadata(&folder).ok()?.is_dir() {
             return None;
         }
+        if !corporate_templates(ctx, store, &examples, &folder, &mut plan)? {
+            return Some(Err(format!(
+                "job-hunt data found in {name}/; move it to your personal machine, then retry (a backup holds the whole data folder: move one only when this install holds no employer data)"
+            )));
+        }
     }
+    let report_recovery = || {
+        Some(Err("a job-hunt report path is not a regular file; move it out of the reports folder and retry".into()))
+    };
     let out = ctx.root.join("out");
     if !absent(&out)? {
         if !std::fs::symlink_metadata(&out).ok()?.is_dir() {
@@ -488,14 +546,66 @@ fn corporate_profile(
             let entry = entry.ok()?;
             let basename = entry.file_name();
             let name = basename.to_str()?;
-            if matches!(name, "strategy.md" | "progress.html" | "reports")
+            if name == "reports" {
+                if !entry.file_type().ok()?.is_dir() {
+                    return report_recovery();
+                }
+                for report in std::fs::read_dir(entry.path()).ok()? {
+                    let report = report.ok()?;
+                    if !report.file_type().ok()?.is_file() {
+                        return report_recovery();
+                    }
+                    plan.disposable.push(report.path());
+                }
+            } else if matches!(name, "strategy.md" | "progress.html")
                 || (name.starts_with("interview-") && name.ends_with(".md"))
             {
-                return None;
+                if !entry.file_type().ok()?.is_file() {
+                    return report_recovery();
+                }
+                plan.disposable.push(entry.path());
             }
         }
     }
-    Some(Ok(untouched.then(|| machine::work_profile(&text))))
+    Some(Ok(plan))
+}
+
+fn corporate_templates(
+    ctx: &Ctx,
+    store: &careerbrew_vault::store::Store,
+    examples: &Path,
+    folder: &Path,
+    plan: &mut CorporateTransition,
+) -> Option<bool> {
+    for entry in std::fs::read_dir(folder).ok()? {
+        let entry = entry.ok()?;
+        let path = entry.path();
+        let kind = entry.file_type().ok()?;
+        if kind.is_dir() {
+            if !corporate_templates(ctx, store, examples, &path, plan)? {
+                return Some(false);
+            }
+        } else if kind.is_file() {
+            let basename = entry.file_name();
+            let name = basename.to_str()?;
+            if name == ".DS_Store" || (name.starts_with('.') && name.ends_with(".lock")) {
+                plan.disposable.push(path);
+                continue;
+            }
+            let example = examples.join(path.strip_prefix(&ctx.root).ok()?);
+            let Ok(expected) = std::fs::read_to_string(example) else {
+                return Some(false);
+            };
+            if store.read_text_nofollow(&path, false).ok()? != expected {
+                return Some(false);
+            }
+            plan.templates.push((path, expected));
+        } else {
+            return None;
+        }
+    }
+    plan.folders.push(folder.to_path_buf());
+    Some(true)
 }
 
 /// True when `path` is absent: no file, folder or link (even a broken one).
@@ -579,46 +689,330 @@ fn repo_root() -> Option<PathBuf> {
     }
 }
 
-/// The `machine.split_evidence` row Python's `events.emit` appends, keys
-/// sorted.
-fn split_row(dry_run: bool) -> String {
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
-    let status = if dry_run { "dry_run" } else { "none" };
-    let mut out = format!(
-        "{{\"event\": \"machine.split_evidence\", \"left\": 0, \"moved\": 0, \"skipped\": 0, \"status\": \"{status}\", \"ts\": "
+/// Move the records in the evidence files of one local plugin. Build the new
+/// private and shared documents before changing either copy.
+fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
+    use careerbrew_setup::{plugins, redaction, value};
+
+    if !super::unowned::review_clock_ok()
+        || !absent(&repo_root()?.join("knowledge/evidence_sources"))?
+    {
+        return None;
+    }
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    if vault.root != ctx.root {
+        return None;
+    }
+    let store = vault.store();
+    let _guard = careerbrew_vault::lock::acquire_parent(&plugins::lock_path(&ctx.root)).ok()?;
+    let state = super::plugin_install::read_installed(&ctx.root, &store)?;
+    let resources = redaction::plugin_resources(&state.plugins, "evidence_sources")?;
+    let terms = super::machine_facts::terms_for(ctx, &state.plugins)?;
+    let work = ctx.root.join("work");
+    if !matches!(kind(&work)?, Kind::Dir | Kind::Absent) {
+        return None;
+    }
+    let keys = ["sources", "connectors"];
+    let mut private = Vec::new();
+    for key in keys {
+        let path = work.join(format!("{key}.yaml"));
+        if !super::regular_or_missing(&path) {
+            return None;
+        }
+        let doc = super::rust24::read_map(&store, &path)?;
+        let rows = evidence_rows(&doc, key)?;
+        private.push((path, doc, rows));
+    }
+
+    let before = [private[0].2.len(), private[1].2.len()];
+    let mut total = before.iter().sum::<usize>();
+    let mut count = 0;
+    let mut left = Vec::new();
+    let mut edits = Vec::new();
+    // Python counts and checks the installed copies; it moves the source's.
+    let mut copies = Vec::new();
+    let mut reinstall = Vec::new();
+    let mut skipped = 0;
+    let mut stdout = String::new();
+    let verb = if dry_run { "would move" } else { "moved" };
+    let header = "# Shared evidence sources only. Per-person sources and connectors live in each person's private\n# work/sources.yaml and work/connectors.yaml (`careerbrew machine split-plugin-evidence`).\n";
+    for (origin, installed) in &resources {
+        let plugin = state
+            .plugins
+            .iter()
+            .find(|known| redaction::origin(known).as_ref() == Some(origin))?;
+        let relative = installed.strip_prefix(&plugin.root).ok()?;
+        let file = relative.to_str()?;
+        let source = plugin
+            .entry
+            .get("local_path")
+            .and_then(serde_json::Value::as_str);
+        let Some(source) = source.map(Path::new).filter(|path| path.is_dir()) else {
+            let doc = super::rust24::read_map(&store, installed)?;
+            let mut flagged = false;
+            for key in keys {
+                let rows = evidence_rows(&doc, key)?;
+                total += rows.len();
+                flagged |= rows.iter().any(plugins_per_user);
+            }
+            if flagged {
+                left.push(format!("{origin}:{}", relative.file_name()?.to_str()?));
+                skipped += 1;
+                stdout.push_str(&skip_plugin_evidence(&plugin.name, file));
+                stdout.push('\n');
+            }
+            continue;
+        };
+        if plugin.entry.get("tag").is_some()
+            || plugin.entry.get("source")?.as_str()? != "local-folder"
+            || plugin
+                .manifest
+                .get("sensitive_terms")
+                .and_then(|v| v.as_str())
+                == Some(file)
+        {
+            return None;
+        }
+        let source_root = source.canonicalize().ok()?;
+        let path = source.join(relative);
+        let metadata = std::fs::symlink_metadata(&path).ok()?;
+        if path.canonicalize().ok()? != source_root.join(relative) || !metadata.is_file() {
+            return None;
+        }
+        let original = std::fs::read(&path).ok()?;
+        let copy = super::rust24::read_map(&store, installed)?;
+        let mut copy_count = 0;
+        let mut copy_flagged = false;
+        for key in keys {
+            let rows = evidence_rows(&copy, key)?;
+            copy_count += rows.len();
+            copy_flagged |= rows.iter().any(plugins_per_user);
+        }
+        let mut shared = super::rust24::read_map(&store, &path)?;
+        let mut moved = [0; 2];
+        let mut shared_count = 0;
+        let mut flagged = false;
+        for (index, key) in keys.into_iter().enumerate() {
+            let mine = &mut private[index].2;
+            let rows = evidence_rows(&shared, key)?;
+            shared_count += rows.len();
+            let mut kept = Vec::new();
+            let mut extra = Vec::new();
+            for row in rows {
+                let Canon::Map(fields) = &row else {
+                    return None;
+                };
+                let personal = plugins_per_user(&row);
+                if personal
+                    && !matches!(entry_get(fields, "kind"), Some(Canon::Str(kind)) if kind == "command")
+                {
+                    moved[index] += 1;
+                    let normalized = value::from_canon(&row);
+                    if !mine.iter().any(|old| value::from_canon(old) == normalized) {
+                        extra.push(row);
+                    }
+                } else {
+                    flagged |= personal;
+                    kept.push(row);
+                }
+            }
+            mine.extend(extra);
+            if super::rust24::get(&shared, key).is_some() {
+                super::rust24::put(&mut shared, key, Canon::List(kept));
+            }
+        }
+        let removed = moved.iter().sum::<usize>();
+        count += removed;
+        total += copy_count;
+        copies.push((
+            plugin.name.clone(),
+            format!("{origin}:{}", relative.file_name()?.to_str()?),
+            (copy_count, copy_flagged),
+            (shared_count - removed, flagged),
+        ));
+        if removed > 0 {
+            stdout.push_str(&format!(
+                "plugin {} {file}: {shared_count} evidence entries -> {} shared ({verb} {} source(s), {} connector(s))\n",
+                plugin.name, shared_count - removed, moved[0], moved[1]
+            ));
+            if !dry_run {
+                let content = header.to_owned() + &crate::pyyaml::safe_dump(&Canon::Map(shared))?;
+                edits.push((path, metadata.permissions(), original, content));
+                if !reinstall.contains(&plugin.name) {
+                    reinstall.push(plugin.name.clone());
+                }
+            }
+        }
+    }
+    let after = [private[0].2.len(), private[1].2.len()];
+    let added = after.iter().sum::<usize>() - before.iter().sum::<usize>();
+    // A reinstalled plugin's copy becomes its source; the others stay.
+    let moving = !edits.is_empty();
+    let mut after_total = total + added - if moving { 0 } else { count };
+    for (name, label, installed_copy, source_copy) in copies {
+        let flagged = if reinstall.contains(&name) {
+            after_total = after_total + source_copy.0 - installed_copy.0;
+            source_copy.1
+        } else {
+            installed_copy.1
+        };
+        if flagged {
+            left.push(label);
+        }
+    }
+    let unsupported = || {
+        Some(super::recovery(
+        "could not finish moving evidence; check the private evidence files and the plugin copy before retrying",
+    ))
+    };
+    if count == 0 {
+        stdout.push_str(
+            "nothing to move: no plugin folder here holds per-person sources or connectors\n",
+        );
+    }
+    stdout.push_str(&format!(
+        "your work/sources.yaml: {} -> {} source(s); work/connectors.yaml: {} -> {} connector(s)\nevidence sources work collect reads: {total} -> {after_total}\n",
+        before[0], after[0], before[1], after[1],
+    ));
+    if dry_run {
+        stdout.push_str("dry run: nothing written; rerun without --dry-run to move them\n");
+    } else {
+        let result = if left.is_empty() { "ok  " } else { "FAIL" };
+        stdout.push_str(&format!(
+            "{result}  {}",
+            careerbrew_setup::machine::PER_USER_CHECK
+        ));
+        if !left.is_empty() {
+            let shown = &left[..left.len().min(3)];
+            stdout.push_str(&format!("  -> still in {}", shown.join(", ")));
+        }
+        stdout.push('\n');
+        if count > 0 {
+            stdout.push_str("next: commit the change in the plugin's own repo, so a coworker's copy holds shared entries only\n");
+        }
+    }
+    let stdout = crate::say_lines(&stdout, &terms);
+    let mut updates = Vec::new();
+    for name in reinstall {
+        let plugin = state.plugins.iter().find(|plugin| plugin.name == name)?;
+        let source = plugin.entry.get("local_path")?.as_str()?;
+        let first = plugin.entry.get("first_installed_at")?.as_str()?;
+        let allow_exec = plugin.entry.get("exec_allowed")?.as_bool()?;
+        let others = super::plugin_install::InstalledState {
+            entries: state.entries.clone(),
+            plugins: state
+                .plugins
+                .iter()
+                .filter(|p| p.name != name)
+                .cloned()
+                .collect(),
+        };
+        let mut plan = super::plugin_install::prepare_source(
+            ctx,
+            &store,
+            source,
+            allow_exec,
+            Some((&name, first)),
+            super::plugin_install::SourceMode::LocalAdd,
+        )?
+        .with_installed(ctx, &store, others)?;
+        if let Err(message) = plan.plan_redeployment(&vault, &state.plugins) {
+            return super::said(super::recovery(&message), &terms, super::Said::One);
+        }
+        updates.push(plan);
+    }
+    let mut writes = Vec::new();
+    if !updates.is_empty() {
+        for (index, (path, mut doc, rows)) in private.into_iter().enumerate() {
+            if rows.len() != before[index] {
+                super::rust24::put(&mut doc, keys[index], Canon::List(rows));
+                writes.push((path, crate::pyyaml::safe_dump(&Canon::Map(doc))?));
+            }
+        }
+    }
+    for (path, _, before, _) in &edits {
+        if !std::fs::read(path).is_ok_and(|current| current == *before) {
+            return super::said(
+                super::recovery(
+                    "a plugin evidence file changed during the move; run the command again",
+                ),
+                &terms,
+                super::Said::One,
+            );
+        }
+    }
+    if std::fs::create_dir_all(&work).is_err() {
+        return unsupported();
+    }
+    if !updates.is_empty() {
+        // Save the private records before removing them from the plugin.
+        let apply = || -> Option<()> {
+            use std::io::Write;
+            store.prepare_write_key().ok()?;
+            for (file, text) in writes {
+                store.write_text(&file, &text).ok()?;
+            }
+            for (path, mode, _, content) in edits {
+                let mut temp = tempfile::NamedTempFile::new_in(path.parent()?).ok()?;
+                temp.as_file().set_permissions(mode).ok()?;
+                temp.write_all(content.as_bytes()).ok()?;
+                temp.persist(path).ok()?;
+            }
+            for plan in updates {
+                plan.apply_after_another_install(ctx, &store)?;
+            }
+            Some(())
+        };
+        if apply().is_none() {
+            return unsupported();
+        }
+    }
+    let status = if dry_run {
+        "dry_run"
+    } else if count > 0 {
+        "ok"
+    } else {
+        "none"
+    };
+    super::unowned::emit_fields(
+        &ctx.root,
+        "machine.split_evidence",
+        &[
+            ("left", super::unowned::canon_int(left.len())),
+            ("moved", super::unowned::canon_int(count)),
+            ("skipped", super::unowned::canon_int(skipped)),
+            ("status", Canon::Str(status.into())),
+        ],
     );
-    crate::render::py_string(&crate::events::stamp(secs), &mut out);
-    out.push_str(", \"v\": ");
-    crate::render::py_string(crate::events::version(), &mut out);
-    out.push_str("}\n");
-    out
+    super::unowned::ok(stdout, i32::from(!dry_run && !left.is_empty()))
 }
 
-/// `machine.split_plugin_evidence` with no plugin evidence: nothing moves
-/// and nothing is written except the `work` folder `paths.sub` makes.
+fn plugins_per_user(item: &Canon) -> bool {
+    careerbrew_setup::machine::per_user(&careerbrew_setup::value::from_canon(item))
+}
+
+fn skip_plugin_evidence(plugin: &str, path: &str) -> String {
+    format!(
+        "skip  plugin {plugin} {path}: no plugin folder on this machine to edit (installed from a git URL, or the folder moved): run `careerbrew plugin add <its folder>` once, then rerun"
+    )
+}
+
+fn evidence_rows(doc: &[(Canon, Canon)], key: &str) -> Option<Vec<Canon>> {
+    match entry_get(doc, key) {
+        None => Some(Vec::new()),
+        Some(Canon::List(rows)) if rows.iter().all(|row| matches!(row, Canon::Map(_))) => {
+            Some(rows.clone())
+        }
+        _ => None,
+    }
+}
+
+/// Report evidence with no local checkout, or move from a compatible local copy.
 fn split_plugin_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
     let failed = || {
         Some(super::rust14::cli_error(ctx, "machine.split-plugin-evidence",
         "oserror", "could not check evidence storage; check work/sources.yaml, work/connectors.yaml and the local data key"))
     };
-    if ctx.plugins_present() {
-        use careerbrew_setup::redaction::{installed, origin, plugin_resources};
-        if !ctx.root.join("plugins").is_dir() {
-            return None;
-        }
-        // Python builds its origin index even with no evidence files.
-        let plugins = installed()?;
-        for plugin in &plugins {
-            origin(plugin)?;
-        }
-        if !plugin_resources(&plugins, "evidence_sources")?.is_empty() {
-            return None;
-        }
-    } else {
-        no_plugins(ctx)?;
-    }
     let terms = ctx.say_terms()?;
     // Base evidence files would add to the count and the per-person check.
     if !absent(&repo_root()?.join("knowledge/evidence_sources"))? {
@@ -629,6 +1023,49 @@ fn split_plugin_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let store = vault.store();
+    let mut skipped = Vec::new();
+    let mut flagged = Vec::new();
+    let mut plugin_rows = 0;
+    if ctx.plugins_present() {
+        use careerbrew_setup::redaction::{installed, origin, plugin_resources};
+        if !ctx.root.join("plugins").is_dir() {
+            return None;
+        }
+        let plugins = installed()?;
+        for plugin in &plugins {
+            origin(plugin)?;
+        }
+        for (source, file) in plugin_resources(&plugins, "evidence_sources")? {
+            let plugin = plugins
+                .iter()
+                .find(|plugin| origin(plugin).as_ref() == Some(&source))?;
+            if plugin
+                .entry
+                .get("local_path")
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|path| Path::new(path).is_dir())
+            {
+                return split_local_evidence(dry_run, ctx);
+            }
+            let doc = super::rust24::read_map(&store, &file)?;
+            let mut per_user = false;
+            for key in ["sources", "connectors"] {
+                let rows = evidence_rows(&doc, key)?;
+                plugin_rows += rows.len();
+                per_user |= rows.iter().any(|row| {
+                    careerbrew_setup::machine::per_user(&careerbrew_setup::value::from_canon(row))
+                });
+            }
+            if per_user {
+                let rel = file.strip_prefix(&plugin.root).ok()?.to_str()?;
+                let name = file.file_name()?.to_str()?;
+                flagged.push(format!("{source}:{name}"));
+                skipped.push(skip_plugin_evidence(&plugin.name, rel));
+            }
+        }
+    } else {
+        no_plugins(ctx)?;
+    }
     let work = ctx.root.join("work");
     match std::fs::symlink_metadata(&work) {
         Ok(meta) if meta.is_dir() => {}
@@ -643,45 +1080,51 @@ fn split_plugin_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
     else {
         return failed();
     };
-    let total = sources + connectors;
-    std::fs::create_dir_all(&work).ok()?;
-    let mut stdout = String::from(
+    let total = sources + connectors + plugin_rows;
+    let mut stdout = String::new();
+    for row in &skipped {
+        stdout.push_str(&say_text(row, &terms));
+    }
+    let mut summary = String::from(
         "nothing to move: no plugin folder here holds per-person sources or connectors\n",
     );
-    stdout.push_str(&format!(
+    summary.push_str(&format!(
         "your work/sources.yaml: {sources} -> {sources} source(s); work/connectors.yaml: {connectors} -> {connectors} connector(s)\n"
     ));
-    stdout.push_str(&format!(
+    summary.push_str(&format!(
         "evidence sources work collect reads: {total} -> {total}\n"
     ));
     if dry_run {
-        stdout.push_str("dry run: nothing written; rerun without --dry-run to move them\n");
+        summary.push_str("dry run: nothing written; rerun without --dry-run to move them\n");
     } else {
-        stdout.push_str(&format!(
-            "ok    {}\n",
+        let result = if flagged.is_empty() { "ok  " } else { "FAIL" };
+        summary.push_str(&format!(
+            "{result}  {}",
             careerbrew_setup::machine::PER_USER_CHECK
         ));
-    }
-    if std::env::var("CAREERBREW_EVENTS").as_deref() != Ok("off") {
-        let logs = ctx.root.join("logs");
-        if std::fs::create_dir_all(&logs).is_ok() {
-            if let Ok(mut log) = std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(logs.join("events.jsonl"))
-            {
-                use std::io::Write;
-                let _ = log.write_all(split_row(dry_run).as_bytes());
-            }
+        if !flagged.is_empty() {
+            let shown = &flagged[..flagged.len().min(3)];
+            summary.push_str(&format!("  -> still in {}", shown.join(", ")));
         }
+        summary.push('\n');
     }
-    // One `say` text per line.
-    Some(Outcome {
-        stdout: crate::say_lines(&stdout, &terms),
-        stderr: String::new(),
-        code: 0,
-        emit_event: true,
-    })
+    if std::fs::create_dir_all(&work).is_err() {
+        return failed();
+    }
+    let status = if dry_run { "dry_run" } else { "none" };
+    use super::unowned::{canon_int, emit_fields};
+    emit_fields(
+        &ctx.root,
+        "machine.split_evidence",
+        &[
+            ("left", canon_int(flagged.len())),
+            ("moved", canon_int(0)),
+            ("skipped", canon_int(skipped.len())),
+            ("status", Canon::Str(status.into())),
+        ],
+    );
+    stdout.push_str(&crate::say_lines(&summary, &terms));
+    super::unowned::ok(stdout, i32::from(!dry_run && !flagged.is_empty()))
 }
 
 /// `plugins._NAME`: `^[a-z][a-z0-9-]{1,39}$`, and not a YAML 1.1 word
@@ -898,7 +1341,7 @@ fn single_plugin(
         return if plugins.is_empty() { Some(None) } else { None };
     };
     let mut seen: Vec<&str> = Vec::new();
-    for (key, value) in entry {
+    for (key, _) in entry {
         let Canon::Str(key) = key else {
             return None;
         };
@@ -906,9 +1349,6 @@ fn single_plugin(
             return None;
         }
         seen.push(key);
-        if key == "commands" && !matches!(value, Canon::List(items) if items.is_empty()) {
-            return None;
-        }
     }
     Some(Some((installed.clone(), entry.clone())))
 }
@@ -920,7 +1360,14 @@ fn plugin_lock(
 ) -> Option<Option<Entry>> {
     match single_plugin(store, root)? {
         None => Some(None),
-        Some((installed, entry)) if installed == name => Some(Some(entry)),
+        Some((installed, entry)) if installed == name => {
+            if entry_get(&entry, "commands")
+                .is_some_and(|value| !matches!(value, Canon::List(items) if items.is_empty()))
+            {
+                return None;
+            }
+            Some(Some(entry))
+        }
         _ => None,
     }
 }
@@ -932,8 +1379,8 @@ fn entry_get<'a>(entry: &'a [(Canon, Canon)], key: &str) -> Option<&'a Canon> {
         .map(|(_, value)| value)
 }
 
-/// Refresh only a single local installation. Check the old copy before
-/// replacing it: an edited tree or a legacy command needs Python's checks.
+/// Refresh one installation. Check the old copy before replacing it and
+/// route its local or remote source through the appropriate installer.
 fn refresh_installed(ctx: &Ctx) -> Option<Outcome> {
     if !env_is_plain() || !super::unowned::review_clock_ok() || !ctx.root.join("plugins").is_dir() {
         return None;
@@ -951,10 +1398,12 @@ fn refresh_installed(ctx: &Ctx) -> Option<Outcome> {
     if !plugin_name(&name)
         || text("name")? != name
         || !matches!(entry_get(&entry, "extends")?, Canon::Null)
-        || !matches!(entry_get(&entry, "commands")?, Canon::List(items) if items.is_empty())
     {
         return None;
     }
+    let Canon::List(owned) = entry_get(&entry, "commands")? else {
+        return None;
+    };
     let Canon::Bool(allow_exec) = entry_get(&entry, "exec_allowed")? else {
         return None;
     };
@@ -983,6 +1432,14 @@ fn refresh_installed(ctx: &Ctx) -> Option<Outcome> {
     if text("source")? != "local-folder" {
         return None;
     }
+    let lock_path = careerbrew_setup::plugins::lock_path(&ctx.root);
+    let _guard = careerbrew_vault::lock::acquire_parent(&lock_path).ok()?;
+    let (current_name, current_entry) = single_plugin(&store, &ctx.root)??;
+    if current_name != name || current_entry != entry {
+        return Some(super::recovery(
+            "the plugin lock changed while refreshing; check the installed plugin and retry",
+        ));
+    }
     let first = text("first_installed_at")?;
     let source = text("local_path")?;
     let plugins = ctx.root.join("plugins");
@@ -993,7 +1450,6 @@ fn refresh_installed(ctx: &Ctx) -> Option<Outcome> {
         || !matches!(kind(&plugins)?, Kind::Dir)
         || !matches!(kind(&dest)?, Kind::Dir)
         || !removable_tree(&dest)?
-        || careerbrew_setup::plugins::tree_hash(&dest).ok()? != text("tree_sha256")?
     {
         return None;
     }
@@ -1005,15 +1461,10 @@ fn refresh_installed(ctx: &Ctx) -> Option<Outcome> {
         )
         .ok()?;
     let old = careerbrew_setup::value::from_canon(&old);
-    if old.get("name")?.as_str()? != name
-        || old
-            .get("provides")
-            .and_then(|v| v.get("commands"))
-            .is_some()
-    {
+    if old.get("name")?.as_str()? != name {
         return None;
     }
-    super::plugin_install::serve_refresh(ctx, &store, &name, source, *allow_exec, first)
+    super::plugin_install::serve_refresh(ctx, &store, &name, source, *allow_exec, first, owned)
 }
 
 /// Confirm that the staged manifest still matches the reinstall plan.
@@ -1075,20 +1526,7 @@ fn plugin_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let lock_path = ctx.root.join(super::PLUGIN_LOCK);
     let _guard = careerbrew_vault::lock::acquire_parent(&lock_path).ok()?;
     let prior = plugin_lock(&store, &ctx.root, &name)?;
-    // Check the clock input without creating a key. Python rejects an
-    // invalid configured time zone instead of substituting UTC.
-    let settings = store
-        .read_yaml(&ctx.root.join("settings.yaml"), Canon::Null, false)
-        .ok()?;
-    match settings {
-        Canon::Null => {}
-        Canon::Map(fields) => match entry_get(&fields, "timezone") {
-            None | Some(Canon::Null) => {}
-            Some(Canon::Str(zone)) if zone.is_empty() || zone.parse::<chrono_tz::Tz>().is_ok() => {}
-            _ => return None,
-        },
-        _ => return None,
-    }
+    super::plugin_install::install_zone_ok(&store, &ctx.root)?;
     let now = super::plugin_install::install_stamp();
     let first = match &prior {
         None => now.clone(),
@@ -1129,6 +1567,7 @@ fn plugin_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let error = say_text("error: could not install local plugin", &terms);
     let had_previous = matches!(kind(&dest)?, Kind::Dir);
     let install = || {
+        careerbrew_setup::plugins::migrate_legacy_commands(&name).ok()?;
         std::fs::create_dir_all(&plugins).ok()?;
         let scratch = tempfile::tempdir_in(&plugins).ok()?;
         let staging = scratch.path().join("plugin");
@@ -1229,11 +1668,6 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let message = format!("plugin {name} is not installed (see `careerbrew plugin list`)");
         return plugin_error(ctx, "plugin.remove", "pluginerror", &installed, &message);
     }
-    // Python's `plugins._sync_command_sources` rewrites an existing agent
-    // fragment and runs agentbrew.
-    if !absent(&ctx.root.join("agentbrew/Agentfile.yaml"))? {
-        return None;
-    }
     let dependents = installed
         .iter()
         .filter(|plugin| plugin.manifest["extends"].as_str() == Some(name))
@@ -1246,6 +1680,12 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         );
         return plugin_error(ctx, "plugin.remove", "pluginerror", &installed, &message);
     }
+    let deployment = match super::plugin_install::removal_deployment(&vault, &installed, name) {
+        Ok(deployment) => deployment,
+        Err(message) => {
+            return plugin_error(ctx, "plugin.remove", "pluginerror", &installed, message)
+        }
+    };
     installed.retain(|plugin| plugin.name != name);
     entries.retain(|(key, _)| !matches!(key, Canon::Str(key) if key == name));
     let plugins = ctx.root.join("plugins");
@@ -1376,6 +1816,9 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     else {
         return failed();
     };
+    if careerbrew_setup::plugins::migrate_legacy_commands(name).is_err() {
+        return failed();
+    }
     let previous = scratch.path().join("previous");
     let removed = match std::fs::rename(&folder, &previous) {
         Ok(()) => true,
@@ -1392,6 +1835,11 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             let _ = scratch.keep();
         }
         return failed();
+    }
+    if let Some(deployment) = deployment {
+        if deployment.write_fragment(ctx, &lock).is_none() {
+            return failed();
+        }
     }
     if let Some(inbox_edit) = inbox_edit {
         if store.write_json(&inbox, &inbox_edit).is_err() {
@@ -1638,7 +2086,7 @@ fn select_team(ctx: &Ctx, name: &str) -> Option<Outcome> {
         Err(LayerError::Unsupported) => None,
         Err(LayerError::NoUniqueTeam) => Some(Err(())),
         Ok(_) => {
-            let mut fields = super::rust24::read_map(&store, &settings)?;
+            let mut fields = super::rust05::editable_settings(&ctx.root, &store)?;
             super::rust24::put(&mut fields, "selected_team", team.clone());
             let yaml = crate::pyyaml::safe_dump(&Canon::Map(fields))?;
             let line = said(ctx, &installed, "Team settings selected.")?;

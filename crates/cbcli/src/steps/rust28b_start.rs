@@ -646,7 +646,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         found.insert(0, (own.clone(), vec!["careerbrew".to_owned()]));
     }
     let mut labels = Vec::new();
-    if !ctx.shows_business()? {
+    if !ctx.business_visibility()? {
         for (top, reasons) in &found {
             if top != &own
                 && reasons

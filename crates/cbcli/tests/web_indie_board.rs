@@ -76,4 +76,281 @@ fn saved_bets_with_missing_checkouts_match_python() {
     for (name, text) in records {
         assert_eq!(std::fs::read_to_string(root.join(name)).unwrap(), text);
     }
+    active_checkout_matches_python(&state, &request, &root);
+}
+
+fn active_checkout_matches_python(state: &State, request: &Request, root: &std::path::Path) {
+    use serde_json::{json, Value};
+    use std::{fs, process::Command};
+
+    let repo = root.parent().unwrap().join("repo");
+    fs::create_dir_all(repo.join(".github/workflows")).unwrap();
+    let git = |args: &[&str]| {
+        let output = Command::new("git")
+            .current_dir(&repo)
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap())
+            .env("HOME", root)
+            .env("GIT_AUTHOR_DATE", "2026-11-18T14:00:00+02:00")
+            .env("GIT_COMMITTER_DATE", "2026-11-18T14:00:00+02:00")
+            .args([
+                "-c",
+                "user.name=Synthetic",
+                "-c",
+                "user.email=synthetic@example.com",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{args:?}: {:?}", output.stderr);
+    };
+    git(&["init", "--initial-branch=main"]);
+    for (name, text) in [
+        ("Cargo.toml", "[workspace]\n"),
+        ("LICENSE", "MIT License\n"),
+        ("VISION.md", "# Synthetic\nIntro\n\n## Next goal\n- Publish the sample\n"),
+        (
+            "TASKS.md",
+            "## P1\n- [ ] Change A\n  - **ID**: a\n- [ ] Change B\n  - **ID**: b\n  - **Bet**: sample-live\n- [ ] Change C\n  - **Blocked**: yes\n",
+        ),
+    ] {
+        fs::write(repo.join(name), text).unwrap();
+    }
+    git(&["add", "Cargo.toml", "LICENSE", "VISION.md", "TASKS.md"]);
+    git(&["commit", "-m", "feat: add a synthetic feature"]);
+    git(&[
+        "commit",
+        "--allow-empty",
+        "-m",
+        "docs: explain the synthetic feature",
+    ]);
+    fs::write(
+        root.join("indie/bets.yaml"),
+        json!({"bets":{"sample-live":{
+            "path": repo, "state":"active", "kind":"product", "hypothesis":"Synthetic interest increases",
+            "metric":"readers", "success":5, "pivot":1, "measure":"count reads",
+            "deadline":"2026-11-28"
+        }}})
+        .to_string(),
+    )
+    .unwrap();
+    fs::write(
+        root.join("indie/days.jsonl"),
+        "{\"bet\":\"sample-live\",\"day\":\"2026-11-18\",\"hours\":2.5}\n",
+    )
+    .unwrap();
+    compare_active(
+        state,
+        request,
+        root,
+        &serde_json::from_str(include_str!("fixtures/web_indie_active.json")).unwrap(),
+    );
+
+    // A GitHub backend reads the public facts once and reuses the cached record.
+    use std::os::unix::fs::PermissionsExt;
+    let fixture: Value =
+        serde_json::from_str(include_str!("fixtures/web_indie_github.json")).unwrap();
+    let tools = root.parent().unwrap().join("bin");
+    fs::create_dir_all(&tools).unwrap();
+    let gh = tools.join("gh");
+    let script = r#"#!/bin/sh
+set -eu
+shell_dir=${0%/*}
+test "$1" = api && test "$2" = graphql
+printf '1\n' >> "$shell_dir/calls"
+cat "$shell_dir/reply.json"
+"#;
+    fs::write(&gh, script).unwrap();
+    fs::set_permissions(&gh, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::write(tools.join("reply.json"), fixture["reply"].to_string()).unwrap();
+    let old_path = std::env::var_os("PATH").unwrap();
+    let path = std::env::join_paths(
+        std::iter::once(tools.clone()).chain(std::env::split_paths(&old_path)),
+    )
+    .unwrap();
+    std::env::set_var("PATH", path);
+    let bets = root.join("indie/bets.yaml");
+    let mut data: Value = serde_json::from_str(&fs::read_to_string(&bets).unwrap()).unwrap();
+    data["bets"]["sample-live"]["origin"] = json!("https://github.com/sample/work.git");
+    fs::write(&bets, data.to_string()).unwrap();
+    fs::write(repo.join("Agentfile.yaml"), "task_backend: github-issues\n").unwrap();
+    compare_active(state, request, root, &fixture);
+    let warm: Value = serde_json::from_str(include_str!("fixtures/web_indie_warm.json")).unwrap();
+    data["bets"]["sample-live"]["users_command"] = json!("measure synthetic-users");
+    data["bets"]["sample-live"]["mrr_stripe"] = json!("env:SYNTHETIC_STRIPE");
+    fs::write(&bets, data.to_string()).unwrap();
+    fs::write(
+        root.join("indie/facts.jsonl"),
+        warm["facts"].as_str().unwrap(),
+    )
+    .unwrap();
+    let head = careerbrew_sources::transport::git_read(&repo, &["rev-parse", "HEAD"]).unwrap();
+    let cache_key = [
+        json!("indie-dashboard"),
+        json!(1),
+        json!("sample-live"),
+        json!("https://github.com/sample/work.git"),
+        json!(repo),
+        json!(head),
+        json!("measure synthetic-users"),
+        json!(""),
+        json!("env:SYNTHETIC_STRIPE"),
+        json!(true),
+    ]
+    .map(|value| careerbrew_setup::value::to_canon(&value));
+    let cache_path = careerbrew_vault::helpers::cache_path(root, &cache_key).unwrap();
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let saved = json!({"at": seconds, "value": warm["cache"]}).to_string();
+    fs::write(&cache_path, &saved).unwrap();
+    compare_active(state, request, root, &warm);
+    assert_eq!(fs::read_to_string(cache_path).unwrap(), saved);
+    assert_eq!(fs::read_to_string(tools.join("calls")).unwrap(), "1\n");
+    let cold: Value = serde_json::from_str(include_str!("fixtures/web_indie_cold.json")).unwrap();
+    data["bets"]["sample-live"]["users_command"] = json!("sh metric.sh users");
+    data["bets"]["sample-live"]["mrr_command"] = json!("sh metric.sh mrr");
+    data["bets"]["sample-live"]
+        .as_object_mut()
+        .unwrap()
+        .remove("mrr_stripe");
+    fs::write(&bets, data.to_string()).unwrap();
+    fs::remove_file(root.join("indie/facts.jsonl")).unwrap();
+    fs::write(
+        repo.join("metric.sh"),
+        r#"set -eu
+printf '%s\n' "$1" >> metric-calls
+printf 'measured\n'
+case "$1" in
+    users) printf '12\n' ;;
+    mrr) printf '24.5\n' ;;
+esac
+"#,
+    )
+    .unwrap();
+    compare_active(state, request, root, &cold);
+    assert_eq!(
+        fs::read_to_string(repo.join("metric-calls")).unwrap(),
+        "users\nmrr\n"
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("indie/facts.jsonl")).unwrap(),
+        cold["facts"].as_str().unwrap()
+    );
+    let stripe: Value =
+        serde_json::from_str(include_str!("fixtures/web_indie_stripe.json")).unwrap();
+    let recorded = root.parent().unwrap().join("recorded");
+    let subscription = careerbrew_sources::http::fixture_path(
+        &recorded,
+        "https://api.stripe.com/v1/subscriptions?status=active&limit=100",
+        ".json",
+    )
+    .unwrap();
+    fs::create_dir_all(subscription.parent().unwrap()).unwrap();
+    fs::write(subscription, stripe["stripe"].to_string()).unwrap();
+    std::env::set_var("CAREERBREW_HTTP_FIXTURES", &recorded);
+    std::env::set_var("CAREERBREW_SYNTHETIC_STRIPE", "synthetic-subscriptions");
+    data["bets"]["sample-live"]["mrr_stripe"] = json!("env:CAREERBREW_SYNTHETIC_STRIPE");
+    fs::write(&bets, data.to_string()).unwrap();
+    fs::remove_file(root.join("indie/facts.jsonl")).unwrap();
+    fs::remove_file(repo.join("metric-calls")).unwrap();
+    compare_active(state, request, root, &stripe);
+    assert_eq!(
+        fs::read_to_string(repo.join("metric-calls")).unwrap(),
+        "users\n"
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("indie/facts.jsonl")).unwrap(),
+        stripe["facts"].as_str().unwrap()
+    );
+    let red: Value = serde_json::from_str(include_str!("fixtures/web_indie_red_pr.json")).unwrap();
+    let github = careerbrew_sources::http::fixture_path(
+        &recorded,
+        "https://api.github.com/graphql",
+        ".json",
+    )
+    .unwrap();
+    fs::create_dir_all(github.parent().unwrap()).unwrap();
+    fs::write(github, red["red"].to_string()).unwrap();
+    std::env::set_var("CAREERBREW_SYNTHETIC_GITHUB", "synthetic-read-access");
+    git(&[
+        "remote",
+        "add",
+        "origin",
+        "https://github.com/sample/work.git",
+    ]);
+    fs::write(
+        root.join("settings.yaml"),
+        "timezone: Etc/UTC\nindie_red_first: true\n",
+    )
+    .unwrap();
+    fs::create_dir_all(root.join("work")).unwrap();
+    fs::write(
+        root.join("work/sources.yaml"),
+        "sources:\n  - kind: github\n    token: env:CAREERBREW_SYNTHETIC_GITHUB\n",
+    )
+    .unwrap();
+    fs::remove_file(repo.join("Agentfile.yaml")).unwrap();
+    let bet = data["bets"]["sample-live"].as_object_mut().unwrap();
+    for key in ["users_command", "mrr_command", "mrr_stripe"] {
+        bet.remove(key);
+    }
+    fs::write(bets, data.to_string()).unwrap();
+    // The first read had the same inputs. The recorded answers start cold.
+    let first_key = [
+        json!("indie-dashboard"),
+        json!(1),
+        json!("sample-live"),
+        json!("https://github.com/sample/work.git"),
+        json!(repo),
+        json!(head),
+        json!(""),
+        json!(""),
+        json!(""),
+        json!(true),
+    ]
+    .map(|value| careerbrew_setup::value::to_canon(&value));
+    fs::remove_file(careerbrew_vault::helpers::cache_path(root, &first_key).unwrap()).unwrap();
+    compare_active(state, request, root, &red);
+    std::env::remove_var("CAREERBREW_SYNTHETIC_GITHUB");
+    std::env::remove_var("CAREERBREW_HTTP_FIXTURES");
+    std::env::remove_var("CAREERBREW_SYNTHETIC_STRIPE");
+    std::env::set_var("PATH", old_path);
+    assert_eq!(
+        fs::read_to_string(tools.join("calls")).unwrap(),
+        "1\n1\n1\n1\n"
+    );
+}
+
+fn compare_active(
+    state: &State,
+    request: &Request,
+    root: &std::path::Path,
+    fixture: &serde_json::Value,
+) {
+    use serde_json::Value;
+    use std::fs;
+
+    for (index, expected) in fixture["answers"].as_array().unwrap().iter().enumerate() {
+        let Outcome::Answer(answer) = state.handle(request, b"") else {
+            panic!("the active Indie board handed over");
+        };
+        assert_eq!(answer.status, 200);
+        assert_eq!(
+            std::str::from_utf8(&answer.body).unwrap(),
+            expected.as_str().unwrap(),
+            "answer {index}"
+        );
+    }
+    let caches: Vec<Value> = fs::read_dir(root.join("cache"))
+        .unwrap()
+        .map(|file| {
+            serde_json::from_str(&fs::read_to_string(file.unwrap().path()).unwrap()).unwrap()
+        })
+        .collect();
+    assert_eq!(caches.len(), fixture["count"].as_u64().unwrap() as usize);
+    assert!(caches
+        .iter()
+        .any(|cache| cache["at"].is_number() && cache["value"] == fixture["cache"]));
 }

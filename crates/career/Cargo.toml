@@ -6,6 +6,7 @@ license = "MIT"
 publish = false
 
 [dependencies]
+percent-encoding = "=2.3.2"
 regex = "=1.13.2"
 careerbrew-vault = { path = "../vault" }
 careerbrew-setup = { path = "../setup" }
@@ -24,4 +25,3 @@ path = "src/bin/career-component.rs"
 [dev-dependencies]
 tempfile = "=3.23.0"
 sha2 = "=0.10.9"
-percent-encoding = "=2.3.2"

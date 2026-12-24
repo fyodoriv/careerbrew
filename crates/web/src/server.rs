@@ -1055,7 +1055,7 @@ impl State {
         let answer = once(|| match path {
             "/api/config" => crate::views::config_post(&self.ctx, &parsed),
             "/api/drill/voice" => crate::drill_views::voice(&self.ctx, &parsed),
-            p if crate::work_rest::posts(p) => crate::work_rest::post(&self.ctx, p),
+            p if crate::work_rest::posts(p) => crate::work_rest::post(&self.ctx, &self.dist, p),
             p if p.starts_with("/api/actions/") => crate::actions_run::post(p, &parsed),
             p if p.starts_with("/api/watch/") && parsed.is_object() => {
                 crate::watch_acts::post(&self.ctx, p)
@@ -1063,16 +1063,22 @@ impl State {
             crate::profession::PATH
                 if parsed.get("action").and_then(serde_json::Value::as_str) == Some("check") =>
             {
-                let python = self.on_demand.get().map(Backend::python)?;
                 let fields = crate::profession::request_fields(body).ok()?;
-                Some(
-                    crate::profession::check(&self.ctx, python, &fields).map_err(|error| {
-                        if let Some(class) = error.class {
-                            self.api_error(t0, &act_route(path), class);
-                        }
-                        (error.status, error.message)
-                    }),
-                )
+                if let Some(error) = crate::profession::query_refusal(&self.ctx, &fields) {
+                    return Some(Err((error.status, error.message)));
+                }
+                let answer = crate::tutor_views::repo(&self.dist)
+                    .and_then(|repo| crate::profession::check_native(&self.ctx, &repo, &fields))
+                    .or_else(|| {
+                        let python = self.on_demand.get().map(Backend::python)?;
+                        Some(crate::profession::check(&self.ctx, python, &fields))
+                    })?;
+                Some(answer.map_err(|error| {
+                    if let Some(class) = error.class {
+                        self.api_error(t0, &act_route(path), class);
+                    }
+                    (error.status, error.message)
+                }))
             }
             crate::profession::PATH => crate::profession_views::post(&self.ctx, &parsed),
             p if p.starts_with("/api/inbox/") || p.starts_with("/api/inbox-group/") => {

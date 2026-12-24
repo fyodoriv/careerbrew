@@ -5,11 +5,8 @@
 //!
 //! Every reader here returns None (the caller refuses, exit 64, and Python
 //! runs the command) when an input could read differently from Python:
-//! - a manifest `provides` pattern other than a plain path or one `*` in its
-//!   last part, a match that is a folder, a symlink or a hidden name in a
-//!   globbed folder;
-//! - a ladder that fails validation, holds a float (Python compares `1` and
-//!   `1.0` as equal), or a user ladder that is not a plain file;
+//! - an unsupported evidence pattern or an unsafe linked resource;
+//! - a ladder that fails validation or points outside the data root;
 //! - a profile that is not a map, or a name or employer that is not text;
 //! - a plugin lock or manifest the setup crate refuses.
 use super::unowned::repo_root;
@@ -179,6 +176,28 @@ fn glob(root: &Path, pattern: &str) -> Option<Vec<PathBuf>> {
     Some(out)
 }
 
+/// Files beneath a directory named in a ladder resource.
+fn ladder_directory(root: &Path) -> Option<Vec<PathBuf>> {
+    let mut pending = vec![root.to_path_buf()];
+    let mut files = Vec::new();
+    while let Some(folder) = pending.pop() {
+        for entry in std::fs::read_dir(folder).ok()? {
+            let entry = entry.ok()?;
+            entry.file_name().to_str()?;
+            let kind = entry.file_type().ok()?;
+            if kind.is_dir() {
+                pending.push(entry.path());
+            } else if kind.is_file() {
+                files.push(entry.path());
+            } else if kind.is_symlink() {
+                return None;
+            }
+        }
+    }
+    files.sort();
+    Some(files)
+}
+
 /// `plugins.resources(kind)`'s plugin part: (origin, file) for each file a
 /// plugin provides, in lock order.
 pub(super) fn plugin_resources(
@@ -205,12 +224,23 @@ pub(super) fn plugin_resources(
         };
         let origin = plugin.entry.get("origin")?.as_str()?.to_owned();
         for item in items {
-            for found in glob(&plugin.root, &item)? {
+            let matches = if kind == "ladders" {
+                careerbrew_setup::plugins::ladder_matches(&plugin.root, &item)?
+            } else {
+                glob(&plugin.root, &item)?
+            };
+            for found in matches {
                 let meta = std::fs::symlink_metadata(&found).ok()?;
                 if meta.is_dir() {
-                    return None; // Python reads the folder with `rglob`
-                }
-                if meta.is_file() {
+                    if kind != "ladders" {
+                        return None;
+                    }
+                    out.extend(
+                        ladder_directory(&found)?
+                            .into_iter()
+                            .map(|file| (origin.clone(), file)),
+                    );
+                } else if meta.is_file() {
                     out.push((origin.clone(), found));
                 }
             }
@@ -248,22 +278,6 @@ pub(super) fn ladders(
     ctx: &Ctx,
     plugins: &[Installed],
 ) -> Option<std::collections::BTreeMap<String, Value>> {
-    read_ladders(ctx, plugins, false)
-}
-
-/// Sync only reads the ladder ID and levels; it does not render its weights.
-pub(super) fn ladders_for_sync(
-    ctx: &Ctx,
-    plugins: &[Installed],
-) -> Option<std::collections::BTreeMap<String, Value>> {
-    read_ladders(ctx, plugins, true)
-}
-
-fn read_ladders(
-    ctx: &Ctx,
-    plugins: &[Installed],
-    allow_weights: bool,
-) -> Option<std::collections::BTreeMap<String, Value>> {
     let context = Context::from_env().ok()?;
     let mut found: Vec<(String, PathBuf)> = Vec::new();
     let base = repo_root()?.join("knowledge").join("ladders");
@@ -288,11 +302,12 @@ fn read_ladders(
             if !name.ends_with(".yaml") {
                 continue;
             }
-            let meta = std::fs::symlink_metadata(entry.path()).ok()?;
-            if name.starts_with('.') || !meta.is_file() {
+            let path = entry.path();
+            let target = path.canonicalize().ok()?;
+            if !target.is_file() || !target.starts_with(ctx.root.canonicalize().ok()?) {
                 return None;
             }
-            files.push(entry.path());
+            files.push(path);
         }
         files.sort();
         found.extend(files.into_iter().map(|p| ("user".to_owned(), p)));
@@ -300,9 +315,6 @@ fn read_ladders(
     let mut out = std::collections::BTreeMap::new();
     for (origin, path) in found {
         let mut data = read_ladder(&context, &path)?;
-        if !allow_weights && has_float(&data) {
-            return None;
-        }
         let id = data.get("id")?.as_str()?.to_owned();
         data["origin"] = Value::String(origin);
         out.insert(id, data);
@@ -354,7 +366,7 @@ fn strip(ladder: &Value, keys: &[&str]) -> Value {
 pub(super) fn readiness(ctx: &Ctx) -> Option<Value> {
     let context = Context::from_env().ok()?;
     let store = context.store();
-    let settings = match store
+    let mut settings = match store
         .read_yaml(
             &ctx.root.join("settings.yaml"),
             Canon::Map(Vec::new()),
@@ -421,6 +433,17 @@ pub(super) fn readiness(ctx: &Ctx) -> Option<Value> {
                 .is_some_and(|o| o.starts_with("plugin:"))
         })
         .any(|ladder| strip(ladder, &["id", "name", "origin"]) != generic);
+    let selected = settings.get("selected_team").map(value::to_canon);
+    let defaults =
+        careerbrew_setup::team_settings::layers(&context, selected.as_ref(), false).ok()?;
+    let saved = settings.as_object_mut()?;
+    for key in ["ladder", "target_level"] {
+        if let Some((default, _)) = defaults.get(key) {
+            saved
+                .entry(key)
+                .or_insert_with(|| value::from_canon(default));
+        }
+    }
     let ladder = setting_text(&settings, "ladder", "generic-swe")?;
     let target = setting_text(&settings, "target_level", "senior")?;
     if target.chars().any(|c| !(' '..='~').contains(&c)) {

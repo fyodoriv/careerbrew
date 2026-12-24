@@ -156,15 +156,6 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if matches!(name, "work.project.quiz" | "work.project.gate") {
         return project_prep(name, args, ctx, &terms);
     }
-    let reads_business = name == "work.project.sync";
-    if reads_business
-        && careerbrew_setup::plugins::effective_policy()
-            .ok()?
-            .get("agent_may_read_business")?
-            .as_bool()?
-    {
-        return None;
-    }
     let out = if name == "cards.publish" {
         cards_publish(args, ctx)?
     } else {
@@ -789,8 +780,7 @@ fn project_rules(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Some(_) => return None,
     };
     if rules.is_some_and(|text| !text.is_empty()) {
-        let policy = careerbrew_setup::plugins::effective_policy().ok()?;
-        if ctx.terminal() || policy.get("agent_may_read_business")?.as_bool()? {
+        if ctx.business_visibility()? {
             if !super::unowned::utf8_stdout() {
                 return None;
             }
@@ -4648,8 +4638,7 @@ pub(super) fn project_reading(
 /// `work project show <name>` with native readers. The owner's terminal
 /// also gets the title, each status note and each next step's title.
 fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let policy = careerbrew_setup::plugins::effective_policy().ok()?;
-    let show = ctx.terminal() || policy.get("agent_may_read_business")?.as_bool()?;
+    let show = ctx.business_visibility()?;
     if show && !super::unowned::utf8_stdout() {
         return None;
     }
@@ -4685,6 +4674,7 @@ fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !(-1_000_000..=1_000_000).contains(&limit) {
         return None;
     }
+    let policy = careerbrew_setup::plugins::effective_policy().ok()?;
     let reading = project_reading(ctx, &policy)?;
     super::rust16::pin_clock(&ctx.root)?;
     let rows = show_rows(record, limit, Some(reading.now.timestamp()), show, &reading)?;

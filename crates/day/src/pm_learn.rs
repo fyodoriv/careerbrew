@@ -137,6 +137,15 @@ pub fn with_sent_lock<T>(root: &Path, day: &str, f: impl FnOnce() -> Result<T>) 
     careerbrew_vault::lock::with_exact_lock(&lock, f)?
 }
 
+/// [`with_sent_lock`] for a caller that already holds the feed lock. Writers
+/// take the sent-day lock first, so to wait here could deadlock with one.
+pub fn try_with_sent_lock<T>(root: &Path, day: &str, f: impl FnOnce() -> Result<T>) -> Result<T> {
+    let canonical = iso_day(day)?.format("%Y-%m-%d").to_string();
+    let lock = root.join(format!("day/.pm-sent-{canonical}.lock"));
+    careerbrew_vault::lock::try_with_exact_lock(&lock, f)?
+        .unwrap_or_else(|| Err(std::io::Error::from(std::io::ErrorKind::WouldBlock).into()))
+}
+
 pub struct Receipt<'a> {
     pub channel: &'a str,
     pub ts: &'a str,

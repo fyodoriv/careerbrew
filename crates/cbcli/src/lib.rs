@@ -322,6 +322,14 @@ pub fn command_name(args: &[String]) -> Option<&'static str> {
     routed::command_of(args).or_else(|| steps::command_of(args).map(|(name, _)| name))
 }
 
+/// Validate a saved measurement against the action registry without dispatching it.
+pub fn check_measurement_argv(argv: &[String]) -> Option<bool> {
+    Some(args::accepts_measurement(
+        &registry::Registry::load().ok()?,
+        argv,
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::{say, say_lines};

@@ -50,6 +50,8 @@ const FILLED: &[(&str, &str)] = &[
     PLAIN, PERSONAL, SETTINGS, SAVED, TASKS, METRICS, YESTERDAY, TERMS,
 ];
 
+const UNKNOWN_COMPANY: &str =
+    r#"{"upcoming": {"kind": "interview", "title": "x", "company": "Zorblatt"}}"#;
 const UP_LEARN: &str = r#"{"upcoming": {"kind": "learn", "title": "  Quibblefrost   evals ", "date": "2026-12-04", "topics": ["AI Engineering", " ", "Zorblatt"], "minutes_per_day": 120}}"#;
 const UP_COMPANY: &str = r#"{"upcoming": {"kind": "interview", "title": "Loop", "date": "2026-12-20", "company": "Zorblatt"}}"#;
 const UP_KNOWN_COMPANY: &str = r#"{"upcoming": {"kind": "interview", "title": "Loop", "date": "2026-12-20", "company": "gitlab"}}"#;
@@ -406,6 +408,8 @@ fn goal_saves_match_the_python_handler() {
             r#"{"long_term": ["x"]}"#,
         ],
     );
+    // A company with no saved interview rounds is planned natively too.
+    same(&filled, "UTC", false, &[UNKNOWN_COMPANY]);
     let calendar = home(
         "web-goals-calendar",
         &[],

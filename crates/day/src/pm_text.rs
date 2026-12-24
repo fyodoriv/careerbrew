@@ -51,6 +51,10 @@ impl Ticket {
         Self { source, pattern }
     }
 
+    pub(crate) fn search(&self, value: &str) -> bool {
+        self.pattern.search(value)
+    }
+
     /// The first key's prefix, or "".
     fn prefix(&self, value: &str) -> String {
         self.pattern

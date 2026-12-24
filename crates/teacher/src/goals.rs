@@ -534,10 +534,6 @@ fn focus_by_kind(ctx: &Ctx, goal: &Value) -> Result<Value> {
                 Some(company) => ctx.seams.loops.loop_steps(company)?,
                 None => seams::InterviewLoop::default(),
             };
-            let why = match &company {
-                Some(name) if interview.unknown => format!("shared default loop for {name}. Ask the careerbrew-company-research skill to research this company."),
-                _ => format!("{} interview loop", company.as_deref().unwrap_or("the")),
-            };
             let steps = interview.steps;
             let has = |id: &str| {
                 steps
@@ -567,6 +563,13 @@ fn focus_by_kind(ctx: &Ctx, goal: &Value) -> Result<Value> {
             card_topics.extend(strings(&["behavioural", "leadership"]));
             card_topics.extend(topics);
             let patterns = if in_topics.is_empty() { all } else { in_topics };
+            let why = match &company {
+                Some(name) if !interview.known => format!(
+                    "shared default loop for {name}. Ask the careerbrew-company-research skill to research this company."
+                ),
+                Some(name) => format!("{name} interview loop"),
+                None => "the interview loop".to_owned(),
+            };
             Ok(json!({
                 "patterns": patterns,
                 "card_topics": card_topics,

@@ -4476,7 +4476,12 @@ fn plugin_business_grant_displays_signals_and_project_views() {
         &["work", "project", "rules", "alpha"],
         &["work", "project", "rules", "alpha", "--json"],
         &["work", "project", "show", "alpha"],
+        &["work", "project", "sync"],
     ] {
+        if args == ["work", "project", "sync"] {
+            same(&home, args, "project view with a business reading grant");
+            continue;
+        }
         let (seen, _) = compare_live(&home, args, true, "business reading grant");
         assert_eq!(seen.code, Some(0));
         let expected = if args == ["work", "project", "list"] {
@@ -4486,11 +4491,6 @@ fn plugin_business_grant_displays_signals_and_project_views() {
         };
         assert!(seen.stdout.contains(expected), "{seen:?}");
     }
-    assert_plugin_refusal_before_writes(
-        &home,
-        &["work", "project", "sync"],
-        "business reading grant",
-    );
 }
 
 #[test]
@@ -4527,20 +4527,6 @@ fn plugin_resources_count_for_drill_progress_and_the_checklist() {
         &["checklist"],
         "checklist with plugin evidence sources",
     );
-}
-
-fn assert_plugin_refusal_before_writes(home: &Home, args: &[&str], reason: &str) {
-    restore(home);
-    let mut before = Vec::new();
-    walk(&home.data, &home.data, &mut before);
-    before.sort();
-    let got = observe_current(home, args, &Side::Native);
-    assert_eq!(got.code, Some(64), "{reason}: {got:?}");
-    assert!(
-        got.stdout.is_empty() && got.events.is_empty(),
-        "{reason}: {got:?}"
-    );
-    assert_eq!(got.files, before, "{reason}");
 }
 
 /// Python's `sum` corrects rounding errors and a plain sum does not. Two huge

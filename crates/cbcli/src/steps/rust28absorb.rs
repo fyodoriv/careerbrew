@@ -735,6 +735,75 @@ fn append_source(every: &mut [(String, Canon)], name: &str, kind: &str, norm: &s
     Some(())
 }
 
+/// `projects.add_source` for an accepted source suggestion (#1833): the
+/// same readers and merge as `work project source`, on the locked map.
+pub(super) fn accepted_source(
+    projects: &mut careerbrew_day::inbox::Pairs,
+    name: &str,
+    kind: &str,
+    reference: &str,
+) -> careerbrew_day::inbox::R<()> {
+    use careerbrew_day::inbox::Stop;
+
+    let unread = || Stop::Refuse("a project source has a form this reader cannot check");
+    let raise = |message: String| Stop::Raise {
+        class: "ProjectError",
+        message,
+    };
+    if !["doc", "tracker", "repo", "chat", "memory", "url"].contains(&kind) {
+        return Err(raise(format!(
+            "unknown source kind {kind}; use one of doc, tracker, repo, chat, memory, url"
+        )));
+    }
+    let kind = if kind == "repo"
+        && reference.contains("://")
+        && refs::pages_link(reference.trim()).ok_or_else(unread)?
+    {
+        "url"
+    } else {
+        kind
+    };
+    let reference = reference.trim();
+    let norm = match refs::source_ref(kind, reference).ok_or_else(unread)? {
+        Ok(norm) => norm,
+        Err(()) => {
+            let Some(Ok((found, _))) = refs::detect(reference) else {
+                return Err(unread());
+            };
+            return Err(raise(format!(
+                "source link has kind {found}, not {kind}; use work project source <name> {found} <ref>"
+            )));
+        }
+    };
+    let mut every = projects
+        .iter()
+        .map(|(key, record)| match key {
+            Canon::Str(key) => Ok((key.clone(), record.clone())),
+            _ => Err(unread()),
+        })
+        .collect::<careerbrew_day::inbox::R<Vec<_>>>()?;
+    normalize_for_add(&mut every).ok_or_else(unread)?;
+    if let Some(message) = unknown_text(&every, name).ok_or_else(unread)? {
+        return Err(raise(message));
+    }
+    let sources = every
+        .iter()
+        .find(|(saved, _)| saved == name)
+        .and_then(|(_, record)| sources_of(record))
+        .ok_or_else(unread)?;
+    if sources.iter().any(|s| kind_ref(s) == Some((kind, &norm))) {
+        return Err(raise(format!(
+            "{kind} {norm} is already a source of {name}"
+        )));
+    }
+    append_source(&mut every, name, kind, &norm).ok_or_else(unread)?;
+    *projects = every
+        .into_iter()
+        .map(|(key, record)| (Canon::Str(key), record))
+        .collect();
+    Ok(())
+}
+
 /// `work project source <name> <kind> <ref>` (#452): `projects.add_source`
 /// with its canonical ref (`_source_ref`: a tracker link saves its key, a
 /// GitHub tree link its `owner/repo`, `#C...` its channel id), the

@@ -72,26 +72,8 @@ pub(super) fn usual(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     careerbrew_voice::models::set_config_dir(Some(repo.join("config")));
     if ctx.plugins_present() && std::env::var("CAREERBREW_LLM").as_deref() != Ok("off") {
-        use careerbrew_voice::models::{allowed_routes, on_this_machine};
-        let routes = allowed_routes("business").ok()?;
-        if routes.iter().any(|route| !on_this_machine(route)) {
-            let policy = careerbrew_setup::plugins::effective_policy().ok()?;
-            let names = policy["allowed_routes"].as_array()?;
-            let hosts = careerbrew_sources::allowed_hosts().ok()??;
-            let transport = careerbrew_sources::transport::Transport::from_env();
-            for route in routes.iter().filter(|route| !on_this_machine(route)) {
-                let url = careerbrew_sources::http::parse_url(&route.base_url).ok()?;
-                if url.scheme != "https"
-                    || !names
-                        .iter()
-                        .any(|name| name.as_str() == Some(route.name.as_str()))
-                    || !careerbrew_sources::http::host_allowed(&url.host, Some(&hosts))
-                    || transport.proxied(&url.host)
-                {
-                    return None;
-                }
-            }
-        }
+        let routes = careerbrew_voice::models::allowed_routes("business").ok()?;
+        crate::steps::remote_routes(&routes)?.ok()?;
     }
 
     let mut asked = false;
