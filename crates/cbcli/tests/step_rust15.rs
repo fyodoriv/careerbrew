@@ -2829,3 +2829,198 @@ fn github_review_recheck_uses_the_https_proxy_without_sending_the_bearer_to_it()
         .contains("review recheck: could not verify PR state"));
     assert_eq!(proxy.join().unwrap(), 3);
 }
+
+/// Both clients trust this test's CA through their regular certificate loader.
+fn review_test_tls(dir: &std::path::Path) -> std::sync::Arc<rustls::ServerConfig> {
+    use rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer};
+
+    let openssl = |args: &[&str]| {
+        let out = std::process::Command::new("openssl")
+            .current_dir(dir)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+    openssl(&[
+        "req",
+        "-x509",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-days",
+        "2",
+        "-subj",
+        "/CN=Careerbrew Test CA",
+        "-addext",
+        "basicConstraints=critical,CA:TRUE",
+        "-keyout",
+        "ca.key",
+        "-out",
+        "ca.pem",
+    ]);
+    openssl(&[
+        "req",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-subj",
+        "/CN=localhost",
+        "-keyout",
+        "server.key",
+        "-out",
+        "server.csr",
+    ]);
+    std::fs::write(
+        dir.join("server.ext"),
+        "subjectAltName=DNS:localhost,IP:127.0.0.1\nextendedKeyUsage=serverAuth\n",
+    )
+    .unwrap();
+    openssl(&[
+        "x509",
+        "-req",
+        "-in",
+        "server.csr",
+        "-CA",
+        "ca.pem",
+        "-CAkey",
+        "ca.key",
+        "-CAcreateserial",
+        "-days",
+        "2",
+        "-extfile",
+        "server.ext",
+        "-out",
+        "server.pem",
+    ]);
+    let cert = CertificateDer::from_pem_file(dir.join("server.pem")).unwrap();
+    let key = PrivateKeyDer::from_pem_file(dir.join("server.key")).unwrap();
+    std::sync::Arc::new(
+        rustls::ServerConfig::builder()
+            .with_no_client_auth()
+            .with_single_cert(vec![cert], key)
+            .unwrap(),
+    )
+}
+
+#[test]
+fn github_review_recheck_refuses_live_same_and_cross_origin_redirects() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+    use std::time::{Duration, Instant};
+
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "questions-review-redirect",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/work-2026-11-20.json",
+                r#"{"day":"2026-11-20","rows":[],"handled":{},"questions":[{"id":"q-review","step":"/careerbrew","text":"Ask for review","options":[],"pick":"","createdAt":"2026-11-20T08:00:00+00:00","recheck":"careerbrew:review-pr https://127.0.0.1/sample/widget/pull/7","source":"agent","closed":"","closedAt":""}]}"#,
+            ),
+        ],
+    });
+    let certs = tempfile::tempdir().unwrap();
+    let tls = review_test_tls(certs.path());
+    with_env(
+        &mut home,
+        "SSL_CERT_FILE",
+        certs.path().join("ca.pem").to_str().unwrap(),
+    );
+    with_env(&mut home, "NO_PROXY", "*");
+    with_env(&mut home, "SYNTH_REVIEW_TOKEN", "synthetic-review");
+
+    for (status, cross) in [("307 Temporary Redirect", false), ("302 Found", true)] {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let address = listener.local_addr().unwrap();
+        plant(
+            &home,
+            "work/connectors.yaml",
+            &format!("connectors: [{{kind: github, api: 'https://{address}', token: 'env:SYNTH_REVIEW_TOKEN'}}]\n"),
+        );
+        let location = if cross {
+            format!("https://localhost:{}/redirected", address.port())
+        } else {
+            "/redirected".into()
+        };
+        let tls = tls.clone();
+        let (stop, stopped) = std::sync::mpsc::channel();
+        let server = std::thread::spawn(move || {
+            let end = Instant::now() + Duration::from_secs(20);
+            let mut requests = Vec::new();
+            while Instant::now() < end {
+                let stream = match listener.accept() {
+                    Ok((stream, _)) => stream,
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        match stopped.recv_timeout(Duration::from_millis(5)) {
+                            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+                            _ => break,
+                        }
+                    }
+                    Err(error) => panic!("review API accept: {error}"),
+                };
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(3)))
+                    .unwrap();
+                stream
+                    .set_write_timeout(Some(Duration::from_secs(3)))
+                    .unwrap();
+                let mut stream = rustls::StreamOwned::new(
+                    rustls::ServerConnection::new(tls.clone()).unwrap(),
+                    stream,
+                );
+                let mut reader = BufReader::new(&mut stream);
+                let mut request = String::new();
+                let mut line = String::new();
+                while reader.read_line(&mut line).unwrap() != 0 && line != "\r\n" {
+                    request.push_str(&line);
+                    line.clear();
+                }
+                let first = request.starts_with("GET /repos/sample/widget/pulls/7 ");
+                requests.push((
+                    first,
+                    request
+                        .to_ascii_lowercase()
+                        .contains("authorization: bearer synthetic-review\r\n"),
+                ));
+                if first {
+                    write!(stream, "HTTP/1.1 {status}\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+                } else {
+                    let closed = r#"{"html_url":"https://127.0.0.1/sample/widget/pull/7","number":7,"merged":false,"state":"closed"}"#;
+                    write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{closed}", closed.len()).unwrap();
+                }
+                stream.flush().unwrap();
+                stream.conn.send_close_notify();
+                let _ = stream.flush();
+            }
+            requests
+        });
+
+        let (out, _) = compare_live(
+            &home,
+            &["day", "question", "recheck", "--json"],
+            true,
+            status,
+        );
+        let _ = stop.send(());
+        assert_eq!(
+            server.join().unwrap(),
+            [(true, true); 3],
+            "{status}: only the original authenticated requests may reach the server"
+        );
+        assert!(
+            out.stdout
+                .contains("review recheck: could not verify PR state"),
+            "{out:?}"
+        );
+        let day = std::fs::read_to_string(home.data.join("day/work-2026-11-20.json")).unwrap();
+        let day: serde_json::Value = serde_json::from_str(&day).unwrap();
+        assert_eq!(day["questions"][0]["closed"], "");
+    }
+}

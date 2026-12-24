@@ -224,6 +224,7 @@ dependencies = [
  "proc-macro2",
  "regex",
  "rpassword",
+ "rustls",
  "serde_json",
  "syn 2.0.119",
  "tempfile",
