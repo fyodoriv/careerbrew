@@ -459,15 +459,24 @@ fn choose_and_unchoose_match_the_python_handler() {
             ("settings.yaml", "target_level: staff\n"),
         ],
     );
-    for home in [&accented, &staff, &team] {
-        forwards(
+    for home in [&accented, &staff] {
+        same(
             home,
+            "UTC",
+            false,
             &[
-                (CHOOSE, r#"{"posting_id": "1", "tier": "dream"}"#),
-                (UNCHOOSE, r#"{"posting_id": "1"}"#),
+                (CHOOSE, r#"{"posting_id": "1", "tier": "dream"}"#, 200),
+                (UNCHOOSE, r#"{"posting_id": "1"}"#, 200),
             ],
         );
     }
+    forwards(
+        &team,
+        &[
+            (CHOOSE, r#"{"posting_id": "1", "tier": "dream"}"#),
+            (UNCHOOSE, r#"{"posting_id": "1"}"#),
+        ],
+    );
     // The web server owns this refusal and leaves the damaged selection alone.
     restore(&damaged);
     let before = files(&damaged);

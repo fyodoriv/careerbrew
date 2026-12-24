@@ -34,9 +34,9 @@ pub const STEP: super::Step = super::Step {
 /// Replay and peer status never hand over: what they cannot read is damaged.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let done = handled(name, args, ctx);
-    // A pinned clock or a zone that this reader does not share still hands
-    // over: that is no damage to the repository or a record.
-    if !(context_ok(ctx) && event_version_ok()) {
+    // A pinned clock, a zone or a plugin folder that this reader does not
+    // share still hands over: that is no damage to the repository or a record.
+    if !(ready_for(name, ctx) && event_version_ok()) {
         return done;
     }
     match name {
@@ -47,6 +47,21 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             unreadable("a saved peer record, lesson file or setting cannot be read; fix it with careerbrew data edit, then run careerbrew doctor")
         }),
         _ => done,
+    }
+}
+
+fn ready_for(name: &str, ctx: &Ctx) -> bool {
+    // `day run` reads an installed plugin itself. `peers.status` and `indie run`
+    // read repos, git, and local records, never a plugin file, so an installed
+    // plugin only adds redaction terms. The others do not read a plugin.
+    match name {
+        "day.run" | "peer.status" | "indie.run" => context_ok(ctx),
+        // Replay reads no plugin resources. Only say() uses the terms. Do
+        // not let the manifest reader create a missing installation folder.
+        "learn.replay.measure" => {
+            (!ctx.plugins_present() || ctx.root.join("plugins").is_dir()) && context_ok(ctx)
+        }
+        _ => inputs_ok(ctx),
     }
 }
 
@@ -74,18 +89,7 @@ fn handled(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         return super::rust28b2_collect::work_collect(ctx);
     }
-    // `day run` reads an installed plugin itself. `peers.status` and `indie run`
-    // read repos, git, and local records, never a plugin file, so an installed
-    // plugin only adds redaction terms. The others do not read a plugin.
-    let ready = match name {
-        "day.run" | "peer.status" | "indie.run" => context_ok(ctx),
-        // Replay reads no plugin resources. Only say() uses the terms. Do
-        // not let the manifest reader create a missing installation folder.
-        "learn.replay.measure" => {
-            (!ctx.plugins_present() || ctx.root.join("plugins").is_dir()) && context_ok(ctx)
-        }
-        _ => inputs_ok(ctx),
-    };
+    let ready = ready_for(name, ctx);
     if !ready || !event_version_ok() {
         return None;
     }
