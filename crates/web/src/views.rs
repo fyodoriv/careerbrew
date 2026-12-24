@@ -19,6 +19,7 @@
 //!   holds no events (no suggestions).
 //!   A shape a view does not serve keeps the Python view.
 use crate::json::J;
+use crate::setting_values::Checked;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use serde_json::{json, Value};
@@ -108,18 +109,22 @@ pub fn config_get(ctx: &Context) -> Option<J> {
     effective(ctx, &stored_settings(ctx)?)
 }
 
-/// A string Python's `repr` quotes with `'` and no escapes, so
-/// `str(KeyError(m)).strip("'\"")` gives `m` back.
-fn plain_text(text: &str) -> bool {
-    text.chars()
-        .all(|c| (' '..='~').contains(&c) && c != '\'' && c != '"' && c != '\\')
-}
+/// The answer to a key or value that is not one JSON text, number or switch.
+pub const NOT_TEXT: &str = "Send the setting key and value as text.";
 
-/// `str(body.get(name, ""))` for a missing or string field; None otherwise.
-fn text_field<'a>(body: &'a Value, name: &str) -> Option<&'a str> {
+/// The answer to a `work_steps` JSON list that does not parse.
+pub const BAD_STEPS: &str =
+    "bad request: work_steps: the list is not valid JSON, so correct it and save it again.";
+
+/// `str(body.get(name, ""))`; None for a float, a list or an object.
+fn text_field(body: &Value, name: &str) -> Option<String> {
     match body.get(name) {
-        None => Some(""),
-        Some(Value::String(s)) => Some(s),
+        None => Some(String::new()),
+        Some(Value::String(s)) => Some(s.clone()),
+        Some(Value::Null) => Some("None".into()),
+        Some(Value::Bool(true)) => Some("True".into()),
+        Some(Value::Bool(false)) => Some("False".into()),
+        Some(Value::Number(n)) if n.is_i64() || n.is_u64() => Some(n.to_string()),
         Some(_) => None,
     }
 }
@@ -130,6 +135,14 @@ enum Plan {
 }
 
 fn set_plan(settings: &Canon, key: &str, raw: &str) -> Option<Plan> {
+    match crate::setting_values::check(key, raw) {
+        Some(Checked::Value(value)) => return written(settings, key, value),
+        Some(Checked::Refused(message)) => {
+            return Some(Plan::Raised("ValueError", format!("{key}: {message}")))
+        }
+        Some(Checked::Unknown) => return None,
+        None => {}
+    }
     let answer = settings_op("set", settings, Some((key, raw)))?;
     if let Some(class) = answer.get("raised").and_then(Value::as_str) {
         let class = match class {
@@ -140,25 +153,46 @@ fn set_plan(settings: &Canon, key: &str, raw: &str) -> Option<Plan> {
         let message = answer.get("message")?.as_str()?.to_owned();
         return Some(Plan::Raised(class, message));
     }
-    // `refused: delegated` and any other shape go to Python.
     let written = Canon::from_json(answer.get("written")?).ok()?;
     Some(Plan::Write(written))
+}
+
+/// The settings map with one key replaced or added.
+fn written(settings: &Canon, key: &str, value: Canon) -> Option<Plan> {
+    let Canon::Map(pairs) = settings else {
+        return None;
+    };
+    let mut pairs = pairs.clone();
+    let key = Canon::Str(key.into());
+    match pairs.iter_mut().find(|(name, _)| *name == key) {
+        Some(pair) => pair.1 = value,
+        None => pairs.push((key, value)),
+    }
+    Some(Plan::Write(Canon::Map(pairs)))
 }
 
 /// `POST /api/config` with a parsed JSON object body.
 pub fn config_post(ctx: &Context, body: &Value) -> Option<Answer> {
     if !body.is_object() {
-        return None;
+        return Some(Err((400, "the request body must be a JSON object".into())));
     }
-    let key = text_field(body, "key")?;
-    let raw = text_field(body, "value")?;
-    if !plain_text(key) || !raw.chars().all(|c| (' '..='~').contains(&c)) {
-        return None;
+    let (Some(key), Some(raw)) = (text_field(body, "key"), text_field(body, "value")) else {
+        return Some(Err((400, NOT_TEXT.into())));
+    };
+    let (key, raw) = (key.as_str(), raw.as_str());
+    let unknown = matches!(
+        crate::setting_values::check(key, raw),
+        Some(Checked::Unknown)
+    );
+    if key == "work_steps" && unknown {
+        return Some(Err((400, BAD_STEPS.into())));
     }
     // Python validates before it takes the lock or reads the file.
     match set_plan(&Canon::Map(Vec::new()), key, raw)? {
         Plan::Raised("KeyError", message) => {
-            return plain_text(&message).then_some(Err((400, message)));
+            // `str(KeyError(m)).strip("'\"")`.
+            let text = careerbrew_policy::approvals::py_repr(&message);
+            return Some(Err((400, text.trim_matches(['\'', '"']).into())));
         }
         Plan::Raised(_, message) => {
             // A ValueError is a bad request: `f"bad request: {exc}"[:300]`.
@@ -1361,9 +1395,11 @@ mod tests {
     }
 
     #[test]
-    fn a_non_string_field_refuses() {
-        assert_eq!(text_field(&json!({}), "key"), Some(""));
-        assert_eq!(text_field(&json!({"key": 5}), "key"), None);
-        assert!(!plain_text("it's"));
+    fn a_field_reads_as_python_str() {
+        let text = |body| text_field(&body, "key");
+        assert_eq!(text(json!({})).as_deref(), Some(""));
+        assert_eq!(text(json!({"key": 5})).as_deref(), Some("5"));
+        assert_eq!(text(json!({"key": null})).as_deref(), Some("None"));
+        assert_eq!(text(json!({"key": [5]})), None);
     }
 }

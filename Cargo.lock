@@ -594,6 +594,7 @@ dependencies = [
  "careerbrew-tutor",
  "careerbrew-vault",
  "careerbrew-voice",
+ "careerbrew-workday",
  "careerbrew-workexec",
  "chrono",
  "chrono-tz",
