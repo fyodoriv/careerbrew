@@ -141,14 +141,37 @@ pub fn web_daylog() -> Option<String> {
     run(false, true, daylog::Preview::default())
 }
 
-/// After a decision, keep the same local-only calendar used by its preflight.
-pub(super) fn after_inbox_decision() -> Option<String> {
-    run(false, false, daylog::Preview::default())
+/// Read the calendar under the decision lock and reuse it through both log saves.
+pub(super) struct DecisionCalendar {
+    pub wall: i64,
+    pub calendar: careerbrew_day::meetings::Calendar,
 }
 
-/// Every check of `web_daylog`, with no write: None where it would refuse.
-pub(super) fn ready() -> Option<()> {
-    run(true, false, daylog::Preview::default()).map(|_| ())
+impl DecisionCalendar {
+    pub(super) fn preview(&self) -> daylog::Preview {
+        daylog::Preview {
+            wall: Some(self.wall),
+            calendar: Some(self.calendar.clone()),
+            ..daylog::Preview::default()
+        }
+    }
+}
+
+pub(super) fn after_inbox_decision(calendar: &DecisionCalendar) -> Option<String> {
+    run(false, true, calendar.preview())
+}
+
+pub(super) fn ready(ctx: &Ctx, vault: &Context) -> Option<DecisionCalendar> {
+    if !super::planner_policy(ctx)? {
+        return None;
+    }
+    let wall = super::wall_now(ctx)?;
+    let mut plan = DayPlan::new(wall);
+    plan.remote_calendars = true;
+    let calendar = careerbrew_day::loader::calendar(&ctx.root, &vault.store(), &plan)?;
+    let snapshot = DecisionCalendar { wall, calendar };
+    run(true, true, snapshot.preview())?;
+    Some(snapshot)
 }
 
 /// Check the prospective plan before an Inbox decision saves its task or feed files.
@@ -157,6 +180,7 @@ pub(super) fn ready_with_changes(
     feed: Option<&[Canon]>,
     goals: Option<Vec<serde_json::Value>>,
     projects: Option<Canon>,
+    calendar: &DecisionCalendar,
 ) -> Option<()> {
     let values = |rows: &[Canon]| {
         rows.iter()
@@ -168,8 +192,9 @@ pub(super) fn ready_with_changes(
         feed: feed.map(values),
         goals,
         projects,
+        ..calendar.preview()
     };
-    run(true, false, preview).map(|_| ())
+    run(true, true, preview).map(|_| ())
 }
 
 fn run(dry: bool, remote_calendars: bool, preview: daylog::Preview) -> Option<String> {
@@ -199,7 +224,7 @@ fn run(dry: bool, remote_calendars: bool, preview: daylog::Preview) -> Option<St
     } else {
         Vec::new()
     };
-    let wall = super::wall_now(&ctx)?;
+    let wall = preview.wall.or_else(|| super::wall_now(&ctx))?;
     let passed = std::cell::Cell::new(false);
     let staged_projects = preview
         .projects

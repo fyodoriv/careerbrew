@@ -54,7 +54,11 @@ fn main() {
                 .ok()
                 .and_then(|_| careerbrew_cli::steps::rust28c::web_inbox(path, &body));
             let Some((status, text)) = answer else {
-                std::process::exit(careerbrew_cli::UNSUPPORTED);
+                std::process::exit(if careerbrew_vault::write_mark::started() {
+                    1
+                } else {
+                    careerbrew_cli::UNSUPPORTED
+                });
             };
             let written = write!(std::io::stdout(), "{status}\n{text}");
             std::process::exit(i32::from(written.is_err()));

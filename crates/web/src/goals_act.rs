@@ -634,7 +634,12 @@ impl InboxGoal {
     }
 }
 
-pub fn prepare_inbox_goal(ctx: &Context, repo: &Path, proposal: &Canon) -> Option<InboxGoal> {
+pub fn prepare_inbox_goal(
+    ctx: &Context,
+    repo: &Path,
+    proposal: &Canon,
+    calendar: Option<&careerbrew_day::meetings::Calendar>,
+) -> Option<InboxGoal> {
     let teacher = teacher(repo)?;
     if teacher.root != ctx.root {
         return None;
@@ -659,7 +664,7 @@ pub fn prepare_inbox_goal(ctx: &Context, repo: &Path, proposal: &Canon) -> Optio
         || reload_queue(ctx, &initial, &now),
         &queue,
         &now,
-        |rows| inbox_plan_inputs(ctx, &teacher, rows, &now),
+        |rows| inbox_plan_inputs(ctx, &teacher, rows, &now, calendar),
     )?;
     let day = day_plan(ctx, day, inputs, &now)?;
     Some(InboxGoal {
@@ -969,6 +974,7 @@ fn inbox_plan_inputs(
     teacher: &careerbrew_teacher::Ctx,
     queue: &[Canon],
     now: &DateTime<FixedOffset>,
+    calendar: Option<&careerbrew_day::meetings::Calendar>,
 ) -> Option<(i64, Inputs)> {
     if let Some(plain) = plan_inputs(ctx, teacher, queue, now) {
         return Some(plain);
@@ -981,6 +987,8 @@ fn inbox_plan_inputs(
     day.days = 1;
     day.next_step = false;
     day.calendar_notes = false;
+    day.remote_calendars = true;
+    day.calendar_snapshot = calendar.cloned();
     day.goal_queue = Some(
         queue
             .iter()

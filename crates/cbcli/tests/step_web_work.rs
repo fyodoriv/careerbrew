@@ -385,7 +385,7 @@ fn saved_activity() {
 fn locked_decision_views() {
     let cases: Vec<Value> =
         serde_json::from_str(include_str!("fixtures/web_locked_decision_views.json")).unwrap();
-    assert_eq!(cases.len(), 14);
+    assert_eq!(cases.len(), 15);
     for case in cases {
         let home = tempfile::tempdir().unwrap();
         let root = home.path().join("data");
@@ -395,7 +395,14 @@ fn locked_decision_views() {
             std::fs::write(path, content.as_str().unwrap()).unwrap();
         }
         for (name, text) in case["home_files"].as_object().into_iter().flatten() {
-            std::fs::write(home.path().join(name), text.as_str().unwrap()).unwrap();
+            let path = home.path().join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text.as_str().unwrap()).unwrap();
+        }
+        let http = home.path().join("http");
+        if http.is_dir() {
+            std::env::set_var("CAREERBREW_HTTP_FIXTURES", http);
+            std::env::set_var("SYNTHETIC_OUTLOOK", "synthetic-calendar");
         }
         clock("2026-11-20T10:00", "UTC");
         std::env::set_var("HOME", home.path());
@@ -413,6 +420,8 @@ fn locked_decision_views() {
         let body = case["body"].as_str().unwrap_or_default();
         let method = case["method"].as_str().unwrap_or("POST");
         let (status, answer) = decision_request(&state, method, route, body.as_bytes());
+        std::env::remove_var("CAREERBREW_HTTP_FIXTURES");
+        std::env::remove_var("SYNTHETIC_OUTLOOK");
         assert_eq!(serde_json::json!(status), case["status"], "{route}");
         assert_eq!(answer, case["answer"], "{route}");
         for (name, content) in case["files"].as_object().unwrap() {

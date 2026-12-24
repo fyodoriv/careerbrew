@@ -12884,7 +12884,7 @@ Bulk encryption skips symlinks. Damaged installed files can still go through the
 
 **Job selection with saved staff or team settings (#1831).** The native strategy reads the effective target level and the saved tutor gap items before rebuilding a selection. Accented company names use the same company key as interview history. The native CLI and web server lock the selection directory before they read and update it, so two native decisions can preserve each other’s selections.
 
-**Day log with static Outlook credentials (#1831).** A standalone day-log request reads the same supported Graph calendars as Week before it writes the log or shown PM draft. Inbox decisions keep their local-calendar checks so a saved decision does not start a second live read. The standalone log also has a comparison with a saved team ladder. Today, Week, Focus and the standalone log also share the device credential reader. A refresh clears the reconnect flag after success. An expired sign-in shows the same reconnect note as Python. Requests defer before refresh when the configured proxy applies. Focus reads a replacement ladder installed through a plugin, as checked with a changed competency name.
+**Day log with static Outlook credentials (#1831).** A standalone day-log request reads the same supported Graph calendars as Week before it writes the log or shown PM draft. Inbox decisions keep their first calendar snapshot through both log builds, so saving a decision starts no second live read. The standalone log also has a comparison with a saved team ladder. Today, Week, Focus and the standalone log also share the device credential reader. A refresh clears the reconnect flag after success. An expired sign-in shows the same reconnect note as Python. Requests defer before refresh when the configured proxy applies. Focus reads a replacement ladder installed through a plugin, as checked with a changed competency name.
 
 **Standup across daylight saving (#1831).** A window can span an offset change. Standup compares a local evidence or proof time on the wall clock and an offset-bearing time by instant. Its proof freshness cutoff moves on the wall clock.
 
@@ -12910,7 +12910,7 @@ An Inbox plugin suggestion without a task can be acknowledged natively. The ackn
 
 An analyzed feed task accepted from Notifications checks the current ask under the feed lock before adding the task. The refusal for changed analysis keeps the task and notification files intact.
 
-The web day log can rebuild in a home with saved Indie records, job selections, job strategy, approval receipts and cache entries. The comparison checks that it leaves those records alone. Proxy reads remain on the shared calendar row. Inbox decisions that change more records remain on the Inbox decision row.
+The web day log can rebuild in a home with saved Indie records, job selections, job strategy, approval receipts and cache entries. The comparison checks that it leaves those records alone. The ledger lists a required Outlook proxy as a special machine state. Inbox decisions that change more records remain on the Inbox decision row.
 
 A single Inbox decision can add or close a task and rebuild the day log. Rust checks the next Inbox and planner views from the staged task rows under the same lock before it saves. The comparison covers ordinary task, plugin and analyzed feed suggestions. Group accepts check the final view before saving the first member. A completed-task suggestion refuses when its target has a different title under the task lock.
 
@@ -12926,7 +12926,7 @@ Today can preview attached sources for a dated prep project or a promise. The pl
 
 The interview goal planner uses the same sourced and default practice rounds as the interview guide. The Inbox and Notifications comparisons include a named company whose interview plan uses default rounds.
 
-Goal acceptance uses the web planner when an exported calendar or a prep project affects the schedule. The comparisons include both sources in the same home. A live Outlook calendar inside a decision still hands over before changing records.
+Goal acceptance uses the web planner when an exported calendar or a prep project affects the schedule. The comparisons include both sources in the same home. The Outlook comparison covers a goal decision and its saved plan.
 
 The Jobs strategy ignores liveness rows without a supported timestamp or verdict. The newest valid verdict still controls the posting.
 

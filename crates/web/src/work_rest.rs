@@ -629,7 +629,7 @@ fn notify_act(ctx: &Context, dist: &std::path::Path, nid: &str, action: &str) ->
             };
             if let Some(proposal) = decision.as_ref().and_then(inbox::Plan::accepted_goal) {
                 let repo = crate::tutor_views::repo(dist)?;
-                let goal = crate::goals_act::prepare_inbox_goal(ctx, &repo, proposal)?;
+                let goal = crate::goals_act::prepare_inbox_goal(ctx, &repo, proposal, None)?;
                 if let Err(failure) = goal.save(ctx) {
                     return Some(Err(failure));
                 }

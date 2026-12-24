@@ -48,16 +48,16 @@ fn stopped(stop: Stop) -> Option<Answer> {
 }
 
 /// `{**head, **daylog_view()}` after the decision's two `daylog.save()` calls.
-fn view(ctx: &Ctx, key: &str, head: &J) -> Answer {
+fn view(ctx: &Ctx, key: &str, head: &J, calendar: &daylog_web::DecisionCalendar) -> Answer {
     let failed = || {
         (
             500,
             "the decision is saved, but the day log could not be read".to_owned(),
         )
     };
-    let saved = super::wall_now(ctx)
-        .and_then(|wall| daylog::save_today(ctx, wall, false, true, &|_| false, |_| Some(()))?);
-    let Some(view) = saved.and_then(|_| daylog_web::after_inbox_decision()) else {
+    let saved =
+        daylog::save_web(ctx, calendar.wall, true, &calendar.preview(), |_| Some(())).flatten();
+    let Some(view) = saved.and_then(|_| daylog_web::after_inbox_decision(calendar)) else {
         return failed();
     };
     let head = json::dumps(head);
@@ -144,6 +144,7 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
     };
     let submitted_revision = revision();
     let submitted = inbox::load(&store, root).ok()?.1;
+    let calendar = std::cell::RefCell::new(None);
     let check = |items: &[&careerbrew_vault::canon::Canon]| {
         // The inbox lock covers the preflight and the decision. A writer that
         // finished while this request waited may have changed the rebuild input.
@@ -169,13 +170,6 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
         };
         if target_changed {
             return Err(changed());
-        }
-        if daylog_web::ready().is_none() {
-            return Err(if revision() == submitted_revision {
-                unavailable
-            } else {
-                changed()
-            });
         }
         let changes_log = items
             .iter()
@@ -204,7 +198,7 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
                     _ => return Err(unavailable),
                 }
             }
-            plain_once_open(root, &tasks).ok_or(unavailable)?;
+            plain_once_open(root, &tasks).ok_or(unavailable.clone())?;
         } else if *action == "answer"
             && changes_log
                 .filter(|item| cstr(item, "type") == Some("question"))
@@ -212,6 +206,14 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
         {
             return Err(unavailable);
         }
+        let Some(snapshot) = daylog_web::ready(&ctx, &context) else {
+            return Err(if revision() == submitted_revision {
+                unavailable
+            } else {
+                changed()
+            });
+        };
+        calendar.replace(Some(snapshot));
         Ok(())
     };
     let validate = |plan: &inbox::Plan<'_>, goals: Option<Vec<Value>>| -> Option<()> {
@@ -225,7 +227,13 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
         let feed = plan.updated_feed();
         let projects = plan.updated_projects();
         if tasks.is_some() || feed.is_some() || goals.is_some() || projects.is_some() {
-            daylog_web::ready_with_changes(tasks, feed, goals, projects)?;
+            daylog_web::ready_with_changes(
+                tasks,
+                feed,
+                goals,
+                projects,
+                calendar.borrow().as_ref()?,
+            )?;
         }
         Some(())
     };
@@ -268,7 +276,7 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
             ("failed", J::List(failed)),
             ("left", J::Int(i64::try_from(done.left).ok()?)),
         ]);
-        return Some(view(&ctx, "result", &result));
+        return Some(view(&ctx, "result", &result, calendar.borrow().as_ref()?));
     }
 
     let decision = match *action {
@@ -297,7 +305,10 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
     let goal = if let Some(proposal) = plan.accepted_goal() {
         let repo = crate::steps::rust21::repo()?;
         Some(careerbrew_web::goals_act::prepare_inbox_goal(
-            &context, &repo, proposal,
+            &context,
+            &repo,
+            proposal,
+            Some(&calendar.borrow().as_ref()?.calendar),
         )?)
     } else {
         None
@@ -314,7 +325,7 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
     }
     // The locks go before the day log reads the same files.
     drop(plan);
-    Some(view(&ctx, "item", &item))
+    Some(view(&ctx, "item", &item, &calendar.into_inner()?))
 }
 
 #[cfg(test)]

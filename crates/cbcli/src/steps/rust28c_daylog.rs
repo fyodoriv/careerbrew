@@ -257,6 +257,8 @@ pub(super) struct Preview {
     pub feed: Option<Vec<Value>>,
     pub goals: Option<Vec<Value>>,
     pub projects: Option<Canon>,
+    pub calendar: Option<meetings::Calendar>,
+    pub wall: Option<i64>,
 }
 
 /// A standalone day-log read can fetch the same Graph sources as Week.
@@ -273,6 +275,7 @@ pub(super) fn save_web<T>(
     today.feed_rows = preview.feed.clone();
     today.goal_queue = preview.goals.clone();
     today.projects = preview.projects.clone();
+    today.calendar_snapshot = preview.calendar.clone();
     save(ctx, today, false, true, None, &|_| false, check)
 }
 

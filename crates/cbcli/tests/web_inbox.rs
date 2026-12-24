@@ -69,6 +69,11 @@ impl Home {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        let http = root.join("home/http");
+        if http.is_dir() {
+            command.env("CAREERBREW_HTTP_FIXTURES", http);
+            command.env("SYNTHETIC_OUTLOOK", "synthetic-calendar");
+        }
         command
     }
 
@@ -263,11 +268,9 @@ fn compare_decision(record: &Value, case: &Value) {
         home.write(name, text.as_str().unwrap());
     }
     for (name, text) in case["home_files"].as_object().into_iter().flatten() {
-        std::fs::write(
-            home.dir.path().join("home").join(name),
-            text.as_str().unwrap(),
-        )
-        .unwrap();
+        let path = home.dir.path().join("home").join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text.as_str().unwrap()).unwrap();
     }
     let body = case.get("body").cloned().unwrap_or_else(|| json!({}));
     let (status, answer) = served(&home.post(route, &body));
@@ -292,7 +295,7 @@ fn decisions_with_open_proposals_match_python() {
 fn staged_inbox_decisions_rebuild_the_log_as_python_does() {
     let cases: Vec<Value> =
         serde_json::from_str(include_str!("fixtures/web_inbox_task_decisions.json")).unwrap();
-    assert_eq!(cases.len(), 13);
+    assert_eq!(cases.len(), 14);
     let record = fixture();
     for case in cases {
         compare_decision(&record, &case);

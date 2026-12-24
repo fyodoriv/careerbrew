@@ -606,7 +606,7 @@ pub fn no_plugin_outlook(store: &Store) -> Option<()> {
 }
 
 /// Read local calendars and the web planner's supported Graph sources.
-fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::Calendar> {
+pub fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::Calendar> {
     let mut sources = Vec::new();
     for (file, key) in [
         ("work/sources.yaml", "sources"),
@@ -731,7 +731,10 @@ pub fn planner_with_sources(
         Vec::new()
     };
     let mut inputs = inputs(store, root, day_plan.day, files, cfg_inputs)?;
-    inputs.calendar = calendar(root, store, day_plan)?;
+    inputs.calendar = match &day_plan.calendar_snapshot {
+        Some(snapshot) => snapshot.clone(),
+        None => calendar(root, store, day_plan)?,
+    };
     if !day_plan.calendar_notes && !inputs.calendar.only_reconnect_notes() {
         return None;
     }
@@ -841,6 +844,8 @@ pub struct DayPlan {
     pub projects: Option<Canon>,
     /// The web interview reader for a goal with a company.
     pub interview_loops: Option<std::rc::Rc<dyn careerbrew_teacher::seams::Loops>>,
+    /// A calendar read before a decision changes the saved records.
+    pub calendar_snapshot: Option<meetings::Calendar>,
 }
 
 impl DayPlan {
@@ -857,6 +862,7 @@ impl DayPlan {
             goal_queue: None,
             projects: None,
             interview_loops: None,
+            calendar_snapshot: None,
         }
     }
 }

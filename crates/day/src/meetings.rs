@@ -24,6 +24,7 @@ const MISSING: &str = "ics: FileNotFoundError";
 const RECONNECT: &str = "Reconnect Outlook: run `careerbrew connect outlook` in your terminal";
 
 /// One busy event.
+#[derive(Clone)]
 pub struct Meeting {
     pub start: i64,
     pub end: i64,
@@ -33,7 +34,7 @@ pub struct Meeting {
     pub end_text: String,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Calendar {
     /// Any calendar is configured.
     pub connected: bool,
