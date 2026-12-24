@@ -202,18 +202,20 @@ pub fn config_post(ctx: &Context, body: &Value) -> Option<Answer> {
         Plan::Write(_) => {}
     }
     // Plan once before the lock, so a refusal writes nothing; then again under it.
-    let plan = || -> Option<(Canon, J)> {
+    let plan = || -> Option<(String, J)> {
         let Plan::Write(written) = set_plan(&stored_settings(ctx)?, key, raw)? else {
             return None;
         };
         let answer = effective(ctx, &written)?;
-        Some((written, answer))
+        // PyYAML's text, as `config set` writes it.
+        Some((crate::acts::pyyaml::safe_dump(&written)?, answer))
     };
     plan()?;
     let lock = ctx.root.join(".settings.yaml.lock");
     let answer = careerbrew_vault::lock::with_exact_lock(&lock, || -> Option<J> {
-        let (written, answer) = plan()?;
-        careerbrew_vault::settings::write_settings(&ctx.store(), &written).ok()?;
+        let (text, answer) = plan()?;
+        let path = ctx.root.join("settings.yaml");
+        ctx.store().write_text(&path, &text).ok()?;
         Some(answer)
     })
     .ok()??;
