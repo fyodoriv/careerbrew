@@ -446,16 +446,19 @@ pub fn ics_text(
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-/// Python reads `begin:vevent` as `BEGIN:VEVENT`.
-pub fn upper_markers(unfolded: &str) -> String {
+/// Python reads property names in any case, and `begin:vevent` as
+/// `BEGIN:VEVENT`. The parser here unescapes text only under upper-case names.
+pub fn upper_names(unfolded: &str) -> String {
     unfolded
         .split_inclusive('\n')
         .map(|line| {
-            let upper = line.to_ascii_uppercase();
-            if upper.starts_with("BEGIN:") || upper.starts_with("END:") {
-                upper
+            let end = line.find([';', ':']).unwrap_or(line.len());
+            let (name, rest) = line.split_at(end);
+            let name = name.to_ascii_uppercase();
+            if matches!(name.as_str(), "BEGIN" | "END") {
+                line.to_ascii_uppercase()
             } else {
-                line.to_owned()
+                name + rest
             }
         })
         .collect()
@@ -464,7 +467,7 @@ pub fn upper_markers(unfolded: &str) -> String {
 pub fn parse_ics(source: &str, day: NaiveDate, tz: Tz, me: &[String]) -> Result<Vec<Event>> {
     let from = midnight(day, tz)?;
     let to = midnight(day + Duration::days(1), tz)?;
-    let unfolded = upper_markers(&unfold(source));
+    let unfolded = upper_names(&unfold(source));
     let calendar = read_calendar(&unfolded).map_err(|_| SourceError::value("bad calendar"))?;
     let events = calendar
         .components

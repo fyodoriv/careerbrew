@@ -168,7 +168,7 @@ fn plain_ics(text: &str) -> bool {
         .replace("\r\n\t", "")
         .replace("\n ", "")
         .replace("\n\t", "");
-    calendar::upper_markers(&unfolded).starts_with("BEGIN:VCALENDAR")
+    calendar::upper_names(&unfolded).starts_with("BEGIN:VCALENDAR")
 }
 
 fn wall(at: chrono::NaiveDateTime) -> i64 {
