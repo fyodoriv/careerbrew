@@ -1561,6 +1561,9 @@ fn day_start_update_only_refreshes_local_plugins_with_or_without_a_digest() {
         &[(
             "uv",
             r#"
+if [ "$*" = sync ] && [ "${SYNTH_BLOCK_STAMP:-}" = 1 ]; then
+    mkdir -p "$CAREERBREW_HOME/work/update-success.json" || exit 1
+fi
 if [ "$*" = 'run careerbrew plugin refresh' ]; then
     CAREERBREW_NATIVE=off exec "$SYNTH_PYTHON" -m careerbrew plugin refresh
 fi
@@ -1569,7 +1572,12 @@ exit 0
         )],
     );
     let args = ["day", "start", "--update-only", "--force", "--json"];
-    for digest in [Some(digest.as_str()), None] {
+    for (digest, block_stamp) in [(Some(digest.as_str()), false), (None, false), (None, true)] {
+        with_env(
+            &mut home,
+            "SYNTH_BLOCK_STAMP",
+            if block_stamp { "1" } else { "0" },
+        );
         let mut entry = serde_json::json!({
             "name":"sample", "version":"1", "origin":"plugin:sample",
             "source":"local-folder", "local_path":source,
@@ -1585,8 +1593,27 @@ exit 0
             serde_json::json!({"plugins":{"sample":entry}}).to_string(),
         )
         .unwrap();
-        let (out, _) = compare_live(&home, &args, true, "local plugin refresh");
-        assert_eq!(out.code, Some(0), "{out:?}");
+        let label = if block_stamp {
+            "local plugin refresh saves once when the update stamp cannot be written"
+        } else {
+            "local plugin refresh"
+        };
+        let (out, _) = compare_live(&home, &args, true, label);
+        assert_eq!(out.code, Some(i32::from(block_stamp)), "{out:?}");
+        if block_stamp {
+            assert!(home.data.join("work/update-success.json").is_dir());
+            assert_eq!(
+                out.events
+                    .iter()
+                    .filter(|row| row.contains("plugin.add"))
+                    .count(),
+                1
+            );
+            assert!(out
+                .events
+                .iter()
+                .any(|row| row.contains("cli.error") && row.contains("isadirectoryerror")));
+        }
         assert_eq!(
             std::fs::read_to_string(home.data.join("plugins/sample").join(manifest)).unwrap(),
             "name: sample\nversion: '2'\n"

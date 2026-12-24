@@ -460,9 +460,9 @@ fn write_stamp(
     clients: &[(String, String)],
     found: &[(String, Vec<String>)],
     refresh: &[(Refresh, Vec<String>)],
-) -> bool {
+) -> Result<(), careerbrew_vault::atomic::StoreError> {
     let Some(heads) = clean_heads(found) else {
-        return true;
+        return Ok(());
     };
     if heads.is_empty()
         || !found.iter().zip(refresh).all(|((top, _), (r, _))| {
@@ -475,7 +475,7 @@ fn write_stamp(
                 })
         })
     {
-        return true;
+        return Ok(());
     }
     let map = |pairs: &[(String, String)]| {
         Canon::Map(
@@ -491,7 +491,7 @@ fn write_stamp(
         (Canon::Str("heads".into()), map(&heads)),
         (Canon::Str("root".into()), Canon::Str(own.to_owned())),
     ]);
-    store.write_json(stamp, &value).is_ok()
+    store.write_json(stamp, &value)
 }
 
 /// Refresh local plugins without invoking the console's Python fallback
@@ -802,11 +802,30 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     // A failed build is not a recent success: the next start tries again.
-    if ok
-        && repairs.iter().all(|(_, good, _)| *good)
-        && !write_stamp(&store, &stamp, now(), &own, &clients, &found, &refresh)
-    {
-        return None;
+    if ok && repairs.iter().all(|(_, good, _)| *good) {
+        if let Err(error) = write_stamp(&store, &stamp, now(), &own, &clients, &found, &refresh) {
+            use careerbrew_vault::atomic::StoreError;
+            use std::io::ErrorKind;
+
+            let class = match error {
+                StoreError::Io(error) => match error.kind() {
+                    ErrorKind::PermissionDenied => "permissionerror",
+                    ErrorKind::NotFound => "filenotfounderror",
+                    ErrorKind::IsADirectory => "isadirectoryerror",
+                    ErrorKind::NotADirectory => "notadirectoryerror",
+                    _ => "oserror",
+                },
+                _ => "vaulterror",
+            };
+            let message = "could not record the source update in work/update-success.json";
+            let mut outcome = crate::steps::rust14::cli_error(ctx, "day.start", class, message);
+            if !matches!(class, "permissionerror" | "filenotfounderror" | "vaulterror") {
+                // Python reports unhandled I/O failures on stderr and exits 1.
+                outcome.stderr = std::mem::take(&mut outcome.stdout);
+                outcome.code = 1;
+            }
+            return Some(outcome);
+        }
     }
 
     let mut terms = terms;
