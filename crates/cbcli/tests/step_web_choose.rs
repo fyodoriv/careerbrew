@@ -417,48 +417,13 @@ fn choose_and_unchoose_match_the_python_handler() {
             (UNCHOOSE, r#"{"posting_id": "é"}"#),
         ],
     );
-    let team = home(
-        "web-choose-team",
-        &[&["plugin", "add", "tests/fixtures/plugin-1249-team"]],
-        FILLED,
-    );
+    same_saved_inputs();
+    saved_measurement_commands_match_python();
     let damaged = home(
         "web-choose-damaged",
         &[],
         &[PLAIN, PERSONAL, FIRST, ("jobs/chosen.json", "[1]")],
     );
-    let accented = home(
-        "web-choose-accented",
-        &[],
-        &[
-            PLAIN,
-            PERSONAL,
-            FIRST,
-            (
-                "career-ops/reports/002-accent.md",
-                "# Evaluation: Zörblatt — Engineer\n\n**Score:** 4/5\n",
-            ),
-        ],
-    );
-    let staff = home(
-        "web-choose-staff",
-        &[],
-        &[
-            PLAIN,
-            PERSONAL,
-            FIRST,
-            ("settings.yaml", "target_level: staff\n"),
-        ],
-    );
-    for home in [&accented, &staff, &team] {
-        forwards(
-            home,
-            &[
-                (CHOOSE, r#"{"posting_id": "1", "tier": "dream"}"#),
-                (UNCHOOSE, r#"{"posting_id": "1"}"#),
-            ],
-        );
-    }
     // The web server owns this refusal and leaves the damaged selection alone.
     restore(&damaged);
     let before = files(&damaged);
@@ -479,4 +444,92 @@ fn choose_and_unchoose_match_the_python_handler() {
             .all(|row| row.contains("web.act") && row.contains("\"refused\"")),
         "{rows:?}"
     );
+}
+
+/// Replay selections with staff settings, company aliases, or source history.
+fn same_saved_inputs() {
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("fixtures/web_choose_levels.json")).unwrap();
+    assert_eq!(cases.len(), 4);
+    for case in cases {
+        let name = case["name"].as_str().unwrap();
+        let home = home("web-choose-levels", &[], &[]);
+        for (rel, text) in case["home"].as_object().unwrap() {
+            let path = home.data.join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text.as_str().unwrap()).unwrap();
+        }
+        let state = front(&home, "UTC");
+        for step in case["steps"].as_array().unwrap() {
+            let (status, answer) = ask(
+                &state,
+                step["path"].as_str().unwrap(),
+                step["body"].as_str().unwrap(),
+            )
+            .expect("the saved job choice is native");
+            assert_eq!(status, 200, "{name}: {answer}");
+            assert_eq!(answer, step["answer"].as_str().unwrap(), "{name}");
+            for (rel, want) in step["files"].as_object().unwrap() {
+                assert_eq!(
+                    std::fs::read_to_string(home.data.join(rel)).unwrap(),
+                    want.as_str().unwrap(),
+                    "{name}: {rel}"
+                );
+            }
+            let rows = std::fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap();
+            let events: Vec<Value> = rows
+                .lines()
+                .map(|line| {
+                    let mut event: Value = serde_json::from_str(line).unwrap();
+                    let fields = event.as_object_mut().unwrap();
+                    for key in ["ts", "ms", "v"] {
+                        fields.remove(key);
+                    }
+                    event
+                })
+                .collect();
+            assert_eq!(json!(events), step["events"], "{name}: events");
+        }
+    }
+}
+
+fn saved_measurement_commands_match_python() {
+    let case: Value =
+        serde_json::from_str(include_str!("fixtures/web_jobs_measurements.json")).unwrap();
+    let home = home("web-jobs-measurements", &[], &[PLAIN]);
+    for (rel, text) in case["files"].as_object().unwrap() {
+        let path = home.data.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text.as_str().unwrap()).unwrap();
+    }
+    let state = front(&home, case["zone"].as_str().unwrap());
+    std::env::set_var("CAREERBREW_NOW", case["now"].as_str().unwrap());
+    std::env::set_var("CAREERBREW_EVENTS", "off");
+    let original_bin = std::env::var_os("CAREERBREW_NATIVE_BIN");
+    std::env::set_var("CAREERBREW_NATIVE_BIN", BIN);
+    let request = Request {
+        method: "GET".into(),
+        target: "/api/jobs/search".into(),
+        headers: vec![
+            ("Host".into(), format!("127.0.0.1:{PORT}")),
+            ("X-Careerbrew-Token".into(), TOKEN.into()),
+        ],
+        http09: false,
+    };
+    let before = files(&home);
+    let outcome = state.handle(&request, b"");
+    if let Some(original) = original_bin {
+        std::env::set_var("CAREERBREW_NATIVE_BIN", original);
+    } else {
+        std::env::remove_var("CAREERBREW_NATIVE_BIN");
+    }
+    let Outcome::Answer(answer) = outcome else {
+        panic!("the saved study measurements handed over");
+    };
+    assert_eq!(answer.status, 200);
+    assert_eq!(
+        std::str::from_utf8(&answer.body).unwrap(),
+        case["answer"].as_str().unwrap()
+    );
+    assert_eq!(files(&home), before);
 }

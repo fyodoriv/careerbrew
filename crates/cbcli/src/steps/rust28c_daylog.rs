@@ -70,7 +70,10 @@ pub(super) fn invalid_log_record(
 fn data_file(rel: &str) -> bool {
     matches!(
         rel,
-        "work/evidence.jsonl" | "work/feed/events.jsonl" | "work/feed/originals.jsonl"
+        "work/evidence.jsonl"
+            | "work/feed/events.jsonl"
+            | "work/feed/originals.jsonl"
+            | "work/feed-rules.yaml"
     ) || rel
         .strip_prefix("day/")
         .and_then(|name| name.strip_suffix(".jsonl"))
@@ -223,6 +226,15 @@ pub(super) fn stale_warnings(file: Option<&Canon>, now: DateTime<FixedOffset>) -
     Some(output)
 }
 
+/// A cache record made by `store.cached`. The readers still decide which
+/// cache records they need, and unrelated entries do not stop the rebuild.
+fn cache_record(relative: &str) -> bool {
+    relative
+        .strip_prefix("cache/")
+        .and_then(|name| name.strip_suffix(".json"))
+        .is_some_and(|key| key.len() == 24 && key.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
 /// `daylog.save()`: the outer None refuses before any write, the inner one
 /// is a failed save. `check` runs on the built day before the first write of
 /// the log: None from it refuses, so a caller makes every later check there.
@@ -237,6 +249,34 @@ pub(in crate::steps) fn save_today<T>(
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
     save(ctx, DayPlan::new(wall), standalone, web, None, also, check)
+}
+
+#[derive(Default)]
+pub(super) struct Preview {
+    pub tasks: Option<Vec<Value>>,
+    pub feed: Option<Vec<Value>>,
+    pub goals: Option<Vec<Value>>,
+    pub projects: Option<Canon>,
+    pub calendar: Option<meetings::Calendar>,
+    pub wall: Option<i64>,
+}
+
+/// A standalone day-log read can fetch the same Graph sources as Week.
+pub(super) fn save_web<T>(
+    ctx: &Ctx,
+    wall: i64,
+    remote_calendars: bool,
+    preview: &Preview,
+    check: impl FnOnce(&Saved) -> Option<T>,
+) -> Option<Option<(Saved, T)>> {
+    let mut today = DayPlan::new(wall);
+    today.remote_calendars = remote_calendars;
+    today.task_rows = preview.tasks.clone();
+    today.feed_rows = preview.feed.clone();
+    today.goal_queue = preview.goals.clone();
+    today.projects = preview.projects.clone();
+    today.calendar_snapshot = preview.calendar.clone();
+    save(ctx, today, false, true, None, &|_| false, check)
 }
 
 /// PM grading has already checked the effective schedule and ladder.
@@ -313,14 +353,38 @@ fn save<T>(
         matches!(rel, ".plaintext" | PROJECTS | GOALS | meetings::FILE)
             || output_terms_file(rel)
             || data_file(rel)
+            || (web
+                && (cache_record(rel)
+                    || matches!(
+                        rel,
+                        "approvals.json"
+                            | "indie/bets.yaml"
+                            | "indie/days.jsonl"
+                            | "indie/facts.jsonl"
+                            | "indie/goal.yaml"
+                            | "indie/income.jsonl"
+                            | "indie/measures.jsonl"
+                            | "jobs/applications.jsonl"
+                            | "jobs/chosen.json"
+                            | "jobs/strategy.json"
+                            | "out/strategy.md"
+                    )))
+            || (today.remote_calendars && matches!(rel, "work/sources.yaml" | "work/connectors.yaml" | "work/outlook-auth.json"))
             || also(rel)
             // The empty lists `careerbrew init` writes.
             || crate::steps::rust15::initial_list_ok(root, rel)
     })?;
     let now = careerbrew_teacher::now_local(root);
+    let repo = crate::steps::rust21::repo();
+    let mut today = today;
+    if web {
+        today.interview_loops = repo
+            .as_deref()
+            .map(|repo| careerbrew_web::jobs_views::planning_loops(&context, repo));
+    }
     let (planner, sources) = careerbrew_day::loader::planner_with_sources(
         root,
-        crate::steps::rust21::repo().as_deref(),
+        repo.as_deref(),
         &store,
         &today,
         home.files,
@@ -328,7 +392,9 @@ fn save<T>(
         &now,
     )?;
     let notes = match sources {
-        Some(_) if web => careerbrew_web::focus_views::day_housekeeping(&context, &now)?,
+        Some(file) if web => {
+            careerbrew_web::focus_views::day_housekeeping_in(&context, &now, &file)?
+        }
         Some(file) => housekeeping(&file, now)?,
         None => Vec::new(),
     };
@@ -353,11 +419,26 @@ fn save<T>(
     let planned = last.iter().map(placed).collect::<Vec<_>>();
 
     let ranked = &planner.inputs.project_priority;
-    let events = careerbrew_feed::feed::load(root).ok()?;
+    let saved_events;
+    let events = if let Some(rows) = today.feed_rows.as_deref() {
+        rows
+    } else {
+        saved_events = careerbrew_feed::feed::load(root).ok()?;
+        &saved_events
+    };
     let originals = careerbrew_feed::feed::originals(root).ok()?;
     let rows = results::load(root, date).ok()?;
-    let tasks = priorities::load(root).ok()?;
-    let projects_file = projects::load(root).ok()?;
+    let stored_tasks;
+    let tasks = if let Some(rows) = today.task_rows.as_deref() {
+        rows
+    } else {
+        stored_tasks = priorities::load(root).ok()?;
+        &stored_tasks
+    };
+    let projects_file = match today.projects.as_ref() {
+        Some(file) => careerbrew_setup::value::from_canon(file)["projects"].clone(),
+        None => projects::load(root).ok()?,
+    };
     let linked = projects_file
         .as_object()
         .into_iter()
@@ -371,14 +452,14 @@ fn save<T>(
         day: date,
         tomorrow,
         rows: &rows,
-        personal: &personal_ids(&events)?,
+        personal: &personal_ids(events)?,
         links: &log_parts::evidence_links(),
-        events: &events,
+        events,
         originals: &originals,
         ranked,
         held: &held,
         planned: &planned,
-        tasks: &tasks,
+        tasks,
         linked: &linked,
         of: &of,
         housekeeping: &notes,

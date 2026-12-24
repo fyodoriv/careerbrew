@@ -213,7 +213,7 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     let reference = args.text("ref").filter(|text| !text.is_empty());
     if kind == "outlook" && reference.is_none() && !args.flag("paste") {
-        return None; // the device sign-in calls Microsoft
+        return outlook_device(args, ctx, terms, &policy);
     }
     if reference.is_none() && std::io::stdin().is_terminal() {
         return None;
@@ -393,6 +393,173 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         ),
         terms,
     ));
+    served(out, 0)
+}
+
+fn outlook_device(
+    args: &Parsed,
+    ctx: &Ctx,
+    terms: &[String],
+    policy: &serde_json::Value,
+) -> Option<Outcome> {
+    use careerbrew_setup::oauth;
+    use careerbrew_sources::{allowed_hosts, http, transport};
+    use std::io::{IsTerminal, Write};
+
+    let cfg = careerbrew_live::settings(&ctx.root).ok()?;
+    let defaults = plugin_defaults("outlook")?;
+    let default = |key| {
+        defaults
+            .iter()
+            .find(|(name, _)| name == key)
+            .map_or("", |(_, value)| value)
+    };
+    let (client, tenant) = oauth::settings(
+        args.text("client_id").unwrap_or_default(),
+        args.text("tenant").unwrap_or_default(),
+        cfg["outlook_client_id"].as_str().unwrap_or_default(),
+        cfg["outlook_tenant"].as_str().unwrap_or_default(),
+        default("client_id"),
+        default("tenant"),
+    );
+    let say = |text: &str| super::say_text(text, terms);
+    if client.is_empty() {
+        let out = say("outlook sign-in needs your company's approved app registration (its client ID). Fix: careerbrew config set outlook_client_id <client-id> (a company plugin can set connector_defaults.outlook.client_id).")
+            + &say("A manual token instead: careerbrew connect outlook --paste (only a token your admin issued or allows; it expires after about an hour).");
+        return served(out, 2);
+    }
+    if !std::io::stdout().is_terminal() {
+        return None;
+    }
+    if !policy["secret_backends"].is_null()
+        && !policy["secret_backends"]
+            .as_array()?
+            .iter()
+            .any(|backend| backend == "keychain")
+    {
+        return None;
+    }
+    let transport = transport::Transport::from_env();
+    if transport.requires_proxy_handoff() {
+        return None;
+    }
+    let allowed = allowed_hosts().ok()?;
+    let fail = |error: careerbrew_sources::SourceError| {
+        let message = match error.class {
+            "URLError" | "OSError" | "TimeoutError" | "HTTPError" => format!(
+                "outlook: could not reach Microsoft sign-in ({}) (fix: check your network and VPN)",
+                error.class
+            ),
+            _ => error.message,
+        };
+        served(say(&format!("FAIL  {message}")), 1)
+    };
+    let flow =
+        match transport::outlook_device_start(&transport, &client, &tenant, allowed.as_deref()) {
+            Ok(flow) => flow,
+            Err(error) => return fail(error),
+        };
+    let verified_uri = http::parse_url(&flow.verification_uri).is_ok_and(|url| {
+        url.scheme == "https"
+            && ["microsoft.com", "microsoftonline.com", "aka.ms"]
+                .iter()
+                .any(|host| url.host == *host || url.host.ends_with(&format!(".{host}")))
+    });
+    if !verified_uri
+        || flow.user_code.len() > 64
+        || !flow
+            .user_code
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    {
+        return served(
+            say("FAIL  outlook: Microsoft returned an invalid device code prompt"),
+            1,
+        );
+    }
+    let scope = guide("outlook")?.3;
+    let prompt = say(&format!("1. Open {} and enter the code {}", flow.verification_uri, flow.user_code))
+        + &say(&format!("2. Sign in with your work account and accept read-only access ({scope}). careerbrew waits here for up to {} minutes.", flow.expires.as_secs() / 60));
+    if std::io::stdout()
+        .write_all(prompt.as_bytes())
+        .and_then(|()| std::io::stdout().flush())
+        .is_err()
+    {
+        return served(String::new(), 1);
+    }
+    let tokens = match transport::outlook_device_poll(
+        &transport,
+        &client,
+        &tenant,
+        flow,
+        allowed.as_deref(),
+    ) {
+        Ok(tokens) => tokens,
+        Err(error) => return fail(error),
+    };
+    let mut connector = vec![
+        ("kind".into(), Cfg::Text("outlook".into())),
+        ("auth".into(), Cfg::Text("device".into())),
+        ("client_id".into(), Cfg::Text(client)),
+        ("tenant".into(), Cfg::Text(tenant)),
+    ];
+    let api = args
+        .text("api")
+        .filter(|text| !text.is_empty())
+        .unwrap_or(default("api"));
+    if !api.is_empty() {
+        connector.push(("api".into(), Cfg::Text(api.into())));
+    }
+    if let Some(days) = args.int("days").filter(|days| *days != 0) {
+        connector.push(("days".into(), Cfg::Int(days)));
+    } else if !default("days").is_empty() {
+        connector.push(("days".into(), Cfg::Text(default("days").into())));
+    }
+    let mut out = String::new();
+    if !args.flag("no_verify") {
+        let fixtures =
+            std::env::var_os("CAREERBREW_HTTP_FIXTURES").filter(|value| !value.is_empty());
+        let lookup = |key: &str| (key == "api" && !api.is_empty()).then(|| api.to_owned());
+        let Some(check) = verify(
+            "outlook",
+            &lookup,
+            &tokens.access,
+            fixtures.as_deref().map(Path::new),
+            allowed.as_deref(),
+        ) else {
+            return served(say("FAIL  outlook: could not verify the new sign-in"), 1);
+        };
+        out.push_str(&say(&format!(
+            "{}{}",
+            if check.ok { "ok    " } else { "FAIL  " },
+            check.message
+        )));
+        if !check.ok {
+            return served(out, 1);
+        }
+    }
+    const SERVICE: &str = "careerbrew.outlook.refresh";
+    if let Err(error) = transport::store_keychain(SERVICE, &tokens.refresh) {
+        super::rust04::error_row(ctx, "connect", "secreterror");
+        out.push_str(&say(&format!("error: {}", error.message)));
+        return Some(Outcome {
+            stdout: out,
+            stderr: String::new(),
+            code: 2,
+            emit_event: false,
+        });
+    }
+    connector.push(("token".into(), Cfg::Text(format!("keychain:{SERVICE}"))));
+    if oauth::write_reconnect(false).is_err() || save_connector("outlook", connector).is_none() {
+        out.push_str(&say(
+            "error: could not save the Outlook connection after storing the refresh token",
+        ));
+        return served(out, 2);
+    }
+    out.push_str(&say(
+        "connector outlook saved with secret reference keychain (no token stored in files)",
+    ));
+    out.push_str(&say("careerbrew refreshes the sign-in before each read; if Microsoft ends it, Setup and Today show one step: Reconnect Outlook."));
     served(out, 0)
 }
 

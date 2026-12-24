@@ -1116,7 +1116,7 @@ pub fn lock_path(root: &Path) -> PathBuf {
     root.join("plugins.lock.json")
 }
 
-fn read_lock(ctx: &Context) -> Result<Value> {
+fn read_lock(ctx: &Context, create_key: bool) -> Result<Value> {
     let store = ctx.store();
     let value = store.read_json(
         &lock_path(&ctx.root),
@@ -1124,7 +1124,7 @@ fn read_lock(ctx: &Context) -> Result<Value> {
             careerbrew_vault::canon::Canon::Str("plugins".into()),
             careerbrew_vault::canon::Canon::Map(Vec::new()),
         )]),
-        true,
+        create_key,
     )?;
     Ok(value::from_canon(&value))
 }
@@ -1142,9 +1142,18 @@ pub fn lock_entries(lock: &Value) -> Result<&Map<String, Value>> {
 }
 
 pub fn lock(ctx: &Context) -> Result<Value> {
-    let value = read_lock(ctx)?;
+    let value = read_lock(ctx, true)?;
     lock_entries(&value)?;
     Ok(value)
+}
+
+/// Check installation metadata without creating a key or plugin directory.
+pub fn incomplete_installation(ctx: &Context) -> Result<bool> {
+    let lock = read_lock(ctx, false)?;
+    let root = ctx.root.join("plugins");
+    Ok(lock_entries(&lock)?
+        .keys()
+        .any(|name| !root.join(name).join(MANIFEST).is_file()))
 }
 
 fn save_lock(ctx: &Context, value: &Value) -> Result<()> {
@@ -1284,13 +1293,13 @@ fn check_commands(name: &str, manifest: &Value, root: &Path, lock: &Value) -> Re
 /// Python's refusal before a write: an owned legacy command differs from its
 /// installed source. The caller holds the plugin lock.
 pub fn check_legacy_commands(name: &str) -> Result<()> {
-    legacy_commands(name, &read_lock(&context()?)?, false)
+    legacy_commands(name, &read_lock(&context()?, true)?, false)
 }
 
 /// Python's `_migrate_legacy_commands`: archive each owned legacy command,
 /// then remove it. The caller holds the plugin lock.
 pub fn migrate_legacy_commands(name: &str) -> Result<()> {
-    legacy_commands(name, &read_lock(&context()?)?, true)
+    legacy_commands(name, &read_lock(&context()?, true)?, true)
 }
 
 fn migrate_legacy(name: &str, lock: &Value) -> Result<()> {
@@ -1573,7 +1582,7 @@ pub fn installed_with_check(check: bool) -> Result<Vec<Installed>> {
 
 /// The plugins of one data root.
 pub fn installed_in(ctx: &Context, check: bool) -> Result<Vec<Installed>> {
-    let lock = read_lock(ctx)?;
+    let lock = read_lock(ctx, true)?;
     let mut out = Vec::new();
     for (name, entry) in lock_entries(&lock)? {
         let root = plugins_dir(ctx)?.join(name);

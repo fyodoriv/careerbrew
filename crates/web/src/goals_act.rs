@@ -609,15 +609,20 @@ fn reload_queue(ctx: &Context, before: &Saved, now: &DateTime<FixedOffset>) -> O
     (latest.queue == before.queue).then_some(latest)
 }
 
-fn apply_queue<T>(
+struct PreparedQueue {
+    data: Saved,
+    text: String,
+    validated: (i64, Inputs),
+}
+
+fn prepare_queue(
     ctx: &Context,
     teacher: &careerbrew_teacher::Ctx,
     read_for_save: impl FnOnce() -> Option<Saved>,
     queue: &[Value],
     now: &DateTime<FixedOffset>,
-    after_save: impl FnOnce(),
-    respond: impl FnOnce(&Saved, J, usize) -> Option<T>,
-) -> Option<Result<T, (u16, String)>> {
+    prepare_plan: impl FnOnce(&[Canon]) -> Option<(i64, Inputs)>,
+) -> Option<PreparedQueue> {
     let mut rows = queue
         .iter()
         .map(|goal| clean(teacher, goal).map(Canon::Map))
@@ -637,7 +642,7 @@ fn apply_queue<T>(
         return None;
     }
     let after = current(&rows, now.date_naive())?;
-    let validated = plan_inputs(ctx, teacher, &rows, now)?;
+    let validated = prepare_plan(&rows)?;
     let mut data = read_for_save()?;
     if let Some(before) = data.upcoming.as_ref().filter(|g| truthy(g)) {
         let replaced = match &after {
@@ -659,14 +664,110 @@ fn apply_queue<T>(
             data.history.push(Canon::Map(pairs));
         }
     }
-    let count = rows.len();
     data.upcoming = after;
     data.queue = rows;
     // The file keeps 20 history rows, and the answer reads it back.
     let keep = data.history.len().saturating_sub(20);
     data.history.drain(..keep);
-    let path = ctx.root.join("goals.yaml");
     let text = file_text(&data)?;
+    Some(PreparedQueue {
+        data,
+        text,
+        validated,
+    })
+}
+
+/// A goal accepted from Inbox or Notifications while their target lock is held.
+pub struct InboxGoal {
+    data: Saved,
+    text: String,
+    day: DayPlan,
+    path: PathBuf,
+    _lock: std::fs::File,
+}
+
+impl InboxGoal {
+    pub fn goals(&self) -> Vec<Value> {
+        self.data
+            .queue
+            .iter()
+            .map(careerbrew_setup::value::from_canon)
+            .collect()
+    }
+
+    pub fn save(&self, ctx: &Context) -> Result<(), (u16, String)> {
+        save(ctx, &self.path, &self.text)?;
+        updated(ctx, "upcoming", self.data.queue.len());
+        save_replan(
+            ctx,
+            &self.day.path,
+            self.day.write.as_ref(),
+            self.day.blocks,
+            self.day.meetings,
+        )
+    }
+}
+
+pub fn prepare_inbox_goal(
+    ctx: &Context,
+    repo: &Path,
+    proposal: &Canon,
+    calendar: Option<&careerbrew_day::meetings::Calendar>,
+) -> Option<InboxGoal> {
+    let teacher = teacher(repo)?;
+    if teacher.root != ctx.root {
+        return None;
+    }
+    let now = careerbrew_teacher::now_local(&ctx.root);
+    let path = ctx.root.join("goals.yaml");
+    let lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
+    let initial = load(ctx, &path, now.date_naive())?;
+    let mut queue = initial
+        .queue
+        .iter()
+        .map(careerbrew_setup::value::from_canon)
+        .collect::<Vec<_>>();
+    queue.push(careerbrew_setup::value::from_canon(proposal));
+    let PreparedQueue {
+        data,
+        text,
+        validated: (day, inputs),
+    } = prepare_queue(
+        ctx,
+        &teacher,
+        || reload_queue(ctx, &initial, &now),
+        &queue,
+        &now,
+        |rows| inbox_plan_inputs(ctx, &teacher, rows, &now, calendar),
+    )?;
+    let day = day_plan(ctx, day, inputs, &now)?;
+    Some(InboxGoal {
+        data,
+        text,
+        day,
+        path,
+        _lock: lock,
+    })
+}
+
+fn apply_queue<T>(
+    ctx: &Context,
+    teacher: &careerbrew_teacher::Ctx,
+    read_for_save: impl FnOnce() -> Option<Saved>,
+    queue: &[Value],
+    now: &DateTime<FixedOffset>,
+    after_save: impl FnOnce(),
+    respond: impl FnOnce(&Saved, J, usize) -> Option<T>,
+) -> Option<Result<T, (u16, String)>> {
+    let PreparedQueue {
+        data,
+        text,
+        validated,
+    } = prepare_queue(ctx, teacher, read_for_save, queue, now, |rows| {
+        plan_inputs(ctx, teacher, rows, now)
+    })?;
+    let path = ctx.root.join("goals.yaml");
+    let count = data.queue.len();
     if let Err(e) = save(ctx, &path, &text) {
         return Some(Err(e));
     }
@@ -692,21 +793,38 @@ fn apply_queue<T>(
     let Some(answer) = respond(&saved, plan.answer, plan.study) else {
         return Some(Err(failed()));
     };
-    if let Some(file) = plan.write {
-        if ctx.store().write_json(&plan.path, &file).is_err() {
-            return Some(Err(failed()));
-        }
+    Some(
+        save_replan(
+            ctx,
+            &plan.path,
+            plan.write.as_ref(),
+            plan.blocks,
+            plan.meetings,
+        )
+        .map(|()| answer),
+    )
+}
+
+fn save_replan(
+    ctx: &Context,
+    path: &Path,
+    file: Option<&Canon>,
+    blocks: usize,
+    meetings: usize,
+) -> Result<(), (u16, String)> {
+    if let Some(file) = file {
+        ctx.store().write_json(path, file).map_err(|_| failed())?;
     }
     emit(
         &ctx.root,
         "day.plan",
         vec![
-            ("meetings", Canon::Int(0.into())),
+            ("meetings", Canon::Int(meetings.into())),
             ("status", s("ok")),
-            ("tasks", Canon::Int((plan.blocks as i64).into())),
+            ("tasks", Canon::Int((blocks as i64).into())),
         ],
     );
-    Some(Ok(answer))
+    Ok(())
 }
 
 /// An edited goal keeps its id, even after a rename; a new goal gets its
@@ -748,11 +866,11 @@ struct DayPlan {
     /// The plan file to write; None when the saved plan holds the same work.
     write: Option<Canon>,
     blocks: usize,
+    meetings: usize,
     study: usize,
 }
 
-/// Study blocks never reach the teacher's runner, loops or planner, except
-/// for an interview goal that names a company: that one fails here.
+/// Study blocks never invoke the teacher's runner or planner.
 struct Unserved;
 
 fn unserved() -> careerbrew_teacher::TutorError {
@@ -768,12 +886,6 @@ impl seams::Runner for Unserved {
     }
 }
 
-impl seams::Loops for Unserved {
-    fn loop_steps(&self, _: &str) -> careerbrew_teacher::Result<seams::InterviewLoop> {
-        Err(unserved())
-    }
-}
-
 impl seams::Planner for Unserved {
     fn replan(&self) -> careerbrew_teacher::Result<Value> {
         Err(unserved())
@@ -783,7 +895,10 @@ impl seams::Planner for Unserved {
 fn teacher(repo: &Path) -> Option<careerbrew_teacher::Ctx> {
     let seams = seams::Seams {
         runner: Box::new(Unserved),
-        loops: Box::new(Unserved),
+        loops: Box::new(crate::jobs_views::planning_loops(
+            &Context::from_env().ok()?,
+            repo,
+        )),
         planner: Box::new(Unserved),
         plant_utc_day: false,
     };
@@ -928,6 +1043,51 @@ fn plan_inputs(
 }
 
 /// Only build the schedule from tasks read after the goal replacement.
+fn inbox_plan_inputs(
+    ctx: &Context,
+    teacher: &careerbrew_teacher::Ctx,
+    queue: &[Canon],
+    now: &DateTime<FixedOffset>,
+    calendar: Option<&careerbrew_day::meetings::Calendar>,
+) -> Option<(i64, Inputs)> {
+    if let Some(plain) = plan_inputs(ctx, teacher, queue, now) {
+        return Some(plain);
+    }
+    use careerbrew_day::loader;
+    let root = &ctx.root;
+    let store = ctx.store();
+    let settings = loader::web_planner_settings(&store, root)?;
+    let mut day = loader::DayPlan::new(now.naive_local().and_utc().timestamp_micros());
+    day.days = 1;
+    day.next_step = false;
+    day.calendar_notes = false;
+    day.remote_calendars = true;
+    day.calendar_snapshot = calendar.cloned();
+    day.goal_queue = Some(
+        queue
+            .iter()
+            .map(careerbrew_setup::value::from_canon)
+            .collect(),
+    );
+    day.interview_loops = Some(crate::jobs_views::planning_loops(ctx, &teacher.repo));
+    let yesterday = format!("day/plan-{}.json", day.day.plus(-1));
+    let files = loader::Files {
+        tasks: root.join("work/tasks.yaml").try_exists().ok()?,
+        metrics: root.join("metrics.jsonl").try_exists().ok()?,
+        yesterday: root.join(yesterday).try_exists().ok()?,
+    };
+    let plan = loader::planner(
+        root,
+        Some(&teacher.repo),
+        &store,
+        &day,
+        files,
+        settings.inputs,
+        now,
+    )?;
+    Some((day.day.0, plan.inputs))
+}
+
 fn day_plan(
     ctx: &Context,
     day: i64,
@@ -982,6 +1142,7 @@ fn day_plan(
         answer: plan_answer(&file)?,
         path,
         blocks: built.len(),
+        meetings: planner.inputs.calendar.day(day).len(),
         write: (!same).then_some(file),
     })
 }

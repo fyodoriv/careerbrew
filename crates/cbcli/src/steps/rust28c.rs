@@ -1033,7 +1033,14 @@ fn calendar_errors_on(
 ) {
     for day in days {
         for note in calendar.errors_on(day) {
-            if let Some((kind, error)) = note.split_once(": ") {
+            // The reconnect note is a step for the owner; its event keeps
+            // Python's source and error names.
+            let row = if note == meetings::RECONNECT {
+                Some(("graph", "ReconnectNeeded"))
+            } else {
+                note.split_once(": ")
+            };
+            if let Some((kind, error)) = row {
                 emit(
                     ctx,
                     "calendar.error",

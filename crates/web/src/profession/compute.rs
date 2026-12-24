@@ -192,38 +192,36 @@ struct RowsByRule<'a> {
 
 impl<'a> RowsByRule<'a> {
     fn new(report: &'a Report, country: &Country) -> Self {
-        let open = jobs(report.rows.iter().filter(|r| r.open_here), country);
+        Self::from_rows(
+            &report.rows,
+            report.question.meanings.iter().map(|m| m.slug.as_str()),
+            country,
+        )
+    }
+
+    fn from_rows(
+        rows: &'a [Row],
+        slugs: impl Iterator<Item = &'a str> + Clone,
+        country: &Country,
+    ) -> Self {
+        let open = jobs(rows.iter().filter(|r| r.open_here), country);
         let ask_jobs = jobs(
-            report
-                .rows
-                .iter()
-                .filter(|r| r.why_not.starts_with(ASK_FIRST)),
+            rows.iter().filter(|r| r.why_not.starts_with(ASK_FIRST)),
             country,
         );
-        let openings: BTreeMap<_, _> = report
-            .question
-            .meanings
-            .iter()
-            .map(|m| {
+        let openings: BTreeMap<_, _> = slugs
+            .clone()
+            .map(|slug| {
                 (
-                    format!("openings:{}", m.slug),
-                    companies(open.iter().copied().filter(|r| r.meaning == m.slug)),
+                    format!("openings:{slug}"),
+                    companies(open.iter().copied().filter(|r| r.meaning == slug)),
                 )
             })
             .collect();
-        let asks: Vec<_> = report
-            .question
-            .meanings
-            .iter()
-            .flat_map(|m| {
-                ask_companies(
-                    &ask_jobs,
-                    &m.slug,
-                    &openings[&format!("openings:{}", m.slug)],
-                )
-            })
+        let asks: Vec<_> = slugs
+            .flat_map(|slug| ask_companies(&ask_jobs, slug, &openings[&format!("openings:{slug}")]))
             .collect();
-        let education = jobs(report.rows.iter().filter(|r| r.has_text), country);
+        let education = jobs(rows.iter().filter(|r| r.has_text), country);
         let pay = open
             .iter()
             .chain(&asks)
@@ -259,6 +257,48 @@ impl<'a> RowsByRule<'a> {
             _ => self.openings.get(rule)?.len(),
         })
     }
+}
+
+pub(super) fn samples<'a>(
+    raw: &[Value],
+    slugs: impl Iterator<Item = &'a str> + Clone,
+    country: &Country,
+    seed: &str,
+) -> Option<serde_json::Map<String, Value>> {
+    let rows: Vec<Row> = raw
+        .iter()
+        .cloned()
+        .map(serde_json::from_value)
+        .collect::<Result<_, _>>()
+        .ok()?;
+    let by_id: BTreeMap<_, _> = rows
+        .iter()
+        .zip(raw)
+        .map(|(row, raw)| (row.id.as_str(), raw))
+        .collect();
+    let rules = RowsByRule::from_rows(&rows, slugs.collect::<Vec<_>>().into_iter(), country);
+    rules
+        .openings
+        .into_iter()
+        .chain([
+            ("ask-first".into(), rules.asks),
+            ("education".into(), rules.education),
+            ("pay".into(), rules.pay),
+            ("tools".into(), rules.tools),
+        ])
+        .map(|(rule, mut rows)| {
+            rows.sort_by(|a, b| a.id.cmp(&b.id));
+            let selected = super::sample::select(rows, seed, &rule)
+                .into_iter()
+                .map(|row| {
+                    let mut labelled = (*by_id.get(row.id.as_str())?).clone();
+                    labelled["label"] = json!("");
+                    Some(labelled)
+                })
+                .collect::<Option<Vec<_>>>()?;
+            Some((rule, json!(selected)))
+        })
+        .collect()
 }
 
 #[derive(Serialize)]
