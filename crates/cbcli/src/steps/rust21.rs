@@ -1726,6 +1726,17 @@ fn print_item(
     Some(out)
 }
 
+fn stdin_is_null() -> bool {
+    use std::os::unix::fs::{FileTypeExt, MetadataExt};
+    let (Ok(stdin), Ok(null)) = (
+        std::fs::metadata("/dev/fd/0"),
+        std::fs::metadata("/dev/null"),
+    ) else {
+        return false;
+    };
+    stdin.file_type().is_char_device() && stdin.rdev() == null.rdev()
+}
+
 /// `careerbrew drill session`: question, your answer, then a self-grade per
 /// criterion. Each grade is saved before the next question.
 fn drill_session(
@@ -1744,8 +1755,9 @@ fn drill_session(
     let repo = repo()?;
     let items = drill_items(&repo, vault)?;
     let mut first = Some(super::rust20::session_drill(vault, &items)?);
-    // Every record a grade reads, before the first prompt.
-    if matches!(first, Some(Some(_))) {
+    // Every record a grade reads, before the first prompt. A null input can
+    // grade nothing, so it reads none.
+    if matches!(first, Some(Some(_))) && !stdin_is_null() {
         grade_ready(vault)?;
     }
     tutor_dir(vault)?;
@@ -1923,7 +1935,20 @@ mod competing_goal {
                 fs::read_to_string(root.join("goals.yaml")).unwrap(),
                 changed
             );
-            assert_eq!(fs::read_dir(root).unwrap().count(), 3, "extra write");
+            // The plan's inputs are read before the queue. That read can leave
+            // an empty folder or a lock, as Python's planner does.
+            let written = |entry: &fs::DirEntry| {
+                !entry.path().is_dir()
+                    || fs::read_dir(entry.path()).unwrap().any(|file| {
+                        !file
+                            .unwrap()
+                            .path()
+                            .extension()
+                            .is_some_and(|e| e == "lock")
+                    })
+            };
+            let kept = fs::read_dir(root).unwrap().map(Result::unwrap);
+            assert_eq!(kept.filter(written).count(), 3, "extra write");
             return;
         }
         let args = args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();
