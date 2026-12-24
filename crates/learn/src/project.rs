@@ -660,7 +660,9 @@ fn brier(rows: &[Value]) -> Value {
     ))
 }
 
-// Keep the Python answer API's explicit learning dimensions in one call.
+/// Rates one card of a project deck: (concept, rating, at, seconds).
+pub type Review<'a> = dyn Fn(&str, &str, DateTime<FixedOffset>, Option<i64>) -> Result<Value> + 'a;
+
 #[allow(clippy::too_many_arguments)]
 pub fn answer(
     root: &Path,
@@ -673,6 +675,30 @@ pub fn answer(
     kind: &str,
     seconds: Option<i64>,
     at: Option<DateTime<FixedOffset>>,
+) -> Result<Value> {
+    let folder = folder(root, project);
+    let review = |concept: &str, rating: &str, at: DateTime<FixedOffset>, seconds: Option<i64>| {
+        cards::review(root, &folder, concept, rating, at, seconds)
+    };
+    answer_with(
+        root, project, concept, result, confidence, level, mode, kind, seconds, at, &review,
+    )
+}
+
+/// `answer` with the card scheduler of the caller.
+#[allow(clippy::too_many_arguments)]
+pub fn answer_with(
+    root: &Path,
+    project: &str,
+    concept: &str,
+    result: &str,
+    confidence: &str,
+    level: &str,
+    mode: &str,
+    kind: &str,
+    seconds: Option<i64>,
+    at: Option<DateTime<FixedOffset>>,
+    review: &Review,
 ) -> Result<Value> {
     let at = at.unwrap_or_else(now);
     if !RESULTS.contains(&result)
@@ -768,8 +794,7 @@ pub fn answer(
         if cards::is_suspended(root, &cards_root, concept)? {
             cards::unsuspend(root, &cards_root, concept)?;
         }
-        row["leech"] =
-            json!(cards::review(root, &cards_root, concept, rating, at, seconds)?["leech"]);
+        row["leech"] = json!(review(concept, rating, at, seconds)?["leech"]);
     }
     write_json(root, &format!("learn/{}/model.json", slug(project)), &model)?;
     row["mastered"] = json!(mastered_now);

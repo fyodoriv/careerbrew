@@ -2641,8 +2641,32 @@ mod learnw {
     fn graded_answer(ctx: &Ctx, given: &Graded) -> Option<Outcome> {
         let root = ctx.root.as_path();
         context()?.store().prepare_write_key().ok()?;
+        let slug = lp::slug(given.project);
+        // The faithful scheduler, on this project's deck.
+        let review = |concept: &str, rating: &str, at, seconds| {
+            use careerbrew_learn::error;
+            let folder = careerbrew_learn::project::folder(root, given.project);
+            let cards = careerbrew_learn::cards::all_cards(root, &folder)?;
+            let card = cards
+                .get(concept)
+                .ok_or_else(|| error("KeyError", format!("unknown card {concept}")))?;
+            let topic = card
+                .get("topic")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default();
+            let [state, reviews, meta] =
+                ["card-state.json", "card-reviews.jsonl", "card-meta.json"]
+                    .map(|name| format!("learn/{slug}/srs/{name}"));
+            let files = careerbrew_tutor::cards::ReviewFiles {
+                state: &state,
+                reviews: &reviews,
+                meta: &meta,
+            };
+            careerbrew_tutor::cards::review_in(root, &files, topic, concept, rating, at, seconds)
+                .map_err(|e| error(e.class, e.message))
+        };
         let row = pinned(root, || {
-            careerbrew_learn::project::answer(
+            careerbrew_learn::project::answer_with(
                 root,
                 given.project,
                 given.concept,
@@ -2653,6 +2677,7 @@ mod learnw {
                 given.kind,
                 given.seconds,
                 None,
+                &review,
             )
         })?;
         let row = match row {

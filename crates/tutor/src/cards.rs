@@ -386,7 +386,11 @@ pub fn with_explanation(root: &Path, public_dir: &Path, mut card: Value) -> Resu
 }
 
 pub fn states(root: &Path) -> Result<BTreeMap<String, CardState>> {
-    let raw = read_json(root, state_path(), json!({}))?;
+    states_at(root, state_path())
+}
+
+fn states_at(root: &Path, path: &str) -> Result<BTreeMap<String, CardState>> {
+    let raw = read_json(root, path, json!({}))?;
     let mut out = BTreeMap::new();
     for (id, value) in raw.as_object().into_iter().flatten() {
         out.insert(id.clone(), CardState::from_json(value)?);
@@ -399,7 +403,11 @@ pub fn scheduled(root: &Path) -> Result<BTreeSet<String>> {
 }
 
 fn suspended(root: &Path) -> Result<BTreeSet<String>> {
-    let meta = read_json(root, meta_path(), json!({}))?;
+    suspended_at(root, meta_path())
+}
+
+fn suspended_at(root: &Path, path: &str) -> Result<BTreeSet<String>> {
+    let meta = read_json(root, path, json!({}))?;
     Ok(strings(field(&meta, "suspended")).into_iter().collect())
 }
 
@@ -652,18 +660,45 @@ pub fn review(
     at: DateTime<FixedOffset>,
     seconds: Option<i64>,
 ) -> Result<Value> {
-    let rating_number = fsrs::rating_of(rating)?;
+    fsrs::rating_of(rating)?;
     let cards = all_cards(root, public_dir)?;
     let card = cards
         .get(id)
         .ok_or_else(|| TutorError::new("KeyError", format!("unknown card {id}")))?;
-    let _review = careerbrew_vault::lock::acquire_parent(&root.join(state_path()))?;
-    if suspended(root)?.contains(id) {
+    let files = ReviewFiles {
+        state: state_path(),
+        reviews: reviews_path(),
+        meta: meta_path(),
+    };
+    let topic = text(field(card, "topic"));
+    review_in(root, &files, &topic, id, rating, at, seconds)
+}
+
+/// The three files of one deck's schedule, under the data root.
+pub struct ReviewFiles<'a> {
+    pub state: &'a str,
+    pub reviews: &'a str,
+    pub meta: &'a str,
+}
+
+/// `cards._review_locked` for the deck whose schedule is in `files`.
+pub fn review_in(
+    root: &Path,
+    files: &ReviewFiles,
+    topic: &str,
+    id: &str,
+    rating: &str,
+    at: DateTime<FixedOffset>,
+    seconds: Option<i64>,
+) -> Result<Value> {
+    let rating_number = fsrs::rating_of(rating)?;
+    let _review = careerbrew_vault::lock::acquire_parent(&root.join(files.state))?;
+    if suspended_at(root, files.meta)?.contains(id) {
         return Err(TutorError::value(format!(
             "card {id} is suspended as a leech; rewrite it, then `careerbrew cards unsuspend {id}`"
         )));
     }
-    let mut states = states(root)?;
+    let mut states = states_at(root, files.state)?;
     let first = !states.contains_key(id);
     let lapse = rating == "again"
         && !first
@@ -680,8 +715,8 @@ pub fn review(
     };
     let next = fsrs::fuzz(fsrs::next_state(old, rating_number, at)?, at)?;
     states.insert(id.to_owned(), next);
-    write_json(root, state_path(), &fsrs::states_json(&states))?;
-    let old_reviews = reviews(root)?;
+    write_json(root, files.state, &fsrs::states_json(&states))?;
+    let old_reviews = read_jsonl(root, files.reviews)?;
     let lapses = old_reviews
         .iter()
         .filter(|row| {
@@ -689,7 +724,7 @@ pub fn review(
         })
         .count() as u64
         + u64::from(lapse);
-    let meta = read_json(root, meta_path(), json!({}))?;
+    let meta = read_json(root, files.meta, json!({}))?;
     let base = field(&meta, "lapse_base")
         .and_then(|rows| rows.get(id))
         .and_then(Value::as_i64);
@@ -700,16 +735,16 @@ pub fn review(
     let leech = lapse && lapses as i64 >= threshold;
     if leech {
         let mut meta = meta;
-        let ids = suspended(root)?
+        let ids = suspended_at(root, files.meta)?
             .into_iter()
             .chain([id.to_owned()])
             .collect::<BTreeSet<_>>();
         meta["suspended"] = json!(ids.into_iter().collect::<Vec<_>>());
-        write_json(root, meta_path(), &meta)?;
+        write_json(root, files.meta, &meta)?;
     }
     let row = json!({
         "card": id,
-        "topic": text(field(card, "topic")),
+        "topic": topic,
         "rating": rating,
         "first": first,
         "at": stamp_at(at),
@@ -719,7 +754,7 @@ pub fn review(
         "lapses": lapses,
         "leech": leech,
     });
-    append_jsonl(root, reviews_path(), std::slice::from_ref(&row))?;
+    append_jsonl(root, files.reviews, std::slice::from_ref(&row))?;
     emit(
         root,
         "cards.review",
