@@ -345,7 +345,8 @@ GET /api/standup,Read a saved Standup window with team days and project ranks an
 GET /api/interviews;GET /api/interviews/*,Match an accented company name and show its saved prep score and stale marker.,crates/web/src/jobs_views.rs::read,normal,done,#1911
 POST /api/inbox/*,Accept a source suggestion for a source already attached to its project.,crates/cbcli/src/steps/rust28c_inbox_web.rs::web_inbox,normal,done,#1911
 day.next;day.plan;day.send;work.focus;day.pm-grade,"Linked ICS calendars with ordinary durations and additional or excluded occurrence dates",crates/day/src/meetings.rs::load;crates/sources/src/calendar.rs::parse_ics,normal,done,#1922
-day.next;day.plan;day.send;work.focus;day.pm-grade,"ICS recurrence ranges, period-valued occurrence dates, floating start times and escaped summaries outside the native reader",crates/day/src/meetings.rs::load;crates/sources/src/calendar.rs::parse_ics,normal,port,#1830
+day.next;day.plan;work.focus,Calendar events with floating times or lower-case property names,crates/sources/src/calendar.rs::parse_ics,normal,done,#1922
+day.next;day.plan;day.send;work.focus;day.pm-grade,"ICS recurrence ranges, period-valued occurrence dates, escaped summaries and case variants of component markers outside the native reader",crates/day/src/meetings.rs::load;crates/sources/src/calendar.rs::parse_ics,normal,port,#1830
 day.next;day.plan;day.send;work.focus;day.pm-grade,"The ICS link cannot be opened with the current secret or network policy, so check the calendar reference and proxy settings.",crates/day/src/meetings.rs::ics_text,state,refuse,
 day.next;day.plan;day.send;work.focus;day.pm-grade,"An Outlook source has no credential reference, so check the connector sign-in and retry.",crates/day/src/loader.rs::calendar,state,refuse,
 day.plan,"The requested day is not a valid date, so enter a valid calendar or ISO week date.",crates/cbcli/src/steps/rust16.rs::day_plan,rare,refuse,

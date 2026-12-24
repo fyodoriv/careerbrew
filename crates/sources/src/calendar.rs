@@ -55,7 +55,7 @@ fn prop<'a>(event: &'a Component, name: &str) -> Option<&'a Property<'a>> {
     event
         .properties
         .iter()
-        .find(|property| property.name.as_str() == name)
+        .find(|property| property.name.as_str().eq_ignore_ascii_case(name))
 }
 
 fn property_text(event: &Component, name: &str) -> Option<String> {
@@ -66,7 +66,7 @@ fn when(property: &Property, tz: Tz) -> Result<Vec<(DateTime<Tz>, bool)>> {
     let tzid = property
         .params
         .iter()
-        .find(|param| param.key.as_str() == "TZID")
+        .find(|param| param.key.as_str().eq_ignore_ascii_case("TZID"))
         .and_then(|param| param.val.as_ref().map(|value| value.as_str().to_owned()));
     property
         .val
@@ -87,7 +87,7 @@ fn when(property: &Property, tz: Tz) -> Result<Vec<(DateTime<Tz>, bool)>> {
                 .map_err(|_| SourceError::value("bad calendar time"))?;
             let zone = match tzid.as_deref() {
                 Some(name) => zone(name)?,
-                None => return Err(SourceError::value("floating calendar time")),
+                None => tz,
             };
             zone.from_local_datetime(&naive)
                 .earliest()
@@ -216,7 +216,7 @@ fn occurrences(
     for property in event
         .properties
         .iter()
-        .filter(|p| p.name.as_str() == "RDATE")
+        .filter(|p| p.name.as_str().eq_ignore_ascii_case("RDATE"))
     {
         for (date, date_only) in when(property, tz)? {
             if date_only != all_day || date.timezone() != start.timezone() {
@@ -230,7 +230,7 @@ fn occurrences(
     for property in event
         .properties
         .iter()
-        .filter(|p| p.name.as_str() == "EXDATE")
+        .filter(|p| p.name.as_str().eq_ignore_ascii_case("EXDATE"))
     {
         for (date, date_only) in when(property, tz)? {
             // Python drops the whole day for a date on a timed series.

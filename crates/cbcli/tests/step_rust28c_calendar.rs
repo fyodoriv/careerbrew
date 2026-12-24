@@ -274,12 +274,14 @@ fn local_calendar_files_match_python() {
     counts("calendar-moved", BASE, MOVED, 1);
     for (id, events) in [
         ("calendar-floating", FLOATING),
-        ("calendar-unknown-zone", UNKNOWN_ZONE),
         ("calendar-lower-case", LOWER),
     ] {
         for args in FORMS {
-            refuses(id, BASE, events, args);
+            assert_same(&home(id, BASE, events), args, true, id);
         }
+    }
+    for args in FORMS {
+        refuses("calendar-unknown-zone", BASE, UNKNOWN_ZONE, args);
     }
     // No workday at all: `work focus` must refuse before it saves a plan.
     // Python looks for the next workday without end, so only the native
