@@ -416,10 +416,8 @@ fn plugin_term_blocks_peer_export() {
     let repo = h.data.join("repo");
     common::with_env(&mut h, "CAREERBREW_PEER_ROOT", repo.to_str().unwrap());
     let args = &["peer", "export"];
-    refuses(&h, args);
-    let (blocked, served) =
-        oracle::compare_live(&h, args, false, "plugin term blocks peer transfer");
-    assert!(!served);
+    let (blocked, _) = oracle::compare_live(&h, args, true, "plugin term blocks peer transfer");
+    assert_eq!(blocked.code, Some(2));
     assert!(blocked.stdout.is_empty());
 
     // Change only the policy term. The same lesson must now be exportable.

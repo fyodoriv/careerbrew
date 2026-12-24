@@ -41,6 +41,9 @@ pub const STEP: super::Step = super::Step {
     run,
 };
 
+/// The sentence for a public export that cannot be built.
+pub const PUBLIC_REFUSED: &str = "check that --out is not another user's ~ folder and that the .metrics files and saved report pages hold only what careerbrew wrote.";
+
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // `data set` uses `print`. Confirmed `data decrypt` redacts its output.
@@ -52,7 +55,14 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let terms = ctx.say_terms()?;
     let result = match name {
-        "report.public" => report_public(args, ctx, &terms),
+        "report.public" => report_public(args, ctx, &terms).or_else(|| {
+            Some(Outcome {
+                stdout: format!("public export refused: {PUBLIC_REFUSED}\n"),
+                stderr: String::new(),
+                code: 1,
+                emit_event: true,
+            })
+        }),
         "report.latest" => report_latest(args, ctx),
         "report.list" => report_list(args, ctx),
         "data.encrypt" => data_encrypt(ctx),
@@ -309,7 +319,11 @@ pub(crate) fn summaries(folder: &Path) -> Option<Vec<Summary>> {
         if !meta.is_file() {
             return None;
         }
-        let text = String::from_utf8(std::fs::read(&path).ok()?).ok()?;
+        let bytes = std::fs::read(&path).ok()?;
+        if careerbrew_reports::python_skips_json(&bytes) {
+            continue;
+        }
+        let text = String::from_utf8(bytes).ok()?;
         if !strict_strings(&text) {
             return None;
         }
@@ -351,7 +365,8 @@ pub(crate) fn summaries(folder: &Path) -> Option<Vec<Summary>> {
 
 /// The data root as Python prints it, or None when `pathlib` would fold it.
 pub(super) fn shown_root(ctx: &Ctx) -> Option<String> {
-    let text = ctx.root.to_str()?.to_owned();
+    let root: PathBuf = ctx.root.components().collect();
+    let text = root.to_str()?.to_owned();
     plain_path(&text).then_some(text)
 }
 
@@ -686,21 +701,42 @@ pub(super) fn repo_root() -> Option<PathBuf> {
     }
 }
 
-/// True when no path component is `.` or `..`, so `Path.resolve()` and the
-/// native `resolve` walk the same names.
-fn no_dot_parts(path: &Path) -> bool {
-    path.components().all(|part| {
-        !matches!(
-            part,
-            std::path::Component::CurDir | std::path::Component::ParentDir
-        )
-    })
-}
-
-/// `Path(text).resolve()` when Python and the native reader agree on it.
-fn py_resolve(text: &str) -> Option<PathBuf> {
-    let path = Path::new(text);
-    (plain_path(text) && no_dot_parts(path)).then(|| careerbrew_reports::resolve(path))
+/// `Path.resolve()`: each link is followed as it is met, so a later `..`
+/// leaves the link's target. None after a link loop.
+fn realpath(path: &Path) -> Option<PathBuf> {
+    let parts = |path: &Path| -> Vec<std::ffi::OsString> {
+        path.components()
+            .map(|part| part.as_os_str().to_owned())
+            .collect()
+    };
+    let mut done = std::env::current_dir().ok()?;
+    let mut todo: std::collections::VecDeque<_> = parts(path).into();
+    let mut links = 0;
+    while let Some(part) = todo.pop_front() {
+        match part.to_str() {
+            Some("/") => done = PathBuf::from("/"),
+            Some(".") => {}
+            Some("..") => {
+                done.pop();
+            }
+            _ => {
+                let next = done.join(&part);
+                match std::fs::read_link(&next) {
+                    Ok(target) => {
+                        links += 1;
+                        if links > 40 {
+                            return None;
+                        }
+                        for part in parts(&target).into_iter().rev() {
+                            todo.push_front(part);
+                        }
+                    }
+                    Err(_) => done = next,
+                }
+            }
+        }
+    }
+    Some(done)
 }
 
 /// True when a `.metrics` file reads the same in Python's `json.loads`
@@ -808,14 +844,17 @@ fn distinct_keys(value: &Json) -> bool {
 }
 
 /// True when every gate row in the event log is one the native export
-/// counts as Python does: a line that parses (a torn line goes to Python),
-/// a plain stamp, and no negative zero seconds.
+/// counts as Python does: a torn line is skipped, else a plain stamp, and no negative zero seconds.
 fn gate_rows_ok(path: &Path) -> bool {
     let Ok(text) = std::fs::read_to_string(path) else {
         return true;
     };
     for line in text.lines() {
         if line.trim().is_empty() {
+            continue;
+        }
+        // Python skips a torn line (the gate appends while this reads).
+        if serde_json::from_str::<serde_json::Value>(line).is_err() {
             continue;
         }
         if !strict_strings(line) {
@@ -860,55 +899,33 @@ pub(super) fn os_error_name(error: &std::io::Error) -> &'static str {
 enum OutPlan {
     /// `write_rows` refuses: the target is inside this private folder.
     Inside(String),
-    /// The resolved folder, which the run can create and write.
-    Write(PathBuf),
+    /// The resolved folder, and `--out` as Python prints it.
+    Write(PathBuf, String),
 }
 
-/// The `--out` plan, or None when Python could resolve, refuse or fail it
-/// differently.
+/// The `--out` plan, or None for a `~` form this reader cannot expand.
 fn out_plan(out: &str, ctx: &Ctx, repo_root: &Path, repo: &Path) -> Option<OutPlan> {
-    use std::os::unix::fs::MetadataExt;
     let home = std::env::var("HOME")
         .ok()
         .filter(|home| home.starts_with('/'));
     let expanded = crate::events::expand_user(out, home)?;
-    let target = py_resolve(&expanded)?;
+    let target = realpath(Path::new(&expanded))?;
     target.to_str()?;
-    let repo_private = repo.join("private");
-    if !no_dot_parts(&repo_private) {
-        return None;
-    }
-    for private in [
-        careerbrew_reports::resolve(&ctx.root),
-        careerbrew_reports::resolve(&repo_root.join("private")),
-        careerbrew_reports::resolve(&repo_private),
-    ] {
+    for private in [&ctx.root, &repo_root.join("private"), &repo.join("private")] {
+        let private = realpath(private)?;
         if target.starts_with(&private) {
             return Some(OutPlan::Inside(private.to_str()?.to_owned()));
         }
     }
-    // The folder (or its nearest existing parent) must be a real folder this
-    // user owns and may write, so `mkdir`, `unlink` and `write_text` succeed.
-    let mut base = target.clone();
-    while std::fs::symlink_metadata(&base).is_err() {
-        base = base.parent()?.to_path_buf();
-    }
-    let meta = std::fs::symlink_metadata(&base).ok()?;
-    let owner = std::fs::metadata(&ctx.root).ok()?.uid();
-    if !meta.is_dir() || meta.uid() != owner || meta.mode() & 0o300 != 0o300 {
-        return None;
-    }
-    if base == target {
-        for name in ["summary", "steps", "daily"] {
-            match std::fs::symlink_metadata(target.join(format!("{name}.json"))) {
-                Ok(meta) if meta.is_dir() => return None,
-                Ok(_) => {}
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-                Err(_) => return None,
-            }
-        }
-    }
-    Some(OutPlan::Write(target))
+    let shown: PathBuf = Path::new(&expanded)
+        .components()
+        .filter(|part| !matches!(part, std::path::Component::CurDir))
+        .collect();
+    let shown = match shown.to_str()? {
+        "" => ".",
+        text => text,
+    };
+    Some(OutPlan::Write(target, shown.to_owned()))
 }
 
 /// `json.dumps(value, indent=1)` nested one level deeper, as a value inside
@@ -981,13 +998,12 @@ fn report_public(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> 
                 &format!("--out must be outside {private}: these files are meant to be published"),
             )
         }
-        Some(OutPlan::Write(target)) => {
+        Some(OutPlan::Write(target, shown)) => {
             if let Err(error) = std::fs::create_dir_all(&target) {
                 return public_refused(
                     ctx,
                     &format!(
-                        "--out {} is not a folder careerbrew can write ({})",
-                        out.unwrap_or_default(),
+                        "--out {shown} is not a folder careerbrew can write ({})",
                         os_error_name(&error)
                     ),
                 );
@@ -1365,146 +1381,9 @@ fn data_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 // ---------- the outcome review (`review.py`, `runs.review`) ----------
-//
-// Served only in a data folder that holds no outcome data: then every
-// metric `review.measure` computes is None, so every goal is `no-data`, and
-// the run is a fixed function of `config/goals.yaml`, the clock and the
-// `run_pages` setting. Anything else (any other file, `--html`, a goal
-// value this module cannot print as Python's `str`, run pages already
-// written) goes to Python.
 
-/// The keys of `review.measure()`, which `review.jsonl` stores (sorted).
-const MEASURED: &[&str] = &[
-    "score_separation",
-    "readiness",
-    "retention",
-    "practice_pass_rate",
-    "promo_coverage",
-    "gap_closure",
-    "estimate_ratio",
-    "evidence_freshness_days",
-    "loops_sourced",
-    "prep_score",
-    "interview_followup",
-    "plugin_setup_minutes",
-    "watcher_cpu_ms",
-    "suggestion_follow_rate",
-    "plan_done_rate",
-];
-
-/// The folders `review.measure` creates through `paths.sub`.
-const MEASURE_DIRS: &[&str] = &["jobs", "tutor", "work", "prep", "day"];
-
-/// The only files a served review may find: none holds outcome data.
-const REVIEW_FILES: &[&str] = &[
-    "profile.yaml",
-    "sensitive-terms.txt",
-    ".plaintext",
-    "settings.yaml",
-    // `init` writes these three too; `review.measure` reads none of them.
-    "work/sources.yaml",
-    "day/calendars.yaml",
-    "mail.yaml",
-    "review.jsonl",
-    ".review.jsonl.lock",
-    "logs/events.jsonl",
-];
-
-/// The only folders a served review may find (each may be empty).
-const REVIEW_DIRS: &[&str] = &[
-    "logs",
-    "jobs",
-    "tutor",
-    "work",
-    "prep",
-    "day",
-    "out",
-    "out/reports",
-];
-
-/// True when the data folder holds only `REVIEW_FILES`, `REVIEW_DIRS` and
-/// installed plugins (no symlink, no other entry). A plugin adds no outcome
-/// data: its setup time needs evidence, which such a folder lacks.
-fn fresh_review_home(root: &Path) -> bool {
-    fn walk(root: &Path, dir: &Path) -> bool {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return false;
-        };
-        for entry in entries {
-            let Ok(entry) = entry else {
-                return false;
-            };
-            let path = entry.path();
-            let Some(rel) = path.strip_prefix(root).ok().and_then(Path::to_str) else {
-                return false;
-            };
-            let Ok(meta) = std::fs::symlink_metadata(&path) else {
-                return false;
-            };
-            let plugin = rel == "plugins" || rel.starts_with("plugins/");
-            if meta.is_dir() {
-                if !(plugin || REVIEW_DIRS.contains(&rel)) || !walk(root, &path) {
-                    return false;
-                }
-            } else if !(meta.is_file()
-                && (plugin
-                    || rel == super::PLUGIN_LOCK
-                    || careerbrew_vault::lock::is_update_lock(rel)
-                    || REVIEW_FILES.contains(&rel)))
-            {
-                return false;
-            }
-        }
-        true
-    }
-    let Ok(meta) = std::fs::symlink_metadata(root) else {
-        return false;
-    };
-    meta.is_dir() && walk(root, root)
-}
-
-fn canon_get<'a>(map: &'a Canon, key: &str) -> Option<&'a Canon> {
-    let Canon::Map(pairs) = map else {
-        return None;
-    };
-    pairs
-        .iter()
-        .find(|(k, _)| matches!(k, Canon::Str(name) if name == key))
-        .map(|(_, v)| v)
-}
-
-/// `settings.yaml` as `config_io.read_settings` reads it. A fresh review
-/// reads `run_pages` and `timezone` and ignores the other keys; returns the
-/// `run_pages` value (default on).
-fn review_settings(store: &careerbrew_vault::store::Store, root: &Path) -> Option<bool> {
-    let settings = match store
-        .read_yaml(&root.join("settings.yaml"), Canon::Map(Vec::new()), false)
-        .ok()?
-    {
-        Canon::Null => Canon::Map(Vec::new()),
-        value @ Canon::Map(_) => value,
-        _ => return None,
-    };
-    let Canon::Map(pairs) = &settings else {
-        return None;
-    };
-    let mut pages = true;
-    for (key, value) in pairs {
-        match (key, value) {
-            (Canon::Str(k), Canon::Bool(on)) if k == "run_pages" => pages = *on,
-            (Canon::Str(k), Canon::Null) if k == "timezone" => {}
-            (Canon::Str(k), Canon::Str(name)) if k == "timezone" => {
-                // Python raises on a zone it cannot load; the crates fall back to UTC.
-                if !name.is_empty() && careerbrew_feed::local_zone().name() != name {
-                    return None;
-                }
-            }
-            (Canon::Str(k), _) if k != "run_pages" && k != "timezone" => {}
-            _ => return None,
-        }
-    }
-    Some(pages)
-}
+/// The sentence for a home the review cannot be built from.
+pub const REVIEW_REFUSED: &str = "The review cannot be built, so check goals.yaml, settings.yaml, the saved report pages and the files under tutor, work, jobs and day with careerbrew data show.";
 
 /// True for a month day that exists.
 fn real_day(year: u32, month: u32, day: u32) -> bool {
@@ -1523,14 +1402,22 @@ fn real_day(year: u32, month: u32, day: u32) -> bool {
 /// `YYYY-MM-DDTHH:MM:SS` with no zone, `Z`, or `+HH:MM`/`-HH:MM`: forms
 /// Python's `fromisoformat` and `careerbrew_feed::now` read as one instant.
 pub(super) fn review_clock_ok() -> bool {
-    let value = match std::env::var("CAREERBREW_NOW") {
-        Ok(value) => value,
-        Err(std::env::VarError::NotPresent) => return true,
-        Err(_) => return false,
-    };
-    if value.is_empty() {
-        return true;
+    match std::env::var("CAREERBREW_NOW") {
+        Ok(value) => value.is_empty() || full_clock(&value),
+        Err(std::env::VarError::NotPresent) => true,
+        Err(_) => false,
     }
+}
+
+/// `review` also reads a pin to the minute with no zone, as every clock it
+/// uses does (the eval story pins one).
+fn review_pin_ok() -> bool {
+    review_clock_ok()
+        || std::env::var("CAREERBREW_NOW")
+            .is_ok_and(|value| value.len() == 16 && full_clock(&format!("{value}:00")))
+}
+
+fn full_clock(value: &str) -> bool {
     let b = value.as_bytes();
     if b.len() < 19 || !b.is_ascii() {
         return false;
@@ -1576,217 +1463,6 @@ pub(super) fn review_clock_ok() -> bool {
         && second < 60
 }
 
-/// Python's `repr` of a float, or None where Rust and Python spell it
-/// differently (exponent forms, inf, nan).
-fn py_float(value: f64) -> Option<String> {
-    if !value.is_finite() || (value != 0.0 && !(1e-4..1e16).contains(&value.abs())) {
-        return None;
-    }
-    let text = format!("{value:?}");
-    (!text.contains('e')).then_some(text)
-}
-
-/// Python's `str` of a goal bound (`success`, `pivot`).
-fn bound_text(value: Option<&Canon>) -> Option<String> {
-    match value {
-        None | Some(Canon::Null) => Some("None".into()),
-        Some(Canon::Int(number)) => {
-            let text = number.to_string();
-            (text.len() < 4000).then_some(text)
-        }
-        Some(Canon::Float(number)) => py_float(*number),
-        _ => None,
-    }
-}
-
-struct Goal {
-    name: String,
-    success: String,
-    pivot: String,
-    higher_is_better: bool,
-}
-
-/// `review.goals()` with no `<data root>/goals.yaml`: the metrics of
-/// `config/goals.yaml` in file order.
-fn review_goals(repo: &Path) -> Option<Vec<Goal>> {
-    let text = std::fs::read_to_string(repo.join("config").join("goals.yaml")).ok()?;
-    let doc = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
-    let metrics = match &doc {
-        Canon::Null => return Some(Vec::new()),
-        Canon::Map(_) => match canon_get(&doc, "metrics") {
-            None => return Some(Vec::new()),
-            Some(value @ Canon::Map(_)) => value,
-            Some(_) => return None,
-        },
-        _ => return None,
-    };
-    let Canon::Map(pairs) = metrics else {
-        return None;
-    };
-    let mut out = Vec::new();
-    for (key, goal) in pairs {
-        let Canon::Str(name) = key else {
-            return None;
-        };
-        let simple = !name.is_empty()
-            && name.len() <= 64
-            && name
-                .bytes()
-                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_');
-        if !simple || !matches!(goal, Canon::Map(_)) {
-            return None;
-        }
-        let higher_is_better = match canon_get(goal, "higher_is_better") {
-            None => true,
-            Some(Canon::Bool(on)) => *on,
-            Some(_) => return None,
-        };
-        out.push(Goal {
-            name: name.clone(),
-            success: bound_text(canon_get(goal, "success"))?,
-            pivot: bound_text(canon_get(goal, "pivot"))?,
-            higher_is_better,
-        });
-    }
-    Some(out)
-}
-
-/// `html.escape(text)` (quote=True).
-pub(super) fn html_esc(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
-        match c {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&#x27;"),
-            _ => out.push(c),
-        }
-    }
-    out
-}
-
-/// One `report.Item` (a fresh review has no `detail` and no `why`).
-struct PageItem {
-    id: String,
-    label: String,
-    evidence: String,
-    command: String,
-}
-
-fn page_item(id: &str, label: String, evidence: String, command: &str) -> PageItem {
-    PageItem {
-        id: id.into(),
-        label,
-        evidence,
-        command: command.into(),
-    }
-}
-
-fn item_html(item: &PageItem, kind: &str) -> String {
-    let mut out = String::from("<li>");
-    out.push_str(&html_esc(&item.label));
-    if !item.evidence.is_empty() {
-        out.push_str(&format!(
-            "<div class=\"muted small\">{}</div>",
-            html_esc(&item.evidence)
-        ));
-    }
-    if !item.command.is_empty() {
-        let label = if kind == "next" { "Run" } else { "Ran" };
-        out.push_str(&format!(
-            "<div class=\"fix\"><b>{label}:</b> <code>{}</code></div>",
-            html_esc(&item.command)
-        ));
-    }
-    out.push_str("</li>");
-    out
-}
-
-fn section_html(title: &str, kind: &str, items: &[PageItem], empty: &str) -> String {
-    let tag = if kind == "next" { "ol" } else { "ul" };
-    let body = if items.is_empty() {
-        format!("<p class=\"empty\">{}</p>", html_esc(empty))
-    } else {
-        let inner: String = items.iter().map(|it| item_html(it, kind)).collect();
-        format!("<{tag} class=\"items\">{inner}</{tag}>")
-    };
-    format!(
-        "<section class=\"{kind}\" aria-labelledby=\"h-{kind}\"><h2 id=\"h-{kind}\">{} <span class=\"count\">({})</span></h2>{body}</section>",
-        html_esc(title),
-        items.len()
-    )
-}
-
-const REVIEW_TITLE: &str = "Outcome review: KEEP, WATCH, PIVOT";
-
-/// The parts of a fresh review run that its page and summary show.
-struct ReviewRun<'a> {
-    at: &'a str,
-    id: &'a str,
-    headline: &'a str,
-    counts: &'a [(&'a str, usize)],
-    done: &'a [PageItem],
-    next: &'a [PageItem],
-}
-
-/// `report.render` for a fresh review run: no blockers, no logs.
-fn review_page(run: &ReviewRun, when: &str) -> String {
-    let kpis: String = run
-        .counts
-        .iter()
-        .map(|(k, v)| format!("<li><b>{v}</b>{}</li>", html_esc(&k.replace('_', " "))))
-        .collect();
-    let mut out = String::new();
-    out.push_str("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">");
-    out.push_str(&format!(
-        "<title>{}</title><style>{PAGE_CSS}</style></head><body><main>",
-        html_esc(REVIEW_TITLE)
-    ));
-    out.push_str(&format!(
-        "<h1>{}</h1><p class=\"muted small\">{} \u{b7} run <code>{}</code></p>",
-        html_esc(REVIEW_TITLE),
-        html_esc(when),
-        html_esc(run.id)
-    ));
-    out.push_str("<p class=\"status status-ok\" role=\"status\"><strong>Verdict:</strong> OK: nothing blocks</p>");
-    if !run.headline.is_empty() {
-        out.push_str(&format!(
-            "<p class=\"headline\">{}</p>",
-            html_esc(run.headline)
-        ));
-    }
-    out.push_str(&format!(
-        "<p class=\"small jump\"><a href=\"#h-blockers\">Blockers (0)</a> \u{b7} <a href=\"#h-next\">Next ({})</a> \u{b7} <a href=\"#h-done\">Done ({})</a></p>",
-        run.next.len(),
-        run.done.len()
-    ));
-    if !kpis.is_empty() {
-        out.push_str(&format!("<ul class=\"kpis\">{kpis}</ul>"));
-    }
-    out.push_str(&section_html("Blockers", "blockers", &[], "No blockers."));
-    out.push_str(&section_html(
-        "Next",
-        "next",
-        run.next,
-        "Nothing to do next.",
-    ));
-    out.push_str(&section_html(
-        "Done",
-        "done",
-        run.done,
-        "Nothing finished in this run.",
-    ));
-    out.push_str("<section class=\"commands\" aria-labelledby=\"h-commands\"><h2 id=\"h-commands\">Commands run</h2><ul class=\"items\"><li><code>careerbrew review</code></li></ul></section>");
-    out.push_str(&format!(
-        "<footer><p>Holds your own data. It stays on this machine: open it with <code>careerbrew open --report latest</code>; do not publish it.</p><p>Agents: <code>careerbrew report latest --json</code> gives the counts, ids, statuses, and commands, with no page text. careerbrew {}.</p></footer>",
-        html_esc(crate::events::version())
-    ));
-    out.push_str("</main></body></html>");
-    out
-}
-
 /// `report._clean` for careerbrew's own ASCII words (no redaction input).
 pub(super) fn clean_text(text: &str) -> Json {
     clean_summary(text, &[])
@@ -1805,63 +1481,6 @@ pub(super) fn clean_summary(text: &str, terms: &[String]) -> Json {
 
 pub(super) fn json_int(value: usize) -> Json {
     Json::Number(value.to_string())
-}
-
-/// `{f: _clean(item.f) for f in fields}` with the keys sorted.
-fn item_json(item: &PageItem, kind: &str, terms: &[String]) -> Json {
-    let mut pairs = vec![("command".to_owned(), clean_summary(&item.command, terms))];
-    if kind == "done" {
-        pairs.push(("evidence".to_owned(), clean_summary(&item.evidence, terms)));
-    }
-    pairs.push(("id".to_owned(), clean_summary(&item.id, terms)));
-    pairs.push(("label".to_owned(), clean_summary(&item.label, terms)));
-    Json::Object(pairs)
-}
-
-/// `json.dumps({**summary(r, page), "seq": 1}, indent=1, sort_keys=True)`.
-fn review_summary(run: &ReviewRun, page: &str, terms: &[String]) -> String {
-    let mut counts: Vec<(String, Json)> = run
-        .counts
-        .iter()
-        .map(|(k, v)| ((*k).to_owned(), json_int(*v)))
-        .collect();
-    counts.sort_by(|a, b| a.0.cmp(&b.0));
-    let summary = Json::Object(vec![
-        ("at".into(), Json::Str(run.at.into())),
-        ("blockers".into(), Json::Array(Vec::new())),
-        (
-            "commands".into(),
-            Json::Array(vec![clean_summary("careerbrew review", terms)]),
-        ),
-        ("counts".into(), Json::Object(counts)),
-        (
-            "done".into(),
-            Json::Array(
-                run.done
-                    .iter()
-                    .map(|it| item_json(it, "done", terms))
-                    .collect(),
-            ),
-        ),
-        ("headline".into(), clean_summary(run.headline, terms)),
-        ("id".into(), Json::Str(run.id.into())),
-        (
-            "next".into(),
-            Json::Array(
-                run.next
-                    .iter()
-                    .map(|it| item_json(it, "next", terms))
-                    .collect(),
-            ),
-        ),
-        ("page".into(), Json::Str(page.into())),
-        ("personal".into(), Json::Bool(true)),
-        ("run".into(), Json::Str("review".into())),
-        ("seq".into(), json_int(1)),
-        ("status".into(), Json::Str("ok".into())),
-        ("title".into(), clean_summary(REVIEW_TITLE, terms)),
-    ]);
-    crate::render::py_dumps(&summary)
 }
 
 /// `events.emit(event, **fields)`; a failed log write is ignored.
@@ -1885,103 +1504,264 @@ pub(super) fn canon_int(value: usize) -> Canon {
     Canon::Int((value as u64).into())
 }
 
-/// The `review.jsonl` row `review.run` appends (`sort_keys=True`).
-fn review_row(at: &str, goals: &[Goal]) -> Canon {
-    let status = goals
-        .iter()
-        .map(|goal| (goal.name.clone(), "no-data"))
-        .collect::<std::collections::BTreeMap<_, _>>();
-    let values = MEASURED
-        .iter()
-        .map(|name| (*name, serde_json::Value::Null))
-        .collect::<std::collections::BTreeMap<_, _>>();
-    careerbrew_setup::value::to_canon(
-        &serde_json::json!({"at":at, "status":status, "values":values}),
-    )
+/// `html.escape(text)` (quote=True).
+pub(super) fn html_esc(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#x27;"),
+            _ => out.push(c),
+        }
+    }
+    out
 }
 
-/// `careerbrew review` (`cli.cmd_review`) in a data folder with no outcome
-/// data: every metric is `no-data`.
-fn review(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
-    if args.flag("html") || !fresh_review_home(&ctx.root) || !review_clock_ok() {
-        return None;
-    }
-    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
-    let store = context.store();
-    let history = ctx.root.join("review.jsonl");
-    if store.encryption_enabled() {
-        store.read_text(&history, None, false).ok()?;
-    }
-    let pages = review_settings(&store, &ctx.root)?;
-    let goals = review_goals(&repo_root()?)?;
-    let root_text = shown_root(ctx)?;
-    let reports = reports_folder(ctx);
-    if pages && std::fs::read_dir(&reports).is_ok_and(|mut d| d.next().is_some()) {
-        return None; // earlier pages: their seq, ids and pruning stay with Python
-    }
+/// One `report.Item` (a fresh review has no `detail` and no `why`).
+/// The folders `review.measure` creates through `paths.sub`.
+const MEASURE_DIRS: &[&str] = &["jobs", "tutor", "work", "prep", "day"];
 
-    let now = careerbrew_feed::now();
-    let at = now.format("%Y-%m-%dT%H:%M:%S%:z").to_string();
-    let n = goals.len();
-    let headline = format!("{n} metric(s): 0 KEEP, 0 WATCH, 0 PIVOT, {n} no data");
-    let mut done = vec![page_item(
-        "measure",
-        format!("Measured {n} outcome metric(s)"),
-        format!("0 KEEP, 0 WATCH, 0 PIVOT, {n} no data"),
-        "careerbrew review",
-    )];
-    for goal in &goals {
-        let (keep, pivot) = if goal.higher_is_better {
-            (">=", "<")
-        } else {
-            ("<=", ">")
-        };
-        done.push(page_item(
-            &goal.name,
-            format!("{}: no data yet", goal.name),
-            format!("keep {keep} {}, pivot {pivot} {}", goal.success, goal.pivot),
-            "",
-        ));
+const REVIEW_TITLE: &str = "Outcome review: KEEP, WATCH, PIVOT";
+
+/// Python's `str` of a saved goal value; `default` when the goal lacks it.
+fn goal_text(goal: &careerbrew_reports::review::Pairs, key: &str, default: &str) -> Option<String> {
+    match careerbrew_reports::review::get(goal, key) {
+        None => Some(default.to_owned()),
+        Some(Canon::Null) => Some("None".to_owned()),
+        Some(Canon::Int(number)) => Some(number.to_string()),
+        Some(Canon::Float(number)) => Some(careerbrew_reports::py_repr(*number)),
+        Some(Canon::Str(text)) => Some(text.clone()),
+        Some(_) => None,
     }
-    let next = vec![page_item(
-        "again",
-        "Measure again next week".into(),
-        String::new(),
-        "careerbrew review",
-    )];
-    let counts: [(&str, usize); 5] = [
-        ("metrics", n),
-        ("keep", 0),
-        ("watch", 0),
-        ("pivot", 0),
-        ("no_data", n),
-    ];
-    let digits: String = at[..19].chars().filter(char::is_ascii_digit).collect();
-    if digits.len() != 14 {
+}
+
+/// `careerbrew review` (`cli.cmd_review`).
+fn review(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
+    review_run(args, ctx, terms).or_else(|| {
+        Some(Outcome {
+            stdout: format!("error: {REVIEW_REFUSED}\n"),
+            stderr: String::new(),
+            code: 1,
+            emit_event: true,
+        })
+    })
+}
+
+fn review_run(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
+    use super::run_page::{Count, Item, Run};
+    use careerbrew_reports::review::{get, Clock, Reader};
+
+    if !review_pin_ok() {
         return None;
     }
-    let id = format!("review-{}-{}", &digits[..8], &digits[8..14]);
-    let page_path = format!("{root_text}/out/reports/{id}.html");
-    let stdout = if pages {
-        format!(
-            "page: {page_path}\nreview: ok: {headline}; {} done, 0 blocker(s), 1 next action(s); next: careerbrew review (agents: careerbrew report latest --json)\n",
-            done.len()
-        )
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let reader = Reader {
+        store: vault.store(),
+        root: ctx.root.clone(),
+    };
+    if reader.store.encryption_enabled() {
+        reader
+            .store
+            .read_text(&reader.path("review.jsonl"), None, false)
+            .ok()?;
+    }
+    let pages = super::run_page::open_for_any_team(ctx)?;
+    let repo = repo_root()?;
+    let clock = Clock::now(&ctx.root)?;
+    let review = careerbrew_reports::run::evaluate(&reader, &vault, &clock, &repo)?;
+    let html = args.flag("html");
+    let dashboard = if html {
+        Some(format!("{}/out/dashboard.html", shown_root(ctx)?))
     } else {
-        goals
-            .iter()
-            .map(|g| format!("{:<8} {:<24} {:<8} \n", "no-data", g.name, "None"))
-            .collect()
+        None
     };
-    let stdout = printable(stdout)?;
-    let run = ReviewRun {
-        at: &at,
-        id: &id,
-        headline: &headline,
-        counts: &counts,
-        done: &done,
-        next: &next,
+
+    let mut lines = String::new();
+    let mut done = Vec::new();
+    let mut blockers = Vec::new();
+    let mut next = Vec::new();
+    let mut watched = Vec::new();
+    let mut kpis = Vec::new();
+    let mut text = Vec::new();
+    let (mut keeps, mut watches, mut pivots, mut empty) = (0_usize, 0_usize, 0_usize, 0_usize);
+    for row in &review.rows {
+        let value = row.value.map_or_else(|| "None".to_owned(), |v| v.text());
+        let success = goal_text(&row.goal, "success", "None")?;
+        let pivot = goal_text(&row.goal, "pivot", "None")?;
+        let higher = !matches!(get(&row.goal, "higher_is_better"), Some(Canon::Bool(false)));
+        let (keep, piv) = if higher { (">=", "<") } else { ("<=", ">") };
+        let bar = format!("value {value}, keep {keep} {success}, pivot {piv} {pivot}");
+        let action = goal_text(&row.goal, "pivot_action", "")?;
+        let command = Some(super::rust28b2_collect::command_in(&action))
+            .filter(|found| !found.is_empty())
+            .unwrap_or_else(|| "careerbrew review".to_owned());
+        let shown = if row.status == "PIVOT" {
+            action.as_str()
+        } else {
+            ""
+        };
+        lines.push_str(&format!(
+            "{:<8} {:<24} {value:<8} {shown}\n",
+            row.status, row.metric
+        ));
+        if row.value.is_some() {
+            kpis.push((row.metric.replace('_', " "), value.clone()));
+        }
+        let (chart_keep, chart_pivot) = if higher {
+            ("\u{2265}", "<")
+        } else {
+            ("\u{2264}", ">")
+        };
+        text.push(
+            format!(
+                "{}: {} = {value} (keep {chart_keep} {success}, pivot {chart_pivot} {pivot}). {shown}",
+                row.status, row.metric
+            )
+            .trim()
+            .to_owned(),
+        );
+        let item = |label: String, evidence: String, why: String, command: String| Item {
+            label,
+            id: row.metric.clone(),
+            evidence,
+            why,
+            command,
+        };
+        match row.status {
+            "KEEP" => {
+                keeps += 1;
+                done.push(item(
+                    format!("{} is KEEP", row.metric),
+                    bar,
+                    String::new(),
+                    String::new(),
+                ));
+            }
+            "no-data" => {
+                empty += 1;
+                done.push(item(
+                    format!("{}: no data yet", row.metric),
+                    format!("keep {keep} {success}, pivot {piv} {pivot}"),
+                    String::new(),
+                    String::new(),
+                ));
+            }
+            "PIVOT" => {
+                pivots += 1;
+                blockers.push(item(
+                    format!("{} is PIVOT", row.metric),
+                    String::new(),
+                    format!("{bar}. {action}").trim().to_owned(),
+                    command.clone(),
+                ));
+                next.push(item(
+                    format!("Act on {}: {action}", row.metric)
+                        .trim_end_matches([':', ' '])
+                        .to_owned(),
+                    String::new(),
+                    String::new(),
+                    command,
+                ));
+            }
+            _ => {
+                watches += 1;
+                watched.push(item(
+                    format!("Watch {} (value {value}, keep at {success})", row.metric),
+                    String::new(),
+                    String::new(),
+                    command,
+                ));
+            }
+        }
+    }
+    next.append(&mut watched);
+    let n = review.rows.len();
+    done.insert(
+        0,
+        Item {
+            label: format!("Measured {n} outcome metric(s)"),
+            id: "measure".into(),
+            evidence: format!("{keeps} KEEP, {watches} WATCH, {pivots} PIVOT, {empty} no data"),
+            command: "careerbrew review".into(),
+            ..Item::default()
+        },
+    );
+    let chart_page = match &dashboard {
+        None => None,
+        Some(path) => {
+            if Path::new(path).is_dir() {
+                return None;
+            }
+            done.push(Item {
+                label: "Wrote the dashboard".into(),
+                id: "dashboard".into(),
+                evidence: path.clone(),
+                command: "careerbrew review --html".into(),
+                ..Item::default()
+            });
+            let now = careerbrew_feed::now().with_timezone(&chrono::Utc);
+            let mut page = careerbrew_reports::charts::Report::new(
+                "careerbrew dashboard",
+                &format!(
+                    "Generated {} from your private data. Stays on this machine.",
+                    now.format("%Y-%m-%dT%H:%M+00:00")
+                ),
+            );
+            kpis.truncate(6);
+            page.kpis(&kpis);
+            page.heading("Review");
+            page.text(&text);
+            careerbrew_reports::review::charts(&reader, &clock, &repo, &mut page)?;
+            Some(page.html())
+        }
     };
+    if next.is_empty() {
+        next.push(Item {
+            label: "Measure again next week".into(),
+            id: "again".into(),
+            command: "careerbrew review".into(),
+            ..Item::default()
+        });
+    }
+    let headline =
+        format!("{n} metric(s): {keeps} KEEP, {watches} WATCH, {pivots} PIVOT, {empty} no data");
+    let counts = [
+        ("metrics", n),
+        ("keep", keeps),
+        ("watch", watches),
+        ("pivot", pivots),
+        ("no_data", empty),
+    ]
+    .into_iter()
+    .map(|(name, count)| Count {
+        name,
+        shown: count.to_string(),
+        json: count.to_string(),
+    })
+    .collect();
+    let run = Run {
+        run: "review",
+        title: REVIEW_TITLE,
+        done,
+        blockers,
+        next,
+        counts,
+        commands: if html {
+            &["careerbrew review --html"]
+        } else {
+            &["careerbrew review"]
+        },
+        tables: Vec::new(),
+        page_headline: headline.clone(),
+        headline,
+    };
+    let printed = !pages.on();
+    if let Some(path) = &dashboard {
+        lines.push_str(&format!("dashboard: {path}\n"));
+    }
 
     // Every refusal is above; from here the run makes Python's writes.
     let _ = std::fs::set_permissions(
@@ -1991,44 +1771,27 @@ fn review(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     for dir in MEASURE_DIRS {
         std::fs::create_dir_all(ctx.root.join(dir)).ok()?;
     }
-    store
-        .append_jsonl(&history, &[review_row(&at, &goals)])
-        .ok()?;
-    emit_fields(
-        &ctx.root,
-        "review.run",
-        &[
-            ("status", Canon::Str("ok".into())),
-            ("pivots", canon_int(0)),
-        ],
-    );
-    if pages {
-        std::fs::create_dir_all(&reports).ok()?;
-        let when = format!(
-            "{} {}, {}",
-            now.format("%a %b"),
-            now.format("%-d"),
-            now.format("%H:%M")
-        );
-        let html = review_page(&run, &when);
-        let data = review_summary(&run, &page_path, terms);
-        std::fs::write(reports.join(format!("{id}.html")), &html).ok()?;
-        std::fs::write(reports.join(format!("{id}.json")), &data).ok()?;
-        std::fs::write(reports.join("latest.html"), &html).ok()?;
-        std::fs::write(reports.join("latest.json"), &data).ok()?;
+    careerbrew_reports::run::record(&reader, &clock, &review)?;
+    if let (Some(path), Some(page)) = (&dashboard, &chart_page) {
+        std::fs::create_dir_all(ctx.root.join("out")).ok()?;
+        std::fs::write(path, page).ok()?;
+    }
+    let finished = pages.finish(&run, terms)?;
+    if let Some(event) = &finished.event {
         emit_fields(
             &ctx.root,
             "report.write",
             &[
-                ("command", Canon::Str("review".into())),
-                ("status", Canon::Str("ok".into())),
-                ("done", canon_int(done.len())),
-                ("blockers", canon_int(0)),
-                ("next", canon_int(1)),
+                ("command", Canon::Str(event.command.into())),
+                ("status", Canon::Str(event.status.into())),
+                ("done", canon_int(usize::try_from(event.done).ok()?)),
+                ("blockers", canon_int(usize::try_from(event.blockers).ok()?)),
+                ("next", canon_int(usize::try_from(event.next).ok()?)),
             ],
         );
     }
-    ok(stdout, 0)
+    let stdout = if printed { lines } else { finished.stdout };
+    ok(printable(stdout)?, 0)
 }
 
 /// `report.CSS`, byte for byte.

@@ -3,8 +3,9 @@
 //!
 //! Python's `cmd_metrics_field` (`src/careerbrew/cli.py`) and `field.py`
 //! are the reference; `careerbrew_reports::field::compute` holds the totals.
-//! The handler serves a run only when:
-//! - redaction terms can be read and no team layer can change the time baselines;
+//! Every input ends here. The report is built only when (else exit 1 with
+//! one sentence):
+//! - redaction terms and team layers can be read;
 //! - `field-salt` reads as printable ASCII, or is missing: then it writes a
 //!   new random one, as Python does, after the last refusal;
 //! - the host name is printable ASCII;
@@ -37,16 +38,31 @@ pub const STEP: super::Step = super::Step {
     run,
 };
 
-/// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
+/// A damaged record or an odd machine state ends here, before any report.
+pub const FIELD_REFUSED: &str = "The field report cannot be built, so check settings.yaml, logs/events.jsonl, field-salt and out/field.json with careerbrew data show.";
+
+/// Runs one of `COMMANDS`.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.team_defaults_present() || !ctx.root.is_absolute() {
+    if name != "metrics.field" {
+        return None;
+    }
+    report(args, ctx).or_else(|| {
+        Some(Outcome {
+            stdout: format!("error: {FIELD_REFUSED}\n"),
+            stderr: String::new(),
+            code: 1,
+            emit_event: true,
+        })
+    })
+}
+
+fn report(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    // Team layers hold no time baseline, so only unreadable ones stop.
+    if ctx.team_layers().is_none() || !ctx.root.is_absolute() {
         return None;
     }
     let terms = ctx.say_terms()?;
-    let out = match name {
-        "metrics.field" => field(args, ctx),
-        _ => None,
-    }?;
+    let out = field(args, ctx)?;
     if args.flag("json") {
         return Some(out);
     }
@@ -354,12 +370,12 @@ fn field_text(data: &Pairs, path: &str) -> Option<String> {
     let line = format!(
         "field {machine}: {runs} run(s) since {since}, {rate}, {saved} min saved; wrote {path}"
     );
-    printable(&line).then(|| format!("{line}\n"))
+    super::unowned::printable(format!("{line}\n"))
 }
 
 fn field(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = ctx.root.to_str()?;
-    if !plain_path_text(root) || !printable(root) {
+    if !plain_path_text(root) {
         return None;
     }
     let vault = vault_context()?;

@@ -346,19 +346,11 @@ fn the_first_run_makes_a_machine_id() {
     assert!(native.stdout.contains(&format!("\"machine_id\": \"{id}\"")));
 }
 
+/// Inputs that once went to Python, compared with it (#1838).
 #[test]
-fn metrics_weekly_refuses_what_it_cannot_prove() {
+fn metrics_weekly_answers_what_went_to_python() {
     strict(NOW);
     let cases: &[(&'static str, (&'static str, &'static str))] = &[
-        // A naive stamp Python compares with the aware clock (TypeError).
-        (
-            "weekly-naive",
-            (
-                "tutor/card-reviews.jsonl",
-                "{\"card\": \"c1\", \"rating\": \"good\", \"at\": \"2026-11-16T08:00:00\"}\n",
-            ),
-        ),
-        // A dream company: `interview.find_company` reads research files.
         (
             "weekly-strategy",
             (
@@ -366,6 +358,36 @@ fn metrics_weekly_refuses_what_it_cannot_prove() {
                 "{\"tiers\": {\"dream\": [{\"company\": \"Example Shop\"}]}}\n",
             ),
         ),
+        ("weekly-gap", ("tutor/gap-items.yaml", "items: []\n")),
+        (
+            "weekly-non-ascii",
+            (
+                "jobs/applications.jsonl",
+                "{\"company\": \"Stra\\u00dfe Caf\\u00e9 GmbH\", \"tier\": \"practice\", \"stage\": \"screen\", \"at\": \"2026-11-05T10:00:00+00:00\", \"origin\": \"user\"}\n",
+            ),
+        ),
+        ("weekly-term", ("sensitive-terms.txt", "nothing\n")),
+        // A naive stamp Python compares with the aware clock (TypeError):
+        // both sides leave the review metric out.
+        (
+            "weekly-naive",
+            (
+                "tutor/card-reviews.jsonl",
+                "{\"card\": \"c1\", \"rating\": \"good\", \"at\": \"2026-11-16T08:00:00\"}\n",
+            ),
+        ),
+    ];
+    for (id, extra) in cases {
+        let home = bare_home(id, &[SETTINGS, PLAIN, ID, *extra]);
+        same(&home, &["metrics", "weekly"], id);
+    }
+}
+
+/// A file the app never writes stops the run before the first write.
+#[test]
+fn metrics_weekly_refuses_a_damaged_home() {
+    strict(NOW);
+    let cases: &[(&'static str, (&'static str, &'static str))] = &[
         // A bool metric value: Python counts it as a number.
         (
             "weekly-bool",
@@ -374,23 +396,8 @@ fn metrics_weekly_refuses_what_it_cannot_prove() {
                 "{\"metric\": \"promo_coverage\", \"value\": true, \"at\": \"2026-11-19T10:00:00+00:00\"}\n",
             ),
         ),
-        // Generated tutor items.
-        (
-            "weekly-gap",
-            ("tutor/gap-items.yaml", "items: []\n"),
-        ),
-        // A machine id file with no id: Python rewrites it.
+        // A machine id file with no id.
         ("weekly-no-id", ("metrics-share.json", "{}\n")),
-        // A non-ASCII company name: `company_key` casefolds it (issue 875).
-        (
-            "weekly-non-ascii",
-            (
-                "jobs/applications.jsonl",
-                "{\"company\": \"Stra\\u00dfe\", \"tier\": \"practice\", \"stage\": \"screen\", \"at\": \"2026-11-05T10:00:00+00:00\", \"origin\": \"user\"}\n",
-            ),
-        ),
-        // A sensitive term that matches the closing note.
-        ("weekly-term", ("sensitive-terms.txt", "nothing\n")),
     ];
     for (id, extra) in cases {
         let mut head = vec![SETTINGS, PLAIN];
@@ -400,17 +407,16 @@ fn metrics_weekly_refuses_what_it_cannot_prove() {
         head.push(*extra);
         let home = bare_home(id, &head);
         let native = observe(&home, &["metrics", "weekly"], &Side::Native);
-        assert_eq!(native.code, Some(64), "{id}: served natively");
-        assert!(native.stdout.is_empty(), "{id}");
+        assert_eq!(native.code, Some(1), "{id}");
+        assert!(
+            native.stdout.starts_with("error: The weekly metrics"),
+            "{id}: {}",
+            native.stdout
+        );
         assert!(
             !home.data.join("review.jsonl").exists(),
             "{id}: a refusal wrote a review row"
         );
-        // Python writes a random machine id for the no-id case, so two
-        // Python runs differ; the native refusal is checked above.
-        if *id != "weekly-no-id" {
-            assert_same(&home, &["metrics", "weekly"], false, id);
-        }
     }
 }
 
@@ -527,7 +533,11 @@ fn weekly_metrics_declines_protected_and_linked_destinations_before_writing() {
             .env("CAREERBREW_METRICS_DIR", &dir)
             .output()
             .unwrap();
-        assert_eq!(run.status.code(), Some(64), "{dir:?}: {run:?}");
+        assert_eq!(run.status.code(), Some(1), "{dir:?}: {run:?}");
+        assert!(
+            run.stdout.starts_with(b"error: The weekly metrics"),
+            "{dir:?}"
+        );
         assert_eq!(fs::read(&review).ok(), before);
         assert_eq!(fs::read_to_string(&original).unwrap(), "synthetic original");
         assert!(!protected.join("new").exists());
