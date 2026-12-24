@@ -15,7 +15,8 @@
 //!   not a number, a day not `YYYY-MM-DD`);
 //! - a bet's path is not absolute, or a folder name holds a control
 //!   character;
-//! - a `TASKS.md` is not UTF-8 or holds a rare line break;
+//! - a `TASKS.md` or a task backend file is not UTF-8 or holds a rare line
+//!   break, or `gh` answers JSON Python would raise on;
 //! - a commit stamp is not strict ISO;
 //! - the data root is not a plain absolute path.
 use super::rust14::{get, read_yaml};
@@ -40,6 +41,7 @@ struct Bet {
     state: String,
     kind: String,
     path: String,
+    origin: Option<Canon>,
     lack: Vec<&'static str>,
     decided: usize,
 }
@@ -379,18 +381,172 @@ fn outcomes_since(path: &str, since: &chrono::DateTime<chrono::FixedOffset>) -> 
     Some(n)
 }
 
+/// `indie_dashboard.task_backend`: the declared backend and repository.
+/// None refuses a config file Python would raise on.
+fn task_backend(path: &str) -> Option<(String, String)> {
+    let known = |v: &str| matches!(v, "tasks-md" | "github-issues" | "jira");
+    for name in ["Agentfile.yaml", ".agents/tasks.config.yaml"] {
+        let file = Path::new(path).join(name);
+        if !file.is_file() {
+            continue;
+        }
+        let text = std::fs::read_to_string(&file).ok()?;
+        let data = match careerbrew_vault::json_yaml::yaml_read(&text) {
+            Ok(data) => data,
+            // Python skips a file that is not YAML.
+            Err(_) if careerbrew_vault::json_yaml::yaml_error_line(&text).is_some() => continue,
+            Err(_) => return None,
+        };
+        if !matches!(data, Canon::Map(_)) {
+            continue;
+        }
+        if let Some(value) = str_of(key(&data, "task_backend")).filter(|v| known(v)) {
+            let repo = str_of(key(&data, "repo")).unwrap_or_default();
+            return Some((value.to_owned(), repo.to_owned()));
+        }
+    }
+    let file = Path::new(path).join(".tasksmd.json");
+    if file.is_file() {
+        let text = std::fs::read_to_string(&file).ok()?;
+        if let Ok(serde_json::Value::Object(data)) = serde_json::from_str(&text) {
+            let value = data
+                .get("task_backend")
+                .filter(|v| !v.is_null() && v.as_str() != Some(""))
+                .or_else(|| data.get("backend"));
+            if let Some(value) = value.and_then(|v| v.as_str()).filter(|v| known(v)) {
+                return Some((value.to_owned(), String::new()));
+            }
+        }
+    }
+    Some(("tasks-md".to_owned(), String::new()))
+}
+
+/// `indie_dashboard.slug`: `owner/name` of a GitHub origin, or "".
+fn slug(origin: &str) -> Option<String> {
+    let re =
+        regex::Regex::new(r"github\.com[:/]([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?\n?$")
+            .ok()?;
+    Some(
+        re.captures(origin)
+            .map(|m| format!("{}/{}", &m[1], &m[2]))
+            .unwrap_or_default(),
+    )
+}
+
+/// `gh`'s standard output; None for a missing, failing or slow `gh`.
+fn gh_output(args: &[&str]) -> Option<String> {
+    use std::io::Read;
+    use std::process::{Command, Stdio};
+    let mut child = Command::new("gh")
+        .args(args)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let mut pipe = child.stdout.take()?;
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let read = pipe.read_to_end(&mut bytes);
+        let _ = send.send(read.ok().map(|_| bytes));
+    });
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    let status = loop {
+        if let Some(status) = child.try_wait().ok()? {
+            break status;
+        }
+        if std::time::Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    let left = deadline.saturating_duration_since(std::time::Instant::now());
+    let bytes = receive.recv_timeout(left).ok()??;
+    status.success().then(|| String::from_utf8(bytes).ok())?
+}
+
+/// `indie._issue_action`: None refuses an answer Python would raise on.
+fn issue_action(repo: &str, bet: &str) -> Option<(&'static str, String)> {
+    let unavailable = Some((
+        "plan",
+        "check the GitHub task queue for this bet".to_owned(),
+    ));
+    let repo_shape = regex::Regex::new(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\n?$").ok()?;
+    if !repo_shape.is_match(repo) {
+        return unavailable;
+    }
+    let url = format!("repos/{repo}/issues?state=open&labels=tasks.md&per_page=100");
+    let Some(pages) = gh_output(&[
+        "api",
+        "--hostname",
+        "github.com",
+        "--paginate",
+        "--slurp",
+        &url,
+    ])
+    .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok()) else {
+        return unavailable;
+    };
+    let blocked = regex::Regex::new(r"(?m)^- \*\*Blocked(?: by)?\*\*:").ok()?;
+    let task = regex::Regex::new(r"(?m)^- \*\*ID\*\*: ([a-zA-Z0-9_-]+)\s*$").ok()?;
+    let tag = regex::Regex::new(r"(?m)^- \*\*Bet\*\*: (\S+)\s*$").ok()?;
+    let mut choices = Vec::new();
+    for page in pages.as_array()? {
+        for issue in page.as_array()? {
+            let labels: Vec<&str> = issue
+                .get("labels")?
+                .as_array()?
+                .iter()
+                .map(|label| label.get("name")?.as_str())
+                .collect::<Option<_>>()?;
+            let body = match issue.get("body")? {
+                serde_json::Value::Null => "",
+                serde_json::Value::String(text) => text,
+                _ => return None,
+            };
+            if issue.get("pull_request").is_some()
+                || labels.contains(&"blocked")
+                || blocked.is_match(body)
+            {
+                continue;
+            }
+            let priority = (0..4)
+                .map(|i| format!("P{i}"))
+                .find(|p| labels.contains(&format!("priority/{p}").as_str()))
+                .unwrap_or_else(|| "Z".to_owned());
+            let number = issue.get("number")?.as_u64()?;
+            let id = task
+                .captures(body)
+                .map_or_else(|| number.to_string(), |m| m[1].to_owned());
+            let other = tag.captures(body).is_none_or(|m| &m[1] != bet);
+            choices.push((other, priority, number, id));
+        }
+    }
+    Some(match choices.into_iter().min() {
+        Some((_, _, number, id)) => ("task", format!("deliver task {id} in issue #{number}")),
+        None => (
+            "plan",
+            "no open unblocked issue: add the next task for this bet, or pause the bet".to_owned(),
+        ),
+    })
+}
+
 /// `indie.next_action`: (kind, do).
-fn next_action(path: &str, bet: &str) -> Option<(&'static str, String)> {
-    // Python resolves declared task backends and reads GitHub issue queues.
-    if [
-        "Agentfile.yaml",
-        ".agents/tasks.config.yaml",
-        ".tasksmd.json",
-    ]
-    .iter()
-    .any(|name| Path::new(path).join(name).is_file())
-    {
-        return None;
+fn next_action(path: &str, bet: &str, origin: Option<&Canon>) -> Option<(&'static str, String)> {
+    let (backend, declared) = task_backend(path)?;
+    if backend == "github-issues" {
+        let repo = if declared.is_empty() {
+            match origin {
+                None => String::new(),
+                Some(Canon::Str(origin)) => slug(origin)?,
+                Some(_) => return None,
+            }
+        } else {
+            declared
+        };
+        return issue_action(&repo, bet);
     }
     let Ok(bytes) = std::fs::read(format!("{path}/TASKS.md")) else {
         return Some((
@@ -586,6 +742,7 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             state,
             kind,
             path,
+            origin: key(b, "origin").cloned(),
             lack,
             decided,
         });
@@ -722,7 +879,7 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 );
             }
             row.recent = recent;
-            let (kind, act) = next_action(&b.path, id)?;
+            let (kind, act) = next_action(&b.path, id, b.origin.as_ref())?;
             row.next_kind = kind;
             row.next_do = act;
         }

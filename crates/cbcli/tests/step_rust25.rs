@@ -1251,6 +1251,99 @@ fn git_repo(home: &Home, folder: &str, origin: Option<&str>) {
 }
 
 #[test]
+fn indie_run_reads_declared_issue_queues_as_python_does() {
+    strict(NOW);
+    // Route key: "indie.run".
+    let mut home = prepare_setup(&Setup {
+        id: "run-issues",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nrun_pages: false\nindie_roots: /nonexistent/roots\n",
+            ),
+        ],
+    });
+    let issue = |number: u32, labels: &str, body: &str| {
+        format!(r#"{{"number":{number},"labels":[{labels}],"body":{body}}}"#)
+    };
+    let page = [
+        issue(3, r#"{"name":"priority/P2"}"#, r#""- **ID**: later""#),
+        issue(
+            5,
+            r#"{"name":"priority/P3"}"#,
+            r#""- **ID**: mine\r\n- **Bet**: queue\r\n""#,
+        ),
+        issue(1, r#"{"name":"blocked"}"#, "null"),
+        issue(2, "", r#""- **Blocked by**: x""#),
+        issue(4, "", "null"),
+    ]
+    .join(",");
+    common::fake_tools(
+        &mut home,
+        &[(
+            "gh",
+            &format!(
+                "case \"$*\" in\n*repos/me/broken/*) exit 1;;\n*repos/me/empty/*) echo '[[]]';;\n*) cat <<'JSON'\n[[{page}]]\nJSON\n;;\nesac"
+            ),
+        )],
+    );
+    let mut bets = String::from("bets:\n");
+    for (bet, origin, file, config) in [
+        (
+            "queue",
+            Some("git@github.com:me/queue.git"),
+            "Agentfile.yaml",
+            "task_backend: github-issues\n",
+        ),
+        (
+            "other",
+            Some("https://github.com/me/other"),
+            ".tasksmd.json",
+            "{\"backend\": \"github-issues\"}",
+        ),
+        (
+            "empty",
+            None,
+            ".agents/tasks.config.yaml",
+            "task_backend: github-issues\nrepo: me/empty\n",
+        ),
+        (
+            "broken",
+            None,
+            "Agentfile.yaml",
+            "task_backend: github-issues\nrepo: me/broken\n",
+        ),
+        (
+            "noslug",
+            None,
+            "Agentfile.yaml",
+            "task_backend: github-issues\n",
+        ),
+        ("plainfile", None, "Agentfile.yaml", "task_backend: jira\n"),
+        ("notyaml", None, "Agentfile.yaml", "a: [\n"),
+    ] {
+        let folder = home.data.join("repos").join(bet);
+        bets.push_str(&format!(
+            "  {bet}:\n    path: {}\n    state: active\n",
+            folder.display()
+        ));
+        if let Some(origin) = origin {
+            bets.push_str(&format!("    origin: {origin}\n"));
+        }
+        plant(&home, &format!("repos/{bet}/{file}"), config);
+        plant(
+            &home,
+            &format!("repos/{bet}/TASKS.md"),
+            "## P1\n\n- [ ] one\n  - **ID**: from-file\n",
+        );
+    }
+    plant(&home, "indie/bets.yaml", &bets);
+    assert_same(&home, &["indie", "run"], true, "indie.run issue queues");
+}
+
+#[test]
 fn indie_scan_matches_python() {
     strict(NOW);
     // Route key: "indie.scan".
