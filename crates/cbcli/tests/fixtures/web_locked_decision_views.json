@@ -178,7 +178,13 @@
       "work/projects.yaml": "projects:\n  late:\n    title: Send a synthetic update\n    kind: promise\n    promise: {due: 2026-11-19, to: Synthetic reader, steps: {research: true}}\n    sources: [{kind: url, ref: 'https://example.com/follow-up'}]\n  later:\n    title: Review a synthetic draft\n    kind: promise\n    promise: {due: '2026-11-25'}\n"
     },
     "status": 200,
-    "events": [],
+    "events": [
+      {
+        "event": "web.view",
+        "route": "promises",
+        "story": "us-89"
+      }
+    ],
     "answer": {
       "promises": [
         {

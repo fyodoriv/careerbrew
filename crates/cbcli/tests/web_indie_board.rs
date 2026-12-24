@@ -297,6 +297,21 @@ esac
         bet.remove(key);
     }
     fs::write(bets, data.to_string()).unwrap();
+    // The first read had the same inputs. The recorded answers start cold.
+    let first_key = [
+        json!("indie-dashboard"),
+        json!(1),
+        json!("sample-live"),
+        json!("https://github.com/sample/work.git"),
+        json!(repo),
+        json!(head),
+        json!(""),
+        json!(""),
+        json!(""),
+        json!(true),
+    ]
+    .map(|value| careerbrew_setup::value::to_canon(&value));
+    fs::remove_file(careerbrew_vault::helpers::cache_path(root, &first_key).unwrap()).unwrap();
     compare_active(state, request, root, &red);
     std::env::remove_var("CAREERBREW_SYNTHETIC_GITHUB");
     std::env::remove_var("CAREERBREW_HTTP_FIXTURES");
@@ -304,7 +319,7 @@ esac
     std::env::set_var("PATH", old_path);
     assert_eq!(
         fs::read_to_string(tools.join("calls")).unwrap(),
-        "1\n1\n1\n"
+        "1\n1\n1\n1\n"
     );
 }
 
