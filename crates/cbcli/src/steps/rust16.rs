@@ -759,12 +759,12 @@ fn question_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 /// The owner's JSON keeps the persisted field order, then adds the day and age.
-fn question_history_json(root: &Path, rows: &[Value]) -> Option<Outcome> {
+pub(super) fn question_view_records(root: &Path, rows: &[Value]) -> Option<Vec<Canon>> {
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     let mut days = std::collections::BTreeMap::new();
-    let mut stdout = String::from("{\"questions\": [");
-    for (index, row) in rows.iter().enumerate() {
+    let mut records = Vec::with_capacity(rows.len());
+    for row in rows {
         let day = row.get("day")?.as_str()?;
         let saved = match days.entry(day) {
             std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
@@ -803,10 +803,18 @@ fn question_history_json(root: &Path, rows: &[Value]) -> Option<Outcome> {
         if !plain_canon(&record) || careerbrew_setup::value::from_canon(&record) != *row {
             return None;
         }
+        records.push(record);
+    }
+    Some(records)
+}
+
+fn question_history_json(root: &Path, rows: &[Value]) -> Option<Outcome> {
+    let mut stdout = String::from("{\"questions\": [");
+    for (index, record) in question_view_records(root, rows)?.iter().enumerate() {
         if index != 0 {
             stdout.push_str(", ");
         }
-        canon_json(&record, &mut stdout)?;
+        canon_json(record, &mut stdout)?;
     }
     stdout.push_str("]}\n");
     Some(out(stdout, 0))
@@ -904,7 +912,7 @@ pub(super) fn plain_canon(value: &Canon) -> bool {
 /// `json.dumps(value)` (default separators, `ensure_ascii`) of a value
 /// `plain_canon` accepts, with each map's keys in stored order, as
 /// `json.loads` keeps them.
-fn canon_json(value: &Canon, out: &mut String) -> Option<()> {
+pub(super) fn canon_json(value: &Canon, out: &mut String) -> Option<()> {
     match value {
         Canon::List(items) => {
             out.push('[');

@@ -1543,6 +1543,33 @@ fn day_question_recheck_matches_python() {
     }
 }
 
+#[test]
+fn question_recheck_with_a_plugin_grant_matches_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "question-recheck-grant",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: CARRIED,
+    });
+    for args in [
+        &["day", "question", "recheck"][..],
+        &["day", "question", "recheck", "--json"],
+    ] {
+        assert!(assert_same(
+            &home,
+            args,
+            true,
+            "recheck with business reading grant"
+        ));
+    }
+    let result = observe(
+        &home,
+        &["day", "question", "recheck", "--json"],
+        &Side::Native,
+    );
+    assert!(result.stdout.contains("synth ask"), "{result:?}");
+}
+
 const PAGES_OFF: &[(&str, &str)] = &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")];
 
 const PAGES_OFF_STEPS: &[(&str, &str)] = &[

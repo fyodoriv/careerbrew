@@ -12877,3 +12877,5 @@ Opening a work session decides whether to show the project brief before changing
 Adding a teammate uses the installed read grant for its confirmation and keeps plugin terms redacted.
 
 Authorized question lists preserve all fields in JSON, and closing a question uses the same writer with or without a read grant.
+
+Question recheck retains the persisted JSON field order for authorized readers and checks the stored question shapes before writing.

@@ -89,12 +89,16 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let show_questions = name == "day.question.recheck" && ctx.terminal_write()?;
+    let show_questions = name == "day.question.recheck" && ctx.business_visibility()?;
+    if show_questions && !args.flag("json") && !super::unowned::utf8_stdout() {
+        return None;
+    }
     let started = Instant::now();
     if !context_ok(ctx) || !event_version_ok() {
         return None;
     }
-    if name != "work.session.open" && ctx.plugins_grant_business() {
+    if !matches!(name, "work.session.open" | "day.question.recheck") && ctx.plugins_grant_business()
+    {
         return None;
     }
     // Session operations and the active-day check do not build the plan.
@@ -2360,9 +2364,11 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String], show: bool) -> O
     carried_days_ok(root)?;
     let day = careerbrew_workday::today();
     let open = questions::open_records(root, day).ok()?;
-    if show && args.flag("json") && !open.is_empty() {
-        return None;
-    }
+    let owner_records = if show && args.flag("json") {
+        Some(super::rust16::question_view_records(root, &open)?)
+    } else {
+        None
+    };
     for q in &open {
         if show {
             super::rust16::question_text(q)?;
@@ -2408,7 +2414,27 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String], show: bool) -> O
             if index > 0 {
                 text.push_str(", ");
             }
-            asked_json(q, q["state"].as_str()?, q["why"].as_str()?, &mut text)?;
+            if let Some(records) = &owner_records {
+                let record = records.iter().find(|record| {
+                    matches!(get(record, "id"), Some(Canon::Str(id)) if q["id"].as_str() == Some(id))
+                });
+                let Some(Canon::Map(mut fields)) = record.cloned() else {
+                    return Some(super::recovery("a question changed during recheck; review the saved questions before retrying"));
+                };
+                for key in ["state", "why"] {
+                    fields.push((
+                        Canon::Str(key.into()),
+                        careerbrew_setup::value::to_canon(&q[key]),
+                    ));
+                }
+                if super::rust16::canon_json(&Canon::Map(fields), &mut text).is_none() {
+                    return Some(super::recovery(
+                        "could not print the rechecked questions; review the saved questions",
+                    ));
+                }
+            } else {
+                asked_json(q, q["state"].as_str()?, q["why"].as_str()?, &mut text)?;
+            }
         }
         text.push_str("], \"dropped\": [");
         for (index, q) in dropped.iter().enumerate() {
