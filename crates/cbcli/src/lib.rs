@@ -57,8 +57,8 @@ fn unsupported(args: &[String], reg: &registry::Registry) -> Outcome {
 }
 
 /// The groups whose subcommand argparse stores as `action`; the rest say
-/// `sub`, and the root says `cmd`.
-const ACTION_GROUPS: [&str; 15] = [
+/// `sub`.
+const ACTION_GROUPS: [&str; 16] = [
     "settings",
     "config",
     "learn replay",
