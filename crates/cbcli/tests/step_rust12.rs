@@ -247,7 +247,7 @@ fn learn_note_refuses_what_it_cannot_repeat() {
         true,
         "learn.note unknown project",
     );
-    let refused = [
+    let served = [
         // `Path.read_text` turns `\r\n` into `\n`.
         vec!["learn", "note", "alpha", "01-core.md", "--set", crlf],
         // Python's errors (exit 2) and its own messages.
@@ -257,11 +257,16 @@ fn learn_note_refuses_what_it_cannot_repeat() {
         // `if a.set:` reads an empty value as no value: a read of a missing note.
         vec!["learn", "note", "alpha", "missing.md", "--set", ""],
     ];
-    for args in refused {
-        assert!(
-            !assert_same(&home, &args, false, "learn.note refusal"),
-            "{args:?} was served"
-        );
+    let typo = in_home(&home, "in/no-such.md");
+    let typo = typo.to_str().unwrap();
+    for args in [
+        &["learn", "note", "alpha", "01-core.md", "--set", typo][..],
+        &["learn", "note", "nobody", "01-core.md", "--set", crlf],
+    ] {
+        assert_same(&home, args, true, "learn.note mistake");
+    }
+    for args in served {
+        assert_same(&home, &args, true, "learn.note input");
     }
 }
 
@@ -407,26 +412,31 @@ fn learn_status_and_next_refuse_what_they_cannot_repeat() {
     for args in [&["learn", "status", "nobody"], &["learn", "next", "nobody"]] {
         assert_same(&home, args, true, "learn.status/next unknown project");
     }
-    let refused: [&[&str]; 3] = [
-        // `json.dumps(..., indent=2)` keeps insertion order; not ported.
-        &["learn", "status", "alpha", "--json"],
-        &["learn", "next", "alpha", "--json"],
-        &["learn", "status", "alpha", "extra"],
-    ];
-    for args in refused {
-        assert!(
-            !assert_same(&home, args, false, "learn.status/next refusal"),
-            "{args:?} was served"
+    assert!(
+        !assert_same(
+            &home,
+            &["learn", "status", "alpha", "extra"],
+            false,
+            "learn.status usage"
+        ),
+        "served"
+    );
+    // Ties between equally weak sections follow their first appearance.
+    let unsorted = learn_home("next-unsorted", UNSORTED, &[], None);
+    for (home, label) in [(&home, "pretests"), (&unsorted, "unsorted")] {
+        for args in [
+            &["learn", "status", "alpha", "--json"],
+            &["learn", "next", "alpha", "--json"],
+        ] {
+            assert_same(home, args, true, &format!("learn json {label}"));
+        }
+        assert_same(
+            home,
+            &["learn", "next", "alpha"],
+            true,
+            &format!("learn.next {label}"),
         );
     }
-    // The learn crate breaks ties between sections by name, Python by order.
-    let unsorted = learn_home("next-unsorted", UNSORTED, &[], None);
-    assert_same(
-        &unsorted,
-        &["learn", "next", "alpha"],
-        false,
-        "learn.next unsorted sections",
-    );
 }
 
 /// Python prints each line through `privacy.redact` (`say`). With terms in

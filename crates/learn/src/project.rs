@@ -986,7 +986,13 @@ pub fn next_step(root: &Path, project: &str, at: Option<DateTime<FixedOffset>>) 
                 },
             );
     }
-    let mut sections = weak.keys().cloned().collect::<Vec<_>>();
+    let mut sections: Vec<String> = Vec::new();
+    for concept in &concepts {
+        let section = text(field(concept, "section"));
+        if !sections.contains(&section) {
+            sections.push(section);
+        }
+    }
     sections.sort_by(|left, right| {
         let average = |id: &String| weak[id].iter().sum::<f64>() / weak[id].len() as f64;
         average(left)

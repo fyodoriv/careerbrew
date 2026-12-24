@@ -19,6 +19,7 @@
 //! `concepts_ok` names.
 use super::{Ctx, Said};
 use crate::args::Parsed;
+use crate::registry::Json;
 use crate::{events, Outcome};
 use careerbrew_learn::project as lp;
 use careerbrew_vault::canon::Canon;
@@ -270,6 +271,149 @@ fn list(ctx: &Ctx) -> Option<Outcome> {
     done(out.stdout)
 }
 
+/// A JSON value with no objects, as the registry writes it.
+fn json_of(value: &Value) -> Option<Json> {
+    Some(if value.is_null() {
+        Json::Null
+    } else if let Some(flag) = value.as_bool() {
+        Json::Bool(flag)
+    } else if let Some(number) = value.as_u64() {
+        Json::Number(number.to_string())
+    } else if let Some(number) = value.as_i64() {
+        Json::Number(number.to_string())
+    } else if let Some(number) = value.as_f64() {
+        Json::Number(careerbrew_projects::python_float(number))
+    } else if let Some(text) = value.as_str() {
+        Json::Str(text.to_owned())
+    } else {
+        Json::Array(
+            value
+                .as_array()?
+                .iter()
+                .map(json_of)
+                .collect::<Option<_>>()?,
+        )
+    })
+}
+
+/// A YAML value as `json.dumps` writes it, keys in file order.
+fn json_of_canon(value: &Canon) -> Option<Json> {
+    Some(match value {
+        Canon::Null => Json::Null,
+        Canon::Bool(flag) => Json::Bool(*flag),
+        Canon::Int(number) => Json::Number(number.to_string()),
+        Canon::Str(text) => Json::Str(text.clone()),
+        Canon::List(items) => Json::Array(items.iter().map(json_of_canon).collect::<Option<_>>()?),
+        Canon::Map(_) => Json::Object(
+            str_map(value)?
+                .into_iter()
+                .map(|(key, value)| Some((key.to_owned(), json_of_canon(value)?)))
+                .collect::<Option<_>>()?,
+        ),
+        _ => return None,
+    })
+}
+
+/// `json.dumps(value, indent=2)`. No string holds a raw newline, so only
+/// the indent of `py_dumps` needs doubling.
+fn dumps_two(value: &Json) -> String {
+    let mut out = String::new();
+    for line in crate::render::py_dumps(value).split('\n') {
+        let indent = line.len() - line.trim_start_matches(' ').len();
+        out.push_str(&line[..indent]);
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
+}
+
+/// The dict `project.status` returns, in its key order.
+fn status_json(st: &Value, order: &[String]) -> Option<String> {
+    let sections = st.get("sections")?.as_object()?;
+    let mut rows = Vec::new();
+    for name in order {
+        let row = sections.get(name)?;
+        let fields = ["concepts", "mastered", "remaining", "known_pct"]
+            .iter()
+            .map(|key| Some(((*key).to_owned(), json_of(row.get(*key)?)?)))
+            .collect::<Option<Vec<_>>>()?;
+        rows.push((name.clone(), Json::Object(fields)));
+    }
+    let mut sections = Some(Json::Object(rows));
+    let fields = [
+        "project",
+        "concepts",
+        "mastered",
+        "sections",
+        "taught",
+        "scheduled_share",
+        "due_reviews",
+        "due_retests",
+        "retention_7d",
+        "retest_retained_7d",
+        "brier",
+        "answers",
+        "sources",
+        "stale",
+    ]
+    .iter()
+    .map(|key| {
+        let value = if *key == "sections" {
+            sections.take()?
+        } else {
+            json_of(st.get(*key)?)?
+        };
+        Some(((*key).to_owned(), value))
+    })
+    .collect::<Option<Vec<_>>>()?;
+    Some(dumps_two(&Json::Object(fields)))
+}
+
+/// The dict `next_step` returns. The question and the cites are the
+/// concept's own values, in the order its file writes them.
+fn step_json(root: &Path, slug: &str, step: &Value) -> Option<String> {
+    let plain = |key: &str| Some((key.to_owned(), json_of(step.get(key)?)?));
+    let mut fields = vec![plain("mode")?, plain("why")?];
+    if let Some(id) = str_of(step, "concept") {
+        for key in ["concept", "section", "title", "level"] {
+            fields.push(plain(key)?);
+        }
+        let path = root.join("learn").join(slug).join("concepts.yaml");
+        let doc = careerbrew_vault::transfer::Context::from_env()
+            .ok()?
+            .store()
+            .read_yaml(&path, Canon::Null, false)
+            .ok()?;
+        let top = str_map(&doc)?;
+        let Canon::List(concepts) = lookup(&top, "concepts")? else {
+            return None;
+        };
+        let concept = concepts
+            .iter()
+            .filter_map(str_map)
+            .find(|row| matches!(lookup(row, "id"), Some(Canon::Str(known)) if known == id))?;
+        let asked = step.get("question")?;
+        let (prompt, level) = (str_of(asked, "prompt")?, str_of(asked, "bloom")?);
+        let Canon::List(questions) = lookup(&concept, "questions")? else {
+            return None;
+        };
+        // The first question with this level and prompt: the stable sort of
+        // `_step` keeps file order among equal levels.
+        let question = questions.iter().find(|question| {
+            str_map(question).is_some_and(|row| {
+                matches!(lookup(&row, "bloom"), Some(Canon::Str(b)) if b == level)
+                    && matches!(lookup(&row, "prompt"), Some(Canon::Str(p)) if p == prompt)
+            })
+        })?;
+        fields.push(("question".to_owned(), json_of_canon(question)?));
+        fields.push((
+            "cites".to_owned(),
+            json_of_canon(lookup(&concept, "cites")?)?,
+        ));
+    }
+    Some(dumps_two(&Json::Object(fields)))
+}
+
 /// The checks `project.note` makes before it reads or writes, so that a
 /// refusal never follows a write: the project exists, and the note path is
 /// plain (no empty, `.` or `..` part, ends in `.md`).
@@ -286,8 +430,31 @@ fn note(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return Some(outcome);
         }
     }
-    if !key_present() {
+    let plaintext = careerbrew_vault::transfer::Context::from_env()
+        .is_ok_and(|ctx| !ctx.store().encryption_enabled());
+    if !(plaintext || key_present()) {
         return None;
+    }
+    if let Some(source) = set {
+        // A mistyped `--set` file is Python's first error, for a path that
+        // `str(Path(..))` prints as typed.
+        let printed = !source.contains("//")
+            && !source.ends_with('/')
+            && !source.starts_with("./")
+            && !source.contains("/./")
+            && !source.chars().any(char::is_control);
+        if printed && matches!(Path::new(source).try_exists(), Ok(false)) {
+            return ctx.python_error(
+                "learn.note",
+                "filenotfounderror",
+                &format!("[Errno 2] No such file or directory: {}", py_repr(source)),
+            );
+        }
+        if Path::new(source).is_file() {
+            if let Some(outcome) = unknown_project(ctx, "learn.note", project) {
+                return Some(outcome);
+            }
+        }
     }
     let slug = lp::slug(project);
     let manifest = careerbrew_learn::read_json(
@@ -298,12 +465,23 @@ fn note(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     .ok()?;
     manifest.as_object().filter(|rows| !rows.is_empty())?;
     let rel = given.trim_matches('/');
-    if rel.is_empty()
-        || !rel.ends_with(".md")
-        || rel.contains('\0')
-        || rel
-            .split('/')
-            .any(|part| part.is_empty() || part == "." || part == "..")
+    if rel.contains('\0') {
+        return None;
+    }
+    // `cmd_learn_note` reads the `--set` file first: a bad path is the
+    // error only after that read works.
+    if (!rel.ends_with(".md") || rel.split('/').any(|part| part == ".."))
+        && set.is_none_or(|source| Path::new(source).is_file())
+    {
+        return ctx.python_error(
+            "learn.note",
+            "valueerror",
+            "a note path is relative and ends in .md, e.g. 01-overview/data-flow.md",
+        );
+    }
+    if rel
+        .split('/')
+        .any(|part| part.is_empty() || part == "." || part == "..")
     {
         return None;
     }
@@ -335,10 +513,10 @@ fn note(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
             let bytes = std::fs::read(source).ok()?;
             // `Path.read_text` turns `\r\n` and `\r` into `\n`.
-            if bytes.contains(&b'\r') {
-                return None;
-            }
-            let text = String::from_utf8(bytes).ok()?;
+            let text = String::from_utf8(bytes)
+                .ok()?
+                .replace("\r\n", "\n")
+                .replace('\r', "\n");
             lp::note(root, project, rel, Some(&text)).ok()?;
             if consume {
                 // After the write: a failure here sends the run to Python,
@@ -349,6 +527,13 @@ fn note(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             done(format!("saved note {given}\n"))
         }
         None => {
+            if !target.exists() {
+                return ctx.python_error(
+                    "learn.note",
+                    "filenotfounderror",
+                    &format!("no note {rel} in {project}"),
+                );
+            }
             if !target.is_file() {
                 return None;
             }
@@ -589,9 +774,6 @@ fn study_shape(root: &Path, slug: &str) -> Option<Vec<Value>> {
 /// `cmd_learn_status` without `--json`: sections in Python's order, then the
 /// summary line and any stale sources.
 fn status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if args.flag("json") {
-        return None;
-    }
     let project = args.text("project")?;
     let root = &ctx.root;
     let slug = lp::slug(project);
@@ -600,6 +782,11 @@ fn status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let concepts = study_shape(root, &slug)?;
     let st = lp::status(root, project, None).ok()?;
+    if args.flag("json") {
+        let text = status_json(&st, &section_order(&concepts))?;
+        touch_dirs(root, &[root.join("learn").join(&slug).join("srs")])?;
+        return done(text);
+    }
     let sections = st.get("sections")?.as_object()?;
     let mut out = String::new();
     for name in section_order(&concepts) {
@@ -644,10 +831,7 @@ fn status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 /// The concept, question and log shapes Python's `next_step` reads without
-/// an error, and the cases where the learn crate picks the same step: unique
-/// ids, and sections whose first appearance is already in sorted order (the
-/// crate breaks ties between equally weak sections by name, Python by that
-/// order).
+/// an error, with unique ids.
 fn next_shape(root: &Path, slug: &str, concepts: &[Value]) -> Option<()> {
     let mut ids: Vec<&str> = Vec::new();
     for concept in concepts {
@@ -673,12 +857,6 @@ fn next_shape(root: &Path, slug: &str, concepts: &[Value]) -> Option<()> {
             return None;
         }
     }
-    let order = section_order(concepts);
-    let mut sorted = order.clone();
-    sorted.sort();
-    if order != sorted {
-        return None;
-    }
     for row in careerbrew_learn::read_jsonl(root, &format!("learn/{slug}/log.jsonl")).ok()? {
         str_of(&row, "section")?;
     }
@@ -687,9 +865,7 @@ fn next_shape(root: &Path, slug: &str, concepts: &[Value]) -> Option<()> {
 
 /// `cmd_learn_next` without `--json`, through the learn crate's text form.
 fn next(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if args.flag("json") {
-        return None;
-    }
+    let json = args.flag("json");
     let project = args.text("project")?;
     let root = &ctx.root;
     let slug = lp::slug(project);
@@ -697,6 +873,10 @@ fn next(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if no_folder(root, project) {
         super::rust16::pin_naive_clock(root)?;
         touch_dirs(root, &[root.join("learn").join(&slug)])?;
+        if json {
+            let step = lp::next_step(root, project, None).ok()?;
+            return done(step_json(root, &slug, &step)?);
+        }
         return done("build: (no concepts yet: write notes, then `careerbrew learn concepts` (skills/careerbrew-learn-project))\n".into());
     }
     let concepts = study_shape(root, &slug)?;
@@ -711,6 +891,12 @@ fn next(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let mut dirs = vec![folder.clone()];
     if !(out.stdout.starts_with("build: ") || out.stdout.starts_with("retest: ")) {
         dirs.push(folder.join("srs"));
+    }
+    if json {
+        let step = lp::next_step(root, project, None).ok()?;
+        let text = step_json(root, &slug, &step)?;
+        touch_dirs(root, &dirs)?;
+        return done(text);
     }
     touch_dirs(root, &dirs)?;
     done(out.stdout)

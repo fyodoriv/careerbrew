@@ -187,7 +187,8 @@ ladder.list;ladder.levels;ladder.import;work.gaps,"A ladder file is a symlink or
 learn.*,"A study record or repository receipt is unreadable, so recover it before continuing this study project.",crates/cbcli/src/steps/rust12.rs::run,rare,refuse,
 learn.*,Supported replay or tour input outside native task or repository shape,crates/cbcli/src/steps/rust17.rs::answer;crates/cbcli/src/steps/rust17.rs::start;crates/cbcli/src/steps/rust17.rs::tour_add;crates/cbcli/src/steps/rust17.rs::no_repo;crates/cbcli/src/steps/rust17.rs::no_task,normal,port,#1836
 learn.concepts,Concepts that need repository or content processing outside the native subset,crates/cbcli/src/steps/rust12.rs::concepts,normal,port,#1836
-learn.note;learn.status;learn.next,A supported project with source references or learning history outside the native subset,crates/cbcli/src/steps/rust12.rs::note;crates/cbcli/src/steps/rust12.rs::status;crates/cbcli/src/steps/rust12.rs::next,normal,port,#1836
+learn.note;learn.status;learn.next,A supported project with source references or learning history outside the native subset,crates/cbcli/src/steps/rust12.rs::note;crates/cbcli/src/steps/rust12.rs::status;crates/cbcli/src/steps/rust12.rs::next,normal,done,#1941
+learn.note;learn.status;learn.next,"A learning project file is damaged or a note folder is a link, so recover the files under learn/ and run the command again.",crates/cbcli/src/steps/rust12.rs::run,rare,refuse,
 learn.replay.measure;peer.status,A real repository measurement or paired-machine status,crates/cbcli/src/steps/rust28b2.rs::run,normal,port,#1837
 learn.tour.approve;learn.tour.export,An existing tour that can be approved or exported,crates/cbcli/src/steps/rust12.rs::tour,normal,done,#1941
 learn.tour.approve;learn.tour.export,"The saved tour or the project sources are damaged, so add the tour again with careerbrew learn tour add.",crates/cbcli/src/steps/rust12.rs::tour,rare,refuse,
