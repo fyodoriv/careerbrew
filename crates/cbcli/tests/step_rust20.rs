@@ -2113,7 +2113,7 @@ fn typed(
         common::restore(home);
         std::fs::write(&path, input).unwrap();
         let file = std::fs::File::open(&path).unwrap();
-        let seen = if matches!(side, common::Side::Python) {
+        let mut seen = if matches!(side, common::Side::Python) {
             let mut command = seed::fixture_command(home, args, 0);
             command.stdin(file);
             common::observation(home, command.output().unwrap())
@@ -2124,6 +2124,9 @@ fn typed(
         };
         let reviews =
             std::fs::read_to_string(home.data.join("tutor/card-reviews.jsonl")).unwrap_or_default();
+        // A new card's id is the clock, so this file differs between two runs.
+        seen.files
+            .retain(|line| !line.starts_with("tutor/card-state.json "));
         serde_json::json!({"input":input,"observed":oracle::result(&seen),"reviews":reviews})
     };
     let value = if matches!(side, common::Side::Python) {
@@ -2136,9 +2139,7 @@ fn typed(
         probe()
     };
     assert_eq!(value["input"], serde_json::json!(input));
-    let mut seen = oracle::observed(value["observed"].clone());
-    seen.files
-        .retain(|line| !line.starts_with("tutor/card-state.json "));
+    let seen = oracle::observed(value["observed"].clone());
     (seen, value["reviews"].as_str().unwrap().to_owned())
 }
 
