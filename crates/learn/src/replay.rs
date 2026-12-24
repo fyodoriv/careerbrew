@@ -126,13 +126,55 @@ pub fn repo(root: &Path, project_name: &str, supplied: Option<&str>) -> Result<P
     Ok(PathBuf::from(text(field(repo, "path"))))
 }
 
-fn command(tests: &[String], python: Option<&str>) -> Vec<String> {
-    let selected = python
+/// The replayed tests set up their own data folder: never hand them, or the
+/// project's Python, the real one or its key.
+fn hide_ours(process: &mut Command) {
+    for (key, _) in std::env::vars_os() {
+        if key.to_string_lossy().starts_with("CAREERBREW_") {
+            process.env_remove(&key);
+        }
+    }
+    process.env_remove("PYTHONHOME");
+}
+
+/// `--python`, else the project's own virtual environment. The system
+/// `python3` often has no pytest, so it is never guessed.
+fn test_python(repo: &Path, supplied: Option<&str>) -> Result<String> {
+    // `CAREERBREW_RUST12_PYTHON` is set by the tests and xtask only.
+    if let Some(python) = supplied
         .map(str::to_owned)
         .or_else(|| std::env::var("CAREERBREW_RUST12_PYTHON").ok())
-        .unwrap_or_else(|| "python3".into());
+    {
+        return Ok(python);
+    }
+    for name in [".venv", "venv"] {
+        let python = repo.join(name).join("bin/python");
+        if !python.is_file() {
+            continue;
+        }
+        let mut probe = Command::new(&python);
+        probe
+            .args(["-I", "-c", "import pytest"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        hide_ours(&mut probe);
+        if probe.status().is_ok_and(|status| status.success()) {
+            return Ok(python.to_string_lossy().into_owned());
+        }
+    }
+    Err(error(
+        "ValueError",
+        format!(
+            "no Python with pytest in {}: install pytest into its .venv, or pass --python PATH",
+            repo.display()
+        ),
+    ))
+}
+
+fn command(tests: &[String], python: &str) -> Vec<String> {
     vec![
-        selected,
+        python.to_owned(),
         "-m".into(),
         "pytest".into(),
         "-q".into(),
@@ -155,17 +197,10 @@ fn run(folder: &Path, command: &[String], now: Option<&OsStr>) -> Result<(bool, 
         .current_dir(folder)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    // The replayed tests set up their own data folder: never hand them the
-    // real one, or its key.
-    for (key, _) in std::env::vars_os() {
-        if key.to_string_lossy().starts_with("CAREERBREW_") {
-            process.env_remove(&key);
-        }
-    }
+    hide_ours(&mut process);
     if let Some(now) = now {
         process.env("CAREERBREW_NOW", now);
     }
-    process.env_remove("PYTHONHOME");
     process.env(
         "PYTHONPATH",
         format!(
@@ -263,11 +298,13 @@ pub fn start(
     let parent = git(&repo, &["rev-parse", &format!("{sha}^")], true)?
         .trim()
         .to_owned();
+    // Refuses before the clone, the first write.
+    let python = test_python(&repo, python)?;
     let dest = project::folder(root, project_name)
         .join("replay")
         .join(pr.to_string());
     clone(&repo, &dest, &parent, &sha, &tests)?;
-    let task = json!({"pr": pr, "title": text(field(&candidate, "title")), "sha": sha, "parent": parent, "tests": tests, "dir": dest, "cmd": command(&tests, python), "started": stamp()});
+    let task = json!({"pr": pr, "title": text(field(&candidate, "title")), "sha": sha, "parent": parent, "tests": tests, "dir": dest, "cmd": command(&tests, &python), "started": stamp()});
     write_json(
         root,
         &format!("learn/{}/replay/{pr}.json", project::slug(project_name)),
@@ -325,7 +362,7 @@ pub fn runnable(repo: &Path, candidate: &Value, python: Option<&str>) -> Result<
         .tempdir()?;
     let dest = temp.path().join("clone");
     clone(repo, &dest, &parent, &sha, &tests)?;
-    let command = command(&tests, python);
+    let command = command(&tests, &test_python(repo, python)?);
     let now = std::env::var_os("CAREERBREW_NOW");
     let (before, _) = run(&dest, &command, now.as_deref())?;
     if before {

@@ -1686,6 +1686,47 @@ fn learn_replay_check_runs_the_task_command() {
     }
 }
 
+/// With no `--python`, `start` saves the project's own Python that has
+/// pytest, and refuses before the clone when there is none.
+#[test]
+fn learn_replay_start_picks_the_projects_python() {
+    use std::os::unix::fs::PermissionsExt;
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "replay-python",
+        cli: &[LEARN_START],
+        files: PLAIN,
+    });
+    let repo = merged_repo(&home);
+    let args = [
+        "learn",
+        "replay",
+        "start",
+        "alpha",
+        "7",
+        "--repo",
+        repo.to_str().unwrap(),
+    ];
+    let replay = home.data.join("learn/alpha/replay");
+    let refused = observe(&home, &args, &Side::Native);
+    assert_eq!(refused.code, Some(1), "{refused:?}");
+    assert!(refused.stdout.contains("--python"), "{}", refused.stdout);
+    assert!(!replay.join("7").exists() && !replay.join("7.json").exists());
+
+    let python = repo.join(".venv/bin/python");
+    std::fs::create_dir_all(python.parent().unwrap()).unwrap();
+    std::fs::write(&python, "#!/bin/sh\nexit 0\n").unwrap();
+    std::fs::set_permissions(&python, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let started = observe(&home, &args, &Side::Native);
+    assert_eq!(started.code, Some(0), "{started:?}");
+    let task = std::fs::read_to_string(replay.join("7.json")).unwrap();
+    let task: serde_json::Value = serde_json::from_str(&task).unwrap();
+    assert_eq!(
+        task["cmd"][0].as_str().unwrap(),
+        python.canonicalize().unwrap().to_str().unwrap()
+    );
+}
+
 /// The PR's tests never see the owner's data folder or key path, and get no
 /// clock the command was not started with.
 #[test]
