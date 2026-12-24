@@ -173,7 +173,7 @@ indie.bet;indie.decide;indie.measure;indie.end,Reading a real bet or recording p
 indie.bets,A saved measurement history contains an undo marker without a date or status,crates/cbcli/src/steps/rust25.rs::early_readings;crates/cbcli/src/steps/rust25.rs::indie_bets,normal,done,#1938
 indie.bets,Saved bets or plugin visibility outside native list formatting,crates/cbcli/src/steps/rust25.rs::run,normal,done,#1938
 indie.goal;indie.income;indie.bets;indie.bet;indie.decide;indie.measure;indie.end;indie.scan;peer.experiment,"A saved indie or peer record or setting is damaged, so fix it with careerbrew data edit and run careerbrew doctor.",crates/cbcli/src/steps/rust25.rs::answered,rare,refuse,
-indie.dashboard;career.gain.add;career.gain.judge;career.gains,"Live dashboard, saved career gains, or a model-judged gain",crates/cbcli/src/steps/rust28g.rs::run,normal,done,#1838
+indie.dashboard;career.gain.add;career.gain.judge;career.gains,"Live dashboard, saved career gains, or a model-judged gain",crates/cbcli/src/steps/rust28g.rs::run,normal,done,#1981
 indie.goal;indie.income,Saving a goal or income entry,crates/cbcli/src/steps/rust25.rs::run,normal,done,#1938
 indie.review,Review with live repo or income inputs,crates/cbcli/src/steps/rust24.rs::run,normal,done,#1938
 indie.review,"A day in the indie day log is not a date like 2026-12-31 or has a damaged field, so fix it with careerbrew data edit indie/days.jsonl.",crates/cbcli/src/steps/rust24.rs::indie_review,rare,refuse,
