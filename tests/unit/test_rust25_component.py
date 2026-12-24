@@ -338,7 +338,7 @@ def test_a_process_that_lost_the_address_during_the_trial_is_not_signalled(home:
 
     port = _oracle_module()._free_port()
     holders = [4242]
-    store.write_json(server.web_state_path(), {"pid": 4242, "port": port, "kind": "native"})
+    store.write_json(server.web_state_path(), {"pid": 4242, "port": port})  # an older start saved no kind
     monkeypatch.setattr(server, "_ping", lambda port, token, timeout=2: True)
     monkeypatch.setattr(server, "listening_pids", lambda port, local=False: list(holders))
     monkeypatch.setattr(server, "_starts", lambda command, env, token: holders.clear() or True)  # the old server ends during the trial
