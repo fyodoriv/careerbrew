@@ -161,7 +161,7 @@ fn project_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let transport = careerbrew_sources::transport::Transport::from_env();
         let fetched = transport
             .within(std::time::Duration::from_secs(30))
-            .get_public_bytes(&url, allowed.as_deref());
+            .get_bytes(&url, allowed.as_deref());
         const SHARE: &str = "fix: use File > Download > CSV and import the file (recommended); use a shared link only when the sheet's owner and your company policy allow it";
         let rows = match fetched {
             Ok(bytes) => {

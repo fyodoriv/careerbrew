@@ -76,7 +76,7 @@ impl Transport {
                         None => all.push((name, value.clone())),
                     }
                 }
-                let (code, reason, body) = request(url, &all, None, *deadline, allowed, false)?;
+                let (code, reason, body) = request(url, &all, None, *deadline, allowed)?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
@@ -87,20 +87,10 @@ impl Transport {
 
     /// Fetch a non-JSON response through the same host and redirect checks.
     pub fn get_bytes(&self, url: &str, allowed: Option<&[String]>) -> Result<Vec<u8>> {
-        self.bytes(url, allowed, false)
-    }
-
-    /// A public GET can use an explicitly configured HTTP CONNECT proxy.
-    /// The existing host, redirect, timeout and size checks still apply.
-    pub fn get_public_bytes(&self, url: &str, allowed: Option<&[String]>) -> Result<Vec<u8>> {
-        self.bytes(url, allowed, true)
-    }
-
-    fn bytes(&self, url: &str, allowed: Option<&[String]>, use_proxy: bool) -> Result<Vec<u8>> {
         match self {
             Self::Recorded(root) => http::get_bytes(root, url, allowed),
             Self::Network { deadline } => {
-                let (code, reason, body) = request(url, &[], None, *deadline, allowed, use_proxy)?;
+                let (code, reason, body) = request(url, &[], None, *deadline, allowed)?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
@@ -151,8 +141,7 @@ impl Transport {
                     ("Content-Type", "application/json".to_owned()),
                 ];
                 all.extend(headers.iter().cloned());
-                let (code, reason, data) =
-                    request(url, &all, Some(text), *deadline, allowed, false)?;
+                let (code, reason, data) = request(url, &all, Some(text), *deadline, allowed)?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
@@ -188,8 +177,7 @@ impl Transport {
                         "application/x-www-form-urlencoded".to_owned(),
                     ),
                 ];
-                let (code, reason, body) =
-                    request(url, &headers, Some(&form), *deadline, allowed, false)?;
+                let (code, reason, body) = request(url, &headers, Some(&form), *deadline, allowed)?;
                 if !(200..300).contains(&code) && code != 400 && code != 401 {
                     return Err(status_error(code, &reason));
                 }
@@ -443,7 +431,6 @@ fn request(
     body: Option<&str>,
     deadline: Option<Instant>,
     allowed: Option<&[String]>,
-    use_proxy: bool,
 ) -> Result<(u16, String, Vec<u8>)> {
     http::check_host(url, allowed)?;
     let mut url = url.to_owned();
