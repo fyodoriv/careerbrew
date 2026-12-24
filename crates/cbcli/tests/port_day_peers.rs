@@ -111,13 +111,19 @@ fn today_names_the_study_block_of_the_hour_and_an_urgent_task() {
         ("work/tasks.yaml", tasks),
         ("day/plan-2026-10-19.json", saved),
     ]);
+    let got = home.ok("2026-10-19T12:00:00", &["day", "next"]);
+    assert!(
+        got.contains("t002") && got.contains("due 2026-10-19"),
+        "{got}"
+    );
+    assert_eq!(home.read("day/plan-2026-10-19.json"), saved);
+    // The Today view builds a live plan and saves it.
     let got = next(&home, "2026-10-19T12:00:00");
     assert_eq!(got["task"], "t002", "{got}");
     assert!(
         got["reason"].as_str().unwrap().contains("due 2026-10-19"),
         "{got}"
     );
-    assert_eq!(home.read("day/plan-2026-10-19.json"), saved);
 }
 
 #[test]
@@ -169,6 +175,8 @@ fn an_agent_task_is_planned_only_after_the_owner_accepts_it() {
         .concat();
         let said = home.ok(now, &asked);
         assert!(said.contains("waits in the inbox"), "{said}");
+        let inbox = home.read("day/inbox.json"); // the reason shows on the item
+        assert!(inbox.contains("added by agent: PR review asked for it"));
         let id = said
             .split("(inbox ")
             .nth(1)
@@ -185,14 +193,6 @@ fn an_agent_task_is_planned_only_after_the_owner_accepts_it() {
         let (code, out, err) = home.run_with(now, &owner, &["day", decision, id]);
         assert_eq!(code, 0, "{out}{err}");
         assert_eq!(planned(), decision == "accept", "{decision}");
-        if decision == "accept" {
-            home.ok(now, &["day", "log"]);
-            let log = home.read("day/log-2026-10-16.md");
-            assert!(
-                log.contains("added by agent: PR review asked for it"),
-                "{log}"
-            );
-        }
     }
 }
 

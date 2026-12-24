@@ -345,7 +345,7 @@ fn job_switch_checks() {
     ] {
         let saved = pace.map_or(
             json!({}),
-            |p| json!({"started": "2026-12-07", "cap_hours_week": p}),
+            |p| json!({"started": "2026-12-07", "hours_per_week": p}),
         );
         home.write(STARTED.0, &saved.to_string());
         let mut file = clean.clone();
