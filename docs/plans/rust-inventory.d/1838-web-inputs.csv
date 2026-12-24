@@ -1,2 +1,3 @@
 crates/web/src/setting_values.rs,keep-native,rust-00,Settings validators that the web and CLI share (#1838)
 crates/cbcli/tests/web_config_inputs.rs,keep-native,rust-00,Live comparison of web setting values with Python (#1838)
+crates/cbcli/tests/peer_inputs.rs,keep-native,rust-00,Live comparison of peer lesson transfer with Python (#1838)
