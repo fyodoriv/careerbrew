@@ -945,17 +945,16 @@ fn a_repeat_grade_and_an_ai_goal_match_python() {
     );
     let ai = prepare_setup(&Setup {
         id: "drill-answer-ai",
+        cli: &[],
         // A saved card keeps its id; a new card's id is the clock.
-        cli: &[&[
-            "drill",
-            "answer",
-            "arrays-two-pointers-1",
-            "--met",
-            "clarify",
-            "--seconds",
-            "5",
-        ]],
-        files: &[PLAIN, ("goals.yaml", AI_DRILL_GOAL)],
+        files: &[
+            PLAIN,
+            ("goals.yaml", AI_DRILL_GOAL),
+            (
+                "tutor/cards.json",
+                r#"{"arrays-two-pointers-1": {"card_id": 1700000000000, "state": 2, "step": null, "stability": 0.212, "difficulty": 6.4133, "due": "2026-11-21T09:00:00+00:00", "last_review": "2026-11-20T09:00:00+00:00"}}"#,
+            ),
+        ],
     });
     assert_same(
         &ai,
