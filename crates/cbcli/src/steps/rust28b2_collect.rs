@@ -1516,7 +1516,7 @@ impl Page {
 
 /// `runs.command_in`: the first backticked text, else the text after
 /// `fix:` (an optional `run `) up to a parenthesis, else "".
-fn command_in(text: &str) -> String {
+pub(super) fn command_in(text: &str) -> String {
     // `` `([^`]+)` ``: the first pair of backticks with text between them.
     let mut from = 0;
     while let Some(start) = text[from..].find('`').map(|i| from + i) {

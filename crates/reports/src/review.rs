@@ -5,6 +5,7 @@
 // `Err(())` is a refusal: Python reads the value another way.
 #![allow(clippy::result_unit_err)]
 
+use crate::charts::{Fmt, Report};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
 use careerbrew_vault::transfer::Context;
@@ -472,6 +473,65 @@ pub fn learning(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) -> Opti
     ));
 
     Some(out)
+}
+
+fn charted(row: &Pairs, key: &str, width: usize) -> Option<String> {
+    Some(
+        str_of(row, key)?
+            .chars()
+            .take(width)
+            .collect::<String>()
+            .replace('T', " "),
+    )
+}
+
+/// The charts of `review.dashboard` below its two lead blocks: topic
+/// mastery, readiness and rubric scores over time, and promotion coverage.
+pub fn charts(r: &Reader, clock: &Clock, repo: &Path, page: &mut Report) -> Option<()> {
+    let root = &r.root;
+    let plugins = careerbrew_setup::redaction::installed()?;
+    let knowledge = careerbrew_setup::redaction::plugin_resources(&plugins, "knowledge")?;
+    let scores = careerbrew_tutor::engine::mastery(root, repo, &knowledge, &[], clock.at).ok()?;
+    let mut bars = careerbrew_tutor::engine::topic_order(root, repo, &knowledge)
+        .ok()?
+        .into_iter()
+        .map(|topic| Some((topic.clone(), scores.get(&topic)?.as_f64()?)))
+        .collect::<Option<Vec<_>>>()?;
+    bars.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let percent = Fmt::parse("{:.0%}")?;
+    page.bars(
+        "Topic mastery (retrievability \u{d7} last rubric score)",
+        &bars,
+        1.0,
+        percent,
+    );
+    let series = |file: &str, key: &str, width: usize| {
+        r.rows(&r.path(file))?
+            .iter()
+            .map(|row| Some((charted(row, "at", width)?, need_number(get(row, key))?.f())))
+            .collect::<Option<Vec<_>>>()
+    };
+    page.line(
+        "Readiness over time (all topics)",
+        &series("tutor/readiness.jsonl", "readiness", 16)?,
+        1.0,
+        percent,
+    );
+    page.line(
+        "Rubric score per attempt",
+        &series("tutor/attempts.jsonl", "score", 16)?,
+        1.0,
+        percent,
+    );
+    let mut promo = Vec::new();
+    for row in r.rows(&r.path("metrics.jsonl"))? {
+        if str_of(&row, "metric") == Some("promo_coverage") {
+            let day = str_of(&row, "at")?.chars().take(10).collect();
+            promo.push((day, need_number(get(&row, "value"))?.f()));
+        }
+    }
+    page.line("Promotion coverage over time", &promo, 1.0, percent);
+    Some(())
 }
 
 /// `config.get("target_level")`: the saved value, then the team layer's.
