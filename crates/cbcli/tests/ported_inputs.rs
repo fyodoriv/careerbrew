@@ -97,6 +97,15 @@ fn machine_ready_scans_the_index_like_python() {
             files: &[PLAIN, ZONE],
         });
         synthetic_index(&mut h);
+        // Python adds a row when this checkout has no current native build.
+        // That is a fact about the test machine, so its check answers yes.
+        fake_tools(
+            &mut h,
+            &[(
+                "bash",
+                "case \"$1\" in *build-native.sh) exit 0 ;; esac\nexec /bin/bash \"$@\"",
+            )],
+        );
         if staged {
             let mut add = Command::new("git");
             add.args(["add", "--", shot]);
@@ -136,10 +145,10 @@ fn telemetry_record_install_without_a_switch_matches_python() {
     let digitless = |events: &[String]| -> Vec<String> {
         events
             .iter()
-            .map(|row| match row.split_once("\"duration_ms\":") {
+            .map(|row| match row.split_once("duration_ms\":") {
                 Some((head, tail)) => {
                     let tail = tail.trim_start_matches(|c: char| c == ' ' || c.is_ascii_digit());
-                    format!("{head}\"duration_ms\":{tail}")
+                    format!("{head}duration_ms\":{tail}")
                 }
                 None => row.clone(),
             })
