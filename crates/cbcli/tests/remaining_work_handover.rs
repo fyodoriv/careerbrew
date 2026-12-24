@@ -943,3 +943,33 @@ fn absorb_uses_the_memory_path_current_when_the_lock_is_acquired() {
         .unwrap()
         .contains("absorbed: 1 note(s)"));
 }
+
+#[test]
+fn draft_replace_names_the_claimed_draft_in_the_owner_terminal() {
+    strict(NOW);
+    let home = common::prepare_setup(&Setup {
+        id: "owner-claimed-draft",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("in/draft.txt", "Thanks for the synthetic update.\n"),
+            (
+                "work/sessions.json",
+                r#"{"claims": [{"at": "2026-11-20T08:00:00+00:00", "resource": "slack-draft:C999/1", "session": "sess-7", "until": "2026-11-21T23:00:00+00:00"}], "sessions": [{"day": "2026-11-20", "ended": "", "id": "sess-7", "project": "synth", "started": "2026-11-20T08:00:00+00:00"}]}"#,
+            ),
+        ],
+    });
+    let path = home.data.join("in/draft.txt");
+    let args = [
+        "draft",
+        "replace",
+        "C999/1",
+        "--file",
+        path.to_str().unwrap(),
+    ];
+    let want = common::observe_tty(&home, &args, &Side::Python);
+    assert_eq!(want.code, Some(1));
+    assert!(want.stdout.contains("slack-draft:C999/1 is claimed"));
+    common::assert_same_tty(&home, &args, "show the claimed draft to the owner");
+}
