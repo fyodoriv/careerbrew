@@ -865,7 +865,7 @@ fn typed(
         common::restore(home);
         std::fs::write(&path, input).unwrap();
         let file = std::fs::File::open(&path).unwrap();
-        let seen = if matches!(side, common::Side::Python) {
+        let mut seen = if matches!(side, common::Side::Python) {
             let mut command = seed::fixture_command(home, args, 0);
             command.stdin(file);
             common::observation(home, command.output().unwrap())
@@ -878,6 +878,8 @@ fn typed(
             .unwrap_or_default()
             .lines()
             .count();
+        // A new card's id is the clock, so the files differ between two runs.
+        seen.files.clear();
         serde_json::json!({"input":input,"observed":oracle::result(&seen),"attempts":attempts})
     };
     let value = if matches!(side, common::Side::Python) {
@@ -890,8 +892,7 @@ fn typed(
         probe()
     };
     assert_eq!(value["input"], serde_json::json!(input));
-    let mut seen = oracle::observed(value["observed"].clone());
-    seen.files.clear();
+    let seen = oracle::observed(value["observed"].clone());
     (seen, value["attempts"].as_u64().unwrap() as usize)
 }
 
@@ -920,21 +921,16 @@ fn drill_session_grades_typed_answers_as_python() {
     }
 }
 
+/// A reviewed card with a fixed id.
+const SAVED_CARD: &str = r#"{"arrays-two-pointers-1": {"card_id": 1700000000000, "state": 2, "step": null, "stability": 0.212, "difficulty": 6.4133, "due": "2026-11-21T09:00:00+00:00", "last_review": "2026-11-20T09:00:00+00:00"}}"#;
+
 #[test]
 fn a_repeat_grade_and_an_ai_goal_match_python() {
     strict(NOW);
     let graded = prepare_setup(&Setup {
         id: "drill-answer-again",
-        cli: &[&[
-            "drill",
-            "answer",
-            "arrays-two-pointers-1",
-            "--met",
-            "clarify",
-            "--seconds",
-            "5",
-        ]],
-        files: &[PLAIN],
+        cli: &[],
+        files: &[PLAIN, ("tutor/cards.json", SAVED_CARD)],
     });
     // Nothing met is "again": its interval has no random fuzz.
     assert_same(
@@ -950,10 +946,7 @@ fn a_repeat_grade_and_an_ai_goal_match_python() {
         files: &[
             PLAIN,
             ("goals.yaml", AI_DRILL_GOAL),
-            (
-                "tutor/cards.json",
-                r#"{"arrays-two-pointers-1": {"card_id": 1700000000000, "state": 2, "step": null, "stability": 0.212, "difficulty": 6.4133, "due": "2026-11-21T09:00:00+00:00", "last_review": "2026-11-20T09:00:00+00:00"}}"#,
-            ),
+            ("tutor/cards.json", SAVED_CARD),
         ],
     });
     assert_same(
