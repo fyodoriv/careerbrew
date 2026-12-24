@@ -17,8 +17,11 @@ exit 97
 
 pub fn snapshot(plugin: bool) -> Home {
     let dir = tempfile::tempdir().unwrap();
-    let live = dir.path().join("live");
-    let bin = dir.path().join("bin");
+    // A Mac's temp folder is behind the `/var` link. A plugin home behind a
+    // link goes to Python by design, and that is not the home this measures.
+    let base = dir.path().canonicalize().unwrap();
+    let live = base.join("live");
+    let bin = base.join("bin");
     fs::create_dir(&bin).unwrap();
     // Checkup scans tracked sources via Git. Keep its transport local.
     std::os::unix::fs::symlink("/usr/bin/git", bin.join("git")).unwrap();
@@ -27,6 +30,11 @@ pub fn snapshot(plugin: bool) -> Home {
         fs::write(&file, BLOCK).unwrap();
         fs::set_permissions(file, fs::Permissions::from_mode(0o700)).unwrap();
     }
+    // A Mac shows a pop-up with `osascript`. This one shows nothing, so the
+    // census still measures the pop-up path. The app wants it open to everyone.
+    let popup = bin.join("osascript");
+    fs::write(&popup, "#!/bin/sh\nexit 0\n").unwrap();
+    fs::set_permissions(popup, fs::Permissions::from_mode(0o755)).unwrap();
     let home = Home {
         home: live.join("home"),
         data: live.join("records"),
@@ -82,7 +90,7 @@ pub fn snapshot(plugin: bool) -> Home {
 // installer itself still needs Python. Use the native folder installer on
 // the verified release and fill in the release fields from _fetch_release.
 fn install(h: &Home) {
-    let dir = h._dir.path();
+    let dir = &h._dir.path().canonicalize().unwrap();
     let repo = dir.join("plugin");
     fs::create_dir(&repo).unwrap();
     let tool = |name: &str, args: &[&str]| {

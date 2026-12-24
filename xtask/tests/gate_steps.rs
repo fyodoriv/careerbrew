@@ -7,6 +7,9 @@ use std::{
     process::{Command, Output},
 };
 
+#[path = "support/new_git.rs"]
+mod new_git;
+
 fn git(root: &Path, args: &[&str]) -> String {
     let out = Command::new("git")
         .current_dir(root)
@@ -553,6 +556,13 @@ fn step_inputs_and_fail_fast() {
 fn replay_detects_a_dropped_clean_edit() {
     let dir = fixture();
     let root = dir.path();
+    executable(
+        &root.join("bin/git"),
+        &format!(
+            "#!/bin/sh\nexec '{}' \"$@\"\n",
+            new_git::git_program().display()
+        ),
+    );
     let base = git(root, &["rev-parse", "HEAD"]);
     fs::write(root.join("notice file"), "incoming\n").unwrap();
     git(root, &["commit", "-qam", "incoming"]);

@@ -277,8 +277,13 @@ fn two_starts_at_once_make_one_token() {
                 .unwrap()
         })
         .collect();
+    // Linux and macOS keep it in different folders.
+    let lsof = ["/usr/bin/lsof", "/usr/sbin/lsof"]
+        .into_iter()
+        .find(|path| std::path::Path::new(path).exists())
+        .expect("lsof");
     let waits = |pid: u32| {
-        Command::new("/usr/bin/lsof")
+        Command::new(lsof)
             .args(["-a", "-p", &pid.to_string()])
             .arg(&lock)
             .output()

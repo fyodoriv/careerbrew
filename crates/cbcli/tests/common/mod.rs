@@ -166,7 +166,15 @@ pub fn base(cmd: &mut Command, home: &Home) {
 /// Step tests that compare written files pin the clock for both sides with
 /// `CAREERBREW_TEST_NOW` (set it before any home is prepared).
 pub fn pinned_now() -> Option<String> {
-    std::env::var("CAREERBREW_TEST_NOW").ok()
+    TEST_NOW
+        .with_borrow(Clone::clone)
+        .or_else(|| std::env::var("CAREERBREW_TEST_NOW").ok())
+}
+
+thread_local! {
+    /// The clock of this test. `cargo test` runs the tests of one file in one
+    /// process, so another test may change `CAREERBREW_TEST_NOW` at any time.
+    static TEST_NOW: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
 }
 
 /// One data-root file as compared: its path and size, plus a content digest
@@ -191,6 +199,7 @@ pub fn file_line(rel: &str, bytes: &[u8]) -> String {
 pub fn strict(now: &str) {
     std::env::set_var("CAREERBREW_TEST_CONTENT", "1");
     std::env::set_var("CAREERBREW_TEST_NOW", now);
+    TEST_NOW.set(Some(now.to_owned()));
 }
 
 /// A step scenario: Python CLI setup commands and files, then argv forms.
@@ -464,11 +473,26 @@ pub fn python_setup(home: &Home, scenario: &Scenario) {
     }
 }
 
+/// A new folder with a real path when `dir` is behind a link. A Mac reaches its
+/// temp folder through `/var`, and a data folder behind a link is Python work.
+fn resolved(dir: tempfile::TempDir) -> tempfile::TempDir {
+    let real = dir.path().canonicalize().unwrap();
+    if real == dir.path() {
+        return dir;
+    }
+    assert!(
+        std::fs::read_dir(&real).unwrap().next().is_none(),
+        "the folder of a test home must be empty"
+    );
+    tempfile::tempdir_in(real.parent().unwrap()).unwrap()
+}
+
 fn prepare_with(
     scenario: &Scenario,
     dir: tempfile::TempDir,
     init: impl FnOnce(&Home, &Scenario),
 ) -> Home {
+    let dir = resolved(dir);
     let live = dir.path().join("live");
     let sep = if scenario.odd_key_path { "//" } else { "/" };
     let home = Home {
