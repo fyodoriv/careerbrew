@@ -2023,10 +2023,16 @@ fn missing_source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if source.is_empty() || source.contains(':') || source.starts_with(['-', '~']) {
         return None;
     }
-    // A file is not a folder to Python, so git reads it. A clone that
-    // works (`foo.git`, `foo.bundle`) is left to Python below.
+    // A file is not a folder to Python, so git reads it. `git clone foo`
+    // also takes `foo.git` or `foo.bundle`: those stay with Python.
     if Path::new(source).is_dir() {
         return None;
+    }
+    let stem = source.trim_end_matches('/');
+    for path in [format!("{stem}.git"), format!("{stem}.bundle")] {
+        if !absent(Path::new(&path))? {
+            return None;
+        }
     }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let installed = checked_plugins(ctx, &vault)?;

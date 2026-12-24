@@ -1737,12 +1737,16 @@ fn a_renamed_git_source_is_refreshed_like_python() {
     let url = format!("file://{}", h.home.join("remote").display());
     prepare(&h, &["plugin", "add", &url]);
     commit(&repo, "name: renamed\nversion: '2'\n");
-    assert!(assert_same(
-        &h,
-        &["plugin", "refresh"],
-        true,
-        "renamed remote"
-    ));
+    // A git index records inode times, so it differs on every clone.
+    let outcome = |side: &Side| {
+        restore(&h);
+        let mut done = observe_current(&h, &["plugin", "refresh"], side);
+        done.files.retain(|line| !line.contains(".git/index "));
+        done
+    };
+    let native = outcome(&Side::Native);
+    assert_eq!(native.code, Some(0), "{native:?}");
+    assert_eq!(native, outcome(&Side::Python));
 }
 
 #[test]
@@ -1751,17 +1755,17 @@ fn a_file_as_a_source_gets_the_clone_error() {
     std::fs::write(h._dir.path().join("snap/home/notes.txt"), "synthetic\n").unwrap();
     let file = h.home.join("notes.txt").to_str().unwrap().to_owned();
     let args = ["plugin", "add", &file];
-    // The clone names its own temporary folder, so compare without that line.
+    // Git's later lines name the clone's own temporary folder, cut at 200
+    // characters, so compare the first line.
     let outcome = |side: &Side| {
         restore(&h);
         let done = observe_current(&h, &args, side);
-        let lines = done
+        let first = done
             .stdout
             .lines()
-            .filter(|line| !line.contains("Cloning into"))
-            .map(str::to_owned)
-            .collect::<Vec<_>>();
-        (done.code, lines)
+            .find(|line| !line.contains("Cloning into"))
+            .map(str::to_owned);
+        (done.code, first, done.files)
     };
     assert_eq!(outcome(&Side::Native), outcome(&Side::Python));
 }
