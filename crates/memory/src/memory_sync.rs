@@ -664,7 +664,10 @@ fn local_now(root: &Path) -> Result<DateTime<FixedOffset>> {
         if !pinned.is_empty() {
             // Python calendar.now returns an aware pinned value unchanged; only
             // a naive value receives the current local zone.
-            if let Ok(aware) = DateTime::parse_from_rfc3339(&pinned) {
+            // Python also reads an aware time without seconds.
+            if let Ok(aware) = DateTime::parse_from_rfc3339(&pinned)
+                .or_else(|_| DateTime::parse_from_str(&pinned, "%Y-%m-%dT%H:%M%:z"))
+            {
                 return Ok(aware);
             }
             for format in [

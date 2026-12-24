@@ -1005,3 +1005,27 @@ fn adding_a_source_keeps_an_edit_made_while_waiting_for_projects() {
     let text = fs::read_to_string(projects).unwrap();
     assert!(text.contains("Concurrent edit") && text.contains("DEMO-7"));
 }
+
+#[test]
+fn project_commands_read_a_pinned_clock_without_seconds() {
+    strict(NOW);
+    let mut home = common::prepare_setup(&Setup {
+        id: "clock-without-seconds",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            (
+                "work/projects.yaml",
+                "projects: {alpha: {sources: [{kind: tracker, ref: DEMO-7}]}}\n",
+            ),
+        ],
+    });
+    common::with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T09:00+00:00");
+    for args in [
+        &["work", "project", "check", "nope", "--since"][..],
+        &["work", "project", "sync"],
+    ] {
+        common::compare_live(&home, args, true, "a clock without seconds");
+    }
+}
