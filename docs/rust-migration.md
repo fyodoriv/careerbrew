@@ -12860,7 +12860,7 @@ When more than one plugin is installed, new-user setup uses the first plugin in 
 New-user setup checks readiness inputs before it writes and stops locally if a later write fails.
 Bulk encryption skips symlinks. Damaged installed files can still go through the Python plugin removal path.
 
-Plugin refresh prepares mixed local and supported remote sources in dependency order before changing any installed copy.
+Plugin refresh prepares mixed local and supported remote sources in dependency order before changing any installed copy. A single command plugin also uses the deployment path on refresh.
 
 Feed show, links, open, pending and teammate activity use the native terminal and plugin visibility policy while still redacting plugin terms.
 

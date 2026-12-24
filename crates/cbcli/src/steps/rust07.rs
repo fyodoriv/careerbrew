@@ -1328,7 +1328,7 @@ fn single_plugin(
         return if plugins.is_empty() { Some(None) } else { None };
     };
     let mut seen: Vec<&str> = Vec::new();
-    for (key, value) in entry {
+    for (key, _) in entry {
         let Canon::Str(key) = key else {
             return None;
         };
@@ -1336,9 +1336,6 @@ fn single_plugin(
             return None;
         }
         seen.push(key);
-        if key == "commands" && !matches!(value, Canon::List(items) if items.is_empty()) {
-            return None;
-        }
     }
     Some(Some((installed.clone(), entry.clone())))
 }
@@ -1350,7 +1347,14 @@ fn plugin_lock(
 ) -> Option<Option<Entry>> {
     match single_plugin(store, root)? {
         None => Some(None),
-        Some((installed, entry)) if installed == name => Some(Some(entry)),
+        Some((installed, entry)) if installed == name => {
+            if entry_get(&entry, "commands")
+                .is_some_and(|value| !matches!(value, Canon::List(items) if items.is_empty()))
+            {
+                return None;
+            }
+            Some(Some(entry))
+        }
         _ => None,
     }
 }
@@ -1362,8 +1366,8 @@ fn entry_get<'a>(entry: &'a [(Canon, Canon)], key: &str) -> Option<&'a Canon> {
         .map(|(_, value)| value)
 }
 
-/// Refresh only a single local installation. Check the old copy before
-/// replacing it: an edited tree or a legacy command needs Python's checks.
+/// Refresh one installation. Check the old copy before replacing it and
+/// route its local or remote source through the appropriate installer.
 fn refresh_installed(ctx: &Ctx) -> Option<Outcome> {
     if !env_is_plain() || !super::unowned::review_clock_ok() || !ctx.root.join("plugins").is_dir() {
         return None;
