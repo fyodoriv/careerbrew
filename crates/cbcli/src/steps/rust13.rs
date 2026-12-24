@@ -93,7 +93,11 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let show_name = name == "work.team.add" && ctx.terminal_write()?;
     let reads_visibility = matches!(
         name,
-        "work.team.list" | "work.team.feed" | "work.feed.show" | "work.feed.links" | "work.feed.open"
+        "work.team.list"
+            | "work.team.feed"
+            | "work.feed.show"
+            | "work.feed.links"
+            | "work.feed.open"
     );
     if !ctx.root.is_absolute() || (!reads_visibility && ctx.plugins_grant_business()) {
         return None;
