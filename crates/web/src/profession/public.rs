@@ -30,20 +30,20 @@ const SOURCES: [(&str, &str, &str); 5] = [
 ];
 
 #[derive(Default, Deserialize, Serialize)]
-struct Occupation {
+pub(super) struct Occupation {
     title: String,
     titles: Vec<String>,
     education: BTreeMap<String, f64>,
-    tools: Vec<String>,
+    pub(super) tools: Vec<String>,
     knowledge: BTreeMap<String, f64>,
 }
 
 #[derive(Serialize)]
-struct Meaning {
+pub(super) struct Meaning {
     name: String,
-    titles: Vec<String>,
-    soc: String,
-    slug: String,
+    pub(super) titles: Vec<String>,
+    pub(super) soc: String,
+    pub(super) slug: String,
 }
 
 #[derive(Deserialize)]
@@ -222,17 +222,21 @@ impl PublicReads<'_> {
     }
 }
 
-fn phrase(name: &str) -> Re {
+pub(super) fn phrase_pattern(name: &str) -> String {
     let escaped = name
         .split_whitespace()
         .map(regex::escape)
         .collect::<Vec<_>>()
-        .join(r"[s/-]+");
-    Re::new(&format!(r"(?<!w){escaped}(?:e?s)?(?!w)"), true)
+        .join(r"[\s/-]+");
+    format!(r"(?<!\w){escaped}(?:e?s)?(?!\w)")
+}
+
+fn phrase(name: &str) -> Re {
+    Re::new(&phrase_pattern(name), true)
 }
 
 fn single(name: &str) -> String {
-    let name = regex::Regex::new(r"s*(.*?)")
+    let name = regex::Regex::new(r"\s*\(.*?\)")
         .expect("parenthetical title")
         .replace_all(name, "");
     let name = careerbrew_tutor::casefold(strip(name.split(',').next().unwrap_or_default()));
@@ -456,10 +460,7 @@ pub(super) fn collect(ctx: &Context, repo: &Path, request: &Value) -> Option<Api
         .chain(std::iter::once(query.1.as_str()))
         .chain(query.4.iter().map(String::as_str))
         .collect::<Vec<_>>()
-        .join(
-            "
-",
-        );
+        .join("\n");
     if careerbrew_policy::assert_clean(
         &careerbrew_policy::Rules::python(),
         &clean,
@@ -528,10 +529,8 @@ pub(super) fn collect(ctx: &Context, repo: &Path, request: &Value) -> Option<Api
             "no job source could be read, so nothing was saved; check the network and try again",
         )));
     }
-    // The posting classifiers are still shared with the legacy reader for populated replies.
-    if !reply["postings"].as_array()?.is_empty() || !reply["hn"].as_array()?.is_empty() {
-        return None;
-    }
+    let country = super::rules::country(&query.2)?;
+    let rows = super::classify::rows(&reply, &meanings, &table, country, &query.3)?;
     let rates = recorded(
         "Bank of Canada rates",
         reads.cached(json!(["profession-rates", RATES]), DAY, PublicReads::rates),
@@ -545,14 +544,12 @@ pub(super) fn collect(ctx: &Context, repo: &Path, request: &Value) -> Option<Api
             occupations.insert(code.into(), json!({"title":occupation.title,"education":occupation.education,"knowledge":occupation.knowledge}));
         }
     }
-    let mut samples = Map::new();
-    for rule in meanings
-        .iter()
-        .map(|meaning| format!("openings:{}", meaning.slug))
-        .chain(["ask-first", "education", "pay", "tools"].map(str::to_owned))
-    {
-        samples.insert(rule, json!([]));
-    }
+    let samples = super::compute::samples(
+        &rows,
+        meanings.iter().map(|meaning| meaning.slug.as_str()),
+        country,
+        &seed[..8],
+    )?;
     let sources = SOURCES
         .iter()
         .map(|(name, url, terms)| json!({"name":name,"url":url,"terms":terms}))
@@ -561,7 +558,7 @@ pub(super) fn collect(ctx: &Context, repo: &Path, request: &Value) -> Option<Api
         report: json!({
             "version":1,"id":format!("{}-{}", &at[..10], &seed[..8]),"at":at,
             "question":question,"boards":boards,"rates":rates,"occupations":occupations,
-            "rows":[],"sources":sources,"samples":samples
+            "rows":rows,"sources":sources,"samples":samples
         }),
         caches: reads.caches,
     }))

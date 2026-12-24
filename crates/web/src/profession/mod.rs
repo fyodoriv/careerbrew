@@ -1,9 +1,11 @@
 //! Native Job hunt routes. Only a new public search starts the source reader.
 
+mod classify;
 mod compute;
 mod model;
 mod public;
 mod rules;
+mod sample;
 mod view;
 
 use crate::json::{self, J};

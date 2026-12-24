@@ -15,8 +15,17 @@ fn write(root: &Path, rel: &str, value: &str) {
 
 #[test]
 fn the_public_report_matches_python_and_keeps_the_posting_reader_isolated() {
-    let expected: Value =
-        serde_json::from_str(include_str!("fixtures/profession-public.json")).unwrap();
+    let path = std::env::var_os("PATH").unwrap();
+    for fixture in [
+        include_str!("fixtures/profession-public.json"),
+        include_str!("fixtures/profession-public-populated.json"),
+    ] {
+        let expected = serde_json::from_str(fixture).unwrap();
+        compare_public_report(&expected, &path);
+    }
+}
+
+fn compare_public_report(expected: &Value, path: &std::ffi::OsStr) {
     let top = tempfile::tempdir().unwrap();
     let data = top.path().join("data");
     let home = top.path().join("home");
@@ -39,10 +48,9 @@ fn the_public_report_matches_python_and_keeps_the_posting_reader_isolated() {
     write(&tools, "node", expected["script"].as_str().unwrap());
     fs::set_permissions(tools.join("node"), fs::Permissions::from_mode(0o700)).unwrap();
     write(&tools, "postings.json", &expected["postings"].to_string());
-    let path = std::env::var_os("PATH").unwrap();
     std::env::set_var(
         "PATH",
-        std::env::join_paths(std::iter::once(tools.clone()).chain(std::env::split_paths(&path)))
+        std::env::join_paths(std::iter::once(tools.clone()).chain(std::env::split_paths(path)))
             .unwrap(),
     );
     std::env::set_var("HOME", home);
