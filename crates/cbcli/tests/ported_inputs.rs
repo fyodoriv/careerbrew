@@ -581,7 +581,7 @@ fn unknown_commands_match_python() {
         files: &[PLAIN],
     });
     let reg = careerbrew_cli::registry::Registry::load().unwrap();
-    let mut groups: Vec<String> = vec![String::new()];
+    let mut groups: Vec<String> = Vec::new();
     for row in &reg.rows {
         let name = row.get("name").and_then(|n| n.as_str()).unwrap();
         let words: Vec<&str> = name.split('.').collect();

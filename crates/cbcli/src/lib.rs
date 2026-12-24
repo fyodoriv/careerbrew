@@ -72,27 +72,28 @@ const ACTION_GROUPS: [&str; 15] = [
     "work session",
     "work claim",
     "work team",
+    "work proofs",
     "day question",
     "career gain",
 ];
 
 /// argparse's "invalid choice" for a word that names no command of the
-/// group before it. None for every other line, which is read elsewhere.
+/// group before it. None for every other line, which is read elsewhere. The
+/// top level stays out: its words include commands Python's parser does not
+/// name, such as `where`.
 fn unknown_command(args: &[String], env: &Env, reg: &registry::Registry) -> Option<Outcome> {
     if args.iter().any(|arg| arg == "-h" || arg.starts_with("--h")) {
         return None;
     }
     // The deepest group the line names.
-    let (taken, path, usage) = (0..args.len().min(4)).rev().find_map(|taken| {
+    let (taken, path, usage) = (1..args.len().min(4)).rev().find_map(|taken| {
         let words = &args[..taken];
         if words.iter().any(|w| w.starts_with('-') || w.contains(' ')) {
             return None;
         }
         let path = words.join(" ");
         let usage = reg.help(&path)?.split_once("\n\n")?.0;
-        let mut tail = usage.split_whitespace().rev();
-        let grouped = tail.next() == Some("...") && tail.next().is_some_and(|w| w.ends_with('}'));
-        grouped.then_some((taken, path, usage))
+        usage.contains("} ...").then_some((taken, path, usage))
     })?;
     let word = args[taken].as_str();
     let plain = !word.is_empty()
@@ -111,15 +112,10 @@ fn unknown_command(args: &[String], env: &Env, reg: &registry::Registry) -> Opti
         return None;
     }
     let dest = match path.as_str() {
-        "" => "cmd",
         group if ACTION_GROUPS.contains(&group) => "action",
         _ => "sub",
     };
-    let prog = if path.is_empty() {
-        "careerbrew".to_owned()
-    } else {
-        format!("careerbrew {path}")
-    };
+    let prog = format!("careerbrew {path}");
     let mut usage = usage.to_owned();
     if !help::width_is_80(env.columns.as_deref(), env.stdout_is_terminal) {
         let columns = help::columns(env.columns.as_deref());
