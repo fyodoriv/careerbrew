@@ -109,7 +109,7 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let out = match name {
         "cards.public-check" => public_check(),
         "cards.next" => cards_next(args, &files),
-        "cards.add" => cards_add(args, &files),
+        "cards.add" => cards_add(args, &files, ctx),
         "cards.grade" => cards_grade(args, &files, ctx),
         "cards.unsuspend" => cards_unsuspend(args, &files, ctx),
         "cards.stats" => cards_stats(&files),
@@ -117,12 +117,7 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "library.list" => library_list(&files),
         "library.show" => library_show(args, &files, ctx),
         "drill.list" => drill_list(&files),
-        "drill.next" => {
-            if ctx.team_defaults_present() {
-                return None;
-            }
-            drill_next(args, &files)
-        }
+        "drill.next" => drill_next(args, &files),
         "cards.review" => cards_review(args, &files, ctx, &terms),
         "import.notion" => import_notion(args, &files, ctx),
         _ => None,
@@ -700,7 +695,7 @@ fn emit_fields(root: &Path, event: &str, fields: Vec<(Canon, Canon)>) {
     );
 }
 
-fn cards_add(args: &Parsed, files: &Files) -> Option<Outcome> {
+fn cards_add(args: &Parsed, files: &Files, ctx: &Ctx) -> Option<Outcome> {
     let question = args.text("question")?;
     let answer = args.text("answer")?;
     let tags: Vec<String> = args
@@ -710,13 +705,13 @@ fn cards_add(args: &Parsed, files: &Files) -> Option<Outcome> {
         .map(str::to_owned)
         .collect();
     let deck = args.text("deck")?;
-    // An empty question or answer is Python's `ValueError` (exit 2 and a
-    // `cli.error` row): Python prints it.
-    if [question, answer]
-        .iter()
-        .any(|text| odd_space(text) || text.trim().is_empty())
-    {
+    if [question, answer].iter().any(|text| odd_space(text)) {
         return None;
+    }
+    for (text, what) in [(question, "a question"), (answer, "an answer")] {
+        if text.trim().is_empty() {
+            return ctx.python_error("cards.add", "valueerror", &format!("a card needs {what}"));
+        }
     }
     let name = slug(deck);
     let path = files.root.join(format!("tutor/decks/{name}.yaml"));
@@ -1867,12 +1862,12 @@ fn next_drill(
     items: &[(String, Canon)],
     focus: &[String],
     ai: bool,
-    history: bool,
+    history: [bool; 2],
 ) -> Option<Option<(String, String)>> {
     use careerbrew_setup::value::from_canon;
     let mut cards = std::collections::BTreeMap::new();
     let mut attempts = Vec::new();
-    if history {
+    if history[0] {
         let raw = files.json("tutor/cards.json")?;
         if !plain_map(&raw) {
             return None;
@@ -1887,6 +1882,8 @@ fn next_drill(
             let card = fsrs::CardState::from_json(&from_canon(&row)).ok()?;
             cards.insert(id, card);
         }
+    }
+    if history[1] {
         for row in files.jsonl("tutor/attempts.jsonl")? {
             text(&row, "item")?;
             let attempt = from_canon(&row);
@@ -1944,18 +1941,24 @@ fn scheduled_drill(
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(false),
         _ => None,
     };
-    let history = present("tutor/cards.json")?;
-    if history != present("tutor/attempts.jsonl")? {
-        return None;
-    }
+    let history = [
+        present("tutor/cards.json")?,
+        present("tutor/attempts.jsonl")?,
+    ];
     let ai = super::rust21::drill_ai_goal(files.vault)?;
     let settings = files.yaml("settings.yaml")?;
-    if (!matches!(settings, Canon::Null) && !plain_map(&settings))
-        || get(&settings, "selected_team").is_some()
-    {
+    if !matches!(settings, Canon::Null) && !plain_map(&settings) {
         return None;
     }
-    let level = match get(&settings, "target_level") {
+    let layers;
+    let saved = match get(&settings, "target_level") {
+        Some(value) => Some(value),
+        None => {
+            layers = careerbrew_career::strategy::team_layers(&files.root)?;
+            layers.get("target_level").map(|(value, _)| value)
+        }
+    };
+    let level = match saved {
         None => "",
         Some(Canon::Str(level)) if level.is_ascii() => level.as_str(),
         _ => return None,

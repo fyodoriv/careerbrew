@@ -165,9 +165,10 @@ fn cards_add_matches_python() {
         cli: SEED,
         files: &[PLAIN],
     };
-    refuses(
-        &blank,
+    assert_same(
+        &prepare_setup(&blank),
         &["cards", "add", "A question", "   "],
+        true,
         "cards.add blank answer",
     );
     let odd = Setup {
@@ -613,17 +614,19 @@ fn drill_next_matches_python() {
         files: &[GAPS, GAP_ITEMS],
     });
     assert_same(&encrypted, &["drill", "next"], true, "drill.next encrypted");
-    let cases: [(&str, Files, &[&str]); 6] = [
-        (
-            "next-cards",
-            &[("tutor/cards.json", "{}")],
-            &["drill", "next"],
-        ),
-        (
-            "next-attempts",
-            &[("tutor/attempts.jsonl", "")],
-            &["drill", "next"],
-        ),
+    // One history file alone: each is read on its own.
+    for (id, files) in [
+        ("next-cards", ("tutor/cards.json", "{}")),
+        ("next-attempts", ("tutor/attempts.jsonl", "")),
+    ] {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: Box::leak(Box::new([files])),
+        });
+        assert_same(&home, &["drill", "next"], true, id);
+    }
+    let cases: [(&str, Files, &[&str]); 4] = [
         ("next-corp", &[CORPORATE], &["drill", "next"]),
         ("next-terms", &[ODD_PROFILE], &["drill", "next"]),
         (
@@ -2003,8 +2006,8 @@ fn drill_matches_python_in_an_initialized_home() {
     assert!(assert_same(&staff, &args, true, "staff topics"));
 }
 
-/// `target_level` and the team can come from a plugin, and Python stops on a
-/// `settings.yaml` that is not a map: both are refused before any write.
+/// `target_level` and the team can come from a plugin. Python stops on a
+/// `settings.yaml` that is not a map: that one is refused before any write.
 #[test]
 fn drill_refuses_a_plugin_default_and_settings_that_are_not_a_map() {
     strict(NOW);
@@ -2029,10 +2032,20 @@ fn drill_refuses_a_plugin_default_and_settings_that_are_not_a_map() {
         cli: &[],
         files: &[PLAIN, ("settings.yaml", "- target_level\n")],
     });
-    for (home, label) in [(&plugin, "plugin default"), (&listed, "settings list")] {
-        for args in [["drill", "next"], ["drill", "session"]] {
-            common::assert_refused_unwritten(home, &args, label);
-        }
+    assert_same(
+        &plugin,
+        &["drill", "next"],
+        true,
+        "drill.next plugin default",
+    );
+    assert_same(
+        &plugin,
+        &["drill", "session"],
+        false,
+        "drill.session plugin default",
+    );
+    for args in [["drill", "next"], ["drill", "session"]] {
+        common::assert_refused_unwritten(&listed, &args, "settings list");
     }
 }
 
@@ -2148,5 +2161,18 @@ fn cards_review_grades_typed_answers_as_python() {
         assert_eq!(got.events, want.events, "{input:?}");
         assert_eq!(got.files, want.files, "{input:?}");
         assert_eq!(got_rows, want_rows, "{input:?}");
+    }
+}
+
+#[test]
+fn cards_add_without_text_matches_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "add-empty",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    for args in [["cards", "add", " ", "A"], ["cards", "add", "Q", ""]] {
+        assert_same(&home, &args, true, "cards.add empty text");
     }
 }
