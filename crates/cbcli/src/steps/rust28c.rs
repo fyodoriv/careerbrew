@@ -1123,7 +1123,7 @@ fn send_marks_file(rel: &str) -> bool {
 
 /// `calendar.now()` for this process: its pin and the home's zone.
 fn local_now(root: &Path) -> Option<i64> {
-    let pin = std::env::var("CAREERBREW_NOW").ok();
+    let pin = careerbrew_vault::clock::read().ok();
     careerbrew_day::loader::local_now(pin.as_deref(), careerbrew_tutor::local_zone(root))
 }
 
@@ -1493,8 +1493,7 @@ pub(super) fn task_plan(ctx: &Ctx, date: Option<&str>) -> Option<TaskPlan> {
 /// The clock of a run. Python keeps the offset of a pin, so a pin whose
 /// offset is not the local one could name another day: it is Python's.
 pub(super) fn wall_now(ctx: &Ctx) -> Option<i64> {
-    let pin = std::env::var("CAREERBREW_NOW").ok();
-    let Some(at) = pin.and_then(|s| chrono::DateTime::parse_from_rfc3339(&s).ok()) else {
+    let Some(at) = careerbrew_vault::clock::aware() else {
         return local_now(&ctx.root);
     };
     let local = at

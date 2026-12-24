@@ -179,11 +179,11 @@ fn plain(text: &str) -> bool {
     text.bytes().all(|b| (0x20..0x7f).contains(&b))
 }
 
-/// `calendar.now()` cannot raise: a pinned clock `parse_iso` reads, and a
+/// `calendar.now()` cannot raise: a pinned clock the shared reader knows, and a
 /// `timezone` setting that is empty or a zone name chrono-tz knows.
 pub(crate) fn clock_ok(ctx: &Context) -> bool {
-    if let Ok(pinned) = std::env::var("CAREERBREW_NOW") {
-        if !pinned.is_empty() && crate::token::parse_iso(&pinned).is_none() {
+    if let Ok(pinned) = careerbrew_vault::clock::read() {
+        if !pinned.is_empty() && careerbrew_vault::clock::parse(&pinned).is_err() {
             return false;
         }
     }

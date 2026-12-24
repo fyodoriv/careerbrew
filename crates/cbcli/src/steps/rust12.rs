@@ -118,7 +118,7 @@ fn key_present() -> bool {
 /// crate with RFC 3339; serve only the form both read as the same instant
 /// at whole seconds (`YYYY-MM-DDTHH:MM:SS` then `Z` or `+HH:MM`).
 fn clock_ok() -> bool {
-    let Ok(value) = std::env::var("CAREERBREW_NOW") else {
+    let Ok(value) = careerbrew_vault::clock::read() else {
         return true;
     };
     if value.is_empty() {

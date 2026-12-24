@@ -470,7 +470,7 @@ fn simple_now(text: &str) -> bool {
 /// `fromisoformat` reads, and a `timezone` setting that is empty or names a
 /// zone file `ZoneInfo` loads from the system zone folder.
 pub(super) fn clock_safe(settings: &Pairs) -> bool {
-    if let Ok(pinned) = std::env::var("CAREERBREW_NOW") {
+    if let Ok(pinned) = careerbrew_vault::clock::read() {
         if !pinned.is_empty() && !simple_now(&pinned) {
             return false;
         }
@@ -961,7 +961,7 @@ fn project_update(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     // Validate explicit clocks before creating a lock file. With no pin,
     // pin_clock would freeze the wall time while this writer waits.
-    if std::env::var_os("CAREERBREW_NOW").is_some() {
+    if careerbrew_vault::clock::read() != Err(std::env::VarError::NotPresent) {
         super::rust16::pin_clock(&ctx.root)?;
     } else {
         super::rust16::zone_settings(&ctx.root)?;
@@ -4382,7 +4382,7 @@ pub(super) fn add_project(ctx: &Ctx, name: &str) -> Option<()> {
 /// The pinned `_now()` in UTC seconds when Python reads it for sure: a
 /// `CAREERBREW_NOW` with an offset, or one in a `UTC` zone setting.
 fn pinned_utc(settings: &Pairs) -> Option<i64> {
-    let pinned = std::env::var("CAREERBREW_NOW").ok()?;
+    let pinned = careerbrew_vault::clock::read().ok()?;
     if !simple_now(&pinned) {
         return None;
     }
@@ -5799,7 +5799,7 @@ fn signal_now(store: &Store) -> Option<i128> {
     if !clock_safe(settings) {
         return None;
     }
-    match std::env::var("CAREERBREW_NOW") {
+    match careerbrew_vault::clock::read() {
         Ok(pin) if !pin.is_empty() => pinned_utc(settings).map(|secs| i128::from(secs) * 1_000_000),
         Ok(_) | Err(std::env::VarError::NotPresent) => {
             Some(i128::from(chrono::Utc::now().timestamp_micros()))
@@ -7471,7 +7471,7 @@ fn zone_ok(name: &str, resolved: &str) -> bool {
 /// the zone setting reads the same on both sides (copied from `rust25`'s
 /// `clock_ok`). None refuses.
 fn indie_today(store: &Store, root: &Path) -> Option<(i64, u32, u32)> {
-    let zone_read = match std::env::var("CAREERBREW_NOW") {
+    let zone_read = match careerbrew_vault::clock::read() {
         Err(std::env::VarError::NotPresent) => true,
         Ok(pin) => !pin_shape(&pin)?,
         Err(_) => return None,

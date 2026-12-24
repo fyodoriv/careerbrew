@@ -748,7 +748,7 @@ fn approvals_show(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
 /// unset `CAREERBREW_NOW` or a whole-second ISO value, and a `timezone`
 /// setting the native zone reader resolves to the same name.
 fn decide_stamp(store: &Store, root: &Path) -> Option<String> {
-    match std::env::var("CAREERBREW_NOW") {
+    match careerbrew_vault::clock::read() {
         Err(std::env::VarError::NotPresent) => {}
         Ok(value) if pinned_form(&value) => {}
         _ => return None,

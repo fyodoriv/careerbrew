@@ -422,13 +422,13 @@ pub(super) fn local_now(root: &Path) -> Option<(String, String, i32)> {
 /// A pinned time without a zone becomes local time. None for a pin that
 /// is not a time: Python answers that with its own error.
 pub(crate) fn pin_naive_clock(root: &Path) -> Option<()> {
-    let pin = match std::env::var("CAREERBREW_NOW") {
+    let pin = match careerbrew_vault::clock::read() {
         Ok(pin) if !pin.is_empty() => pin,
         Ok(_) | Err(std::env::VarError::NotPresent) => return Some(()),
         Err(_) => return None,
     };
     if stamp_form(&pin)? {
-        chrono::DateTime::parse_from_rfc3339(&pin).ok()?;
+        careerbrew_vault::clock::aware_at(&pin)?;
     } else {
         pin_clock(root)?;
     }
@@ -458,10 +458,10 @@ pub(super) fn zone_settings(root: &Path) -> Option<Value> {
 /// `timezone` setting that names no zone.
 pub(crate) fn pin_local_clock(root: &Path) -> Option<()> {
     zone_settings(root)?;
-    match std::env::var("CAREERBREW_NOW") {
+    match careerbrew_vault::clock::read() {
         Ok(pin) if !pin.is_empty() => {
             if stamp_form(&pin)? {
-                return chrono::DateTime::parse_from_rfc3339(&pin).ok().map(|_| ());
+                return careerbrew_vault::clock::aware_at(&pin).map(|_| ());
             }
         }
         Ok(_) | Err(std::env::VarError::NotPresent) => {}
@@ -493,7 +493,7 @@ fn restore_now(pinned: Option<&str>) {
 /// package version the components stamp on their event rows.
 pub(crate) fn pin_clock(root: &Path) -> Option<Value> {
     let settings = zone_settings(root)?;
-    let pinned = std::env::var("CAREERBREW_NOW").ok();
+    let pinned = careerbrew_vault::clock::read().ok();
     let aware = match &pinned {
         Some(text) => stamp_form(text)?,
         None => false,
@@ -1134,7 +1134,7 @@ fn loop_line(lp: &Canon) -> String {
 
 fn day_loop(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let root = ctx.root.as_path();
-    let original_pin = std::env::var("CAREERBREW_NOW").ok();
+    let original_pin = careerbrew_vault::clock::read().ok();
     let action = args.text("action")?;
     if matches!(
         action,
@@ -3779,7 +3779,7 @@ fn hhmm_seconds(text: &str) -> i64 {
 fn plan_ctx(ctx: &Ctx, promotion: bool) -> Option<PlanCtx> {
     let root = ctx.root.as_path();
     // An aware pin keeps its own offset, which `_at` does not use.
-    if let Ok(pin) = std::env::var("CAREERBREW_NOW") {
+    if let Ok(pin) = careerbrew_vault::clock::read() {
         if !pin.is_empty() && stamp_form(&pin)? {
             return None;
         }
@@ -3918,7 +3918,7 @@ pub(super) fn prepare_promotion_plan(
     ctx: &Ctx,
     extra: &dyn Fn(&str) -> bool,
 ) -> Option<(std::path::PathBuf, String)> {
-    let original_pin = std::env::var("CAREERBREW_NOW").ok();
+    let original_pin = careerbrew_vault::clock::read().ok();
     let plan = plan_ctx(ctx, true);
     restore_now(original_pin.as_deref());
     let plan = plan?;

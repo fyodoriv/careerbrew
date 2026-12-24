@@ -12,7 +12,7 @@ pub mod teacher;
 
 pub use careerbrew_tutor::{field, text, truthy, Result, TutorError};
 
-use chrono::{DateTime, FixedOffset, NaiveDate, TimeZone, Utc};
+use chrono::{DateTime, FixedOffset, NaiveDate, Utc};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -47,19 +47,10 @@ pub fn now_local(root: &Path) -> DateTime<FixedOffset> {
     if let Some(at) = careerbrew_tutor::earlier() {
         return at.with_timezone(&zone).fixed_offset();
     }
-    let Ok(value) = std::env::var("CAREERBREW_NOW") else {
+    let Some(value) = careerbrew_vault::clock::text() else {
         return Utc::now().with_timezone(&zone).fixed_offset();
     };
-    if let Some(at) = careerbrew_tutor::aware_pin(&value) {
-        return at;
-    }
-    let naive = chrono::NaiveDateTime::parse_from_str(&value, "%Y-%m-%dT%H:%M:%S%.f")
-        .or_else(|_| chrono::NaiveDateTime::parse_from_str(&value, "%Y-%m-%dT%H:%M"))
-        .expect("invalid CAREERBREW_NOW");
-    zone.from_local_datetime(&naive)
-        .earliest()
-        .expect("invalid CAREERBREW_NOW")
-        .fixed_offset()
+    careerbrew_tutor::pinned(&value, zone).expect("invalid CAREERBREW_NOW")
 }
 
 /// `calendar.now().date()`.

@@ -249,7 +249,7 @@ impl Prepared {
             },
             &mut || start.elapsed().as_secs_f64(),
             &mut |command, timeout| {
-                let pass_pin = std::env::var("CAREERBREW_NOW").ok();
+                let pass_pin = careerbrew_vault::clock::read().ok();
                 restore_now(pin);
                 let got = watch::run_cycle(command, timeout);
                 restore_now(pass_pin.as_deref());
@@ -293,7 +293,7 @@ fn legacy_watch(action: &str, value: &str) -> Result<Command> {
 /// step under the pass lock, leaving the completed cycles and claim alone.
 fn tick(ctx: &Ctx, pin: Option<&str>, native_wrap: bool) -> Result<Value> {
     let root = ctx.root.as_path();
-    let receipt_clock = std::env::var("CAREERBREW_NOW").ok();
+    let receipt_clock = careerbrew_vault::clock::read().ok();
     restore_now(pin);
     let stamp = if let Some(settings) = pin_clock(root) {
         let at = now();

@@ -1822,7 +1822,7 @@ mod learnw {
     /// environment put back: the stamp, and the stamps one and seven days
     /// later (`isoformat(timespec="seconds")` in UTC).
     fn stamps(root: &Path) -> Option<[String; 3]> {
-        let pin = std::env::var("CAREERBREW_NOW").ok();
+        let pin = careerbrew_vault::clock::read().ok();
         let ok = pin_clock(root).is_some();
         let at = careerbrew_learn::now();
         match &pin {

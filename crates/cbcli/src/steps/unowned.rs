@@ -1402,7 +1402,7 @@ fn real_day(year: u32, month: u32, day: u32) -> bool {
 /// `YYYY-MM-DDTHH:MM:SS` with no zone, `Z`, or `+HH:MM`/`-HH:MM`: forms
 /// Python's `fromisoformat` and `careerbrew_feed::now` read as one instant.
 pub(super) fn review_clock_ok() -> bool {
-    match std::env::var("CAREERBREW_NOW") {
+    match careerbrew_vault::clock::read() {
         Ok(value) => value.is_empty() || full_clock(&value),
         Err(std::env::VarError::NotPresent) => true,
         Err(_) => false,
@@ -1413,7 +1413,7 @@ pub(super) fn review_clock_ok() -> bool {
 /// uses does (the eval story pins one).
 fn review_pin_ok() -> bool {
     review_clock_ok()
-        || std::env::var("CAREERBREW_NOW")
+        || careerbrew_vault::clock::read()
             .is_ok_and(|value| value.len() == 16 && full_clock(&format!("{value}:00")))
 }
 

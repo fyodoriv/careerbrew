@@ -147,7 +147,7 @@ fn version_ok(set: Option<&std::ffi::OsStr>, installed: &str) -> bool {
 /// `CAREERBREW_NOW`, when set, in a form both Python's `fromisoformat` and
 /// the domain crates parse to the same instant.
 pub(super) fn pinned_clock_ok() -> bool {
-    match std::env::var("CAREERBREW_NOW") {
+    match careerbrew_vault::clock::read() {
         Ok(value) => iso(&value).is_some(),
         Err(std::env::VarError::NotPresent) => true,
         Err(_) => false,
@@ -586,7 +586,7 @@ fn notify_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// then carries a fixed offset, as the crates' clock does. Otherwise it
 /// carries the local zone, whose offset can change (daylight saving time).
 fn clock_is_fixed() -> bool {
-    std::env::var("CAREERBREW_NOW").is_ok_and(|value| matches!(iso(&value), Some(Some(_))))
+    careerbrew_vault::clock::read().is_ok_and(|value| matches!(iso(&value), Some(Some(_))))
 }
 
 /// The notifier lookup reads `PATH` the same way in Python (`shutil.which`)
@@ -1451,7 +1451,7 @@ fn live_status_inputs(root: &Path) -> Option<LiveState> {
 /// `calendar.now_utc().isoformat()` for a pinned clock with whole seconds;
 /// None for the wall clock (its microseconds differ on every run).
 fn pinned_utc_iso() -> Option<String> {
-    let pinned = std::env::var("CAREERBREW_NOW").ok()?;
+    let pinned = careerbrew_vault::clock::read().ok()?;
     if pinned.contains('.') || iso(&pinned).is_none() {
         return None;
     }

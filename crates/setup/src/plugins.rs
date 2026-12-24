@@ -1610,7 +1610,7 @@ pub fn installed_in(ctx: &Context, check: bool) -> Result<Vec<Installed>> {
 }
 
 fn stamp() -> String {
-    std::env::var("CAREERBREW_NOW").unwrap_or_else(|_| "1970-01-01T00:00:00+00:00".into())
+    careerbrew_vault::clock::read().unwrap_or_else(|_| "1970-01-01T00:00:00+00:00".into())
 }
 
 pub fn add(source: &Path, allow_exec: bool) -> Result<Value> {

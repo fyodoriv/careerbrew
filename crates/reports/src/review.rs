@@ -256,21 +256,20 @@ pub struct Clock {
 impl Clock {
     pub fn now(root: &Path) -> Option<Clock> {
         let local = careerbrew_tutor::local_zone(root);
-        match std::env::var("CAREERBREW_NOW") {
-            Ok(pinned) if !pinned.is_empty() => match iso(&pinned) {
-                Ok(Some(Iso::Aware(at))) => Some(Clock {
-                    at,
+        match careerbrew_vault::clock::text() {
+            Some(pinned) => match careerbrew_vault::clock::parse(&pinned).ok()? {
+                (naive, Some(offset)) => Some(Clock {
+                    at: offset.from_local_datetime(&naive).single()?,
                     zone: None,
                     local,
                 }),
-                Ok(Some(Iso::Naive(naive))) => Some(Clock {
+                (naive, None) => Some(Clock {
                     at: local.from_local_datetime(&naive).single()?.fixed_offset(),
                     zone: Some(local),
                     local,
                 }),
-                _ => None,
             },
-            _ => Some(Clock {
+            None => Some(Clock {
                 at: chrono::Utc::now().with_timezone(&local).fixed_offset(),
                 zone: Some(local),
                 local,

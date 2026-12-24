@@ -624,7 +624,7 @@ pub(crate) mod work {
     }
 
     pub(crate) fn clock(settings: &Pairs) -> Option<Clock> {
-        let pinned = std::env::var("CAREERBREW_NOW")
+        let pinned = careerbrew_vault::clock::read()
             .ok()
             .filter(|value| !value.is_empty());
         if let Some(pinned) = pinned {

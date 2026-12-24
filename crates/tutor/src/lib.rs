@@ -143,27 +143,13 @@ pub fn digest(text: &str) -> String {
     format!("{:x}", hash.finalize())[..24].to_owned()
 }
 
-/// A pinned clock with a UTC offset. Python's `fromisoformat` also reads one
-/// without seconds, which RFC 3339 refuses.
-pub fn aware_pin(value: &str) -> Option<DateTime<FixedOffset>> {
-    DateTime::parse_from_rfc3339(value)
-        .or_else(|_| DateTime::parse_from_str(value, "%Y-%m-%dT%H:%M%:z"))
-        .ok()
-}
-
-fn parse_pinned(value: &str, zone: chrono_tz::Tz) -> Result<DateTime<FixedOffset>> {
-    if let Some(at) = aware_pin(value) {
-        return Ok(at.with_timezone(&Utc).fixed_offset());
+/// The pinned clock; a naive one is in `zone`.
+pub fn pinned(value: &str, zone: chrono_tz::Tz) -> Option<DateTime<FixedOffset>> {
+    let (naive, offset) = careerbrew_vault::clock::parse(value).ok()?;
+    match offset {
+        Some(offset) => offset.from_local_datetime(&naive).single(),
+        None => Some(zone.from_local_datetime(&naive).earliest()?.fixed_offset()),
     }
-    let naive = chrono::NaiveDateTime::parse_from_str(value, "%Y-%m-%dT%H:%M:%S%.f")
-        .or_else(|_| chrono::NaiveDateTime::parse_from_str(value, "%Y-%m-%d %H:%M:%S%.f"))
-        .or_else(|_| chrono::NaiveDateTime::parse_from_str(value, "%Y-%m-%dT%H:%M"))
-        .map_err(|_| TutorError::value("invalid CAREERBREW_NOW"))?;
-    let local = zone
-        .from_local_datetime(&naive)
-        .earliest()
-        .ok_or_else(|| TutorError::value("invalid CAREERBREW_NOW"))?;
-    Ok(local.with_timezone(&Utc).fixed_offset())
 }
 
 thread_local! {
@@ -191,13 +177,16 @@ pub fn now() -> DateTime<FixedOffset> {
     if let Some(at) = earlier() {
         return at;
     }
-    let Ok(value) = std::env::var("CAREERBREW_NOW") else {
+    let Some(value) = careerbrew_vault::clock::text() else {
         return Utc::now().fixed_offset();
     };
     let zone = root()
         .map(|root| local_zone(&root))
         .unwrap_or(chrono_tz::UTC);
-    parse_pinned(&value, zone).expect("invalid CAREERBREW_NOW")
+    pinned(&value, zone)
+        .expect("invalid CAREERBREW_NOW")
+        .with_timezone(&Utc)
+        .fixed_offset()
 }
 
 pub fn parse_at(value: &str) -> Result<DateTime<FixedOffset>> {
@@ -388,24 +377,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn pinned_clock_normalizes_offsets_and_naive_local_time_to_utc() {
-        let aware = parse_pinned("2026-10-19T23:30:00-05:00", chrono_tz::UTC).unwrap();
-        assert_eq!(aware.to_rfc3339(), "2026-10-20T04:30:00+00:00");
-        let naive = parse_pinned("2026-10-19T10:00:00", chrono_tz::America::New_York).unwrap();
-        assert_eq!(naive.to_rfc3339(), "2026-10-19T14:00:00+00:00");
-    }
-
-    #[test]
-    fn a_pin_with_an_offset_needs_no_seconds() {
-        let at = aware_pin("2026-10-19T23:30-05:00").unwrap();
-        assert_eq!(at.to_rfc3339(), "2026-10-19T23:30:00-05:00");
-        let utc = parse_pinned("2026-10-19T23:30-05:00", chrono_tz::UTC).unwrap();
-        assert_eq!(utc.to_rfc3339(), "2026-10-20T04:30:00+00:00");
-        assert!(aware_pin("2026-10-19T23:30").is_none());
+    fn a_pinned_clock_keeps_its_offset_or_takes_the_zone() {
+        for text in ["2026-10-19T23:30:00-05:00", "2026-10-19T23:30-05:00"] {
+            let aware = pinned(text, chrono_tz::UTC).unwrap();
+            assert_eq!(aware.to_rfc3339(), "2026-10-19T23:30:00-05:00");
+        }
+        for text in ["2026-10-19T10:00:00", "2026-10-19T10:00"] {
+            let naive = pinned(text, chrono_tz::America::New_York).unwrap();
+            assert_eq!(naive.to_rfc3339(), "2026-10-19T10:00:00-04:00");
+        }
     }
 
     #[test]
     fn malformed_pinned_clock_is_refused() {
-        assert!(parse_pinned("not-a-clock", chrono_tz::UTC).is_err());
+        assert!(pinned("not-a-clock", chrono_tz::UTC).is_none());
     }
 }
