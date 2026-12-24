@@ -286,6 +286,7 @@ work.team.add,init,native,handled
 work.team.feed,init,native,handled
 work.team.list,init,native,handled
 work.team.remove,init,native,handled
+work.tokens,init,native,handled
 GET /api/changes,init,native,native-route
 GET /api/tab-key,init,native,native-route
 GET /api/ping,init,native,native-route
@@ -643,6 +644,7 @@ work.team.add,plugin,native,handled
 work.team.feed,plugin,native,handled
 work.team.list,plugin,native,handled
 work.team.remove,plugin,native,handled
+work.tokens,plugin,native,handled
 GET /api/changes,plugin,native,native-route
 GET /api/tab-key,plugin,native,native-route
 GET /api/ping,plugin,native,native-route
@@ -1000,6 +1002,7 @@ work.team.add,tty,native,handled
 work.team.feed,tty,native,handled
 work.team.list,tty,native,handled
 work.team.remove,tty,native,handled
+work.tokens,tty,native,handled
 GET /api/changes,tty,native,native-route
 GET /api/tab-key,tty,native,native-route
 GET /api/ping,tty,native,native-route

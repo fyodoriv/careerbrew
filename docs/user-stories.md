@@ -2610,6 +2610,28 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 |---|---|---|
 | hidden words, encryption, job-hunt refusal, word scan | `tests/e2e/us-136-growth-privacy.sh` | `cli.run` |
 
+## US-137: See what a work day costs in tokens
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job helper
+- **As** a programmer who runs `/work` all day, **I want** to see how many tokens each work day used, **so that** I can tell whether a change to the work day made it cheaper.
+- **Acceptance criteria**:
+  - Given local Claude Code and Codex chats, when I run `careerbrew work tokens`, then each `/work` day shows new input, cached input, output and calls for the main session, each step and each project session, and the steps done (test: `counts_the_main_session_each_step_and_each_project_session_once`, `tests/e2e/us-137-work-tokens.sh`).
+  - Given chats that hold any text, when the command answers, then the answer holds numbers, dates, step names and fixed labels only, and nothing is sent anywhere (test: `no_chat_text_reaches_an_answer`).
+  - Given no `/work` chat, when I run it, then it says there is no data and gives no median (test: `no_chats_is_no_data`, `tests/e2e/us-137-work-tokens.sh`).
+  - Given a change date, when I pass `--change-day`, then it compares the medians of up to 5 work days before and after it (test: `medians_leave_the_change_day_out_and_take_five_days_a_side`).
+  - Given a development chat that only mentions or runs `careerbrew day` commands, when I run the command, then it is not a `/work` day: only the `/work` command or the work skill starts one (test: `counts_the_main_session_each_step_and_each_project_session_once`, `the_work_skill_starts_a_work_day`).
+  - Given a clock change between a chat and today, when the command answers, then each call falls on its own local date (test: `each_time_takes_the_offset_of_its_own_date`).
+  - Given a change date older than the `--days` window, when I pass `--change-day`, then the command reads far enough back, or says that the date is outside the last 90 days (test: `the_window_reaches_the_change_date_or_refuses_it`, `tests/e2e/us-137-work-tokens.sh`).
+  - Given a personal or a corporate machine, when I run it, then it works the same way (test: `tests/e2e/us-137-work-tokens.sh`).
+- **Metric**: median new tokens (new input plus output) of a `/work` day (`careerbrew work tokens --change-day <date> --json`, `change.change_percent`). **Target**: at most -20% with no step skipped.
+- **Skill**: `skills/careerbrew-work-day`
+- **Web views**: none (the Actions view runs it)
+
+| Case | Test | Log event |
+|---|---|---|
+| count, no data, web fallback, bad arguments, both roles | `tests/e2e/us-137-work-tokens.sh` | `cli.run` |
+
 ## US-481: Decide what happens to every open item in one project
 
 - **Host contract**: dual-host-shared-memory

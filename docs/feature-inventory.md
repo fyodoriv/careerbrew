@@ -569,8 +569,8 @@ Use the session ID from the agent tool. The first character must be an
 ASCII letter or digit. The ID can also contain dots, underscores, colons
 and hyphens, up to 64 characters in total.
 
-- **Actions** — `work.session.open`, `work.session.list`, `work.session.ask`, `work.session.handoff`, `work.session.end`, `work.claim.take`, `work.claim.release`, `work.claim.list`
-- **Stories** — `US-107`
+- **Actions** — `work.session.open`, `work.session.list`, `work.session.ask`, `work.session.handoff`, `work.session.end`, `work.claim.take`, `work.claim.release`, `work.claim.list`, `work.tokens`
+- **Stories** — `US-107`, `US-137`
 
 <a name="exercises"></a>
 ### Coding exercises
