@@ -1,2 +1,2 @@
-crates/cbcli/src/steps/data_edit.rs,keep-native,rust-04,Terminal data edit (issue 1835)
-crates/cbcli/tests/ported_inputs.rs,keep-native,rust-04,Live parity for ported inputs (issue 1835)
+crates/cbcli/src/steps/data_edit.rs,keep-native,rust-00,Terminal data edit (issue 1835)
+crates/cbcli/tests/ported_inputs.rs,keep-native,rust-00,Live parity for ported inputs (issue 1835)
