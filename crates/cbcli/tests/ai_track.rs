@@ -140,7 +140,11 @@ fn the_goal_list_names_the_goal_that_drives_lessons() {
     ];
     // A work machine replans natively, its saved time zone included.
     let (said, native) = compare_live(&home, set, false, "goals set at work");
-    assert!(native, "goals set at work fell back to Python");
+    assert!(
+        native,
+        "goals set at work fell back to Python: {:?}",
+        std::fs::read_to_string("/tmp/goal-trace")
+    );
     let said = said.stdout;
     assert!(
         said.contains("Your lessons already follow the new goal."),
