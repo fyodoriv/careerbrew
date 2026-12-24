@@ -31,10 +31,10 @@ pub fn snapshot(plugin: bool) -> Home {
         fs::set_permissions(file, fs::Permissions::from_mode(0o700)).unwrap();
     }
     // A Mac shows a pop-up with `osascript`. This one shows nothing, so the
-    // census still measures the pop-up path.
+    // census still measures the pop-up path. The app wants it open to everyone.
     let popup = bin.join("osascript");
     fs::write(&popup, "#!/bin/sh\nexit 0\n").unwrap();
-    fs::set_permissions(popup, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::set_permissions(popup, fs::Permissions::from_mode(0o755)).unwrap();
     let home = Home {
         home: live.join("home"),
         data: live.join("records"),

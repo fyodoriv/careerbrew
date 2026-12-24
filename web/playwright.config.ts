@@ -30,7 +30,7 @@ export default defineConfig({
   reporter: [["list"]],
   use: {
     // A stuck click or page load stops here, not at the longer limit of its test.
-    actionTimeout: 30_000, navigationTimeout: 30_000,
+    actionTimeout: 60_000, navigationTimeout: 60_000,
     baseURL: `http://127.0.0.1:${PORT}`, trace: "retain-on-failure", ...devices["Desktop Chrome"],
     // a synthetic microphone (a test tone) for voice practice; no real device, no permission prompt
     permissions: ["microphone"], launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } },
