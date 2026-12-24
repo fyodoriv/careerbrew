@@ -78,16 +78,31 @@ fn today_names_the_study_block_of_the_hour_and_an_urgent_task() {
         .unwrap()
         .contains("careerbrew teach next"));
     assert!(got["plain"].as_str().unwrap().contains("Teach me"));
-    let got = next(&home, &study[0]["end"].as_str().unwrap()[..16]);
-    assert_eq!(got["task"], study[1]["task"], "an ended block gives way");
-    let got = next(
-        &home,
-        &study[study.len() - 1]["end"].as_str().unwrap()[..16],
+    // `day next` follows the saved plan: mark its blocks to tell them apart.
+    let mut marked = plan.clone();
+    for (i, s) in marked["schedule"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .enumerate()
+    {
+        s["reason"] = json!(format!("block {i}"));
+    }
+    home.write("day/plan-2026-11-02.json", &marked.to_string());
+    let after = |block: &Value| home.ok(&block["end"].as_str().unwrap()[..16], &["day", "next"]);
+    let got = after(study[0]);
+    assert!(
+        got.contains("why: block 1"),
+        "an ended block gives way: {got}"
     );
-    assert_ne!(got["kind"], "study", "{got}");
+    let got = after(study[study.len() - 1]);
+    assert!(!got.contains("Study now"), "{got}");
     home.write("goals.yaml", "queue: []\n");
-    let got = next(&home, "2026-11-02T09:00:00");
-    assert_ne!(got["kind"], "study", "the goal went after the plan: {got}");
+    let got = home.ok("2026-11-02T09:00:00", &["day", "next"]);
+    assert!(
+        !got.contains("Study now"),
+        "the goal went after the plan: {got}"
+    );
 
     // A task due today, added after the plan was saved, takes over and the plan stays.
     let tasks = "tasks:\n- {id: t001, title: Refactor a synthetic module, impact: 3, urgency: 3, estimate_h: 2, status: open}\n- {id: t002, title: Send a synthetic thank-you, impact: 5, urgency: 5, estimate_h: 0.5, due: '2026-10-19', status: open, source: user}\n";
@@ -161,12 +176,16 @@ fn an_agent_task_is_planned_only_after_the_owner_accepts_it() {
             .split(';')
             .next()
             .unwrap();
-        assert!(!home.ok(now, &["day", "plan"]).contains("Refactor billing"));
+        let planned = || {
+            home.ok(now, &["day", "plan"]); // its output hides titles
+            home.read("day/plan-2026-10-16.json")
+                .contains("Refactor billing")
+        };
+        assert!(!planned());
         let (code, out, err) = home.run_with(now, &owner, &["day", decision, id]);
         assert_eq!(code, 0, "{out}{err}");
-        let planned = home.ok(now, &["day", "plan"]).contains("Refactor billing");
-        assert_eq!(planned, decision == "accept", "{decision}");
-        if planned {
+        assert_eq!(planned(), decision == "accept", "{decision}");
+        if decision == "accept" {
             home.ok(now, &["day", "log"]);
             let log = home.read("day/log-2026-10-16.md");
             assert!(

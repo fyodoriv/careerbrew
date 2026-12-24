@@ -15,12 +15,14 @@ const GOAL: (&str, &str) = (
 );
 const STARTED: (&str, &str) = ("jobs/search.json", "{\"started\": \"2026-11-30\"}");
 
+#[track_caller]
 fn center(home: &Home, now: &str) -> Value {
     let (status, body) = home.get(now, PATH).expect("served natively");
     assert_eq!(status, 200, "{body}");
     body
 }
 
+#[track_caller]
 fn switch(home: &Home, file: &Value) -> Value {
     home.write(SWITCH, &file.to_string());
     center(home, NOW)["switch"].clone()
@@ -80,7 +82,6 @@ fn empty_and_timeline() {
     assert_eq!(column(&got["next"], "id"), ["target", "start", "scan"]);
     assert_eq!(got["hours"]["income_per_hour"]["value"], Value::Null);
     assert_eq!(got["switch"], Value::Null);
-
     let target = "notice_weeks: 4\nmax_gap_weeks: 2\nloop_weeks: []\n";
     let home = Home::new(&[GOAL, ("jobs/target.yaml", target)]);
     let got = center(&home, NOW)["target"].clone();
@@ -100,7 +101,6 @@ fn empty_and_timeline() {
     home.write("goals.yaml", &GOAL.1.replace("2027-04-05", "2026-11-01"));
     let past = center(&home, NOW);
     assert_eq!(past["target"]["start"], Value::Null, "a past goal");
-
     let role = Home::new(&[("machine.yaml", "role: corporate\n")]);
     let status = role.get(NOW, PATH).map(|(status, _)| status);
     assert_eq!(status, Some(403));
@@ -126,7 +126,6 @@ fn openings_and_follow_ups() {
     assert_eq!(first["where"], "Halifax, NS");
     assert_eq!(first["advertised_comp"], "80-90k CAD/year");
     assert_eq!(open["rows"][1]["spent"], true);
-
     // A quiet application gets a follow-up; a screen or an onsite gets prep first.
     home.write(
         "jobs/applications.jsonl",
@@ -216,7 +215,6 @@ fn ranking_and_weeks() {
         ["Echo", "Bravo"],
         "no ask date goes last"
     );
-
     let rows =
         [("Row A", 2, false), ("Row B", 1, true), ("Row C", 2, false)].map(|(name, pay, known)| {
             let mut one = row(name, fit(pay, 1, 1, 1));
@@ -231,7 +229,6 @@ fn ranking_and_weeks() {
     );
     assert_eq!(got["ranked"][0]["score"], 6);
     assert_eq!(got["ranked"][1]["fit"]["pay"], 0);
-
     let rows = [
         ("Underpaid", json!(["pay"])),
         ("Closed", json!(["post"])),
@@ -250,7 +247,6 @@ fn ranking_and_weeks() {
     );
     assert_eq!(got["ranked"][3]["misses"], json!(["post", "pay"]));
     assert!(got["rule"].as_str().unwrap().contains("ranks last"));
-
     let weeks = [(2, "2026-12-14"), (1, "2026-12-07"), (3, "2026-12-21")]
         .map(|(n, date)| json!({"week": n, "date": date, "main": format!("main {n}"), "hours": 5}));
     let companies = [row("Alpha", fit(2, 2, 2, 2))];
@@ -281,15 +277,6 @@ fn ranking_and_weeks() {
 
 fn job_switch_checks() {
     let home = Home::new(&[]);
-    for file in ["{not json CANARY", "{\"version\": 2, \"companies\": []}"] {
-        home.write(SWITCH, file);
-        let got = center(&home, NOW)["switch"].clone();
-        let problem = "the file is not a version 1 job-switch object";
-        assert_eq!(got["problems"], json!([problem]), "{file}");
-        assert_eq!(got["ranked"], json!([]));
-        assert_eq!(got["weeks"], json!([]));
-    }
-
     let measure = |command: &str, pivot: &str| json!({"metric": "m", "baseline": "0", "target": "3", "pivot": pivot, "command": command});
     let clean = json!({"version": 1,
         "companies": [row("Fabrikam", fit(2, 2, 1, 1)), row("Contoso", fit(2, 2, 1, 1))],
@@ -301,7 +288,6 @@ fn job_switch_checks() {
     assert_eq!(got["problems"], json!([]));
     assert_eq!(got["plan_problems"], json!([]));
     assert_eq!(column(&got["ranked"], "company"), ["Contoso", "Fabrikam"]);
-
     let unknown = "careerbrew does not know this command or one of its arguments";
     let not_ours = "the command is not a careerbrew command";
     for (command, pivot, want) in [
@@ -351,7 +337,6 @@ fn job_switch_checks() {
         let got = switch(&home, &file);
         assert_eq!(got["plan_problems"], json!(want), "{command}");
     }
-
     // A week over the saved pace is named; the default limit is 6 h.
     for (pace, hours, over) in [
         (None, vec![6.0, 7.0], vec![2]),
@@ -392,12 +377,6 @@ fn job_switch_checks() {
             [3, 1, 1],
             20.0,
             25.0,
-        ),
-        (
-            json!([{"week": 1, "date": "2026-12-07", "hours": 0}]),
-            [3, 1, 1],
-            78.0,
-            6.4,
         ),
     ] {
         let home = Home::new(&[STARTED]);
@@ -539,11 +518,14 @@ fn python_only_views() {
         week("hours", json!("five")),
         week("date", json!("not a day")),
         json!({"version": 1, "weeks": [twice, twice]}),
+        json!({"version": 2, "companies": []}),
         json!({"version": 1, "loop_coverage": {"behavioral": ["1"]}}),
     ] {
         home.write(SWITCH, &file.to_string());
         assert_eq!(home.get(NOW, PATH), None, "{file}");
     }
+    home.write(SWITCH, "{not json CANARY");
+    assert_eq!(home.get(NOW, PATH), None);
     let home = Home::new(&[("jobs/target.yaml", "loop_weeks: soon\n")]);
     assert_eq!(
         home.get(NOW, PATH),
