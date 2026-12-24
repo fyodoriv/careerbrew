@@ -348,7 +348,7 @@ pub fn check_measurement_argv(argv: &[String]) -> Option<bool> {
     {
         return Some(false);
     }
-    args::parse_command(&registry, name, args).map(|parsed| parsed.is_ok())
+    args::parse_measurement(&registry, name, args)
 }
 
 #[cfg(test)]

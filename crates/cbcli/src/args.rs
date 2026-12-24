@@ -184,6 +184,31 @@ pub(crate) fn parse_command(
     name: &str,
     rest: &[String],
 ) -> Option<Result<Parsed, String>> {
+    parse_with_options(reg, name, rest, false)
+}
+
+pub(crate) fn parse_measurement(reg: &Registry, name: &str, rest: &[String]) -> Option<bool> {
+    parse_with_options(reg, name, rest, true).map(|parsed| parsed.is_ok())
+}
+
+fn option<'a, 'b>(specs: &'a [Spec<'b>], flag: &str, abbreviate: bool) -> Option<&'a Spec<'b>> {
+    let exact = specs.iter().find(|spec| spec.flag == Some(flag));
+    if exact.is_some() || !abbreviate {
+        return exact;
+    }
+    let mut prefixes = specs
+        .iter()
+        .filter(|spec| spec.flag.is_some_and(|name| name.starts_with(flag)));
+    let first = prefixes.next()?;
+    prefixes.next().is_none().then_some(first)
+}
+
+fn parse_with_options(
+    reg: &Registry,
+    name: &str,
+    rest: &[String],
+    abbreviate: bool,
+) -> Option<Result<Parsed, String>> {
     let row = reg
         .rows
         .iter()
@@ -239,7 +264,8 @@ pub(crate) fn parse_command(
                 Some((flag, value)) => (flag, Some(value)),
                 None => (arg, None),
             };
-            let spec = specs.iter().find(|s| s.flag == Some(flag))?;
+            let spec = option(&specs, flag, abbreviate)?;
+            let flag = spec.flag?;
             // Once argparse reaches a trailing list, it cannot resume it
             // after an option, even if the list took zero words.
             positionals_closed |= inner_optional
