@@ -1076,6 +1076,8 @@ const UNREAD_FILES: &[&str] = &[
     "day/web-token.json",
     "day/suggestions.jsonl",
     "changes/snapshot.json",
+    // Read by the check list, never by the planner.
+    "work/checks.yaml",
 ];
 
 /// A run page or its summary as `report.write` names them: the planner
@@ -1688,7 +1690,9 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
             } else {
                 None
             };
-            store.write_json_if_changed(&path, record).ok()?;
+            let day = today.day.to_string();
+            let record = careerbrew_projects::checks::add_to_plan(record.clone(), &ctx.root, &day)?;
+            store.write_json_if_changed(&path, &record).ok()?;
             noted();
             plan_event(ctx, planner.inputs.calendar.day(today.day.0).len(), *count);
         }
@@ -1907,7 +1911,9 @@ fn focus_writes(
         };
         let current = store.read_json(&path, Canon::Null, false).ok()?;
         if current == Canon::Null {
-            store.write_json_if_changed(&path, canon).ok()?;
+            let day = day_plan.day.to_string();
+            let canon = careerbrew_projects::checks::add_to_plan(canon.clone(), &ctx.root, &day)?;
+            store.write_json_if_changed(&path, &canon).ok()?;
         } else if !careerbrew_day::planner::same_plan(&current, canon)? {
             // Another session saved different work while this run built its report.
             return None;
