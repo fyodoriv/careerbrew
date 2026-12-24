@@ -512,6 +512,14 @@ fn the_native_front_rejects_sensitive_questions_before_the_public_reader() {
     );
     assert_eq!(ask(&reader, "POST", Some(&request)), expected);
     assert_eq!(ask(&no_reader, "POST", Some(&request)), expected);
+    assert!(!tmp.path().join("request").exists());
+    assert!(!data.join("jobs/profession.yaml").exists());
+    assert!(!data.join(packet["path"].as_str().unwrap()).exists());
+
+    // Python saves the supplied preferences before checking the query.
+    // Record its refusal against a separate home.
+    let (_reference, reference_data, _ctx, _reader, _packet) = fixture();
+    write(&reference_data, "sensitive-terms.txt", term);
     let python = std::process::Command::new(python())
         .args(["-c", "import json, sys; from careerbrew import server; \ntry: server.post(sys.argv[1], json.loads(sys.argv[2]))\nexcept server.ApiError as error: print(json.dumps([error.status, str(error)]))", ROUTE, &request.to_string()])
         .env("CAREERBREW_NATIVE", "off")
@@ -523,9 +531,6 @@ fn the_native_front_rejects_sensitive_questions_before_the_public_reader() {
     assert_eq!(python[0], expected.0);
     assert!(python[1].as_str().unwrap().contains("a public job search"));
     assert!(!python[1].as_str().unwrap().contains(term));
-    assert!(!tmp.path().join("request").exists());
-    assert!(!data.join("jobs/profession.yaml").exists());
-    assert!(!data.join(packet["path"].as_str().unwrap()).exists());
 }
 
 #[test]
