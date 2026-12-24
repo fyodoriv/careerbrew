@@ -8,6 +8,7 @@ work.proofs.list;work.proofs.view,Read proofs in a terminal with a plugin or on 
 *,"A shortened flag that two flags share",crates/cbcli/src/args.rs::parse_command,normal,done,#1939
 *,"A value attached to a switch",crates/cbcli/src/args.rs::parse_command,normal,done,#1939
 *,"A wrong value of the only positional argument",crates/cbcli/src/args.rs::parse_command,normal,done,#1939
+*,"A word that names no command of its group",crates/cbcli/src/lib.rs::unknown_command,normal,done,#1939
 *,Parser errors outside the native help width or with unsupported argument syntax,crates/cbcli/src/steps/mod.rs::run,normal,port,#1835
 *,"The data folder is unavailable, so set CAREERBREW_HOME to an accessible data folder and try again.",crates/cbcli/src/steps/mod.rs::run,state,refuse,
 *,"The installed command list is incomplete, so reinstall careerbrew.",crates/cbcli/src/steps/mod.rs::run,rare,refuse,

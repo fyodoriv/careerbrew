@@ -56,6 +56,79 @@ fn unsupported(args: &[String], reg: &registry::Registry) -> Outcome {
     )
 }
 
+/// The groups whose subcommand argparse stores as `action`; the rest say
+/// `sub`, and the root says `cmd`.
+const ACTION_GROUPS: [&str; 15] = [
+    "settings",
+    "config",
+    "learn replay",
+    "learn tour",
+    "work project",
+    "work priority",
+    "work feed",
+    "work live",
+    "work promise",
+    "work agent",
+    "work session",
+    "work claim",
+    "work team",
+    "day question",
+    "career gain",
+];
+
+/// argparse's "invalid choice" for a word that names no command of the
+/// group before it. None for every other line, which is read elsewhere.
+fn unknown_command(args: &[String], reg: &registry::Registry) -> Option<Outcome> {
+    if args.iter().any(|arg| arg == "-h" || arg.starts_with("--h")) {
+        return None;
+    }
+    // The deepest group the line names.
+    let (taken, path, usage) = (0..args.len().min(4)).rev().find_map(|taken| {
+        let words = &args[..taken];
+        if words.iter().any(|w| w.starts_with('-') || w.contains(' ')) {
+            return None;
+        }
+        let path = words.join(" ");
+        let usage = reg.help(&path)?.split_once("\n\n")?.0;
+        usage.contains("} ...").then_some((taken, path, usage))
+    })?;
+    let word = args[taken].as_str();
+    let plain = !word.is_empty()
+        && !word.starts_with('-')
+        && word
+            .chars()
+            .all(|c| (' '..='~').contains(&c) && !matches!(c, '\'' | '\\'));
+    let choices: Vec<&str> = usage
+        .split_once('{')?
+        .1
+        .split_once('}')?
+        .0
+        .split(',')
+        .collect();
+    if !plain || choices.contains(&word) {
+        return None;
+    }
+    let dest = match path.as_str() {
+        "" => "cmd",
+        group if ACTION_GROUPS.contains(&group) => "action",
+        _ => "sub",
+    };
+    let prog = if path.is_empty() {
+        "careerbrew".to_owned()
+    } else {
+        format!("careerbrew {path}")
+    };
+    Some(Outcome {
+        stdout: String::new(),
+        stderr: format!(
+            "{usage}\n{prog}: error: argument {dest}: invalid choice: '{word}' (choose from {})\n",
+            choices.join(", ")
+        ),
+        code: 2,
+        emit_event: false,
+    })
+}
+
 /// The environment one run reads.
 pub struct Env {
     pub columns: Option<String>,
@@ -259,26 +332,25 @@ fn keep_gone_terms(args: &[String], outcome: Outcome) -> Outcome {
     if outcome.code != UNSUPPORTED || args.first().is_some_and(|a| a == "plugin") {
         return outcome;
     }
+    gone_stop().unwrap_or(outcome)
+}
+
+/// The stop for a home whose plugin names a terms file that is gone.
+fn gone_stop() -> Option<Outcome> {
     // The installer creates the folder as it reads the first manifest.
     // With no folder there is no manifest to name a missing terms file.
-    let Ok(ctx) = careerbrew_setup::context() else {
-        return outcome;
-    };
+    let ctx = careerbrew_setup::context().ok()?;
     if matches!(ctx.root.join("plugins").try_exists(), Ok(false)) {
-        return outcome;
+        return None;
     }
-    let Ok(plugins) = careerbrew_setup::plugins::installed_in(&ctx, true) else {
-        return outcome;
-    };
-    let Some(reason) = careerbrew_setup::redaction::gone_message(&plugins) else {
-        return outcome;
-    };
-    Outcome {
+    let plugins = careerbrew_setup::plugins::installed_in(&ctx, true).ok()?;
+    let reason = careerbrew_setup::redaction::gone_message(&plugins)?;
+    Some(Outcome {
         stdout: String::new(),
         stderr: format!("error: {reason}\n"),
         code: 1,
         emit_event: false,
-    }
+    })
 }
 
 fn serve(args: &[String], env: &Env) -> Outcome {
@@ -304,6 +376,11 @@ fn serve(args: &[String], env: &Env) -> Outcome {
     if let Some(page) = help::page_for(args, &reg) {
         if help::width_is_80(env.columns.as_deref(), env.stdout_is_terminal) {
             return done(page.to_owned());
+        }
+    }
+    if help::width_is_80(env.columns.as_deref(), env.stdout_is_terminal) {
+        if let Some(outcome) = unknown_command(args, &reg) {
+            return gone_stop().unwrap_or(outcome);
         }
     }
     if let Some(outcome) = routed::run(args, env, &reg) {

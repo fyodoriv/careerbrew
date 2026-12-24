@@ -560,3 +560,54 @@ fn notify_open_of_an_unknown_id_matches_python() {
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
     assert_same(&h, &["notify", "open", "n-canary"], true, "unknown id");
 }
+
+/// A word that names no command of its group, at every group.
+#[test]
+fn unknown_commands_match_python() {
+    let h = prepare_setup(&Setup {
+        id: "handover-unknown-command",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    let reg = careerbrew_cli::registry::Registry::load().unwrap();
+    let mut groups: Vec<String> = vec![String::new()];
+    for row in &reg.rows {
+        let name = row.get("name").and_then(|n| n.as_str()).unwrap();
+        let words: Vec<&str> = name.split('.').collect();
+        for taken in 1..=words.len() {
+            let path = words[..taken].join(" ");
+            let group = reg
+                .help(&path)
+                .is_some_and(|page| page.split("\n\n").next().unwrap().contains("} ..."));
+            if group && !groups.contains(&path) {
+                groups.push(path);
+            }
+        }
+    }
+    let mut wrong = Vec::new();
+    for group in &groups {
+        let mut args: Vec<&str> = group.split_whitespace().collect();
+        args.push("zz");
+        let mut native = Command::new(BIN);
+        native.args(&args);
+        base(&mut native, &h);
+        native.env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+        let native = native.output().unwrap();
+        let mut want = python(&h, &args);
+        want.env("CAREERBREW_NATIVE", "off");
+        let want = want.output().unwrap();
+        let said = String::from_utf8_lossy(&native.stderr).into_owned();
+        let want_said = String::from_utf8_lossy(&want.stderr).into_owned();
+        if said != want_said || native.status.code() != want.status.code() {
+            wrong.push(format!("{args:?}:\n{said}---\n{want_said}"));
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} of {}:\n{}",
+        wrong.len(),
+        groups.len(),
+        wrong.join("\n")
+    );
+    assert!(groups.len() > 30, "only {} groups", groups.len());
+}
