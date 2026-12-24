@@ -731,3 +731,6 @@ __pycache__/
 !/xtask/src/import_research.rs
 !/xtask/tests/import_research.rs
 !/xtask/src/check_unit_test_map.rs
+!/crates/cbcli/tests/port_*.rs
+!/crates/cbcli/tests/port_home/
+!/crates/cbcli/tests/port_home/mod.rs
