@@ -72,8 +72,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "learn.next" => (next(args, ctx)?, Said::Unknown),
         // `say(project.note(...))` and `saved note ...` are one text each.
         "learn.note" => (note(args, ctx)?, Said::One),
-        "learn.tour.approve" => (no_tour(args, ctx, true)?, Said::One),
-        "learn.tour.export" => (no_tour(args, ctx, false)?, Said::One),
+        "learn.tour.approve" => (tour(args, ctx, true)?, Said::One),
+        "learn.tour.export" => (tour(args, ctx, false)?, Said::One),
         // `--check` prints one `say` per problem and writes nothing; an
         // import prints one line.
         "learn.concepts" if args.flag("check") => (concepts(args, ctx)?, Said::Unknown),
@@ -796,14 +796,13 @@ fn dirs_ok(root: &Path, parts: &[&str]) -> bool {
 /// `tour.approve` and `tour.export` both start with `_load`: a bad tour
 /// name is a `ValueError` before any folder is made; otherwise `lp.folder`
 /// makes `learn/<slug>/`, and a missing tour file is a `KeyError` (printed
-/// as its repr). A tour file that exists, and any project text whose repr
-/// is not plain single quotes, go to Python.
-fn no_tour(args: &Parsed, ctx: &Ctx, approve: bool) -> Option<Outcome> {
+/// as its repr). A tour that is there is approved or exported. A damaged
+/// tour or project, and a project name whose repr is not plain single
+/// quotes, go to Python.
+fn tour(args: &Parsed, ctx: &Ctx, approve: bool) -> Option<Outcome> {
     let project = args.text("project")?;
     let name = args.text("name")?;
-    if approve {
-        args.text("by")?;
-    }
+    let by = if approve { args.text("by")? } else { "" };
     if !tour_name(name) {
         return cli_error(
             ctx,
@@ -811,7 +810,7 @@ fn no_tour(args: &Parsed, ctx: &Ctx, approve: bool) -> Option<Outcome> {
             "a tour name is lowercase letters, digits, and hyphens",
         );
     }
-    if !project.chars().all(|c| (' '..='~').contains(&c)) || project.contains(['\'', '"', '\\']) {
+    if project.chars().any(char::is_control) {
         return None;
     }
     let slug = lp::slug(project);
@@ -824,7 +823,13 @@ fn no_tour(args: &Parsed, ctx: &Ctx, approve: bool) -> Option<Outcome> {
         .join(&slug)
         .join("tours")
         .join(format!("{name}.json"));
-    if std::fs::symlink_metadata(&file).is_ok() {
+    match std::fs::symlink_metadata(&file) {
+        Ok(meta) if meta.is_file() => return present_tour(ctx, project, name, &file, approve, by),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        _ => return None,
+    }
+    let plain = |c: char| (' '..='~').contains(&c) || c.is_alphanumeric();
+    if !project.chars().all(plain) || project.contains(['\'', '"', '\\']) {
         return None;
     }
     touch_dirs(root, &[root.join("learn").join(&slug)])?;
@@ -835,6 +840,201 @@ fn no_tour(args: &Parsed, ctx: &Ctx, approve: bool) -> Option<Outcome> {
             "'no tour {name} in {project}; add one with `careerbrew learn tour add {project} {name} FILE`'"
         ),
     )
+}
+
+/// A tour as `tour add` writes it: the staged repository it names, a title,
+/// and at least one step with a file, a line and a description.
+struct Tour {
+    record: Value,
+    repo: PathBuf,
+}
+
+fn read_tour(root: &Path, project: &str, name: &str) -> Option<Tour> {
+    let slug = lp::slug(project);
+    let relative = format!("learn/{slug}/tours/{name}.json");
+    let record = careerbrew_learn::read_json(root, &relative, Value::Null).ok()?;
+    let fields = record.as_object()?;
+    fields.get("title")?.as_str()?;
+    let steps = fields.get("steps")?.as_array()?;
+    if steps.is_empty() {
+        return None;
+    }
+    for step in steps {
+        str_of(step, "file")?;
+        step.get("line")?.as_u64()?;
+        str_of(step, "description")?;
+        if step
+            .get("concept")
+            .is_some_and(|c| !(c.is_null() || c.is_string()))
+        {
+            return None;
+        }
+    }
+    let approved = fields.get("approved");
+    if approved.is_some_and(|a| !a.is_null() && str_of(a, "sha").is_none()) {
+        return None;
+    }
+    let label = str_of(&record, "repo")?;
+    let manifest = lp::manifest(root, project).ok()?;
+    let mut repo = None;
+    for source in manifest.get("sources")?.as_array()? {
+        if str_of(source, "kind")? == "repo" && str_of(source, "label")? == label {
+            repo = Some(PathBuf::from(str_of(source, "path")?));
+        }
+    }
+    Some(Tour {
+        repo: repo?,
+        record,
+    })
+}
+
+/// `tour.approve` and `tour.export` of a tour that is there.
+fn present_tour(
+    ctx: &Ctx,
+    project: &str,
+    name: &str,
+    file: &Path,
+    approve: bool,
+    by: &str,
+) -> Option<Outcome> {
+    let root = &ctx.root;
+    super::rust16::pin_naive_clock(root)?;
+    let plaintext = careerbrew_vault::transfer::Context::from_env()
+        .is_ok_and(|ctx| !ctx.store().encryption_enabled());
+    if !(clock_ok() && (plaintext || key_present())) {
+        return None;
+    }
+    let tour = read_tour(root, project, name)?;
+    // `subprocess.run(["git", ...])` raises without git on PATH.
+    let git = std::process::Command::new("git").arg("--version").output();
+    if !git.is_ok_and(|out| out.status.success()) {
+        return None;
+    }
+    let slug = lp::slug(project);
+    if approve {
+        touch_dirs(
+            root,
+            &[root.join("learn").join(&slug), file.parent()?.to_path_buf()],
+        )?;
+        let record = careerbrew_learn::tour::approve(root, project, name, by).ok()?;
+        let sha = record["approved"]["sha"].as_str()?.to_owned();
+        let _ = careerbrew_feed::emit(
+            root,
+            "learn.tour",
+            vec![("action", Canon::Str("approve".into()))],
+        );
+        return done(format!(
+            "tour {name} approved at {}\n",
+            sha.chars().take(12).collect::<String>()
+        ));
+    }
+    export_tour(ctx, project, name, &tour)
+}
+
+/// `json.dumps(codetour, indent=2)`: insertion order and ASCII escapes.
+fn codetour(title: &str, steps: &[(String, u64, String)]) -> String {
+    let quote = |text: &str| {
+        let mut out = String::new();
+        crate::render::py_string(text, &mut out);
+        out
+    };
+    let steps = steps
+        .iter()
+        .map(|(file, line, description)| {
+            format!(
+                "    {{\n      \"file\": {},\n      \"line\": {line},\n      \"description\": {}\n    }}",
+                quote(file),
+                quote(description)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",\n");
+    format!(
+        "{{\n  \"$schema\": \"https://aka.ms/codetour-schema\",\n  \"title\": {},\n  \"steps\": [\n{steps}\n  ]\n}}",
+        quote(title)
+    )
+}
+
+fn export_tour(ctx: &Ctx, project: &str, name: &str, tour: &Tour) -> Option<Outcome> {
+    let root = &ctx.root;
+    let slug = lp::slug(project);
+    let concepts = concept_rows(root, &slug)?;
+    let mut titles = Vec::new();
+    for concept in &concepts {
+        titles.push((str_of(concept, "id")?, str_of(concept, "title")?));
+    }
+    let log = careerbrew_learn::read_jsonl(root, &format!("learn/{slug}/log.jsonl")).ok()?;
+    if !log.iter().all(|row| {
+        ["concept", "mode", "result", "confidence", "level"]
+            .iter()
+            .all(|key| str_of(row, key).is_some())
+    }) {
+        return None;
+    }
+    let log = lp::by_concept(&log);
+    let out_dir = root.join("out").join("tours");
+    let out = out_dir.join(format!("{slug}-{name}.tour"));
+    let plain_or_absent = |path: &Path| {
+        std::fs::symlink_metadata(path).map_or_else(
+            |error| error.kind() == std::io::ErrorKind::NotFound,
+            |meta| meta.is_file(),
+        )
+    };
+    if !dirs_ok(root, &["out", "tours"]) || !plain_or_absent(&out) {
+        return None;
+    }
+    let shown = out.to_str()?;
+    let (state, changed) = careerbrew_learn::tour::review_state(root, project, &tour.record)
+        .ok()
+        .filter(|_| tour.repo.is_dir())?;
+    let mut steps = Vec::new();
+    let mut faded = 0_usize;
+    for step in tour.record.get("steps")?.as_array()? {
+        let concept = str_of(step, "concept").unwrap_or_default();
+        let mastered =
+            !concept.is_empty() && lp::mastered(log.get(concept).map_or(&[], Vec::as_slice));
+        let description = if mastered {
+            faded += 1;
+            let title = titles.iter().rev().find(|(id, _)| *id == concept)?.1;
+            careerbrew_learn::tour::FADED.replace("{title}", title)
+        } else {
+            str_of(step, "description")?.to_owned()
+        };
+        steps.push((
+            str_of(step, "file")?.to_owned(),
+            step.get("line")?.as_u64()?,
+            description,
+        ));
+    }
+    if state != "approved" {
+        let note = if state == "unreviewed" {
+            "No maintainer has approved this tour yet.".to_owned()
+        } else {
+            format!(
+                "Changed since a maintainer approved it: {}. Read with care.",
+                changed.join(", ")
+            )
+        };
+        let first = &mut steps.first_mut()?.2;
+        *first = format!("**{note}**\n\n{first}");
+    }
+    touch_dirs(root, &[root.join("learn").join(&slug), out_dir])?;
+    std::fs::write(&out, codetour(tour.record.get("title")?.as_str()?, &steps)).ok()?;
+    let count = |n: usize| Canon::Int((n as u64).into());
+    let _ = careerbrew_feed::emit(
+        root,
+        "learn.tour",
+        vec![
+            ("action", Canon::Str("export".into())),
+            ("status", Canon::Str(state.clone())),
+            ("steps", count(steps.len())),
+            ("faded", count(faded)),
+        ],
+    );
+    done(format!(
+        "tour {name}: {state}, {faded}/{} step(s) faded to a prediction; open {shown} with CodeTour: Open Tour File\n",
+        steps.len()
+    ))
 }
 
 // ---------- wave 7: learn concepts ----------

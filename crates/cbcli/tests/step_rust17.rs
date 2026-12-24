@@ -1424,6 +1424,42 @@ const TOUR_OK: &str = r#"{"repo": "src", "title": "A tour", "steps": [{"file": "
 const TOUR_BAD: &str = r#"{"repo": "src", "title": " ", "steps": [{"file": "none.txt", "line": 1, "description": "x"}, {"file": "main.txt", "line": 9, "description": "", "concept": "nothing"}, {"line": 1}, {"file": "main.txt", "line": true, "description": "x"}]}"#;
 
 #[test]
+fn learn_tour_approve_and_export_match_python() {
+    strict(NOW);
+    let home = learn_studied("tour-present", PLAIN);
+    let src = home_path(&home, "src");
+    learn_extend(
+        &home,
+        &[("src/main.txt", "first\nsecond\n")],
+        &[owned(&["learn", "start", "alpha", "--repo", &src])],
+    );
+    let tour = r#"{"repo": "src", "title": "A tour \u00e9", "approved": null, "steps": [{"file": "main.txt", "line": 2, "description": "Synthetic \u2713 step.", "concept": "queue"}, {"file": "main.txt", "line": 1, "description": "Another step."}]}"#;
+    let approved = r#"{"repo": "src", "title": "Approved", "approved": {"by": "Rev", "sha": "0000000000000000000000000000000000000000", "at": "2026-11-20T09:00:00+00:00"}, "steps": [{"file": "main.txt", "line": 1, "description": "One."}]}"#;
+    let tours = home.data.join("learn/alpha/tours");
+    std::fs::create_dir_all(&tours).unwrap();
+    std::fs::write(tours.join("intro.json"), tour).unwrap();
+    std::fs::write(tours.join("old.json"), approved).unwrap();
+    learn_extend(&home, &[], &[]);
+    let cases: [(&str, &[&str]); 3] = [
+        (
+            "learn.tour.export unreviewed",
+            &["learn", "tour", "export", "alpha", "intro"],
+        ),
+        (
+            "learn.tour.export stale",
+            &["learn", "tour", "export", "alpha", "old"],
+        ),
+        (
+            "learn.tour.approve",
+            &["learn", "tour", "approve", "alpha", "intro", "--by", "Rev"],
+        ),
+    ];
+    for (label, args) in cases {
+        assert_same(&home, args, true, label);
+    }
+}
+
+#[test]
 fn learn_tour_add_matches_python() {
     strict(NOW);
     let home = learn_studied("tour-add", PLAIN);
