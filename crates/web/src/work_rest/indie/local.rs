@@ -286,13 +286,18 @@ pub(super) fn red_pull_request(ctx: &Context, path: &Path) -> Option<Option<i64>
     }
     let origin = git_read(path, &["remote", "get-url", "origin"])?;
     let slug = Re::new(
-        r"^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)([a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+?)(?:\.git)?/?$",
+        r"^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)([a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+)/?$",
         false,
     );
     let Some(parts) = slug.captures(&origin) else {
         return Some(None);
     };
     let repo = parts.first()?.as_deref()?;
+    // The shared pattern engine has no lazy match: drop one `.git` here.
+    let repo = repo
+        .strip_suffix(".git")
+        .filter(|rest| !rest.ends_with('/'))
+        .unwrap_or(repo);
     let policy = careerbrew_setup::plugins::effective_policy().ok()?;
     match &policy["allowed_connectors"] {
         Value::Array(kinds) if !kinds.iter().any(|kind| kind == "github") => return Some(None),

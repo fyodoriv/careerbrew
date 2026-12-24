@@ -751,7 +751,7 @@ fn jobs_choose_matches_python() {
             "# Synthetic Co — Staff Engineer\r\n",
         )],
     });
-    refused(
+    same(
         &crlf,
         &["jobs", "choose", "7", "dream"],
         "choose crlf report",
@@ -1353,14 +1353,14 @@ fn assert_plugin_refusal_in_current_home(home: &Home, args: &[&str], label: &str
 }
 
 #[test]
-fn installed_team_defaults_defer_strategy_before_writing() {
+fn installed_team_defaults_shape_the_strategy_as_in_python() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "rust19-strategy-team",
         cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-team"]],
         files: &[PLAINTEXT],
     });
-    assert_plugin_refusal_in_current_home(&home, &["jobs", "strategy", "--json"], "team settings");
+    same(&home, &["jobs", "strategy", "--json"], "team settings");
 }
 
 #[test]

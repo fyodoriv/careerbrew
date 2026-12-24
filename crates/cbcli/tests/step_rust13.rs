@@ -1907,18 +1907,14 @@ fn day_decisions_match_python() {
         ),
         ("answer blank", &["day", "answer", "memory-1", " "]),
         ("answer proposal", &["day", "answer", "goal-1", "yes"]),
+        ("accept feed task", &["day", "accept", "feed-task-1"]),
     ];
     for (label, args) in served {
         let command = format!("day.{}", args[1]);
         assert_same(&home, args, true, &format!("{command}: {label}"));
     }
     // These still need Python.
-    for args in [
-        &["day", "accept", "feed-rule-1"],
-        &["day", "accept", "feed-task-1"],
-    ] {
-        assert_refused(&home, args, "inbox refusal");
-    }
+    assert_refused(&home, &["day", "accept", "feed-rule-1"], "inbox refusal");
 }
 
 #[test]

@@ -41,6 +41,11 @@
         "count": 1,
         "event": "work.promise",
         "status": "ok"
+      },
+      {
+        "event": "web.act",
+        "route": "promises.done",
+        "status": "ok"
       }
     ]
   },
@@ -117,6 +122,11 @@
         "event": "notify.act",
         "source_kind": "ui",
         "status": "accept"
+      },
+      {
+        "event": "web.act",
+        "route": "notifications.accept",
+        "status": "ok"
       }
     ]
   },
@@ -479,6 +489,11 @@
         "event": "notify.act",
         "source_kind": "ui",
         "status": "accept"
+      },
+      {
+        "event": "web.act",
+        "route": "notifications.accept",
+        "status": "ok"
       }
     ]
   },
@@ -520,6 +535,11 @@
         "event": "notify.act",
         "source_kind": "ui",
         "status": "accept"
+      },
+      {
+        "event": "web.act",
+        "route": "notifications.accept",
+        "status": "ok"
       }
     ]
   },
@@ -561,6 +581,11 @@
         "event": "notify.act",
         "source_kind": "ui",
         "status": "accept"
+      },
+      {
+        "event": "web.act",
+        "route": "notifications.accept",
+        "status": "ok"
       }
     ]
   },
@@ -609,6 +634,11 @@
         "event": "notify.act",
         "source_kind": "ui",
         "status": "accept"
+      },
+      {
+        "event": "web.act",
+        "route": "notifications.accept",
+        "status": "ok"
       }
     ]
   },
@@ -655,6 +685,11 @@
         "event": "notify.act",
         "source_kind": "ui",
         "status": "accept"
+      },
+      {
+        "event": "web.act",
+        "route": "notifications.accept",
+        "status": "ok"
       }
     ]
   }
