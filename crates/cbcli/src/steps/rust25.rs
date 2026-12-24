@@ -128,7 +128,7 @@ fn handle(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outc
         vault: &vault,
     };
     match name {
-        "peer.experiment" => peer_experiment(args, &files),
+        "peer.experiment" => peer_experiment(args, ctx, &files),
         "changes" => changes(args, ctx, &files, terms),
         _ => {
             files.personal()?;
@@ -2268,27 +2268,205 @@ fn open_experiment<'a>(rows: &'a [Canon], side: &str) -> Option<&'a Canon> {
         .find(|row| text(row, "side") == Some(side) && get(row, "closed").is_none_or(falsy))
 }
 
-/// `--lesson`: Some(true) when it names a lesson of `peer`, Some(false)
-/// when it certainly does not, None when the regex could read it either
-/// way (any character but ASCII letters, digits and `-`).
+/// `--lesson`: whether it names a lesson of `peer`, as the pattern that
+/// reads `- [<lesson>]` does. None for a digit of another script.
 fn lesson_ok(lesson: &str, peer: &str) -> Option<bool> {
-    if !lesson
-        .chars()
-        .all(|ch| ch.is_ascii_alphanumeric() || ch == '-')
-    {
+    let Some(rest) = lesson.strip_prefix(&format!("L-{peer}-")) else {
+        return Some(false);
+    };
+    let after = rest.trim_start_matches(|c: char| c.is_ascii_digit());
+    if after.starts_with(|c: char| !c.is_ascii() && c.is_numeric()) {
         return None;
     }
-    let Some(rest) = lesson.strip_prefix("L-") else {
+    if after.len() == rest.len() {
         return Some(false);
-    };
-    let Some((side, number)) = rest.split_once('-') else {
+    }
+    if after.is_empty() {
+        return Some(true);
+    }
+    if !after.starts_with(']') {
         return Some(false);
-    };
-    let digits = !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit());
-    Some(digits && matches!(side, "indie" | "work") && side == peer)
+    }
+    (!after.contains('\n')).then_some(true)
 }
 
-fn peer_experiment(args: &Parsed, files: &Files) -> Option<Outcome> {
+/// `peers.start` after its checks: measure the baseline, append the trial.
+fn start_trial(
+    ctx: &Ctx,
+    files: &Files,
+    args: &Parsed,
+    rows: &[Canon],
+    (side, change, metric, lesson): (&str, &str, &str, &str),
+) -> Option<Outcome> {
+    clock_ok(files)?;
+    let baseline = super::rust28b2::measure(ctx, side, metric, 14)?;
+    let number = rows
+        .iter()
+        .filter(|row| text(row, "side") == Some(side))
+        .count()
+        + 1;
+    let ident = format!("x-{side}-{number}");
+    let row = record(vec![
+        ("id", Canon::Str(ident.clone())),
+        ("side", Canon::Str(side.into())),
+        ("change", Canon::Str(change.into())),
+        ("metric", Canon::Str(metric.into())),
+        ("lesson", Canon::Str(lesson.into())),
+        ("started", Canon::Str(stamp_now(files))),
+        ("baseline", baseline.map_or(Canon::Null, Canon::Float)),
+        ("closed", Canon::Str(String::new())),
+        ("value", Canon::Null),
+        ("verdict", Canon::Str(String::new())),
+    ]);
+    let stdout = if args.flag("json") {
+        let mut out = String::new();
+        dump(&row, &mut out)?;
+        out.push('\n');
+        out
+    } else {
+        format!(
+            "trial {ident} started on {metric} (baseline {}); close it after 3 day(s) or more: careerbrew peer experiment --side {side} --close\n",
+            baseline.map_or("no-data".to_owned(), careerbrew_reports::py_repr)
+        )
+    };
+    files.touch("peer")?;
+    let store = files.vault.store();
+    store.prepare_write_key().ok()?;
+    store
+        .append_jsonl(&files.root.join("peer/experiments.jsonl"), &[row])
+        .ok()?;
+    emit_counts(
+        ctx,
+        "peer.experiment",
+        &[("closed", 0), ("keep", 0), ("started", 1)],
+    );
+    ok(stdout, 0)
+}
+
+/// `peers.verdict`: KEEP or REVERT needs a 10% move.
+fn verdict(metric: &str, baseline: Option<f64>, value: Option<f64>) -> &'static str {
+    let (Some(baseline), Some(value)) = (baseline, value) else {
+        return "NO-DATA";
+    };
+    let sign = if metric == "outcomes_per_week" {
+        1.0
+    } else {
+        -1.0
+    };
+    if baseline == 0.0 {
+        return if value == 0.0 {
+            "NEUTRAL"
+        } else if value * sign > 0.0 {
+            "KEEP"
+        } else {
+            "REVERT"
+        };
+    }
+    let better = (value - baseline) / baseline * sign;
+    if better >= 0.10 {
+        "KEEP"
+    } else if better <= -0.10 {
+        "REVERT"
+    } else {
+        "NEUTRAL"
+    }
+}
+
+/// `peers.close` for a trial that ran long enough.
+fn close_trial(
+    ctx: &Ctx,
+    files: &Files,
+    args: &Parsed,
+    cur: &Canon,
+    side: &str,
+    ran: i64,
+) -> Option<Outcome> {
+    let metric = text(cur, "metric")?;
+    let before = get(cur, "baseline")?;
+    let baseline = match before {
+        Canon::Null => None,
+        value => Some(number(value)?),
+    };
+    let value = super::rust28b2::measure(ctx, side, metric, ran)?;
+    let outcome = verdict(metric, baseline, value);
+    let mut done = cur.clone();
+    set_key(&mut done, "closed", Canon::Str(stamp_now(files)));
+    set_key(&mut done, "value", value.map_or(Canon::Null, Canon::Float));
+    set_key(&mut done, "verdict", Canon::Str(outcome.into()));
+    let shown = value.map_or("None".to_owned(), careerbrew_reports::py_repr);
+    let was = py_str(Some(before))?;
+    let change = text(&done, "change")?;
+    let numbers = format!("(metric {metric}: {was} -> {shown}, {outcome})");
+    let tried = match get(&done, "lesson") {
+        Some(Canon::Str(lesson)) => lesson.clone(),
+        _ => return None,
+    };
+    let body = if outcome == "NO-DATA" {
+        String::new()
+    } else if !tried.is_empty() {
+        let word = if outcome == "KEEP" {
+            "adopted"
+        } else {
+            "declined"
+        };
+        format!("{word}: {change} {numbers}")
+    } else if outcome == "KEEP" {
+        format!("{change} {numbers}")
+    } else {
+        String::new()
+    };
+    let write = if body.is_empty() {
+        String::new()
+    } else if tried.is_empty() {
+        let next = super::rust28b2::next_lesson(side)?;
+        format!("- [L-{side}-{next}] {body}")
+    } else {
+        format!("- [{tried}] {body}")
+    };
+    let ident = text(&done, "id")?;
+    let stdout = if args.flag("json") {
+        let mut report = done.clone();
+        set_key(&mut report, "write", Canon::Str(write));
+        let mut out = String::new();
+        dump(&report, &mut out)?;
+        out.push('\n');
+        out
+    } else {
+        let next = if !write.is_empty() {
+            format!(
+                "add to skills/careerbrew-{}/LESSONS.md by pull request: {write}",
+                if side == "indie" { "indie" } else { "work-day" }
+            )
+        } else if outcome == "NO-DATA" {
+            "no data: neither adopted nor declined".to_owned()
+        } else {
+            "nothing to keep: undo the change".to_owned()
+        };
+        format!("trial {ident}: {outcome} ({metric}: {was} -> {shown})\n  {next}\n")
+    };
+    files.touch("peer")?;
+    let store = files.vault.store();
+    store.prepare_write_key().ok()?;
+    store
+        .upsert_jsonl(
+            &files.root.join("peer/experiments.jsonl"),
+            std::slice::from_ref(&done),
+            &["closed", "value", "verdict"],
+        )
+        .ok()?;
+    emit_counts(
+        ctx,
+        "peer.experiment",
+        &[
+            ("closed", 1),
+            ("keep", usize::from(outcome == "KEEP")),
+            ("started", 0),
+        ],
+    );
+    ok(stdout, 0)
+}
+
+fn peer_experiment(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
     let side = args.text("side");
     if let Some(change) = args.text("start").filter(|start| !start.is_empty()) {
         let (Some(side), Some(metric)) = (side, args.text("metric").filter(|m| !m.is_empty()))
@@ -2296,10 +2474,12 @@ fn peer_experiment(args: &Parsed, files: &Files) -> Option<Outcome> {
             return peer_error("--start needs --side and --metric");
         };
         let metrics = SIDES.iter().find(|(name, _)| *name == side)?.1;
-        if change.chars().any(|ch| ('\u{1c}'..='\u{1f}').contains(&ch)) {
-            return None;
-        }
-        let change = change.split_whitespace().collect::<Vec<_>>().join(" ");
+        // Python also splits at these four control characters.
+        let change = change
+            .split(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
+            .filter(|word| !word.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
         if !(8..=300).contains(&change.chars().count()) {
             return peer_error("describe the change in one line of 8 to 300 characters");
         }
@@ -2317,8 +2497,7 @@ fn peer_experiment(args: &Parsed, files: &Files) -> Option<Outcome> {
             files.touch("peer")?;
             return peer_error(&format!("{side} metrics: {}", metrics.join(", ")));
         }
-        // A known metric measures and appends the trial: Python does it.
-        return None;
+        return start_trial(ctx, files, args, &rows, (side, &change, metric, lesson));
     }
     if args.flag("close") {
         let Some(side) = side else {
@@ -2343,8 +2522,7 @@ fn peer_experiment(args: &Parsed, files: &Files) -> Option<Outcome> {
                 text(cur, "id")?
             ));
         }
-        // A trial that ran long enough is measured and closed: Python does it.
-        return None;
+        return close_trial(ctx, files, args, cur, side, ran);
     }
     let rows: Vec<Canon> = experiments(files)?
         .into_iter()

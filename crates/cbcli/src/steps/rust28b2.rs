@@ -823,14 +823,41 @@ fn json_list(items: &[String]) -> String {
 /// value Python would raise on or print differently: a lessons file that is
 /// not plain text, a record with a missing key or an odd type, a day that is
 /// not `YYYY-MM-DD`, or a commit stamp `fromisoformat` could read otherwise.
-fn peer_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let root = match std::env::var("CAREERBREW_PEER_ROOT") {
+/// `peers.root()`.
+fn peer_root() -> Option<String> {
+    Some(match std::env::var("CAREERBREW_PEER_ROOT") {
         Ok(root) if root.is_empty() => super::unowned::repo_root()?.to_str()?.to_owned(),
         Ok(root) if root.starts_with('/') => root,
         Ok(_) => return None,
         Err(std::env::VarError::NotPresent) => super::unowned::repo_root()?.to_str()?.to_owned(),
         Err(_) => return None,
+    })
+}
+
+/// `peers.measure(side, metric, days)`: the value of one metric.
+pub(super) fn measure(ctx: &Ctx, side_name: &str, metric: &str, days: i64) -> Option<Option<f64>> {
+    let at = careerbrew_feed::now();
+    let values = if side_name == "work" {
+        work_metrics(ctx, at.date_naive(), days)?
+    } else {
+        indie_metrics(ctx, at, days)?
     };
+    let index = side(side_name)?.metrics.iter().position(|m| *m == metric)?;
+    Some(values[index])
+}
+
+/// The number for the next lesson of a side: one past its highest.
+pub(super) fn next_lesson(side_name: &str) -> Option<u64> {
+    let (own, _, _) = read_lessons(Path::new(&peer_root()?), side(side_name)?)?;
+    let mut top = 0;
+    for id in own {
+        top = top.max(id.rsplit_once('-')?.1.parse::<u64>().ok()?);
+    }
+    top.checked_add(1)
+}
+
+fn peer_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let root = peer_root()?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     let experiments = if absent(&ctx.root.join("peer/experiments.jsonl")) {
@@ -842,8 +869,8 @@ fn peer_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     let at = careerbrew_feed::now();
     // Each side's numbers do not change between the two sides' reads.
-    let work = work_metrics(ctx, at.date_naive())?;
-    let indie = indie_metrics(ctx, at)?;
+    let work = work_metrics(ctx, at.date_naive(), 14)?;
+    let indie = indie_metrics(ctx, at, 14)?;
     let numbers = |s: &Side| -> String {
         let values = if s.name == "work" { &work } else { &indie };
         let parts: Vec<String> = s
@@ -1084,9 +1111,9 @@ pub(super) fn small_int(value: &Canon) -> Option<i64> {
     }
 }
 
-/// `peers.measure("work", m, 14)` for each work metric, from
-/// `timing.summary(today, 14)`.
-fn work_metrics(ctx: &Ctx, today: chrono::NaiveDate) -> Option<[Option<f64>; 3]> {
+/// `peers.measure("work", m, days)` for each work metric, from
+/// `timing.summary(today, days)`.
+fn work_metrics(ctx: &Ctx, today: chrono::NaiveDate, days: i64) -> Option<[Option<f64>; 3]> {
     let path = ctx.root.join("day/work-history.json");
     let data = if absent(&path) {
         Canon::Map(Vec::new())
@@ -1097,7 +1124,7 @@ fn work_metrics(ctx: &Ctx, today: chrono::NaiveDate) -> Option<[Option<f64>; 3]>
             .read_json(&path, Canon::Map(Vec::new()), false)
             .ok()?
     };
-    let since = (today - chrono::Duration::days(13))
+    let since = (today - chrono::Duration::days(days - 1))
         .format("%Y-%m-%d")
         .to_string();
     let until = today.format("%Y-%m-%d").to_string();
@@ -1215,9 +1242,13 @@ fn local_day(stamp: &str, zone: chrono_tz::Tz) -> Option<String> {
     Some(at.with_timezone(&zone).format("%Y-%m-%d").to_string())
 }
 
-/// `peers.measure("indie", m, 14)` for each indie metric: the live bets,
-/// each one's outcome commits since 14 days ago, and the logged days.
-fn indie_metrics(ctx: &Ctx, at: chrono::DateTime<chrono::FixedOffset>) -> Option<[Option<f64>; 3]> {
+/// `peers.measure("indie", m, window)` for each indie metric: the live bets,
+/// each one's outcome commits in the window, and the logged days.
+fn indie_metrics(
+    ctx: &Ctx,
+    at: chrono::DateTime<chrono::FixedOffset>,
+    window: i64,
+) -> Option<[Option<f64>; 3]> {
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     let bets_path = ctx.root.join("indie/bets.yaml");
@@ -1238,7 +1269,7 @@ fn indie_metrics(ctx: &Ctx, at: chrono::DateTime<chrono::FixedOffset>) -> Option
             _ => return None,
         }
     };
-    let since = at - chrono::Duration::days(14);
+    let since = at - chrono::Duration::days(window);
     let since_iso = py_iso(&since);
     let since_day = since.date_naive().format("%Y-%m-%d").to_string();
     let zone = careerbrew_feed::local_zone();
@@ -1296,8 +1327,8 @@ fn indie_metrics(ctx: &Ctx, at: chrono::DateTime<chrono::FixedOffset>) -> Option
         live.push((ident.clone(), days));
     }
     let outcomes: usize = live.iter().map(|(_, d)| d.len()).sum();
-    let per_week =
-        (!live.is_empty()).then(|| careerbrew_career::py::round(outcomes as f64 * 7.0 / 14.0, 2));
+    let per_week = (!live.is_empty())
+        .then(|| careerbrew_career::py::round(outcomes as f64 * 7.0 / window as f64, 2));
     let days_path = ctx.root.join("indie/days.jsonl");
     let rows = if absent(&days_path) {
         Vec::new()

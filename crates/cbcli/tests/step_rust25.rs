@@ -1044,25 +1044,6 @@ fn peer_experiment_matches_python() {
         true,
         "peer.experiment empty",
     );
-    // A known metric measures and appends a trial: Python runs it.
-    refuses(
-        &Setup {
-            id: "peer-start",
-            cli: &[],
-            files: &[TRIALS],
-        },
-        &[
-            "peer",
-            "experiment",
-            "--side",
-            "indie",
-            "--start",
-            "try the batch order",
-            "--metric",
-            "hours_per_outcome",
-        ],
-        "peer.experiment start",
-    );
     refuses(
         &Setup {
             id: "peer-bad-row",
@@ -1075,6 +1056,81 @@ fn peer_experiment_matches_python() {
         &["peer", "experiment"],
         "peer.experiment bad row",
     );
+}
+
+/// Two open trials that ran long enough: one tries a peer lesson.
+const RAN: (&str, &str) = (
+    "peer/experiments.jsonl",
+    "{\"baseline\": 1.5, \"change\": \"batch the merges\", \"closed\": \"\", \"id\": \"x-indie-1\", \"lesson\": \"L-work-1\", \"metric\": \"outcomes_per_week\", \"side\": \"indie\", \"started\": \"2026-11-01T09:00:00+00:00\", \"value\": null, \"verdict\": \"\"}\n{\"baseline\": 0.5, \"change\": \"check the gate first, tri\u{e9}\", \"closed\": \"\", \"id\": \"x-work-1\", \"lesson\": \"\", \"metric\": \"step_fail_rate\", \"side\": \"work\", \"started\": \"2026-11-10T09:00:00+00:00\", \"value\": null, \"verdict\": \"\"}\n",
+);
+/// Four step runs, one failed, one blocked.
+const STEPS: (&str, &str) = (
+    "day/work-history.json",
+    "{\"days\": {\"2026-11-19\": {\"a\": {\"status\": \"done\", \"seconds\": 90}, \"b\": {\"status\": \"failed\"}}, \"2026-11-12\": {\"a\": {\"status\": \"done\", \"seconds\": 200}, \"b\": {\"status\": \"blocked\"}}}}",
+);
+
+#[test]
+fn peer_trials_start_and_close_as_python_does() {
+    strict(NOW);
+    let zone = ("settings.yaml", "timezone: Etc/UTC\n");
+    let start = |side: &'static str, metric: &'static str, change: &'static str| {
+        [
+            "peer",
+            "experiment",
+            "--side",
+            side,
+            "--metric",
+            metric,
+            "--start",
+            change,
+        ]
+    };
+    for (id, plain) in [("peer-start", true), ("peer-start-sealed", false)] {
+        let mut files = vec![zone, STEPS];
+        if plain {
+            files.push((".plaintext", ""));
+        }
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: Box::leak(files.into_boxed_slice()),
+        });
+        for (side, metric) in [
+            ("work", "step_fail_rate"),
+            ("work", "step_blocked_rate"),
+            ("work", "step_minutes"),
+            ("indie", "hours_per_outcome"),
+            ("indie", "outcomes_per_week"),
+        ] {
+            let args = start(side, metric, "  try the   batch order ");
+            assert_same(&home, &args, true, id);
+            let mut json = args.to_vec();
+            json.extend(["--lesson", "L-nobody-1", "--json"]);
+            assert_same(&home, &json, true, id);
+        }
+        for lesson in ["L-indie-1", "L-indie-1] more", "L-indie 1", "L-indie-"] {
+            let mut args = start("work", "step_minutes", "try the batch order").to_vec();
+            args.extend(["--lesson", lesson, "--json"]);
+            assert_same(&home, &args, true, id);
+        }
+    }
+    for (id, plain) in [("peer-close", true), ("peer-close-sealed", false)] {
+        let mut files = vec![zone, STEPS, RAN];
+        if plain {
+            files.push((".plaintext", ""));
+        }
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: Box::leak(files.into_boxed_slice()),
+        });
+        for side in ["indie", "work"] {
+            let args = ["peer", "experiment", "--side", side, "--close"];
+            assert_same(&home, &args, true, id);
+            let json = ["peer", "experiment", "--side", side, "--close", "--json"];
+            assert_same(&home, &json, true, id);
+        }
+    }
 }
 
 /// Negative control: two sides list different trials, so the comparison
