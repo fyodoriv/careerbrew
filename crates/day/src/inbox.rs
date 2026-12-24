@@ -1265,6 +1265,77 @@ pub struct Plan<'s> {
     locks: Vec<(PathBuf, File)>,
     tasks_changed: bool,
     projects_changed: bool,
+    /// A new text file the decision creates before it saves a record.
+    note: Option<(PathBuf, String)>,
+    /// The new `work/feed-rules.yaml`; the feed is triaged again after it.
+    rules: Option<String>,
+}
+
+/// `_prepend_rule`: the rule goes first under `rules:` and the rest of the
+/// owner's file stays as written.
+fn prepend_rule(text: &str, rule: Canon) -> R<String> {
+    let odd = || Stop::Refuse("a rule file with unusual line breaks or values");
+    if text
+        .replace("\r\n", "\n")
+        .contains(['\r', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}'])
+    {
+        return Err(odd());
+    }
+    let rules_of = |text: &str| -> R<Vec<Canon>> {
+        if text.trim().is_empty() {
+            return Ok(Vec::new());
+        }
+        let value = careerbrew_vault::json_yaml::yaml_read(text).map_err(|_| odd())?;
+        match get(&value, "rules") {
+            Some(Canon::List(rules)) => Ok(rules.clone()),
+            None | Some(Canon::Null) => Ok(Vec::new()),
+            _ => Err(odd()),
+        }
+    };
+    let dump = |rules: Vec<Canon>| {
+        pyyaml::safe_dump_ascii_width(&map(vec![("rules", Canon::List(rules))]), 80).ok_or_else(odd)
+    };
+    let mine = rules_of(text)?;
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
+    let at = lines.iter().position(|line| line.trim_end() == "rules:");
+    let item = at.and_then(|at| {
+        lines[at + 1..]
+            .iter()
+            .find(|line| line.trim_start().starts_with("- "))
+    });
+    if let (Some(at), Some(item)) = (at, item) {
+        let pad = &item[..item.len() - item.trim_start().len()];
+        let one =
+            pyyaml::safe_dump_ascii_width(&Canon::List(vec![rule.clone()]), 80).ok_or_else(odd)?;
+        let new: String = one
+            .split_inclusive('\n')
+            .map(|line| {
+                if line.trim().is_empty() {
+                    line.to_owned()
+                } else {
+                    format!("{pad}{line}")
+                }
+            })
+            .collect();
+        let out = format!("{}{new}{}", lines[..=at].concat(), lines[at + 1..].concat());
+        let own = rules_of(&out)?;
+        if own.first() == Some(&rule) && own.len() == mine.len() + 1 {
+            return Ok(out);
+        }
+    }
+    // `feed.rules()` names a rule that has no name.
+    let mut every = vec![rule];
+    for (index, mut own) in mine.into_iter().enumerate() {
+        let Canon::Map(pairs) = &mut own else {
+            return Err(odd());
+        };
+        pairs.retain(|(key, _)| !matches!(key, Canon::Str(k) if k == "builtin"));
+        if get(&own, "name").is_none_or(|name| !truthy(name)) {
+            set(&mut own, "name", ctext(format!("rule-{}", index + 1)))?;
+        }
+        every.push(own);
+    }
+    dump(every)
 }
 
 impl<'s> Plan<'s> {
@@ -1281,6 +1352,8 @@ impl<'s> Plan<'s> {
             locks: Vec::new(),
             tasks_changed: false,
             projects_changed: false,
+            note: None,
+            rules: None,
         };
         plan.lock(root.join("day/inbox.lock"))?;
         plan.items = load(store, root)?.1;
@@ -1569,8 +1642,19 @@ impl<'s> Plan<'s> {
                         .to_owned(),
                 )
             }
-            "feed-task" => return Err(Stop::Refuse("accept of a feed-task suggestion")),
-            "feed-rule" => return Err(Stop::Refuse("accept of a feed-rule suggestion")),
+            "feed-task" => {
+                let (event, title) = (need("event")?, need("title")?);
+                let project = need("project")?;
+                let why = py_str(get(&self.items[at], "why"), "")?;
+                self.feed_task(&event, &title, &project, &why)?;
+            }
+            "feed-rule" => {
+                let rule = get(&d, "rule")
+                    .filter(|rule| matches!(rule, Canon::Map(_)))
+                    .cloned()
+                    .ok_or(Stop::Refuse("an inbox item with a missing field"))?;
+                self.feed_rule(rule)?;
+            }
             "task-done" => self.task_done(&need("task")?)?,
             "new-task" => self.add_task(ctext(need("title")?), "a ticket assigned to you", None)?,
             "agent-task" => self.set_task_status(&need("task")?, "open")?,
@@ -1734,24 +1818,97 @@ impl<'s> Plan<'s> {
         Ok(())
     }
 
-    /// `projects.set_memory` for a plain file path.
-    fn set_memory(&mut self, name: &str, memory: &str) -> R<()> {
-        let path = Path::new(memory);
-        if memory.starts_with('~')
-            || memory.ends_with('/')
-            || path.is_dir()
-            || path.file_name().is_none_or(|n| n == "MEMORY.md")
-        {
-            return Err(Stop::Refuse(
-                "a memory answer that is a folder, `~` or MEMORY.md",
-            ));
+    /// The open ask a feed suggestion names, added as a task.
+    fn feed_task(&mut self, event: &str, title: &str, project: &str, why: &str) -> R<()> {
+        let unread = |_| Stop::Refuse("a feed this reader cannot read");
+        let rows = careerbrew_feed::feed::load(&self.root).map_err(unread)?;
+        let asks = careerbrew_feed::feed::open_asks_in(&self.root, &rows, false).map_err(unread)?;
+        let ask = asks
+            .iter()
+            .find(|row| row["id"] == event && row.get("agent_analysis").is_some());
+        if ask.is_none_or(|ask| ask["title"] != title || ask["project"] != project) {
+            return inbox_error(
+                "feed analysis changed; refresh suggestions before accepting".to_owned(),
+            );
         }
+        self.add_task(ctext(title), why, None)
+    }
+
+    /// Puts an accepted rule first in `work/feed-rules.yaml`.
+    fn feed_rule(&mut self, rule: Canon) -> R<()> {
+        use careerbrew_feed::feed;
+        let unread = |_| Stop::Refuse("a feed or a rule file this reader cannot read");
+        feed::rules(&self.root).map_err(unread)?;
+        // The triage after the write reads both files.
+        feed::load(&self.root).map_err(unread)?;
+        feed::originals(&self.root).map_err(unread)?;
+        let text = self
+            .store
+            .read_text(&self.root.join("work/feed-rules.yaml"), None, true)
+            .map_err(store_error)?
+            .unwrap_or_default();
+        self.rules = Some(prepend_rule(&text, rule)?);
+        Ok(())
+    }
+
+    /// `projects.set_memory`: a folder gets a research log inside it, and an
+    /// agent memory index is refused.
+    fn set_memory(&mut self, name: &str, memory: &str) -> R<()> {
+        let every = self.projects()?;
+        if !every
+            .iter()
+            .any(|(k, _)| matches!(k, Canon::Str(k) if k == name))
+        {
+            return Err(Stop::Refuse("a question about a project that is gone"));
+        }
+        let under_home = match memory.strip_prefix('~') {
+            Some(rest) if rest.is_empty() || rest.starts_with('/') => {
+                let home = std::env::var("HOME")
+                    .map_err(|_| Stop::Refuse("a `~` answer with no home folder"))?;
+                Some(format!("{home}{rest}"))
+            }
+            Some(_) => return Err(Stop::Refuse("another account's `~` folder")),
+            None => None,
+        };
+        // `Path(...)` drops `./` and doubled slashes.
+        let path: PathBuf = Path::new(under_home.as_deref().unwrap_or(memory))
+            .components()
+            .filter(|part| !matches!(part, std::path::Component::CurDir))
+            .collect();
+        let log_name = format!("{name}-research-log.md");
+        let shown = |path: PathBuf| {
+            path.to_str()
+                .map(str::to_owned)
+                .ok_or(Stop::Refuse("a memory path that is not text"))
+        };
+        if path.file_name().is_some_and(|n| n == "MEMORY.md") {
+            let log = path.parent().unwrap_or(Path::new("")).join(&log_name);
+            let log = shown(log)?;
+            return Err(Stop::Raise {
+                class: "ProjectError",
+                message: format!(
+                    "{memory} is an agent memory index; notes would bloat it (fix: use {log}, and add this one line to the index: - [{name} research log]({log_name}) \u{2014} dated notes from careerbrew)"
+                ),
+            });
+        }
+        let stored = if memory.ends_with('/') || path.is_dir() {
+            let log = path.join(&log_name);
+            if !log.exists() {
+                let text = format!(
+                    "# {name} research log\n\nDated notes written by careerbrew (work project absorb and checkup).\n"
+                );
+                self.note = Some((log.clone(), text));
+            }
+            shown(log)?
+        } else {
+            memory.to_owned()
+        };
         let every = self.projects()?;
         let project = every
             .iter_mut()
             .find(|(k, _)| matches!(k, Canon::Str(k) if k == name))
             .ok_or(Stop::Refuse("a question about a project that is gone"))?;
-        set(&mut project.1, "memory", ctext(memory))?;
+        set(&mut project.1, "memory", ctext(stored))?;
         self.projects_changed = true;
         Ok(())
     }
@@ -1763,6 +1920,12 @@ impl<'s> Plan<'s> {
             pyyaml::safe_dump(&value).ok_or(Stop::Refuse("a value this YAML writer cannot write"))
         };
         let mut files = Vec::new();
+        if let Some((path, text)) = &self.note {
+            files.push((path.clone(), text.clone(), ""));
+        }
+        if let Some(text) = &self.rules {
+            files.push((self.root.join("work/feed-rules.yaml"), text.clone(), ""));
+        }
         if let Some(tasks) = self.tasks.as_ref().filter(|_| self.tasks_changed) {
             let text = dump(map(vec![("tasks", Canon::List(tasks.clone()))]))?;
             files.push((self.root.join("work/tasks.yaml"), text, "work.task"));
@@ -1801,8 +1964,14 @@ impl<'s> Plan<'s> {
             });
         };
         for (path, text, name) in files {
+            if let Some(folder) = path.parent() {
+                std::fs::create_dir_all(folder).map_err(|error| error.kind())?;
+            }
             self.store.write_text(path, text).map_err(write_kind)?;
             saved(name, emit);
+        }
+        if self.rules.is_some() {
+            careerbrew_feed::feed::retriage(&self.root).map_err(|_| ErrorKind::Other)?;
         }
         if !self.evidence.is_empty() {
             self.store
@@ -1822,6 +1991,8 @@ impl<'s> Plan<'s> {
     fn forget_changes(&mut self) {
         self.tasks_changed = false;
         self.projects_changed = false;
+        self.note = None;
+        self.rules = None;
         self.evidence.clear();
         self.events.clear();
     }

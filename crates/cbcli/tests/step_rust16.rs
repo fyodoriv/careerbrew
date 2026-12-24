@@ -2534,6 +2534,101 @@ const QUESTIONS_ONLY: Setup = Setup {
     ],
 };
 
+/// Suggestions the app makes from the feed, and memory questions.
+const TAKEN_INBOX: &str = concat!(
+    "{\"items\": [",
+    "{\"data\": {\"event\": \"e1\", \"project\": \"demo\", \"title\": \"Synthetic follow-up\"}, \"id\": \"feed-task-aaaa0000\", \"kind\": \"feed-task\", \"status\": \"open\", \"type\": \"proposal\", \"why\": \"synthetic reason\"}, ",
+    "{\"data\": {\"event\": \"e9\", \"project\": \"demo\", \"title\": \"Gone\"}, \"id\": \"feed-task-bbbb0000\", \"kind\": \"feed-task\", \"status\": \"open\", \"type\": \"proposal\", \"why\": \"synthetic reason\"}, ",
+    "{\"data\": {\"rule\": {\"when\": {\"source\": \"slack\"}, \"triage\": \"noise\"}, \"source\": \"slack\", \"where\": \"synthetic\"}, \"id\": \"feed-rule-cccc0000\", \"kind\": \"feed-rule\", \"status\": \"open\", \"text\": \"Synthetic rule\", \"type\": \"proposal\"}, ",
+    "{\"data\": {\"project\": \"demo\"}, \"id\": \"memory-dddd0000\", \"kind\": \"memory\", \"status\": \"open\", \"type\": \"question\"}",
+    "]}"
+);
+const TAKEN_EVENTS: (&str, &str) = (
+    "work/feed/events.jsonl",
+    "{\"actor\": \"Synthetic Mate\", \"agent_analysis\": {\"needs_user\": true, \"project\": \"demo\", \"summary\": \"Synthetic follow-up\"}, \"at\": \"2026-11-19T10:00:00+00:00\", \"id\": \"e1\", \"source\": \"slack\", \"title\": \"raw words\", \"triage\": \"act\"}\n",
+);
+const TAKEN_ORIGINALS: (&str, &str) = (
+    "work/feed/originals.jsonl",
+    "{\"at\": \"2026-11-19T10:00:00+00:00\", \"id\": \"e1\", \"source\": \"slack\", \"text\": \"synthetic words\"}\n",
+);
+const TAKEN_PROJECTS: (&str, &str) = (
+    "work/projects.yaml",
+    "projects:\n  demo:\n    incarnation_id: '44444444444444444444444444444444'\n    created_at: '2026-11-17T10:00:00+00:00'\n    memory: ''\n    stale_after_days: 14\n    sources: []\n    tasks: []\n",
+);
+
+const TAKEN_DECISIONS: Setup = Setup {
+    id: "feed-decisions",
+    cli: &[],
+    files: &[
+        (".plaintext", ""),
+        ("day/inbox.json", TAKEN_INBOX),
+        TAKEN_EVENTS,
+        TAKEN_ORIGINALS,
+        TAKEN_PROJECTS,
+    ],
+};
+
+/// The owner already has a rule file with a comment.
+const TAKEN_RULED: Setup = Setup {
+    id: "feed-ruled",
+    cli: &[],
+    files: &[
+        (".plaintext", ""),
+        ("day/inbox.json", TAKEN_INBOX),
+        TAKEN_EVENTS,
+        (
+            "work/feed-rules.yaml",
+            "# mine\nrules:\n  - name: keep\n    when: {actor: Synthetic Mate}\n    triage: fyi\n",
+        ),
+    ],
+};
+
+/// A rule file with no block list: Python writes it again.
+const TAKEN_INLINE_RULES: Setup = Setup {
+    id: "feed-inline-rules",
+    cli: &[],
+    files: &[
+        (".plaintext", ""),
+        ("day/inbox.json", TAKEN_INBOX),
+        (
+            "work/feed-rules.yaml",
+            "rules: [{when: {actor: \"Synth\u{e9}tique\"}, triage: fyi}]\n",
+        ),
+    ],
+};
+
+#[test]
+fn accepting_feed_suggestions_matches_python() {
+    strict(NOW);
+    for setup in [&TAKEN_DECISIONS, &TAKEN_RULED, &TAKEN_INLINE_RULES] {
+        for id in [
+            "feed-task-aaaa0000",
+            "feed-task-bbbb0000",
+            "feed-rule-cccc0000",
+        ] {
+            assert_same(
+                &prepare_setup(setup),
+                &["day", "accept", id],
+                true,
+                "day.accept feed",
+            );
+        }
+    }
+}
+
+#[test]
+fn memory_answers_match_python() {
+    strict(NOW);
+    for text in ["~/notes.md", "~/notes/", "notes/MEMORY.md"] {
+        assert_same(
+            &prepare_setup(&TAKEN_DECISIONS),
+            &["day", "answer", "memory-dddd0000", text],
+            true,
+            "day.answer memory",
+        );
+    }
+}
+
 #[test]
 fn day_accept_matches_python() {
     strict(NOW);
