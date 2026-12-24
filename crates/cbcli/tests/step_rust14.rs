@@ -186,6 +186,29 @@ fn notify_list_matches_python() {
 }
 
 #[test]
+fn notification_and_session_visibility_match_a_plugin_grant() {
+    strict("2026-11-20T09:00:00");
+    let home = prepare_setup(&Setup {
+        id: "notify-sessions-business",
+        cli: &[
+            &["config", "set", "notify_events", "true"],
+            &["plugin", "add", "tests/fixtures/plugin-1249-business"],
+        ],
+        files: &[
+            ("day/notifications.json", NOTIFICATIONS),
+            ("day/inbox.json", INBOX),
+            ("work/sessions.json", SESSIONS),
+        ],
+    });
+    for args in LIST_FORMS.iter().chain(LIST_SESSION_FORMS.iter()) {
+        assert!(assert_same(&home, args, true, "business reading grant"));
+        assert_same_tty(&home, args, "business reading grant in terminal");
+    }
+    let notify = observe(&home, &["notify", "list", "--show"], &Side::Native);
+    assert!(notify.stdout.contains("Synthetic goal"), "{notify:?}");
+}
+
+#[test]
 fn notify_list_refuses_what_it_cannot_copy() {
     strict("2026-11-20T09:00:00");
     let homes = [

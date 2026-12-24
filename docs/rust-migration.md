@@ -12865,3 +12865,5 @@ Plugin refresh prepares mixed local and supported remote sources in dependency o
 Feed show, links, open and teammate activity use the native terminal and plugin visibility policy while still redacting plugin terms.
 
 Native project list, rules, show and idle sync use the same terminal and plugin visibility decision as the project view.
+
+Notification titles and work session listings honor the installed business reading policy in piped and terminal output.
