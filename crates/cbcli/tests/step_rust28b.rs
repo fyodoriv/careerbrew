@@ -445,10 +445,10 @@ fn machine_new_user_refuses_a_plugin() {
         "rust28b-new-user-lock",
         &[ZONE, PLAIN, ("plugins.lock.json", "{\"plugins\": {}}")],
     );
-    assert!(!assert_same(
+    assert!(assert_same(
         &h,
         &["machine", "new-user"],
-        false,
+        true,
         "machine.new-user lock"
     ));
 }

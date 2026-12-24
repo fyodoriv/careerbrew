@@ -293,7 +293,7 @@ fn new_user_merges_connector_defaults_in_plugin_and_field_order() {
             ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
             (
                 "plugins.lock.json",
-                r#"{"plugins":{"base-demo":{"name":"base-demo","version":"1","origin":"plugin:base-demo"},"other-demo":{"name":"other-demo","version":"1","origin":"plugin:other-demo"}}}"#,
+                r#"{"plugins":{"base-demo":{"name":"base-demo","version":"1","origin":"plugin:base-demo","tree_sha256":"0000000000000000000000000000000000000000000000000000000000000000"},"other-demo":{"name":"other-demo","version":"1","origin":"plugin:other-demo","tree_sha256":"0000000000000000000000000000000000000000000000000000000000000000"}}}"#,
             ),
             (
                 "plugins/base-demo/careerbrew-plugin.yaml",
@@ -333,7 +333,7 @@ fn new_user_checks_the_ladder_inherited_from_the_selected_team() {
             ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\nselected_team: demo\n"),
             (
                 "plugins.lock.json",
-                r#"{"plugins":{"team-demo":{"name":"team-demo","version":"1","origin":"plugin:team-demo"}}}"#,
+                r#"{"plugins":{"team-demo":{"name":"team-demo","version":"1","origin":"plugin:team-demo","tree_sha256":"0000000000000000000000000000000000000000000000000000000000000000"}}}"#,
             ),
             (
                 "plugins/team-demo/careerbrew-plugin.yaml",
