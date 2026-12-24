@@ -147,13 +147,13 @@ fn housekeeping(file: &Canon, now: DateTime<FixedOffset>) -> Option<Vec<String>>
 pub(in crate::steps) fn save_today<T>(
     ctx: &Ctx,
     wall: i64,
-    show: bool,
+    standalone: bool,
     web: bool,
     // Files the caller reads or writes itself, which the log reads nothing of.
     also: &dyn Fn(&str) -> bool,
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
-    save(ctx, wall, show, web, None, also, check)
+    save(ctx, wall, standalone, web, None, also, check)
 }
 
 /// PM grading has already checked the effective schedule and ladder.
@@ -170,15 +170,19 @@ pub(super) fn save_for_grading<T>(
 fn save<T>(
     ctx: &Ctx,
     wall: i64,
-    show: bool,
+    standalone: bool,
     web: bool,
     grade_settings: Option<careerbrew_day::loader::Cfg>,
     also: &dyn Fn(&str) -> bool,
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
-    // Only `--show` prints the log, and on a terminal Python prints all of it.
-    let served = if ctx.terminal() {
-        !show && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
+    // The standalone command selects what to print after building the same log.
+    let served = if standalone {
+        !super::plugin_folder_missing(ctx)
+            && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
+            && !ctx.team_defaults_present()
+    } else if ctx.terminal() {
+        std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
     } else if grade_settings.is_some() {
         super::planner_hidden(ctx)?
     } else {

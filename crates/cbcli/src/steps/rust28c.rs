@@ -1246,7 +1246,7 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
     Some(super::rust16::out(line, 0))
 }
 
-pub(super) fn log_today(ctx: &Ctx, show: bool) -> Option<(String, bool)> {
+pub(super) fn log_today(ctx: &Ctx) -> Option<(String, Option<String>)> {
     let wall = wall_now(ctx)?;
     let today = DayPlan::new(wall).day;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
@@ -1255,12 +1255,12 @@ pub(super) fn log_today(ctx: &Ctx, show: bool) -> Option<(String, bool)> {
     {
         return Some((
             format!("error: cannot read {record}; restore it from a good backup before rebuilding (breaks US-59)\n"),
-            false,
+            None,
         ));
     }
-    let Some((saved, ())) = daylog::save_today(ctx, wall, show, false, &|_| false, |_| Some(()))?
+    let Some((saved, ())) = daylog::save_today(ctx, wall, true, false, &|_| false, |_| Some(()))?
     else {
-        return Some((String::new(), false));
+        return Some((String::new(), None));
     };
     let built = &saved.day;
     let count = |key: &str| built[key].as_array().map_or(0, Vec::len);
@@ -1272,7 +1272,7 @@ pub(super) fn log_today(ctx: &Ctx, show: bool) -> Option<(String, bool)> {
         count("blockers"),
         count("questions")
     );
-    Some((line, true))
+    Some((line, Some(saved.text)))
 }
 
 /// `focus::build(now)` over today's kept plan, with no writes.

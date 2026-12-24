@@ -1207,8 +1207,12 @@ fn plugin_grant_matches_plan_standup_and_saved_log() {
         &Side::Native,
     );
     assert_eq!(given.stdout, "[REDACTED] notes\n\n");
-    refused(&h, &["day", "log", "--show"], "today's log rebuild");
-    assert!(!h.data.join("day/log-2026-11-20.md").exists());
+    same(
+        &h,
+        &["day", "log", "--show"],
+        "today's log with a plugin grant",
+    );
+    assert!(h.data.join("day/log-2026-11-20.md").is_file());
 }
 
 #[test]

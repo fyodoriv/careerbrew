@@ -1502,6 +1502,9 @@ fn day_log(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let (dir, there) = day_dir(ctx)?;
     let visible = !args.flag("list") && args.flag("show") && ctx.business_visibility()?;
+    if visible && !super::unowned::utf8_stdout() {
+        return None;
+    }
     let out = if args.flag("list") {
         let days = if there {
             log_history(&dir)?
@@ -1517,11 +1520,8 @@ fn day_log(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         out.push('\n');
         out
     } else if args.text("date").is_none() {
-        if visible {
-            return None;
-        }
-        let (mut line, saved) = super::rust28c::log_today(ctx, args.flag("show"))?;
-        if !saved {
+        let (mut line, text) = super::rust28c::log_today(ctx)?;
+        let Some(text) = text else {
             return Some(Outcome {
                 stdout: if line.is_empty() {
                     super::say_text("error: could not save today's log (breaks US-59)", terms)
@@ -1532,15 +1532,18 @@ fn day_log(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 code: 1,
                 emit_event: true,
             });
-        }
-        if args.flag("show") {
+        };
+        if visible {
+            line = crate::say_lines(&line, terms);
+            line.push_str(&super::say_text(&text, terms));
+        } else if args.flag("show") {
             line.push_str("log text hidden: stdout is not a terminal and no plugin policy allows agents to read business data (open it in the web app)\n");
         }
         line
     } else {
         let date = args.text("date")?;
         iso_day(date)?;
-        if !there || (visible && !super::unowned::utf8_stdout()) {
+        if !there {
             return None;
         }
         let path = dir.join(format!("log-{date}.md"));
