@@ -171,6 +171,44 @@ fn default_of(spec: &Spec) -> Option<Value> {
     })
 }
 
+/// Whether `flag` of `name` takes a value word.
+pub(crate) fn takes_value(reg: &Registry, name: &str, flag: &str) -> bool {
+    reg.rows
+        .iter()
+        .find(|row| row.get("name").and_then(Json::as_str) == Some(name))
+        .and_then(specs)
+        .is_some_and(|specs| {
+            specs
+                .iter()
+                .any(|s| s.flag == Some(flag) && s.kind != "flag")
+        })
+}
+
+/// argparse's message for one wrong value of a flag. None for a value
+/// whose `repr` needs escapes, and for a kind it words another way.
+fn bad_value(spec: &Spec, flag: &str, word: &str) -> Option<String> {
+    let plain = !word.is_empty()
+        && word
+            .chars()
+            .all(|c| (' '..='~').contains(&c) && !matches!(c, '\'' | '\\'));
+    if !plain {
+        return None;
+    }
+    match &spec.choices {
+        Some(choices) if spec.kind != "int" && !choices.contains(&word) => {
+            let list: Vec<String> = choices.iter().map(|c| format!("'{c}'")).collect();
+            Some(format!(
+                "argument {flag}: invalid choice: '{word}' (choose from {})",
+                list.join(", ")
+            ))
+        }
+        None if spec.kind == "int" && !is_int(word) => {
+            Some(format!("argument {flag}: invalid int value: '{word}'"))
+        }
+        _ => None,
+    }
+}
+
 /// Parses `rest` (the words after the command's own words) for the
 /// registry command `name`.
 pub fn parse(reg: &Registry, name: &str, rest: &[String]) -> Option<Parsed> {
@@ -239,7 +277,20 @@ pub(crate) fn parse_command(
                 Some((flag, value)) => (flag, Some(value)),
                 None => (arg, None),
             };
-            let spec = specs.iter().find(|s| s.flag == Some(flag))?;
+            let spec = match specs.iter().find(|s| s.flag == Some(flag)) {
+                Some(spec) => spec,
+                None => {
+                    let mut near = specs
+                        .iter()
+                        .filter(|s| s.flag.is_some_and(|f| f.starts_with(flag)));
+                    let spec = near.next()?;
+                    if near.next().is_some() || "--help".starts_with(flag) {
+                        return None;
+                    }
+                    spec
+                }
+            };
+            let flag = spec.flag?;
             // Once argparse reaches a trailing list, it cannot resume it
             // after an option, even if the list took zero words.
             positionals_closed |= inner_optional
@@ -281,7 +332,14 @@ pub(crate) fn parse_command(
             let value = if accepts_prd_exponent {
                 Value::Number(word.to_owned())
             } else {
-                value_of(spec, word)?
+                match value_of(spec, word) {
+                    Some(value) => value,
+                    // An exclusive group could report its conflict first.
+                    None if reg.exclusive.get(name).is_none() => {
+                        return bad_value(spec, flag, word).map(Err)
+                    }
+                    None => return None,
+                }
             };
             if spec.many {
                 let (Some(Value::List(items)), Value::Text(text)) =
@@ -333,27 +391,32 @@ pub(crate) fn parse_command(
     for spec in &positionals {
         if spec.many {
             let rest: Vec<String> = words.by_ref().map(str::to_owned).collect();
-            if spec.required && rest.is_empty() {
-                return None;
-            }
             for word in &rest {
                 value_of(spec, word)?;
             }
             values.insert(spec.name.to_owned(), Value::List(rest));
         } else if let Some(word) = words.next() {
             values.insert(spec.name.to_owned(), value_of(spec, word)?);
-        } else if spec.required {
-            return None;
         }
     }
     if words.next().is_some() {
         return None;
     }
-    for spec in specs.iter().filter(|s| s.flag.is_some() && s.required) {
-        if !given.contains(&spec.flag?) {
-            return None;
-        }
-    }
+    // argparse names every missing argument, in the parser's order.
+    let missing: Vec<&str> = specs
+        .iter()
+        .filter(|s| s.required)
+        .filter(|s| match s.flag {
+            Some(flag) => !given.contains(&flag),
+            None => match values.get(s.name) {
+                Some(Value::List(items)) => items.is_empty(),
+                Some(Value::Missing) => true,
+                _ => false,
+            },
+        })
+        .map(|s| s.flag.unwrap_or(s.name))
+        .collect();
+    let mut required_group = None;
     if let Some(groups) = reg.exclusive.get(name) {
         for group in groups.as_array()? {
             let flags = group
@@ -373,12 +436,33 @@ pub(crate) fn parse_command(
                 )),
                 None => None,
             };
-            if let Some(message) = error {
-                return Some(Err(message));
+            match error {
+                Some(message) if message.starts_with("argument ") => return Some(Err(message)),
+                Some(message) => required_group = required_group.or(Some(message)),
+                None => {}
             }
         }
     }
-    Some(Ok(Parsed { values }))
+    if !missing.is_empty() {
+        // A positional with a metavar is named by it: Python words that.
+        let usage = reg.help(&name.replace('.', " "))?.split_once("\n\n")?.0;
+        let shown = |name: &&str| {
+            name.starts_with('-')
+                || usage
+                    .split(|c: char| c.is_whitespace() || "[]".contains(c))
+                    .any(|word| word == *name)
+        };
+        return missing.iter().all(shown).then(|| {
+            Err(format!(
+                "the following arguments are required: {}",
+                missing.join(", ")
+            ))
+        });
+    }
+    match required_group {
+        Some(message) => Some(Err(message)),
+        None => Some(Ok(Parsed { values })),
+    }
 }
 
 #[cfg(test)]

@@ -234,3 +234,63 @@ fn checkup_names_a_blocked_setup_and_writes_nothing() {
         assert_eq!(after, before, "{said}: wrote");
     }
 }
+
+/// A parse error reads as argparse words it, at any terminal width.
+#[test]
+fn parser_errors_match_python_at_other_widths() {
+    let h = prepare_setup(&Setup {
+        id: "handover-parser",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    let reg = careerbrew_cli::registry::Registry::load().unwrap();
+    let mut cases: Vec<Vec<String>> = Vec::new();
+    for row in &reg.rows {
+        let name = row.get("name").and_then(|n| n.as_str()).unwrap();
+        let words: Vec<String> = name.split('.').map(str::to_owned).collect();
+        cases.push(words.clone());
+        for arg in row.get("args").and_then(|a| a.as_array()).unwrap() {
+            let kind = arg.get("kind").and_then(|k| k.as_str());
+            let flag = arg.get("flag").and_then(|k| k.as_str());
+            if let Some(flag) = flag {
+                if kind == Some("int") || kind == Some("choice") {
+                    let mut case = words.clone();
+                    case.extend([flag.to_owned(), "zz".to_owned()]);
+                    cases.push(case);
+                }
+            }
+        }
+    }
+    let mut served = 0;
+    let mut wrong = Vec::new();
+    for (at, case) in cases.iter().enumerate() {
+        let columns = ["120", "50"][at % 2];
+        let mut native = std::process::Command::new(BIN);
+        native.args(case);
+        base(&mut native, &h);
+        let native = native.env("COLUMNS", columns).output().unwrap();
+        // Only a parse error is compared: a command that runs is another test.
+        let said = String::from_utf8_lossy(&native.stderr).into_owned();
+        if native.status.code() != Some(2) || !said.starts_with("usage: ") {
+            continue;
+        }
+        let args: Vec<&str> = case.iter().map(String::as_str).collect();
+        let want = python(&h, &args)
+            .env("COLUMNS", columns)
+            .env("CAREERBREW_NATIVE", "off")
+            .output()
+            .unwrap();
+        let want = String::from_utf8_lossy(&want.stderr).into_owned();
+        served += 1;
+        if said != want {
+            wrong.push(format!("{case:?} at {columns}:\n{said}---\n{want}"));
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} of {served}:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
+    assert!(served > 30, "only {served} errors served");
+}

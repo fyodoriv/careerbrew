@@ -427,11 +427,18 @@ pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
     }
     let parsed = match crate::args::parse_command(reg, name, &args[take..]) {
         Some(Ok(parsed)) => parsed,
-        Some(Err(message))
-            if crate::help::width_is_80(env.columns.as_deref(), env.stdout_is_terminal) =>
-        {
+        Some(Err(message)) => {
             let path = name.replace('.', " ");
             let (usage, _) = reg.help(&path)?.split_once("\n\n")?;
+            let mut usage = usage.to_owned();
+            if !crate::help::width_is_80(env.columns.as_deref(), env.stdout_is_terminal) {
+                usage = crate::help::usage_at(
+                    &usage,
+                    &format!("careerbrew {path}"),
+                    crate::help::columns(env.columns.as_deref()),
+                    |flag| crate::args::takes_value(reg, name, flag),
+                )?;
+            }
             return Some(Outcome {
                 stdout: String::new(),
                 stderr: format!("{usage}\ncareerbrew {path}: error: {message}\n"),
