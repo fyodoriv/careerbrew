@@ -726,6 +726,7 @@ __pycache__/
 !/crates/cbcli/tests/step_day_send.rs
 !/crates/cbcli/tests/fixtures/day_send.json
 !/crates/cbcli/tests/web_build.rs
+!/crates/cbcli/tests/wrong_answers_1812c.rs
 !/xtask/src/mutate_exercises.rs
 !/xtask/tests/mutate_exercises.rs
 !/xtask/src/import_research.rs
