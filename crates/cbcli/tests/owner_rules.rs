@@ -105,15 +105,15 @@ fn goal_topics_drops_and_retries_steer_teach_me(home: &Path, repo: &Path) {
     };
 
     // The goal's topics reach the card queue: its new card comes first.
-    let deck: Vec<Value> = ["coding", "behavioral", "system design"]
+    let deck: Vec<Value> = ["otters", "herons", "badgers"]
         .iter()
         .map(|t| {
-            json!({"id": format!("syn-{}", &t[..3]), "question": format!("{t}?"),
+            json!({"id": format!("syn-{t}"), "question": format!("{t}?"),
                    "answer": "a", "topic": t, "tags": [t]})
         })
         .collect();
     cards::write_deck(&root, "test", &deck).unwrap();
-    for topic in ["system design", "behavioral"] {
+    for topic in ["badgers", "herons"] {
         goal("promotion", &[topic]);
         let step = teacher::next_step(&ctx).unwrap();
         assert_eq!(step["kind"], "card", "{step}");

@@ -73,7 +73,7 @@ fn inbox_rows_explain_links_and_rank(home: &Path) {
         {"id": "b", "type": "proposal", "kind": "source", "status": "open",
          "text": "Add tracker PROJ-101", "why": "w",
          "data": {"kind": "tracker", "ref": "PROJ-101", "parent": "PROJ-7",
-                  "project": "syn-onboarding", "title": "Fix flaky payment retries"}},
+                  "project": "onboarding-lab", "title": "Fix flaky payment retries"}},
     ]})
     .to_string();
     let root = root_in(
@@ -117,11 +117,11 @@ fn inbox_rows_explain_links_and_rank(home: &Path) {
     assert!(task["dismiss"].as_str().unwrap().contains("never planned"));
     assert_eq!(
         source["what"],
-        "Add tracker PROJ-101 to project syn-onboarding: Fix flaky payment retries"
+        "Add tracker PROJ-101 to project onboarding-lab: Fix flaky payment retries"
     );
     assert_eq!(
         source["added_by"],
-        "careerbrew: research on project syn-onboarding"
+        "careerbrew: research on project onboarding-lab"
     );
     assert_eq!(
         source["links"],
@@ -130,7 +130,7 @@ fn inbox_rows_explain_links_and_rank(home: &Path) {
             {"label": "PROJ-7 (parent)", "url": "https://jira.example.com/browse/PROJ-7"},
         ])
     );
-    assert_eq!(source["project"], "syn-onboarding");
+    assert_eq!(source["project"], "onboarding-lab");
     assert_eq!(source["priority"], Value::Null);
 }
 
