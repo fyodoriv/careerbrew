@@ -5,7 +5,9 @@
 //! and an empty value is no pin. Every Rust reader starts here, so a story can
 //! pin its clock without seconds and still get one answer (#1935).
 
-use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, NaiveDateTime, NaiveTime, Offset, TimeZone, Utc};
+use chrono::{
+    DateTime, Datelike, FixedOffset, NaiveDate, NaiveDateTime, NaiveTime, Offset, TimeZone, Utc,
+};
 use std::env::VarError;
 
 /// The variable that pins the clock. Tests set it, and a command sets it for
