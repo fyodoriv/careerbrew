@@ -3880,24 +3880,22 @@ fn a_failed_outlook_read_adds_a_note_like_python() {
             &["day", "send"],
             &["day", "log"],
         ] {
-            let mut files = vec![
+            // A project priority sends the grade and the send to the route
+            // that saves the day first. That route reads Outlook.
+            let settings = if matches!(args[1], "pm-grade" | "send") {
+                "timezone: Etc/UTC\nrun_pages: false\nproject_priority: ['alpha=*task*']\n"
+            } else {
+                "timezone: Etc/UTC\nrun_pages: false\n"
+            };
+            let files = [
                 (".plaintext", ""),
-                ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+                ("settings.yaml", settings),
                 ("work/connectors.yaml", connectors),
             ];
-            // The grade and the send of a saved day read Outlook. A file the
-            // first build does not know sends them there.
-            let saved = matches!(args[1], "pm-grade" | "send");
-            let cli: &[&[&str]] = if saved {
-                files.push(("work/synthetic-note.txt", "synthetic\n"));
-                &[&["day", "log"]]
-            } else {
-                &[]
-            };
             let mut home = prepare_setup(&Setup {
                 id,
-                cli,
-                files: files.leak(),
+                cli: &[],
+                files: Box::leak(Box::new(files)),
             });
             let fixtures = home._dir.path().join("http");
             for (host, file, body) in [
