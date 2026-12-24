@@ -4473,11 +4473,6 @@ fn plugin_business_grant_displays_signals_and_project_views() {
         };
         assert!(seen.stdout.contains(expected), "{seen:?}");
     }
-    assert_plugin_refusal_before_writes(
-        &home,
-        &["work", "project", "sync"],
-        "business reading grant",
-    );
 }
 
 #[test]

@@ -3915,13 +3915,23 @@ fn terminal_lists_refuse_with_a_plugin_or_without_utf8() {
     });
     with_env(&mut latin, "LC_ALL", "en_US.ISO8859-1");
     for args in TERMINAL_LISTS {
-        if args.starts_with(&["work", "promise", "list"]) {
-            assert_same_tty(&plugin, args, &format!("plugin {args:?}"));
-        } else {
-            assert_refused_tty(&plugin, args, &format!("plugin {args:?}"));
-        }
+        assert_same_tty(&plugin, args, &format!("plugin {args:?}"));
         assert_refused_tty(&latin, args, &format!("latin-1 {args:?}"));
     }
+}
+
+#[test]
+fn day_log_show_in_a_terminal_matches_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "tty-day-log-show",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: America/New_York\n"),
+        ],
+    });
+    assert_same_tty(&home, &["day", "log", "--show"], "day log --show");
 }
 
 const TERMINAL_PROOF_ROWS: &str = concat!(

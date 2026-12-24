@@ -385,52 +385,40 @@ fn housekeeping_filters_before_rounding_and_preserves_ties() {
 fn a_refused_day_log_changes_nothing() {
     let settings = "timezone: America/New_York\n";
     let pinned = "2026-11-05T09:30:00";
-    // (case, data file, text, clock, `--show` on a terminal)
+    // (case, data file, text, clock)
     let cases = [
         (
             "a project with a source",
             "work/projects.yaml",
             "projects:\n  alpha:\n    sources:\n    - slack:C1\n",
             pinned,
-            false,
         ),
         (
             "a checked note needs an offset",
             "work/projects.yaml",
             "projects:\n  alpha:\n    sources:\n    - {kind: memory, ref: a.md, checked_at: '2026-09-01T12:00:00'}\n",
             pinned,
-            false,
         ),
         (
             "a remote note needs a reader",
             "work/projects.yaml",
             "projects:\n  alpha:\n    sources:\n    - {kind: memory, ref: 'https://example.com/notes'}\n",
             pinned,
-            false,
         ),
         (
             "a row only Python can read",
             "work/feed/events.jsonl",
             "{\"id\": 5, \"personal\": true}\n",
             pinned,
-            false,
-        ),
-        (
-            "--show on a terminal",
-            "settings.yaml",
-            settings,
-            pinned,
-            true,
         ),
         (
             "a pin with an offset",
             "settings.yaml",
             settings,
             "2026-11-05T23:30:00-08:00",
-            false,
         ),
     ];
-    for (name, file, text, now, show) in cases {
+    for (name, file, text, now) in cases {
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path().canonicalize().unwrap();
         let mut files = serde_json::Map::new();
@@ -438,12 +426,8 @@ fn a_refused_day_log_changes_nothing() {
         files.insert(file.into(), json!(text));
         let (root, _) = home_of(&json!({ "files": files }), &base);
         let before = folder(&root);
-        let code = if show {
-            on_terminal(native(&root, &base, now, &["day", "log", "--show"]))
-        } else {
-            let out = native(&root, &base, now, &["day", "log"]).output().unwrap();
-            out.status.code()
-        };
+        let out = native(&root, &base, now, &["day", "log"]).output().unwrap();
+        let code = out.status.code();
         assert_eq!(code, Some(64), "{name}");
         assert_eq!(folder(&root), before, "{name}");
     }

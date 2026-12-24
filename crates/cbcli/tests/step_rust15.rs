@@ -405,6 +405,8 @@ fn opening_a_session_uses_the_plugin_business_policy() {
         cli: &[
             &["work", "project", "add", "synth-proj"],
             &["plugin", "add", "tests/fixtures/plugin-1249-business"],
+            // A new session gets a random record id, so compare a reused one.
+            &["work", "session", "open", "synth-proj", "--id", "sess-1"],
         ],
         files: PLAIN,
     });

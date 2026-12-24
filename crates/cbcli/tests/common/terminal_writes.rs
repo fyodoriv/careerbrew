@@ -21,6 +21,11 @@ pub fn check_refusals(setup: &Setup, commands: &[&[&str]]) {
         before.sort();
         for args in commands {
             let got = common::native_terminal(&home, args);
+            // A lock with no plugin in it can be served: then Python decides.
+            if contents == r#"{"plugins":{}}"# && got.code != Some(64) {
+                common::assert_same_tty(&home, args, file);
+                continue;
+            }
             assert_eq!(got.code, Some(64), "{args:?} {file}");
             assert!(got.events.is_empty(), "{args:?} {file}");
             assert!(got
