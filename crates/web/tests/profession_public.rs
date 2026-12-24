@@ -70,16 +70,17 @@ fn compare_public_report(expected: &Value, path: &std::ffi::OsStr) {
         Some("synthetic".into()),
         repo.join("web/dist"),
     );
+    let words = expected["input"].to_string();
     let req = Request {
         method: "POST".into(),
         target: "/api/jobs/profession".into(),
         headers: vec![
             ("Host".into(), "127.0.0.1:4173".into()),
             ("X-Careerbrew-Token".into(), "synthetic".into()),
+            ("Content-Length".into(), words.len().to_string()),
         ],
         http09: false,
     };
-    let words = expected["input"].to_string();
     for attempt in 0..2 {
         let Outcome::Answer(answer) = state.handle(&req, words.as_bytes()) else {
             panic!("the public read handed over on attempt {attempt}");
