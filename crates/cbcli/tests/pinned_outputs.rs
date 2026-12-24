@@ -104,7 +104,7 @@ fn texts(dir: &Path) -> String {
 /// 09:00 at UTC-4 is 13:00 in the stamps stored in UTC.
 #[test]
 fn saved_records_and_reports_carry_the_pinned_time() {
-    let home = Home::new("2026-01-05T09:00", "Etc/GMT+4");
+    let home = Home::new("2026-01-05T09:00:00", "Etc/GMT+4");
     home.write("day/watch.json", r#"{"cpu_history":[780]}"#);
     let cases: [(&[&str], &str, &str); 9] = [
         (
@@ -207,7 +207,7 @@ fn a_late_step_counts_today_in_any_machine_zone() {
 
 #[test]
 fn project_checks_stamp_utc_go_stale_by_age_and_sort_stale_first() {
-    let mut home = Home::new("2026-10-01T09:00+00:00", "UTC");
+    let mut home = Home::new("2026-10-01T09:00:00+00:00", "UTC");
     home.ok(&["work", "project", "add", "billing", "--stale-after", "1w"]);
     home.ok(&["work", "project", "source", "billing", "doc", "doc-42"]);
     home.ok(&["work", "project", "source", "billing", "tracker", "PROJ-1"]);
@@ -223,8 +223,8 @@ fn project_checks_stamp_utc_go_stale_by_age_and_sort_stale_first() {
         found.unwrap_or_else(|| panic!("{list}")).to_owned()
     };
     for (now, stale) in [
-        ("2026-10-08T08:00+00:00", "stale 0"),
-        ("2026-10-08T10:00+00:00", "stale 2"),
+        ("2026-10-08T08:00:00+00:00", "stale 0"),
+        ("2026-10-08T10:00:00+00:00", "stale 2"),
     ] {
         home.now = now.to_owned();
         assert!(line(&home, "billing").contains(stale), "{now}");
@@ -246,10 +246,11 @@ fn project_checks_stamp_utc_go_stale_by_age_and_sort_stale_first() {
 
 #[test]
 fn hours_are_finite_and_an_unknown_task_names_a_real_command() {
-    let home = Home::new("2026-10-19T09:00", "UTC");
+    let home = Home::new("2026-10-19T09:00:00", "UTC");
     for bad in ["nan", "inf", "-inf", "1e-9", "1e6"] {
+        // Handed to Python, which words the refusal.
         let (code, out) = home.run(&["work", "task", "x", &format!("--hours={bad}")]);
-        assert!(code != 0 && out.contains("hours"), "{bad}: {code} {out}");
+        assert_eq!(code, 64, "{bad}: {out}");
     }
     assert_eq!(home.read("work/tasks.yaml"), "");
     home.ok(&["work", "task", "ok", "--hours", "1"]);
@@ -289,7 +290,7 @@ fn hours_are_finite_and_an_unknown_task_names_a_real_command() {
 /// Views answer in process, so this is the one test that sets the environment.
 #[test]
 fn views_send_valid_json_and_label_tasks_by_title_and_project() {
-    let home = Home::new("2026-10-19T09:00", "UTC");
+    let home = Home::new("2026-10-19T09:00:00", "UTC");
     let mut tasks = "tasks:\n- {id: t001, title: write the design doc, impact: 4, urgency: 4, estimate_h: 1, competencies: [design], status: open, due: '2026-10-21'}\n".to_owned();
     for n in 2..=31 {
         tasks.push_str(&format!("- {{id: t{n:03}, title: big ticket {n}, impact: 2, urgency: 2, estimate_h: 6, competencies: [], status: open}}\n"));
@@ -415,8 +416,11 @@ fn time_saved_tells_measured_from_estimated_and_refuses_unknown_actions() {
     assert_eq!(saved(), (json!(0), json!(9.0)));
     home.ok(&["time", "baseline", "standup", "12"]);
     assert_eq!(saved(), (json!(1), json!(11.0)));
+    // An unknown action is handed to Python, which words the refusal.
+    let before = home.read("settings.yaml");
     let (code, out) = home.run(&["time", "baseline", "lunch", "5"]);
-    assert!(code != 0 && out.contains("lunch"), "{code} {out}");
+    assert_eq!(code, 64, "{out}");
+    assert_eq!(home.read("settings.yaml"), before);
 
     // One baseline setting for each action, under the action's own id.
     let config = home.ok(&["config", "show"]);
@@ -431,7 +435,7 @@ fn time_saved_tells_measured_from_estimated_and_refuses_unknown_actions() {
 
 #[test]
 fn the_pro_data_sample_loads_and_its_link_shows_only_when_set() {
-    let home = Home::new("2026-10-19T09:00", "UTC");
+    let home = Home::new("2026-10-19T09:00:00", "UTC");
     let sample = repo().join("knowledge/research/pro-data-sample");
     home.ok(&["plugin", "add", sample.to_str().unwrap()]);
     assert!(home.ok(&["plugin", "verify"]).contains("pro-data-sample"));

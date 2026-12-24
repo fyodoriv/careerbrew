@@ -330,6 +330,9 @@ fn system_design_cards_open_after_every_other_lesson() {
         .collect();
     let public = repo().join("knowledge/cards");
     let root = home.dir.path();
+    // The only test here that calls a store reader in process.
+    std::env::set_var("CAREERBREW_HOME", root);
+    std::env::set_var("CAREERBREW_KEY_FILE", root.join("backup.key"));
     for (id, card) in careerbrew_tutor::cards::all_cards(root, &public).unwrap() {
         let tags = card["tags"].as_array().cloned().unwrap_or_default();
         if tags.iter().any(|t| other.contains(t)) {
@@ -406,7 +409,7 @@ fn hints_and_the_solution_open_only_after_failed_attempts() {
         let done = home.finish(MONDAY, &step, Some(CRASH), "1");
         assert_eq!(done["result"]["grade"]["correct"], false, "try {tries}");
         assert_eq!(
-            done["result"].get("solution").is_some(),
+            !done["result"]["solution"].is_null(),
             tries == 3,
             "try {tries}"
         );
@@ -511,7 +514,7 @@ fn study_material_has_whole_rubrics_real_references_and_fading_order() {
     }
     let items = yaml(&repo().join("knowledge/topics.yaml"))["items"].clone();
     let mut ids = BTreeSet::new();
-    let mut staged = BTreeMap::<String, Vec<(String, usize, String)>>::new();
+    let mut staged = BTreeMap::<String, Vec<(usize, String)>>::new();
     let mut per_rubric = BTreeMap::<String, usize>::new();
     for item in items.as_array().unwrap() {
         let id = text(&item["id"]);
@@ -531,7 +534,7 @@ fn study_material_has_whole_rubrics_real_references_and_fading_order() {
                 .position(|s| *s == stage)
                 .unwrap();
             let rows = staged.entry(text(&item["topic"])).or_default();
-            rows.push((id, order, text(&item["teach"])));
+            rows.push((order, text(&item["teach"])));
         }
     }
     for (rubric, least) in [
@@ -560,19 +563,44 @@ fn study_material_has_whole_rubrics_real_references_and_fading_order() {
         ),
     ] {
         let rows = &staged[topic];
-        assert!(steps.iter().all(|s| rows[0].2.contains(s)), "{topic}");
+        assert!(steps.iter().all(|s| rows[0].1.contains(s)), "{topic}");
     }
     for (topic, rows) in &staged {
-        let order: Vec<_> = rows.iter().map(|row| row.1).collect();
+        let order: Vec<_> = rows.iter().map(|row| row.0).collect();
         assert_eq!(
             (order.first(), order.last()),
             (Some(&0), Some(&2)),
             "{topic}"
         );
         assert!(order.contains(&1) && order.is_sorted(), "{topic}");
-        // New items are served by id, so the ids keep the fading order.
-        assert!(rows.iter().map(|row| &row.0).is_sorted(), "{topic}");
     }
+    // A new learner of one topic gets the worked example first, then faded ones.
+    let mut bank: BTreeMap<String, Value> = items
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| (text(&item["id"]), item.clone()))
+        .collect();
+    let order: Vec<String> = bank.keys().cloned().collect();
+    let at = chrono::DateTime::parse_from_rfc3339("2027-01-04T09:00:00+00:00").unwrap();
+    let focus = ["staff system design".to_owned()];
+    let mut served = Vec::new();
+    for _ in 0..3 {
+        let next = careerbrew_tutor::engine::select_next(
+            &bank,
+            &order,
+            &BTreeMap::new(),
+            &focus,
+            at,
+            || Ok(false),
+            || Ok(Vec::new()),
+        )
+        .unwrap()
+        .unwrap();
+        served.push(text(&next["stage"]));
+        bank.remove(&text(&next["id"]));
+    }
+    assert_eq!(served, ["worked", "faded", "faded"]);
     let sources = yaml(&repo().join("knowledge/sources.yaml"))["sources"].clone();
     let strategy = yaml(&repo().join("knowledge/strategy.yaml"));
     for id in [
