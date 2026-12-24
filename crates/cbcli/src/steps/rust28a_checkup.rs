@@ -663,10 +663,8 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Every input is read before any write, so a refusal leaves nothing.
     let arch = arch_row()?;
     let repo = repo_root()?;
-    if !offline {
-        if !collect_free(&store, ctx, &repo, &plugins) {
-            return None;
-        }
+    let collecting = !offline && !collect_free(&store, ctx, &repo, &plugins);
+    if !offline && !collecting {
         stored_ids_ok(&store, &ctx.root.join("work").join("evidence.jsonl"))?;
     }
     let web = web_row(&repo.join("web"))?;
@@ -677,7 +675,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let status = careerbrew_vault::bulk::status(&store).ok()?;
     let plaintext = status.files - status.sealed;
     let sealed_bad = status.enabled && plaintext > 0;
-    let asm = rust18::coverage_assessment(args, ctx)?;
+    let mut asm = rust18::coverage_assessment(args, ctx)?;
     let state = ctx.root.join("checkup.json");
     let last = match store.read_json(&state, Canon::Map(Vec::new()), true).ok()? {
         Canon::Map(pairs) => number(
@@ -688,14 +686,17 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         )?,
         _ => return None,
     };
-    let pct = whole(asm.overall * 100.0)?;
-    let delta = match last {
-        None => "first run".to_owned(),
-        Some(last) => format!(
-            "{:+.0} points since last checkup",
-            whole((asm.overall - last) * 100.0)?
-        ),
+    let change = |overall: f64| -> Option<(f64, String)> {
+        let delta = match last {
+            None => "first run".to_owned(),
+            Some(last) => format!(
+                "{:+.0} points since last checkup",
+                whole((overall - last) * 100.0)?
+            ),
+        };
+        Some((whole(overall * 100.0)?, delta))
     };
+    let (mut pct, mut delta) = change(asm.overall)?;
 
     let mut rows = vec![
         projects,
@@ -736,6 +737,29 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // would repeat the event or the write.
     if offline {
         rows.push(row("evidence collect (skipped: --offline)", true, ""));
+    } else if collecting {
+        // The first write of this run: its refusal still hands over.
+        match super::super::rust28b2_collect::collect_step(ctx)? {
+            Some((new, errors)) => {
+                rows.push(row(
+                    &format!("evidence collect {new} new, {errors} source error(s)"),
+                    errors == 0,
+                    if errors == 0 {
+                        ""
+                    } else {
+                        "careerbrew work collect"
+                    },
+                ));
+                // The new evidence counts in this run's coverage.
+                if let Some(after) = rust18::coverage_assessment(args, ctx) {
+                    if let Some(found) = change(after.overall) {
+                        (pct, delta) = found;
+                        asm = after;
+                    }
+                }
+            }
+            None => rows.push(row("collect", false, "OSError")),
+        }
     } else {
         let work = ctx.root.join("work");
         let lock = fs::create_dir_all(work.join("feed")).and_then(|()| {

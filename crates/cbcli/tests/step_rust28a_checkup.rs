@@ -176,12 +176,9 @@ fn checkup_online_with_stored_notes_matches_python() {
     assert_same(&h, &["checkup"], true, "checkup notes sealed");
 }
 
-/// What the native run leaves to Python: an evidence source to collect,
-/// `sources: null` (Python raises), an evidence id stored twice (Python
-/// rewrites the file), a projects file, and an unknown ladder. With no
-/// Python the hand-over refuses.
+/// The online run collects from a configured source, as `work collect` does.
 #[test]
-fn checkup_hands_over_what_it_cannot_match() {
+fn checkup_online_with_a_git_source_matches_python() {
     strict(NOW);
     let h = home(
         "rust28a-checkup-online",
@@ -191,7 +188,15 @@ fn checkup_hands_over_what_it_cannot_match() {
             ("work/sources.yaml", GIT_SOURCE),
         ],
     );
-    assert_refused(&h, &["checkup"], "checkup");
+    assert_same(&h, &["checkup"], true, "checkup git source");
+}
+
+/// What the native run leaves to Python: `sources: null` (Python raises), an evidence id stored twice (Python
+/// rewrites the file), a projects file, and an unknown ladder. With no
+/// Python the hand-over refuses.
+#[test]
+fn checkup_hands_over_what_it_cannot_match() {
+    strict(NOW);
     let h = home(
         "rust28a-checkup-null-sources",
         &[
