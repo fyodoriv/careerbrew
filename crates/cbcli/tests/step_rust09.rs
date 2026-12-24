@@ -916,8 +916,8 @@ fn work_review_ask_matches_python_without_a_connector() {
             "--check",
             "/nonexistent/draft.txt"
         ],
-        true,
-        "work.review-ask: unreadable check file"
+        false,
+        "work.review-ask: --check refused"
     ));
     let sources = empty_home(
         "review-ask-sources",
@@ -1081,7 +1081,10 @@ fn plugin_ladder_defers_and_a_plugin_without_github_says_so() {
         "plugin-ladder-review",
         &[
             (".plaintext", ""),
-            PLUGIN_LOCK,
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"example-plugin":{"name":"example-plugin","version":"1","origin":"plugin:example-plugin"}}}"#,
+            ),
             (
                 "plugins/example-plugin/careerbrew-plugin.yaml",
                 "name: example-plugin\nversion: '1'\nprovides:\n  ladders: ladder.yaml\n  evidence_sources: inputs.yaml\n",
