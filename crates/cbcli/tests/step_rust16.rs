@@ -1418,15 +1418,6 @@ fn day_loop_refuses_unsupported_work_before_writing() {
             ],
         },
         Setup {
-            id: "named-home-watch",
-            cli: &[],
-            files: &[
-                (".plaintext", ""),
-                ("day/loops.json", r#"{"next_at":"2026-11-20T08:00"}"#),
-                ("settings.yaml", "work_steps:\n  - step: /watched\n    cycle: /bin/true\n    watch: ['file:~example/input', 'repo:~example/repo']\n"),
-            ],
-        },
-        Setup {
             id: "due-clock-end",
             cli: &[],
             files: &[
@@ -1442,6 +1433,39 @@ fn day_loop_refuses_unsupported_work_before_writing() {
         for action in ["pass", "catch-up", "run"] {
             assert_refused_unwritten(&home, &["day", "loop", action], setup.id);
         }
+    }
+}
+
+#[test]
+fn day_loop_names_a_damaged_record_and_another_home_before_writing() {
+    strict(NOW);
+    const DAMAGED: Setup = Setup {
+        id: "damaged-passes",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("day/loops.json", r#"{"passes":["x"]}"#),
+        ],
+    };
+    const NAMED: Setup = Setup {
+        id: "named-home-watch",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "work_steps:\n  - step: /watched\n    cycle: /bin/true\n    watch: ['file:~example/input']\n",
+            ),
+        ],
+    };
+    for (setup, said) in [(&DAMAGED, "day/loops.json"), (&NAMED, "another account")] {
+        let got = observe(
+            &prepare_setup(setup),
+            &["day", "loop", "pass"],
+            &Side::Native,
+        );
+        assert_eq!(got.code, Some(2), "{got:?}");
+        assert!(got.stdout.contains(said), "{got:?}");
     }
 }
 

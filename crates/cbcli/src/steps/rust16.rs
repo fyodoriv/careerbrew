@@ -2763,13 +2763,45 @@ fn say_one(text: &str, terms: &[String]) -> Option<String> {
 
 fn inbox_stopped(ctx: &Ctx, command: &str, stop: inbox::Stop, terms: &[String]) -> Option<Outcome> {
     match stop {
-        inbox::Stop::Refuse(_) => None,
+        inbox::Stop::Refuse(reason) => super::said(
+            super::rust14::cli_error(ctx, command, "inboxerror", saved_refusal(reason)?),
+            terms,
+            Said::One,
+        ),
         inbox::Stop::Raise { class, message } => super::said(
             super::rust14::cli_error(ctx, command, &class.to_ascii_lowercase(), &message),
             terms,
             Said::One,
         ),
     }
+}
+
+/// The sentence for a damaged, hand-made or special input. Any other reason
+/// is left to Python.
+fn saved_refusal(reason: &str) -> Option<&'static str> {
+    Some(match reason {
+        "a tasks file that careerbrew did not write as it is" => {
+            "work/tasks.yaml was edited by hand, so restore it from a good backup before deciding this item."
+        }
+        "a task link that is not text" => {
+            "a task in work/tasks.yaml has a link that is not text, so correct it with careerbrew data edit work/tasks.yaml."
+        }
+        "another account's `~` folder" => {
+            "that path uses another account's home folder, so give an absolute path."
+        }
+        "an inbox file of another shape"
+        | "a stored row that is not a map"
+        | "an inbox that is not a plain file"
+        | "an open inbox item with no type"
+        | "an inbox item with no data"
+        | "an inbox item with a missing field" => {
+            "the saved inbox is damaged, so restore day/inbox.json from a good backup."
+        }
+        "a signal-resets file that is not JSON" | "a signal-resets file of another shape" => {
+            "the saved signal resets are damaged, so restore day/signal-resets.json from a good backup."
+        }
+        _ => return None,
+    })
 }
 
 /// A write failed after the first one could have happened, so Python must not

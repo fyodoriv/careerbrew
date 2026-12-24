@@ -24,6 +24,40 @@ struct Prepared {
     reviews: Option<rust15::ReviewAsks>,
 }
 
+/// A damaged record or a special path, refused before the pass writes.
+fn refusal(ctx: &Ctx, settings: &Value) -> Option<&'static str> {
+    let state = careerbrew_setup::value::from_canon(&read_loop_store(&ctx.root)?);
+    let odd_passes = state["passes"]
+        .as_array()
+        .is_some_and(|passes| passes.iter().any(|seconds| !seconds.is_number()));
+    let odd_claim = state
+        .get("catchup")
+        .is_some_and(|claim| careerbrew_projects::truthy(Some(claim)) && !claim.is_object());
+    if odd_passes || odd_claim {
+        return Some(
+            "the saved loop record is damaged, so restore day/loops.json from a good backup.",
+        );
+    }
+    let other_home = |input: &Value| {
+        let input = input.as_str().unwrap_or_default();
+        ["file:", "repo:"].iter().any(|kind| {
+            input
+                .strip_prefix(kind)
+                .is_some_and(|path| path.starts_with('~') && path != "~" && !path.starts_with("~/"))
+        })
+    };
+    let named = settings["work_steps"].as_array().is_some_and(|steps| {
+        steps
+            .iter()
+            .filter_map(|step| step["watch"].as_array())
+            .flatten()
+            .any(other_home)
+    });
+    named.then_some(
+        "a watch path uses another account's home folder, so use an absolute path in work_steps.",
+    )
+}
+
 /// Read all capabilities before the loop record or a catch-up claim can change.
 fn prepare(ctx: &Ctx, settings: &Value) -> Option<Prepared> {
     let root = ctx.root.as_path();
@@ -268,6 +302,10 @@ pub(super) fn run(
 ) -> Option<Outcome> {
     let root = ctx.root.as_path();
     let action = args.text("action")?;
+    if let Some(message) = refusal(ctx, settings) {
+        let failed = fail(message, "US-103");
+        return Some(out(say_text(failed.stdout.trim_end(), terms), 2));
+    }
     let prepared = prepare(ctx, settings)?;
     let result = match action {
         "pass" => prepared.pass(ctx, pin, true),
