@@ -21,6 +21,7 @@ struct Prepared {
     prior: String,
     live: Value,
     native_wrap: bool,
+    reviews: Option<rust15::ReviewAsks>,
 }
 
 /// Read all capabilities before the loop record or a catch-up claim can change.
@@ -82,6 +83,7 @@ fn prepare(ctx: &Ctx, settings: &Value) -> Option<Prepared> {
         }
     }
     let (steps, _) = careerbrew_workday::stages::build(&found, &late).ok()?;
+    let mut reviews = None;
     for step in &steps {
         let watches = step["watch"].as_array()?;
         if watches.iter().any(|item| {
@@ -94,10 +96,11 @@ fn prepare(ctx: &Ctx, settings: &Value) -> Option<Prepared> {
         }) {
             return None;
         }
-        if step["review_ask_cycle"].is_string()
+        if reviews.is_none()
+            && step["review_ask_cycle"].is_string()
             && careerbrew_workexec::gate::may_run(root, step["from"].as_str()?).ok()?
         {
-            return None;
+            reviews = Some(rust15::ReviewAsks::prepare(ctx)?);
         }
     }
     let work_days = match settings.get("work_days") {
@@ -119,6 +122,7 @@ fn prepare(ctx: &Ctx, settings: &Value) -> Option<Prepared> {
         prior,
         live,
         native_wrap,
+        reviews,
     })
 }
 
@@ -175,6 +179,11 @@ impl Prepared {
                     at
                 },
                 tick: &mut || tick(ctx, pin, self.native_wrap),
+                review: Some(&mut |step, seconds| {
+                    self.reviews
+                        .as_ref()
+                        .is_some_and(|reviews| reviews.run(ctx, step, seconds))
+                }),
             },
         )
     }

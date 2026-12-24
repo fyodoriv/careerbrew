@@ -1265,6 +1265,34 @@ fn day_loop_wraps_and_ends_on_a_first_pass_after_the_end_time() {
 }
 
 #[test]
+fn day_loop_runs_a_review_ask_step_like_python() {
+    strict(NOW);
+    const INVENTORY: &str = r#"{"complete":true,"pull_requests":[{"url":"https://github.com/Synthetic/demo/pull/7","owned":true,"open":true,"draft":false,"checks_green":true,"mergeable":true,"threads_resolved":true,"reviewer_requested":false,"review_submitted":false},{"url":"https://github.com/synthetic/demo/pull/8","owned":true,"open":true,"draft":true}]}"#;
+    let mut home = prepare_setup(&Setup {
+        id: "review-ask-pass",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nnotify_events: false\nwork_steps:\n  - step: /review\n    review_ask_cycle: /bin/sh -c 'cat \"$CAREERBREW_HOME/inventory.json\"'\n  - step: /broken\n    review_ask_cycle: /bin/false\n",
+            ),
+            ("inventory.json", INVENTORY),
+        ],
+    });
+    with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent");
+    let measure = |side| {
+        restore(&home);
+        let got = observe_current(&home, &["day", "loop", "pass", "--json"], &side);
+        let output: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
+        let day = std::fs::read_to_string(home.data.join("day/work-2026-11-20.json")).unwrap();
+        let day: serde_json::Value = serde_json::from_str(&day).unwrap();
+        (got.code, output["steps"].clone(), day["questions"].clone())
+    };
+    assert_eq!(measure(Side::Native), measure(Side::Python));
+}
+
+#[test]
 fn day_loop_ends_a_wrapped_day_by_clock() {
     assert_clock_end(ClockEndHome::Empty);
 }

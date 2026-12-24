@@ -629,6 +629,9 @@ pub fn day_watcher_running(root: &Path) -> Result<bool> {
 
 // ---------- one pass ----------
 
+/// Runs one step's review-ask cycle within its seconds.
+pub type ReviewRunner<'a> = &'a mut dyn FnMut(&Value, f64) -> bool;
+
 /// The supplied facts of one pass: the plan's steps and the live-feed cycle's result.
 #[derive(Clone)]
 pub struct PassInputs<'a> {
@@ -753,6 +756,8 @@ pub fn run_pass_with<'a>(
 pub struct PassFinish<'a> {
     pub wall: &'a mut dyn FnMut() -> DateTime<FixedOffset>,
     pub tick: &'a mut dyn FnMut() -> Result<Value>,
+    /// The review-ask cycle of one step: False when its inventory fails.
+    pub review: Option<ReviewRunner<'a>>,
 }
 
 pub(crate) fn run_pass_inner<'a>(
@@ -773,6 +778,7 @@ pub(crate) fn run_pass_inner<'a>(
         PassFinish {
             wall: &mut now,
             tick: &mut || end::tick(root, now(), true),
+            review: None,
         },
     )
 }
@@ -784,7 +790,7 @@ fn execute_pass<'a>(
     runner: Runner,
     restart: bool,
     repeat_dispatch: bool,
-    finish: PassFinish<'_>,
+    mut finish: PassFinish<'_>,
 ) -> Result<Value> {
     let Some(held) = try_pass_lock(root)? else {
         return skipped_pass(root);
@@ -857,10 +863,19 @@ fn execute_pass<'a>(
                 }
             }
             if !review.is_empty() {
-                return Err(error(
-                    "NotPorted",
-                    "the review-ask cycle is not part of the rust-16 component",
-                ));
+                let Some(ask) = finish.review.as_mut() else {
+                    return Err(error(
+                        "NotPorted",
+                        "the review-ask cycle is not part of the rust-16 component",
+                    ));
+                };
+                let ok = ask(s, (minutes * 60) as f64);
+                if !ok && row["result"] != "failed" {
+                    row["result"] = json!("failed");
+                    row["why"] = json!("review inventory unavailable or incomplete");
+                } else if ok && row["result"] == "" {
+                    row["result"] = json!("ok");
+                }
             }
         }
         results.push(row);

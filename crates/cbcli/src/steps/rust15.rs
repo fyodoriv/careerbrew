@@ -64,6 +64,19 @@ use std::time::Instant;
 #[path = "rust15_review.rs"]
 mod reviews;
 
+/// The review-ask step of a watch pass, prepared before the pass writes.
+pub(super) struct ReviewAsks(reviews::Reviews);
+
+impl ReviewAsks {
+    pub(super) fn prepare(ctx: &Ctx) -> Option<Self> {
+        reviews::Reviews::prepare(ctx).map(Self)
+    }
+
+    pub(super) fn run(&self, ctx: &Ctx, step: &Value, seconds: f64) -> bool {
+        reviews::cycle(ctx, &self.0, step, seconds)
+    }
+}
+
 /// The route keys this module serves. Each one must be routed `native` in
 /// `config/native-routes.txt` and have a parity case in
 /// `crates/cbcli/tests/step_rust15.rs`.
