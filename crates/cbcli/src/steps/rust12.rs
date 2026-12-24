@@ -1412,9 +1412,9 @@ fn notes_ok(dir: &Path) -> Option<()> {
     Some(())
 }
 
-/// `model.json` when `import_concepts` keeps it: absent, or a map whose
-/// `retests` (when there) is a map keyed by concept ids only.
-fn model_kept(root: &Path, slug: &str, ids: &[&str]) -> Option<()> {
+/// The `model.json` that `import_concepts` writes: the old one without the
+/// retests of concepts that are gone, or nothing to write.
+fn model_kept(root: &Path, slug: &str, ids: &[&str]) -> Option<Option<Canon>> {
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let model = context
         .store()
@@ -1425,33 +1425,55 @@ fn model_kept(root: &Path, slug: &str, ids: &[&str]) -> Option<()> {
         )
         .ok()?;
     if matches!(model, Canon::Null) {
-        return Some(());
+        return Some(None);
     }
     let map = str_map(&model)?;
-    match lookup(&map, "retests") {
-        None => Some(()),
-        Some(retests) => {
-            let rows = str_map(retests)?;
-            rows.iter().all(|(id, _)| ids.contains(id)).then_some(())
-        }
+    let Some(retests) = lookup(&map, "retests") else {
+        return Some(None);
+    };
+    let rows = str_map(retests)?;
+    if rows.iter().all(|(id, _)| ids.contains(id)) {
+        return Some(None);
     }
+    let kept = rows
+        .into_iter()
+        .filter(|(id, _)| ids.contains(id))
+        .map(|(id, value)| (Canon::Str(id.to_owned()), value.clone()))
+        .collect();
+    Some(Some(with_value(&model, "retests", Canon::Map(kept))?))
 }
 
-/// What a successful import writes, worked out before anything is written:
-/// the `concepts.yaml` and deck texts. None when Python would write
-/// anything else (a stale list to clear, retests to drop), or when a text
-/// cannot be proven identical.
-fn import_plan(
-    root: &Path,
-    slug: &str,
-    rows: &[Canon],
-    manifest: &Canon,
-) -> Option<(String, String)> {
+/// `{**map, key: value}` for a key the map already has.
+fn with_value(map: &Canon, key: &str, value: Canon) -> Option<Canon> {
+    let mut pairs = map_pairs(map)?.to_vec();
+    let slot = pairs
+        .iter_mut()
+        .find(|(known, _)| matches!(known, Canon::Str(known) if known == key))?;
+    slot.1 = value;
+    Some(Canon::Map(pairs))
+}
+
+/// What a successful import writes, worked out before anything is written.
+struct Plan {
+    concepts: String,
+    deck: String,
+    /// The manifest with its stale list cleared.
+    manifest: Option<Canon>,
+    /// The model without the retests of concepts that are gone.
+    model: Option<Canon>,
+}
+
+/// None when a text cannot be proven identical.
+fn import_plan(root: &Path, slug: &str, rows: &[Canon], manifest: &Canon) -> Option<Plan> {
+    let mut cleared = None;
     if !matches!(manifest, Canon::Null) {
         let map = str_map(manifest)?;
         match lookup(&map, "stale") {
             None | Some(Canon::Null) => {}
             Some(Canon::List(items)) if items.is_empty() => {}
+            Some(Canon::List(_)) => {
+                cleared = Some(with_value(manifest, "stale", Canon::List(Vec::new()))?);
+            }
             Some(_) => return None,
         }
     }
@@ -1496,14 +1518,19 @@ fn import_plan(
         }
         cards.push(Canon::Map(card));
     }
-    model_kept(root, slug, &ids)?;
+    let model = model_kept(root, slug, &ids)?;
     let key = |text: &str| Canon::Str(text.to_owned());
     let concepts = crate::pyyaml::safe_dump(&Canon::Map(vec![(
         key("concepts"),
         Canon::List(rows.to_vec()),
     )]))?;
     let deck = crate::pyyaml::safe_dump(&Canon::Map(vec![(key("cards"), Canon::List(cards))]))?;
-    Some((concepts, deck))
+    Some(Plan {
+        concepts,
+        deck,
+        manifest: cleared,
+        model,
+    })
 }
 
 /// Appends one `learn.concepts` row as `events.emit` writes it (keys sorted).
@@ -1535,6 +1562,22 @@ fn emit_concepts(ctx: &Ctx, count: usize) {
     }
 }
 
+/// True when an `&` could start an anchor: not inside a word, such as
+/// `R&D`, and not alone, such as `A & B`.
+fn may_anchor(text: &str) -> bool {
+    text.match_indices('&').any(|(at, _)| {
+        let inside = text[..at]
+            .chars()
+            .next_back()
+            .is_some_and(char::is_alphanumeric);
+        let alone = text[at + 1..]
+            .chars()
+            .next()
+            .is_none_or(char::is_whitespace);
+        !(inside || alone)
+    })
+}
+
 /// `learn concepts PROJECT FILE [--check] [--consume]`: the check (any data
 /// folder), the import's "not imported" error, and an import
 /// that writes only `concepts.yaml` and the deck.
@@ -1560,16 +1603,34 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     {
         return None;
     }
+    // A mistyped path, printed as `str(Path(..))` prints it.
+    let printed = !file.contains("//")
+        && !file.ends_with('/')
+        && !file.starts_with("./")
+        && !file.contains("/./")
+        && !file.chars().any(char::is_control);
+    if printed && matches!(Path::new(file).try_exists(), Ok(false)) {
+        return ctx.python_error(
+            "learn.concepts",
+            "filenotfounderror",
+            &format!("[Errno 2] No such file or directory: {}", py_repr(file)),
+        );
+    }
     let meta = std::fs::metadata(file).ok()?;
     if !meta.is_file() {
         return None;
     }
-    let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
-    // `read_text` turns `\r` into `\n`; anchors make PyYAML share objects
-    // (and write `&id001`); a BOM, tabs, directives and control characters
-    // are where the two YAML readers could part.
+    // `read_text` turns `\r\n` and `\r` into `\n`.
+    let text = String::from_utf8(std::fs::read(file).ok()?)
+        .ok()?
+        .replace("\r\n", "\n")
+        .replace('\r', "\n");
+    // Anchors make PyYAML share objects (and write `&id001`); a BOM, tabs,
+    // directives and control characters are where the two YAML readers could
+    // part.
     if !plain_text(&text)
-        || text.contains(['\t', '&'])
+        || text.contains('\t')
+        || may_anchor(&text)
         || text.lines().any(|line| line.starts_with('%'))
     {
         return None;
@@ -1674,16 +1735,24 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             emit_event: false,
         });
     }
-    let (concepts_yaml, deck_yaml) = plan?;
+    let plan = plan?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     store
-        .write_text(&folder.join("concepts.yaml"), &concepts_yaml)
+        .write_text(&folder.join("concepts.yaml"), &plan.concepts)
         .ok()?;
+    for (name, value) in [
+        ("manifest.json", &plan.manifest),
+        ("model.json", &plan.model),
+    ] {
+        if let Some(value) = value {
+            store.write_json(&folder.join(name), value).ok()?;
+        }
+    }
     let decks = folder.join("srs").join("decks");
     std::fs::create_dir_all(&decks).ok()?;
     store
-        .write_text(&decks.join("concepts.yaml"), &deck_yaml)
+        .write_text(&decks.join("concepts.yaml"), &plan.deck)
         .ok()?;
     emit_concepts(ctx, rows.len());
     if consume {

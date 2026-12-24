@@ -700,6 +700,42 @@ fn learn_concepts_import_matches_python() {
     }
 }
 
+/// A second import after the sources changed: it clears the stale list and
+/// drops the retests of the concept that is gone. The file has `&` in words
+/// and Windows line endings.
+#[test]
+fn learn_concepts_reimport_matches_python() {
+    strict(NOW);
+    let mastered: &[Answer] = &[
+        ("queue", "correct", "high", "understand", "teach"),
+        ("queue", "correct", "medium", "apply", "quiz"),
+    ];
+    let home = learn_home("concepts-reimport", CONCEPTS, mastered, None);
+    let text = "concepts:\r\n- {id: deploy, section: R&D, title: A & B, cites: [file:readme], questions: [{bloom: apply, prompt: How?, answer: make ship.}]}\r\n";
+    let file = concepts_file(&home, "in/again.yaml", text);
+    // A changed source marks the project stale.
+    let changed = in_home(&home, "in/changed.md");
+    let source = format!("readme:{}", changed.to_str().unwrap());
+    extend(
+        &home,
+        &[("in/changed.md", "# Changed\n\nA new paragraph.\n")],
+        &[words(&["learn", "start", "alpha", "--file", &source])],
+    );
+    assert_same(
+        &home,
+        &["learn", "concepts", "alpha", &file],
+        true,
+        "learn.concepts reimport",
+    );
+    let typo = in_home(&home, "in/no-such.yaml");
+    assert_same(
+        &home,
+        &["learn", "concepts", "alpha", typo.to_str().unwrap()],
+        true,
+        "learn.concepts mistyped file",
+    );
+}
+
 #[test]
 fn learn_concepts_refuses_what_it_cannot_repeat() {
     strict(NOW);
