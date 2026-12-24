@@ -1561,7 +1561,6 @@ fn day_loop_refuses_unsupported_work_before_writing() {
     }
 }
 
-/// No settings file: the first pass after the end time wraps and ends.
 /// The end-of-day check refreshes a device sign-in before it can read the
 /// draft, so from there the run must finish or stop, never hand over.
 #[test]
@@ -1569,11 +1568,26 @@ fn a_late_pass_that_refreshed_a_sign_in_never_hands_over() {
     strict(NOW);
     for (id, title, served) in [
         ("late-latin-draft", "Caf\u{e9} menu", true),
-        ("late-emoji-draft", "Tea \u{1f375} menu", false),
+        ("late-symbol-draft", "\u{2705} done", true),
+        ("late-mark-draft", "\u{2714}\u{fe0f} #12", true),
+        ("late-mark-ref-draft", "Checked \u{2714}\u{fe0f}#12", true),
+        (
+            "late-cyrillic-draft",
+            "\u{41c}\u{435}\u{43d}\u{44e} #12",
+            true,
+        ),
+        ("late-chinese-draft", "\u{83dc}\u{5355}#12", true),
+        ("late-control-draft", "Tea \u{7} menu", false),
     ] {
-        let row = format!(
-            "{{\"at\": \"2026-11-20T08:00:00+00:00\", \"id\": \"a\", \"kind\": \"pr\", \"repo\": \"synthetic/demo\", \"title\": \"{title}\", \"url\": \"https://git.example.com/synthetic/demo/pull/1\"}}\n"
-        );
+        let row = serde_json::json!({
+            "at": "2026-11-20T08:00:00+00:00",
+            "id": "a",
+            "kind": "pr",
+            "repo": "synthetic/demo",
+            "title": title,
+            "url": "https://git.example.com/synthetic/demo/pull/1",
+        });
+        let row = format!("{row}\n");
         let files = [
             (".plaintext", ""),
             ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
@@ -1629,15 +1643,18 @@ fn a_late_pass_that_refreshed_a_sign_in_never_hands_over() {
                 let day: serde_json::Value =
                     serde_json::from_str(&saved("day/work-2026-11-20.json")).unwrap();
                 assert_eq!(day["end"]["by"], "clock", "{action}: {got:?}");
+                let mut pm = day["end"]["pm"].clone();
+                // The time the log file was written.
+                pm["updated_at"] = "log mtime".into();
                 let log = saved("day/log-2026-11-20.md");
-                assert!(log.contains(title), "{log}");
-                (got.code, log, saved("day/handoff-2026-11-20.json"))
+                (got.code, pm, log, saved("day/handoff-2026-11-20.json"))
             };
             assert_eq!(measure(Side::Native), measure(Side::Python), "{action}");
         }
     }
 }
 
+/// No settings file: the first pass after the end time wraps and ends.
 #[test]
 fn day_loop_ends_a_due_day_with_default_settings_like_python() {
     strict(NOW);

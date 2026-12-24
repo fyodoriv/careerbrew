@@ -399,12 +399,13 @@ pub(in crate::steps) fn clock_end_ready(ctx: &Ctx, pages: bool) -> Option<Outcom
     run_end(ctx, pages, false, EndBy::Check)
 }
 
-/// True when `unlinked_refs` reads `body` as Python does: plain text, plus
-/// precomposed Latin letters, which are word characters in both.
+/// True when the end reads `body` as Python does. `unlinked_refs` matches
+/// with Python's Unicode tables, so any script, symbol or mark is fine. A
+/// control character or a Unicode line break would change the line count.
 fn read_as_python(body: &str) -> bool {
-    let latin =
-        |c: char| matches!(c, '\u{c0}'..='\u{d6}' | '\u{d8}'..='\u{f6}' | '\u{f8}'..='\u{24f}');
-    pm_checks::plain_text(&body.replace(latin, "a"))
+    body.chars().all(|c| {
+        matches!(c, '\n' | '\t') || !(c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+    })
 }
 
 fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome> {
