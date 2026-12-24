@@ -945,7 +945,16 @@ fn a_repeat_grade_and_an_ai_goal_match_python() {
     );
     let ai = prepare_setup(&Setup {
         id: "drill-answer-ai",
-        cli: &[],
+        // A saved card keeps its id; a new card's id is the clock.
+        cli: &[&[
+            "drill",
+            "answer",
+            "arrays-two-pointers-1",
+            "--met",
+            "clarify",
+            "--seconds",
+            "5",
+        ]],
         files: &[PLAIN, ("goals.yaml", AI_DRILL_GOAL)],
     });
     assert_same(
