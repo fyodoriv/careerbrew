@@ -27,6 +27,7 @@ fn owner_switch_alone_does_not_authorize_writes() {
             1,
             "only you set goals",
         ),
+        (&["goals", "remove", "Synthetic"], 1, "only you set goals"),
         (
             &["goals", "add-long-term", "Synthetic", "--by", "2028-10-01"],
             1,

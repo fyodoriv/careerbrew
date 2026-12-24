@@ -209,7 +209,9 @@ def set_or_queue_line(r: dict[str, Any], title: str) -> str:
     replan = f"Today re-planned: {blocks} study block(s) first."
     if kept := r.get("kept"):
         name = " ".join(title.split())
-        return f"goal added to the queue: {name}. {kept['title']} stays current until {kept['date']}; to switch sooner, remove it in Goals in the web app. {replan}"
+        drives = (study_goal() or {}).get("title") == name
+        then = ". Your lessons already follow the new goal." if drives else "; to switch sooner, remove it in Goals in the web app."
+        return f"goal added to the queue: {name}. {kept['title']} stays current until {kept['date']}{then} {replan}"
     gone = r.get("replaced")
     return f"upcoming goal set: {r['upcoming']['title']}." + (f" It replaced: {gone['title']} (kept in history)." if gone else "") + f" {replan}"
 
