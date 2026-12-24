@@ -1044,7 +1044,8 @@ mod pull_tests {
     #[test]
     fn three_slow_sources_read_at_the_same_time() {
         let (root, _held) = home("overlap");
-        let config = ["slack", "pagerduty", "outlook"].map(|kind| json!({"kind": kind}));
+        let config =
+            ["slack", "pagerduty", "outlook"].map(|kind| json!({"kind": kind, "origin": kind}));
         // Each read waits for the other two: reads in a row would all time out.
         let barrier = Barrier::new(3);
         let read: Reader = Arc::new(move |_, cfg| {
