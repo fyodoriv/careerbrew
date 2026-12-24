@@ -808,10 +808,12 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
 
 /// `indie.held`: two PIVOT readings in a row since the last decision.
 fn held(ident: &str, decided: usize, rows: &[Canon]) -> Option<bool> {
+    // A removed reading keeps its place among the bet's rows and counts no more.
     let mine: Vec<&Canon> = rows
         .iter()
         .filter(|r| str_of(key(r, "bet")) == Some(ident))
         .skip(decided)
+        .filter(|r| !key(r, "removed").is_some_and(truthy))
         .collect();
     if mine.len() < 2 {
         return Some(false);

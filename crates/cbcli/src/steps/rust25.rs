@@ -835,6 +835,16 @@ fn bet_is(row: &Canon, ident: &str) -> bool {
     matches!(get(row, "bet"), Some(Canon::Str(bet)) if bet == ident)
 }
 
+/// `indie.readings(ident)`: the bet's rows with their position among all
+/// of them. A removed reading keeps its place and is not returned.
+fn live<'a>(ident: &'a str, rows: &'a [Canon]) -> impl Iterator<Item = (usize, &'a Canon)> {
+    rows.iter()
+        .filter(move |r| bet_is(r, ident))
+        .enumerate()
+        .filter(|(_, r)| get(r, "removed").is_none_or(falsy))
+        .map(|(index, r)| (index + 1, r))
+}
+
 /// `indie.held`: two PIVOT readings in a row since the last decision.
 fn held(ident: &str, b: &Canon, rows: &[Canon]) -> Option<bool> {
     let skip = match get(b, "decided_readings") {
@@ -843,10 +853,9 @@ fn held(ident: &str, b: &Canon, rows: &[Canon]) -> Option<bool> {
         Some(Canon::Int(n)) => usize::try_from(i64::try_from(n.clone()).ok()?).ok()?,
         Some(_) => return None,
     };
-    let mine: Vec<&Canon> = rows
-        .iter()
-        .filter(|r| bet_is(r, ident))
-        .skip(skip)
+    let mine: Vec<&Canon> = live(ident, rows)
+        .filter(|(position, _)| *position > skip)
+        .map(|(_, row)| row)
         .collect();
     Some(
         mine.len() >= 2
@@ -864,7 +873,7 @@ fn early_readings(ident: &str, b: &Canon, rows: &[Canon]) -> Option<usize> {
         Some(_) => return None,
     };
     let mut count = 0;
-    for row in rows.iter().filter(|r| bet_is(r, ident)) {
+    for (_, row) in live(ident, rows) {
         if get(row, "baseline").is_some_and(|value| !falsy(value)) {
             continue;
         }
@@ -904,7 +913,7 @@ fn indie_bets(args: &Parsed, files: &Files) -> Option<Outcome> {
         };
         let mut status = "no-data".to_owned();
         let mut last_read_day = None;
-        for row in rows.iter().filter(|r| bet_is(r, ident)) {
+        for (_, row) in live(ident, &rows) {
             last_read_day = text(row, "at")
                 .and_then(|at| at.get(..10))
                 .filter(|day| {

@@ -408,6 +408,51 @@ fn indie_bets_matches_python() {
     );
 }
 
+/// An undo keeps the reading's place, so a past decision still points at the
+/// same reading. The decision came after two readings; the second is undone.
+const UNDONE_ONE: (&str, &str) = (
+    "indie/measures.jsonl",
+    "{\"at\": \"2026-11-02T09:00:00+00:00\", \"bet\": \"alpha\", \"status\": \"PIVOT\", \"value\": 1.0}\n{\"bet\": \"alpha\", \"removed\": true}\n{\"at\": \"2026-11-09T09:00:00+00:00\", \"bet\": \"alpha\", \"status\": \"PIVOT\", \"value\": 1.0}\n",
+);
+const UNDONE_TWO: (&str, &str) = (
+    "indie/measures.jsonl",
+    "{\"at\": \"2026-11-02T09:00:00+00:00\", \"bet\": \"alpha\", \"status\": \"PIVOT\", \"value\": 1.0}\n{\"bet\": \"alpha\", \"removed\": true}\n{\"at\": \"2026-11-09T09:00:00+00:00\", \"bet\": \"alpha\", \"status\": \"PIVOT\", \"value\": 1.0}\n{\"at\": \"2026-11-16T09:00:00+00:00\", \"bet\": \"alpha\", \"status\": \"PIVOT\", \"value\": 1.5}\n",
+);
+
+#[test]
+fn undone_readings_keep_their_place_as_python_does() {
+    strict(NOW);
+    for (id, measures, held) in [
+        ("undone-one", UNDONE_ONE, false),
+        ("undone-two", UNDONE_TWO, true),
+    ] {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: &[("settings.yaml", "timezone: Etc/UTC\n"), (".plaintext", "")],
+        });
+        std::fs::create_dir_all(home.data.join("indie")).unwrap();
+        std::fs::write(home.data.join(measures.0), measures.1).unwrap();
+        std::fs::write(
+            home.data.join("indie/bets.yaml"),
+            format!(
+                "bets:\n  alpha:\n    path: {}\n    origin: ''\n    kind: product\n    hypothesis: synthetic devs pay\n    metric: users\n    success: 10.0\n    pivot: 2.0\n    higher_is_better: true\n    measure: echo 1\n    state: active\n    decided_at: ''\n    decided_readings: 2\n",
+                home.data.join("indie").display()
+            ),
+        )
+        .unwrap();
+        assert_same(
+            &home,
+            &["indie", "bets", "--json"],
+            true,
+            "undone indie.bets",
+        );
+        let bets = observe(&home, &["indie", "bets"], &Side::Native);
+        assert_eq!(bets.stdout.contains(" HELD"), held, "{id}");
+        assert_same(&home, &["indie", "run"], true, "undone indie.run");
+    }
+}
+
 #[test]
 fn indie_bet_matches_python() {
     strict(NOW);
