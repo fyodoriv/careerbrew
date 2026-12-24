@@ -321,7 +321,7 @@ fn system_proxy() -> bool {
 
 /// HTTPS requests use the HTTPS proxy only. An environment configuration
 /// takes precedence over macOS system proxy settings.
-fn https_proxy(authority: &str) -> Result<Option<ureq::Proxy>> {
+fn https_proxy(host: &str, authority: &str) -> Result<Option<ureq::Proxy>> {
     let invalid = || SourceError::connector("the HTTPS proxy configuration is unsupported");
     let env = |name: &str| std::env::var(name).ok();
     let configured = || PROXY_VARS.iter().any(|name| env(name).is_some());
@@ -510,7 +510,7 @@ fn request(
             if parsed.scheme != "https" {
                 return Err(SourceError::connector("a review recheck needs HTTPS"));
             }
-            if let Some(proxy) = https_proxy(&authority)? {
+            if let Some(proxy) = https_proxy(&host, &authority)? {
                 builder = builder.proxy(proxy);
             }
         }
