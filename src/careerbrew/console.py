@@ -52,7 +52,7 @@ NATIVE_ROUTES = Path(__file__).resolve().parents[2] / "config" / "native-routes.
 NATIVE_BIN = Path(__file__).resolve().parents[2] / "target" / "release" / "careerbrew-native"
 NATIVE_UNSUPPORTED = 64  # careerbrew-native's exit code for argv outside its pilot surface
 # Routes careerbrew-native hands over to Python (`exec`): long or live runs, so they share this process's streams.
-NATIVE_HANDOFF = frozenset({"start", "checkup", "serve"})
+NATIVE_HANDOFF = frozenset({"start", "checkup", "serve", "ops.run"})
 # Hand-over routes the console script `exec`s in place (rust-28a3): `server.start_background` records the pid of the
 # `careerbrew serve` it starts, so that pid must stay the one that listens (console script, binary, then Python).
 NATIVE_EXEC = frozenset({"serve"})

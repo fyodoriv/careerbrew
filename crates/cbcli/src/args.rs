@@ -198,7 +198,9 @@ pub(crate) fn parse_command(
     // Exclude the script remainder, whose own options belong to the child.
     // Parse the prefix independently so a missing option value cannot consume
     // the first positional. No switch after the separator is reinterpreted.
-    let (rest, tail) = match rest.iter().position(|word| word == "--") {
+    // `ops.run` keeps a `--` after the script name: it is the script's word.
+    let separator = rest.iter().position(|word| word == "--");
+    let (rest, tail) = match separator.filter(|i| name != "ops.run" || *i == 0) {
         Some(i) => {
             let tail = &rest[i + 1..];
             if name == "ops.run" || tail.is_empty() || tail.iter().any(|word| word.starts_with('-'))

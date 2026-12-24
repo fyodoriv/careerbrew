@@ -47,6 +47,10 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return levels(args, ctx, &terms);
     }
     let result = dispatch(name, args, ctx, &terms)?;
+    // A script writes its own output; there is nothing left to redact.
+    if name == "ops.run" && result.stdout.is_empty() {
+        return Some(result);
+    }
     if result.code == 2 {
         return super::said(result, &terms, super::Said::One);
     }
@@ -153,7 +157,7 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
             if !installed {
                 return error(missing);
             }
-            None
+            run_script(script, args.list("args"), &home, &data)
         }
         "ops.mode" => {
             let mode = args.text("name")?;
@@ -261,6 +265,59 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
         }
         _ => None,
     }
+}
+
+/// `career_ops.run` in a terminal or a pipe: `npm run` on the careerbrew
+/// data root, sharing this process's streams.
+fn run_script(script: &str, args: &[String], home: &Path, data: &Path) -> Option<Outcome> {
+    use std::os::unix::process::ExitStatusExt;
+    let args = match args.first() {
+        Some(first) if first == "--" => &args[1..],
+        _ => args,
+    };
+    let mut args = args.to_vec();
+    if script == "liveness" {
+        absolute_files(&mut args)?;
+    }
+    let mut command = Command::new("npm");
+    command.args(["run", "--silent", script]);
+    if !args.is_empty() {
+        command.arg("--").args(&args);
+    }
+    command.current_dir(home).env("CAREER_OPS_ROOT", data);
+    // The console's own hand-over settings are not the script's.
+    for name in ["HANDOFF", "PYTHON", "REASON", "REPO", "STDOUT_TTY"] {
+        command.env_remove(format!("CAREERBREW_NATIVE_{name}"));
+    }
+    let status = command.status().ok()?;
+    let code = status
+        .code()
+        .unwrap_or_else(|| 128 + status.signal().unwrap_or(0));
+    Some(Outcome {
+        stdout: String::new(),
+        stderr: String::new(),
+        // The console reads 64 as "run it in Python": never run a script twice.
+        code: if code == crate::UNSUPPORTED { 1 } else { code },
+        emit_event: true,
+    })
+}
+
+/// `--file` paths stay relative to the caller's folder, not the checkout's.
+fn absolute_files(args: &mut [String]) -> Option<()> {
+    let here = env::current_dir().ok()?;
+    for i in 0..args.len() {
+        let (prefix, value) = match args[i].strip_prefix("--file=") {
+            Some(value) => ("--file=", value.to_owned()),
+            None if i > 0 && args[i - 1] == "--file" => ("", args[i].clone()),
+            None => continue,
+        };
+        if value.trim().is_empty() || value.starts_with("--") {
+            continue;
+        }
+        let full: PathBuf = here.join(value).components().collect();
+        args[i] = format!("{prefix}{}", full.to_str()?);
+    }
+    Some(())
 }
 
 /// The prompts of a language folder: `rglob("*.md")` without the README and

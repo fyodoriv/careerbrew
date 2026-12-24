@@ -324,3 +324,30 @@ fn a_language_mode_lists_its_prompts_as_python_does() {
         "ops.mode: no file",
     );
 }
+
+#[test]
+fn a_script_runs_on_the_data_root_as_python_runs_it() {
+    let mut h = setup(&[("checkout/package.json", "{}")]);
+    fake_tools(
+        &mut h,
+        &[
+            ("node", "echo v22.13.2"),
+            ("npm", "echo \"$*\"; echo \"$CAREER_OPS_ROOT\"; pwd; exit 3"),
+        ],
+    );
+    for args in [
+        &["ops", "run", "scan"][..],
+        &["ops", "run", "scan", "--dry-run", "--", "-x"],
+        &["ops", "run", "scan", "--", "--dry-run"],
+        &[
+            "ops",
+            "run",
+            "liveness",
+            "--file=./a.txt",
+            "--file",
+            "b//c.txt",
+        ],
+    ] {
+        assert_same(&h, args, true, "ops.run");
+    }
+}
