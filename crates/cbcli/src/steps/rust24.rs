@@ -6460,12 +6460,52 @@ fn telemetry_endpoint() -> Option<String> {
     Some(format!("{}/batch/", url.to_str()?.trim_end_matches('/')))
 }
 
+const UNLISTED_COLLECTOR: &str =
+    "the corporate telemetry host must be listed by name in the plugin policy allowed_hosts";
+const UNREADABLE_POLICY: &str = "Telemetry is off. Check plugins.lock.json and careerbrew-plugin.yaml. Restore a damaged lock from backup, then run `careerbrew plugin refresh`.";
+
 /// `_destination_block`: a corporate machine may still use its own,
-/// non-PostHog collector.
+/// non-PostHog collector, when the plugin policy lists that exact host.
 fn destination_refusal(ctx: &Ctx) -> Option<Option<&'static str>> {
     let refusal = posthog_refusal(ctx)?;
-    let own = !posthog_destination("CAREERBREW_TELEMETRY_URL");
-    Some(refusal.filter(|why| !own || *why != CORPORATE_POSTHOG_REFUSAL))
+    if refusal != Some(CORPORATE_POSTHOG_REFUSAL) || posthog_destination("CAREERBREW_TELEMETRY_URL")
+    {
+        return Some(refusal);
+    }
+    Some(corporate_collector_refusal(&telemetry_endpoint()?))
+}
+
+/// The exact-host rule of a corporate machine. The general host check also
+/// allows subdomains and loopback, which is too much here.
+fn corporate_collector_refusal(url: &str) -> Option<&'static str> {
+    // A host that does not decode to ASCII matches no listed name here.
+    let host = careerbrew_voice::models::hostname(url)
+        .and_then(|host| careerbrew_web::acts::unquote(&host))
+        .filter(|host| host.is_ascii())
+        .map(|host| host.to_ascii_lowercase().trim_end_matches('.').to_owned());
+    let Some(host) = host.filter(|host| !host.is_empty()) else {
+        return Some(UNLISTED_COLLECTOR);
+    };
+    if host == "posthog.com" || host.ends_with(".posthog.com") {
+        return Some(CORPORATE_POSTHOG_REFUSAL);
+    }
+    let Ok(policy) = careerbrew_setup::plugins::effective_policy() else {
+        return Some(UNREADABLE_POLICY);
+    };
+    let listed = careerbrew_sources::field(&policy, "allowed_hosts")
+        .and_then(serde_json::Value::as_array)
+        .is_some_and(|hosts| hosts.iter().any(|h| h.as_str() == Some(host.as_str())));
+    (!listed).then_some(UNLISTED_COLLECTOR)
+}
+
+/// `consent()`: with no saved answer a corporate machine is a no, also
+/// when its own collector may be used.
+fn role_consent(ctx: &Ctx, consent: &'static str) -> Option<&'static str> {
+    Some(if consent == "unset" && posthog_refusal(ctx)?.is_some() {
+        "no"
+    } else {
+        consent
+    })
 }
 
 /// Each event not sent yet with the log offset after its line, and the
@@ -6589,6 +6629,7 @@ fn send_of(ctx: &Ctx, dry: bool, json_only: bool) -> Option<Outcome> {
         && matches!(get(&settings, "telemetry_consent"), Some(Canon::Str(a)) if a == "yes")
         && !get(&state, "telemetry_consent_time").is_some_and(truthy);
     let consent = telemetry_consent(refusal.is_some() || stamp, &settings, &state)?;
+    let consent = role_consent(ctx, consent)?;
     let blocked = telemetry_blocked(refusal, consent)?;
     if stamp {
         make_dirs(&ctx.root, &["logs"])?;
@@ -6786,6 +6827,7 @@ fn status_of(ctx: &Ctx) -> Option<Outcome> {
         && matches!(get(&settings, "telemetry_consent"), Some(Canon::Str(a)) if a == "yes")
         && !get(&state, "telemetry_consent_time").is_some_and(truthy);
     let consent = telemetry_consent(refusal.is_some() || stamp, &settings, &state)?;
+    let consent = role_consent(ctx, consent)?;
     let blocked = telemetry_blocked(refusal, consent)?;
     // `install_id()` writes a new random id unless one is saved.
     let saved = match get(&state, "install_id") {

@@ -625,3 +625,59 @@ fn unknown_commands_match_python() {
     );
     assert!(groups.len() > 30, "only {} groups", groups.len());
 }
+
+const CORPORATE: (&str, &str) = ("machine.yaml", "role: corporate\n");
+const DEMO_LOCK: (&str, &str) = (
+    "plugins.lock.json",
+    r#"{"plugins": {"demo": {"origin": "plugin:demo"}}}"#,
+);
+const DEMO_HOSTS: (&str, &str) = (
+    "plugins/demo/careerbrew-plugin.yaml",
+    "name: demo\nversion: '1'\npolicy:\n  allowed_hosts: [example.invalid]\n",
+);
+
+/// A home's id, its files and the collector it names.
+type Collector = (
+    &'static str,
+    &'static [(&'static str, &'static str)],
+    &'static str,
+);
+
+/// A corporate machine sends only to a host the policy lists by name: no
+/// list, a subdomain of a listed name and loopback all stay closed.
+#[test]
+fn a_corporate_machine_needs_its_collector_listed_by_name() {
+    strict(NOW);
+    let cases: [Collector; 3] = [
+        (
+            "handover-corporate-no-list",
+            &[PLAIN, CORPORATE],
+            "https://collector.example.invalid",
+        ),
+        (
+            "handover-corporate-subdomain",
+            &[PLAIN, CORPORATE, DEMO_LOCK, DEMO_HOSTS],
+            "https://sub.example.invalid",
+        ),
+        (
+            "handover-corporate-loopback",
+            &[PLAIN, CORPORATE],
+            "http://127.0.0.1:9",
+        ),
+    ];
+    for (id, files, url) in cases {
+        let mut h = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        with_env(&mut h, "DO_NOT_TRACK", "0");
+        with_env(&mut h, "CAREERBREW_POSTHOG_KEY", "phc_synthetic0000");
+        with_env(&mut h, "CAREERBREW_TELEMETRY_URL", url);
+        for args in [&["telemetry", "on"], &["telemetry", "send"]] {
+            let theirs = observe(&h, args, &Side::Python);
+            let mine = observe(&h, args, &Side::Native);
+            assert_eq!(mine, theirs, "{id} {args:?}");
+        }
+    }
+}

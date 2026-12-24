@@ -541,18 +541,14 @@ fn data_edit_with_a_missing_editor_matches_python() {
     assert_same_tty(&home, &["data", "edit", "goals.yaml"], "data.edit");
 }
 
-/// A failed editor or an unreadable edit saves nothing on either side. The
-/// Rust path keeps a rejected text beside the editing folders.
+/// A failed editor or an unreadable edit saves nothing on either side, and no
+/// plaintext copy of the record stays under `.edit/`.
 #[test]
 fn data_edit_that_saves_nothing_matches_python() {
     strict(NOW);
-    for (script, code, kept) in [
-        ("printf 'changed\\n' > \"$1\"\nexit 3\n", 1, None),
-        (
-            "printf 'a: [\\n' > \"$1\"\n",
-            2,
-            Some(".edit/rejected-goals.yaml"),
-        ),
+    for (script, code) in [
+        ("printf 'changed\\n' > \"$1\"\nexit 3\n", 1),
+        ("printf 'a: [\\n' > \"$1\"\n", 2),
     ] {
         let home = edit_home(script);
         let args = ["data", "edit", "goals.yaml"];
@@ -562,11 +558,36 @@ fn data_edit_that_saves_nothing_matches_python() {
         assert_ne!(python.code, Some(0), "{python:?}");
         let saved = std::fs::read_to_string(home.data.join("goals.yaml")).unwrap();
         assert_eq!(saved, "long_term: []\n");
-        let kept_text = kept.map(|path| std::fs::read_to_string(home.data.join(path)).unwrap());
-        assert_eq!(kept_text.as_deref(), kept.map(|_| "a: [\n"));
         let left = std::fs::read_dir(home.data.join(".edit")).unwrap().count();
-        assert_eq!(left, usize::from(kept.is_some()), "{native:?}");
+        assert_eq!(left, 0, "{native:?}");
     }
+}
+
+/// The saved line names the file, so a sensitive term in the name is redacted
+/// as Python redacts it.
+#[test]
+fn data_edit_redacts_the_saved_line_like_python() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "data-edit-redacted-name",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "plugins.lock.json",
+                r#"{"plugins": {"demo": {"origin": "plugin:demo"}}}"#,
+            ),
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\nsensitive_terms: terms.txt\n",
+            ),
+            ("plugins/demo/terms.txt", "Cinderholt\n"),
+            ("work/Cinderholt.md", "synthetic\n"),
+        ],
+    });
+    with_env(&mut home, "EDITOR", "true");
+    let args = ["data", "edit", "work/Cinderholt.md"];
+    assert_same_tty(&home, &args, "data.edit");
 }
 
 /// "secret.set" from a pipe: the refusal line and exit 3, nothing stored.

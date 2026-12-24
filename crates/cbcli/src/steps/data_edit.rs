@@ -75,6 +75,7 @@ pub(super) fn edit(ctx: &Ctx, name: &str) -> Option<Outcome> {
         }
         Err(error) => return stop(ctx, "valueerror", &error.message, 2),
     };
+    let terms = ctx.say_terms()?;
     let root = ctx.root.canonicalize().ok()?;
     let target = root.join(name);
     let vault = rust24::vault_context()?;
@@ -163,17 +164,12 @@ pub(super) fn edit(ctx: &Ctx, name: &str) -> Option<Outcome> {
     };
     let text = universal(text);
     if !readable(&target, &text) {
-        // The editor may accept a form the data reader does not: keep the
-        // work, sealed like any other data file.
-        let kept = format!("rejected-{}", target.file_name()?.to_string_lossy());
-        let note = match store.write_text(&scratch.join(&kept), &text) {
-            Ok(()) => format!("your text is in .edit/{kept}"),
-            Err(_) => "your text could not be kept".to_owned(),
-        };
+        // As in Python, the plaintext copy goes with its folder: nothing
+        // under `.edit/` is ever sealed, so no rejected text stays there.
         return stop(
             ctx,
             "valueerror",
-            &format!("the edited file is not valid YAML or JSON, so it was not saved; {note}"),
+            "the edited file is not valid YAML or JSON, so nothing was saved",
             2,
         );
     }
@@ -214,5 +210,6 @@ pub(super) fn edit(ctx: &Ctx, name: &str) -> Option<Outcome> {
     } else {
         ""
     };
-    Some(answer(format!("saved {name}{sealed}"), 0))
+    let line = super::say_text(&format!("saved {name}{sealed}"), &terms);
+    Some(answer(line.trim_end_matches('\n').to_owned(), 0))
 }
