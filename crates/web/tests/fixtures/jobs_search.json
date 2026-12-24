@@ -790,7 +790,7 @@
   {
    "name": "baseline funnel",
    "sealed": false,
-   "native": false,
+   "native": true,
    "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",

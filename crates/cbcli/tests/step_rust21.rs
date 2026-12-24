@@ -4,6 +4,10 @@
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
+// Only `fixture_command` is used here.
+#[allow(dead_code)]
+#[path = "common/seed.rs"]
+mod seed;
 use common::{assert_refused, strict, Setup};
 use oracle::{assert_same, prepare_setup};
 
@@ -257,6 +261,13 @@ const COMPANY: &str = "queue:
   company: Synthco
   minutes_per_day: 120
 ";
+const KNOWN_COMPANY: &str = "queue:
+- id: iv
+  kind: interview
+  title: Interview at Stripe
+  company: Stripe
+  minutes_per_day: 60
+";
 const BARE_DATE: &str = "queue:
 - id: a
   kind: learn
@@ -318,8 +329,19 @@ fn goals_show_matches_python() {
         ],
     });
     assert_same(&zone, &["goals", "show"], true, "goals.show zone");
-    let refused: [(&str, &'static [(&str, &str)]); 6] = [
-        ("show-company", &[("goals.yaml", COMPANY)]),
+    // A company with no researched loop, then a researched one.
+    for (id, file) in [("show-company", COMPANY), ("show-known", KNOWN_COMPANY)] {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: match file {
+                COMPANY => &[("goals.yaml", COMPANY)],
+                _ => &[("goals.yaml", KNOWN_COMPANY)],
+            },
+        });
+        assert_same(&home, &["goals", "show"], true, id);
+    }
+    let refused: [(&str, &'static [(&str, &str)]); 5] = [
         ("show-bare-date", &[("goals.yaml", BARE_DATE)]),
         ("show-week-date", &[("goals.yaml", WEEK_DATE)]),
         ("show-list", &[("goals.yaml", "- a\n- b\n")]),
@@ -830,6 +852,113 @@ fn goals_set_matches_python() {
     );
 }
 
+/// One run with these lines on stdin: what it printed, its exit code and the
+/// attempts it saved.
+fn typed(
+    home: &common::Home,
+    args: &[&str],
+    input: &str,
+    side: &common::Side,
+) -> (common::Observed, usize) {
+    let path = home._dir.path().join("typed-input");
+    let probe = || {
+        common::restore(home);
+        std::fs::write(&path, input).unwrap();
+        let file = std::fs::File::open(&path).unwrap();
+        let mut seen = if matches!(side, common::Side::Python) {
+            let mut command = seed::fixture_command(home, args, 0);
+            command.stdin(file);
+            common::observation(home, command.output().unwrap())
+        } else {
+            common::observe_configured(home, args, side, |command| {
+                command.stdin(file);
+            })
+        };
+        let attempts = std::fs::read_to_string(home.data.join("tutor/attempts.jsonl"))
+            .unwrap_or_default()
+            .lines()
+            .count();
+        // A new card's id is the clock, so the files differ between two runs.
+        seen.files.clear();
+        serde_json::json!({"input":input,"observed":oracle::result(&seen),"attempts":attempts})
+    };
+    let value = if matches!(side, common::Side::Python) {
+        oracle::answer(
+            &format!("typed/{}", oracle::next_case()),
+            oracle::start(home, args),
+            probe,
+        )
+    } else {
+        probe()
+    };
+    assert_eq!(value["input"], serde_json::json!(input));
+    let seen = oracle::observed(value["observed"].clone());
+    (seen, value["attempts"].as_u64().unwrap() as usize)
+}
+
+#[test]
+fn drill_session_grades_typed_answers_as_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "drill-session-typed",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    // Criteria lines past the rubric are never read: the count is one. Nothing
+    // met is "again", whose interval has no random fuzz.
+    let full = format!("\n{}", "n\n".repeat(20));
+    for (input, saved) in [
+        (full.as_str(), 1),
+        ("q\n", 0),
+        ("\nn\nQ\n", 0),
+        ("\ny\n", 0),
+    ] {
+        let args = ["drill", "session", "--count", "1"];
+        let python = typed(&home, &args, input, &common::Side::Python);
+        let native = typed(&home, &args, input, &common::Side::Native);
+        assert_eq!(native.1, saved, "{input:?}");
+        assert_eq!(python, native, "{input:?}");
+    }
+}
+
+/// A reviewed card with a fixed id.
+const SAVED_CARD: &str = r#"{"arrays-two-pointers-1": {"card_id": 1700000000000, "state": 2, "step": null, "stability": 0.212, "difficulty": 6.4133, "due": "2026-11-21T09:00:00+00:00", "last_review": "2026-11-20T09:00:00+00:00"}}"#;
+
+#[test]
+fn a_repeat_grade_and_an_ai_goal_match_python() {
+    strict(NOW);
+    let graded = prepare_setup(&Setup {
+        id: "drill-answer-again",
+        cli: &[],
+        files: &[PLAIN, ("tutor/cards.json", SAVED_CARD)],
+    });
+    // Nothing met is "again": its interval has no random fuzz.
+    assert_same(
+        &graded,
+        &["drill", "answer", "arrays-two-pointers-1", "--seconds", "0"],
+        true,
+        "drill.answer second grade",
+    );
+    let ai = prepare_setup(&Setup {
+        id: "drill-answer-ai",
+        cli: &[],
+        // A saved card keeps its id; a new card's id is the clock.
+        files: &[
+            PLAIN,
+            ("goals.yaml", AI_DRILL_GOAL),
+            ("tutor/cards.json", SAVED_CARD),
+        ],
+    });
+    assert_same(
+        &ai,
+        &["drill", "answer", "arrays-two-pointers-1", "--seconds", "0"],
+        true,
+        "drill.answer with an AI goal",
+    );
+}
+
+const AI_DRILL_GOAL: &str = "queue:\n- id: ai\n  kind: interview\n  title: AI loop\n  date: '2026-11-30'\n  topics:\n  - ai engineering\n  minutes_per_day: 30\n";
+
 #[test]
 fn drill_answer_matches_python() {
     strict(NOW);
@@ -1289,5 +1418,66 @@ fn lines_are_redacted_as_say_does() {
         ],
         true,
         "plugin drill criteria error",
+    );
+}
+
+/// The steps the text form left to Python before: an interview company, the
+/// AI track, a plugin, and the suspended cards of the owner's own deck.
+#[test]
+fn teach_next_and_improvements_read_every_home() {
+    strict(NOW);
+    let cases: [(&str, &'static [(&str, &str)]); 2] = [
+        ("full-company", &[UTC, ("goals.yaml", COMPANY)]),
+        (
+            "full-ai",
+            &[
+                UTC,
+                (
+                    "goals.yaml",
+                    "queue:\n- {id: ai, kind: job-search, title: AI role, topics: [ai engineering], minutes_per_day: 60}\n",
+                ),
+            ],
+        ),
+    ];
+    for (id, files) in cases {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        assert_same(&home, &["teach", "next"], true, id);
+    }
+    let plugin = prepare_setup(&Setup {
+        id: "full-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[UTC, (".plaintext", ""), ("goals.yaml", SHORT_GOAL)],
+    });
+    assert_same(
+        &plugin,
+        &["teach", "next"],
+        true,
+        "teach.next with a plugin",
+    );
+    let deck = prepare_setup(&Setup {
+        id: "full-deck",
+        cli: &[],
+        files: &[
+            UTC,
+            (".plaintext", ""),
+            (
+                "tutor/decks/mine.yaml",
+                "cards:\n- {id: mine-1, question: Q, answer: A, topic: t, tags: []}\n",
+            ),
+            (
+                "tutor/card-meta.json",
+                "{\"suspended\": [\"mine-1\", \"unknown-card\"]}",
+            ),
+        ],
+    });
+    assert_same(
+        &deck,
+        &["teach", "improvements"],
+        true,
+        "teach.improvements own deck",
     );
 }

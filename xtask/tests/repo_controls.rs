@@ -1143,3 +1143,19 @@ fn fresh_worktree_names_setup_until_web_dependencies_exist() {
         assert!(ready.1.contains("steps tasks passed"));
     }
 }
+
+/// Every skill and command tells a session to read this page first, so it stays small.
+/// Deployment notes and history go to `docs/agent-hosts-development.md`.
+#[test]
+fn session_host_guide_stays_small() {
+    let guide = text("docs/agent-hosts.md");
+    assert!(guide.len() <= 7_000, "{} bytes", guide.len());
+    contains_all(
+        &guide,
+        &[
+            "## Session memory and privacy",
+            "## Host primitive routes",
+            "agent-hosts-development.md",
+        ],
+    );
+}

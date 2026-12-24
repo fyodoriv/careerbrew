@@ -9,25 +9,35 @@ use std::process::{Command, Output, Stdio};
 const VERIFY_ERROR: &str = "release verification failed (fix: supply an SSH-signed tag and its trusted public key or allowed-signers file)";
 const INSTALL_ERROR: &str = "could not install the plugin safely; check its manifest, settings and installed copy before retrying";
 
+/// Git for a signed release: only the file, https and ssh transports.
 fn git(dir: &Path, args: &[&str]) -> Option<Output> {
+    let release = [
+        "-c",
+        "protocol.allow=never",
+        "-c",
+        "protocol.file.allow=always",
+        "-c",
+        "protocol.https.allow=always",
+        "-c",
+        "protocol.ssh.allow=always",
+    ];
+    run_git(dir, &release, args)
+}
+
+/// A plain clone keeps git's own transport policy, as Python's `_fetch` does.
+fn clone(dir: &Path, source: &str, checkout: &str) -> Option<Output> {
+    run_git(dir, &[], &["clone", "--depth", "1", "--", source, checkout])
+}
+
+fn run_git(dir: &Path, policy: &[&str], args: &[&str]) -> Option<Output> {
     let mut cmd = Command::new("git");
     cmd.current_dir(dir)
         .env("LC_ALL", "C")
         .env("GIT_NO_REPLACE_OBJECTS", "1")
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_CONFIG_COUNT", "0")
-        .args([
-            "-c",
-            "core.hooksPath=/dev/null",
-            "-c",
-            "protocol.allow=never",
-            "-c",
-            "protocol.file.allow=always",
-            "-c",
-            "protocol.https.allow=always",
-            "-c",
-            "protocol.ssh.allow=always",
-        ])
+        .args(["-c", "core.hooksPath=/dev/null"])
+        .args(policy)
         .args(args)
         .stdin(Stdio::null());
     for key in [
@@ -187,9 +197,9 @@ fn git_available(source: &str) -> Option<()> {
         return None;
     }
     let protocol = remote_protocol(source)?;
-    if !matches!(protocol, "file" | "https" | "ssh")
-        || std::env::var("GIT_ALLOW_PROTOCOL")
-            .is_ok_and(|allowed| !allowed.split(':').any(|item| item == protocol))
+    // A plain clone takes any transport, under git's own protocol policy.
+    if std::env::var("GIT_ALLOW_PROTOCOL")
+        .is_ok_and(|allowed| !allowed.split(':').any(|item| item == protocol))
     {
         return None;
     }
@@ -207,10 +217,7 @@ pub(super) fn prepare_new_user(ctx: &Ctx, source: &str) -> Option<plugin_install
         .tempdir()
         .ok()?;
     let checkout = scratch.path().join("plugin");
-    successful(
-        scratch.path(),
-        &["clone", "--depth", "1", "--", source, checkout.to_str()?],
-    )?;
+    clone(scratch.path(), source, checkout.to_str()?).filter(|result| result.status.success())?;
     let checkout = checkout.canonicalize().ok()?;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     if vault.root != ctx.root {
@@ -244,6 +251,10 @@ fn prepare_checkout(
 ) -> Option<Result<Checkout, String>> {
     git_available(source)?;
     if let Some(release) = release {
+        // Python fetches a release only over these three transports.
+        if !matches!(remote_protocol(source)?, "file" | "https" | "ssh") {
+            return Some(Err(VERIFY_ERROR.into()));
+        }
         let signer = release.signer;
         let public_key = signer.split_once(' ').is_some_and(|(kind, _)| {
             kind.starts_with("ssh-") || kind.starts_with("ecdsa-") || kind.starts_with("sk-")
@@ -277,10 +288,7 @@ fn prepare_checkout(
         }
         fields
     } else {
-        let cloned = git(
-            scratch.path(),
-            &["clone", "--depth", "1", "--", source, checkout.to_str()?],
-        )?;
+        let cloned = clone(scratch.path(), source, checkout.to_str()?)?;
         if !cloned.status.success() {
             let detail: String = String::from_utf8_lossy(&cloned.stderr)
                 .trim()
@@ -317,12 +325,16 @@ pub(super) fn prepare_refresh(
         Ok(checkout) => checkout,
         Err(message) => return Some(Err(message)),
     };
+    // A plain source whose manifest was renamed is a new plugin.
+    let renamed = release.is_none()
+        && plugin_install::manifest_name(store, &checkout.root)
+            .is_some_and(|name| name != existing.name);
     let prepared = plugin_install::prepare_source(
         ctx,
         store,
         checkout.root.to_str()?,
         allow_exec,
-        Some((existing.name, existing.first)),
+        (!renamed).then_some((existing.name, existing.first)),
         plugin_install::SourceMode::Git {
             include_history: release.is_none(),
             deploy: true,
@@ -374,21 +386,38 @@ pub(super) fn install(
     let _guard = careerbrew_vault::lock::acquire_parent(&lock_path).ok()?;
     let mut installed = plugin_install::read_installed(&ctx.root, &store)?;
     let current_plugins = installed.plugins.clone();
+    // A plain source whose manifest was renamed is a new plugin.
+    let renamed = release.is_none()
+        && existing.as_ref().is_some_and(|old| {
+            plugin_install::manifest_name(&store, &checkout.root)
+                .is_some_and(|name| name != old.name)
+        });
     let refresh = if let Some(old) = &existing {
         let index = installed
             .plugins
             .iter()
             .position(|plugin| plugin.name == old.name)?;
-        let prior = installed.plugins.remove(index);
+        let prior = &installed.plugins[index];
         if prior.entry.get("source")?.as_str()? != source
             || (old.pin.is_some() && prior.entry.get("tag_oid")?.as_str() != old.pin)
         {
             return failed("plugin lock changed during the release check; retry the command");
         }
-        Some((old.name, old.first))
+        if renamed {
+            None
+        } else {
+            installed.plugins.remove(index);
+            Some((old.name, old.first))
+        }
     } else {
         None
     };
+    let expected = release.as_ref().and(existing.as_ref()).map(|old| old.name);
+    if let Some(message) =
+        plugin_install::source_refusal(&store, &checkout.root, expected, &installed.plugins)
+    {
+        return failed(&message);
+    }
     let mut prepared = plugin_install::prepare_source(
         ctx,
         &store,
@@ -400,7 +429,7 @@ pub(super) fn install(
             deploy: true,
         },
     )?;
-    let replaced = if existing.is_some() {
+    let replaced = if existing.is_some() && !renamed {
         true
     } else {
         match prepared.replace_installed(ctx, &mut installed)? {
@@ -421,7 +450,7 @@ pub(super) fn install(
         return failed("could not read the plugin terms; check the terms file and local data key before retrying");
     };
     let line = match command {
-        "plugin.refresh" => format!("refreshed 1 plugin(s): {}", prepared.name),
+        "plugin.refresh" => format!("refreshed 1 plugin(s): {}", existing.as_ref()?.name),
         "plugin.update" => format!("updated plugin {} to {}", prepared.name, release?.tag),
         _ => format!(
             "added plugin {} {} (plugin:{}), exec_allowed={}",

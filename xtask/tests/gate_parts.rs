@@ -1469,9 +1469,9 @@ fn parallel_rust_parts_run_each_cargo_selection_once() {
             ]
         } else {
             vec![
-                "test -p careerbrew-xtask",
-                "test --workspace --exclude careerbrew-xtask -- --skip new_user",
-                "test --workspace --exclude careerbrew-xtask -- new_user",
+                "test -p careerbrew-xtask --no-fail-fast",
+                "test --workspace --exclude careerbrew-xtask --no-fail-fast -- --skip new_user",
+                "test --workspace --exclude careerbrew-xtask --no-fail-fast -- new_user",
             ]
         };
         expected.sort_unstable();

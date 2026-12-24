@@ -19,16 +19,11 @@
 //!
 //! Anything else returns None before any write, and Python runs it.
 //!
-//! `privacy scan --file <draft>...` (`privacy.scan_files`) is served only
-//! when every path and name prints unchanged through `pathlib`, every draft is a regular file
-//! whose text is printable ASCII plus tab, newline and carriage return (NFKC
-//! and Python's Unicode `\w` then read it as Rust does), and every read
-//! succeeds. An explicit absolute `--repo` uses the shared Git scanner.
-//! Implicit and relative repo scans, repo scans with `--show` and missing
-//! drafts go to Python, and so does `--show` with a draft term match (it
-//! writes the matched text to `/dev/tty`). The handler writes nothing: only
-//! the `cli.run` row follows.
-use super::{say_text, Ctx, Said};
+//! `privacy scan` serves draft files and repo scans (`privacy.scan_files`,
+//! `privacy.scan_repo`), `--show` included: a matched text goes to
+//! `/dev/tty` only. A draft that cannot be read, another user's `~name` path
+//! and a missing data root go to Python. The handler writes nothing.
+use super::{pathlib_str, say_text, Ctx, Said};
 use crate::args::{Parsed, Value};
 use crate::registry::{self, Json};
 use crate::Outcome;
@@ -335,78 +330,6 @@ fn draft_judge(args: &Parsed) -> Option<Outcome> {
 
 // ---------- privacy scan --file ----------
 
-/// True when `str(pathlib.Path(path))` is `path` unchanged.
-fn pathlib_plain(path: &str) -> bool {
-    !(path.is_empty()
-        || path == "."
-        || path.contains("//")
-        || path.contains("/./")
-        || path.starts_with("./")
-        || path.ends_with("/.")
-        || (path.len() > 1 && path.ends_with('/')))
-}
-
-/// Python's `re` `\w`, `.` or `-` on one ASCII byte.
-fn path_char(ch: u8) -> bool {
-    ch.is_ascii_alphanumeric() || ch == b'_' || ch == b'.' || ch == b'-'
-}
-
-/// `privacy._PATH_START` on one ASCII byte.
-fn path_start_char(ch: u8) -> bool {
-    matches!(
-        ch,
-        b' ' | b'\t'
-            | b'\n'
-            | b'\r'
-            | 0x0b
-            | 0x0c
-            | b'('
-            | b'['
-            | b'{'
-            | b'<'
-            | b'"'
-            | b'\''
-            | b'`'
-            | b'='
-            | b':'
-            | b','
-    )
-}
-
-/// `privacy._names_private_path` on ASCII text: `finditer` over
-/// `(?<![\w.-])private/([\w.-]+)`, non-overlapping, left to right.
-fn names_private_path(text: &[u8]) -> bool {
-    const WORD: &[u8] = b"private/";
-    let mut i = 0;
-    while i < text.len() {
-        let lookbehind = i == 0 || !path_char(text[i - 1]);
-        if !(lookbehind && text[i..].starts_with(WORD)) {
-            i += 1;
-            continue;
-        }
-        let start = i + WORD.len();
-        let mut end = start;
-        while end < text.len() && path_char(text[end]) {
-            end += 1;
-        }
-        if end == start {
-            i += 1;
-            continue;
-        }
-        let group = &text[start..end];
-        let path_start = i == 1 || (i >= 2 && path_start_char(text[i - 2]));
-        let system_root = i >= 1
-            && text[i - 1] == b'/'
-            && path_start
-            && matches!(group, b"tmp" | b"var" | b"etc");
-        if !system_root {
-            return true;
-        }
-        i = end;
-    }
-    false
-}
-
 /// What one draft holds, as `privacy.scan_files` reads it.
 enum Draft {
     UnderRoot,
@@ -415,62 +338,95 @@ enum Draft {
     Text(String),
 }
 
-/// The draft as Python's `read_text` gives it; None refuses (text outside
-/// printable ASCII plus tab, newline and carriage return).
-fn draft_of(bytes: Vec<u8>) -> Option<Draft> {
-    let Ok(text) = String::from_utf8(bytes) else {
-        return Some(Draft::NotText);
-    };
-    if !text
-        .chars()
-        .all(|ch| matches!(ch, '\t' | '\n' | '\r') || printable(ch))
-    {
-        return None;
+/// The draft as Python's `read_text` gives it (universal newlines).
+fn draft_of(bytes: Vec<u8>) -> Draft {
+    match String::from_utf8(bytes) {
+        Ok(text) => Draft::Text(text.replace("\r\n", "\n").replace('\r', "\n")),
+        Err(_) => Draft::NotText,
     }
-    Some(Draft::Text(text.replace("\r\n", "\n").replace('\r', "\n")))
+}
+
+/// `Path(name).expanduser()` for `~` and `~/`; None for another user's home.
+fn draft_name(name: &str, home: &str) -> Option<String> {
+    let plain = pathlib_str(name);
+    if !plain.starts_with('~') {
+        return Some(plain);
+    }
+    let rest = plain.strip_prefix('~')?;
+    (rest.is_empty() || rest.starts_with('/')).then(|| pathlib_str(&format!("{home}{rest}")))
+}
+
+/// Prints the report's lines as `cmd_privacy_scan` does. With `--show` each
+/// matched text goes to `/dev/tty` only, after its line.
+fn scan_answer(
+    ctx: &Ctx,
+    rows: Vec<(String, Option<String>)>,
+    hint: bool,
+    code: i32,
+    terms: &[String],
+) -> Option<Outcome> {
+    use std::io::{IsTerminal as _, Write as _};
+    let mut out = String::new();
+    // On a terminal the two streams share the screen, so print in order.
+    let live = std::io::stdout().is_terminal();
+    for (line, secret) in rows {
+        out.push_str(&say_text(&line, terms));
+        let Some(secret) = secret else {
+            continue;
+        };
+        if live {
+            print!("{out}");
+            std::io::stdout().flush().ok()?;
+            out.clear();
+        }
+        let sent = std::fs::OpenOptions::new()
+            .write(true)
+            .open("/dev/tty")
+            .and_then(|mut tty| tty.write_all(format!("{secret}\n").as_bytes()));
+        if sent.is_err() {
+            let message =
+                "--show prints to your own terminal only; run it there, not through an agent";
+            let mut failed = ctx.python_error("privacy.scan", "valueerror", message)?;
+            failed.stdout = out + &failed.stdout;
+            return Some(failed);
+        }
+    }
+    if hint {
+        out.push_str(&say_text(
+            "see each matched text yourself: add --show (prints the term; never paste it into chat or an issue)",
+            terms,
+        ));
+    }
+    served(out, code)
 }
 
 fn privacy_scan(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let files = args.list("files");
+    let show = args.flag("show");
+    let repo = args.text("repo").filter(|name| !name.is_empty());
     if files.is_empty() {
-        let name = args.text("repo")?;
-        let repo = std::path::Path::new(name);
-        if !repo.is_absolute() || !pathlib_plain(name) || args.flag("show") {
-            return None;
-        }
-        let report = careerbrew_setup::leak_check::scan_repo(repo, args.flag("staged"), terms);
-        let stdout = report
-            .lines()
-            .iter()
-            .map(|line| say_text(line, terms))
-            .collect();
-        return served(stdout, i32::from(!report.findings.is_empty()));
+        let repo = match repo {
+            Some(name) => std::path::PathBuf::from(name),
+            None => super::rust28a::checkout_root()?,
+        };
+        let report = careerbrew_setup::leak_check::scan_repo(&repo, args.flag("staged"), terms);
+        let code = i32::from(!report.findings.is_empty());
+        let hint = !show && !report.spans.is_empty();
+        return scan_answer(ctx, report.shown(show), hint, code, terms);
     }
-    if args.flag("staged") || !matches!(args.get("repo"), Value::Missing) {
-        return None;
+    if args.flag("staged") || repo.is_some() {
+        return ctx.python_error(
+            "privacy.scan",
+            "valueerror",
+            "--file scans the files you name only; drop --staged and --repo",
+        );
     }
     // `Path.home()` and `paths.data_root()` as Python prints them.
-    let home = std::env::var("HOME").ok()?;
-    if home.is_empty() || !home.chars().all(printable) {
-        return None;
-    }
-    let home = match home.trim_end_matches('/') {
-        "" => "/".to_owned(),
-        trimmed => trimmed.to_owned(),
-    };
-    if !pathlib_plain(&home) {
-        return None;
-    }
-    let plain_root = ctx.root.to_str()?.to_owned();
-    if !pathlib_plain(&plain_root) || !plain_root.chars().all(printable) {
-        return None;
-    }
+    let home = std::env::var("HOME").ok().filter(|home| !home.is_empty())?;
+    let home = pathlib_str(&home);
+    let plain_root = pathlib_str(ctx.root.to_str()?);
     let root = std::fs::canonicalize(&ctx.root).ok()?;
-    let resolved_root = root.to_str()?.to_owned();
-    if !resolved_root.chars().all(printable) {
-        return None;
-    }
-    let mut names = vec![resolved_root, plain_root];
+    let mut names = vec![root.to_str()?.to_owned(), plain_root];
     let prefix = format!("{home}/");
     let tilde: Vec<String> = names
         .iter()
@@ -478,23 +434,33 @@ fn privacy_scan(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         .map(|name| format!("~{}", &name[home.len()..]))
         .collect();
     names.extend(tilde);
-    // Every draft is read before anything prints: Python raises on the
-    // first missing one, and that run goes to Python.
+    // Every draft is read before anything prints, and the first missing one
+    // ends the run with no report.
     let mut drafts = Vec::new();
     for name in files {
-        if name.starts_with('~') || !pathlib_plain(name) || !name.chars().all(printable) {
-            return None;
+        let name = draft_name(name, &home)?;
+        match std::fs::metadata(&name) {
+            Ok(meta) if meta.is_file() => {}
+            Err(error)
+                if !matches!(
+                    error.kind(),
+                    std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+                ) =>
+            {
+                return None
+            }
+            _ => {
+                let message = format!("privacy scan: no such draft file: {name}");
+                return ctx.python_error("privacy.scan", "filenotfounderror", &message);
+            }
         }
-        if !std::fs::metadata(name).ok()?.is_file() {
-            return None;
-        }
-        let real = std::fs::canonicalize(name).ok()?;
+        let real = std::fs::canonicalize(&name).ok()?;
         let draft = if real.starts_with(&root) {
             Draft::UnderRoot
         } else {
-            draft_of(std::fs::read(name).ok()?)?
+            draft_of(std::fs::read(&name).ok()?)
         };
-        drafts.push((name.as_str(), draft));
+        drafts.push((name, draft));
     }
     // `ScanReport`: the findings in order, and the term matches by
     // (path, term id), each (line, how, match) once.
@@ -502,13 +468,15 @@ fn privacy_scan(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let mut spans: Vec<(&str, Span)> = Vec::new();
     let mut scanned = 0usize;
     for (name, draft) in &drafts {
+        let name = name.as_str();
         match draft {
             Draft::UnderRoot => findings.push((name, "path-under-private".to_owned())),
             Draft::NotText => findings.push((name, "not-text".to_owned())),
             Draft::Text(text) => {
                 scanned += 1;
-                for span in leak_spans(text, terms) {
-                    let same = |row: &(&str, Span)| row.0 == *name && row.1.term_id == span.term_id;
+                let text = careerbrew_policy::text::normalize(text);
+                for span in leak_spans(&text, terms) {
+                    let same = |row: &(&str, Span)| row.0 == name && row.1.term_id == span.term_id;
                     if !spans.iter().any(same) {
                         findings.push((name, span.term_id.clone()));
                     }
@@ -516,7 +484,7 @@ fn privacy_scan(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                         spans.push((name, span));
                     }
                 }
-                if names_private_path(text.as_bytes()) {
+                if careerbrew_policy::names_private_path(&text) {
                     findings.push((name, "mentions-private-path".to_owned()));
                 }
                 if names.iter().any(|n| text.contains(n.as_str())) {
@@ -525,37 +493,28 @@ fn privacy_scan(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             }
         }
     }
-    // `--show` writes each matched text to `/dev/tty`: Python does that.
-    if args.flag("show") && !spans.is_empty() {
-        return None;
-    }
-    // One `say` text per line.
-    let mut out = String::new();
+    let mut rows = Vec::new();
     for (path, why) in &findings {
         let mut matched = spans
             .iter()
             .filter(|(at, span)| at == path && span.term_id == *why)
             .peekable();
         if matched.peek().is_none() {
-            out.push_str(&say_text(&format!("LEAK  {path}: {why}"), terms));
+            rows.push((format!("LEAK  {path}: {why}"), None));
         }
         for (_, span) in matched {
+            let secret = show.then(|| format!("      line {}: {}", span.line, span.matched));
             let line = format!("LEAK  {path}:{}: {why} ({})", span.line, span.how);
-            out.push_str(&say_text(&line, terms));
+            rows.push((line, secret));
         }
     }
     let total = format!(
         "privacy scan: {scanned} file(s), {} finding(s)",
         findings.len()
     );
-    out.push_str(&say_text(&total, terms));
-    if !spans.is_empty() {
-        out.push_str(&say_text(
-            "see each matched text yourself: add --show (prints the term; never paste it into chat or an issue)",
-            terms,
-        ));
-    }
-    served(out, i32::from(!findings.is_empty()))
+    rows.push((total, None));
+    let code = i32::from(!findings.is_empty());
+    scan_answer(ctx, rows, !show && !spans.is_empty(), code, terms)
 }
 
 // ---------- wave 10b: approvals request, data edit, secret set ----------
@@ -670,7 +629,7 @@ fn data_edit(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         );
     }
     if std::io::stdin().is_terminal() {
-        return None;
+        return super::data_edit::edit(ctx, name);
     }
     served(
         "data edit needs a terminal: it opens your $EDITOR\n".to_owned(),

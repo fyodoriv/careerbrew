@@ -5,9 +5,9 @@
 //! form (`Canon`), and refuses (Python then runs the command) on any shape
 //! Python would read differently or crash on: a non-text field, a hidden or
 //! non-file `*.yaml` entry, a malformed row, an unreadable or encrypted file
-//! it cannot open, an unreadable machine role, a plugin lock, or a redaction
-//! source that could read differently from Python (`Ctx::say_terms`). A
-//! refusal always comes before a write. Every line is redacted as Python's
+//! it cannot open, an unreadable machine role, or a redaction source that
+//! could read differently from Python (`Ctx::say_terms`). A refusal always
+//! comes before a write. Every line is redacted as Python's
 //! `say` does.
 //!
 //! Left in Python, with the reason:
@@ -19,10 +19,9 @@
 //!   id, so its parity test compares those two by range and every other
 //!   field exactly. A `card-state.json` state that py-fsrs would rewrite
 //!   differently (see `FsrsCard::from_canon`) refuses.
-//! - `cards.review` is served only where no answer can be read: `--count`
-//!   of 0 or less, an empty queue, or standard input at `/dev/null` (the
-//!   first prompt reads end of file and the session stops). Any other
-//!   input may grade a card, which Python does.
+//! - `cards.review` reads answers from standard input and grades as
+//!   `cards.grade` does. A file that fails a check after the first prompt
+//!   ends the session with an error; Python never runs after a prompt.
 //! - The Notion import seals both the output records and the input bundle
 //!   when encryption is enabled (rust20_import.rs).
 //! - `cards.stats` is served here, not through the domain crate's `stats`:
@@ -39,6 +38,7 @@
 //!   file with a carriage return (Python's universal newlines) refuses.
 use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
+use crate::interrupt::{Prompts, Reply};
 use crate::Outcome;
 use careerbrew_tutor::fsrs;
 use careerbrew_vault::canon::Canon;
@@ -111,7 +111,7 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let out = match name {
         "cards.public-check" => public_check(),
         "cards.next" => cards_next(args, &files),
-        "cards.add" => cards_add(args, &files),
+        "cards.add" => cards_add(args, &files, ctx),
         "cards.grade" => cards_grade(args, &files, ctx),
         "cards.unsuspend" => cards_unsuspend(args, &files, ctx),
         "cards.stats" => cards_stats(&files),
@@ -119,13 +119,8 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "library.list" => library_list(&files),
         "library.show" => library_show(args, &files, ctx),
         "drill.list" => drill_list(&files),
-        "drill.next" => {
-            if ctx.team_defaults_present() {
-                return None;
-            }
-            drill_next(args, &files)
-        }
-        "cards.review" => cards_review(args, &files, &terms),
+        "drill.next" => drill_next(args, &files),
+        "cards.review" => cards_review(args, &files, ctx, &terms),
         "import.notion" => import_notion(args, &files, ctx),
         _ => None,
     }?;
@@ -530,7 +525,7 @@ fn cards_next(args: &Parsed, files: &Files) -> Option<Outcome> {
         }
         out.push('\n');
     } else {
-        for [id, topic, mode, question] in &rows {
+        for [id, topic, mode, question, _] in &rows {
             out.push_str(&format!("[{mode}] {topic}  ({id})  {question}\n"));
         }
         out.push_str(&format!(
@@ -541,55 +536,107 @@ fn cards_next(args: &Parsed, files: &Files) -> Option<Outcome> {
     ok(out, 0)
 }
 
-/// True when standard input is `/dev/null`: then Python's `input()` reads
-/// end of file at once, so no answer can arrive. Nothing is read here.
-fn stdin_is_dev_null() -> bool {
-    use std::os::fd::AsFd;
-    use std::os::unix::fs::{FileTypeExt, MetadataExt};
-    let Ok(fd) = std::io::stdin().as_fd().try_clone_to_owned() else {
-        return false;
-    };
-    let file = std::fs::File::from(fd);
-    let (Ok(mine), Ok(null)) = (file.metadata(), std::fs::metadata("/dev/null")) else {
-        return false;
-    };
-    mine.file_type().is_char_device()
-        && null.file_type().is_char_device()
-        && mine.rdev() == null.rdev()
-}
-
-/// `cmd_cards_review` for the runs that read no answer: `--count` of 0 or
-/// less, an empty queue, or standard input at `/dev/null` (the first
-/// prompt reads end of file, and the session stops with no review). Any
-/// other input could grade a card, which Python does.
-fn cards_review(args: &Parsed, files: &Files, terms: &[String]) -> Option<Outcome> {
-    let say = |text: &str| say_text(text, terms);
+/// `cards review`: question, recall, answer, grade. Python runs the command
+/// only when a file fails its checks before the first prompt.
+fn cards_review(args: &Parsed, files: &Files, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let count = args.int("count")?;
-    let mut out = String::new();
-    if count > 0 {
+    let mut first = if count > 0 {
         let rows = queue_rows(files, 1)?;
-        if let Some([id, topic, mode, question]) = rows.first() {
-            if !stdin_is_dev_null() {
-                return None;
-            }
-            out.push_str(&say(&format!("[{mode}] {topic}  ({id})")));
-            out.push_str(&say(&format!("Q: {question}")));
-            // `input()`'s prompt goes to stdout as it is, with no newline;
-            // the `EOFError` branch then prints an empty line.
-            out.push_str("Answer from memory (out loud or on paper), then press Enter to see the answer (q quits)... ");
-            out.push_str(&say(""));
+        // Every file a grade reads, before the first prompt.
+        clock_ok(files)?;
+        lapse_base(&files.meta()?)?;
+        card_states(files)?;
+        Some(rows)
+    } else {
+        None
+    };
+    stats(files)?;
+    let show = |text: &str| {
+        use std::io::Write;
+        let mut out = std::io::stdout().lock();
+        // A closed pipe must not stop a grade from being saved.
+        let _ = out.write_all(text.as_bytes()).and_then(|()| out.flush());
+    };
+    let say = |text: &str| show(&say_text(text, terms));
+    let stopped = || {
+        say("error: could not read or save the cards; run `careerbrew cards review` again");
+        ok(String::new(), 1)
+    };
+    // A line in lower case without its margins; None at the end of input.
+    // Ctrl-C ends the session here as the end of input does: Python catches
+    // both and prints the summary.
+    let prompts = Prompts::start();
+    let ask = |prompt: &str| {
+        show(prompt);
+        match prompts.read() {
+            Reply::Line(line) => Some(line.trim().to_lowercase()),
+            Reply::End | Reply::Interrupted => None,
         }
+    };
+    let mut done = 0;
+    while done < count {
+        let rows = match first.take() {
+            Some(rows) => rows,
+            None => match queue_rows(files, 1) {
+                Some(rows) => rows,
+                None => return stopped(),
+            },
+        };
+        let Some([id, topic, mode, question, answer]) = rows.first() else {
+            break;
+        };
+        say(&format!("[{mode}] {topic}  ({id})"));
+        say(&format!("Q: {question}"));
+        match ask("Answer from memory (out loud or on paper), then press Enter to see the answer (q quits)... ") {
+            None => {
+                say("");
+                break;
+            }
+            Some(line) if line == "q" => break,
+            Some(_) => {}
+        }
+        say(&format!("A: {answer}"));
+        let picked = loop {
+            let prompt = "How well did you recall it? 1 again, 2 hard, 3 good, 4 easy (q quits): ";
+            match ask(prompt).as_deref() {
+                None => {
+                    say("");
+                    break None;
+                }
+                Some("1") => break Some(("again", 1)),
+                Some("2") => break Some(("hard", 2)),
+                Some("3") => break Some(("good", 3)),
+                Some("4") => break Some(("easy", 4)),
+                Some("q") => break None,
+                Some(_) => {}
+            }
+        };
+        let Some((name, rating)) = picked else {
+            break;
+        };
+        let Some(Ok(graded)) = grade_card(files, ctx, id, name, rating) else {
+            return stopped();
+        };
+        let suffix = if graded.leech {
+            "; leech: suspended until you rewrite it (careerbrew cards unsuspend)"
+        } else {
+            ""
+        };
+        say(&format!("next review {}{suffix}", graded.due_day));
+        done += 1;
     }
-    let (_, due_now, reviewed_today) = stats(files)?;
-    out.push_str(&say(&format!(
-        "session done: 0 card(s); due now {due_now}, reviewed today {reviewed_today}"
-    )));
-    ok(out, 0)
+    let Some((_, due_now, reviewed_today)) = stats(files) else {
+        return stopped();
+    };
+    say(&format!(
+        "session done: {done} card(s); due now {due_now}, reviewed today {reviewed_today}"
+    ));
+    ok(String::new(), 0)
 }
 
-/// `cards.queue(limit=count)` as `[id, topic, mode, question]` rows, after
+/// `cards.queue(limit=count)` as `[id, topic, mode, question, answer]` rows, after
 /// every file it reads is checked.
-fn queue_rows(files: &Files, count: usize) -> Option<Vec<[String; 4]>> {
+fn queue_rows(files: &Files, count: usize) -> Option<Vec<[String; 5]>> {
     let public = public_dir()?;
     files.decks_ok()?;
     files.public_ok(&public)?;
@@ -604,7 +651,13 @@ fn queue_rows(files: &Files, count: usize) -> Option<Vec<[String; 4]>> {
             Some(value) if value.is_string() => Some(careerbrew_tutor::text(Some(value))),
             _ => None,
         };
-        rows.push([get("id")?, get("topic")?, get("mode")?, get("question")?]);
+        rows.push([
+            get("id")?,
+            get("topic")?,
+            get("mode")?,
+            get("question")?,
+            get("answer")?,
+        ]);
     }
     Some(rows)
 }
@@ -646,7 +699,7 @@ fn emit_fields(root: &Path, event: &str, fields: Vec<(Canon, Canon)>) {
     );
 }
 
-fn cards_add(args: &Parsed, files: &Files) -> Option<Outcome> {
+fn cards_add(args: &Parsed, files: &Files, ctx: &Ctx) -> Option<Outcome> {
     let question = args.text("question")?;
     let answer = args.text("answer")?;
     let tags: Vec<String> = args
@@ -656,13 +709,13 @@ fn cards_add(args: &Parsed, files: &Files) -> Option<Outcome> {
         .map(str::to_owned)
         .collect();
     let deck = args.text("deck")?;
-    // An empty question or answer is Python's `ValueError` (exit 2 and a
-    // `cli.error` row): Python prints it.
-    if [question, answer]
-        .iter()
-        .any(|text| odd_space(text) || text.trim().is_empty())
-    {
+    if [question, answer].iter().any(|text| odd_space(text)) {
         return None;
+    }
+    for (text, what) in [(question, "a question"), (answer, "an answer")] {
+        if text.trim().is_empty() {
+            return ctx.python_error("cards.add", "valueerror", &format!("a card needs {what}"));
+        }
     }
     let name = slug(deck);
     let path = files.root.join(format!("tutor/decks/{name}.yaml"));
@@ -1627,7 +1680,7 @@ pub(super) fn zone_ok(name: &str, resolved: &str) -> bool {
 /// `calendar.now()` reads without an error: a pinned clock in a form both
 /// sides read, and a zone setting Python's `ZoneInfo` loads. None refuses.
 fn clock_ok(files: &Files) -> Option<()> {
-    let zone_read = match std::env::var("CAREERBREW_NOW") {
+    let zone_read = match careerbrew_vault::clock::read() {
         Err(std::env::VarError::NotPresent) => true,
         Ok(pin) => !pin_shape(&pin)?,
         Err(_) => return None,
@@ -1813,12 +1866,12 @@ fn next_drill(
     items: &[(String, Canon)],
     focus: &[String],
     ai: bool,
-    history: bool,
+    history: [bool; 2],
 ) -> Option<Option<(String, String)>> {
     use careerbrew_setup::value::from_canon;
     let mut cards = std::collections::BTreeMap::new();
     let mut attempts = Vec::new();
-    if history {
+    if history[0] {
         let raw = files.json("tutor/cards.json")?;
         if !plain_map(&raw) {
             return None;
@@ -1833,6 +1886,8 @@ fn next_drill(
             let card = fsrs::CardState::from_json(&from_canon(&row)).ok()?;
             cards.insert(id, card);
         }
+    }
+    if history[1] {
         for row in files.jsonl("tutor/attempts.jsonl")? {
             text(&row, "item")?;
             let attempt = from_canon(&row);
@@ -1890,18 +1945,24 @@ fn scheduled_drill(
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(false),
         _ => None,
     };
-    let history = present("tutor/cards.json")?;
-    if history != present("tutor/attempts.jsonl")? {
-        return None;
-    }
+    let history = [
+        present("tutor/cards.json")?,
+        present("tutor/attempts.jsonl")?,
+    ];
     let ai = super::rust21::drill_ai_goal(files.vault)?;
     let settings = files.yaml("settings.yaml")?;
-    if (!matches!(settings, Canon::Null) && !plain_map(&settings))
-        || get(&settings, "selected_team").is_some()
-    {
+    if !matches!(settings, Canon::Null) && !plain_map(&settings) {
         return None;
     }
-    let level = match get(&settings, "target_level") {
+    let layers;
+    let saved = match get(&settings, "target_level") {
+        Some(value) => Some(value),
+        None => {
+            layers = careerbrew_career::strategy::team_layers(&files.root)?;
+            layers.get("target_level").map(|(value, _)| value)
+        }
+    };
+    let level = match saved {
         None => "",
         Some(Canon::Str(level)) if level.is_ascii() => level.as_str(),
         _ => return None,
@@ -2338,13 +2399,10 @@ fn import_notion(args: &Parsed, files: &Files, ctx: &Ctx) -> Option<Outcome> {
     ok(format!("{line}\n"), i32::from(have != want))
 }
 
-/// The private terms these lines are checked against, from the shared reader.
-/// A plugin lock refuses: this module reads no other part of a plugin.
+/// The terms the printed lines of `import notion` are checked against,
+/// installed plugins included.
 fn print_terms(files: &Files) -> Option<Vec<String>> {
-    if files.root.join("plugins.lock.json").exists() {
-        return None;
-    }
-    careerbrew_setup::redaction::sensitive_terms(&files.root, &[])
+    crate::say_terms(&files.root)
 }
 
 // ---------- cards grade (rust-28d) ----------
@@ -2514,50 +2572,26 @@ fn review_card(old: &FsrsCard, rating: u32, at: i64, draw: f64) -> Option<FsrsCa
     })
 }
 
-/// `cards.review(id, rating)` as `cmd_cards_grade` prints it. py-fsrs
-/// fuzzes a Review interval of 3 days or more with `random()`, and a first
-/// review takes a wall-clock `card_id`: this port draws its own fuzz from
-/// the same range and takes its own wall-clock id, so the parity test
-/// compares those two fields by range and every other byte exactly.
-fn cards_grade(args: &Parsed, files: &Files, ctx: &Ctx) -> Option<Outcome> {
-    let id = args.text("id")?;
-    let rating_name = args.text("rating")?;
-    let rating = match rating_name {
-        "again" => 1,
-        "hard" => 2,
-        "good" => 3,
-        "easy" => 4,
-        _ => return None,
-    };
-    clock_ok(files)?;
-    let public = public_dir()?;
-    files.decks_ok()?;
-    files.public_ok(&public)?;
-    // Grade writes state directly. Serialize with web and Python reviews.
-    let state_path = files.root.join("tutor/card-state.json");
-    let _review = careerbrew_vault::lock::acquire_parent(&state_path).ok()?;
-    let meta = files.meta()?;
-    let reviews = files.reviews_ok()?;
-    for row in &reviews {
-        // `r["card"]` on every row, and `lapse` read as a truth value.
-        text(row, "card")?;
+/// What one saved grade prints.
+struct Graded {
+    due_day: chrono::NaiveDate,
+    leech: bool,
+}
+
+/// `lapse_base` of the card metadata, when it has one.
+fn lapse_base(meta: &Canon) -> Option<Option<&Canon>> {
+    let base = get(meta, "lapse_base");
+    if let Some(Canon::Map(pairs)) = base {
+        if !pairs.iter().all(|(_, v)| matches!(v, Canon::Int(_))) {
+            return None;
+        }
     }
-    let cards = careerbrew_tutor::cards::all_cards(&files.root, &public).ok()?;
-    let Some(card) = cards.get(id) else {
-        return ctx.python_key_error("cards.grade", &format!("unknown card {id}"));
-    };
-    // A suspended card is Python's error: Python prints it.
-    let topic = card.get("topic")?.as_str()?.to_owned();
-    if texts(&meta, "suspended").iter().any(|known| known == id) {
-        return None;
-    }
-    let base = match get(&meta, "lapse_base").and_then(|base| get(base, id)) {
-        None => None,
-        Some(Canon::Int(value)) => Some(value.to_string().parse::<i64>().ok()?),
-        Some(_) => return None,
-    };
-    // `tutor/card-state.json`: missing or a map of states `to_dict` writes
-    // back unchanged.
+    Some(base)
+}
+
+/// `tutor/card-state.json`: missing or a map of states `to_dict` writes back
+/// unchanged.
+fn card_states(files: &Files) -> Option<Vec<(String, FsrsCard)>> {
     let raw = files.json("tutor/card-state.json")?;
     let mut states: Vec<(String, FsrsCard)> = Vec::new();
     match &raw {
@@ -2579,6 +2613,81 @@ fn cards_grade(args: &Parsed, files: &Files, ctx: &Ctx) -> Option<Outcome> {
         }
         _ => return None,
     }
+    Some(states)
+}
+
+fn cards_grade(args: &Parsed, files: &Files, ctx: &Ctx) -> Option<Outcome> {
+    let id = args.text("id")?;
+    let name = args.text("rating")?;
+    let rating = match name {
+        "again" => 1,
+        "hard" => 2,
+        "good" => 3,
+        "easy" => 4,
+        _ => return None,
+    };
+    let graded = match grade_card(files, ctx, id, name, rating)? {
+        Ok(graded) => graded,
+        Err(failed) => return Some(failed),
+    };
+    let suffix = if graded.leech {
+        " (leech: suspended)"
+    } else {
+        ""
+    };
+    ok(
+        format!("{id}: {name}; next review {}{suffix}\n", graded.due_day),
+        0,
+    )
+}
+
+/// `cards.review(id, rating)` saved as Python saves it. py-fsrs
+/// fuzzes a Review interval of 3 days or more with `random()`, and a first
+/// review takes a wall-clock `card_id`: this port draws its own fuzz from
+/// the same range and takes its own wall-clock id, so the parity test
+/// compares those two fields by range and every other byte exactly.
+fn grade_card(
+    files: &Files,
+    ctx: &Ctx,
+    id: &str,
+    rating_name: &str,
+    rating: u32,
+) -> Option<Result<Graded, Outcome>> {
+    clock_ok(files)?;
+    let public = public_dir()?;
+    files.decks_ok()?;
+    files.public_ok(&public)?;
+    // Grade writes state directly. Serialize with web and Python reviews.
+    let state_path = files.root.join("tutor/card-state.json");
+    let _review = careerbrew_vault::lock::acquire_parent(&state_path).ok()?;
+    let meta = files.meta()?;
+    let reviews = files.reviews_ok()?;
+    for row in &reviews {
+        // `r["card"]` on every row, and `lapse` read as a truth value.
+        text(row, "card")?;
+    }
+    let cards = careerbrew_tutor::cards::all_cards(&files.root, &public).ok()?;
+    let Some(card) = cards.get(id) else {
+        return ctx
+            .python_key_error("cards.grade", &format!("unknown card {id}"))
+            .map(Err);
+    };
+    let topic = card.get("topic")?.as_str()?.to_owned();
+    if texts(&meta, "suspended").iter().any(|known| known == id) {
+        return ctx
+            .python_error(
+                "cards.grade",
+                "valueerror",
+                &format!("card {id} is suspended as a leech; rewrite it, then `careerbrew cards unsuspend {id}`"),
+            )
+            .map(Err);
+    }
+    let base = match lapse_base(&meta)?.and_then(|base| get(base, id)) {
+        None => None,
+        Some(Canon::Int(value)) => Some(value.to_string().parse::<i64>().ok()?),
+        Some(_) => return None,
+    };
+    let mut states = card_states(files)?;
     let now = careerbrew_tutor::now();
     let at = now.timestamp() * 1_000_000 + i64::from(now.timestamp_subsec_micros());
     let old = states
@@ -2671,9 +2780,5 @@ fn cards_grade(args: &Parsed, files: &Files, ctx: &Ctx) -> Option<Outcome> {
         .append_jsonl(&files.root.join("tutor/card-reviews.jsonl"), &[row])
         .ok()?;
     emit(&files.root, "cards.review", rating_name);
-    let suffix = if leech { " (leech: suspended)" } else { "" };
-    ok(
-        format!("{id}: {rating_name}; next review {due_day}{suffix}\n"),
-        0,
-    )
+    Some(Ok(Graded { due_day, leech }))
 }

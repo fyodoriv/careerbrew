@@ -2906,3 +2906,56 @@ fn session_list_json_on_a_terminal_matches_python() {
         "with the archive",
     );
 }
+
+#[test]
+fn live_start_and_cycle_under_a_business_grant_match_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "live-business-grant",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "work/live-sources.yaml",
+                "sources:\n- name: chat\n  kind: chat\n  adapter: file\n  required: true\n  inbox: /nonexistent/synthetic-inbox.json\n  pull: {hosts: [example.com], channels: [demo]}\n",
+            ),
+            (
+                "work/live/state.json",
+                "{\"cursors\": {}, \"cycles\": 4, \"running\": true, \"started_at\": \"2026-11-20T08:00:00Z\"}\n",
+            ),
+        ],
+    });
+    for args in [&["work", "live", "start"][..], &["work", "live", "cycle"]] {
+        assert!(assert_same(&home, args, true, "live feed with a grant"));
+    }
+}
+
+#[test]
+fn review_ask_under_a_business_grant_with_terms_matches_python() {
+    strict("2026-11-20T09:00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "review-grant-terms",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: &[
+            (
+                "work/connectors.yaml",
+                "connectors: [{kind: github, token: 'env:CB_T', user: me}]\n",
+            ),
+            ("profile.yaml", "sensitive: [hidden]\n"),
+        ],
+    });
+    with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        repo().join("tests/fixtures/http").to_str().unwrap(),
+    );
+    with_env(&mut home, "CB_T", "synthetic-not-a-token");
+    let args = [
+        "work",
+        "review-ask",
+        "https://github.com/example/shop/pull/7",
+    ];
+    let (review, _) = compare_live(&home, &args, true, "review under a grant");
+    assert!(review.stdout.contains("@ana-dev"), "{review:?}");
+}

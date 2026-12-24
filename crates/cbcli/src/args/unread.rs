@@ -108,6 +108,15 @@ mod tests {
     }
 
     #[test]
+    fn a_short_flag_and_an_attached_value_keep_the_full_name() {
+        let found = check("demo --remove-l --val=1 --yes", |args| {
+            reads_the_rest(args);
+            Some(0)
+        });
+        assert_eq!(found, ["--remove-last", "--value"]);
+    }
+
+    #[test]
     fn a_fallback_to_python_is_not_flagged() {
         assert!(check(UNDO, |_| None).is_empty());
         assert!(check(UNDO, |_| Some(UNSUPPORTED)).is_empty());

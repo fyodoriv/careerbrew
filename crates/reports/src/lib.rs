@@ -330,9 +330,10 @@ pub fn from_iso(text: &str) -> Option<(NaiveDateTime, Option<FixedOffset>)> {
 /// local zone), else the wall clock in the local zone.
 pub fn now() -> Result<DateTime<FixedOffset>> {
     let tz = local_tz()?;
-    match std::env::var("CAREERBREW_NOW") {
-        Ok(pinned) if !pinned.is_empty() => {
-            let (naive, offset) = from_iso(&pinned).ok_or("CAREERBREW_NOW is not an ISO time")?;
+    match careerbrew_vault::clock::text() {
+        Some(pinned) => {
+            let (naive, offset) = careerbrew_vault::clock::parse(&pinned)
+                .map_err(|_| "CAREERBREW_NOW is not an ISO time")?;
             Ok(match offset {
                 Some(offset) => offset
                     .from_local_datetime(&naive)
@@ -345,7 +346,7 @@ pub fn now() -> Result<DateTime<FixedOffset>> {
                     .fixed_offset(),
             })
         }
-        _ => Ok(Utc::now().with_timezone(&tz).fixed_offset()),
+        None => Ok(Utc::now().with_timezone(&tz).fixed_offset()),
     }
 }
 
@@ -377,6 +378,19 @@ pub fn resolve(path: &Path) -> PathBuf {
             _ => return absolute,
         }
     }
+}
+
+/// True for a file `all_summaries` skips: Python's `json.loads` surely fails
+/// on it, as on a half-written page.
+pub fn python_skips_json(bytes: &[u8]) -> bool {
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return true;
+    };
+    // Python reads these forms, and serde does not.
+    !["NaN", "Infinity", "\\ud", "\\uD"]
+        .iter()
+        .any(|form| text.contains(form))
+        && serde_json::from_str::<serde::de::IgnoredAny>(text).is_err()
 }
 
 /// Convert JSON into the vault value codec, for the shared event cleaner.

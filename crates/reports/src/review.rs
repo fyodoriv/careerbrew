@@ -5,13 +5,12 @@
 // `Err(())` is a refusal: Python reads the value another way.
 #![allow(clippy::result_unit_err)]
 
+use crate::charts::{Fmt, Report};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
+use careerbrew_vault::transfer::Context;
 use chrono::{DateTime, Duration, FixedOffset, NaiveDate, NaiveDateTime, TimeZone};
 use std::path::{Path, PathBuf};
-
-/// `tutor.engine.CORE_TOPICS`.
-const CORE_TOPICS: &[&str] = &["data structures", "system design", "behavioral"];
 
 /// Each metric with its value, None for no data.
 pub type Metrics = Vec<(&'static str, Option<Num>)>;
@@ -257,21 +256,20 @@ pub struct Clock {
 impl Clock {
     pub fn now(root: &Path) -> Option<Clock> {
         let local = careerbrew_tutor::local_zone(root);
-        match std::env::var("CAREERBREW_NOW") {
-            Ok(pinned) if !pinned.is_empty() => match iso(&pinned) {
-                Ok(Some(Iso::Aware(at))) => Some(Clock {
-                    at,
+        match careerbrew_vault::clock::text() {
+            Some(pinned) => match careerbrew_vault::clock::parse(&pinned).ok()? {
+                (naive, Some(offset)) => Some(Clock {
+                    at: offset.from_local_datetime(&naive).single()?,
                     zone: None,
                     local,
                 }),
-                Ok(Some(Iso::Naive(naive))) => Some(Clock {
+                (naive, None) => Some(Clock {
                     at: local.from_local_datetime(&naive).single()?.fixed_offset(),
                     zone: Some(local),
                     local,
                 }),
-                _ => None,
             },
-            _ => Some(Clock {
+            None => Some(Clock {
                 at: chrono::Utc::now().with_timezone(&local).fixed_offset(),
                 zone: Some(local),
                 local,
@@ -429,13 +427,10 @@ pub fn status(value: Option<Num>, goal: &Pairs) -> Option<&'static str> {
 
 /// `readiness` and `retention`, from the tutor's attempts and the card reviews.
 /// `repo` is the checkout Python reads.
-pub fn learning(r: &Reader, clock: &Clock, repo: &Path) -> Option<Metrics> {
+pub fn learning(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) -> Option<Metrics> {
     let root = &r.root;
     let at = clock.at;
     let mut out = Metrics::new();
-    if r.path("tutor/gap-items.yaml").exists() {
-        return None;
-    }
     let attempts = r.rows(&r.path("tutor/attempts.jsonl"))?;
     for attempt in &attempts {
         str_of(attempt, "item")?;
@@ -451,14 +446,12 @@ pub fn learning(r: &Reader, clock: &Clock, repo: &Path) -> Option<Metrics> {
     let readiness = if attempts.is_empty() {
         None
     } else {
-        let settings = or_empty_map(r.yaml(&r.path("settings.yaml"))?)?;
-        if get(&settings, "target_level").is_some() || get(&settings, "selected_team").is_some() {
-            return None;
-        }
-        let topics: Vec<String> = CORE_TOPICS.iter().map(|t| (*t).to_owned()).collect();
-        Some(Num::Float(
-            careerbrew_tutor::engine::readiness(root, repo, &[], &[], &topics, at).ok()?,
-        ))
+        let topics = careerbrew_tutor::engine::target_topics(&target_level(r, vault)?);
+        let plugins = careerbrew_setup::redaction::installed()?;
+        let knowledge = careerbrew_setup::redaction::plugin_resources(&plugins, "knowledge")?;
+        let ready =
+            careerbrew_tutor::engine::readiness(root, repo, &knowledge, &[], &topics, at).ok()?;
+        Some(Num::Float(ready))
     };
     out.push(("readiness", readiness));
 
@@ -479,6 +472,80 @@ pub fn learning(r: &Reader, clock: &Clock, repo: &Path) -> Option<Metrics> {
     ));
 
     Some(out)
+}
+
+fn charted(row: &Pairs, key: &str, width: usize) -> Option<String> {
+    Some(
+        str_of(row, key)?
+            .chars()
+            .take(width)
+            .collect::<String>()
+            .replace('T', " "),
+    )
+}
+
+/// The charts of `review.dashboard` below its two lead blocks: topic
+/// mastery, readiness and rubric scores over time, and promotion coverage.
+pub fn charts(r: &Reader, clock: &Clock, repo: &Path, page: &mut Report) -> Option<()> {
+    let root = &r.root;
+    let plugins = careerbrew_setup::redaction::installed()?;
+    let knowledge = careerbrew_setup::redaction::plugin_resources(&plugins, "knowledge")?;
+    let scores = careerbrew_tutor::engine::mastery(root, repo, &knowledge, &[], clock.at).ok()?;
+    let mut bars = careerbrew_tutor::engine::topic_order(root, repo, &knowledge)
+        .ok()?
+        .into_iter()
+        .map(|topic| Some((topic.clone(), scores.get(&topic)?.as_f64()?)))
+        .collect::<Option<Vec<_>>>()?;
+    bars.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let percent = Fmt::parse("{:.0%}")?;
+    page.bars(
+        "Topic mastery (retrievability \u{d7} last rubric score)",
+        &bars,
+        1.0,
+        percent,
+    );
+    let series = |file: &str, key: &str, width: usize| {
+        r.rows(&r.path(file))?
+            .iter()
+            .map(|row| Some((charted(row, "at", width)?, need_number(get(row, key))?.f())))
+            .collect::<Option<Vec<_>>>()
+    };
+    page.line(
+        "Readiness over time (all topics)",
+        &series("tutor/readiness.jsonl", "readiness", 16)?,
+        1.0,
+        percent,
+    );
+    page.line(
+        "Rubric score per attempt",
+        &series("tutor/attempts.jsonl", "score", 16)?,
+        1.0,
+        percent,
+    );
+    let mut promo = Vec::new();
+    for row in r.rows(&r.path("metrics.jsonl"))? {
+        if str_of(&row, "metric") == Some("promo_coverage") {
+            let day = str_of(&row, "at")?.chars().take(10).collect();
+            promo.push((day, need_number(get(&row, "value"))?.f()));
+        }
+    }
+    page.line("Promotion coverage over time", &promo, 1.0, percent);
+    Some(())
+}
+
+/// `config.get("target_level")`: the saved value, then the team layer's.
+fn target_level(r: &Reader, vault: &Context) -> Option<String> {
+    let settings = or_empty_map(r.yaml(&r.path("settings.yaml"))?)?;
+    let layers =
+        careerbrew_setup::team_settings::layers(vault, get(&settings, "selected_team"), false)
+            .ok()?;
+    let layered = layers.get("target_level").map(|(value, _)| value);
+    match get(&settings, "target_level").or(layered) {
+        // The default level, `senior`, adds no staff topic.
+        None => Some("senior".to_owned()),
+        Some(Canon::Str(level)) => Some(level.clone()),
+        Some(_) => None,
+    }
 }
 
 /// `promo_coverage`, `gap_closure`, `estimate_ratio` and

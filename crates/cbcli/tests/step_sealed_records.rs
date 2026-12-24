@@ -153,6 +153,13 @@ fn an_unreadable_record_stays_intact() {
                     assert_eq!(got.files, want.files, "{args:?}");
                     assert_eq!(got.events, want.events, "{args:?}");
                 }
+            } else if args[0] == "review" {
+                assert_eq!(got.code, Some(1), "{args:?}");
+                assert!(
+                    got.stdout.starts_with("error: The review cannot be built"),
+                    "{}",
+                    got.stdout
+                );
             } else {
                 assert_eq!(got.code, Some(64), "{args:?}");
                 assert!(got.stdout.is_empty() && got.events.is_empty());

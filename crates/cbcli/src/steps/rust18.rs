@@ -51,9 +51,8 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let reads_team = name == "work.standup"
-        || (name == "day.log" && !args.flag("list") && args.text("date").is_none());
-    if !same_repo() || (reads_team && ctx.team_defaults_present()) {
+    if !same_repo() || (matches!(name, "day.log" | "work.standup") && ctx.incomplete_feed_plugins())
+    {
         return None;
     }
     let terms = ctx.say_terms()?;
@@ -700,42 +699,13 @@ fn py_estimate(task: &Map) -> Option<f64> {
     })
 }
 
-/// Days since 1970-01-01 for a strict `YYYY-MM-DD`, or Some(None) for a date
-/// of that shape that does not exist (`date.fromisoformat` raises, which
-/// `rank` reads as no due date). None for another shape.
-fn civil_days(text: &str) -> Option<Option<i64>> {
-    let b = text.as_bytes();
-    if b.len() != 10
-        || b[4] != b'-'
-        || b[7] != b'-'
-        || ![0, 1, 2, 3, 5, 6, 8, 9]
-            .iter()
-            .all(|&i| b[i].is_ascii_digit())
-    {
-        return None;
-    }
-    let year: i64 = text[0..4].parse().ok()?;
-    let month: i64 = text[5..7].parse().ok()?;
-    let day: i64 = text[8..10].parse().ok()?;
-    let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
-    let last = match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 if leap => 29,
-        2 => 28,
-        _ => return Some(None),
-    };
-    if year < 1 || day < 1 || day > last {
-        return Some(None);
-    }
-    // Howard Hinnant's days_from_civil.
-    let y = if month <= 2 { year - 1 } else { year };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let mp = (month + 9) % 12;
-    let doy = (153 * mp + 2) / 5 + day - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    Some(Some(era * 146_097 + doe - 719_468))
+/// Days since 1970-01-01 for the ISO dates Python accepts.
+fn civil_days(text: &str) -> Option<i64> {
+    use chrono::Datelike;
+    let date = super::rust16::iso_date(text)?
+        .parse::<chrono::NaiveDate>()
+        .ok()?;
+    Some(i64::from(date.num_days_from_ce()) - 719_163)
 }
 
 /// One ranked task: its id, score, promotion bonus and estimate.
@@ -763,12 +733,6 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
     use careerbrew_projects::{project_priority, projects};
     let settings = read_map_yaml(&ctx.root.join("settings.yaml"))?;
     let layers = ctx.team_layers()?;
-    if layers
-        .keys()
-        .any(|key| !matches!(key.as_str(), "project_priority" | "ladder" | "target_level"))
-    {
-        return None;
-    }
     let priority = settings.get("project_priority").cloned().or_else(|| {
         layers
             .get("project_priority")
@@ -791,23 +755,26 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
     };
     let lid = target(ctx)?.0;
     let day = when::strftime(&py_now(ctx)?, "%Y-%m-%d");
-    let today = civil_days(&day)??;
+    let today = civil_days(&day)?;
     let push = careerbrew_projects::growth::push(&ctx.root, day.parse().ok()?).ok()?;
     let top = py_max(gaps.iter().map(|(_, p)| *p));
     let top = if top == 0.0 { 1.0 } else { top };
     let file = read_map_yaml(&ctx.root.join("work").join("tasks.yaml"))?;
-    let tasks = match file.get("tasks") {
+    let mut tasks = match file.get("tasks") {
         None => Vec::new(),
         Some(value) => value.as_array()?.clone(),
     };
     let mut out = Vec::new();
     let mut soon = Vec::new();
-    for task_value in &tasks {
-        let task = task_value.as_object()?;
-        // `_migrate` rewrites an old `link`; that path stays Python.
-        if task.contains_key("link") {
+    for task_value in &mut tasks {
+        if task_value
+            .get("link")
+            .is_some_and(|link| !(link.is_null() || link.is_string()))
+        {
             return None;
         }
+        careerbrew_projects::priorities::migrate_link(task_value);
+        let task = task_value.as_object()?;
         let open = match task.get("status") {
             None => true,
             Some(value) => value.as_str() == Some("open"),
@@ -836,10 +803,9 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
         if let Some(due) = task.get("due") {
             if careerbrew_career::truthy(Some(due)) {
                 let days = match due.as_str() {
-                    Some(text) => civil_days(text)?,
-                    // `str(True)` never parses; a number may (`20261120`).
-                    None if due.is_boolean() => None,
-                    None => return None,
+                    Some(text) => civil_days(text),
+                    None if due.is_i64() || due.is_u64() => civil_days(&due.to_string()),
+                    None => None,
                 };
                 if days.is_some_and(|d| d - today <= 2) {
                     urgency += 3.0;
@@ -1111,7 +1077,44 @@ fn standup_dir_ok(path: &Path) -> Option<()> {
 /// (with `saves`, which the shared row has no field for).
 fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let started = std::time::Instant::now();
-    let (stdout, code, _) = standup_report(args, ctx, terms)?;
+    let streams = ["rows", "talk", "extra", "proof"]
+        .into_iter()
+        .filter(|key| args.text(key) == Some("-"))
+        .count();
+    let (stdout, code) = if streams > 1 {
+        (
+            super::say_text(
+                "only one of --rows, --talk, --extra, and --proof can read stdin (-); pass the others as files",
+                terms,
+            ),
+            2,
+        )
+    } else {
+        let mut bytes = Vec::new();
+        let input = if streams == 1 {
+            use std::io::Read;
+            if std::io::stdin().read_to_end(&mut bytes).is_err() {
+                return super::said(
+                    super::rust16::fail(
+                        "could not read standup stdin; pass an input file and retry",
+                        "US-110",
+                    ),
+                    terms,
+                    super::Said::One,
+                );
+            }
+            Some(bytes.as_slice())
+        } else {
+            None
+        };
+        match standup_report(args, ctx, terms, input) {
+            Some((stdout, code, _)) => (stdout, code),
+            None if input.is_some() && !careerbrew_vault::write_mark::started() => {
+                return standup_handover(args, ctx, terms, &bytes);
+            }
+            None => return None,
+        }
+    };
     let ms = started.elapsed().as_millis().to_string();
     let quote = |text: &str| {
         let mut out = String::new();
@@ -1137,12 +1140,72 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     })
 }
 
+/// Replay a consumed stream only when the native report has written nothing.
+fn standup_handover(args: &Parsed, ctx: &Ctx, terms: &[String], input: &[u8]) -> Option<Outcome> {
+    use std::io::ErrorKind;
+    use std::process::{Command, Stdio};
+
+    let delegate = || {
+        let python = super::rust28a::checkout_python()?;
+        let mut command = Command::new(python);
+        command.args(["-m", "careerbrew", "work", "standup"]);
+        for (key, flag) in [
+            ("rows", "--rows"),
+            ("talk", "--talk"),
+            ("extra", "--extra"),
+            ("proof", "--proof"),
+        ] {
+            if let Some(text) = given(args, key) {
+                command.arg(format!("{flag}={text}"));
+            }
+        }
+        if args.flag("show") {
+            command.arg("--show");
+        }
+        let mut child = command
+            .env("CAREERBREW_NATIVE", "off")
+            .env("CAREERBREW_HOME", &ctx.root)
+            .stdin(Stdio::piped())
+            .spawn()
+            .ok()?;
+        if let Some(mut stdin) = child.stdin.take() {
+            let sent = stdin.write_all(input);
+            if sent.is_err_and(|error| error.kind() != ErrorKind::BrokenPipe) {
+                let _ = child.wait();
+                return None;
+            }
+        }
+        let status = child.wait().ok()?;
+        Some(Outcome {
+            stdout: String::new(),
+            stderr: String::new(),
+            code: status.code().unwrap_or(1),
+            emit_event: false,
+        })
+    };
+    delegate().or_else(|| {
+        super::said(
+            super::rust16::fail(
+                "could not use standup stdin; pass an input file and retry",
+                "US-110",
+            ),
+            terms,
+            super::Said::One,
+        )
+    })
+}
+
 pub(super) fn publish_live_standup(ctx: &Ctx, terms: &[String]) -> Option<usize> {
-    let (_, code, rows) = standup_report(&Parsed::default(), ctx, terms)?;
+    let (_, code, rows) = standup_report(&Parsed::default(), ctx, terms, None)?;
     (code == 0).then_some(rows)
 }
 
-fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String, i32, usize)> {
+fn standup_report(
+    args: &Parsed,
+    ctx: &Ctx,
+    terms: &[String],
+    stdin: Option<&[u8]>,
+) -> Option<(String, i32, usize)> {
     // `--show` adds row titles when the current output can show business text.
     let show = ctx.business_visibility()?;
     if show && !super::unowned::utf8_stdout() {
@@ -1151,11 +1214,18 @@ fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String,
     let mut inputs = serde_json::json!({});
     for key in ["rows", "talk", "extra", "proof"] {
         if let Some(name) = given(args, key) {
-            let path = crate::events::expand_user(name, std::env::var("HOME").ok())?;
-            if name == "-" || !Path::new(&path).is_file() {
-                return None;
-            }
-            let text = std::fs::read_to_string(path).ok()?;
+            let text = if name == "-" {
+                std::str::from_utf8(stdin?)
+                    .ok()?
+                    .replace("\r\n", "\n")
+                    .replace('\r', "\n")
+            } else {
+                let path = crate::events::expand_user(name, std::env::var("HOME").ok())?;
+                if !Path::new(&path).is_file() {
+                    return None;
+                }
+                std::fs::read_to_string(path).ok()?
+            };
             // JSON is also YAML. Use the same loader for both input forms.
             let data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
             if !super::rust16::plain_canon(&data) {
@@ -1514,36 +1584,7 @@ fn day_dir(ctx: &Ctx) -> Option<(std::path::PathBuf, bool)> {
         .then_some((dir, true))
 }
 
-/// `date.fromisoformat` for the plain `YYYY-MM-DD` form of a valid date
-/// only; any other form Python may read (or reject) goes to Python.
-fn iso_day(text: &str) -> Option<()> {
-    let b = text.as_bytes();
-    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
-        return None;
-    }
-    if ![0..4, 5..7, 8..10]
-        .into_iter()
-        .all(|r| b[r].iter().all(u8::is_ascii_digit))
-    {
-        return None;
-    }
-    let year: u32 = text[0..4].parse().ok()?;
-    let month: u32 = text[5..7].parse().ok()?;
-    let day: u32 = text[8..10].parse().ok()?;
-    let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
-    let last = match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 if leap => 29,
-        2 => 28,
-        _ => return None,
-    };
-    (year >= 1 && (1..=last).contains(&day)).then_some(())
-}
-
-/// `daylog.history()`: the kept log days, newest first, at most 60. A name
-/// Python could match or print differently (not UTF-8, a control character,
-/// a case variant of the pattern, a symlink) goes to Python.
+/// The newest kept log dates. Refuse names Python could read differently.
 pub(super) fn log_history(dir: &Path) -> Option<Vec<String>> {
     let mut days = Vec::new();
     for entry in std::fs::read_dir(dir).ok()? {
@@ -1572,16 +1613,10 @@ pub(super) fn log_history(dir: &Path) -> Option<Vec<String>> {
     Some(days)
 }
 
-/// `day log`: only `--list`, and `--date` for a day whose log is already
-/// kept (no rebuild: `daylog.save` builds the plan and stays Python). With
-/// `--show`, a kept log uses the active terminal or plugin policy.
+/// Read a saved log for an explicit date, or build it when it is missing.
 fn day_log(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let (dir, there) = day_dir(ctx)?;
-    let visible = !args.flag("list") && args.flag("show") && ctx.business_visibility()?;
-    if visible && !super::unowned::utf8_stdout() {
-        return None;
-    }
     let out = if args.flag("list") {
         args.accept(&["date", "show"]); // The list has dates only.
         let days = if there {
@@ -1589,64 +1624,81 @@ fn day_log(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         } else {
             Vec::new()
         };
-        let mut out = format!("{} kept log(s)", days.len());
+        let mut line = format!("{} kept log(s)", days.len());
         if !days.is_empty() {
             let head: Vec<&str> = days.iter().take(14).map(String::as_str).collect();
-            out.push_str(": ");
-            out.push_str(&head.join(", "));
+            line.push_str(": ");
+            line.push_str(&head.join(", "));
         }
-        out.push('\n');
-        out
-    } else if args.text("date").is_none() {
-        let (mut line, text) = super::rust28c::log_today(ctx)?;
-        let Some(text) = text else {
-            return Some(Outcome {
-                stdout: if line.is_empty() {
-                    super::say_text("error: could not save today's log (breaks US-59)", terms)
-                } else {
-                    crate::say_lines(&line, terms)
-                },
-                stderr: String::new(),
-                code: 1,
-                emit_event: true,
-            });
+        std::fs::create_dir_all(&dir).ok()?;
+        super::say_text(&line, terms)
+    } else {
+        let requested = match given(args, "date") {
+            Some(text) => Some(
+                super::rust16::iso_date(text)?
+                    .parse::<chrono::NaiveDate>()
+                    .ok()?,
+            ),
+            None => None,
         };
-        if visible {
-            line = crate::say_lines(&line, terms);
-            line.push_str(&super::say_text(&text, terms));
-        } else if args.flag("show") {
-            line.push_str("log text hidden: stdout is not a terminal and no plugin policy allows agents to read business data (open it in the web app)\n");
+        let show = args.flag("show") && ctx.business_visibility()?;
+        if show && !super::unowned::utf8_stdout() {
+            return None;
+        }
+        let kept = if let Some(day) = requested {
+            let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
+            let path = dir.join(format!("log-{day}.md"));
+            match store_ctx.store().read_text_nofollow(&path, false) {
+                Ok(text) => Some(text),
+                Err(careerbrew_vault::atomic::StoreError::Io(error))
+                    if error.kind() == std::io::ErrorKind::NotFound =>
+                {
+                    None
+                }
+                Err(_) => {
+                    return super::said(
+                        super::rust16::fail(
+                            "cannot read the saved day log; restore it from a good backup",
+                            "US-59",
+                        ),
+                        terms,
+                        super::Said::One,
+                    );
+                }
+            }
+        } else {
+            None
+        };
+        let mut line = if let Some(text) = kept {
+            if show {
+                super::say_text(&text, terms)
+            } else {
+                String::new()
+            }
+        } else {
+            let (line, saved) = super::rust28c::rebuild_log(ctx, requested, show, terms)?;
+            if !saved {
+                return Some(Outcome {
+                    stdout: if line.is_empty() {
+                        "error: could not save today's log (breaks US-59)\n".into()
+                    } else {
+                        line
+                    },
+                    stderr: String::new(),
+                    code: 1,
+                    emit_event: true,
+                });
+            }
+            line
+        };
+        if args.flag("show") && !show {
+            line.push_str(&super::say_text(
+                "log text hidden: stdout is not a terminal and no plugin policy allows agents to read business data (open it in the web app)",
+                terms,
+            ));
         }
         line
-    } else {
-        let date = args.text("date")?;
-        iso_day(date)?;
-        if !there {
-            return None;
-        }
-        let path = dir.join(format!("log-{date}.md"));
-        if !path.exists() {
-            return None;
-        }
-        let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
-        let text = store_ctx.store().read_text(&path, None, false).ok()??;
-        if visible {
-            super::say_text(&text, terms)
-        } else if args.flag("show") {
-            "log text hidden: stdout is not a terminal and no plugin policy allows agents to read business data (open it in the web app)\n".to_owned()
-        } else {
-            String::new()
-        }
     };
-    let out = if !visible {
-        crate::say_lines(&out, terms)
-    } else {
-        out
-    };
-    // A new log already created the folder. Never refuse after saving it.
-    if args.flag("list") || args.text("date").is_some() {
-        std::fs::create_dir_all(&dir).ok()?;
-    }
     let quote = |text: &str| {
         let mut out = String::new();
         crate::render::py_string(text, &mut out);

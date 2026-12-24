@@ -1,12 +1,12 @@
 //! CLI dispatch for a watch pass, a catch-up claim, and the self-rearming loop.
 
 use super::{
-    check_wrap_clock, fail, out, pin_clock, pin_local_clock, read_loop_store, restore_now,
-    team_work_hours, Value,
+    add_team_hours, check_wrap_clock, fail, out, pin_clock, pin_local_clock, read_loop_store,
+    restore_now, Value,
 };
 use crate::args::Parsed;
-use crate::steps::rust15::end_first::{clock_end, Wrap};
-use crate::steps::{rust15, say_text, Ctx};
+use crate::steps::rust15::end_first::{clock_end, clock_end_ready, records_readable, Wrap};
+use crate::steps::{rust14, rust15, say_text, Ctx};
 use crate::Outcome;
 use careerbrew_workexec::{end, error, now, watch, Result};
 use serde_json::json;
@@ -19,15 +19,64 @@ use std::time::{Duration, Instant};
 struct Prepared {
     steps: Vec<Value>,
     prior: String,
-    live: Value,
+    live: Feed,
     native_wrap: bool,
+    reviews: Option<rust15::ReviewAsks>,
+}
+
+pub(super) const DAMAGED_DAY: &str =
+    "a saved day, handoff or session record cannot be read, so restore it from a good backup.";
+
+/// A damaged record or a special path, refused before the pass writes.
+fn refusal(ctx: &Ctx, settings: &Value) -> Option<&'static str> {
+    let state = careerbrew_setup::value::from_canon(&read_loop_store(&ctx.root)?);
+    let odd_passes = state["passes"]
+        .as_array()
+        .is_some_and(|passes| passes.iter().any(|seconds| !seconds.is_number()));
+    let odd_claim = state
+        .get("catchup")
+        .is_some_and(|claim| careerbrew_projects::truthy(Some(claim)) && !claim.is_object());
+    if odd_passes || odd_claim {
+        return Some(
+            "the saved loop record is damaged, so restore day/loops.json from a good backup.",
+        );
+    }
+    let at = now();
+    let day = at.date_naive();
+    if records_readable(&ctx.root, day, false) == Some(false) {
+        return Some(DAMAGED_DAY);
+    }
+    // The other two records are read only when a wrap-up is due.
+    let due = end::times(&ctx.root, at).is_ok_and(|(wrap, _)| at >= wrap)
+        && matches!(end::phase(&ctx.root, at), Ok(phase) if !matches!(phase, "held" | "ended"))
+        && careerbrew_workexec::day_data(&ctx.root, day)
+            .is_ok_and(|data| !careerbrew_projects::truthy(data.get("wrapup")));
+    if due && records_readable(&ctx.root, day, true) == Some(false) {
+        return Some(DAMAGED_DAY);
+    }
+    let other_home = |input: &Value| {
+        let input = input.as_str().unwrap_or_default();
+        ["file:", "repo:"].iter().any(|kind| {
+            input
+                .strip_prefix(kind)
+                .is_some_and(|path| path.starts_with('~') && path != "~" && !path.starts_with("~/"))
+        })
+    };
+    let named = settings["work_steps"].as_array().is_some_and(|steps| {
+        steps
+            .iter()
+            .filter_map(|step| step["watch"].as_array())
+            .flatten()
+            .any(other_home)
+    });
+    named.then_some(
+        "a watch path uses another account's home folder, so use an absolute path in work_steps.",
+    )
 }
 
 /// Read all capabilities before the loop record or a catch-up claim can change.
-fn prepare(ctx: &Ctx, settings: &Value) -> Option<Prepared> {
-    if team_work_hours(ctx)? {
-        return None;
-    }
+/// None hands over. `Err` is a final refusal.
+fn prepare(ctx: &Ctx, settings: &Value) -> Option<std::result::Result<Prepared, Outcome>> {
     let root = ctx.root.as_path();
     let state = read_loop_store(root)?;
     let state = careerbrew_setup::value::from_canon(&state);
@@ -47,17 +96,17 @@ fn prepare(ctx: &Ctx, settings: &Value) -> Option<Prepared> {
     let phase = end::phase(root, at).ok()?;
     let (wrap, close) = end::times(root, at).ok()?;
     let mut native_wrap = false;
+    let mut also_ends = false;
     if !matches!(phase, "held" | "ended") {
         let wrapped = careerbrew_projects::truthy(data.get("wrapup"));
-        if at >= close && !wrapped {
-            return None;
-        }
         if at >= wrap && !wrapped {
             Wrap::prepare(ctx, at)?;
+            // Past the end time the same pass also ends the day.
+            also_ends = at >= close;
             native_wrap = true;
         }
     }
-    let live = stopped_feed(root).ok()?;
+    let live = feed(ctx)?;
 
     let configured = settings.get("work_steps").cloned().unwrap_or(Value::Null);
     let timeout = match settings.get("work_step_timeout") {
@@ -83,6 +132,7 @@ fn prepare(ctx: &Ctx, settings: &Value) -> Option<Prepared> {
         }
     }
     let (steps, _) = careerbrew_workday::stages::build(&found, &late).ok()?;
+    let mut reviews = None;
     for step in &steps {
         let watches = step["watch"].as_array()?;
         if watches.iter().any(|item| {
@@ -95,10 +145,11 @@ fn prepare(ctx: &Ctx, settings: &Value) -> Option<Prepared> {
         }) {
             return None;
         }
-        if step["review_ask_cycle"].is_string()
+        if reviews.is_none()
+            && step["review_ask_cycle"].is_string()
             && careerbrew_workexec::gate::may_run(root, step["from"].as_str()?).ok()?
         {
-            return None;
+            reviews = Some(rust15::ReviewAsks::prepare(ctx)?);
         }
     }
     let work_days = match settings.get("work_days") {
@@ -115,12 +166,20 @@ fn prepare(ctx: &Ctx, settings: &Value) -> Option<Prepared> {
         .find(|d| work_days.contains(&u64::from(d.weekday().num_days_from_monday())))
         .or_else(|| day.pred_opt())?
         .to_string();
-    Some(Prepared {
+    // Last: this check can refresh a sign-in, so nothing after it may hand over.
+    if also_ends {
+        let ready = clock_end_ready(ctx, pages(settings))?;
+        if ready.code != 0 {
+            return Some(Err(ready));
+        }
+    }
+    Some(Ok(Prepared {
         steps,
         prior,
         live,
         native_wrap,
-    })
+        reviews,
+    }))
 }
 
 fn unavailable() -> careerbrew_workexec::ProjectError {
@@ -130,13 +189,48 @@ fn unavailable() -> careerbrew_workexec::ProjectError {
     )
 }
 
-fn stopped_feed(root: &Path) -> Result<Value> {
-    let state = careerbrew_live::live::state(root).map_err(|_| unavailable())?;
-    if careerbrew_projects::truthy(state.get("running")) {
-        return Err(unavailable());
-    }
+/// The live feed of one pass: its health when stopped, or a cycle to run.
+enum Feed {
+    Stopped(Value),
+    Running { terms: Vec<String>, show: bool },
+}
+
+fn pages(settings: &Value) -> bool {
+    settings.get("run_pages").and_then(Value::as_bool) != Some(false)
+}
+
+fn health_status(root: &Path) -> Result<&'static str> {
     let health = careerbrew_live::health::snapshot(root).map_err(|_| unavailable())?;
-    Ok(json!({"status": if health["status"] == "healthy" { "ok" } else { "failed" }}))
+    Ok(if health["status"] == "healthy" {
+        "ok"
+    } else {
+        "failed"
+    })
+}
+
+/// Read before any write.
+fn feed(ctx: &Ctx) -> Option<Feed> {
+    let root = ctx.root.as_path();
+    let state = careerbrew_live::live::state(root).ok()?;
+    if careerbrew_projects::truthy(state.get("running")) {
+        let terms = ctx.say_terms()?;
+        let show = rust14::live_ready(ctx, &terms)?.show;
+        return Some(Feed::Running { terms, show });
+    }
+    Some(Feed::Stopped(json!({"status": health_status(root).ok()?})))
+}
+
+/// `watch._live_cycle`: a cycle that fails is a result of the pass.
+fn live_result(ctx: &Ctx, feed: Feed) -> Result<Value> {
+    let (terms, show) = match feed {
+        Feed::Stopped(health) => return Ok(health),
+        Feed::Running { terms, show } => (terms, show),
+    };
+    Ok(match rust14::run_live(ctx, &terms, show) {
+        Ok(_) => json!({"status": health_status(&ctx.root)?}),
+        Err(error) if error.message.contains("another live cycle") => json!({"status": "skipped"}),
+        Err(_) => json!({"status": "failed"}),
+    })
 }
 
 impl Prepared {
@@ -150,12 +244,12 @@ impl Prepared {
                 rust15::lock_plan_inputs(root, &self.prior).ok_or_else(unavailable)?;
                 Ok(watch::PassInputs {
                     steps: &self.steps,
-                    live: self.live,
+                    live: live_result(ctx, self.live)?,
                 })
             },
             &mut || start.elapsed().as_secs_f64(),
             &mut |command, timeout| {
-                let pass_pin = std::env::var("CAREERBREW_NOW").ok();
+                let pass_pin = careerbrew_vault::clock::read().ok();
                 restore_now(pin);
                 let got = watch::run_cycle(command, timeout);
                 restore_now(pass_pin.as_deref());
@@ -176,6 +270,11 @@ impl Prepared {
                     at
                 },
                 tick: &mut || tick(ctx, pin, self.native_wrap),
+                review: Some(&mut |step, seconds| {
+                    self.reviews
+                        .as_ref()
+                        .is_some_and(|reviews| reviews.run(ctx, step, seconds))
+                }),
             },
         )
     }
@@ -194,7 +293,7 @@ fn legacy_watch(action: &str, value: &str) -> Result<Command> {
 /// step under the pass lock, leaving the completed cycles and claim alone.
 fn tick(ctx: &Ctx, pin: Option<&str>, native_wrap: bool) -> Result<Value> {
     let root = ctx.root.as_path();
-    let receipt_clock = std::env::var("CAREERBREW_NOW").ok();
+    let receipt_clock = careerbrew_vault::clock::read().ok();
     restore_now(pin);
     let stamp = if let Some(settings) = pin_clock(root) {
         let at = now();
@@ -202,17 +301,35 @@ fn tick(ctx: &Ctx, pin: Option<&str>, native_wrap: bool) -> Result<Value> {
             Err(error) if error.class == "NotPorted" => {
                 let (starts, ends) = end::times(root, at)?;
                 let wrapped = careerbrew_workexec::day_data(root, at.date_naive())?;
-                if at >= ends && careerbrew_projects::truthy(wrapped.get("wrapup")) {
-                    let pages = settings.get("run_pages").and_then(Value::as_bool) != Some(false);
-                    if let Some(result) = clock_end(ctx, pages)? {
+                let late = native_wrap && at >= ends;
+                if at >= ends && (late || careerbrew_projects::truthy(wrapped.get("wrapup"))) {
+                    let started = std::cell::RefCell::new(None);
+                    let first = || {
+                        let done = Wrap::prepare(ctx, at)
+                            .and_then(|wrap| wrap.start(root, at, starts).ok().flatten());
+                        let ok = done.is_some();
+                        *started.borrow_mut() = done;
+                        ok
+                    };
+                    let first: Option<&dyn Fn() -> bool> = if late { Some(&first) } else { None };
+                    if let Some(result) = clock_end(ctx, pages(&settings), first) {
                         if result.code != 0 {
                             return Err(unavailable());
                         }
-                        return Ok(json!({
-                            "phase": "ended", "started": false, "reminded": "", "ended": true,
-                            "wrap_at": careerbrew_workexec::iso_minutes(&starts),
-                            "end_at": careerbrew_workexec::iso_minutes(&ends),
-                        }));
+                        let mut ended = started.take().unwrap_or_else(|| {
+                            json!({
+                                "started": false, "reminded": "",
+                                "wrap_at": careerbrew_workexec::iso_minutes(&starts),
+                                "end_at": careerbrew_workexec::iso_minutes(&ends),
+                            })
+                        });
+                        ended["phase"] = json!("ended");
+                        ended["ended"] = json!(true);
+                        return Ok(ended);
+                    }
+                    // A wrap-up that is saved must not run again in Python.
+                    if started.borrow().is_some() {
+                        return Err(unavailable());
                     }
                 }
                 if native_wrap && at < ends {
@@ -262,7 +379,14 @@ pub(super) fn run(
 ) -> Option<Outcome> {
     let root = ctx.root.as_path();
     let action = args.text("action")?;
-    let prepared = prepare(ctx, settings)?;
+    if let Some(message) = refusal(ctx, settings) {
+        let failed = fail(message, "US-103");
+        return Some(out(say_text(failed.stdout.trim_end(), terms), 2));
+    }
+    let prepared = match prepare(ctx, settings)? {
+        Ok(prepared) => prepared,
+        Err(stop) => return Some(stop),
+    };
     let result = match action {
         "pass" => prepared.pass(ctx, pin, true),
         "catch-up" => watch::catch_up_with(root, || prepared.pass(ctx, pin, false)),
@@ -279,8 +403,13 @@ pub(super) fn run(
                 {
                     return Ok(json!({"status": "ended"}));
                 }
+                let settings = settings.and_then(|mut settings| {
+                    add_team_hours(ctx, &mut settings)?;
+                    Some(settings)
+                });
                 match settings.and_then(|settings| prepare(ctx, &settings)) {
-                    Some(next) => next.pass(ctx, pin, false),
+                    Some(Ok(next)) => next.pass(ctx, pin, false),
+                    Some(Err(_)) => Err(unavailable()),
                     None => resume(count, pin),
                 }
             },

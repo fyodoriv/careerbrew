@@ -311,9 +311,7 @@ fn saved_project(snapshot: &Snapshot<'_>, id: &str, bet: &Pairs) -> Option<Proje
         None => None,
     };
     let local = if exists {
-        let fixed = std::env::var("CAREERBREW_NOW")
-            .ok()
-            .is_some_and(|pin| DateTime::parse_from_rfc3339(&pin).is_ok());
+        let fixed = careerbrew_vault::clock::aware().is_some();
         let zone = if fixed {
             None
         } else {

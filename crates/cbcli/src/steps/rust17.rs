@@ -72,7 +72,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         "work.promise.list" => logged(
             "work.promise",
-            printed(promise_list(args, ctx)?, &terms, json, Said::Unknown)?,
+            promise_list(args, ctx, &terms)?,
             ctx,
             started,
         ),
@@ -522,7 +522,7 @@ fn row_of(name: &str, project: &Canon, today: &str, show: bool) -> Option<Option
     }))
 }
 
-fn promise_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn promise_list(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if super::rust28c::plugin_folder_missing(ctx) {
         return None;
     }
@@ -536,13 +536,13 @@ fn promise_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let root = ctx.root.as_path();
-    pin_clock(root)?;
+    super::rust16::pin_local_clock(root)?;
     let today = careerbrew_workday::today().to_string();
     let include_closed = args.flag("all");
     let context = store_of()?;
     let data = context
         .store()
-        .read_yaml(&root.join("work/projects.yaml"), Canon::Null, true)
+        .read_yaml(&root.join("work/projects.yaml"), Canon::Null, false)
         .ok()?;
     let projects: &[(Canon, Canon)] = match &data {
         Canon::Map(top) => {
@@ -633,15 +633,15 @@ fn promise_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return Some(out(stdout, 0));
     }
     if rows.is_empty() {
-        return Some(out("promises: none open\n".to_owned(), 0));
+        return Some(out(super::say_text("promises: none open", terms), 0));
     }
     let open = rows.iter().filter(|r| r.closed.is_empty()).count();
     let overdue = rows.iter().filter(|r| r.overdue).count();
-    stdout.push_str(&format!("promises: {open} open"));
+    let mut summary = format!("promises: {open} open");
     if overdue > 0 {
-        stdout.push_str(&format!(", {overdue} overdue"));
+        summary.push_str(&format!(", {overdue} overdue"));
     }
-    stdout.push('\n');
+    stdout.push_str(&super::say_text(&summary, terms));
     for r in &rows {
         let when = if r.due.is_empty() {
             String::new()
@@ -668,11 +668,8 @@ fn promise_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         } else {
             String::new()
         };
-        // A stored line break would split one `say` text into two.
-        if show && [what, &to].iter().any(|t| t.chars().any(char::is_control)) {
-            return None;
-        }
-        stdout.push_str(&format!("- {}{when}: {what}{to}{state}{url}\n", r.name));
+        let line = format!("- {}{when}: {what}{to}{state}{url}", r.name);
+        stdout.push_str(&super::say_text(&line, terms));
     }
     Some(out(stdout, 0))
 }
@@ -827,7 +824,7 @@ fn records(root: &std::path::Path) -> Option<Vec<(String, Canon)>> {
     let context = store_of()?;
     let data = context
         .store()
-        .read_yaml(&root.join("work/projects.yaml"), Canon::Null, true)
+        .read_yaml(&root.join("work/projects.yaml"), Canon::Null, false)
         .ok()?;
     let projects: Vec<(Canon, Canon)> = match &data {
         Canon::Map(top) => {
@@ -1551,8 +1548,13 @@ mod learnw {
                 failed => failed,
             },
             "learn.tour.add" => tour_add(args, ctx)?,
-            "learn.replay.list" | "learn.replay.start" => no_repo(args, ctx)?,
-            "learn.replay.check" => no_task(args, ctx)?,
+            // Each line is one text, redacted inside.
+            "learn.replay.list" | "learn.replay.start" | "learn.replay.check" => {
+                match replay_step(name, args, ctx, &terms)? {
+                    failed if failed.code == 2 => failed,
+                    ran => return Some(ran),
+                }
+            }
             _ => return None,
         };
         // One `say` text: a note after a write, or an `error:` line.
@@ -1820,7 +1822,7 @@ mod learnw {
     /// environment put back: the stamp, and the stamps one and seven days
     /// later (`isoformat(timespec="seconds")` in UTC).
     fn stamps(root: &Path) -> Option<[String; 3]> {
-        let pin = std::env::var("CAREERBREW_NOW").ok();
+        let pin = careerbrew_vault::clock::read().ok();
         let ok = pin_clock(root).is_some();
         let at = careerbrew_learn::now();
         match &pin {
@@ -1894,10 +1896,6 @@ mod learnw {
         {
             return None;
         }
-        // Every other mode grades a spaced-review card (FSRS): Python.
-        if mode != "pretest" {
-            return None;
-        }
         let seconds = match args.get("seconds") {
             Arg::Missing => Canon::Null,
             Arg::Int(n) => Canon::Int((*n).into()),
@@ -1969,6 +1967,24 @@ mod learnw {
                     str_of(p, "level")?,
                 ]);
             }
+        }
+        // Every other mode also grades a spaced-review card (FSRS).
+        if mode != "pretest" {
+            let graded = Graded {
+                project,
+                concept,
+                result,
+                confidence,
+                level,
+                mode,
+                kind,
+                seconds: match seconds {
+                    Canon::Int(n) => Some(i64::try_from(n).ok()?),
+                    _ => None,
+                },
+            };
+            touch_dirs(root, std::slice::from_ref(&folder))?;
+            return graded_answer(ctx, &graded);
         }
         rows.push([mode, result, confidence, level]);
         let is_mastered = mastered(&rows)?;
@@ -2045,8 +2061,10 @@ mod learnw {
 
     fn start(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         let project = args.text("project")?;
-        // A repo source asks git for its commit: Python.
-        if !args.list("repo").is_empty() || !plain_text(project) {
+        if !args.list("repo").is_empty() {
+            return start_with_repo(args, ctx, terms);
+        }
+        if !plain_text(project) {
             return None;
         }
         let consume = args.flag("consume");
@@ -2572,64 +2590,319 @@ mod learnw {
         ))
     }
 
-    // ---------- learn replay: the errors before any git call ----------
-
-    /// `replay list` and `replay start` without `--repo` in a project with
-    /// no staged repo: `_repo`'s `ValueError`. Any other case runs git.
-    fn no_repo(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-        let project = args.text("project")?;
-        if !matches!(args.get("repo"), Arg::Missing) || !plain_text(project) {
-            return None;
-        }
-        let root = ctx.root.as_path();
-        let slug = lp::slug(project);
-        if !dirs_ok(root, &["learn", &slug]) {
-            return None;
-        }
-        let folder = root.join("learn").join(&slug);
-        let manifest = read_map(&folder.join("manifest.json"))?;
-        if manifest_sources(&manifest)?
-            .iter()
-            .any(|source| str_of(source, "kind") == Some("repo"))
-        {
-            return None;
-        }
-        touch_dirs(root, std::slice::from_ref(&folder))?;
-        fail(
-            ctx,
-            "learn.replay",
-            "valueerror",
-            &format!(
-                "{project} has no staged repo: pass --repo PATH or run `careerbrew learn start {project} --repo PATH`"
-            ),
-        )
+    struct Graded<'a> {
+        project: &'a str,
+        concept: &'a str,
+        result: &'a str,
+        confidence: &'a str,
+        level: &'a str,
+        mode: &'a str,
+        kind: &'a str,
+        seconds: Option<i64>,
     }
 
-    /// `replay check` with no task file: `check`'s `KeyError`. A task that
-    /// is there runs its tests.
-    fn no_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    /// Runs `work` under the clock Python reads, then puts the pin back.
+    fn pinned<T>(root: &Path, work: impl FnOnce() -> T) -> Option<T> {
+        let pin = careerbrew_vault::clock::read().ok();
+        let ok = pin_clock(root).is_some();
+        let out = ok.then(work);
+        match &pin {
+            Some(value) => std::env::set_var("CAREERBREW_NOW", value),
+            None => std::env::remove_var("CAREERBREW_NOW"),
+        }
+        out
+    }
+
+    /// An error of the learn crate, as `cli.main` reports the same one.
+    fn learn_fail(
+        ctx: &Ctx,
+        command: &str,
+        error: careerbrew_projects::ProjectError,
+    ) -> Option<Outcome> {
+        let class = error.class.to_ascii_lowercase();
+        // `str(KeyError)` is the message's repr.
+        let message = match error.class {
+            "KeyError" if error.message.contains('\'') => format!("\"{}\"", error.message),
+            "KeyError" => format!("'{}'", error.message),
+            _ => error.message,
+        };
+        fail(ctx, command, &class, &message)
+    }
+
+    /// `learn answer` in a graded mode: `project.answer` moves the card, the
+    /// retests and the log.
+    fn graded_answer(ctx: &Ctx, given: &Graded) -> Option<Outcome> {
+        let root = ctx.root.as_path();
+        context()?.store().prepare_write_key().ok()?;
+        let slug = lp::slug(given.project);
+        // The faithful scheduler, on this project's deck.
+        let review = |concept: &str, rating: &str, at, seconds| {
+            use careerbrew_learn::error;
+            let folder = careerbrew_learn::project::folder(root, given.project);
+            let cards = careerbrew_learn::cards::all_cards(root, &folder)?;
+            let card = cards
+                .get(concept)
+                .ok_or_else(|| error("KeyError", format!("unknown card {concept}")))?;
+            let topic = card
+                .get("topic")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default();
+            let [state, reviews, meta] =
+                ["card-state.json", "card-reviews.jsonl", "card-meta.json"]
+                    .map(|name| format!("learn/{slug}/srs/{name}"));
+            let files = careerbrew_tutor::cards::ReviewFiles {
+                state: &state,
+                reviews: &reviews,
+                meta: &meta,
+            };
+            careerbrew_tutor::cards::review_in(root, &files, topic, concept, rating, at, seconds)
+                .map_err(|e| error(e.class, e.message))
+        };
+        let row = pinned(root, || {
+            careerbrew_learn::project::answer_with(
+                root,
+                given.project,
+                given.concept,
+                given.result,
+                given.confidence,
+                given.level,
+                given.mode,
+                given.kind,
+                given.seconds,
+                None,
+                &review,
+            )
+        })?;
+        let row = match row {
+            Ok(row) => row,
+            Err(error) => return learn_fail(ctx, "learn.answer", error),
+        };
+        emit(ctx, "learn.answer", &[("status", F::S(given.result))]);
+        let mut out = format!("{}: {}", given.concept, given.result);
+        if row["mastered"] == true {
+            out.push_str("; mastered (retests at +1 and +7 days)");
+        }
+        if given.confidence == "high" && given.result == "wrong" {
+            out.push_str(" misconception: high confidence and wrong; drill it first");
+        }
+        if row["leech"] == true {
+            out.push_str("; leech: forgotten many times, rewrite its note and questions");
+        }
+        out.push('\n');
+        done(out)
+    }
+
+    /// `learn start` with a checkout: `project.start` reads its docs and
+    /// commit.
+    fn start_with_repo(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         let project = args.text("project")?;
-        let pr = args.int("pr")?;
-        if !repr_plain(project) {
+        let root = ctx.root.as_path();
+        if !plain_text(project) || !dirs_ok(root, &["learn", &lp::slug(project)]) {
             return None;
         }
+        let specs = ["repo", "doc", "web", "context", "file"]
+            .into_iter()
+            .flat_map(|kind| {
+                args.list(kind)
+                    .iter()
+                    .map(move |spec| (kind.to_owned(), spec.to_string()))
+            })
+            .collect::<Vec<_>>();
+        context()?.store().prepare_write_key().ok()?;
+        let consume = args.flag("consume");
+        let manifest = pinned(root, || {
+            careerbrew_learn::project::start(root, project, &specs, consume)
+        })?;
+        let manifest = match manifest {
+            Ok(manifest) => manifest,
+            Err(error) => return learn_fail(ctx, "learn.start", error),
+        };
+        let listed = |key: &str| careerbrew_learn::strings(manifest["freshness"].get(key));
+        let (changed, unchanged) = (listed("changed"), listed("unchanged"));
+        let count = manifest["sources"].as_array().map_or(0, Vec::len);
+        emit(
+            ctx,
+            "learn.start",
+            &[
+                ("changed", F::I(changed.len() as i64)),
+                ("sources", F::I(count as i64)),
+                ("status", F::S("ok")),
+            ],
+        );
+        let staged = format!(
+            "{project}: {count} source(s) staged; changed: {}; unchanged: {}",
+            if changed.is_empty() {
+                "none".to_owned()
+            } else {
+                changed.join(", ")
+            },
+            unchanged.len()
+        );
+        let next = format!("next: write notes (careerbrew learn note {project} <section>/<note>.md --set FILE), then careerbrew learn concepts {project} FILE");
+        done(say_text(&staged, terms) + &say_text(&next, terms))
+    }
+
+    /// `json.dumps(rows, indent=2)` of the replay candidates, in their key
+    /// order.
+    fn candidates_json(rows: &[serde_json::Value]) -> String {
+        let quote = |value: &serde_json::Value| {
+            let mut out = String::new();
+            crate::render::py_string(value.as_str().unwrap_or_default(), &mut out);
+            out
+        };
+        let list = |value: &serde_json::Value| match value.as_array() {
+            Some(items) if !items.is_empty() => format!(
+                "[\n      {}\n    ]",
+                items
+                    .iter()
+                    .map(quote)
+                    .collect::<Vec<_>>()
+                    .join(",\n      ")
+            ),
+            _ => "[]".to_owned(),
+        };
+        if rows.is_empty() {
+            return "[]".to_owned();
+        }
+        let rows = rows
+            .iter()
+            .map(|row| {
+                format!(
+                    "  {{\n    \"pr\": {},\n    \"sha\": {},\n    \"title\": {},\n    \"tests\": {},\n    \"sources\": {},\n    \"files\": {}\n  }}",
+                    row["pr"],
+                    quote(&row["sha"]),
+                    quote(&row["title"]),
+                    list(&row["tests"]),
+                    list(&row["sources"]),
+                    row["files"]
+                )
+            })
+            .collect::<Vec<_>>();
+        format!("[\n{}\n]", rows.join(",\n"))
+    }
+
+    /// `learn replay list`, `start` and `check`: git and the PR's own tests.
+    fn replay_step(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
+        use careerbrew_learn::replay;
+
+        let project = args.text("project")?;
         let root = ctx.root.as_path();
         let slug = lp::slug(project);
-        if !dirs_ok(root, &["learn", &slug, "replay"]) {
+        if !plain_text(project) || !dirs_ok(root, &["learn", &slug, "replay"]) {
             return None;
         }
+        let supplied = match args.get("repo") {
+            Arg::Missing => None,
+            _ => Some(args.text("repo")?).filter(|repo| !repo.is_empty()),
+        };
         let folder = root.join("learn").join(&slug);
-        if std::fs::symlink_metadata(folder.join("replay").join(format!("{pr}.json"))).is_ok() {
-            return None;
-        }
+        context()?.store().prepare_write_key().ok()?;
         touch_dirs(root, std::slice::from_ref(&folder))?;
-        fail(
+        let say = |lines: Vec<String>| {
+            lines
+                .iter()
+                .map(|line| say_text(line, terms))
+                .collect::<String>()
+        };
+        let ran = |stdout: String, code: i32| {
+            Some(Outcome {
+                stdout,
+                stderr: String::new(),
+                code,
+                emit_event: true,
+            })
+        };
+        if name == "learn.replay.list" {
+            let limit = usize::try_from(args.int("limit")?).ok()?;
+            let rows = replay::repo(root, project, supplied)
+                .and_then(|repo| replay::candidates(&repo, limit));
+            let rows = match rows {
+                Ok(rows) => rows,
+                Err(error) => return learn_fail(ctx, "learn.replay", error),
+            };
+            if args.flag("json") {
+                return ran(say(vec![candidates_json(&rows)]), 0);
+            }
+            let mut lines = rows
+                .iter()
+                .map(|row| {
+                    format!(
+                        "  #{:<5} {} test file(s)  {}",
+                        row["pr"].as_u64().unwrap_or(0),
+                        row["tests"].as_array().map_or(0, Vec::len),
+                        row["title"].as_str().unwrap_or_default()
+                    )
+                })
+                .collect::<Vec<_>>();
+            lines.push(format!(
+                "{} small PR(s); start one: careerbrew learn replay start {project} <pr>",
+                rows.len()
+            ));
+            return ran(say(lines), 0);
+        }
+        let pr = u64::try_from(args.int("pr")?).ok()?;
+        if name == "learn.replay.start" {
+            let python = match args.get("python") {
+                Arg::Missing => None,
+                _ => Some(args.text("python")?).filter(|python| !python.is_empty()),
+            };
+            let checkout = crate::steps::rust28a::checkout_python();
+            let checkout = checkout.as_deref().and_then(std::path::Path::to_str);
+            let task = pinned(root, || {
+                replay::start(root, project, pr, supplied, python, checkout)
+            })?;
+            let task = match task {
+                Ok(task) => task,
+                Err(error) => return learn_fail(ctx, "learn.replay", error),
+            };
+            // The PR's file count, for the event row.
+            let files = replay::repo(root, project, supplied)
+                .and_then(|repo| replay::candidates(&repo, 10_000))
+                .ok()
+                .and_then(|rows| {
+                    rows.iter()
+                        .find(|row| row["pr"].as_u64() == Some(pr))
+                        .and_then(|row| row["files"].as_i64())
+                })
+                .unwrap_or_default();
+            emit(
+                ctx,
+                "learn.replay",
+                &[("action", F::S("start")), ("files", F::I(files))],
+            );
+            let tests = careerbrew_learn::strings(task.get("tests")).join(", ");
+            return ran(
+                say(vec![
+                    format!("PR #{pr}: {}", task["title"].as_str().unwrap_or_default()),
+                    format!(
+                        "code at {} is from just before the PR; these tests now fail: {tests}",
+                        task["dir"].as_str().unwrap_or_default()
+                    ),
+                    format!("make them pass, then: careerbrew learn replay check {project} {pr}"),
+                ]),
+                0,
+            );
+        }
+        // The PR's tests get the clock this command was started with.
+        let now = careerbrew_vault::clock::raw();
+        let check = || replay::check_at(root, project, pr, now.as_deref());
+        let result = match pinned(root, check)? {
+            Ok(result) => result,
+            Err(error) => return learn_fail(ctx, "learn.replay", error),
+        };
+        let passed = result["passed"] == true;
+        let status = if passed { "pass" } else { "fail" };
+        emit(
             ctx,
             "learn.replay",
-            "keyerror",
-            &format!(
-                "'no replay task #{pr} in {project}; start it with `careerbrew learn replay start {project} {pr}`'"
-            ),
+            &[("action", F::S("check")), ("status", F::S(status))],
+        );
+        ran(
+            say(vec![format!(
+                "PR #{pr}: {status} ({})",
+                result["last"].as_str().unwrap_or_default()
+            )]),
+            i32::from(!passed),
         )
     }
 }

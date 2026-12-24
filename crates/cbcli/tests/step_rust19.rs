@@ -58,6 +58,13 @@ fn stale_same(home: &Home, args: &[&str], label: &str) {
     oracle::job_case_renamed(home, args, true, label, RENAMED_IMPORTER);
 }
 
+/// A damaged search file: the native binary refuses it itself.
+fn stops(home: &Home, args: &[&str]) {
+    let got = observe(home, args, &Side::Native);
+    assert_eq!(got.code, Some(2), "{args:?}");
+    assert!(got.stdout.is_empty() && got.events.is_empty(), "{args:?}");
+}
+
 /// A corporate home. `machine set corporate` refuses while job-hunt data is
 /// present, so it holds none.
 fn corporate(id: &'static str) -> Home {
@@ -145,7 +152,7 @@ fn jobs_log_matches_python() {
         ],
         "jobs.log today's date",
     );
-    refused(
+    same(
         &home,
         &[
             "jobs",
@@ -158,7 +165,7 @@ fn jobs_log_matches_python() {
         ],
         "jobs.log future date",
     );
-    refused(
+    same(
         &home,
         &[
             "jobs",
@@ -170,6 +177,45 @@ fn jobs_log_matches_python() {
             "2026-02-30",
         ],
         "jobs.log bad date",
+    );
+    same(
+        &home,
+        &[
+            "jobs",
+            "log",
+            "Synthetic Co",
+            "practice",
+            "offer",
+            "--date",
+            "2026-W47-3",
+        ],
+        "jobs.log week date",
+    );
+    same(
+        &home,
+        &[
+            "jobs",
+            "log",
+            "Synthetic Co",
+            "practice",
+            "offer",
+            "--date",
+            "20261118",
+        ],
+        "jobs.log compact date",
+    );
+    same(
+        &home,
+        &[
+            "jobs",
+            "log",
+            "Synthetic Co",
+            "practice",
+            "offer",
+            "--date",
+            "yesterday",
+        ],
+        "jobs.log a word for a date",
     );
     same(
         &corporate("log-corporate"),
@@ -220,17 +266,31 @@ fn prep_story_matches_python() {
         &["prep", "story", "Synthetic story"],
         "prep.story encrypted",
     );
-    refused(
-        &empty,
-        &["prep", "story", "Synthetic: with a colon"],
-        "prep.story quoted title",
-    );
+    for args in [
+        &["prep", "story", "Synthetic: with a colon"][..],
+        &["prep", "story", ""],
+        &[
+            "prep",
+            "story",
+            "Synthetic tri\u{e9} story that is long enough to make the YAML writer fold the line in two places or more",
+            "--competencies",
+            "Leadership, two words,LEADERSHIP",
+            "--situation",
+            "first\nsecond",
+            "--action",
+            "yes",
+            "--result",
+            "2027",
+        ],
+    ] {
+        same(&empty, args, "prep.story quoted text");
+    }
     let banked = prepare_setup(&Setup {
         id: "story-banked",
-        cli: &[&["prep", "story", "First synthetic story"]],
+        cli: &[&["prep", "story", "First: synthetic story"]],
         files: &[],
     });
-    refused(
+    same(
         &banked,
         &["prep", "story", "Second synthetic story"],
         "prep.story second story",
@@ -310,11 +370,17 @@ fn interview_matches_python() {
         files: &[],
     });
     same(&encrypted, &["interview", "Datadog"], "interview encrypted");
-    refused(&home, &["interview", ""], "interview empty name");
-    refused(
+    same(&home, &["interview", ""], "interview empty name");
+    same(
         &home,
         &["interview", "Caf\u{e9}"],
         "interview non-ASCII name",
+    );
+    // Python casefolds the file name: a sharp s becomes "ss".
+    same(
+        &home,
+        &["interview", " Z\u{fc}rich Stra\u{df}e GmbH ", "--show"],
+        "interview casefolded name",
     );
     same(
         &corporate("interview-corporate"),
@@ -383,7 +449,7 @@ fn research_stale_matches_python() {
         cli: &[],
         files: &[ODD_PLAN],
     });
-    refused(
+    stale_same(
         &odd,
         &["research", "stale", "--days", "10"],
         "research.stale non-ASCII pipeline",
@@ -456,10 +522,10 @@ fn jobs_interview_gaps_matches_python() {
         &["jobs", "interview-gaps", "--top", "1"],
         "jobs.interview-gaps top scored",
     );
-    refused(
+    same(
         &scored,
         &["jobs", "interview-gaps", "--top=-1"],
-        "jobs.interview-gaps negative top",
+        "jobs.interview-gaps negative top, joined",
     );
     // The only scored company already has a sourced loop.
     let sourced = prepare_setup(&Setup {
@@ -475,12 +541,17 @@ fn jobs_interview_gaps_matches_python() {
         &["jobs", "interview-gaps"],
         "jobs.interview-gaps scored and sourced",
     );
+    same(
+        &scored,
+        &["jobs", "interview-gaps", "--top", "-1"],
+        "jobs.interview-gaps negative top",
+    );
     let odd = prepare_setup(&Setup {
         id: "gaps-odd",
         cli: &[],
         files: &[ODD_PLAN],
     });
-    refused(
+    same(
         &odd,
         &["jobs", "interview-gaps"],
         "jobs.interview-gaps non-ASCII company",
@@ -527,6 +598,14 @@ const ANSWERS: (&str, &str) = (
 );
 
 const TUTOR: (&str, &str) = ("tutor/attempts.jsonl", "");
+const DRILLED: (&str, &str) = (
+    "tutor/attempts.jsonl",
+    "{\"item\": \"beh-conflict-1\", \"score\": 0.9, \"at\": \"2026-09-01T09:00:00+00:00\"}\n",
+);
+const DRILL_CARDS: (&str, &str) = (
+    "tutor/cards.json",
+    "{\"beh-conflict-1\": {\"card_id\": 1, \"state\": 2, \"step\": null, \"stability\": 30.0, \"difficulty\": 5.0, \"due\": \"2026-12-01T09:00:00+00:00\", \"last_review\": \"2026-09-01T09:00:00+00:00\"}}",
+);
 
 #[test]
 fn prep_check_matches_python() {
@@ -553,10 +632,37 @@ fn prep_check_matches_python() {
     );
     same(
         &home,
+        &[
+            "prep",
+            "check",
+            "Soci\u{e9}t\u{e9} G\u{e9}n\u{e9}rale",
+            "--yes",
+            "logistics",
+        ],
+        "prep.check non-ASCII name",
+    );
+    same(
+        &home,
+        &[
+            "prep",
+            "check",
+            "Stripe",
+            "--yes",
+            "zz,logistics,\u{e9}t\u{e9}",
+        ],
+        "prep.check unknown answers",
+    );
+    same(
+        &home,
+        &["prep", "check", "Stripe", "--answers", "./no//such.json"],
+        "prep.check missing answers file",
+    );
+    same(
+        &home,
         &["prep", "check", "Acme Co!", "--level", "5", "--json"],
         "prep.check unknown senior",
     );
-    refused(
+    same(
         &home,
         &[
             "prep",
@@ -565,7 +671,7 @@ fn prep_check_matches_python() {
             "--yes",
             "logistic,behavioral:readiness",
         ],
-        "invalid answers need the Python diagnostic",
+        "prep.check unknown answer",
     );
     let answers = home.data.join("answers.json");
     same(
@@ -621,10 +727,36 @@ fn prep_check_matches_python() {
         cli: &[],
         files: &[PLAINTEXT, TUTOR],
     });
-    refused(
+    same(
         &tutor,
         &["prep", "check", "Stripe"],
-        "prep.check tutor file",
+        "prep.check empty drill history",
+    );
+    let drilled = prepare_setup(&Setup {
+        id: "prep-check-drilled",
+        cli: &[],
+        files: &[PLAINTEXT, DRILLED, DRILL_CARDS],
+    });
+    same(
+        &drilled,
+        &["prep", "check", "Stripe", "--json"],
+        "prep.check drill history",
+    );
+    let linked = prepare_setup(&Setup {
+        id: "interview-pro-link",
+        cli: &[],
+        files: &[
+            PLAINTEXT,
+            (
+                "settings.yaml",
+                "pro_data_url: https://example.com/waitlist\n",
+            ),
+        ],
+    });
+    same(
+        &linked,
+        &["interview", "Stripe", "--show"],
+        "interview with the Pro data link",
     );
     let sealed = prepare_setup(&Setup {
         id: "prep-check-sealed",
@@ -636,12 +768,12 @@ fn prep_check_matches_python() {
         &["prep", "check", "Stripe"],
         "prep.check encrypted",
     );
-    refused(
+    same(
         &home,
         &["prep", "check", "Stripe", "--answers", "missing.json"],
         "prep.check missing answers",
     );
-    refused(&home, &["prep", "check", " "], "prep.check empty name");
+    same(&home, &["prep", "check", " "], "prep.check empty name");
     same(
         &corporate("prep-check-corporate"),
         &["prep", "check", "Stripe"],
@@ -742,7 +874,7 @@ fn jobs_choose_matches_python() {
         &["jobs", "choose", "7", "dream"],
         "choose encrypted",
     );
-    refused(&home, &["jobs", "choose", "7'", "dream"], "choose quote");
+    same(&home, &["jobs", "choose", "7'", "dream"], "choose quote");
     let crlf = prepare_setup(&Setup {
         id: "choose-crlf",
         cli: &[],
@@ -755,6 +887,52 @@ fn jobs_choose_matches_python() {
         &crlf,
         &["jobs", "choose", "7", "dream"],
         "choose crlf report",
+    );
+    // Names in any script, in a report, its file name, the tracker and the log.
+    let scripts = prepare_setup(&Setup {
+        id: "choose-scripts",
+        cli: &[&["jobs", "log", "Société Générale Inc.", "practice", "screen"]],
+        files: &[
+            PLAINTEXT,
+            (
+                "career-ops/reports/001-société.md",
+                "# Société Générale — Lead\n**Score:** 4/5\n",
+            ),
+            (
+                "career-ops/reports/002-a.md",
+                "# Zürich Robotics — Ingénieur\n**Score:** 4/5\n",
+            ),
+            (
+                "career-ops/reports/003-a.md",
+                "# Alias — Lead\n**Score:** 4/5\n",
+            ),
+            (
+                "career-ops/data/applications.md",
+                concat!(
+                    "| # | Status | Company | Report | Date |\n",
+                    "|---|---|---|---|---|\n",
+                    "| 1 | Interview | Страна | [#003] | 2026-11-01 |\n",
+                ),
+            ),
+        ],
+    });
+    for id in ["1", "2", "3"] {
+        same(&scripts, &["jobs", "choose", id, "target"], "choose script");
+    }
+    stops(
+        &prepare_setup(&Setup {
+            id: "choose-damaged",
+            cli: &[],
+            files: &[
+                PLAINTEXT,
+                ("jobs/applications.jsonl", "not a record\n"),
+                (
+                    "career-ops/reports/007-a.md",
+                    "# Synthetic Co — Lead\n**Score:** 4/5\n",
+                ),
+            ],
+        }),
+        &["jobs", "choose", "7", "dream"],
     );
     same(
         &corporate("choose-corporate"),
@@ -869,7 +1047,7 @@ fn jobs_unchoose_matches_python() {
         cli: &[],
         files: &[("jobs/chosen.json", "[\"7\"]")],
     });
-    refused(&odd, &["jobs", "unchoose", "7"], "unchoose list file");
+    stops(&odd, &["jobs", "unchoose", "7"]);
     same(
         &corporate("unchoose-corporate"),
         &["jobs", "unchoose", "7"],
@@ -982,33 +1160,58 @@ fn jobs_strategy_refuses_before_writing() {
     strict(NOW);
     let args = ["jobs", "strategy"];
     same(&corporate("season-corp"), &args, "jobs.strategy corporate");
-    const CASES: &[&[(&str, &str)]] = &[
-        &[("career-ops/reports/1-a.md", "# Société — Engineer\n**Score:** 4/5\n")],
-        &[("career-ops/data/liveness-checks.tsv", "https://example.org/1\t2026-09-01\tactive\nhttps://example.org/1\t2026-09-02\texpired\n")],
-        &[("settings.yaml", "target_level: staff\n"), ("jobs/strategy.json", "{}"), ("out/strategy.md", "existing")],
-        &[("jobs/chosen.json", r#"{"two words":"dream"}"#)],
+}
+
+/// Names in any script, links with a port or a query, a staff target and a
+/// saved choice a shell must quote.
+#[test]
+fn jobs_strategy_ordinary_inputs() {
+    strict(NOW);
+    const CASES: &[(&str, &[(&str, &str)])] = &[
+        (
+            "names",
+            &[
+                (".plaintext", ""),
+                ("career-ops/reports/1-a.md", "# Soci\u{e9}t\u{e9} G\u{e9}n\u{e9}rale \u{2014} Engineer\n**Score:** 4/5\n"),
+                ("career-ops/reports/2-b.md", "# SOCI\u{c9}T\u{c9} G\u{c9}N\u{c9}RALE Inc. \u{2014} Lead\n**Score:** 5/5\n"),
+                ("jobs/applications.jsonl", "{\"company\":\"Z\u{fc}rich AG\",\"tier\":\"practice\",\"stage\":\"screen\",\"at\":\"2026-10-01\"}\n"),
+            ],
+        ),
+        (
+            "links",
+            &[
+                (".plaintext", ""),
+                ("career-ops/reports/1-a.md", "# Demo \u{2014} Engineer\n**URL:** https://Example.org:8443/jobs/?gh_jid=7&utm_source=x&a=b+c#top\n**Score:** 4/5\n"),
+                ("career-ops/reports/2-b.md", "# Labs \u{2014} Engineer\n**URL:** https://example.org/jobs?b=2&a=1\n**Score:** 3/5\n"),
+                ("career-ops/data/liveness-checks.tsv", "http://example.org:8443/jobs?a=b%20c&gh_jid=7\t2026-10-01\texpired\nhttps://example.org/jobs/?a=1&b=2&fbclid=z\t2026-10-01\texpired\nmailto:x\t2026-10-01\tactive\n"),
+            ],
+        ),
+        (
+            "staff",
+            &[
+                (".plaintext", ""),
+                ("settings.yaml", "target_level: Staff\n"),
+                ("tutor/gap-items.yaml", "items: []\n"),
+                ("career-ops/reports/1-a.md", "# Demo \u{2014} Engineer\n**Score:** 4/5\n"),
+            ],
+        ),
+        (
+            "quoted",
+            &[
+                (".plaintext", ""),
+                ("jobs/chosen.json", "{\"two words\":\"dream\",\"it's\":\"target\"}"),
+                ("career-ops/reports/1-a.md", "# Demo \u{2014} Engineer\n**Score:** 4/5\n"),
+            ],
+        ),
     ];
-    for files in CASES {
+    for (label, files) in CASES {
         let home = prepare_setup(&Setup {
-            id: "season-refuse",
+            id: "season-ordinary",
             cli: &[],
             files,
         });
-        // Two checks of one URL: the newest one counts, as in Python.
-        if matches!(
-            files[0].0,
-            "career-ops/reports/1-a.md" | "career-ops/data/liveness-checks.tsv" | "settings.yaml"
-        ) {
-            same(&home, &args, files[0].0);
-            continue;
-        }
-        let mut before = Vec::new();
-        walk(&home.data, &home.data, &mut before);
-        before.sort();
-        let direct = observe(&home, &args, &Side::Native);
-        assert_eq!(direct.code, Some(64), "{}", files[0].0);
-        assert_eq!(direct.files, before);
-        refused(&home, &args, files[0].0);
+        same(&home, &["jobs", "strategy"], label);
+        same(&home, &["jobs", "strategy", "--json"], label);
     }
 }
 
@@ -1261,7 +1464,7 @@ fn redaction_refuses_what_it_cannot_copy() {
         cli: &[],
         files: &[("sensitive-terms.txt", "days re check\n")],
     });
-    refused(
+    stale_same(
         &across,
         &["research", "stale", "--days", "10", "--top", "0"],
         "a term across the count line and the hint line",

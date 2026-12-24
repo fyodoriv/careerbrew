@@ -157,7 +157,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return project_prep(name, args, ctx, &terms);
     }
     let out = if name == "cards.publish" {
-        cards_publish(args, ctx, &terms)?
+        cards_publish(args, ctx)?
     } else {
         serve(name, args, ctx)?
     };
@@ -470,7 +470,7 @@ fn simple_now(text: &str) -> bool {
 /// `fromisoformat` reads, and a `timezone` setting that is empty or names a
 /// zone file `ZoneInfo` loads from the system zone folder.
 pub(super) fn clock_safe(settings: &Pairs) -> bool {
-    if let Ok(pinned) = std::env::var("CAREERBREW_NOW") {
+    if let Ok(pinned) = careerbrew_vault::clock::read() {
         if !pinned.is_empty() && !simple_now(&pinned) {
             return false;
         }
@@ -962,7 +962,7 @@ fn project_update(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     // Validate explicit clocks before creating a lock file. With no pin,
     // pin_clock would freeze the wall time while this writer waits.
-    if std::env::var_os("CAREERBREW_NOW").is_some() {
+    if careerbrew_vault::clock::read() != Err(std::env::VarError::NotPresent) {
         super::rust16::pin_clock(&ctx.root)?;
     } else {
         super::rust16::zone_settings(&ctx.root)?;
@@ -3291,18 +3291,6 @@ fn time_source(time: &str) -> Option<&'static str> {
     })
 }
 
-/// True when `pathlib.Path` prints `path` unchanged (no `//`, `/./`,
-/// `/../`, trailing `/` or `/.`), so `wrote <path>` reads the same.
-fn plain_path_text(path: &str) -> bool {
-    path.starts_with('/')
-        && !(path.contains("//")
-            || path.contains("/./")
-            || path.ends_with("/.")
-            || path.contains("/../")
-            || path.ends_with("/..")
-            || (path.len() > 1 && path.ends_with('/')))
-}
-
 /// An int that converts to a float exactly (|n| < 2^53).
 fn small_int(value: &Canon) -> Option<i64> {
     let Canon::Int(n) = value else {
@@ -3343,8 +3331,7 @@ fn baseline_ok(value: Option<&Canon>) -> bool {
         },
         Some(_) => return false,
     };
-    // `{:>5.0f}` of an exact half: keep the rounding rule out of question.
-    (minutes - minutes.trunc()).abs() != 0.5
+    minutes.is_finite()
 }
 
 fn leap(year: u32) -> bool {
@@ -3561,9 +3548,6 @@ fn time_saved_text(data: &Pairs, path: &str) -> Option<String> {
     for (action, _, _) in careerbrew_reports::time_saved::ACTIONS {
         let row = plain_map(get(baselines, action)?)?;
         let minutes = as_f64(get(row, "minutes")?)?;
-        if (minutes - minutes.trunc()).abs() == 0.5 {
-            return None;
-        }
         let Some(Canon::Str(kind)) = get(row, "kind") else {
             return None;
         };
@@ -3582,10 +3566,8 @@ fn time_saved_text(data: &Pairs, path: &str) -> Option<String> {
 }
 
 fn time_saved(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let root = ctx.root.to_str()?;
-    if !plain_path_text(root) {
-        return None;
-    }
+    // Python prints the root as `pathlib` spells it.
+    let root = super::pathlib_str(ctx.root.to_str()?);
     let vault = vault_context()?;
     if vault.root != ctx.root {
         return None;
@@ -3724,19 +3706,11 @@ fn card_rows(data: &Canon) -> Option<Vec<Pairs>> {
     }
 }
 
-/// Absent, or a list of text.
-fn texts_or_absent(card: &Pairs, key: &str) -> bool {
-    match get(card, key) {
-        None => true,
-        Some(Canon::List(items)) => items.iter().all(|item| matches!(item, Canon::Str(_))),
-        _ => false,
-    }
-}
-
-/// Text that is printable ASCII or `\n`: `strip`, `split`, `len` and
-/// `casefold` read it the same way in both languages.
+/// Text with no control character but a tab or a line end: `strip`, `split`
+/// and `len` read it the same way in both languages.
 fn card_text(text: &str) -> bool {
-    text.chars().all(|c| c == '\n' || (' '..='~').contains(&c))
+    text.chars()
+        .all(|c| !c.is_control() || matches!(c, '\n' | '\t'))
 }
 
 /// `str(r.get(key) or "")` for a text, null or absent field; None for any
@@ -3745,6 +3719,7 @@ fn row_text(row: &Pairs, key: &str) -> Option<String> {
     match get(row, key) {
         None | Some(Canon::Null) => Some(String::new()),
         Some(Canon::Str(text)) if card_text(text) => Some(text.clone()),
+        Some(Canon::Int(number)) => Some(number.to_string()),
         Some(_) => None,
     }
 }
@@ -3758,37 +3733,11 @@ fn row_flag(row: &Pairs, key: &str) -> Option<bool> {
     }
 }
 
-/// `public.lint` of a card with these fields (the domain crate's port).
-fn card_problems(fields: &[(&str, &str)]) -> Vec<String> {
-    let card = Canon::Map(
-        fields
-            .iter()
-            .map(|(key, value)| {
-                (
-                    Canon::Str((*key).to_owned()),
-                    Canon::Str((*value).to_owned()),
-                )
-            })
-            .collect(),
-    );
-    careerbrew_tutor::public::lint(&careerbrew_setup::value::from_canon(&card))
-}
-
-/// The input rows: `yaml.safe_load(text) or []`, a `cards` list when it is
-/// a map, every row a map. None for YAML the reader is not checked on
-/// (anchors, tags, merge keys, directives, complex keys, tabs).
-/// The rows `cards publish` reads, or `Err(class)` when Python raises that
-/// exception on the shape, before it writes anything.
+/// The rows `cards publish` reads (a list, or a map's `cards`), or
+/// `Err(class)` when Python raises that exception on the shape. None for a
+/// merge key, which this reader would keep as a plain key.
 fn publish_rows(text: &str) -> Option<Result<Vec<Pairs>, &'static str>> {
-    if text.contains(['&', '*', '!', '\r', '\t', '\u{feff}'])
-        || text.contains("<<")
-        || text.lines().any(|line| {
-            let line = line.trim_start();
-            line.starts_with('%') || line.starts_with('?')
-        })
-    {
-        return None;
-    }
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let data = careerbrew_vault::json_yaml::yaml_read(text).ok()?;
     let rows = match &data {
         value if !truthy(value) => return Some(Ok(Vec::new())),
@@ -3816,139 +3765,38 @@ fn publish_rows(text: &str) -> Option<Result<Vec<Pairs>, &'static str>> {
     }
     items
         .iter()
-        .map(|row| plain_map(row).cloned())
+        .map(|row| {
+            plain_map(row)
+                .filter(|row| get(row, "<<").is_none())
+                .cloned()
+        })
         .collect::<Option<Vec<_>>>()
         .map(Ok)
 }
 
-/// `load()` then `by_q`: the public deck as `{id: card}` (first-seen order,
-/// the last card of an id), and each question hash's id (the last wins).
-fn deck_by_question() -> Option<Vec<(String, String)>> {
-    let mut public: Vec<(String, Pairs)> = Vec::new();
-    for path in deck_files(&cards_dir()?)? {
-        for card in card_rows(&repo_yaml(&path)?)? {
-            let Some(Canon::Str(id)) = get(&card, "id") else {
-                return None;
-            };
-            let question_ok = matches!(get(&card, "question"), Some(Canon::Str(_)));
-            if !question_ok || !texts_or_absent(&card, "match") {
-                return None;
-            }
-            let id = id.clone();
-            match public.iter_mut().find(|(known, _)| *known == id) {
-                Some(slot) => slot.1 = card,
-                None => public.push((id, card)),
-            }
-        }
-    }
-    let mut by_q: Vec<(String, String)> = Vec::new();
-    for (id, card) in &public {
-        let Some(Canon::Str(question)) = get(card, "question") else {
-            return None;
-        };
-        let hash = careerbrew_tutor::public::qhash(question);
-        match by_q.iter_mut().find(|(known, _)| *known == hash) {
-            Some(slot) => slot.1 = id.clone(),
-            None => by_q.push((hash, id.clone())),
-        }
-    }
-    Some(by_q)
-}
-
-/// What `publish` decides for the rows, before any write: the problem
-/// lines, or the counts of public cards, private explanations and skips.
-struct Verdict {
-    problems: Vec<String>,
-    public: usize,
-    private: usize,
-    skipped: usize,
-}
-
-fn publish_verdict(rows: &[Pairs], by_q: &[(String, String)], terms: &[String]) -> Option<Verdict> {
-    let mut new: Vec<String> = Vec::new();
-    let mut new_private: Vec<String> = Vec::new();
-    let mut problems: Vec<String> = Vec::new();
-    let mut skipped = 0;
-    for (n, row) in rows.iter().enumerate() {
-        let src = row_text(row, "source_id")?;
+/// The fields `publish` reads have the types its text conversion matches.
+fn plain_rows(rows: &[Pairs]) -> Option<()> {
+    for row in rows {
+        row_text(row, "source_id")?;
         if row_flag(row, "skip")? {
             row_text(row, "reason")?;
-            if !src.is_empty() {
-                skipped += 1;
-            }
             continue;
         }
-        let question_raw = row_text(row, "question")?;
-        let rewrite = row_text(row, "rewrite")?;
-        let answer = row_text(row, "answer")?;
-        let topic = row_text(row, "topic")?;
-        let explanation = row_text(row, "explanation")?;
-        let private = row_flag(row, "private")?;
-        let tags = match get(row, "tags") {
-            None | Some(Canon::Null) => Vec::new(),
-            Some(Canon::List(items)) => items
-                .iter()
-                .map(|tag| match tag {
-                    Canon::Str(text) => Some(careerbrew_learn::casefold(text)),
-                    _ => None,
-                })
-                .collect::<Option<Vec<_>>>()?,
+        for key in ["question", "rewrite", "answer", "topic", "explanation"] {
+            row_text(row, key)?;
+        }
+        row_flag(row, "private")?;
+        match get(row, "tags") {
+            None | Some(Canon::Null) => {}
+            Some(Canon::List(tags)) if tags.iter().all(|t| matches!(t, Canon::Str(_))) => {}
             Some(_) => return None,
-        };
-        let hash = careerbrew_tutor::public::qhash(&question_raw);
-        let known = by_q
-            .iter()
-            .find(|(h, _)| *h == hash)
-            .map(|(_, id)| id.clone())
-            .filter(|id| !id.is_empty());
-        let question = question_raw.trim().to_owned();
-        let id = match (private, rewrite.is_empty()) {
-            (_, false) => rewrite,
-            (false, true) => known.unwrap_or_else(|| format!("kb-{hash}")),
-            (true, true) if !src.is_empty() => format!("me-{src}"),
-            (true, true) => format!("me-{}", careerbrew_tutor::public::qhash(&question)),
-        };
-        let topic = if topic.is_empty() {
-            "general".to_owned()
-        } else {
-            topic.to_ascii_lowercase()
-        };
-        let answer = answer.trim().to_owned();
-        let explanation = format!("{}\n", explanation.trim());
-        if !private && !terms.is_empty() {
-            let tags = careerbrew_career::py::list_repr(&tags[..tags.len().min(5)]);
-            let text = format!("{question} {answer} {explanation} {tags}");
-            // A hit needs Python's verdict, which lists term ids in term order.
-            if !careerbrew_policy::find_leaks(&text, terms).is_empty() {
-                return None;
-            }
-        }
-        let bad = card_problems(&[
-            ("id", &id),
-            ("question", &question),
-            ("answer", &answer),
-            ("topic", &topic),
-            ("explanation", &explanation),
-        ]);
-        if !bad.is_empty() {
-            problems.push(format!("card {}: {}", n + 1, bad.join("; ")));
-            continue;
-        }
-        let into = if private { &mut new_private } else { &mut new };
-        if !into.contains(&id) {
-            into.push(id);
         }
     }
-    Some(Verdict {
-        problems,
-        public: new.len(),
-        private: new_private.len(),
-        skipped,
-    })
+    Some(())
 }
 
 /// The key order of a card `publish` writes.
-const CARD_KEYS: [&str; 9] = [
+const CARD_KEYS: [&str; 10] = [
     "id",
     "question",
     "answer",
@@ -3957,24 +3805,10 @@ const CARD_KEYS: [&str; 9] = [
     "explanation",
     "match",
     "prompt",
+    // The card-refresh date.
+    "refreshed",
     "sources",
 ];
-
-/// True when Python's company check could stop a card: the owner has an
-/// application log, or a question asks why one company.
-fn company_question(ctx: &Ctx, rows: &[Pairs]) -> bool {
-    std::fs::symlink_metadata(ctx.root.join("jobs/applications.jsonl")).is_ok()
-        || rows.iter().any(|row| {
-            !matches!(row_flag(row, "skip"), Some(true))
-                && get(row, "question").is_some_and(|question| {
-                    let Canon::Str(question) = question else {
-                        return true;
-                    };
-                    let card = serde_json::json!({ "question": question.trim() });
-                    !careerbrew_tutor::public::company_hits(&card, &Default::default()).is_empty()
-                })
-        })
-}
 
 /// One page a card names, in the order the writer keeps: `checked`, then `url`.
 fn source_row(row: &Canon) -> bool {
@@ -3989,10 +3823,8 @@ fn source_row(row: &Canon) -> bool {
 }
 
 /// True when the Rust writer keeps every card of the deck as Python does:
-/// only the known keys, in their order, with text values, and no question
-/// two cards share (their order in a file would differ).
-fn deck_writable(dir: &Path, rows: &[Pairs], by_q: &[(String, String)]) -> Option<bool> {
-    let mut questions: Vec<(String, String)> = Vec::new();
+/// only the known keys, in their order, with text values.
+fn deck_writable(dir: &Path) -> Option<bool> {
     for path in deck_files(dir)? {
         for card in card_rows(&repo_yaml(&path)?)? {
             let mut next = 0;
@@ -4014,96 +3846,66 @@ fn deck_writable(dir: &Path, rows: &[Pairs], by_q: &[(String, String)]) -> Optio
                     return Some(false);
                 }
             }
-            let (Some(Canon::Str(id)), Some(Canon::Str(question))) =
-                (get(&card, "id"), get(&card, "question"))
-            else {
+            if !matches!(
+                (get(&card, "id"), get(&card, "question")),
+                (Some(Canon::Str(_)), Some(Canon::Str(_)))
+            ) {
                 return Some(false);
-            };
-            questions.push((careerbrew_learn::casefold(question), id.clone()));
+            }
         }
     }
-    for row in rows {
-        if row_flag(row, "skip")? {
-            continue;
-        }
-        // Private explanations are written in the row order, which the
-        // Rust writer does not keep.
-        if row_flag(row, "private")? {
-            return Some(false);
-        }
-        let question = row_text(row, "question")?;
-        let rewrite = row_text(row, "rewrite")?;
-        let hash = careerbrew_tutor::public::qhash(&question);
-        let id = if !rewrite.is_empty() {
-            rewrite
-        } else {
-            by_q.iter()
-                .find(|(known, _)| *known == hash)
-                .map_or_else(|| format!("kb-{hash}"), |(_, id)| id.clone())
-        };
-        questions.push((careerbrew_learn::casefold(question.trim()), id));
-    }
-    questions.sort();
-    questions.dedup();
-    Some(!questions.windows(2).any(|pair| pair[0].0 == pair[1].0))
+    Some(true)
 }
 
-/// A publish with no problem: `careerbrew_tutor::public::publish` writes the
-/// deck and the skips, then the input goes and the event row is written.
-/// Every refusal comes before the first write.
+/// `public.publish`: the deck, the private explanations and the skips, then
+/// the input goes and the event row is written. Every refusal comes before the
+/// first write.
 fn publish_write(
     args: &Parsed,
     ctx: &Ctx,
     store: &Store,
     rows: &[Pairs],
-    skipped: &Canon,
     file: &str,
 ) -> Option<Outcome> {
     let repo = cards_repo()?;
     let dir = cards_dir()?;
     // The store would seal a deck under the data root; Python writes it plain.
-    if dir.starts_with(&ctx.root)
-        || std::fs::symlink_metadata(ctx.root.join("tutor/explanation-flags.json")).is_ok()
-        || !deck_writable(&dir, rows, &deck_by_question()?)?
-    {
+    if dir.starts_with(&ctx.root) || !deck_writable(&dir)? {
         return None;
-    }
-    // The skips in Python's insertion order.
-    let mut skips = match skipped {
-        Canon::Map(pairs) => pairs.clone(),
-        _ => Vec::new(),
-    };
-    for row in rows {
-        let source = row_text(row, "source_id")?;
-        if !row_flag(row, "skip")? || source.is_empty() {
-            continue;
-        }
-        let reason = row_text(row, "reason")?;
-        let reason = Canon::Str(if reason.is_empty() {
-            "personal".into()
-        } else {
-            reason
-        });
-        let key = Canon::Str(source);
-        match skips.iter_mut().find(|(known, _)| *known == key) {
-            Some(slot) => slot.1 = reason,
-            None => skips.push((key, reason)),
-        }
     }
     let values: Vec<serde_json::Value> = rows
         .iter()
         .map(|row| careerbrew_setup::value::from_canon(&Canon::Map(row.clone())))
         .collect();
+    let dry_run = args.flag("dry_run");
+    let publish = |dry| careerbrew_tutor::public::publish(&ctx.root, &dir, &repo, &values, dry);
+    // The check first: it writes nothing.
+    let result = match publish(true) {
+        Ok(result) => result,
+        Err(error) if error.class == "PublishError" => {
+            args.accept(&["keep"]); // Nothing is published.
+            make_dirs(&ctx.root, &["tutor"])?;
+            return said(format!("{}\n", error.message), 1);
+        }
+        Err(_) => return None,
+    };
     make_dirs(&ctx.root, &["tutor"])?;
+    if dry_run {
+        args.accept(&["keep"]); // Nothing is published.
+        let count = |key: &str| result[key].as_u64().unwrap_or_default();
+        return said(
+            format!(
+                "dry run: {} public card(s) and {} private explanation(s) pass the bar, {} marked personal; nothing written\n",
+                count("published"),
+                count("private"),
+                count("skipped")
+            ),
+            0,
+        );
+    }
     store.prepare_write_key().ok()?;
-    let result = careerbrew_tutor::public::publish(&ctx.root, &dir, &repo, &values, false).ok()?;
+    let result = publish(false).ok()?;
     let count = |key: &str| result[key].as_u64().unwrap_or_default();
-    store
-        .write_json(
-            &ctx.root.join("tutor/public-skipped.json"),
-            &Canon::Map(skips),
-        )
-        .ok()?;
     if !args.flag("keep") {
         let _ = std::fs::remove_file(file);
     }
@@ -4129,9 +3931,9 @@ fn publish_write(
 
 /// `cards publish`: `--dry-run`, a card that fails the bar (`PublishError`,
 /// exit 1), and a publish of public cards and skips.
-fn cards_publish(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
+fn cards_publish(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let file = args.text("file")?;
-    if file.is_empty() || !printable(file) {
+    if file.is_empty() {
         return None;
     }
     let vault = vault_context()?;
@@ -4159,31 +3961,10 @@ fn cards_publish(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> 
     if String::from_utf8(prompt).ok()?.contains('\r') {
         return None;
     }
-    let by_q = deck_by_question()?;
-    // `skipped()` and `private_cards()`, read through the vault without
-    // creating a key.
-    let tutor = ctx.root.join("tutor");
-    if std::fs::symlink_metadata(&tutor).is_ok_and(|meta| !meta.is_dir()) {
-        return None;
-    }
-    let skipped = store
-        .read_json(&tutor.join("public-skipped.json"), Canon::Null, false)
-        .ok()?;
-    if truthy(&skipped) {
-        plain_map(&skipped)?;
-    }
-    let private = store
-        .read_yaml(&tutor.join("private-explanations.yaml"), Canon::Null, false)
-        .ok()?;
-    for card in card_rows(&private)? {
-        if !matches!(get(&card, "id"), Some(Canon::Str(_))) {
-            return None;
-        }
-    }
     let rows = match rows {
         Ok(rows) => rows,
         Err(class) => {
-            args.accept(&["dry_run"]); // Nothing is published.
+            args.accept(&["dry_run", "keep"]); // There are no cards.
             make_dirs(&ctx.root, &["tutor"])?;
             super::rust04::error_row(ctx, "cards.publish", class);
             return Some(Outcome {
@@ -4194,60 +3975,8 @@ fn cards_publish(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> 
             });
         }
     };
-    // public._personal_terms also matches the stripped name and employer.
-    let profile = store
-        .read_yaml(&ctx.root.join("profile.yaml"), Canon::Null, false)
-        .ok()?;
-    let mut personal = terms.to_vec();
-    if truthy(&profile) {
-        let profile = plain_map(&profile)?;
-        for key in ["name", "employer"] {
-            match get(profile, key) {
-                Some(Canon::Str(value)) => {
-                    let value = value.trim_matches(careerbrew_setup::redaction::py_space);
-                    if value.chars().count() >= 3
-                        && !careerbrew_policy::allow::TEMPLATE_PLACEHOLDERS.contains(&value)
-                    {
-                        personal.push(value.to_owned());
-                    }
-                }
-                Some(value) if truthy(value) => return None,
-                _ => {}
-            }
-        }
-    }
-    let verdict = publish_verdict(&rows, &by_q, &personal)?;
-    // `company_hits` also reads the application log and the sample companies:
-    // Python runs a question that names why one company.
-    if company_question(ctx, &rows) {
-        return None;
-    }
-    let (stdout, code) = if !verdict.problems.is_empty() {
-        args.accept(&["dry_run"]); // Nothing is published.
-        (
-            format!(
-                "{} card(s) not published; fix them and publish again:\n{}\n",
-                verdict.problems.len(),
-                verdict.problems.join("\n")
-            ),
-            1,
-        )
-    } else if args.flag("dry_run") {
-        (
-            format!(
-                "dry run: {} public card(s) and {} private explanation(s) pass the bar, {} marked personal; nothing written\n",
-                verdict.public, verdict.private, verdict.skipped
-            ),
-            0,
-        )
-    } else {
-        return publish_write(args, ctx, &store, &rows, &skipped, file);
-    };
-    if !printable_lines(&stdout) {
-        return None;
-    }
-    make_dirs(&ctx.root, &["tutor"])?;
-    said(stdout, code)
+    plain_rows(&rows)?;
+    publish_write(args, ctx, &store, &rows, file)
 }
 
 // ---------- wave 7: work project add errors ----------
@@ -4596,12 +4325,68 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     )
 }
 
+/// Whether `add_project` can read the project records: ask before the first
+/// write of a command that ends by adding one.
+pub(super) fn can_add_project(ctx: &Ctx) -> bool {
+    let Some(vault) = vault_context() else {
+        return false;
+    };
+    (ctx.root.join("work").is_dir() || absent(&ctx.root.join("work")))
+        && load_projects(&vault.store(), &ctx.root).is_some()
+}
+
+/// `projects.add(name)` that ignores `ProjectError`: a name it will not take
+/// or a record already there changes nothing. None when the write failed.
+pub(super) fn add_project(ctx: &Ctx, name: &str) -> Option<()> {
+    if !valid_name(name) {
+        return Some(());
+    }
+    let vault = vault_context()?;
+    let every = load_projects(&vault.store(), &ctx.root)?;
+    if every.iter().any(|(known, _)| known == name)
+        || add_record(&every, name, "7", "", "", "", &[], "", "")?.is_err()
+    {
+        return Some(());
+    }
+    // `pin_clock` leaves a pin it does not take (minutes with an offset)
+    // alone, and `now_local` reads that one itself.
+    let _ = super::rust16::pin_clock(&ctx.root);
+    let created = careerbrew_teacher::now_local(&ctx.root)
+        .to_utc()
+        .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+    let id = careerbrew_projects::projects::new_record()["incarnation_id"]
+        .as_str()?
+        .to_owned();
+    project_write(ctx, |store| {
+        let mut every = load_projects(store, &ctx.root)?;
+        let fields = add_record(&every, name, "7", "", "", "", &[], "", "")?.ok()?;
+        let text = |v: &str| Canon::Str(v.into());
+        let mut record: Pairs = vec![
+            (text("incarnation_id"), text(&id)),
+            (text("created_at"), text(&created)),
+            (text("memory"), text("")),
+            (text("stale_after_days"), Canon::Int(7.into())),
+            (text("sources"), Canon::List(Vec::new())),
+            (text("tasks"), Canon::List(Vec::new())),
+        ];
+        record.extend(fields);
+        every.push((name.to_owned(), Canon::Map(record)));
+        Some(Change::Save {
+            yaml: save_yaml(&every)?,
+            out: String::new(),
+            event: Some(vec![("action", quoted("add")), ("status", quoted("ok"))]),
+        })
+    })
+    .filter(|outcome| outcome.code == 0)
+    .map(|_| ())
+}
+
 // ---------- wave 7: work project show ----------
 
 /// The pinned `_now()` in UTC seconds when Python reads it for sure: a
 /// `CAREERBREW_NOW` with an offset, or one in a `UTC` zone setting.
 fn pinned_utc(settings: &Pairs) -> Option<i64> {
-    let pinned = std::env::var("CAREERBREW_NOW").ok()?;
+    let pinned = careerbrew_vault::clock::read().ok()?;
     if !simple_now(&pinned) {
         return None;
     }
@@ -5352,26 +5137,24 @@ fn drill_history(store: &Store, tutor: &Path, items: &[(String, String)]) -> Opt
     use careerbrew_setup::value::from_canon;
     use careerbrew_tutor::{engine, fsrs::CardState};
     let paths = ["cards.json", "attempts.jsonl", "readiness.jsonl"].map(|file| tutor.join(file));
-    let mut present = 0;
     for path in &paths {
         match path.symlink_metadata() {
-            Ok(meta) if meta.is_file() => present += 1,
+            Ok(meta) if meta.is_file() => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             _ => return None,
         }
-    }
-    if present == 0 {
-        return Some(DrillHistory::default());
-    }
-    if present != paths.len() {
-        return None;
     }
     let [states, answers, history] = paths;
     let at = std::panic::catch_unwind(careerbrew_tutor::now).ok()?;
     let mut report = DrillHistory::default();
     let mut cards = std::collections::BTreeMap::new();
+    // `store.read_json(path, {}) or {}`.
     let raw = store.read_json(&states, Canon::Null, false).ok()?;
-    for (id, row) in plain_map(&raw)? {
+    let saved = match &raw {
+        value if !truthy(value) => &[],
+        value => plain_map(value)?.as_slice(),
+    };
+    for (id, row) in saved {
         let Canon::Str(id) = id else { return None };
         let state = CardState::from_json(&from_canon(row)).ok()?;
         report.due += usize::from(state.due <= at);
@@ -5408,19 +5191,71 @@ fn drill_history(store: &Store, tutor: &Path, items: &[(String, String)]) -> Opt
     Some(report)
 }
 
+/// `tutor.items()` after the base bank: plugin knowledge in plugin order,
+/// then the generated gap items. A later item of an id keeps its place.
+fn drill_topics(
+    store: &Store,
+    root: &Path,
+    plugins: &[careerbrew_setup::plugins::Installed],
+) -> Option<Vec<(String, String)>> {
+    let mut by_id = base_topics()?;
+    let mut files: Vec<PathBuf> =
+        careerbrew_setup::redaction::plugin_resources(plugins, "knowledge")?
+            .into_iter()
+            .map(|(_, path)| path)
+            .filter(|path| {
+                matches!(
+                    path.extension().and_then(|ext| ext.to_str()),
+                    Some("yaml" | "yml")
+                )
+            })
+            .collect();
+    files.push(root.join("tutor").join("gap-items.yaml"));
+    for file in files {
+        let data = store.read_yaml(&file, Canon::Null, false).ok()?;
+        if !truthy(&data) {
+            continue;
+        }
+        let items = match get(plain_map(&data)?, "items") {
+            None => continue,
+            Some(Canon::List(items)) => items,
+            Some(_) => return None,
+        };
+        for item in items {
+            let pairs = plain_map(item)?;
+            let (Some(Canon::Str(id)), Some(Canon::Str(topic))) =
+                (get(pairs, "id"), get(pairs, "topic"))
+            else {
+                return None;
+            };
+            if topic.chars().any(char::is_control) {
+                return None;
+            }
+            match by_id.iter_mut().find(|(known, _)| known == id) {
+                Some(slot) => slot.1 = topic.clone(),
+                None => by_id.push((id.clone(), topic.clone())),
+            }
+        }
+    }
+    Some(by_id)
+}
+
 fn drill_progress(ctx: &Ctx) -> Option<Outcome> {
     use careerbrew_reports::charts::{Fmt, Report};
     let root = printed_root(ctx)?;
-    // The chart below reads base topics. Plugin knowledge can add topics.
     let plugins = careerbrew_setup::redaction::installed()?;
-    if !careerbrew_setup::redaction::plugin_resources(&plugins, "knowledge")?.is_empty() {
-        return None;
-    }
     let vault = vault_context()?;
     if vault.root != ctx.root {
         return None;
     }
     let store = vault.store();
+    // A corporate machine blocks the drill group with Python's error.
+    let machine = read_map(&store, &ctx.root.join("machine.yaml"))?;
+    if let Some(Canon::Str(role)) = get(&machine, "role") {
+        if let Some(message) = careerbrew_setup::machine::guard_decision("drill", role) {
+            return ctx.python_error("drill.progress", "roleerror", &message);
+        }
+    }
     personal_role(&store, &ctx.root)?;
     let settings = read_map(&store, &ctx.root.join("settings.yaml"))?;
     if !clock_safe(&settings) {
@@ -5433,22 +5268,26 @@ fn drill_progress(ctx: &Ctx) -> Option<Outcome> {
             return None;
         }
     }
-    if !absent(&tutor.join("gap-items.yaml")) {
-        return None;
-    }
     let page = out_dir.join("progress.html");
     if !(absent(&page) || std::fs::symlink_metadata(&page).is_ok_and(|m| m.is_file())) {
         return None;
     }
-    let items = base_topics()?;
+    let items = drill_topics(&store, &ctx.root, &plugins)?;
     let history = drill_history(&store, &tutor, &items)?;
     let target = if history.mastery.is_empty() {
         0.0
     } else {
-        if get(&settings, "selected_team").is_some() {
-            return None;
-        }
-        let level = match get(&settings, "target_level") {
+        // `config.get("target_level")`: the saved value, else the team
+        // and plugin defaults.
+        let layers;
+        let saved = match get(&settings, "target_level") {
+            Some(value) => Some(value),
+            None => {
+                layers = ctx.team_layers()?;
+                layers.get("target_level").map(|(value, _)| value)
+            }
+        };
+        let level = match saved {
             None => "",
             Some(Canon::Str(level)) => level.as_str(),
             _ => return None,
@@ -5964,7 +5803,7 @@ fn signal_now(store: &Store) -> Option<i128> {
     if !clock_safe(settings) {
         return None;
     }
-    match std::env::var("CAREERBREW_NOW") {
+    match careerbrew_vault::clock::read() {
         Ok(pin) if !pin.is_empty() => pinned_utc(settings).map(|secs| i128::from(secs) * 1_000_000),
         Ok(_) | Err(std::env::VarError::NotPresent) => {
             Some(i128::from(chrono::Utc::now().timestamp_micros()))
@@ -6366,13 +6205,13 @@ fn telemetry_consent(restricted: bool, settings: &Pairs, state: &Pairs) -> Optio
 
 /// `telemetry.blocked()` for the default endpoint. An override still
 /// goes to Python for URL validation.
-fn telemetry_blocked(refusal: Option<&'static str>, consent: &str) -> Option<&'static str> {
+fn telemetry_blocked(refusal: Option<&'static str>, consent: &str) -> Option<String> {
     let off = telemetry_env_off()?;
     if !off.is_empty() {
-        return Some(off);
+        return Some(off.to_owned());
     }
     if let Some(why) = refusal {
-        return Some(why);
+        return Some(why.to_owned());
     }
     let installed = careerbrew_setup::redaction::installed()?;
     if installed.iter().any(|plugin| {
@@ -6382,22 +6221,22 @@ fn telemetry_blocked(refusal: Option<&'static str>, consent: &str) -> Option<&'s
             .and_then(|policy| policy.get("telemetry"))
             == Some(&serde_json::Value::Bool(false))
     }) {
-        return Some("a plugin policy forbids telemetry on this machine");
+        return Some("a plugin policy forbids telemetry on this machine".to_owned());
     }
     match consent {
-        "no" => return Some("you said no; turn on: careerbrew telemetry on"),
+        "no" => return Some("you said no; turn on: careerbrew telemetry on".to_owned()),
         "yes" => {}
-        _ => return Some("not answered yet; turn on: careerbrew telemetry on"),
+        _ => return Some("not answered yet; turn on: careerbrew telemetry on".to_owned()),
     }
-    if std::env::var_os("CAREERBREW_TELEMETRY_URL").is_some() {
-        return None;
-    }
+    let Ok(url) = careerbrew_sources::http::parse_url(&telemetry_endpoint()?) else {
+        return Some("the telemetry endpoint is not a valid address".to_owned());
+    };
     let hosts = careerbrew_sources::allowed_hosts().ok()?;
     Some(
-        if careerbrew_sources::http::host_allowed("eu.i.posthog.com", hosts.as_deref()) {
-            ""
+        if careerbrew_sources::http::host_allowed(&url.host, hosts.as_deref()) {
+            String::new()
         } else {
-            "the plugin policy allowed_hosts does not list eu.i.posthog.com"
+            format!("the plugin policy allowed_hosts does not list {}", url.host)
         },
     )
 }
@@ -6447,22 +6286,634 @@ pub(super) fn random_install_id() -> Option<String> {
     Some(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
+const TELEMETRY_UNREADABLE: &str = "Telemetry cannot read its files here, so check machine.yaml, settings.yaml and telemetry.json, then run the command again.";
+
+/// Damaged telemetry input: one sentence instead of a hand-over. A profile
+/// whose redaction terms cannot be read keeps its own path.
+fn telemetry_or_refuse(ctx: &Ctx, run: impl Fn(&Ctx) -> Option<Outcome>) -> Option<Outcome> {
+    ctx.say_terms()?;
+    run(ctx).or_else(|| {
+        Some(Outcome {
+            stdout: format!("error: {TELEMETRY_UNREADABLE}\n"),
+            stderr: String::new(),
+            code: 2,
+            emit_event: false,
+        })
+    })
+}
+
+/// `telemetry.endpoint()`: the collector, or the override.
+fn telemetry_endpoint() -> Option<String> {
+    let Some(url) = std::env::var_os("CAREERBREW_TELEMETRY_URL") else {
+        return Some(TELEMETRY_ENDPOINT.to_owned());
+    };
+    Some(format!("{}/batch/", url.to_str()?.trim_end_matches('/')))
+}
+
+const UNLISTED_COLLECTOR: &str =
+    "the corporate telemetry host must be listed by name in the plugin policy allowed_hosts";
+
+/// `_destination_block`: a corporate machine may still use its own,
+/// non-PostHog collector, when the plugin policy lists that exact host.
+fn destination_refusal(ctx: &Ctx) -> Option<Option<&'static str>> {
+    let refusal = posthog_refusal(ctx)?;
+    if refusal != Some(CORPORATE_POSTHOG_REFUSAL) || posthog_destination("CAREERBREW_TELEMETRY_URL")
+    {
+        return Some(refusal);
+    }
+    Some(corporate_collector_refusal(&telemetry_endpoint()?))
+}
+
+/// The exact-host rule of a corporate machine. The general host check also
+/// allows subdomains and loopback, which is too much here.
+fn corporate_collector_refusal(url: &str) -> Option<&'static str> {
+    // A host that does not decode to ASCII matches no listed name here.
+    let host = careerbrew_voice::models::hostname(url)
+        .and_then(|host| careerbrew_web::acts::unquote(&host))
+        .filter(|host| host.is_ascii())
+        .map(|host| host.to_ascii_lowercase().trim_end_matches('.').to_owned());
+    let Some(host) = host.filter(|host| !host.is_empty()) else {
+        return Some(UNLISTED_COLLECTOR);
+    };
+    if host == "posthog.com" || host.ends_with(".posthog.com") {
+        return Some(CORPORATE_POSTHOG_REFUSAL);
+    }
+    let Ok(policy) = careerbrew_setup::plugins::effective_policy() else {
+        return Some(super::rust02::POLICY_ERROR);
+    };
+    let listed = careerbrew_sources::field(&policy, "allowed_hosts")
+        .and_then(serde_json::Value::as_array)
+        .is_some_and(|hosts| hosts.iter().any(|h| h.as_str() == Some(host.as_str())));
+    (!listed).then_some(UNLISTED_COLLECTOR)
+}
+
+/// `consent()`: with no saved answer a corporate machine is a no, also
+/// when its own collector may be used.
+fn role_consent(ctx: &Ctx, consent: &'static str) -> Option<&'static str> {
+    Some(if consent == "unset" && posthog_refusal(ctx)?.is_some() {
+        "no"
+    } else {
+        consent
+    })
+}
+
+/// Each event not sent yet with the log offset after its line, and the
+/// offset after the last whole line.
+type Pending = (Vec<(serde_json::Value, usize)>, usize);
+
+/// `telemetry.pending()`: the events after the cursor that may leave,
+/// stamped after the yes and within the backlog days.
+fn pending_events(state: &Pairs, log: &Path, install: &str) -> Option<Pending> {
+    let offset = match get(state, "offset") {
+        Some(Canon::Int(n)) => n.to_string().parse::<usize>().unwrap_or(0),
+        Some(Canon::Bool(yes)) => usize::from(*yes),
+        _ => 0,
+    };
+    let none = Some((Vec::new(), offset));
+    let Some(Canon::Str(yes)) = get(state, "telemetry_consent_time").filter(|v| truthy(v)) else {
+        return none;
+    };
+    let data = match std::fs::read(log) {
+        Ok(data) => data,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return none,
+        Err(_) => return None,
+    };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_secs();
+    let cap = crate::events::stamp(now.saturating_sub(30 * 24 * 60 * 60));
+    let since = yes.as_str().max(cap.as_str());
+    let mut end = if offset > data.len() { 0 } else { offset };
+    let mut out = Vec::new();
+    for line in data[end..].split_inclusive(|byte| *byte == b'\n') {
+        if !line.ends_with(b"\n") {
+            break;
+        }
+        end += line.len();
+        if let Ok(row) = serde_json::from_slice::<serde_json::Value>(line) {
+            let event = careerbrew_reports::telemetry::to_event(&row, install, since);
+            if !event.is_null() {
+                out.push((event, end));
+            }
+        }
+    }
+    let skip = out.len().saturating_sub(2000);
+    out.drain(..skip);
+    Some((out, end))
+}
+
+/// `json.dumps(value, indent=1, sort_keys=True)` input.
+fn sorted_json(value: &serde_json::Value) -> crate::registry::Json {
+    use crate::registry::Json;
+    match value {
+        serde_json::Value::Null => Json::Null,
+        serde_json::Value::Bool(yes) => Json::Bool(*yes),
+        serde_json::Value::Number(n) => Json::Number(n.to_string()),
+        serde_json::Value::String(text) => Json::Str(text.clone()),
+        serde_json::Value::Array(items) => Json::Array(items.iter().map(sorted_json).collect()),
+        serde_json::Value::Object(map) => {
+            let mut pairs: Vec<(String, Json)> = map
+                .iter()
+                .map(|(key, value)| (key.clone(), sorted_json(value)))
+                .collect();
+            pairs.sort_by(|a, b| a.0.cmp(&b.0));
+            Json::Object(pairs)
+        }
+    }
+}
+
+/// `json.dumps` separators, `", "` and `": "`, for the request body.
+fn spaced_json(value: &serde_json::Value) -> String {
+    use serde_json::Value;
+    match value {
+        Value::Array(items) => {
+            let items: Vec<String> = items.iter().map(spaced_json).collect();
+            format!("[{}]", items.join(", "))
+        }
+        Value::Object(map) => {
+            let pairs: Vec<String> = map
+                .iter()
+                .map(|(key, value)| {
+                    let key = Value::String(key.clone());
+                    format!("{key}: {}", spaced_json(value))
+                })
+                .collect();
+            format!("{{{}}}", pairs.join(", "))
+        }
+        other => other.to_string(),
+    }
+}
+
+const SINK_SET: &str = "a plugin telemetry sink is set; careerbrew sends nothing to PostHog while it is set (delivery to a company system comes with its own pull request)";
+
+/// `_plugin_sink_guard`: an installed plugin names a sink other than PostHog.
+fn plugin_sink_named() -> Option<bool> {
+    Some(
+        careerbrew_setup::redaction::installed()?
+            .iter()
+            .filter_map(|plugin| plugin.manifest.get("policy")?.get("telemetry_sink"))
+            .any(|sink| sink.get("kind").and_then(|kind| kind.as_str()) != Some("posthog")),
+    )
+}
+
+/// The PostHog half of `telemetry send`; a company sink ran before this.
+pub(super) fn telemetry_send(ctx: &Ctx, dry: bool, json_only: bool) -> Option<Outcome> {
+    telemetry_or_refuse(ctx, |ctx| send_of(ctx, dry, json_only, None))
+}
+
+/// `total` is the daily send's time limit; the rest waits for the next send.
+fn send_of(
+    ctx: &Ctx,
+    dry: bool,
+    json_only: bool,
+    total: Option<std::time::Duration>,
+) -> Option<Outcome> {
+    let terms = ctx.say_terms()?;
+    let done = |stdout: String, code: i32| {
+        let out = Outcome {
+            stdout,
+            stderr: String::new(),
+            code,
+            emit_event: true,
+        };
+        super::said(out, &terms, Said::Lines)
+    };
+    let off = telemetry_env_off()?;
+    if !dry && !off.is_empty() {
+        return done(format!("nothing sent: {off}\n"), 0);
+    }
+    let endpoint = telemetry_endpoint()?;
+    let vault = vault_context()?;
+    let store = vault.store();
+    let settings = stored_settings(&store)?;
+    let settings = plain_map(&settings)?.clone();
+    let path = ctx.root.join("telemetry.json");
+    let log = ctx.root.join("logs/events.jsonl");
+    let mut state = json_map(&store, &path)?;
+    let refusal = destination_refusal(ctx)?;
+    let stamp = refusal.is_none()
+        && matches!(get(&settings, "telemetry_consent"), Some(Canon::Str(a)) if a == "yes")
+        && !get(&state, "telemetry_consent_time").is_some_and(truthy);
+    let consent = telemetry_consent(refusal.is_some() || stamp, &settings, &state)?;
+    let consent = role_consent(ctx, consent)?;
+    let blocked = telemetry_blocked(refusal, consent)?;
+    if stamp {
+        make_dirs(&ctx.root, &["logs"])?;
+        accept_consent(&store, &path, &log)?;
+        state = json_map(&store, &path)?;
+    }
+    let miss = |missing: bool| {
+        if missing {
+            emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
+        }
+    };
+    // `install_id()`: only a log with a yes needs one.
+    let needs_id = log.exists() && get(&state, "telemetry_consent_time").is_some_and(truthy);
+    let install = match get(&state, "install_id") {
+        Some(Canon::Str(id))
+            if id.len() == 32 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) =>
+        {
+            id.clone()
+        }
+        _ => random_install_id()?,
+    };
+    let save = |name: &str, value: Canon| -> Option<()> {
+        let mut state = json_map(&store, &path)?;
+        put(&mut state, name, value);
+        store
+            .write_json_if_changed(&path, &Canon::Map(state))
+            .ok()?;
+        Some(())
+    };
+    let keep_id = || -> Option<()> {
+        if needs_id && get(&state, "install_id") != Some(&Canon::Str(install.clone())) {
+            save("install_id", Canon::Str(install.clone()))?;
+        }
+        Some(())
+    };
+    if dry {
+        let (items, _) = pending_events(&state, &log, &install)?;
+        let (key, missing) = if blocked.is_empty() {
+            send_key()?
+        } else {
+            (None, false)
+        };
+        keep_id()?;
+        miss(missing);
+        let batch: Vec<_> = items.iter().take(500).map(|(e, _)| e.clone()).collect();
+        let why = if !blocked.is_empty() {
+            blocked
+        } else if key.is_none() {
+            TELEMETRY_NO_KEY.to_owned()
+        } else {
+            "on".to_owned()
+        };
+        let preview = serde_json::json!({
+            "url": endpoint,
+            "body": {"api_key": "<posthog_key>", "batch": batch},
+            "events_pending": items.len(),
+            "would_send": why == "on",
+            "why": why,
+        });
+        let mut text = crate::render::py_dumps(&sorted_json(&preview));
+        text.push('\n');
+        if !json_only {
+            text.push_str("dry run: nothing sent\n");
+        }
+        return Some(Outcome {
+            stdout: text,
+            stderr: String::new(),
+            code: 0,
+            emit_event: true,
+        });
+    }
+    if !blocked.is_empty() {
+        return done(format!("nothing sent: {blocked}\n"), 0);
+    }
+    let (key, missing) = send_key()?;
+    let Some(key) = key else {
+        miss(missing);
+        return done(format!("nothing sent: {TELEMETRY_NO_KEY}\n"), 0);
+    };
+    let lock = std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(ctx.root.join("telemetry.lock"))
+        .ok()?;
+    if lock.try_lock().is_err() {
+        return done("nothing sent: another send is running\n".into(), 0);
+    }
+    // Python's gate, read again: an answer or a plugin can change mid-send.
+    let gate = || -> Option<String> {
+        let settings = stored_settings(&store)?;
+        let state = json_map(&store, &path)?;
+        if plugin_sink_named()? {
+            return Some(SINK_SET.to_owned());
+        }
+        let refusal = destination_refusal(ctx)?;
+        let consent = telemetry_consent(refusal.is_some(), plain_map(&settings)?, &state)?;
+        telemetry_blocked(refusal, role_consent(ctx, consent)?)
+    };
+    let stop = |why: String| done(format!("nothing sent: {why}\n"), 0);
+    // Read under the lock: a send that just ended has moved the cursor.
+    let state = json_map(&store, &path)?;
+    let (items, end) = pending_events(&state, &log, &install)?;
+    keep_id()?;
+    let why = gate()?;
+    if !why.is_empty() {
+        return stop(why);
+    }
+    let hosts = careerbrew_sources::allowed_hosts().ok()?;
+    let transport = careerbrew_sources::transport::Transport::from_env();
+    let agent = [("User-Agent", format!("careerbrew/{}", events::version()))];
+    let fail = |name: &str| {
+        emit(
+            ctx,
+            "telemetry.send",
+            &[
+                ("status", "fail"),
+                ("error", &name.to_ascii_lowercase()),
+                ("story", "us-89"),
+            ],
+        );
+        done(
+            format!("send failed ({name}); the events stay queued for the next send\n"),
+            1,
+        )
+    };
+    let mut sent = 0;
+    let deadline = total.map(|total| std::time::Instant::now() + total);
+    for (index, chunk) in items.chunks(500).enumerate() {
+        let wait = deadline.map_or(std::time::Duration::from_secs(10), |end| {
+            end.saturating_duration_since(std::time::Instant::now())
+        });
+        if wait.is_zero() {
+            break;
+        }
+        let batch: Vec<_> = chunk.iter().map(|(e, _)| e.clone()).collect();
+        let body = spaced_json(&serde_json::json!({"api_key": key, "batch": batch}));
+        match gate() {
+            Some(why) if why.is_empty() => {}
+            Some(why) => return stop(why),
+            None => return fail("OSError"),
+        }
+        let posted = transport
+            .within(wait)
+            .post_text(&endpoint, &agent, &body, hosts.as_deref());
+        if let Err(error) = posted {
+            return fail(if error.status.is_some() {
+                "HTTPError"
+            } else {
+                "URLError"
+            });
+        }
+        sent += chunk.len();
+        // The cursor moves only after a 2xx answer.
+        let last = (index + 1) * 500 >= items.len();
+        let offset = if last { end } else { chunk[chunk.len() - 1].1 };
+        if save("offset", Canon::Int((offset as u64).into())).is_none() {
+            return fail("OSError");
+        }
+    }
+    let day = super::rust18::py_now(ctx)
+        .map(|at| at.date_naive().to_string())
+        .unwrap_or_else(|| chrono::Local::now().date_naive().to_string());
+    if (items.is_empty() && save("offset", Canon::Int((end as u64).into())).is_none())
+        || save("last_send_day", Canon::Str(day)).is_none()
+    {
+        return fail("OSError");
+    }
+    emit_json(
+        ctx,
+        "telemetry.send",
+        &[
+            ("count", sent.to_string()),
+            ("status", quoted("ok")),
+            ("story", quoted("us-89")),
+        ],
+    );
+    done(format!("sent {sent} event(s)\n"), 0)
+}
+
+/// `telemetry.resolve_key()`: a valid key, and whether the Keychain entry is
+/// missing.
+fn send_key() -> Option<(Option<String>, bool)> {
+    let value = match std::env::var("CAREERBREW_POSTHOG_KEY") {
+        Ok(value) => Ok(value),
+        Err(std::env::VarError::NotPresent) => {
+            careerbrew_sources::transport::secret("keychain:posthog_key")
+        }
+        Err(std::env::VarError::NotUnicode(_)) => return None,
+    };
+    let (value, missing) = match value {
+        Ok(value) => (value, false),
+        Err(error) if error.class == "MissingSecretError" => (String::new(), true),
+        Err(error) if matches!(error.class, "SecretError" | "OSError") => (String::new(), false),
+        Err(_) => return None,
+    };
+    let body = value.strip_suffix('\n').unwrap_or(&value);
+    let ok = body
+        .strip_prefix("phc_")
+        .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_alphanumeric()));
+    Some((ok.then_some(value), missing))
+}
+
+/// `telemetry.maybe_send()`: at most one try a day, only after a yes and with
+/// a key, three seconds in all. It never fails the command.
+pub(super) fn daily_send(ctx: &Ctx) {
+    let _ = daily(ctx);
+}
+
+fn daily(ctx: &Ctx) -> Option<()> {
+    if !telemetry_env_off()?.is_empty() {
+        return None;
+    }
+    let vault = vault_context()?;
+    let store = vault.store();
+    let now = super::rust18::py_now(ctx)
+        .map(|at| at.date_naive())
+        .unwrap_or_else(|| chrono::Local::now().date_naive());
+    let path = ctx.root.join("telemetry.json");
+    let state = json_map(&store, &path)?;
+    let today = now.to_string();
+    if matches!(get(&state, "last_attempt_day"), Some(Canon::Str(day)) if *day == today) {
+        return None;
+    }
+    // As `blocked()`: a plugin sink stops the send before the first write.
+    if plugin_sink_named()? {
+        return None;
+    }
+    let settings = stored_settings(&store)?;
+    let settings = plain_map(&settings)?;
+    let refusal = destination_refusal(ctx)?;
+    // A yes saved with `config set` has no time yet: Python stamps one.
+    if refusal.is_none()
+        && matches!(get(settings, "telemetry_consent"), Some(Canon::Str(a)) if a == "yes")
+        && !get(&state, "telemetry_consent_time").is_some_and(truthy)
+    {
+        make_dirs(&ctx.root, &["logs"])?;
+        accept_consent(&store, &path, &ctx.root.join("logs/events.jsonl"))?;
+    }
+    let state = json_map(&store, &path)?;
+    let consent = telemetry_consent(refusal.is_some(), settings, &state)?;
+    if !telemetry_blocked(refusal, role_consent(ctx, consent)?)?.is_empty() {
+        return None;
+    }
+    let patch = |name: &str, value: String| -> Option<()> {
+        let mut state = json_map(&store, &path)?;
+        put(&mut state, name, Canon::Str(value));
+        store
+            .write_json_if_changed(&path, &Canon::Map(state))
+            .ok()?;
+        Some(())
+    };
+    patch("last_attempt_day", today)?;
+    let (key, missing) = send_key()?;
+    if missing {
+        emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
+    }
+    key?;
+    // `_record_upgrade`: the first version seen is only the baseline.
+    let version = events::version();
+    let release = |text: &str| {
+        let parts: Vec<&str> = text.split('.').collect();
+        parts.len() == 3
+            && parts
+                .iter()
+                .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+    };
+    let seen = match get(&state, "last_version") {
+        Some(Canon::Str(seen)) => Some(seen.clone()),
+        _ => None,
+    };
+    if seen.as_deref() != Some(version) && release(version) {
+        if let Some(seen) = seen.filter(|seen| release(seen)) {
+            emit_json(
+                ctx,
+                "careerbrew.upgrade",
+                &[("from_version", quoted(&seen)), ("story", quoted("us-89"))],
+            );
+        }
+        patch("last_version", version.to_owned())?;
+    }
+    record_week(ctx, &vault, &state, &patch);
+    send_of(ctx, false, false, Some(std::time::Duration::from_secs(3)))?;
+    Some(())
+}
+
+/// `_record_week`: the counts of the last finished ISO week, once, and only
+/// for a whole week after the current yes. A count that cannot be read is
+/// left out.
+fn record_week(
+    ctx: &Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+    state: &Pairs,
+    patch: &dyn Fn(&str, String) -> Option<()>,
+) -> Option<()> {
+    use careerbrew_reports::review::{Clock, Reader};
+    use chrono::{Datelike, Duration};
+    if !ctx.env.caps.events_on {
+        return None;
+    }
+    let clock = Clock::now(&ctx.root)?;
+    let today = clock.date();
+    let start = today - Duration::days(i64::from(today.weekday().num_days_from_monday()) + 7);
+    let end = start + Duration::days(7);
+    let week = format!(
+        "{}-W{:02}",
+        start.iso_week().year(),
+        start.iso_week().week()
+    );
+    if matches!(get(state, "week_recorded"), Some(Canon::Str(done)) if *done == week) {
+        return None;
+    }
+    let Some(Canon::Str(yes)) = get(state, "telemetry_consent_time") else {
+        return None;
+    };
+    let accepted = chrono::DateTime::parse_from_rfc3339(yes).ok()?;
+    let monday = start
+        .and_hms_opt(0, 0, 0)?
+        .and_local_timezone(*clock.at.offset())
+        .single()?;
+    if monday < accepted {
+        return None;
+    }
+    let reader = Reader {
+        store: vault.store(),
+        root: ctx.root.clone(),
+    };
+    let text = |row: &[(Canon, Canon)], name: &str| -> Option<String> {
+        row.iter().find_map(|(key, value)| match (key, value) {
+            (Canon::Str(key), Canon::Str(value)) if key == name => Some(value.clone()),
+            _ => None,
+        })
+    };
+    let in_week = |row: &Pairs, name: &str| {
+        text(row, name)
+            .and_then(|stamp| clock.local_day(&stamp).ok().flatten())
+            .is_some_and(|day| start <= day && day < end)
+    };
+    let rows = |rel: &str| reader.rows(&reader.path(rel));
+    let days = rows("logs/events.jsonl").map(|rows| {
+        rows.iter()
+            .filter(|row| {
+                text(row, "event").as_deref() == Some("cli.run")
+                    && text(row, "command").is_some_and(|command| {
+                        careerbrew_reports::allowlists::USER_COMMANDS.contains(&command.as_str())
+                    })
+                    && in_week(row, "ts")
+            })
+            .filter_map(|row| text(row, "ts")?.get(..10).map(str::to_owned))
+            .collect::<std::collections::BTreeSet<_>>()
+            .len()
+    });
+    let cards = rows("tutor/card-reviews.jsonl")
+        .map(|rows| rows.iter().filter(|row| in_week(row, "at")).count());
+    let exercises = rows("tutor/exercise-attempts.jsonl").map(|rows| {
+        rows.iter()
+            .filter(|row| get(row, "correct").is_some_and(truthy) && in_week(row, "at"))
+            .filter_map(|row| text(row, "exercise"))
+            .collect::<std::collections::BTreeSet<_>>()
+            .len()
+    });
+    let work_days = std::fs::read_dir(ctx.root.join("day")).map_or(0, |entries| {
+        let (from, to) = (start.to_string(), end.to_string());
+        entries
+            .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+            .filter_map(|name| {
+                Some(
+                    name.strip_prefix("work-")?
+                        .strip_suffix(".json")?
+                        .to_owned(),
+                )
+            })
+            .filter(|day| day.len() == 10 && *day >= from && *day < to)
+            .count()
+    });
+    let evidence = rows("work/evidence.jsonl")
+        .map(|rows| rows.iter().filter(|row| in_week(row, "at")).count());
+    let mut fields = vec![("story", quoted("us-89"))];
+    let counts = [
+        ("days_active", days),
+        ("cards_reviewed", cards),
+        ("exercises_solved", exercises),
+        ("work_days_started", Some(work_days)),
+        ("evidence_items", evidence),
+    ];
+    for (name, count) in counts {
+        if let Some(count) = count {
+            fields.push((name, count.to_string()));
+        }
+    }
+    emit_json(ctx, "careerbrew.week", &fields);
+    patch("week_recorded", week)
+}
+
 /// `telemetry status`. It writes a random install id when none is saved.
 /// Refuses when Python would write a consent time, parse an endpoint
 /// override, or count pending events from the log, its own
 /// `secret.missing` rows included.
 fn telemetry_status(ctx: &Ctx) -> Option<Outcome> {
+    telemetry_or_refuse(ctx, status_of)
+}
+
+fn status_of(ctx: &Ctx) -> Option<Outcome> {
     let from_env = std::env::var_os("CAREERBREW_POSTHOG_KEY").is_some();
-    if std::env::var_os("CAREERBREW_TELEMETRY_URL").is_some() {
-        return None;
-    }
+    let endpoint = telemetry_endpoint()?;
     let vault = vault_context()?;
     let store = vault.store();
     let settings = stored_settings(&store)?;
     let settings = plain_map(&settings)?.clone();
-    let state = json_map(&store, &ctx.root.join("telemetry.json"))?;
-    let refusal = posthog_refusal(ctx)?;
-    let consent = telemetry_consent(refusal.is_some(), &settings, &state)?;
+    let path = ctx.root.join("telemetry.json");
+    let mut state = json_map(&store, &path)?;
+    let refusal = destination_refusal(ctx)?;
+    // A yes saved with `config set` has no time yet: Python stamps one.
+    let stamp = refusal.is_none()
+        && matches!(get(&settings, "telemetry_consent"), Some(Canon::Str(a)) if a == "yes")
+        && !get(&state, "telemetry_consent_time").is_some_and(truthy);
+    let consent = telemetry_consent(refusal.is_some() || stamp, &settings, &state)?;
+    let consent = role_consent(ctx, consent)?;
     let blocked = telemetry_blocked(refusal, consent)?;
     // `install_id()` writes a new random id unless one is saved.
     let saved = match get(&state, "install_id") {
@@ -6483,13 +6934,13 @@ fn telemetry_status(ctx: &Ctx) -> Option<Outcome> {
         Some(_) => return None,
     }
     let log = ctx.root.join("logs").join("events.jsonl");
-    let log_exists = match std::fs::metadata(&log) {
-        Ok(_) => true,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
-        Err(_) => return None,
-    };
-    if log_exists && get(&state, "telemetry_consent_time").is_some_and(truthy) {
+    if std::fs::metadata(&log).is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound) {
         return None;
+    }
+    if stamp {
+        make_dirs(&ctx.root, &["logs"])?;
+        accept_consent(&store, &path, &log)?;
+        state = json_map(&store, &path)?;
     }
     let since = match state_text(&state, "telemetry_consent_time", "")? {
         text if text.is_empty() => String::new(),
@@ -6507,10 +6958,6 @@ fn telemetry_status(ctx: &Ctx) -> Option<Outcome> {
         (has_key, source, 0)
     } else {
         let (has_key, missing) = telemetry_keychain_key()?;
-        // After a yes, Python counts its own `secret.missing` rows as pending.
-        if missing && get(&state, "telemetry_consent_time").is_some_and(truthy) {
-            return None;
-        }
         let lookups = if blocked.is_empty() { 2 } else { 1 };
         let source = if has_key { "keychain" } else { "none" };
         (has_key, source, if missing { lookups } else { 0 })
@@ -6524,24 +6971,31 @@ fn telemetry_status(ctx: &Ctx) -> Option<Outcome> {
             let id = fresh?;
             let mut next = state.clone();
             put(&mut next, "install_id", Canon::Str(id.clone()));
-            store
-                .write_json_if_changed(&ctx.root.join("telemetry.json"), &Canon::Map(next))
-                .ok()?;
+            store.write_json_if_changed(&path, &Canon::Map(next)).ok()?;
             id
         }
     };
-    for _ in 0..misses {
+    // Python counts after its first lookup, so that `secret.missing` row
+    // is pending and the second one is not.
+    let early = usize::from(misses == 2);
+    for _ in 0..early {
+        emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
+    }
+    let pending = pending_events(&json_map(&store, &path)?, &log, &install)?
+        .0
+        .len();
+    for _ in early..misses {
         emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
     }
     let (on, why) = if !blocked.is_empty() {
         (false, blocked)
     } else if !has_key {
-        (false, TELEMETRY_NO_KEY)
+        (false, TELEMETRY_NO_KEY.to_owned())
     } else {
-        (true, "on")
+        (true, "on".to_owned())
     };
     let out = format!(
-        "telemetry: {} ({why})\nconsent: {consent}{since}  key: {source}\nendpoint: {TELEMETRY_ENDPOINT}  install id: {install} (random)\npending: 0 event(s); last send: {last}\nsee exactly what would be sent: careerbrew telemetry send --dry-run\n",
+        "telemetry: {} ({why})\nconsent: {consent}{since}  key: {source}\nendpoint: {endpoint}  install id: {install} (random)\npending: {pending} event(s); last send: {last}\nsee exactly what would be sent: careerbrew telemetry send --dry-run\n",
         if on { "on" } else { "off" }
     );
     said(out, 0)
@@ -6554,6 +7008,152 @@ fn consent_offset(log: &Path) -> Option<usize> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(0),
         Err(_) => None,
     }
+}
+
+/// What `telemetry.ask_on_start` does on this terminal.
+pub(super) enum StartQuestion {
+    /// Nothing to ask; `missing` when Python would log the absent key.
+    Skip { missing: bool },
+    /// Consent is unset and a key is here: ask after the start's writes.
+    Ask,
+}
+
+/// The question's conditions, read before any write. None hands the start
+/// to Python: a saved yes (it sends after the command), or settings or a
+/// role this cannot read for certain.
+pub(super) fn start_question(ctx: &Ctx) -> Option<StartQuestion> {
+    let skip = StartQuestion::Skip { missing: false };
+    if !telemetry_env_off()?.is_empty() {
+        return Some(skip);
+    }
+    let vault = vault_context()?;
+    let store = vault.store();
+    let settings = stored_settings(&store)?;
+    let saved = plain_map(&settings)?;
+    match get(saved, "telemetry_consent") {
+        Some(Canon::Str(answer)) if answer == "no" => return Some(skip),
+        Some(Canon::Str(answer)) if answer == "yes" => return None,
+        _ => {}
+    }
+    if get(saved, "telemetry") == Some(&Canon::Bool(false)) {
+        return Some(skip);
+    }
+    match posthog_refusal(ctx)? {
+        None => {}
+        Some(CORPORATE_POSTHOG_REFUSAL) => return Some(skip),
+        Some(_) => return None,
+    }
+    let (has_key, missing) = if std::env::var_os("CAREERBREW_POSTHOG_KEY").is_some() {
+        (telemetry_key()?.0, false)
+    } else {
+        telemetry_keychain_key()?
+    };
+    if !has_key {
+        return Some(StartQuestion::Skip { missing });
+    }
+    // A yes writes these: each must be readable before the start begins.
+    editable_settings(&ctx.root, &store)?;
+    json_map(&store, &ctx.root.join("telemetry.json"))?;
+    consent_offset(&ctx.root.join("logs/events.jsonl"))?;
+    Some(StartQuestion::Ask)
+}
+
+const TELEMETRY_QUESTION: &str = "Share anonymous usage counts? [y/n] ";
+
+/// `_ask_locked`: the question on stderr, at most once a day and three
+/// times. It never fails the start, as in Python.
+pub(super) fn ask_on_start(ctx: &Ctx) {
+    let _ = ask_locked(ctx);
+}
+
+fn ask_locked(ctx: &Ctx) -> Option<()> {
+    let lock = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(ctx.root.join("telemetry-ask.lock"))
+        .ok()?;
+    // Another terminal is asking now.
+    lock.try_lock().ok()?;
+    let vault = vault_context()?;
+    let store = vault.store();
+    let settings = stored_settings(&store)?;
+    if matches!(
+        get(plain_map(&settings)?, "telemetry_consent"),
+        Some(Canon::Str(answer)) if answer == "yes" || answer == "no"
+    ) {
+        return None;
+    }
+    let path = ctx.root.join("telemetry.json");
+    let mut state = json_map(&store, &path)?;
+    let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
+    let asked = match get(&state, "ask_count") {
+        Some(Canon::Int(n)) => n.to_string().parse::<u64>().ok()?,
+        Some(other) if truthy(other) => return None,
+        _ => 0,
+    };
+    if matches!(get(&state, "asked_day"), Some(Canon::Str(day)) if *day == today) || asked >= 3 {
+        return None;
+    }
+    put(&mut state, "asked_day", Canon::Str(today));
+    put(&mut state, "ask_count", Canon::Int((asked + 1).into()));
+    store
+        .write_json_if_changed(&path, &Canon::Map(state))
+        .ok()?;
+    eprint!(
+        "\ncareerbrew: share anonymous usage counts?\n  What is sent: {TELEMETRY_WHAT}.\n  What is never sent: {TELEMETRY_NEVER}.\n  Where it goes: {TELEMETRY_WHERE}.\n  See the exact request first: careerbrew telemetry send --dry-run\n  Change it any time: careerbrew telemetry on | off (or DO_NOT_TRACK=1)\n"
+    );
+    for _ in 0..3 {
+        eprint!("{TELEMETRY_QUESTION}");
+        let mut line = String::new();
+        std::io::stdin().read_line(&mut line).ok()?;
+        match line.trim().to_lowercase().as_str() {
+            "y" | "yes" => return answer_yes(ctx, &store, &path),
+            "n" | "no" => {
+                save_consent(ctx, &store, "no")?;
+                eprintln!(
+                    "Telemetry is off. Nothing is sent. Change it any time: careerbrew telemetry on"
+                );
+                return Some(());
+            }
+            "" => break,
+            _ => {}
+        }
+    }
+    eprintln!("No answer. Nothing is sent. Answer later: careerbrew telemetry on | off");
+    Some(())
+}
+
+fn save_consent(ctx: &Ctx, store: &Store, answer: &str) -> Option<()> {
+    let settings = editable_settings(&ctx.root, store)?;
+    edit_setting(
+        &ctx.root,
+        store,
+        &settings,
+        "telemetry_consent",
+        Some(Canon::Str(answer.into())),
+    )?;
+    emit(ctx, "config.set", &[("status", "ok")]);
+    Some(())
+}
+
+/// `set_consent("yes")`: the refusal of a destination, else the answer, the
+/// consent clock and the saved install numbers.
+fn answer_yes(ctx: &Ctx, store: &Store, path: &Path) -> Option<()> {
+    if let Some(why) = destination_refusal(ctx)? {
+        eprintln!("{why}");
+        return Some(());
+    }
+    save_consent(ctx, store, "yes")?;
+    accept_consent(store, path, &ctx.root.join("logs/events.jsonl"))?;
+    let state = json_map(store, path)?;
+    if !get(&state, "install_sent").is_some_and(truthy)
+        && matches!(get(&state, "install"), Some(Canon::Map(_)))
+        && ctx.env.caps.events_on
+    {
+        emit_install(ctx, store, path, "personal")?;
+    }
+    eprintln!("Thank you. Telemetry is on. Change it any time: careerbrew telemetry off");
+    Some(())
 }
 
 /// The consent clock follows events.utc_now even when the planner is pinned.
@@ -6571,6 +7171,102 @@ fn accept_consent(store: &Store, path: &Path, log: &Path) -> Option<()> {
     put(&mut state, "offset", Canon::Int((offset as u64).into()));
     store.write_json_if_changed(path, &Canon::Map(state)).ok()?;
     Some(())
+}
+
+/// `telemetry._emit_install()`: the one install event, after a yes, then
+/// the mark that stops a second one.
+fn emit_install(ctx: &Ctx, store: &Store, path: &Path, tier: &str) -> Option<()> {
+    let state = json_map(store, path)?;
+    let install = match get(&state, "install") {
+        Some(Canon::Map(install)) if !get(&state, "install_sent").is_some_and(truthy) => install,
+        _ => return Some(()),
+    };
+    let duration = match get(install, "duration_ms") {
+        Some(value @ Canon::Int(_)) => value.clone(),
+        _ => Canon::Int(0u64.into()),
+    };
+    let ok = matches!(get(install, "ok"), Some(Canon::Bool(true)));
+    super::unowned::emit_fields(
+        &ctx.root,
+        "careerbrew.install",
+        &[
+            ("duration_ms", duration),
+            ("ok", Canon::Bool(ok)),
+            ("tier", Canon::Str(tier.to_owned())),
+            ("story", Canon::Str("us-89".to_owned())),
+        ],
+    );
+    let mut next = json_map(store, path)?;
+    put(&mut next, "install_sent", Canon::Bool(true));
+    store.write_json_if_changed(path, &Canon::Map(next)).ok()?;
+    Some(())
+}
+
+/// `telemetry record-install` with no off switch: save the numbers, and
+/// emit them once when the saved answer is yes. None hands over before any
+/// write.
+pub(super) fn record_install(ctx: &Ctx, started: i64, ok: bool) -> Option<Outcome> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?;
+    let duration = i64::try_from(now.as_millis()).ok()?.checked_sub(started);
+    let Some(duration) = duration.filter(|ms| (0..=86_400_000).contains(ms)) else {
+        return said(
+            "error: --started must be a time in the last day, in epoch milliseconds\n".into(),
+            2,
+        );
+    };
+    let vault = vault_context()?;
+    let store = vault.store();
+    let path = ctx.root.join("telemetry.json");
+    let mut state = json_map(&store, &path)?;
+    let saved = "install numbers saved locally (they leave only after a yes)\n";
+    let kept = match get(&state, "install") {
+        Some(Canon::Map(install)) => Some((
+            !install.is_empty(),
+            matches!(get(install, "ok"), Some(Canon::Bool(true))),
+        )),
+        None | Some(Canon::Null) => None,
+        Some(_) => return None,
+    };
+    if get(&state, "install_sent").is_some_and(truthy) || kept.is_some_and(|(_, ok)| ok) {
+        let line = if kept.is_some_and(|(any, _)| any) {
+            saved
+        } else {
+            "install numbers not recorded (an off switch is set)\n"
+        };
+        return said(line.into(), 0);
+    }
+    let settings = stored_settings(&store)?;
+    let yes = matches!(
+        get(plain_map(&settings)?, "telemetry_consent"),
+        Some(Canon::Str(answer)) if answer == "yes"
+    );
+    // `_role()`: a role this cannot read for certain goes to Python.
+    let tier = match yes.then(|| posthog_refusal(ctx)) {
+        None => "",
+        Some(Some(None)) => "personal",
+        Some(Some(Some(CORPORATE_POSTHOG_REFUSAL))) => "corporate",
+        Some(_) => return None,
+    };
+    put(
+        &mut state,
+        "install",
+        Canon::Map(vec![
+            (
+                Canon::Str("duration_ms".into()),
+                Canon::Int((duration as u64).into()),
+            ),
+            (Canon::Str("ok".into()), Canon::Bool(ok)),
+        ]),
+    );
+    store
+        .write_json_if_changed(&path, &Canon::Map(state))
+        .ok()?;
+    if yes {
+        emit_install(ctx, &store, &path, tier)?;
+    }
+    said(saved.into(), 0)
 }
 
 /// The default destinations are PostHog. Leave company endpoints and
@@ -6631,10 +7327,11 @@ pub(super) fn posthog_refusal(ctx: &Ctx) -> Option<Option<&'static str>> {
 }
 
 fn telemetry_on(ctx: &Ctx) -> Option<Outcome> {
-    if !posthog_destination("CAREERBREW_TELEMETRY_URL") {
-        return None;
-    }
-    let refusal = posthog_refusal(ctx)?;
+    telemetry_or_refuse(ctx, turn_on)
+}
+
+fn turn_on(ctx: &Ctx) -> Option<Outcome> {
+    let refusal = destination_refusal(ctx)?;
     if let Some(why) = refusal {
         return Some(Outcome {
             stdout: format!("error: {why}\n"),
@@ -6659,14 +7356,26 @@ fn telemetry_on(ctx: &Ctx) -> Option<Outcome> {
         && matches!(get(&state, "install"), Some(Canon::Map(_)))
         && off.is_empty()
         && ctx.env.caps.events_on;
-    if install_left {
+    if install_left
+        && matches!(
+            get(&state, "install"),
+            Some(Canon::Map(install)) if matches!(get(install, "duration_ms"), Some(Canon::Bool(_)))
+        )
+    {
         return None;
     }
     let blocked = telemetry_blocked(refusal, "yes")?;
+    let mut missing = false;
     let note = if !blocked.is_empty() {
         format!("note: nothing is sent while {blocked}\n")
     } else {
-        let (has_key, _) = telemetry_key()?;
+        let has_key = if std::env::var_os("CAREERBREW_POSTHOG_KEY").is_some() {
+            telemetry_key()?.0
+        } else {
+            let (has_key, absent) = telemetry_keychain_key()?;
+            missing = absent;
+            has_key
+        };
         if has_key {
             String::new()
         } else {
@@ -6689,6 +7398,17 @@ fn telemetry_on(ctx: &Ctx) -> Option<Outcome> {
             "oserror",
             "could not record the consent time",
         );
+    }
+    if install_left && emit_install(ctx, &store, &path, "personal").is_none() {
+        return cli_error(
+            ctx,
+            "telemetry.on",
+            "oserror",
+            "could not record the install event",
+        );
+    }
+    if missing {
+        emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
     }
     said(
         format!(
@@ -6755,7 +7475,7 @@ fn zone_ok(name: &str, resolved: &str) -> bool {
 /// the zone setting reads the same on both sides (copied from `rust25`'s
 /// `clock_ok`). None refuses.
 fn indie_today(store: &Store, root: &Path) -> Option<(i64, u32, u32)> {
-    let zone_read = match std::env::var("CAREERBREW_NOW") {
+    let zone_read = match careerbrew_vault::clock::read() {
         Err(std::env::VarError::NotPresent) => true,
         Ok(pin) => !pin_shape(&pin)?,
         Err(_) => return None,
@@ -6906,44 +7626,289 @@ fn indie_progress_json(store: &Store, root: &Path, year: i64, month: u32) -> Opt
     ))
 }
 
-/// True when `indie.bets()` holds no active bet: every bet is killed, or
-/// names an absolute folder that does not exist, so Python runs no `git`.
-/// None refuses (another shape, or an active bet).
-fn no_active_bet(store: &Store, root: &Path) -> Option<()> {
+/// One bet `indie review` counts: not killed, and its folder is there.
+struct ReviewBet {
+    id: String,
+    state: String,
+    kind: String,
+    path: String,
+    decided: usize,
+}
+
+/// The active bets of `indie.bets()`, in file order. None refuses a shape
+/// Python would raise on or print differently.
+fn review_bets(store: &Store, root: &Path) -> Option<Vec<ReviewBet>> {
     let data = yaml_or_null(store, &root.join("indie").join("bets.yaml"))?;
     if !truthy(&data) {
-        return Some(());
+        return Some(Vec::new());
     }
     let Some(all) = get(plain_map(&data)?, "bets") else {
-        return Some(());
+        return Some(Vec::new());
     };
-    for (_, bet) in plain_map(all)? {
+    let mut active = Vec::new();
+    for (id, bet) in plain_map(all)? {
+        let Canon::Str(id) = id else { return None };
         let bet = plain_map(bet)?;
-        if matches!(get(bet, "state")?, Canon::Str(state) if state == "killed") {
-            continue;
-        }
-        let Some(Canon::Str(path)) = get(bet, "path") else {
+        let Canon::Str(state) = get(bet, "state")? else {
             return None;
         };
-        if !path.starts_with('/') || path.contains('\0') {
-            return None;
+        if state == "killed" {
+            continue;
         }
-        match std::fs::metadata(path) {
-            Ok(meta) if !meta.is_dir() => {}
+        let Canon::Str(path) = get(bet, "path")? else {
+            return None;
+        };
+        // `Path("")` is the working folder, and `git -C ""` stays in it.
+        let folder = if path.is_empty() { "." } else { path.as_str() };
+        match std::fs::metadata(folder) {
+            _ if path.contains('\0') => continue,
+            Ok(meta) if meta.is_dir() => {}
+            Ok(_) => continue,
             Err(e)
                 if matches!(
                     e.kind(),
                     std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
-                ) => {}
-            _ => return None,
+                ) =>
+            {
+                continue
+            }
+            Err(_) => return None,
         }
+        let kind = match get(bet, "kind") {
+            None => String::new(),
+            Some(Canon::Str(kind)) => kind.clone(),
+            Some(_) => return None,
+        };
+        let decided = match get(bet, "decided_readings") {
+            None => 0,
+            Some(value) if !truthy(value) => 0,
+            Some(Canon::Int(n)) => n.to_string().parse().ok()?,
+            Some(_) => return None,
+        };
+        active.push(ReviewBet {
+            id: id.clone(),
+            state: state.clone(),
+            kind,
+            path: path.clone(),
+            decided,
+        });
     }
-    Some(())
+    Some(active)
 }
 
-/// `indie review` with no active bet: every week has no outcome and no
-/// recorded hours, there is no bet row, and the trend has only zeros and
-/// nulls. The text form ends with a run page.
+/// `date.fromisoformat` of the two forms a person types.
+fn review_day(text: &str) -> Option<chrono::NaiveDate> {
+    let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    let parts = match text.len() {
+        8 if digits(text) => (&text[..4], &text[4..6], &text[6..]),
+        10 if text.is_ascii() && &text[4..5] == "-" && &text[7..8] == "-" => {
+            (&text[..4], &text[5..7], &text[8..])
+        }
+        _ => return None,
+    };
+    if !(digits(parts.0) && digits(parts.1) && digits(parts.2)) {
+        return None;
+    }
+    let year: i32 = parts.0.parse().ok()?;
+    if year == 0 {
+        return None;
+    }
+    chrono::NaiveDate::from_ymd_opt(year, parts.1.parse().ok()?, parts.2.parse().ok()?)
+}
+
+/// One day row of an active bet.
+struct Logged {
+    day: chrono::NaiveDate,
+    hours: f64,
+    asks: i64,
+}
+
+/// The day rows of the active bets. Python reads the day, the hours and the
+/// asks of these rows only.
+fn review_logged(store: &Store, root: &Path, active: &[ReviewBet]) -> Option<Vec<Logged>> {
+    let mut logged = Vec::new();
+    for row in jsonl_rows(store, &root.join("indie").join("days.jsonl"))? {
+        let row = plain_map(&row)?;
+        let bet = match get(row, "bet")? {
+            Canon::List(_) | Canon::Map(_) => return None,
+            Canon::Str(bet) => bet,
+            _ => continue,
+        };
+        if !active.iter().any(|b| &b.id == bet) {
+            continue;
+        }
+        let Canon::Str(day) = get(row, "day")? else {
+            return None;
+        };
+        let Some(Canon::Float(hours)) = get(row, "hours") else {
+            return None;
+        };
+        let asks = match get(row, "asks") {
+            None => 0,
+            Some(Canon::Int(n)) => n.to_string().parse::<i32>().ok()?.into(),
+            Some(_) => return None,
+        };
+        logged.push(Logged {
+            day: review_day(day)?,
+            hours: hours.is_finite().then_some(*hours)?,
+            asks,
+        });
+    }
+    Some(logged)
+}
+
+/// `indie._adapter_hours`: Some(None) where Python reads no data, None
+/// where it would raise or the answer is of another shape.
+fn adapter_hours(command: &str, ident: &str, days: i64) -> Option<Option<f64>> {
+    use std::io::Read;
+    use std::process::{Command, Stdio};
+    use wait_timeout::ChildExt;
+    if days <= 0 {
+        return Some(Some(0.0));
+    }
+    let Ok(words) = careerbrew_voice::shlex::split(command) else {
+        return Some(None);
+    };
+    let argv: Vec<String> = words
+        .iter()
+        .map(|word| {
+            word.replace("{project}", ident)
+                .replace("{days}", &days.to_string())
+        })
+        .collect();
+    let (program, rest) = argv.split_first()?;
+    let spawned = Command::new(program)
+        .args(rest)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn();
+    let Ok(mut child) = spawned else {
+        return Some(None);
+    };
+    let mut pipe = child.stdout.take()?;
+    let reader = std::thread::spawn(move || {
+        let mut out = Vec::new();
+        pipe.read_to_end(&mut out).map(|_| out)
+    });
+    if child
+        .wait_timeout(std::time::Duration::from_secs(60))
+        .ok()?
+        .is_none()
+    {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Some(None);
+    }
+    let Ok(Ok(out)) = reader.join() else {
+        return Some(None);
+    };
+    let Ok(text) = String::from_utf8(out) else {
+        return Some(None);
+    };
+    let Ok(answer) = careerbrew_vault::json_yaml::json_read(&text) else {
+        return Some(None);
+    };
+    let Canon::Map(pairs) = &answer else {
+        return Some(None);
+    };
+    let ms = match pairs
+        .iter()
+        .rev()
+        .find(|(k, _)| matches!(k, Canon::Str(k) if k == "toolMs"))
+    {
+        None => return Some(None),
+        Some((_, Canon::Null | Canon::List(_) | Canon::Map(_))) => return Some(None),
+        Some((_, value)) => indie_number(value)?,
+    };
+    Some(Some(ms / 3_600_000.0))
+}
+
+/// One week of the review.
+struct Week {
+    ending: String,
+    outcomes: usize,
+    hours: Option<f64>,
+    asks: i64,
+    per_hour: Option<f64>,
+    per_ask: Option<f64>,
+    has_rows: bool,
+}
+
+/// One bet row of the review.
+struct BetRow {
+    id: String,
+    state: String,
+    kind: String,
+    outcomes: usize,
+    status: String,
+    held: bool,
+}
+
+/// `indie._ratio`.
+fn ratio(a: Option<f64>, b: usize) -> Option<f64> {
+    a.filter(|_| b > 0)
+        .map(|a| careerbrew_reports::py_round(a / b as f64, 2))
+}
+
+/// The bet rows, sorted by id: `indie.readings()` and `indie.held`.
+fn review_rows(
+    store: &Store,
+    root: &Path,
+    active: &[ReviewBet],
+    outcomes: &[usize],
+) -> Option<Vec<BetRow>> {
+    let readings = jsonl_rows(store, &root.join("indie").join("measures.jsonl"))?;
+    let bet_of = |row: &Canon| match row {
+        Canon::Map(pairs) => get(pairs, "bet").cloned(),
+        _ => None,
+    };
+    if !readings.iter().all(|row| bet_of(row).is_some()) {
+        return None;
+    }
+    let mut rows = Vec::new();
+    for (bet, &outcomes) in active.iter().zip(outcomes) {
+        let mine: Vec<&Pairs> = readings
+            .iter()
+            .filter(|row| matches!(bet_of(row), Some(Canon::Str(id)) if id == bet.id))
+            .map(plain_map)
+            .collect::<Option<_>>()?;
+        let kept = |skip: usize| {
+            mine.iter()
+                .skip(skip)
+                .filter(|row| !get(row, "removed").is_some_and(truthy))
+                .collect::<Vec<_>>()
+        };
+        let status = |row: &Pairs| match get(row, "status") {
+            Some(Canon::Str(status)) => Some(status.clone()),
+            _ => None,
+        };
+        let since = kept(bet.decided);
+        let held = since.len() >= 2 && {
+            let mut all = true;
+            for row in &since[since.len() - 2..] {
+                all &= status(row)? == "PIVOT";
+            }
+            all
+        };
+        rows.push(BetRow {
+            id: bet.id.clone(),
+            state: bet.state.clone(),
+            kind: bet.kind.clone(),
+            outcomes,
+            status: match kept(0).last() {
+                Some(row) => status(row)?,
+                None => "no-data".to_owned(),
+            },
+            held,
+        });
+    }
+    rows.sort_by(|a, b| a.id.cmp(&b.id));
+    Some(rows)
+}
+
+/// `indie review`: per week the outcomes on each active bet's default
+/// branch, the agent-hours and the owner asks; then the bets and the trend.
+/// The text form ends with a run page.
 fn indie_review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let json = args.flag("json");
     let weeks: i64 = match args.get("weeks") {
@@ -6958,29 +7923,112 @@ fn indie_review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let vault = vault_context()?;
     let store = vault.store();
     personal_role(&store, &ctx.root)?;
-    let (year, month, day) = indie_today(&store, &ctx.root)?;
-    no_active_bet(&store, &ctx.root)?;
-    // `r["bet"] in active` for every day row: a hashable value.
-    for row in jsonl_rows(&store, &ctx.root.join("indie").join("days.jsonl"))? {
-        match get(plain_map(&row)?, "bet")? {
-            Canon::List(_) | Canon::Map(_) => return None,
-            _ => {}
-        }
-    }
-    jsonl_rows(&store, &ctx.root.join("indie").join("measures.jsonl"))?;
+    let (year, month, _) = indie_today(&store, &ctx.root)?;
+    let active = review_bets(&store, &ctx.root)?;
+    let logged = review_logged(&store, &ctx.root, &active)?;
     let settings = stored_settings(&store)?;
-    let source = if get(plain_map(&settings)?, "indie_agent_time_command").is_some_and(truthy) {
-        "adapter"
-    } else {
-        "sessions"
+    let adapter = match get(plain_map(&settings)?, "indie_agent_time_command") {
+        Some(value) if truthy(value) => match value {
+            Canon::Str(command) => Some(command.clone()),
+            _ => return None,
+        },
+        _ => None,
     };
     let goal = indie_progress_json(&store, &ctx.root, year, month)?;
-    let today = civil_days(year, month, day)?;
-    let mut days = Vec::new();
+
+    // `at - timedelta(days=n)`: the wall clock moves, the offset follows
+    // the zone.
+    let at = careerbrew_feed::now();
+    let zone = careerbrew_feed::local_zone();
+    let back = |days: i64| {
+        let naive = at.naive_local() - chrono::Duration::days(days);
+        careerbrew_memory::memory_sync::local_naive(zone, naive)
+    };
+    let since = back(7 * weeks)?;
+    let times = active
+        .iter()
+        .map(|bet| super::rust28b2_indie::outcome_times(&bet.path, &since))
+        .collect::<Option<Vec<_>>>()?;
+    let cumulative = match &adapter {
+        Some(command) => active
+            .iter()
+            .map(|bet| {
+                (0..=weeks)
+                    .map(|k| adapter_hours(command, &bet.id, 7 * k))
+                    .collect::<Option<Vec<_>>>()
+            })
+            .collect::<Option<Vec<_>>>()?,
+        None => Vec::new(),
+    };
+
+    let round = |x: f64| careerbrew_reports::py_round(x, 2);
+    let mut out_weeks = Vec::new();
     for k in (0..weeks).rev() {
-        let end = u64::try_from(today - 7 * k).ok()?;
-        days.push(events::stamp(end * 86_400).get(..10)?.to_owned());
+        let (start, end) = (back(7 * (k + 1))?, back(7 * k)?);
+        let outcomes = times
+            .iter()
+            .flatten()
+            .filter(|&&t| start < t && t <= end)
+            .count();
+        let mine: Vec<&Logged> = logged
+            .iter()
+            .filter(|r| start.date_naive() < r.day && r.day <= end.date_naive())
+            .collect();
+        let has_rows = !mine.is_empty();
+        let hours = if adapter.is_some() {
+            let k = usize::try_from(k).ok()?;
+            let parts: Option<Vec<f64>> = cumulative
+                .iter()
+                .map(|cum| Some(cum[k + 1]? - cum[k]?))
+                .collect();
+            parts
+                .filter(|parts| !parts.is_empty())
+                .map(|parts| round(careerbrew_exercises::py::fsum(parts).max(0.0)))
+        } else {
+            has_rows.then(|| round(careerbrew_exercises::py::fsum(mine.iter().map(|r| r.hours))))
+        };
+        let asks: i64 = mine.iter().map(|r| r.asks).sum();
+        out_weeks.push(Week {
+            ending: end.date_naive().format("%Y-%m-%d").to_string(),
+            outcomes,
+            hours,
+            asks,
+            per_hour: ratio(hours, outcomes),
+            per_ask: if has_rows {
+                ratio(Some(asks as f64), outcomes)
+            } else {
+                None
+            },
+            has_rows,
+        });
     }
+    let counts: Vec<usize> = times.iter().map(Vec::len).collect();
+    let bets = review_rows(&store, &ctx.root, &active, &counts)?;
+
+    let half = usize::try_from((weeks / 2).max(1)).ok()?;
+    let old = &out_weeks[..half];
+    let new = &out_weeks[out_weeks.len() - half..];
+    let mean = |rows: &[Week]| {
+        let total: usize = rows.iter().map(|w| w.outcomes).sum();
+        Some(round(total as f64 / rows.len() as f64))
+    };
+    let hours_cost = |rows: &[Week]| {
+        let have: Vec<&Week> = rows.iter().filter(|w| w.hours.is_some()).collect();
+        let total = careerbrew_exercises::py::fsum(have.iter().filter_map(|w| w.hours));
+        ratio(Some(total), have.iter().map(|w| w.outcomes).sum())
+    };
+    let asks_cost = |rows: &[Week]| {
+        let have: Vec<&Week> = rows.iter().filter(|w| w.has_rows).collect();
+        let total: i64 = have.iter().map(|w| w.asks).sum();
+        ratio(Some(total as f64), have.iter().map(|w| w.outcomes).sum())
+    };
+    let trend = [
+        ("outcomes", mean(old), mean(new)),
+        ("hours_per_outcome", hours_cost(old), hours_cost(new)),
+        ("asks_per_outcome", asks_cost(old), asks_cost(new)),
+    ];
+    let total: usize = out_weeks.iter().map(|w| w.outcomes).sum();
+
     // Everything the run page depends on is read before the first write.
     let page = if json {
         None
@@ -6993,64 +8041,153 @@ fn indie_review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "indie.review",
         &[
             ("weeks", weeks.to_string()),
-            ("outcomes", "0".to_owned()),
-            ("bets", "0".to_owned()),
+            ("outcomes", total.to_string()),
+            ("bets", bets.len().to_string()),
         ],
     );
     if let Some((pages, terms)) = page {
-        return indie_review_text(ctx, pages, &days, &terms);
+        return indie_review_text(
+            ctx,
+            pages,
+            &out_weeks,
+            &bets,
+            (trend[1].1, trend[1].2),
+            &terms,
+        );
     }
-    let rows: Vec<String> = days
+    let week_rows: Vec<String> = out_weeks
         .iter()
-        .map(|day| {
+        .map(|w| {
             format!(
-                "{{\"week_ending\": {}, \"outcomes\": 0, \"agent_hours\": null, \"asks\": 0, \"hours_per_outcome\": null, \"asks_per_outcome\": null}}",
-                quoted(day)
+                "{{\"week_ending\": {}, \"outcomes\": {}, \"agent_hours\": {}, \"asks\": {}, \"hours_per_outcome\": {}, \"asks_per_outcome\": {}}}",
+                quoted(&w.ending),
+                w.outcomes,
+                opt_float(w.hours),
+                w.asks,
+                opt_float(w.per_hour),
+                opt_float(w.per_ask)
             )
         })
         .collect();
+    let bet_rows: Vec<String> = bets
+        .iter()
+        .map(|b| {
+            format!(
+                "{{\"bet\": {}, \"state\": {}, \"kind\": {}, \"outcomes\": {}, \"metric_status\": {}, \"held\": {}}}",
+                quoted(&b.id),
+                quoted(&b.state),
+                quoted(&b.kind),
+                b.outcomes,
+                quoted(&b.status),
+                b.held
+            )
+        })
+        .collect();
+    let trend: Vec<String> = trend
+        .iter()
+        .map(|(name, earlier, recent)| {
+            format!(
+                "\"{name}\": {{\"earlier\": {}, \"recent\": {}}}",
+                opt_float(*earlier),
+                opt_float(*recent)
+            )
+        })
+        .collect();
+    let source = if adapter.is_some() {
+        "adapter"
+    } else {
+        "sessions"
+    };
     said(
         format!(
-            "{{\"weeks\": [{}], \"bets\": [], \"trend\": {{\"outcomes\": {{\"earlier\": 0.0, \"recent\": 0.0}}, \"hours_per_outcome\": {{\"earlier\": null, \"recent\": null}}, \"asks_per_outcome\": {{\"earlier\": null, \"recent\": null}}}}, \"goal\": {goal}, \"hours_source\": \"{source}\"}}\n",
-            rows.join(", ")
+            "{{\"weeks\": [{}], \"bets\": [{}], \"trend\": {{{}}}, \"goal\": {goal}, \"hours_source\": \"{source}\"}}\n",
+            week_rows.join(", "),
+            bet_rows.join(", "),
+            trend.join(", ")
         ),
         0,
     )
 }
 
-/// The text form with no active bet: `runs.indie_review` of weeks that hold
-/// nothing, or the step lines with `run_pages` off.
+/// The text form: `runs.indie_review`, or the step lines with `run_pages`
+/// off.
 fn indie_review_text(
     ctx: &Ctx,
     pages: super::run_page::Pages,
-    days: &[String],
+    weeks: &[Week],
+    bets: &[BetRow],
+    (earlier, recent): (Option<f64>, Option<f64>),
     terms: &[String],
 ) -> Option<Outcome> {
     use super::run_page::{Count, Item, Run};
-    let n = days.len();
+    let n = weeks.len();
+    let total: usize = weeks.iter().map(|w| w.outcomes).sum();
+    let or_none =
+        |value: Option<f64>| value.map_or("no-data".to_owned(), careerbrew_reports::py_repr);
     let count = |name: &'static str, value: usize| Count {
         name,
         shown: value.to_string(),
         json: value.to_string(),
     };
     let headline = format!(
-        "indie review: 0 outcome(s) in {n} week(s); agent-hours per outcome no-data -> no-data"
+        "indie review: {total} outcome(s) in {n} week(s); agent-hours per outcome {} -> {}",
+        or_none(earlier),
+        or_none(recent)
     );
+    let mut next: Vec<Item> = bets
+        .iter()
+        .filter(|b| !b.held && b.status == "no-data" && b.state == "active")
+        .map(|b| Item {
+            label: format!("Measure {}", b.id),
+            id: format!("measure-{}", b.id),
+            command: format!("careerbrew indie measure {}", b.id),
+            ..Default::default()
+        })
+        .collect();
+    // `runs.MAX_NEXT`.
+    next.truncate(12);
     let run = Run {
         run: "indie-review",
         title: "Indie review",
-        done: days
+        done: weeks
             .iter()
-            .map(|day| Item {
-                label: format!("Week to {day}: 0 outcome(s)"),
-                id: format!("week-{day}"),
-                evidence: "no agent-hours recorded; 0 ask(s)".into(),
+            .map(|w| Item {
+                label: format!("Week to {}: {} outcome(s)", w.ending, w.outcomes),
+                id: format!("week-{}", w.ending),
+                evidence: format!(
+                    "{}; {} ask(s)",
+                    w.per_hour
+                        .map_or("no agent-hours recorded".to_owned(), |v| {
+                            format!(
+                                "{} agent-hour(s) per outcome",
+                                careerbrew_reports::py_repr(v)
+                            )
+                        }),
+                    w.asks
+                ),
                 ..Default::default()
             })
             .collect(),
-        blockers: Vec::new(),
-        next: Vec::new(),
-        counts: vec![count("weeks", n), count("outcomes", 0), count("bets", 0)],
+        blockers: bets
+            .iter()
+            .filter(|b| b.held)
+            .map(|b| Item {
+                label: format!("{} is held", b.id),
+                id: format!("held-{}", b.id),
+                why: "its metric was under the pivot line twice in a row".into(),
+                command: format!(
+                    "careerbrew indie decide {} persevere|pivot|kill --yes",
+                    b.id
+                ),
+                ..Default::default()
+            })
+            .collect(),
+        next,
+        counts: vec![
+            count("weeks", n),
+            count("outcomes", total),
+            count("bets", bets.len()),
+        ],
         commands: &["careerbrew indie review"],
         tables: Vec::new(),
         page_headline: headline.clone(),
@@ -7058,14 +8195,21 @@ fn indie_review_text(
     };
     let mut stdout = String::new();
     if !pages.on() {
-        for day in days {
+        for w in weeks {
             stdout.push_str(&super::say_text(
-                &format!("  week to {day}: 0 outcome(s), no-data agent-hour(s), no-data h per outcome, 0 ask(s)"),
+                &format!(
+                    "  week to {}: {} outcome(s), {} agent-hour(s), {} h per outcome, {} ask(s)",
+                    w.ending,
+                    w.outcomes,
+                    or_none(w.hours),
+                    or_none(w.per_hour),
+                    w.asks
+                ),
                 terms,
             ));
         }
         stdout.push_str(&super::say_text(
-            &format!("indie review: 0 outcome(s) in {n} week(s)"),
+            &format!("indie review: {total} outcome(s) in {n} week(s)"),
             terms,
         ));
     }

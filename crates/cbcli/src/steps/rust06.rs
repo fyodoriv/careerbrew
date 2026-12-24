@@ -253,7 +253,7 @@ fn export(file: &str, ctx: &Ctx) -> Option<Outcome> {
     let count = picked.len();
     let payload = bundle_json(&Canon::Map(picked))?;
     super::rust16::pin_naive_clock(&ctx.root)?;
-    let at = match std::env::var("CAREERBREW_NOW") {
+    let at = match careerbrew_vault::clock::read() {
         Ok(value) if !value.is_empty() => pinned_at(&value)?,
         Ok(_) => return None,
         Err(std::env::VarError::NotPresent) => {

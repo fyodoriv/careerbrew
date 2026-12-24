@@ -52,10 +52,7 @@ pub fn zone_name(root: &Path) -> Option<String> {
 /// `calendar.now()`. An unpinned clock keeps its microseconds, so a caller
 /// that prints `isoformat()` or compares times agrees with Python.
 pub fn py_now(root: &Path) -> Option<when::At> {
-    let pinned = std::env::var("CAREERBREW_NOW")
-        .ok()
-        .filter(|value| !value.is_empty());
-    if let Some(pinned) = pinned {
+    if let Some(pinned) = careerbrew_vault::clock::text() {
         let (naive, offset) = when::parse(&pinned).ok()?;
         return Some(match offset {
             Some(offset) => when::fixed(naive, offset),

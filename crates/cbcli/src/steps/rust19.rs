@@ -28,13 +28,14 @@ use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_career::career_ops::plugin_tutor_knowledge;
-use careerbrew_career::stored::{j_write, pct, plain_path, printable, score_of, unique, J};
+use careerbrew_career::stored::{j_write, pct, plain_path, score_of, unique, J};
 use careerbrew_career::strategy::{self as strategy_core, Choice, TIERS};
+use careerbrew_policy::text::is_alnum;
 use careerbrew_teacher::interview::{
-    self, ascii_fold, default_loop, extra_knowledge, find_company, float_repr, get, loop_steps,
-    map_or_empty, maps, merged_step, pairs, py_text, text_or, texts, truthy, uncovered, Pairs,
-    Patterns, ROUNDS,
+    self, default_loop, extra_knowledge, find_company, float_repr, get, loop_steps, map_or_empty,
+    maps, merged_step, pairs, py_text, text_or, texts, truthy, uncovered, Pairs, Patterns, ROUNDS,
 };
+use careerbrew_tutor::casefold;
 use careerbrew_vault::canon::Canon;
 use std::path::{Path, PathBuf};
 
@@ -92,7 +93,18 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         // One `say` text, the whole guide with `--show`.
         "interview" if same_repo() => (interview(args, ctx, &io)?, Said::One),
         "interview-patterns" if same_repo() => (interview_patterns(args, &io)?, listing),
-        "research.stale" if same_repo() => (research_stale(args, ctx, &io)?, Said::Unknown),
+        // Each line is redacted inside. It writes nothing, so what it cannot
+        // read is an answer of its own.
+        "research.stale" if same_repo() => {
+            return Some(
+                research_stale(args, ctx, &io, &terms).unwrap_or_else(|| Outcome {
+                    stdout: String::new(),
+                    stderr: RESEARCH_UNREADABLE.into(),
+                    code: 2,
+                    emit_event: false,
+                }),
+            );
+        }
         "jobs.interview-gaps" if same_repo() => {
             (jobs_interview_gaps(args, ctx, &io)?, Said::Unknown)
         }
@@ -165,6 +177,16 @@ impl Io<'_> {
     }
 }
 
+/// A damaged search file or folder: refused before the first write.
+fn jobs_stop() -> Option<Outcome> {
+    Some(Outcome {
+        stdout: String::new(),
+        stderr: "error: a saved career-ops report or job-search file cannot be read; fix it with careerbrew data edit, then run careerbrew doctor\n".into(),
+        code: 2,
+        emit_event: false,
+    })
+}
+
 // ---------- jobs log ----------
 
 const STAGES: &[&str] = &[
@@ -183,8 +205,13 @@ fn jobs_log(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     if !STAGES.contains(&stage) || !["practice", "target", "dream"].contains(&tier) {
         return None;
     }
-    let at = stage_at(args.text("date"), ctx)?;
-    let path = io.sub(&["jobs", "applications.jsonl"])?;
+    let at = match stage_at(args.text("date"), ctx)? {
+        Ok(at) => at,
+        Err(message) => return ctx.python_error("jobs.log", "valueerror", &message),
+    };
+    let Some(path) = io.sub(&["jobs", "applications.jsonl"]) else {
+        return jobs_stop();
+    };
     let s = |text: &str| Canon::Str(text.to_owned());
     let row = Canon::Map(vec![
         (s("company"), s(company)),
@@ -195,7 +222,9 @@ fn jobs_log(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     ]);
     let context = io.ctx;
     let store = context.store();
-    store.append_jsonl(&path, &[row]).ok()?;
+    if store.append_jsonl(&path, &[row]).is_err() {
+        return jobs_stop();
+    }
     emit(
         ctx,
         "jobs.application",
@@ -204,31 +233,76 @@ fn jobs_log(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     ok(format!("logged {tier} {stage}\n"), 0)
 }
 
-/// `strategy._stage_at`: now, or local noon of a past `YYYY-MM-DD` day,
-/// stored in UTC. A future day, a bad date or another ISO spelling refuses,
-/// so Python prints its error.
-fn stage_at(day: Option<&str>, ctx: &Ctx) -> Option<String> {
+/// `strategy._stage_at`: now, or local noon of a past day, stored in UTC.
+/// `Err` is the message Python raises for a bad or a future date.
+fn stage_at(day: Option<&str>, ctx: &Ctx) -> Option<Result<String, String>> {
     use careerbrew_career::when;
     let now = py_now_utc(ctx)?;
-    let Some(day) = day.filter(|day| !day.is_empty()) else {
-        return Some(when::iso_seconds(&now));
+    let Some(text) = day.filter(|day| !day.is_empty()) else {
+        return Some(Ok(when::iso_seconds(&now)));
     };
-    let day = when::date(day).ok()?;
+    let Some(day) = iso_day(text) else {
+        return Some(Err(format!(
+            "not a date: use YYYY-MM-DD (got {})",
+            careerbrew_career::py::repr(text)
+        )));
+    };
     let today = py_now(ctx)?.date_naive();
     if day > today {
-        return None;
+        return Some(Err(format!(
+            "{text} is in the future: log a stage on the day it happened or later"
+        )));
     }
     if day == today {
-        return Some(when::iso_seconds(&now));
+        return Some(Ok(when::iso_seconds(&now)));
     }
     let noon = when::attach(
         day.and_hms_opt(12, 0, 0)?,
         when::zone(&zone_name(ctx)?).ok()?,
     );
-    Some(when::iso_seconds(&when::into(
+    Some(Ok(when::iso_seconds(&when::into(
         &noon,
         when::zone("UTC").ok()?,
-    )))
+    ))))
+}
+
+/// `date.fromisoformat`: `YYYY-MM-DD`, `YYYYMMDD`, and the ISO week forms
+/// `YYYY-Www[-D]` and `YYYYWww[D]`.
+fn iso_day(text: &str) -> Option<chrono::NaiveDate> {
+    let shape: String = text
+        .chars()
+        .map(|c| if c.is_ascii_digit() { '0' } else { c })
+        .collect();
+    if !matches!(
+        shape.as_str(),
+        "0000-00-00" | "00000000" | "0000-W00" | "0000-W00-0" | "0000W00" | "0000W000"
+    ) {
+        return None;
+    }
+    let digits: String = text.chars().filter(char::is_ascii_digit).collect();
+    let year: i32 = digits.get(..4)?.parse().ok()?;
+    if year == 0 {
+        return None;
+    }
+    if !shape.contains('W') {
+        return chrono::NaiveDate::from_ymd_opt(
+            year,
+            digits.get(4..6)?.parse().ok()?,
+            digits.get(6..)?.parse().ok()?,
+        );
+    }
+    let week: u32 = digits.get(4..6)?.parse().ok()?;
+    let day = match digits.get(6..)? {
+        "" | "1" => chrono::Weekday::Mon,
+        "2" => chrono::Weekday::Tue,
+        "3" => chrono::Weekday::Wed,
+        "4" => chrono::Weekday::Thu,
+        "5" => chrono::Weekday::Fri,
+        "6" => chrono::Weekday::Sat,
+        "7" => chrono::Weekday::Sun,
+        _ => return None,
+    };
+    chrono::NaiveDate::from_isoywd_opt(year, week, day)
 }
 
 // ---------- jobs choose, jobs unchoose ----------
@@ -239,8 +313,13 @@ fn jobs_choose(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     if !TIERS.contains(&tier) {
         return None;
     }
+    // A clock pin Python reads another way stays with it.
+    py_now_utc(ctx)?;
     let _lock = careerbrew_vault::lock::acquire_parent(&ctx.root.join("jobs/chosen.json")).ok()?;
-    let (path, picks) = match strategy_core::choose(&ctx.root, io.ctx, posting, tier)? {
+    let Some(choice) = strategy_core::choose(&ctx.root, io.ctx, posting, tier) else {
+        return jobs_stop();
+    };
+    let (path, picks) = match choice {
         // `say(str(KeyError(msg)).strip("'\""))`: the message itself.
         Choice::Unknown(message) | Choice::Refused(message) => {
             return ok(format!("{message}\n"), 1)
@@ -261,43 +340,15 @@ fn jobs_choose(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
 fn jobs_unchoose(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     let posting = args.text("posting")?;
     let _lock = careerbrew_vault::lock::acquire_parent(&ctx.root.join("jobs/chosen.json")).ok()?;
-    let (path, kept) = strategy_core::unchoose(&ctx.root, io.ctx, posting)?;
+    let Some((path, kept)) = strategy_core::unchoose(&ctx.root, io.ctx, posting) else {
+        return jobs_stop();
+    };
     let count = kept.len();
     io.write_json(&path, &Canon::Map(kept))?;
     ok(format!("removed {posting}; {count} job(s) chosen\n"), 0)
 }
 
 // ---------- prep story ----------
-
-/// True when PyYAML writes `text` as a plain scalar on one line, unquoted:
-/// ASCII letters, digits and single spaces, starting with a letter and
-/// ending with a letter or digit, short, and no YAML 1.1 bool or null word.
-fn plain_word(text: &str) -> bool {
-    let bytes = text.as_bytes();
-    let (Some(first), Some(last)) = (bytes.first(), bytes.last()) else {
-        return false;
-    };
-    let words = ["yes", "no", "true", "false", "on", "off", "null", "y", "n"];
-    text.len() <= 50
-        && first.is_ascii_alphabetic()
-        && last.is_ascii_alphanumeric()
-        && !text.contains("  ")
-        && bytes
-            .iter()
-            .all(|b| b.is_ascii_alphanumeric() || *b == b' ')
-        && !words.contains(&text.to_ascii_lowercase().as_str())
-}
-
-/// A story field: `''` when empty, else the plain word.
-fn scalar(text: &str) -> Option<String> {
-    if text.is_empty() {
-        Some("''".into())
-    } else if plain_word(text) {
-        Some(text.to_owned())
-    } else {
-        None
-    }
-}
 
 fn trim_story_text(text: &str) -> &str {
     text.trim_matches(|c: char| c.is_whitespace() || PY_ASCII_SPACE.contains(&c))
@@ -310,7 +361,7 @@ fn normalize_competencies<'a>(labels: impl IntoIterator<Item = &'a str>) -> Vec<
         if label.is_empty() {
             continue;
         }
-        let label = careerbrew_tutor::casefold(label);
+        let label = casefold(label);
         if !competencies.contains(&label) {
             competencies.push(label);
         }
@@ -318,38 +369,56 @@ fn normalize_competencies<'a>(labels: impl IntoIterator<Item = &'a str>) -> Vec<
     competencies
 }
 
+const STORIES_UNREADABLE: &str = "error: prep/stories.yaml cannot be read as a list of stories; fix it with careerbrew data edit prep/stories.yaml (breaks US-105)\n";
+
 fn prep_story(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     let path = io.sub(&["prep", "stories.yaml"])?;
-    // Only the first story is served: the YAML of stories already in the
-    // bank is re-dumped by PyYAML, which stays Python.
-    if path.exists() || path.is_symlink() {
-        return None;
-    }
-    let title = scalar(args.text("title")?)?;
-    if title == "''" {
-        return None;
-    }
-    let competencies = normalize_competencies(args.text("competencies").unwrap_or("").split(','));
-    if competencies.iter().any(|label| !plain_word(label)) {
-        return None;
-    }
-    let field = |name: &str| scalar(args.text(name).unwrap_or(""));
-    let (situation, action, result) = (field("situation")?, field("action")?, field("result")?);
-    let added = careerbrew_career::when::strftime(&py_now_utc(ctx)?, "%Y-%m-%d");
-    let comps = if competencies.is_empty() {
-        " []\n".to_owned()
-    } else {
-        competencies
-            .iter()
-            .map(|c| format!("\n  - {c}"))
-            .collect::<String>()
-            + "\n"
+    let damaged = || {
+        Some(Outcome {
+            stdout: String::new(),
+            stderr: STORIES_UNREADABLE.into(),
+            code: 2,
+            emit_event: false,
+        })
     };
-    let text = format!(
-        "stories:\n- id: s01\n  title: {title}\n  competencies:{comps}  situation: {situation}\n  action: {action}\n  result: {result}\n  added: '{added}'\n"
-    );
+    // `(read_yaml(path, {}) or {}).get("stories", [])`.
+    let Ok(bank) = io.store().read_yaml(&path, Canon::Null, true) else {
+        return damaged();
+    };
+    let mut stories = match &bank {
+        Canon::Null => Vec::new(),
+        Canon::Map(pairs) => match get(pairs, "stories") {
+            None => Vec::new(),
+            Some(Canon::List(stories)) => stories.clone(),
+            Some(_) => return damaged(),
+        },
+        _ => return damaged(),
+    };
+    let title = args.text("title")?;
+    let competencies = normalize_competencies(args.text("competencies").unwrap_or("").split(','));
+    let field = |name: &str| Canon::Str(args.text(name).unwrap_or("").into());
+    let added = careerbrew_career::when::strftime(&py_now_utc(ctx)?, "%Y-%m-%d");
+    let ident = format!("s{:02}", stories.len() + 1);
+    let key = |name: &str| Canon::Str(name.into());
+    stories.push(Canon::Map(vec![
+        (key("id"), Canon::Str(ident.clone())),
+        (key("title"), Canon::Str(title.into())),
+        (
+            key("competencies"),
+            Canon::List(competencies.into_iter().map(Canon::Str).collect()),
+        ),
+        (key("situation"), field("situation")),
+        (key("action"), field("action")),
+        (key("result"), field("result")),
+        (key("added"), Canon::Str(added)),
+    ]));
+    let count = stories.len();
+    let data = Canon::Map(vec![(key("stories"), Canon::List(stories))]);
+    let Some(text) = crate::pyyaml::safe_dump(&data) else {
+        return damaged();
+    };
     io.write_text(&path, &text)?;
-    ok("story s01 saved (1 in the bank)\n".into(), 0)
+    ok(format!("story {ident} saved ({count} in the bank)\n"), 0)
 }
 
 // ---------- interview knowledge (interview.py, research.py) ----------
@@ -530,7 +599,7 @@ fn pipeline(io: &Io) -> Option<Vec<String>> {
             let Some(Canon::Str(company)) = get(row, "company") else {
                 return None;
             };
-            out.push(ascii_fold(company)?);
+            out.push(casefold(company));
         }
     }
     Some(out)
@@ -544,7 +613,9 @@ struct StaleRow {
     in_pipeline: bool,
 }
 
-fn research_stale(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
+const RESEARCH_UNREADABLE: &str = "error: the saved plan, a research file or an installed plugin cannot be read; rebuild the plan with careerbrew jobs strategy or restore the plugin (breaks US-103)\n";
+
+fn research_stale(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> {
     let days = args.int("days")?;
     let top = args.int("top")?;
     let today = py_now(ctx)?.date_naive();
@@ -588,7 +659,7 @@ fn research_stale(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
             names.dedup();
             let mut in_pipeline = false;
             for name in &names {
-                in_pipeline |= pipeline.contains(&ascii_fold(name)?);
+                in_pipeline |= pipeline.contains(&casefold(name));
             }
             rows.push(StaleRow {
                 id: sid.clone(),
@@ -600,17 +671,22 @@ fn research_stale(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
         }
     }
     rows.sort_by_key(|r| (!r.in_pipeline, -r.age));
-    let mut out = format!("{} source(s) older than {days} days\n", rows.len());
+    // One `say` per line.
+    let say = |text: &str| say_text(text, terms);
+    let mut out = say(&format!("{} source(s) older than {days} days", rows.len()));
     for r in head(&rows, top) {
         let flag = if r.in_pipeline { " [pipeline]" } else { "" };
         let names = r.companies.join(", ");
         let names = if names.is_empty() { "strategy" } else { &names };
-        out += &format!("  {}d  {}{flag}  {}  ({names})\n", r.age, r.id, r.url);
+        out += &say(&format!(
+            "  {}d  {}{flag}  {}  ({names})",
+            r.age, r.id, r.url
+        ));
     }
     if !rows.is_empty() {
-        out.push_str(
-            "re-check with the browser-research skill, then rerun cargo xtask import-research\n",
-        );
+        out.push_str(&say(
+            "re-check with the browser-research skill, then rerun cargo xtask import-research",
+        ));
     }
     ok(out, 0)
 }
@@ -627,30 +703,32 @@ fn jobs_interview_gaps(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
             let Some(Canon::Str(company)) = get(row, "company") else {
                 return None;
             };
-            if !printable(company) {
-                return None;
-            }
             tiered.push((tier, company.clone(), text_or(row, "want", "0")?));
         }
     }
     // An empty plan: the best scored reports, as `strategy.report_rows()`.
-    args.accept(&["top"]); // It limits the empty-plan reports only.
     if tiered.is_empty() {
-        let top = usize::try_from(args.int("top").unwrap_or(20)).ok()?;
+        let top = args.int("top").unwrap_or(20);
         let mut rows = careerbrew_career::strategy::scored_companies(&ctx.root)?;
         rows.sort_by(|a, b| b.1.total_cmp(&a.1));
-        for (company, want) in rows.into_iter().take(top) {
-            if !printable(&company) {
-                return None;
-            }
+        // Python's `rows[:top]`: a negative count drops from the end.
+        let count = usize::try_from(top.unsigned_abs()).ok()?;
+        let keep = if top < 0 {
+            rows.len().saturating_sub(count)
+        } else {
+            count
+        };
+        for (company, want) in rows.into_iter().take(keep) {
             tiered.push(("unplanned", company, careerbrew_reports::py_repr(want)));
         }
+    } else {
+        args.accept(&["top"]); // It limits the empty-plan reports only.
     }
     let cs = companies(io)?;
     let mut seen: Vec<String> = Vec::new();
     let mut missing: Vec<(&str, String, String)> = Vec::new();
     for (tier, company, want) in tiered {
-        let key = company.to_ascii_lowercase();
+        let key = casefold(&company);
         if seen.contains(&key) {
             continue;
         }
@@ -831,8 +909,9 @@ fn render(info: &Info, src: &[(String, Pairs)], with_sources: bool) -> Option<St
     Some(lines.join("\n") + "\n")
 }
 
-/// True when `settings.yaml` holds a `pro_data_url` that is not empty.
-fn pro_data_url_set(ctx: &Ctx, io: &Io) -> Option<bool> {
+/// `runs.pro_data_link()`: the set `pro_data_url`, else empty. None for a
+/// value that is not text.
+fn pro_data_link(ctx: &Ctx, io: &Io) -> Option<String> {
     let value = io
         .store()
         .read_yaml(
@@ -842,26 +921,27 @@ fn pro_data_url_set(ctx: &Ctx, io: &Io) -> Option<bool> {
         )
         .ok()?;
     let settings = pairs(value)?;
-    Some(get(&settings, "pro_data_url").is_some_and(truthy))
+    match get(&settings, "pro_data_url") {
+        Some(Canon::Str(url)) => Some(url.clone()),
+        Some(other) if truthy(other) => None,
+        _ => Some(String::new()),
+    }
 }
 
 fn interview(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     let raw = args.text("company")?;
-    if !printable(raw) {
+    if raw.chars().any(char::is_control) {
         return None;
     }
-    let company = raw.trim_matches(' ');
-    // An empty name raises ValueError in Python.
+    let company = raw.trim();
     if company.is_empty() {
-        return None;
+        return Some(value_error(ctx, "interview", NO_COMPANY));
     }
     let level = args.int("level")?;
     let show = args.flag("show");
     let with_sources = !args.flag("no_sources");
-    // A set `pro_data_url` adds one link line (issue #306): only Python writes it.
-    if pro_data_url_set(ctx, io)? {
-        return None;
-    }
+    // A set `pro_data_url` adds one link line (issue #306).
+    let pro_url = pro_data_link(ctx, io)?;
     let cs = companies(io)?;
     let steps_file = yaml_map(io, &knowledge().join("interview").join("steps.yaml"))?;
     let all = match get(&steps_file, "steps") {
@@ -924,16 +1004,16 @@ fn interview(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
         }
     };
     let src = sources(io)?;
-    let text = render(&info, &src, with_sources)?;
-    let slug: String = raw
+    let mut text = render(&info, &src, with_sources)?;
+    if !pro_url.is_empty() {
+        text.push_str(&format!(
+            "\nMaintained interview loops and ladders: join the Pro data waitlist at {pro_url}\n"
+        ));
+    }
+    // `cli.cmd_interview`: the casefolded name, other characters as `-`.
+    let slug: String = casefold(raw)
         .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() {
-                c.to_ascii_lowercase()
-            } else {
-                '-'
-            }
-        })
+        .map(|c| if is_alnum(c) { c } else { '-' })
         .collect();
     if !show && !plain_path(ctx.root.to_str()?) {
         return None;
@@ -964,10 +1044,8 @@ fn interview(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
 
 // ---------- prep check (prep.py) ----------
 //
-// It is served only where the tutor readiness is certain: no tutor card,
-// attempt or gap-item file exists, so every item is unseen and
-// `tutor.readiness(...)` is 0.0. Any tutor file sends the run to Python, as
-// FSRS retrievability is a float this module does not recompute.
+// With no tutor card, attempt or gap-item file every item is unseen and
+// `tutor.readiness(...)` is 0.0; else the tutor engine computes it.
 
 /// The characters Python's `str.strip()` removes from ASCII text.
 const PY_ASCII_SPACE: &[char] = &[
@@ -1195,11 +1273,8 @@ fn load_answers(args: &Parsed) -> Option<Vec<(String, bool)>> {
         }
     }
     if let Some(yes) = args.text("yes") {
-        if !yes.is_ascii() {
-            return None;
-        }
         for part in yes.split(',') {
-            let id = part.trim_matches(PY_ASCII_SPACE);
+            let id = part.trim_matches(careerbrew_policy::text::is_space);
             if !id.is_empty() {
                 set_answer(&mut out, id, true);
             }
@@ -1253,17 +1328,11 @@ fn story_counts(io: &Io) -> Option<(usize, usize)> {
     Some((complete, comps.len()))
 }
 
-/// `prep.history_path(company)`'s slug for printable ASCII.
+/// `prep.history_path(company)`'s slug.
 fn prep_slug(company: &str) -> String {
-    let slug: String = company
+    let slug: String = casefold(company)
         .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() {
-                c.to_ascii_lowercase()
-            } else {
-                '-'
-            }
-        })
+        .map(|c| if is_alnum(c) { c } else { '-' })
         .collect();
     let slug = slug.trim_matches('-');
     if slug.is_empty() {
@@ -1273,33 +1342,80 @@ fn prep_slug(company: &str) -> String {
     }
 }
 
-/// `prep check` without the terminal prompts (`--yes`, `--answers`, or a
-/// run whose stdin is not a terminal).
+const NO_COMPANY: &str = "name a company, e.g. careerbrew interview Stripe";
+
+fn value_error(ctx: &Ctx, command: &str, message: &str) -> Outcome {
+    super::rust14::cli_error(ctx, command, "valueerror", message)
+}
+
+/// `say` for the text form of `prep check`; `run` redacts the JSON form.
+fn redacted(mut out: Outcome, json: bool, terms: &[String]) -> Outcome {
+    if !json {
+        let text = out.stdout.strip_suffix('\n').unwrap_or(&out.stdout);
+        out.stdout = say_text(text, terms);
+    }
+    out
+}
+
+/// `str(Path(path))`: empty and `.` parts dropped.
+fn pathlib_text(path: &str) -> String {
+    let parts: Vec<&str> = path
+        .split('/')
+        .filter(|part| !part.is_empty() && *part != ".")
+        .collect();
+    let root = if path.starts_with('/') { "/" } else { "" };
+    match format!("{root}{}", parts.join("/")) {
+        text if text.is_empty() => ".".to_owned(),
+        text => text,
+    }
+}
+
+/// `input()` for one checklist item: None when the input ends.
+fn ask_item(step: &str, text: &str, default: &str) -> Option<String> {
+    use std::io::Write;
+    let mut out = std::io::stdout().lock();
+    write!(out, "[{step}] {text}? (y/n, Enter={default}) ").ok()?;
+    out.flush().ok()?;
+    let mut reply = String::new();
+    (std::io::stdin().read_line(&mut reply).ok()? > 0).then_some(reply)
+}
+
+/// `prep check`. A terminal run without answers asks each item.
 fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> {
     use std::io::IsTerminal;
     let raw = args.text("company")?;
-    if !printable(raw) {
+    if raw.chars().any(char::is_control) {
         return None;
     }
-    let company = raw.trim_matches(' ');
-    // An empty name raises ValueError in Python.
+    let company = raw.trim();
+    let json = args.flag("json");
+    // Python reads the answers file before it looks at the company.
+    if let Some(path) = args.text("answers").filter(|path| !path.is_empty()) {
+        let shown = pathlib_text(path);
+        if std::fs::metadata(&shown).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+            let message = format!(
+                "[Errno 2] No such file or directory: {}",
+                careerbrew_career::py::repr(&shown)
+            );
+            let out = super::rust14::cli_error(ctx, "prep.check", "filenotfounderror", &message);
+            return Some(redacted(out, json, terms));
+        }
+    }
     if company.is_empty() {
-        return None;
+        let out = value_error(ctx, "prep.check", NO_COMPANY);
+        return Some(redacted(out, json, terms));
     }
     plugin_tutor_knowledge()?;
     let level = args.int("level")?;
     let top = args.int("top")?;
-    let json = args.flag("json");
     let mut answers = load_answers(args)?;
-    // `sys.stdin` is None when descriptor 0 is closed; a terminal with no
-    // answers asks each item with `input()`. Both stay Python.
-    if !Path::new("/dev/fd/0").exists()
-        || std::io::stdin().is_terminal() && !json && answers.is_empty()
-    {
+    // `sys.stdin` is None when descriptor 0 is closed: that stays Python.
+    if !Path::new("/dev/fd/0").exists() {
         return None;
     }
+    let ask = std::io::stdin().is_terminal() && !json && answers.is_empty();
     let (name, known, steps) = loop_for(io, company, level)?;
-    let folded = ascii_fold(&name)?;
+    let folded = casefold(&name);
     let stale_path = io.sub(&["prep", "stale.json"])?;
     let marks = pairs(io.read_json(&stale_path)?)?;
     if !unique(&marks) {
@@ -1335,6 +1451,7 @@ fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Out
     }
     let mut stories: Option<(usize, usize)> = None;
     let mut blank: Option<bool> = None;
+    let now = py_now_utc(ctx)?;
     for st in &steps {
         let Some(Canon::Str(sid)) = get(st, "id") else {
             return None;
@@ -1344,19 +1461,32 @@ fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Out
                 Some(b) => b,
                 None => *blank.insert(tutor_blank(io)?),
             };
-            if !is_blank {
-                return None;
-            }
+            let ready = if is_blank {
+                0.0
+            } else {
+                careerbrew_tutor::engine::readiness(
+                    &ctx.root,
+                    knowledge().parent()?,
+                    &careerbrew_career::career_ops::plugin_tutor_knowledge()?,
+                    &[],
+                    &[(*topic).to_owned()],
+                    now,
+                )
+                .ok()?
+            };
             items.push(PrepItem {
                 id: format!("{sid}:readiness"),
-                text: format!("Drill readiness on {topic} is at least 70% (now 0%)"),
+                text: format!(
+                    "Drill readiness on {topic} is at least 70% (now {:.0}%)",
+                    ready * 100.0
+                ),
                 weight: 3,
                 step: sid.clone(),
                 auto: true,
                 action: format!(
                     "Run `careerbrew drill session` focused on {topic} until readiness reaches 70%."
                 ),
-                done: false,
+                done: ready >= 0.7,
                 shape: Shape::Auto,
             });
         }
@@ -1430,12 +1560,26 @@ fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Out
         }
     }
     let mut items = grouped;
-    // Refuse before writing so Python can print the full list of valid answers.
-    if answers
+    let asked = |id: &str| items.iter().any(|it| !it.auto && it.id == id);
+    let mut unknown: Vec<&str> = answers
         .iter()
-        .any(|(id, _)| !items.iter().any(|it| !it.auto && it.id == *id))
-    {
-        return None;
+        .map(|(id, _)| id.as_str())
+        .filter(|id| !asked(id))
+        .collect();
+    if !unknown.is_empty() {
+        unknown.sort_unstable();
+        let valid: Vec<&str> = items
+            .iter()
+            .filter(|it| !it.auto)
+            .map(|it| it.id.as_str())
+            .collect();
+        let message = format!(
+            "Unknown or automatic answers {}, valid answers are {}",
+            unknown.join(", "),
+            valid.join(", ")
+        );
+        let out = value_error(ctx, "prep.check", &message);
+        return Some(redacted(out, json, terms));
     }
     let slug = prep_slug(&name);
     if slug == "stale" {
@@ -1463,10 +1607,35 @@ fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Out
         },
         Some(_) => return None,
     };
+    // Nothing may send the run to Python after a question, so the stored
+    // scores of the trend are read first.
+    let scored = |run: &Canon| {
+        matches!(run, Canon::Map(fields)
+            if get(fields, "score").and_then(score_of).and_then(|(x, _)| pct(x)).is_some())
+    };
+    if !runs.iter().rev().take(4).all(scored) {
+        return None;
+    }
     for it in items.iter_mut().filter(|it| !it.auto) {
+        let previous = get(&last, &it.id).is_some_and(truthy);
         let done = match answer(&answers, &it.id) {
             Some(done) => done,
-            None => get(&last, &it.id).is_some_and(truthy),
+            None if ask => {
+                let default = if previous { "y" } else { "n" };
+                let Some(reply) = ask_item(&it.step, &it.text, default) else {
+                    return ok(
+                        "\nprep check stopped: the input ended, so nothing was saved\n".into(),
+                        1,
+                    );
+                };
+                let reply = reply.trim();
+                if reply.is_empty() {
+                    previous
+                } else {
+                    reply.starts_with(['y', 'Y'])
+                }
+            }
+            None => previous,
         };
         it.done = done;
         set_answer(&mut answers, &it.id, done);
@@ -1571,19 +1740,4 @@ fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Out
     }
     out.push_str(&say("answer items non-interactively: careerbrew prep check <company> --yes id,id   (ids via --json)"));
     ok(out, 0)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn plain_words_are_only_the_unquoted_ones() {
-        assert!(plain_word("Shipped thing") && plain_word("design") && plain_word("a1"));
-        for text in [
-            "", "yes", "Off", "1a", "a:b", "a  b", " a", "a ", "naïve", "a-b",
-        ] {
-            assert!(!plain_word(text), "{text:?}");
-        }
-    }
 }

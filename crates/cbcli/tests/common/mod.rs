@@ -166,7 +166,15 @@ pub fn base(cmd: &mut Command, home: &Home) {
 /// Step tests that compare written files pin the clock for both sides with
 /// `CAREERBREW_TEST_NOW` (set it before any home is prepared).
 pub fn pinned_now() -> Option<String> {
-    std::env::var("CAREERBREW_TEST_NOW").ok()
+    TEST_NOW
+        .with_borrow(Clone::clone)
+        .or_else(|| std::env::var("CAREERBREW_TEST_NOW").ok())
+}
+
+thread_local! {
+    /// The clock of this test. `cargo test` runs the tests of one file in one
+    /// process, so another test may change `CAREERBREW_TEST_NOW` at any time.
+    static TEST_NOW: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
 }
 
 /// One data-root file as compared: its path and size, plus a content digest
@@ -191,6 +199,7 @@ pub fn file_line(rel: &str, bytes: &[u8]) -> String {
 pub fn strict(now: &str) {
     std::env::set_var("CAREERBREW_TEST_CONTENT", "1");
     std::env::set_var("CAREERBREW_TEST_NOW", now);
+    TEST_NOW.set(Some(now.to_owned()));
 }
 
 /// A step scenario: Python CLI setup commands and files, then argv forms.
@@ -224,12 +233,31 @@ pub fn prepare_step(
     )
 }
 
+/// True when native stopped a damaged or hand-made saved input itself, with
+/// the one sentence that says what to do.
+#[allow(dead_code)]
+pub fn named_refusal(got: &Observed) -> bool {
+    got.code.is_some_and(|code| code != 0 && code != 64)
+        && [
+            "from a good backup",
+            "was edited by hand",
+            "another account's home folder",
+            "careerbrew data edit work/tasks.yaml",
+            "cannot be read, so",
+        ]
+        .iter()
+        .any(|said| got.stdout.contains(said))
+}
+
 /// Checks only that the native binary refuses one argv (exit 64, no output,
 /// no events). For a case whose Python run writes different bytes on each
 /// run, so the console script cannot be compared with a second Python run.
 #[allow(dead_code)]
 pub fn assert_refused(home: &Home, args: &[&str], label: &str) {
     let direct = observe(home, args, &Side::Native);
+    if named_refusal(&direct) {
+        return;
+    }
     assert_eq!(direct.code, Some(64), "{label}: {args:?} served natively");
     assert!(
         direct.stdout.is_empty() && direct.events.is_empty(),
@@ -319,6 +347,16 @@ fn assert_unwritten(home: &Home, args: &[&str], code: i32, label: &str) {
     restore(home);
     let before = tree();
     let direct = observe(home, args, &Side::Native);
+    if code == 64 && named_refusal(&direct) {
+        // The refusal logs its own error event and writes nothing else.
+        let data = |rows: Vec<String>| {
+            rows.into_iter()
+                .filter(|row| !row.starts_with("logs/"))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(data(tree().0), data(before.0), "{label}: {args:?} wrote");
+        return;
+    }
     assert_eq!(direct.code, Some(code), "{label}: {args:?}");
     assert_eq!(tree(), before, "{label}: {args:?} wrote");
 }
@@ -435,11 +473,26 @@ pub fn python_setup(home: &Home, scenario: &Scenario) {
     }
 }
 
+/// A new folder with a real path when `dir` is behind a link. A Mac reaches its
+/// temp folder through `/var`, and a data folder behind a link is Python work.
+fn resolved(dir: tempfile::TempDir) -> tempfile::TempDir {
+    let real = dir.path().canonicalize().unwrap();
+    if real == dir.path() {
+        return dir;
+    }
+    assert!(
+        std::fs::read_dir(&real).unwrap().next().is_none(),
+        "the folder of a test home must be empty"
+    );
+    tempfile::tempdir_in(real.parent().unwrap()).unwrap()
+}
+
 fn prepare_with(
     scenario: &Scenario,
     dir: tempfile::TempDir,
     init: impl FnOnce(&Home, &Scenario),
 ) -> Home {
+    let dir = resolved(dir);
     let live = dir.path().join("live");
     let sep = if scenario.odd_key_path { "//" } else { "/" };
     let home = Home {
@@ -667,7 +720,7 @@ pub fn argv(name: &str) -> Vec<&str> {
 
 /// Runs `argv` under a pseudo-terminal and prints what it wrote (with
 /// `\r\n` as `\n`); exits with its exit code.
-pub const PTY: &str = "import os, pty, sys\npid, fd = pty.fork()\nif pid == 0:\n    os.execv(sys.argv[1], sys.argv[1:])\nout = b''\nwhile True:\n    try:\n        chunk = os.read(fd, 65536)\n    except OSError:\n        break\n    if not chunk:\n        break\n    out += chunk\n_, status = os.waitpid(pid, 0)\nsys.stdout.write(out.decode().replace('\\r\\n', '\\n'))\nsys.exit(os.waitstatus_to_exitcode(status))\n";
+pub const PTY: &str = "import os, pty, signal, sys\ntyped = os.environ.pop('PTY_REPLIES', None)\nreplies = [] if typed is None else typed.split(',')\nsent = 0\npid, fd = pty.fork()\nif pid == 0:\n    os.execv(sys.argv[1], sys.argv[1:])\nsignal.alarm(120)\nout = b''\nwhile True:\n    try:\n        chunk = os.read(fd, 65536)\n    except OSError:\n        break\n    if not chunk:\n        break\n    out += chunk\n    while typed is not None and out.endswith(b') ') and out.count(b'Enter=') > sent:\n        os.write(fd, (replies[sent] if sent < len(replies) else '').encode() + b'\\n')\n        sent += 1\n_, status = os.waitpid(pid, 0)\nsys.stdout.write(out.decode().replace('\\r\\n', '\\n'))\nsys.exit(os.waitstatus_to_exitcode(status))\n";
 
 pub fn terminal_pair() -> (std::fs::File, std::fs::File) {
     use std::{fs::File, os::fd::FromRawFd, ptr};
@@ -689,9 +742,18 @@ pub fn terminal_pair() -> (std::fs::File, std::fs::File) {
 
 /// Capture the native binary through a real terminal in Python-free suites.
 pub fn native_terminal(home: &Home, args: &[&str]) -> Observed {
-    use std::{io::Read, process::Command};
+    native_terminal_typed(home, args, "")
+}
+
+/// `native_terminal` with `typed` waiting on the terminal for the command.
+pub fn native_terminal_typed(home: &Home, args: &[&str], typed: &str) -> Observed {
+    use std::{
+        io::{Read, Write},
+        process::Command,
+    };
     restore(home);
     let (mut reader, terminal) = terminal_pair();
+    reader.write_all(typed.as_bytes()).unwrap();
     let mut cmd = Command::new(BIN);
     base(&mut cmd, home);
     let mut child = cmd
@@ -726,6 +788,12 @@ pub fn native_terminal(home: &Home, args: &[&str]) -> Observed {
 
 /// `observe` with stdout on a terminal.
 pub fn observe_tty(h: &Home, args: &[&str], side: &Side) -> Observed {
+    observe_typed(h, args, side, None)
+}
+
+/// `observe_tty` that answers each whole `Enter=…) ` prompt with the next reply of the
+/// comma-separated list, and with an empty line after the last one.
+pub fn observe_typed(h: &Home, args: &[&str], side: &Side, replies: Option<&str>) -> Observed {
     restore(h);
     let py = repo().join(".venv/bin/python");
     let mut cmd = std::process::Command::new(&py);
@@ -739,6 +807,9 @@ pub fn observe_tty(h: &Home, args: &[&str], side: &Side) -> Observed {
         }
     }
     base(&mut cmd, h);
+    if let Some(replies) = replies {
+        cmd.env("PTY_REPLIES", replies);
+    }
     match side {
         Side::Python => {
             cmd.env("CAREERBREW_NATIVE", "off");

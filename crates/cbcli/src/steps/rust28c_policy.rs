@@ -184,8 +184,6 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     use careerbrew_sources::{http, transport};
     use std::io::IsTerminal;
     let kind = args.text("kind")?;
-    // Read first: several refusals end before the check of the token.
-    let no_verify = args.flag("no_verify");
     let (page, looks_like, needs, scope) = guide(kind)?;
     // `plugins.effective_policy()` comes before any prompt, token read or
     // sign-in call.
@@ -202,6 +200,7 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             if !allowed.contains(&kind) {
                 args.accept(&["paste"]); // Nothing connects.
                 let list = repr_list(allowed.iter().copied())?;
+                args.accept(&["no_verify"]); // Nothing to verify.
                 return served(
                     super::say_text(
                         &format!(
@@ -268,6 +267,7 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 &format!("missing --{flag} (fix: rerun with it, e.g. --{flag} {example})"),
                 terms,
             ));
+            args.accept(&["no_verify"]); // Nothing to verify.
             return served(out, 2);
         }
     }
@@ -275,6 +275,7 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         out.push_str(&super::say_text(
             "refusing to read a token from a pipe; run in your terminal, or pass --ref keychain:/op:/env:", terms,
         ));
+        args.accept(&["no_verify"]); // Nothing to verify.
         return served(out, 3);
     };
     // The config Python builds, in its key order: flags win, then the
@@ -320,6 +321,7 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 &format!("error: secret backend {backend} is not allowed by plugin policy (allowed: {list})"),
                 terms,
             ));
+            args.accept(&["no_verify"]); // Nothing to verify.
             super::rust04::error_row(ctx, "connect", "secreterror");
             return Some(Outcome {
                 stdout: out,
@@ -329,6 +331,7 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             });
         }
     }
+    let no_verify = args.flag("no_verify");
     if !no_verify && transport::Transport::from_env().requires_proxy_handoff() {
         return None;
     }
@@ -430,6 +433,7 @@ fn outlook_device(
     if client.is_empty() {
         let out = say("outlook sign-in needs your company's approved app registration (its client ID). Fix: careerbrew config set outlook_client_id <client-id> (a company plugin can set connector_defaults.outlook.client_id).")
             + &say("A manual token instead: careerbrew connect outlook --paste (only a token your admin issued or allows; it expires after about an hour).");
+        args.accept(&["no_verify"]); // Nothing to verify.
         return served(out, 2);
     }
     if !std::io::stdout().is_terminal() {
@@ -456,6 +460,7 @@ fn outlook_device(
             ),
             _ => error.message,
         };
+        args.accept(&["no_verify"]); // Nothing to verify.
         served(say(&format!("FAIL  {message}")), 1)
     };
     let flow =
@@ -476,6 +481,7 @@ fn outlook_device(
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-')
     {
+        args.accept(&["no_verify"]); // Nothing to verify.
         return served(
             say("FAIL  outlook: Microsoft returned an invalid device code prompt"),
             1,
@@ -489,6 +495,7 @@ fn outlook_device(
         .and_then(|()| std::io::stdout().flush())
         .is_err()
     {
+        args.accept(&["no_verify"]); // Nothing to verify.
         return served(String::new(), 1);
     }
     let tokens = match transport::outlook_device_poll(

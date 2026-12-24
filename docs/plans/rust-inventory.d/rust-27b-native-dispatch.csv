@@ -2,3 +2,4 @@ xtask/src/learnings_table.rs,keep-native,rust-00,rust-27b slice 5: native table 
 xtask/tests/learnings_table.rs,keep-native,rust-00,Recorded-oracle controls for the learnings table and check in synthetic repos
 xtask/tests/native_dispatch.rs,keep-native,rust-00,Parity and selection controls for the wrapper scripts that run the current native xtask tools
 xtask/tests/support/oracle.rs,keep-native,rust-00,Recorded Python oracle output (fixtures/oracle) for the native gate-check parity tests after the scripts retired (#452)
+xtask/tests/support/new_git.rs,keep-native,rust-00,Finds a git with `merge-tree -X` for the gate tests; the one on a Mac can be too old (#1932)
