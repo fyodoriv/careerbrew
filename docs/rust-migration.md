@@ -12871,3 +12871,5 @@ Notification titles and work session listings honor the installed business readi
 The work plan, standup report and saved day logs show business text according to the terminal and installed policy.
 
 Day handoff reads use terminal access or a plugin business reading grant, with the same redaction as Python for text views.
+
+Opening a work session decides whether to show the project brief before changing the session records.

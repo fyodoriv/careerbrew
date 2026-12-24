@@ -94,7 +94,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !context_ok(ctx) || !event_version_ok() {
         return None;
     }
-    if ctx.plugins_grant_business() {
+    if name != "work.session.open" && ctx.plugins_grant_business() {
         return None;
     }
     // Session operations and the active-day check do not build the plan.
@@ -447,6 +447,10 @@ const CARRY_DAYS: i64 = 14;
 /// pinned clock serves only an aware stamp with whole seconds (Python
 /// prints it back as typed); `-00:00` prints as `+00:00`, so it refuses.
 fn open_known_project(args: &Parsed, ctx: &Ctx, project: &str, id: &str) -> Option<Outcome> {
+    let show = ctx.business_visibility()?;
+    if show && !args.flag("json") && !super::unowned::utf8_stdout() {
+        return None;
+    }
     let root = &ctx.root;
     ask_sessions(root)?;
     let loops = read_json(root, "day/loops.json")?;
@@ -472,7 +476,6 @@ fn open_known_project(args: &Parsed, ctx: &Ctx, project: &str, id: &str) -> Opti
     let reused = session["reused"].as_bool()?;
     let status = session["brief_status"].as_str().unwrap_or("");
     let brief = session["brief"].as_str().unwrap_or("");
-    let show = ctx.shows_business().unwrap_or(false);
     let mut stdout = String::new();
     if args.flag("json") {
         stdout.push('{');
