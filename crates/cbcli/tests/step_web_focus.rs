@@ -625,11 +625,11 @@ fn check_focus_plans() {
             ),
             (
                 "plugins/sample/careerbrew-plugin.yaml",
-                "name: sample\nversion: 1.0.0\nprovides: {ladders: ladder.yaml}\nsettings_defaults: {ladder: sample-eng}\n",
+                "name: sample\nversion: 1.0.0\nprovides: {ladders: [ladders]}\n",
             ),
             (
-                "plugins/sample/ladder.yaml",
-                "id: sample-eng\nname: Sample ladder\nwindow_months: 12\nlevels: [senior]\ncompetencies:\n- {id: a, name: A, weight: 0, effort: 1, signals: {}, expect: {senior: 1}}\n",
+                "plugins/sample/ladders/generic-swe.yaml",
+                "id: generic-swe\nname: Sample ladder\nwindow_months: 12\nlevels: [senior]\ncompetencies:\n- {id: a, name: A, weight: 0, effort: 1, signals: {}, expect: {senior: 1}}\n",
             ),
         ],
         "2026-11-23T09:00",

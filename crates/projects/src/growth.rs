@@ -1316,6 +1316,8 @@ mod tests {
         let home = std::env::temp_dir().join(format!("cb-target-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
         std::fs::write(home.join(".plaintext"), "").unwrap();
+        // The one test here that reads the store, which finds its home by variable.
+        std::env::set_var("CAREERBREW_HOME", &home);
         let goal = json!({"set_at": "2026-01-15T09:00:00+00:00"});
         let on = |day: &str| {
             let day = day.parse().unwrap();
