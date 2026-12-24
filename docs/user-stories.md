@@ -2611,10 +2611,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** a programmer who runs `/work` all day, **I want** to see how many tokens each work day used and which lookups ran twice, **so that** I can cut the largest cost and check that the cut worked.
+- **As** a programmer who runs `/work` all day, **I want** to see how many tokens each work day used, **so that** I can tell whether a change to the work day made it cheaper.
 - **Acceptance criteria**:
   - Given local Claude Code and Codex chats, when I run `careerbrew work tokens`, then each `/work` day shows new input, cached input, output and calls for the main session, each step and each project session, and the steps done (test: `counts_the_main_session_each_step_and_each_project_session_once`, `tests/e2e/us-137-work-tokens.sh`).
-  - Given chats that hold any text, when the command answers, then the answer holds numbers, dates, step names and fixed words only, and nothing is sent anywhere (test: `no_chat_text_reaches_an_answer`).
+  - Given chats that hold any text, when the command answers, then the answer holds numbers, dates, step names and fixed labels only, and nothing is sent anywhere (test: `no_chat_text_reaches_an_answer`).
   - Given no `/work` chat, when I run it, then it says there is no data and gives no median (test: `no_chats_is_no_data`, `tests/e2e/us-137-work-tokens.sh`).
   - Given a change date, when I pass `--change-day`, then it compares the medians of up to 5 work days before and after it (test: `medians_leave_the_change_day_out_and_take_five_days_a_side`).
   - Given a personal or a corporate machine, when I run it, then it works the same way (test: `tests/e2e/us-137-work-tokens.sh`).

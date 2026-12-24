@@ -1,13 +1,12 @@
 //! Tokens a `/work` day used, counted from local agent chats (US-137).
 //!
 //! Read-only: it reads Claude Code and Codex chat files and sends nothing.
-//! No chat text can reach a result. Every name in a [`Report`] is a date, a
-//! step name from careerbrew's own day records, or a `&'static str` of this
-//! file. Chat text only selects among them.
+//! No chat text can reach a result: a [`Report`] holds numbers, dates and the
+//! step names of careerbrew's own day records. Chat text only selects among
+//! those names.
 
 use chrono::{DateTime, FixedOffset, NaiveDate};
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -85,23 +84,9 @@ impl Day {
     }
 }
 
-/// Lookups made more than once on one day.
-#[derive(Debug, PartialEq, Eq)]
-pub struct Cause {
-    pub what: &'static str,
-    /// Two or more chats made it, or one chat made it again.
-    pub across_chats: bool,
-    pub lookups: u64,
-    pub repeats: u64,
-    /// The repeated results, at four characters a token.
-    pub tokens: u64,
-}
-
 #[derive(Debug, Default)]
 pub struct Report {
     pub days: BTreeMap<NaiveDate, Day>,
-    /// Costliest first.
-    pub causes: Vec<Cause>,
 }
 
 /// The middle value; the mean of the two middle ones for an even count.
@@ -144,20 +129,12 @@ struct Call {
     count: Count,
 }
 
-struct Lookup {
-    day: NaiveDate,
-    what: &'static str,
-    key: [u8; 32],
-    tokens: u64,
-}
-
 #[derive(Default)]
 struct Chat {
     id: String,
     /// The chat that started this one, for a subagent.
     parent: String,
     calls: Vec<Call>,
-    lookups: Vec<Lookup>,
     /// Days the chat ran `/work`.
     work_days: BTreeSet<NaiveDate>,
     /// Its first message carries the project-session contract.
@@ -165,69 +142,6 @@ struct Chat {
     /// The text that may name a step: the description and the first message.
     brief: String,
     first: Option<DateTime<FixedOffset>>,
-}
-
-/// Programs a command may be named by. Anything else is "other command".
-const PROGRAMS: [(&str, &str); 6] = [
-    ("careerbrew", "careerbrew command"),
-    ("gh", "gh command"),
-    ("git", "git command"),
-    ("cargo", "cargo command"),
-    ("uv", "uv command"),
-    ("curl", "curl command"),
-];
-
-fn command_kind(command: &str) -> &'static str {
-    // The first part that does more than change the folder, past any `A=b`.
-    let program = command
-        .split(['&', ';', '\n'])
-        .map(str::trim)
-        .find(|part| !part.is_empty() && !part.starts_with("cd "))
-        .and_then(|part| part.split_whitespace().find(|word| !word.contains('=')))
-        .unwrap_or("");
-    PROGRAMS
-        .iter()
-        .find(|(name, _)| *name == program)
-        .map_or("other command", |(_, what)| what)
-}
-
-/// The kind of a tool call that looks something up, and the part of its
-/// input that names what it looked up. None for a write or an unknown tool.
-fn lookup(tool: &str, input: &Value) -> Option<(&'static str, String)> {
-    let text = |key: &str| input.get(key).and_then(Value::as_str).unwrap_or_default();
-    Some(match tool {
-        "Read" => ("file read", text("file_path").to_owned()),
-        "Grep" | "Glob" => ("file search", input.to_string()),
-        "WebFetch" | "WebSearch" => ("web lookup", input.to_string()),
-        "Bash" => (command_kind(text("command")), text("command").to_owned()),
-        "exec" | "exec_command" | "shell" => {
-            let raw = ["cmd", "command", "input"]
-                .iter()
-                .find_map(|key| input.get(*key))
-                .map_or_else(|| input.to_string(), Value::to_string);
-            (command_kind(raw.trim_matches('"')), raw)
-        }
-        _ if tool.starts_with("mcp__") => ("connector lookup", format!("{tool} {input}")),
-        _ => return None,
-    })
-}
-
-fn digest(what: &str, key: &str) -> [u8; 32] {
-    Sha256::digest(format!("{what}\n{key}")).into()
-}
-
-/// The characters of a tool result, as four to a token.
-fn tokens_of(content: &Value) -> u64 {
-    let chars = match content {
-        Value::String(text) => text.chars().count(),
-        Value::Array(parts) => parts
-            .iter()
-            .filter_map(|part| part.get("text").and_then(Value::as_str))
-            .map(|text| text.chars().count())
-            .sum(),
-        _ => 0,
-    };
-    chars as u64 / 4
 }
 
 /// The message text of a user line, without tool results.
@@ -265,7 +179,6 @@ struct Reader<'a> {
     chat: Chat,
     /// Claude repeats one message on several lines; keep its largest counts.
     seen: HashMap<String, usize>,
-    open: HashMap<String, usize>,
     spoke: bool,
     /// Codex: the last running total, to skip a repeated token event.
     total: u64,
@@ -298,24 +211,9 @@ impl Reader<'_> {
         }
     }
 
-    fn tool(&mut self, day: NaiveDate, id: &str, tool: &str, input: &Value) {
+    fn tool(&mut self, day: NaiveDate, tool: &str, input: &Value) {
         if runs_work(tool, input) {
             self.chat.work_days.insert(day);
-        }
-        if let Some((what, key)) = lookup(tool, input) {
-            self.open.insert(id.to_owned(), self.chat.lookups.len());
-            self.chat.lookups.push(Lookup {
-                day,
-                what,
-                key: digest(what, &key),
-                tokens: 0,
-            });
-        }
-    }
-
-    fn result(&mut self, id: &str, content: &Value) {
-        if let Some(at) = self.open.remove(id) {
-            self.chat.lookups[at].tokens = tokens_of(content);
         }
     }
 
@@ -355,25 +253,13 @@ impl Reader<'_> {
                 }
                 for part in content.as_array().into_iter().flatten() {
                     if part["type"] == "tool_use" {
-                        let (id, tool) = (part["id"].as_str(), part["name"].as_str());
-                        if let (Some(id), Some(tool)) = (id, tool) {
-                            self.tool(day, id, tool, &part["input"]);
+                        if let Some(tool) = part["name"].as_str() {
+                            self.tool(day, tool, &part["input"]);
                         }
                     }
                 }
             }
-            Some("user") => {
-                for part in content.as_array().into_iter().flatten() {
-                    if part["type"] == "tool_result" {
-                        if let Some(id) = part["tool_use_id"].as_str() {
-                            self.result(id, &part["content"]);
-                        }
-                    }
-                }
-                if line["isMeta"] != true {
-                    self.message(day, &said(content));
-                }
-            }
+            Some("user") if line["isMeta"] != true => self.message(day, &said(content)),
             _ => {}
         }
     }
@@ -424,21 +310,14 @@ impl Reader<'_> {
                 }
             }
             Some("function_call" | "custom_tool_call") => {
-                let (Some(id), Some(tool)) =
-                    (payload["call_id"].as_str(), payload["name"].as_str())
-                else {
+                let Some(tool) = payload["name"].as_str() else {
                     return;
                 };
                 let input = payload["arguments"]
                     .as_str()
                     .and_then(|text| serde_json::from_str::<Value>(text).ok())
                     .unwrap_or_else(|| json!({"input": payload["input"]}));
-                self.tool(day, id, tool, &input);
-            }
-            Some("function_call_output" | "custom_tool_call_output") => {
-                if let Some(id) = payload["call_id"].as_str() {
-                    self.result(id, &payload["output"]);
-                }
+                self.tool(day, tool, &input);
             }
             _ => {}
         }
@@ -446,13 +325,12 @@ impl Reader<'_> {
 }
 
 /// A line is parsed only when it can hold a count, a message or a tool.
-const MARKS: [&str; 6] = [
+const MARKS: [&str; 5] = [
     "\"usage\"",
     "\"user\"",
     "\"session_meta\"",
     "\"token_count\"",
     "_call",
-    "tool_result",
 ];
 
 fn read_chat(input: &Input, path: &Path, codex: bool) -> Option<Chat> {
@@ -464,7 +342,6 @@ fn read_chat(input: &Input, path: &Path, codex: bool) -> Option<Chat> {
             ..Chat::default()
         },
         seen: HashMap::new(),
-        open: HashMap::new(),
         spoke: false,
         total: 0,
     };
@@ -588,9 +465,6 @@ pub fn report(input: &Input) -> Report {
     count(input, chats)
 }
 
-/// One day's equal lookups, each with its chat.
-type Lookups<'a> = BTreeMap<(NaiveDate, [u8; 32]), Vec<(&'a str, &'a Lookup)>>;
-
 fn count(input: &Input, mut chats: Vec<Chat>) -> Report {
     chats.sort_by(|a, b| (a.first, &a.id).cmp(&(b.first, &b.id)));
     let mut roles: HashMap<&str, Role> = HashMap::new();
@@ -612,7 +486,6 @@ fn count(input: &Input, mut chats: Vec<Chat>) -> Report {
     // A resumed or forked chat copies its history: count each call once.
     let mut counted: HashSet<&str> = HashSet::new();
     let mut numbers: HashMap<(NaiveDate, &str), usize> = HashMap::new();
-    let mut lookups = Lookups::new();
     let nothing = BTreeSet::new();
     for chat in &chats {
         // The top chat above a subagent decides whether it is work.
@@ -658,39 +531,13 @@ fn count(input: &Input, mut chats: Vec<Chat>) -> Report {
                 },
             }
         }
-        for found in chat.lookups.iter().filter(|l| work_days.contains(&l.day)) {
-            lookups
-                .entry((found.day, found.key))
-                .or_default()
-                .push((&chat.id, found));
-        }
     }
     for (date, day) in &mut days {
         day.steps_done = input.days.get(date).map_or(0, |d| d.done);
     }
 
-    let mut causes: BTreeMap<(&'static str, bool), Cause> = BTreeMap::new();
-    for same in lookups.values().filter(|same| same.len() > 1) {
-        let what = same[0].1.what;
-        let across_chats = same.iter().any(|(chat, _)| *chat != same[0].0);
-        let cause = causes.entry((what, across_chats)).or_insert(Cause {
-            what,
-            across_chats,
-            lookups: 0,
-            repeats: 0,
-            tokens: 0,
-        });
-        cause.lookups += 1;
-        cause.repeats += same.len() as u64 - 1;
-        cause.tokens += same[1..].iter().map(|(_, l)| l.tokens).sum::<u64>();
-    }
-    let mut causes: Vec<Cause> = causes.into_values().collect();
-    causes.sort_by(|a, b| (b.tokens, b.repeats, a.what).cmp(&(a.tokens, a.repeats, b.what)));
-    Report { days, causes }
+    Report { days }
 }
-
-/// How many causes a report lists.
-const CAUSES: usize = 8;
 
 fn change_percent(before: u64, after: u64) -> Option<f64> {
     (before > 0).then(|| ((after as f64 - before as f64) / before as f64 * 1000.0).round() / 10.0)
@@ -729,16 +576,7 @@ pub fn json_report(report: &Report, change: Option<NaiveDate>) -> Value {
             })
         })
         .collect();
-    let causes: Vec<Value> = report
-        .causes
-        .iter()
-        .take(CAUSES)
-        .map(|c| {
-            json!({"what": c.what, "across_chats": c.across_chats, "lookups": c.lookups,
-                   "repeats": c.repeats, "tokens_estimate": c.tokens})
-        })
-        .collect();
-    let mut out = json!({"days": days, "median_new_tokens": median_new(report), "causes": causes});
+    let mut out = json!({"days": days, "median_new_tokens": median_new(report)});
     if let Some(change) = change {
         let (before, before_days, after, after_days) = around(report, change);
         out["change"] = json!({
@@ -800,22 +638,6 @@ pub fn text_report(report: &Report, change: Option<NaiveDate>) -> String {
             )),
         }
     }
-    if report.causes.is_empty() {
-        text.push_str("no lookup was repeated on one day\n");
-    } else {
-        text.push_str("costliest repeated lookups (tokens are an estimate):\n");
-    }
-    for c in report.causes.iter().take(CAUSES) {
-        let place = if c.across_chats {
-            "by several chats"
-        } else {
-            "again in one chat"
-        };
-        text.push_str(&format!(
-            "  {} {place}: {} lookup(s), {} repeat(s), about {} tokens\n",
-            c.what, c.lookups, c.repeats, c.tokens
-        ));
-    }
     text
 }
 
@@ -846,14 +668,9 @@ mod tests {
                       "cache_read_input_tokens": 1000, "output_tokens": output}}})
     }
 
-    fn command(id: &str) -> Value {
-        json!([{"type": "tool_use", "id": id, "name": "Bash",
+    fn command() -> Value {
+        json!([{"type": "tool_use", "id": "t", "name": "Bash",
                 "input": {"command": format!("gh pr checks {SECRET}")}}])
-    }
-
-    fn result(at: &str, id: &str) -> Value {
-        json!({"type": "user", "timestamp": at, "message": {"role": "user", "content": [
-            {"type": "tool_result", "tool_use_id": id, "content": SECRET.repeat(40)}]}})
     }
 
     fn input(root: &Path) -> Input {
@@ -885,10 +702,9 @@ mod tests {
             &project.join("main-chat.jsonl"),
             &[
                 user(at, "<command-name>/work</command-name>"),
-                said_by_model(at, "m1", 10, 2, command("t1")),
+                said_by_model(at, "m1", 10, 2, command()),
                 // The same message again, with a larger output.
                 said_by_model(at, "m1", 10, 5, json!([{"type": "text", "text": SECRET}])),
-                result(at, "t1"),
             ],
         );
         let agents = project.join("main-chat/subagents");
@@ -896,8 +712,7 @@ mod tests {
             &agents.join("agent-a.jsonl"),
             &[
                 user(at, &format!("run /standup for {SECRET}")),
-                said_by_model(at, "a1", 20, 3, command("t2")),
-                result(at, "t2"),
+                said_by_model(at, "a1", 20, 3, command()),
             ],
         );
         write(
@@ -960,19 +775,8 @@ mod tests {
         assert_eq!(today.other, count(31, 1000, 4));
         // In the order the chats sort: the Codex session, then Claude's.
         assert_eq!(today.sessions, [count(50, 20, 6), count(41, 1000, 5)]);
-        assert_eq!(command_kind("cd /a && GH=1 gh pr view"), "gh command");
         assert_eq!(today.steps_done, 2);
         assert_eq!(today.total().new_tokens(), 177);
-        assert_eq!(
-            got.causes,
-            [Cause {
-                what: "gh command",
-                across_chats: true,
-                lookups: 1,
-                repeats: 1,
-                tokens: SECRET.len() as u64 * 10,
-            }]
-        );
     }
 
     #[test]
