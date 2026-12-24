@@ -880,9 +880,57 @@
         "alpha",
         "01-core.md",
         "--set",
+        "<home>/in/no-such.md"
+      ],
+      "label": "learn.note mistake",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.note\";error\": \"filenotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637"
+        ],
+        "stdout": "error: [Errno 2] No such file or directory: '<home>/in/no-such.md'\n"
+      },
+      "served": true,
+      "start": "7a12612b387a4d0033bdac2bb5e973f5f9c977093f1f6f9c6411005511073dd3"
+    },
+    "learn_note_refuses_what_it_cannot_repeat#3": {
+      "args": [
+        "learn",
+        "note",
+        "nobody",
+        "01-core.md",
+        "--set",
         "<home>/in/crlf.md"
       ],
-      "label": "learn.note refusal",
+      "label": "learn.note mistake",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.note\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637"
+        ],
+        "stdout": "error: \"no learn project 'nobody'; start with `careerbrew learn start nobody --repo PATH`\"\n"
+      },
+      "served": true,
+      "start": "ff191eda2bebbf8fc137740615f5507ad69ccba40ca3bc0b66b3ce3695e4cffa"
+    },
+    "learn_note_refuses_what_it_cannot_repeat#4": {
+      "args": [
+        "learn",
+        "note",
+        "alpha",
+        "01-core.md",
+        "--set",
+        "<home>/in/crlf.md"
+      ],
+      "label": "learn.note input",
       "python": {
         "code": 0,
         "events": [
@@ -895,61 +943,61 @@
         ],
         "stdout": "saved note 01-core.md\n"
       },
-      "served": false,
+      "served": true,
       "start": "c48407b378134cb603ccc9f22b72cdca3851bfaaa6bde595b28c94747469c7f8"
-    },
-    "learn_note_refuses_what_it_cannot_repeat#3": {
-      "args": [
-        "learn",
-        "note",
-        "alpha",
-        "../x.md"
-      ],
-      "label": "learn.note refusal",
-      "python": {
-        "code": 2,
-        "events": [
-          "command\": \"learn.note\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "learn/alpha/inputs/file/readme.md 125",
-          "learn/alpha/manifest.json 637"
-        ],
-        "stdout": "error: a note path is relative and ends in .md, e.g. 01-overview/data-flow.md\n"
-      },
-      "served": false,
-      "start": "a45eed7eeaba4a2b7dfcc456764490f326655dc866358a748e6532a89dff7599"
-    },
-    "learn_note_refuses_what_it_cannot_repeat#4": {
-      "args": [
-        "learn",
-        "note",
-        "alpha",
-        "notes.txt"
-      ],
-      "label": "learn.note refusal",
-      "python": {
-        "code": 2,
-        "events": [
-          "command\": \"learn.note\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "learn/alpha/inputs/file/readme.md 125",
-          "learn/alpha/manifest.json 637"
-        ],
-        "stdout": "error: a note path is relative and ends in .md, e.g. 01-overview/data-flow.md\n"
-      },
-      "served": false,
-      "start": "ff096b508466a7b203d236b16776e370fbc2f369437d7f39127014c44be7af53"
     },
     "learn_note_refuses_what_it_cannot_repeat#5": {
       "args": [
         "learn",
         "note",
         "alpha",
+        "../x.md"
+      ],
+      "label": "learn.note input",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.note\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637"
+        ],
+        "stdout": "error: a note path is relative and ends in .md, e.g. 01-overview/data-flow.md\n"
+      },
+      "served": true,
+      "start": "a45eed7eeaba4a2b7dfcc456764490f326655dc866358a748e6532a89dff7599"
+    },
+    "learn_note_refuses_what_it_cannot_repeat#6": {
+      "args": [
+        "learn",
+        "note",
+        "alpha",
+        "notes.txt"
+      ],
+      "label": "learn.note input",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.note\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637"
+        ],
+        "stdout": "error: a note path is relative and ends in .md, e.g. 01-overview/data-flow.md\n"
+      },
+      "served": true,
+      "start": "ff096b508466a7b203d236b16776e370fbc2f369437d7f39127014c44be7af53"
+    },
+    "learn_note_refuses_what_it_cannot_repeat#7": {
+      "args": [
+        "learn",
+        "note",
+        "alpha",
         "missing.md"
       ],
-      "label": "learn.note refusal",
+      "label": "learn.note input",
       "python": {
         "code": 2,
         "events": [
@@ -961,10 +1009,10 @@
         ],
         "stdout": "error: no note missing.md in alpha\n"
       },
-      "served": false,
+      "served": true,
       "start": "3ea6deada311f752b020b15b5527aafcca1ae8e776cbe1e21ecf1c7882421869"
     },
-    "learn_note_refuses_what_it_cannot_repeat#6": {
+    "learn_note_refuses_what_it_cannot_repeat#8": {
       "args": [
         "learn",
         "note",
@@ -973,7 +1021,7 @@
         "--set",
         ""
       ],
-      "label": "learn.note refusal",
+      "label": "learn.note input",
       "python": {
         "code": 2,
         "events": [
@@ -985,7 +1033,7 @@
         ],
         "stdout": "error: no note missing.md in alpha\n"
       },
-      "served": false,
+      "served": true,
       "start": "5c92e3af0382f8608b43ff575ae1d02eaa368ead2fbc36631aa55b7039f2061e"
     },
     "learn_status_and_next_match_python#15": {
@@ -1482,7 +1530,81 @@
         "next",
         "alpha"
       ],
-      "label": "learn.next unsorted sections",
+      "label": "learn.next pretests",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 849",
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/log.jsonl 657",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/model.json 125",
+          "learn/alpha/srs/decks/concepts.yaml 553"
+        ],
+        "stdout": "teach: The queue (weakest section first, prerequisites done)\nask at understand: Why a queue?\n"
+      },
+      "served": true,
+      "start": "13c5f4fa57e5349f34d907a6821cd722061a3f54d2d0cb1c2f2c5243162be76a"
+    },
+    "learn_status_and_next_refuse_what_they_cannot_repeat#11": {
+      "args": [
+        "learn",
+        "status",
+        "alpha",
+        "--json"
+      ],
+      "label": "learn json unsorted",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/concepts.yaml 701",
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/srs/decks/concepts.yaml 529"
+        ],
+        "stdout": "{\n  \"project\": \"alpha\",\n  \"concepts\": 3,\n  \"mastered\": 0,\n  \"sections\": {\n    \"ops\": {\n      \"concepts\": 1,\n      \"mastered\": 0,\n      \"remaining\": [\n        \"deploy\"\n      ],\n      \"known_pct\": 0\n    },\n    \"core\": {\n      \"concepts\": 1,\n      \"mastered\": 0,\n      \"remaining\": [\n        \"queue\"\n      ],\n      \"known_pct\": 0\n    },\n    \"\\u00dcber\": {\n      \"concepts\": 1,\n      \"mastered\": 0,\n      \"remaining\": [\n        \"cafe\"\n      ],\n      \"known_pct\": 0\n    }\n  },\n  \"taught\": 0,\n  \"scheduled_share\": null,\n  \"due_reviews\": 0,\n  \"due_retests\": 0,\n  \"retention_7d\": null,\n  \"retest_retained_7d\": null,\n  \"brier\": null,\n  \"answers\": 0,\n  \"sources\": 1,\n  \"stale\": []\n}\n"
+      },
+      "served": true,
+      "start": "7acb9279e4c40e01e78eeb115fb5c4bf63d310580b3ea1d16beb20b9acb459fd"
+    },
+    "learn_status_and_next_refuse_what_they_cannot_repeat#12": {
+      "args": [
+        "learn",
+        "next",
+        "alpha",
+        "--json"
+      ],
+      "label": "learn json unsorted",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/concepts.yaml 701",
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/srs/decks/concepts.yaml 529"
+        ],
+        "stdout": "{\n  \"mode\": \"pretest\",\n  \"why\": \"a new section starts with an unscored pretest: predict before you read\",\n  \"concept\": \"deploy\",\n  \"section\": \"ops\",\n  \"title\": \"Deploys\",\n  \"level\": \"understand\",\n  \"question\": {\n    \"bloom\": \"analyze\",\n    \"prompt\": \"How to ship?\",\n    \"answer\": \"make ship.\"\n  },\n  \"cites\": [\n    \"file:readme\"\n  ]\n}\n"
+      },
+      "served": true,
+      "start": "5d85f8386c52b349deb80b815e234cf567c1220e542899215e9f2cdcba0503e6"
+    },
+    "learn_status_and_next_refuse_what_they_cannot_repeat#13": {
+      "args": [
+        "learn",
+        "next",
+        "alpha"
+      ],
+      "label": "learn.next unsorted",
       "python": {
         "code": 0,
         "events": [
@@ -1496,7 +1618,7 @@
         ],
         "stdout": "pretest: Deploys (a new section starts with an unscored pretest: predict before you read)\nask at understand: How to ship?\n"
       },
-      "served": false,
+      "served": true,
       "start": "186a721a1d39c6bc8c490adacaa9321f76605a1eaf289c9a9d5f486f795e053f"
     },
     "learn_status_and_next_refuse_what_they_cannot_repeat#2": {
@@ -1579,63 +1701,9 @@
         "learn",
         "status",
         "alpha",
-        "--json"
-      ],
-      "label": "learn.status/next refusal",
-      "python": {
-        "code": 0,
-        "events": [
-          "command\": \"learn.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
-          "learn/alpha/concepts.yaml 849",
-          "learn/alpha/inputs/file/readme.md 125",
-          "learn/alpha/log.jsonl 657",
-          "learn/alpha/manifest.json 637",
-          "learn/alpha/model.json 125",
-          "learn/alpha/srs/decks/concepts.yaml 553"
-        ],
-        "stdout": "{\n  \"project\": \"alpha\",\n  \"concepts\": 3,\n  \"mastered\": 0,\n  \"sections\": {\n    \"core\": {\n      \"concepts\": 2,\n      \"mastered\": 0,\n      \"remaining\": [\n        \"queue\",\n        \"worker\"\n      ],\n      \"known_pct\": 0\n    },\n    \"ops\": {\n      \"concepts\": 1,\n      \"mastered\": 0,\n      \"remaining\": [\n        \"deploy\"\n      ],\n      \"known_pct\": 0\n    }\n  },\n  \"taught\": 0,\n  \"scheduled_share\": null,\n  \"due_reviews\": 0,\n  \"due_retests\": 0,\n  \"retention_7d\": null,\n  \"retest_retained_7d\": null,\n  \"brier\": null,\n  \"answers\": 2,\n  \"sources\": 1,\n  \"stale\": []\n}\n"
-      },
-      "served": false,
-      "start": "8f9a8b26edd78145bfea5966fd4dc2d6869bca9892e74dccac064b55638cd291"
-    },
-    "learn_status_and_next_refuse_what_they_cannot_repeat#6": {
-      "args": [
-        "learn",
-        "next",
-        "alpha",
-        "--json"
-      ],
-      "label": "learn.status/next refusal",
-      "python": {
-        "code": 0,
-        "events": [
-          "command\": \"learn.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
-          "learn/alpha/concepts.yaml 849",
-          "learn/alpha/inputs/file/readme.md 125",
-          "learn/alpha/log.jsonl 657",
-          "learn/alpha/manifest.json 637",
-          "learn/alpha/model.json 125",
-          "learn/alpha/srs/decks/concepts.yaml 553"
-        ],
-        "stdout": "{\n  \"mode\": \"teach\",\n  \"why\": \"weakest section first, prerequisites done\",\n  \"concept\": \"queue\",\n  \"section\": \"core\",\n  \"title\": \"The queue\",\n  \"level\": \"understand\",\n  \"question\": {\n    \"bloom\": \"understand\",\n    \"prompt\": \"Why a queue?\",\n    \"answer\": \"Decoupling.\"\n  },\n  \"cites\": [\n    \"file:readme\"\n  ]\n}\n"
-      },
-      "served": false,
-      "start": "ae71a3d0336ee829faf86f8bda30051ea9a5388a33fb51e8528ee0b35739989e"
-    },
-    "learn_status_and_next_refuse_what_they_cannot_repeat#7": {
-      "args": [
-        "learn",
-        "status",
-        "alpha",
         "extra"
       ],
-      "label": "learn.status/next refusal",
+      "label": "learn.status usage",
       "python": {
         "code": 2,
         "events": [],
@@ -1652,6 +1720,60 @@
       },
       "served": false,
       "start": "e828d6414fc05b10d70fe577fd692dbffc1a72dacf6a713c4a9d40119f3b274c"
+    },
+    "learn_status_and_next_refuse_what_they_cannot_repeat#8": {
+      "args": [
+        "learn",
+        "status",
+        "alpha",
+        "--json"
+      ],
+      "label": "learn json pretests",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 849",
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/log.jsonl 657",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/model.json 125",
+          "learn/alpha/srs/decks/concepts.yaml 553"
+        ],
+        "stdout": "{\n  \"project\": \"alpha\",\n  \"concepts\": 3,\n  \"mastered\": 0,\n  \"sections\": {\n    \"core\": {\n      \"concepts\": 2,\n      \"mastered\": 0,\n      \"remaining\": [\n        \"queue\",\n        \"worker\"\n      ],\n      \"known_pct\": 0\n    },\n    \"ops\": {\n      \"concepts\": 1,\n      \"mastered\": 0,\n      \"remaining\": [\n        \"deploy\"\n      ],\n      \"known_pct\": 0\n    }\n  },\n  \"taught\": 0,\n  \"scheduled_share\": null,\n  \"due_reviews\": 0,\n  \"due_retests\": 0,\n  \"retention_7d\": null,\n  \"retest_retained_7d\": null,\n  \"brier\": null,\n  \"answers\": 2,\n  \"sources\": 1,\n  \"stale\": []\n}\n"
+      },
+      "served": true,
+      "start": "8f9a8b26edd78145bfea5966fd4dc2d6869bca9892e74dccac064b55638cd291"
+    },
+    "learn_status_and_next_refuse_what_they_cannot_repeat#9": {
+      "args": [
+        "learn",
+        "next",
+        "alpha",
+        "--json"
+      ],
+      "label": "learn json pretests",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 849",
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/log.jsonl 657",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/model.json 125",
+          "learn/alpha/srs/decks/concepts.yaml 553"
+        ],
+        "stdout": "{\n  \"mode\": \"teach\",\n  \"why\": \"weakest section first, prerequisites done\",\n  \"concept\": \"queue\",\n  \"section\": \"core\",\n  \"title\": \"The queue\",\n  \"level\": \"understand\",\n  \"question\": {\n    \"bloom\": \"understand\",\n    \"prompt\": \"Why a queue?\",\n    \"answer\": \"Decoupling.\"\n  },\n  \"cites\": [\n    \"file:readme\"\n  ]\n}\n"
+      },
+      "served": true,
+      "start": "ae71a3d0336ee829faf86f8bda30051ea9a5388a33fb51e8528ee0b35739989e"
     },
     "setup/a_bad_concepts_file_gives_a_different_check#0": {
       "answer": {
@@ -3310,7 +3432,7 @@
       },
       "start": "f5cd2c562ed3d945ee6b9c5344e79f3d57af69da7a7fd511cb741f0181ad2793"
     },
-    "setup/learn_status_and_next_refuse_what_they_cannot_repeat#8": {
+    "setup/learn_status_and_next_refuse_what_they_cannot_repeat#6": {
       "answer": {
         "files": {
           "learn/alpha/inputs/file/readme.md": {
@@ -3337,7 +3459,7 @@
       },
       "start": "6effefebe67d4f0e192f1d28b9939cfba89f0cd85b1855a6c598513e379bc429"
     },
-    "setup/learn_status_and_next_refuse_what_they_cannot_repeat#9": {
+    "setup/learn_status_and_next_refuse_what_they_cannot_repeat#7": {
       "answer": {
         "files": {
           "learn/alpha/concepts.yaml": {
