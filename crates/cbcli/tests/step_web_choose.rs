@@ -405,16 +405,25 @@ fn choose_and_unchoose_match_the_python_handler() {
         ],
     );
 
+    // Quotes and other scripts in a typed id get Python's answer.
+    same(
+        &filled,
+        "UTC",
+        false,
+        &[
+            (CHOOSE, r#"{"posting_id": "1'", "tier": "dream"}"#, 404),
+            (UNCHOOSE, r#"{"posting_id": "1\""}"#, 200),
+            (CHOOSE, r#"{"posting_id": "é", "tier": "dream"}"#, 404),
+            (UNCHOOSE, r#"{"posting_id": "é"}"#, 200),
+        ],
+    );
+
     // Python must answer these, so the front writes nothing first.
     forwards(
         &filled,
         &[
             (CHOOSE, r#"{"posting_id": "1", "tier": "dream", "n": 1.5}"#),
             (CHOOSE, "[]"),
-            (CHOOSE, r#"{"posting_id": "1'", "tier": "dream"}"#),
-            (UNCHOOSE, r#"{"posting_id": "1\""}"#),
-            (CHOOSE, r#"{"posting_id": "é", "tier": "dream"}"#),
-            (UNCHOOSE, r#"{"posting_id": "é"}"#),
         ],
     );
     let team = home(
