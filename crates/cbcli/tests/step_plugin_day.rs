@@ -219,7 +219,7 @@ fn a_lock_entry_without_an_origin_stays_pythons_history() {
 }
 
 #[test]
-fn an_escaped_outlook_source_stays_pythons() {
+fn an_escaped_outlook_source_is_read_like_python() {
     let manifest = format!("{HEAD}provides:\n  evidence_sources: s.yaml\n");
     let source = "connectors:\n- {kind: \"\\x6futlook\", name: a, token: env:DEMO}\n";
     let h = written_home(&[
@@ -229,7 +229,7 @@ fn an_escaped_outlook_source_stays_pythons() {
         ("plugins/demo/s.yaml", source),
     ]);
     for args in SERVED {
-        common::assert_refused(&h, args, "escaped outlook");
+        assert_same(&h, args, true, "escaped outlook");
     }
 }
 

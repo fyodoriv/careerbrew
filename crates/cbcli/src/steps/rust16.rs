@@ -4106,7 +4106,7 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
                 1,
             ));
         }
-        super::rust28c::calendar_errors(ctx, errors.len(), 1);
+        super::rust28c::calendar_note_events(ctx, errors.iter().filter_map(|note| note.as_str()));
         super::rust28c::plan_event(ctx, meetings, tasks);
         if let Some((run, terms, now)) = page {
             // The page holds the step lines.

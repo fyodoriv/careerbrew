@@ -1363,18 +1363,24 @@ pub(super) fn output_terms_file(rel: &str) -> bool {
         .is_some_and(|name| !name.contains('/') && name.ends_with(".yaml"))
 }
 
-/// The `calendar.error` rows of `calls` runs of `calendar.events_for`.
-pub(super) fn calendar_errors(ctx: &Ctx, errors: usize, calls: usize) {
-    // These callers only load local calendars.
-    for _ in 0..errors * calls {
-        emit(
-            ctx,
-            "calendar.error",
-            &[
-                ("error", F::S("filenotfounderror")),
-                ("source_kind", F::S("ics")),
-            ],
-        );
+/// The `calendar.error` row of each note `calendar.events_for` added.
+pub(super) fn calendar_note_events<'a>(ctx: &Ctx, notes: impl IntoIterator<Item = &'a str>) {
+    for note in notes {
+        let failed = if note == meetings::RECONNECT {
+            Some(("graph", "ReconnectNeeded"))
+        } else {
+            note.split_once(": ")
+        };
+        if let Some((kind, error)) = failed {
+            emit(
+                ctx,
+                "calendar.error",
+                &[
+                    ("error", F::S(&error.to_ascii_lowercase())),
+                    ("source_kind", F::S(kind)),
+                ],
+            );
+        }
     }
 }
 
@@ -1384,23 +1390,7 @@ fn calendar_errors_on(
     days: impl IntoIterator<Item = i64>,
 ) {
     for day in days {
-        for note in calendar.errors_on(day) {
-            let failed = if note == meetings::RECONNECT {
-                Some(("graph", "ReconnectNeeded"))
-            } else {
-                note.split_once(": ")
-            };
-            if let Some((kind, error)) = failed {
-                emit(
-                    ctx,
-                    "calendar.error",
-                    &[
-                        ("error", F::S(&error.to_ascii_lowercase())),
-                        ("source_kind", F::S(kind)),
-                    ],
-                );
-            }
-        }
+        calendar_note_events(ctx, calendar.errors_on(day).iter().map(String::as_str));
     }
 }
 

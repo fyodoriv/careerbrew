@@ -154,13 +154,18 @@ fn the_focus_build_matches_python() {
         });
         assert!(!assert_same(&home, args, false, "focus-refused"));
     }
-    // An Outlook source is a calendar: Python runs the command, before any write.
+    // An Outlook source without its secret adds a note, and the focus is served.
     let home = common::prepare_setup(&Setup {
         id: "focus-outlook",
         cli: &[],
         files: &[PLAIN, SETTINGS, TASKS, OUTLOOK],
     });
-    common::assert_refused_unwritten(&home, &["work", "focus"], "focus-outlook");
+    assert!(common::assert_same(
+        &home,
+        &["work", "focus"],
+        true,
+        "focus-outlook"
+    ));
     // A ref over two lines would slip past the redaction of each line. With no
     // private word the same home is served, so the word is why it is refused.
     // This part has no Python: the homes with no private word only prove that

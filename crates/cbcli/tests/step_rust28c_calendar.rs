@@ -281,11 +281,17 @@ fn local_calendar_files_match_python() {
     for (id, files) in [
         ("calendar-link", &[PLAIN, UTC, TASKS, LINK]),
         ("calendar-reference", &[PLAIN, UTC, TASKS, REFERENCE]),
-        ("calendar-graph", &[PLAIN, UTC, TASKS, GRAPH]),
     ] {
         for args in FORMS {
             refuses(id, files, DAY, args);
         }
+    }
+
+    // A sign-in that gives no token is a note, and the command finishes. The
+    // note names the local secret tool, so the two sides run here.
+    for args in FORMS {
+        let graph = home("calendar-graph", &[PLAIN, UTC, TASKS, GRAPH], DAY);
+        assert!(common::assert_same(&graph, args, true, "calendar-graph"));
     }
 
     serve("calendar-exdate", BASE, EXDATE);

@@ -129,11 +129,11 @@ enum Source {
 }
 
 /// The note `events_for` adds when the sign-in gives no token. `msauth` turns a
-/// network or server failure of the sign-in itself into `ConnectorError`.
-fn token_note(class: &str) -> String {
+/// network or server failure of a device sign-in into `ConnectorError`.
+fn token_note(class: &str, device: bool) -> String {
     match class {
         "ReconnectNeeded" => RECONNECT.to_owned(),
-        "URLError" | "HTTPError" | "TimeoutError" | "OSError" | "FileNotFoundError" => {
+        "URLError" | "HTTPError" | "TimeoutError" | "OSError" | "FileNotFoundError" if device => {
             "graph: ConnectorError".to_owned()
         }
         class => format!("graph: {class}"),
@@ -167,7 +167,10 @@ fn graph_token(
             None => careerbrew_vault::write_mark::mark(),
         }
     }
-    Some(transport::outlook_bearer(network, &cfg, allowed).map_err(|error| token_note(error.class)))
+    Some(
+        transport::outlook_bearer(network, &cfg, allowed)
+            .map_err(|error| token_note(error.class, cfg["auth"] == "device")),
+    )
 }
 
 fn field<'a>(fields: &'a [(Canon, Canon)], name: &str) -> Option<&'a Canon> {
