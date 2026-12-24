@@ -543,7 +543,9 @@ fn indie_run_refuses_a_scan_that_would_write() {
     for root in [h.home.clone(), snap.join("home")] {
         std::fs::create_dir_all(root.join("apps/newone/.git")).unwrap();
     }
-    assert_refused(&h, &["indie", "run"], "indie new repo");
+    // The run now saves the new bet natively. The test keeps its name, which
+    // keys the recorded Python answer it must match.
+    assert_same(&h, &["indie", "run"], true, "indie new repo");
 }
 
 #[test]

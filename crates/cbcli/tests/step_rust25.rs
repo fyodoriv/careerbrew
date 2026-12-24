@@ -990,6 +990,29 @@ const SCAN_TREE: &[(&str, &str)] = &[
     ("roots/wt/child/.git/HEAD", "ref: refs/heads/main\n"),
 ];
 
+/// A checkout under the data folder that both sides' `git` reads. The home
+/// snapshot that each run restores holds it too.
+fn git_repo(home: &Home, folder: &str, origin: Option<&str>) {
+    let snap = home.home.parent().unwrap().with_file_name("snap");
+    for root in [home.data.clone(), snap.join("data")] {
+        let path = root.join(folder);
+        std::fs::create_dir_all(&path).unwrap();
+        let git = |args: &[&str]| {
+            let done = std::process::Command::new("git")
+                .arg("-C")
+                .arg(&path)
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(done.status.success(), "git {args:?}");
+        };
+        git(&["init", "-q"]);
+        if let Some(origin) = origin {
+            git(&["remote", "add", "origin", origin]);
+        }
+    }
+}
+
 #[test]
 fn indie_scan_matches_python() {
     strict(NOW);
@@ -1029,20 +1052,48 @@ fn indie_scan_matches_python() {
         true,
         "indie.scan skipped folders json",
     );
-    // A repo under the roots: Python asks git for its origin and saves it.
-    refuses(
-        &Setup {
-            id: "scan-repo",
-            cli: &[],
-            files: &[
-                SCAN_BETS,
-                SCAN_ROOTS,
-                ("roots/group/proj/.git/HEAD", "ref: refs/heads/main\n"),
-            ],
-        },
-        &["indie", "scan"],
-        "indie.scan repo found",
+    // Real checkouts: two new repos (one in a non-ASCII group, one a second
+    // clone of the same origin, which is skipped) and one moved bet.
+    let repos = prepare_setup(&Setup {
+        id: "scan-repo",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "indie/bets.yaml",
+                "bets:\n  alpha:\n    path: /nonexistent/alpha\n    state: active\n    hypothesis: a long synthetic sentence that PyYAML folds because it is far wider than eighty columns of text\n    success: 10.0\n",
+            ),
+            SCAN_ROOTS,
+        ],
+    });
+    for (folder, origin) in [
+        ("roots/alpha", Some("https://example.com/me/alpha.git")),
+        (
+            "roots/Проект/new-thing",
+            Some("https://example.com/me/new.git"),
+        ),
+        ("roots/twin", Some("https://example.com/me/alpha.git")),
+        ("roots/local_only", None),
+    ] {
+        git_repo(&repos, folder, origin);
+    }
+    let saved = |side: &Side| {
+        let seen = observe(&repos, &["indie", "scan"], side);
+        assert_eq!(seen.code, Some(0));
+        let bets = std::fs::read_to_string(repos.data.join("indie/bets.yaml")).unwrap();
+        (seen, bets)
+    };
+    let python = saved(&Side::Python);
+    let native = saved(&Side::Native);
+    assert_eq!(native, python, "indie.scan saves the found repos");
+    assert!(native.0.stdout.contains("new: "));
+    assert_same(
+        &repos,
+        &["indie", "scan", "--json"],
+        true,
+        "indie.scan repos json",
     );
+    assert_same(&repos, &["indie", "run"], true, "indie.run with new repos");
     refuses(
         &Setup {
             id: "scan-odd-roots",

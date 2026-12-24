@@ -9,12 +9,12 @@
 //!
 //! It refuses (exit 64, and Python runs it) before any write or event when:
 //! - `--json` is asked (the plan holds the session contract and settings);
-//! - the scan would add a bet or move a bet's path (it writes `bets.yaml`);
 //! - `indie_session_model` or `indie_session_effort` is set;
 //! - a setting, bet or record has a type Python would read otherwise
 //!   (a string session cap, a bet with no state or path, an hour that is
 //!   not a number, a day not `YYYY-MM-DD`);
-//! - a root or folder name is not plain ASCII, or a path is not absolute;
+//! - a bet's path is not absolute, or a folder name holds a control
+//!   character;
 //! - a `TASKS.md` is not UTF-8 or holds a rare line break;
 //! - a commit stamp is not strict ISO;
 //! - the data root is not a plain absolute path.
@@ -81,12 +81,11 @@ fn plain_root(root: &Path) -> bool {
 }
 
 /// A path `Path(text)` prints back unchanged: absolute, no empty, `.` or
-/// `..` part, plain ASCII.
+/// `..` part, no control character.
 fn plain_path(text: &str) -> bool {
     text.starts_with('/')
         && text.len() > 1
-        && text.is_ascii()
-        && !text.bytes().any(|b| b < b' ' || b == 0x7f)
+        && !text.chars().any(char::is_control)
         && text[1..]
             .split('/')
             .all(|part| !part.is_empty() && part != "." && part != "..")
@@ -100,7 +99,7 @@ fn is_dir(path: &str) -> bool {
 fn bet_id(name: &str) -> String {
     let mut out = String::new();
     let mut dash = false;
-    for c in name.to_ascii_lowercase().chars() {
+    for c in name.to_lowercase().chars() {
         if c.is_ascii_lowercase() || c.is_ascii_digit() {
             if dash && !out.is_empty() {
                 out.push('-');
@@ -114,8 +113,34 @@ fn bet_id(name: &str) -> String {
     out.chars().take(40).collect()
 }
 
+/// `str(Path(text))`: no empty or `.` part, no trailing slash.
+pub(super) fn py_path(text: &str) -> String {
+    let parts: Vec<&str> = text
+        .split('/')
+        .filter(|part| !part.is_empty() && *part != ".")
+        .collect();
+    let joined = parts.join("/");
+    if text.starts_with('/') {
+        format!("/{joined}")
+    } else if joined.is_empty() {
+        ".".to_owned()
+    } else {
+        joined
+    }
+}
+
+/// `str(Path(folder) / name)` for a folder `py_path` returned.
+fn child(folder: &str, name: &str) -> String {
+    match folder {
+        "." => name.to_owned(),
+        "/" => format!("/{name}"),
+        _ => format!("{folder}/{name}"),
+    }
+}
+
 /// The folder's subfolders, as `iterdir` plus `is_dir` sees them: names
-/// that do not start with a dot, sorted. None for a name that is not ASCII.
+/// that do not start with a dot, sorted. None for a name that is not UTF-8
+/// or holds a control character.
 fn subdirs(dir: &str) -> Option<Vec<String>> {
     let mut out = Vec::new();
     for entry in std::fs::read_dir(dir).ok()? {
@@ -124,10 +149,10 @@ fn subdirs(dir: &str) -> Option<Vec<String>> {
         if name.starts_with('.') {
             continue;
         }
-        if !name.is_ascii() || name.bytes().any(|b| b < b' ' || b == 0x7f) {
+        if name.chars().any(char::is_control) {
             return None;
         }
-        let path = format!("{dir}/{name}");
+        let path = child(dir, &name);
         if is_dir(&path) {
             out.push(name);
         }
@@ -136,32 +161,39 @@ fn subdirs(dir: &str) -> Option<Vec<String>> {
     Some(out)
 }
 
-/// `indie.found_repos`: (id, path) of each repo under the roots.
-fn found_repos(roots: &[String], want: &[String]) -> Option<Vec<(String, String)>> {
-    let mut out: Vec<(String, String)> = Vec::new();
+/// A repo `indie.found_repos` returns.
+pub(super) struct Repo {
+    pub id: String,
+    pub path: String,
+    pub origin: String,
+}
+
+/// `indie.found_repos`: each repo under the roots, one per origin.
+pub(super) fn found_repos(roots: &[String], want: &[String]) -> Option<Vec<Repo>> {
+    let mut out: Vec<Repo> = Vec::new();
     let mut seen: Vec<String> = Vec::new();
     for root in roots {
         if !is_dir(root) {
             continue;
         }
         let level1 = subdirs(root)?;
-        let mut all: Vec<String> = level1.iter().map(|d| format!("{root}/{d}")).collect();
+        let mut all: Vec<String> = level1.iter().map(|d| child(root, d)).collect();
         for d in &level1 {
-            let path = format!("{root}/{d}");
-            if Path::new(&format!("{path}/.git")).exists() || d.ends_with(".noindex") {
+            let path = child(root, d);
+            if Path::new(&child(&path, ".git")).exists() || d.ends_with(".noindex") {
                 continue;
             }
             for e in subdirs(&path)? {
-                all.push(format!("{path}/{e}"));
+                all.push(child(&path, &e));
             }
         }
         for d in all {
             let name = d.rsplit('/').next()?;
             let ident = bet_id(name);
-            if !is_dir(&format!("{d}/.git"))
+            if !is_dir(&child(&d, ".git"))
                 || ident.is_empty()
                 || (!want.is_empty() && !want.contains(&ident))
-                || out.iter().any(|(i, _)| *i == ident)
+                || out.iter().any(|repo| repo.id == ident)
             {
                 continue;
             }
@@ -169,11 +201,96 @@ fn found_repos(roots: &[String], want: &[String]) -> Option<Vec<(String, String)
             if !origin.is_empty() && seen.contains(&origin) {
                 continue;
             }
-            seen.push(origin);
-            out.push((ident, d));
+            seen.push(origin.clone());
+            out.push(Repo {
+                id: ident,
+                path: d,
+                origin,
+            });
         }
     }
     Some(out)
+}
+
+/// The roots and wanted ids `found_repos` takes, from the two settings.
+pub(super) fn scan_scope(
+    roots: &str,
+    want: &str,
+    home: &str,
+) -> Option<(Vec<String>, Vec<String>)> {
+    if roots.chars().chain(want.chars()).any(char::is_control) {
+        return None;
+    }
+    let mut folders = Vec::new();
+    for part in roots.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+        let path = crate::events::expand_user(part, Some(home.to_owned()))?;
+        folders.push(py_path(&path));
+    }
+    let want = want
+        .split(',')
+        .filter(|n| !n.trim().is_empty())
+        .map(bet_id)
+        .collect();
+    Some((folders, want))
+}
+
+/// `indie.scan`'s change to the bets: a `proposed` bet for each new repo and
+/// the new path of a moved one. Returns the added ids and whether anything
+/// changed. None for a bet that is no map.
+pub(super) fn merge_scan(
+    bets: &mut Vec<(Canon, Canon)>,
+    found: &[Repo],
+) -> Option<(Vec<String>, bool)> {
+    let text = |v: &str| Canon::Str(v.to_owned());
+    let mut added = Vec::new();
+    let mut changed = false;
+    for repo in found {
+        let id = text(&repo.id);
+        let Some((_, bet)) = bets.iter_mut().find(|(key, _)| *key == id) else {
+            let fields = [
+                ("path", text(&repo.path)),
+                ("origin", text(&repo.origin)),
+                ("kind", text("")),
+                ("hypothesis", text("")),
+                ("metric", text("")),
+                ("success", Canon::Null),
+                ("pivot", Canon::Null),
+                ("higher_is_better", Canon::Bool(true)),
+                ("measure", text("")),
+                ("state", text("proposed")),
+                ("decided_at", text("")),
+            ];
+            let fields = fields.map(|(k, v)| (text(k), v)).to_vec();
+            bets.push((id, Canon::Map(fields)));
+            added.push(repo.id.clone());
+            changed = true;
+            continue;
+        };
+        let Canon::Map(fields) = bet else {
+            return None;
+        };
+        let path = text(&repo.path);
+        match fields.iter_mut().find(|(key, _)| *key == text("path")) {
+            Some((_, old)) if *old == path => {}
+            Some((_, old)) => {
+                *old = path;
+                changed = true;
+            }
+            None => {
+                fields.push((text("path"), path));
+                changed = true;
+            }
+        }
+    }
+    Some((added, changed))
+}
+
+/// The text `indie._save` writes.
+pub(super) fn bets_yaml(bets: &[(Canon, Canon)]) -> Option<String> {
+    crate::pyyaml::safe_dump(&Canon::Map(vec![(
+        Canon::Str("bets".into()),
+        Canon::Map(bets.to_vec()),
+    )]))
 }
 
 /// `indie.ready`: what a bet lacks before it may be active.
@@ -410,31 +527,8 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         Some(Canon::Str(text)) => text.clone(),
         Some(_) => return None,
     };
-    if !roots_text.is_ascii() || !want_text.is_ascii() {
-        return None;
-    }
     let home = std::env::var("HOME").ok()?;
-    let mut roots = Vec::new();
-    for part in roots_text.split(',') {
-        let part = part.trim_matches(|c: char| c.is_ascii_whitespace());
-        if part.is_empty() {
-            continue;
-        }
-        let path = if part == "~" || part.starts_with("~/") {
-            format!("{}{}", home.trim_end_matches('/'), &part[1..])
-        } else {
-            part.to_owned()
-        };
-        if !plain_path(&path) {
-            return None;
-        }
-        roots.push(path);
-    }
-    let want: Vec<String> = want_text
-        .split(',')
-        .filter(|n| !n.trim_matches(|c: char| c.is_ascii_whitespace()).is_empty())
-        .map(bet_id)
-        .collect();
+    let (roots, want) = scan_scope(&roots_text, &want_text, &home)?;
 
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
@@ -447,7 +541,7 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             .read_yaml(&bets_path, Canon::Map(Vec::new()), false)
             .ok()?
     };
-    let pairs = match &doc {
+    let mut pairs = match &doc {
         Canon::Null => Vec::new(),
         Canon::Map(_) => match key(&doc, "bets") {
             None => Vec::new(),
@@ -455,6 +549,14 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             Some(_) => return None,
         },
         _ => return None,
+    };
+    // The scan: a new repo becomes a bet, and a moved one takes its path.
+    let found = found_repos(&roots, &want)?;
+    let (added, changed) = merge_scan(&mut pairs, &found)?;
+    let saved = if changed {
+        Some(bets_yaml(&pairs)?)
+    } else {
+        None
     };
     let mut bets: Vec<Bet> = Vec::new();
     for (ident, b) in &pairs {
@@ -489,14 +591,6 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         });
     }
 
-    // The scan: every repo found must already be a bet at the same path.
-    let found = found_repos(&roots, &want)?;
-    for (ident, path) in &found {
-        let bet = bets.iter().find(|b| b.id == *ident)?;
-        if bet.path != *path {
-            return None;
-        }
-    }
     let missing = bets.iter().filter(|b| !is_dir(&b.path)).count();
 
     let days = read_list(&store, &indie.join("days.jsonl"))?;
@@ -674,13 +768,17 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
 
     // Everything is read: now the writes and events, in Python's order.
     std::fs::create_dir_all(&indie).ok()?;
+    if let Some(saved) = &saved {
+        store.prepare_write_key().ok()?;
+        store.write_text(&bets_path, saved).ok()?;
+    }
     let int = |n: usize| Canon::Int(n.into());
     let _ = careerbrew_feed::emit(
         root,
         "indie.scan",
         vec![
             ("found", int(found.len())),
-            ("added", int(0)),
+            ("added", int(added.len())),
             ("missing", int(missing)),
         ],
     );
@@ -691,7 +789,7 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             ("bets", int(repos)),
             ("sessions", int(sessions)),
             ("questions", int(questions)),
-            ("added", int(0)),
+            ("added", int(added.len())),
         ],
     );
     if !pages {
