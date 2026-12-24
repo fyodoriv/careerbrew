@@ -1385,7 +1385,12 @@ fn calendar_errors_on(
 ) {
     for day in days {
         for note in calendar.errors_on(day) {
-            if let Some((kind, error)) = note.split_once(": ") {
+            let failed = if note == meetings::RECONNECT {
+                Some(("graph", "ReconnectNeeded"))
+            } else {
+                note.split_once(": ")
+            };
+            if let Some((kind, error)) = failed {
                 emit(
                     ctx,
                     "calendar.error",
@@ -1641,15 +1646,15 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
     let warnings =
         daylog::stale_warnings(sources.as_ref(), careerbrew_teacher::now_local(&ctx.root))?;
     let report = |line: String| super::rust16::out(warnings + &line, 0);
-    let errors = planner.inputs.calendar.errors.len();
+    let noted = || calendar_errors_on(ctx, &planner.inputs.calendar, [today.day.0]);
     let window = match planner.moment(today.day.0, today.now) {
         plan::Moment::Meeting => {
-            calendar_errors(ctx, errors, 1);
+            noted();
             let line = "next: You are in a meeting. Afterwards, log any decision with `careerbrew work note`.\n";
             return Some(report(line.into()));
         }
         plan::Moment::Prepare(minutes) => {
-            calendar_errors(ctx, errors, 1);
+            noted();
             let line = format!(
                 "next: Meeting in {minutes} min: skim its agenda and write one question.\n"
             );
@@ -1658,7 +1663,7 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
         plan::Moment::Free(window) => window,
     };
     if window <= 0 {
-        calendar_errors(ctx, errors, 1);
+        noted();
         return Some(report(
             "next: Work hours are over. Run `careerbrew day results` to review the day.\n".into(),
         ));
@@ -1670,7 +1675,7 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
         ))
     };
     let save_plan = || {
-        calendar_errors(ctx, errors, 1);
+        noted();
         if let Some((record, count)) = &parts.kept {
             let path = ctx.root.join(format!("day/plan-{}.json", today.day));
             let _new_lock = if lock.is_none() {
@@ -1684,7 +1689,7 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
                 None
             };
             store.write_json_if_changed(&path, record).ok()?;
-            calendar_errors(ctx, errors, 1);
+            noted();
             plan_event(ctx, planner.inputs.calendar.day(today.day.0).len(), *count);
         }
         Some(())

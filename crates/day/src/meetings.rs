@@ -2,8 +2,9 @@
 //!
 //! Plans keep busy events as local wall-clock microseconds and display the
 //! minutes with the event's offset. The web planner can read Graph with a
-//! configured static credential. A missing local file has Python's error
-//! note. Unsupported remote inputs or failures leave the caller to hand off.
+//! configured static credential. A missing local file, a failed sign-in and a
+//! failed Graph read have Python's error note. Unsupported remote inputs leave
+//! the caller to hand off.
 use crate::planner::DAY_US;
 use careerbrew_sources::calendar;
 use careerbrew_sources::connectors::GRAPH_API;
@@ -21,6 +22,8 @@ type Fields = Vec<(Canon, Canon)>;
 pub const FILE: &str = "day/calendars.yaml";
 
 const MISSING: &str = "ics: FileNotFoundError";
+/// `msauth.RECONNECT`, the note for a sign-in Microsoft ended.
+pub const RECONNECT: &str = "Reconnect Outlook: run `careerbrew connect outlook` in your terminal";
 
 /// One busy event.
 pub struct Meeting {
@@ -121,7 +124,20 @@ fn ics_text(
 enum Source {
     Ics(String),
     MissingIcs,
-    Graph(String),
+    /// The access token, or the note for the sign-in that failed.
+    Graph(Result<String, String>),
+}
+
+/// The note `events_for` adds when the sign-in gives no token. `msauth` turns a
+/// network or server failure of the sign-in itself into `ConnectorError`.
+fn token_note(class: &str) -> String {
+    match class {
+        "ReconnectNeeded" => RECONNECT.to_owned(),
+        "URLError" | "HTTPError" | "TimeoutError" | "OSError" | "FileNotFoundError" => {
+            "graph: ConnectorError".to_owned()
+        }
+        class => format!("graph: {class}"),
+    }
 }
 
 fn graph_token(
@@ -129,7 +145,7 @@ fn graph_token(
     network: &Transport,
     allowed: Option<&[String]>,
     refresh_started: Option<&AtomicBool>,
-) -> Option<String> {
+) -> Option<Result<String, String>> {
     match field(row, "api") {
         None => {}
         Some(Canon::Str(api)) if api.trim_end_matches('/') == GRAPH_API => {}
@@ -151,7 +167,7 @@ fn graph_token(
             None => careerbrew_vault::write_mark::mark(),
         }
     }
-    transport::outlook_bearer(network, &cfg, allowed).ok()
+    Some(transport::outlook_bearer(network, &cfg, allowed).map_err(|error| token_note(error.class)))
 }
 
 fn field<'a>(fields: &'a [(Canon, Canon)], name: &str) -> Option<&'a Canon> {
@@ -282,7 +298,11 @@ pub fn load(
                     errors.push(MISSING.to_string());
                     continue;
                 }
-                Source::Graph(token) => {
+                Source::Graph(Err(note)) => {
+                    errors.push(note.clone());
+                    continue;
+                }
+                Source::Graph(Ok(token)) => {
                     let headers = [
                         ("Authorization", format!("Bearer {token}")),
                         ("Prefer", "outlook.timezone=\"UTC\"".to_owned()),
@@ -291,11 +311,10 @@ pub fn load(
                     let mut fetch = |url: &str| network.get_json(url, &headers, allowed);
                     match calendar::graph_calendar(date, zone, GRAPH_API, &mut fetch) {
                         Ok(events) => events,
-                        Err(error) if refresh_started.is_some() => {
+                        Err(error) => {
                             errors.push(format!("graph: {}", error.class));
                             continue;
                         }
-                        Err(_) => return None,
                     }
                 }
             };

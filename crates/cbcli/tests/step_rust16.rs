@@ -3856,6 +3856,78 @@ fn day_planner_uses_a_configured_outlook_calendar() {
 }
 
 #[test]
+fn a_failed_outlook_read_adds_a_note_like_python() {
+    use std::os::unix::fs::PermissionsExt;
+    strict(NOW);
+    const ENV: &str = "connectors:\n- {kind: outlook, auth: device, client_id: synthetic, token: 'env:CB_SYNTH_REFRESH'}\n";
+    const KEYCHAIN: &str = "connectors:\n- {kind: outlook, auth: device, client_id: synthetic, token: 'keychain:cb.synthetic'}\n";
+    const TOKEN: &str =
+        r#"{"access_token":"synthetic","refresh_token":"synthetic","expires_in":3600}"#;
+    const DOWN: &str = r#"{"__status":503}"#;
+    const ENDED: &str = r#"{"error":"invalid_grant"}"#;
+    let cases: [(&str, &str, Option<&str>, Option<&str>); 4] = [
+        ("outlook-offline", ENV, None, None),
+        ("outlook-expired", ENV, Some(ENDED), None),
+        ("outlook-server-error", ENV, Some(TOKEN), Some(DOWN)),
+        ("outlook-locked-keychain", KEYCHAIN, Some(TOKEN), None),
+    ];
+    for (id, connectors, token, graph) in cases {
+        for args in [
+            &["day", "next"][..],
+            &["day", "plan"],
+            &["work", "focus"],
+            &["day", "pm-grade"],
+            &["day", "send"],
+            &["day", "log"],
+        ] {
+            let files = [
+                (".plaintext", ""),
+                ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+                ("work/connectors.yaml", connectors),
+            ];
+            let mut home = prepare_setup(&Setup {
+                id,
+                cli: &[],
+                files: Box::leak(Box::new(files)),
+            });
+            let fixtures = home._dir.path().join("http");
+            for (host, file, body) in [
+                (
+                    "login.microsoftonline.com",
+                    "organizations_oauth2_v2.0_token.json",
+                    token,
+                ),
+                ("graph.microsoft.com", "v1.0_me_calendarView.json", graph),
+            ] {
+                let folder = fixtures.join(host);
+                std::fs::create_dir_all(&folder).unwrap();
+                if let Some(body) = body {
+                    std::fs::write(folder.join(file), body).unwrap();
+                }
+            }
+            let bin = home._dir.path().join("fake-bin");
+            std::fs::create_dir_all(&bin).unwrap();
+            let security = bin.join("security");
+            std::fs::write(&security, "#!/bin/sh\nexit 36\n").unwrap();
+            std::fs::set_permissions(&security, std::fs::Permissions::from_mode(0o755)).unwrap();
+            let path = format!(
+                "{}:{}",
+                bin.display(),
+                std::env::var("PATH").unwrap_or_default()
+            );
+            with_env(&mut home, "PATH", &path);
+            with_env(
+                &mut home,
+                "CAREERBREW_HTTP_FIXTURES",
+                fixtures.to_str().unwrap(),
+            );
+            with_env(&mut home, "CB_SYNTH_REFRESH", "synthetic");
+            assert_same(&home, args, true, &format!("{id} {}", args.join(" ")));
+        }
+    }
+}
+
+#[test]
 fn day_planner_uses_the_selected_promotion_level() {
     strict(NOW);
     let home = prepare_setup(&Setup {
