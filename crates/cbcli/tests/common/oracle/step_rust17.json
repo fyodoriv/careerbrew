@@ -2174,6 +2174,115 @@
       "served": false,
       "start": "8d0c261232050341f2aaca93c7e6c5e694dc5fc32545632a1a4e9662869f74f6"
     },
+    "learn_tour_approve_and_export_match_python#3": {
+      "args": [
+        "learn",
+        "tour",
+        "export",
+        "alpha",
+        "intro"
+      ],
+      "label": "learn.tour.export unreviewed",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"export\";event\": \"learn.tour\";faded\": 1;status\": \"unreviewed\";steps\": 2;v\": \"0.1.0\";",
+          "command\": \"learn.tour\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 562 1bdd0d10df18c710",
+          "learn/alpha/inputs/file/readme.md 18 8ffe8e7844763080",
+          "learn/alpha/log.jsonl 667 1967c03692247bc2",
+          "learn/alpha/manifest.json 670 8a7da8e368e6dd3e",
+          "learn/alpha/model.json 208 f4269706096ae06c",
+          "learn/alpha/srs/.card-reviews.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/srs/card-reviews.jsonl 606 ee9f893036b63a74",
+          "learn/alpha/srs/card-state.json 450 ea9a069076280582",
+          "learn/alpha/srs/decks/concepts.yaml 346 134dbec82d3c3177",
+          "learn/alpha/tours/intro.json 229 031e23291c768254",
+          "learn/alpha/tours/old.json 216 4898cdb69320b8e9",
+          "out/tours/alpha-intro.tour 396 2d495d49b2d68b57"
+        ],
+        "stdout": "tour intro: unreviewed, 1/2 step(s) faded to a prediction; open <root>/live/data/out/tours/alpha-intro.tour with CodeTour: Open Tour File\n"
+      },
+      "served": true,
+      "start": "f97674c9486310c0daa469d66bfe126886bd3ecb4617c933a5e3d4c44d70118f"
+    },
+    "learn_tour_approve_and_export_match_python#4": {
+      "args": [
+        "learn",
+        "tour",
+        "export",
+        "alpha",
+        "old"
+      ],
+      "label": "learn.tour.export stale",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"export\";event\": \"learn.tour\";faded\": 0;status\": \"stale\";steps\": 1;v\": \"0.1.0\";",
+          "command\": \"learn.tour\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 562 1bdd0d10df18c710",
+          "learn/alpha/inputs/file/readme.md 18 8ffe8e7844763080",
+          "learn/alpha/log.jsonl 667 1967c03692247bc2",
+          "learn/alpha/manifest.json 670 8a7da8e368e6dd3e",
+          "learn/alpha/model.json 208 f4269706096ae06c",
+          "learn/alpha/srs/.card-reviews.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/srs/card-reviews.jsonl 606 ee9f893036b63a74",
+          "learn/alpha/srs/card-state.json 450 ea9a069076280582",
+          "learn/alpha/srs/decks/concepts.yaml 346 134dbec82d3c3177",
+          "learn/alpha/tours/intro.json 229 031e23291c768254",
+          "learn/alpha/tours/old.json 216 4898cdb69320b8e9",
+          "out/tours/alpha-old.tour 246 bf29df57e714fd15"
+        ],
+        "stdout": "tour old: stale, 0/1 step(s) faded to a prediction; open <root>/live/data/out/tours/alpha-old.tour with CodeTour: Open Tour File\n"
+      },
+      "served": true,
+      "start": "1d166735194c5562cc2273c1235c6743d6427adbbd641001208d36f5959a8f60"
+    },
+    "learn_tour_approve_and_export_match_python#5": {
+      "args": [
+        "learn",
+        "tour",
+        "approve",
+        "alpha",
+        "intro",
+        "--by",
+        "Rev"
+      ],
+      "label": "learn.tour.approve",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"approve\";event\": \"learn.tour\";v\": \"0.1.0\";",
+          "command\": \"learn.tour\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 562 1bdd0d10df18c710",
+          "learn/alpha/inputs/file/readme.md 18 8ffe8e7844763080",
+          "learn/alpha/log.jsonl 667 1967c03692247bc2",
+          "learn/alpha/manifest.json 670 8a7da8e368e6dd3e",
+          "learn/alpha/model.json 208 f4269706096ae06c",
+          "learn/alpha/srs/.card-reviews.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/srs/card-reviews.jsonl 606 ee9f893036b63a74",
+          "learn/alpha/srs/card-state.json 450 ea9a069076280582",
+          "learn/alpha/srs/decks/concepts.yaml 346 134dbec82d3c3177",
+          "learn/alpha/tours/intro.json 376 74455cbfffb0524e",
+          "learn/alpha/tours/old.json 216 4898cdb69320b8e9"
+        ],
+        "stdout": "tour intro approved at \n"
+      },
+      "served": true,
+      "start": "be93b049129ad4005b2a6c6eb5d4fe81adba726418aaec482148ba293b7e6bbe"
+    },
     "lines_are_redacted_as_say_does#0": {
       "args": [
         "day",
@@ -2373,7 +2482,7 @@
         ],
         "stdout": "results of 2026-11-20: 4 item(s): pr=2, mail=1, other=1\n-  [pr] Synthetic one\n-  [mail] Synthetic two\n-  [None] Synthetic three\n-  [pr] \n"
       },
-      "served": false,
+      "served": true,
       "start": "16ef9f81646dd2d6bfd5fc04cc03ae98b3aa69c3de5946935b0af5c698aeb495"
     },
     "plugin_business_grant_defers_work_views_before_writing#2": {
@@ -2399,7 +2508,7 @@
         ],
         "stdout": "promises: 1 open, 1 overdue\n- p-one due 2026-11-19 OVERDUE: (text hidden) next: status\n"
       },
-      "served": false,
+      "served": true,
       "start": "bad443802695d3363d0f87ef6d409ebb033fc6601ca38999c7428e4fca18e04a"
     },
     "promise_outcomes_and_stats_redact_installed_plugin_terms#1": {
@@ -3903,6 +4012,163 @@
       },
       "start": "6b353819d0bf367776cf1eebeadcb69f3c316995f051a8d182b31da0612c2f51"
     },
+    "setup/learn_tour_approve_and_export_match_python#0": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "learn/alpha/inputs/file/readme.md": {
+            "sealed": false,
+            "text": "# Synthetic queue\n"
+          },
+          "learn/alpha/manifest.json": {
+            "sealed": false,
+            "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "learn",
+              "start",
+              "alpha",
+              "--file",
+              "readme:README.md"
+            ]
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+        }
+      },
+      "start": "d58d130c4b7dc9dbaa4d908f6955a3bcb85be8931cd796d7edb4db74e2fc2e66"
+    },
+    "setup/learn_tour_approve_and_export_match_python#1": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "learn/alpha/.log.jsonl.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "learn/alpha/concepts.yaml": {
+            "sealed": false,
+            "text": "concepts:\n- id: queue\n  section: core\n  title: The queue\n  cites:\n  - file:readme\n  questions:\n  - bloom: understand\n    prompt: Why a queue?\n    answer: Decoupling.\n  - bloom: apply\n    prompt: Enqueue twice?\n    answer: Runs twice.\n- id: worker\n  section: core\n  title: The worker\n  prereqs:\n  - queue\n  cites:\n  - file:readme\n  questions:\n  - bloom: apply\n    prompt: What pulls jobs?\n    answer: The worker.\n- id: deploy\n  section: ops\n  title: Deploys\n  cites:\n  - file:readme\n  questions:\n  - bloom: analyze\n    prompt: How to ship?\n    answer: make ship.\n"
+          },
+          "learn/alpha/inputs/file/readme.md": {
+            "sealed": false,
+            "text": "# Synthetic queue\n"
+          },
+          "learn/alpha/log.jsonl": {
+            "sealed": false,
+            "text": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"queue\", \"confidence\": \"high\", \"kind\": \"open\", \"leech\": false, \"level\": \"understand\", \"mastered\": false, \"mode\": \"teach\", \"result\": \"correct\", \"seconds\": null, \"section\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"queue\", \"confidence\": \"medium\", \"kind\": \"open\", \"leech\": false, \"level\": \"apply\", \"mastered\": true, \"mode\": \"quiz\", \"result\": \"correct\", \"seconds\": null, \"section\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"worker\", \"confidence\": \"high\", \"kind\": \"open\", \"leech\": false, \"level\": \"apply\", \"mastered\": false, \"mode\": \"teach\", \"result\": \"wrong\", \"seconds\": null, \"section\": \"core\"}\n"
+          },
+          "learn/alpha/manifest.json": {
+            "sealed": false,
+            "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+          },
+          "learn/alpha/model.json": {
+            "sealed": false,
+            "text": "{\n  \"retests\": {\n    \"queue\": [\n      {\n        \"due\": \"2026-11-21T09:00:00+00:00\",\n        \"kind\": \"+1d\"\n      },\n      {\n        \"due\": \"2026-11-27T09:00:00+00:00\",\n        \"kind\": \"+7d\"\n      }\n    ]\n  }\n}"
+          },
+          "learn/alpha/srs/.card-reviews.jsonl.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "learn/alpha/srs/card-reviews.jsonl": {
+            "sealed": false,
+            "text": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"card\": \"queue\", \"due\": \"2026-11-20T09:10:00+00:00\", \"first\": true, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"good\", \"seconds\": null, \"topic\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"card\": \"queue\", \"due\": \"2026-11-22T09:00:00+00:00\", \"first\": false, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"good\", \"seconds\": null, \"topic\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"card\": \"worker\", \"due\": \"2026-11-20T09:01:00+00:00\", \"first\": true, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"again\", \"seconds\": null, \"topic\": \"core\"}\n"
+          },
+          "learn/alpha/srs/card-state.json": {
+            "sealed": false,
+            "text": "{\n  \"queue\": {\n    \"card_id\": 1700000001001,\n    \"difficulty\": 2.111214235785395,\n    \"due\": \"2026-11-22T09:00:00+00:00\",\n    \"last_review\": \"2026-11-20T09:00:00+00:00\",\n    \"stability\": 2.3065,\n    \"state\": 2,\n    \"step\": null\n  },\n  \"worker\": {\n    \"card_id\": 1700000003001,\n    \"difficulty\": 6.4133,\n    \"due\": \"2026-11-20T09:01:00+00:00\",\n    \"last_review\": \"2026-11-20T09:00:00+00:00\",\n    \"stability\": 0.212,\n    \"state\": 1,\n    \"step\": 0\n  }\n}"
+          },
+          "learn/alpha/srs/decks/concepts.yaml": {
+            "sealed": false,
+            "text": "cards:\n- id: queue\n  question: Why a queue?\n  answer: Decoupling.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: worker\n  question: What pulls jobs?\n  answer: The worker.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: deploy\n  question: How to ship?\n  answer: make ship.\n  topic: ops\n  tags:\n  - ops\n  source: file:readme\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              [
+                "in/concepts.yaml",
+                "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}, {bloom: apply, prompt: \"Enqueue twice?\", answer: Runs twice.}]}\n  - {id: worker, section: core, title: The worker, prereqs: [queue], cites: [file:readme], questions: [{bloom: apply, prompt: \"What pulls jobs?\", answer: The worker.}]}\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n"
+              ]
+            ],
+            "[[\"learn\",\"concepts\",\"alpha\",\"<home>/in/concepts.yaml\"],[\"learn\",\"answer\",\"alpha\",\"queue\",\"--result\",\"correct\",\"--confidence\",\"high\",\"--level\",\"understand\",\"--mode\",\"teach\"],[\"learn\",\"answer\",\"alpha\",\"queue\",\"--result\",\"correct\",\"--confidence\",\"medium\",\"--level\",\"apply\",\"--mode\",\"quiz\"],[\"learn\",\"answer\",\"alpha\",\"worker\",\"--result\",\"wrong\",\"--confidence\",\"high\",\"--level\",\"apply\",\"--mode\",\"teach\"]]"
+          ],
+          "start": "02d1830e2a4d22111943d23badd86caac9154fa1493b0e626e6a0fb0891346f8"
+        }
+      },
+      "start": "04cc4088c4fb17ac0e55376f250922e4c6627e642342e50988fbe03f179074bb"
+    },
+    "setup/learn_tour_approve_and_export_match_python#2": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "learn/alpha/.log.jsonl.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "learn/alpha/concepts.yaml": {
+            "sealed": false,
+            "text": "concepts:\n- id: queue\n  section: core\n  title: The queue\n  cites:\n  - file:readme\n  questions:\n  - bloom: understand\n    prompt: Why a queue?\n    answer: Decoupling.\n  - bloom: apply\n    prompt: Enqueue twice?\n    answer: Runs twice.\n- id: worker\n  section: core\n  title: The worker\n  prereqs:\n  - queue\n  cites:\n  - file:readme\n  questions:\n  - bloom: apply\n    prompt: What pulls jobs?\n    answer: The worker.\n- id: deploy\n  section: ops\n  title: Deploys\n  cites:\n  - file:readme\n  questions:\n  - bloom: analyze\n    prompt: How to ship?\n    answer: make ship.\n"
+          },
+          "learn/alpha/inputs/file/readme.md": {
+            "sealed": false,
+            "text": "# Synthetic queue\n"
+          },
+          "learn/alpha/log.jsonl": {
+            "sealed": false,
+            "text": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"queue\", \"confidence\": \"high\", \"kind\": \"open\", \"leech\": false, \"level\": \"understand\", \"mastered\": false, \"mode\": \"teach\", \"result\": \"correct\", \"seconds\": null, \"section\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"queue\", \"confidence\": \"medium\", \"kind\": \"open\", \"leech\": false, \"level\": \"apply\", \"mastered\": true, \"mode\": \"quiz\", \"result\": \"correct\", \"seconds\": null, \"section\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"worker\", \"confidence\": \"high\", \"kind\": \"open\", \"leech\": false, \"level\": \"apply\", \"mastered\": false, \"mode\": \"teach\", \"result\": \"wrong\", \"seconds\": null, \"section\": \"core\"}\n"
+          },
+          "learn/alpha/manifest.json": {
+            "sealed": false,
+            "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"repo:src\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    },\n    {\n      \"docs\": 0,\n      \"hash\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\n      \"key\": \"repo:src\",\n      \"kind\": \"repo\",\n      \"label\": \"src\",\n      \"path\": \"<home>/src\",\n      \"sha\": \"\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+          },
+          "learn/alpha/model.json": {
+            "sealed": false,
+            "text": "{\n  \"retests\": {\n    \"queue\": [\n      {\n        \"due\": \"2026-11-21T09:00:00+00:00\",\n        \"kind\": \"+1d\"\n      },\n      {\n        \"due\": \"2026-11-27T09:00:00+00:00\",\n        \"kind\": \"+7d\"\n      }\n    ]\n  }\n}"
+          },
+          "learn/alpha/srs/.card-reviews.jsonl.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "learn/alpha/srs/card-reviews.jsonl": {
+            "sealed": false,
+            "text": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"card\": \"queue\", \"due\": \"2026-11-20T09:10:00+00:00\", \"first\": true, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"good\", \"seconds\": null, \"topic\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"card\": \"queue\", \"due\": \"2026-11-22T09:00:00+00:00\", \"first\": false, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"good\", \"seconds\": null, \"topic\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"card\": \"worker\", \"due\": \"2026-11-20T09:01:00+00:00\", \"first\": true, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"again\", \"seconds\": null, \"topic\": \"core\"}\n"
+          },
+          "learn/alpha/srs/card-state.json": {
+            "sealed": false,
+            "text": "{\n  \"queue\": {\n    \"card_id\": 1700000001001,\n    \"difficulty\": 2.111214235785395,\n    \"due\": \"2026-11-22T09:00:00+00:00\",\n    \"last_review\": \"2026-11-20T09:00:00+00:00\",\n    \"stability\": 2.3065,\n    \"state\": 2,\n    \"step\": null\n  },\n  \"worker\": {\n    \"card_id\": 1700000003001,\n    \"difficulty\": 6.4133,\n    \"due\": \"2026-11-20T09:01:00+00:00\",\n    \"last_review\": \"2026-11-20T09:00:00+00:00\",\n    \"stability\": 0.212,\n    \"state\": 1,\n    \"step\": 0\n  }\n}"
+          },
+          "learn/alpha/srs/decks/concepts.yaml": {
+            "sealed": false,
+            "text": "cards:\n- id: queue\n  question: Why a queue?\n  answer: Decoupling.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: worker\n  question: What pulls jobs?\n  answer: The worker.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: deploy\n  question: How to ship?\n  answer: make ship.\n  topic: ops\n  tags:\n  - ops\n  source: file:readme\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              [
+                "src/main.txt",
+                "first\nsecond\n"
+              ]
+            ],
+            "[[\"learn\",\"start\",\"alpha\",\"--repo\",\"<home>/src\"]]"
+          ],
+          "start": "981d2902cf01eb653d3f278a7eb07fe19f6908eb0b825d6fcd9cbcce76374e46"
+        }
+      },
+      "start": "502597b79be379e0c16a2e05670da56506e3f1f1f401a41c91f07759cb87d77f"
+    },
     "setup/plugin_business_grant_defers_work_views_before_writing#0": {
       "answer": {
         "files": {
@@ -4500,7 +4766,7 @@
         ],
         "stdout": "{\"outcomes\": [{\"id\": \"\", \"promise\": \"p-accepted\", \"state\": \"decision-needs-review\", \"due\": \"\", \"prior_state\": \"moved\", \"current_state\": \"open\", \"prior_due\": \"\", \"current_due\": \"\", \"resolutions\": []}, {\"id\": \"\", \"promise\": \"p-kept\", \"state\": \"decision-needs-review\", \"due\": \"\", \"prior_state\": \"done\", \"current_state\": \"done\", \"prior_due\": \"\", \"current_due\": \"2026-11-19\", \"resolutions\": []}]}\n"
       },
-      "served": false,
+      "served": true,
       "start": "8d26325548eb54e327e4b1011391fd28478e543d303297034d0652352d307c14"
     },
     "stale_decisions_and_missing_locks_stay_on_python#1": {
@@ -4529,7 +4795,7 @@
         ],
         "stdout": "made: 2\nkept_on_time: 0\nkept_late: 0\nmoved: 0\ndropped: 0\nnot_mentioned: 0\nmedian_days_to_keep: unknown\n"
       },
-      "served": false,
+      "served": true,
       "start": "ea6e1aa4324164fd076cb21d76335d724b4ffd74687d42d40f988a978b487110"
     },
     "stale_decisions_and_missing_locks_stay_on_python#2": {
@@ -4555,7 +4821,7 @@
         ],
         "stdout": "{\"outcomes\": [{\"id\": \"\", \"promise\": \"p-ambiguous\", \"state\": \"ambiguous\", \"due\": \"\"}, {\"id\": \"pm-outcome-ac40ae0b3184c557fab0b481\", \"promise\": \"p-done\", \"state\": \"done\", \"due\": \"\"}, {\"id\": \"\", \"promise\": \"p-missing\", \"state\": \"not-mentioned\", \"due\": \"\"}, {\"id\": \"pm-outcome-ef86e2b45d3e64dab589b9a9\", \"promise\": \"p-moved\", \"state\": \"moved\", \"due\": \"2026-11-20\"}]}\n"
       },
-      "served": false,
+      "served": true,
       "start": "3bcf52de36f4eb78377b7c639a52746df677b85f1cfeada8f0891fe14322e0a1"
     },
     "stale_decisions_and_missing_locks_stay_on_python#3": {
@@ -4582,7 +4848,7 @@
         ],
         "stdout": "made: 4\nkept_on_time: 0\nkept_late: 0\nmoved: 0\ndropped: 0\nnot_mentioned: 1\nmedian_days_to_keep: unknown\n"
       },
-      "served": false,
+      "served": true,
       "start": "10664b66534cd46a4cf080178dbef45414efedabf938ef91c707bc7f10509e17"
     },
     "terminal/confirmed_outcomes_match_python_only_on_a_terminal#2": {
@@ -5585,7 +5851,7 @@
         ],
         "stdout": "{\"outcomes\": []}\n"
       },
-      "served": false,
+      "served": true,
       "start": "48a10f984d7516a2b000f274fa64b7e1e2765ae021200f743bdd49ca134d274d"
     },
     "work_promise_outcomes_refuses_what_it_cannot_match#1": {
@@ -5608,7 +5874,7 @@
         ],
         "stdout": "{\"outcomes\": [{\"id\": \"\", \"promise\": \"p-one\", \"state\": \"decision-needs-review\", \"due\": \"\", \"prior_state\": \"done\", \"current_state\": \"open\", \"prior_due\": \"\", \"current_due\": \"\", \"resolutions\": []}]}\n"
       },
-      "served": false,
+      "served": true,
       "start": "20b074ca64befafe18b6faf7bae4008ebc54069725f460f95071ae94292bbd07"
     },
     "work_promise_outcomes_refuses_what_it_cannot_match#2": {
@@ -6765,7 +7031,7 @@
         ],
         "stdout": "made: 0\nkept_on_time: 0\nkept_late: 0\nmoved: 0\ndropped: 0\nnot_mentioned: 0\nmedian_days_to_keep: unknown\n"
       },
-      "served": false,
+      "served": true,
       "start": "08ecc53b478605d4b5deb0e018c83682593e844dd98fe827e549ebed232ea5d6"
     },
     "work_promise_stats_refuses_what_it_cannot_match#1": {
@@ -6789,7 +7055,7 @@
         ],
         "stdout": "made: 0\nkept_on_time: 0\nkept_late: 0\nmoved: 0\ndropped: 0\nnot_mentioned: 0\nmedian_days_to_keep: unknown\n"
       },
-      "served": false,
+      "served": true,
       "start": "6993fd184f3ec33c46d8298550fedda30743e5997826e6420a82ea3773cb61e5"
     },
     "work_promise_stats_refuses_what_it_cannot_match#2": {
@@ -6837,5 +7103,5 @@
       "start": "c605748e5f39ac96981bc6f58274df16934c4e587b41dfb05dcc08cef098ef8d"
     }
   },
-  "revision": "520cb935125e3ed26f654a6f5978736f15a79c9d"
+  "revision": "afb7e2521e34af5455be8ce4c67edbfc6a34fa6a"
 }

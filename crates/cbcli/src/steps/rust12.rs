@@ -797,8 +797,8 @@ fn dirs_ok(root: &Path, parts: &[&str]) -> bool {
 /// name is a `ValueError` before any folder is made; otherwise `lp.folder`
 /// makes `learn/<slug>/`, and a missing tour file is a `KeyError` (printed
 /// as its repr). A tour that is there is approved or exported. A damaged
-/// tour or project, and a project name whose repr is not plain single
-/// quotes, go to Python.
+/// tour or project, and a project name with characters `repr` may escape,
+/// go to Python.
 fn tour(args: &Parsed, ctx: &Ctx, approve: bool) -> Option<Outcome> {
     let project = args.text("project")?;
     let name = args.text("name")?;
@@ -829,17 +829,32 @@ fn tour(args: &Parsed, ctx: &Ctx, approve: bool) -> Option<Outcome> {
         _ => return None,
     }
     let plain = |c: char| (' '..='~').contains(&c) || c.is_alphanumeric();
-    if !project.chars().all(plain) || project.contains(['\'', '"', '\\']) {
+    if !project.chars().all(plain) {
         return None;
     }
     touch_dirs(root, &[root.join("learn").join(&slug)])?;
-    cli_error(
-        ctx,
-        "keyerror",
-        &format!(
-            "'no tour {name} in {project}; add one with `careerbrew learn tour add {project} {name} FILE`'"
-        ),
-    )
+    let message = format!(
+        "no tour {name} in {project}; add one with `careerbrew learn tour add {project} {name} FILE`"
+    );
+    cli_error(ctx, "keyerror", &py_repr(&message))
+}
+
+/// `repr` of a text of printable characters.
+fn py_repr(text: &str) -> String {
+    let quote = if text.contains('\'') && !text.contains('"') {
+        '"'
+    } else {
+        '\''
+    };
+    let mut out = String::from(quote);
+    for c in text.chars() {
+        if c == '\\' || c == quote {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out.push(quote);
+    out
 }
 
 /// A tour as `tour add` writes it: the staged repository it names, a title,

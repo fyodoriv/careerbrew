@@ -187,7 +187,8 @@ learn.*,Supported replay or tour input outside native task or repository shape,c
 learn.concepts,Concepts that need repository or content processing outside the native subset,crates/cbcli/src/steps/rust12.rs::concepts,normal,port,#1836
 learn.note;learn.status;learn.next,A supported project with source references or learning history outside the native subset,crates/cbcli/src/steps/rust12.rs::note;crates/cbcli/src/steps/rust12.rs::status;crates/cbcli/src/steps/rust12.rs::next,normal,port,#1836
 learn.replay.measure;peer.status,A real repository measurement or paired-machine status,crates/cbcli/src/steps/rust28b2.rs::run,normal,port,#1837
-learn.tour.approve;learn.tour.export,An existing tour that can be approved or exported,crates/cbcli/src/steps/rust12.rs::no_tour,normal,port,#1836
+learn.tour.approve;learn.tour.export,An existing tour that can be approved or exported,crates/cbcli/src/steps/rust12.rs::tour,normal,done,#1941
+learn.tour.approve;learn.tour.export,"The saved tour or the project sources are damaged, so add the tour again with careerbrew learn tour add.",crates/cbcli/src/steps/rust12.rs::tour,rare,refuse,
 machine.new-user,An explicit plugin or current plugin lock during new-user setup,crates/cbcli/src/steps/rust28b_newuser.rs::run,normal,done,#1903
 machine.new-user,"An installed plugin manifest cannot be read, so restore the installed plugin before running new-user setup.",crates/cbcli/src/steps/rust28b_newuser.rs::run,state,refuse,
 machine.ready,"A readiness input is unreadable, so check the settings, installed plugins and existing run reports.",crates/cbcli/src/steps/rust28c_ready.rs::run;crates/cbcli/src/steps/machine_facts.rs::readiness,rare,refuse,

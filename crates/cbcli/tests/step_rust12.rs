@@ -503,7 +503,15 @@ fn tour_approve_and_export_without_a_tour_match_python() {
         cli: &[],
         files: &[(".plaintext", "")],
     });
-    let cases: [(&str, &[&str]); 5] = [
+    let cases: [(&str, &[&str]); 7] = [
+        (
+            "learn.tour.export",
+            &["learn", "tour", "export", "it's", "intro"],
+        ),
+        (
+            "learn.tour.export",
+            &["learn", "tour", "export", "a \\ \"b\" 'c'", "intro"],
+        ),
         (
             "learn.tour.approve",
             &["learn", "tour", "approve", "alpha", "intro", "--by", "Rev"],
@@ -547,10 +555,10 @@ fn tour_approve_and_export_refuse_what_they_cannot_repeat() {
             "learn.tour.approve",
             &["learn", "tour", "approve", "alpha", "intro", "--by", "Rev"],
         ),
-        // A quote in the project: the KeyError repr changes its quotes.
+        // A tab in the project: `repr` escapes it.
         (
             "learn.tour.export",
-            &["learn", "tour", "export", "it's", "intro"],
+            &["learn", "tour", "export", "a\tb", "intro"],
         ),
     ];
     for (label, args) in cases {
