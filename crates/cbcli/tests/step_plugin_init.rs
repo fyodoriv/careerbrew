@@ -696,7 +696,7 @@ fn local_add_preserves_another_plugin_and_uses_its_redaction_terms() {
 }
 
 #[test]
-fn readding_a_plugin_preserves_a_different_installed_copy() {
+fn readding_over_an_edited_installed_copy_stays_with_python() {
     let home = home();
     install_acme(&home, "", &[("owner-note.txt", "source version\n")]);
     let saved = home
@@ -710,11 +710,10 @@ fn readding_a_plugin_preserves_a_different_installed_copy() {
         &["plugin", "add", source.to_str().unwrap()],
         &Side::Native,
     );
-    assert_eq!(result.code, Some(2), "{result:?}");
-    assert!(
-        result.stdout.contains("review them before replacing"),
-        "{result:?}"
-    );
+    // Python replaces the edited copy from the source (US-12), so the
+    // native command must hand over before any write.
+    assert_eq!(result.code, Some(64), "{result:?}");
+    assert!(result.events.is_empty(), "{result:?}");
     for (path, want) in [
         (
             home.data.join("plugins/acme/owner-note.txt"),
