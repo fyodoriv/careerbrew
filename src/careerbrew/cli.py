@@ -1993,7 +1993,7 @@ def cmd_work_check(a: argparse.Namespace) -> int:
     flags += [f"--pending={v}" for v in getattr(a, "pending", [])] + [f"--{k}" for k in ("due", "json") if getattr(a, k, False)]
     name = ["--", a.name] if hasattr(a, "name") else []
     try:
-        print(growth.native(a.verb, *flags, *name, show=may_show_business(), command=("work", "check"), raw=_owner_ui()), end="")
+        print(growth.native(a.action, *flags, *name, show=may_show_business(), command=("work", "check"), raw=_owner_ui()), end="")
     except RuntimeError as e:
         refused: Any = e.__cause__  # the program's own reason and exit code, when it refused
         said = getattr(refused, "stdout", "")
@@ -5492,7 +5492,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--json", action="store_true")
     sp.add_argument("--propose", action="store_true", help="put today's growth idea in your inbox as a proposed task (at most one a day)")
     sp.add_argument("--record-day", action="store_true", help="save today's AI hours and all hours, counts only (day end does this)")
-    ck = work.add_parser("check", help="recurring checks: when each one last ran, what it found, what is pending").add_subparsers(dest="verb", required=True)
+    ck = work.add_parser("check", help="recurring checks: when each one last ran, what it found, what is pending").add_subparsers(dest="action", required=True)
     sp = add(ck, "add", cmd_work_check, "define a check, or change one")
     sp.add_argument("name")
     sp.add_argument("--every", required=True, help="how often: a number and d, w, m or y, such as 1w")
