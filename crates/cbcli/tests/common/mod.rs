@@ -330,10 +330,40 @@ pub fn assert_same(home: &Home, args: &[&str], must_serve: bool, label: &str) ->
     compare_live(home, args, must_serve, label).1
 }
 
+/// Runs `observe` until one round starts and ends in the same minute, three
+/// rounds at most, and returns the last one. Some answers print the minute a
+/// file was saved, from the real clock, so runs from two minutes differ. A
+/// round that agrees is kept at once, and a real difference stays.
+pub fn within_one_minute<T>(
+    minute: impl Fn() -> u64,
+    agrees: impl Fn(&T) -> bool,
+    mut observe: impl FnMut() -> T,
+) -> T {
+    let mut round = 1;
+    loop {
+        let before = minute();
+        let seen = observe();
+        if agrees(&seen) || minute() == before || round == 3 {
+            return seen;
+        }
+        round += 1;
+    }
+}
+
 /// Only the live checks and recorder start Python.
 pub fn compare_live(home: &Home, args: &[&str], must_serve: bool, label: &str) -> (Observed, bool) {
-    let want = observe(home, args, &Side::Python);
-    let direct = observe(home, args, &Side::Native);
+    let minute = || {
+        let now = std::time::SystemTime::now();
+        now.duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() / 60
+    };
+    let (want, direct, mut console) = within_one_minute(
+        minute,
+        |(want, direct, console)| direct == want && console == want,
+        || {
+            let run = |side| observe(home, args, &side);
+            (run(Side::Python), run(Side::Native), run(Side::Console))
+        },
+    );
     let served = direct.code != Some(64);
     if must_serve {
         assert!(served, "{label}: {args:?} refused natively");
@@ -346,7 +376,6 @@ pub fn compare_live(home: &Home, args: &[&str], must_serve: bool, label: &str) -
             "{label}: {args:?}"
         );
     }
-    let mut console = observe(home, args, &Side::Console);
     if !served {
         if let Some(at) = console
             .events
