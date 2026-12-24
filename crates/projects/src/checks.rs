@@ -205,7 +205,7 @@ type Shipped = (String, Map<String, Value>);
 fn shipped(root: &Path) -> (Vec<Shipped>, usize) {
     let mut found = Vec::new();
     let mut skipped = 0;
-    if !root.join("plugins.lock.json").exists() {
+    if !careerbrew_setup::plugins::lock_path(root).exists() {
         return (found, skipped);
     }
     let files = careerbrew_setup::redaction::installed()
