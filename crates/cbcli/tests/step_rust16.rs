@@ -4644,3 +4644,25 @@ fn long_term_goals_stay_sealed() {
     assert_eq!(run(&Side::Native), python);
     assert_eq!(run(&Side::Console), python);
 }
+
+#[test]
+fn question_list_json_in_a_terminal_matches_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "tty-question-list",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "day/work-2026-11-20.json",
+                r#"{"day":"2026-11-20","handled":{},"rows":[],"questions":[{"id":"q-aaaa1111","step":"inbox","source":"agent","text":"Synthetic prompt","createdAt":"2026-11-20T08:10:00+00:00","closed":"","closedAt":"","options":[],"pick":"later","recheck":""}]}"#,
+            ),
+        ],
+    });
+    assert_same_tty(
+        &home,
+        &["day", "question", "list", "--json"],
+        "question list --json",
+    );
+}
