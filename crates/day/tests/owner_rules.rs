@@ -350,8 +350,8 @@ fn the_report_names_each_project_and_marks_what_nothing_checked(home: &Path) {
         (
             "measured",
             done,
-            "Checked: ",
-            "failed exports 40 to 3 per day (1 evidence link)",
+            "Helps the support team",
+            "checked: failed exports 40 to 3 per day (1 evidence link)",
             "Not sure",
         ),
     ] {
