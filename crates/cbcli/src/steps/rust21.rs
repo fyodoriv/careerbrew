@@ -1429,7 +1429,7 @@ const UNFINISHED: &str =
 
 /// Every record a grade reads is one the tutor can read back intact. It
 /// writes nothing.
-fn grade_ready(vault: &careerbrew_vault::transfer::Context, repo: &Path) -> Option<()> {
+fn grade_ready(vault: &careerbrew_vault::transfer::Context) -> Option<()> {
     use careerbrew_tutor::{engine, fsrs};
 
     if careerbrew_voice::data_root().ok()? != vault.root {
@@ -1470,14 +1470,14 @@ fn grade(
 ) -> Option<Result<Vec<String>, ()>> {
     use voice::{Practice, TutorPractice};
 
-    grade_ready(vault, repo)?;
+    grade_ready(vault)?;
     let practice = TutorPractice::open_at(repo.to_path_buf()).ok()?;
     if !practice.items().ok()?.contains_key(item) {
         return None;
     }
     // A different process may have graded this item while we waited.
     let schedule = careerbrew_tutor::engine::lock_schedule(&vault.root).ok()?;
-    grade_ready(vault, repo)?;
+    grade_ready(vault)?;
     vault.store().prepare_write_key().ok()?;
     careerbrew_tutor::pin_event_version(crate::events::version());
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -1746,7 +1746,7 @@ fn drill_session(
     let mut first = Some(super::rust20::session_drill(vault, &items)?);
     // Every record a grade reads, before the first prompt.
     if matches!(first, Some(Some(_))) {
-        grade_ready(vault, &repo)?;
+        grade_ready(vault)?;
     }
     tutor_dir(vault)?;
     let show = |text: &str| {
