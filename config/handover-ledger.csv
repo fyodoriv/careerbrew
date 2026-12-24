@@ -89,6 +89,7 @@ day.end,"First end with a configured nonempty calendar or connector source list,
 day.end,"End after a previous run or with additional settings, sources or saved control state",crates/cbcli/src/steps/rust15.rs::day_end;crates/cbcli/src/steps/rust15_day_end.rs::first_end,normal,done,#1895
 day.end,"First end with a local ICS calendar, evidence and connector lists, or a team PM title, or a text retry with running loops after only the end claim was saved",crates/cbcli/src/steps/rust15.rs::day_end;crates/cbcli/src/steps/rust15_day_end.rs::first_end,normal,done,#1913
 day.end,First end using an Outlook device sign-in or a plugin Outlook calendar source,crates/cbcli/src/steps/rust15.rs::run;crates/cbcli/src/steps/rust15_day_end.rs::first_end,normal,done,#1913
+day.end,"A plugin ladder contains a nonnumeric evidence count or weight, so repair the ladder before ending the day.",crates/cbcli/src/steps/rust15_day_end.rs::plugin_ladders_ok,rare,refuse,
 day.end,"The Outlook connector uses an alternate Graph API endpoint, so use the standard Graph endpoint or keep the legacy calendar reader.",crates/day/src/meetings.rs::graph_token,rare,refuse,
 day.end,Selected team declaring only PM delivery keys while personal settings choose the PM route or destination,crates/cbcli/src/steps/rust15_day_end.rs::first_end,normal,done,#1913
 day.end,First end with a selected team grading target and a personal target override,crates/cbcli/src/steps/rust15_day_end.rs::first_end,normal,done,#1913

@@ -309,6 +309,37 @@ pub(super) fn team_settings_ok(ctx: &Ctx) -> Option<bool> {
     }))
 }
 
+/// Reject numeric ladder fields that Python would fail to read while planning.
+pub(super) fn plugin_ladders_ok() -> bool {
+    let numeric = |value: &Value| {
+        value
+            .as_f64()
+            .or_else(|| value.as_str()?.trim().parse().ok())
+            .is_some_and(f64::is_finite)
+    };
+    careerbrew_career::promo::ladders().is_ok_and(|ladders| {
+        ladders
+            .values()
+            .filter(|ladder| {
+                ladder["origin"]
+                    .as_str()
+                    .is_some_and(|origin| origin.starts_with("plugin:"))
+            })
+            .all(|ladder| {
+                ladder.get("window_months").is_none_or(numeric)
+                    && ladder["competencies"].as_array().is_some_and(|items| {
+                        items.iter().all(|comp| {
+                            comp.get("weight").is_some_and(numeric)
+                                && comp.get("effort").is_none_or(numeric)
+                                && comp["expect"]
+                                    .as_object()
+                                    .is_some_and(|levels| levels.values().all(numeric))
+                        })
+                    })
+            })
+    })
+}
+
 pub(super) fn first_end(args: &Parsed, ctx: &Ctx, pages: bool) -> Option<Outcome> {
     run_end(ctx, pages, args.flag("json"), false)
 }

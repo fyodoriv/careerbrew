@@ -2635,7 +2635,7 @@ fn first_day_end_grades_against_the_plugin_ladder() {
             ),
             (
                 "plugins/sample/ladders/engineering.yaml",
-                "id: sample-eng\nlevels: [one]\ncompetencies:\n- {id: review, name: Review, weight: 1, signals: {}, expect: {one: Reviews changes}}\n",
+                "id: sample-eng\nlevels: [one]\ncompetencies:\n- {id: review, name: Review, weight: 1, signals: {}, expect: {one: 1}}\n",
             ),
         ],
     });

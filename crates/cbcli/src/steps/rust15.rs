@@ -127,7 +127,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 .any(|p| p.manifest["provides"].get("ladders").is_some());
             if (name == "day.end"
                 && (!end_first::team_settings_ok(ctx)?
-                    || (ladders && careerbrew_career::promo::ladders().is_err())))
+                    || (ladders && !end_first::plugin_ladders_ok())))
                 || (name.starts_with("day.question.") && !ctx.team_layers()?.is_empty())
             {
                 return None;

@@ -259,7 +259,7 @@ fn hand_over(case: &mut Value, why: &str) {
                 m["provides"]["ladders"] = json!("ladders/*.yaml")
             });
             case["files"]["plugins/demo/ladders/demo-eng.yaml"] =
-                json!("id: demo-eng\nlevels: [one]\ncompetencies: []\n");
+                json!("id: demo-eng\nlevels: [one]\ncompetencies:\n- {id: review, name: Review, weight: 1, signals: {}, expect: {one: not numeric}}\n");
         }
         "relative checkout" => patch(case, LOCK, |l| {
             l["plugins"]["demo"]["local_path"] = json!("src")
