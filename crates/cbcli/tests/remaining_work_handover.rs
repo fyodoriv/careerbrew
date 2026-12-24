@@ -973,3 +973,35 @@ fn draft_replace_names_the_claimed_draft_in_the_owner_terminal() {
     assert!(want.stdout.contains("slack-draft:C999/1 is claimed"));
     common::assert_same_tty(&home, &args, "show the claimed draft to the owner");
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn adding_a_source_keeps_an_edit_made_while_waiting_for_projects() {
+    strict(NOW);
+    let home = common::prepare_setup(&Setup {
+        id: "source-project-lock-race",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            (
+                "work/projects.yaml",
+                "projects: {alpha: {sources: []}, other: {title: Before, sources: []}}\n",
+            ),
+        ],
+    });
+    let lock_path = home.data.join("work/.projects.yaml.lock");
+    let lock = careerbrew_vault::lock::acquire_exact(&lock_path).unwrap();
+    let (mut child, _terminal) = spawn_native_tty(
+        &home,
+        &["work", "project", "source", "alpha", "tracker", "DEMO-7"],
+    );
+    assert!(common::waiting_on_lock(&child, &lock_path));
+    let projects = home.data.join("work/projects.yaml");
+    let before = fs::read_to_string(&projects).unwrap();
+    fs::write(&projects, before.replace("Before", "Concurrent edit")).unwrap();
+    drop(lock);
+    assert!(child.wait().unwrap().success());
+    let text = fs::read_to_string(projects).unwrap();
+    assert!(text.contains("Concurrent edit") && text.contains("DEMO-7"));
+}

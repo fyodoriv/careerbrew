@@ -63,7 +63,6 @@ use careerbrew_vault::store::Store;
 const REF_ONLY: &str = "absorbed: ref only (reading business data is off)";
 
 /// What one absorb does with the records it loaded.
-#[derive(PartialEq)]
 struct MemoryWrite {
     path: String,
     header: String,
@@ -71,7 +70,6 @@ struct MemoryWrite {
     added_source: Option<String>,
 }
 
-#[derive(PartialEq)]
 enum Plan {
     /// A `ProjectError`; `locked` when a `@_writes` writer raises it.
     Error { message: String, locked: bool },
@@ -800,13 +798,13 @@ pub(super) fn source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             memory: None,
         })
     };
-    let first = plan()?;
+    plan()?;
+    if !super::record_state::usable(&ctx.root, &work.join(".projects.yaml.lock")) {
+        return None;
+    }
     let file = work.join("projects.yaml");
     let done = under_lock(ctx, || -> Option<Plan> {
         let again = plan()?;
-        if again != first {
-            return None;
-        }
         if let Plan::Save { yaml, .. } = &again {
             if store.write_text(&file, yaml).is_err() {
                 return Some(Plan::Error {
@@ -816,7 +814,13 @@ pub(super) fn source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
         }
         Some(again)
-    })??;
+    }).flatten();
+    let Some(done) = done else {
+        return project_error(
+            ctx,
+            "could not confirm the project write; check work project show before trying again",
+        );
+    };
     match done {
         Plan::Save { out, events, .. } => {
             for fields in &events {
