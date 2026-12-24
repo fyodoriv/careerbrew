@@ -281,7 +281,7 @@ fn team_work_hours(ctx: &Ctx) -> Option<bool> {
 /// True when Python's `may_show_business()` is false for sure: no terminal
 /// stdout and no business grant. The caller still redacts what it prints.
 pub(crate) fn business_hidden(ctx: &Ctx) -> bool {
-    !ctx.terminal() && !ctx.plugins_grant_business()
+    ctx.business_visibility() != Some(true)
 }
 
 fn digits(bytes: &[u8]) -> bool {

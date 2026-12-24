@@ -2084,7 +2084,7 @@ chart: {}",
     )));
     let mut code = 0;
     if args.flag("show") {
-        if ctx.terminal() || ctx.plugins_grant_business() {
+        if ctx.business_visibility()? {
             stdout.push_str(&said(text.clone()));
         } else {
             code = 3;

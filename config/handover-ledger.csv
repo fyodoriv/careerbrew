@@ -1,8 +1,10 @@
 command,input,where,class,decision,issue
-*,A terminal or installed plugin supplies the business visibility policy,crates/cbcli/src/steps/mod.rs::plugins_grant_business;crates/cbcli/src/steps/mod.rs::business_visibility;crates/cbcli/src/steps/mod.rs::terminal_write,normal,port,#1834
+*,A terminal or installed plugin supplies the business visibility policy,crates/cbcli/src/steps/mod.rs::business_visibility;crates/cbcli/src/steps/mod.rs::terminal_write,normal,done,#1943
+*,"The installed plugin policy cannot be read, so refresh or reinstall the plugin.",crates/cbcli/src/steps/mod.rs::business_visibility,rare,refuse,
+*,"The machine file holds an unknown role, so set the role again with careerbrew machine set.",crates/cbcli/src/steps/mod.rs::terminal_write,rare,refuse,
 draft.show;work.team.list;day.question.list;day.history;day.results,Read supported draft and workday records with a terminal or plugin visibility grant.,crates/cbcli/src/steps/mod.rs::business_visibility,normal,done,#1921
 work.proofs.list;work.proofs.view,Read proofs in a terminal with a plugin or on a pipe with an explicit business grant.,crates/cbcli/src/steps/rust19proofs.rs::run,normal,done,#1912
-*,Show a data file on a terminal or under a plugin business-reading policy.,crates/cbcli/src/steps/mod.rs::plugins_grant_business;crates/cbcli/src/steps/mod.rs::business_visibility;crates/cbcli/src/steps/mod.rs::terminal_write,normal,done,#1903
+*,Show a data file on a terminal or under a plugin business-reading policy.,crates/cbcli/src/steps/mod.rs::business_visibility;crates/cbcli/src/steps/mod.rs::terminal_write,normal,done,#1903
 *,"An argument is not valid UTF-8, so re-enter it using a UTF-8 terminal.",crates/cbcli/src/main.rs::main,rare,refuse,
 *,Parser errors outside the native help width or with unsupported argument syntax,crates/cbcli/src/steps/mod.rs::run,normal,port,#1835
 *,"The data folder is unavailable, so set CAREERBREW_HOME to an accessible data folder and try again.",crates/cbcli/src/steps/mod.rs::run,state,refuse,
