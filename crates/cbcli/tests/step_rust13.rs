@@ -85,7 +85,7 @@ fn feed_visibility_and_plugin_terms_match_python() {
                 (
                     "work/feed/events.jsonl",
                     concat!(
-                        r#"{"id":"ev-1","at":"2026-11-22T10:00:00+00:00","title":"working on synthetic task","text":"working notes","source":"chat","triage":"keep","rule":"default","links":["https://example.com/ref"]}"#,
+                        r#"{"id":"ev-1","at":"2026-11-22T10:00:00+00:00","title":"working on synthetic task","text":"working notes","source":"chat","triage":"fyi","rule":"default","links":["https://example.com/ref"]}"#,
                         "\n"
                     ),
                 ),

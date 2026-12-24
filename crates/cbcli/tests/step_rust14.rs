@@ -1497,20 +1497,19 @@ fn a_plugin_without_a_business_grant_is_served() {
 }
 
 #[test]
-fn a_plugin_that_grants_business_reading_refuses() {
+fn a_plugin_that_grants_business_reading_matches_python() {
     strict("2026-11-20T09:00:00");
     let home = prepare_setup(&Setup {
         id: "guard-14-grant",
         cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
         files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
     });
-    assert!(!assert_same(
+    assert!(assert_same(
         &home,
-        &["work", "session", "list"][..],
-        false,
+        &["work", "session", "list"],
+        true,
         "plugin grant"
     ));
-    assert_refused_unwritten(&home, &["work", "session", "list"], "plugin grant");
 }
 
 #[test]
