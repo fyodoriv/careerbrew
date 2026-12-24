@@ -2303,13 +2303,13 @@
       "served": false,
       "start": "1b805269c1e734c92a61e94285f7eee92bf76f649ea34ef921e4e90cb9d19e84"
     },
-    "import_notion_check_matches_python#11": {
+    "import_notion_check_matches_python#12": {
       "args": [
         "import",
         "notion",
         "--check"
       ],
-      "label": "import.notion check with a plugin lock",
+      "label": "import.notion check with a plugin",
       "python": {
         "code": 1,
         "events": [
@@ -2324,14 +2324,67 @@
           "imports/notion/plan.json 82 3a26d6a7d45f56b9",
           "imports/notion/skills.json 86 97eb48477146f785",
           "imports/notion/stories.json 73 9f7113ad2ab7d3d1",
-          "plugins.lock.json 15 3543c48a8ad72717"
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8"
         ],
         "stdout": "notion import: 0/7 items present (pages 0/1, jobs 0/1, flashcards 0/1, plan 0/1, skills 0/2, stories 0/1, past_job 0/0); blank cards skipped: 1\n"
       },
-      "served": false,
-      "start": "41410f437d9eb728faec094979470a93eaa1039395aea491cce09751929a9564"
+      "served": true,
+      "start": "a05bd7d580af006843070661362eea1ea0923eb763cfac3f70ca878d849d9baa"
     },
-    "import_notion_check_matches_python#12": {
+    "import_notion_check_matches_python#13": {
+      "args": [
+        "import",
+        "notion"
+      ],
+      "label": "import.notion with a plugin",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"notion.import\";items\": 8;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"import.notion\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "imports/notion/flashcards.json 112 c33c4094b267ebe8",
+          "imports/notion/jobs.json 95 44d5c8ccd986d31d",
+          "imports/notion/manifest.json 105 52b574fdda908142",
+          "imports/notion/pages.json 79 9b8bb58283fbe36f",
+          "imports/notion/plan.json 82 3a26d6a7d45f56b9",
+          "imports/notion/skills.json 86 97eb48477146f785",
+          "imports/notion/stories.json 73 9f7113ad2ab7d3d1",
+          "jobs/applications.jsonl 124 d8a271a5b34de1ce",
+          "jobs/notion-board.json 389 15876f63aee86959",
+          "library/notion/fixed-a-flaky-test-t1.md 12 84112daa7ed00450",
+          "library/notion/index.json 829 ae25c4812d402bd2",
+          "library/notion/learn-graphs-g1cccccc.md 0 cbf29ce484222325",
+          "library/notion/my-skills-skills.md 43 bc6a630fef19662c",
+          "library/notion/synthetic-notes-p1aaaaaa.md 11 5ec97d5dfe0f2d1a",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "prep/stories.yaml 175 08dde9a471f66607",
+          "profile.yaml 233 3550cf100cc02f33",
+          "tutor/decks/notion.yaml 128 3159dc0d87745f49",
+          "work/evidence.jsonl 0 cbf29ce484222325"
+        ],
+        "stdout": "imported from notion: pages 1, jobs 1, flashcards 2, plan 1, skills 2, stories 1, past_job 0\ncards in the notion deck: 1 (blank cards skipped: 1); applications logged: 1; skills added: 2; leak terms added: 0\n"
+      },
+      "served": true,
+      "start": "c3dbbcc3abbaca3fa836f380f8cd07aa697f986ba222b36327179aa3a72be27b"
+    },
+    "import_notion_check_matches_python#14": {
       "args": [
         "import",
         "notion",
@@ -4510,6 +4563,87 @@
         }
       },
       "start": "055a570e60e2962234f416584082dc1ca3a1b0c9dc82014b4f9dff0056f1d720"
+    },
+    "setup/import_notion_check_matches_python#11": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "imports/notion/flashcards.json": {
+            "sealed": false,
+            "text": "[{\"id\": \"f1\", \"question\": \"What is a queue?\", \"answer\": \"First in, first out.\"}, {\"id\": \"f2\", \"question\": \"  \"}]"
+          },
+          "imports/notion/jobs.json": {
+            "sealed": false,
+            "text": "[{\"id\": \"j1bbbbbbbbbb\", \"title\": \"Examplecorp: engineer\", \"stage\": \"HR stage\", \"markdown\": \"\"}]"
+          },
+          "imports/notion/manifest.json": {
+            "sealed": false,
+            "text": "{\"counts\": {\"pages\": 1, \"jobs\": 1, \"flashcards\": 2, \"plan\": 1, \"skills\": 2, \"stories\": 1, \"past_job\": 0}}"
+          },
+          "imports/notion/pages.json": {
+            "sealed": false,
+            "text": "[{\"id\": \"p1aaaaaaaaaa\", \"title\": \"Synthetic notes\", \"markdown\": \"Some notes.\"}]"
+          },
+          "imports/notion/plan.json": {
+            "sealed": false,
+            "text": "[{\"id\": \"g1cccccccccc\", \"goal\": \"Learn graphs\", \"status\": \"open\", \"markdown\": \"\"}]"
+          },
+          "imports/notion/skills.json": {
+            "sealed": false,
+            "text": "[{\"id\": \"s1\", \"name\": \"Rust\", \"years\": 3}, {\"id\": \"s2\", \"name\": \"Graphs\", \"years\": 1}]"
+          },
+          "imports/notion/stories.json": {
+            "sealed": false,
+            "text": "[{\"id\": \"t1\", \"title\": \"Fixed a flaky test\", \"markdown\": \"It was slow.\"}]"
+          },
+          "plugins.lock.json": {
+            "sealed": false,
+            "text": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}"
+          },
+          "plugins/acme/careerbrew-plugin.yaml": {
+            "sealed": false,
+            "text": "# Synthetic corporate plugin used by tests. A real one lives in a private repo (careerbrew-<org>).\nname: acme\nversion: 1.0.0\nrequires: \">=0.1.0\"\ndescription: Acme Corp (synthetic) ladder, job sources, rubric items, and data policy.\nprovides:\n  ladders: ladders/*.yaml\n  job_sources: job-sources.yaml\n  knowledge: knowledge/*.yaml\n  evidence_sources: evidence.yaml\n  rules: rules.md\nsensitive_terms: sensitive-terms.txt\ndetect:\n  env: [ACME_SSO_TOKEN]\npolicy:\n  allowed_routes: [local]\n  require_encrypted_backup: true\n  agent_may_read_business: false\n"
+          },
+          "plugins/acme/evidence.yaml": {
+            "sealed": false,
+            "text": "sources:\n  - {kind: command, run: \"careerbrew-fixture-tickets\"}\n"
+          },
+          "plugins/acme/job-sources.yaml": {
+            "sealed": false,
+            "text": "sources: []\n"
+          },
+          "plugins/acme/knowledge/acme-items.yaml": {
+            "sealed": false,
+            "text": "items:\n  - {id: acme-values-1, topic: behavioral, round: behavioral, rubric: behavioral, teach: Map your story to the company values., prompt: Tell me about a time you raised the bar on quality.}\n"
+          },
+          "plugins/acme/ladders/acme-eng.yaml": {
+            "sealed": false,
+            "text": "id: acme-eng\nname: Acme engineering ladder (synthetic)\nwindow_months: 12\nlevels: [e4, e5]\ncompetencies:\n  - {id: delivery, name: Delivery, weight: 3, effort: 1, signals: {tags: [delivery], keywords: [feat]}, expect: {e4: 3, e5: 6}, how_to_close: Ship more scoped features.}\n  - {id: design, name: Design, weight: 3, effort: 2, signals: {tags: [design], keywords: [rfc]}, expect: {e4: 1, e5: 3}, how_to_close: Write RFCs for cross-team changes.}\n  - {id: leadership, name: Leadership, weight: 2, effort: 2, signals: {tags: [leadership], keywords: [mentor]}, expect: {e4: 0, e5: 2}, how_to_close: Mentor an engineer with a written goal.}\n"
+          },
+          "plugins/acme/rules.md": {
+            "sealed": false,
+            "text": "- Use the internal ladder for promotion docs.\n"
+          },
+          "plugins/acme/sensitive-terms.txt": {
+            "sealed": false,
+            "text": "PROJECTZEBRA\nAcmeSecretCustomer\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "plugin",
+              "add",
+              "tests/fixtures/plugin-acme"
+            ]
+          ],
+          "start": "3143d833174c8018970a5dac1299c64fd231f3d42395cc50d41fef6c32fcab9a"
+        }
+      },
+      "start": "0d21fd1c3bacc33c5aeb95ed5e894759c5ad17732d938b6531155da1456c3799"
     },
     "setup/import_notion_check_matches_python#2": {
       "answer": {
