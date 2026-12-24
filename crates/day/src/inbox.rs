@@ -35,7 +35,8 @@ const TEXT_MAX: usize = 500;
 pub enum Stop {
     /// An input this port cannot read like Python: Python runs it.
     Refuse(&'static str),
-    /// Python raises this class with this message, before any write.
+    /// Python raises this class with this message. No record is written; a
+    /// gone project's research log is, as in Python.
     Raise {
         class: &'static str,
         message: String,
@@ -1923,28 +1924,8 @@ impl<'s> Plan<'s> {
     /// `projects.set_memory`: a folder gets a research log inside it, and an
     /// agent memory index is refused.
     fn set_memory(&mut self, name: &str, memory: &str) -> R<()> {
-        let every = self.projects()?;
-        let mut have = every
-            .iter()
-            .filter_map(|(k, _)| match k {
-                Canon::Str(k) => Some(k.as_str()),
-                _ => None,
-            })
-            .collect::<Vec<_>>();
-        if !have.contains(&name) {
-            have.sort_unstable();
-            let have = if have.is_empty() {
-                "none yet".to_owned()
-            } else {
-                have.join(", ")
-            };
-            return Err(Stop::Raise {
-                class: "ProjectError",
-                message: format!(
-                    "unknown project {name} (fix: `careerbrew work project add {name}`; have: {have})"
-                ),
-            });
-        }
+        // Python loads the projects, checks the path, then looks up the name.
+        self.projects()?;
         let under_home = match memory.strip_prefix('~') {
             Some(rest) if rest.is_empty() || rest.starts_with('/') => {
                 let home = std::env::var("HOME")
@@ -1988,13 +1969,44 @@ impl<'s> Plan<'s> {
             memory.to_owned()
         };
         let every = self.projects()?;
-        let project = every
+        if let Some(project) = every
             .iter_mut()
             .find(|(k, _)| matches!(k, Canon::Str(k) if k == name))
-            .ok_or(Stop::Refuse("a question about a project that is gone"))?;
-        set(&mut project.1, "memory", ctext(stored))?;
-        self.projects_changed = true;
-        Ok(())
+        {
+            set(&mut project.1, "memory", ctext(stored))?;
+            self.projects_changed = true;
+            return Ok(());
+        }
+        let mut have = every
+            .iter()
+            .filter_map(|(k, _)| match k {
+                Canon::Str(k) => Some(k.as_str()),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        have.sort_unstable();
+        let have = if have.is_empty() {
+            "none yet".to_owned()
+        } else {
+            have.join(", ")
+        };
+        // Python has made the research log by the time it misses the project.
+        if let Some((path, text)) = self.note.take() {
+            path.parent()
+                .map_or(Ok(()), std::fs::create_dir_all)
+                .ok()
+                .and_then(|()| self.store.write_text(&path, &text).ok())
+                .ok_or_else(|| Stop::Raise {
+                    class: "OSError",
+                    message: format!("cannot write the research log {}", path.display()),
+                })?;
+        }
+        Err(Stop::Raise {
+            class: "ProjectError",
+            message: format!(
+                "unknown project {name} (fix: `careerbrew work project add {name}`; have: {have})"
+            ),
+        })
     }
 
     /// Every changed file's new text, then the inbox's.

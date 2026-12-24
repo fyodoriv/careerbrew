@@ -2790,12 +2790,15 @@ fn an_item_for_a_gone_task_or_project_matches_python() {
             ),
         ],
     };
-    assert_same(
-        &prepare_setup(&GONE_PROJECT),
-        &["day", "answer", "memory-aaaa0000", "notes.md"],
-        true,
-        "day.answer gone project",
-    );
+    // The path is checked first: a folder gets its log, an index is named.
+    for text in ["notes.md", "~/notes/", "~/notes/MEMORY.md"] {
+        assert_same(
+            &prepare_setup(&GONE_PROJECT),
+            &["day", "answer", "memory-aaaa0000", text],
+            true,
+            "day.answer gone project",
+        );
+    }
 }
 
 /// A port, a user name, an IPv6 host and an upper-case scheme are ordinary.
@@ -2892,6 +2895,23 @@ fn old_task_links_match_python() {
         &["day", "inbox"],
         true,
         "day.inbox old link",
+    );
+    const PROPOSED: Setup = Setup {
+        id: "old-proposed-link",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "work/tasks.yaml",
+                "tasks:\n- id: t001\n  title: Synthetic task\n  why: synthetic\n  source: agent\n  status: proposed\n  link: https://example.com/synthetic\n",
+            ),
+        ],
+    };
+    assert_same(
+        &prepare_setup(&PROPOSED),
+        &["day", "inbox"],
+        true,
+        "day.inbox proposed old link",
     );
 }
 
