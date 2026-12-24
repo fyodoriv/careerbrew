@@ -329,13 +329,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ics_parts_the_parser_drops_or_changes_are_refused() {
+    fn only_a_calendar_that_starts_with_its_marker_is_read() {
         let with = |line: &str| format!("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\n{line}\r\n");
-        assert!(plain_ics(&with("SUMMARY:Synthetic review")));
-        assert!(plain_ics(&with(
-            "DTSTART;TZID=America/Toronto:20261130T100000"
-        )));
         for line in [
+            "SUMMARY:Synthetic review",
+            "DTSTART;TZID=America/Toronto:20261130T100000",
             "EXRULE:FREQ=DAILY",
             "BEGIN:vevent",
             "RECURRENCE-ID;RANGE=THISANDFUTURE:20261130T100000Z",
@@ -343,8 +341,10 @@ mod tests {
             // A folded line is read as one.
             "SUMMARY:Synthetic\r\n \\n review",
         ] {
-            assert!(!plain_ics(&with(line)), "{line}");
+            assert!(plain_ics(&with(line)), "{line}");
         }
+        assert!(plain_ics("begin:vcalendar\r\n"));
+        assert!(!plain_ics("BEGIN:VEVENT\r\n"));
         assert!(!plain_ics("\u{feff}BEGIN:VCALENDAR"));
     }
 }
