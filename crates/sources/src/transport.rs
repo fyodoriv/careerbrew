@@ -244,24 +244,31 @@ fn timed_out() -> SourceError {
 
 /// True when `NO_PROXY` names the host: `*`, the host itself, or a domain
 /// above it.
-fn bypassed(env: &dyn Fn(&str) -> Option<String>, host: &str) -> bool {
-    ["no_proxy", "NO_PROXY"]
-        .iter()
-        .filter_map(|name| env(name))
-        .any(|list| {
-            list.split(',').map(str::trim).any(|entry| {
-                if entry == "*" {
-                    return true;
-                }
-                let name = entry
-                    .rsplit_once(':')
-                    .filter(|(_, port)| port.chars().all(|c| c.is_ascii_digit()))
-                    .map_or(entry, |(name, _)| name)
-                    .trim_start_matches('.')
-                    .to_ascii_lowercase();
-                !name.is_empty() && (host == name || host.ends_with(&format!(".{name}")))
-            })
-        })
+fn bypassed(env: &dyn Fn(&str) -> Option<String>, authority: &str) -> bool {
+    let host = authority
+        .rsplit_once(':')
+        .filter(|(_, port)| !port.is_empty() && port.bytes().all(|c| c.is_ascii_digit()))
+        .map_or(authority, |(host, _)| host);
+    let no_proxy = env("no_proxy").or_else(|| env("NO_PROXY"));
+    let Some(list) = no_proxy else {
+        return false;
+    };
+    if list == "*" {
+        return true;
+    }
+    list.split(',').map(str::trim).any(|entry| {
+        let entry = entry.trim_start_matches('.').to_ascii_lowercase();
+        if entry.is_empty() {
+            return false;
+        }
+        let matches = |name: &str| {
+            name == entry
+                || name
+                    .strip_suffix(&entry)
+                    .is_some_and(|prefix| prefix.ends_with('.'))
+        };
+        matches(host) || matches(authority)
+    })
 }
 
 /// What names a proxy for this host: a variable's name (never its value), or
@@ -314,12 +321,12 @@ fn system_proxy() -> bool {
 
 /// HTTPS requests use the HTTPS proxy only. An environment configuration
 /// takes precedence over macOS system proxy settings.
-fn https_proxy(host: &str) -> Result<Option<ureq::Proxy>> {
+fn https_proxy(authority: &str) -> Result<Option<ureq::Proxy>> {
     let invalid = || SourceError::connector("the HTTPS proxy configuration is unsupported");
     let env = |name: &str| std::env::var(name).ok();
     let configured = || PROXY_VARS.iter().any(|name| env(name).is_some());
     let address = if configured() || env("no_proxy").is_some() || env("NO_PROXY").is_some() {
-        if bypassed(&env, host) {
+        if bypassed(&env, authority) {
             return Ok(None);
         }
         env("https_proxy").or_else(|| env("HTTPS_PROXY"))
@@ -473,6 +480,7 @@ fn request(
     for _ in 0..=http::MAX_REDIRECTS {
         let parsed = http::parse_url(&url)?;
         let host = parsed.host;
+        let authority = url.split('/').nth(2).unwrap_or(&host).to_ascii_lowercase();
         if !matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1") {
             if parsed.scheme != "https" {
                 return Err(SourceError::connector(format!(
@@ -481,7 +489,7 @@ fn request(
             }
             let env = |name: &str| std::env::var(name).ok();
             if let Some(source) = (!no_redirect_with_proxy)
-                .then(|| proxy_source(&env, &system_proxy, &host))
+                .then(|| proxy_source(&env, &system_proxy, &authority))
                 .flatten()
             {
                 return Err(SourceError::connector(format!(
@@ -502,7 +510,7 @@ fn request(
             if parsed.scheme != "https" {
                 return Err(SourceError::connector("a review recheck needs HTTPS"));
             }
-            if let Some(proxy) = https_proxy(&host)? {
+            if let Some(proxy) = https_proxy(&authority)? {
                 builder = builder.proxy(proxy);
             }
         }
@@ -961,7 +969,7 @@ mod tests {
             "*",
             "api.example.com",
             ".example.com",
-            "other.test, example.com:443",
+            "other.test, example.com",
         ] {
             let pairs = [
                 ("HTTPS_PROXY", "http://proxy.example.com"),
@@ -980,6 +988,15 @@ mod tests {
             proxy_source(&environment(&[]), &|| true, "api.example.com"),
             Some("the system proxy settings")
         );
+    }
+
+    #[test]
+    fn no_proxy_ports_match_the_request_authority() {
+        let env = environment(&[("NO_PROXY", "example.com:8443")]);
+        assert!(!bypassed(&env, "api.example.com"));
+        assert!(!bypassed(&env, "api.example.com:443"));
+        assert!(bypassed(&env, "api.example.com:8443"));
+        assert!(!bypassed(&env, "other.test:8443"));
     }
 
     #[test]

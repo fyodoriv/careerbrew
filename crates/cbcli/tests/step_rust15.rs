@@ -2784,6 +2784,7 @@ fn github_review_recheck_uses_the_https_proxy_without_sending_the_bearer_to_it()
         "https_proxy",
         &format!("http://{}", listener.local_addr().unwrap()),
     );
+    with_env(&mut home, "NO_PROXY", "api.example.com:8443");
     with_env(&mut home, "SYNTH_REVIEW_TOKEN", "synthetic-review");
     let proxy = std::thread::spawn(move || {
         let end = Instant::now() + Duration::from_secs(10);
@@ -2821,7 +2822,7 @@ fn github_review_recheck_uses_the_https_proxy_without_sending_the_bearer_to_it()
         &home,
         &["day", "question", "recheck", "--json"],
         true,
-        "review recheck uses the configured proxy",
+        "review recheck uses the proxy despite a no-proxy entry for another port",
     );
     assert!(out
         .stdout
