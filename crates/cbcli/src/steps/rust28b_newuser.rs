@@ -20,8 +20,8 @@
 //! - `git config` cannot run or prints text that is not UTF-8 (since
 //!   rust-29n an empty email prints Python's `ValueError` line natively,
 //!   after the `--plugin` install, as `no_email` shows);
-//! - `--repos` is not an absolute plain path once `~` is expanded, a repo
-//!   path is not UTF-8, or a folder under it cannot be listed;
+//! - the repository search uses a special root spelling, a path is not
+//!   UTF-8 or a folder under it cannot be listed;
 //! - the manifest's policy, `allowed_connectors` or `connector_defaults`
 //!   has a shape Python would read another way, or a tool name holds a dot
 //!   or a character that is not printable ASCII;
@@ -111,16 +111,20 @@ fn truthy(v: &Value) -> bool {
     }
 }
 
-/// True when `pathlib.Path` prints `path` unchanged.
-fn plain_path(path: &str) -> bool {
-    path.starts_with('/')
-        && !path.contains('\0')
-        && !(path.contains("//")
-            || path.contains("/./")
-            || path.contains("/../")
-            || path.ends_with("/.")
-            || path.ends_with("/..")
-            || (path.len() > 1 && path.ends_with('/')))
+/// The spelling retained by Python's `Path` for a repository search root.
+fn repos_path(path: &str) -> Option<PathBuf> {
+    if path.contains('\0') || (path.starts_with("//") && !path.starts_with("///")) {
+        return None;
+    }
+    let normalized: PathBuf = Path::new(path)
+        .components()
+        .filter(|part| *part != std::path::Component::CurDir)
+        .collect();
+    Some(if normalized.as_os_str().is_empty() {
+        PathBuf::from(".")
+    } else {
+        normalized
+    })
 }
 
 /// `cli._git_config(key)`: `git config --get key`, stripped; None when git
@@ -163,7 +167,11 @@ fn find_repos(root: &Path) -> Option<Vec<PathBuf>> {
                 let path = entry.ok()?.path();
                 let name = path.file_name()?.to_str()?.to_owned();
                 if path.is_dir() && !name.starts_with('.') {
-                    kids.push(path);
+                    kids.push(if dir == Path::new(".") {
+                        path.strip_prefix(".").ok()?.to_path_buf()
+                    } else {
+                        path
+                    });
                 }
             }
             kids.sort();
@@ -631,10 +639,7 @@ fn run_checked(args: &Parsed, ctx: &Ctx, writing: &mut bool) -> Option<Outcome> 
     let github_user = opt(args, "github_user").unwrap_or("").to_owned();
     let repos_arg = args.text("repos").unwrap_or("~/apps");
     let repos_root = crate::events::expand_user(repos_arg, std::env::var("HOME").ok())?;
-    if !plain_path(&repos_root) {
-        return None;
-    }
-    let repos = find_repos(Path::new(&repos_root))?;
+    let repos = find_repos(&repos_path(&repos_root)?)?;
     let repo_texts: Vec<String> = repos
         .iter()
         .map(|p| p.to_str().map(str::to_owned))

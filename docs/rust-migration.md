@@ -12290,6 +12290,7 @@ A corporate transition checks all job-hunt folders before cleanup.
 It removes matching examples and derived reports and keeps work records.
 New-user setup uses the same role-transition checks before it installs a plugin or changes the profile.
 Without a company plugin, new-user setup asks for the plugin and leaves the existing profile intact.
+New-user setup accepts relative repository search paths and records them in Python's normalized form.
 
 Local plugin installation can extend an installed base and adopt the extension's defaults when settings still use the base defaults.
 A first command plugin writes the same YAML source fragment as Python and runs Agentbrew in that folder.

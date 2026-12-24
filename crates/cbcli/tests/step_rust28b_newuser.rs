@@ -21,6 +21,14 @@ const ME: [&str; 6] = [
     "synthetic-login",
 ];
 
+// Debug Rust omits the release freshness check.
+const CURRENT_BUILD: &str = r#"
+case "${1:-}:${2:-}" in
+  */scripts/build-native.sh:--check) exit 0 ;;
+  *) exec /bin/bash "$@" ;;
+esac
+"#;
+
 fn home(
     id: &'static str,
     cli: &'static [&'static [&'static str]],
@@ -240,6 +248,40 @@ fn new_user_without_a_company_plugin_explains_the_next_step() {
     }
 }
 
+#[test]
+fn new_user_records_repositories_from_a_relative_search_root() {
+    strict(NOW);
+    let mut h = home(
+        "new-user-relative-repos",
+        &[&["plugin", "new", "Zyxquo", "--no-prompt"]],
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+        ],
+    );
+    plant_repos(&h);
+    fake_tools(&mut h, &[("bash", CURRENT_BUILD)]);
+    let args = args(&["--repos", "./apps//./"]);
+    let run = |side| {
+        restore(&h);
+        observe_configured(&h, &args, side, |cmd| {
+            cmd.current_dir(&h.home);
+        })
+    };
+    let got = run(&Side::Native);
+    assert!(matches!(got.code, Some(0 | 1)), "{got:?}");
+    let sources = std::fs::read_to_string(h.data.join("work/sources.yaml")).unwrap();
+    assert!(sources.contains("path: apps/alpha"), "{sources}");
+    assert!(sources.contains("path: apps/group/beta"), "{sources}");
+    if common::repo().join(".venv/bin/python").is_file() {
+        assert_eq!(got, run(&Side::Python));
+        assert_eq!(
+            sources,
+            std::fs::read_to_string(h.data.join("work/sources.yaml")).unwrap()
+        );
+    }
+}
+
 /// Unsupported Git transport stays with Python.
 #[test]
 fn new_user_hands_over_what_it_cannot_match() {
@@ -285,17 +327,7 @@ version: 1.0.0
 esac
 "#,
             ),
-            // Debug Rust does not report release freshness. Give Python
-            // the same ready build state without creating a release.
-            (
-                "bash",
-                r#"
-case "${1:-}:${2:-}" in
-  */scripts/build-native.sh:--check) exit 0 ;;
-  *) exec /bin/bash "$@" ;;
-esac
-"#,
-            ),
+            ("bash", CURRENT_BUILD),
         ],
     );
     let args = args(&["--plugin", "https://example.com/plugin.git"]);
