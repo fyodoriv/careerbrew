@@ -2,6 +2,20 @@
 
 `commands/work.md` picks the tracks from `mode` in `careerbrew day run --json` (US-124). This file holds what each track does. Run the tracks in `mode.tracks` order; a track ends when its `done_when` line holds.
 
+## Dashboards
+
+On every `/work` run, on every machine, show three local pages before the first track. Check each with `curl -sf -o /dev/null -m 3 <url>`:
+
+| Page | URL |
+|---|---|
+| Mac workload | `http://127.0.0.1:8765/` |
+| Agent sessions | `http://127.0.0.1:8080/` |
+| Agent message board | `http://127.0.0.1:8766/` |
+
+- Give the links that answer in one line. In Orca, also open each one as a tab, unless `orca tab list` already shows it. Never open the user's own browser.
+- For a page that does not answer, say so in one line and go on. It never blocks a step. The pages come from dotfiles: its `dashboards` setting turns them on, and its `mac-dashboards` skill reads and checks them. The board page runs only while the message board is on.
+- The pages stay on this machine. Never publish, tunnel or screenshot-share them.
+
 ## `corporate-setup`
 
 When: corporate machine with no working company plugin.

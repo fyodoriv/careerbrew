@@ -1,25 +1,11 @@
 ---
 description: careerbrew's one main command - it reads this machine and your settings and runs the right tracks - corporate setup and the plugin work day, a job-switch study session while you look for a job, your indie projects, or learning a project (careerbrew-work-day, careerbrew-indie, careerbrew-corporate-setup, careerbrew-study-plan, careerbrew-learn-project skills)
-allowed-tools: Bash(uv run careerbrew:*), Bash(careerbrew:*), Bash(curl -sf -o /dev/null -m 3 http://127.0.0.1:8765/), Bash(curl -sf -o /dev/null -m 3 http://127.0.0.1:8080/), Bash(curl -sf -o /dev/null -m 3 http://127.0.0.1:8766/)
+allowed-tools: Bash(uv run careerbrew:*), Bash(careerbrew:*)
 ---
 
 `/work` is careerbrew's one main command (US-124). It replaced the older indie, corporate and learn entry commands: each is now a track of `/work`. `/careerbrew` still starts the app; `/careerbrew-checkup` and `/careerbrew-grind` are for working on careerbrew itself.
 
 Read `$(careerbrew where)/skills/careerbrew-work-day/tracks.md` and follow it: what each track does, starting with the work-day source refresh (`careerbrew day start --update-only --json`) before any plan. For `/work --force`, add `--force` to the update-only command. When that refresh returns `updated: true`, re-read this file, `tracks.md` and each track's skill before going on.
-
-## Dashboards
-
-On every `/work` run, on every machine, show three local pages before the first track. Check each with `curl -sf -o /dev/null -m 3 <url>`:
-
-| Page | URL |
-|---|---|
-| Mac workload | `http://127.0.0.1:8765/` |
-| Agent sessions | `http://127.0.0.1:8080/` |
-| Agent message board | `http://127.0.0.1:8766/` |
-
-- Give the links that answer in one line. In Orca, also open each one as a tab, unless `orca tab list` already shows it. Never open the user's own browser.
-- For a page that does not answer, say so in one line and go on. It never blocks a step. The pages come from dotfiles: its `dashboards` setting turns them on, and its `mac-dashboards` skill reads and checks them. The board page runs only while the message board is on.
-- The pages stay on this machine. Never publish, tunnel or screenshot-share them.
 
 ## Pick the tracks
 
