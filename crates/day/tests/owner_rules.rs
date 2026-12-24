@@ -275,8 +275,9 @@ fn report(root: &Path, prs: &[(&str, String)], planned: &[Value], ranked: &[Valu
         .collect();
     let titles: Vec<&Value> = rows.iter().map(|row| &row["title"]).collect();
     let day = json!({"day": "2026-10-21", "tomorrow": "2026-10-22",
-                     "done": {"Shipped": titles}, "details": {"done": {"Shipped": rows}},
-                     "planned": planned, "blockers": []});
+                     "done": {"Shipped": titles},
+                     "details": {"done": {"Shipped": rows}, "planned": planned},
+                     "planned": [], "blockers": []});
     let settings = Settings {
         title: "PM update",
         via: "slack",
