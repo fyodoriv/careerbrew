@@ -5,9 +5,9 @@
 //! form (`Canon`), and refuses (Python then runs the command) on any shape
 //! Python would read differently or crash on: a non-text field, a hidden or
 //! non-file `*.yaml` entry, a malformed row, an unreadable or encrypted file
-//! it cannot open, an unreadable machine role, a plugin lock, or a redaction
-//! source that could read differently from Python (`Ctx::say_terms`). A
-//! refusal always comes before a write. Every line is redacted as Python's
+//! it cannot open, an unreadable machine role, or a redaction source that
+//! could read differently from Python (`Ctx::say_terms`). A refusal always
+//! comes before a write. Every line is redacted as Python's
 //! `say` does.
 //!
 //! Left in Python, with the reason:
