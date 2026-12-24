@@ -9,13 +9,10 @@
 //! or non-file `*.yaml`, an order that is not a whole number, a text field
 //! that is not text), and an attempt row Python would crash on.
 //!
-//! `exercises check` is served only when no reference solution would run:
-//! an empty catalog, rows that each miss a required field (Python's
-//! `validate` returns before it starts the child), or a missing file.
-//! `exercises sync <slug>...` (no `--leetcode`, which reaches the network)
-//! is served with a pinned clock. `exercises submit` is
-//! served only for a missing solution file or an unknown exercise id; a
-//! known id runs the learner's code in a limited child, left to Python.
+//! `exercises check` and `exercises submit` run the reference or the
+//! learner's code with the checkout's Python. `exercises sync` marks the
+//! given exercises, or what a public LeetCode profile solved. Each refuses
+//! before its first write.
 //!
 //! The small value helpers here are private copies of the ones in
 //! `rust20.rs`: step modules may not share code outside their own file.
@@ -63,7 +60,7 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let out = match name {
         "exercises.list" => return list(&vault, &terms),
         "exercises.sync" => sync(args, &vault),
-        "exercises.submit" => submit(args, ctx),
+        "exercises.submit" => return submit(args, ctx, &vault, &terms),
         _ => None,
     }?;
     super::said(out, &terms, super::Said::One)
@@ -117,21 +114,25 @@ fn personal(vault: &careerbrew_vault::transfer::Context) -> Option<()> {
     }
 }
 
+/// The checkout whose exercises and Python these commands use.
+fn checkout() -> Option<PathBuf> {
+    match std::env::var("CAREERBREW_NATIVE_REPO") {
+        Ok(repo) if repo.starts_with('/') => Some(PathBuf::from(repo)),
+        Ok(_) => None,
+        Err(_) => Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .canonicalize()
+            .ok(),
+    }
+}
+
 /// `exercises.exercises_dir()`: `CAREERBREW_EXERCISES` when set and not
 /// empty, else the checkout's `knowledge/exercises`.
 fn exercises_dir() -> Option<PathBuf> {
     match std::env::var("CAREERBREW_EXERCISES") {
         Ok(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
         Ok(_) | Err(std::env::VarError::NotPresent) => {
-            let repo = match std::env::var("CAREERBREW_NATIVE_REPO") {
-                Ok(repo) if repo.starts_with('/') => PathBuf::from(repo),
-                Ok(_) => return None,
-                Err(_) => Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("../..")
-                    .canonicalize()
-                    .ok()?,
-            };
-            Some(repo.join("knowledge/exercises"))
+            Some(checkout()?.join("knowledge/exercises"))
         }
         Err(_) => None,
     }
@@ -283,22 +284,6 @@ fn list(vault: &careerbrew_vault::transfer::Context, terms: &[String]) -> Option
     })
 }
 
-/// `exercises.REQUIRED`, in Python's order.
-const REQUIRED: &[&str] = &[
-    "id",
-    "order",
-    "pattern",
-    "difficulty",
-    "title",
-    "statement",
-    "function",
-    "signature",
-    "tests",
-    "solution",
-    "hints",
-    "lesson",
-];
-
 /// `exercises.load()` as raw rows: every catalog file a plain mapping with
 /// a whole-number `order`, stably sorted by it.
 fn load_maps() -> Option<Vec<Canon>> {
@@ -349,17 +334,6 @@ fn id_text(row: &Canon) -> Option<String> {
     }
 }
 
-/// `validate(e)` when it stops at missing fields; None when every field is
-/// there (the reference solution would run in a child).
-fn missing(row: &Canon) -> Option<Vec<String>> {
-    let found: Vec<String> = REQUIRED
-        .iter()
-        .filter(|key| get(row, key).is_none())
-        .map(|key| format!("missing {key}"))
-        .collect();
-    (!found.is_empty()).then_some(found)
-}
-
 /// Printable ASCII with no quote or backslash: `repr` shows it in single
 /// quotes, unchanged.
 fn plain_ascii(text: &str) -> bool {
@@ -385,15 +359,12 @@ enum Read {
 /// `Path(path).read_text(encoding="utf-8")`: readable text, the
 /// missing-file error, or None for any other outcome.
 fn read_file(path: &str) -> Option<(Read, String)> {
-    if !plain_path(path) {
-        return None;
-    }
     match std::fs::read(path) {
-        Ok(bytes) if !bytes.contains(&b'\r') => {
-            String::from_utf8(bytes).ok().map(|text| (Read::Text, text))
-        }
-        Ok(_) => None,
-        Err(e) if e.raw_os_error() == Some(2) => Some((
+        // Text mode reads every line ending as a line feed.
+        Ok(bytes) => String::from_utf8(bytes)
+            .ok()
+            .map(|text| (Read::Text, text.replace("\r\n", "\n").replace('\r', "\n"))),
+        Err(e) if e.raw_os_error() == Some(2) && plain_path(path) => Some((
             Read::Missing(format!("[Errno 2] No such file or directory: '{path}'")),
             String::new(),
         )),
@@ -481,60 +452,75 @@ fn done(lines: &[String], code: i32) -> Option<Outcome> {
     })
 }
 
-/// `cmd_exercises_check`, for the cases no reference solution runs in.
+/// `validate(e)`: the fields, then the reference solution's own run.
+fn problems_of(
+    language: &careerbrew_exercises::runner::Language,
+    row: &Canon,
+) -> Option<Vec<String>> {
+    careerbrew_exercises::runner::validate(language, &careerbrew_setup::value::from_canon(row)).ok()
+}
+
+/// `cmd_exercises_check`.
 fn check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
+    let file = args.text("file").filter(|file| !file.is_empty());
+    let mut rows = Vec::new();
+    if let Some(file) = file {
+        let (read, text) = read_file(file)?;
+        if let Read::Missing(message) = read {
+            let out = cli_error(ctx, "exercises.check", "filenotfounderror", &message)?;
+            return super::said(out, terms, super::Said::One);
+        }
+        rows = match careerbrew_vault::json_yaml::yaml_read(&text).ok()? {
+            Canon::List(items) => items,
+            other => vec![other],
+        };
+    }
+    let language = careerbrew_web::teach_view::practice_runner(&checkout()?)?
+        .language()
+        .ok()?;
     let mut problems = Vec::new();
-    let n = match args.text("file") {
-        Some(file) if !file.is_empty() => {
-            let (read, text) = read_file(file)?;
-            if let Read::Missing(message) = read {
-                let out = cli_error(ctx, "exercises.check", "filenotfounderror", &message)?;
-                return super::said(out, terms, super::Said::One);
+    if file.is_some() {
+        for row in &rows {
+            if !plain_map(row) {
+                return None;
             }
-            let data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
-            let rows = match data {
-                Canon::List(items) => items,
-                other => vec![other],
+            let id = id_text(row)?;
+            let found = problems_of(&language, row)?;
+            problems.extend(found.into_iter().map(|p| format!("{id}: {p}")));
+        }
+    } else {
+        rows = load_maps()?;
+        let mut ids: Vec<Option<String>> = Vec::new();
+        let mut orders: Vec<String> = Vec::new();
+        for row in &rows {
+            let id = match get(row, "id") {
+                None | Some(Canon::Null) => None,
+                Some(Canon::Str(id)) => Some(id.clone()),
+                Some(_) => return None,
             };
-            for row in &rows {
-                if !plain_map(row) {
-                    return None;
-                }
-                let id = id_text(row)?;
-                problems.extend(missing(row)?.into_iter().map(|p| format!("{id}: {p}")));
+            let order = match get(row, "order")? {
+                Canon::Int(order) => order.to_string(),
+                _ => return None,
+            };
+            let shown = id.clone().unwrap_or_else(|| "None".to_owned());
+            if ids.contains(&id) {
+                problems.push(format!("{shown}: duplicate id"));
             }
-            rows.len()
-        }
-        Some(_) | None => {
-            let rows = load_maps()?;
-            let mut ids: Vec<Option<String>> = Vec::new();
-            let mut orders: Vec<String> = Vec::new();
-            for row in &rows {
-                let id = match get(row, "id") {
-                    None | Some(Canon::Null) => None,
-                    Some(Canon::Str(id)) => Some(id.clone()),
-                    Some(_) => return None,
-                };
-                let order = match get(row, "order")? {
-                    Canon::Int(order) => order.to_string(),
-                    _ => return None,
-                };
-                let shown = id.clone().unwrap_or_else(|| "None".to_owned());
-                if ids.contains(&id) {
-                    problems.push(format!("{shown}: duplicate id"));
-                }
-                if orders.contains(&order) {
-                    problems.push(format!("{shown}: duplicate order {order}"));
-                }
-                ids.push(id);
-                orders.push(order);
-                problems.extend(missing(row)?.into_iter().map(|p| format!("{shown}: {p}")));
+            if orders.contains(&order) {
+                problems.push(format!("{shown}: duplicate order {order}"));
             }
-            rows.len()
+            ids.push(id);
+            orders.push(order);
+            let found = problems_of(&language, row)?;
+            problems.extend(found.into_iter().map(|p| format!("{shown}: {p}")));
         }
-    };
+    }
     let code = i32::from(!problems.is_empty());
-    let summary = format!("exercises: {n} checked, {} problem(s)", problems.len());
+    let summary = format!(
+        "exercises: {} checked, {} problem(s)",
+        rows.len(),
+        problems.len()
+    );
     problems.push(summary);
     let mut out = done(&[], code)?;
     out.stdout = problems
@@ -542,65 +528,6 @@ fn check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         .map(|problem| super::say_text(problem, terms))
         .collect();
     Some(out)
-}
-
-/// A stamp `YYYY-MM-DDTHH:MM:SS` with an optional `+HH:MM`/`-HH:MM`
-/// offset, which `fromisoformat` and the domain crates read alike.
-fn pinned_ok(text: &str) -> bool {
-    let b = text.as_bytes();
-    let digit = |i: usize| b.get(i).is_some_and(u8::is_ascii_digit);
-    let base = b.len() >= 19
-        && (0..4).all(digit)
-        && b[4] == b'-'
-        && (5..7).all(digit)
-        && b[7] == b'-'
-        && (8..10).all(digit)
-        && b[10] == b'T'
-        && (11..13).all(digit)
-        && b[13] == b':'
-        && (14..16).all(digit)
-        && b[16] == b':'
-        && (17..19).all(digit)
-        && b[17] <= b'5';
-    base && match b.len() {
-        19 => true,
-        25 => {
-            (b[19] == b'+' || b[19] == b'-')
-                && (20..22).all(digit)
-                && b[22] == b':'
-                && (23..25).all(digit)
-        }
-        _ => false,
-    }
-}
-
-/// `calendar.now_utc().isoformat(timespec="seconds")` for a pinned clock;
-/// None for the wall clock or a `timezone` setting the crates could read
-/// another way.
-fn pinned_utc(vault: &careerbrew_vault::transfer::Context) -> Option<String> {
-    let pinned = careerbrew_vault::clock::read().ok()?;
-    if !pinned_ok(&pinned) {
-        return None;
-    }
-    let settings = vault
-        .store()
-        .read_yaml(&vault.root.join("settings.yaml"), Canon::Null, false)
-        .ok()?;
-    match &settings {
-        Canon::Null => {}
-        data if plain_map(data) => match get(data, "timezone") {
-            None | Some(Canon::Null) => {}
-            Some(Canon::Str(name)) if name.is_empty() => {}
-            Some(Canon::Str(name)) if careerbrew_feed::local_zone().name() == name => {}
-            Some(_) => return None,
-        },
-        _ => return None,
-    }
-    Some(
-        careerbrew_feed::now_utc()
-            .format("%Y-%m-%dT%H:%M:%S+00:00")
-            .to_string(),
-    )
 }
 
 /// Python truthiness for the values `x or {}` may see.
@@ -617,14 +544,16 @@ fn falsy(value: &Canon) -> bool {
     }
 }
 
-/// `cmd_exercises_sync` without `--leetcode`: `exercises.mark_solved`.
+/// `cmd_exercises_sync`: `exercises.sync_leetcode` with `--leetcode`, else
+/// `exercises.mark_solved`.
 fn sync(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
     match args.get("username") {
         crate::args::Value::Missing => {}
         crate::args::Value::Text(name) if name.is_empty() => {}
+        crate::args::Value::Text(name) => return sync_profile(name),
         _ => return None,
     }
-    let at = pinned_utc(vault)?;
+    let at = careerbrew_teacher::stamp(&vault.root);
     mark_solved(vault, args.list("solved"), at, "manual")
 }
 
@@ -718,30 +647,59 @@ fn mark_solved(
     )
 }
 
-/// `cmd_exercises_submit` up to the point where the learner's code would
-/// run: a missing file, or an id the catalog does not hold.
-fn submit(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+/// `cmd_exercises_submit`: a missing file, an unknown id, or one graded run.
+fn submit(
+    args: &Parsed,
+    ctx: &Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+    terms: &[String],
+) -> Option<Outcome> {
     let id = args.text("id")?;
     let file = args.text("file")?;
-    if let (Read::Missing(message), _) = read_file(file)? {
-        return cli_error(ctx, "exercises.submit", "filenotfounderror", &message);
+    let (read, code) = read_file(file)?;
+    if let Read::Missing(message) = read {
+        let out = cli_error(ctx, "exercises.submit", "filenotfounderror", &message)?;
+        return super::said(out, terms, super::Said::One);
     }
+    let mut known = false;
     for row in load_maps()? {
         match get(&row, "id")? {
-            Canon::Str(known) if known == id => return None,
-            Canon::Str(_) => {}
+            Canon::Str(other) => known |= other == id,
             _ => return None,
         }
     }
-    if !plain_ascii(id) {
-        return None;
+    if !known {
+        if !plain_ascii(id) {
+            return None;
+        }
+        let out = cli_error(
+            ctx,
+            "exercises.submit",
+            "keyerror",
+            &format!("'unknown exercise {id}'"),
+        )?;
+        return super::said(out, terms, super::Said::One);
     }
-    cli_error(
-        ctx,
-        "exercises.submit",
-        "keyerror",
-        &format!("'unknown exercise {id}'"),
-    )
+    let repo = checkout()?;
+    let public = repo.join("knowledge/cards");
+    let teacher = careerbrew_web::teach_view::practice_ctx(vault, repo, public)?;
+    let seconds = args.int("seconds");
+    match practice(&teacher, id, &code, seconds) {
+        Ok((lines, exit)) => {
+            let mut out = done(&[], exit)?;
+            out.stdout = lines
+                .iter()
+                .map(|line| super::say_text(line, terms))
+                .collect();
+            Some(out)
+        }
+        // The interpreter failed before the attempt was written.
+        Err(error) if error.class == "RuntimeError" => None,
+        Err(_) => done(
+            &["error: could not finish the exercise. Check `careerbrew exercises list` before trying again.".to_owned()],
+            1,
+        ),
+    }
 }
 
 /// Component entry points for measuring the remaining CLI cases. The released
@@ -780,6 +738,17 @@ pub fn submit_practice(
     code: &str,
     seconds: Option<i64>,
 ) -> careerbrew_teacher::Result<Outcome> {
+    let (lines, code) = practice(ctx, id, code, seconds)?;
+    Ok(done(&lines, code).expect("rendered outcome"))
+}
+
+/// One graded run: the lines Python says, and its exit code.
+fn practice(
+    ctx: &careerbrew_teacher::Ctx,
+    id: &str,
+    code: &str,
+    seconds: Option<i64>,
+) -> careerbrew_teacher::Result<(Vec<String>, i32)> {
     let vault = careerbrew_vault::transfer::Context::from_env()
         .map_err(|_| careerbrew_teacher::err("RuntimeError", "cannot open practice store"))?;
     if vault.root != ctx.root || personal(&vault).is_none() {
@@ -811,5 +780,5 @@ pub fn submit_practice(
             m["tip"].as_str().unwrap_or_default()
         ));
     }
-    Ok(done(&lines, i32::from(g["correct"] != true)).expect("rendered outcome"))
+    Ok((lines, i32::from(g["correct"] != true)))
 }

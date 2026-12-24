@@ -461,4 +461,4 @@ To set up a corporate laptop from scratch, follow [corporate-machine.md](corpora
 
 A worked synthetic example lives in `tests/fixtures/plugin-acme/`.
 
-Host controls, shared memory, native feed adapters and verified legacy migration: [Agent hosts](agent-hosts.md).
+Host controls and shared memory: [Agent hosts](agent-hosts.md). Native feed adapters and verified legacy migration: [Agent host development](agent-hosts-development.md).

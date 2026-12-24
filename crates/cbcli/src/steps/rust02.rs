@@ -28,32 +28,23 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         if let Some(out) = company_command(name, args.flag("dry_run"), args.flag("json"), ctx) {
             return Some(out);
         }
+        return rust24::telemetry_send(ctx, args.flag("dry_run"), args.flag("json"));
     }
     let terms = ctx.say_terms()?;
     let why = env_off()?;
     let line = match name {
-        "telemetry.send" => {
-            if args.flag("dry_run") || args.flag("json") {
-                return None;
-            }
-            let reason = match why {
-                Some(off) => off,
-                None if rust24::posthog_destination("CAREERBREW_TELEMETRY_URL") => {
-                    rust24::posthog_refusal(ctx)??
-                }
-                None => return None,
-            };
-            format!("nothing sent: {reason}\n")
-        }
         // `record_install` returns None at once when a switch is set or
         // `CAREERBREW_EVENTS=off`.
         "telemetry.record-install" => {
-            args.int("started")?;
-            if !matches!(args.text("ok"), Some("true" | "false")) {
-                return None;
-            }
+            let started = args.int("started")?;
+            let ok = match args.text("ok") {
+                Some("true") => true,
+                Some("false") => false,
+                _ => return None,
+            };
             if why.is_none() && ctx.env.caps.events_on {
-                return None;
+                let out = rust24::record_install(ctx, started, ok)?;
+                return super::said(out, &terms, super::Said::One);
             }
             "install numbers not recorded (an off switch is set)\n".to_owned()
         }
@@ -70,7 +61,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 const BATCH: usize = 500;
 const BACKLOG: usize = 2000;
-const POLICY_ERROR: &str = "Telemetry is off. Check plugins.lock.json and careerbrew-plugin.yaml. Restore a damaged lock from backup, then run `careerbrew plugin refresh`.";
+pub(super) const POLICY_ERROR: &str = "Telemetry is off. Check plugins.lock.json and careerbrew-plugin.yaml. Restore a damaged lock from backup, then run `careerbrew plugin refresh`.";
 
 /// Company commands share the send lock. Only the default destination can
 /// return to the legacy handler, before reading or writing any send state.

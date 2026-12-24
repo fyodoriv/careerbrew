@@ -32,5 +32,5 @@ export async function runOwnedVisit(context: BrowserContext, visit: (page: Page)
     }
   }
   if (errors.length === 1) throw errors[0];
-  if (errors.length > 1) throw new AggregateError(errors, "Visit and cleanup failed");
+  if (errors.length > 1) throw new AggregateError(errors, `Visit and cleanup failed: ${errors.map(String).join("; ")}`);
 }

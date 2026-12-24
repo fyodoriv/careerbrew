@@ -15,6 +15,8 @@ use wait_timeout::ChildExt;
 mod cache_cases;
 #[path = "support/gate_primary.rs"]
 mod gate_primary;
+#[path = "support/new_git.rs"]
+mod new_git;
 #[path = "support/process_identity.rs"]
 mod process_identity;
 
@@ -78,6 +80,11 @@ impl Repo {
         for name in ["uv", "npm", "cargo", "gitleaks"] {
             repo.tool(name, "exit 0");
         }
+        // A script, not a link: a test that replaces it must not write to git.
+        repo.tool(
+            "git",
+            &format!("exec '{}' \"$@\"", new_git::git_program().display()),
+        );
         repo.write(".gitignore", ".metrics/\n");
         repo.write("notes.txt", "one\n");
         fs::create_dir(repo.root().join("docs")).unwrap();

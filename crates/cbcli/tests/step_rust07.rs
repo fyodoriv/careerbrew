@@ -152,7 +152,7 @@ fn init_negative_controls() {
     });
     assert_eq!(
         observe(&empty, &["init", "extra"], &Side::Native).code,
-        Some(64)
+        Some(2)
     );
     let corporate = prepare_setup(&Setup {
         id: "init-corporate-control",
@@ -446,7 +446,7 @@ fn machine_set_negative_controls() {
     assert_eq!(a.stdout, "role set: personal\n");
     assert_ne!(a.files, b.files);
     let wrong = observe(&home, &["machine", "set", "lab"], &Side::Native);
-    assert_eq!(wrong.code, Some(64));
+    assert_eq!(wrong.code, Some(2));
     let used = prepare_setup(&Setup {
         id: "machine-set-with-job-data",
         cli: &[],
@@ -912,10 +912,10 @@ fn split_plugin_evidence_negative_controls() {
         &["machine", "split-plugin-evidence", "--force"],
         &Side::Native,
     );
-    assert_eq!(unknown.code, Some(64));
+    assert_eq!(unknown.code, Some(2));
     assert!(unknown.events.is_empty());
     let extra = observe(&empty, &["plugin", "refresh", "extra"], &Side::Native);
-    assert_eq!(extra.code, Some(64));
+    assert_eq!(extra.code, Some(2));
     assert!(extra.events.is_empty());
 }
 
