@@ -260,3 +260,36 @@ fn ops_status_reads_the_zone_as_python_does() {
         assert_eq!(assert_same(&home, &["ops", "status"], served, id), served);
     }
 }
+
+/// `ops mode <language>` lists that folder's prompts.
+#[test]
+fn a_language_mode_lists_its_prompts_as_python_does() {
+    let empty = setup(&[]);
+    assert_same(
+        &empty,
+        &["ops", "mode", "de"],
+        true,
+        "ops.mode: not installed",
+    );
+    let installed = setup(&[
+        ("checkout/package.json", "{}"),
+        ("checkout/modes/de/angebot.md", "demo"),
+        ("checkout/modes/de/_shared.md", "demo"),
+        ("checkout/modes/de/README.md", "demo"),
+        ("checkout/modes/de/angebot/extra.md", "demo"),
+        ("checkout/modes/de/angebot-b.md", "demo"),
+        ("checkout/modes/de/notes.txt", "demo"),
+    ]);
+    assert_same(
+        &installed,
+        &["ops", "mode", "de"],
+        true,
+        "ops.mode: prompts",
+    );
+    assert_same(
+        &installed,
+        &["ops", "mode", "fr"],
+        true,
+        "ops.mode: no prompts",
+    );
+}

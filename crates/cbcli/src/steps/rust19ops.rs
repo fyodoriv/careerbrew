@@ -163,8 +163,32 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
         }
         "ops.mode" => {
             let mode = args.text("name")?;
-            if features.contains_key(&format!("lang:{mode}")) {
-                return None;
+            let hint = format!("run it with the career-ops checkout as the working folder; its .career-ops-data file sends every write to {}", data.display());
+            if features
+                .get(&format!("lang:{mode}"))
+                .is_some_and(|v| v["via"] == "mode")
+            {
+                if !installed {
+                    return error(missing);
+                }
+                if !mark()? {
+                    return error("could not write the career-ops data marker");
+                }
+                let directory = home.join("modes").join(mode);
+                let mut prompts = Vec::new();
+                prompt_files(&directory, &mut prompts)?;
+                prompts.sort();
+                if prompts.is_empty() {
+                    return error(&format!(
+                        "{} has no prompts; run `careerbrew ops install`",
+                        directory.display()
+                    ));
+                }
+                let list = prompts
+                    .iter()
+                    .map(|p| p.to_str().map(|p| format!("{p}\n")))
+                    .collect::<Option<String>>()?;
+                return Some(out(format!("{list}{}\n", super::say_text(&hint, terms)), 0));
             }
             if features
                 .get(&format!("mode:{mode}"))
@@ -191,7 +215,6 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
             if !mark()? {
                 return error("could not write the career-ops data marker");
             }
-            let hint = format!("run it with the career-ops checkout as the working folder; its .career-ops-data file sends every write to {}", data.display());
             Some(out(
                 format!("{}\n{}", path.display(), super::say_text(&hint, terms)),
                 0,
@@ -244,6 +267,28 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
         }
         _ => None,
     }
+}
+
+/// The prompts of a language folder: `rglob("*.md")` without the README and
+/// the `_` files. A missing folder has none.
+fn prompt_files(folder: &Path, out: &mut Vec<PathBuf>) -> Option<()> {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return (!folder.exists()).then_some(());
+    };
+    for entry in entries {
+        let entry = entry.ok()?;
+        let path = entry.path();
+        if entry.file_type().ok()?.is_dir() {
+            prompt_files(&path, out)?;
+        }
+        let name = entry.file_name();
+        let name = name.to_str()?;
+        if name.ends_with(".md") && name != "README.md" && !name.starts_with('_') && path.is_file()
+        {
+            out.push(path);
+        }
+    }
+    Some(())
 }
 
 fn install_dependencies(home: &Path, data: &Path) -> Result<(), String> {
