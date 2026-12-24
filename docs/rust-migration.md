@@ -12916,7 +12916,7 @@ A single Inbox decision can add or close a task and rebuild the day log. Rust ch
 
 Jobs Search can use the native command registry and parser to check saved study measurements. It sends the words to a parse-only helper and reports invalid help flags or malformed quoting without running the command. Saved commands can abbreviate a long option when its prefix is unique. The helper also checks root flags, option separators, numeric values, and arguments passed through to an ops script.
 
-Career-ops application history accepts UTF-8 names and notes with Windows line endings. The fixture compares a tracked application that moved through Spanish status names.
+Career-ops application history accepts UTF-8 names and notes with Windows line endings. The fixture compares a tracked application that moved through Spanish status names. Strategy still hands over before saving when a tracker or status ledger contains unexpected control characters.
 
 Accepting a feed rule in Today or Notifications stages the recalculated feed under its lock. The new rule keeps the owner’s existing comments and takes priority. Rust builds the next view from the staged feed before saving it.
 
