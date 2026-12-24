@@ -925,7 +925,7 @@ fn open_does_not_reuse_the_server_the_setting_no_longer_names() {
         format!("serve_port: {port}\nweb_server: python\n"),
     )
     .unwrap();
-    let handed_over = |case: &str| {
+    let handed_over = |case: &str, state: &str| {
         for args in [&["open"][..], &["notify", "open"]] {
             let out = run(&h, &browser, args, true);
             assert_eq!(out.code, Some(64), "{case} {args:?}: {}", out.stdout);
@@ -935,7 +935,15 @@ fn open_does_not_reuse_the_server_the_setting_no_longer_names() {
             assert_eq!(tracked_pid(&h.data), pid, "{case}");
         }
     };
-    handed_over("setting");
+    handed_over("setting", &state);
+    // A server started before #1499 saved no kind.
+    let web = h.data.join("day/web.json");
+    let mut old: serde_json::Value = serde_json::from_str(&state).unwrap();
+    assert!(old.as_object_mut().unwrap().remove("kind").is_some());
+    let old = old.to_string();
+    std::fs::write(&web, &old).unwrap();
+    handed_over("no kind", &old);
+    std::fs::write(&web, &state).unwrap();
     std::fs::write(&settings, &*setting).unwrap();
     // A team plugin installed while the Rust server runs.
     let plugin = h.data.join("plugins/example-plugin");
@@ -952,7 +960,7 @@ fn open_does_not_reuse_the_server_the_setting_no_longer_names() {
     )
     .unwrap();
     std::fs::write(plugin.join("teams.yaml"), "team-a: {}\n").unwrap();
-    handed_over("team plugin");
+    handed_over("team plugin", &state);
     std::fs::remove_file(&lock).unwrap();
     assert_eq!(run(&h, &browser, &["open"], true).code, Some(0));
     assert_eq!(tracked_pid(&h.data), pid);

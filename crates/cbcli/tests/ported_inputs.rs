@@ -854,3 +854,88 @@ fn start_without_a_terminal_makes_the_daily_send() {
     });
     assert_eq!(sides[1], sides[0], "telemetry.json keys");
 }
+
+/// A home's id, its files and whether the daily send writes there.
+type SinkCase = (&'static str, &'static [(&'static str, &'static str)], bool);
+
+/// Run by the test below, in its own process with the home's environment.
+#[test]
+fn daily_send_alone() {
+    if std::env::var_os("CAREERBREW_DAILY_SEND_ALONE").is_none() {
+        return;
+    }
+    careerbrew_cli::steps::daily_send(&careerbrew_cli::Env {
+        columns: None,
+        stdout_is_terminal: false,
+        caps: careerbrew_cli::events::Caps::from_env(|key| std::env::var(key).ok()),
+    });
+}
+
+/// A plugin sink stops the daily send before its first write, as in Python.
+/// `start` hands a home with a plugin over first, so the send is called alone.
+/// The `posthog` home shows that the call does write without a sink.
+#[test]
+fn a_plugin_sink_stops_the_daily_send_before_it_writes() {
+    const YES: (&str, &str) = ("settings.yaml", "telemetry_consent: 'yes'\n");
+    const STAMPED: (&str, &str) = (
+        "telemetry.json",
+        "{\"telemetry_consent_time\": \"2026-01-01T00:00:00+00:00\", \"offset\": 0}\n",
+    );
+    const OFF: (&str, &str) = (
+        "plugins/demo/careerbrew-plugin.yaml",
+        "name: demo\nversion: '1'\npolicy:\n  telemetry_sink: {kind: 'off'}\n",
+    );
+    const POSTHOG: (&str, &str) = (
+        "plugins/demo/careerbrew-plugin.yaml",
+        "name: demo\nversion: '1'\npolicy:\n  telemetry_sink: {kind: posthog}\n",
+    );
+    strict(NOW);
+    let cases: [SinkCase; 2] = [
+        (
+            "handover-daily-sink",
+            &[PLAIN, YES, STAMPED, DEMO_LOCK, OFF],
+            false,
+        ),
+        (
+            "handover-daily-no-sink",
+            &[PLAIN, YES, STAMPED, DEMO_LOCK, POSTHOG],
+            true,
+        ),
+    ];
+    for (id, files, writes) in cases {
+        let mut h = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        with_env(&mut h, "DO_NOT_TRACK", "0");
+        with_env(&mut h, "CAREERBREW_POSTHOG_KEY", "phc_synthetic0000");
+        with_env(&mut h, "CAREERBREW_TELEMETRY_URL", "http://127.0.0.1:9");
+        for native in [false, true] {
+            restore(&h);
+            let mut cmd = if native {
+                let mut cmd = Command::new(std::env::current_exe().unwrap());
+                cmd.args(["--exact", "daily_send_alone"]);
+                base(&mut cmd, &h);
+                cmd.env("CAREERBREW_DAILY_SEND_ALONE", "1");
+                cmd
+            } else {
+                let mut cmd = Command::new(repo().join(".venv/bin/python"));
+                cmd.args([
+                    "-c",
+                    "from careerbrew import telemetry; telemetry.maybe_send()",
+                ]);
+                base(&mut cmd, &h);
+                cmd
+            };
+            let out = cmd.output().unwrap();
+            assert!(out.status.success(), "{id} {native}: {out:?}");
+            let state = std::fs::read_to_string(h.data.join("telemetry.json")).unwrap();
+            assert_eq!(
+                state.contains("last_attempt_day"),
+                writes,
+                "{id} {native}: {state}"
+            );
+        }
+    }
+}

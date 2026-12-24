@@ -163,7 +163,7 @@ fn refused(why: &str) -> Option<Outcome> {
 
 /// No server can be reused or started and Python cannot do it either: say
 /// what to fix. None leaves a `web_server: python` start, and the switch of
-/// a running Rust server back to Python's, to Python.
+/// a running server back to Python's, to Python.
 fn cannot_start(ctx: &Ctx) -> Option<Outcome> {
     let vault = Context::from_env().ok()?;
     if vault.root != ctx.root {
@@ -183,11 +183,12 @@ fn cannot_start(ctx: &Ctx) -> Option<Outcome> {
     if tracked && std::fs::symlink_metadata(token::web_token_path(&ctx.root)).is_err() {
         return refused(STALE_STATE);
     }
-    let saved = token::settings(&vault)?;
-    // While Python's server is the default, it replaces a Rust server that
-    // the setting or a team plugin no longer asks for. Nothing is written.
-    if matches!(field(&state, "kind"), Some(Canon::Str(kind)) if kind == "native")
-        && (!rust_server(&saved)? || ctx.team_defaults_present())
+    // While Python's server is the default, it replaces a tracked server of
+    // another kind, also one saved with no kind. Nothing is written.
+    let wanted = wanted_kind(&vault, ctx)?;
+    if tracked
+        && wanted == "python"
+        && !matches!(field(&state, "kind"), Some(Canon::Str(kind)) if kind == "python")
     {
         return None;
     }
