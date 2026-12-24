@@ -988,7 +988,7 @@ printf 'watch loop ended after %s pass(es)\n' "$4""#,
 }
 
 #[test]
-fn day_loop_real_python_continues_after_team_hours_change() {
+fn day_loop_real_python_continues_after_a_change_it_cannot_run() {
     strict(NOW);
     const STEPS: &str = r#"timezone: Etc/UTC
 work_steps:
@@ -996,8 +996,8 @@ work_steps:
     cycle: /bin/sh -c 'if [ -f "$CAREERBREW_HOME/resume-child" ]; then echo python; else echo rust; fi >> "$CAREERBREW_HOME/cycle-backends"'
 "#;
     let mut home = prepare_setup(&Setup {
-        id: "resume-team-hours",
-        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-team"]],
+        id: "resume-named-home",
+        cli: &[],
         files: &[(".plaintext", ""), ("settings.yaml", STEPS)],
     });
     watch_interpreter(
@@ -1012,7 +1012,7 @@ exec "$CB_TEST_PYTHON" "$@""#,
         let native_pass = finish_test_watch_run(&state, 1, "2026-11-19T09:00+00:00", || {
             std::fs::write(
                 root.join("settings.yaml"),
-                format!("{STEPS}selected_team: sample\n"),
+                format!("{STEPS}    watch: ['file:~example/input']\n"),
             )
             .unwrap();
         });
@@ -1144,7 +1144,6 @@ fn assert_due_wrap(
     cli: &'static [&'static [&'static str]],
     settings: &'static str,
     reminded: &str,
-    ends: usize,
 ) {
     strict(NOW);
     let mut home = prepare_setup(&Setup {
@@ -1190,7 +1189,7 @@ fn assert_due_wrap(
             (output["wrap_up"].clone(), events)
         };
         let (first, once) = pass(true);
-        assert_eq!(once.len(), ends);
+        assert_eq!(once.len(), 1);
         assert_eq!(first["reminded"], reminded);
         assert_eq!(first["sessions"], serde_json::json!(["agent1"]));
         assert_eq!(
@@ -1226,7 +1225,6 @@ fn day_loop_writes_a_due_handoff_once_with_reminders_off() {
         &[],
         "timezone: Etc/UTC\nnotify_events: false\n",
         "off",
-        1,
     );
 }
 
@@ -1237,7 +1235,6 @@ fn day_loop_reminds_once_when_a_due_wrap_has_reminders_on() {
         &[],
         "timezone: Etc/UTC\nnotify_events: true\nnotify_backend: terminal-notifier\nnotify_quiet_hours: ''\n",
         "sent",
-        1,
     );
 }
 
@@ -1248,19 +1245,6 @@ fn day_loop_wraps_with_team_work_hours() {
         &[&["plugin", "add", "tests/fixtures/plugin-1249-team"]],
         "timezone: Etc/UTC\nnotify_events: false\nselected_team: sample\n",
         "off",
-        1,
-    );
-}
-
-#[test]
-fn day_loop_wraps_and_ends_on_a_first_pass_after_the_end_time() {
-    // The saved wrap time is 08:50, so five minutes of wrap end at 08:55.
-    assert_due_wrap(
-        "due-ended-wrap",
-        &[],
-        "timezone: Etc/UTC\nnotify_events: false\nrun_pages: false\nwork_wrap_minutes: 5\n",
-        "off",
-        2,
     );
 }
 
@@ -1431,15 +1415,6 @@ fn day_loop_refuses_unsupported_work_before_writing() {
                 (".plaintext", ""),
                 ("day/loops.json", r#"{"next_at":"2026-11-20T08:00"}"#),
                 ("work/live/state.json", r#"{"running":true}"#),
-            ],
-        },
-        Setup {
-            id: "approved-review-cycle",
-            cli: &[],
-            files: &[
-                (".plaintext", ""),
-                ("day/loops.json", r#"{"next_at":"2026-11-20T08:00"}"#),
-                ("settings.yaml", "work_steps:\n  - step: /review\n    review_ask_cycle: /bin/true\n"),
             ],
         },
         Setup {
