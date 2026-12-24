@@ -704,22 +704,6 @@ fn invalid_notification_queue_explains_recovery_before_writing() {
     );
 }
 
-/// Exit 2 with no event and no changed file, so no Python run is needed.
-fn assert_stops_unwritten(home: &Home, args: &[&str], label: &str) {
-    let tree = || {
-        let mut files = Vec::new();
-        walk(&home.data, &home.data, &mut files);
-        files.sort();
-        files
-    };
-    restore(home);
-    let before = tree();
-    let got = observe(home, args, &Side::Native);
-    assert_eq!(got.code, Some(2), "{label}: {got:?}");
-    assert!(got.events.is_empty(), "{label}: {got:?}");
-    assert_eq!(tree(), before, "{label}: wrote");
-}
-
 #[test]
 fn accepting_sources_python_rewrites_matches_python() {
     strict("2026-11-20T09:00:00+00:00");
@@ -838,9 +822,9 @@ fn notify_act_stops_on_records_no_command_writes() {
     });
     // The fixture's inbox items have no `type`.
     for action in ["accept", "dismiss"] {
-        assert_stops_unwritten(&home, &["notify", "act", "n-0001", action], action);
+        assert_stopped_unwritten(&home, &["notify", "act", "n-0001", action], action);
     }
-    assert_stops_unwritten(&home, &["notify", "act", "n-\u{e9}", "read"], "odd id");
+    assert_stopped_unwritten(&home, &["notify", "act", "n-\u{e9}", "read"], "odd id");
     let settings = prepare_setup(&Setup {
         id: "notify-damaged-settings",
         cli: &[],
@@ -850,7 +834,7 @@ fn notify_act_stops_on_records_no_command_writes() {
             ("day/notifications.json", NOTIFICATIONS),
         ],
     });
-    assert_stops_unwritten(
+    assert_stopped_unwritten(
         &settings,
         &["notify", "act", "n-0004", "read"],
         "unreadable notification setting",

@@ -48,8 +48,10 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if matches!(name, "work.feed.pull" | "work.review-ask") && ctx.incomplete_feed_plugins() {
-        return None;
+    if matches!(name, "work.feed.pull" | "work.review-ask") {
+        if let Some(stop) = ctx.incomplete_plugin_stop() {
+            return Some(stop);
+        }
     }
     // Read before any write: `say` prints through `privacy.redact`.
     let terms = ctx.say_terms()?;

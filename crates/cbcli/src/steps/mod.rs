@@ -205,6 +205,17 @@ impl Ctx<'_> {
         careerbrew_setup::plugins::incomplete_installation(&vault).unwrap_or(true)
     }
 
+    /// The answer for a half-installed plugin, before any read or write.
+    /// Python stops on it too.
+    pub(super) fn incomplete_plugin_stop(&self) -> Option<Outcome> {
+        self.incomplete_feed_plugins().then(|| Outcome {
+            stdout: String::new(),
+            stderr: "error: an installed plugin has no readable files, so add it again with `careerbrew plugin add <folder>` or remove it with `careerbrew plugin remove <name>`.\n".into(),
+            code: 2,
+            emit_event: false,
+        })
+    }
+
     /// True when a plugin may make `may_show_business()` true: its policy
     /// grants reading, or Rust cannot read the policy. A command that uses
     /// a plugin only for this and for its terms refuses on this alone.

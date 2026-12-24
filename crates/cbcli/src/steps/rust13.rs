@@ -87,8 +87,10 @@ const HIDDEN: &str =
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if matches!(name, "work.promo" | "work.feed.add") && ctx.incomplete_feed_plugins() {
-        return None;
+    if matches!(name, "work.promo" | "work.feed.add") {
+        if let Some(stop) = ctx.incomplete_plugin_stop() {
+            return Some(stop);
+        }
     }
     if name == "work.team.add"
         && ctx.terminal()

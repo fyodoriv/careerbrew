@@ -1024,7 +1024,7 @@ fn incomplete_plugin_install_refuses_without_writing() {
             &["work", "feed", "pull"],
             &["work", "feed", "add", "/nonexistent/events.jsonl"],
         ] {
-            assert_refused_unwritten(&h, args, "missing registered plugin files");
+            assert_stopped_unwritten(&h, args, "missing registered plugin files");
         }
     }
 }

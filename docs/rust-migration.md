@@ -12965,11 +12965,11 @@ request. Notification actions that affect multiple records keep the inbox
 and task locks and stop locally on a write error. Task edits retain the saved
 YAML field order, and an already completed task leaves the suggestion open.
 
-The #1833 ledger has two open rows. Hosted Python comparisons covered
+The #1833 ledger has one open row. Hosted Python comparisons covered
 terminal device sign-in, mixed mail and command sources, and live link
 opening with standup publication. They also covered all five forms of
 standard input and replay on handover. The remaining rows cover plugin
-routes outside the proven cases and incomplete plugin installs.
+routes outside the proven cases.
 
 The console launcher buffers piped input in memory for the work commands that
 accept `-`. Native handlers for feed add, analyze and research, live start,
@@ -13000,9 +13000,9 @@ are rewritten in the same order as Python. The feed
 is retriaged before the inbox and notification record the decision. A stale feed-task suggestion remains open if its analysis changed.
 An accepted plugin task uses the same task and inbox locks as other proposed
 tasks. A link's display label is computed at read time unless the suggestion
-supplied its own label. Feed and promotion commands leave an incomplete
-plugin install to Python before writing, including when its folder exists
-without its manifest.
+supplied its own label. Feed and promotion commands stop on an incomplete
+plugin install before writing, including when its folder exists without
+its manifest.
 
 The work parity suite compares proof saves from standard input and indexed
 text snapshots with Python. Promise outcomes and stats take the sent-day
