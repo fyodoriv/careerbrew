@@ -625,6 +625,31 @@
       "served": true,
       "start": "421d9b1235283e3dc9b8a20272446bc77edbce924318470d622d31cf02c6f9db"
     },
+    "day_decisions_match_python#21": {
+      "args": [
+        "day",
+        "accept",
+        "feed-task-1"
+      ],
+      "label": "day.accept: accept feed task",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.accept\";error\": \"inboxerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 6813 246593dd675a444c",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 517 4dbd74acd850f733"
+        ],
+        "stdout": "error: feed analysis changed; refresh suggestions before accepting\n"
+      },
+      "served": true,
+      "start": "ef89e6b6289ce2b9102df496d67cb0cff5b997098286c21ecdb00cc3ab556854"
+    },
     "day_decisions_match_python#3": {
       "args": [
         "day",
@@ -1435,7 +1460,7 @@
         ],
         "stdout": "added 1 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
       },
-      "served": false,
+      "served": true,
       "start": "e7cdfa9b9edbfba8acd868f1634278f83ce37d41e24b0a06da4a5b375072b14a"
     },
     "feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#1": {
@@ -1459,7 +1484,7 @@
         ],
         "stdout": "added 0 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
       },
-      "served": false,
+      "served": true,
       "start": "3d6363b040b97d14ca16d4347d9ed4c5693977295ef8e73b854d9308d1874e9e"
     },
     "feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#10": {
@@ -1617,7 +1642,7 @@
         ],
         "stdout": "cycle: stored 0 of 1 required source(s); coverage 0 of 1\nnot stored  chat: required acquisition coverage is missing or invalid (fix: pull it again, then careerbrew work feed add or transcript)\n"
       },
-      "served": false,
+      "served": true,
       "start": "4528517288a6d8dafc672b7d6a220927d1428650d8508ac64a4a8afc5bf531ac"
     },
     "feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#8": {
@@ -1640,7 +1665,7 @@
         ],
         "stdout": "error: unsupported transcript format (use Claude/native JSONL, or careerbrew work feed add)\n"
       },
-      "served": false,
+      "served": true,
       "start": "25e3d82ed8101ce41378a6ba8692519cfa6b73099dcd6b6f0026d2354c1ca5a6"
     },
     "feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#9": {
@@ -1667,7 +1692,7 @@
         ],
         "stdout": "cycle: stored 0 of 2 required source(s); coverage 0 of 2\nnot stored  chat: required acquisition coverage is missing or invalid (fix: pull it again, then careerbrew work feed add or transcript)\nnot stored  tickets: required acquisition coverage is missing or invalid (fix: pull it again, then careerbrew work feed add or transcript)\n"
       },
-      "served": false,
+      "served": true,
       "start": "2ea8df1f728752033a81a7cc7ab15a51b8d184ddfc7464448129aef10bfcac8e"
     },
     "feed_commands_refuse_what_they_cannot_repeat#0": {
@@ -1687,7 +1712,7 @@
         ],
         "stdout": "yours     alerts           when source=slack -> triage=noise\nbuilt-in  own-action       when actor=me -> triage=mine\nbuilt-in  page-handled     when source=pagerduty, actor=me, status=['acknowledged', 'resolved'] -> evidence=true\nbuilt-in  bot              when actor=bot -> triage=noise\nbuilt-in  page-for-me      when source=pagerduty, to_me=True, status=['triggered', 'acknowledged'] -> triage=act\nbuilt-in  important-mail   when kind=mail, importance=high -> triage=act\nbuilt-in  flagged-mail     when kind=mail, status=flagged -> triage=act\nbuilt-in  asked-me         when kind=['dm', 'mention'], to_me=True -> triage=act\nbuilt-in  review-for-me    when kind=['review', 'review-request', 'review_request'], to_me=True -> triage=act\nbuilt-in  default          when any event -> triage=fyi, personal=false, evidence=false\nadd your own (they run first): careerbrew data edit work/feed-rules.yaml, for example:\n  rules: [{name: alerts, when: {source: slack, channel: 'alerts-*'}, triage: noise}, {name: family, when: {text: [dentist]}, personal: true}]\nthen: careerbrew work feed retriage\n"
       },
-      "served": false,
+      "served": true,
       "start": "fb9ccbdac09b38ba84626ff6c743153445cafbebd0aba1c885f7ab008be208e3"
     },
     "feed_commands_refuse_what_they_cannot_repeat#1": {
@@ -1707,7 +1732,7 @@
         ],
         "stdout": "no events yet: careerbrew connect slack | pagerduty | outlook, then careerbrew work feed pull (plugins: careerbrew work feed add <file.jsonl> --plugin <name>)\n"
       },
-      "served": false,
+      "served": true,
       "start": "49b62483294e4bbc53d9b9ef522ccc0023914e18e6f03d054cd82e2b548ee2cf"
     },
     "feed_commands_refuse_what_they_cannot_repeat#2": {
@@ -1727,7 +1752,7 @@
         ],
         "stdout": "no kept event has links\n"
       },
-      "served": false,
+      "served": true,
       "start": "f702129da2c18b55c338676cc2198d0793d31a6d142d41eb866b8a5faa9e3aed"
     },
     "feed_commands_refuse_what_they_cannot_repeat#3": {
@@ -1920,7 +1945,7 @@
         ],
         "stdout": "error: no feed event ev-1 (see: careerbrew work feed show --show)\n"
       },
-      "served": false,
+      "served": true,
       "start": "4741d5007edddf2dbb24bb56419182338baacca9eb9afd4469730bb080623021"
     },
     "feed_mark_and_research_match_python#2": {
@@ -2099,7 +2124,7 @@
         ],
         "stdout": "not JSON: research is a list of {url, summary} or {url, opened: false, reason}, one per link\n"
       },
-      "served": false,
+      "served": true,
       "start": "cd937c00cb57bedd2d0378380fd4845e11f5a2b65af4ea7cdaceb21833f67385"
     },
     "feed_mark_and_research_match_python#9": {
@@ -3046,7 +3071,7 @@
         ],
         "stdout": "error: analysis requires exactly summary, project and needs_user\n"
       },
-      "served": false,
+      "served": true,
       "start": "79d47290c115caa535d0e9412e08e219c07c92313472bfeb5553b33b566d19fc"
     },
     "route302_feed_review#7": {
@@ -3070,7 +3095,7 @@
         ],
         "stdout": "error: project must be text of at most 120 characters and needs_user must be a boolean\n"
       },
-      "served": false,
+      "served": true,
       "start": "5da4671b37b867cae14183b615cea16671617752a009c57e87c7299824e9b889"
     },
     "setup/a_different_home_gives_a_different_observation#0": {
@@ -4426,7 +4451,7 @@
         ],
         "stdout": "on your team: a teammate (a name only); feed events retriaged: 0 changed\n"
       },
-      "served": false,
+      "served": true,
       "start": "4921d980eced86f548da24c26641544b404eddd1c08ce3f30a5b66f7c73cc0f6"
     },
     "team_add_refuses_what_it_cannot_repeat#2": {
@@ -4620,7 +4645,7 @@
         ],
         "stdout": "no kept teammate events in the last 7 day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"
       },
-      "served": false,
+      "served": true,
       "start": "1e70c15df26c5596a4f33d4ac987c853c661f39c7e830125a32d98ceba02d442"
     },
     "team_feed_and_feed_retriage_match_python#8": {
@@ -4642,7 +4667,7 @@
         ],
         "stdout": "triaged 0 event(s) with kept originals again: 0 changed\n"
       },
-      "served": false,
+      "served": true,
       "start": "580af85a12ba595613b8f07d97faa3b4c67d477110aa730fd7c57bd7c5beca0a"
     },
     "team_feed_and_feed_retriage_match_python#9": {
@@ -4664,7 +4689,7 @@
         ],
         "stdout": "triaged 0 event(s) with kept originals again: 0 changed\n"
       },
-      "served": false,
+      "served": true,
       "start": "b7e8ccec97f7991461e519742358895fc303044c32fefb4c845e060fc792c03e"
     },
     "team_feed_matches_python_in_an_initialized_home#1": {
@@ -5790,5 +5815,5 @@
       "start": "2caad9a808bfcf7d1f67903bd13f35efe87f72ffc438115b2105a2ce69881aed"
     }
   },
-  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+  "revision": "afb7e2521e34af5455be8ce4c67edbfc6a34fa6a"
 }
