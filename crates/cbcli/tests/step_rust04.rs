@@ -330,12 +330,19 @@ fn privacy_scan_finds_a_plugin_term() {
     }
 }
 
+/// Drafts that are not plain ASCII, odd spellings of a path, a missing
+/// draft and a mix of `--file` with repo options answer as Python does.
 #[test]
-fn privacy_scan_refuses_what_it_cannot_match() {
+fn privacy_scan_of_ordinary_drafts_matches_python() {
     strict(NOW);
     let (home, drafts) = scan_home();
-    let accent = outside(&home, "accent.md", "caf\u{e9} notes\n".as_bytes());
+    let accent = outside(
+        &home,
+        "accent.md",
+        "caf\u{e9} notes \u{2014} \u{1f600}\n".as_bytes(),
+    );
     let wide = outside(&home, "wide.md", "\u{ff50}rivate/x\n".as_bytes());
+    let joined = outside(&home, "r\u{e9}sum\u{e9}.md", "\u{e9}private/x\n".as_bytes());
     let missing = format!("{}/missing.md", home.home.display());
     let doubled = drafts[0].replacen('/', "//", 1);
     let cases = vec![
@@ -343,27 +350,26 @@ fn privacy_scan_refuses_what_it_cannot_match() {
         scan(&[&drafts[0], &missing], &[]),
         scan(&[&accent], &[]),
         scan(&[&wide], &[]),
+        scan(&[&joined], &[]),
         scan(&["~/clean.md"], &[]),
         scan(&[&doubled], &[]),
         scan(&[&drafts[0]], &["--staged"]),
         scan(&[&drafts[0]], &["--repo", "."]),
-        // The repo scan runs `git`.
-        scan(&[], &[]),
-        scan(&[], &["--staged"]),
+        scan(&[&drafts[0]], &["--show"]),
     ];
     for args in &cases {
-        let argv: Vec<&str> = args.iter().map(String::as_str).collect();
-        assert_eq!(
-            observe(&home, &argv, &Side::Native).code,
-            Some(64),
-            "{args:?} must refuse"
-        );
+        same(&home, args, true, "privacy.scan");
     }
-    // Compare Python and the console script on the forms without a git
-    // walk of the repo.
-    for args in &cases[..8] {
-        same(&home, args, false, "privacy.scan");
-    }
+}
+
+/// `--show` writes each matched text to the terminal, after its line.
+#[test]
+fn privacy_scan_show_on_a_terminal_matches_python() {
+    strict(NOW);
+    let (home, drafts) = scan_home();
+    let args = scan(&[&drafts[1]], &["--show"]);
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    assert_same_tty(&home, &args, "privacy.scan");
 }
 
 /// Negative control for the scan: a clean draft and a leaking one differ

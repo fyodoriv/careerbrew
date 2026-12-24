@@ -1738,10 +1738,11 @@ fn privacy_scan_compares_the_index_and_working_tree_of_an_explicit_checkout() {
     fs::write(&file, "Example document.\n").unwrap();
     assert!(compare(&staged, 1, "index only").contains("example.txt:2:"));
     assert!(compare(&scan, 1, "staged finding survives working edit").contains("example.txt:2:"));
-    assert_refused_unwritten(
-        &home,
+    // A test run has no controlling terminal, so the reveal stops.
+    compare(
         &["privacy", "scan", "--repo", name, "--show"],
-        "terminal reveal",
+        2,
+        "reveal needs a terminal",
     );
 }
 
