@@ -12883,3 +12883,5 @@ Question recheck retains the persisted JSON field order for authorized readers a
 Work focus and day plan use the plugin read grant for task titles as well as terminal visibility.
 
 The day inbox uses the active business grant for supported proposals, with the resource checks applied before the inbox write.
+
+Re-adding a plugin from a moved local source keeps the original install time and other installed plugins, and stops if the installed copy has its own edits.

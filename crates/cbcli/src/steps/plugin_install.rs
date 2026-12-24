@@ -280,7 +280,9 @@ pub(super) fn prepare_source(
     }
     match refresh {
         Some((expected, _)) if name != expected || local_text != source => return None,
-        None if !absent(&plugins.join(&name)) => return None,
+        None if !matches!(mode, SourceMode::LocalAdd) && !absent(&plugins.join(&name)) => {
+            return None;
+        }
         _ => {}
     }
     if !deploy && !absent(&ctx.root.join("agentbrew/Agentfile.yaml")) {
@@ -846,7 +848,7 @@ pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let store = vault.store();
     let _guard = careerbrew_vault::lock::acquire_parent(&plugins::lock_path(&ctx.root)).ok()?;
-    let installed = read_installed(&ctx.root, &store)?;
+    let mut installed = read_installed(&ctx.root, &store)?;
     let allow_exec = args.flag("allow_exec");
     let source = crate::events::expand_user(args.text("source")?, std::env::var("HOME").ok())?;
     if source.is_empty() {
@@ -860,9 +862,38 @@ pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         allow_exec,
         None,
         SourceMode::LocalAdd,
-    )?
-    .with_installed(ctx, &store, installed)?;
-    if let Err(message) = prepared.plan_deployment(&vault) {
+    )?;
+    let current_plugins = installed.plugins.clone();
+    let replaced = installed
+        .plugins
+        .iter()
+        .position(|plugin| plugin.name == prepared.name);
+    if let Some(index) = replaced {
+        let prior = installed.plugins.remove(index);
+        if plugins::tree_hash(&prior.root).ok()?.as_str()
+            != prior.entry.get("tree_sha256")?.as_str()?
+        {
+            return ctx.python_error("plugin.add", "pluginerror",
+                "the installed plugin has local changes; review them before replacing the installed copy");
+        }
+        prepared.refresh_first_install = Some(
+            prior
+                .entry
+                .get("first_installed_at")
+                .or_else(|| prior.entry.get("installed_at"))?
+                .as_str()?
+                .to_owned(),
+        );
+    } else if !absent(&ctx.root.join("plugins").join(&prepared.name)) {
+        return None;
+    }
+    let mut prepared = prepared.with_installed(ctx, &store, installed)?;
+    let deployment = if replaced.is_some() {
+        prepared.plan_redeployment(&vault, &current_plugins)
+    } else {
+        prepared.plan_deployment(&vault)
+    };
+    if let Err(message) = deployment {
         return ctx.python_error("plugin.add", "pluginerror", &message);
     }
     // Python notices the new plugin's terms after installation. Open them

@@ -517,8 +517,20 @@ fn local_add_preserves_another_plugin_and_uses_its_redaction_terms() {
     assert_eq!(run(&Side::Native), run(&Side::Python));
 
     prepare(&h, &args);
+    let moved = h._dir.path().join("snap/home/moved-second-plugin");
+    std::fs::rename(&folder, &moved).unwrap();
+    let new_source = h.home.join("moved-second-plugin");
+    let add_again = ["plugin", "add", new_source.to_str().unwrap()];
+    assert!(assert_same(
+        &h,
+        &add_again,
+        true,
+        "re-add a moved source alongside another plugin"
+    ));
+    prepare(&h, &add_again);
+
     let first = h._dir.path().join("snap/home/acme");
-    let second = h._dir.path().join("snap/home/second-plugin");
+    let second = moved;
     std::fs::write(first.join("terms.txt"), "synthetic-updated-term\n").unwrap();
     std::fs::write(second.join("new.txt"), "synthetic added file\n").unwrap();
     let args = ["plugin", "refresh"];
@@ -537,6 +549,37 @@ fn local_add_preserves_another_plugin_and_uses_its_redaction_terms() {
         std::fs::read(h.data.join("plugins/second-plugin/new.txt")).unwrap(),
         b"synthetic added file\n"
     );
+}
+
+#[test]
+fn readding_a_plugin_preserves_a_different_installed_copy() {
+    let home = home();
+    install_acme(&home, "", &[("owner-note.txt", "source version\n")]);
+    let saved = home
+        ._dir
+        .path()
+        .join("snap/data/plugins/acme/owner-note.txt");
+    std::fs::write(&saved, "installed version\n").unwrap();
+    let source = home.home.join("acme");
+    let result = observe(
+        &home,
+        &["plugin", "add", source.to_str().unwrap()],
+        &Side::Native,
+    );
+    assert_eq!(result.code, Some(2), "{result:?}");
+    assert!(
+        result.stdout.contains("review them before replacing"),
+        "{result:?}"
+    );
+    for (path, want) in [
+        (
+            home.data.join("plugins/acme/owner-note.txt"),
+            "installed version\n",
+        ),
+        (source.join("owner-note.txt"), "source version\n"),
+    ] {
+        assert_eq!(std::fs::read_to_string(path).unwrap(), want);
+    }
 }
 
 #[test]
