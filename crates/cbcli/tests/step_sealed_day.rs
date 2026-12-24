@@ -117,8 +117,8 @@ fn review_cases() {
     assert_eq!(python, true, "Python keeps the sent mark");
     assert!(unchanged(&Side::Native), "the sent mark");
 
-    // An abbreviated flag is Python's to read.
-    assert_untouched(&home(false), &["day", "send", "--ye"], "a short flag");
+    // An abbreviated flag means the same as in Python.
+    oracle::assert_same(&home(false), &["day", "send", "--ye"], true, "a short flag");
 
     // A private term in the data path: the `page:` line is redacted.
     let h = home(false);
