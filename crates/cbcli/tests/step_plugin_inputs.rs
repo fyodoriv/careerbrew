@@ -244,9 +244,9 @@ fn grant_and_unreadable_policy_defer_before_writing() {
         true,
         "feed open with a business grant",
     );
-    refuses(&h, &["work", "live", "start"]);
     for args in [
-        &["day", "active"][..],
+        &["work", "live", "start"][..],
+        &["day", "active"],
         &["work", "team", "remove", "Nobody"],
         &["work", "task", "Synthetic task", "--source", "user"],
     ] {

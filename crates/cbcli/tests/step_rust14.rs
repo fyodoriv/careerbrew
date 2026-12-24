@@ -2203,3 +2203,27 @@ fn session_list_json_on_a_terminal_matches_python() {
         "with the archive",
     );
 }
+
+#[test]
+fn live_start_and_cycle_under_a_business_grant_match_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "live-business-grant",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "work/live-sources.yaml",
+                "sources:\n- name: chat\n  kind: chat\n  adapter: file\n  required: true\n  inbox: /nonexistent/synthetic-inbox.json\n  pull: {hosts: [example.com], channels: [demo]}\n",
+            ),
+            (
+                "work/live/state.json",
+                "{\"cursors\": {}, \"cycles\": 4, \"running\": true, \"started_at\": \"2026-11-20T08:00:00Z\"}\n",
+            ),
+        ],
+    });
+    for args in [&["work", "live", "start"][..], &["work", "live", "cycle"]] {
+        assert!(assert_same(&home, args, true, "live feed with a grant"));
+    }
+}

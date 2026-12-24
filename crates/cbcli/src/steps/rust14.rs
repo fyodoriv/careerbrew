@@ -51,8 +51,7 @@ pub const STEP: super::Step = super::Step {
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = Instant::now();
-    let restricted_feed = matches!(name, "work.live.start" | "work.live.cycle");
-    if !context_ok(ctx) || (restricted_feed && ctx.plugins_grant_business()) {
+    if !context_ok(ctx) {
         return None;
     }
     if name == "work.live.status"
