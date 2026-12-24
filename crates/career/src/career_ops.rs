@@ -418,6 +418,17 @@ pub fn tracker_stages_utf8(root: &Path, reports: &[ReportFile]) -> Option<Vec<Tr
     read_tracker_stages(root, reports, |_| true)
 }
 
+/// The job funnel reads UTF-8 names and titles. A control character could
+/// split a line another way in Python, so such a file is not read here.
+pub fn tracker_stages_text(root: &Path, reports: &[ReportFile]) -> Option<Vec<TrackerStage>> {
+    read_tracker_stages(root, reports, |text| {
+        !text.chars().any(|c| {
+            (c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+                || matches!(c, '\u{2028}' | '\u{2029}')
+        })
+    })
+}
+
 fn read_tracker_stages(
     root: &Path,
     reports: &[ReportFile],

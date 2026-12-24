@@ -1,6 +1,8 @@
 //! The job search measure of US-116 (`jobs/search.py`), shared by the CLI
 //! and the web server. None: Python must answer.
-use crate::career_ops::{application_text, company_key, tracker_paths};
+use crate::career_ops::{
+    application_text, company_key, report_files_utf8, tracker_paths, tracker_stages_text,
+};
 use crate::clock::{py_now, zone_name};
 use crate::py::py_string;
 use crate::stored::py_round;
@@ -511,15 +513,25 @@ fn application_metrics_with(
         .collect()
 }
 
-/// A folder with a career-ops tracker: its rows join the funnel through
-/// `career_ops.applications`, which stays Python.
-pub fn tracker_blank(root: &Path) -> Option<()> {
-    for file in tracker_paths(root) {
-        if file.exists() {
+/// `strategy.application_rows()`: the `jobs log` rows, then the rows of the
+/// career-ops tracker (issue 715).
+pub fn tracked_applications(io: &Io) -> Option<Vec<App>> {
+    let mut apps = applications(io)?;
+    if !tracker_paths(&io.root).iter().any(|file| file.is_file()) {
+        return Some(apps);
+    }
+    let reports = report_files_utf8(&io.root)?;
+    for row in tracker_stages_text(&io.root, &reports)? {
+        if !application_text(&row.company) {
             return None;
         }
+        apps.push(App {
+            day: local_day(&io.root, Some(&Canon::Str(row.at)))?,
+            stage: Some(row.stage),
+            company: company_key(&row.company),
+        });
     }
-    Some(())
+    Some(apps)
 }
 
 /// `funnel(since, before)`: companies that reached each stage.
@@ -955,8 +967,7 @@ pub fn inputs(io: &Io, public: &Path) -> Option<Extras> {
 /// `search.compute()`.
 pub fn compute(io: &Io, public: &Path) -> Option<J> {
     let extras = inputs(io, public)?;
-    tracker_blank(&io.root)?;
-    compute_with_applications(io, applications(io)?, &extras)
+    compute_with_applications(io, tracked_applications(io)?, &extras)
 }
 
 pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>, extras: &Extras) -> Option<J> {

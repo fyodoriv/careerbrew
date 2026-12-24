@@ -40,9 +40,9 @@ use super::{run_page, Ctx};
 use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_career::search::{
-    applications, civil, compute, dumps, float_repr, fmt_g, funnel, funnel_counts, funnel_json,
-    inputs, log_rows, pct, py_day, settings, started, switch_blank, today, tracker_blank, Io,
-    Parsed2, Settings, CAP_HOURS_WEEK, J,
+    civil, compute, dumps, float_repr, fmt_g, funnel, funnel_counts, funnel_json, inputs, log_rows,
+    pct, py_day, settings, started, switch_blank, today, tracked_applications, Io, Parsed2,
+    Settings, CAP_HOURS_WEEK, J,
 };
 pub(super) use careerbrew_career::stored::py_round;
 use careerbrew_career::when;
@@ -653,10 +653,9 @@ fn funnel_metric(args: &Parsed, io: &Io, terms: &[String]) -> Option<Outcome> {
         Ok(saved) => saved,
         Err(stop) => return Some(stop),
     };
-    tracker_blank(&io.root)?;
     let today = today(&io.root)?;
     let since = started(&settings(io)?, &log_rows(io)?, today);
-    let apps = applications(io)?;
+    let apps = tracked_applications(io)?;
     let baseline = saved.unwrap_or_else(|| funnel(&apps, None, Some(since)));
     let current = funnel(&apps, Some(since), None);
     let stage = lowest_stage(baseline);

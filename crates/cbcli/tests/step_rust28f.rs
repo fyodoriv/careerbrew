@@ -578,6 +578,19 @@ const TRACKER: &str = "| # | Date | Company | Role | Score | Status | PDF | Repo
      |---|---|---|---|---|---|---|---|---|\n\
      | 1 | 2026-10-06 | Example Shop | Staff | 4.6/5 | Applied | x | - | synthetic |\n";
 
+const LINKED_TRACKER: &str =
+    "| # | Date | Company | Role | Score | Status | PDF | Report | Notes |\n\
+     |---|---|---|---|---|---|---|---|---|\n\
+     | 1 | 2026-10-06 | Example Shop | Staff — Web | 4.6/5 | Applied | x | - | café |\n\
+     | 2 | 2026-10-12 | ? | Staff | 4.1/5 | Interview | x | [7](reports/007-example-labs.md) | |\n\
+     | 3 | 2026-10-13 | | Staff | | Offer | | | |\n\
+     | 4 | 2026-10-14 | Gone Co | Staff | | Discarded | | | |\n\
+     | 5 | 2026-10-15 | Later Co | Staff | | Evaluated | | | |\n";
+
+const STATUS_LOG: &str = "2\t2026-10-12\tEvaluated\tApplied\tsynthetic\n\
+     2\t2026-10-19\tApplied\tResponded\tsynthetic\n\
+     4\t2026-10-14\tEvaluated\tDiscarded\tsynthetic\n";
+
 #[test]
 fn one_company_under_every_legal_form_matches_python() {
     // Issue 715: "Acme" and "Acme Inc." are one company in the funnel (`strategy.company_key`).
@@ -588,8 +601,8 @@ fn one_company_under_every_legal_form_matches_python() {
 }
 
 #[test]
-fn a_career_ops_tracker_refuses() {
-    // Issue 715: the career-ops tracker joins the funnel; reading it stays Python.
+fn a_career_ops_tracker_joins_the_funnel_as_in_python() {
+    // Issue 715: the tracker's rows, dated by its status log, join `jobs log`.
     strict(NOW);
     let data = home(
         "rust28f-tracker",
@@ -597,7 +610,13 @@ fn a_career_ops_tracker_refuses() {
             ZONE,
             PLAIN,
             SETTINGS,
-            ("career-ops/data/applications.md", TRACKER),
+            LEGAL_APPS,
+            ("career-ops/data/applications.md", LINKED_TRACKER),
+            ("career-ops/data/status-log.tsv", STATUS_LOG),
+            (
+                "career-ops/reports/007-example-labs.md",
+                "# Evaluation: Example Labs — Staff Engineer\n\n**Score:** 4.1/5\n",
+            ),
         ],
     );
     let root = home(
@@ -610,8 +629,10 @@ fn a_career_ops_tracker_refuses() {
         ],
     );
     for h in [&data, &root] {
-        refused(h, &["jobs", "metric", "hours-total"], "metric tracker");
-        refused(h, &["jobs", "week", "--json"], "week tracker");
+        every_metric(h, "metric tracker");
+        same(h, &["jobs", "week", "--json"], "week tracker");
+        same(h, &["jobs", "week"], "week page tracker");
+        same(h, &["jobs", "metric", "funnel", "--json"], "funnel tracker");
     }
 }
 
