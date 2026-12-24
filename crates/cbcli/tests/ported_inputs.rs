@@ -448,3 +448,39 @@ fn changes_fetch_with_no_page_to_download_matches_python() {
         assert_same(&h, &["changes", "--fetch"], true, "fetch, nothing to read");
     }
 }
+
+/// A cycle on a home with the owner's own profile: the same answer and the
+/// same day log as Python's. CPU time and memory differ by run.
+#[test]
+fn watch_once_with_an_own_profile_matches_python() {
+    let mut h = prepare_setup(&Setup {
+        id: "handover-watch-profile",
+        cli: &[&["init"]],
+        files: &[(
+            "profile.yaml",
+            "name: Canary Owner\ncurrent_level: senior\ntarget_level: staff\n",
+        )],
+    });
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+    with_env(&mut h, "CAREERBREW_NOTIFY", "off");
+    let run = |side: &Side| {
+        let out = observe(&h, &["day", "watch", "once"], side);
+        let answer = out.stdout.split(", ").next().unwrap().to_owned();
+        let mut logs: Vec<(String, String)> = std::fs::read_dir(h.data.join("day"))
+            .unwrap()
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .filter(|name| name.starts_with("log-"))
+            .map(|name| {
+                let text = std::fs::read_to_string(h.data.join("day").join(&name)).unwrap();
+                (name, text)
+            })
+            .collect();
+        logs.sort();
+        (out.code, answer, logs)
+    };
+    let theirs = run(&Side::Python);
+    let mine = run(&Side::Native);
+    assert_eq!(mine.0, Some(0), "{}", mine.1);
+    assert_eq!(mine, theirs);
+}

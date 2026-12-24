@@ -245,9 +245,9 @@ fn prepare_cycle(
         return None;
     }
     let store = vault.store();
-    if unedited(&store, &ctx.root, examples)?.1 {
-        return None;
-    }
+    // The owner's profile only adds redaction terms: no turn reads it
+    // for what it writes. Any other edited file may change the turn.
+    unedited(&store, &ctx.root, examples)?;
     crate::steps::rust28c::prepare_save(ctx, extra)?;
     refresh::plan(ctx, &store, vault, false)
 }
