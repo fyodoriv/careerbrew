@@ -830,6 +830,8 @@ fn grade_saved_day(
     let edited = format!("day/pm-{day}.md");
     let ladder = cfg.inputs.promotion_target().0.to_owned();
     let level = cfg.level.clone();
+    // Reject an unknown target before the draft reader can create a lock.
+    careerbrew_career::ladder_grade::levels(&ladder, &level).ok()?;
     let failure = |message| {
         super::said(
             super::rust16::fail(message, "US-88"),

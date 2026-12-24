@@ -387,23 +387,6 @@ fn a_task_home_with_a_plugin_is_planned_natively() {
     }
 }
 
-fn planner_refuses(h: &Home, label: &str) {
-    for args in SERVED {
-        common::assert_refused(h, args, label);
-        let planned = fs::read_dir(h.data.join("day"))
-            .into_iter()
-            .flatten()
-            .any(|e| {
-                e.unwrap()
-                    .file_name()
-                    .to_string_lossy()
-                    .starts_with("plan-")
-            });
-        assert!(!planned, "{label}: {args:?}");
-        refuses(h, args, label);
-    }
-}
-
 fn team_matches(default: &str, personal: &str) {
     let home = team_home(default, personal, true);
     for args in PLANNER.iter().copied().chain([&["day", "pm-grade"][..]]) {
@@ -580,12 +563,15 @@ fn grading_with_inherited_project_priorities_matches_pythons_grade_events() {
 }
 
 #[test]
-fn a_replaced_ladder_stays_pythons_plan() {
+fn a_replaced_ladder_plans_and_grades_as_python_does() {
     let base =
         fs::read_to_string(common::repo().join("knowledge/ladders/generic-swe.yaml")).unwrap();
     let h = task_home(
         "provides:\n  ladders: ladders\n",
         &[("ladders/generic-swe.yaml", base.as_str())],
     );
-    planner_refuses(&h, "replaced ladder");
+    for args in PLANNER.iter().copied().chain([&["day", "pm-grade"][..]]) {
+        assert_same(&h, args, true, "replaced ladder");
+    }
+    common::assert_refused_unwritten(&h, &["day", "send"], "replaced ladder send");
 }
