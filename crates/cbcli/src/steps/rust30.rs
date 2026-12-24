@@ -191,7 +191,7 @@ fn done(stdout: String) -> Outcome {
 pub const BAD_RECORDS: &str = "The growth records cannot be read or saved, so check goals.yaml, work/tasks.yaml and day/inbox.json with careerbrew data show.";
 
 /// The refusal when the installed plugin policy cannot say whether task titles
-/// may be printed. Python stops with exit 2 there too.
+/// may be printed. Python stops with exit 1 there too.
 pub const BAD_POLICY: &str =
     "The installed plugin policy cannot be read, so fix or remove the broken plugin and retry.";
 
@@ -223,7 +223,7 @@ fn growth_command(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 return Some(Outcome {
                     stdout: String::new(),
                     stderr: format!("error: {BAD_POLICY}\n"),
-                    code: 2,
+                    code: 1,
                     emit_event: true,
                 })
             }

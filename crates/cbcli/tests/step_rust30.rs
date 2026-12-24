@@ -207,8 +207,8 @@ fn growth_cannot_treat_an_unreadable_policy_as_a_grant() {
         serde_json::json!([oracle::start(&home, &args)]),
         || serde_json::json!(observe(&home, &args, &Side::Python).code),
     );
-    assert_eq!(python, 2);
-    common::assert_stopped_unwritten(&home, &args, "unknown policy");
+    assert_eq!(python, 1);
+    common::assert_failed_unwritten(&home, &args, "unknown policy");
 }
 
 #[test]
