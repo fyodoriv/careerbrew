@@ -1465,7 +1465,7 @@ fn an_edited_legacy_command_is_kept_like_python() {
 #[test]
 fn readding_a_plain_versioned_plugin_over_an_edited_copy_matches_python() {
     let h = home();
-    let folder = h._dir.path().join("snap/home/demo");
+    let folder = h._dir.path().join("snap/home").join("demo");
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(
         folder.join("careerbrew-plugin.yaml"),
@@ -1610,7 +1610,7 @@ fn a_refresh_python_refuses_gets_the_same_line() {
         let h = home();
         let source = folder(&h, "acme", "name: acme\nversion: '1'\n", &[]);
         prepare(&h, &["plugin", "add", &source]);
-        let saved = h._dir.path().join("snap/home/acme");
+        let saved = h._dir.path().join("snap/home").join("acme");
         if manifest.is_empty() {
             std::fs::remove_dir_all(saved).unwrap();
         } else {
@@ -1698,7 +1698,11 @@ fn a_renamed_manifest_is_refreshed_like_python() {
             let second = folder(&h, "second", "name: second\nversion: '1'\n", &[]);
             prepare(&h, &["plugin", "add", &second]);
         }
-        let saved = h._dir.path().join("snap/home/acme/careerbrew-plugin.yaml");
+        let saved = h
+            ._dir
+            .path()
+            .join("snap/home")
+            .join("acme/careerbrew-plugin.yaml");
         std::fs::write(saved, "name: renamed\nversion: '2'\n").unwrap();
         assert!(assert_same(&h, &["plugin", "refresh"], true, "renamed"));
     }
@@ -1725,7 +1729,7 @@ fn commit(repo: &std::path::Path, manifest: &str) {
 #[test]
 fn a_renamed_git_source_is_refreshed_like_python() {
     let h = home();
-    let repo = h._dir.path().join("snap/home/remote");
+    let repo = h._dir.path().join("snap/home").join("remote");
     std::fs::create_dir_all(&repo).unwrap();
     let done = std::process::Command::new("git")
         .current_dir(&repo)
@@ -1753,7 +1757,11 @@ fn a_renamed_git_source_is_refreshed_like_python() {
 #[test]
 fn a_file_as_a_source_gets_the_clone_error() {
     let h = home();
-    std::fs::write(h._dir.path().join("snap/home/notes.txt"), "synthetic\n").unwrap();
+    std::fs::write(
+        h._dir.path().join("snap/home").join("notes.txt"),
+        "synthetic\n",
+    )
+    .unwrap();
     let file = h.home.join("notes.txt").to_str().unwrap().to_owned();
     let args = ["plugin", "add", &file];
     // Git's later lines name the clone's own temporary folder, cut at 200
