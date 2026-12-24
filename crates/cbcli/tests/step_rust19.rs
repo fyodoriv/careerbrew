@@ -587,6 +587,14 @@ const ANSWERS: (&str, &str) = (
 );
 
 const TUTOR: (&str, &str) = ("tutor/attempts.jsonl", "");
+const DRILLED: (&str, &str) = (
+    "tutor/attempts.jsonl",
+    "{\"item\": \"beh-conflict-1\", \"score\": 0.9, \"at\": \"2026-09-01T09:00:00+00:00\"}\n",
+);
+const DRILL_CARDS: (&str, &str) = (
+    "tutor/cards.json",
+    "{\"beh-conflict-1\": {\"card_id\": 1, \"state\": 2, \"step\": null, \"stability\": 30.0, \"difficulty\": 5.0, \"due\": \"2026-12-01T09:00:00+00:00\", \"last_review\": \"2026-09-01T09:00:00+00:00\"}}",
+);
 
 #[test]
 fn prep_check_matches_python() {
@@ -681,10 +689,36 @@ fn prep_check_matches_python() {
         cli: &[],
         files: &[PLAINTEXT, TUTOR],
     });
-    refused(
+    same(
         &tutor,
         &["prep", "check", "Stripe"],
-        "prep.check tutor file",
+        "prep.check empty drill history",
+    );
+    let drilled = prepare_setup(&Setup {
+        id: "prep-check-drilled",
+        cli: &[],
+        files: &[PLAINTEXT, DRILLED, DRILL_CARDS],
+    });
+    same(
+        &drilled,
+        &["prep", "check", "Stripe", "--json"],
+        "prep.check drill history",
+    );
+    let linked = prepare_setup(&Setup {
+        id: "interview-pro-link",
+        cli: &[],
+        files: &[
+            PLAINTEXT,
+            (
+                "settings.yaml",
+                "pro_data_url: https://example.com/waitlist\n",
+            ),
+        ],
+    });
+    same(
+        &linked,
+        &["interview", "Stripe", "--show"],
+        "interview with the Pro data link",
     );
     let sealed = prepare_setup(&Setup {
         id: "prep-check-sealed",

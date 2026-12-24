@@ -903,8 +903,9 @@ fn render(info: &Info, src: &[(String, Pairs)], with_sources: bool) -> Option<St
     Some(lines.join("\n") + "\n")
 }
 
-/// True when `settings.yaml` holds a `pro_data_url` that is not empty.
-fn pro_data_url_set(ctx: &Ctx, io: &Io) -> Option<bool> {
+/// `runs.pro_data_link()`: the set `pro_data_url`, else empty. None for a
+/// value that is not text.
+fn pro_data_link(ctx: &Ctx, io: &Io) -> Option<String> {
     let value = io
         .store()
         .read_yaml(
@@ -914,7 +915,11 @@ fn pro_data_url_set(ctx: &Ctx, io: &Io) -> Option<bool> {
         )
         .ok()?;
     let settings = pairs(value)?;
-    Some(get(&settings, "pro_data_url").is_some_and(truthy))
+    match get(&settings, "pro_data_url") {
+        Some(Canon::Str(url)) => Some(url.clone()),
+        Some(other) if truthy(other) => None,
+        _ => Some(String::new()),
+    }
 }
 
 fn interview(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
@@ -930,10 +935,8 @@ fn interview(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     let level = args.int("level")?;
     let show = args.flag("show");
     let with_sources = !args.flag("no_sources");
-    // A set `pro_data_url` adds one link line (issue #306): only Python writes it.
-    if pro_data_url_set(ctx, io)? {
-        return None;
-    }
+    // A set `pro_data_url` adds one link line (issue #306).
+    let pro_url = pro_data_link(ctx, io)?;
     let cs = companies(io)?;
     let steps_file = yaml_map(io, &knowledge().join("interview").join("steps.yaml"))?;
     let all = match get(&steps_file, "steps") {
@@ -996,7 +999,12 @@ fn interview(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
         }
     };
     let src = sources(io)?;
-    let text = render(&info, &src, with_sources)?;
+    let mut text = render(&info, &src, with_sources)?;
+    if !pro_url.is_empty() {
+        text.push_str(&format!(
+            "\nMaintained interview loops and ladders: join the Pro data waitlist at {pro_url}\n"
+        ));
+    }
     let slug: String = raw
         .chars()
         .map(|c| {
@@ -1036,10 +1044,8 @@ fn interview(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
 
 // ---------- prep check (prep.py) ----------
 //
-// It is served only where the tutor readiness is certain: no tutor card,
-// attempt or gap-item file exists, so every item is unseen and
-// `tutor.readiness(...)` is 0.0. Any tutor file sends the run to Python, as
-// FSRS retrievability is a float this module does not recompute.
+// With no tutor card, attempt or gap-item file every item is unseen and
+// `tutor.readiness(...)` is 0.0; else the tutor engine computes it.
 
 /// The characters Python's `str.strip()` removes from ASCII text.
 const PY_ASCII_SPACE: &[char] = &[
@@ -1407,6 +1413,7 @@ fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Out
     }
     let mut stories: Option<(usize, usize)> = None;
     let mut blank: Option<bool> = None;
+    let now = py_now_utc(ctx)?;
     for st in &steps {
         let Some(Canon::Str(sid)) = get(st, "id") else {
             return None;
@@ -1416,19 +1423,32 @@ fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Out
                 Some(b) => b,
                 None => *blank.insert(tutor_blank(io)?),
             };
-            if !is_blank {
-                return None;
-            }
+            let ready = if is_blank {
+                0.0
+            } else {
+                careerbrew_tutor::engine::readiness(
+                    &ctx.root,
+                    knowledge().parent()?,
+                    &careerbrew_career::career_ops::plugin_tutor_knowledge()?,
+                    &[],
+                    &[(*topic).to_owned()],
+                    now,
+                )
+                .ok()?
+            };
             items.push(PrepItem {
                 id: format!("{sid}:readiness"),
-                text: format!("Drill readiness on {topic} is at least 70% (now 0%)"),
+                text: format!(
+                    "Drill readiness on {topic} is at least 70% (now {:.0}%)",
+                    ready * 100.0
+                ),
                 weight: 3,
                 step: sid.clone(),
                 auto: true,
                 action: format!(
                     "Run `careerbrew drill session` focused on {topic} until readiness reaches 70%."
                 ),
-                done: false,
+                done: ready >= 0.7,
                 shape: Shape::Auto,
             });
         }
