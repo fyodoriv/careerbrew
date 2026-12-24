@@ -253,7 +253,8 @@ fn ranking_and_weeks() {
 
     let weeks = [(2, "2026-12-14"), (1, "2026-12-07"), (3, "2026-12-21")]
         .map(|(n, date)| json!({"week": n, "date": date, "main": format!("main {n}"), "hours": 5}));
-    let plan = json!({"version": 1, "weeks": weeks, "before_start": "Block 5 hours a week."});
+    let companies = [row("Alpha", fit(2, 2, 2, 2))];
+    let plan = json!({"version": 1, "companies": companies, "weeks": weeks, "before_start": "Block 5 hours a week."});
     home.write(SWITCH, &plan.to_string());
     home.write(STARTED.0, STARTED.1);
     for (day, week) in [

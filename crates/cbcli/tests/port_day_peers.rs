@@ -60,7 +60,7 @@ fn today_names_the_study_block_of_the_hour_and_an_urgent_task() {
     let tasks =
         "tasks:\n- {id: t001, title: Write a design doc, impact: 3, urgency: 3, estimate_h: 0.5}\n";
     let home = Home::new(&[SETTINGS, ("goals.yaml", goals), ("work/tasks.yaml", tasks)]);
-    home.ok("2026-11-02T09:00:00+00:00", &["day", "plan"]);
+    home.ok("2026-11-02T09:00:00", &["day", "plan"]);
     let plan: Value = serde_json::from_str(&home.read("day/plan-2026-11-02.json")).unwrap();
     let schedule = plan["schedule"].as_array().unwrap();
     let study: Vec<&Value> = schedule
@@ -69,7 +69,7 @@ fn today_names_the_study_block_of_the_hour_and_an_urgent_task() {
         .collect();
     assert!(study.len() >= 2 && schedule.len() > study.len(), "{plan}");
     assert_eq!(schedule[0], *study[0], "study comes before the open task");
-    let got = next(&home, "2026-11-02T09:00:00+00:00");
+    let got = next(&home, "2026-11-02T09:00:00");
     assert_eq!(got["kind"], "study", "{got}");
     assert_eq!(got["task"], study[0]["task"]);
     assert_eq!(got["title"], study[0]["title"]);
@@ -78,12 +78,15 @@ fn today_names_the_study_block_of_the_hour_and_an_urgent_task() {
         .unwrap()
         .contains("careerbrew teach next"));
     assert!(got["plain"].as_str().unwrap().contains("Teach me"));
-    let got = next(&home, study[0]["end"].as_str().unwrap());
+    let got = next(&home, &study[0]["end"].as_str().unwrap()[..16]);
     assert_eq!(got["task"], study[1]["task"], "an ended block gives way");
-    let got = next(&home, study[study.len() - 1]["end"].as_str().unwrap());
+    let got = next(
+        &home,
+        &study[study.len() - 1]["end"].as_str().unwrap()[..16],
+    );
     assert_ne!(got["kind"], "study", "{got}");
     home.write("goals.yaml", "queue: []\n");
-    let got = next(&home, "2026-11-02T09:00:00+00:00");
+    let got = next(&home, "2026-11-02T09:00:00");
     assert_ne!(got["kind"], "study", "the goal went after the plan: {got}");
 
     // A task due today, added after the plan was saved, takes over and the plan stays.
@@ -93,7 +96,7 @@ fn today_names_the_study_block_of_the_hour_and_an_urgent_task() {
         ("work/tasks.yaml", tasks),
         ("day/plan-2026-10-19.json", saved),
     ]);
-    let got = next(&home, "2026-10-19T12:00:00+00:00");
+    let got = next(&home, "2026-10-19T12:00:00");
     assert_eq!(got["task"], "t002", "{got}");
     assert!(
         got["reason"].as_str().unwrap().contains("due 2026-10-19"),
@@ -131,7 +134,7 @@ fn one_change_is_logged_once() {
 
 #[test]
 fn an_agent_task_is_planned_only_after_the_owner_accepts_it() {
-    let now = "2026-10-16T10:00:00+00:00";
+    let now = "2026-10-16T10:00:00";
     let owner = [("CAREERBREW_TEST_OWNER", "1")];
     for decision in ["accept", "dismiss"] {
         let home = Home::new(&[SETTINGS]);

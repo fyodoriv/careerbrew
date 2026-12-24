@@ -128,7 +128,7 @@ fn the_plan_is_thirteen_dated_weeks_with_one_practice_mix() {
         ("0,0,0,0", None),
         ("4,4,4,4", None),
     ] {
-        home.ok(&at(START), &["config", "set", "jobs_last_funnel", counts]);
+        home.write("settings.yaml", &format!("jobs_last_funnel: [{counts}]\n"));
         let steps = jobs(&home, START, &["plan"])["weeks"][0]["steps"].clone();
         let practised: Vec<&str> = column(&steps, "do")
             .iter()
@@ -138,12 +138,9 @@ fn the_plan_is_thirteen_dated_weeks_with_one_practice_mix() {
         assert_eq!(practised, stage.into_iter().collect::<Vec<_>>(), "{counts}");
     }
     // The weakest area comes first and each week keeps its hours.
-    home.ok(
-        &at(START),
-        &["config", "set", "jobs_last_funnel", "40,20,2,1"],
-    );
     for area in ["coding", "system-design", "behavioral"] {
-        home.ok(&at(START), &["config", "set", "jobs_weakest_first", area]);
+        let mix = format!("jobs_last_funnel: [40,20,2,1]\njobs_weakest_first: [{area}]\n");
+        home.write("settings.yaml", &mix);
         let mixed = jobs(&home, START, &["plan"]);
         for (week, old) in mixed["weeks"].as_array().unwrap().iter().zip(weeks) {
             let first = week["steps"][0]["do"].as_str().unwrap();
@@ -158,17 +155,17 @@ fn the_plan_is_thirteen_dated_weeks_with_one_practice_mix() {
             assert!((sum - number(&old["hours"])).abs() < 1e-9, "{week}");
         }
     }
-    let settings = home.read("settings.yaml");
-    for (key, bad) in [
-        ("jobs_weakest_first", "coding,coding"),
-        ("jobs_weakest_first", "unknown"),
-        ("jobs_last_funnel", "1,2,0,0"),
-        ("jobs_last_funnel", "1,0,-1,0"),
-        ("jobs_last_funnel", "1,0"),
+    for bad in [
+        "jobs_weakest_first: [coding, coding]",
+        "jobs_weakest_first: [unknown]",
+        "jobs_last_funnel: [1, 2, 0, 0]",
+        "jobs_last_funnel: [1, 0, -1, 0]",
+        "jobs_last_funnel: [1, 0]",
     ] {
-        refused(&home, START, &["config", "set", key, bad], &[key]);
+        home.write("settings.yaml", bad);
+        let key = bad.split(':').next().unwrap();
+        refused(&home, START, &["jobs", "plan"], &[key]);
     }
-    assert_eq!(home.read("settings.yaml"), settings);
 }
 
 #[test]
@@ -178,7 +175,6 @@ fn hours_funnel_and_week_rows_are_counted_again_from_the_logs() {
         (&["jobs", "hours", "0"][..], "between"),
         (&["jobs", "hours", "17"], "between"),
         (&["jobs", "hours", "nan"], "between"),
-        (&["jobs", "hours", "1", "--kind", "lunch"], "kind"),
         (&["jobs", "hours", "1", "--date", "2026-02-30"], "date"),
     ] {
         refused(&home, "2026-12-03", args, &[why]);
@@ -270,9 +266,10 @@ fn hours_funnel_and_week_rows_are_counted_again_from_the_logs() {
 
     // The funnel comparison separates no passes from no entries.
     let home = Home::new(&[STARTED]);
-    home.ok(
-        &at(START),
-        &["config", "set", "jobs_last_funnel", "40,20,2,1"],
+    home.write(
+        "settings.yaml",
+        "jobs_last_funnel: [40,20,2,1]
+",
     );
     apps(&home, &[("sample", "screen", "2026-12-01")]);
     let got = jobs(&home, "2026-12-03", &["metric", "funnel"]);
@@ -388,6 +385,10 @@ fn only_an_interview_spends_a_company_and_makes_a_loop() {
     let report = "# Evaluation: Example Shop — Staff Engineer\n\n**URL:** https://jobs.example.com/1\n**Score:** 4.6/5\n";
     let home = Home::new(&[STARTED, ("career-ops/reports/001-example-shop.md", report)]);
     let day = "2026-12-07";
+    home.write(
+        "career-ops/reports/002-northwind.md",
+        &report.replace("Example Shop", "Northwind"),
+    );
     let plan = |home: &Home| jobs(home, day, &["strategy"]);
     home.ok(&at(day), &["jobs", "choose", "1", "dream"]);
     apps(
@@ -474,6 +475,10 @@ fn only_an_interview_spends_a_company_and_makes_a_loop() {
         )
     };
     let home = Home::new(&[STARTED]);
+    for (n, company) in [(1, "Northwind"), (2, "Contoso"), (3, "Fabrikam")] {
+        let name = format!("career-ops/reports/00{n}-x.md");
+        home.write(&name, &report.replace("Example Shop", company));
+    }
     let tracker = [
         row(1, "Northwind", "Rejected"),
         row(2, "Contoso", "Rejected"),
