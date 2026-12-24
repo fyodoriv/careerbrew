@@ -31,7 +31,31 @@ pub const STEP: super::Step = super::Step {
 };
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
+/// Replay and peer status never hand over: what they cannot read is damaged.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let done = handled(name, args, ctx);
+    match name {
+        "learn.replay.measure" => done.or_else(|| {
+            unreadable("the repository cannot be read; give a git repository as an absolute path, check it with git fsck, then run careerbrew doctor")
+        }),
+        "peer.status" => done.or_else(|| {
+            unreadable("a saved peer record, lesson file or setting cannot be read; fix it with careerbrew data edit, then run careerbrew doctor")
+        }),
+        _ => done,
+    }
+}
+
+/// Refused before the first write.
+fn unreadable(text: &str) -> Option<Outcome> {
+    Some(Outcome {
+        stdout: String::new(),
+        stderr: format!("error: {text}\n"),
+        code: 2,
+        emit_event: false,
+    })
+}
+
+fn handled(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name == "work.collect" {
         // The collector reads plugin resources and redacts each report field itself.
         if !super::rust28b2_collect::own_inputs_ok(ctx) {
@@ -605,14 +629,19 @@ fn share_repr(x: f64) -> Option<String> {
 
 /// `learn replay measure`: `replay.measure`, with every git step, clone and
 /// test run done here. The first git log error is printed with plugin terms
-/// redacted. A `~` repo, later git failure, missing interpreter or invalid
-/// UTF-8 in test output hands off before any event.
+/// redacted. A `~user` repo, later git failure, missing interpreter or invalid
+/// UTF-8 in test output is refused before any event.
 fn replay_measure(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let repo = args.text("repo")?;
-    if repo.starts_with('~') {
-        return None;
-    }
-    let resolved = resolve(repo)?;
+    // `Path(repo).expanduser()`; another user's folder stays refused.
+    let repo = match repo.strip_prefix('~') {
+        Some(rest) if rest.is_empty() || rest.starts_with('/') => {
+            format!("{}{rest}", std::env::var("HOME").ok()?)
+        }
+        Some(_) => return None,
+        None => repo.to_owned(),
+    };
+    let resolved = resolve(&repo)?;
     let resolved = resolved.to_str()?;
     if let Some(message) = log_failure(resolved)? {
         return Some(cli_error(ctx, "learn.replay", "runtimeerror", &message));

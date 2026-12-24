@@ -64,6 +64,12 @@ fn replay_measure_with_no_squash_merged_pr() {
         "learn", "replay", "measure", "--repo", &repo, "--json", "--limit", "3",
     ];
     assert_same(&h, &args, true, "replay json");
+    let tilde = ["learn", "replay", "measure", "--repo", "~"];
+    assert_same(&h, &tilde, true, "replay home folder");
+    let other = ["learn", "replay", "measure", "--repo", "~nobody-here"];
+    let got = common::observe(&h, &other, &common::Side::Native);
+    assert_eq!(got.code, Some(2), "another user's folder");
+    assert!(got.stdout.is_empty() && got.events.is_empty());
     let mut h = home("rust28b2-replay-empty", &[ZONE, PLAIN]);
     let repo = h.home.display().to_string();
     let empty = ["learn", "replay", "measure", "--repo", &repo];
@@ -273,7 +279,9 @@ fn peer_status_refuses_a_record_python_raises_on() {
         "indie/bets.yaml",
         "bets:\n  demo:\n    path: /nonexistent\n",
     );
-    assert_refused(&h, &["peer", "status"], "peer bet with no state");
+    let got = common::observe(&h, &["peer", "status"], &common::Side::Native);
+    assert_eq!(got.code, Some(2), "peer bet with no state");
+    assert!(got.stdout.is_empty() && got.events.is_empty());
 }
 
 #[test]
