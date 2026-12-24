@@ -478,7 +478,10 @@ fn source(item: &Value) -> Option<Value> {
     }
     let mut row = json!({"url":url,"fetched_at":fetched,"snapshot":""});
     if let Some(value) = first_field(fields, TEXT_FIELDS) {
-        let snapshot = value.as_str()?;
+        let snapshot = match value {
+            Value::String(text) => text.clone(),
+            other => careerbrew_vault::json_yaml::json_compact_python(&to_canon(other)).ok()?,
+        };
         if snapshot.chars().count() > 2_000_000 {
             return None;
         }

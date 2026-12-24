@@ -220,6 +220,7 @@ fn proof_save_accepts_a_yaml_list_on_standard_input() {
         "  window: 2026-11\n  co-owners: [Sample Colleague, Sample Colleague]\n",
         "  role: Co_Led\n  status: review\n  verdict: pass\n",
         "  url: https://example.com/demo/?tab=work#notes\n  fetched_at: '2026-11-20T08:45:01.250Z'\n",
+        "  snapshot: {status: ok, score: [1, null]}\n",
     )).unwrap();
     // The input sits beside the data root. Restore the home before each child.
     let outside = home._dir.path().join("proof-input.yaml");
