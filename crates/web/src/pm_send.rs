@@ -5,10 +5,10 @@
 //! send. After the send call nothing forwards: Python would post a second
 //! message.
 
-use crate::acts::{reads_like_python, text_field};
+use crate::acts::text_field;
 use crate::json::{self, J};
 use crate::views::Answer;
-use careerbrew_day::{pm_checks, pm_learn, promises::ProsePromises};
+use careerbrew_day::{pm_checks, pm_learn, promises::ProsePromises, strip};
 use careerbrew_sources::transport::{self, Transport};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
@@ -53,13 +53,17 @@ pub fn lists_read(ctx: &Context) -> bool {
 }
 
 /// `decide` with this machine's proxy, host policy and secrets.
-fn decide_live(ctx: &Context, body: &Map<String, Value>) -> Option<Result<Live, (u16, String)>> {
+fn decide_live(
+    ctx: &Context,
+    body: &Map<String, Value>,
+    web: bool,
+) -> Option<Result<Live, (u16, String)>> {
     let route = Route {
         proxied: Transport::from_env().proxied("slack.com"),
         allowed: careerbrew_sources::allowed_hosts().ok(),
     };
     let secret = |reference: &str| transport::secret(reference).ok();
-    let message = match decide(ctx, body, &route, &secret)? {
+    let message = match decide_request(ctx, body, &route, &secret, web)? {
         Ok(message) => message,
         Err(refusal) => return Some(Err(refusal)),
     };
@@ -70,12 +74,12 @@ fn decide_live(ctx: &Context, body: &Map<String, Value>) -> Option<Result<Live, 
 /// A send that passed every check, for the command: None leaves it, refusals
 /// included, to Python.
 pub fn prepare(ctx: &Context, body: &Map<String, Value>) -> Option<Live> {
-    decide_live(ctx, body)?.ok()
+    decide_live(ctx, body, false)?.ok()
 }
 
 /// Prepare a command send, including connection and destination diagnostics.
 pub fn prepare_cli(ctx: &Context, body: &Map<String, Value>) -> Option<Result<Live, String>> {
-    Some(decide_live(ctx, body)?.map_err(|(_, message)| message))
+    Some(decide_live(ctx, body, false)?.map_err(|(_, message)| message))
 }
 
 /// Post a prepared update to Slack.
@@ -95,15 +99,10 @@ pub fn send_live(ctx: &Context, live: &Live) -> Result<Sent, Failure> {
 }
 
 pub(crate) fn post(ctx: &Context, body: &Map<String, Value>) -> Option<Answer> {
-    Some(match decide_live(ctx, body)? {
+    Some(match decide_live(ctx, body, true)? {
         Ok(live) => answer(&live.message.target, send_live(ctx, &live)),
         Err(refusal) => Err(refusal),
     })
-}
-
-/// `str.strip` takes U+001C..U+001F, and `trim` does not.
-fn holds_separator(value: &str) -> bool {
-    value.chars().any(|c| ('\u{1c}'..='\u{1f}').contains(&c))
 }
 
 fn today(ctx: &Context) -> String {
@@ -183,16 +182,38 @@ fn slack_token(ctx: &Context) -> Option<Option<String>> {
     Some(None)
 }
 
-/// Validate references with the same resolved ranking used by the work views.
-pub(crate) fn linked_content(text: &str, ranking: &Value) -> Option<bool> {
+/// Give the same refusal for an unlinked reference in a draft or a send.
+pub(crate) fn check_refs(
+    text: &str,
+    ranking: &Value,
+    emit_at: Option<&Context>,
+) -> Option<Option<String>> {
     use careerbrew_projects::project_priority;
-    let projects = ranking.as_array()?;
-    if !projects.iter().all(Value::is_string) {
-        return None;
+    match ranking {
+        Value::Null => {}
+        Value::Array(projects) if projects.iter().all(Value::is_string) => {}
+        _ => return None,
     }
     let entries = project_priority::entries_from(ranking);
-    let named = project_priority::ticket_projects(&entries);
-    Some(pm_checks::unlinked_refs_for(text, &named) == 0)
+    let lines = pm_checks::unlinked_lines(text, &entries);
+    if lines.is_empty() {
+        return Some(None);
+    }
+    if let Some(ctx) = emit_at {
+        crate::server::emit(
+            &ctx.root,
+            "day.pm.draft",
+            vec![
+                ("status", Canon::Str("refused".into())),
+                ("unlinked", Canon::Int(lines.len().into())),
+            ],
+        );
+    }
+    let count = lines.len();
+    let shown = lines.join("\n  ");
+    Some(Some(format!(
+        "{count} line(s) name a PR or ticket with no link; add a link (for example [#12](https://...)) or remove the number:\n  {shown}"
+    )))
 }
 
 /// Everything before the send, and no way to send. None hands the request to
@@ -203,25 +224,23 @@ pub fn decide(
     route: &Route,
     secret: Secret,
 ) -> Option<Result<Message, (u16, String)>> {
-    // Python words a proxy or a host policy refusal.
-    if route.proxied
-        || careerbrew_sources::http::check_host(URL, route.allowed.as_ref()?.as_deref()).is_err()
-    {
-        return None;
-    }
+    decide_request(ctx, body, route, secret, false)
+}
+
+fn decide_request(
+    ctx: &Context,
+    body: &Map<String, Value>,
+    route: &Route,
+    secret: Secret,
+    web: bool,
+) -> Option<Result<Message, (u16, String)>> {
     // A page from before this check would post to whatever the setting says now.
     let Some(Value::String(to)) = body.get("to") else {
         return refused("this page is old: reload the page, then send (nothing was sent)");
     };
     let sent = text_field(body, "text")?;
-    if !reads_like_python(&sent) || holds_separator(&sent) || pm_checks::reads_marks_apart(&sent) {
-        return None;
-    }
-    if holds_separator(to) {
-        return None;
-    }
-    let shown = to.trim();
-    let text = sent.trim();
+    let shown = strip(to);
+    let text = strip(&sent);
     if text.is_empty() {
         return refused("the update is empty");
     }
@@ -240,17 +259,11 @@ pub fn decide(
             .find(|(key, _)| key == name)
             .map(|(_, value)| value)
     };
-    // Python words the refusal of a reference with no link.
-    if !linked_content(text, value("project_priority")?)? {
-        return None;
+    if let Some(refusal) = check_refs(text, value("project_priority")?, web.then_some(ctx))? {
+        return refused(refusal);
     }
     pm_learn::rules(&ctx.root, None).ok()?;
-    let target = value("pm_slack")?.as_str()?;
-    // `str.strip` takes these too, and `trim` does not.
-    if holds_separator(target) {
-        return None;
-    }
-    let target = target.trim().to_owned();
+    let target = strip(value("pm_slack")?.as_str()?).to_owned();
     if target.is_empty() {
         return refused(
             "no Slack destination (fix: careerbrew config set pm_slack <#channel or member id>)",
@@ -260,6 +273,12 @@ pub fn decide(
         return refused(format!(
             "the destination is now {target}, not {shown}; reload and check it (nothing was sent)"
         ));
+    }
+    // Python words a proxy or a host policy refusal.
+    if route.proxied
+        || careerbrew_sources::http::check_host(URL, route.allowed.as_ref()?.as_deref()).is_err()
+    {
+        return None;
     }
     let Some(reference) = slack_token(ctx)? else {
         return refused(

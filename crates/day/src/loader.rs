@@ -487,11 +487,18 @@ fn study_blocks(
     repo: &Path,
     day: i64,
     days: i64,
+    queue: Option<&[serde_json::Value]>,
+    loops: Option<std::rc::Rc<dyn careerbrew_teacher::seams::Loops>>,
 ) -> Option<Vec<(i64, Vec<plan::Gate>)>> {
-    plain_goals(root)?;
+    if queue.is_none() {
+        plain_goals(root)?;
+    }
     let seams = careerbrew_teacher::seams::Seams {
         runner: Box::new(Unserved),
-        loops: Box::new(Unserved),
+        loops: loops.map_or_else(
+            || Box::new(Unserved) as Box<dyn careerbrew_teacher::seams::Loops>,
+            |loops| Box::new(loops),
+        ),
         planner: Box::new(Unserved),
         plant_utc_day: false,
     };
@@ -502,7 +509,11 @@ fn study_blocks(
     let mut out = Vec::new();
     for d in day..day + days {
         let date = chrono::NaiveDate::parse_from_str(&plan::iso_day(d), "%Y-%m-%d").ok()?;
-        let blocks = careerbrew_teacher::goals::study_blocks(&teacher, Some(date)).ok()?;
+        let blocks = match queue {
+            Some(queue) => careerbrew_teacher::goals::study_blocks_for(&teacher, queue, Some(date)),
+            None => careerbrew_teacher::goals::study_blocks(&teacher, Some(date)),
+        }
+        .ok()?;
         let blocks = blocks
             .iter()
             .map(plan::Gate::study)
@@ -565,9 +576,21 @@ fn plain_projects(file: &Canon) -> Option<()> {
 
 /// Python's week plan reads every day's gates: false when this port cannot.
 pub fn week_gates_read(root: &Path, day_plan: &DayPlan, planner: &plan::Planner) -> bool {
-    !root.join(PROJECTS).exists()
-        || (day_plan.day.0..day_plan.day.0 + day_plan.days)
-            .all(|d| plan::load_gates(root, d, &planner.inputs, day_plan.now).is_some())
+    let projects = day_plan
+        .projects
+        .as_ref()
+        .map(careerbrew_setup::value::from_canon);
+    (projects.is_none() && !root.join(PROJECTS).exists())
+        || (day_plan.day.0..day_plan.day.0 + day_plan.days).all(|d| {
+            plan::load_gates_in(
+                root,
+                d,
+                &planner.inputs,
+                day_plan.now,
+                projects.as_ref().map(|value| &value["projects"]),
+            )
+            .is_some()
+        })
 }
 
 fn has_sources(value: &serde_json::Value) -> bool {
@@ -603,7 +626,7 @@ pub fn no_plugin_outlook(store: &Store) -> Option<()> {
 }
 
 /// Read local calendars and the web planner's supported Graph sources.
-fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::Calendar> {
+pub fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::Calendar> {
     let outlook = if plan.refresh_outlook && careerbrew_setup::plugins::lock_path(root).exists() {
         careerbrew_feed::sources::inventory(root)
             .ok()?
@@ -657,6 +680,22 @@ fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::Cale
         plan.refresh_outlook,
         plan.outlook_refresh_started.as_deref(),
     )
+}
+
+/// Evidence source rows in the same order as the connector picker.
+pub fn evidence_source_rows(
+    ctx: &careerbrew_vault::transfer::Context,
+) -> Option<Vec<Vec<(Canon, Canon)>>> {
+    let store = ctx.store();
+    let mut sources = source_rows(&store, &ctx.root.join("work/sources.yaml"), &["sources"])?;
+    sources.extend(source_rows(
+        &store,
+        &ctx.root.join("work/connectors.yaml"),
+        &["connectors"],
+    )?);
+    let plugins = careerbrew_setup::plugins::installed_in(ctx, true).ok()?;
+    sources.extend(plugin_source_rows(&store, &plugins)?);
+    Some(sources)
 }
 
 /// The installed plugins' source and connector rows in evidence source order.
@@ -724,25 +763,40 @@ pub fn planner_with_sources(
     at: &DateTime<FixedOffset>,
 ) -> Option<(plan::Planner, Option<Canon>)> {
     let mut sources = None;
-    let tasks = if files.tasks {
+    let tasks = if let Some(rows) = day_plan.task_rows.as_deref() {
+        plan::tasks_from_rows(rows)?
+    } else if files.tasks {
         plan::load(root)?
     } else {
         Vec::new()
     };
     let mut inputs = inputs(store, root, day_plan.day, files, cfg_inputs)?;
-    inputs.calendar = calendar(root, store, day_plan)?;
-    if !day_plan.calendar_notes && inputs.calendar.noted() {
+    inputs.calendar = match &day_plan.calendar_snapshot {
+        Some(snapshot) => snapshot.clone(),
+        None => calendar(root, store, day_plan)?,
+    };
+    if !day_plan.calendar_notes && !inputs.calendar.only_reconnect_notes() {
         return None;
     }
     inputs.growth =
         careerbrew_projects::growth::push(root, careerbrew_teacher::today(root)).ok()?;
     // Only the plan commands accept this file (`home`).
-    if root.join(PROJECTS).exists() {
+    let changed = day_plan
+        .projects
+        .as_ref()
+        .map(careerbrew_setup::value::from_canon);
+    if changed.is_some() || root.join(PROJECTS).exists() {
         let day = day_plan.day.0;
         for d in day..day + day_plan.days {
             // Only `work focus` reads the later days, and it checks them
             // itself (`week_gates_read`).
-            let gates = plan::load_gates(root, d, &inputs, day_plan.now);
+            let gates = plan::load_gates_in(
+                root,
+                d,
+                &inputs,
+                day_plan.now,
+                changed.as_ref().map(|value| &value["projects"]),
+            );
             let gates = if d == day {
                 gates?
             } else {
@@ -751,9 +805,12 @@ pub fn planner_with_sources(
             inputs.gates.insert(d, gates);
         }
         // In file order: Python gives a task to the first project that links it.
-        let every = store
-            .read_yaml(&root.join(PROJECTS), Canon::Null, false)
-            .ok()?;
+        let every = match &day_plan.projects {
+            Some(projects) => projects.clone(),
+            None => store
+                .read_yaml(&root.join(PROJECTS), Canon::Null, false)
+                .ok()?,
+        };
         plain_projects(&every)?;
         for (task, project) in careerbrew_projects::projects::task_projects(root).ok()? {
             inputs.projects.insert(task, project.as_str()?.to_string());
@@ -762,9 +819,16 @@ pub fn planner_with_sources(
             sources = Some(every);
         }
     }
-    if root.join(GOALS).exists() {
+    if root.join(GOALS).exists() || day_plan.goal_queue.is_some() {
         // After the prep gates, as `build` lists them.
-        for (d, blocks) in study_blocks(root, repo?, day_plan.day.0, day_plan.days)? {
+        for (d, blocks) in study_blocks(
+            root,
+            repo?,
+            day_plan.day.0,
+            day_plan.days,
+            day_plan.goal_queue.as_deref(),
+            day_plan.interview_loops.clone(),
+        )? {
             inputs.gates.entry(d).or_default().extend(blocks);
         }
     }
@@ -812,6 +876,18 @@ pub struct DayPlan {
     pub remote_calendars: bool,
     /// This caller can return an error after a token refresh changes connector state.
     pub refresh_outlook: bool,
+    /// Task rows staged under the Inbox decision lock for a dry rebuild.
+    pub task_rows: Option<Vec<serde_json::Value>>,
+    /// Feed rows after applying a staged Inbox rule.
+    pub feed_rows: Option<Vec<serde_json::Value>>,
+    /// A goal queue staged before it is saved.
+    pub goal_queue: Option<Vec<serde_json::Value>>,
+    /// Project file staged by an Inbox source decision.
+    pub projects: Option<Canon>,
+    /// The web interview reader for a goal with a company.
+    pub interview_loops: Option<std::rc::Rc<dyn careerbrew_teacher::seams::Loops>>,
+    /// A calendar read before a decision changes the saved records.
+    pub calendar_snapshot: Option<meetings::Calendar>,
     pub outlook_refresh_started: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 }
 
@@ -825,6 +901,12 @@ impl DayPlan {
             calendar_notes: true,
             remote_calendars: false,
             refresh_outlook: false,
+            task_rows: None,
+            feed_rows: None,
+            goal_queue: None,
+            projects: None,
+            interview_loops: None,
+            calendar_snapshot: None,
             outlook_refresh_started: None,
         }
     }

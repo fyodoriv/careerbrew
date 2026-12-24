@@ -346,6 +346,16 @@ pub fn imap(
     allowed: Option<&[String]>,
     factory: &mut ImapFactory,
 ) -> Result<Vec<Message>> {
+    Ok(imap_read(account, "12-Oct-2026", allowed, factory, resolve)?.messages)
+}
+
+fn imap_read(
+    account: &Value,
+    since: &str,
+    allowed: Option<&[String]>,
+    factory: &mut ImapFactory,
+    resolve: fn(&str) -> Result<String>,
+) -> Result<MailboxRead> {
     let host = if text(field(account, "host")).is_empty() {
         "127.0.0.1".to_owned()
     } else {
@@ -365,13 +375,13 @@ pub fn imap(
             connection.starttls(!local, if local { 0 } else { 2 })?;
         }
         connection.login(&user, &password)?;
-        let mailbox = if text(field(account, "mailbox")).is_empty() {
+        let mailbox_name = if text(field(account, "mailbox")).is_empty() {
             "INBOX".to_owned()
         } else {
             text(field(account, "mailbox"))
         };
-        connection.examine(&mailbox)?;
-        let ids = connection.search_since("12-Oct-2026")?;
+        connection.examine(&mailbox_name)?;
+        let ids = connection.search_since(since)?;
         let account_name = if text(field(account, "name")).is_empty() {
             "imap".to_owned()
         } else {
@@ -382,73 +392,143 @@ pub fn imap(
             let raw = connection.fetch_headers(id)?;
             out.push(message_from_headers(&raw, id, &account_name));
         }
-        Ok(out)
+        Ok(mailbox(out, ids.len() > 200))
     })();
     connection.logout();
     result
 }
 
-fn decode_subject(value: &str) -> String {
-    let lower = value.to_lowercase();
-    if lower.starts_with("=?utf-8?q?") && lower.ends_with("?=") {
-        let encoded = &value[10..value.len() - 2];
+pub fn scan_imap(account: &Value, since: &str, allowed: Option<&[String]>) -> Result<MailboxRead> {
+    imap_read(
+        account,
+        since,
+        allowed,
+        &mut |host, port| {
+            Ok(Box::new(NetworkImap {
+                host: host.to_owned(),
+                port,
+                starttls: false,
+                local_tls: false,
+                session: None,
+            }))
+        },
+        crate::transport::secret,
+    )
+}
+
+struct NetworkImap {
+    host: String,
+    port: u16,
+    starttls: bool,
+    local_tls: bool,
+    session: Option<imap::Session<imap::Connection>>,
+}
+
+fn imap_error() -> SourceError {
+    SourceError::new("error", "mail server did not complete the read")
+}
+
+impl NetworkImap {
+    fn session(&mut self) -> Result<&mut imap::Session<imap::Connection>> {
+        self.session.as_mut().ok_or_else(imap_error)
+    }
+}
+
+impl ImapConnection for NetworkImap {
+    fn starttls(&mut self, check_hostname: bool, _verify_mode: u8) -> Result<()> {
+        self.starttls = true;
+        self.local_tls = !check_hostname;
+        Ok(())
+    }
+
+    fn login(&mut self, user: &str, password: &str) -> Result<()> {
+        let mode = if self.starttls {
+            imap::ConnectionMode::StartTls
+        } else {
+            imap::ConnectionMode::Plaintext
+        };
+        let client = imap::ClientBuilder::new(&self.host, self.port)
+            .mode(mode)
+            .danger_skip_tls_verify(self.local_tls)
+            .connect()
+            .map_err(|error| match error {
+                imap::Error::Io(error) if error.kind() == std::io::ErrorKind::ConnectionRefused => {
+                    SourceError::new(
+                        "ConnectionRefusedError",
+                        "mail server refused the connection",
+                    )
+                }
+                _ => imap_error(),
+            })?;
+        let mut stream = client.into_inner().map_err(|_| imap_error())?;
+        stream
+            .set_read_timeout(Some(std::time::Duration::from_secs(30)))
+            .map_err(|_| imap_error())?;
+        self.session = Some(
+            imap::Client::new(stream)
+                .login(user, password)
+                .map_err(|_| imap_error())?,
+        );
+        Ok(())
+    }
+
+    fn examine(&mut self, mailbox: &str) -> Result<()> {
+        self.session()?.examine(mailbox).map_err(|_| imap_error())?;
+        Ok(())
+    }
+
+    fn search_since(&mut self, day: &str) -> Result<Vec<String>> {
+        let mut ids = self
+            .session()?
+            .search(format!("(SINCE {day})"))
+            .map_err(|_| imap_error())?
+            .into_iter()
+            .collect::<Vec<_>>();
+        ids.sort_unstable();
+        Ok(ids.into_iter().map(|id| id.to_string()).collect())
+    }
+
+    fn fetch_headers(&mut self, id: &str) -> Result<String> {
+        let response = self
+            .session()?
+            .fetch(
+                id,
+                "(BODY.PEEK[HEADER.FIELDS (MESSAGE-ID FROM SUBJECT DATE)])",
+            )
+            .map_err(|_| imap_error())?;
         let mut bytes = Vec::new();
-        let raw = encoded.as_bytes();
-        let mut index = 0;
-        while index < raw.len() {
-            match raw[index] {
-                b'_' => {
-                    bytes.push(b' ');
-                    index += 1;
-                }
-                b'=' if index + 2 < raw.len() => {
-                    let hex = std::str::from_utf8(&raw[index + 1..index + 3]).unwrap_or("");
-                    match u8::from_str_radix(hex, 16) {
-                        Ok(byte) => bytes.push(byte),
-                        Err(_) => bytes.push(raw[index]),
-                    }
-                    index += 3;
-                }
-                byte => {
-                    bytes.push(byte);
-                    index += 1;
-                }
+        for message in response.iter() {
+            if let Some(header) = message.header() {
+                bytes.extend_from_slice(header);
             }
         }
-        String::from_utf8(bytes).unwrap_or_else(|_| value.to_owned())
-    } else {
-        value.to_owned()
+        Ok(String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    fn logout(&mut self) {
+        if let Some(mut session) = self.session.take() {
+            let _ = session.logout();
+        }
     }
 }
 
 fn message_from_headers(raw: &str, fallback: &str, account: &str) -> Message {
-    let mut id = None;
-    let mut sender = None;
-    let mut subject = None;
-    let mut received = None;
-    for line in raw.lines() {
-        if let Some((name, value)) = line.split_once(':') {
-            let value = value.trim();
-            match name.to_ascii_lowercase().as_str() {
-                "message-id" => id = Some(value.to_owned()),
-                "from" => {
-                    let address = value
-                        .rsplit_once('<')
-                        .and_then(|(_, rest)| rest.split_once('>').map(|(address, _)| address))
-                        .unwrap_or(value);
-                    sender = Some(address.to_lowercase());
-                }
-                "subject" => subject = Some(decode_subject(value)),
-                "date" => received = Some(value.to_owned()),
-                _ => {}
-            }
-        }
-    }
+    use mailparse::MailHeaderMap;
+
+    let (headers, _) = mailparse::parse_headers(raw.as_bytes()).unwrap_or_default();
+    let sender = headers
+        .get_first_header("From")
+        .and_then(|header| mailparse::addrparse_header(header).ok())
+        .and_then(|addresses| addresses.extract_single_info())
+        .map(|info| info.addr.to_lowercase())
+        .unwrap_or_default();
     Message {
-        id: id.unwrap_or_else(|| fallback.to_owned()),
-        sender: sender.unwrap_or_default(),
-        subject: subject.unwrap_or_default(),
-        received: received.unwrap_or_default(),
+        id: headers
+            .get_first_value("Message-ID")
+            .unwrap_or_else(|| fallback.to_owned()),
+        sender,
+        subject: headers.get_first_value("Subject").unwrap_or_default(),
+        received: headers.get_first_value("Date").unwrap_or_default(),
         account: account.to_owned(),
     }
 }

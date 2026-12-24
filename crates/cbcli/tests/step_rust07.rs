@@ -40,6 +40,31 @@ fn init_skips_files_that_are_already_there() {
 }
 
 #[test]
+fn init_keeps_existing_links_and_directories_at_example_paths() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "init-keeps-existing-paths",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("my-mail.yaml", "synthetic: kept\n"),
+            ("work/sources.yaml/local.txt", "keep this note\n"),
+        ],
+    });
+    let snapshot = home._dir.path().join("snap").join("data");
+    std::os::unix::fs::symlink("my-mail.yaml", snapshot.join("mail.yaml")).unwrap();
+    assert!(assert_same(&home, &["init"], true, "init keeps paths"));
+    assert_eq!(
+        fs::read_link(home.data.join("mail.yaml")).unwrap(),
+        std::path::Path::new("my-mail.yaml")
+    );
+    assert_eq!(
+        fs::read(home.data.join("work/sources.yaml/local.txt")).unwrap(),
+        b"keep this note\n"
+    );
+}
+
+#[test]
 fn init_matches_python_on_a_corporate_machine() {
     strict(NOW);
     let home = prepare_setup(&Setup {
@@ -318,6 +343,86 @@ fn machine_set_corporate_preserves_a_used_work_home() {
     );
 }
 
+#[test]
+fn corporate_transition_checks_report_paths_before_cleanup() {
+    strict(NOW);
+    let files = &[
+        (".plaintext", ""),
+        ("machine.yaml", "role: personal\n"),
+        ("profile.yaml", "name: Synthetic Person\n"),
+        ("jobs/.DS_Store", "synthetic folder metadata"),
+        ("out/reports/archive/kept.md", "saved note\n"),
+    ];
+    let home = prepare_setup(&Setup {
+        id: "corporate-check-reports-first",
+        cli: &[],
+        files,
+    });
+    // Python discovers the nested report directory after cleaning the job
+    // folders. Rust stops first and leaves every record in place.
+    let got = observe(&home, &["machine", "set", "corporate"], &Side::Native);
+    assert_eq!(got.code, Some(2), "{got:?}");
+    assert!(got
+        .stdout
+        .contains("a job-hunt report path is not a regular file"));
+    for (name, content) in files {
+        assert_eq!(fs::read(home.data.join(name)).unwrap(), content.as_bytes());
+    }
+}
+
+#[test]
+fn selecting_a_team_preserves_structured_settings_and_decimals() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "team-with-decimal-settings",
+        cli: &[&["plugin", "add", "~/team-plugin"]],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "retention: {ratio: 0.5, labels: [work, notes]}\n",
+            ),
+            (
+                concat!("../home", "/team-plugin/careerbrew-plugin.yaml"),
+                "name: team-plugin\nversion: '1'\nteam_settings: teams.yaml\n",
+            ),
+            (
+                concat!("../home", "/team-plugin/teams.yaml"),
+                "default-team: {work_end: '16:30'}\n",
+            ),
+        ],
+    });
+    assert_same(
+        &home,
+        &["settings", "team", "default-team"],
+        true,
+        "structured team settings",
+    );
+    let saved = std::fs::read_to_string(home.data.join("settings.yaml")).unwrap();
+    assert!(saved.contains("ratio: 0.5"));
+}
+
+#[test]
+fn corporate_transition_removes_only_sample_files_and_derived_reports() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "machine-set-initialized-home",
+        cli: &[&["init"]],
+        files: &[
+            (".plaintext", ""),
+            ("work/note.md", "keep this note\n"),
+            ("out/strategy.md", "synthetic generated strategy\n"),
+            ("out/reports/preview.html", "synthetic generated report\n"),
+            ("out/keep.md", "keep this file\n"),
+        ],
+    });
+    assert!(machine_set(&home, &["machine", "set", "corporate"], true));
+    assert!(!home.data.join("out/reports/preview.html").exists());
+    assert!(!home.data.join("out/strategy.md").exists());
+    assert!(home.data.join("out/keep.md").is_file());
+    assert!(home.data.join("work/note.md").is_file());
+}
+
 /// Negative controls: two labels give different files, an invalid role is
 /// refused by the argument reader, and a refusal writes nothing.
 #[test]
@@ -347,10 +452,13 @@ fn machine_set_negative_controls() {
         cli: &[],
         files: &[(".plaintext", ""), ("jobs/note.md", "keep")],
     });
-    common::assert_refused_unwritten(
-        &used,
-        &["machine", "set", "corporate"],
-        "job data needs a cleanup decision",
+    let args = ["machine", "set", "corporate"];
+    assert!(machine_set(&used, &args, true));
+    let denied = observe(&used, &args, &Side::Native);
+    assert_eq!(denied.code, Some(2));
+    assert_eq!(
+        std::fs::read(used.data.join("jobs/note.md")).unwrap(),
+        b"keep"
     );
 }
 
@@ -500,7 +608,7 @@ fn replay_and_evidence_counts_redact_existing_plugin_terms() {
 }
 
 #[test]
-fn split_leaves_plugin_evidence_and_private_files_to_python() {
+fn split_moves_local_plugin_evidence_into_the_private_store() {
     strict(NOW);
     let h = prepare_setup(&Setup {
         id: "split-plugin-file",
@@ -520,13 +628,143 @@ fn split_leaves_plugin_evidence_and_private_files_to_python() {
     let source = h.home.join("src/sources.yaml");
     restore(&h);
     let before = std::fs::read(&source).unwrap();
-    for args in [
-        &["machine", "split-plugin-evidence"][..],
-        &["machine", "split-plugin-evidence", "--dry-run"],
-    ] {
-        assert_refused_unwritten(&h, args, "plugin evidence");
-        assert_eq!(std::fs::read(&source).unwrap(), before);
-    }
+    assert!(split(&h, true, true));
+    assert_eq!(std::fs::read(&source).unwrap(), before);
+    assert!(!h.data.join("work/sources.yaml").exists());
+    let args = ["machine", "split-plugin-evidence"];
+    let run = |side| {
+        let got = observe(&h, &args, side);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        assert!(!got.stdout.contains("~/example"), "{got:?}");
+        let shared = std::fs::read_to_string(&source).unwrap();
+        assert!(shared.contains("sources: []"), "{shared}");
+        let private = std::fs::read_to_string(h.data.join("work/sources.yaml")).unwrap();
+        assert!(private.contains("~/example"), "{private}");
+        (got, shared)
+    };
+    assert_eq!(run(&Side::Native), run(&Side::Python));
+}
+
+#[test]
+fn split_moves_several_local_evidence_files_in_one_install() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "split-multiple-evidence-files",
+        cli: &[&["plugin", "add", "~/src"]],
+        files: &[
+            (".plaintext", ""),
+            (
+                concat!("../ho", "me/src/careerbrew-plugin.yaml"),
+                "name: samplekit\nversion: '1'\nprovides: {evidence_sources: [sources.yaml, tools.yaml]}\n",
+            ),
+            (
+                concat!("../ho", "me/src/sources.yaml"),
+                "sources: [{kind: git, path: '~/example'}]\n",
+            ),
+            (
+                concat!("../ho", "me/src/tools.yaml"),
+                "sources: [{kind: git, path: '~/example'}]\nconnectors: [{kind: jira, user: synthetic}]\n",
+            ),
+        ],
+    });
+    assert!(split(&h, true, true));
+    let run = |side| {
+        let got = observe(&h, &["machine", "split-plugin-evidence"], side);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        assert!(got
+            .stdout
+            .contains("evidence sources work collect reads: 3 -> 2"));
+        let edited = ["sources.yaml", "tools.yaml"]
+            .map(|file| fs::read(h.home.join("src").join(file)).unwrap());
+        (got, edited)
+    };
+    assert_eq!(run(&Side::Native), run(&Side::Python));
+
+    // Python moves the source's records and reinstalls over the edited copy.
+    let saved = h._dir.path().join("snap").join("data");
+    let installed = saved.join("plugins/samplekit/tools.yaml");
+    let edited = b"connectors: [{kind: jira, user: another-synthetic-user}]\n";
+    fs::write(&installed, edited).unwrap();
+    assert!(split(&h, true, true));
+    assert!(split(&h, false, true));
+}
+
+#[test]
+fn split_moves_evidence_from_two_local_plugins() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "split-two-local-plugins",
+        cli: &[
+            &["plugin", "add", "~/first-source"],
+            &["plugin", "add", "~/second-source"],
+        ],
+        files: &[
+            (".plaintext", ""),
+            (
+                concat!("../ho", "me/first-source/careerbrew-plugin.yaml"),
+                "name: first-demo\nversion: '1'\nprovides: {evidence_sources: source.yaml}\n",
+            ),
+            (
+                concat!("../ho", "me/first-source/source.yaml"),
+                "sources: [{kind: git, path: '~/example'}]\n",
+            ),
+            (
+                concat!("../ho", "me/second-source/careerbrew-plugin.yaml"),
+                "name: second-demo\nversion: '1'\nprovides: {evidence_sources: source.yaml}\n",
+            ),
+            (
+                concat!("../ho", "me/second-source/source.yaml"),
+                "connectors: [{kind: jira, user: synthetic}]\n",
+            ),
+        ],
+    });
+    assert!(split(&home, true, true));
+    let run = |side| {
+        let got = observe(&home, &["machine", "split-plugin-evidence"], side);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        let edited = ["first-source", "second-source"]
+            .map(|folder| fs::read(home.home.join(folder).join("source.yaml")).unwrap());
+        (got, edited)
+    };
+    assert_eq!(run(&Side::Native), run(&Side::Python));
+}
+
+#[test]
+fn split_reports_remote_evidence_without_a_local_checkout() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "split-remote-plugin-evidence",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"remote-demo":{"name":"remote-demo","version":"1","origin":"plugin:remote-demo","source":"https://example.com/plugin.git","local_path":null}}}"#,
+            ),
+            (
+                "plugins/remote-demo/careerbrew-plugin.yaml",
+                "name: remote-demo\nversion: '1'\nprovides: {evidence_sources: [team.yaml, work.yaml]}\n",
+            ),
+            (
+                "plugins/remote-demo/team.yaml",
+                "sources: [{kind: git, path: /synthetic/shared}]\n",
+            ),
+            (
+                "plugins/remote-demo/work.yaml",
+                "sources: [{kind: git, path: '~/example'}]\nconnectors: [{kind: jira}]\n",
+            ),
+        ],
+    });
+    assert!(split(&home, true, true));
+    assert!(split(&home, false, true));
+    let got = observe(&home, &["machine", "split-plugin-evidence"], &Side::Native);
+    assert_eq!(got.code, Some(1), "{got:?}");
+    assert!(got.stdout.contains("skip  plugin remote-demo work.yaml"));
+    assert!(got
+        .stdout
+        .contains("evidence sources work collect reads: 3 -> 3"));
+    assert!(!got.stdout.contains("~/example"));
+    assert!(!home.data.join("work/sources.yaml").exists());
 }
 
 /// Every case where Python could install, deploy, fail or count otherwise
@@ -793,9 +1031,8 @@ fn plugin_refresh_keeps_a_sealed_lock_and_default_permissions() {
 
 #[test]
 fn plugin_refresh_refuses_before_writes() {
-    for case in [
-        "missing", "renamed", "commands", "link", "edited", "managed",
-    ] {
+    // An edited installed copy is replaced; `step_plugin_init` compares it.
+    for case in ["missing", "renamed", "commands", "link", "managed"] {
         let home = refresh_home();
         let snap = home._dir.path().join("snap");
         let source = snap.join("home/src");
@@ -809,10 +1046,6 @@ fn plugin_refresh_refuses_before_writes() {
             )
             .unwrap(),
             "link" => std::os::unix::fs::symlink("notes-b", source.join("link")).unwrap(),
-            "edited" => {
-                std::fs::write(snap.join("data/plugins/synth-plugin/.hidden"), "local edit")
-                    .unwrap()
-            }
             "managed" => {
                 std::fs::create_dir_all(snap.join("data/agentbrew")).unwrap();
                 std::fs::write(snap.join("data/agentbrew/Agentfile.yaml"), "commands: []\n")
@@ -1354,6 +1587,52 @@ fn signed_plugin_release_add_refresh_and_update_match_python() {
     ] {
         assert!(assert_same(&signed, args, true, "signed release install"));
     }
+    // A Finder file makes the installed copy differ; the release replaces it.
+    let copy = signed._dir.path().join("snap/records/plugins/demo");
+    std::fs::write(copy.join(".DS_Store"), "synthetic finder file\n").unwrap();
+    for args in [
+        &["plugin", "refresh"][..],
+        &["plugin", "update", "demo", "v1"],
+    ] {
+        assert!(assert_same(&signed, args, true, "edited release copy"));
+    }
+}
+
+#[test]
+fn signed_update_preserves_another_installed_plugin() {
+    strict(NOW);
+    let mut home = signed_home::snapshot(true);
+    home.path.push_str(":/usr/bin:/bin");
+    let source = home
+        ._dir
+        .path()
+        .join("snap")
+        .join("home")
+        .join("other-source");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: other-demo\nversion: '1'\n",
+    )
+    .unwrap();
+    let source = home.home.join("other-source");
+    let run = |side| {
+        restore(&home);
+        let add = observe_current(
+            &home,
+            &["plugin", "add", source.to_str().unwrap()],
+            &Side::Python,
+        );
+        assert_eq!(add.code, Some(0), "{add:?}");
+        let got = observe_current(&home, &["plugin", "update", "demo", "v1"], side);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        assert!(home
+            .data
+            .join("plugins/other-demo/careerbrew-plugin.yaml")
+            .is_file());
+        got
+    };
+    assert_eq!(run(&Side::Native), run(&Side::Python));
 }
 
 #[test]
@@ -1460,7 +1739,7 @@ fn missing_installed_manifest_hands_removal_over_before_writing() {
 fn new_user_hands_over_an_unsupported_ladder_before_writing() {
     strict(NOW);
     let home = prepare_setup(&Setup {
-        id: "new-user-float-preflight",
+        id: "new-user-malformed-ladder",
         cli: &[],
         files: &[
             (".plaintext", ""),
@@ -1470,7 +1749,7 @@ fn new_user_hands_over_an_unsupported_ladder_before_writing() {
             ("plugins/second/careerbrew-plugin.yaml", "name: second\nversion: '1'\n"),
             (
                 "ladders/demo.yaml",
-                "id: demo\nname: Demo\nlevels: [senior]\ncompetencies:\n- id: delivery\n  name: Delivery\n  weight: 0.5\n  signals: []\n  expect: {senior: synthetic}\n",
+                "id: demo\nname: Demo\nlevels: [senior]\ncompetencies:\n- id: delivery\n  name: Delivery\n  signals: []\n  expect: {senior: synthetic}\n",
             ),
         ],
     });
@@ -1488,4 +1767,50 @@ fn new_user_hands_over_an_unsupported_ladder_before_writing() {
         ],
         "non-native ladder",
     );
+}
+
+/// One local plugin whose source or installed copy changed after the install.
+fn split_after(id: &'static str, change: fn(&std::path::Path, &std::path::Path)) {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    let saved = home._dir.path().join("snap");
+    let source = saved.join("home/shared");
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: shared\nversion: '1'\nprovides: {evidence_sources: evidence.yaml}\n",
+    )
+    .unwrap();
+    std::fs::write(source.join("evidence.yaml"), SOURCES).unwrap();
+    let folder = home.home.join("shared");
+    common::restore(&home);
+    let args = ["plugin", "add", folder.to_str().unwrap()];
+    let done = common::observe_current(&home, &args, &common::Side::Python);
+    assert_eq!(done.code, Some(0), "{done:?}");
+    // Keep the installed state as the home every comparison starts from.
+    let live = home.home.parent().unwrap();
+    std::fs::remove_dir_all(&saved).unwrap();
+    common::copy_tree(live, &saved);
+    change(&source, &saved.join("data/plugins/shared"));
+    assert!(split(&home, true, true));
+    assert!(split(&home, false, true));
+}
+
+#[test]
+fn split_after_a_source_edit_matches_python() {
+    split_after("split-source-edit", |source, _| {
+        let text = format!("{SOURCES}- kind: gh\n  repo: example/second\n");
+        std::fs::write(source.join("evidence.yaml"), text).unwrap();
+    });
+}
+
+#[test]
+fn split_over_a_finder_file_matches_python() {
+    split_after("split-finder-file", |_, copy| {
+        std::fs::write(copy.join(".DS_Store"), "synthetic finder file\n").unwrap();
+    });
 }

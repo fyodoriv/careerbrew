@@ -1254,6 +1254,7 @@ fn standup_report(
         return None;
     }
     let updated = assembly::updated(
+        &ctx.root,
         match saved.get("saved_at") {
             None | Some(Value::Null) => "",
             Some(v) => v.as_str()?,

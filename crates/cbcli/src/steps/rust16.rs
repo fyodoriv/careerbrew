@@ -88,19 +88,21 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ctx.terminal_write()?;
     }
     let started = std::time::Instant::now();
+    let promise_write = name.starts_with("work.promise.");
     let checked_loop = name == "day.loop"
         && matches!(
             args.text("action"),
             Some("status" | "add" | "stop" | "pass")
         );
     let checked_plugin = checked_loop
-        || name.starts_with("work.promise.")
+        || promise_write
         || matches!(
             name,
             "day.wrap" | "day.suggest" | "day.suggestions" | "day.accept-all" | "day.dismiss-all"
         );
     if checked_plugin && ctx.plugins_present() {
-        if ctx.incomplete_feed_plugins() {
+        // A lock with no plugin folder: a promise write stays with Python.
+        if ctx.incomplete_feed_plugins() || (promise_write && !ctx.root.join("plugins").is_dir()) {
             return None;
         }
         careerbrew_setup::plugins::effective_policy()
@@ -114,17 +116,23 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         name,
         "work.promise.done" | "work.promise.dropped" | "work.promise.step"
     ) {
-        ctx.terminal_write_with_plugins()?;
+        ctx.terminal_write()?;
     }
     if matches!(name, "day.history" | "day.wrap" | "day.next" | "day.plan")
         && super::rust28c::plugin_folder_missing(ctx)
     {
         return None;
     }
-    if !checked_plugin
-        && !matches!(name, "day.handoff" | "day.next" | "day.plan")
-        && ctx.plugins_grant_business()
-    {
+    let uses_visibility = matches!(
+        name,
+        "day.question.list"
+            | "day.question.close"
+            | "day.history"
+            | "day.handoff"
+            | "day.plan"
+            | "day.next"
+    );
+    if !checked_plugin && !uses_visibility && ctx.plugins_grant_business() {
         return None;
     }
     if matches!(name, "day.next" | "day.plan") {
@@ -752,7 +760,7 @@ fn public_json(q: &Value, out: &mut String) -> Option<()> {
 }
 
 fn question_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let show = ctx.shows_business()?;
+    let show = ctx.business_visibility()?;
     // Python cannot print stored text where stdout is not UTF-8.
     if show && !super::unowned::utf8_stdout() {
         return None;
@@ -766,9 +774,7 @@ fn question_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             .ok()?;
     let mut stdout = String::new();
     if args.flag("json") && show && !rows.is_empty() {
-        return include_closed
-            .then(|| question_history_json(root, &rows))
-            .flatten();
+        return question_history_json(root, &rows);
     }
     if args.flag("json") {
         stdout.push_str("{\"questions\": [");
@@ -813,12 +819,12 @@ fn question_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 /// The owner's JSON keeps the persisted field order, then adds the day and age.
-fn question_history_json(root: &Path, rows: &[Value]) -> Option<Outcome> {
+pub(super) fn question_view_records(root: &Path, rows: &[Value]) -> Option<Vec<Canon>> {
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     let mut days = std::collections::BTreeMap::new();
-    let mut stdout = String::from("{\"questions\": [");
-    for (index, row) in rows.iter().enumerate() {
+    let mut records = Vec::with_capacity(rows.len());
+    for row in rows {
         let day = row.get("day")?.as_str()?;
         let saved = match days.entry(day) {
             std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
@@ -857,10 +863,18 @@ fn question_history_json(root: &Path, rows: &[Value]) -> Option<Outcome> {
         if !plain_canon(&record) || careerbrew_setup::value::from_canon(&record) != *row {
             return None;
         }
+        records.push(record);
+    }
+    Some(records)
+}
+
+fn question_history_json(root: &Path, rows: &[Value]) -> Option<Outcome> {
+    let mut stdout = String::from("{\"questions\": [");
+    for (index, record) in question_view_records(root, rows)?.iter().enumerate() {
         if index != 0 {
             stdout.push_str(", ");
         }
-        canon_json(&record, &mut stdout)?;
+        canon_json(record, &mut stdout)?;
     }
     stdout.push_str("]}\n");
     Some(out(stdout, 0))
@@ -958,7 +972,7 @@ pub(super) fn plain_canon(value: &Canon) -> bool {
 /// `json.dumps(value)` (default separators, `ensure_ascii`) of a value
 /// `plain_canon` accepts, with each map's keys in stored order, as
 /// `json.loads` keeps them.
-fn canon_json(value: &Canon, out: &mut String) -> Option<()> {
+pub(super) fn canon_json(value: &Canon, out: &mut String) -> Option<()> {
     match value {
         Canon::List(items) => {
             out.push('[');
@@ -1678,7 +1692,7 @@ type DayRow<'a> = (&'a str, usize, [i64; 3], i64);
 
 fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Where business data shows, each step keeps its own name.
-    let show = ctx.shows_business()?;
+    let show = ctx.business_visibility()?;
     // Python cannot print stored text where stdout is not UTF-8.
     if show && !super::unowned::utf8_stdout() {
         return None;
@@ -3564,7 +3578,7 @@ fn handoff_promise_done(
     path: &Path,
     name: &str,
 ) -> Option<Outcome> {
-    ctx.terminal_write_with_plugins()?;
+    ctx.terminal_write()?;
     let files = promise_files(ctx)?;
     if matches!(promise_record(&files.projects, name), Err(None)) {
         return None;

@@ -288,6 +288,10 @@ pub fn rules(root: &Path) -> Result<Vec<Value>> {
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
+    rules_from(&own)
+}
+
+pub fn rules_from(own: &[Value]) -> Result<Vec<Value>> {
     let mut out = Vec::new();
     for (index, raw) in own.iter().enumerate() {
         let mut rule = check_rule(raw, &format!("work/feed-rules.yaml rule {}", index + 1))?;
@@ -1201,50 +1205,84 @@ fn add_lines_inner(
     Ok(result)
 }
 
+pub struct Retriage {
+    rows: BTreeMap<String, Value>,
+    originals: BTreeMap<String, Value>,
+    pub seen: usize,
+    pub changed: usize,
+}
+
+impl Retriage {
+    pub fn rows(&self) -> Vec<Value> {
+        ordered_rows(&self.rows)
+    }
+
+    pub fn originals(&self) -> Vec<Value> {
+        ordered_rows(&self.originals)
+    }
+}
+
+fn ordered_rows(values: &BTreeMap<String, Value>) -> Vec<Value> {
+    let mut rows = values.values().cloned().collect::<Vec<_>>();
+    rows.sort_by_key(|row| (text(field(row, "at")), text(field(row, "id"))));
+    rows
+}
+
+/// Compute the feed under the caller's feed lock, without replacing its files.
+pub fn prepare_retriage(root: &Path, rule_list: &[Value]) -> Result<Retriage> {
+    let team_rows = roster(root)?;
+    let mut rows = load(root)?
+        .into_iter()
+        .map(|row| (text(field(&row, "id")), row))
+        .collect::<BTreeMap<_, _>>();
+    let originals = originals(root)?;
+    let mut seen = 0usize;
+    let mut changed = 0usize;
+    for (id, original) in &originals {
+        let Some(old) = rows.get(id).cloned() else {
+            continue;
+        };
+        seen += 1;
+        let mut item = Map::new();
+        for key in FACT_KEYS {
+            item.insert((*key).into(), old.get(*key).cloned().unwrap_or(Value::Null));
+        }
+        item.insert("text".into(), json!(text(field(original, "text"))));
+        item.insert(
+            "personal".into(),
+            json!(text(field(&old, "personal_by")) == "source"),
+        );
+        let mut row = analyze(
+            &Value::Object(item),
+            rule_list,
+            old.get("origin").and_then(Value::as_str).unwrap_or("user"),
+            old.get("marked").and_then(Value::as_bool),
+            &team_rows,
+        );
+        keep_old(&mut row, Some(&old));
+        if row != old {
+            rows.insert(id.clone(), row);
+            changed += 1;
+        }
+    }
+    Ok(Retriage {
+        rows,
+        originals,
+        seen,
+        changed,
+    })
+}
+
 pub fn retriage(root: &Path) -> Result<Value> {
     let rule_list = rules(root)?;
-    let team_rows = roster(root)?;
     let (seen, changed) = careerbrew_vault::lock::with_exact_lock(
         &feed_dir(root).join(".lock"),
         || -> Result<(usize, usize)> {
-            let mut rows = load(root)?
-                .into_iter()
-                .map(|row| (text(field(&row, "id")), row))
-                .collect::<BTreeMap<_, _>>();
-            let originals = originals(root)?;
-            let mut seen = 0usize;
-            let mut changed = 0usize;
-            for (id, original) in &originals {
-                let Some(old) = rows.get(id).cloned() else {
-                    continue;
-                };
-                seen += 1;
-                let mut item = Map::new();
-                for key in FACT_KEYS {
-                    item.insert((*key).into(), old.get(*key).cloned().unwrap_or(Value::Null));
-                }
-                item.insert("text".into(), json!(text(field(original, "text"))));
-                item.insert(
-                    "personal".into(),
-                    json!(text(field(&old, "personal_by")) == "source"),
-                );
-                let mut row = analyze(
-                    &Value::Object(item),
-                    &rule_list,
-                    old.get("origin").and_then(Value::as_str).unwrap_or("user"),
-                    old.get("marked").and_then(Value::as_bool),
-                    &team_rows,
-                );
-                keep_old(&mut row, Some(&old));
-                if row != old {
-                    rows.insert(id.clone(), row);
-                    changed += 1;
-                }
+            let plan = prepare_retriage(root, &rule_list)?;
+            if plan.changed > 0 {
+                save(root, &plan.rows, &plan.originals)?;
             }
-            if changed > 0 {
-                save(root, &rows, &originals)?;
-            }
-            Ok((seen, changed))
+            Ok((plan.seen, plan.changed))
         },
     )??;
     emit(

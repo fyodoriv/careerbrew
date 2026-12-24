@@ -227,7 +227,7 @@
       "served": true,
       "start": "58b82ffc4741b4534688275439c9ab7f557524736353e89decde4f330c7e27bb"
     },
-    "machine_ready_refuses_what_it_cannot_match#0": {
+    "machine_ready_ignores_hidden_notes_outside_the_ladder_pattern#0": {
       "args": [
         "machine",
         "ready"

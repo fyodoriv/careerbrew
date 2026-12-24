@@ -6,8 +6,8 @@ use crate::career_ops::{
 };
 use crate::clock::py_now_utc;
 use crate::stored::{
-    ascii_fold, float_repr, get, j_write, pairs, pct, plain_path, py_round, score_of, text_or,
-    unique, J,
+    float_repr, get, j_write, pairs, pct, plain_path, py_round, py_text, score_of, text_or, unique,
+    J,
 };
 use crate::when;
 use careerbrew_vault::atomic::StoreError;
@@ -32,11 +32,6 @@ pub(crate) struct Report {
     pub advertised_comp: Option<String>,
 }
 
-fn key(name: &str) -> Option<String> {
-    (name.is_ascii() && !name.chars().any(|c| ('\u{1c}'..='\u{1f}').contains(&c)))
-        .then(|| company_key(name))
-}
-
 // The strategy ranks reports on a 100-point scale.
 fn report_score(file: &ReportFile) -> Option<Option<f64>> {
     Some(file.score()?.map(|value| py_round(value * 20.0, 1)))
@@ -50,14 +45,11 @@ pub(crate) fn reports(root: &Path, files: Vec<ReportFile>) -> Option<Vec<Report>
         for line in file.text.lines().take(40) {
             if let Some(value) = line.strip_prefix("**URL:**").filter(|s| !s.is_empty()) {
                 url = value.trim().to_owned();
-                // Python parses the port even with no liveness records.
-                let authority = url
-                    .split_once("://")
-                    .map(|(_, tail)| tail.split(['/', '?', '#']).next().unwrap_or(""));
-                if url.is_empty()
-                    || url.contains(['[', ']', '\t'])
-                    || authority.is_some_and(|host| !host.is_ascii() || host.contains(':'))
-                {
+                // Python parses the HTTP port even with no liveness records.
+                let http = url.split_once("://").is_some_and(|(scheme, _)| {
+                    scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")
+                });
+                if url.is_empty() || url.contains('\t') || (http && url_key(&url).is_none()) {
                     return None;
                 }
             }
@@ -65,7 +57,7 @@ pub(crate) fn reports(root: &Path, files: Vec<ReportFile>) -> Option<Vec<Report>
         let (location, advertised_comp) = report_summary(&file.text);
         rows.push(Report {
             id: file.id,
-            key: key(&file.company)?,
+            key: company_key(&file.company),
             company: file.company,
             title: file.title,
             want,
@@ -86,25 +78,32 @@ pub(crate) fn reports(root: &Path, files: Vec<ReportFile>) -> Option<Vec<Report>
                 continue;
             }
             let mut fields = line.split('\t');
-            let url = url_key(fields.next()?.trim())?;
-            let stamp = fields.next()?.trim();
-            let (date, offset) = when::parse(stamp).ok()?;
-            // Python only accepts a date or full seconds with an optional offset.
+            let raw_url = fields.next().unwrap_or_default().trim();
+            if raw_url.is_empty() || !raw_url.contains("://") {
+                continue;
+            }
+            let url = url_key(raw_url)?;
+            let stamp = fields.next().unwrap_or_default().trim();
+            let expired = match fields.next() {
+                Some("expired") => true,
+                Some("active") => false,
+                _ => continue,
+            };
+            // Career-ops liveness uses a date or whole seconds with an
+            // optional numeric offset. Other records do not give a verdict.
             if stamp.starts_with("0000")
                 || !matches!(stamp.len(), 10 | 19 | 25)
                 || (stamp.len() > 10 && stamp.as_bytes()[10] != b'T')
                 || (stamp.len() == 25 && stamp.as_bytes()[22] != b':')
             {
-                return None;
+                continue;
             }
+            let Ok((date, offset)) = when::parse(stamp) else {
+                continue;
+            };
             let at = match offset {
                 Some(offset) => when::fixed(date, offset),
                 None => when::attach(date, when::zone(&crate::clock::zone_name(root)?).ok()?),
-            };
-            let expired = match fields.next()? {
-                "expired" => true,
-                "active" => false,
-                _ => return None,
             };
             if verdicts.get(&url).is_none_or(|(old, _)| *old <= at) {
                 verdicts.insert(url, (at, expired));
@@ -172,25 +171,101 @@ pub fn scored_companies(root: &Path) -> Option<Vec<(String, f64)>> {
     )
 }
 
-fn url_key(url: &str) -> Option<String> {
-    let rest = url
-        .strip_prefix("https://")
-        .or_else(|| url.strip_prefix("http://"))?;
-    let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
-    if host.is_empty()
-        || !host
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b".-".contains(&b))
-        || host.ends_with('.')
-        || path.contains(['?', '#'])
-    {
+#[derive(Eq, Ord, PartialEq, PartialOrd)]
+struct PostingUrlKey {
+    host: String,
+    port: Option<u16>,
+    path: String,
+    query: Vec<(String, String)>,
+}
+
+fn url_key(url: &str) -> Option<PostingUrlKey> {
+    let (scheme, rest) = url.split_once("://")?;
+    if !scheme.eq_ignore_ascii_case("https") && !scheme.eq_ignore_ascii_case("http") {
         return None;
     }
-    Some(format!(
-        "{}/{}",
-        host.to_ascii_lowercase(),
-        path.strip_suffix('/').unwrap_or(path)
-    ))
+    let rest = rest.split_once('#').map_or(rest, |(location, _)| location);
+    let (location, query) = rest.split_once('?').unwrap_or((rest, ""));
+    let (authority, path) = location.split_once('/').unwrap_or((location, ""));
+    let authority = authority.rsplit('@').next()?;
+    let (host, port) = if let Some(bracketed) = authority.strip_prefix('[') {
+        let (host, tail) = bracketed.split_once(']')?;
+        host.parse::<std::net::Ipv6Addr>().ok()?;
+        let port = if tail.is_empty() {
+            ""
+        } else {
+            tail.strip_prefix(':')?
+        };
+        (host, port)
+    } else {
+        let (host, port) = authority.split_once(':').unwrap_or((authority, ""));
+        if host.is_empty()
+            || !host
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b".-".contains(&b))
+        {
+            return None;
+        }
+        let host = if host.ends_with("..") {
+            host
+        } else {
+            host.strip_suffix('.').unwrap_or(host)
+        };
+        (host, port)
+    };
+    let port = if port.is_empty() {
+        None
+    } else {
+        if !port.bytes().all(|digit| digit.is_ascii_digit()) {
+            return None;
+        }
+        Some(port.parse::<u16>().ok()?).filter(|port| *port != 0)
+    };
+    let decode = |field: &str| {
+        percent_encoding::percent_decode_str(&field.replace('+', " "))
+            .decode_utf8_lossy()
+            .into_owned()
+    };
+    let mut query = query
+        .split('&')
+        .filter(|part| !part.is_empty())
+        .map(|part| {
+            let (key, value) = part.split_once('=').unwrap_or((part, ""));
+            (decode(key), decode(value))
+        })
+        .filter(|(key, _)| {
+            let key = key.to_ascii_lowercase();
+            !key.starts_with("utm_")
+                && !matches!(
+                    key.as_str(),
+                    "gh_src"
+                        | "fbclid"
+                        | "gclid"
+                        | "mc_cid"
+                        | "mc_eid"
+                        | "igshid"
+                        | "_hsenc"
+                        | "_hsmi"
+                        | "trk"
+                        | "trackingid"
+                        | "msclkid"
+                        | "gbraid"
+                        | "wbraid"
+                        | "yclid"
+                        | "ttclid"
+                        | "twclid"
+                        | "li_fat_id"
+                        | "mkt_tok"
+                )
+        })
+        .collect::<Vec<_>>();
+    query.sort();
+    Some(PostingUrlKey {
+        host: host.to_ascii_lowercase(),
+        port,
+        path: path.strip_suffix('/').unwrap_or(path).to_owned(),
+        query,
+    })
 }
 
 struct Application {
@@ -210,7 +285,7 @@ fn tracker(
 ) -> Option<()> {
     for row in tracker_stages(root, reports)? {
         apps.push(Application {
-            company: key(&row.company)?,
+            company: company_key(&row.company),
             tier: text_or(picks, &row.report, "")?,
             stage: row.stage,
             at: row.at,
@@ -254,7 +329,7 @@ fn applications(
             _ => None,
         };
         apps.push(Application {
-            company: key(field("company")?)?,
+            company: company_key(field("company")?),
             tier: field("tier")?.to_owned(),
             stage: field("stage")?.to_owned(),
             at: match get(&fields, "at") {
@@ -301,7 +376,7 @@ pub(crate) fn spent(rows: &[Pairs], now: when::At) -> Option<BTreeSet<String>> {
         .iter()
         .map(|row| {
             Some(Application {
-                company: key(&field(row, "company")?)?,
+                company: company_key(&field(row, "company")?),
                 tier: String::new(),
                 stage: field(row, "stage")?,
                 at: field(row, "at")?,
@@ -325,7 +400,7 @@ fn used_this_season(
 ) -> Option<bool> {
     // A tier affects pass rates only. Check the cooldown before opening chosen.json.
     let history = applications(root, vault, files, &[], py_now_utc(root)?)?;
-    Some(history.get(&key(company)?).is_some_and(|h| h.used))
+    Some(history.get(&company_key(company)).is_some_and(|h| h.used))
 }
 
 fn readiness(root: &Path, vault: &Context, knowledge: &Path, now: when::At) -> Option<f64> {
@@ -335,20 +410,42 @@ fn readiness(root: &Path, vault: &Context, knowledge: &Path, now: when::At) -> O
             .read_yaml(&root.join("settings.yaml"), Canon::Map(vec![]), false)
             .ok()?,
     )?;
-    let level = ascii_fold(&text_or(&settings, "target_level", "senior")?)?;
-    if !unique(&settings)
-        || team_defaults_present(root)
-        || get(&settings, "selected_team").is_some()
-        || knowledge.join("knowledge").exists()
-        || root.join("tutor/gap-items.yaml").try_exists().ok()?
-        || level.replace(['-', '_'], " ").split_whitespace().any(|w| {
-            matches!(
-                w,
-                "staff" | "staff+" | "principal" | "distinguished" | "fellow"
-            )
-        })
-    {
+    if !unique(&settings) || knowledge.join("knowledge").exists() {
         return None;
+    }
+    let level = if let Some(value) = get(&settings, "target_level") {
+        py_text(value)?
+    } else {
+        let team = get(&settings, "selected_team");
+        careerbrew_setup::team_settings::layers(vault, team, false)
+            .ok()?
+            .get("target_level")
+            .map_or_else(|| Some("senior".to_owned()), |(value, _)| py_text(value))?
+    };
+    let generated = vault
+        .store()
+        .read_yaml(
+            &root.join(careerbrew_tutor::engine::gap_items_path()),
+            Canon::Map(vec![]),
+            false,
+        )
+        .ok()?;
+    let generated = pairs(generated)?;
+    match get(&generated, "items") {
+        Some(Canon::List(items)) => {
+            for item in items {
+                let Canon::Map(fields) = item else {
+                    return None;
+                };
+                if !matches!(get(fields, "id"), Some(Canon::Str(_)))
+                    || !matches!(get(fields, "topic"), Some(Canon::Str(_)))
+                {
+                    return None;
+                }
+            }
+        }
+        Some(_) => return None,
+        None => {}
     }
     let cards = vault
         .store()
@@ -371,7 +468,7 @@ fn readiness(root: &Path, vault: &Context, knowledge: &Path, now: when::At) -> O
             return None;
         }
     }
-    let topics = ["data structures", "system design", "behavioral"].map(String::from);
+    let topics = careerbrew_tutor::engine::target_topics(&level);
     let items = plugin_tutor_knowledge()?;
     let ready =
         careerbrew_tutor::engine::readiness(root, knowledge.parent()?, &items, &[], &topics, now)

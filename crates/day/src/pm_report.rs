@@ -161,8 +161,14 @@ fn day_of(d: &Value) -> Result<Option<NaiveDate>> {
 }
 
 /// `promises.completed_source_links()`.
-fn completed_links(root: &Path) -> Result<BTreeSet<String>> {
-    let every = projects::load(root)?;
+fn completed_links(root: &Path, changed: Option<&Value>) -> Result<BTreeSet<String>> {
+    let saved;
+    let every = if let Some(every) = changed {
+        every
+    } else {
+        saved = projects::load(root)?;
+        &saved
+    };
     let mut out = BTreeSet::new();
     for project in every.as_object().into_iter().flat_map(Map::values) {
         if !project.is_object() {
@@ -280,6 +286,22 @@ pub fn build(
     ranked: &[Value],
     is_workday: Workdays,
 ) -> Result<(Vec<String>, BTreeMap<String, String>)> {
+    build_in(root, d, ranked, is_workday, StagedInputs::default())
+}
+
+#[derive(Default, Clone, Copy)]
+pub struct StagedInputs<'a> {
+    pub tasks: Option<&'a [Value]>,
+    pub projects: Option<&'a Value>,
+}
+
+fn build_in(
+    root: &Path,
+    d: &Value,
+    ranked: &[Value],
+    is_workday: Workdays,
+    staged: StagedInputs<'_>,
+) -> Result<(Vec<String>, BTreeMap<String, String>)> {
     check_input(d)?;
     let details = map(d, "details");
     let planned = rows(field(details, "planned"))?;
@@ -304,15 +326,22 @@ pub fn build(
     let mut groups = Groups::default();
 
     let mut tasks = BTreeMap::new();
-    for task in priorities::load(root)? {
-        match field(&task, "id") {
+    let saved_tasks;
+    let task_rows = if let Some(tasks) = staged.tasks {
+        tasks
+    } else {
+        saved_tasks = priorities::load(root)?;
+        &saved_tasks
+    };
+    for task in task_rows {
+        match field(task, "id") {
             Some(Value::String(id)) => tasks.insert(id.clone(), task.clone()),
             Some(Value::Number(_) | Value::Bool(_) | Value::Null) => None,
             _ => return Err(hand_over("a task with no usable id")),
         };
     }
     let task_of = |row: &Value| tasks.get(&text(field(row, "task"))).cloned();
-    let kept = completed_links(root)?;
+    let kept = completed_links(root, staged.projects)?;
 
     for (name, _) in PM_GROUPS {
         done_rows(d, name, &kept, &mut groups, &ticket)?;
@@ -639,9 +668,28 @@ pub fn draft(
     ranked: &[Value],
     is_workday: Workdays,
 ) -> Result<Drafted> {
+    draft_in(
+        root,
+        d,
+        settings,
+        ranked,
+        is_workday,
+        StagedInputs::default(),
+    )
+}
+
+/// Build a draft from the records about to be saved by an Inbox decision.
+pub fn draft_in(
+    root: &Path,
+    d: &Value,
+    settings: &Settings,
+    ranked: &[Value],
+    is_workday: Workdays,
+    staged: StagedInputs<'_>,
+) -> Result<Drafted> {
     let day = need_str(d, "day")?;
     iso_day(day)?;
-    let (raw, notes) = build(root, d, ranked, is_workday)?;
+    let (raw, notes) = build_in(root, d, ranked, is_workday, staged)?;
     let history = careerbrew_feed::read_jsonl(root, pm_learn::HISTORY)?;
     let learned = pm_learn::rules(root, Some(&history))?;
     let draft = learned_lines(root, &raw, ranked, Some(&learned))?.join("\n");

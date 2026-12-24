@@ -355,7 +355,8 @@ impl careerbrew_vault::events::Clock for EventClock {
         if let Some(version) = EVENT_VERSION.get() {
             return (*version).into();
         }
-        std::env::var("CAREERBREW_VERSION").unwrap_or_else(|_| "0.1.0".into())
+        std::env::var("CAREERBREW_VERSION")
+            .unwrap_or_else(|_| careerbrew_vault::events::project_version().into())
     }
 }
 

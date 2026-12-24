@@ -20,7 +20,7 @@ use crate::work_views::{clock_ok, make_dirs, read_stored, truthy, unique};
 use careerbrew_day::inbox;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
-use chrono::{DateTime, Datelike, Duration, FixedOffset, TimeZone, Utc};
+use chrono::{DateTime, Datelike, Duration, FixedOffset, Utc};
 use serde_json::Value;
 
 use crate::acts::pyyaml;
@@ -40,7 +40,7 @@ pub fn serves(path: &str) -> bool {
 /// The view of one served GET route; None forwards the request.
 pub fn get(ctx: &Context, path: &str) -> Option<Answer> {
     match path {
-        "/api/indie" => indie(ctx).map(Ok),
+        "/api/indie" => crate::server::once(|| indie(ctx)),
         _ => None,
     }
 }
@@ -52,10 +52,10 @@ pub fn posts(path: &str) -> bool {
 }
 
 /// The answer of one served POST; None forwards the request.
-pub fn post(ctx: &Context, path: &str) -> Option<Answer> {
+pub fn post(ctx: &Context, dist: &std::path::Path, path: &str) -> Option<Answer> {
     match target(path)? {
         ("promises", name, how) => promise_close(ctx, &crate::acts::unquote(name)?, how),
-        ("notifications", id, action) => notify_act(ctx, &crate::acts::unquote(id)?, action),
+        ("notifications", id, action) => notify_act(ctx, dist, &crate::acts::unquote(id)?, action),
         _ => None,
     }
 }
@@ -229,7 +229,7 @@ pub(crate) fn feed_asks(ctx: &Context, target: &str) -> Option<J> {
 // ---------- GET /api/indie ----------
 
 /// `indie_dashboard.board()` over the saved records, with no refresh.
-fn indie(ctx: &Context) -> Option<J> {
+fn indie(ctx: &Context) -> Option<Answer> {
     if !clock_ok(ctx) {
         return None;
     }
@@ -239,29 +239,37 @@ fn indie(ctx: &Context) -> Option<J> {
     let bets = read_stored(ctx, "indie/bets.yaml", true)?;
     let income = jsonl(ctx, "indie/income.jsonl")?;
     let at = crate::token::local_now(ctx);
-    let (projects, totals, unknown) =
-        indie::board(at.date_naive(), &bets, &measures, &days, &income, || {
-            jsonl(ctx, "indie/facts.jsonl")
-        })?;
     let goal = indie_goal(ctx, at, &income)?;
-    let count = i64::try_from(projects.len()).ok()?;
+    let facts_path = ctx.root.join("indie/facts.jsonl");
+    let board_lock = ctx.root.join("indie/.dashboard.lock");
+    let _board_lock = careerbrew_vault::lock::acquire_exact(&board_lock).ok()?;
+    let board = indie::board(ctx, at, &bets, &measures, &days, &income, || {
+        jsonl(ctx, "indie/facts.jsonl")
+    })?;
+    let count = i64::try_from(board.projects.len()).ok()?;
+    if board.save(ctx, &facts_path).is_none() {
+        return Some(Err((
+            500,
+            "the Indie dashboard cache could not be saved".into(),
+        )));
+    }
     emit(
         ctx,
         "indie.dashboard",
         vec![
             ("projects", int(count)),
-            ("cached", int(count)),
-            ("unknown", int(unknown)),
+            ("cached", int(board.cached)),
+            ("unknown", int(board.unknown)),
             ("refresh", int(0)),
         ],
     );
-    Some(json::obj(vec![
+    Some(Ok(json::obj(vec![
         ("generated_at", json::s(iso_seconds(at))),
-        ("projects", J::List(projects)),
-        ("totals", totals),
+        ("projects", J::List(board.projects)),
+        ("totals", board.totals),
         ("cache_hours", J::Num("6.0".into())),
         ("goal", goal),
-    ]))
+    ])))
 }
 
 fn indie_amount(value: &Canon) -> Option<f64> {
@@ -366,15 +374,17 @@ fn promise_close(ctx: &Context, name: &str, how: &str) -> Option<Answer> {
     }
     make_dirs(ctx, &["work"])?;
     let path = ctx.root.join(PROJECTS);
-    let saved = careerbrew_vault::lock::with_lock(&path, || -> Option<Result<(), String>> {
-        crate::work_views::promises(ctx)?;
+    let (_, submitted) = load_projects(ctx)?;
+    let submitted = mget(&submitted, name);
+    let saved = careerbrew_vault::lock::with_lock(&path, || -> Option<Answer> {
         let (_, mut projects) = load_projects(ctx)?;
         let slot = projects
             .iter_mut()
             .find(|(k, _)| matches!(k, Canon::Str(k) if k == name));
         let missing = || {
-            Some(Err(format!(
-                "no promise {name} (see: careerbrew work promise list)"
+            Some(Err((
+                400,
+                format!("no promise {name} (see: careerbrew work promise list)"),
             )))
         };
         let Some((_, Canon::Map(p))) = slot else {
@@ -382,6 +392,13 @@ fn promise_close(ctx: &Context, name: &str, how: &str) -> Option<Answer> {
         };
         if !matches!(mget(p, "kind"), Some(Canon::Str(k)) if k == "promise") {
             return missing();
+        }
+        if !matches!(submitted, Some(Canon::Map(record)) if record == p) {
+            return Some(Err((
+                409,
+                "the promise changed while this request waited; reload Commitments and review it"
+                    .into(),
+            )));
         }
         let archived_at = iso_seconds(crate::token::now(ctx).with_timezone(&Utc).fixed_offset());
         let mut promise: Pairs = match mget(p, "promise") {
@@ -399,15 +416,22 @@ fn promise_close(ctx: &Context, name: &str, how: &str) -> Option<Answer> {
         set(&mut promise, "closed", text(how));
         set(p, "promise", Canon::Map(promise));
         set(p, "archived_at", text(&archived_at));
+        let answer = crate::work_views::promises_in(ctx, &projects)?;
         let written =
             pyyaml::safe_dump(&Canon::Map(vec![(text("projects"), Canon::Map(projects))]))?;
-        ctx.store().write_text(&path, &written).ok()?;
-        Some(Ok(()))
+        if ctx.store().write_text(&path, &written).is_err() {
+            return Some(Err((
+                500,
+                "the promise could not be closed; check Commitments before you retry".into(),
+            )));
+        }
+        Some(Ok(answer))
     })
     .ok()??;
-    if let Err(message) = saved {
-        return Some(Err((400, message)));
-    }
+    let answer = match saved {
+        Ok(view) => view,
+        Err(failure) => return Some(Err(failure)),
+    };
     emit(
         ctx,
         "work.promise",
@@ -417,13 +441,7 @@ fn promise_close(ctx: &Context, name: &str, how: &str) -> Option<Answer> {
             ("count", int(1)),
         ],
     );
-    Some(match crate::work_views::promises(ctx) {
-        Some(view) => Ok(view),
-        None => Err((
-            500,
-            "the promise is closed, but its view did not build".into(),
-        )),
-    })
+    Some(Ok(answer))
 }
 
 // ---------- POST /api/notifications/<id>/<action> ----------
@@ -462,8 +480,8 @@ fn notify_state(ctx: &Context) -> Option<(Vec<Pairs>, Vec<Canon>)> {
 }
 
 /// `now + timedelta(minutes=m)` as Python adds it to `calendar.now()`: on a
-/// fixed offset for a pinned clock with one, else wall time in the zone.
-/// None when the wall time falls in a gap or a fold.
+/// fixed offset for a pinned clock with one, else local wall time.
+/// In a gap or fold, use the same offset as Python's zoneinfo.
 fn later(ctx: &Context, now: DateTime<FixedOffset>, minutes: i64) -> Option<DateTime<FixedOffset>> {
     let fixed = std::env::var("CAREERBREW_NOW")
         .ok()
@@ -475,13 +493,11 @@ fn later(ctx: &Context, now: DateTime<FixedOffset>, minutes: i64) -> Option<Date
     }
     let zone: chrono_tz::Tz = crate::token::zone_name(ctx).parse().ok()?;
     let wall = now.naive_local() + Duration::minutes(minutes);
-    zone.from_local_datetime(&wall)
-        .single()
-        .map(|at| at.fixed_offset())
+    Some(careerbrew_career::when::attach(wall, zone))
 }
 
 /// `notify.act(nid, action, via="ui")`, then `notify.view()`.
-fn notify_act(ctx: &Context, nid: &str, action: &str) -> Option<Answer> {
+fn notify_act(ctx: &Context, dist: &std::path::Path, nid: &str, action: &str) -> Option<Answer> {
     if !clock_ok(ctx) {
         return None;
     }
@@ -496,26 +512,32 @@ fn notify_act(ctx: &Context, nid: &str, action: &str) -> Option<Answer> {
     };
     make_dirs(ctx, &["day"])?;
     let path = ctx.root.join(NOTIFICATIONS);
+    let store = ctx.store();
+    let (submitted, _) = notify_state(ctx)?;
+    let matches_id = |item: &Pairs| matches!(mget(item, "id"), Some(Canon::Str(id)) if id == nid);
+    let submitted = submitted.iter().find(|item| matches_id(item));
     let outcome = careerbrew_vault::lock::with_exact_lock(
         &ctx.root.join("day/notifications.lock"),
-        || -> Option<Result<(), (u16, String)>> {
-            crate::views::notifications_get(ctx)?;
+        || -> Option<Answer> {
             let (mut items, popups) = notify_state(ctx)?;
             for item in &items {
                 let Some(Canon::Str(_)) = mget(item, "id") else {
                     return None;
                 };
             }
-            let Some(index) = items
-                .iter()
-                .position(|x| matches!(mget(x, "id"), Some(Canon::Str(id)) if id == nid))
-            else {
+            let Some(index) = items.iter().position(matches_id) else {
                 return Some(Err((
                     400,
                     format!("no notification {nid} (see: careerbrew notify list)"),
                 )));
             };
             let r = &mut items[index];
+            if submitted != Some(r) {
+                return Some(Err((
+                    409,
+                    "the notification changed while this request waited; reload Notifications and review it".into(),
+                )));
+            }
             let Some(Canon::Str(status)) = mget(r, "status").cloned() else {
                 return None;
             };
@@ -545,12 +567,16 @@ fn notify_act(ctx: &Context, nid: &str, action: &str) -> Option<Answer> {
                 Some(other) if !truthy(other) => {}
                 Some(_) => return None,
             }
+            let mut decision = None;
             let stale = if kind == "suggestion" && matches!(action, "accept" | "dismiss") {
                 let Canon::Str(item) = mget(r, "item")? else {
                     return None;
                 };
-                match decide_notice(ctx, item, action)? {
-                    Ok(stale) => stale,
+                match plan_notice(ctx, &store, item, action)? {
+                    Ok(plan) => {
+                        decision = plan;
+                        decision.is_none()
+                    }
                     Err(failure) => return Some(Err(failure)),
                 }
             } else {
@@ -587,47 +613,66 @@ fn notify_act(ctx: &Context, nid: &str, action: &str) -> Option<Answer> {
             }
             set(r, "acted_at", text(&stamp));
             set(r, "updated_at", text(&stamp));
-            let state = Canon::Map(vec![
+            let state = vec![
                 (
                     text("items"),
                     Canon::List(items.into_iter().map(Canon::Map).collect()),
                 ),
                 (text("popups"), Canon::List(popups)),
-            ]);
-            let saved = ctx.store().write_json_if_changed(&path, &state);
+            ];
+            let answer = if stale {
+                Err((400, format!("{nid}: the suggestion is already decided in the inbox; nothing changed")))
+            } else {
+                let inbox = decision.as_ref().map(inbox::Plan::items);
+                let feed = decision.as_ref().and_then(inbox::Plan::updated_feed);
+                Ok(crate::views::notifications_in(ctx, &state, inbox, feed)?)
+            };
+            if let Some(proposal) = decision.as_ref().and_then(inbox::Plan::accepted_goal) {
+                let repo = crate::tutor_views::repo(dist)?;
+                let goal = crate::goals_act::prepare_inbox_goal(ctx, &repo, proposal, None)?;
+                if let Err(failure) = goal.save(ctx) {
+                    return Some(Err(failure));
+                }
+            }
+            if let Some(plan) = &mut decision {
+                if let Err(failure) = commit_notice(ctx, plan)? {
+                    return Some(Err(failure));
+                }
+            }
+            let saved = store.write_json_if_changed(&path, &Canon::Map(state));
             Some(match saved {
                 Err(_) => Err((500, "the notification could not be saved; open Notifications and check its current state".into())),
-                Ok(_) if stale => Err((400, format!("{nid}: the suggestion is already decided in the inbox; nothing changed"))),
-                Ok(_) => Ok(()),
+                Ok(_) => answer,
             })
         },
     )
     .ok()??;
-    if let Err(failure) = outcome {
-        return Some(Err(failure));
-    }
+    let answer = match outcome {
+        Ok(view) => view,
+        Err(failure) => return Some(Err(failure)),
+    };
     emit(
         ctx,
         "notify.act",
         vec![("status", text(action)), ("source_kind", text("ui"))],
     );
-    Some(match crate::views::notifications_get(ctx) {
-        Some(view) => Ok(view),
-        None => Err((
-            500,
-            "the notification changed, but its view did not build".into(),
-        )),
-    })
+    Some(Ok(answer))
 }
 
-/// A native inbox decision. True means the inbox already held a decision.
-fn decide_notice(ctx: &Context, id: &str, action: &str) -> Option<Result<bool, (u16, String)>> {
+type NoticePlan<'s> = Result<Option<inbox::Plan<'s>>, (u16, String)>;
+
+/// Stage an Inbox decision. An absent plan means it was already decided.
+fn plan_notice<'s>(
+    ctx: &Context,
+    store: &'s careerbrew_vault::store::Store,
+    id: &str,
+    action: &str,
+) -> Option<NoticePlan<'s>> {
     let action = if action == "accept" {
-        inbox::Action::Accept
+        inbox::Action::AcceptWeb
     } else {
         inbox::Action::Dismiss
     };
-    let store = ctx.store();
     let mut stale = false;
     let check = |item: Option<&Canon>| {
         let status = item.and_then(|item| inbox::cstr(item, "status"));
@@ -637,29 +682,24 @@ fn decide_notice(ctx: &Context, id: &str, action: &str) -> Option<Result<bool, (
                 "a suggestion already decided in the inbox",
             ));
         }
-        // The UI can approve a goal, which the terminal decision does not apply.
-        if action == inbox::Action::Accept
-            && item.and_then(|item| inbox::cstr(item, "kind")) == Some("goal")
-        {
-            return Err(inbox::Stop::Refuse("a suggestion approving a goal"));
-        }
         Ok(())
     };
     let clock = || Ok(iso_seconds(crate::token::local_now(ctx)));
-    let decision = inbox::decide_checked(&store, &ctx.root, clock, id, action, check);
+    let decision = inbox::decide_checked(store, &ctx.root, clock, id, action, check);
     if stale {
-        return Some(Ok(true));
+        return Some(Ok(None));
     }
-    let mut plan = match decision {
-        Ok(plan) => plan,
+    match decision {
+        Ok(plan) => Some(Ok(Some(plan))),
         Err(inbox::Stop::Raise {
             class: "InboxError",
             message,
-        }) => {
-            return Some(Err((400, message)));
-        }
-        Err(_) => return None,
-    };
+        }) => Some(Err((400, message))),
+        Err(_) => None,
+    }
+}
+
+fn commit_notice(ctx: &Context, plan: &mut inbox::Plan<'_>) -> Option<Result<(), (u16, String)>> {
     let committed = plan
         .commit(&mut |event| {
             let fields = event
@@ -677,7 +717,7 @@ fn decide_notice(ctx: &Context, id: &str, action: &str) -> Option<Result<bool, (
         })
         .ok()?;
     Some(match committed {
-        Ok(()) => Ok(false),
+        Ok(()) => Ok(()),
         Err(_) => Err((
             500,
             "the inbox update could not finish; check Today before you retry".into(),

@@ -1,34 +1,12 @@
 //! The PM update's machine checks from `day/log.py`: `content_checks`
 //! (issue #226) and `unlinked_refs` (issue #227).
 //!
-//! `content_checks_for` and `unlinked_refs` use Python's text rules.
-//! `content_checks` serves `day send` for a day with no done rows.
 //! No state: every call reads only its arguments.
 use crate::pm_text::{is_draft, plain, Ticket, DRAFT_PREFIX};
 use crate::{casefold_full, field, splitlines, strip, text, words};
 use careerbrew_career::py::{self, Re};
-use regex::Regex;
 use serde_json::Value;
 use std::collections::BTreeSet;
-use std::sync::LazyLock;
-
-static URL: LazyLock<Re> = LazyLock::new(|| Re::new(r"https?://\S+", false));
-static LINKED: LazyLock<Re> = LazyLock::new(|| {
-    Re::new(
-        r"\[[^\]\n]*\]\([^)\s]*\)|<(?:https?://|mailto:|[#@!])[^>\n]*>|https?://\S+",
-        false,
-    )
-});
-static PR: LazyLock<Re> = LazyLock::new(|| Re::new(r"(?<![\w&/#])#\d+\b", false));
-static TICKET: LazyLock<Re> = LazyLock::new(|| Re::new(r"\b([A-Z][A-Z0-9]+)-\d+\b", false));
-static TRACKER: LazyLock<Re> = LazyLock::new(|| Re::new(r"/browse/([A-Z][A-Z0-9]+)-\d+\b", false));
-
-/// `project_priority.STANDARDS`: key-shaped words that are never keys when
-/// no ranked project names a ticket project.
-const STANDARDS: &[&str] = &[
-    "AES", "ANSI", "CVE", "CWE", "ECMA", "IEC", "IEEE", "ISO", "PEP", "RFC", "RSA", "SHA", "TLS",
-    "UCS", "UTF",
-];
 
 /// The non-ASCII marks a served text may hold: none is a word, digit,
 /// space or line break in either language, and none has a case.
@@ -227,55 +205,27 @@ pub fn content_checks(value: &str) -> Vec<&'static str> {
         .collect()
 }
 
-/// True when a reference could touch a character that is part of a word for
-/// Rust's `\b` and not for Python's: a combining mark, a join control or a
-/// connector other than `_`. The two then disagree on where a ticket ends.
-pub fn reads_marks_apart(text: &str) -> bool {
-    static APART: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"[[\p{M}\p{Join_Control}\p{Pc}]--_]").expect("fixed pattern"));
-    text.chars().any(|c| c.is_ascii_digit()) && APART.is_match(text)
-}
-
-/// `unlinked_refs(text)` with no ranked project: how many lines name a PR
-/// number or a ticket key outside a link. A key is any upper-case key but
-/// a standard, or a standard a tracker link in the text names.
+/// Count the lines with unlinked references when no projects are ranked.
 pub fn unlinked_refs(text: &str) -> usize {
-    unlinked_refs_for(text, &BTreeSet::new())
+    unlinked_lines(text, &[]).len()
 }
 
-/// Count unlinked references with the project's effective ticket prefixes.
-pub fn unlinked_refs_for(text: &str, named: &BTreeSet<String>) -> usize {
-    unlinked_lines_for(text, named).len()
-}
-
-/// The text of each unlinked reference, for an owner-facing diagnostic.
-pub fn unlinked_lines_for(text: &str, named: &BTreeSet<String>) -> Vec<String> {
-    let linked: BTreeSet<String> = URL
-        .find_iter(text)
+/// The displayed lines with unlinked references, using the effective ranking.
+pub fn unlinked_lines(text: &str, ranked: &[Value]) -> Vec<String> {
+    let urls = Re::new(WEB, false).find_iter(text);
+    let links = urls.iter().map(|(url, _)| url.as_str()).collect::<Vec<_>>();
+    let ticket = Ticket::new(ranked, &links);
+    let linked = Re::new(
+        r"\[[^\]\n]*\]\([^)\s]*\)|<(?:https?://|mailto:|[#@!])[^>\n]*>|https?://\S+",
+        false,
+    );
+    let pr = Re::new(r"(?<![\w&/#])#\d+\b", false);
+    splitlines(text)
         .into_iter()
-        .flat_map(|(url, _)| TRACKER.find_iter(&url))
-        .filter_map(|(_, groups)| groups.into_iter().next().flatten())
-        .collect();
-    crate::splitlines(text)
-        .into_iter()
-        .filter(|line| {
-            let bare = LINKED.sub(line, " ");
-            PR.search(&bare)
-                || TICKET.find_iter(&bare).iter().any(|(_, groups)| {
-                    groups
-                        .first()
-                        .and_then(Option::as_deref)
-                        .is_some_and(|prefix| {
-                            linked.contains(prefix)
-                                || if named.is_empty() {
-                                    !STANDARDS.contains(&prefix)
-                                } else {
-                                    named.contains(prefix)
-                                }
-                        })
-                })
+        .filter_map(|line| {
+            let bare = linked.sub(&line, " ");
+            (pr.search(&bare) || ticket.search(&bare)).then(|| strip(&line).to_owned())
         })
-        .map(|line| crate::strip(&line).to_owned())
         .collect()
 }
 

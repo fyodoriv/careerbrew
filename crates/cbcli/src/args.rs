@@ -10,6 +10,9 @@
 use crate::registry::{Json, Registry};
 use std::collections::BTreeMap;
 
+mod measurement;
+pub(crate) use measurement::accepts_measurement;
+
 /// One parsed value. A flag that was not given holds its registry default
 /// (`Missing` when there is none), as argparse's namespace does.
 #[derive(Debug, Clone, PartialEq)]
@@ -184,6 +187,7 @@ pub(crate) fn parse_command(
     name: &str,
     rest: &[String],
 ) -> Option<Result<Parsed, String>> {
+    // Execution uses exact options and conservative argument forms.
     let row = reg
         .rows
         .iter()
@@ -193,6 +197,7 @@ pub(crate) fn parse_command(
     for spec in &specs {
         values.insert(spec.name.to_owned(), default_of(spec)?);
     }
+    let dash_file = matches!(name, "work.feed.add" | "work.feed.research");
     let positionals: Vec<&Spec> = specs.iter().filter(|s| s.flag.is_none()).collect();
     // actions.argv_for places all positionals in one chunk after "--".
     // Exclude the script remainder, whose own options belong to the child.
@@ -201,7 +206,11 @@ pub(crate) fn parse_command(
     let (rest, tail) = match rest.iter().position(|word| word == "--") {
         Some(i) => {
             let tail = &rest[i + 1..];
-            if name == "ops.run" || tail.is_empty() || tail.iter().any(|word| word.starts_with('-'))
+            if name == "ops.run"
+                || tail.is_empty()
+                || tail
+                    .iter()
+                    .any(|word| word.starts_with('-') && !(dash_file && word == "-"))
             {
                 return None;
             }
@@ -231,7 +240,7 @@ pub(crate) fn parse_command(
             break;
         }
         let arg = rest[i].as_str();
-        if arg.starts_with('-') {
+        if arg.starts_with('-') && !(dash_file && arg == "-") {
             if !arg.starts_with("--") || arg == "--" {
                 return None;
             }
@@ -267,8 +276,15 @@ pub(crate) fn parse_command(
             let standup_stream = name == "work.standup"
                 && matches!(flag, "--rows" | "--talk" | "--extra" | "--proof")
                 && word == "-";
-            let proof_stdin = name == "work.proofs.save" && flag == "--file" && word == "-";
-            if word.starts_with('-') && !signed_limit && !standup_stream && !proof_stdin {
+            let stdin_word = word == "-"
+                && matches!(
+                    (name, flag),
+                    ("work.feed.analyze", "--json")
+                        | ("work.live.start", "--sources")
+                        | ("work.review-ask", "--check")
+                        | ("work.proofs.save", "--file")
+                );
+            if word.starts_with('-') && !signed_limit && !standup_stream && !stdin_word {
                 return None;
             }
             let accepts_prd_exponent = name == "work.project.prd"

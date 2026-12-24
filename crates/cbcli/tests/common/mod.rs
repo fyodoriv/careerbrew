@@ -303,6 +303,17 @@ pub fn assert_parity_after_init_with(
 /// the items are read, as Python does.
 #[allow(dead_code)]
 pub fn assert_refused_unwritten(home: &Home, args: &[&str], label: &str) {
+    assert_unwritten(home, args, 64, label);
+}
+
+/// The native binary answers `args` with exit 2 and writes nothing.
+#[allow(dead_code)]
+pub fn assert_stopped_unwritten(home: &Home, args: &[&str], label: &str) {
+    assert_unwritten(home, args, 2, label);
+}
+
+#[allow(dead_code)]
+fn assert_unwritten(home: &Home, args: &[&str], code: i32, label: &str) {
     fn folders(root: &Path, dir: &Path, out: &mut Vec<String>) {
         for entry in std::fs::read_dir(dir).into_iter().flatten() {
             let path = entry.unwrap().path();
@@ -327,7 +338,7 @@ pub fn assert_refused_unwritten(home: &Home, args: &[&str], label: &str) {
     restore(home);
     let before = tree();
     let direct = observe(home, args, &Side::Native);
-    if named_refusal(&direct) {
+    if code == 64 && named_refusal(&direct) {
         // The refusal logs its own error event and writes nothing else.
         let data = |rows: Vec<String>| {
             rows.into_iter()
@@ -337,7 +348,7 @@ pub fn assert_refused_unwritten(home: &Home, args: &[&str], label: &str) {
         assert_eq!(data(tree().0), data(before.0), "{label}: {args:?} wrote");
         return;
     }
-    assert_eq!(direct.code, Some(64), "{label}: {args:?} served natively");
+    assert_eq!(direct.code, Some(code), "{label}: {args:?}");
     assert_eq!(tree(), before, "{label}: {args:?} wrote");
 }
 
@@ -726,7 +737,7 @@ pub fn observe_tty(h: &Home, args: &[&str], side: &Side) -> Observed {
             cmd.env("CAREERBREW_NATIVE", "off");
         }
         Side::Console => {
-            cmd.env("CAREERBREW_NATIVE_BIN", BIN);
+            cmd.env("CAREERBREW_NATIVE_BIN", &h.console_bin);
         }
         Side::Native => {}
     }

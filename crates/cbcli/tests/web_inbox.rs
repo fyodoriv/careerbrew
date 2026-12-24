@@ -4,7 +4,7 @@
 
 use serde_json::{json, Map, Value};
 use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 
@@ -69,6 +69,11 @@ impl Home {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        let http = root.join("home/http");
+        if http.is_dir() {
+            command.env("CAREERBREW_HTTP_FIXTURES", http);
+            command.env("SYNTHETIC_OUTLOOK", "synthetic-calendar");
+        }
         command
     }
 
@@ -81,7 +86,7 @@ impl Home {
     }
 
     fn post(&self, path: &str, body: &Value) -> Output {
-        self.start(path, body).wait_with_output().unwrap()
+        finish(self.start(path, body), path)
     }
 
     /// Every data file but the event log and the lock files.
@@ -133,6 +138,35 @@ fn still(body: &str) -> String {
         out = format!("{out}{KEY}<saved>{rest}");
     }
     out
+}
+
+/// A request takes under a second. A longer one is stuck, most often on a
+/// lock that its own process already holds.
+const LIMIT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// The child's output, or a failure that names the request and, on Linux, the
+/// files the child holds open and every lock of the machine.
+fn finish(child: Child, what: &str) -> Output {
+    let id = child.id();
+    let (sent, received) = std::sync::mpsc::channel();
+    std::thread::spawn(move || sent.send(child.wait_with_output()));
+    if let Ok(output) = received.recv_timeout(LIMIT) {
+        return output.unwrap();
+    }
+    let open = std::fs::read_dir(format!("/proc/{id}/fd"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let file = std::fs::read_link(entry.path()).ok()?;
+            let inode = std::fs::metadata(entry.path()).ok()?.ino();
+            Some(format!("{inode} {}", file.display()))
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let locks = std::fs::read_to_string("/proc/locks").unwrap_or_default();
+    let _ = Command::new("kill").args(["-9", &id.to_string()]).status();
+    panic!("{what} did not end in {LIMIT:?}; child {id}\nopen files:\n{open}\nlocks:\n{locks}");
 }
 
 /// The status and the body of a served answer.
@@ -253,20 +287,52 @@ fn accepting_an_attached_source_matches_python() {
     let record = fixture();
     let case: Value =
         serde_json::from_str(include_str!("fixtures/web_inbox_existing_source.json")).unwrap();
-    let home = Home::new(&record, "plain");
+    compare_decision(&record, &case);
+}
+
+fn compare_decision(record: &Value, case: &Value) {
+    let home = Home::new(record, "plain");
     let route = case["route"].as_str().unwrap();
     for (name, text) in case["before"].as_object().unwrap() {
         home.write(name, text.as_str().unwrap());
     }
-    let (status, answer) = served(&home.post(route, &json!({})));
-    assert_eq!(json!(status), case["status"]);
-    assert_eq!(answer, case["answer"].as_str().unwrap());
-    assert_eq!(home.files(), case["files"]);
-    assert_eq!(home.events(), case["events"]);
+    for (name, text) in case["home_files"].as_object().into_iter().flatten() {
+        let path = home.dir.path().join("home").join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text.as_str().unwrap()).unwrap();
+    }
+    let body = case.get("body").cloned().unwrap_or_else(|| json!({}));
+    let (status, answer) = served(&home.post(route, &body));
+    assert_eq!(json!(status), case["status"], "{route}");
+    assert_eq!(answer, case["answer"].as_str().unwrap(), "{route}");
+    assert_eq!(home.files(), case["files"], "{route}");
+    assert_eq!(home.events(), case["events"], "{route}");
 }
 
 #[test]
-fn an_unattached_source_hands_over_unwritten() {
+fn decisions_with_open_proposals_match_python() {
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("fixtures/web_inbox_mixed_proposals.json")).unwrap();
+    assert_eq!(cases.len(), 6);
+    let record = fixture();
+    for case in cases {
+        compare_decision(&record, &case);
+    }
+}
+
+#[test]
+fn staged_inbox_decisions_rebuild_the_log_as_python_does() {
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("fixtures/web_inbox_task_decisions.json")).unwrap();
+    assert_eq!(cases.len(), 14);
+    let record = fixture();
+    for case in cases {
+        compare_decision(&record, &case);
+    }
+}
+
+#[test]
+fn an_unattached_source_for_a_prep_project_hands_over_unwritten() {
     let record = fixture();
     let case: Value =
         serde_json::from_str(include_str!("fixtures/web_inbox_existing_source.json")).unwrap();
@@ -277,13 +343,13 @@ fn an_unattached_source_hands_over_unwritten() {
     );
     home.write(
         "work/projects.yaml",
-        "projects:\n  sample: {title: Sample, tasks: [], sources: []}\n",
+        "projects:\n  sample: {title: Sample, kind: prep, tasks: [], sources: []}\n",
     );
     forwards(
         &home,
         case["route"].as_str().unwrap(),
         &json!({}),
-        "the source still needs attaching",
+        "the source could change a prep gate",
     );
 }
 
@@ -357,7 +423,7 @@ fn two_accepts_at_once_both_land() {
         .map(|id| home.start(&format!("/api/inbox/{id}/accept"), &json!({})))
         .collect();
     for child in running {
-        assert_eq!(served(&child.wait_with_output().unwrap()).0, 200);
+        assert_eq!(served(&finish(child, "a waiting decision")).0, 200);
     }
     let inbox: Value =
         serde_json::from_str(&std::fs::read_to_string(home.data().join("day/inbox.json")).unwrap())
@@ -389,6 +455,38 @@ fn a_waiting_decision_refuses_a_valid_replacement_of_its_target() {
 }
 
 #[test]
+fn finishing_a_task_from_inbox_checks_its_title_under_the_task_lock() {
+    let record = fixture();
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("fixtures/web_inbox_task_decisions.json")).unwrap();
+    let case = cases
+        .iter()
+        .find(|case| case["name"] == "task-done")
+        .unwrap();
+    let home = Home::new(&record, "plain");
+    for (name, text) in case["before"].as_object().unwrap() {
+        home.write(name, text.as_str().unwrap());
+    }
+    let tasks = home.data().join("work/tasks.yaml");
+    let path = careerbrew_vault::lock::lock_path(&tasks);
+    let lock = careerbrew_vault::lock::acquire_exact(&path).unwrap();
+    let child = home.start(case["route"].as_str().unwrap(), &json!({}));
+    wait_for_inbox_lock(&child, &path);
+    let replaced = std::fs::read_to_string(&tasks).unwrap().replacen(
+        "write the synthetic doc",
+        "a replacement synthetic task",
+        1,
+    );
+    home.write("work/tasks.yaml", &replaced);
+    let saved = home.files();
+    drop(lock);
+    let (status, answer) = served(&finish(child, "a waiting decision"));
+    assert_eq!(status, 409, "{answer}");
+    assert!(answer.contains("the task changed"));
+    assert_eq!(home.files(), saved);
+}
+
+#[test]
 fn dismiss_all_skips_a_member_dismissed_while_waiting() {
     let record = fixture();
     let case: Value =
@@ -403,7 +501,7 @@ fn dismiss_all_skips_a_member_dismissed_while_waiting() {
     }
     drop(lock);
 
-    let (status, answer) = served(&child.wait_with_output().unwrap());
+    let (status, answer) = served(&finish(child, "a waiting decision"));
     assert_eq!(json!(status), case["status"]);
     assert_eq!(answer, case["answer"].as_str().unwrap());
     assert_eq!(home.files(), case["files"]);
@@ -423,7 +521,7 @@ fn a_waiting_decision_reads_its_clock_after_taking_the_lock() {
     home.write("settings.yaml", "timezone: America/New_York\n");
     drop(lock);
 
-    let (status, answer) = served(&child.wait_with_output().unwrap());
+    let (status, answer) = served(&finish(child, "a waiting decision"));
     assert_eq!(status, 200, "{answer}");
     let response: Value = serde_json::from_str(&answer).unwrap();
     assert_eq!(response["item"]["decided_at"], "2026-11-20T10:00:00-05:00");
@@ -451,7 +549,7 @@ fn waiting_decision(id: &str, replace: impl FnOnce(&mut Value)) {
     let before = home.files();
     drop(lock);
 
-    let output = child.wait_with_output().unwrap();
+    let output = finish(child, "a waiting decision");
     let (status, message) = served(&output);
     assert_eq!(status, 409);
     assert!(message.contains("reload Today"), "{message}");
@@ -600,6 +698,25 @@ fn reopening_a_row_the_day_view_cannot_read_forwards_before_writing() {
             forwards(&home, &path, &json!({}), kind);
         }
     }
+    let signed = with_member(&record, id, |item| {
+        item["status"] = json!("expired");
+        item["expired"] = json!({"at": record["now"]});
+    });
+    let tasks = std::fs::read_to_string(signed.data().join("work/tasks.yaml")).unwrap();
+    let (before, after) = tasks.split_once("- id: t003\n").unwrap();
+    let before = before.strip_suffix("  links: []\n").unwrap();
+    signed.write(
+        "work/tasks.yaml",
+        &format!(
+            "{before}  links:\n  - {{label: Review, url: 'https://synthetic@git.example.com/org/repo/pull/7'}}\n- id: t003\n{after}"
+        ),
+    );
+    let path = format!("/api/inbox/{id}/reopen");
+    assert_eq!(
+        served(&signed.post(&path, &json!({}))).0,
+        200,
+        "a link whose host includes sign-in information"
+    );
 }
 
 #[test]
@@ -667,4 +784,104 @@ fn a_lost_child_answers_500_and_is_never_forwarded() {
     };
     assert_eq!(status, 500);
     assert!(message.contains("check it before you repeat it"));
+}
+
+fn task_decision(name: &str) -> Value {
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("fixtures/web_inbox_task_decisions.json")).unwrap();
+    cases.into_iter().find(|case| case["name"] == name).unwrap()
+}
+
+/// The plain home with the files a recorded decision starts from.
+fn home_of(record: &Value, case: &Value) -> Home {
+    let home = Home::new(record, "plain");
+    for (name, text) in case["before"].as_object().unwrap() {
+        home.write(name, text.as_str().unwrap());
+    }
+    home
+}
+
+/// A device sign-in that gives no token: there is no recorded answer for it.
+fn with_device_outlook(home: &Home) {
+    std::fs::create_dir_all(home.dir.path().join("home/http")).unwrap();
+    home.write(
+        "work/connectors.yaml",
+        "connectors:\n- {kind: outlook, auth: device, client_id: synthetic, token: 'env:SYNTHETIC_OUTLOOK'}\n",
+    );
+}
+
+#[test]
+fn a_refusal_after_a_device_sign_in_still_hands_over() {
+    let record = fixture();
+    let case = task_decision("task-done");
+    let home = home_of(&record, &case);
+    with_device_outlook(&home);
+    home.write("work/tasks.yaml", "tasks: []\n");
+    forwards(
+        &home,
+        case["route"].as_str().unwrap(),
+        &json!({}),
+        "a task that is gone",
+    );
+}
+
+#[test]
+fn a_source_accept_never_waits_for_a_sent_day_under_the_projects_lock() {
+    let record = fixture();
+    let case = task_decision("source-prep");
+    let home = home_of(&record, &case);
+    let projects = careerbrew_vault::lock::lock_path(&home.data().join("work/projects.yaml"));
+    let held = careerbrew_vault::lock::acquire_exact(&projects).unwrap();
+    let child = home.start(case["route"].as_str().unwrap(), &json!({}));
+    wait_for_inbox_lock(&child, &projects);
+    // A promise outcome takes the sent day first and the projects after it.
+    let sent =
+        careerbrew_vault::lock::acquire_exact(&home.data().join("day/.pm-sent-2026-11-19.lock"))
+            .unwrap();
+    let before = home.files();
+    drop(held);
+    let output = finish(child, "a source accept beside a promise outcome");
+    assert_eq!(output.status.code(), Some(FORWARD), "{output:?}");
+    assert_eq!(home.files(), before);
+    drop(sent);
+}
+
+#[test]
+fn accepting_a_feed_rule_that_is_already_saved_accepts_the_suggestion() {
+    let record = fixture();
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("fixtures/web_inbox_task_decisions.json")).unwrap();
+    let case = cases
+        .iter()
+        .find(|case| case["route"] == "/api/inbox/proposal-rule/accept")
+        .unwrap();
+    let home = home_of(&record, case);
+    // An earlier accept that stopped after its first write leaves this file.
+    home.write(
+        "work/feed-rules.yaml",
+        case["files"]["work/feed-rules.yaml"].as_str().unwrap(),
+    );
+    let (status, answer) = served(&home.post(case["route"].as_str().unwrap(), &json!({})));
+    assert_eq!(status, 200, "{answer}");
+    let saved: Value =
+        serde_json::from_str(&std::fs::read_to_string(home.data().join("day/inbox.json")).unwrap())
+            .unwrap();
+    assert_eq!(saved["items"][0]["status"], "accepted");
+}
+
+#[test]
+fn a_task_renamed_before_the_request_is_marked_done() {
+    let record = fixture();
+    let case = task_decision("task-done");
+    let home = home_of(&record, &case);
+    let path = home.data().join("work/tasks.yaml");
+    let tasks = std::fs::read_to_string(&path).unwrap();
+    let renamed = tasks.replacen("write the synthetic doc", "a renamed synthetic task", 1);
+    assert_ne!(tasks, renamed);
+    home.write("work/tasks.yaml", &renamed);
+    let (status, answer) = served(&home.post(case["route"].as_str().unwrap(), &json!({})));
+    assert_eq!(status, 200, "{answer}");
+    let saved = std::fs::read_to_string(path).unwrap();
+    assert!(saved.contains("a renamed synthetic task"), "{saved}");
+    assert!(saved.contains("status: done"), "{saved}");
 }

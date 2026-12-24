@@ -2989,6 +2989,24 @@ fn web_addresses_with_a_port_or_brackets_match_python() {
         true,
         "reopen a task linked on a port",
     );
+    let signed: Vec<(&str, &str)> = files
+        .iter()
+        .map(|(name, text)| {
+            let text = text.replace("git.example.com:8443", "synthetic@git.example.com");
+            (*name, &*Box::leak(text.into_boxed_str()))
+        })
+        .collect();
+    let home = prepare_setup(&Setup {
+        id: "web-signed-reopen",
+        cli: &[],
+        files: Box::leak(signed.into_boxed_slice()),
+    });
+    assert_same(
+        &home,
+        &["day", "reopen", "agent-task-aaaa0000"],
+        true,
+        "reopen a task whose link host has sign-in information",
+    );
 }
 
 /// A ladder or feed file that cannot be read gets one sentence and no write.
@@ -3573,6 +3591,34 @@ fn day_handoff_on_a_terminal_with_a_plugin_matches_python() {
     ] {
         assert_same_tty(&home, args, &format!("plugin {args:?}"));
     }
+}
+
+#[test]
+fn day_handoff_uses_the_plugin_business_grant() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "handoff-plugin-grant",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/handoff-2026-11-20.json",
+                r#"{"day":"2026-11-20","items":[{"id":"h-00000001","section":"waiting","text":"working on a synthetic handoff"}]}"#,
+            ),
+        ],
+    });
+    for args in [
+        &["day", "handoff", "show", "--today"][..],
+        &["day", "handoff", "show", "--today", "--json"],
+    ] {
+        assert!(assert_same(&home, args, true, "handoff business grant"));
+    }
+    let args = ["day", "handoff", "show", "--today"];
+    let got = observe(&home, &args, &Side::Native);
+    assert!(
+        got.stdout.contains("[REDACTED] on a synthetic handoff"),
+        "{got:?}"
+    );
 }
 
 #[test]
@@ -4597,20 +4643,25 @@ fn a_plugin_without_a_business_grant_is_served() {
 }
 
 #[test]
-fn a_plugin_that_grants_business_reading_refuses() {
+fn a_plugin_that_grants_business_reading_matches_python() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "guard-16-grant",
         cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
-        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ("day/work-2026-11-20.json", QUESTIONS_TODAY),
+        ],
     });
-    assert!(!assert_same(
-        &home,
+    for args in [
         &["day", "question", "list"][..],
-        false,
-        "plugin grant"
-    ));
-    assert_refused_unwritten(&home, &["day", "question", "list"], "plugin grant");
+        &["day", "question", "list", "--json"],
+        &["day", "question", "close", "q-aaaa1111"],
+    ] {
+        assert!(assert_same(&home, args, true, "plugin grant"));
+        assert_same_tty(&home, args, "terminal and plugin grant");
+    }
 }
 
 #[test]
@@ -4885,13 +4936,23 @@ fn terminal_lists_refuse_with_a_plugin_or_without_utf8() {
     });
     with_env(&mut latin, "LC_ALL", "en_US.ISO8859-1");
     for args in TERMINAL_LISTS {
-        if args.starts_with(&["work", "promise", "list"]) {
-            assert_same_tty(&plugin, args, &format!("plugin {args:?}"));
-        } else {
-            assert_refused_tty(&plugin, args, &format!("plugin {args:?}"));
-        }
+        assert_same_tty(&plugin, args, &format!("plugin {args:?}"));
         assert_refused_tty(&latin, args, &format!("latin-1 {args:?}"));
     }
+}
+
+#[test]
+fn day_log_show_in_a_terminal_matches_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "tty-day-log-show",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: America/New_York\n"),
+        ],
+    });
+    assert_same_tty(&home, &["day", "log", "--show"], "day log --show");
 }
 
 const TERMINAL_PROOF_ROWS: &str = concat!(
@@ -5038,9 +5099,8 @@ fn terminal_proofs_follow_plugin_redaction_and_refuse_without_utf8() {
     }
 }
 
-/// Most terminal reads still refuse with a plugin. The claim and agent reads
-/// match Python, and data show uses the visibility policy and redacts the
-/// private terms of the plugin.
+/// The terminal uses Python's visibility decision even in a plugin home.
+/// Data show still redacts the plugin's sensitive terms.
 #[test]
 fn terminal_reads_follow_plugin_support() {
     strict(NOW);
@@ -5052,11 +5112,29 @@ fn terminal_reads_follow_plugin_support() {
     for args in [
         &["work", "team", "list"][..],
         &["day", "question", "list"],
-        &["day", "history"],
         &["day", "results", "--date", "2026-11-20"],
     ] {
-        assert_refused_tty(&plugin, args, &format!("plugin {args:?}"));
+        assert_same_tty(&plugin, args, &format!("plugin {args:?}"));
     }
+    assert_refused_tty(
+        &plugin,
+        &["day", "history"],
+        "history with unrelated records",
+    );
+    let history = prepare_setup(&Setup {
+        id: "tty-plugin-history",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ("day/work-history.json", "{\"days\": {\"2026-11-19\": {\"/zeta\": {\"seconds\": 60, \"status\": \"failed\"}}}}"),
+        ],
+    });
+    assert_same_tty(
+        &history,
+        &["day", "history"],
+        "history in a plugin terminal",
+    );
     assert_same_tty(&plugin, &["signals"], "signals in the owner terminal");
     assert_same_tty(
         &plugin,
@@ -5586,4 +5664,26 @@ fn long_term_goals_stay_sealed() {
     let python = run(&Side::Python);
     assert_eq!(run(&Side::Native), python);
     assert_eq!(run(&Side::Console), python);
+}
+
+#[test]
+fn question_list_json_in_a_terminal_matches_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "tty-question-list",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "day/work-2026-11-20.json",
+                r#"{"day":"2026-11-20","handled":{},"rows":[],"questions":[{"id":"q-aaaa1111","step":"inbox","source":"agent","text":"Synthetic prompt","createdAt":"2026-11-20T08:10:00+00:00","closed":"","closedAt":"","options":[],"pick":"later","recheck":""}]}"#,
+            ),
+        ],
+    });
+    assert_same_tty(
+        &home,
+        &["day", "question", "list", "--json"],
+        "question list --json",
+    );
 }

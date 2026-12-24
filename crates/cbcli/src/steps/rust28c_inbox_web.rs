@@ -14,8 +14,8 @@ use std::os::unix::fs::MetadataExt;
 
 /// The proposal kind that can open tasks without changing other planner inputs.
 const ACCEPTED: &str = "agent-task";
-/// The question kind answered here.
-const ANSWERED: &str = "impact";
+/// Question kinds whose effects the native day view has checked.
+const ANSWERED: &[&str] = &["impact", "memory"];
 /// The same words as the web front's, for a change that stopped half-way.
 const HALF: &str =
     "server error: the change started but did not finish; check it before you repeat it";
@@ -40,6 +40,27 @@ fn refused(stop: Stop) -> Option<Answer> {
 
 /// A stop after a write never goes to Python: it would decide the rest in a
 /// second run.
+/// Whether the project a staged source changes keeps the rebuild native. A
+/// decision that changes no project does.
+fn open_gates(plan: &inbox::Plan<'_>, id: &str) -> Option<bool> {
+    let Some(projects) = plan.updated_projects() else {
+        return Some(true);
+    };
+    // A shown row that is gone, or a member of another kind, names no project.
+    let Some(name) = plan
+        .item(id)
+        .and_then(|item| cstr(inbox::get(item, "data")?, "project"))
+    else {
+        return Some(true);
+    };
+    let project = inbox::get(inbox::get(&projects, "projects")?, name)?;
+    Some(match cstr(project, "kind") {
+        None | Some("" | "project" | "promise") => true,
+        Some("prep") => cstr(project, "event_on").is_some_and(|event| !event.is_empty()),
+        _ => false,
+    })
+}
+
 fn stopped(stop: Stop) -> Option<Answer> {
     if careerbrew_vault::write_mark::started() {
         return Some((500, HALF.into()));
@@ -48,16 +69,16 @@ fn stopped(stop: Stop) -> Option<Answer> {
 }
 
 /// `{**head, **daylog_view()}` after the decision's two `daylog.save()` calls.
-fn view(ctx: &Ctx, key: &str, head: &J) -> Answer {
+fn view(ctx: &Ctx, key: &str, head: &J, calendar: &daylog_web::DecisionCalendar) -> Answer {
     let failed = || {
         (
             500,
             "the decision is saved, but the day log could not be read".to_owned(),
         )
     };
-    let saved = super::wall_now(ctx)
-        .and_then(|wall| daylog::save_today(ctx, wall, false, true, &|_| false, |_| Some(()))?);
-    let Some(view) = saved.and_then(|_| daylog_web::web_daylog()) else {
+    let saved =
+        daylog::save_web(ctx, calendar.wall, true, &calendar.preview(), |_| Some(())).flatten();
+    let Some(view) = saved.and_then(|_| daylog_web::after_inbox_decision(calendar)) else {
         return failed();
     };
     let head = json::dumps(head);
@@ -144,6 +165,7 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
     };
     let submitted_revision = revision();
     let submitted = inbox::load(&store, root).ok()?.1;
+    let calendar = std::cell::RefCell::new(None);
     let check = |items: &[&careerbrew_vault::canon::Canon]| {
         // The inbox lock covers the preflight and the decision. A writer that
         // finished while this request waited may have changed the rebuild input.
@@ -170,13 +192,6 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
         if target_changed {
             return Err(changed());
         }
-        if daylog_web::ready().is_none() {
-            return Err(if revision() == submitted_revision {
-                unavailable
-            } else {
-                changed()
-            });
-        }
         let changes_log = items
             .iter()
             .copied()
@@ -192,19 +207,65 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
                             tasks.push(task);
                         }
                     }
-                    Some("source") if !group => {}
+                    Some("new-task") => {}
+                    Some("source" | "task-done" | "feed-task" | "feed-rule" | "goal") if !group => {
+                    }
+                    Some("source") => {
+                        let data = inbox::get(item, "data").ok_or(unavailable.clone())?;
+                        if ["project", "ref"]
+                            .iter()
+                            .any(|key| cstr(data, key).is_none_or(str::is_empty))
+                        {
+                            return Err(unavailable);
+                        }
+                    }
+                    Some("plugin") => {
+                        let data = inbox::get(item, "data").ok_or(unavailable.clone())?;
+                        if cstr(data, "plugin").is_none_or(str::is_empty) {
+                            return Err(unavailable);
+                        }
+                    }
                     _ => return Err(unavailable),
                 }
             }
-            plain_once_open(root, &tasks).ok_or(unavailable)?;
+            plain_once_open(root, &tasks).ok_or(unavailable.clone())?;
         } else if *action == "answer"
             && changes_log
                 .filter(|item| cstr(item, "type") == Some("question"))
-                .any(|item| cstr(item, "kind") != Some(ANSWERED))
+                .any(|item| cstr(item, "kind").is_none_or(|kind| !ANSWERED.contains(&kind)))
         {
             return Err(unavailable);
         }
+        let Some(snapshot) = daylog_web::ready(&ctx, &context) else {
+            return Err(if revision() == submitted_revision {
+                unavailable
+            } else {
+                changed()
+            });
+        };
+        calendar.replace(Some(snapshot));
         Ok(())
+    };
+    let validate = |plan: &inbox::Plan<'_>, goals: Option<Vec<Value>>| -> Option<()> {
+        let utc = chrono::DateTime::parse_from_rfc3339(plan.decision_stamp())
+            .ok()?
+            .with_timezone(&chrono::Utc);
+        let preview = plan.preview(utc).ok()?;
+        careerbrew_web::views::canon_to_j(&preview)?;
+        super::real::questions_in(&store, root, plan.items(), true)?;
+        let tasks = plan.updated_tasks();
+        let feed = plan.updated_feed();
+        let projects = plan.updated_projects();
+        if tasks.is_some() || feed.is_some() || goals.is_some() || projects.is_some() {
+            daylog_web::ready_with_changes(
+                tasks,
+                feed,
+                goals,
+                projects,
+                calendar.borrow().as_ref()?,
+            )?;
+        }
+        Some(())
     };
     careerbrew_vault::write_mark::reset();
     let mut emit = |event: &inbox::Event| inbox_event(&ctx, event);
@@ -212,7 +273,22 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
     if group {
         std::fs::create_dir_all(root.join("day")).ok()?;
         let done = inbox::decide_group_checked(
-            &store, root, clock, &id, accept, &shown, check, &mut emit, None,
+            &store,
+            root,
+            clock,
+            &id,
+            accept,
+            &shown,
+            check,
+            |plan| {
+                if !shown.iter().all(|id| open_gates(plan, id) == Some(true)) {
+                    return Err(Stop::Refuse("a source that could change a prep gate"));
+                }
+                validate(plan, None)
+                    .ok_or(Stop::Refuse("the group result cannot rebuild the day log"))
+            },
+            &mut emit,
+            None,
         );
         let (done, saved) = match done {
             Ok(done) => done,
@@ -234,11 +310,11 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
             ("failed", J::List(failed)),
             ("left", J::Int(i64::try_from(done.left).ok()?)),
         ]);
-        return Some(view(&ctx, "result", &result));
+        return Some(view(&ctx, "result", &result, calendar.borrow().as_ref()?));
     }
 
     let decision = match *action {
-        "accept" => inbox::Action::Accept,
+        "accept" => inbox::Action::AcceptWeb,
         "dismiss" => inbox::Action::Dismiss,
         "reopen" => inbox::Action::Reopen,
         _ => inbox::Action::Answer(text),
@@ -250,25 +326,34 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
         Ok(plan) => plan,
         Err(stop) => return stopped(stop),
     };
-    // Only an already attached source can use the current day-log inputs.
-    // The plan holds the project lock while checking whether it would change.
-    if plan.changes_projects() {
+    let item = plan.item(&id)?;
+    if !open_gates(&plan, &id)? {
         return None;
     }
-    // The held lock covers the exact inbox rows the view will read on commit.
-    let utc = chrono::DateTime::parse_from_rfc3339(plan.decision_stamp())
-        .ok()?
-        .with_timezone(&chrono::Utc);
-    let preview = inbox::view_rows(&store, root, plan.items(), utc).ok()?;
-    careerbrew_web::views::canon_to_j(&preview)?;
-    super::real::questions_in(&store, root, plan.items(), true)?;
-    let item = canon_j(plan.item(&id)?)?;
+    let goal = if let Some(proposal) = plan.accepted_goal() {
+        let repo = crate::steps::rust21::repo()?;
+        Some(careerbrew_web::goals_act::prepare_inbox_goal(
+            &context,
+            &repo,
+            proposal,
+            Some(&calendar.borrow().as_ref()?.calendar),
+        )?)
+    } else {
+        None
+    };
+    validate(&plan, goal.as_ref().map(|goal| goal.goals()))?;
+    let item = canon_j(item)?;
+    if let Some(goal) = goal {
+        if let Err(error) = goal.save(&context) {
+            return Some(error);
+        }
+    }
     if plan.commit(&mut emit).ok()?.is_err() {
         return Some((500, NOT_SAVED.into()));
     }
     // The locks go before the day log reads the same files.
     drop(plan);
-    Some(view(&ctx, "item", &item))
+    Some(view(&ctx, "item", &item, &calendar.into_inner()?))
 }
 
 #[cfg(test)]

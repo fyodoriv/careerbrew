@@ -979,7 +979,11 @@ fn gate_event(value: Option<&Value>) -> Result<Option<(NaiveDate, &str)>> {
 
 /// `projects.gate_blocks(day, until)`: open gates from `day` through `last`.
 pub fn gate_blocks_until(root: &Path, day: NaiveDate, last: NaiveDate) -> Result<Vec<Value>> {
-    let every = load(root)?;
+    gate_blocks_in(&load(root)?, day, last)
+}
+
+/// Read prep gates from a caller's staged project file.
+pub fn gate_blocks_in(every: &Value, day: NaiveDate, last: NaiveDate) -> Result<Vec<Value>> {
     let mut out = Vec::new();
     let mut rows: Vec<_> = every.as_object().into_iter().flatten().collect();
     rows.sort_by_key(|(name, _)| name.as_str());

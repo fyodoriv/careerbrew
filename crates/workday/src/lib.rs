@@ -135,7 +135,8 @@ pub fn emit(root: &Path, event: &str, fields: Value) -> Result<()> {
                 .to_rfc3339_opts(SecondsFormat::Secs, true)
         }
         fn version(&self) -> String {
-            std::env::var("CAREERBREW_VERSION").unwrap_or_else(|_| "0.1.0".into())
+            std::env::var("CAREERBREW_VERSION")
+                .unwrap_or_else(|_| careerbrew_vault::events::project_version().into())
         }
     }
     let fields = careerbrew_setup::value::to_canon(&fields);

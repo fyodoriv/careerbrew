@@ -18,7 +18,6 @@ use careerbrew_vault::store::Store;
 use chrono::{DateTime, Utc};
 use regex::Regex;
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs::File;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
@@ -152,6 +151,49 @@ fn head(text: &str, max: usize) -> String {
     text.chars().take(max).collect()
 }
 
+/// Read a task's legacy single link the way Python loads it.
+pub fn migrate_task_link(task: &mut Pairs) -> R<()> {
+    let Some(index) = task
+        .iter()
+        .position(|(key, _)| matches!(key, Canon::Str(key) if key == "link"))
+    else {
+        return Ok(());
+    };
+    let previous = task.remove(index).1;
+    let previous = join_words(&or_empty(Some(&previous))?);
+    let links = match task
+        .iter()
+        .find(|(key, _)| matches!(key, Canon::Str(key) if key == "links"))
+    {
+        Some((_, Canon::List(links))) => links.as_slice(),
+        Some((_, value)) if truthy(value) => {
+            return Err(Stop::Refuse("a task's links are not a list"));
+        }
+        _ => &[],
+    };
+    let linked = links.iter().any(|link| {
+        let url = if matches!(link, Canon::Map(_)) {
+            cstr(link, "url")
+        } else if let Canon::Str(link) = link {
+            Some(link.as_str())
+        } else {
+            None
+        };
+        url == Some(previous.as_str())
+    });
+    if !previous.is_empty() && !linked {
+        let legacy = map(vec![
+            ("label", ctext("")),
+            ("url", ctext(head(&previous, 300))),
+        ]);
+        let links = std::iter::once(legacy)
+            .chain(links.iter().cloned())
+            .collect();
+        set_key(task, "links", Canon::List(links));
+    }
+    Ok(())
+}
+
 // ---------- the stored inbox ----------
 
 /// True when every value `json.loads` gives reads the same here: text keys
@@ -266,6 +308,32 @@ pub fn offer(
         set(&mut items[pos], key, value.clone())?;
     }
     Ok((items, "updated"))
+}
+
+/// A Jira issue assigned to the owner that has no task in the plan.
+pub fn assigned_ticket_item(key: &str, summary: &str) -> R<(String, Pairs)> {
+    let id = item_id("new-task", key)?;
+    let text = format!(
+        "Add a task for {key}, assigned to you: {}",
+        head(&join_words(summary), TEXT_MAX)
+    );
+    let title = head(&join_words(&format!("{key}: {summary}")), TEXT_MAX);
+    let why =
+        format!("{key} is assigned to you in Jira and still open, but no task in Week tracks it");
+    Ok((
+        id.clone(),
+        vec![
+            (ctext("id"), ctext(id)),
+            (ctext("type"), ctext("proposal")),
+            (ctext("kind"), ctext("new-task")),
+            (ctext("text"), ctext(text)),
+            (ctext("why"), ctext(why)),
+            (
+                ctext("data"),
+                map(vec![("title", ctext(title)), ("key", ctext(key))]),
+            ),
+        ],
+    ))
 }
 
 /// `inbox._agent_task_item` for a task an agent added: its id and fields.
@@ -659,7 +727,7 @@ fn group_min(store: &Store, root: &Path) -> R<usize> {
 }
 
 impl Context {
-    fn new(store: &Store, root: &Path) -> R<Self> {
+    fn new(store: &Store, root: &Path, staged: Option<&[Canon]>) -> R<Self> {
         let rank_error = Stop::Refuse("a project_priority setting this reader cannot read");
         let mut ranked = project_priority::entries(root).map_err(|_| rank_error.clone())?;
         if careerbrew_setup::plugins::lock_path(root).exists() {
@@ -679,10 +747,21 @@ impl Context {
             return Err(rank_error);
         }
         let mut tasks = BTreeMap::new();
-        for task in list(&yaml(store, root, "work/tasks.yaml")?, "tasks")? {
-            let task = &migrated(task)?;
+        let saved;
+        let task_rows = match staged {
+            Some(rows) => rows,
+            None => {
+                saved = yaml(store, root, "work/tasks.yaml")?;
+                list(&saved, "tasks")?
+            }
+        };
+        for task in task_rows {
             let id = cstr(task, "id").ok_or(Stop::Refuse("a task with no text id"))?;
-            tasks.insert(id.to_owned(), task.clone());
+            let Canon::Map(mut task) = task.clone() else {
+                return Err(Stop::Refuse("a stored task that is not a map"));
+            };
+            migrate_task_link(&mut task)?;
+            tasks.insert(id.to_owned(), Canon::Map(task));
         }
         let mut task_projects = BTreeMap::new();
         for (name, project) in projects_of(&yaml(store, root, "work/projects.yaml")?)? {
@@ -961,7 +1040,13 @@ fn resets(store: &Store, root: &Path) -> R<Option<Canon>> {
 }
 
 /// `inbox.open_items()` over the loaded items.
-fn open_of(store: &Store, root: &Path, every: &[Canon], now: DateTime<Utc>) -> R<Vec<Canon>> {
+fn open_of(
+    store: &Store,
+    root: &Path,
+    every: &[Canon],
+    now: DateTime<Utc>,
+    tasks: Option<&[Canon]>,
+) -> R<Vec<Canon>> {
     let counts = signals::inbox_counts(every, resets(store, root)?.as_ref(), now)?;
     let mut items = Vec::new();
     for item in every.iter().filter(|i| cstr(i, "status") == Some("open")) {
@@ -977,7 +1062,7 @@ fn open_of(store: &Store, root: &Path, every: &[Canon], now: DateTime<Utc>) -> R
     if !items.iter().any(|i| cstr(i, "type") == Some("proposal")) {
         return Ok(items);
     }
-    let ctx = Context::new(store, root)?;
+    let ctx = Context::new(store, root, tasks)?;
     let mut out = Vec::new();
     let mut by_key: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for item in items {
@@ -1015,7 +1100,7 @@ fn open_of(store: &Store, root: &Path, every: &[Canon], now: DateTime<Utc>) -> R
 
 /// `inbox.open_items()`.
 pub fn open_items(store: &Store, root: &Path, now: DateTime<Utc>) -> R<Vec<Canon>> {
-    open_of(store, root, &load(store, root)?.1, now)
+    open_of(store, root, &load(store, root)?.1, now, None)
 }
 
 /// `inbox._group_row`.
@@ -1195,7 +1280,7 @@ pub fn open_view(
     every: &[Canon],
     now: DateTime<Utc>,
 ) -> R<(Vec<Canon>, Vec<Canon>)> {
-    let items = open_of(store, root, every, now)?;
+    let items = open_of(store, root, every, now, None)?;
     let grouped = groups(&items)?;
     Ok((items, grouped))
 }
@@ -1256,6 +1341,8 @@ fn event(name: &'static str, fields: Vec<(&'static str, &str)>) -> Event {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Action<'a> {
     Accept,
+    AcceptNotification,
+    AcceptWeb,
     Dismiss,
     Reopen,
     Answer(&'a str),
@@ -1264,6 +1351,51 @@ pub enum Action<'a> {
 /// `projects.add_source` for an accepted source, from a caller that reads
 /// references as Python does. It changes the projects map or raises.
 pub type AddSource = fn(&mut Pairs, &str, &str, &str) -> R<()>;
+
+struct FeedEdit {
+    rules: String,
+    rows: Vec<Canon>,
+    texts: Option<(String, String)>,
+}
+
+const FEED_RULES: &str = "work/feed-rules.yaml";
+
+fn prepend_feed_rule(rule: &Canon, old: &str, original: Vec<Canon>) -> Option<String> {
+    let mut rules = Vec::with_capacity(original.len() + 1);
+    rules.push(rule.clone());
+    rules.extend(original);
+    let candidate = |lines: &[&str], index: usize| {
+        let next = lines[index + 1..]
+            .iter()
+            .find(|line| line.trim_start().starts_with("- "))?;
+        let padding = &next[..next.len() - next.trim_start().len()];
+        let new = pyyaml::safe_dump(&Canon::List(vec![rule.clone()]))?;
+        let inserted = new
+            .split_inclusive('\n')
+            .map(|line| format!("{padding}{line}"))
+            .collect::<String>();
+        let proposed = [
+            lines[..=index].concat(),
+            inserted,
+            lines[index + 1..].concat(),
+        ]
+        .concat();
+        let parsed = careerbrew_vault::json_yaml::yaml_read(&proposed).ok()?;
+        let Canon::List(values) = get(&parsed, "rules")? else {
+            return None;
+        };
+        (values.len() == rules.len() && values.first() == Some(rule)).then_some(proposed)
+    };
+    let lines = old.split_inclusive('\n').collect::<Vec<_>>();
+    if let Some(kept) = lines
+        .iter()
+        .position(|line| line.trim_end() == "rules:")
+        .and_then(|index| candidate(&lines, index))
+    {
+        return Some(kept);
+    }
+    pyyaml::safe_dump(&map(vec![("rules", Canon::List(rules))]))
+}
 
 /// The new state of one decision, built under the data locks.
 pub struct Plan<'s> {
@@ -1275,112 +1407,15 @@ pub struct Plan<'s> {
     tasks: Option<Vec<Canon>>,
     projects: Option<Pairs>,
     evidence: Vec<Canon>,
+    feed_edit: Option<FeedEdit>,
+    goal: Option<Canon>,
     pub events: Vec<Event>,
-    locks: Vec<(PathBuf, File)>,
+    locks: Vec<(PathBuf, careerbrew_vault::lock::Held)>,
     tasks_changed: bool,
     projects_changed: bool,
     /// A new text file the decision creates before it saves a record.
     note: Option<(PathBuf, String)>,
-    /// The new `work/feed-rules.yaml`; the feed is triaged again after it.
-    rules: Option<String>,
     source_rule: Option<AddSource>,
-}
-
-/// `priorities._migrate`: a task from an earlier version kept one `link`
-/// text, which is read as the first of its `links`.
-fn migrated(task: &Canon) -> R<Canon> {
-    let mut task = task.clone();
-    let Canon::Map(fields) = &mut task else {
-        return Ok(task);
-    };
-    let Some(at) = fields
-        .iter()
-        .position(|(k, _)| matches!(k, Canon::Str(k) if k == "link"))
-    else {
-        return Ok(task);
-    };
-    let old = match fields.remove(at).1 {
-        Canon::Null => String::new(),
-        Canon::Str(text) => join_words(&text),
-        _ => return Err(Stop::Refuse("a task link that is not text")),
-    };
-    let mut links = list(&task, "links")?.to_vec();
-    let known = links
-        .iter()
-        .any(|link| cstr(link, "url") == Some(&old) || matches!(link, Canon::Str(u) if *u == old));
-    if !old.is_empty() && !known {
-        let url: String = old.chars().take(300).collect();
-        links.insert(0, map(vec![("label", ctext("")), ("url", ctext(url))]));
-        set(&mut task, "links", Canon::List(links))?;
-    }
-    Ok(task)
-}
-
-/// `_prepend_rule`: the rule goes first under `rules:` and the rest of the
-/// owner's file stays as written.
-fn prepend_rule(text: &str, rule: Canon) -> R<String> {
-    let odd = || Stop::Refuse("a rule file with unusual line breaks or values");
-    if text
-        .replace("\r\n", "\n")
-        .contains(['\r', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}'])
-    {
-        return Err(odd());
-    }
-    let rules_of = |text: &str| -> R<Vec<Canon>> {
-        if text.trim().is_empty() {
-            return Ok(Vec::new());
-        }
-        let value = careerbrew_vault::json_yaml::yaml_read(text).map_err(|_| odd())?;
-        match get(&value, "rules") {
-            Some(Canon::List(rules)) => Ok(rules.clone()),
-            None | Some(Canon::Null) => Ok(Vec::new()),
-            _ => Err(odd()),
-        }
-    };
-    let dump = |rules: Vec<Canon>| {
-        pyyaml::safe_dump_ascii_width(&map(vec![("rules", Canon::List(rules))]), 80).ok_or_else(odd)
-    };
-    let mine = rules_of(text)?;
-    let lines: Vec<&str> = text.split_inclusive('\n').collect();
-    let at = lines.iter().position(|line| line.trim_end() == "rules:");
-    let item = at.and_then(|at| {
-        lines[at + 1..]
-            .iter()
-            .find(|line| line.trim_start().starts_with("- "))
-    });
-    if let (Some(at), Some(item)) = (at, item) {
-        let pad = &item[..item.len() - item.trim_start().len()];
-        let one =
-            pyyaml::safe_dump_ascii_width(&Canon::List(vec![rule.clone()]), 80).ok_or_else(odd)?;
-        let new: String = one
-            .split_inclusive('\n')
-            .map(|line| {
-                if line.trim().is_empty() {
-                    line.to_owned()
-                } else {
-                    format!("{pad}{line}")
-                }
-            })
-            .collect();
-        let out = format!("{}{new}{}", lines[..=at].concat(), lines[at + 1..].concat());
-        let own = rules_of(&out)?;
-        if own.first() == Some(&rule) && own.len() == mine.len() + 1 {
-            return Ok(out);
-        }
-    }
-    // `feed.rules()` names a rule that has no name.
-    let mut every = vec![rule];
-    for (index, mut own) in mine.into_iter().enumerate() {
-        let Canon::Map(pairs) = &mut own else {
-            return Err(odd());
-        };
-        pairs.retain(|(key, _)| !matches!(key, Canon::Str(k) if k == "builtin"));
-        if get(&own, "name").is_none_or(|name| !truthy(name)) {
-            set(&mut own, "name", ctext(format!("rule-{}", index + 1)))?;
-        }
-        every.push(own);
-    }
-    dump(every)
 }
 
 impl<'s> Plan<'s> {
@@ -1393,12 +1428,13 @@ impl<'s> Plan<'s> {
             tasks: None,
             projects: None,
             evidence: Vec::new(),
+            feed_edit: None,
+            goal: None,
             events: Vec::new(),
             locks: Vec::new(),
             tasks_changed: false,
             projects_changed: false,
             note: None,
-            rules: None,
             source_rule: None,
         };
         plan.lock(root.join("day/inbox.lock"))?;
@@ -1413,7 +1449,7 @@ impl<'s> Plan<'s> {
         if std::fs::symlink_metadata(&path).is_ok_and(|meta| !meta.is_file()) {
             return Err(Stop::Refuse("a lock path that is not a plain file"));
         }
-        let file = careerbrew_vault::lock::acquire_exact(&path)
+        let file = careerbrew_vault::lock::hold_exact(&path)
             .map_err(|_| Stop::Refuse("a data lock this process cannot take"))?;
         self.locks.push((path, file));
         Ok(())
@@ -1438,11 +1474,17 @@ impl<'s> Plan<'s> {
                     if pyyaml::safe_dump(&value).as_deref() != Some(raw.as_str()) {
                         return Err(shape);
                     }
-                    let tasks = list(&value, "tasks")?.to_vec();
-                    if tasks.iter().any(|t| cstr(t, "id").is_none()) {
-                        return Err(shape);
+                    let mut tasks = list(&value, "tasks")?.to_vec();
+                    for task in &mut tasks {
+                        if cstr(task, "id").is_none() {
+                            return Err(shape);
+                        }
+                        let Canon::Map(task) = task else {
+                            return Err(shape);
+                        };
+                        migrate_task_link(task)?;
                     }
-                    tasks.iter().map(migrated).collect::<R<Vec<_>>>()?
+                    tasks
                 }
             };
             self.tasks = Some(tasks);
@@ -1538,8 +1580,29 @@ impl<'s> Plan<'s> {
         Ok(())
     }
 
+    /// The title of a task before this decision waits for the tasks lock.
+    fn title_on_disk(&self, id: &str) -> R<Option<String>> {
+        let path = self.root.join("work/tasks.yaml");
+        let Some(raw) = self
+            .store
+            .read_text(&path, None, true)
+            .map_err(store_error)?
+        else {
+            return Ok(None);
+        };
+        // A file this cannot read is refused under the lock.
+        let Ok(value) = careerbrew_vault::json_yaml::yaml_read(&raw) else {
+            return Ok(None);
+        };
+        Ok(list(&value, "tasks")
+            .ok()
+            .and_then(|tasks| tasks.iter().find(|t| cstr(t, "id") == Some(id)))
+            .and_then(|task| cstr(task, "title"))
+            .map(str::to_owned))
+    }
+
     /// `priorities.done(id, None)`.
-    fn task_done(&mut self, id: &str) -> R<()> {
+    fn task_done(&mut self, id: &str, seen_title: Option<&str>) -> R<()> {
         let now = self.now.clone();
         let task = self
             .tasks()?
@@ -1550,6 +1613,12 @@ impl<'s> Plan<'s> {
                 class: "KeyError",
                 message: format!("'unknown task {id} (see `careerbrew work plan`)'"),
             })?;
+        if seen_title.is_some_and(|seen| cstr(task, "title") != Some(seen)) {
+            return Err(Stop::Raise {
+                class: "InboxChanged",
+                message: "the task changed while this request waited; reload Today and review the suggestion again".into(),
+            });
+        }
         if cstr(task, "status") == Some("done") {
             return Err(Stop::Raise {
                 class: "ValueError",
@@ -1698,7 +1767,109 @@ impl<'s> Plan<'s> {
         }
     }
 
-    fn accept(&mut self, id: &str) -> R<()> {
+    /// The proposal names the rendered ask, not just its source event.
+    fn accept_feed_task(&mut self, data: &Canon, why: &str) -> R<()> {
+        let unsupported = Stop::Refuse("a feed task with no saved event, title, project or reason");
+        let (Some(event), Some(title), Some(project)) = (
+            cstr(data, "event"),
+            cstr(data, "title"),
+            cstr(data, "project"),
+        ) else {
+            return Err(unsupported);
+        };
+        if crate::strip(why).is_empty() || crate::strip(why) != why.trim() {
+            return Err(unsupported);
+        }
+        use careerbrew_feed::feed;
+        let root = self.root.clone();
+        let current = || -> R<()> {
+            let asks = feed::open_asks(&root, None, false)
+                .map_err(|_| Stop::Refuse("the current feed asks cannot be read"))?;
+            let ask = asks
+                .iter()
+                .find(|row| row["id"] == event && row.get("agent_analysis").is_some());
+            if ask.is_none_or(|row| row["title"] != title || row["project"] != project) {
+                return inbox_error(
+                    "feed analysis changed; refresh suggestions before accepting".to_owned(),
+                );
+            }
+            Ok(())
+        };
+        // Python takes no lock here, so a refusal leaves no new lock file.
+        // Under the lock the ask is read again, before the task is added.
+        current()?;
+        self.lock(feed::feed_dir(&root).join(".lock"))?;
+        current()?;
+        self.add_task(ctext(title), why, None)
+    }
+
+    fn accept_feed_rule(&mut self, data: &Canon) -> R<()> {
+        use careerbrew_feed::feed;
+        let refused = || Stop::Refuse("the feed rule or its saved feed cannot be read");
+        let rule = get(data, "rule")
+            .filter(|value| matches!(value, Canon::Map(_)))
+            .ok_or_else(refused)?;
+        let path = self.root.join(FEED_RULES);
+        // The Inbox lock already keeps a second rule writer out. Python locks
+        // no rules file, so this leaves no new lock file.
+        self.lock(feed::feed_dir(&self.root).join(".lock"))?;
+        let old = self
+            .store
+            .read_text(&path, Some(""), false)
+            .map_err(store_error)?
+            .ok_or_else(refused)?;
+        let initial = careerbrew_vault::json_yaml::yaml_read(&old).map_err(|_| refused())?;
+        let own = list(&initial, "rules")?;
+        let value = careerbrew_setup::value::from_canon;
+        let validated =
+            feed::rules_from(&own.iter().map(value).collect::<Vec<_>>()).map_err(|_| refused())?;
+        // Keep the owner's field order: a JSON value would sort the keys.
+        let mut normalized = own.to_vec();
+        for (stored, checked) in normalized.iter_mut().zip(&validated) {
+            if get(stored, "when").is_none() {
+                set(stored, "when", map(Vec::new()))?;
+            }
+            let name = checked["name"].as_str().ok_or_else(refused)?;
+            set(stored, "name", ctext(name))?;
+        }
+        let rules = prepend_feed_rule(rule, &old, normalized).ok_or_else(refused)?;
+        let parsed = careerbrew_vault::json_yaml::yaml_read(&rules).map_err(|_| refused())?;
+        let effective = feed::rules_from(
+            &list(&parsed, "rules")?
+                .iter()
+                .map(value)
+                .collect::<Vec<_>>(),
+        )
+        .map_err(|_| refused())?;
+        let retriage = feed::prepare_retriage(&self.root, &effective).map_err(|_| refused())?;
+        let canon = careerbrew_setup::value::to_canon;
+        let rows = retriage.rows().iter().map(canon).collect::<Vec<_>>();
+        let encode = |rows: &[Canon]| {
+            rows.iter()
+                .map(careerbrew_vault::json_yaml::json_line)
+                .collect::<Result<String, _>>()
+                .map_err(|_| refused())
+        };
+        let texts = if retriage.changed == 0 {
+            None
+        } else {
+            let originals = retriage.originals().iter().map(canon).collect::<Vec<_>>();
+            Some((encode(&rows)?, encode(&originals)?))
+        };
+        self.feed_edit = Some(FeedEdit { rules, rows, texts });
+        self.events.push(Event {
+            name: "work.feed.retriage",
+            fields: vec![
+                ("status", Field::Text("ok".into())),
+                ("count", Field::Int(retriage.seen)),
+                ("changed", Field::Int(retriage.changed)),
+            ],
+        });
+        Ok(())
+    }
+
+    fn accept(&mut self, id: &str, action: Action<'_>) -> R<()> {
+        let web = action == Action::AcceptWeb;
         let at = self.find(id)?;
         if cstr(&self.items[at], "type") != Some("proposal") {
             return inbox_error(format!(
@@ -1713,6 +1884,7 @@ impl<'s> Plan<'s> {
         };
         let kind = cstr(&self.items[at], "kind").unwrap_or("").to_owned();
         match kind.as_str() {
+            GOAL if web => self.goal = Some(d),
             GOAL => {
                 return inbox_error(
                     "goal suggestions are approved in the web app only (careerbrew, then the Today view)"
@@ -1720,19 +1892,15 @@ impl<'s> Plan<'s> {
                 )
             }
             "feed-task" => {
-                let (event, title) = (need("event")?, need("title")?);
-                let project = need("project")?;
                 let why = py_str(get(&self.items[at], "why"), "")?;
-                self.feed_task(&event, &title, &project, &why)?;
+                self.accept_feed_task(&d, &why)?;
             }
-            "feed-rule" => {
-                let rule = get(&d, "rule")
-                    .filter(|rule| matches!(rule, Canon::Map(_)))
-                    .cloned()
-                    .ok_or(Stop::Refuse("an inbox item with a missing field"))?;
-                self.feed_rule(rule)?;
+            "feed-rule" => self.accept_feed_rule(&d)?,
+            "task-done" => {
+                let id = need("task")?;
+                let seen = if web { self.title_on_disk(&id)? } else { None };
+                self.task_done(&id, seen.as_deref())?;
             }
-            "task-done" => self.task_done(&need("task")?)?,
             "new-task" => self.add_task(ctext(need("title")?), "a ticket assigned to you", None)?,
             "agent-task" => self.set_task_status(&need("task")?, "open")?,
             "source" => {
@@ -1888,39 +2056,6 @@ impl<'s> Plan<'s> {
         Ok(())
     }
 
-    /// The open ask a feed suggestion names, added as a task.
-    fn feed_task(&mut self, event: &str, title: &str, project: &str, why: &str) -> R<()> {
-        let unread = |_| Stop::Refuse("a feed this reader cannot read");
-        let rows = careerbrew_feed::feed::load(&self.root).map_err(unread)?;
-        let asks = careerbrew_feed::feed::open_asks_in(&self.root, &rows, false).map_err(unread)?;
-        let ask = asks
-            .iter()
-            .find(|row| row["id"] == event && row.get("agent_analysis").is_some());
-        if ask.is_none_or(|ask| ask["title"] != title || ask["project"] != project) {
-            return inbox_error(
-                "feed analysis changed; refresh suggestions before accepting".to_owned(),
-            );
-        }
-        self.add_task(ctext(title), why, None)
-    }
-
-    /// Puts an accepted rule first in `work/feed-rules.yaml`.
-    fn feed_rule(&mut self, rule: Canon) -> R<()> {
-        use careerbrew_feed::feed;
-        let unread = |_| Stop::Refuse("a feed or a rule file this reader cannot read");
-        feed::rules(&self.root).map_err(unread)?;
-        // The triage after the write reads both files.
-        feed::load(&self.root).map_err(unread)?;
-        feed::originals(&self.root).map_err(unread)?;
-        let text = self
-            .store
-            .read_text(&self.root.join("work/feed-rules.yaml"), None, true)
-            .map_err(store_error)?
-            .unwrap_or_default();
-        self.rules = Some(prepend_rule(&text, rule)?);
-        Ok(())
-    }
-
     /// `projects.set_memory`: a folder gets a research log inside it, and an
     /// agent memory index is refused.
     fn set_memory(&mut self, name: &str, memory: &str) -> R<()> {
@@ -2019,9 +2154,6 @@ impl<'s> Plan<'s> {
         if let Some((path, text)) = &self.note {
             files.push((path.clone(), text.clone(), ""));
         }
-        if let Some(text) = &self.rules {
-            files.push((self.root.join("work/feed-rules.yaml"), text.clone(), ""));
-        }
         if let Some(tasks) = self.tasks.as_ref().filter(|_| self.tasks_changed) {
             let text = dump(map(vec![("tasks", Canon::List(tasks.clone()))]))?;
             files.push((self.root.join("work/tasks.yaml"), text, "work.task"));
@@ -2066,8 +2198,25 @@ impl<'s> Plan<'s> {
             self.store.write_text(path, text).map_err(write_kind)?;
             saved(name, emit);
         }
-        if self.rules.is_some() {
-            careerbrew_feed::feed::retriage(&self.root).map_err(|_| ErrorKind::Other)?;
+        if let Some(feed) = &self.feed_edit {
+            use careerbrew_feed::feed::{events_path, originals_path};
+            let rules_path = self.root.join(FEED_RULES);
+            if let Some((events, originals)) = &feed.texts {
+                self.store
+                    .write_text_pair(
+                        (&rules_path, &feed.rules),
+                        (&events_path(&self.root), events),
+                    )
+                    .map_err(write_kind)?;
+                self.store
+                    .write_text_if_changed(&originals_path(&self.root), originals)
+                    .map_err(write_kind)?;
+            } else {
+                self.store
+                    .write_text(&rules_path, &feed.rules)
+                    .map_err(write_kind)?;
+            }
+            saved("work.feed.retriage", emit);
         }
         if !self.evidence.is_empty() {
             self.store
@@ -2088,8 +2237,9 @@ impl<'s> Plan<'s> {
         self.tasks_changed = false;
         self.projects_changed = false;
         self.note = None;
-        self.rules = None;
         self.evidence.clear();
+        self.feed_edit = None;
+        self.goal = None;
         self.events.clear();
     }
 
@@ -2102,11 +2252,22 @@ impl<'s> Plan<'s> {
         Ok(())
     }
 
+    fn mark_group(&mut self, group: &str, members: &[String]) -> R<()> {
+        let stamp = format!("{group}@{}", self.decision_stamp());
+        for item in &mut self.items {
+            let member = cstr(item, "id").is_some_and(|id| members.iter().any(|m| m == id));
+            if member && matches!(cstr(item, "status"), Some("accepted" | "dismissed")) {
+                set(item, "decided_group", ctext(&stamp))?;
+            }
+        }
+        Ok(())
+    }
+
     /// One member of a group: what failed for it, or `None` when it was
     /// decided.
     fn member(&mut self, id: &str, accept: bool) -> R<Option<String>> {
         let done = if accept {
-            self.accept(id)
+            self.accept(id, Action::Accept)
         } else {
             self.dismiss(id)
         };
@@ -2123,9 +2284,43 @@ impl<'s> Plan<'s> {
         &self.items
     }
 
-    /// Whether committing this decision would also rewrite a project.
-    pub fn changes_projects(&self) -> bool {
-        self.projects_changed
+    /// Task records in the pending decision, still under the task lock.
+    pub fn updated_tasks(&self) -> Option<&[Canon]> {
+        self.tasks.as_deref().filter(|_| self.tasks_changed)
+    }
+
+    /// The goal proposal to save under the Goals queue lock before commit.
+    pub fn accepted_goal(&self) -> Option<&Canon> {
+        self.goal.as_ref()
+    }
+
+    /// The feed rows after applying a staged rule.
+    pub fn updated_feed(&self) -> Option<&[Canon]> {
+        self.feed_edit.as_ref().map(|edit| edit.rows.as_slice())
+    }
+
+    /// Build the Inbox view from the staged decisions and tasks under their locks.
+    pub fn preview(&self, now: DateTime<Utc>) -> R<Canon> {
+        let items = open_of(
+            self.store,
+            &self.root,
+            &self.items,
+            now,
+            self.updated_tasks(),
+        )?;
+        Ok(map(vec![
+            ("groups", Canon::List(groups(&items)?)),
+            ("inbox", Canon::List(items)),
+            ("expired", Canon::List(expired_items(&self.items)?)),
+        ]))
+    }
+
+    /// The project file this decision would write, while its lock is held.
+    pub fn updated_projects(&self) -> Option<Canon> {
+        self.projects
+            .as_ref()
+            .filter(|_| self.projects_changed)
+            .map(|projects| map(vec![("projects", Canon::Map(projects.clone()))]))
     }
 
     pub fn decision_stamp(&self) -> &str {
@@ -2222,7 +2417,9 @@ pub fn decide_with_sources<'s>(
     check(plan.item(id))?;
     plan.now = clock()?;
     match action {
-        Action::Accept => plan.accept(id)?,
+        Action::Accept | Action::AcceptNotification | Action::AcceptWeb => {
+            plan.accept(id, action)?
+        }
         Action::Dismiss => plan.dismiss(id)?,
         Action::Reopen => plan.reopen(id)?,
         Action::Answer(text) => plan.answer(id, text)?,
@@ -2263,6 +2460,7 @@ pub fn decide_group<'s>(
         accept,
         shown,
         |_| Ok(()),
+        |_| Ok(()),
         emit,
         source_rule,
     )
@@ -2278,6 +2476,7 @@ pub fn decide_group_checked<'s>(
     accept: bool,
     shown: &[String],
     check: impl FnOnce(&[&Canon]) -> R<()>,
+    validate: impl FnOnce(&Plan<'_>) -> R<()>,
     emit: &mut dyn FnMut(&Event),
     source_rule: Option<AddSource>,
 ) -> R<(Group, Result<(), ErrorKind>)> {
@@ -2287,7 +2486,7 @@ pub fn decide_group_checked<'s>(
     plan.now = now;
     let mut members = Vec::new();
     let mut kinds = Vec::new();
-    for item in open_of(store, root, &plan.items, utc)? {
+    for item in open_of(store, root, &plan.items, utc, None)? {
         if cstr(&item, "group") != Some(group) {
             continue;
         }
@@ -2328,6 +2527,8 @@ pub fn decide_group_checked<'s>(
     for id in &members {
         plan.member(id, accept)?;
     }
+    plan.mark_group(group, &members)?;
+    validate(&plan)?;
     plan.texts()?;
     plan.restart()?;
     // Then one member at a time, saved before the next, as Python does.
@@ -2342,13 +2543,7 @@ pub fn decide_group_checked<'s>(
             }
         }
     }
-    let stamp = format!("{group}@{}", plan.decision_stamp());
-    for item in &mut plan.items {
-        let member = cstr(item, "id").is_some_and(|id| members.iter().any(|m| m == id));
-        if member && matches!(cstr(item, "status"), Some("accepted" | "dismissed")) {
-            set(item, "decided_group", ctext(&stamp))?;
-        }
-    }
+    plan.mark_group(group, &members)?;
     plan.events.push(Event {
         name: "day.inbox.group",
         fields: vec![

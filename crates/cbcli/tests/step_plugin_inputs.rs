@@ -238,11 +238,13 @@ fn grant_and_unreadable_policy_defer_before_writing() {
     if common::repo().join(".venv/bin/python").is_file() {
         assert_eq!(proofs, common::observe(&h, &args, &Side::Python));
     }
-    for args in [
-        &["work", "feed", "open", "ev-1"][..],
-        &["work", "live", "start"],
-        &["day", "active"],
-    ] {
+    oracle::assert_same(
+        &h,
+        &["work", "feed", "open", "ev-1"],
+        true,
+        "feed open with a business grant",
+    );
+    for args in [&["work", "live", "start"][..], &["day", "active"]] {
         refuses(&h, args);
     }
     for invalid in ["policy: [", "policy:\n  agent_may_read_business: wrong"] {

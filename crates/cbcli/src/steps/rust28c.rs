@@ -41,11 +41,8 @@
 //! - `day pm-grade --record` would record a line as evidence;
 //! - the inbox has a dismissed item, an item of another status or type, or
 //!   an open proposal of a kind other than `agent-task` and `goal`;
-//! - plugin policy grants business reading, for `work focus` and
-//!   `day pm-grade`: both can show business text. On a terminal `work focus`
-//!   serves with no plugin and UTF-8 output (`rust28c_shown.rs`, #1634), and
-//!   `day pm-grade` serves the owner's view unless a team sets defaults, as
-//!   `day send` does;
+//! - the owner view needs UTF-8 output; the PM grade on a pipe keeps
+//!   the restricted view for plugin grants;
 //! - `CAREERBREW_EXTRA_KNOWLEDGE` is set (it can add ladders);
 //! - `CAREERBREW_NOW` is a form this port does not read, or has an offset
 //!   (the work hours are read in the local zone);
@@ -422,7 +419,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 .filter(|text| !text.is_empty())
                 .unwrap_or(body);
             let checks = careerbrew_day::pm_checks::content_checks_for(text, &[], &[], &[]);
-            let refs = careerbrew_day::pm_checks::unlinked_lines_for(text, &Default::default());
+            let refs = careerbrew_day::pm_checks::unlinked_lines(text, &[]);
             let why = if !yes && via == "slack" {
                 let mut notes = std::collections::BTreeMap::new();
                 if log.draft != EMPTY_DRAFT {
@@ -710,13 +707,13 @@ fn send_saved_day(
                 .unwrap_or(body)
                 .to_owned();
             let checks = pm_report::checks_for_day(&text, &log.day, &log.ranked).ok()?;
-            let named = careerbrew_projects::project_priority::ticket_projects(&log.ranked);
-            let refs = pm_checks::unlinked_lines_for(&text, &named);
+            let ranked = log.ranked.clone();
+            let refs = pm_checks::unlinked_lines(&text, &ranked);
             let send = build_send(&store, args, via, &slack, &subject, &text, &refs)?;
-            Some((draft, subject, text, checks, named, send, tagged))
+            Some((draft, subject, text, checks, ranked, send, tagged))
         },
     )?;
-    let Some((_, (draft, subject, text, checks, named, send, tagged))) = saved else {
+    let Some((_, (draft, subject, text, checks, ranked, send, tagged))) = saved else {
         return super::said(
             super::rust16::fail("could not save the day log for sending", "US-59"),
             terms,
@@ -731,7 +728,7 @@ fn send_saved_day(
         );
     }
     grade_event(ctx, &tagged);
-    let refs = pm_checks::unlinked_lines_for(&text, &named);
+    let refs = pm_checks::unlinked_lines(&text, &ranked);
     let why = draft.answer["why"]
         .as_array()
         .map_or(&[][..], Vec::as_slice);
@@ -1413,7 +1410,7 @@ pub(super) struct TaskPlan {
     pub(super) day: String,
     pub(super) record: Canon,
     pub(super) tasks: usize,
-    /// A terminal with no plugin prints the task titles.
+    /// True when the terminal or plugin policy allows task titles.
     pub(super) titles: bool,
     /// The run writes a run page (`run_pages`, on by default).
     pub(super) pages: bool,
