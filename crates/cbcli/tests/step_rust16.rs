@@ -2778,6 +2778,12 @@ fn old_task_links_match_python() {
         true,
         "day.accept old link",
     );
+    assert_same(
+        &prepare_setup(&OLD),
+        &["day", "inbox"],
+        true,
+        "day.inbox old link",
+    );
 }
 
 #[test]

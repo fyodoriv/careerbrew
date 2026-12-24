@@ -2463,7 +2463,8 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let mut proposed = Vec::new();
     // Open tasks with no competency: (id, title, who added it).
     let mut unmapped = Vec::new();
-    for task in task_list(&store, &root.join("work/tasks.yaml"))? {
+    // The inbox reads no link and rewrites no task, so an old one is fine here.
+    for task in task_list(&store, &root.join("work/tasks.yaml"), true)? {
         let task = Canon::Map(task);
         // No `status` is an open task, as in `priorities.is_open`.
         let status = match super::rust14::get(&task, "status") {
@@ -3020,7 +3021,9 @@ fn plain_date(text: &str) -> bool {
 /// is exactly what `safe_dump` writes for the value it reads, a mapping
 /// whose `tasks` is a list of mappings, each with an `id` and no old `link`
 /// (which `_migrate` would rewrite).
-fn task_list(store: &Store, path: &Path) -> Option<Vec<Pairs>> {
+/// `old_link` takes a text `link` from an earlier version, for a caller that
+/// does not write the file.
+fn task_list(store: &Store, path: &Path, old_link: bool) -> Option<Vec<Pairs>> {
     use super::rust10::work;
     let Some(raw) = work::read_text(store, path)? else {
         return Some(Vec::new());
@@ -3043,7 +3046,9 @@ fn task_list(store: &Store, path: &Path) -> Option<Vec<Pairs>> {
                 let Canon::Map(t) = item else { return None };
                 if !work::keys_unique(t)
                     || work::get(t, "id").is_none()
-                    || work::get(t, "link").is_some()
+                    || work::get(t, "link").is_some_and(|link| {
+                        !old_link || !matches!(link, Canon::Str(_) | Canon::Null)
+                    })
                 {
                     return None;
                 }
@@ -3189,7 +3194,7 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let Ok(_task_lock) = careerbrew_projects::priorities::lock_tasks(root) else {
         return lock_error("the task record lock");
     };
-    let Some(mut tasks) = task_list(&store, &tasks_path) else {
+    let Some(mut tasks) = task_list(&store, &tasks_path, false) else {
         return super::rust09::damaged_task_records(ctx);
     };
     let tid =
