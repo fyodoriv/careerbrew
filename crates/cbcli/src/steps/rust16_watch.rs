@@ -5,7 +5,7 @@ use super::{
     restore_now, Value,
 };
 use crate::args::Parsed;
-use crate::steps::rust15::end_first::{clock_end, Wrap};
+use crate::steps::rust15::end_first::{clock_end, records_readable, Wrap};
 use crate::steps::{rust15, say_text, Ctx};
 use crate::Outcome;
 use careerbrew_workexec::{end, error, now, watch, Result};
@@ -24,6 +24,9 @@ struct Prepared {
     reviews: Option<rust15::ReviewAsks>,
 }
 
+pub(super) const DAMAGED_DAY: &str =
+    "a saved day, handoff or session record cannot be read, so restore it from a good backup.";
+
 /// A damaged record or a special path, refused before the pass writes.
 fn refusal(ctx: &Ctx, settings: &Value) -> Option<&'static str> {
     let state = careerbrew_setup::value::from_canon(&read_loop_store(&ctx.root)?);
@@ -37,6 +40,19 @@ fn refusal(ctx: &Ctx, settings: &Value) -> Option<&'static str> {
         return Some(
             "the saved loop record is damaged, so restore day/loops.json from a good backup.",
         );
+    }
+    let at = now();
+    let day = at.date_naive();
+    if records_readable(&ctx.root, day, false) == Some(false) {
+        return Some(DAMAGED_DAY);
+    }
+    // The other two records are read only when a wrap-up is due.
+    let due = end::times(&ctx.root, at).is_ok_and(|(wrap, _)| at >= wrap)
+        && matches!(end::phase(&ctx.root, at), Ok(phase) if !matches!(phase, "held" | "ended"))
+        && careerbrew_workexec::day_data(&ctx.root, day)
+            .is_ok_and(|data| !careerbrew_projects::truthy(data.get("wrapup")));
+    if due && records_readable(&ctx.root, day, true) == Some(false) {
+        return Some(DAMAGED_DAY);
     }
     let other_home = |input: &Value| {
         let input = input.as_str().unwrap_or_default();

@@ -608,6 +608,10 @@ fn wrap(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = ctx.root.as_path();
     let settings = pin_clock(root)?;
     check_wrap_clock(root, &settings, at.is_some() || hold)?;
+    let today = careerbrew_workday::now().date_naive();
+    if super::rust15::end_first::records_readable(root, today, false) == Some(false) {
+        return Some(fail(watch_dispatch::DAMAGED_DAY, "US-106"));
+    }
     // Read-only first, so a refusal never follows the write.
     careerbrew_workexec::end::view(root, careerbrew_workday::now()).ok()?;
     let got = match careerbrew_workexec::end::control(root, at.unwrap_or(""), hold) {

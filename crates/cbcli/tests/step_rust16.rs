@@ -694,6 +694,52 @@ fn damaged_loop_store_stops_each_loop_operation_before_writing() {
 }
 
 #[test]
+fn damaged_day_records_are_named_before_writing() {
+    strict(NOW);
+    let pass = &["day", "loop", "pass"][..];
+    for (id, file, settings, args) in [
+        (
+            "bad-day-pass",
+            "day/work-2026-11-20.json",
+            "timezone: Etc/UTC\n",
+            pass,
+        ),
+        (
+            "bad-day-wrap",
+            "day/work-2026-11-20.json",
+            "timezone: Etc/UTC\n",
+            &["day", "wrap"][..],
+        ),
+        (
+            "bad-handoff",
+            "day/handoff-2026-11-20.json",
+            "timezone: Etc/UTC\nwork_end: '09:30'\nwork_wrap_minutes: 60\n",
+            pass,
+        ),
+        (
+            "bad-sessions",
+            "work/sessions.json",
+            "timezone: Etc/UTC\nwork_end: '09:30'\nwork_wrap_minutes: 60\n",
+            pass,
+        ),
+    ] {
+        let files = [(".plaintext", ""), ("settings.yaml", settings), (file, "{")];
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: Box::leak(Box::new(files)),
+        });
+        let got = observe(&home, args, &Side::Native);
+        assert_eq!(got.code, Some(2), "{id}: {got:?}");
+        assert!(
+            got.stdout.contains("restore it from a good backup"),
+            "{id}: {got:?}"
+        );
+        assert_eq!(std::fs::read(home.data.join(file)).unwrap(), b"{", "{id}");
+    }
+}
+
+#[test]
 fn day_loop_catch_up_checks_the_five_minute_boundary() {
     strict(NOW);
     let boundary = Setup {

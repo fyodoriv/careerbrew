@@ -173,30 +173,9 @@ impl Wrap {
         settings["quiet_hours"].as_str()?;
         careerbrew_live::notify::backend(root).ok()?;
         let day = at.date_naive();
-        let context = careerbrew_vault::transfer::Context::from_env().ok()?;
-        let store = context.store();
-        for path in [
-            root.join(careerbrew_workexec::day_relative(day)),
-            careerbrew_sessions::sessions::path(root),
-        ] {
-            crate::steps::rust16::existing_record(&store, &path, |text| {
-                serde_json::from_str::<Value>(text).is_ok_and(|record| record.is_object())
-            })
-            .ok()?;
+        if !records_readable(root, day, true)? {
+            return None;
         }
-        crate::steps::rust16::existing_record(&store, &root.join(handoff::relative(day)), |text| {
-            serde_json::from_str::<Value>(text).is_ok_and(|record| {
-                record.is_object()
-                    && record.get("items").is_none_or(|items| {
-                        items.as_array().is_some_and(|items| {
-                            items
-                                .iter()
-                                .all(|item| item.get("id").is_some_and(Value::is_string))
-                        })
-                    })
-            })
-        })
-        .ok()?;
         let items = handoff_items(ctx, day)?;
         handoff::load(root, day).ok()?;
         careerbrew_sessions::sessions::load(root).ok()?;
@@ -259,6 +238,46 @@ impl Wrap {
             "sessions": sessions, "handoff": counts,
         })))
     }
+}
+
+/// False when a saved record cannot be read: the day record, and for a
+/// wrap-up the session and handoff records too.
+pub(in crate::steps) fn records_readable(
+    root: &Path,
+    day: chrono::NaiveDate,
+    wrap: bool,
+) -> Option<bool> {
+    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let store = context.store();
+    let readable = |path: std::path::PathBuf, valid: fn(&Value) -> bool| {
+        crate::steps::rust16::existing_record(&store, &path, |text| {
+            serde_json::from_str::<Value>(text).is_ok_and(|record| valid(&record))
+        })
+        .is_ok()
+    };
+    let day_record = readable(
+        root.join(careerbrew_workexec::day_relative(day)),
+        |record| record.is_object(),
+    );
+    if !wrap {
+        return Some(day_record);
+    }
+    Some(
+        day_record
+            && readable(careerbrew_sessions::sessions::path(root), |record| {
+                record.is_object()
+            })
+            && readable(root.join(handoff::relative(day)), |record| {
+                record.is_object()
+                    && record.get("items").is_none_or(|items| {
+                        items.as_array().is_some_and(|items| {
+                            items
+                                .iter()
+                                .all(|item| item.get("id").is_some_and(Value::is_string))
+                        })
+                    })
+            }),
+    )
 }
 
 /// `_put`: one key of the day file under its lock; every other key stays.
