@@ -1379,6 +1379,8 @@ fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
         "work_steps" => value
             .as_array()
             .is_some_and(|items| items.iter().all(|item| work_step_ok(item, opts))),
+        // No end reads these; a wrap-up that is still due checks its own.
+        _ if opts.clock_end && key.starts_with("notify_") => true,
         // `day start` reads its probe and checkouts itself (rust-29h).
         "work_signin_probe" => opts.after_start() && value.is_string(),
         "work_checkouts" => opts.after_start() && value.is_array() && strings_ok(value),

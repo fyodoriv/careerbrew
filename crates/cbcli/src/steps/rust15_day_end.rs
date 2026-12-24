@@ -70,7 +70,12 @@ pub(super) fn configured_file(rel: &str) -> bool {
 pub(super) fn clock_loop_file(rel: &str) -> bool {
     matches!(
         rel,
-        "day/loops.json" | "day/.loops.json.lock" | "day/.loop.lock" | "day/watch.lock"
+        "day/loops.json"
+            | "day/.loops.json.lock"
+            | "day/.loop.lock"
+            | "day/watch.json"
+            | "day/watch.lock"
+            | "day/watch.state.lock"
     ) || careerbrew_workexec::watch::is_loop_file(rel)
         // A live feed that ran today left its records.
         || rel == "work/live-sources.yaml"

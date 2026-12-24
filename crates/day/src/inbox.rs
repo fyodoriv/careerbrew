@@ -1798,8 +1798,13 @@ impl<'s> Plan<'s> {
         // Python takes no lock here, so a refusal leaves no new lock file.
         // Under the lock the ask is read again, before the task is added.
         current()?;
-        self.lock(feed::feed_dir(&root).join(".lock"))?;
-        current()?;
+        // The first feed write makes the lock file, and Python's accept
+        // makes none, so hold it only when a writer has made it.
+        let lock = feed::feed_dir(&root).join(".lock");
+        if std::fs::symlink_metadata(&lock).is_ok() {
+            self.lock(lock)?;
+            current()?;
+        }
         self.add_task(ctext(title), why, None)
     }
 

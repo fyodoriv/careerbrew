@@ -615,11 +615,12 @@ fn wrap(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let root = ctx.root.as_path();
     let settings = pin_clock(root)?;
-    check_wrap_clock(root, &settings, at.is_some() || hold)?;
+    // Before the clock check, which reads the same record.
     let today = careerbrew_workday::now().date_naive();
     if super::rust15::end_first::records_readable(root, today, false) == Some(false) {
         return Some(fail(watch_dispatch::DAMAGED_DAY, "US-106"));
     }
+    check_wrap_clock(root, &settings, at.is_some() || hold)?;
     // Read-only first, so a refusal never follows the write.
     careerbrew_workexec::end::view(root, careerbrew_workday::now()).ok()?;
     let got = match careerbrew_workexec::end::control(root, at.unwrap_or(""), hold) {
@@ -2824,7 +2825,7 @@ pub(super) fn saved_refusal(reason: &str) -> Option<&'static str> {
         "a ladder file this reader cannot read" => {
             "a ladder file cannot be read, so correct it or remove it from the ladders folder."
         }
-        "a feed this reader cannot read" => {
+        "a feed this reader cannot read" | "the current feed asks cannot be read" => {
             "the work feed cannot be read, so restore work/feed/events.jsonl from a good backup."
         }
         "a feed or a rule file this reader cannot read" => {

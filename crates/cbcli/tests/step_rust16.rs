@@ -1545,32 +1545,54 @@ fn assert_clock_end(fixture: ClockEndHome) {
 #[test]
 fn day_loop_refuses_unsupported_work_before_writing() {
     strict(NOW);
-    for setup in [
-        Setup {
-            id: "running-feed",
-            cli: &[],
-            files: &[
-                (".plaintext", ""),
-                ("day/loops.json", r#"{"next_at":"2026-11-20T08:00"}"#),
-                ("work/live/state.json", r#"{"running":true}"#),
-            ],
-        },
-        Setup {
-            id: "due-clock-end",
-            cli: &[],
-            files: &[
-                (".plaintext", ""),
-                (
-                    "day/work-2026-11-20.json",
-                    r#"{"wrap_control":{"at":"08:25"}}"#,
-                ),
-            ],
-        },
-    ] {
+    for setup in [Setup {
+        id: "running-feed",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("day/loops.json", r#"{"next_at":"2026-11-20T08:00"}"#),
+            ("work/live/state.json", r#"{"running":true}"#),
+        ],
+    }] {
         let home = prepare_setup(&setup);
         for action in ["pass", "catch-up", "run"] {
             assert_refused_unwritten(&home, &["day", "loop", action], setup.id);
         }
+    }
+}
+
+/// No settings file: the first pass after the end time wraps and ends.
+#[test]
+fn day_loop_ends_a_due_day_with_default_settings_like_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "due-default-end",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/work-2026-11-20.json",
+                r#"{"wrap_control":{"at":"08:25"}}"#,
+            ),
+        ],
+    });
+    for action in ["pass", "catch-up"] {
+        let measure = |side| {
+            let got = observe(&home, &["day", "loop", action], &side);
+            let saved = |name| std::fs::read_to_string(home.data.join(name)).unwrap();
+            let mut day: serde_json::Value =
+                serde_json::from_str(&saved("day/work-2026-11-20.json")).unwrap();
+            assert_eq!(day["end"]["by"], "clock", "{action}: {got:?}");
+            // The time the log file was written.
+            day["end"]["pm"]["updated_at"] = "log mtime".into();
+            (
+                got.code,
+                day,
+                saved("day/handoff-2026-11-20.json"),
+                saved("day/log-2026-11-20.md"),
+            )
+        };
+        assert_eq!(measure(Side::Native), measure(Side::Python), "{action}");
     }
 }
 
@@ -3006,6 +3028,23 @@ fn web_addresses_with_a_port_or_brackets_match_python() {
         &["day", "reopen", "agent-task-aaaa0000"],
         true,
         "reopen a task whose link host has sign-in information",
+    );
+    let home = prepare_setup(&Setup {
+        id: "web-ticket-reopen",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/inbox.json",
+                "{\"items\": [{\"created_at\": \"2026-11-19T08:00:00+00:00\", \"data\": {\"event\": \"jira:SYN-1\", \"title\": \"Read the synthetic ticket\"}, \"expired\": {\"at\": \"2026-11-20T08:00:00+00:00\"}, \"id\": \"new-task-aaaa0000\", \"kind\": \"new-task\", \"status\": \"expired\", \"text\": \"Synthetic\", \"type\": \"proposal\", \"why\": \"synthetic\"}]}",
+            ),
+        ],
+    });
+    assert_same(
+        &home,
+        &["day", "reopen", "new-task-aaaa0000"],
+        true,
+        "reopen a new ticket",
     );
 }
 

@@ -666,7 +666,7 @@ fn an_expired_suggestion_reopens_and_rebuilds_the_day_log() {
 }
 
 #[test]
-fn reopening_a_row_the_day_view_cannot_read_forwards_before_writing() {
+fn reopening_a_ticket_or_an_unusual_link_is_served() {
     let record = fixture();
     let (ids, _) = plain(&record);
     let id = &ids[0];
@@ -691,12 +691,8 @@ fn reopening_a_row_the_day_view_cannot_read_forwards_before_writing() {
             );
         }
         let path = format!("/api/inbox/{id}/reopen");
-        if link_with_port {
-            // A port is an ordinary address: `step_rust16` compares it with Python.
-            assert_eq!(served(&home.post(&path, &json!({}))).0, 200, "{kind}");
-        } else {
-            forwards(&home, &path, &json!({}), kind);
-        }
+        // `step_rust16` compares both rows with Python.
+        assert_eq!(served(&home.post(&path, &json!({}))).0, 200, "{kind}");
     }
     let signed = with_member(&record, id, |item| {
         item["status"] = json!("expired");

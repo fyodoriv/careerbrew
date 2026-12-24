@@ -399,9 +399,11 @@ impl Watcher {
 pub fn can_end_loops(root: &Path) -> Result<()> {
     let state = load(root)?;
     let owned = |kind: &str| {
-        state["loops"].as_array().into_iter().flatten().any(|lp| {
-            lp["kind"] == kind && !field(lp, "stopped").is_some_and(truthy)
-        })
+        state["loops"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|lp| lp["kind"] == kind && !field(lp, "stopped").is_some_and(truthy))
     };
     if owned("live-feed") && !read_json(root, "work/live/state.json", json!({}))?.is_object() {
         return Err(error("NotPorted", "invalid live state"));

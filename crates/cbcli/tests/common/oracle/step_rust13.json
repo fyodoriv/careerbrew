@@ -704,31 +704,6 @@
       "served": true,
       "start": "421d9b1235283e3dc9b8a20272446bc77edbce924318470d622d31cf02c6f9db"
     },
-    "day_decisions_match_python#21": {
-      "args": [
-        "day",
-        "accept",
-        "feed-task-1"
-      ],
-      "label": "day.accept: accept feed task",
-      "python": {
-        "code": 2,
-        "events": [
-          "command\": \"day.accept\";error\": \"inboxerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/inbox.json 6813 246593dd675a444c",
-          "day/inbox.lock 0 cbf29ce484222325",
-          "settings.yaml 39 aee0dcaf9b67dde7",
-          "work/connectors.yaml 78 9808f795436a2e2a",
-          "work/projects.yaml 132 627a2d259622b1cb",
-          "work/tasks.yaml 517 4dbd74acd850f733"
-        ],
-        "stdout": "error: feed analysis changed; refresh suggestions before accepting\n"
-      },
-      "served": true,
-      "start": "ef89e6b6289ce2b9102df496d67cb0cff5b997098286c21ecdb00cc3ab556854"
-    },
     "day_decisions_match_python#3": {
       "args": [
         "day",
