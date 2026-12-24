@@ -162,6 +162,7 @@ import.notion,"The Notion import has damaged or ambiguous fields, so export it a
 indie.bet;indie.decide;indie.measure;indie.end,Reading a real bet or recording progress and measurements,crates/cbcli/src/steps/rust25.rs::run,normal,port,#1837
 indie.bets,A saved measurement history contains an undo marker without a date or status,crates/cbcli/src/steps/rust25.rs::early_readings;crates/cbcli/src/steps/rust25.rs::indie_bets,normal,port,#1837
 indie.bets,Saved bets or plugin visibility outside native list formatting,crates/cbcli/src/steps/rust25.rs::run,normal,port,#1837
+indie.bets,"A saved bet or reading holds a value careerbrew cannot read, so fix the file with careerbrew data edit.",crates/cbcli/src/steps/rust25.rs::indie_bets,rare,refuse,
 indie.dashboard;career.gain.add;career.gain.judge;career.gains,"Live dashboard, saved career gains, or a model-judged gain",crates/cbcli/src/steps/rust28g.rs::run,normal,port,#1838
 indie.goal;indie.income,Saving a goal or income entry,crates/cbcli/src/steps/rust25.rs::run,normal,port,#1837
 indie.review,Review with live repo or income inputs,crates/cbcli/src/steps/rust24.rs::run,normal,port,#1837

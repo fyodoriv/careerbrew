@@ -449,18 +449,25 @@ fn indie_bets_matches_python() {
         true,
         "indie.bets none json",
     );
-    refuses(
-        &Setup {
-            id: "bets-no-state",
-            cli: &[],
-            files: &[(
-                "indie/bets.yaml",
-                "bets:\n  gamma:\n    path: /nonexistent/gamma\n",
-            )],
-        },
-        &["indie", "bets"],
-        "indie.bets no state",
-    );
+    // A damaged bet stops with one plain line.
+    let damaged = prepare_setup(&Setup {
+        id: "bets-no-state",
+        cli: &[],
+        files: &[(
+            "indie/bets.yaml",
+            "bets:\n  gamma:\n    path: /nonexistent/gamma\n",
+        )],
+    });
+    let stopped = observe(&damaged, &["indie", "bets"], &Side::Native);
+    assert_eq!(stopped.code, Some(2));
+    assert!(stopped.stdout.is_empty());
+    // A term that matches across two lines hides nothing: one `say` each.
+    let across = prepare_setup(&Setup {
+        id: "bets-across",
+        cli: &[],
+        files: &[BETS, ("sensitive-terms.txt", "measure bets\n")],
+    });
+    assert_same(&across, &["indie", "bets"], true, "indie.bets across lines");
     refuses(
         &Setup {
             id: "bets-terms",

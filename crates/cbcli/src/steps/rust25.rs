@@ -105,8 +105,8 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         _ if out.code == 2 => Said::One,
         // `_indie` prints its JSON with `print`: nothing is redacted.
         _ if json && name.starts_with("indie.") => return Some(out),
-        // One `say` per row over stored text, and no write: the guarded form.
-        "indie.bets" => Said::Unknown,
+        // Each line is redacted inside.
+        "indie.bets" => return Some(out),
         "changes" => return Some(out),
         "peer.experiment" if !json => Said::Unknown,
         // One `say` text: one line, or the JSON text of `peer experiment`.
@@ -135,7 +135,13 @@ fn handle(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outc
             match name {
                 "indie.goal" => indie_goal(args, &files),
                 "indie.income" => indie_income(args, &files),
-                "indie.bets" => indie_bets(args, &files),
+                // It writes no record, so what it cannot read is an answer.
+                "indie.bets" => Some(indie_bets(args, &files, terms).unwrap_or_else(|| Outcome {
+                    stdout: String::new(),
+                    stderr: BETS_UNREADABLE.into(),
+                    code: 2,
+                    emit_event: false,
+                })),
                 "indie.bet" => indie_bet(args, ctx, &files),
                 "indie.decide" => indie_decide(args, ctx, &files),
                 "indie.measure" => indie_measure(args, ctx, &files),
@@ -872,7 +878,9 @@ struct BetRow {
     last_read_day: Option<String>,
 }
 
-fn indie_bets(args: &Parsed, files: &Files) -> Option<Outcome> {
+const BETS_UNREADABLE: &str = "error: indie/bets.yaml or indie/measures.jsonl holds a value careerbrew cannot read; fix it with careerbrew data edit (breaks US-112)\n";
+
+fn indie_bets(args: &Parsed, files: &Files, terms: &[String]) -> Option<Outcome> {
     let rows = files.readings()?;
     let mut bets = files.bets()?;
     bets.sort_by(|a, b| a.0.cmp(&b.0));
@@ -935,26 +943,30 @@ fn indie_bets(args: &Parsed, files: &Files) -> Option<Outcome> {
             .collect();
         return ok(format!("{{\"bets\": [{}]}}\n", items.join(", ")), 0);
     }
+    // One `say` per line.
     let mut stdout = String::new();
     for r in &out {
         let kind = if r.kind.is_empty() { "-" } else { &r.kind };
-        stdout.push_str(&format!(
+        let mut line = format!(
             "  {:<24} {:<9} {:<10} {:<8}",
             r.bet, r.state, kind, r.status
-        ));
+        );
         if r.held {
-            stdout.push_str(" HELD");
+            line.push_str(" HELD");
         }
         if !r.lacks.is_empty() {
-            stdout.push_str(&format!("  lacks: {}", r.lacks.join(", ")));
+            line.push_str(&format!("  lacks: {}", r.lacks.join(", ")));
         }
-        stdout.push('\n');
+        stdout.push_str(&super::say_text(&line, terms));
     }
-    stdout.push_str(&format!(
-        "bets: {}, {} active, {} waiting for a hypothesis\n",
-        out.len(),
-        out.iter().filter(|r| r.state == "active").count(),
-        out.iter().filter(|r| r.state == "proposed").count()
+    stdout.push_str(&super::say_text(
+        &format!(
+            "bets: {}, {} active, {} waiting for a hypothesis",
+            out.len(),
+            out.iter().filter(|r| r.state == "active").count(),
+            out.iter().filter(|r| r.state == "proposed").count()
+        ),
+        terms,
     ));
     ok(stdout, 0)
 }
