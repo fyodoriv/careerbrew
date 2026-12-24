@@ -32,6 +32,7 @@ careerbrew-sources = { path = "../sources" }
 serde_json = { version = "=1.0.154", features = ["arbitrary_precision"] }
 serde = { version = "=1.0.229", features = ["derive"] }
 indexmap = "=2.14.2"
+csv = "=1.4.0"
 regex = "=1.13.2"
 chrono = { version = "=0.4.45", default-features = false, features = ["std", "clock"] }
 chrono-tz = "=0.10.4"

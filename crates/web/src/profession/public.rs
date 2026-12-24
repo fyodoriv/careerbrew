@@ -1,0 +1,568 @@
+//! Public inputs for a new profession report. The posting bridge has an empty home.
+
+use super::{refuse, ApiResult};
+use careerbrew_career::py::Re;
+use careerbrew_day::strip;
+use careerbrew_sources::{transport, SourceError};
+use careerbrew_vault::{canon::Canon, helpers, transfer::Context};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    env, fs,
+    path::{Path, PathBuf},
+    process::Command,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+
+const ONET: &str = "https://www.onetcenter.org/dl_files/database/db_31_1_csv/";
+const RATES: &str =
+    "https://www.bankofcanada.ca/valet/observations/group/FX_RATES_DAILY/json?recent=1";
+const DAY: f64 = 86_400.0;
+const CODE: &str = "O*NET-SOC Code";
+
+const SOURCES: [(&str, &str, &str); 5] = [
+    ("O*NET 31.1", "https://www.onetcenter.org/license_db.html", "CC BY 4.0. Includes information from the O*NET 31.1 Database by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA). careerbrew modified it. USDOL/ETA has not approved these changes."),
+    ("Bank of Canada rates", "https://www.bankofcanada.ca/terms/", "free to reuse with the source named: Bank of Canada, daily average exchange rates"),
+    ("Company job boards", "https://github.com/career-ops-hq/career-ops", "public posting APIs, read through career-ops; kept in this private report only"),
+    ("Job Bank Canada", "https://www.jobbank.gc.ca/", "free for non-commercial use with the source named; career-ops waits 5 s between pages, as robots.txt asks"),
+    ("Hacker News", "https://hn.algolia.com/api", "public search API; Hacker News terms bar republishing, so posts stay in this private report"),
+];
+
+#[derive(Default, Deserialize, Serialize)]
+struct Occupation {
+    title: String,
+    titles: Vec<String>,
+    education: BTreeMap<String, f64>,
+    tools: Vec<String>,
+    knowledge: BTreeMap<String, f64>,
+}
+
+#[derive(Serialize)]
+struct Meaning {
+    name: String,
+    titles: Vec<String>,
+    soc: String,
+    slug: String,
+}
+
+#[derive(Deserialize)]
+struct Query(String, String, String, String, Vec<String>, bool);
+
+struct PublicReads<'a> {
+    ctx: &'a Context,
+    transport: transport::Transport,
+    allowed: Option<Vec<String>>,
+    fresh: bool,
+    caches: Vec<(PathBuf, Canon)>,
+}
+
+pub(super) struct Read {
+    pub report: Value,
+    caches: Vec<(PathBuf, Canon)>,
+}
+
+impl Read {
+    pub fn save_caches(&self, ctx: &Context) -> Option<()> {
+        let store = ctx.store();
+        for (path, value) in &self.caches {
+            store.write_json(path, value).ok()?;
+        }
+        Some(())
+    }
+}
+
+impl PublicReads<'_> {
+    fn cached(
+        &mut self,
+        key: Value,
+        ttl: f64,
+        read: impl FnOnce(&Self) -> Result<Value, &'static str>,
+    ) -> Result<Value, &'static str> {
+        let parts = key
+            .as_array()
+            .ok_or("ValueError")?
+            .iter()
+            .map(careerbrew_setup::value::to_canon)
+            .collect::<Vec<_>>();
+        let path = helpers::cache_path(&self.ctx.root, &parts).map_err(|_| "ValueError")?;
+        let now = || {
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|stamp| stamp.as_secs_f64())
+                .map_err(|_| "OSError")
+        };
+        if !self.fresh && path.exists() {
+            let entry = self
+                .ctx
+                .store()
+                .read_json(&path, Canon::Null, false)
+                .map_err(|_| "VaultError")?;
+            let entry = careerbrew_setup::value::from_canon(&entry);
+            let created = entry["at"].as_f64().ok_or("ValueError")?;
+            if ttl == f64::INFINITY || now()? - created < ttl {
+                return entry.get("value").cloned().ok_or("KeyError");
+            }
+        }
+        let value = read(self)?;
+        self.caches.push((
+            path,
+            careerbrew_setup::value::to_canon(&json!({"at":now()?, "value":value})),
+        ));
+        Ok(value)
+    }
+
+    fn get(&self, url: &str) -> Result<Vec<u8>, &'static str> {
+        self.transport
+            .within(Duration::from_secs(30))
+            .get_bytes(url, self.allowed.as_deref())
+            .map_err(|error: SourceError| error.class)
+    }
+
+    fn csv(&self, table: &str) -> Result<Vec<BTreeMap<String, String>>, &'static str> {
+        let data = self.get(&format!("{ONET}{table}.csv"))?;
+        let data = data.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&data);
+        csv::ReaderBuilder::new()
+            .flexible(true)
+            .from_reader(data)
+            .deserialize()
+            .collect::<Result<_, _>>()
+            .map_err(|_| "ValueError")
+    }
+
+    fn occupations(&self) -> Result<Value, &'static str> {
+        let get =
+            |row: &BTreeMap<String, String>, key: &str| row.get(key).cloned().ok_or("KeyError");
+        let mut occupations = BTreeMap::<String, Occupation>::new();
+        for row in self.csv("occupation_data")? {
+            occupations.insert(
+                get(&row, CODE)?,
+                Occupation {
+                    title: get(&row, "Title")?,
+                    ..Occupation::default()
+                },
+            );
+        }
+        for row in self.csv("job_titles")? {
+            if let Some(occupation) = occupations.get_mut(&get(&row, CODE)?) {
+                occupation.titles.push(get(&row, "Job Title")?);
+            }
+        }
+        for row in self.csv("education")? {
+            if let Some(occupation) = occupations.get_mut(&get(&row, CODE)?) {
+                if get(&row, "Scale ID")? != "RL" {
+                    continue;
+                }
+                let category = get(&row, "Category")?
+                    .parse::<usize>()
+                    .map_err(|_| "ValueError")?;
+                let level = [0, 1, 1, 1, 1, 2, 2, 3, 3, 4, 4, 4]
+                    .get(category.checked_sub(1).ok_or("KeyError")?)
+                    .ok_or("KeyError")?;
+                let value = get(&row, "Data Value")?
+                    .parse::<f64>()
+                    .map_err(|_| "ValueError")?;
+                let total = occupation.education.entry(level.to_string()).or_default();
+                *total = careerbrew_projects::python_round(*total + value, 2);
+            }
+        }
+        for row in self.csv("software_skills")? {
+            if let Some(occupation) = occupations.get_mut(&get(&row, CODE)?) {
+                if get(&row, "In Demand")? == "Y" || get(&row, "Hot Technology")? == "Y" {
+                    occupation.tools.push(get(&row, "Workplace Example")?);
+                }
+            }
+        }
+        for row in self.csv("knowledge")? {
+            if let Some(occupation) = occupations.get_mut(&get(&row, CODE)?) {
+                if get(&row, "Scale ID")? == "IM" {
+                    let value = get(&row, "Data Value")?
+                        .parse::<f64>()
+                        .map_err(|_| "ValueError")?;
+                    occupation
+                        .knowledge
+                        .insert(get(&row, "Element Name")?, value);
+                }
+            }
+        }
+        serde_json::to_value(occupations).map_err(|_| "ValueError")
+    }
+
+    fn rates(&self) -> Result<Value, &'static str> {
+        let document: Value =
+            serde_json::from_slice(&self.get(RATES)?).map_err(|_| "ValueError")?;
+        let day = document["observations"]
+            .as_array()
+            .ok_or("KeyError")?
+            .iter()
+            .max_by_key(|row| row["d"].as_str().unwrap_or_default())
+            .ok_or("ValueError")?;
+        let mut rates = Map::new();
+        rates.insert("CAD".into(), json!(1.0));
+        for (name, value) in day.as_object().ok_or("ValueError")? {
+            if let Some(code) = name
+                .strip_prefix("FX")
+                .and_then(|rest| rest.strip_suffix("CAD"))
+                .filter(|code| {
+                    code.len() == 3 && code.bytes().all(|letter| letter.is_ascii_uppercase())
+                })
+            {
+                let rate = value["v"]
+                    .as_str()
+                    .and_then(|rate| rate.parse::<f64>().ok())
+                    .or_else(|| value["v"].as_f64())
+                    .ok_or("ValueError")?;
+                if !rate.is_normal() {
+                    return Err("ZeroDivisionError");
+                }
+                rates.insert(code.into(), json!(1.0 / rate));
+            }
+        }
+        Ok(Value::Object(rates))
+    }
+}
+
+fn phrase(name: &str) -> Re {
+    let escaped = name
+        .split_whitespace()
+        .map(regex::escape)
+        .collect::<Vec<_>>()
+        .join(r"[s/-]+");
+    Re::new(&format!(r"(?<!w){escaped}(?:e?s)?(?!w)"), true)
+}
+
+fn single(name: &str) -> String {
+    let name = regex::Regex::new(r"s*(.*?)")
+        .expect("parenthetical title")
+        .replace_all(name, "");
+    let name = careerbrew_tutor::casefold(strip(name.split(',').next().unwrap_or_default()));
+    if name.ends_with('s') && !name.ends_with("ss") {
+        name[..name.len() - 1].to_owned()
+    } else {
+        name
+    }
+}
+
+fn occupations_for<'a>(name: &str, table: &'a BTreeMap<String, Occupation>) -> Vec<&'a str> {
+    let pattern = phrase(name);
+    let asked = single(name);
+    let mut found = Vec::new();
+    for (code, occupation) in table {
+        let title = pattern.search(&occupation.title);
+        let matches = std::iter::once(&occupation.title)
+            .chain(&occupation.titles)
+            .filter(|name| single(name) == asked)
+            .count();
+        let hits = occupation
+            .titles
+            .iter()
+            .filter(|name| pattern.search(name))
+            .count();
+        if title || matches > 0 || hits > 0 {
+            found.push((
+                single(&occupation.title) != asked,
+                std::cmp::Reverse(matches),
+                !title,
+                std::cmp::Reverse(hits),
+                code.as_str(),
+            ));
+        }
+    }
+    found.sort_unstable();
+    found.into_iter().map(|(_, _, _, _, code)| code).collect()
+}
+
+fn meanings(query: &Query, table: &BTreeMap<String, Occupation>) -> ApiResult<Vec<Meaning>> {
+    let mut out = Vec::new();
+    for row in &query.4 {
+        let (name, rest) = row.split_once('=').unwrap_or((row, ""));
+        let (titles, code) = rest.split_once('@').unwrap_or((rest, ""));
+        let (name, code) = (strip(name), strip(code));
+        if !code.is_empty() && !table.is_empty() && !table.contains_key(code) {
+            return Err(refuse("use a valid O*NET 31.1 occupation code"));
+        }
+        let mut titles = titles
+            .split(',')
+            .map(strip)
+            .filter(|part| !part.is_empty())
+            .take(12)
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
+        if titles.is_empty() {
+            titles.push(name.into());
+        }
+        let soc = if code.is_empty() {
+            occupations_for(&titles[0], table)
+                .into_iter()
+                .next()
+                .unwrap_or("")
+        } else {
+            code
+        };
+        out.push(Meaning {
+            name: name.into(),
+            titles,
+            soc: soc.into(),
+            slug: String::new(),
+        });
+    }
+    if query.4.is_empty() {
+        let asked = strip(&query.1);
+        let pattern = phrase(asked);
+        for code in occupations_for(asked, table).into_iter().take(5) {
+            let occupation = &table[code];
+            let mut titles = vec![single(&occupation.title)];
+            for title in occupation
+                .titles
+                .iter()
+                .filter(|title| pattern.search(title))
+                .map(|title| single(title))
+            {
+                if !titles.contains(&title) && titles.len() < 12 {
+                    titles.push(title);
+                }
+            }
+            let name = if pattern.search(&occupation.title) {
+                occupation.title.clone()
+            } else {
+                format!("{asked} ({})", occupation.title)
+            };
+            out.push(Meaning {
+                name,
+                titles,
+                soc: code.into(),
+                slug: String::new(),
+            });
+        }
+        if out.is_empty() {
+            out.push(Meaning {
+                name: asked.into(),
+                titles: vec![asked.into()],
+                soc: String::new(),
+                slug: String::new(),
+            });
+        }
+    }
+    if out.len() > 5 || out.iter().any(|meaning| meaning.name.is_empty()) {
+        return Err(refuse("give 1 to 5 meanings, each with a name"));
+    }
+    let invalid = regex::Regex::new("[^a-z0-9]+").expect("meaning slug");
+    let mut unique = BTreeSet::new();
+    for row in &mut out {
+        let name = careerbrew_tutor::casefold(&row.name);
+        let slug = invalid.replace_all(&name, "-");
+        row.slug = slug.trim_matches('-').chars().take(40).collect();
+        if row.slug.is_empty() {
+            row.slug = "meaning".into();
+        }
+        if !unique.insert(row.slug.clone()) {
+            return Err(refuse("two meanings have the same name"));
+        }
+    }
+    Ok(out)
+}
+
+fn checkout(ctx: &Context, repo: &Path) -> Option<(PathBuf, String)> {
+    let raw = fs::read_to_string(repo.join("config/career-ops.yaml")).ok()?;
+    let value = careerbrew_vault::json_yaml::yaml_read(&raw).ok()?;
+    let manifest = careerbrew_setup::value::from_canon(&value);
+    let commit = manifest["commit"].as_str()?;
+    let tag = manifest["tag"].as_str()?;
+    let path = if let Some(path) =
+        env::var_os("CAREERBREW_CAREER_OPS_DIR").filter(|path| !path.is_empty())
+    {
+        let path = PathBuf::from(path);
+        if let Ok(relative) = path.strip_prefix("~") {
+            ctx.home.join(relative)
+        } else {
+            path
+        }
+    } else {
+        let base = env::var_os("XDG_DATA_HOME")
+            .filter(|base| !base.is_empty())
+            .map_or_else(|| ctx.home.join(".local/share"), PathBuf::from);
+        base.join("careerbrew/career-ops")
+            .join(format!("{tag}-{}", commit.get(..12)?))
+    };
+    path.join("package.json")
+        .is_file()
+        .then(|| (path, commit.to_owned()))
+}
+
+fn posting_request(home: &Path, country: &str, meanings: &[Meaning]) -> Option<Value> {
+    let templates = fs::read_to_string(home.join("templates/portals.example.yml")).ok()?;
+    let templates = careerbrew_setup::value::from_canon(
+        &careerbrew_vault::json_yaml::yaml_read(&templates).ok()?,
+    );
+    let mut entries = templates["tracked_companies"]
+        .as_array()?
+        .iter()
+        .filter(|entry| entry["enabled"].as_bool().unwrap_or(true))
+        .cloned()
+        .collect::<Vec<_>>();
+    let phrases = meanings
+        .iter()
+        .flat_map(|meaning| &meaning.titles)
+        .collect::<BTreeSet<_>>();
+    if let Some(national) = match country {
+        "CA" => Some("jobbankca"),
+        "SE" => Some("platsbanken"),
+        _ => None,
+    } {
+        let mut titles = Vec::new();
+        for title in meanings
+            .iter()
+            .flat_map(|meaning| meaning.titles.iter().take(3))
+        {
+            if !titles.contains(&title) {
+                titles.push(title);
+            }
+        }
+        entries.push(json!({"name":national,"provider":national,(national):{"keywords":titles},"max_pages":2}));
+    }
+    Some(json!({"entries":entries,"phrases":phrases,"hn_months":1}))
+}
+
+fn postings(repo: &Path, checkout: &Path, request: &Value) -> Option<Value> {
+    let empty = tempfile::tempdir().ok()?;
+    let mut reader = Command::new("node");
+    reader
+        .env_clear()
+        .envs(
+            ["PATH", "SYSTEMROOT", "TMPDIR"]
+                .into_iter()
+                .filter_map(|key| {
+                    env::var_os(key)
+                        .filter(|value| !value.is_empty())
+                        .map(|value| (key, value))
+                }),
+        )
+        .env("HOME", empty.path())
+        .env("CAREER_OPS_ROOT", empty.path())
+        .current_dir(empty.path())
+        .arg(repo.join("src/careerbrew/jobs/career_ops_postings.mjs"))
+        .arg(checkout);
+    let answer =
+        transport::read_tool_input(reader, &request.to_string(), Duration::from_secs(600))?;
+    serde_json::from_str(&answer).ok()
+}
+
+/// Prepare the report and its cache writes. A handover cannot commit a cache.
+pub(super) fn collect(ctx: &Context, repo: &Path, request: &Value) -> Option<ApiResult<Read>> {
+    let query: Query = serde_json::from_value(request.clone()).ok()?;
+    let (home, commit) = checkout(ctx, repo)?;
+    let terms = careerbrew_feed::sources::redaction_terms(&ctx.root).ok()?;
+    let clean = std::iter::once(query.0.as_str())
+        .chain(std::iter::once(query.1.as_str()))
+        .chain(query.4.iter().map(String::as_str))
+        .collect::<Vec<_>>()
+        .join(
+            "
+",
+        );
+    if careerbrew_policy::assert_clean(
+        &careerbrew_policy::Rules::python(),
+        &clean,
+        "a public job search",
+        &terms,
+    )
+    .is_err()
+    {
+        return Some(Err(refuse(
+            "blocked: the public job search contains a sensitive term",
+        )));
+    }
+    let transport = transport::Transport::from_env();
+    if transport.requires_proxy_handoff() {
+        return None;
+    }
+    let mut reads = PublicReads {
+        ctx,
+        transport,
+        allowed: careerbrew_sources::allowed_hosts().ok()?,
+        fresh: query.5,
+        caches: Vec::new(),
+    };
+    let mut unread = Vec::new();
+    let mut recorded = |name: &str, result: Result<Value, &'static str>| match result {
+        Ok(value) => value,
+        Err(error) => {
+            unread.push(json!({"name":name,"provider":"","read":0,"error":error}));
+            json!({})
+        }
+    };
+    let table: BTreeMap<String, Occupation> = serde_json::from_value(recorded(
+        "O*NET 31.1",
+        reads.cached(
+            json!(["profession-onet", ONET, 1]),
+            f64::INFINITY,
+            PublicReads::occupations,
+        ),
+    ))
+    .ok()?;
+    let meanings = match meanings(&query, &table) {
+        Ok(meanings) => meanings,
+        Err(error) => return Some(Err(error)),
+    };
+    let from = strip(&query.0);
+    let from_soc = occupations_for(from, &table)
+        .into_iter()
+        .next()
+        .unwrap_or("");
+    let question = json!({"from":from,"to":strip(&query.1),"country":query.2,"place":query.3,"meanings":meanings,"from_soc":from_soc});
+    let at = crate::token::local_now(ctx)
+        .with_timezone(&chrono::Utc)
+        .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+    let request = posting_request(&home, &query.2, &meanings)?;
+    let reply = reads
+        .cached(json!(["profession-postings", commit, request]), DAY, |_| {
+            postings(repo, &home, &request).ok_or("OSError")
+        })
+        .ok()?;
+    let mut boards = reply["boards"].as_array()?.clone();
+    if boards
+        .iter()
+        .all(|board| careerbrew_day::truthy(board.get("error")))
+    {
+        return Some(Err(refuse(
+            "no job source could be read, so nothing was saved; check the network and try again",
+        )));
+    }
+    // The posting classifiers are still shared with the legacy reader for populated replies.
+    if !reply["postings"].as_array()?.is_empty() || !reply["hn"].as_array()?.is_empty() {
+        return None;
+    }
+    let rates = recorded(
+        "Bank of Canada rates",
+        reads.cached(json!(["profession-rates", RATES]), DAY, PublicReads::rates),
+    );
+    boards.append(&mut unread);
+    let seed = helpers::digest(&[careerbrew_setup::value::to_canon(&question)]).ok()?;
+    let mut occupations = Map::new();
+    for code in std::iter::once(from_soc).chain(meanings.iter().map(|meaning| meaning.soc.as_str()))
+    {
+        if let Some(occupation) = table.get(code) {
+            occupations.insert(code.into(), json!({"title":occupation.title,"education":occupation.education,"knowledge":occupation.knowledge}));
+        }
+    }
+    let mut samples = Map::new();
+    for rule in meanings
+        .iter()
+        .map(|meaning| format!("openings:{}", meaning.slug))
+        .chain(["ask-first", "education", "pay", "tools"].map(str::to_owned))
+    {
+        samples.insert(rule, json!([]));
+    }
+    let sources = SOURCES
+        .iter()
+        .map(|(name, url, terms)| json!({"name":name,"url":url,"terms":terms}))
+        .collect::<Vec<_>>();
+    Some(Ok(Read {
+        report: json!({
+            "version":1,"id":format!("{}-{}", &at[..10], &seed[..8]),"at":at,
+            "question":question,"boards":boards,"rates":rates,"occupations":occupations,
+            "rows":[],"sources":sources,"samples":samples
+        }),
+        caches: reads.caches,
+    }))
+}

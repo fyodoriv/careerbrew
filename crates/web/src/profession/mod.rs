@@ -2,6 +2,7 @@
 
 mod compute;
 mod model;
+mod public;
 mod rules;
 mod view;
 
@@ -533,7 +534,9 @@ fn search_meanings(body: &[(String, J)]) -> ApiResult<Vec<String>> {
     })
 }
 
-pub fn check(ctx: &Context, python: &Path, body: &[(String, J)]) -> ApiResult<J> {
+type InputEdits = Vec<(Canon, Option<Canon>)>;
+
+fn checked_inputs(body: &[(String, J)]) -> ApiResult<(InputEdits, Value)> {
     let edits = input_edits(mapping(body, "me")?)?;
     let from = text(body, "from", "");
     let to = text(body, "to", "");
@@ -563,7 +566,35 @@ pub fn check(ctx: &Context, python: &Path, body: &[(String, J)]) -> ApiResult<J>
     // Only public search fields cross this boundary. No private report or input
     // values are in the request or in the reader's response.
     let request = json!([from, to, country, place, meanings, fresh]);
-    let mut value = public_facts(ctx, python, &request)?;
+    Ok((edits, request))
+}
+
+pub fn check(ctx: &Context, python: &Path, body: &[(String, J)]) -> ApiResult<J> {
+    let (edits, request) = checked_inputs(body)?;
+    let report = public_facts(ctx, python, &request)?;
+    save_check(ctx, edits, report)
+}
+
+pub(crate) fn check_native(
+    ctx: &Context,
+    repo: &Path,
+    body: &[(String, J)],
+) -> Option<ApiResult<J>> {
+    let (edits, request) = match checked_inputs(body) {
+        Ok(parsed) => parsed,
+        Err(error) => return Some(Err(error)),
+    };
+    let read = match public::collect(ctx, repo, &request)? {
+        Ok(read) => read,
+        Err(error) => return Some(Err(error)),
+    };
+    if read.save_caches(ctx).is_none() {
+        return Some(Err(server_error("could not save the public source cache")));
+    }
+    Some(save_check(ctx, edits, read.report))
+}
+
+fn save_check(ctx: &Context, edits: InputEdits, mut value: Value) -> ApiResult<J> {
     let folder = ctx.root.join(FOLDER);
     let inputs_path = ctx.root.join(INPUTS);
     lock::with_lock(&inputs_path, || {

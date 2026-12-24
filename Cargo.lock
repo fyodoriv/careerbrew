@@ -594,6 +594,7 @@ dependencies = [
  "careerbrew-workexec",
  "chrono",
  "chrono-tz",
+ "csv",
  "indexmap",
  "libc",
  "num-bigint",

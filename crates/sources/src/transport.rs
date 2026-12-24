@@ -358,6 +358,12 @@ pub fn read_tool(command: Command, limit: Duration) -> Option<String> {
     }
 }
 
+/// Give a local reader a request on stdin under the caller's deadline.
+pub fn read_tool_input(command: Command, input: &str, limit: Duration) -> Option<String> {
+    let (ok, output) = run(command, Some(input), limit).ok()?;
+    ok.then_some(output)
+}
+
 /// Read a local repository without inheriting a Git hook's repository state.
 pub fn git_read(path: &std::path::Path, args: &[&str]) -> Option<String> {
     let mut command = Command::new("git");
