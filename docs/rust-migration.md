@@ -12928,21 +12928,26 @@ The next draft has 12 open #1833 rows.
 A configured live cycle can run with a validated installed roster and a
 saved standup. Intake uses the merged roster. The team list shows the local
 roster and can read a plaintext home without an encryption key. An authorized terminal shows pull hints on live start and available
-follow-up details during a cycle. Live link opening still hands over before
-the cycle writes. Native publication rebuilds the page under the cycle lock
-when rows match newly stored events, the report is stale, or standup is near
-in its configured time zone. An unreadable standup file also hands over
+follow-up details during a cycle. The native link reader checks each
+redirect and connects only to the public addresses it validated. Live link
+opening through a proxy hands over before the cycle writes. Native
+publication rebuilds the standup page under the cycle lock for adapter and
+direct feed cycles when rows match newly stored events, the report is stale,
+or standup is near in its configured time zone. An unreadable standup file also hands over
 before the cycle writes.
 
 Team edits load the current roster under its lock, then retriage with the
-feed lock. Inbox refresh likewise merges against the decisions it reads
+feed lock. With an installed business-read grant, team add shows the name
+after saving the local roster. Inbox refresh likewise merges against the decisions it reads
 under the inbox lock. If a later operation fails, Rust reports the error
 without retrying the writes in Python.
 
-The inbox accepts installed proof files and inherited priorities. It leaves
-a plugin Jira source with Python before requesting assigned tickets. Feed
-pull accepts one configured plugin source, including an existing Outlook
-sign-in. Mail scan reads plugin Outlook through the Graph metadata reader
+The inbox accepts installed proof files and inherited priorities. It reads
+assignments from the first installed Jira source when plugin policy permits.
+An assignment already named in an open task does not create a proposal.
+Feed pull reads distinct configured connector kinds in parallel. It stores
+their results in configuration order, including plugin sources with an
+existing Outlook sign-in. Mail scan reads plugin Outlook through the Graph metadata reader
 and keeps job-hunt writes disabled on corporate homes.
 
 Notification status, checks, and lists use installed team defaults when no
@@ -12951,18 +12956,56 @@ when the installed policy grants business access. Complex inbox actions
 still use the pre-write handover.
 
 Connectors can use an HTTP tunnel proxy for HTTPS requests. Outlook uses the
-same transport to refresh an existing sign-in and fetch the calendar. The
-configured bypass list is checked on every request and redirect. Unsupported
+same transport to refresh an existing sign-in and fetch the calendar. When
+both proxy variables are set, HTTPS uses `https_proxy` and plain loopback HTTP
+uses `http_proxy`. The bypass list applies to both on every request and
+redirect. With macOS system settings, its exceptions match address ranges and
+wildcard names as Python matches them. An empty proxy variable is no setting. Plain HTTP proxy authentication still hands over. Unsupported
 proxy settings still hand over before a connector reads a token or starts a
 request. Notification actions that affect multiple records keep the inbox
 and task locks and stop locally on a write error. Task edits retain the saved
 YAML field order, and an already completed task leaves the suggestion open.
 
-The #1833 ledger has seven open rows. The remaining work covers device
-sign-in, adapters the native commands cannot run, queue decisions that can
-lose work, standard input, installed plugin routes outside the proven cases,
-recovery of incomplete plugin installs, and live cycles that open links.
-The new Python comparisons run in hosted native-cli.
+The #1833 ledger has no open port row. Hosted Python comparisons covered
+terminal device sign-in, mixed mail and command sources, and live link
+opening with standup publication. They also covered all five forms of
+standard input and replay on handover. A plugin run sends business
+text to a remote model only over HTTPS, with the route and its host granted
+in the plugin policy, and without a proxy. Other remote routes stop before
+the first write.
+
+The console launcher buffers piped input in memory for the work commands that
+accept `-`. Native handlers for feed add, analyze and research, live start,
+and review checking use the same validation as their file or inline forms.
+When Rust hands over before a write, Python receives the same input bytes.
+Review checking reports approval counts under a plugin business grant, even
+when the plugin defines sensitive terms. The grant also allows Rust to show
+the draft. Nonterminal output redacts matching terms across the whole draft.
+Promotion reports use the fixed summary when models are off, including
+when a plugin configures a remote route.
+
+Outlook device sign-in streams the browser prompt to the owner's terminal.
+It checks the connector and proxy policy before asking for the code. The
+refresh token goes to the Keychain, and the connector file keeps its reference.
+Mail scan can combine Graph with a read-only IMAP session. It examines the
+mailbox and fetches only the selected headers. Command evidence sources run
+only for an installed plugin with execution permission. Collection stops
+locally if it cannot finish after running a plugin command.
+
+The notification action reads the current inbox item while holding the queue
+lock. Project-source proposals use the same locked decision plan as
+`day accept`, and read the reference as `work project source` does: a source
+added by hand meanwhile stays, and another spelling takes its saved form.
+A snooze keeps the wall clock across a zone change. A record that no command
+writes stops the action with its next step, before any write. Accepting a generated feed-rule suggestion puts its rule first
+and keeps the comments in an existing block-style rules file. Inline lists
+are rewritten in the same order as Python. The feed
+is retriaged before the inbox and notification record the decision. A stale feed-task suggestion remains open if its analysis changed.
+An accepted plugin task uses the same task and inbox locks as other proposed
+tasks. A link's display label is computed at read time unless the suggestion
+supplied its own label. Feed and promotion commands stop on an incomplete
+plugin install before writing, including when its folder exists without
+its manifest.
 
 The work parity suite compares proof saves from standard input and indexed
 text snapshots with Python. Promise outcomes and stats take the sent-day

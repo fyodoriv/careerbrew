@@ -50,6 +50,7 @@ serde_json = { version = "=1.0.154", features = ["arbitrary_precision"] }
 toml = { version = "=1.1.6", default-features = false, features = ["parse", "serde", "std"] }
 tempfile = "=3.23.0"
 regex = "=1.13.2"
+shlex = "=2.0.1"
 wait-timeout = "=0.2.1"
 rpassword = "=7.5.5"
 unicode-normalization = "=0.1.26"

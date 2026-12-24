@@ -11,7 +11,7 @@ use regex::Regex;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::ToSocketAddrs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 pub const HOLDING: &str = "Thanks, I saw this. I'm looking into it and will get back to you soon.";
 pub const KEEP_FOLLOWED: usize = 5000;
@@ -192,6 +192,7 @@ fn forbidden_v4(ip: std::net::Ipv4Addr) -> bool {
         || ip.is_multicast()
         || ip.is_unspecified()
         || v4_in(ip, [0, 0, 0, 0], 8)
+        || v4_in(ip, [100, 64, 0, 0], 10)
         || v4_in(ip, [192, 0, 0, 0], 24)
         || v4_in(ip, [192, 0, 2, 0], 24)
         || v4_in(ip, [192, 88, 99, 0], 24)
@@ -208,7 +209,7 @@ fn forbidden_v6(ip: std::net::Ipv6Addr) -> bool {
         || ip.is_unicast_link_local()
         || ip.is_multicast()
         || ip.is_unspecified()
-        || segments[0] == 0x100
+        || segments[0] & 0xe000 != 0x2000
         || (segments[0] == 0x2001 && (segments[1] & 0xfffe) == 0)
         || (segments[0] == 0x2001 && segments[1] == 0x0002)
         || (segments[0] == 0x2001 && (segments[1] & 0xfff0) == 0x0010)
@@ -251,10 +252,7 @@ pub fn private_reason(url: &str) -> Result<String> {
         let Ok(ip) = address.parse::<std::net::IpAddr>() else {
             return Ok("not opened: the host does not resolve".into());
         };
-        let local = match ip {
-            std::net::IpAddr::V4(ip) => forbidden_v4(ip),
-            std::net::IpAddr::V6(ip) => forbidden_v6(ip),
-        };
+        let local = forbidden_address(ip);
         if local {
             return Ok("not opened: the link points to a private or local address".into());
         }
@@ -291,16 +289,65 @@ fn summary_of(html: &str, reference: &str) -> String {
     }
 }
 
-pub fn read_url(url: &str) -> Result<String> {
-    let reason = private_reason(url)?;
-    if !reason.is_empty() {
-        return Err(crate::error("ReadError", reason));
+fn forbidden_address(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(ip) => forbidden_v4(ip),
+        std::net::IpAddr::V6(ip) => ip
+            .to_ipv4_mapped()
+            .map_or_else(|| forbidden_v6(ip), forbidden_v4),
     }
-    let fixtures = std::env::var_os("CAREERBREW_HTTP_FIXTURES")
-        .map(PathBuf::from)
-        .ok_or_else(|| crate::error("ReadError", "recorded HTTP fixtures are required"))?;
-    let bytes = careerbrew_sources::http::get_bytes(&fixtures, url, None)
-        .map_err(|error| crate::error("ReadError", error.message))?;
+}
+
+fn resolve_public(
+    url: &careerbrew_sources::http::Url,
+) -> careerbrew_sources::Result<Vec<std::net::SocketAddr>> {
+    use careerbrew_sources::SourceError;
+    let host = url.host.trim_end_matches('.').trim_matches(['[', ']']);
+    let local =
+        || SourceError::connector("not opened: the link points to a private or local address");
+    if host == "localhost" || host.ends_with(".localhost") {
+        return Err(local());
+    }
+    let unresolved = || SourceError::connector("not opened: the host does not resolve");
+    let addresses = (host, url.port)
+        .to_socket_addrs()
+        .map_err(|_| unresolved())?
+        .collect::<Vec<_>>();
+    if addresses.is_empty() {
+        return Err(unresolved());
+    }
+    if addresses
+        .iter()
+        .any(|address| forbidden_address(address.ip()))
+    {
+        return Err(local());
+    }
+    Ok(addresses)
+}
+
+pub fn read_url(url: &str) -> Result<String> {
+    use careerbrew_sources::{allowed_hosts, transport::Transport};
+    use std::time::Duration;
+
+    let transport = Transport::from_env().within(Duration::from_secs(5));
+    if matches!(transport, Transport::Recorded(_)) {
+        let reason = private_reason(url)?;
+        if !reason.is_empty() {
+            return Err(crate::error("ReadError", reason));
+        }
+    }
+    let allowed = allowed_hosts()?;
+    let bytes = transport
+        .public_page(url, allowed.as_deref(), MAX_PAGE_BYTES, resolve_public)
+        .map_err(|error| {
+            let reason = match (error.class, error.status) {
+                ("HTTPError", Some(status)) => format!("url answered {status}"),
+                ("URLError", _) => "url could not be read (URLError)".into(),
+                ("TimeoutError", _) => "url could not be read (TimeoutError)".into(),
+                _ => error.message,
+            };
+            crate::error("ReadError", reason)
+        })?;
     let bytes = &bytes[..bytes.len().min(MAX_PAGE_BYTES)];
     Ok(summary_of(&String::from_utf8_lossy(bytes), url))
 }

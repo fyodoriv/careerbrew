@@ -7,6 +7,7 @@ use crate::{http, Result, SourceError};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::io::{Read, Write};
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, OnceLock};
@@ -96,7 +97,8 @@ impl Transport {
                         None => all.push((name, value.clone())),
                     }
                 }
-                let (code, reason, body) = request(url, &all, None, *deadline, allowed, review)?;
+                let (code, reason, body) =
+                    request(url, &all, None, *deadline, allowed, None, review)?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
@@ -110,7 +112,8 @@ impl Transport {
         match self {
             Self::Recorded(root) => http::get_bytes(root, url, allowed),
             Self::Network { deadline } => {
-                let (code, reason, body) = request(url, &[], None, *deadline, allowed, false)?;
+                let (code, reason, body) =
+                    request(url, &[], None, *deadline, allowed, None, false)?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
@@ -119,9 +122,52 @@ impl Transport {
         }
     }
 
+    /// Public link reads pin validated addresses and cannot use a proxy to
+    /// resolve the remote host. Check this before starting a live cycle.
+    pub fn public_page_requires_handoff(&self) -> bool {
+        matches!(self, Self::Network { .. })
+            && (system_proxy()
+                || PROXY_VARS
+                    .iter()
+                    .any(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty())))
+    }
+
+    /// Read a public page without credentials. Each hop has its own checked
+    /// addresses, and the socket connects only to those addresses.
+    pub fn public_page(
+        &self,
+        url: &str,
+        allowed: Option<&[String]>,
+        max_bytes: usize,
+        resolve: fn(&http::Url) -> Result<Vec<SocketAddr>>,
+    ) -> Result<Vec<u8>> {
+        match self {
+            Self::Recorded(root) => http::get_bytes(root, url, allowed),
+            Self::Network { deadline } => {
+                if self.public_page_requires_handoff() {
+                    return Err(SourceError::connector(
+                        "the configured proxy needs the Python transport",
+                    ));
+                }
+                let page = PublicPage { max_bytes, resolve };
+                let headers = [(
+                    "User-Agent",
+                    "careerbrew/0.2 (live feed link summary)".into(),
+                )];
+                let (code, reason, bytes) =
+                    request(url, &headers, None, *deadline, allowed, Some(page), false)?;
+                if !(200..300).contains(&code) {
+                    return Err(status_error(code, &reason));
+                }
+                Ok(bytes)
+            }
+        }
+    }
+
     /// Reject proxy settings this transport cannot use before reading a token.
     pub fn requires_proxy_handoff(&self) -> bool {
-        matches!(self, Self::Network { .. }) && https_proxy().is_err()
+        matches!(self, Self::Network { .. })
+            && (proxy_for("https", None).is_err() || proxy_for("http", None).is_err())
     }
 
     /// True when a proxy applies to this host, so this client would refuse
@@ -162,7 +208,7 @@ impl Transport {
                 ];
                 all.extend(headers.iter().cloned());
                 let (code, reason, data) =
-                    request(url, &all, Some(text), *deadline, allowed, false)?;
+                    request(url, &all, Some(text), *deadline, allowed, None, false)?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
@@ -199,7 +245,7 @@ impl Transport {
                     ),
                 ];
                 let (code, reason, body) =
-                    request(url, &headers, Some(&form), *deadline, allowed, false)?;
+                    request(url, &headers, Some(&form), *deadline, allowed, None, false)?;
                 if !(200..300).contains(&code) && code != 400 && code != 401 {
                     return Err(status_error(code, &reason));
                 }
@@ -266,29 +312,189 @@ fn bypassed(env: &dyn Fn(&str) -> Option<String>, authority: &str) -> bool {
     })
 }
 
-fn proxy_env(lower: &str, upper: &str) -> Option<String> {
-    std::env::var(lower)
-        .ok()
-        .or_else(|| std::env::var(upper).ok())
-        .filter(|value| !value.is_empty())
+/// A macOS `ExceptionsList` pattern as CPython's `fnmatch` reads it, without
+/// regard to case. Err for a pattern that cannot be evaluated.
+fn pattern(entry: &str) -> std::result::Result<regex::Regex, ()> {
+    let mut out = String::from("(?is)^");
+    let mut rest = entry;
+    while let Some(c) = rest.chars().next() {
+        rest = &rest[c.len_utf8()..];
+        match c {
+            '*' => out.push_str(".*"),
+            '?' => out.push('.'),
+            '[' => {
+                // A `]` right after `[` or `[!` belongs to the class.
+                let negated = rest.starts_with('!');
+                let body = &rest[usize::from(negated)..];
+                let first = usize::from(body.starts_with(']'));
+                match body[first..].find(']') {
+                    Some(end) => {
+                        out.push('[');
+                        if negated {
+                            out.push('^');
+                        }
+                        for member in body[..first + end].chars() {
+                            if matches!(member, '\\' | '[' | ']' | '^' | '&' | '~') {
+                                out.push('\\');
+                            }
+                            out.push(member);
+                        }
+                        out.push(']');
+                        rest = &body[first + end + 1..];
+                    }
+                    None => out.push_str("\\["),
+                }
+            }
+            c => out.push_str(&regex::escape(c.encode_utf8(&mut [0; 4]))),
+        }
+    }
+    out.push('$');
+    regex::Regex::new(&out).map_err(|_| ())
 }
 
-/// The ordinary environment HTTPS proxy form. Unsupported configuration
-/// hands over before any request. Never print the proxy value.
-fn https_proxy() -> std::result::Result<Option<ureq::Proxy>, ()> {
-    if system_proxy()
-        || proxy_env("http_proxy", "HTTP_PROXY").is_some()
-        || proxy_env("all_proxy", "ALL_PROXY").is_some()
-        || PROXY_VARS
-            .iter()
-            .any(|name| std::env::var_os(name).is_some_and(|value| value.to_str().is_none()))
-    {
+/// An address range such as `10.0.0.0/8` or `169.254/16`, as CPython reads
+/// it: (first address, prefix length). None for a name pattern.
+fn address_range(entry: &str) -> Option<(u128, u64)> {
+    let numbers = entry
+        .split(|c: char| !(c.is_ascii_digit() || c == '.'))
+        .next()?;
+    let mut parts = Vec::new();
+    for part in numbers.split('.') {
+        if part.is_empty() {
+            break;
+        }
+        parts.push(part.parse::<u64>().unwrap_or(u64::MAX));
+    }
+    if parts.is_empty() {
+        return None;
+    }
+    let dotted = parts.len() as u64;
+    let length = entry[numbers.len()..]
+        .strip_prefix('/')
+        .map(|tail| {
+            tail.chars()
+                .take_while(char::is_ascii_digit)
+                .collect::<String>()
+        })
+        .filter(|digits| !digits.is_empty())
+        .map_or(8 * dotted, |digits| digits.parse().unwrap_or(u64::MAX));
+    parts.resize(4, 0);
+    let base = parts
+        .iter()
+        .zip([24, 16, 8, 0])
+        .fold(0u128, |all, (part, shift)| {
+            all | (u128::from(*part) << shift)
+        });
+    Some((base, length))
+}
+
+/// True when the system exceptions name the host, as CPython's
+/// `_proxy_bypass_macosx_sysconf` decides it. A name pattern is also tried
+/// without the port, so an internal name never reaches the proxy.
+fn excepted(exceptions: &[(Option<(u128, u64)>, regex::Regex)], authority: &str) -> bool {
+    let host = authority
+        .rsplit_once(':')
+        .filter(|(_, port)| port.bytes().all(|c| c.is_ascii_digit()))
+        .map_or(authority, |(host, _)| host);
+    let address = host
+        .parse::<std::net::Ipv4Addr>()
+        .ok()
+        .map(|ip| u128::from(u32::from(ip)));
+    exceptions
+        .iter()
+        .any(|(range, name)| match (range, address) {
+            (Some((base, length)), Some(ip)) => {
+                *length <= 32 && (ip >> (32 - length)) == (base >> (32 - length))
+            }
+            _ => name.is_match(host) || name.is_match(authority),
+        })
+}
+
+/// The one proxy rule of this transport, as `urllib` picks a proxy. The
+/// environment decides when it names any proxy setting, else the macOS system
+/// settings do. `target` is the request's authority; None checks only that the
+/// settings can be used. A setting this client cannot use is an error, so the
+/// caller hands over or stops before any request.
+fn proxy_rule(
+    scheme: &str,
+    target: Option<&str>,
+    env: &dyn Fn(&str) -> Option<String>,
+    system: &dyn Fn() -> std::result::Result<String, ()>,
+) -> std::result::Result<Option<String>, ()> {
+    let set = |lower: &str, upper: &str| {
+        env(lower)
+            .or_else(|| env(upper))
+            .filter(|value| !value.is_empty())
+    };
+    // `urllib` drops an empty variable, so it does not count as a setting.
+    let configured = [
+        ("http_proxy", "HTTP_PROXY"),
+        ("https_proxy", "HTTPS_PROXY"),
+        ("all_proxy", "ALL_PROXY"),
+        ("no_proxy", "NO_PROXY"),
+    ]
+    .iter()
+    .any(|(lower, upper)| set(lower, upper).is_some());
+    let value = if configured {
+        if target.is_some_and(|authority| bypassed(env, authority)) {
+            return Ok(None);
+        }
+        let value = if scheme == "https" {
+            set("https_proxy", "HTTPS_PROXY")
+        } else if env("REQUEST_METHOD").is_some() {
+            // urllib ignores uppercase HTTP_PROXY in a CGI environment.
+            env("http_proxy").filter(|value| !value.is_empty())
+        } else {
+            set("http_proxy", "HTTP_PROXY")
+        };
+        match value {
+            Some(value) => value,
+            // ALL_PROXY alone is not a setting this client can follow.
+            None if set("all_proxy", "ALL_PROXY").is_some() => return Err(()),
+            None => return Ok(None),
+        }
+    } else {
+        let settings = system()?;
+        let field = |key: String| {
+            settings.lines().find_map(|line| {
+                let (name, value) = line.trim().split_once(" : ")?;
+                (name == key).then_some(value)
+            })
+        };
+        let kind = if scheme == "https" { "HTTPS" } else { "HTTP" };
+        // `urllib` reads no automatic configuration file, so it goes direct.
+        if field(format!("{kind}Enable")) != Some("1") {
+            return Ok(None);
+        }
+        // Every entry is read before any host is checked, so an unusable one
+        // shows before the first write.
+        let exceptions = settings
+            .split_once("ExceptionsList : <array> {")
+            .and_then(|(_, array)| array.split_once('}'))
+            .map_or("", |(array, _)| array)
+            .lines()
+            .filter_map(|line| line.trim().split_once(" : "))
+            .filter(|(_, entry)| !entry.is_empty())
+            .map(|(_, entry)| Ok((address_range(entry), pattern(entry)?)))
+            .collect::<std::result::Result<Vec<_>, ()>>()?;
+        let simple = field("ExcludeSimpleHostnames".to_owned()) == Some("1");
+        if target.is_some_and(|authority| {
+            let host = authority.split(':').next().unwrap_or(authority);
+            excepted(&exceptions, authority) || (simple && !host.contains('.'))
+        }) {
+            return Ok(None);
+        }
+        let server = field(format!("{kind}Proxy")).ok_or(())?;
+        let port = field(format!("{kind}Port"))
+            .and_then(|value| value.parse::<u16>().ok())
+            .ok_or(())?;
+        format!("http://{server}:{port}")
+    };
+    // A bare `host:port` is an HTTP proxy, as `urllib` reads it.
+    let authority = value.strip_prefix("http://").unwrap_or(&value);
+    if authority.contains("://") {
         return Err(());
     }
-    let Some(value) = proxy_env("https_proxy", "HTTPS_PROXY") else {
-        return Ok(None);
-    };
-    let authority = value.strip_prefix("http://").ok_or(())?;
     let proxy_host = if let Some((credentials, host)) = authority.rsplit_once('@') {
         let (user, password) = credentials.split_once(':').ok_or(())?;
         let plain = |text: &str| {
@@ -297,7 +503,8 @@ fn https_proxy() -> std::result::Result<Option<ureq::Proxy>, ()> {
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b"._~-".contains(&b))
         };
-        if !plain(user) || !plain(password) {
+        // ureq sends the proxy credentials only with CONNECT.
+        if scheme != "https" || !plain(user) || !plain(password) {
             return Err(());
         }
         host
@@ -311,23 +518,25 @@ fn https_proxy() -> std::result::Result<Option<ureq::Proxy>, ()> {
             .host
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b".-".contains(&b))
-        || ["no_proxy", "NO_PROXY"]
-            .iter()
-            .any(|name| std::env::var_os(name).is_some_and(|value| value.to_str().is_none()))
-        || proxy_env("no_proxy", "NO_PROXY")
-            .as_deref()
-            .is_some_and(|list| {
-                list != "*"
-                    && list.split(',').map(str::trim).any(|host| {
-                        !host
-                            .bytes()
-                            .all(|b| b.is_ascii_alphanumeric() || b".-".contains(&b))
-                    })
-            })
     {
         return Err(());
     }
-    ureq::Proxy::new(value).map(Some).map_err(|_| ())
+    Ok(Some(format!("http://{authority}")))
+}
+
+/// `proxy_rule` over this process and this machine.
+fn proxy_for(scheme: &str, target: Option<&str>) -> std::result::Result<Option<ureq::Proxy>, ()> {
+    if PROXY_VARS
+        .iter()
+        .chain(&["no_proxy", "NO_PROXY"])
+        .any(|name| std::env::var_os(name).is_some_and(|value| value.to_str().is_none()))
+    {
+        return Err(());
+    }
+    let env = |name: &str| std::env::var(name).ok();
+    proxy_rule(scheme, target, &env, &system_settings)?
+        .map(|address| ureq::Proxy::new(address).map_err(|_| ()))
+        .transpose()
 }
 
 /// What names a proxy for this host: a variable's name (never its value), or
@@ -359,91 +568,32 @@ fn hands_over(env: &dyn Fn(&str) -> Option<String>, system: &dyn Fn() -> bool, h
             && system())
 }
 
-/// True when the macOS system settings turn on a proxy, or `scutil` cannot
-/// say. Read once in a process.
-fn system_proxy() -> bool {
-    static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| {
-        if !cfg!(target_os = "macos") {
-            return false;
-        }
-        let mut command = Command::new("/usr/sbin/scutil");
-        command.arg("--proxy");
-        match run(command, None, SCUTIL_LIMIT) {
-            Ok((true, text)) => text
-                .lines()
-                .any(|line| matches!(line.trim(), "HTTPEnable : 1" | "HTTPSEnable : 1")),
-            _ => true,
-        }
-    })
+/// What `scutil --proxy` prints: empty off macOS, an error when it gives no
+/// answer. Read once in a process.
+fn system_settings() -> std::result::Result<String, ()> {
+    static SETTINGS: OnceLock<std::result::Result<String, ()>> = OnceLock::new();
+    SETTINGS
+        .get_or_init(|| {
+            if !cfg!(target_os = "macos") {
+                return Ok(String::new());
+            }
+            let mut command = Command::new("/usr/sbin/scutil");
+            command.arg("--proxy");
+            match run(command, None, SCUTIL_LIMIT) {
+                Ok((true, text)) => Ok(text),
+                _ => Err(()),
+            }
+        })
+        .clone()
 }
 
-/// The proxy of a review recheck. It uses the HTTPS proxy only. An environment configuration
-/// takes precedence over macOS system proxy settings.
-fn review_proxy(host: &str, authority: &str) -> Result<Option<ureq::Proxy>> {
-    let invalid = || SourceError::connector("the HTTPS proxy configuration is unsupported");
-    let env = |name: &str| std::env::var(name).ok();
-    let configured = || PROXY_VARS.iter().any(|name| env(name).is_some());
-    let address = if configured() || env("no_proxy").is_some() || env("NO_PROXY").is_some() {
-        if bypassed(&env, authority) {
-            return Ok(None);
-        }
-        env("https_proxy").or_else(|| env("HTTPS_PROXY"))
-    } else if cfg!(target_os = "macos") {
-        let mut command = Command::new("/usr/sbin/scutil");
-        command.arg("--proxy");
-        let (ok, settings) = run(command, None, SCUTIL_LIMIT).map_err(|_| invalid())?;
-        if !ok {
-            return Err(invalid());
-        }
-        let field = |key: &str| {
-            settings.lines().find_map(|line| {
-                let (name, value) = line.trim().split_once(" : ")?;
-                (name == key).then_some(value)
-            })
-        };
-        if field("HTTPSEnable") != Some("1") {
-            if field("ProxyAutoConfigEnable") == Some("1")
-                || field("ProxyAutoDiscoveryEnable") == Some("1")
-            {
-                return Err(invalid());
-            }
-            return Ok(None);
-        }
-        let exceptions = settings
-            .split_once("ExceptionsList : <array> {")
-            .and_then(|(_, array)| array.split_once('}'))
-            .map(|(array, _)| {
-                array
-                    .lines()
-                    .filter_map(|line| {
-                        line.trim()
-                            .split_once(" : ")
-                            .map(|(_, name)| name.trim_start_matches("*."))
-                    })
-                    .collect::<Vec<_>>()
-                    .join(",")
-            })
-            .unwrap_or_default();
-        if bypassed(
-            &|name| (name == "no_proxy").then(|| exceptions.clone()),
-            host,
-        ) || (!host.contains('.') && field("ExcludeSimpleHostnames") == Some("1"))
-        {
-            return Ok(None);
-        }
-        let server = field("HTTPSProxy").ok_or_else(invalid)?;
-        let port = field("HTTPSPort")
-            .and_then(|value| value.parse::<u16>().ok())
-            .ok_or_else(invalid)?;
-        Some(format!("http://{server}:{port}"))
-    } else {
-        None
-    };
-    address
-        .filter(|address| !address.is_empty())
-        .map(|address| ureq::Proxy::new(address).map_err(|_| invalid()))
-        .transpose()
+/// True when the macOS system settings turn on a proxy, or `scutil` cannot
+/// say.
+fn system_proxy() -> bool {
+    system_settings().map_or(true, |text| {
+        text.lines()
+            .any(|line| matches!(line.trim(), "HTTPEnable : 1" | "HTTPSEnable : 1"))
+    })
 }
 
 /// Why a tool gave no answer.
@@ -520,6 +670,12 @@ fn target(source: &str, location: &str) -> Option<String> {
     Some(format!("{scheme}://{authority}{location}"))
 }
 
+#[derive(Clone, Copy)]
+struct PublicPage {
+    max_bytes: usize,
+    resolve: fn(&http::Url) -> Result<Vec<SocketAddr>>,
+}
+
 /// One request and its redirects: (status, reason, body). A POST is not
 /// redirected.
 fn request(
@@ -528,7 +684,8 @@ fn request(
     body: Option<&str>,
     deadline: Option<Instant>,
     allowed: Option<&[String]>,
-    no_redirect_with_proxy: bool,
+    public: Option<PublicPage>,
+    no_redirect: bool,
 ) -> Result<(u16, String, Vec<u8>)> {
     http::check_host(url, allowed)?;
     let mut url = url.to_owned();
@@ -538,16 +695,19 @@ fn request(
         .collect::<Vec<_>>();
     for _ in 0..=http::MAX_REDIRECTS {
         let parsed = http::parse_url(&url)?;
-        let proxy = if no_redirect_with_proxy {
+        let host = &parsed.host;
+        let authority = url.split('/').nth(2).unwrap_or(host).to_ascii_lowercase();
+        let proxy = if public.is_some() {
             None
         } else {
-            https_proxy().map_err(|()| {
+            proxy_for(&parsed.scheme, Some(&authority)).map_err(|()| {
                 SourceError::connector("the configured proxy needs the Python transport")
             })?
         };
-        let host = parsed.host;
-        let authority = url.split('/').nth(2).unwrap_or(&host).to_ascii_lowercase();
-        if parsed.scheme != "https" && !matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1") {
+        if public.is_none()
+            && parsed.scheme != "https"
+            && !matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1")
+        {
             return Err(SourceError::connector(format!(
                 "plain HTTP is refused, so {host} was not read (fix: use an https address)"
             )));
@@ -564,24 +724,15 @@ fn request(
             .try_proxy_from_env(false)
             .redirects(0)
             .timeout(limit);
-        if no_redirect_with_proxy {
-            if parsed.scheme != "https" {
-                return Err(SourceError::connector("a review recheck needs HTTPS"));
-            }
-            if let Some(proxy) = review_proxy(&host, &authority)? {
-                builder = builder.proxy(proxy);
-            }
-        } else if let Some(proxy) = proxy.filter(|_| parsed.scheme == "https") {
-            let bypass = |name: &str| {
-                if name == "no_proxy" {
-                    proxy_env("no_proxy", "NO_PROXY")
-                } else {
-                    None
-                }
-            };
-            if !bypassed(&bypass, &authority) {
-                builder = builder.proxy(proxy);
-            }
+        if let Some(page) = public {
+            let addresses = (page.resolve)(&parsed)?;
+            builder = builder.resolver(move |_: &str| Ok(addresses.clone()));
+        }
+        if no_redirect && parsed.scheme != "https" {
+            return Err(SourceError::connector("a review recheck needs HTTPS"));
+        }
+        if let Some(proxy) = proxy {
+            builder = builder.proxy(proxy);
         }
         let agent = builder.build();
         let mut call = agent.request(if body.is_some() { "POST" } else { "GET" }, &url);
@@ -606,11 +757,17 @@ fn request(
         };
         let code = response.status();
         let reason = response.status_text().trim().to_owned();
-        if (300..400).contains(&code) && body.is_none() && !no_redirect_with_proxy {
-            if let Some(next) = response
-                .header("location")
-                .and_then(|location| target(&url, location))
-            {
+        if (300..400).contains(&code) && body.is_none() && !no_redirect {
+            if let Some(next) = response.header("location").and_then(|location| {
+                if public.is_some() {
+                    return ::url::Url::parse(&url)
+                        .ok()?
+                        .join(location)
+                        .ok()
+                        .map(Into::into);
+                }
+                target(&url, location)
+            }) {
                 url = http::redirect(&url, &next, &names, allowed)?;
                 continue;
             }
@@ -618,7 +775,7 @@ fn request(
         let mut data = Vec::new();
         response
             .into_reader()
-            .take(http::MAX_RESPONSE_BYTES + 1)
+            .take(public.map_or(http::MAX_RESPONSE_BYTES + 1, |page| page.max_bytes as u64))
             .read_to_end(&mut data)
             .map_err(|_| {
                 if deadline.is_some_and(|end| Instant::now() >= end) {
@@ -777,6 +934,120 @@ pub fn store_keychain(service: &str, value: &str) -> Result<()> {
     Ok(())
 }
 
+/// The browser prompt and private polling code from Microsoft's device flow.
+pub struct OutlookDevice {
+    pub verification_uri: String,
+    pub user_code: String,
+    pub expires: Duration,
+    interval: Duration,
+    device_code: String,
+}
+
+pub fn outlook_device_start(
+    transport: &Transport,
+    client: &str,
+    tenant: &str,
+    allowed: Option<&[String]>,
+) -> Result<OutlookDevice> {
+    let flow = transport.within(Duration::from_secs(30)).post_form(
+        &outlook_form_url(tenant, "devicecode"),
+        &[("client_id", client), ("scope", SCOPES)],
+        allowed,
+    )?;
+    let read = |key| flow[key].as_str().filter(|value| !value.is_empty());
+    let missing = || {
+        SourceError::connector(format!(
+        "outlook: Microsoft gave no device code ({}) (fix: check outlook_client_id and outlook_tenant; the app registration must allow public client flows)",
+        read("error").unwrap_or("no answer"),
+    ))
+    };
+    let seconds = |key, default| {
+        let value = flow[key]
+            .as_f64()
+            .filter(|value| *value != 0.0)
+            .unwrap_or(default);
+        Duration::try_from_secs_f64(value)
+            .ok()
+            .filter(|duration| *duration <= Duration::from_secs(3600))
+            .ok_or_else(|| {
+                SourceError::connector("outlook: Microsoft returned invalid device code timing")
+            })
+    };
+    Ok(OutlookDevice {
+        device_code: read("device_code").ok_or_else(missing)?.to_owned(),
+        user_code: read("user_code").ok_or_else(missing)?.to_owned(),
+        verification_uri: read("verification_uri")
+            .unwrap_or("https://microsoft.com/devicelogin")
+            .to_owned(),
+        expires: seconds("expires_in", 900.0)?,
+        interval: seconds("interval", 5.0)?,
+    })
+}
+
+pub struct OutlookTokens {
+    pub access: String,
+    pub refresh: String,
+}
+
+pub fn outlook_device_poll(
+    transport: &Transport,
+    client: &str,
+    tenant: &str,
+    flow: OutlookDevice,
+    allowed: Option<&[String]>,
+) -> Result<OutlookTokens> {
+    let deadline = Instant::now() + flow.expires;
+    let mut interval = flow.interval;
+    let url = outlook_form_url(tenant, "token");
+    let fields = [
+        ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
+        ("client_id", client),
+        ("device_code", flow.device_code.as_str()),
+    ];
+    loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let answer = transport
+            .within(remaining.min(Duration::from_secs(30)))
+            .post_form(&url, &fields, allowed);
+        match answer {
+            Ok(answer) => match careerbrew_setup::oauth::classify_poll(&answer).as_str() {
+                "done" => {
+                    let access = answer["access_token"].as_str().ok_or_else(|| {
+                        SourceError::connector(
+                            "outlook: Microsoft answered with an invalid access token",
+                        )
+                    })?;
+                    let refresh = answer["refresh_token"].as_str().ok_or_else(|| {
+                        SourceError::connector(
+                            "outlook: Microsoft answered with an invalid refresh token",
+                        )
+                    })?;
+                    return Ok(OutlookTokens {
+                        access: access.to_owned(),
+                        refresh: refresh.to_owned(),
+                    });
+                }
+                "slow" => interval += Duration::from_secs(5),
+                "wait" => {}
+                message => return Err(SourceError::connector(message)),
+            },
+            Err(error) if matches!(error.class, "URLError" | "OSError" | "TimeoutError") => {}
+            Err(error) => return Err(error),
+        }
+        if Instant::now() + interval > deadline {
+            return Err(SourceError::connector("outlook: sign-in did not finish: the code expired (fix: run `careerbrew connect outlook` again)"));
+        }
+        std::thread::sleep(interval);
+    }
+}
+
+fn outlook_form_url(tenant: &str, leaf: &str) -> String {
+    format!(
+        "{LOGIN}/{}/oauth2/v2.0/{leaf}",
+        form_encode(tenant).replace('+', "%20")
+    )
+}
+
 /// Access tokens by refresh-token reference, for one process.
 fn access_tokens() -> &'static Mutex<HashMap<String, (String, Instant)>> {
     static TOKENS: OnceLock<Mutex<HashMap<String, (String, Instant)>>> = OnceLock::new();
@@ -821,10 +1092,7 @@ pub fn outlook_bearer(
     if tenant.is_empty() {
         tenant = careerbrew_setup::oauth::DEFAULT_TENANT.to_owned();
     }
-    let url = format!(
-        "{LOGIN}/{}/oauth2/v2.0/token",
-        form_encode(&tenant).replace('+', "%20")
-    );
+    let url = outlook_form_url(&tenant, "token");
     let refresh = secret(&reference)?;
     let answer = transport.post_form(
         &url,
@@ -954,6 +1222,46 @@ mod tests {
         vec![("Authorization", "Bearer synthetic".to_owned())]
     }
 
+    fn link_fixture_addresses(parsed: &http::Url) -> Result<Vec<SocketAddr>> {
+        if parsed.host != "live-link.example.invalid" {
+            return Err(SourceError::connector("fixture target is private"));
+        }
+        Ok(vec![SocketAddr::from(([127, 0, 0, 1], parsed.port))])
+    }
+
+    #[test]
+    fn public_page_rechecks_redirect_addresses_and_caps_the_body() {
+        let (base, server) = serve(vec![
+            answer("302 Found", "Location: summary\r\n", ""),
+            answer("200 OK", "", "longer body"),
+        ]);
+        let url = format!(
+            "{}/folder/start",
+            base.replace("127.0.0.1", "live-link.example.invalid")
+        );
+        let page = NET
+            .public_page(&url, None, 6, link_fixture_addresses)
+            .unwrap();
+        assert_eq!(page, b"longer");
+        let requests = server.join().unwrap();
+        assert!(requests[1].starts_with("get /folder/summary "));
+
+        let (base, server) = serve(vec![answer(
+            "302 Found",
+            "Location: http://127.0.0.1:9/private\r\n",
+            "",
+        )]);
+        let url = format!(
+            "{}/open",
+            base.replace("127.0.0.1", "live-link.example.invalid")
+        );
+        let error = NET
+            .public_page(&url, None, 6, link_fixture_addresses)
+            .unwrap_err();
+        assert_eq!(error.message, "fixture target is private");
+        assert_eq!(server.join().unwrap().len(), 1);
+    }
+
     #[test]
     fn the_token_is_sent_and_a_same_origin_redirect_is_followed() {
         let (base, server) = serve(vec![
@@ -1066,6 +1374,81 @@ mod tests {
         assert!(!bypassed(&env, "api.example.com:443"));
         assert!(bypassed(&env, "api.example.com:8443"));
         assert!(!bypassed(&env, "other.test:8443"));
+    }
+
+    #[test]
+    fn one_proxy_rule_reads_the_environment_before_the_system_settings() {
+        const SYSTEM: &str = "<dictionary> {\n  ExceptionsList : <array> {\n    0 : *.local\n    1 : internal.example.com\n  }\n  ExcludeSimpleHostnames : 1\n  HTTPSEnable : 1\n  HTTPSPort : 8080\n  HTTPSProxy : system.example.com\n}\n";
+        let system = || Ok(SYSTEM.to_owned());
+        let rule = |pairs: &[(&str, &str)], scheme: &str, target: Option<&str>| {
+            proxy_rule(scheme, target, &environment(pairs), &system)
+        };
+        let proxy = |address: &str| Ok(Some(format!("http://{address}")));
+        let api = Some("api.example.com:443");
+        assert_eq!(rule(&[], "https", api), proxy("system.example.com:8080"));
+        for target in [
+            "printer.local:443",
+            "internal.example.com:443",
+            "intranet:443",
+        ] {
+            assert_eq!(rule(&[], "https", Some(target)), Ok(None), "{target}");
+        }
+        assert_eq!(rule(&[], "http", api), Ok(None));
+        assert_eq!(rule(&[("NO_PROXY", "other.test")], "https", api), Ok(None));
+        let bare = [("HTTPS_PROXY", "proxy.example.com:3128")];
+        assert_eq!(rule(&bare, "https", api), proxy("proxy.example.com:3128"));
+        assert_eq!(rule(&bare, "http", api), Ok(None));
+        let socks = [
+            ("HTTPS_PROXY", "socks5://127.0.0.1:9"),
+            ("NO_PROXY", "api.example.com"),
+        ];
+        assert_eq!(rule(&socks, "https", api), Ok(None));
+        assert_eq!(rule(&socks, "https", None), Err(()));
+        let all = [("ALL_PROXY", "http://proxy.example.com:1")];
+        assert_eq!(rule(&all, "https", api), Err(()));
+        let both = [all[0], ("https_proxy", "http://proxy.example.com:2")];
+        assert_eq!(rule(&both, "https", api), proxy("proxy.example.com:2"));
+        assert_eq!(
+            proxy_rule("https", api, &environment(&[]), &|| Err(())),
+            Err(())
+        );
+    }
+
+    #[test]
+    fn system_exceptions_match_ranges_and_patterns() {
+        const SYSTEM: &str = "<dictionary> {\n  ExceptionsList : <array> {\n    0 : 10.0.0.0/8\n    1 : 169.254/16\n    2 : 127.0.0.0/8\n    3 : 192.168.*\n    4 : *.corp*\n    5 : intranet-*\n    6 : *.local\n    7 : 172.16.1.1\n  }\n  HTTPEnable : 1\n  HTTPPort : 8080\n  HTTPProxy : system.example.com\n  HTTPSEnable : 1\n  HTTPSPort : 8080\n  HTTPSProxy : system.example.com\n}\n";
+        let system = || Ok(SYSTEM.to_owned());
+        let rule = |scheme: &str, target: &str| {
+            proxy_rule(scheme, Some(target), &environment(&[]), &system)
+        };
+        for target in [
+            "10.1.2.3",
+            "10.1.2.3:8443",
+            "169.254.7.7",
+            "192.168.0.10",
+            "api.corp.example.com",
+            "intranet-wiki.example.com:443",
+            "printer.local",
+            "172.16.1.1",
+        ] {
+            assert_eq!(rule("https", target), Ok(None), "{target}");
+        }
+        assert_eq!(rule("http", "127.0.0.1:8080"), Ok(None));
+        for target in ["11.1.2.3", "169.255.0.1", "local", "172.16.1.2"] {
+            let proxy = Some("http://system.example.com:8080".to_owned());
+            assert_eq!(rule("https", target), Ok(proxy), "{target}");
+        }
+    }
+
+    #[test]
+    fn an_empty_proxy_variable_is_not_a_setting() {
+        const SYSTEM: &str = "HTTPSEnable : 1\nHTTPSPort : 8080\nHTTPSProxy : system.example.com\n";
+        let system = || Ok(SYSTEM.to_owned());
+        let env = environment(&[("HTTPS_PROXY", ""), ("NO_PROXY", "")]);
+        assert_eq!(
+            proxy_rule("https", Some("api.example.com"), &env, &system),
+            Ok(Some("http://system.example.com:8080".to_owned()))
+        );
     }
 
     #[test]

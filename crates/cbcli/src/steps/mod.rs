@@ -22,6 +22,24 @@ use crate::registry::{Json, Registry};
 use crate::{Env, Outcome};
 use std::path::PathBuf;
 
+/// Read in-memory launcher input. It retains the bytes for a pre-write
+/// handover. A direct invocation can read its own nonterminal stdin.
+fn stdin_text() -> Option<String> {
+    use std::io::{IsTerminal, Read};
+
+    let stdin = std::io::stdin();
+    if stdin.is_terminal()
+        || (std::env::var_os("CAREERBREW_NATIVE_REASON").is_some()
+            && std::env::var_os("CAREERBREW_NATIVE_STDIN_BUFFERED").as_deref()
+                != Some(std::ffi::OsStr::new("1")))
+    {
+        return None;
+    }
+    let mut text = String::new();
+    stdin.lock().read_to_string(&mut text).ok()?;
+    Some(text.replace("\r\n", "\n").replace('\r', "\n"))
+}
+
 // The domain crates step modules may call, linked up front (Cargo.toml) so
 // that parallel step pull requests never edit the manifest. A module that
 // calls one makes its line redundant; leave the line until every step lands.
@@ -178,7 +196,24 @@ impl Ctx<'_> {
     /// An interrupted plugin install must be repaired before feed commands
     /// can safely apply plugin policy or write records.
     pub(super) fn incomplete_feed_plugins(&self) -> bool {
-        self.plugins_present() && !self.root.join("plugins").is_dir()
+        if !self.plugins_present() {
+            return false;
+        }
+        let Ok(vault) = careerbrew_vault::transfer::Context::from_env() else {
+            return true;
+        };
+        careerbrew_setup::plugins::incomplete_installation(&vault).unwrap_or(true)
+    }
+
+    /// The answer for a half-installed plugin, before any read or write.
+    /// Python stops on it too.
+    pub(super) fn incomplete_plugin_stop(&self) -> Option<Outcome> {
+        self.incomplete_feed_plugins().then(|| Outcome {
+            stdout: String::new(),
+            stderr: "error: an installed plugin has no readable files, so add it again with `careerbrew plugin add <folder>` or remove it with `careerbrew plugin remove <name>`.\n".into(),
+            code: 2,
+            emit_event: false,
+        })
     }
 
     /// True when a plugin may make `may_show_business()` true: its policy
@@ -232,7 +267,8 @@ impl Ctx<'_> {
         self.check_terminal_write(self.terminal())
     }
 
-    fn check_terminal_write(&self, shown: bool) -> Option<bool> {
+    /// Validate the output and machine role before a write that names business data.
+    pub(super) fn check_terminal_write(&self, shown: bool) -> Option<bool> {
         if !shown {
             return Some(false);
         }
@@ -432,6 +468,41 @@ pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
         (step.run)(name, &parsed, &ctx)
             .unwrap_or_else(|| refuse(name, ctx.reason.get().unwrap_or("handler"))),
     )
+}
+
+/// Whether a plugin run may send business text to `routes`. Each remote
+/// route needs HTTPS, its name in the policy's `allowed_routes`, its host in
+/// `allowed_hosts` and no proxy. Err holds what to tell the user. None means
+/// the policy or a route address cannot be read here.
+pub(super) fn remote_routes(
+    routes: &[careerbrew_voice::models::Route],
+) -> Option<Result<(), &'static str>> {
+    use careerbrew_voice::models::on_this_machine;
+    if routes.iter().all(on_this_machine) {
+        return Some(Ok(()));
+    }
+    let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+    let names = policy["allowed_routes"].as_array();
+    let hosts = careerbrew_sources::allowed_hosts().ok()?;
+    let transport = careerbrew_sources::transport::Transport::from_env();
+    for route in routes.iter().filter(|route| !on_this_machine(route)) {
+        let url = careerbrew_sources::http::parse_url(&route.base_url).ok()?;
+        let named = names.is_some_and(|names| {
+            names
+                .iter()
+                .any(|name| name.as_str() == Some(route.name.as_str()))
+        });
+        let granted = hosts
+            .as_deref()
+            .is_some_and(|hosts| careerbrew_sources::http::host_allowed(&url.host, Some(hosts)));
+        if url.scheme != "https" || !named || !granted {
+            return Some(Err("A remote business model lacks an explicit HTTPS host grant, so grant the configured HTTPS host in the plugin or choose a local route."));
+        }
+        if transport.proxied(&url.host) {
+            return Some(Err("A remote business model is behind a proxy, so unset the proxy for that host or choose a local route."));
+        }
+    }
+    Some(Ok(()))
 }
 
 #[cfg(test)]

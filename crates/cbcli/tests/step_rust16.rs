@@ -4047,13 +4047,17 @@ fn terminal_reads_follow_plugin_support() {
         files: TERMINAL_FILES,
     });
     for args in [
-        &["work", "team", "list"][..],
-        &["day", "question", "list"],
+        &["day", "question", "list"][..],
         &["day", "history"],
         &["day", "results", "--date", "2026-11-20"],
     ] {
         assert_refused_tty(&plugin, args, &format!("plugin {args:?}"));
     }
+    assert_same_tty(
+        &plugin,
+        &["work", "team", "list"],
+        "local roster in an owner terminal with a plugin",
+    );
     assert_same_tty(&plugin, &["signals"], "signals in the owner terminal");
     assert_same_tty(
         &plugin,

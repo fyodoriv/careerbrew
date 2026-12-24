@@ -929,11 +929,11 @@ fn work_review_ask_matches_python_without_a_connector() {
         true,
         "work.review-ask: empty sources"
     ));
-    assert!(!check(
+    assert!(check(
         &home,
         &["work", "review-ask", "caf\u{e9}"],
-        false,
-        "work.review-ask: non-ASCII link refused"
+        true,
+        "work.review-ask: non-ASCII link"
     ));
 }
 
@@ -1013,13 +1013,19 @@ fn incomplete_plugin_install_refuses_without_writing() {
             ("work/feed/events.jsonl", "{\"id\":\"existing\"}\n"),
         ],
     );
-    for args in [
-        &["work", "promo"][..],
-        &["work", "review-ask", "https://example.com/test/repo/pull/1"],
-        &["work", "feed", "pull"],
-        &["work", "feed", "add", "/nonexistent/events.jsonl"],
-    ] {
-        assert_refused_unwritten(&h, args, "missing plugin folder");
+    for partially_installed in [false, true] {
+        if partially_installed {
+            std::fs::create_dir_all(h._dir.path().join("snap/data/plugins/example-plugin"))
+                .unwrap();
+        }
+        for args in [
+            &["work", "promo"][..],
+            &["work", "review-ask", "https://example.com/test/repo/pull/1"],
+            &["work", "feed", "pull"],
+            &["work", "feed", "add", "/nonexistent/events.jsonl"],
+        ] {
+            assert_stopped_unwritten(&h, args, "missing registered plugin files");
+        }
     }
 }
 
@@ -1069,13 +1075,16 @@ fn promotion_and_review_policy_redact_their_reports() {
 }
 
 #[test]
-fn plugin_ladder_and_review_source_defer_without_writes() {
+fn plugin_ladder_defers_and_a_plugin_without_github_says_so() {
     strict(NOW);
     let h = empty_home(
         "plugin-ladder-review",
         &[
             (".plaintext", ""),
-            PLUGIN_LOCK,
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"example-plugin":{"name":"example-plugin","version":"1","origin":"plugin:example-plugin"}}}"#,
+            ),
             (
                 "plugins/example-plugin/careerbrew-plugin.yaml",
                 "name: example-plugin\nversion: '1'\nprovides:\n  ladders: ladder.yaml\n  evidence_sources: inputs.yaml\n",
@@ -1085,11 +1094,14 @@ fn plugin_ladder_and_review_source_defer_without_writes() {
         ],
     );
     assert_refused_unwritten(&h, &["work", "promo"], "plugin ladder");
-    assert_refused_unwritten(
-        &h,
-        &["work", "review-ask", "https://example.com/test/repo/pull/1"],
-        "plugin source",
-    );
+    let link = "https://example.com/test/repo/pull/1";
+    for args in [
+        &["work", "review-ask", link][..],
+        &["work", "review-ask", link, "--check", "-"],
+        &["work", "review-ask", "bad link"],
+    ] {
+        assert_same(&h, args, true, "plugin sources without GitHub");
+    }
 }
 
 #[test]
@@ -1307,12 +1319,55 @@ fn assert_remote_business_refused(args: &[&str]) {
     with_env(&mut h, "CAREERBREW_LLM", "off");
     assert_eq!(observe(&h, args, &Side::Native).code, Some(0));
     configure("[::ffff:127.0.0.1]");
+    if args == ["work", "promo"] {
+        assert_same(&h, args, true, "promotion skips all routes with models off");
+    }
     with_env(&mut h, "CAREERBREW_LLM", "on");
-    assert_refused_unwritten(&h, args, "non-local business route");
+    if args == ["work", "promo"] {
+        assert_stopped_unwritten(&h, args, "non-local business route");
+    } else {
+        assert_refused_unwritten(&h, args, "non-local business route");
+    }
     assert_eq!(
         listener.accept().unwrap_err().kind(),
         std::io::ErrorKind::WouldBlock
     );
+}
+
+#[test]
+fn a_granted_remote_business_route_is_served() {
+    strict(NOW);
+    let mut h = empty_home(
+        "plugin-granted-route",
+        &[
+            (".plaintext", ""),
+            ("machine.yaml", "role: personal\n"),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            PLUGIN_LOCK,
+            (
+                "plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\npolicy:\n  allowed_routes: [local]\n  allowed_hosts: [models.invalid]\n  agent_may_read_business: false\n",
+            ),
+        ],
+    );
+    let checkout = h._dir.path().join("checkout");
+    std::fs::create_dir_all(checkout.join("config")).unwrap();
+    let built = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    std::os::unix::fs::symlink(built.join("knowledge"), checkout.join("knowledge")).unwrap();
+    std::fs::copy(
+        built.join("pyproject.toml"),
+        checkout.join("pyproject.toml"),
+    )
+    .unwrap();
+    // A reserved name: no run reaches a server, so both sides fall back.
+    std::fs::write(
+        checkout.join("config/models.yaml"),
+        "routes:\n  - name: local\n    private_data: true\n    base_url: https://models.invalid/v1\n",
+    )
+    .unwrap();
+    with_env(&mut h, "CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap());
+    with_env(&mut h, "CAREERBREW_LLM", "on");
+    assert_same(&h, &["work", "promo"], true, "granted remote route");
 }
 
 #[test]
@@ -1456,6 +1511,37 @@ fn feed_pull_reads_a_plugin_outlook_device_source_like_python() {
     let feed = std::fs::read_to_string(h.data.join("work/feed/events.jsonl")).unwrap();
     assert!(feed.contains("plugin:example-plugin"));
     assert!(!feed.contains("synthetic-access"));
+
+    let snap = h._dir.path().join("snap/data");
+    std::fs::write(
+        snap.join("plugins/example-plugin/careerbrew-plugin.yaml"),
+        "name: example-plugin\nversion: '1'\nprovides: {evidence_sources: sources.yaml}\npolicy: {agent_may_read_business: false, allowed_connectors: [outlook, pagerduty]}\n",
+    )
+    .unwrap();
+    std::fs::create_dir_all(snap.join("work")).unwrap();
+    std::fs::write(
+        snap.join("work/connectors.yaml"),
+        "connectors: [{kind: pagerduty, token: 'env:CB_PULL_TEST'}]\n",
+    )
+    .unwrap();
+    // Connector completion can race with another connector or its ingest.
+    // Keep file bytes and the relative order of every other event exact.
+    let observe_mixed = |side: &Side| {
+        let mut result = observe(&h, &["work", "feed", "pull"], side);
+        let (mut connectors, rest): (Vec<_>, Vec<_>) = result.events.into_iter().partition(|row| {
+            row.split(';')
+                .any(|field| field == r#"event": "connector.feed""#)
+        });
+        assert_eq!(connectors.len(), 2, "{connectors:?}");
+        connectors.sort();
+        result.events = connectors.into_iter().chain(rest).collect();
+        result
+    };
+    let mixed = observe_mixed(&Side::Python);
+    assert_eq!(mixed.code, Some(0), "{mixed:?}");
+    assert!(mixed.stdout.contains("pulled 2 source(s)"));
+    assert_eq!(observe_mixed(&Side::Native), mixed);
+    assert_eq!(observe_mixed(&Side::Console), mixed);
 }
 
 #[test]

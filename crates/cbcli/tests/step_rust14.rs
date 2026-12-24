@@ -509,6 +509,177 @@ fn accepting_an_already_done_task_notification_matches_python() {
 }
 
 #[test]
+fn accepting_a_project_source_notification_matches_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "notify-project-source",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("day/notifications.json", NOTIFICATIONS),
+            (
+                "day/inbox.json",
+                r#"{"items":[{"id":"in-2","type":"proposal","kind":"source","status":"open","data":{"project":"demo","kind":"url","ref":"https://example.invalid/notes"}}]}"#,
+            ),
+            (
+                "work/projects.yaml",
+                "projects:\n  demo:\n    sources: []\n    proposed:\n    - kind: url\n      ref: https://example.invalid/notes\n",
+            ),
+        ],
+    });
+    let (want, _) = compare_live(
+        &home,
+        &["notify", "act", "n-0003", "accept"],
+        true,
+        "accept a project source from a notification",
+    );
+    assert_eq!(want.code, Some(0), "{want:?}");
+    let project = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+    assert!(project.contains("checked_at: null"));
+    assert!(project.contains("proposed: []"));
+}
+
+#[test]
+fn accepting_a_feed_rule_notification_preserves_the_owner_rules_like_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "notify-feed-rule",
+        cli: &[&["work", "feed", "add", "~/../data/rule-event.jsonl", "--source", "chat"]],
+        files: &[
+            (".plaintext", ""),
+            ("day/notifications.json", NOTIFICATIONS),
+            (
+                "day/inbox.json",
+                r#"{"items":[{"id":"in-2","type":"proposal","kind":"feed-rule","status":"open","data":{"rule":{"name":"read-later","when":{"source":"chat","channel":"synthetic"},"triage":"fyi"}}}]}"#,
+            ),
+            (
+                "rule-event.jsonl",
+                concat!(
+                    r#"{"id":"ev-1","at":"2026-11-20T08:00:00Z","source":"chat","kind":"dm","channel":"synthetic","title":"Synthetic question","to_me":true}"#,
+                    "\n",
+                ),
+            ),
+            (
+                "work/feed-rules.yaml",
+                "rules:\n  # Keep this existing rule.\n  - name: somewhere-else\n    when:\n      channel: other\n    triage: noise\n",
+            ),
+        ],
+    });
+    let check = || {
+        let (want, _) = compare_live(
+            &home,
+            &["notify", "act", "n-0003", "accept"],
+            true,
+            "accept a feed rule from a notification",
+        );
+        assert_eq!(want.code, Some(0), "{want:?}");
+        let feed = std::fs::read_to_string(home.data.join("work/feed/events.jsonl")).unwrap();
+        assert!(feed.contains(r#""triage": "fyi""#), "{feed}");
+        std::fs::read_to_string(home.data.join("work/feed-rules.yaml")).unwrap()
+    };
+    let rules = check();
+    assert!(rules.contains("# Keep this existing rule."));
+    assert!(rules.find("read-later").unwrap() < rules.find("somewhere-else").unwrap());
+
+    let snap_rule_file = home._dir.path().join("snap/data/work/feed-rules.yaml");
+    std::fs::write(&snap_rule_file, "rules: []\n").unwrap();
+    let rules = check();
+    assert!(!rules.contains("somewhere-else"));
+
+    std::fs::write(
+        snap_rule_file,
+        "rules: [{triage: noise, name: somewhere-else, when: {channel: other}}]\n",
+    )
+    .unwrap();
+    let rules = check();
+    assert!(rules.find("read-later").unwrap() < rules.find("somewhere-else").unwrap());
+}
+
+#[test]
+fn plugin_task_notification_accepts_a_task_like_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "notify-plugin-task",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("day/notifications.json", NOTIFICATIONS),
+            (
+                "day/inbox.json",
+                r#"{"items":[{"id":"in-2","type":"proposal","kind":"plugin","status":"open","why":"Synthetic reason","data":{"plugin":"demo","task":"Synthetic plugin task","link":"https://example.invalid/task"}}]}"#,
+            ),
+        ],
+    });
+    let (want, _) = compare_live(
+        &home,
+        &["notify", "act", "n-0003", "accept"],
+        true,
+        "accept an installed plugin task",
+    );
+    assert_eq!(want.code, Some(0), "{want:?}");
+    let tasks = std::fs::read_to_string(home.data.join("work/tasks.yaml")).unwrap();
+    assert!(tasks.contains("Synthetic plugin task"));
+    assert!(tasks.contains("https://example.invalid/task"));
+}
+
+#[test]
+fn stale_feed_task_notification_leaves_the_suggestion_open_like_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "notify-stale-feed-task",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("day/notifications.json", NOTIFICATIONS),
+            (
+                "day/inbox.json",
+                r#"{"items":[{"id":"in-2","type":"proposal","kind":"feed-task","status":"open","why":"Synthetic reason","data":{"event":"gone","title":"Synthetic feed task","project":"demo"}}]}"#,
+            ),
+        ],
+    });
+    let (want, _) = compare_live(
+        &home,
+        &["notify", "act", "n-0003", "accept"],
+        true,
+        "accept a stale feed task",
+    );
+    assert_eq!(want.code, Some(2), "{want:?}");
+    assert!(want
+        .stdout
+        .contains("feed analysis changed; refresh suggestions before accepting"));
+    assert!(!home.data.join("work/tasks.yaml").exists());
+}
+
+#[test]
+fn notification_for_a_removed_inbox_item_resolves_like_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "notify-removed-inbox-item",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("day/notifications.json", NOTIFICATIONS),
+            ("day/inbox.json", r#"{"items":[]}"#),
+        ],
+    });
+    let (want, _) = compare_live(
+        &home,
+        &["notify", "act", "n-0003", "accept"],
+        true,
+        "notification whose suggestion is gone",
+    );
+    assert_eq!(want.code, Some(2), "{want:?}");
+    assert!(want
+        .stdout
+        .contains("the suggestion is already decided in the inbox"));
+    let queue: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(home.data.join("day/notifications.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(queue["items"][2]["resolved"], "decided");
+}
+
+#[test]
 fn invalid_notification_queue_explains_recovery_before_writing() {
     strict("2026-11-20T09:00:00+00:00");
     const QUEUE: &str = r#"{"items":[{"id":"synthetic"}]}"#;
@@ -534,6 +705,169 @@ fn invalid_notification_queue_explains_recovery_before_writing() {
 }
 
 #[test]
+fn accepting_sources_python_rewrites_matches_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    const DOC: &str = "    - kind: doc\n      ref: https://docs.example.invalid/d/synthetic-plan\n";
+    let cases = [
+        // Added by hand after the proposal appeared, beside a doc link.
+        ("demo", "url", "https://example.invalid/notes", 0),
+        // Saved in another form: a channel id, a ticket link, a GitHub link.
+        ("demo", "chat", "#C0SYNTH1", 0),
+        (
+            "demo",
+            "tracker",
+            "https://tracker.example.invalid/browse/SYN-7",
+            0,
+        ),
+        (
+            "demo",
+            "repo",
+            "https://github.com/synth-owner/synth-repo/tree/main",
+            0,
+        ),
+        (
+            "demo",
+            "repo",
+            "https://github.com/pages/synth/site/index.html",
+            0,
+        ),
+        // The same source in another spelling, a link of another kind, a
+        // project that is gone.
+        (
+            "demo",
+            "tracker",
+            "https://tracker.example.invalid/browse/SYN-1",
+            2,
+        ),
+        (
+            "demo",
+            "repo",
+            "https://tracker.example.invalid/browse/SYN-9",
+            2,
+        ),
+        ("gone", "url", "https://example.invalid/other", 2),
+    ];
+    for (project, kind, reference, code) in cases {
+        let mut home = prepare_setup(&Setup {
+            id: "notify-source-forms",
+            cli: &[],
+            files: &[
+                (".plaintext", ""),
+                ("day/notifications.json", NOTIFICATIONS),
+            ],
+        });
+        let data = home._dir.path().join("snap/data");
+        std::fs::create_dir_all(data.join("work")).unwrap();
+        std::fs::write(
+            data.join("day/inbox.json"),
+            format!(
+                r#"{{"items":[{{"id":"in-2","type":"proposal","kind":"source","status":"open","data":{{"project":"{project}","kind":"{kind}","ref":"{reference}"}}}}]}}"#
+            ),
+        )
+        .unwrap();
+        std::fs::write(
+            data.join("work/projects.yaml"),
+            format!(
+                "projects:\n  demo:\n    sources:\n{DOC}    - kind: tracker\n      ref: SYN-1\n    - kind: url\n      ref: https://example.invalid/notes\n    proposed: []\n"
+            ),
+        )
+        .unwrap();
+        with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T09:00:00+00:00");
+        let (want, _) = compare_live(
+            &home,
+            &["notify", "act", "n-0003", "accept"],
+            true,
+            &format!("accept {kind} {reference} for {project}"),
+        );
+        assert_eq!(want.code, Some(code), "{kind} {reference}: {want:?}");
+    }
+}
+
+#[test]
+fn snoozing_across_a_clock_change_matches_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    for now in ["2026-11-01T01:30:00", "2027-03-14T01:30:00"] {
+        let mut home = prepare_setup(&Setup {
+            id: "notify-snooze-clock-change",
+            cli: &[],
+            files: &[
+                (".plaintext", ""),
+                ("settings.yaml", "timezone: America/Toronto\n"),
+                ("day/notifications.json", NOTIFICATIONS),
+                ("day/inbox.json", INBOX),
+            ],
+        });
+        with_env(&mut home, "CAREERBREW_NOW", now);
+        let (want, _) = compare_live(
+            &home,
+            &["notify", "act", "n-0004", "snooze"],
+            true,
+            &format!("snooze at {now}"),
+        );
+        assert_eq!(want.code, Some(0), "{want:?}");
+    }
+}
+
+#[test]
+fn notify_act_stops_on_records_no_command_writes() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "notify-damaged",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("day/notifications.json", NOTIFICATIONS),
+            ("day/inbox.json", INBOX),
+        ],
+    });
+    // The fixture's inbox items have no `type`.
+    for action in ["accept", "dismiss"] {
+        assert_stopped_unwritten(&home, &["notify", "act", "n-0001", action], action);
+    }
+    assert_stopped_unwritten(&home, &["notify", "act", "n-\u{e9}", "read"], "odd id");
+    let settings = prepare_setup(&Setup {
+        id: "notify-damaged-settings",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "notify_snooze_minutes: soon\n"),
+            ("day/notifications.json", NOTIFICATIONS),
+        ],
+    });
+    assert_stopped_unwritten(
+        &settings,
+        &["notify", "act", "n-0004", "read"],
+        "unreadable notification setting",
+    );
+}
+
+/// Only a variable that names another version stops an action: the installed
+/// version, set by a parent step, is served.
+#[test]
+fn notify_act_refuses_only_another_event_version() {
+    strict("2026-11-20T09:00:00");
+    let setup = Setup {
+        id: "act-version",
+        cli: NOTIFY_ON,
+        files: &[
+            ("day/notifications.json", NOTIFICATIONS),
+            ("day/inbox.json", INBOX),
+        ],
+    };
+    let args = &["notify", "act", "n-9999", "read"];
+    let mut same = prepare_setup(&setup);
+    with_env(
+        &mut same,
+        "CAREERBREW_VERSION",
+        careerbrew_cli::events::version(),
+    );
+    assert_same(&same, args, true, "the installed version");
+    let mut other = prepare_setup(&setup);
+    with_env(&mut other, "CAREERBREW_VERSION", "9.9.9");
+    assert_stopped_unwritten(&other, args, "another version");
+}
+
+#[test]
 fn notify_act_refuses_what_it_cannot_copy() {
     strict("2026-11-20T09:00:00");
     let home = prepare_setup(&Setup {
@@ -551,9 +885,6 @@ fn notify_act_refuses_what_it_cannot_copy() {
         &format!("{NOTIFY_ACT} unknown id"),
     );
     for argv in [
-        // Accept and Dismiss of a suggestion decide the inbox item.
-        &["notify", "act", "n-0001", "accept"][..],
-        &["notify", "act", "n-0001", "dismiss"][..],
         // Closed rows and ordinary accept errors use the native queue lock.
         &["notify", "act", "n-0005", "dismiss"][..],
         &["notify", "act", "n-0004", "accept"][..],
@@ -954,7 +1285,7 @@ fn configured_start_and_status_match_python() {
     assert_refused(
         &config,
         &["work", "live", "start", "--sources", "-"],
-        "stdin remains unread",
+        "empty stdin uses the saved source config through Python",
     );
     for (id, files) in [
         (
@@ -1219,7 +1550,7 @@ fn live_cycle_uses_standup_zone_when_a_standup_is_near() {
 }
 
 #[test]
-fn live_cycle_that_opens_real_links_hands_over_before_writing() {
+fn live_cycle_that_opens_links_through_a_proxy_hands_over_before_writing() {
     strict("2026-11-20T09:00:00+00:00");
     let mut home = prepare_setup(&Setup {
         id: "live-open-links-handover",
@@ -1235,11 +1566,98 @@ fn live_cycle_that_opens_real_links_hands_over_before_writing() {
         ],
     });
     with_env(&mut home, "CAREERBREW_NATIVE_STDOUT_TTY", "1");
+    with_env(&mut home, "https_proxy", "http://127.0.0.1:9");
     assert_refused_unwritten(
         &home,
         &["work", "live", "cycle"],
-        "live link opening on an authorized terminal",
+        "live link opening through a proxy",
     );
+}
+
+#[test]
+fn direct_feed_cycle_republishes_a_saved_standup() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "direct-cycle-saved-standup",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nfeed_tool_sources: [mcp_demo=chat]\n",
+            ),
+            ("work/live/state.json", STARTED_NO_SOURCES),
+            ("work/live-sources.yaml", SOURCES_YAML),
+            (
+                "work/standup.json",
+                r#"{"rows":[{"title":"Synthetic standup row","status":"In progress"}],"groups":[]}"#,
+            ),
+        ],
+    });
+    let args = ["work", "feed", "cycle"];
+    let (want, _) = compare_live(&home, &args, true, "direct feed cycle with a saved standup");
+    assert_eq!(want.code, Some(1), "{want:?}");
+    assert!(home.data.join("out/standup.html").exists());
+}
+
+#[test]
+fn live_cycle_opens_public_links_and_reports_private_links_like_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "live-open-links",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nlive_open_links: true\n",
+            ),
+            ("work/live/state.json", STARTED_NO_SOURCES),
+            (
+                "work/feed-rules.yaml",
+                "rules: [{name: synthetic, when: {source: chat}, triage: fyi}]\n",
+            ),
+        ],
+    });
+    let reply = home._dir.path().join("reply.json");
+    std::fs::write(
+        &reply,
+        r#"[{"id":"link-demo","at":"2026-11-20T08:50:00Z","title":"Synthetic links","source":"chat","kind":"message","text":"Read https://1.1.1.1/budget and http://127.0.0.1/status"}]"#,
+    )
+    .unwrap();
+    std::fs::File::open(&reply)
+        .unwrap()
+        .set_times(
+            std::fs::FileTimes::new().set_modified(
+                std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_795_165_140),
+            ),
+        )
+        .unwrap();
+    std::fs::write(
+        home._dir.path().join("snap/data/work/live-sources.yaml"),
+        format!(
+            "sources: [{{name: chat, kind: chat, adapter: file, inbox: {}}}]\n",
+            reply.display()
+        ),
+    )
+    .unwrap();
+    let fixtures = home._dir.path().join("http-fixtures");
+    std::fs::create_dir_all(fixtures.join("1.1.1.1")).unwrap();
+    std::fs::write(
+        fixtures.join("1.1.1.1/budget.html"),
+        "<html><head><title>Synthetic budget</title></head><body><p>Launch is due next month.</p></body></html>",
+    )
+    .unwrap();
+    with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    let args = ["work", "live", "cycle"];
+    assert_same_tty(&home, &args, "recorded public and private links");
+    let saved = std::fs::read_to_string(home.data.join("work/feed/events.jsonl")).unwrap();
+    assert!(saved.contains("Synthetic budget"));
+    assert!(saved.contains("private or local address"));
 }
 
 #[test]
@@ -1398,6 +1816,125 @@ fn scheduled_notification_reaches_alerter_from_the_installed_binary() {
         shown.exists(),
         "detached notification did not reach alerter"
     );
+}
+
+fn observe_piped(home: &Home, args: &[&str], body: &str, side: &Side) -> Observed {
+    let path = home._dir.path().join("piped-input");
+    std::fs::write(&path, body).unwrap();
+    restore(home);
+    observe_configured(home, args, side, |cmd| {
+        cmd.stdin(std::fs::File::open(&path).unwrap());
+    })
+}
+
+fn assert_piped_parity(home: &Home, args: &[&str], body: &str) {
+    let want = observe_piped(home, args, body, &Side::Python);
+    assert_eq!(want.code, Some(0), "{args:?}: {want:?}");
+    assert_eq!(
+        observe_piped(home, args, body, &Side::Native),
+        want,
+        "{args:?}"
+    );
+    assert_eq!(
+        observe_piped(home, args, body, &Side::Console),
+        want,
+        "{args:?}"
+    );
+}
+
+#[test]
+fn work_commands_consume_stdin_like_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "work-piped-input",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "work/connectors.yaml",
+                "connectors: [{kind: github, token: 'env:CB_T', user: me}]\n",
+            ),
+            (
+                "work/feed/events.jsonl",
+                concat!(
+                    r#"{"id":"ev-1","at":"2026-11-20T08:00:00Z","source":"chat","kind":"dm","title":"Synthetic ask","triage":"act","links":["https://example.invalid/item"]}"#,
+                    "\n",
+                ),
+            ),
+        ],
+    });
+    with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        repo().join("tests/fixtures/http").to_str().unwrap(),
+    );
+    with_env(&mut home, "CB_T", "synthetic-token");
+    for (args, body) in [
+        (
+            &["work", "feed", "add", "-", "--source", "chat"][..],
+            concat!(
+                r#"{"id":"ev-2","at":"2026-11-20T08:30:00Z","title":"Synthetic event","source":"chat","kind":"dm"}"#,
+                "\r\n",
+            ),
+        ),
+        (
+            &["work", "feed", "analyze", "ev-1", "--json=-"][..],
+            r#"{"summary":"Synthetic summary","project":"","needs_user":true}"#,
+        ),
+        (
+            &["work", "feed", "research", "ev-1", "-"][..],
+            r#"[{"url":"https://example.invalid/item","summary":"Synthetic notes"}]"#,
+        ),
+        (
+            &["work", "live", "start", "--sources", "-"][..],
+            SOURCES_YAML,
+        ),
+        (
+            &[
+                "work",
+                "review-ask",
+                "https://github.com/example/shop/pull/7",
+                "--check",
+                "-",
+            ][..],
+            "@ana-dev @ben-dev\n",
+        ),
+    ] {
+        assert_piped_parity(&home, args, body);
+    }
+}
+
+#[test]
+fn stdin_reaches_python_after_native_validation_refuses() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "work-piped-handover",
+        cli: &[],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    let args = ["work", "feed", "add", "-"];
+    // Python accepts and stringifies the numeric ID. Rust leaves that input
+    // to Python after parsing the stream and before writing the feed.
+    let body = concat!(
+        r#"{"id":42,"at":"2026-11-20T08:30:00Z","title":"Synthetic event","source":"chat","kind":"dm"}"#,
+        "\n",
+    );
+    let native = observe_piped(&home, &args, body, &Side::Native);
+    assert_eq!(native.code, Some(64), "{native:?}");
+    assert!(native.events.is_empty());
+    assert!(!home.data.join("work/feed").exists());
+    let want = observe_piped(&home, &args, body, &Side::Python);
+    assert_eq!(want.code, Some(0), "{want:?}");
+    assert!(want.stdout.starts_with("added 1 event(s)"), "{want:?}");
+    let mut console = observe_piped(&home, &args, body, &Side::Console);
+    let handover = console
+        .events
+        .iter()
+        .position(|row| row.contains("cli.native_unsupported"))
+        .unwrap();
+    console.events.remove(handover);
+    assert_eq!(console, want);
 }
 
 #[test]
@@ -1829,6 +2366,100 @@ fn unknown_notification_id_with_plugin_defaults_matches_python() {
 }
 
 #[test]
+fn roster_edits_with_a_business_grant_compare_with_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "team-edit-plugin-grant",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            DEMO_PLUGIN_LOCK,
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\npolicy: {agent_may_read_business: true}\nlive: {team: members.yaml}\n",
+            ),
+            (
+                "plugins/demo/members.yaml",
+                "team: [{name: Plugin Person, chat: U0PLUGIN}]\n",
+            ),
+            (
+                "work/team.yaml",
+                "team: [{name: Local Person, chat: U0LOCAL}]\n",
+            ),
+        ],
+    });
+    for args in [
+        &[
+            "work",
+            "team",
+            "add",
+            "Synthetic Teammate",
+            "--chat",
+            "U0DEMO",
+        ][..],
+        &["work", "team", "remove", "Local Person"],
+    ] {
+        let (want, _) = compare_live(&home, args, true, "roster edit with an installed grant");
+        assert_eq!(want.code, Some(0), "{want:?}");
+    }
+}
+
+#[test]
+fn inbox_reads_assignments_from_an_installed_jira_source() {
+    strict("2026-11-20T09:00:00+00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "inbox-plugin-jira-assignment",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            DEMO_PLUGIN_LOCK,
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\npolicy: {allowed_connectors: [jira], allowed_hosts: [jira.example.invalid]}\nprovides: {evidence_sources: sources.yaml}\n",
+            ),
+            (
+                "plugins/demo/sources.yaml",
+                "sources: [{kind: jira, base_url: 'https://jira.example.invalid', token: 'env:SYNTHETIC_JIRA'}]\n",
+            ),
+            (
+                "work/tasks.yaml",
+                "tasks:\n- id: t001\n  title: 'DEMO-2: Already planned'\n  status: open\n  competencies:\n  - quality\n",
+            ),
+        ],
+    });
+    let fixtures = home._dir.path().join("http-fixtures");
+    let jira = fixtures.join("jira.example.invalid");
+    std::fs::create_dir_all(&jira).unwrap();
+    std::fs::write(
+        jira.join("rest_api_3_search_jql.json"),
+        r#"{"issues":[{"key":"DEMO-1","fields":{"summary":"Synthetic assigned work"}},{"key":"DEMO-2","fields":{"summary":"Already tracked"}}]}"#,
+    )
+    .unwrap();
+    with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    with_env(&mut home, "SYNTHETIC_JIRA", "synthetic-token");
+    let (want, _) = compare_live(&home, &["day", "inbox"], true, "installed Jira assignments");
+    assert_eq!(want.code, Some(0), "{want:?}");
+    let saved: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(home.data.join("day/inbox.json")).unwrap())
+            .unwrap();
+    let assignments: Vec<_> = saved["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|item| item["kind"] == "new-task")
+        .map(|item| &item["data"])
+        .collect();
+    assert_eq!(assignments.len(), 1);
+    assert_eq!(assignments[0]["title"], "DEMO-1: Synthetic assigned work");
+}
+
+#[test]
 fn empty_plugin_roster_feed_mark_and_retriage_match_python() {
     strict("2026-11-20T09:00:00+00:00");
     let home = prepare_setup(&Setup {
@@ -1926,6 +2557,78 @@ fn notifications_use_the_installed_team_priority_and_business_grant() {
         &["notify", "act", "n-0004", "snooze"],
     ] {
         assert_same(&home, args, true, "notifications with installed settings");
+    }
+}
+
+#[test]
+fn review_asks_protect_sensitive_terms_with_an_installed_business_grant() {
+    strict("2026-11-20T09:00:00+00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "plugin-review-check",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            DEMO_PLUGIN_LOCK,
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\npolicy: {agent_may_read_business: true}\nsensitive_terms: terms.txt\n",
+            ),
+            ("plugins/demo/terms.txt", "syntheticdetail\n"),
+            (
+                "work/connectors.yaml",
+                "connectors: [{kind: github, token: 'env:CB_T', user: me}]\n",
+            ),
+            ("draft.txt", "syntheticdetail @ana-dev @ben-dev\n"),
+        ],
+    });
+    with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        repo().join("tests/fixtures/http").to_str().unwrap(),
+    );
+    with_env(&mut home, "CB_T", "synthetic-token");
+    let draft = home.data.join("draft.txt");
+    let args = [
+        "work",
+        "review-ask",
+        "https://github.com/example/shop/pull/7",
+        "--check",
+        draft.to_str().unwrap(),
+    ];
+    let (want, _) = compare_live(&home, &args, true, "review check with installed policy");
+    assert_eq!(want.code, Some(0), "{want:?}");
+    assert_eq!(
+        want.stdout,
+        "ok: the draft names 2 person(s) for 2 required approvals\n"
+    );
+    let args = [
+        "work",
+        "review-ask",
+        "https://github.com/example/shop/pull/7",
+    ];
+    let (clean, _) = compare_live(&home, &args, true, "clean draft with installed policy");
+    assert!(clean.stdout.contains("@ana-dev"));
+
+    std::fs::write(
+        home._dir.path().join("snap/data/plugins/demo/terms.txt"),
+        "ana-dev\nretry This PR needs\n",
+    )
+    .unwrap();
+    for side in [Side::Native, Side::Console] {
+        let out = observe(&home, &args, &side);
+        assert_eq!(out.code, clean.code, "{out:?}");
+        let without_terms = |files: &[String]| {
+            files
+                .iter()
+                .filter(|row| !row.starts_with("plugins/demo/terms.txt "))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(without_terms(&out.files), without_terms(&clean.files));
+        assert_eq!(out.events, clean.events);
+        assert!(out.stdout.contains("@[REDACTED]"));
+        assert!(!out.stdout.contains("ana-dev"));
+        assert!(!out.stdout.contains("retry\nThis PR needs"));
     }
 }
 
