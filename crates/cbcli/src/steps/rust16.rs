@@ -90,7 +90,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let promise_write = name.starts_with("work.promise.");
     if promise_write && ctx.plugins_present() {
-        if ctx.incomplete_feed_plugins() {
+        // A lock with no plugin folder: a promise write stays with Python.
+        if ctx.incomplete_feed_plugins() || !ctx.root.join("plugins").is_dir() {
             return None;
         }
         careerbrew_setup::plugins::effective_policy()

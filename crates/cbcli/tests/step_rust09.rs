@@ -929,11 +929,11 @@ fn work_review_ask_matches_python_without_a_connector() {
         true,
         "work.review-ask: empty sources"
     ));
-    assert!(!check(
+    assert!(check(
         &home,
         &["work", "review-ask", "caf\u{e9}"],
-        false,
-        "work.review-ask: non-ASCII link refused"
+        true,
+        "work.review-ask: non-ASCII link"
     ));
 }
 

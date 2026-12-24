@@ -1508,9 +1508,16 @@ impl<'s> Plan<'s> {
     fn add_source(&mut self, name: &str, kind: &str, reference: &str, skip_known: bool) -> R<()> {
         const KINDS: [&str; 6] = ["doc", "tracker", "repo", "chat", "memory", "url"];
         if let Some(add) = self.source_rule.filter(|_| skip_known) {
-            // Python looks for the saved source before it reads the others.
-            let every = self.projects()?;
-            let known = every
+            // Python looks for the saved source before it locks the file.
+            let peeked;
+            let saved = match &self.projects {
+                Some(every) => every,
+                None => {
+                    peeked = projects_of(&yaml(self.store, &self.root, "work/projects.yaml")?)?;
+                    &peeked
+                }
+            };
+            let known = saved
                 .iter()
                 .find(|(k, _)| matches!(k, Canon::Str(k) if k == name))
                 .map(|(_, project)| list(project, "sources"))
@@ -1521,7 +1528,7 @@ impl<'s> Plan<'s> {
                     })
                 });
             if !known {
-                add(every, name, kind, reference)?;
+                add(self.projects()?, name, kind, reference)?;
                 self.projects_changed = true;
                 self.events.push(event(
                     "work.project",
