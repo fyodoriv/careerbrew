@@ -1420,6 +1420,11 @@ fn feed_pull_keeps_stored_rows_and_obeys_the_connector_policy() {
         ("default searches", empty_home("default-searches", &[PLAIN, OLD, EMPTY_QUERIES])),
         ("chat", empty_home("chat", &[PLAIN, OLD, CHAT])),
         ("outlook", empty_home("outlook", &[PLAIN, OLD, OUTLOOK])),
+        ("granted", empty_home("feed-pull-granted", &[
+            PLAIN, OLD, PAGES, PLUGIN_LOCK,
+            ("plugins/example-plugin/careerbrew-plugin.yaml",
+             "name: example-plugin\nversion: '1'\npolicy: {agent_may_read_business: true}\n"),
+        ])),
         ("denied", empty_home("denied", &[
             PLAIN, OLD, PAGES, PLUGIN_LOCK,
             ("plugins/example-plugin/careerbrew-plugin.yaml",

@@ -210,16 +210,6 @@ impl Ctx<'_> {
         shown
     }
 
-    /// Python's `cli.may_show_business()` in a home with no plugin: the
-    /// terminal. None when the answer is not known: a terminal with a plugin
-    /// lock, where the plugin's policy decides, so the command refuses. Off a
-    /// terminal each caller keeps its own plugin check.
-    pub fn shows_business(&self) -> Option<bool> {
-        let shown = shows_business(self.terminal(), self.plugins_present());
-        self.guard(shown.is_none(), "terminal");
-        shown
-    }
-
     /// Check terminal writes before taking a lock. The result describes the
     /// terminal only, including for commands that print local secrets.
     pub fn terminal_write(&self) -> Option<bool> {
@@ -251,10 +241,6 @@ impl Ctx<'_> {
             self.env.stdout_is_terminal,
         )
     }
-}
-
-fn shows_business(terminal: bool, plugins: bool) -> Option<bool> {
-    (!terminal || !plugins).then_some(terminal)
 }
 
 /// `Ctx::terminal` from the console script's flag and the binary's own
