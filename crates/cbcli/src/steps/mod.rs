@@ -81,6 +81,26 @@ step_modules!(declare_steps);
 
 pub const PLUGIN_LOCK: &str = "plugins.lock.json";
 
+/// `str(Path(name))`: empty and `.` parts and a trailing slash are dropped.
+fn pathlib_str(name: &str) -> String {
+    let lead = if name.starts_with("//") && !name.starts_with("///") {
+        "//"
+    } else if name.starts_with('/') {
+        "/"
+    } else {
+        ""
+    };
+    let parts: Vec<&str> = name
+        .split('/')
+        .filter(|part| !part.is_empty() && *part != ".")
+        .collect();
+    if lead.is_empty() && parts.is_empty() {
+        ".".to_owned()
+    } else {
+        format!("{lead}{}", parts.join("/"))
+    }
+}
+
 /// Reject links, directories and special files before reading or locking a record.
 fn regular_or_missing(path: &std::path::Path) -> bool {
     match std::fs::symlink_metadata(path) {
@@ -214,20 +234,6 @@ impl Ctx<'_> {
             code: 2,
             emit_event: false,
         })
-    }
-
-    /// True when a plugin may make `may_show_business()` true: its policy
-    /// grants reading, or Rust cannot read the policy. A command that uses
-    /// a plugin only for this and for its terms refuses on this alone.
-    pub fn plugins_grant_business(&self) -> bool {
-        self.guard(
-            self.plugins_present()
-                && careerbrew_setup::plugins::effective_policy()
-                    .ok()
-                    .and_then(|policy| policy.get("agent_may_read_business")?.as_bool())
-                    != Some(false),
-            "policy",
-        )
     }
 
     /// Visibility for commands with both a full and a restricted renderer.
@@ -364,6 +370,23 @@ pub fn present_notification(id: &str, env: &Env) -> bool {
     .is_ok()
 }
 
+/// Python's `telemetry.maybe_send()` after a command; it never fails.
+pub fn daily_send(env: &Env) {
+    let Ok(reg) = Registry::load() else {
+        return;
+    };
+    let Ok(root) = careerbrew_live::root() else {
+        return;
+    };
+    let ctx = Ctx {
+        env,
+        root,
+        reg: &reg,
+        reason: Default::default(),
+    };
+    rust24::daily_send(&ctx);
+}
+
 /// Every route key a step module serves.
 pub fn commands() -> impl Iterator<Item = &'static str> {
     STEPS.iter().flat_map(|step| step.commands.iter().copied())
@@ -424,11 +447,32 @@ pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
     }
     let parsed = match crate::args::parse_command(reg, name, &args[take..]) {
         Some(Ok(parsed)) => parsed,
-        Some(Err(message))
-            if crate::help::width_is_80(env.columns.as_deref(), env.stdout_is_terminal) =>
-        {
+        Some(Err(message)) if message.starts_with(crate::args::UNRECOGNIZED) => {
+            let (usage, _) = reg.help("")?.split_once("\n\n")?;
+            let mut usage = usage.to_owned();
+            if !crate::help::width_is_80(env.columns.as_deref(), env.stdout_is_terminal) {
+                let columns = crate::help::columns(env.columns.as_deref());
+                usage = crate::help::usage_at(&usage, "careerbrew", columns, |_| false)?;
+            }
+            return Some(Outcome {
+                stdout: String::new(),
+                stderr: format!("{usage}\ncareerbrew: error: {message}\n"),
+                code: 2,
+                emit_event: false,
+            });
+        }
+        Some(Err(message)) => {
             let path = name.replace('.', " ");
             let (usage, _) = reg.help(&path)?.split_once("\n\n")?;
+            let mut usage = usage.to_owned();
+            if !crate::help::width_is_80(env.columns.as_deref(), env.stdout_is_terminal) {
+                usage = crate::help::usage_at(
+                    &usage,
+                    &format!("careerbrew {path}"),
+                    crate::help::columns(env.columns.as_deref()),
+                    |flag| crate::args::takes_value(reg, name, flag),
+                )?;
+            }
             return Some(Outcome {
                 stdout: String::new(),
                 stderr: format!("{usage}\ncareerbrew {path}: error: {message}\n"),

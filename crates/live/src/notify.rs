@@ -1827,6 +1827,101 @@ fn click_command(nid: &str) -> String {
         .join(" ")
 }
 
+/// `notify.remind`: one plain reminder outside the list. Returns `sent`,
+/// `off`, `quiet`, `none` or `error`, and shows nothing unless `sent`.
+pub fn remind(
+    root: &Path,
+    at: DateTime<FixedOffset>,
+    subtitle: &str,
+    message: &str,
+) -> Result<&'static str> {
+    let config = settings(root)?;
+    if config["enabled"] != true {
+        return Ok("off");
+    }
+    if in_quiet(at, config["quiet_hours"].as_str().unwrap_or_default()) {
+        return Ok("quiet");
+    }
+    let (kind, exe, _) = backend(root)?;
+    if kind == "none" {
+        return Ok("none");
+    }
+    let subtitle: String = crate::redact(root, subtitle)?.chars().take(120).collect();
+    let message: String = crate::redact(root, message)?.chars().take(240).collect();
+    let mut args: Vec<String> = [
+        "-title",
+        "careerbrew",
+        "-subtitle",
+        &subtitle,
+        "-message",
+        &message,
+        "-group",
+        "careerbrew-reminder",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    let shown = if kind == "alerter" {
+        args.extend(["-closeLabel", "Close", "-timeout", "600"].map(str::to_owned));
+        // alerter waits for a click: its own process, so the caller never waits.
+        use std::os::unix::process::CommandExt;
+        Command::new(&exe)
+            .args(&args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .process_group(0)
+            .spawn()
+            .map(drop)
+            .map_err(|_| "OSError")
+    } else {
+        let command = if kind == "terminal-notifier" {
+            args.extend(["-execute".to_owned(), click_command("")]);
+            Some((exe.as_str(), args))
+        } else if cfg!(target_os = "macos")
+            && std::env::var("CAREERBREW_NOTIFY").map_or(true, |value| value != "off")
+        {
+            let text: String = crate::redact(root, &format!("{subtitle}. {message}"))?
+                .chars()
+                .take(180)
+                .collect();
+            let popup = json!({ "subtitle": "", "message": "" });
+            let mut script = notifier_args(&popup, "osascript");
+            script.pop();
+            script.push(text);
+            Some(("osascript", script))
+        } else {
+            None
+        };
+        match command {
+            Some((program, args)) => Command::new(program)
+                .args(&args)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .map_err(|_| "OSError")
+                .and_then(|child| {
+                    output_with_timeout(child, 10)
+                        .map(drop)
+                        .map_err(|error| error.class)
+                }),
+            None => Ok(()),
+        }
+    };
+    let (event, field_name, value) = match shown {
+        Ok(()) => ("notify.remind", "status", "sent"),
+        Err(class) => ("notify.error", "error", class),
+    };
+    let mut fields = vec![
+        ("source_kind", Canon::Str(kind)),
+        (field_name, Canon::Str(value.into())),
+    ];
+    if shown.is_err() {
+        fields.push(("story", Canon::Str("us-106".into())));
+    }
+    emit(root, event, fields)?;
+    Ok(if shown.is_ok() { "sent" } else { "error" })
+}
+
 pub fn present(root: &Path, popup_id: &str) -> Result<String> {
     present_with_browser(root, popup_id, &|_| {})
 }
@@ -1943,8 +2038,7 @@ type AcceptSuggestion<'a> = dyn Fn(&str) -> Result<()> + 'a;
 /// Python adds a snooze to the wall clock: a clock pinned with an offset keeps
 /// it, and a zoned clock takes the offset of the later wall time (`fold=0`).
 fn later(now_: DateTime<FixedOffset>, minutes: i64) -> Result<DateTime<FixedOffset>> {
-    let pinned = std::env::var("CAREERBREW_NOW")
-        .is_ok_and(|value| DateTime::parse_from_rfc3339(&value).is_ok());
+    let pinned = careerbrew_vault::clock::aware().is_some();
     let added = now_ + TimeDelta::minutes(minutes);
     if pinned {
         return Ok(added);

@@ -152,7 +152,7 @@ fn init_negative_controls() {
     });
     assert_eq!(
         observe(&empty, &["init", "extra"], &Side::Native).code,
-        Some(64)
+        Some(2)
     );
     let corporate = prepare_setup(&Setup {
         id: "init-corporate-control",
@@ -446,7 +446,7 @@ fn machine_set_negative_controls() {
     assert_eq!(a.stdout, "role set: personal\n");
     assert_ne!(a.files, b.files);
     let wrong = observe(&home, &["machine", "set", "lab"], &Side::Native);
-    assert_eq!(wrong.code, Some(64));
+    assert_eq!(wrong.code, Some(2));
     let used = prepare_setup(&Setup {
         id: "machine-set-with-job-data",
         cli: &[],
@@ -912,10 +912,10 @@ fn split_plugin_evidence_negative_controls() {
         &["machine", "split-plugin-evidence", "--force"],
         &Side::Native,
     );
-    assert_eq!(unknown.code, Some(64));
+    assert_eq!(unknown.code, Some(2));
     assert!(unknown.events.is_empty());
     let extra = observe(&empty, &["plugin", "refresh", "extra"], &Side::Native);
-    assert_eq!(extra.code, Some(64));
+    assert_eq!(extra.code, Some(2));
     assert!(extra.events.is_empty());
 }
 
@@ -1052,6 +1052,12 @@ fn plugin_refresh_refuses_before_writes() {
                     .unwrap();
             }
             _ => unreachable!(),
+        }
+        // A moved source, a link and a missing command get Python's line,
+        // and a renamed manifest installs a second plugin.
+        if matches!(case, "missing" | "link" | "commands" | "renamed") {
+            assert!(assert_same(&home, &["plugin", "refresh"], true, case));
+            continue;
         }
         let mut before = Vec::new();
         let baseline = snap.join("data");
@@ -1207,22 +1213,18 @@ fn plugin_add_and_remove_refuse_what_python_must_run() {
         "sealed"
     ));
     // A manifest beyond name and version: `plugin_install` serves it, and
-    // it must match Python. A bad name and a float version go to Python.
+    // it must match Python, as a refused name and a float version do.
     for (id, manifest, served) in [
         (
             "plugin-add-provides",
             "name: synth-plugin\nversion: 0.1.0\nprovides:\n  rules: rules\n",
             true,
         ),
-        (
-            "plugin-add-bad-name",
-            "name: Synth\nversion: 0.1.0\n",
-            false,
-        ),
+        ("plugin-add-bad-name", "name: Synth\nversion: 0.1.0\n", true),
         (
             "plugin-add-float-version",
             "name: synth-plugin\nversion: 1.0\n",
-            false,
+            true,
         ),
     ] {
         let files: &'static [(&'static str, &'static str)] = Box::leak(Box::new([
@@ -1250,10 +1252,10 @@ fn plugin_add_and_remove_refuse_what_python_must_run() {
             (concat!("../ho", "me/src/readme.md"), "synthetic\n"),
         ],
     });
-    assert!(!assert_same(
+    assert!(assert_same(
         &home,
         &["plugin", "add", "~/src"],
-        false,
+        true,
         "no manifest"
     ));
     let terms = prepare_setup(&Setup {
@@ -1317,7 +1319,7 @@ fn plugin_add_and_remove_refuse_what_python_must_run() {
     ));
 }
 
-/// Negative controls: a refused add writes nothing natively, and the
+/// Negative controls: a refused add writes no file, and the
 /// comparison sees the difference `--allow-exec` makes.
 #[test]
 fn plugin_add_negative_controls() {
@@ -1333,9 +1335,14 @@ fn plugin_add_negative_controls() {
             ),
         ],
     });
+    assert!(assert_same(
+        &home,
+        &["plugin", "add", "~/src"],
+        true,
+        "missing base"
+    ));
     let refused = observe(&home, &["plugin", "add", "~/src"], &Side::Native);
-    assert_eq!(refused.code, Some(64));
-    assert!(refused.stdout.is_empty() && refused.events.is_empty());
+    assert_eq!(refused.code, Some(2));
     assert_eq!(refused.files, vec![file_line(".plaintext", b"")]);
     let plain = prepare_setup(&Setup {
         id: "plugin-add-control-exec",
@@ -1770,7 +1777,7 @@ fn new_user_hands_over_an_unsupported_ladder_before_writing() {
 }
 
 /// One local plugin whose source or installed copy changed after the install.
-fn split_after(id: &'static str, change: fn(&std::path::Path, &std::path::Path)) {
+fn split_after(id: &'static str, provides: &str, change: fn(&std::path::Path, &std::path::Path)) {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id,
@@ -1782,7 +1789,7 @@ fn split_after(id: &'static str, change: fn(&std::path::Path, &std::path::Path))
     std::fs::create_dir_all(&source).unwrap();
     std::fs::write(
         source.join("careerbrew-plugin.yaml"),
-        "name: shared\nversion: '1'\nprovides: {evidence_sources: evidence.yaml}\n",
+        format!("name: shared\nversion: '1'\nprovides: {{evidence_sources: {provides}}}\n"),
     )
     .unwrap();
     std::fs::write(source.join("evidence.yaml"), SOURCES).unwrap();
@@ -1802,7 +1809,7 @@ fn split_after(id: &'static str, change: fn(&std::path::Path, &std::path::Path))
 
 #[test]
 fn split_after_a_source_edit_matches_python() {
-    split_after("split-source-edit", |source, _| {
+    split_after("split-source-edit", "evidence.yaml", |source, _| {
         let text = format!("{SOURCES}- kind: gh\n  repo: example/second\n");
         std::fs::write(source.join("evidence.yaml"), text).unwrap();
     });
@@ -1810,7 +1817,14 @@ fn split_after_a_source_edit_matches_python() {
 
 #[test]
 fn split_over_a_finder_file_matches_python() {
-    split_after("split-finder-file", |_, copy| {
+    split_after("split-finder-file", "evidence.yaml", |_, copy| {
         std::fs::write(copy.join(".DS_Store"), "synthetic finder file\n").unwrap();
+    });
+}
+
+#[test]
+fn split_counts_a_new_evidence_file_in_the_source_like_python() {
+    split_after("split-new-file", "'evidence*.yaml'", |source, _| {
+        std::fs::write(source.join("evidence-extra.yaml"), SOURCES).unwrap();
     });
 }

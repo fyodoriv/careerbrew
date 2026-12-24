@@ -8,8 +8,8 @@ use oracle::assert_same;
 use oracle::prepare_setup;
 
 use common::{
-    assert_parity_after_init_with, assert_refused_unwritten, observe, observe_current, restore,
-    strict, Home, Observed, Setup, Side,
+    assert_parity_after_init_with, observe, observe_current, restore, strict, Home, Observed,
+    Setup, Side,
 };
 use std::io::Write;
 use std::path::Path;
@@ -789,17 +789,34 @@ fn report_public_matches_python() {
         "report.public no metrics",
     );
 
-    // A torn event line goes to Python, which skips it.
+    // A torn event line is skipped, as the gate can be appending.
     let torn = repo_dir.path().join("torn");
     synthetic_repo(
         &torn,
         &format!("{GATE_EVENTS}{{\"event\": \"check.step\", \"name\": \"do"),
     );
-    let native = observe_repo(&home, &torn, &["report", "public"], true);
-    assert_eq!(native.code, Some(64), "report.public torn line served");
-    assert!(native.stdout.is_empty() && native.events.is_empty());
-    let python = observe_repo(&home, &torn, &["report", "public"], false);
-    assert_eq!(python.code, Some(0), "report.public torn line in Python");
+    public_same(
+        &home,
+        &torn,
+        &["report", "public"],
+        "report.public torn line",
+    );
+    // `--out` spellings that `Path.resolve()` accepts.
+    let dir = public_dir(&home);
+    let dir = dir.to_str().unwrap();
+    for out in [
+        format!("{dir}/"),
+        format!("{dir}/./"),
+        format!("{dir}/new/.."),
+        "~/../public".to_owned(),
+    ] {
+        public_same(
+            &home,
+            &repo,
+            &["report", "public", "--out", &out],
+            "report.public out spelling",
+        );
+    }
 }
 
 // ---------- data.set ----------
@@ -1081,21 +1098,97 @@ fn review_matches_python_in_a_folder_with_no_outcome_data() {
         true,
         "review redaction input",
     );
+    // A pin to the minute once went to Python.
+    let mut minute = prepare_setup(&Setup {
+        id: "review-minute-pin",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    common::with_env(&mut minute, "CAREERBREW_NOW", "2026-11-20T09:00");
+    assert_same(
+        &minute,
+        &["review"],
+        true,
+        "review with a pin to the minute",
+    );
 }
 
+const PROMO: (&str, &str) = (
+    "metrics.jsonl",
+    "{\"metric\": \"promo_coverage\", \"value\": 0.5, \"at\": \"2026-11-19T08:00:00+00:00\"}\n",
+);
+
+/// Homes and flags that once went to Python, compared with it (#1838).
 #[test]
-fn review_refuses_what_it_cannot_prove() {
+fn review_answers_what_went_to_python() {
     strict(NOW);
     let fresh: &[(&str, &str)] = &[PLAIN];
-    refuses(
-        &Setup {
-            id: "review-html",
-            cli: &[],
-            files: fresh,
-        },
-        &["review", "--html"],
-        "review --html",
-    );
+    let cases: [(Setup, &[&str], &str); 5] = [
+        (
+            Setup {
+                id: "review-html",
+                cli: &[],
+                files: fresh,
+            },
+            &["review", "--html"],
+            "review --html",
+        ),
+        (
+            Setup {
+                id: "review-data",
+                cli: &[],
+                files: &[PLAIN, PROMO],
+            },
+            &["review"],
+            "review with outcome data",
+        ),
+        (
+            Setup {
+                id: "review-data-html",
+                cli: &[],
+                files: &[
+                    PLAIN,
+                    PROMO,
+                    PAGES_OFF,
+                    (
+                        "tutor/attempts.jsonl",
+                        "{\"item\": \"arrays-two-pointers-1\", \"score\": 0.8, \"rating\": \"good\", \"at\": \"2026-11-10T10:00:00+00:00\"}\n",
+                    ),
+                    (
+                        "tutor/readiness.jsonl",
+                        "{\"readiness\": 0.25, \"at\": \"2026-11-10T10:00:00+00:00\"}\n",
+                    ),
+                ],
+            },
+            &["review", "--html"],
+            "review --html with outcome data",
+        ),
+        (
+            Setup {
+                id: "review-pages",
+                cli: &[&["review"]],
+                files: fresh,
+            },
+            &["review"],
+            "review with earlier pages",
+        ),
+        (
+            Setup {
+                id: "review-goals",
+                cli: &[],
+                files: &[
+                    PLAIN,
+                    PROMO,
+                    ("goals.yaml", "metrics:\n  promo_coverage:\n    success: 0.9\n"),
+                ],
+            },
+            &["review"],
+            "review own goals",
+        ),
+    ];
+    for (setup, args, label) in cases {
+        assert_same(&prepare_setup(&setup), args, true, label);
+    }
     assert_same(
         &prepare_setup(&Setup {
             id: "review-encrypted",
@@ -1106,57 +1199,26 @@ fn review_refuses_what_it_cannot_prove() {
         true,
         "review encrypted folder",
     );
-    refuses(
-        &Setup {
-            id: "review-data",
-            cli: &[],
-            files: &[
-                PLAIN,
-                (
-                    "metrics.jsonl",
-                    "{\"metric\": \"promo_coverage\", \"value\": 0.5, \"at\": \"2026-11-19T08:00:00+00:00\"}\n",
-                ),
-            ],
-        },
-        &["review"],
-        "review with outcome data",
-    );
-    refuses(
-        &Setup {
-            id: "review-pages",
-            cli: &[&["review"]],
-            files: fresh,
-        },
-        &["review"],
-        "review with earlier pages",
-    );
-    refuses(
-        &Setup {
-            id: "review-setting",
-            cli: &[],
-            files: &[PLAIN, ("settings.yaml", "run_pages: 1\n")],
-        },
-        &["review"],
-        "review pages setting that is not a flag",
-    );
+}
+
+#[test]
+fn review_refuses_a_damaged_setting() {
+    strict(NOW);
     let setting = prepare_setup(&Setup {
         id: "review-setting-files",
         cli: &[],
         files: &[PLAIN, ("settings.yaml", "run_pages: 1\n")],
     });
-    assert_refused_unwritten(&setting, &["review"], "review pages setting");
-    refuses(
-        &Setup {
-            id: "review-goals",
-            cli: &[],
-            files: &[
-                PLAIN,
-                ("goals.yaml", "metrics:\n  readiness:\n    success: 0.9\n"),
-            ],
-        },
-        &["review"],
-        "review own goals",
+    let native = observe(&setting, &["review"], &Side::Native);
+    assert_eq!(native.code, Some(1), "{}", native.stdout);
+    assert!(
+        native
+            .stdout
+            .starts_with("error: The review cannot be built"),
+        "{}",
+        native.stdout
     );
+    assert!(!setting.data.join("review.jsonl").exists());
 }
 
 /// Negative control: a review in a home with outcome data differs from the

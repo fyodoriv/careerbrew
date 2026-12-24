@@ -450,7 +450,7 @@ fn sync_export_negative_controls() {
         &["sync", "export", &bundle(&full), "extra"],
         &Side::Native,
     );
-    assert_eq!(extra.code, Some(64));
+    assert_eq!(extra.code, Some(2));
     assert!(extra.events.is_empty());
 }
 
@@ -818,7 +818,7 @@ fn sync_import_negative_controls() {
         &["sync", "import", &path(&refused), "extra"],
         &Side::Native,
     );
-    assert_eq!(before.code, Some(64));
+    assert_eq!(before.code, Some(2));
     let after = observe(
         &refused,
         &["sync", "import", &path(&refused)],
@@ -1129,6 +1129,61 @@ esac
     assert!(String::from_utf8_lossy(&result.stdout)
         .contains("could not read the backup archive; choose a readable backup file"));
     assert!(!job_destination.exists());
+}
+
+/// The lock an update leaves holds no user data, so a new data folder that
+/// has only that file still verifies another machine's snapshot (issue 1949).
+#[test]
+fn backup_verify_ignores_the_update_lock_in_a_new_data_folder() {
+    let mut home = prepare_setup(&Setup {
+        id: "verify-update-lock",
+        cli: &[],
+        files: &[],
+    });
+    restore(&home);
+    let _ = std::fs::remove_file(&home.key);
+    std::fs::create_dir_all(&home.data).unwrap();
+    let id = "a".repeat(64);
+    let snapshots = serde_json::json!([{
+        "id": id, "time": "2026-12-23T12:00:00Z",
+        "tags": ["careerbrew-verified", "careerbrew-vault-1234567890abcdef1234567890abcdef"],
+    }]);
+    let restic = format!(
+        r#"set -eu
+case " $* " in
+  *" snapshots "*) printf '%s\n' '{snapshots}' ;;
+  *" restore "*)
+    for target do :; done
+    mkdir -p "$target/work"
+    printf 'synthetic note\n' > "$target/work/note.txt"
+    ;;
+  *) exit 1 ;;
+esac
+"#
+    );
+    fake_tools(&mut home, &[("restic", &restic)]);
+    let repository = home.home.join("repository");
+    std::fs::create_dir_all(repository.join("snapshots")).unwrap();
+    std::fs::write(repository.join("snapshots").join(&id), "synthetic").unwrap();
+    std::fs::write(repository.join("config"), "synthetic repository config").unwrap();
+    let password = home.home.join("restic-password");
+    std::fs::write(&password, "synthetic").unwrap();
+    let verify = || {
+        let mut child = Command::new(BIN);
+        base(&mut child, &home);
+        let out = child
+            .env("CAREERBREW_BACKUP_DIRS", &repository)
+            .env("RESTIC_PASSWORD_FILE", &password)
+            .args(["backup", "verify"])
+            .output()
+            .unwrap();
+        (out.status.code(), String::from_utf8(out.stdout).unwrap())
+    };
+    let without = verify();
+    assert_eq!(without.0, Some(0), "{without:?}");
+    assert!(without.1.contains("restores and verifies"), "{without:?}");
+    std::fs::write(home.data.join(".update.lock"), "").unwrap();
+    assert_eq!(verify(), without);
 }
 
 #[test]

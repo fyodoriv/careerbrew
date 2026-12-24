@@ -1,0 +1,215 @@
+//! `data edit` in a terminal (`cli.cmd_data_edit`, #1835): a plaintext copy
+//! in a private folder of the data root, the owner's editor, one format
+//! check, then an encrypted save. `work/projects.yaml` is compared and
+//! saved under its lock, so a change made while the editor was open stays.
+use super::{rust24, Ctx};
+use crate::Outcome;
+use std::io::Write as _;
+use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _, PermissionsExt as _};
+use std::path::Path;
+
+fn answer(line: String, code: i32) -> Outcome {
+    Outcome {
+        stdout: format!("{line}\n"),
+        stderr: String::new(),
+        code,
+        emit_event: code != 2,
+    }
+}
+
+/// An error line after the editor step. Python never runs from here.
+fn stop(ctx: &Ctx, class: &str, message: &str, code: i32) -> Option<Outcome> {
+    let mut out = ctx.python_error("data.edit", class, message)?;
+    out.code = code;
+    Some(out)
+}
+
+/// The editor shares the terminal, so Ctrl-C reaches it and this process.
+/// Ignore it here while the editor runs, or the plaintext copy would stay.
+fn wait_for(mut child: std::process::Child) -> std::io::Result<std::process::ExitStatus> {
+    // SAFETY: `signal` sets and restores a disposition; no handler runs.
+    let old = [libc::SIGINT, libc::SIGQUIT]
+        .map(|signal| (signal, unsafe { libc::signal(signal, libc::SIG_IGN) }));
+    let status = child.wait();
+    for (signal, handler) in old {
+        // SAFETY: restores the value `signal` returned above.
+        unsafe { libc::signal(signal, handler) };
+    }
+    status
+}
+
+/// Text as Python's `read_text` gives it (universal newlines).
+fn universal(text: String) -> String {
+    if text.contains('\r') {
+        text.replace("\r\n", "\n").replace('\r', "\n")
+    } else {
+        text
+    }
+}
+
+fn readable(target: &Path, text: &str) -> bool {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    match target.extension().and_then(|suffix| suffix.to_str()) {
+        Some("yaml" | "yml") => careerbrew_vault::json_yaml::yaml_read(text).is_ok(),
+        Some("json") => careerbrew_vault::json_yaml::json_read(text).is_ok(),
+        _ => true,
+    }
+}
+
+/// `name` is a plain relative path that `data_file_found` accepted as a file.
+/// None hands over, and only before the first write.
+pub(super) fn edit(ctx: &Ctx, name: &str) -> Option<Outcome> {
+    let editor = match std::env::var_os("EDITOR") {
+        Some(value) => value.into_string().ok()?,
+        None => "vi".to_owned(),
+    };
+    let argv = match careerbrew_voice::shlex::split(&editor) {
+        Ok(argv) if !argv.is_empty() => argv,
+        Ok(_) => {
+            return stop(
+                ctx,
+                "valueerror",
+                "EDITOR is empty, so set it to your editor or unset it",
+                2,
+            )
+        }
+        Err(error) => return stop(ctx, "valueerror", &error.message, 2),
+    };
+    let terms = ctx.say_terms()?;
+    let root = ctx.root.canonicalize().ok()?;
+    let target = root.join(name);
+    let vault = rust24::vault_context()?;
+    let store = vault.store();
+    let original = store.read_text(&target, None, true).ok()?;
+    let scratch = ctx.root.join(".edit");
+    if scratch.symlink_metadata().is_ok_and(|meta| !meta.is_dir()) {
+        return stop(
+            ctx,
+            "oserror",
+            ".edit in the data folder is not a folder, so remove it and try again",
+            2,
+        );
+    }
+    // A key that cannot be made would lose the edit after the editor closes.
+    store.prepare_write_key().ok()?;
+
+    let unwritable = "the private editing folder cannot be written; check its permissions";
+    if std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&scratch)
+        .is_err()
+    {
+        return stop(ctx, "oserror", unwritable, 2);
+    }
+    let Ok(folder) = tempfile::Builder::new().prefix("tmp").tempdir_in(&scratch) else {
+        return stop(ctx, "oserror", unwritable, 2);
+    };
+    let tmp = folder.path().join(target.file_name()?);
+    let copied = std::fs::set_permissions(folder.path(), std::fs::Permissions::from_mode(0o700))
+        .and_then(|()| {
+            let mut file = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(&tmp)?;
+            file.write_all(original.as_deref().unwrap_or("").as_bytes())
+        });
+    if copied.is_err() {
+        return stop(ctx, "oserror", unwritable, 2);
+    }
+    let status = std::process::Command::new(&argv[0])
+        .args(&argv[1..])
+        .arg(&tmp)
+        .spawn()
+        .and_then(wait_for);
+    match status {
+        Ok(status) if status.success() => {}
+        Ok(_) => {
+            return stop(
+                ctx,
+                "calledprocesserror",
+                "the editor stopped with an error, so nothing was saved",
+                1,
+            )
+        }
+        Err(error) => {
+            let class = match error.kind() {
+                std::io::ErrorKind::NotFound => "filenotfounderror",
+                std::io::ErrorKind::PermissionDenied => "permissionerror",
+                _ => "oserror",
+            };
+            let text = error.to_string();
+            let text = text.split(" (os error").next().unwrap_or_default();
+            let number = error.raw_os_error().unwrap_or_default();
+            let message = format!("[Errno {number}] {text}: '{}'", argv[0]);
+            return stop(ctx, class, &message, 2);
+        }
+    }
+    let Ok(bytes) = std::fs::read(&tmp) else {
+        return stop(
+            ctx,
+            "oserror",
+            "the edited copy cannot be read, so nothing was saved",
+            2,
+        );
+    };
+    let Ok(text) = String::from_utf8(bytes) else {
+        return stop(
+            ctx,
+            "unicodedecodeerror",
+            "the edited file is not UTF-8 text, so nothing was saved",
+            2,
+        );
+    };
+    let text = universal(text);
+    if !readable(&target, &text) {
+        // As in Python, the plaintext copy goes with its folder: nothing
+        // under `.edit/` is ever sealed, so no rejected text stays there.
+        return stop(
+            ctx,
+            "valueerror",
+            "the edited file is not valid YAML or JSON, so nothing was saved",
+            2,
+        );
+    }
+
+    let save = || store.write_text(&target, &text).is_ok();
+    let projects = root.join("work").join("projects.yaml");
+    let saved = if target == projects.canonicalize().unwrap_or_else(|_| projects.clone()) {
+        rust24::under_lock(ctx, || {
+            let unchanged = projects.canonicalize().is_ok_and(|now| now == target)
+                && store
+                    .read_text(&target, None, false)
+                    .is_ok_and(|now| now == original);
+            unchanged.then(save)
+        })
+    } else {
+        Some(Some(save()))
+    };
+    match saved {
+        Some(Some(true)) => {}
+        Some(None) => {
+            return Some(answer(
+                "projects changed while the editor was open. Reopen the file and apply your edit again."
+                    .to_owned(),
+                1,
+            ))
+        }
+        _ => {
+            return stop(
+                ctx,
+                "oserror",
+                "the file could not be saved; check the data folder and try again",
+                2,
+            )
+        }
+    }
+    let sealed = if store.encryption_enabled() {
+        " (encrypted)"
+    } else {
+        ""
+    };
+    let line = super::say_text(&format!("saved {name}{sealed}"), &terms);
+    Some(answer(line.trim_end_matches('\n').to_owned(), 0))
+}

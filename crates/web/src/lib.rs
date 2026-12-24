@@ -23,6 +23,7 @@ pub mod reads;
 mod response_cache;
 mod review_view;
 pub mod server;
+pub mod setting_values;
 pub mod setup_views;
 pub mod standup_view;
 pub mod teach_view;

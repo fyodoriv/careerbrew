@@ -222,7 +222,7 @@
       "served": true,
       "start": "9ffbf91384fdd30e1ee8eaae7e946aed88021e00a91d3b8e8f3e97d40a8a7a11"
     },
-    "plugin_add_refuses_what_it_cannot_match#0": {
+    "plugin_add_refuses_a_missing_base_like_python#0": {
       "args": [
         "plugin",
         "add",

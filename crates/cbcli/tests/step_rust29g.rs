@@ -133,19 +133,4 @@ fn free_text_is_served() {
             "rust29g-text-no-python"
         ));
     }
-
-    // Text the ASCII rules could read differently, and a real send, go to
-    // Python.
-    for args in [
-        &[
-            "day",
-            "send",
-            "--text",
-            "Shipped the synthetic caf\u{e9} menu.",
-        ][..],
-        &["day", "send", "--text", "Synthetic\u{b}line"],
-        &["day", "send", "--yes"],
-    ] {
-        assert_refused(&home, args, "rust29g-text");
-    }
 }

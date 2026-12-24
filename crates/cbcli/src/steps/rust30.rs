@@ -201,11 +201,29 @@ fn done(stdout: String) -> Outcome {
     }
 }
 
-/// Runs one of `COMMANDS`; None refuses (exit 64).
+/// The refusal when a record the report reads or writes cannot be used.
+/// Python's `work growth` runs this program, so it has no other reader.
+pub const BAD_RECORDS: &str = "The growth records cannot be read or saved, so check goals.yaml, work/tasks.yaml and day/inbox.json with careerbrew data show.";
+
+/// The refusal when the installed plugin policy cannot say whether task titles
+/// may be printed. Python stops with exit 1 there too.
+pub const BAD_POLICY: &str =
+    "The installed plugin policy cannot be read, so fix or remove the broken plugin and retry.";
+
+/// Runs one of `COMMANDS`.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name != "work.growth" {
         return None;
     }
+    Some(growth_command(args, ctx).unwrap_or_else(|| Outcome {
+        stdout: String::new(),
+        stderr: format!("error: {BAD_RECORDS}\n"),
+        code: 1,
+        emit_event: true,
+    }))
+}
+
+fn growth_command(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if args.flag("record_day") {
         record_day(ctx)?;
         return Some(done(String::new()));
@@ -214,7 +232,17 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let show = if args.flag("propose") && !json {
         false
     } else {
-        ctx.business_visibility()?
+        match ctx.business_visibility() {
+            Some(show) => show,
+            None => {
+                return Some(Outcome {
+                    stdout: String::new(),
+                    stderr: format!("error: {BAD_POLICY}\n"),
+                    code: 1,
+                    emit_event: true,
+                })
+            }
+        }
     };
     // Text goes through `say`'s redaction; JSON prints as it is. Read the terms
     // before any write.

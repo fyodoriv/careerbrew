@@ -150,11 +150,7 @@ fn localize(ctx: &Context, naive: NaiveDateTime) -> DateTime<FixedOffset> {
 
 /// `calendar.now()`: `CAREERBREW_NOW` pins it for tests and e2e runs.
 pub fn now(ctx: &Context) -> DateTime<FixedOffset> {
-    if let Some((naive, offset)) = std::env::var("CAREERBREW_NOW")
-        .ok()
-        .filter(|v| !v.is_empty())
-        .and_then(|v| parse_iso(&v))
-    {
+    if let Some((naive, offset)) = careerbrew_vault::clock::pinned() {
         return match offset {
             Some(offset) => offset.from_local_datetime(&naive).unwrap(),
             None => localize(ctx, naive),
@@ -166,8 +162,7 @@ pub fn now(ctx: &Context) -> DateTime<FixedOffset> {
 /// `calendar.now()` in local time: a pinned clock keeps its own offset, the
 /// wall clock is converted to the owner's zone (`calendar.local_tz()`).
 pub fn local_now(ctx: &Context) -> DateTime<FixedOffset> {
-    let pinned = std::env::var("CAREERBREW_NOW").is_ok_and(|v| !v.is_empty());
-    if pinned {
+    if careerbrew_vault::clock::text().is_some() {
         return now(ctx);
     }
     let zone: chrono_tz::Tz = zone_name(ctx).parse().unwrap_or(chrono_tz::UTC);
@@ -177,11 +172,7 @@ pub fn local_now(ctx: &Context) -> DateTime<FixedOffset> {
 /// `at.astimezone(calendar.now().tzinfo).date()`: a pinned clock's fixed
 /// offset, else the owner's zone at that instant.
 pub fn local_date_of(ctx: &Context, at: DateTime<FixedOffset>) -> chrono::NaiveDate {
-    let pinned_offset = std::env::var("CAREERBREW_NOW")
-        .ok()
-        .and_then(|pin| parse_iso(&pin))
-        .is_some_and(|(_, offset)| offset.is_some());
-    if pinned_offset {
+    if careerbrew_vault::clock::aware().is_some() {
         return at.with_timezone(now(ctx).offset()).date_naive();
     }
     let zone: chrono_tz::Tz = zone_name(ctx).parse().unwrap_or(chrono_tz::UTC);

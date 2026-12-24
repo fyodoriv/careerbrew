@@ -99,19 +99,36 @@ fn file_arch(path: &Path) -> Option<&'static str> {
     None
 }
 
+const NO_KEY: &str = "The data folder is encrypted and its storage key is missing, so restore the key file and run `careerbrew checkup` again.";
+const OTHER_CPU: &str = "The Python in .venv is built for another CPU, so delete .venv, run `uv sync`, and run `careerbrew checkup` again.";
+const NO_TOOL: &str = "A plugin checkup command is not found, so install it or remove that step from the plugin, then run `careerbrew checkup` again.";
+
+/// A machine state the checkup cannot work in: say what to do, write nothing.
+fn blocked(why: &str) -> Option<Outcome> {
+    Some(Outcome {
+        stdout: format!("error: {why}\n"),
+        stderr: String::new(),
+        code: 2,
+        emit_event: false,
+    })
+}
+
+/// The checkout's venv Python is known to be built for another CPU.
+fn other_cpu() -> Option<bool> {
+    let py = own_arch()?;
+    Some(
+        super::checkout_python()
+            .as_deref()
+            .and_then(file_arch)
+            .is_some_and(|found| found != py),
+    )
+}
+
 /// `arch_step()`: the venv Python's CPU on this hardware. The venv Python
 /// is this binary's CPU; a venv Python known to be built for another CPU
 /// refuses.
 fn arch_row() -> Option<CheckRow> {
     let py = own_arch()?;
-    let built = super::checkout_python();
-    if built
-        .as_deref()
-        .and_then(file_arch)
-        .is_some_and(|found| found != py)
-    {
-        return None;
-    }
     let hw = if cfg!(target_os = "macos") {
         match std::process::Command::new("sysctl")
             .args(["-n", "hw.optional.arm64"])
@@ -285,6 +302,8 @@ enum PluginStep {
         argv: Vec<String>,
         cwd: PathBuf,
     },
+    /// An allowed step whose command is not found.
+    Missing,
 }
 
 /// The file `subprocess.run` would start for `program` with `cwd`: a path
@@ -357,7 +376,10 @@ fn plugin_steps(plugins: &[Installed]) -> Option<Vec<PluginStep>> {
             if argv.iter().any(|arg| arg.contains('\0')) {
                 return None;
             }
-            let program = resolve(&argv[0], &plugin.root)?;
+            let Some(program) = resolve(&argv[0], &plugin.root) else {
+                out.push(PluginStep::Missing);
+                continue;
+            };
             out.push(PluginStep::Run {
                 name,
                 program,
@@ -420,6 +442,8 @@ fn plugin_row(step: &PluginStep) -> Result<CheckRow, StepFail> {
             argv,
             cwd,
         } => (name, program, argv, cwd),
+        // `run` stops before any write when a command is missing.
+        PluginStep::Missing => return Ok(row("plugin checkup", false, NO_TOOL)),
     };
     let out = std::process::Command::new(program)
         .arg0(&argv[0])
@@ -600,8 +624,15 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
-    if store.encryption_enabled() && !context.key_file.is_file() {
-        return None;
+    // As in Python, a home with nothing sealed yet gets its key on first write.
+    if store.encryption_enabled()
+        && !context.key_file.is_file()
+        && careerbrew_vault::keyfile::has_sealed_data(&ctx.root)
+    {
+        return blocked(NO_KEY);
+    }
+    if other_cpu()? {
+        return blocked(OTHER_CPU);
     }
     let plugins = redaction::installed()?;
     let terms = redaction::sensitive_terms(&ctx.root, &plugins)?;
@@ -635,6 +666,9 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     let steps = plugin_steps(&plugins)?;
+    if steps.iter().any(|step| matches!(step, PluginStep::Missing)) {
+        return blocked(NO_TOOL);
+    }
     // Once a plugin command starts, the run is never handed over (Python
     // would run it again). So every hand-over a later step could need is
     // decided here: a stdout or child decoding that is not UTF-8.
@@ -668,10 +702,8 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Every input is read before any write, so a refusal leaves nothing.
     let arch = arch_row()?;
     let repo = repo_root()?;
-    if !offline {
-        if !collect_free(&store, ctx, &repo, &plugins) {
-            return None;
-        }
+    let collecting = !offline && !collect_free(&store, ctx, &repo, &plugins);
+    if !offline && !collecting {
         stored_ids_ok(&store, &ctx.root.join("work").join("evidence.jsonl"))?;
     }
     let web = web_row(&repo.join("web"))?;
@@ -682,7 +714,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let status = careerbrew_vault::bulk::status(&store).ok()?;
     let plaintext = status.files - status.sealed;
     let sealed_bad = status.enabled && plaintext > 0;
-    let asm = rust18::coverage_assessment(args, ctx)?;
+    let mut asm = rust18::coverage_assessment(args, ctx)?;
     let state = ctx.root.join("checkup.json");
     let last = match store.read_json(&state, Canon::Map(Vec::new()), true).ok()? {
         Canon::Map(pairs) => number(
@@ -693,14 +725,17 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         )?,
         _ => return None,
     };
-    let pct = whole(asm.overall * 100.0)?;
-    let delta = match last {
-        None => "first run".to_owned(),
-        Some(last) => format!(
-            "{:+.0} points since last checkup",
-            whole((asm.overall - last) * 100.0)?
-        ),
+    let change = |overall: f64| -> Option<(f64, String)> {
+        let delta = match last {
+            None => "first run".to_owned(),
+            Some(last) => format!(
+                "{:+.0} points since last checkup",
+                whole((overall - last) * 100.0)?
+            ),
+        };
+        Some((whole(overall * 100.0)?, delta))
     };
+    let (mut pct, mut delta) = change(asm.overall)?;
 
     let mut rows = vec![
         projects,
@@ -741,6 +776,29 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // would repeat the event or the write.
     if offline {
         rows.push(row("evidence collect (skipped: --offline)", true, ""));
+    } else if collecting {
+        // The first write of this run: its refusal still hands over.
+        match super::super::rust28b2_collect::collect_step(ctx)? {
+            Some((new, errors)) => {
+                rows.push(row(
+                    &format!("evidence collect {new} new, {errors} source error(s)"),
+                    errors == 0,
+                    if errors == 0 {
+                        ""
+                    } else {
+                        "careerbrew work collect"
+                    },
+                ));
+                // The new evidence counts in this run's coverage.
+                if let Some(after) = rust18::coverage_assessment(args, ctx) {
+                    if let Some(found) = change(after.overall) {
+                        (pct, delta) = found;
+                        asm = after;
+                    }
+                }
+            }
+            None => rows.push(row("collect", false, "OSError")),
+        }
     } else {
         let work = ctx.root.join("work");
         let lock = fs::create_dir_all(work.join("feed")).and_then(|()| {

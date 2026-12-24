@@ -112,19 +112,6 @@ fn the_recorded_runs_print_write_and_log_as_python_does() {
                 .unwrap();
             let label = format!("{name}, run {nth}");
             let stdout = String::from_utf8(out.stdout).unwrap();
-            // A missing connector still uses Python's full error path.
-            if name == "not-connected" {
-                assert_eq!(out.status.code(), Some(64), "{label}: {stdout}");
-                assert!(stdout.is_empty(), "{label}: {stdout}");
-                let mut held = Map::new();
-                files(&data, &data, &mut held);
-                assert_eq!(
-                    json!(held.len()),
-                    json!(case["home"].as_object().unwrap().len())
-                );
-                assert!(events(&data).is_empty(), "{label}");
-                continue;
-            }
             assert_eq!(json!(out.status.code()), run["code"], "{label}: {stdout}");
             assert_eq!(json!(stdout), run["stdout"], "{label}");
             let mut held = Map::new();

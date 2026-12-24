@@ -63,8 +63,13 @@ fn start_home(
     uv_code: &str,
     agentbrew: bool,
 ) -> Home {
-    use std::os::unix::fs::PermissionsExt;
     let mut h = home(id, files);
+    fake_start_tools(&mut h, mode, uv_code, agentbrew);
+    h
+}
+
+fn fake_start_tools(h: &mut Home, mode: &str, uv_code: &str, agentbrew: bool) {
+    use std::os::unix::fs::PermissionsExt;
     let mut tools = vec![
         ("git", START_GIT.to_owned()),
         ("uv", format!("exit {uv_code}")),
@@ -74,7 +79,7 @@ fn start_home(
         tools.push(("agentbrew", "exit 0".to_owned()));
     }
     let tools: Vec<(&str, &str)> = tools.iter().map(|(n, b)| (*n, b.as_str())).collect();
-    fake_tools(&mut h, &tools);
+    fake_tools(h, &tools);
     let bin = h._dir.path().join("launcher-bin");
     std::fs::create_dir_all(&bin).unwrap();
     let launcher = bin.join("careerbrew");
@@ -85,10 +90,9 @@ fn start_home(
     .unwrap();
     std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o755)).unwrap();
     let top = repo().display().to_string();
-    with_env(&mut h, "FAKE_TOP", &top);
-    with_env(&mut h, "FAKE_MODE", mode);
-    with_env(&mut h, "CAREERBREW_BIN_DIR", &bin.display().to_string());
-    h
+    with_env(h, "FAKE_TOP", &top);
+    with_env(h, "FAKE_MODE", mode);
+    with_env(h, "CAREERBREW_BIN_DIR", &bin.display().to_string());
 }
 
 /// Makes `~/.claude` in the home every run restores, so a primary agent
@@ -175,6 +179,159 @@ fn day_start_update_only_runs_natively() {
             assert_same(&h, args, true, id);
         }
     }
+}
+
+/// The update's own `plugin refresh` child locks the data folder, so the
+/// update must not hold that lock (issue 1949). The child here is the real
+/// program, and `plugin remove` takes the same lock with no plugin installed.
+/// It is stopped after 20 seconds.
+#[test]
+fn day_start_update_only_lets_a_repair_child_lock_the_data_folder() {
+    strict(NOW);
+    let mut h = start_home("rust28b-repair-lock", &[ZONE, PLAIN], "current", "0", false);
+    fake_tools(
+        &mut h,
+        &[(
+            "uv",
+            r#"case "$*" in *"plugin refresh")
+    "$NATIVE" plugin remove nobody-here > "$HOME/child" 2>&1 &
+    child=$!
+    (sleep 20; kill "$child") > /dev/null 2>&1 &
+    watchdog=$!
+    wait "$child"
+    kill "$watchdog" 2> /dev/null
+    grep "not installed" "$HOME/child" || { echo "the child never got the lock"; exit 9; }
+    ;;
+esac"#,
+        )],
+    );
+    with_env(&mut h, "NATIVE", BIN);
+    let out = observe(
+        &h,
+        &["day", "start", "--update-only", "--json"],
+        &Side::Native,
+    );
+    assert_eq!(out.code, Some(0), "{out:?}");
+}
+
+/// The native program in `h`, without the restore `observe` does, so two
+/// runs can share the home.
+fn spawn_update(h: &Home) -> std::process::Child {
+    let mut cmd = std::process::Command::new(BIN);
+    base(&mut cmd, h);
+    cmd.args(["day", "start", "--update-only", "--force", "--json"])
+        .current_dir(h._dir.path())
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap()
+}
+
+#[test]
+fn two_updates_do_not_run_at_once() {
+    strict(NOW);
+    let mut h = start_home("rust28b-two-updates", &[ZONE, PLAIN], "current", "0", false);
+    fake_tools(
+        &mut h,
+        &[(
+            "uv",
+            r#"[ "$1" = sync ] || exit 0
+echo sync >> "$HOME/seen"
+tries=0
+while [ ! -f "$HOME/go" ] && [ "$tries" -lt 400 ]; do sleep 0.05; tries=$((tries + 1)); done"#,
+        )],
+    );
+    let seen = || std::fs::read_to_string(h.home.join("seen")).unwrap_or_default();
+    let mut first = spawn_update(&h);
+    while seen().is_empty() && first.try_wait().unwrap().is_none() {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let mut second = spawn_update(&h);
+    std::thread::sleep(std::time::Duration::from_secs(2));
+    let while_first_runs = (seen(), second.try_wait().unwrap().is_none());
+    std::fs::write(h.home.join("go"), "").unwrap();
+    assert!(first.wait().unwrap().success());
+    assert!(second.wait().unwrap().success());
+    assert_eq!(while_first_runs, ("sync\n".to_owned(), true));
+    assert_eq!(seen(), "sync\nsync\n");
+    use std::os::unix::fs::PermissionsExt;
+    let mode = std::fs::metadata(h.data.join(".update.lock")).unwrap();
+    assert_eq!(mode.permissions().mode() & 0o777, 0o600);
+}
+
+/// The lock file an update leaves must not send any command to Python.
+#[test]
+fn the_update_lock_keeps_native_commands_native() {
+    strict(NOW);
+    const HISTORY: &str =
+        r#"{"days": {"2026-11-19": {"/careerbrew": {"seconds": 50, "status": "done"}}}}"#;
+    const ENDED: &str = r#"{"day": "2026-11-20", "handled": {}, "rows": [], "end": {"at": "2026-11-20T08:30+00:00", "by": "owner", "handoff": {"prs": 0, "questions": 0, "other": 0}, "page": ""}}"#;
+    let history: &[(&str, &str)] = &[PLAIN, ("day/work-history.json", HISTORY)];
+    let ended: &[(&str, &str)] = &[PLAIN, ("day/work-2026-11-20.json", ENDED)];
+    let plain: &[(&str, &str)] = &[PLAIN];
+    for (id, files, args) in [
+        ("lock-history", history, &["day", "history"][..]),
+        ("lock-end", ended, &["day", "end"]),
+        ("lock-next", plain, &["day", "next"]),
+        ("lock-plan", plain, &["day", "plan"]),
+        ("lock-review", plain, &["review"]),
+    ] {
+        let h = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        let before = observe(&h, args, &Side::Native).code;
+        assert_ne!(before, Some(64), "{args:?} is not served without the lock");
+        restore(&h);
+        std::fs::write(h.data.join(".update.lock"), "").unwrap();
+        let after = observe_current(&h, args, &Side::Native).code;
+        assert_eq!(after, before, "{args:?}");
+    }
+}
+
+/// With a work step, the second update plans the day in a home that already
+/// holds the first one's lock file.
+#[test]
+fn a_second_update_with_a_work_step_stays_native() {
+    strict(NOW);
+    let h = start_home(
+        "rust28b-second-update",
+        &[
+            PLAIN,
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nwork_steps: [standup]\n",
+            ),
+        ],
+        "current",
+        "0",
+        false,
+    );
+    let first = spawn_update(&h).wait().unwrap().code();
+    assert_ne!(first, Some(64));
+    assert!(h.data.join(".update.lock").is_file());
+    assert_eq!(spawn_update(&h).wait().unwrap().code(), first);
+}
+
+/// The update refreshes local plugins itself, under the lock that
+/// `plugin add` and `plugin remove` take.
+#[test]
+fn day_start_update_only_waits_for_the_plugin_lock() {
+    strict(NOW);
+    let mut h = prepare_setup(&Setup {
+        id: "rust28b-local-refresh-lock",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[ZONE, PLAIN],
+    });
+    fake_start_tools(&mut h, "current", "0", false);
+    let root = std::fs::File::open(&h.data).unwrap();
+    root.lock().unwrap();
+    let mut run = spawn_update(&h);
+    std::thread::sleep(std::time::Duration::from_secs(5));
+    let waited = run.try_wait().unwrap().is_none();
+    root.unlock().unwrap();
+    assert!(run.wait().unwrap().success());
+    assert!(waited, "the plugins were refreshed without the plugin lock");
 }
 
 /// A failed repair reports its exit code and the last 3 non-empty output

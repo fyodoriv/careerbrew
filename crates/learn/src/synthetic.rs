@@ -590,7 +590,7 @@ fn replay_case(base: &Path) -> Result<Value> {
         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
         .collect::<BTreeSet<_>>();
     let python = std::env::var("CAREERBREW_RUST12_PYTHON").unwrap_or_else(|_| "python3".into());
-    let task = replay::start(&ws.root, "Toy", 7, None, Some(&python))?;
+    let task = replay::start(&ws.root, "Toy", 7, None, Some(&python), None)?;
     let work = PathBuf::from(text(field(&task, "dir")));
     let parent_has_no_double =
         !std::fs::read_to_string(work.join("src/toy/__init__.py"))?.contains("double");
@@ -610,7 +610,7 @@ fn replay_case(base: &Path) -> Result<Value> {
         "task": {"pr": task["pr"], "title": task["title"], "tests": task["tests"], "inside_data": work.starts_with(&ws.root), "parent_has_no_double": parent_has_no_double},
         "checks": [{"passed": initial["passed"], "tests": initial["tests"]}, {"passed": passed["passed"], "tests": passed["tests"]}],
         "repo_untouched": before == git(&repo, &["status", "--porcelain", "--ignored"])? && refs == after_refs,
-        "no_tests": error_of(replay::start(&ws.root, "Toy", 8, None, Some(&python))),
+        "no_tests": error_of(replay::start(&ws.root, "Toy", 8, None, Some(&python), None)),
         "measure": measured,
         "cli": {"list": output(cli::replay_list(&ws.root, "Toy", None, 20)), "check": {"exit": cli_check.exit, "passed": cli_check.stdout.contains("PR #7: pass")}, "bad": output(cli::replay_start(&ws.root, "Toy", 8, None, Some(&python)))},
     }))

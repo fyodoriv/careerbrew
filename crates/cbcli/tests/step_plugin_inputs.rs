@@ -244,8 +244,18 @@ fn grant_and_unreadable_policy_defer_before_writing() {
         true,
         "feed open with a business grant",
     );
-    for args in [&["work", "live", "start"][..], &["day", "active"]] {
-        refuses(&h, args);
+    for args in [
+        &["work", "live", "start"][..],
+        &["day", "active"],
+        &["work", "team", "remove", "Nobody"],
+        &["work", "task", "Synthetic task", "--source", "user"],
+        &["work", "feed", "cycle"],
+    ] {
+        let served = common::observe(&h, args, &Side::Native);
+        assert_ne!(served.code, Some(64), "{args:?}: {served:?}");
+        if common::repo().join(".venv/bin/python").is_file() {
+            assert_eq!(served, common::observe(&h, args, &Side::Python));
+        }
     }
     for invalid in ["policy: [", "policy:\n  agent_may_read_business: wrong"] {
         let h = policy(invalid);
@@ -261,6 +271,9 @@ fn grant_and_unreadable_policy_defer_before_writing() {
             &["day", "active"],
             &["day", "wrap", "--hold"],
             &["work", "promise", "scan"],
+            &["day", "inbox"],
+            &["day", "accept-all", "grp-0000000000"],
+            &["day", "dismiss-all", "grp-0000000000"],
         ] {
             refuses(&h, args);
         }
@@ -406,10 +419,8 @@ fn plugin_term_blocks_peer_export() {
     let repo = h.data.join("repo");
     common::with_env(&mut h, "CAREERBREW_PEER_ROOT", repo.to_str().unwrap());
     let args = &["peer", "export"];
-    refuses(&h, args);
-    let (blocked, served) =
-        oracle::compare_live(&h, args, false, "plugin term blocks peer transfer");
-    assert!(!served);
+    let (blocked, _) = oracle::compare_live(&h, args, true, "plugin term blocks peer transfer");
+    assert_eq!(blocked.code, Some(2));
     assert!(blocked.stdout.is_empty());
 
     // Change only the policy term. The same lesson must now be exportable.
@@ -827,8 +838,6 @@ fn direct_decisions_use_saved_items_even_with_team_priority() {
             oracle::compare_live(&h, args, true, "single decision with project priority");
         assert_eq!(out.code, Some(0), "{args:?}: {}", out.stdout);
     }
-    refuses(&h, &["day", "accept-all", "grp-0000000000"]);
-    refuses(&h, &["day", "dismiss-all", "grp-0000000000"]);
 }
 
 fn output_home() -> Home {

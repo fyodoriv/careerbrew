@@ -98,7 +98,7 @@ impl Transport {
                     }
                 }
                 let (code, reason, body) =
-                    request(url, &all, None, *deadline, allowed, None, review)?;
+                    request(url, &all, None, *deadline, allowed, None, review, false)?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
@@ -113,7 +113,39 @@ impl Transport {
             Self::Recorded(root) => http::get_bytes(root, url, allowed),
             Self::Network { deadline } => {
                 let (code, reason, body) =
-                    request(url, &[], None, *deadline, allowed, None, false)?;
+                    request(url, &[], None, *deadline, allowed, None, false, false)?;
+                if !(200..300).contains(&code) {
+                    return Err(status_error(code, &reason));
+                }
+                Ok(body)
+            }
+        }
+    }
+
+    /// `get_bytes` for a subscribed calendar link, which Python also reads
+    /// over plain HTTP. No other request may.
+    pub fn get_calendar(&self, url: &str, allowed: Option<&[String]>) -> Result<Vec<u8>> {
+        match self {
+            Self::Recorded(root) => http::get_bytes(root, url, allowed),
+            Self::Network { deadline } => {
+                let (code, reason, body) =
+                    request(url, &[], None, *deadline, allowed, None, false, true)?;
+                if !(200..300).contains(&code) {
+                    return Err(status_error(code, &reason));
+                }
+                Ok(body)
+            }
+        }
+    }
+
+    /// A public page, read under this `User-Agent` like `connectors.http_get`.
+    pub fn get_page(&self, url: &str, agent: &str, allowed: Option<&[String]>) -> Result<Vec<u8>> {
+        match self {
+            Self::Recorded(root) => http::get_bytes(root, url, allowed),
+            Self::Network { deadline } => {
+                let headers = [("User-Agent", agent.to_owned())];
+                let (code, reason, body) =
+                    request(url, &headers, None, *deadline, allowed, None, false, false)?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
@@ -154,8 +186,16 @@ impl Transport {
                     "User-Agent",
                     "careerbrew/0.2 (live feed link summary)".into(),
                 )];
-                let (code, reason, bytes) =
-                    request(url, &headers, None, *deadline, allowed, Some(page), false)?;
+                let (code, reason, bytes) = request(
+                    url,
+                    &headers,
+                    None,
+                    *deadline,
+                    allowed,
+                    Some(page),
+                    false,
+                    false,
+                )?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
@@ -207,8 +247,16 @@ impl Transport {
                     ("Content-Type", "application/json".to_owned()),
                 ];
                 all.extend(headers.iter().cloned());
-                let (code, reason, data) =
-                    request(url, &all, Some(text), *deadline, allowed, None, false)?;
+                let (code, reason, data) = request(
+                    url,
+                    &all,
+                    Some(text),
+                    *deadline,
+                    allowed,
+                    None,
+                    false,
+                    false,
+                )?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
@@ -244,8 +292,16 @@ impl Transport {
                         "application/x-www-form-urlencoded".to_owned(),
                     ),
                 ];
-                let (code, reason, body) =
-                    request(url, &headers, Some(&form), *deadline, allowed, None, false)?;
+                let (code, reason, body) = request(
+                    url,
+                    &headers,
+                    Some(&form),
+                    *deadline,
+                    allowed,
+                    None,
+                    false,
+                    false,
+                )?;
                 if !(200..300).contains(&code) && code != 400 && code != 401 {
                     return Err(status_error(code, &reason));
                 }
@@ -711,6 +767,7 @@ struct PublicPage {
 
 /// One request and its redirects: (status, reason, body). A POST is not
 /// redirected.
+#[allow(clippy::too_many_arguments)]
 fn request(
     url: &str,
     headers: &[(&str, String)],
@@ -719,6 +776,7 @@ fn request(
     allowed: Option<&[String]>,
     public: Option<PublicPage>,
     no_redirect: bool,
+    plain_http: bool,
 ) -> Result<(u16, String, Vec<u8>)> {
     http::check_host(url, allowed)?;
     let mut url = url.to_owned();
@@ -738,6 +796,7 @@ fn request(
             })?
         };
         if public.is_none()
+            && !plain_http
             && parsed.scheme != "https"
             && !matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1")
         {
@@ -792,7 +851,8 @@ fn request(
         let reason = response.status_text().trim().to_owned();
         if (300..400).contains(&code) && body.is_none() && !no_redirect {
             if let Some(next) = response.header("location").and_then(|location| {
-                if public.is_some() {
+                // A calendar link follows a relative target, as `urllib` does.
+                if public.is_some() || plain_http {
                     return ::url::Url::parse(&url)
                         .ok()?
                         .join(location)
@@ -1503,6 +1563,30 @@ mod tests {
             .get_json("http://api.example.com/", &token(), None)
             .unwrap_err();
         assert!(error.message.contains("plain HTTP is refused"), "{error:?}");
+    }
+
+    #[test]
+    fn only_a_calendar_link_is_read_over_plain_http() {
+        // No such host: the calendar read tries it, every other read refuses it.
+        let url = "http://calendar.invalid/work.ics";
+        let tried = NET.get_calendar(url, None).unwrap_err();
+        assert_eq!(tried.class, "URLError", "{tried:?}");
+        let refused = NET.get_bytes(url, None).unwrap_err();
+        assert!(
+            refused.message.contains("plain HTTP is refused"),
+            "{refused:?}"
+        );
+    }
+
+    #[test]
+    fn a_calendar_link_follows_a_relative_redirect() {
+        let (base, server) = serve(vec![
+            answer("302 Found", "Location: basic.ics\r\n", ""),
+            answer("200 OK", "", "feed"),
+        ]);
+        let feed = NET.get_calendar(&format!("{base}/folder/start"), None);
+        assert_eq!(feed.unwrap(), b"feed");
+        assert!(server.join().unwrap()[1].starts_with("get /folder/basic.ics "));
     }
 
     #[test]

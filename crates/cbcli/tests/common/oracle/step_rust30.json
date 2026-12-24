@@ -1,0 +1,12 @@
+{
+  "cases": {
+    "unreadable-policy": {
+      "answer": [
+        1,
+        1
+      ],
+      "start": "a17e8e3c4b544ebc378ed979aec905c038312a0cab95e3d3adb4251e8cf190c7"
+    }
+  },
+  "revision": "afb7e2521e34af5455be8ce4c67edbfc6a34fa6a"
+}

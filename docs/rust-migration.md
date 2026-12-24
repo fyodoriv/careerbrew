@@ -313,8 +313,10 @@ Four commands no longer go to Python in the census homes.
 `settings team` selects a team.
 These commands work in a home with a profile and sensitive terms, and redact each line as Python does.
 
-Python still runs the other forms.
-These are a signed release (`plugin add --signer`, and `plugin update` of a signed plugin), a URL source, `plugin remove --purge-data`, and the removal of a plugin when more than one is installed or when it owns a command.
+Later work (#1834) ported the other ordinary forms: signed releases, git sources over any transport, several plugins and extensions, plugin commands, purge and evidence moves.
+A refused source prints Python's line.
+A renamed manifest installs a second plugin, as Python's `refresh` does.
+Damaged files and special machine states have their own `refuse` rows in `config/handover-ledger.csv`.
 
 The census rows measure one call of each command.
 For these four that call is mostly an error path, so a `native` row does not mean that every form is ported.
@@ -355,8 +357,8 @@ The first part removes four lock-only refusals. Exercise commands and the
 no-change connector repair read the plugin's terms through the native terms
 reader. Ladder listings and assessments use the native plugin ladder reader.
 Work plan, standup and log check the native business-reading policy before a
-form that could show business text. Those forms hand over when policy grants
-access and Rust serves only the hidden view. Commands that read team settings
+form that could show business text. Since #1834 a readable grant is served
+natively, and only an unreadable policy hands over. Commands that read team settings
 hand over when a plugin declares team settings. The task planner still owns
 the inputs to a new day log.
 
@@ -6944,7 +6946,7 @@ orchestration and path checks.
 
 #### Hosted gate test coverage (#303, 2026-12-16)
 
-The [hosted checks](agent-hosts.md#hosted-check-coverage-303-2026-12-16)
+The [hosted checks](agent-hosts-development.md#hosted-check-coverage-303-2026-12-16)
 in `xtask/tests/repo_controls.rs` replace `test_hosted_ci.py` and
 `test_no_conflict_markers.py`. The Rust integration tests
 `browser_test_receipts` and `visual_pictures` replace the corresponding
@@ -7009,7 +7011,7 @@ repair fixture remains TypeScript.
   Rust checks the original error, process exits and bounded diagnostics.
 
 Run these tests with the web dependencies installed from the lockfile.
-Every invocation uses a temporary home. See [the prediction and commands](agent-hosts.md#browser-harness-tests-303-2026-12-17).
+Every invocation uses a temporary home. See [the prediction and commands](agent-hosts-development.md#browser-harness-tests-303-2026-12-17).
 
 #### Repository checkup tests (#303, 2026-12-17)
 
@@ -7025,7 +7027,7 @@ Every invocation uses a temporary home. See [the prediction and commands](agent-
   the verdict, blockers, next steps, escaping and output location.
   Each run owns a fresh temporary report store.
 
-See [the prediction and commands](agent-hosts.md#repository-checkup-tests-303-2026-12-17).
+See [the prediction and commands](agent-hosts-development.md#repository-checkup-tests-303-2026-12-17).
 
 #### Python source checks (#303, 2026-12-19)
 
@@ -7049,7 +7051,7 @@ doctor cases from `test_rust_readiness.py` and `test_doctor_rust_deps.py`.
 Each test owns a temporary checkout with a separate tool directory and
 call log. The tests exercise the real shell entrypoints. The doctor
 still uses Python to read metadata and check the Node version.
-See [the prediction and commands](agent-hosts.md#install-and-doctor-regression-tests-303-2026-12-16).
+See [the prediction and commands](agent-hosts-development.md#install-and-doctor-regression-tests-303-2026-12-16).
 
 #### Readiness and install tests in Rust (#303, 2026-12-22)
 
@@ -11073,9 +11075,9 @@ Its rows in `config/python-need.csv`:
 | plugin | `python,exit-64` | `native,handled` |
 | tty | `python,exit-64` | `native,handled` |
 
-Python still runs it behind a proxy, and with `CAREERBREW_POSTHOG_API_URL` set
-to anything but a plain HTTP address on 127.0.0.1 for a role that may send.
-It also runs it when the system settings name a proxy and only `NO_PROXY` is set.
+Rust sends the request through the proxy the shared client picks, as `urllib` does (#1838).
+Proxy settings the client cannot use end the command with one sentence.
+So does `CAREERBREW_POSTHOG_API_URL` set to anything but a plain HTTP address on 127.0.0.1 for a role that may send.
 
 Rust is stricter than Python in the client: it bounds the answer size
 and refuses plain HTTP outside this machine.

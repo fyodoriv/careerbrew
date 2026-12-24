@@ -14,7 +14,7 @@ use std::path::Path;
 pub(super) struct Horizon {
     pub(super) label: &'static str,
     pub(super) item: Option<(String, String)>,
-    pub(super) empty: &'static str,
+    pub(super) empty: String,
 }
 
 /// `focus._due_text`.
@@ -234,88 +234,114 @@ fn row<'a>(rows: &'a [Row], id: &str) -> Option<&'a Row> {
     rows.iter().find(|r| r.id == id)
 }
 
-/// This quarter, This year and This company of `generic-swe` at `senior`.
-fn ladder_items(root: &Path, parts: &focus::Build) -> Option<[(String, String); 3]> {
-    let asm = careerbrew_career::promo::assess(
-        "generic-swe",
-        "senior",
-        &careerbrew_teacher::now_local(root),
-    )
-    .ok()?;
+/// This quarter, This year and This company for the effective ladder.
+fn ladder_items(
+    root: &Path,
+    planner: &plan::Planner,
+    parts: &focus::Build,
+) -> Option<[Option<(String, String)>; 3]> {
+    let (ladder_id, level) = planner.inputs.promotion_target();
+    let asm =
+        careerbrew_career::promo::assess(ladder_id, level, &careerbrew_teacher::now_local(root))
+            .ok()?;
     let ladders = careerbrew_career::promo::ladders().ok()?;
-    let ladder = ladders.get("generic-swe")?;
+    let ladder = ladders.get(ladder_id)?;
 
-    let (id, title) = parts.quarter_first.as_ref()?;
-    let gap = row(&asm.rows, id)?;
-    let competency = ladder["competencies"]
-        .as_array()?
-        .iter()
-        .find(|c| c["id"].as_str() == Some(id.as_str()))?;
-    let effort = match competency.get("effort") {
-        Some(value) => number(value)?,
-        None => "2".into(),
-    };
-    let quarter = (
-        title.clone(),
-        format!(
-            "priority {} = weight {} x (1 - coverage {}) / effort {effort}: the most promotion value per unit of effort",
-            plain_repr(gap.priority)?,
-            number(&gap.weight)?,
-            percent(gap.coverage)
-        ),
-    );
-
-    let short = row(&asm.rows, parts.year_first.as_ref()?)?;
-    let window = match ladder.get("window_months") {
-        Some(value) => value.as_i64()?,
-        None => 12,
-    };
-    let year = (
-        format!("Reach the senior bar in {}", short.name),
-        format!(
-            "{} of {} pieces of evidence ({}); weight {}. A promotion needs every competency at the bar within {window} months; after this quarter's gaps, this is the largest weighted shortfall: start collecting evidence now.",
-            py_g(short.credit)?,
-            py_g(short.need)?,
-            percent(short.coverage),
-            number(&short.weight)?
-        ),
-    );
-
-    let top = row(&asm.rows, parts.company_first.as_ref()?)?;
-    let tied = asm
-        .rows
-        .iter()
-        .filter(|r| r.weight_f == top.weight_f)
-        .count();
-    let tie = match tied {
-        0 | 1 => String::new(),
-        n => format!(
-            ", tied with {} other{}; lowest coverage first",
-            n - 1,
-            if n == 2 { "" } else { "s" }
-        ),
-    };
-    let end = if top.coverage >= 1.0 {
-        ": the bar is met, so keep the evidence fresh.".to_string()
+    let quarter = if let Some((id, title)) = &parts.quarter_first {
+        let gap = row(&asm.rows, id)?;
+        let competency = ladder["competencies"]
+            .as_array()?
+            .iter()
+            .find(|c| c["id"].as_str() == Some(id.as_str()))?;
+        let effort = match competency.get("effort") {
+            Some(value) => number(value)?,
+            None => "2".into(),
+        };
+        Some((
+            title.clone(),
+            format!(
+                "priority {} = weight {} x (1 - coverage {}) / effort {effort}: the most promotion value per unit of effort",
+                plain_repr(gap.priority)?, number(&gap.weight)?, percent(gap.coverage)
+            ),
+        ))
     } else {
-        format!(
-            ": the highest-weighted competencies count most toward overall coverage ({} now).",
-            percent(asm.overall)
-        )
+        None
     };
-    let company = (
-        format!(
-            "Be known for {} ({} of the senior bar)",
-            top.name,
-            percent(top.coverage)
-        ),
-        format!(
-            "The generic ladder gives {} the top weight ({}{tie}); install your company plugin for its real rubric{end}",
-            top.name,
-            number(&top.weight)?
-        ),
-    );
+    let year = if let Some(id) = &parts.year_first {
+        let short = row(&asm.rows, id)?;
+        let window = ladder
+            .get("window_months")
+            .map_or(Some(12), Value::as_i64)?;
+        Some((
+            format!("Reach the {level} bar in {}", short.name),
+            format!(
+                "{} of {} pieces of evidence ({}); weight {}. A promotion needs every competency at the bar within {window} months; after this quarter's gaps, this is the largest weighted shortfall: start collecting evidence now.",
+                py_g(short.credit)?, py_g(short.need)?, percent(short.coverage), number(&short.weight)?
+            ),
+        ))
+    } else {
+        None
+    };
+    let company = if let Some(id) = &parts.company_first {
+        let top = row(&asm.rows, id)?;
+        let tied = asm
+            .rows
+            .iter()
+            .filter(|r| r.weight_f == top.weight_f)
+            .count();
+        let tie = match tied {
+            0 | 1 => String::new(),
+            n => format!(
+                ", tied with {} other{}; lowest coverage first",
+                n - 1,
+                if n == 2 { "" } else { "s" }
+            ),
+        };
+        let end = if top.coverage >= 1.0 {
+            ": the bar is met, so keep the evidence fresh.".to_string()
+        } else {
+            format!(
+                ": the highest-weighted competencies count most toward overall coverage ({} now).",
+                percent(asm.overall)
+            )
+        };
+        let weight = number(&top.weight)?;
+        let why = if asm.origin.starts_with("plugin:") {
+            format!(
+                "Your company's ladder gives {} the top weight ({weight}{tie})",
+                top.name
+            )
+        } else {
+            format!("The generic ladder gives {} the top weight ({weight}{tie}); install your company plugin for its real rubric", top.name)
+        };
+        Some((
+            format!(
+                "Be known for {} ({} of the {level} bar)",
+                top.name,
+                percent(top.coverage)
+            ),
+            format!("{why}{end}"),
+        ))
+    } else {
+        None
+    };
     Some([quarter, year, company])
+}
+
+pub(super) fn ladder_empty(planner: &plan::Planner) -> Option<[String; 3]> {
+    let (ladder_id, level) = planner.inputs.promotion_target();
+    let ladders = careerbrew_career::promo::ladders().ok()?;
+    let ladder = ladders.get(ladder_id)?;
+    let company = if ladder["origin"].as_str()?.starts_with("plugin:") {
+        "Your company ladder has no weighted competencies: add them to the plugin's ladder, then `careerbrew plugin refresh`."
+    } else {
+        "Install your company plugin: `careerbrew plugin new <company>`."
+    };
+    Some([
+        format!("Every competency meets the {level} bar: ask your manager to start the promotion process."),
+        format!("Beyond this quarter's gaps you meet the {level} bar: pick the next level and set target_level with `careerbrew data edit settings.yaml`."),
+        company.to_owned(),
+    ])
 }
 
 /// The seven horizons, in Python's order. None hands the command over.
@@ -325,14 +351,23 @@ pub(super) fn horizons(
     day_plan: &DayPlan,
     home: &Home,
     parts: &focus::Build,
+    hint: Option<(String, String)>,
 ) -> Option<Vec<Horizon>> {
     let today = day_plan.day.0;
-    let [quarter, year, company] = ladder_items(root, parts)?;
-    let at = |label, item, empty| Horizon { label, item, empty };
+    let [quarter, year, company] = ladder_items(root, planner, parts)?;
+    let [quarter_empty, year_empty, company_empty] = ladder_empty(planner)?;
+    let at = |label, item, empty: &str| Horizon {
+        label,
+        item,
+        empty: empty.to_owned(),
+    };
     Some(vec![
         at(
             "Right now",
-            Some(right_now(planner, day_plan, home, parts)?),
+            Some(match hint {
+                Some(hint) => hint,
+                None => right_now(planner, day_plan, home, parts)?,
+            }),
             "",
         ),
         at(
@@ -350,8 +385,8 @@ pub(super) fn horizons(
             month_item(planner, today, parts)?,
             "No task is due within 31 days or bigger than a day.",
         ),
-        at("This quarter", Some(quarter), ""),
-        at("This year", Some(year), ""),
-        at("This company", Some(company), ""),
+        at("This quarter", quarter, &quarter_empty),
+        at("This year", year, &year_empty),
+        at("This company", company, &company_empty),
     ])
 }

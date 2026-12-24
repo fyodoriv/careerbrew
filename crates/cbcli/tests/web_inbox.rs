@@ -666,28 +666,52 @@ fn an_expired_suggestion_reopens_and_rebuilds_the_day_log() {
 }
 
 #[test]
-fn reopening_a_row_the_day_view_cannot_read_forwards_before_writing() {
+fn reopening_a_ticket_or_an_unusual_link_is_served() {
     let record = fixture();
     let (ids, _) = plain(&record);
     let id = &ids[0];
-    let home = with_member(&record, id, |item| {
+    for (kind, link_with_port) in [("new-task", false), ("agent-task", true)] {
+        let home = with_member(&record, id, |item| {
+            item["kind"] = json!(kind);
+            item["status"] = json!("expired");
+            item["expired"] = json!({"at": record["now"]});
+            if kind == "new-task" {
+                item["data"] = json!({"title":"Read the synthetic ticket","event":"jira:SYN-1"});
+            }
+        });
+        if link_with_port {
+            let tasks = std::fs::read_to_string(home.data().join("work/tasks.yaml")).unwrap();
+            let (before, after) = tasks.split_once("- id: t003\n").unwrap();
+            let before = before.strip_suffix("  links: []\n").unwrap();
+            home.write(
+                "work/tasks.yaml",
+                &format!(
+                    "{before}  links:\n  - {{label: Review, url: 'https://git.example.com:8443/org/repo/pull/7'}}\n- id: t003\n{after}"
+                ),
+            );
+        }
+        let path = format!("/api/inbox/{id}/reopen");
+        // `step_rust16` compares both rows with Python.
+        assert_eq!(served(&home.post(&path, &json!({}))).0, 200, "{kind}");
+    }
+    let signed = with_member(&record, id, |item| {
         item["status"] = json!("expired");
         item["expired"] = json!({"at": record["now"]});
     });
-    let tasks = std::fs::read_to_string(home.data().join("work/tasks.yaml")).unwrap();
+    let tasks = std::fs::read_to_string(signed.data().join("work/tasks.yaml")).unwrap();
     let (before, after) = tasks.split_once("- id: t003\n").unwrap();
     let before = before.strip_suffix("  links: []\n").unwrap();
-    home.write(
+    signed.write(
         "work/tasks.yaml",
         &format!(
             "{before}  links:\n  - {{label: Review, url: 'https://synthetic@git.example.com/org/repo/pull/7'}}\n- id: t003\n{after}"
         ),
     );
-    forwards(
-        &home,
-        &format!("/api/inbox/{id}/reopen"),
-        &json!({}),
-        "a link whose host includes sign-in information",
+    let path = format!("/api/inbox/{id}/reopen");
+    assert_eq!(
+        served(&signed.post(&path, &json!({}))).0,
+        200,
+        "a link whose host includes sign-in information"
     );
 }
 

@@ -473,7 +473,7 @@ fn config_show_refuses_what_it_cannot_match() {
         );
     }
     // `--help` is the compiled-in help page, served for a native command;
-    // an extra word is argparse's.
+    // an extra word gets argparse's answer.
     let empty = prepare_setup(&Setup {
         id: "empty",
         cli: &[],
@@ -481,8 +481,7 @@ fn config_show_refuses_what_it_cannot_match() {
     });
     assert_same(&empty, &["config", "show", "--help"], true, "config.show");
     let extra = &["config", "show", "extra"][..];
-    assert!(refused(&empty, extra, &[]), "{extra:?} must refuse");
-    assert_same(&empty, extra, false, "config.show");
+    assert_same(&empty, extra, true, "config.show");
 }
 
 const TEAM_LOCK: (&str, &str) = (
@@ -775,16 +774,12 @@ fn config_set_refuses_before_any_write() {
         let before = oracle::control(home, &["approvals", "list"]).files;
         let direct = observe_env(home, args, &Side::Native, &[]);
         let supported = args.len() == 4;
-        assert_eq!(
-            direct.code,
-            Some(if supported { 0 } else { 64 }),
-            "{args:?}"
-        );
+        assert_eq!(direct.code, Some(if supported { 0 } else { 2 }), "{args:?}");
         if !supported {
             assert_eq!(direct.files, before, "{args:?} wrote before refusing");
             assert!(direct.stdout.is_empty() && direct.events.is_empty());
         }
-        assert_same(home, args, supported, "config.set");
+        assert_same(home, args, true, "config.set");
     }
 }
 

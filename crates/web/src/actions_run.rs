@@ -13,7 +13,7 @@
 //! None means "not this shape": the front forwards the request to Python.
 //! It is returned only before anything was written: for a value whose
 //! Python text (`str(x)`) or number check this module does not decide, for
-//! an action outside `RUN`, when the binary is missing, and when the binary
+//! an action outside `RUN`, and when the binary
 //! refuses with exit 64 (it writes nothing then).
 
 use crate::json::{self, J};
@@ -407,26 +407,40 @@ pub fn post(path: &str, body: &Value) -> Option<Answer> {
     run_native(&name, argv)
 }
 
+/// The answer when `careerbrew-native` cannot be started: nothing ran.
+pub const NO_PROGRAM: &str =
+    "The careerbrew program beside the web server cannot start, so reinstall careerbrew.";
+
+/// The answer when a started action ends by a signal: it may have written.
+pub const STOPPED: &str =
+    "The action stopped before it finished, so check what it changed before you run it again.";
+
 /// Run the action in the native binary and answer as `actions.run`.
 fn run_native(name: &str, argv: Argv) -> Option<Answer> {
-    let bin = native_bin()?;
+    let Some(bin) = native_bin() else {
+        return Some(Err((500, NO_PROGRAM.into())));
+    };
     let mut native = name.split('.').map(str::to_owned).collect::<Vec<_>>();
     native.extend(argv.positional);
     native.extend(argv.native_options);
-    let done = Command::new(bin)
+    let Ok(done) = Command::new(bin)
         .args(&native)
         .env("CAREERBREW_NATIVE_VIA", "ui")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .output()
-        .ok()?;
+    else {
+        return Some(Err((500, NO_PROGRAM.into())));
+    };
     // The child ran the action unless it says it cannot: from here on the
     // request must not run a second time.
     if done.status.code() != Some(UNSUPPORTED) {
         careerbrew_vault::write_mark::mark();
     }
-    let code = done.status.code()?;
+    let Some(code) = done.status.code() else {
+        return Some(Err((500, STOPPED.into())));
+    };
     if code == UNSUPPORTED {
         return None;
     }

@@ -371,30 +371,44 @@ impl Report {
 
     /// The lines `cmd_privacy_scan` prints without `--show`.
     pub fn lines(&self) -> Vec<String> {
+        let mut out: Vec<String> = self.shown(false).into_iter().map(|row| row.0).collect();
+        if !self.spans.is_empty() {
+            out.push("see each matched text yourself: add --show (prints the term; never paste it into chat or an issue)".into());
+        }
+        out
+    }
+
+    /// The scan lines, each with the `--show` text for the owner's terminal
+    /// when `show` is set. The closing hint of a plain run is not included.
+    pub fn shown(&self, show: bool) -> Vec<(String, Option<String>)> {
         let mut out = Vec::new();
         for (path, why) in &self.findings {
             match self.spans.get(&(path.clone(), why.clone())) {
                 Some(spans) if !spans.is_empty() => {
-                    for (line, how, _) in spans {
-                        out.push(format!("LEAK  {path}:{line}: {why} ({how})"));
+                    for (line, how, got) in spans {
+                        let secret = show.then(|| format!("      line {line}: {got}"));
+                        out.push((format!("LEAK  {path}:{line}: {why} ({how})"), secret));
                     }
                 }
-                _ => out.push(format!("LEAK  {path}: {why}")),
+                _ => out.push((format!("LEAK  {path}: {why}"), None)),
             }
         }
         for path in &self.snapshots {
-            out.push(format!(
-                "NOTE  {path}: validated visual snapshot; image pixels are not OCR-scanned"
+            out.push((
+                format!(
+                    "NOTE  {path}: validated visual snapshot; image pixels are not OCR-scanned"
+                ),
+                None,
             ));
         }
-        out.push(format!(
-            "privacy scan: {} file(s), {} finding(s)",
-            self.files_scanned,
-            self.findings.len()
+        out.push((
+            format!(
+                "privacy scan: {} file(s), {} finding(s)",
+                self.files_scanned,
+                self.findings.len()
+            ),
+            None,
         ));
-        if !self.spans.is_empty() {
-            out.push("see each matched text yourself: add --show (prints the term; never paste it into chat or an issue)".into());
-        }
         out
     }
 }

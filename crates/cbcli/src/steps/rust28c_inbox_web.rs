@@ -288,6 +288,7 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
                     .ok_or(Stop::Refuse("the group result cannot rebuild the day log"))
             },
             &mut emit,
+            None,
         );
         let (done, saved) = match done {
             Ok(done) => done,

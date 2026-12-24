@@ -663,6 +663,7 @@ fn vault_has_files(root: &Path) -> io::Result<bool> {
             // These setup files do not make a fresh vault a data source.
             if excluded_source(&name, at_root)
                 || (at_root && (name == crate::store::TERMS_FILE || name == ".plaintext"))
+                || (at_root && name.to_str().is_some_and(crate::lock::is_update_lock))
             {
                 continue;
             }

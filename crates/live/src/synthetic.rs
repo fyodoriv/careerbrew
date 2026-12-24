@@ -277,7 +277,7 @@ fn put(path: &Path, text: &str, at: Option<&str>) -> Result<()> {
     std::fs::write(path, text)?;
     let at = at
         .map(str::to_owned)
-        .unwrap_or_else(|| std::env::var("CAREERBREW_NOW").unwrap_or_default());
+        .unwrap_or_else(|| careerbrew_vault::clock::read().unwrap_or_default());
     let stamp =
         crate::parse_time(&at).ok_or_else(|| FeedError::value("invalid synthetic file time"))?;
     let seconds = stamp.timestamp_millis() as f64 / 1000.0;

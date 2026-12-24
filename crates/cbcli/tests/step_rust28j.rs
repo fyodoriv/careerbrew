@@ -277,8 +277,13 @@ fn two_starts_at_once_make_one_token() {
                 .unwrap()
         })
         .collect();
+    // Linux and macOS keep it in different folders.
+    let lsof = ["/usr/bin/lsof", "/usr/sbin/lsof"]
+        .into_iter()
+        .find(|path| std::path::Path::new(path).exists())
+        .expect("lsof");
     let waits = |pid: u32| {
-        Command::new("/usr/bin/lsof")
+        Command::new(lsof)
             .args(["-a", "-p", &pid.to_string()])
             .arg(&lock)
             .output()
@@ -661,8 +666,7 @@ fn start_names_a_web_app_that_did_not_start_like_python() {
 }
 
 /// On a terminal the native start prints the sign-in link, then the two
-/// report lines. It hands over only when Python could ask the telemetry
-/// question.
+/// report lines. It asks the telemetry question as Python does.
 #[test]
 fn start_on_a_terminal_prints_the_sign_in_link() {
     strict(NOW);
@@ -680,7 +684,10 @@ fn start_on_a_terminal_prints_the_sign_in_link() {
     assert!(lines[2].starts_with("start: ok: "), "{served:?}");
     with_env(&mut h, "DO_NOT_TRACK", "0");
     with_env(&mut h, "CAREERBREW_POSTHOG_KEY", "phc_synthetic0000");
-    let asked = native_terminal(&h, &args);
-    assert_eq!(asked.code, Some(64), "a telemetry question: {asked:?}");
-    assert!(!asked.stdout.contains("#token="), "{asked:?}");
+    // The question waits for an answer, so one is typed ahead.
+    let asked = native_terminal_typed(&h, &args, "n\n");
+    assert_eq!(asked.code, Some(0), "{asked:?}");
+    let question = "share anonymous usage counts?";
+    assert!(asked.stdout.contains(question), "{asked:?}");
+    assert!(asked.stdout.contains("Telemetry is off."), "{asked:?}");
 }
