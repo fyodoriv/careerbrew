@@ -1084,13 +1084,9 @@ pub(super) fn configured_review(args: &Parsed, ctx: &Ctx, terms: &[String]) -> O
     {
         return None;
     }
-    let grant = ctx.plugins_grant_business();
-    // The Python draft itself is raw. Keep its existing dispatch when an
-    // agent may read business data but the installed plugin specifies terms.
-    if grant && !terms.is_empty() {
-        return None;
-    }
-    let show = grant || ctx.business_visibility()?;
+    // As Python: the draft is raw, and only the report lines are redacted.
+    // An unreadable plugin policy still goes to Python.
+    let show = ctx.business_visibility()?;
     if show && !super::unowned::utf8_stdout() {
         return None;
     }
