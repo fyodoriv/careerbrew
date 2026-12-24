@@ -201,7 +201,8 @@ machine.ready,A staged picture needs the unported scan or an earlier run page ne
 machine.split-plugin-evidence,"The evidence split cannot identify a valid source, so check the installed plugin and its evidence files.",crates/cbcli/src/steps/rust07.rs::split_plugin_evidence,rare,refuse,
 mail.scan,Configured mail provider outside the supported native input,crates/cbcli/src/steps/rust10.rs::mail_scan,normal,done,#1901
 mail.scan;work.collect;work.feed.pull,"A configured source needs an adapter that the native command cannot run, such as an IMAP mailbox or mixed Graph and IMAP scan, plugin-only Outlook mail, a plugin command source for evidence, or Outlook device auth for feed pulls",crates/cbcli/src/steps/rust10.rs::mail_scan;crates/cbcli/src/steps/rust28b2_collect.rs::work_collect;crates/cbcli/src/steps/rust09.rs::pull,normal,port,#1833
-metrics.field,Field report or event data outside the native measurement subset,crates/cbcli/src/steps/rust28e.rs::run,normal,port,#1838
+metrics.field,Field report or event data outside the native measurement subset,crates/cbcli/src/steps/rust28e.rs::run,normal,done,#1940
+metrics.field,"The field report cannot be built, so check settings.yaml, logs/events.jsonl, field-salt and out/field.json with careerbrew data show.",crates/cbcli/src/steps/rust28e.rs::run,rare,refuse,
 metrics.weekly,"Weekly report with live collection, a populated search strategy or supported saved metrics",crates/cbcli/src/steps/rust28e3.rs::run,normal,port,#1838
 notify.act,Existing queue item or dispatch state cannot be applied without risking a lost action,crates/cbcli/src/steps/rust14.rs::notify_act,state,port,#1833
 notify.act,"The notification queue has invalid records, so restore a readable copy of day/notifications.json before retrying.",crates/cbcli/src/steps/rust14.rs::notify_act,rare,refuse,
