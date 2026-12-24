@@ -2237,6 +2237,9 @@ fn promo_summary(
     local_only: bool,
 ) -> Option<std::result::Result<(String, String), String>> {
     let fixed = careerbrew_career::promo::fallback_summary(a);
+    if std::env::var("CAREERBREW_LLM").as_deref() == Ok("off") {
+        return Some(Ok((fixed, "fallback".into())));
+    }
     let prompt = careerbrew_career::promo::summary_prompt(a)?;
     careerbrew_voice::models::set_config_dir(Some(super::unowned::repo_root()?.join("config")));
     let routes = careerbrew_voice::models::allowed_routes("business").ok()?;

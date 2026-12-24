@@ -1303,6 +1303,9 @@ fn assert_remote_business_refused(args: &[&str]) {
     with_env(&mut h, "CAREERBREW_LLM", "off");
     assert_eq!(observe(&h, args, &Side::Native).code, Some(0));
     configure("[::ffff:127.0.0.1]");
+    if args == ["work", "promo"] {
+        assert_same(&h, args, true, "promotion skips all routes with models off");
+    }
     with_env(&mut h, "CAREERBREW_LLM", "on");
     assert_refused_unwritten(&h, args, "non-local business route");
     assert_eq!(

@@ -12892,6 +12892,8 @@ When Rust hands over before a write, Python receives the same input bytes.
 Review checking reports approval counts under a plugin business grant, even
 when the plugin defines sensitive terms. The grant also allows Rust to show
 the draft. Nonterminal output redacts matching terms across the whole draft.
+Promotion reports use the fixed summary when models are off, including
+when a plugin configures a remote route.
 
 Outlook device sign-in streams the browser prompt to the owner's terminal.
 It checks the connector and proxy policy before asking for the code. The
