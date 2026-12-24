@@ -384,8 +384,7 @@ fn pin_shape(pin: &str) -> Option<bool> {
     let tail = &b[if seconds { 19 } else { 16 }..];
     match tail {
         [] => Some(false),
-        _ if !seconds => None,
-        [b'Z'] => Some(true),
+        [b'Z'] if seconds => Some(true),
         [sign, h1, h2, b':', m1, m2]
             if matches!(sign, b'+' | b'-')
                 && [h1, h2, m1, m2].iter().all(|d| d.is_ascii_digit()) =>
