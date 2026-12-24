@@ -2505,19 +2505,19 @@ fn cards_publish_refuses_what_it_cannot_prove() {
     });
     plant(&redact, CARDS_FILE, &text);
     let path = cards_path(&redact);
-    refused(
+    same(
         &redact,
         &["cards", "publish", &path, "--dry-run"],
         "cards.publish personal match",
     );
     let args = ["cards", "publish", &path, "--dry-run"];
-    let verdict = observe(&redact, &args, &Side::Python);
-    assert_eq!(verdict.code, Some(1));
-    assert!(verdict.stdout.contains("personal data ("));
     let native = observe(&redact, &args, &Side::Native);
-    assert_eq!(native.code, Some(64));
-    assert!(native.stdout.is_empty() && native.events.is_empty());
-    assert!(!redact.data.join("tutor").exists());
+    assert_eq!(native.code, Some(1));
+    assert!(
+        native.stdout.contains("personal data ("),
+        "{}",
+        native.stdout
+    );
 
     let corporate = prepare_setup(&Setup {
         id: "cards-corporate",
@@ -2531,16 +2531,23 @@ fn cards_publish_refuses_what_it_cannot_prove() {
         &["cards", "publish", &path, "--dry-run"],
         "cards.publish corporate role",
     );
-    // A YAML anchor: the reader is not checked on it.
     let anchored = cards_home(
         "cards-anchor",
         "- question: &q \"What is a synthetic anchor?\"\n  answer: *q\n",
     );
     let path = cards_path(&anchored);
-    refused(
+    same(
         &anchored,
         &["cards", "publish", &path, "--dry-run"],
         "cards.publish yaml anchor",
+    );
+    // A merge key is read only by Python's loader.
+    let merged = cards_home("cards-merge", "- {<<: {question: q}, answer: a}\n");
+    let path = cards_path(&merged);
+    refused(
+        &merged,
+        &["cards", "publish", &path, "--dry-run"],
+        "cards.publish merge key",
     );
 }
 
