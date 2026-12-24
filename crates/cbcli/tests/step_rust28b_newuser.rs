@@ -282,6 +282,46 @@ fn new_user_records_repositories_from_a_relative_search_root() {
     }
 }
 
+#[test]
+fn new_user_merges_connector_defaults_in_plugin_and_field_order() {
+    strict(NOW);
+    let mut h = home(
+        "new-user-ordered-connector-defaults",
+        &[],
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"base-demo":{"name":"base-demo","version":"1","origin":"plugin:base-demo"},"other-demo":{"name":"other-demo","version":"1","origin":"plugin:other-demo"}}}"#,
+            ),
+            (
+                "plugins/base-demo/careerbrew-plugin.yaml",
+                "name: base-demo\nversion: '1'\nconnector_defaults:\n  jira: {project: demo, base_url: 'https://jira.example.com'}\n  github: {api: 'https://api.example.com'}\n",
+            ),
+            (
+                "plugins/other-demo/careerbrew-plugin.yaml",
+                "name: other-demo\nversion: '1'\nconnector_defaults:\n  jira: {base_url: 'https://ignored.example.com', board: 42}\n",
+            ),
+        ],
+    );
+    fake_tools(&mut h, &[("bash", CURRENT_BUILD)]);
+    let args = args(&[]);
+    let got = observe(&h, &args, &Side::Native);
+    assert!(matches!(got.code, Some(0 | 1)), "{got:?}");
+    let path = h.data.join("work/connectors.yaml");
+    let direct = std::fs::read_to_string(&path).unwrap();
+    assert!(
+        direct.contains("project: demo\n  base_url: https://jira.example.com\n  board: 42"),
+        "{direct}"
+    );
+    assert!(direct.find("kind: jira").unwrap() < direct.find("kind: github").unwrap());
+    if common::repo().join(".venv/bin/python").is_file() {
+        assert_eq!(got, observe(&h, &args, &Side::Python));
+        assert_eq!(direct, std::fs::read_to_string(path).unwrap());
+    }
+}
+
 /// Unsupported Git transport stays with Python.
 #[test]
 fn new_user_hands_over_what_it_cannot_match() {

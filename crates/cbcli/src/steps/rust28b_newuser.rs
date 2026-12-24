@@ -99,18 +99,6 @@ fn get<'a>(pairs: &'a [(Canon, Canon)], key: &str) -> Option<&'a Canon> {
         .map(|(_, v)| v)
 }
 
-/// Python's truth value of a JSON-like value.
-fn truthy(v: &Value) -> bool {
-    match v {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0),
-        Value::String(t) => !t.is_empty(),
-        Value::Array(a) => !a.is_empty(),
-        Value::Object(m) => !m.is_empty(),
-    }
-}
-
 /// The spelling retained by Python's `Path` for a repository search root.
 fn repos_path(path: &str) -> Option<PathBuf> {
     if path.contains('\0') || (path.starts_with("//") && !path.starts_with("///")) {
@@ -187,56 +175,53 @@ fn tool_ok(tool: &str) -> bool {
     !tool.is_empty() && !tool.contains('.') && tool.bytes().all(|b| (b' '..=b'~').contains(&b))
 }
 
-/// `list(pol.get("allowed_connectors") or (manifest.get("connector_defaults")
-/// or {}).keys())`; None for a shape Python reads another way.
-fn tools_of(manifest: &Value) -> Option<Vec<String>> {
-    let pol = match manifest.get("policy") {
-        None => json!({}),
-        Some(v) if !truthy(v) => json!({}),
-        Some(v @ Value::Object(_)) => v.clone(),
-        Some(_) => return None,
-    };
-    let tools: Vec<String> = match pol.get("allowed_connectors") {
-        Some(v) if truthy(v) => v
-            .as_array()?
-            .iter()
-            .map(|t| t.as_str().map(str::to_owned))
-            .collect::<Option<_>>()?,
-        _ => match manifest.get("connector_defaults") {
-            None => Vec::new(),
-            Some(v) if !truthy(v) => Vec::new(),
-            // The manifest map is read sorted; Python keeps the file's
-            // order, so more than one key is left to Python.
-            Some(Value::Object(map)) if map.len() == 1 => map.keys().cloned().collect(),
-            Some(_) => return None,
-        },
-    };
-    tools.iter().all(|t| tool_ok(t)).then_some(tools)
+fn connector_map(value: Option<&Canon>) -> Option<&[(Canon, Canon)]> {
+    match value {
+        None => Some(&[]),
+        Some(v) if !super::super::rust24::truthy(v) => Some(&[]),
+        Some(Canon::Map(pairs)) => Some(pairs),
+        _ => None,
+    }
 }
 
-/// `connectors.plugin_defaults(tool)` for one plugin, without `token_page`;
-/// None for a shape Python reads another way.
-fn defaults_of(manifest: &Value, tool: &str) -> Option<Vec<(String, Value)>> {
-    let all = match manifest.get("connector_defaults") {
-        None => return Some(Vec::new()),
-        Some(v) if !truthy(v) => return Some(Vec::new()),
-        Some(Value::Object(map)) => map,
-        Some(_) => return None,
+/// The company plugin chooses the tools, in manifest order.
+fn tools_of(manifest: &[(Canon, Canon)]) -> Option<Vec<String>> {
+    let policy = connector_map(get(manifest, "policy"))?;
+    let configured = get(policy, "allowed_connectors");
+    let tools = if configured.is_some_and(super::super::rust24::truthy) {
+        let Canon::List(items) = configured? else {
+            return None;
+        };
+        items.iter()
+    } else {
+        return connector_map(get(manifest, "connector_defaults"))?
+            .iter()
+            .map(|(key, _)| tool_name(key))
+            .collect();
     };
-    match all.get(tool) {
-        None => Some(Vec::new()),
-        Some(v) if !truthy(v) => Some(Vec::new()),
-        Some(Value::Object(map)) => {
-            let kept: Vec<(String, Value)> = map
-                .iter()
-                .filter(|(k, _)| k.as_str() != "token_page")
-                .map(|(k, v)| (k.clone(), v.clone()))
-                .collect();
-            // Read sorted (see `tools_of`): one key keeps Python's order.
-            (kept.len() <= 1).then_some(kept)
+    tools.map(tool_name).collect()
+}
+
+fn tool_name(value: &Canon) -> Option<String> {
+    let Canon::Str(value) = value else {
+        return None;
+    };
+    tool_ok(value).then(|| value.clone())
+}
+
+/// First plugin to supply a field wins. Keep the YAML order of new fields.
+fn defaults_of(manifests: &[Vec<(Canon, Canon)>], tool: &str) -> Option<Vec<(String, Canon)>> {
+    let mut out = Vec::new();
+    for manifest in manifests {
+        let defaults = connector_map(get(manifest, "connector_defaults"))?;
+        for (key, value) in connector_map(get(defaults, tool))? {
+            let Canon::Str(key) = key else { return None };
+            if key != "token_page" && !out.iter().any(|(saved, _)| saved == key) {
+                out.push((key.clone(), value.clone()));
+            }
         }
-        Some(_) => None,
     }
+    Some(out)
 }
 
 /// Python's `repr` of a list of plain strings, or None when a string needs
@@ -484,7 +469,6 @@ fn summary(run: &Run, page: &str, seq: i64, terms: &[String]) -> String {
 /// install when `--plugin` names one and none is installed.
 struct Company {
     name: String,
-    manifest: Value,
     install: Option<plugin_install::Prepared>,
 }
 
@@ -496,7 +480,6 @@ fn company(
     if let Some(first) = installed.first() {
         return Some(Company {
             name: first.name.clone(),
-            manifest: first.manifest.clone(),
             install: None,
         });
     }
@@ -508,18 +491,8 @@ fn company(
     } else {
         super::super::plugin_git::prepare_new_user(ctx, source)?
     };
-    // Defaults can affect report mode or clock settings before setup.
-    if let Some(Value::Object(defaults)) = prepared.manifest.get("settings_defaults") {
-        if defaults
-            .keys()
-            .any(|key| key != "ladder" && key != "target_level")
-        {
-            return None;
-        }
-    }
     Some(Company {
         name: prepared.name.clone(),
-        manifest: prepared.manifest.clone(),
         install: Some(prepared),
     })
 }
@@ -644,7 +617,25 @@ fn run_checked(args: &Parsed, ctx: &Ctx, writing: &mut bool) -> Option<Outcome> 
         .iter()
         .map(|p| p.to_str().map(str::to_owned))
         .collect::<Option<_>>()?;
-    let tools = tools_of(&company.manifest)?;
+    let manifests = installed
+        .iter()
+        .map(|plugin| plugin.root.as_path())
+        .chain(company.install.iter().map(|plugin| plugin.source.as_path()))
+        .map(|root| {
+            match store
+                .read_yaml(
+                    &root.join(careerbrew_setup::plugins::MANIFEST),
+                    Canon::Null,
+                    false,
+                )
+                .ok()?
+            {
+                Canon::Map(pairs) => Some(pairs),
+                _ => None,
+            }
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let tools = tools_of(manifests.first()?)?;
     let prefix = format!(
         "careerbrew.p-{}",
         &careerbrew_vault::helpers::digest(&[s(&company.name)]).ok()?[..6]
@@ -656,8 +647,8 @@ fn run_checked(args: &Parsed, ctx: &Ctx, writing: &mut bool) -> Option<Outcome> 
             (s("kind"), s(tool)),
             (s("token"), s(&format!("keychain:{prefix}.{tool}"))),
         ];
-        for (k, v) in defaults_of(&company.manifest, tool)? {
-            put(&mut c, &k, value::to_canon(&v));
+        for (k, v) in defaults_of(&manifests, tool)? {
+            put(&mut c, &k, v);
         }
         if tool == "jira" {
             put(&mut c, "email", s(&email));
