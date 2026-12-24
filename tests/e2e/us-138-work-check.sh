@@ -116,7 +116,8 @@ kept "day plan"
 native day next >/dev/null
 kept "day next with no task"
 cb work task "write design doc" --hours 1 >/dev/null
-rm "$CAREERBREW_HOME/work/sources.yaml" # with it, the native `day next` leaves a task day to Python
+# With either file, the native `day next` leaves a task day to Python.
+rm "$CAREERBREW_HOME/work/sources.yaml" "$CAREERBREW_HOME/mail.yaml"
 native day next >/dev/null
 kept "day next with a task"
 native work focus >/dev/null
