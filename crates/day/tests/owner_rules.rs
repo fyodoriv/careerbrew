@@ -263,7 +263,7 @@ fn bare_references_are_named() {
 }
 
 /// The PM report of one day whose done rows are these merged PRs.
-fn report(root: &Path, prs: &[(&str, String)], ranked: &[Value]) -> Value {
+fn report(root: &Path, prs: &[(&str, String)], planned: &[Value], ranked: &[Value]) -> Value {
     let rows: Vec<Value> = prs
         .iter()
         .enumerate()
@@ -276,7 +276,7 @@ fn report(root: &Path, prs: &[(&str, String)], ranked: &[Value]) -> Value {
     let titles: Vec<&Value> = rows.iter().map(|row| &row["title"]).collect();
     let day = json!({"day": "2026-10-21", "tomorrow": "2026-10-22",
                      "done": {"Shipped": titles}, "details": {"done": {"Shipped": rows}},
-                     "planned": [], "blockers": []});
+                     "planned": planned, "blockers": []});
     let settings = Settings {
         title: "PM update",
         via: "slack",
@@ -313,7 +313,7 @@ fn the_report_names_each_project_and_marks_what_nothing_checked(home: &Path) {
         .iter()
         .map(|repo| (*repo, format!("Build the {repo} widget")))
         .collect();
-    let answer = report(&root, &prs, &[]);
+    let answer = report(&root, &prs, &[], &[]);
     let labels: Vec<String> = lines(&answer)
         .iter()
         .map(|line| line.split(':').next().unwrap().to_owned())
@@ -329,7 +329,7 @@ fn the_report_names_each_project_and_marks_what_nothing_checked(home: &Path) {
     let prs: Vec<(&str, String)> = ('a'..='l')
         .map(|n| ("shop", format!("Ship shop change {n}")))
         .collect();
-    let line = lines(&report(&root, &prs, &[])).remove(0);
+    let line = lines(&report(&root, &prs, &[], &[])).remove(0);
     assert_eq!(line.matches("hip shop change").count(), 8, "{line}");
     assert!(line.contains("and 4 more (12 PRs)"), "{line}");
 
@@ -356,7 +356,8 @@ fn the_report_names_each_project_and_marks_what_nothing_checked(home: &Path) {
     ] {
         let tasks = format!("{task}{measured}");
         let root = root_in(home, name, &[("work/tasks.yaml", &tasks)]);
-        let answer = report(&root, &shop, &[]);
+        let open = json!({"task": "t001", "title": "Fix the failed exports", "priority": ""});
+        let answer = report(&root, &shop, &[open], &[]);
         let found = notes(&answer);
         assert!(
             found
@@ -378,7 +379,7 @@ fn the_report_names_each_project_and_marks_what_nothing_checked(home: &Path) {
         ("shop", "Build the error card".to_owned()),
         ("billing", "Close the books".to_owned()),
     ];
-    let found = notes(&report(&root, &prs, &ranked));
+    let found = notes(&report(&root, &prs, &[], &ranked));
     for (label, note) in [
         ("billing", "Not sure: project 1 of 2 in your priority."),
         ("shop", "Not sure: project 2 of 2 in your priority."),
