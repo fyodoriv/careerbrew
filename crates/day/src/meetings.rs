@@ -146,6 +146,13 @@ fn token_note(class: &str, device: bool) -> String {
 /// `secret.missing` beside each calendar note.
 static MISSING_STORE: std::sync::Mutex<&str> = std::sync::Mutex::new("env");
 
+/// True after Microsoft ended a sign-in: Python logs `connector.reconnect`.
+static EXPIRED: AtomicBool = AtomicBool::new(false);
+
+pub fn sign_in_expired() -> bool {
+    EXPIRED.load(Ordering::Relaxed)
+}
+
 pub fn missing_secret_store() -> &'static str {
     MISSING_STORE.lock().map_or("env", |store| *store)
 }
@@ -187,6 +194,10 @@ fn graph_token(
                 ) {
                     *store = kind;
                 }
+            }
+            // A connector without a client ID asks to reconnect, with no event.
+            if error.message.contains("the sign-in expired") {
+                EXPIRED.store(true, Ordering::Relaxed);
             }
             token_note(error.class, cfg["auth"] == "device")
         }),

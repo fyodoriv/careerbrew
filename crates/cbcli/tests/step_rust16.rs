@@ -3871,6 +3871,8 @@ fn a_failed_outlook_read_adds_a_note_like_python() {
         ("outlook-server-error", ENV, Some(TOKEN), Some(DOWN)),
         ("outlook-locked-keychain", KEYCHAIN, Some(TOKEN), None),
     ];
+    // Every case runs, so one run shows every difference.
+    let mut differ = Vec::new();
     for (id, connectors, token, graph) in cases {
         for args in [
             &["day", "next"][..],
@@ -3929,9 +3931,14 @@ fn a_failed_outlook_read_adds_a_note_like_python() {
                 fixtures.to_str().unwrap(),
             );
             with_env(&mut home, "CB_SYNTH_REFRESH", "synthetic");
-            assert_same(&home, args, true, &format!("{id} {}", args.join(" ")));
+            let label = format!("{id} {}", args.join(" "));
+            let run = std::panic::AssertUnwindSafe(|| assert_same(&home, args, true, &label));
+            if std::panic::catch_unwind(run).is_err() {
+                differ.push(label);
+            }
         }
     }
+    assert!(differ.is_empty(), "differ from Python: {differ:?}");
 }
 
 /// A stored token that does not resolve: the note, then the command finishes.

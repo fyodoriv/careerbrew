@@ -1372,6 +1372,16 @@ pub(super) fn calendar_note_events<'a>(ctx: &Ctx, notes: impl IntoIterator<Item 
             note.split_once(": ")
         };
         if let Some((kind, error)) = failed {
+            if error == "ReconnectNeeded" && meetings::sign_in_expired() {
+                emit(
+                    ctx,
+                    "connector.reconnect",
+                    &[
+                        ("source_kind", F::S("outlook")),
+                        ("status", F::S("expired")),
+                    ],
+                );
+            }
             if error == "MissingSecretError" {
                 let store = meetings::missing_secret_store();
                 emit(ctx, "secret.missing", &[("source_kind", F::S(store))]);
