@@ -1547,17 +1547,36 @@ impl<'s> Plan<'s> {
         Ok(())
     }
 
+    /// The title of a task before this decision waits for the tasks lock.
+    fn title_on_disk(&self, id: &str) -> R<Option<String>> {
+        let path = self.root.join("work/tasks.yaml");
+        let Some(raw) = self
+            .store
+            .read_text(&path, None, true)
+            .map_err(store_error)?
+        else {
+            return Ok(None);
+        };
+        // A file this cannot read is refused under the lock.
+        let Ok(value) = careerbrew_vault::json_yaml::yaml_read(&raw) else {
+            return Ok(None);
+        };
+        Ok(list(&value, "tasks")
+            .ok()
+            .and_then(|tasks| tasks.iter().find(|t| cstr(t, "id") == Some(id)))
+            .and_then(|task| cstr(task, "title"))
+            .map(str::to_owned))
+    }
+
     /// `priorities.done(id, None)`.
-    fn task_done(&mut self, id: &str, shown_title: Option<&str>) -> R<()> {
+    fn task_done(&mut self, id: &str, seen_title: Option<&str>) -> R<()> {
         let now = self.now.clone();
         let task = self
             .tasks()?
             .iter_mut()
             .find(|t| cstr(t, "id") == Some(id))
             .ok_or(Stop::Refuse("a suggestion for a task that is gone"))?;
-        if shown_title.is_some_and(|shown| {
-            cstr(task, "title").is_none_or(|title| head(&join_words(title), 500) != shown)
-        }) {
+        if seen_title.is_some_and(|seen| cstr(task, "title") != Some(seen)) {
             return Err(Stop::Raise {
                 class: "InboxChanged",
                 message: "the task changed while this request waited; reload Today and review the suggestion again".into(),
@@ -1733,11 +1752,6 @@ impl<'s> Plan<'s> {
             .ok_or_else(refused)?;
         let initial = careerbrew_vault::json_yaml::yaml_read(&old).map_err(|_| refused())?;
         let own = list(&initial, "rules")?;
-        if own.contains(rule) {
-            return inbox_error(
-                "this rule is already saved; refresh suggestions before accepting".into(),
-            );
-        }
         let value = careerbrew_setup::value::from_canon;
         let validated =
             feed::rules_from(&own.iter().map(value).collect::<Vec<_>>()).map_err(|_| refused())?;
@@ -1815,7 +1829,11 @@ impl<'s> Plan<'s> {
             }
             "feed-rule" if web => self.accept_feed_rule(&d)?,
             "feed-rule" => return Err(Stop::Refuse("accept of a feed-rule suggestion")),
-            "task-done" => self.task_done(&need("task")?, if web { cstr(&d, "title") } else { None })?,
+            "task-done" => {
+                let id = need("task")?;
+                let seen = if web { self.title_on_disk(&id)? } else { None };
+                self.task_done(&id, seen.as_deref())?;
+            }
             "new-task" => self.add_task(ctext(need("title")?), "a ticket assigned to you", None)?,
             "agent-task" => self.set_task_status(&need("task")?, "open")?,
             "source" => {
