@@ -5,8 +5,8 @@ use super::{
     restore_now, Value,
 };
 use crate::args::Parsed;
-use crate::steps::rust15::end_first::{clock_end, records_readable, Wrap};
-use crate::steps::{rust15, say_text, Ctx};
+use crate::steps::rust15::end_first::{clock_end, clock_end_ready, records_readable, Wrap};
+use crate::steps::{rust14, rust15, say_text, Ctx};
 use crate::Outcome;
 use careerbrew_workexec::{end, error, now, watch, Result};
 use serde_json::json;
@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 struct Prepared {
     steps: Vec<Value>,
     prior: String,
-    live: Value,
+    live: Feed,
     native_wrap: bool,
     reviews: Option<rust15::ReviewAsks>,
 }
@@ -97,15 +97,16 @@ fn prepare(ctx: &Ctx, settings: &Value) -> Option<Prepared> {
     let mut native_wrap = false;
     if !matches!(phase, "held" | "ended") {
         let wrapped = careerbrew_projects::truthy(data.get("wrapup"));
-        if at >= close && !wrapped {
-            return None;
-        }
         if at >= wrap && !wrapped {
             Wrap::prepare(ctx, at)?;
+            // Past the end time the same pass also ends the day.
+            if at >= close && !clock_end_ready(ctx, pages(settings)) {
+                return None;
+            }
             native_wrap = true;
         }
     }
-    let live = stopped_feed(root).ok()?;
+    let live = feed(ctx)?;
 
     let configured = settings.get("work_steps").cloned().unwrap_or(Value::Null);
     let timeout = match settings.get("work_step_timeout") {
@@ -181,13 +182,48 @@ fn unavailable() -> careerbrew_workexec::ProjectError {
     )
 }
 
-fn stopped_feed(root: &Path) -> Result<Value> {
-    let state = careerbrew_live::live::state(root).map_err(|_| unavailable())?;
-    if careerbrew_projects::truthy(state.get("running")) {
-        return Err(unavailable());
-    }
+/// The live feed of one pass: its health when stopped, or a cycle to run.
+enum Feed {
+    Stopped(Value),
+    Running { terms: Vec<String>, show: bool },
+}
+
+fn pages(settings: &Value) -> bool {
+    settings.get("run_pages").and_then(Value::as_bool) != Some(false)
+}
+
+fn health_status(root: &Path) -> Result<&'static str> {
     let health = careerbrew_live::health::snapshot(root).map_err(|_| unavailable())?;
-    Ok(json!({"status": if health["status"] == "healthy" { "ok" } else { "failed" }}))
+    Ok(if health["status"] == "healthy" {
+        "ok"
+    } else {
+        "failed"
+    })
+}
+
+/// Read before any write.
+fn feed(ctx: &Ctx) -> Option<Feed> {
+    let root = ctx.root.as_path();
+    let state = careerbrew_live::live::state(root).ok()?;
+    if careerbrew_projects::truthy(state.get("running")) {
+        let terms = ctx.say_terms()?;
+        let show = rust14::live_ready(ctx, &terms)?.show;
+        return Some(Feed::Running { terms, show });
+    }
+    Some(Feed::Stopped(json!({"status": health_status(root).ok()?})))
+}
+
+/// `watch._live_cycle`: a cycle that fails is a result of the pass.
+fn live_result(ctx: &Ctx, feed: Feed) -> Result<Value> {
+    let (terms, show) = match feed {
+        Feed::Stopped(health) => return Ok(health),
+        Feed::Running { terms, show } => (terms, show),
+    };
+    Ok(match rust14::run_live(ctx, &terms, show) {
+        Ok(_) => json!({"status": health_status(&ctx.root)?}),
+        Err(error) if error.message.contains("another live cycle") => json!({"status": "skipped"}),
+        Err(_) => json!({"status": "failed"}),
+    })
 }
 
 impl Prepared {
@@ -201,7 +237,7 @@ impl Prepared {
                 rust15::lock_plan_inputs(root, &self.prior).ok_or_else(unavailable)?;
                 Ok(watch::PassInputs {
                     steps: &self.steps,
-                    live: self.live,
+                    live: live_result(ctx, self.live)?,
                 })
             },
             &mut || start.elapsed().as_secs_f64(),
@@ -258,17 +294,35 @@ fn tick(ctx: &Ctx, pin: Option<&str>, native_wrap: bool) -> Result<Value> {
             Err(error) if error.class == "NotPorted" => {
                 let (starts, ends) = end::times(root, at)?;
                 let wrapped = careerbrew_workexec::day_data(root, at.date_naive())?;
-                if at >= ends && careerbrew_projects::truthy(wrapped.get("wrapup")) {
-                    let pages = settings.get("run_pages").and_then(Value::as_bool) != Some(false);
-                    if let Some(result) = clock_end(ctx, pages)? {
+                let late = native_wrap && at >= ends;
+                if at >= ends && (late || careerbrew_projects::truthy(wrapped.get("wrapup"))) {
+                    let started = std::cell::RefCell::new(None);
+                    let first = || {
+                        let done = Wrap::prepare(ctx, at)
+                            .and_then(|wrap| wrap.start(root, at, starts).ok().flatten());
+                        let ok = done.is_some();
+                        *started.borrow_mut() = done;
+                        ok
+                    };
+                    let first: Option<&dyn Fn() -> bool> = if late { Some(&first) } else { None };
+                    if let Some(result) = clock_end(ctx, pages(&settings), first) {
                         if result.code != 0 {
                             return Err(unavailable());
                         }
-                        return Ok(json!({
-                            "phase": "ended", "started": false, "reminded": "", "ended": true,
-                            "wrap_at": careerbrew_workexec::iso_minutes(&starts),
-                            "end_at": careerbrew_workexec::iso_minutes(&ends),
-                        }));
+                        let mut ended = started.take().unwrap_or_else(|| {
+                            json!({
+                                "started": false, "reminded": "",
+                                "wrap_at": careerbrew_workexec::iso_minutes(&starts),
+                                "end_at": careerbrew_workexec::iso_minutes(&ends),
+                            })
+                        });
+                        ended["phase"] = json!("ended");
+                        ended["ended"] = json!(true);
+                        return Ok(ended);
+                    }
+                    // A wrap-up that is saved must not run again in Python.
+                    if started.borrow().is_some() {
+                        return Err(unavailable());
                     }
                 }
                 if native_wrap && at < ends {

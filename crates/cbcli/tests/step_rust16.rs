@@ -634,37 +634,46 @@ fn day_loop_shutdown_matches_python() {
 }
 
 #[test]
-fn day_loop_active_watcher_refuses_before_marking_stopped() {
+fn day_loop_end_stops_a_live_watcher_like_python() {
     strict(NOW);
     const ACTIVE: &str = r#"{"loops":[{"kind":"day-watcher","id":"day-watcher","day":"2026-11-20","started":"2026-11-20T08:30","step":"","stopped":""}]}"#;
-    let home = prepare_setup(&Setup {
+    let mut home = prepare_setup(&Setup {
         id: "active",
         cli: &[],
         files: &[(".plaintext", ""), ("day/loops.json", ACTIVE)],
     });
-    let holder = std::fs::File::create(home.data.join("day/watch.lock")).unwrap();
-    holder.lock().unwrap();
-    let args = ["day", "loop", "end"];
-    let got = observe_current(&home, &args, &Side::Native);
-    assert_eq!(got.code, Some(64));
-    assert!(got.stdout.is_empty() && got.events.is_empty(), "{got:?}");
-    let loops = home.data.join("day/loops.json");
-    let watcher = home.data.join("day/watch.json");
-    assert_eq!(std::fs::read_to_string(&loops).unwrap(), ACTIVE);
-    assert!(!watcher.exists());
-
-    // Let the live watcher release the lock. The legacy path still has to
-    // stop the registered loop, update the watcher state and report success.
-    drop(holder);
-    let python = observe_current(&home, &args, &Side::Python);
-    assert_eq!(python.code, Some(0), "{python:?}");
-    let load =
-        |path| serde_json::from_slice::<serde_json::Value>(&std::fs::read(path).unwrap()).unwrap();
-    assert!(load(loops)["loops"][0]["stopped"]
-        .as_str()
-        .unwrap()
-        .starts_with("2026-11-20T09:00"));
-    assert_eq!(load(watcher)["state"], "off");
+    with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent");
+    let measure = |side| {
+        restore(&home);
+        let looping = watcher_loop(&home.data);
+        let holder = std::fs::File::create(home.data.join("day/watch.lock")).unwrap();
+        holder.lock().unwrap();
+        let watch = home.data.join("day/watch.json");
+        std::fs::write(&watch, r#"{"state":"on"}"#).unwrap();
+        // Like a watcher, give the lock up once the state says off.
+        let state = watch.clone();
+        let watcher = std::thread::spawn(move || {
+            let _holder = holder;
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            while std::time::Instant::now() < until {
+                if std::fs::read_to_string(&state).is_ok_and(|text| text.contains("off")) {
+                    return true;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            false
+        });
+        let got = observe_current(&home, &["day", "loop", "end"], &side);
+        assert!(watcher.join().unwrap(), "{got:?}");
+        assert_signalled(looping);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        let load = |path: &std::path::Path| {
+            serde_json::from_slice::<serde_json::Value>(&std::fs::read(path).unwrap()).unwrap()
+        };
+        let loops = load(&home.data.join("day/loops.json"));
+        (got.stdout, loops, load(&watch))
+    };
+    assert_eq!(measure(Side::Native), measure(Side::Python));
 }
 
 #[test]
@@ -1190,6 +1199,7 @@ fn assert_due_wrap(
     cli: &'static [&'static [&'static str]],
     settings: &'static str,
     reminded: &str,
+    ends: usize,
 ) {
     strict(NOW);
     let mut home = prepare_setup(&Setup {
@@ -1235,7 +1245,7 @@ fn assert_due_wrap(
             (output["wrap_up"].clone(), events)
         };
         let (first, once) = pass(true);
-        assert_eq!(once.len(), 1);
+        assert_eq!(once.len(), ends);
         assert_eq!(first["reminded"], reminded);
         assert_eq!(first["sessions"], serde_json::json!(["agent1"]));
         assert_eq!(
@@ -1271,6 +1281,19 @@ fn day_loop_writes_a_due_handoff_once_with_reminders_off() {
         &[],
         "timezone: Etc/UTC\nnotify_events: false\n",
         "off",
+        1,
+    );
+}
+
+#[test]
+fn day_loop_wraps_and_ends_on_a_first_pass_after_the_end_time() {
+    // The saved wrap time is 08:50, so five minutes of wrap end at 08:55.
+    assert_due_wrap(
+        "due-ended-wrap",
+        &[],
+        "timezone: Etc/UTC\nnotify_events: false\nrun_pages: false\nwork_wrap_minutes: 5\n",
+        "off",
+        2,
     );
 }
 
@@ -1281,6 +1304,7 @@ fn day_loop_reminds_once_when_a_due_wrap_has_reminders_on() {
         &[],
         "timezone: Etc/UTC\nnotify_events: true\nnotify_backend: terminal-notifier\nnotify_quiet_hours: ''\n",
         "sent",
+        1,
     );
 }
 
@@ -1291,6 +1315,7 @@ fn day_loop_wraps_with_team_work_hours() {
         &[&["plugin", "add", "tests/fixtures/plugin-1249-team"]],
         "timezone: Etc/UTC\nnotify_events: false\nselected_team: sample\n",
         "off",
+        1,
     );
 }
 
@@ -1333,6 +1358,11 @@ fn day_loop_ends_a_wrapped_day_with_a_running_watcher() {
 }
 
 #[test]
+fn day_loop_ends_a_wrapped_day_while_the_live_feed_runs() {
+    assert_clock_end(ClockEndHome::RunningFeed);
+}
+
+#[test]
 fn day_loop_ends_a_wrapped_day_with_a_configured_cycle() {
     assert_clock_end(ClockEndHome::ConfiguredCycle);
 }
@@ -1341,7 +1371,35 @@ fn day_loop_ends_a_wrapped_day_with_a_configured_cycle() {
 enum ClockEndHome {
     Empty,
     RunningWatcher,
+    RunningFeed,
     ConfiguredCycle,
+}
+
+/// A stand-in watcher loop: it holds the loop file's lock and ends on SIGTERM.
+fn watcher_loop(data: &std::path::Path) -> (std::fs::File, std::process::Child) {
+    use std::io::{BufRead, Write};
+    let mut child = std::process::Command::new("/bin/sh")
+        .args(["-c", "trap 'exit 0' TERM; echo ready; read x; exit 3"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut ready = String::new();
+    std::io::BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut ready)
+        .unwrap();
+    assert_eq!(ready, "ready\n");
+    let mut lock = std::fs::File::create(data.join("day/watch.loop.lock")).unwrap();
+    write!(lock, "{}", child.id()).unwrap();
+    lock.lock().unwrap();
+    (lock, child)
+}
+
+/// The loop got SIGTERM. Without one it ends on the closed input with 3.
+fn assert_signalled((lock, mut child): (std::fs::File, std::process::Child)) {
+    drop(child.stdin.take());
+    assert_eq!(child.wait().unwrap().code(), Some(0));
+    drop(lock);
 }
 
 fn assert_clock_end(fixture: ClockEndHome) {
@@ -1360,8 +1418,10 @@ fn assert_clock_end(fixture: ClockEndHome) {
         ],
     });
     match fixture {
-        ClockEndHome::Empty => with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent"),
-        ClockEndHome::RunningWatcher => {}
+        ClockEndHome::Empty | ClockEndHome::RunningWatcher => {
+            with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent")
+        }
+        ClockEndHome::RunningFeed => {}
         ClockEndHome::ConfiguredCycle => {
             // A watch cycle is supported by the pass, but the end planner
             // does not accept a cycle in its work step settings.
@@ -1372,9 +1432,25 @@ fn assert_clock_end(fixture: ClockEndHome) {
             .unwrap();
         }
     }
+    if fixture == ClockEndHome::RunningFeed {
+        let work = home._dir.path().join("snap/data/work");
+        std::fs::create_dir_all(work.join("live")).unwrap();
+        std::fs::write(
+            work.join("live-sources.yaml"),
+            "sources:\n- name: chat\n  kind: chat\n  adapter: file\n  inbox: /nonexistent/synthetic-inbox.json\n",
+        )
+        .unwrap();
+        std::fs::write(
+            work.join("live/state.json"),
+            r#"{"running":true,"cycles":0,"cursors":{},"seen":{}}"#,
+        )
+        .unwrap();
+        with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent");
+    }
     let measure = |side| {
         restore(&home);
         let watch_state = home.data.join("day/watch.json");
+        let looping = watcher_running.then(|| watcher_loop(&home.data));
         let watcher = watcher_running.then(|| {
             // An older watcher holds the lifetime lock and reads the stop
             // state. Stand in for that watcher without signalling a process.
@@ -1399,11 +1475,17 @@ fn assert_clock_end(fixture: ClockEndHome) {
         let args = &["day", "loop", "pass", "--json"];
         let got = observe_current(&home, args, &side);
         let stopped = watcher.map(|handle| handle.join().unwrap());
-        assert_eq!(got.code, Some(1), "{got:?}");
         assert_eq!(stopped, watcher_running.then_some(true));
+        if let Some(looping) = looping {
+            assert_signalled(looping);
+        }
         let output: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
-        assert_eq!(output["live"]["status"], "failed");
-        assert_eq!(output["wrap_up"]["ended"], true);
+        // A running feed reports what its cycle found; a stopped one is failed.
+        if fixture != ClockEndHome::RunningFeed {
+            assert_eq!(got.code, Some(1), "{got:?}");
+            assert_eq!(output["live"]["status"], "failed");
+        }
+        assert_eq!(output["wrap_up"]["ended"], true, "{got:?}");
         let path = home.data.join("day/work-2026-11-20.json");
         let saved = |name| std::fs::read_to_string(home.data.join(name)).unwrap();
         let first = std::fs::read_to_string(&path).unwrap();
@@ -1429,8 +1511,17 @@ fn assert_clock_end(fixture: ClockEndHome) {
                 .unwrap();
             assert_eq!(watcher["stopped"], "2026-11-20T09:00+00:00");
         }
+        let feed = (fixture == ClockEndHome::RunningFeed).then(|| {
+            let state: serde_json::Value =
+                serde_json::from_str(&saved("work/live/state.json")).unwrap();
+            assert_eq!(state["running"], false);
+            (
+                got.code,
+                output["live"]["status"].clone(),
+                state["cycles"].clone(),
+            )
+        });
         let repeat = observe_current(&home, args, &side);
-        assert_eq!(repeat.code, Some(1), "{repeat:?}");
         let events: Vec<_> = repeat
             .events
             .into_iter()
@@ -1445,6 +1536,7 @@ fn assert_clock_end(fixture: ClockEndHome) {
             output["wrap_up"].clone(),
             events,
             watcher_running.then(|| std::fs::read_to_string(watch_state).unwrap()),
+            feed,
         )
     };
     assert_eq!(measure(Side::Native), measure(Side::Python));

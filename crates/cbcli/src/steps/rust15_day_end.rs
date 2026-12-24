@@ -72,6 +72,10 @@ pub(super) fn clock_loop_file(rel: &str) -> bool {
         rel,
         "day/loops.json" | "day/.loops.json.lock" | "day/.loop.lock" | "day/watch.lock"
     ) || careerbrew_workexec::watch::is_loop_file(rel)
+        // A live feed that ran today left its records.
+        || rel == "work/live-sources.yaml"
+        || rel.starts_with("work/live/")
+        || rel.starts_with("work/feed/")
 }
 
 fn shell(words: &[&str]) -> String {
@@ -361,34 +365,35 @@ pub(super) fn plugin_ladders_ok() -> bool {
 }
 
 pub(super) fn first_end(args: &Parsed, ctx: &Ctx, pages: bool) -> Option<Outcome> {
-    run_end(ctx, pages, args.flag("json"), false)
+    run_end(ctx, pages, args.flag("json"), EndBy::Owner)
+}
+
+/// Who ends the day. `Check` makes every check of an end by clock and writes
+/// nothing of the day.
+enum EndBy<'a> {
+    Owner,
+    Check,
+    Clock(Option<&'a dyn Fn() -> bool>),
 }
 
 /// The pass already owns its receipt. When native end declines before saving,
-/// let the caller run just the legacy tick.
+/// let the caller run just the legacy tick. `first` is a wrap-up that is still
+/// due: it runs after every check and before the end is claimed.
 pub(in crate::steps) fn clock_end(
     ctx: &Ctx,
     pages: bool,
-) -> careerbrew_workexec::Result<Option<Outcome>> {
-    let failed = || careerbrew_workexec::error("WatchError", "could not finish the day");
-    let running = careerbrew_workexec::watch::status(&ctx.root)?;
-    if running["running"]
-        .as_array()
-        .ok_or_else(failed)?
-        .iter()
-        .any(|loop_| {
-            matches!(
-                loop_.get("kind").and_then(Value::as_str),
-                Some("live-feed" | "day-watcher")
-            )
-        })
-    {
-        return Ok(None);
-    }
-    Ok(run_end(ctx, pages, false, true))
+    first: Option<&dyn Fn() -> bool>,
+) -> Option<Outcome> {
+    run_end(ctx, pages, false, EndBy::Clock(first))
 }
 
-fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Outcome> {
+/// True when an end by clock can run natively from the records as they are.
+pub(in crate::steps) fn clock_end_ready(ctx: &Ctx, pages: bool) -> bool {
+    run_end(ctx, pages, false, EndBy::Check).is_some()
+}
+
+fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome> {
+    let by_clock = !matches!(by, EndBy::Owner);
     let root = ctx.root.as_path();
     let terms = ctx.say_terms()?;
     let wall = wall_now(ctx)?;
@@ -459,6 +464,7 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Out
     super::ask_sessions(root)?;
     super::read_json(root, "day/loops.json")?;
     careerbrew_workexec::watch::status(root).ok()?;
+    careerbrew_workexec::watch::can_end_loops(root).ok()?;
     let outcomes = careerbrew_workexec::end::step_outcomes(&rows);
     let items = handoff_items(ctx, day)?;
     let kept = handoff::load(root, day).ok()?;
@@ -476,6 +482,7 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Out
     let slack_source = sources.iter().any(|(_, source)| is_kind(source, "slack"));
     let refresh_started = Arc::new(AtomicBool::new(false));
     let mut claim_failed = false;
+    let mut checked = false;
     let check = |saved: &daylog::Saved| {
         let workday = |date| daylog::is_workday(&saved.work_days, date);
         let settings = pm_report::Settings {
@@ -490,7 +497,19 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Out
         if !pm_checks::plain_text(pm.answer["body"].as_str()?) {
             return None;
         }
-        // The first write of the run. A second caller finds `end` and leaves it.
+        match by {
+            EndBy::Check => {
+                checked = true;
+                return None;
+            }
+            // The wrap-up is the first write of the run.
+            EndBy::Clock(Some(first)) if !first() => {
+                claim_failed = true;
+                return None;
+            }
+            _ => {}
+        }
+        // A second caller finds `end` and leaves it.
         let claimed = if by_clock {
             match careerbrew_workexec::end::claim_clock_end(root, now) {
                 Ok(claimed) => claimed,
@@ -544,6 +563,9 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Out
         &file_ok,
         check,
     );
+    if matches!(by, EndBy::Check) {
+        return checked.then(|| crate::steps::rust16::fail("", "US-106"));
+    }
     if claim_failed || (saved.is_none() && refresh_started.load(Ordering::Relaxed)) {
         return failed();
     }

@@ -1127,6 +1127,101 @@ pub(super) fn configured_review(args: &Parsed, ctx: &Ctx, terms: &[String]) -> O
     })
 }
 
+/// What a running feed's cycle needs.
+pub(in crate::steps) struct LiveReady {
+    pub(in crate::steps) sources: Vec<serde_json::Value>,
+    pub(in crate::steps) show: bool,
+}
+
+/// Every check of a running feed's cycle. None of them writes.
+pub(in crate::steps) fn live_ready(ctx: &Ctx, terms: &[String]) -> Option<LiveReady> {
+    use careerbrew_live::live;
+    if !event_version_ok() {
+        return None;
+    }
+    let root = &ctx.root;
+    let state = read_json(root, "work/live/state.json")?;
+    let sources = live::sources(root).ok()?;
+    let show = ctx.shows_business()?;
+    if (show && !super::unowned::utf8_stdout())
+        || terms.iter().any(|term| term.contains('\n'))
+        || !plain(&state)
+        || sources.is_empty()
+    {
+        return None;
+    }
+    if show
+        && matches!(
+            careerbrew_sources::transport::Transport::from_env(),
+            careerbrew_sources::transport::Transport::Network { .. }
+        )
+        && careerbrew_live::setting_bool(root, "live_open_links", false).ok()?
+    {
+        return None;
+    }
+    if !absent(root, "work/standup.json") {
+        let raw = read_json(root, "work/standup.json")?;
+        match get(&raw, "rows") {
+            None | Some(Canon::Null) => {}
+            Some(Canon::List(rows)) if rows.is_empty() => {}
+            Some(Canon::List(_)) => {
+                careerbrew_day::standup::load_rows(root)?;
+                careerbrew_day::standup::view(root)?;
+            }
+            _ => return None,
+        }
+    }
+    // The adapter is called only once. A failed cycle may
+    // have already stored events or advanced a receipt.
+    if sources
+        .iter()
+        .any(|source| source["adapter"] == "connector")
+        && careerbrew_sources::transport::Transport::from_env().requires_proxy_handoff()
+    {
+        return None;
+    }
+    super::rust09::populated::ready_for_live(ctx)?;
+    Some(LiveReady { sources, show })
+}
+
+/// One locked cycle of a running feed. Call it once: a failed cycle may have
+/// already stored events or advanced a receipt.
+pub(in crate::steps) fn run_live(
+    ctx: &Ctx,
+    terms: &[String],
+    show: bool,
+) -> careerbrew_live::Result<serde_json::Value> {
+    use careerbrew_live::live;
+    let root = &ctx.root;
+    let ingest = super::rust09::populated::Ingest(root);
+    let publish = |state: &mut serde_json::Value, new: &[serde_json::Value]| {
+        if absent(root, "work/standup.json") {
+            return serde_json::json!({"status": "skipped", "reason": "no rows"});
+        }
+        match careerbrew_day::standup::live_due(root, state, new) {
+            Some(Some(reason)) => {
+                if let Some(rows) = super::rust18::publish_live_standup(ctx, terms) {
+                    state["standup_at"] = serde_json::Value::from(careerbrew_live::stamp());
+                    return serde_json::json!({"status": "published", "rows": rows, "reason": reason});
+                }
+            }
+            Some(None) => return live::standup(root, state, new),
+            None => {}
+        }
+        let _ = careerbrew_live::emit(
+            root,
+            "work.live.error",
+            vec![
+                ("source_kind", Canon::Str("standup".into())),
+                ("error", Canon::Str("StandupError".into())),
+                ("story", Canon::Str("us-97".into())),
+            ],
+        );
+        serde_json::json!({"status": "failed", "error": "StandupError"})
+    };
+    live::cycle_with_publish(root, show, &ingest, publish)
+}
+
 /// A running feed uses the same locked cycle and health path as the domain
 /// adapter. When stopped, keep the existing lock and diagnostic.
 fn live_cycle(ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
@@ -1137,123 +1232,51 @@ fn live_cycle(ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let state = read_json(root, "work/live/state.json")?;
     match &state {
         Canon::Null => {}
-        Canon::Map(_) => {
-            match get(&state, "running") {
-                Some(Canon::Bool(true)) => {
-                    use careerbrew_live::{cli, live};
-                    let sources = live::sources(root).ok()?;
-                    let show = ctx.shows_business()?;
-                    if (show && !super::unowned::utf8_stdout())
-                        || terms.iter().any(|term| term.contains('\n'))
-                        || !plain(&state)
-                        || sources.is_empty()
-                    {
-                        return None;
-                    }
-                    if show
-                        && matches!(
-                            careerbrew_sources::transport::Transport::from_env(),
-                            careerbrew_sources::transport::Transport::Network { .. }
-                        )
-                        && careerbrew_live::setting_bool(root, "live_open_links", false).ok()?
-                    {
-                        return None;
-                    }
-                    if !absent(root, "work/standup.json") {
-                        let raw = read_json(root, "work/standup.json")?;
-                        match get(&raw, "rows") {
-                            None | Some(Canon::Null) => {}
-                            Some(Canon::List(rows)) if rows.is_empty() => {}
-                            Some(Canon::List(_)) => {
-                                careerbrew_day::standup::load_rows(root)?;
-                                careerbrew_day::standup::view(root)?;
-                            }
-                            _ => return None,
-                        }
-                    }
-                    // The adapter is called only once. A failed cycle may
-                    // have already stored events or advanced a receipt.
-                    if sources
-                        .iter()
-                        .any(|source| source["adapter"] == "connector")
-                        && careerbrew_sources::transport::Transport::from_env()
-                            .requires_proxy_handoff()
-                    {
-                        return None;
-                    }
-                    super::rust09::populated::ready_for_live(ctx)?;
-                    let ingest = super::rust09::populated::Ingest(root);
-                    let publish = |state: &mut serde_json::Value, new: &[serde_json::Value]| {
-                        if absent(root, "work/standup.json") {
-                            return serde_json::json!({"status": "skipped", "reason": "no rows"});
-                        }
-                        match careerbrew_day::standup::live_due(root, state, new) {
-                            Some(Some(reason)) => {
-                                if let Some(rows) = super::rust18::publish_live_standup(ctx, terms)
-                                {
-                                    state["standup_at"] =
-                                        serde_json::Value::from(careerbrew_live::stamp());
-                                    return serde_json::json!({"status": "published", "rows": rows, "reason": reason});
+        Canon::Map(_) => match get(&state, "running") {
+            Some(Canon::Bool(true)) => {
+                use careerbrew_live::cli;
+                let LiveReady { sources, show } = live_ready(ctx, terms)?;
+                return Some(match run_live(ctx, terms, show) {
+                    Ok(rec) => {
+                        let feed = if show
+                            && rec["followups"]
+                                .as_array()
+                                .is_some_and(|rows| !rows.is_empty())
+                        {
+                            match careerbrew_feed::feed::load(root) {
+                                Ok(rows) => rows,
+                                Err(error) => {
+                                    return Some(cli_error(
+                                        ctx,
+                                        "work.live",
+                                        &error.class.to_ascii_lowercase(),
+                                        &error.message,
+                                    ))
                                 }
                             }
-                            Some(None) => return live::standup(root, state, new),
-                            None => {}
+                        } else {
+                            Vec::new()
+                        };
+                        let (code, stdout) =
+                            cli::cycle_output_with_view(&rec, &sources, show, &feed);
+                        Outcome {
+                            code,
+                            stdout,
+                            stderr: String::new(),
+                            emit_event: true,
                         }
-                        let _ = careerbrew_live::emit(
-                            root,
-                            "work.live.error",
-                            vec![
-                                ("source_kind", Canon::Str("standup".into())),
-                                ("error", Canon::Str("StandupError".into())),
-                                ("story", Canon::Str("us-97".into())),
-                            ],
-                        );
-                        serde_json::json!({"status": "failed", "error": "StandupError"})
-                    };
-                    return Some(
-                        match live::cycle_with_publish(root, show, &ingest, publish) {
-                            Ok(rec) => {
-                                let feed = if show
-                                    && rec["followups"]
-                                        .as_array()
-                                        .is_some_and(|rows| !rows.is_empty())
-                                {
-                                    match careerbrew_feed::feed::load(root) {
-                                        Ok(rows) => rows,
-                                        Err(error) => {
-                                            return Some(cli_error(
-                                                ctx,
-                                                "work.live",
-                                                &error.class.to_ascii_lowercase(),
-                                                &error.message,
-                                            ))
-                                        }
-                                    }
-                                } else {
-                                    Vec::new()
-                                };
-                                let (code, stdout) =
-                                    cli::cycle_output_with_view(&rec, &sources, show, &feed);
-                                Outcome {
-                                    code,
-                                    stdout,
-                                    stderr: String::new(),
-                                    emit_event: true,
-                                }
-                            }
-                            Err(error) => cli_error(
-                                ctx,
-                                "work.live",
-                                &error.class.to_ascii_lowercase(),
-                                &error.message,
-                            ),
-                        },
-                    );
-                }
-                None | Some(Canon::Null) | Some(Canon::Bool(false)) => {}
-                _ => return None,
+                    }
+                    Err(error) => cli_error(
+                        ctx,
+                        "work.live",
+                        &error.class.to_ascii_lowercase(),
+                        &error.message,
+                    ),
+                });
             }
-        }
+            None | Some(Canon::Null) | Some(Canon::Bool(false)) => {}
+            _ => return None,
+        },
         _ => return None,
     }
     let dir = root.join("work/live");

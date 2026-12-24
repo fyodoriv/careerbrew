@@ -1291,7 +1291,7 @@ fn loop_end(args: &Parsed, root: &Path, settings: &Value, terms: &[String]) -> O
     // Only a pre-write refusal can replay shutdown on Python.
     let result = match watch::end_loops_checked(root, validate) {
         Ok(value) => value,
-        Err(e) if matches!(e.class, "NotPorted" | "SessionError" | "WatcherBusy") => return None,
+        Err(e) if matches!(e.class, "NotPorted" | "SessionError") => return None,
         Err(_) => {
             let failed = fail("could not finish loop shutdown", "US-103");
             return super::said(failed, terms, Said::One);
