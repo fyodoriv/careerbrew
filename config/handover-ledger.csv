@@ -1,5 +1,5 @@
 command,input,where,class,decision,issue
-day.end,"Repeated day end on an ended day while a grow goal is set, which saves the counts again",crates/cbcli/src/steps/rust15.rs::day_end,normal,port,#1835
+day.end,"Day end, first or repeated, while goals.yaml or work/tasks.yaml holds records, such as a grow goal",crates/cbcli/src/steps/rust15.rs::day_end;crates/cbcli/src/steps/rust15_day_end.rs::first_end,normal,port,#1835
 *,A terminal or installed plugin supplies the business visibility policy,crates/cbcli/src/steps/mod.rs::business_visibility;crates/cbcli/src/steps/mod.rs::terminal_write,normal,done,#1943
 *,"The installed plugin policy cannot be read, so refresh or reinstall the plugin.",crates/cbcli/src/steps/mod.rs::business_visibility,rare,refuse,
 *,"The machine file holds an unknown role, so set the role again with careerbrew machine set.",crates/cbcli/src/steps/mod.rs::terminal_write,rare,refuse,
