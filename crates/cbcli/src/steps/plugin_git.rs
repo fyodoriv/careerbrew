@@ -187,9 +187,9 @@ fn git_available(source: &str) -> Option<()> {
         return None;
     }
     let protocol = remote_protocol(source)?;
-    if !matches!(protocol, "file" | "https" | "ssh")
-        || std::env::var("GIT_ALLOW_PROTOCOL")
-            .is_ok_and(|allowed| !allowed.split(':').any(|item| item == protocol))
+    // A plain clone takes any transport, under git's own protocol policy.
+    if std::env::var("GIT_ALLOW_PROTOCOL")
+        .is_ok_and(|allowed| !allowed.split(':').any(|item| item == protocol))
     {
         return None;
     }
@@ -244,6 +244,10 @@ fn prepare_checkout(
 ) -> Option<Result<Checkout, String>> {
     git_available(source)?;
     if let Some(release) = release {
+        // Python fetches a release only over these three transports.
+        if !matches!(remote_protocol(source)?, "file" | "https" | "ssh") {
+            return Some(Err(VERIFY_ERROR.into()));
+        }
         let signer = release.signer;
         let public_key = signer.split_once(' ').is_some_and(|(kind, _)| {
             kind.starts_with("ssh-") || kind.starts_with("ecdsa-") || kind.starts_with("sk-")

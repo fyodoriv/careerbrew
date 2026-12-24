@@ -1660,3 +1660,30 @@ fn unicode_folder_version_and_settings_are_added_like_python() {
         "unicode add"
     ));
 }
+
+#[test]
+fn another_transport_is_cloned_or_refused_like_python() {
+    let h = home();
+    let release = [
+        "plugin",
+        "add",
+        "http://127.0.0.1:1/demo.git@v1",
+        "--signer",
+        "ssh-ed25519 AAAA",
+    ];
+    assert!(assert_same(&h, &release, true, "release over http"));
+    // The clone names its own temporary folder, so compare without that line.
+    let clone = ["plugin", "add", "git://127.0.0.1:1/demo.git"];
+    let outcome = |side: &Side| {
+        restore(&h);
+        let done = observe_current(&h, &clone, side);
+        let lines = done
+            .stdout
+            .lines()
+            .filter(|line| !line.contains("Cloning into"))
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
+        (done.code, lines)
+    };
+    assert_eq!(outcome(&Side::Native), outcome(&Side::Python));
+}
