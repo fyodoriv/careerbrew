@@ -1198,15 +1198,23 @@ fn import_notion_check_matches_python() {
         "import.notion check redaction",
     );
     let mut locked = with(&[]);
-    locked.extend([PLAIN, ("plugins.lock.json", "{\"plugins\": {}}")]);
-    refuses(
-        &Setup {
-            id: "notion-plugins",
-            cli: &[],
-            files: Box::leak(locked.into_boxed_slice()),
-        },
+    locked.push(PLAIN);
+    let plugged = prepare_setup(&Setup {
+        id: "notion-plugins",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: Box::leak(locked.into_boxed_slice()),
+    });
+    assert_same(
+        &plugged,
         &["import", "notion", "--check"],
-        "import.notion check with a plugin lock",
+        true,
+        "import.notion check with a plugin",
+    );
+    assert_same(
+        &plugged,
+        &["import", "notion"],
+        true,
+        "import.notion with a plugin",
     );
     // Negative control: a count of `true` equals 1 in Python's compare.
     let mut truthy = with(&[(

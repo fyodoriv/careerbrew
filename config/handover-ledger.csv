@@ -160,7 +160,8 @@ exercises.list;exercises.check;exercises.submit;exercises.sync,"The exercise cat
 goals.set;goals.add-long-term;goals.show,Goal updates on the agent path and goal views with supported configured scope,crates/cbcli/src/steps/rust21.rs::run,normal,port,#1836
 import.notion,Existing reimport state or interrupted write needs to preserve earlier cards,crates/cbcli/src/steps/rust20_import.rs::run,state,done,#1941
 import.notion,"A file the import keeps is damaged, so repair the file under jobs/, work/ or prep/ and import again.",crates/cbcli/src/steps/rust20_import.rs::run,rare,refuse,
-import.notion,Notion bundle format produced by supported export,crates/cbcli/src/steps/rust20_import.rs::run,normal,port,#1836
+import.notion,Notion bundle format produced by supported export,crates/cbcli/src/steps/rust20_import.rs::run,normal,done,#1941
+import.notion,"A line of the import summary names a sensitive term, so rename that job stage in Notion and export again.",crates/cbcli/src/steps/rust20_import.rs::run,rare,refuse,
 import.notion,"The Notion import has damaged or ambiguous fields, so export it again.",crates/cbcli/src/steps/rust20_import.rs::run,rare,refuse,
 indie.bet;indie.decide;indie.measure;indie.end,Reading a real bet or recording progress and measurements,crates/cbcli/src/steps/rust25.rs::run,normal,port,#1837
 indie.bets,A saved measurement history contains an undo marker without a date or status,crates/cbcli/src/steps/rust25.rs::early_readings;crates/cbcli/src/steps/rust25.rs::indie_bets,normal,port,#1837

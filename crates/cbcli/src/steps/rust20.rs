@@ -2336,13 +2336,10 @@ fn import_notion(args: &Parsed, files: &Files, ctx: &Ctx) -> Option<Outcome> {
     ok(format!("{line}\n"), i32::from(have != want))
 }
 
-/// The private terms these lines are checked against, from the shared reader.
-/// A plugin lock refuses: this module reads no other part of a plugin.
+/// The terms the printed lines of `import notion` are checked against,
+/// installed plugins included.
 fn print_terms(files: &Files) -> Option<Vec<String>> {
-    if files.root.join("plugins.lock.json").exists() {
-        return None;
-    }
-    careerbrew_setup::redaction::sensitive_terms(&files.root, &[])
+    crate::say_terms(&files.root)
 }
 
 // ---------- cards grade (rust-28d) ----------
