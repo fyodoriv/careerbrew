@@ -4,6 +4,10 @@
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
+// Only `fixture_command` is used here.
+#[allow(dead_code)]
+#[path = "common/seed.rs"]
+mod seed;
 use common::{assert_refused, strict, Setup};
 use oracle::{assert_same, prepare_setup};
 
@@ -847,6 +851,111 @@ fn goals_set_matches_python() {
         "goals.set redaction",
     );
 }
+
+/// One run with these lines on stdin: what it printed, its exit code and the
+/// attempts it saved.
+fn typed(
+    home: &common::Home,
+    args: &[&str],
+    input: &str,
+    side: &common::Side,
+) -> (common::Observed, usize) {
+    let path = home._dir.path().join("typed-input");
+    let probe = || {
+        common::restore(home);
+        std::fs::write(&path, input).unwrap();
+        let file = std::fs::File::open(&path).unwrap();
+        let seen = if matches!(side, common::Side::Python) {
+            let mut command = seed::fixture_command(home, args, 0);
+            command.stdin(file);
+            common::observation(home, command.output().unwrap())
+        } else {
+            common::observe_configured(home, args, side, |command| {
+                command.stdin(file);
+            })
+        };
+        let attempts = std::fs::read_to_string(home.data.join("tutor/attempts.jsonl"))
+            .unwrap_or_default()
+            .lines()
+            .count();
+        serde_json::json!({"input":input,"observed":oracle::result(&seen),"attempts":attempts})
+    };
+    let value = if matches!(side, common::Side::Python) {
+        oracle::answer(
+            &format!("typed/{}", oracle::next_case()),
+            oracle::start(home, args),
+            probe,
+        )
+    } else {
+        probe()
+    };
+    assert_eq!(value["input"], serde_json::json!(input));
+    let mut seen = oracle::observed(value["observed"].clone());
+    seen.files.clear();
+    (seen, value["attempts"].as_u64().unwrap() as usize)
+}
+
+#[test]
+fn drill_session_grades_typed_answers_as_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "drill-session-typed",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    // Criteria lines past the rubric are never read: the count is one.
+    let full = format!("\n{}", "y\n".repeat(20));
+    for (input, saved) in [
+        (full.as_str(), 1),
+        ("q\n", 0),
+        ("\nn\nQ\n", 0),
+        ("\ny\n", 0),
+    ] {
+        let args = ["drill", "session", "--count", "1"];
+        let python = typed(&home, &args, input, &common::Side::Python);
+        let native = typed(&home, &args, input, &common::Side::Native);
+        assert_eq!(native.1, saved, "{input:?}");
+        assert_eq!(python, native, "{input:?}");
+    }
+}
+
+#[test]
+fn a_repeat_grade_and_an_ai_goal_match_python() {
+    strict(NOW);
+    let graded = prepare_setup(&Setup {
+        id: "drill-answer-again",
+        cli: &[&[
+            "drill",
+            "answer",
+            "arrays-two-pointers-1",
+            "--met",
+            "clarify",
+            "--seconds",
+            "5",
+        ]],
+        files: &[PLAIN],
+    });
+    // Nothing met is "again": its interval has no random fuzz.
+    assert_same(
+        &graded,
+        &["drill", "answer", "arrays-two-pointers-1", "--seconds", "0"],
+        true,
+        "drill.answer second grade",
+    );
+    let ai = prepare_setup(&Setup {
+        id: "drill-answer-ai",
+        cli: &[],
+        files: &[PLAIN, ("goals.yaml", AI_DRILL_GOAL)],
+    });
+    assert_same(
+        &ai,
+        &["drill", "answer", "arrays-two-pointers-1", "--seconds", "0"],
+        true,
+        "drill.answer with an AI goal",
+    );
+}
+
+const AI_DRILL_GOAL: &str = "queue:\n- id: ai\n  kind: interview\n  title: AI loop\n  date: '2026-11-30'\n  topics:\n  - ai engineering\n  minutes_per_day: 30\n";
 
 #[test]
 fn drill_answer_matches_python() {

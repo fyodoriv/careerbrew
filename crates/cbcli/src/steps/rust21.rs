@@ -82,9 +82,6 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if name == "drill.session" && ctx.team_defaults_present() {
-        return None;
-    }
     // Every line prints through `say`. The terms are read before any write.
     let terms = ctx.say_terms()?;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
@@ -1379,12 +1376,6 @@ fn drill_answer(
         .collect();
     // `record` reads the clock first.
     today(vault)?;
-    // A goal with the AI engineering topic picks its drill topics in Python.
-    if upcoming_goal(vault)?
-        .is_some_and(|goal| format!("{:?}", goal.raw).contains("\"ai engineering\""))
-    {
-        return None;
-    }
     let repo = repo()?;
     let items = drill_items(&repo, vault)?;
     let Some((_, item)) = items.iter().find(|(id, _)| id == item_id) else {
@@ -1410,10 +1401,13 @@ fn drill_answer(
         .into_iter()
         .collect();
     if bad.is_empty() {
-        if ctx.plugins_present() || ids.is_empty() || text(item, "origin")? != "base" {
+        if ids.is_empty() {
             return None;
         }
-        return first_grade(vault, terms, &repo, item_id, &met, args.int("seconds"));
+        return match grade(vault, &repo, item_id, &met, args.int("seconds"))? {
+            Ok(lines) => ok(grade_feedback(&lines, terms), 0),
+            Err(()) => ok(super::say_text(UNFINISHED, terms), 1),
+        };
     }
     let message = format!(
         "unknown criteria {}; this rubric has {}",
@@ -1428,36 +1422,19 @@ fn drill_answer(
     )
 }
 
-/// Only add a new card to a schedule that the tutor can read back intact.
-/// The tutor writes the card before it appends the attempt and readiness.
-/// Once recording starts an error must never trigger a second writer.
-fn first_grade(
-    vault: &careerbrew_vault::transfer::Context,
-    terms: &[String],
-    repo: &Path,
-    item: &str,
-    met: &[String],
-    seconds: Option<i64>,
-) -> Option<Outcome> {
+const UNFINISHED: &str =
+    "error: could not finish the grade. Check drill progress before trying again.";
+
+/// Every record a grade reads is one the tutor can read back intact. It
+/// writes nothing.
+fn grade_ready(vault: &careerbrew_vault::transfer::Context, repo: &Path) -> Option<()> {
     use careerbrew_tutor::{engine, fsrs};
-    use voice::{Practice, TutorPractice};
 
     if repo != careerbrew_voice::repo_root() || careerbrew_voice::data_root().ok()? != vault.root {
         return None;
     }
     zone_valid(vault)?;
-    let root = &vault.root;
-    let dir = root.join("tutor");
-    if !grade_paths(&dir) {
-        return None;
-    }
-    let practice = TutorPractice::open().ok()?;
-    if !practice.items().ok()?.contains_key(item) {
-        return None;
-    }
-    // A different process may have graded this item while we waited.
-    // Check the current schedule before creating a key or writing any row.
-    let schedule = engine::lock_schedule(root).ok()?;
+    let dir = vault.root.join("tutor");
     if !grade_paths(&dir) {
         return None;
     }
@@ -1469,8 +1446,7 @@ fn first_grade(
         return None;
     }
     let snapshot = careerbrew_setup::value::from_canon(&raw);
-    let cards = engine::cards_from_json(&snapshot).ok()?;
-    if cards.contains_key(item) || fsrs::states_json(&cards) != snapshot {
+    if fsrs::states_json(&engine::cards_from_json(&snapshot).ok()?) != snapshot {
         return None;
     }
     let attempts = store.read_jsonl(&dir.join("attempts.jsonl"), false).ok()?;
@@ -1478,22 +1454,38 @@ fn first_grade(
         return None;
     }
     store.read_jsonl(&dir.join("readiness.jsonl"), false).ok()?;
-    store.prepare_write_key().ok()?;
+    Some(())
+}
+
+/// Record one self-grade. None refuses before any write; `Err` is a grade
+/// that stopped part way, which a second writer must never repeat.
+fn grade(
+    vault: &careerbrew_vault::transfer::Context,
+    repo: &Path,
+    item: &str,
+    met: &[String],
+    seconds: Option<i64>,
+) -> Option<Result<Vec<String>, ()>> {
+    use voice::{Practice, TutorPractice};
+
+    grade_ready(vault, repo)?;
+    let practice = TutorPractice::open().ok()?;
+    if !practice.items().ok()?.contains_key(item) {
+        return None;
+    }
+    // A different process may have graded this item while we waited.
+    let schedule = careerbrew_tutor::engine::lock_schedule(&vault.root).ok()?;
+    grade_ready(vault, repo)?;
+    vault.store().prepare_write_key().ok()?;
     careerbrew_tutor::pin_event_version(crate::events::version());
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let row = practice.record_locked(schedule, item, met, seconds, "self")?;
         practice.feedback(&row)
     }));
-    match result {
-        Ok(Ok(lines)) => ok(grade_feedback(&lines, terms), 0),
-        _ => ok(
-            super::say_text(
-                "error: could not finish the grade. Check drill progress before trying again.",
-                terms,
-            ),
-            1,
-        ),
-    }
+    Some(match result {
+        Ok(Ok(lines)) => Ok(lines),
+        _ => Err(()),
+    })
 }
 
 fn grade_paths(dir: &Path) -> bool {
@@ -1700,19 +1692,6 @@ fn drill_speak(
     ok(stdout, 0)
 }
 
-/// True when stdin is `/dev/null`, so Python's `input()` reads end of file
-/// at once and nothing this binary does consumes an answer.
-fn stdin_is_null() -> bool {
-    use std::os::unix::fs::{FileTypeExt, MetadataExt};
-    let (Ok(stdin), Ok(null)) = (
-        std::fs::metadata("/dev/fd/0"),
-        std::fs::metadata("/dev/null"),
-    ) else {
-        return false;
-    };
-    stdin.file_type().is_char_device() && stdin.rdev() == null.rdev()
-}
-
 /// Show the lesson only when learning a new item.
 fn print_item(
     repo: &Path,
@@ -1745,8 +1724,8 @@ fn print_item(
     Some(out)
 }
 
-/// `careerbrew drill session` with nothing to grade: a count of 0 or less,
-/// or input that ends at the first prompt before any grade.
+/// `careerbrew drill session`: question, your answer, then a self-grade per
+/// criterion. Each grade is saved before the next question.
 fn drill_session(
     args: &Parsed,
     vault: &careerbrew_vault::transfer::Context,
@@ -1754,31 +1733,93 @@ fn drill_session(
 ) -> Option<Outcome> {
     let say = |text: &str| say_text(text, terms);
     let count = args.int("count")?;
-    let done = say("session done: 0 item(s). Progress: careerbrew drill progress");
     if count <= 0 {
-        return ok(done, 0);
-    }
-    if !stdin_is_null() {
-        return None;
-    }
-    match vault.root.join("tutor").symlink_metadata() {
-        Ok(meta) if meta.is_dir() => {}
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        _ => return None,
+        return ok(
+            say("session done: 0 item(s). Progress: careerbrew drill progress"),
+            0,
+        );
     }
     let repo = repo()?;
     let items = drill_items(&repo, vault)?;
-    let mut out = String::new();
-    if let Some((id, mode)) = super::rust20::session_drill(vault, &items)? {
-        let (_, item) = items.iter().find(|(key, _)| *key == id)?;
-        out.push_str(&print_item(&repo, &id, item, &mode, &say)?);
-        // `input()` writes its prompt as it is; `say("")` ends the line.
-        out.push_str("Answer out loud or on paper, then press Enter to grade... ");
-        out.push_str(&say(""));
+    let mut first = Some(super::rust20::session_drill(vault, &items)?);
+    // Every record a grade reads, before the first prompt.
+    if matches!(first, Some(Some(_))) {
+        grade_ready(vault, &repo)?;
     }
-    out.push_str(&done);
     tutor_dir(vault)?;
-    ok(out, 0)
+    let show = |text: &str| {
+        use std::io::Write;
+        let mut out = std::io::stdout().lock();
+        // A closed pipe must not stop a grade from being saved.
+        let _ = out.write_all(text.as_bytes()).and_then(|()| out.flush());
+    };
+    // `input()` writes its prompt as it is. None at the end of input.
+    let ask = |prompt: &str| {
+        show(prompt);
+        let mut line = String::new();
+        match std::io::stdin().read_line(&mut line) {
+            Ok(0) | Err(_) => None,
+            Ok(_) => Some(line.trim().to_lowercase()),
+        }
+    };
+    let stopped = |line: &str, code: i32| {
+        show(&say(line));
+        ok(String::new(), code)
+    };
+    let mut done = 0;
+    'session: while done < count {
+        let next = match first.take() {
+            Some(next) => next,
+            None => match super::rust20::session_drill(vault, &items) {
+                Some(next) => next,
+                None => return stopped(UNFINISHED, 1),
+            },
+        };
+        let Some((id, mode)) = next else {
+            break;
+        };
+        let (_, item) = items.iter().find(|(key, _)| *key == id)?;
+        let (Some(text), Some(rubric)) = (
+            print_item(&repo, &id, item, &mode, &say),
+            criteria(&repo, item),
+        ) else {
+            return stopped(UNFINISHED, 1);
+        };
+        show(&text);
+        let mut met = Vec::new();
+        let mut reply = ask("Answer out loud or on paper, then press Enter to grade... ");
+        let mut rest = rubric.iter();
+        loop {
+            match reply.as_deref() {
+                // Input ended mid-question: record nothing half-graded.
+                None => {
+                    show(&say(""));
+                    break 'session;
+                }
+                Some("q") => {
+                    show(&say(""));
+                    return stopped(&format!("session stopped: {done} item(s)"), 0);
+                }
+                Some(_) => {}
+            }
+            let Some((criterion, words)) = rest.next() else {
+                break;
+            };
+            reply = ask(&format!("  {words}? [y/N] "));
+            if reply.as_deref().is_some_and(|line| line.starts_with('y')) {
+                met.push(criterion.clone());
+            }
+        }
+        match grade(vault, &repo, &id, &met, None) {
+            Some(Ok(lines)) => show(&grade_feedback(&lines, terms)),
+            _ => return stopped(UNFINISHED, 1),
+        }
+        done += 1;
+    }
+    stopped(
+        &format!("session done: {done} item(s). Progress: careerbrew drill progress"),
+        0,
+    )
 }
 
 #[cfg(test)]
