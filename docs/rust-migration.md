@@ -12959,7 +12959,8 @@ Connectors can use an HTTP tunnel proxy for HTTPS requests. Outlook uses the
 same transport to refresh an existing sign-in and fetch the calendar. When
 both proxy variables are set, HTTPS uses `https_proxy` and plain loopback HTTP
 uses `http_proxy`. The bypass list applies to both on every request and
-redirect. Plain HTTP proxy authentication still hands over. Unsupported
+redirect. With macOS system settings, its exceptions match address ranges and
+wildcard names as Python matches them. An empty proxy variable is no setting. Plain HTTP proxy authentication still hands over. Unsupported
 proxy settings still hand over before a connector reads a token or starts a
 request. Notification actions that affect multiple records keep the inbox
 and task locks and stop locally on a write error. Task edits retain the saved

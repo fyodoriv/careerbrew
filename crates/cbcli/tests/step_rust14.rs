@@ -841,6 +841,32 @@ fn notify_act_stops_on_records_no_command_writes() {
     );
 }
 
+/// Only a variable that names another version stops an action: the installed
+/// version, set by a parent step, is served.
+#[test]
+fn notify_act_refuses_only_another_event_version() {
+    strict("2026-11-20T09:00:00");
+    let setup = Setup {
+        id: "act-version",
+        cli: NOTIFY_ON,
+        files: &[
+            ("day/notifications.json", NOTIFICATIONS),
+            ("day/inbox.json", INBOX),
+        ],
+    };
+    let args = &["notify", "act", "n-9999", "read"];
+    let mut same = prepare_setup(&setup);
+    with_env(
+        &mut same,
+        "CAREERBREW_VERSION",
+        careerbrew_cli::events::version(),
+    );
+    assert_same(&same, args, true, "the installed version");
+    let mut other = prepare_setup(&setup);
+    with_env(&mut other, "CAREERBREW_VERSION", "9.9.9");
+    assert_stopped_unwritten(&other, args, "another version");
+}
+
 #[test]
 fn notify_act_refuses_what_it_cannot_copy() {
     strict("2026-11-20T09:00:00");

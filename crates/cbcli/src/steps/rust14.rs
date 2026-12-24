@@ -141,10 +141,18 @@ pub(super) fn context_ok(ctx: &Ctx) -> bool {
         && zone_ok(&ctx.root)
 }
 
-/// The domain crates stamp event rows with `CAREERBREW_VERSION` or
-/// `0.1.0`; Python stamps its own version. Refuse when they could differ.
+/// The domain crates stamp event rows with `CAREERBREW_VERSION`, else the
+/// installed version; Python always stamps the installed one. Refuse only a
+/// variable that names another version.
 pub(super) fn event_version_ok() -> bool {
-    std::env::var_os("CAREERBREW_VERSION").is_none() && crate::events::version() == "0.1.0"
+    version_ok(
+        std::env::var_os("CAREERBREW_VERSION").as_deref(),
+        crate::events::version(),
+    )
+}
+
+fn version_ok(set: Option<&std::ffi::OsStr>, installed: &str) -> bool {
+    set.is_none_or(|set| set == installed)
 }
 
 /// `CAREERBREW_NOW`, when set, in a form both Python's `fromisoformat` and
@@ -831,7 +839,9 @@ const NOTIFY_SUGGESTION: &str = "the suggestion cannot be read, so restore day/i
 
 fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     if !event_version_ok() {
-        return notify_refusal("CAREERBREW_VERSION is set, so unset it and try again.");
+        return notify_refusal(
+            "CAREERBREW_VERSION names another version, so unset it and try again.",
+        );
     }
     let id = args.text("id")?;
     let action = args.text("action")?;
@@ -2021,6 +2031,47 @@ fn session_end(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_release_keeps_events_native() {
+        use std::ffi::OsStr;
+        let set = |text: &'static str| Some(OsStr::new(text));
+        assert!(super::version_ok(None, "0.2.0"));
+        assert!(super::version_ok(set("0.2.0"), "0.2.0"));
+        assert!(!super::version_ok(set("0.1.0"), "0.2.0"));
+    }
+
+    /// A release changes the version in `pyproject.toml` only. A crate that
+    /// falls back to a written number would then stamp the old one.
+    #[test]
+    fn no_crate_falls_back_to_a_written_version() {
+        fn walk(dir: &std::path::Path) {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    walk(&path);
+                } else if path.extension().is_some_and(|x| x == "rs") {
+                    let text = std::fs::read_to_string(&path).unwrap();
+                    let read = concat!("var(\"CAREERBREW_", "VERSION\")");
+                    for (at, _) in text.match_indices(read) {
+                        let tail: String = text[at..].chars().take(160).collect();
+                        assert!(
+                            !tail.contains("unwrap_or") || tail.contains("project_version"),
+                            "{}",
+                            path.display()
+                        );
+                    }
+                }
+            }
+        }
+        let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        for entry in std::fs::read_dir(crates).unwrap() {
+            let src = entry.unwrap().path().join("src");
+            if src.is_dir() {
+                walk(&src);
+            }
+        }
+    }
+
     use super::iso;
 
     #[test]

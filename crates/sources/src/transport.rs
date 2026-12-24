@@ -312,6 +312,104 @@ fn bypassed(env: &dyn Fn(&str) -> Option<String>, authority: &str) -> bool {
     })
 }
 
+/// A macOS `ExceptionsList` pattern as CPython's `fnmatch` reads it, without
+/// regard to case. Err for a pattern that cannot be evaluated.
+fn pattern(entry: &str) -> std::result::Result<regex::Regex, ()> {
+    let mut out = String::from("(?is)^");
+    let mut rest = entry;
+    while let Some(c) = rest.chars().next() {
+        rest = &rest[c.len_utf8()..];
+        match c {
+            '*' => out.push_str(".*"),
+            '?' => out.push('.'),
+            '[' => {
+                // A `]` right after `[` or `[!` belongs to the class.
+                let negated = rest.starts_with('!');
+                let body = &rest[usize::from(negated)..];
+                let first = usize::from(body.starts_with(']'));
+                match body[first..].find(']') {
+                    Some(end) => {
+                        out.push('[');
+                        if negated {
+                            out.push('^');
+                        }
+                        for member in body[..first + end].chars() {
+                            if matches!(member, '\\' | '[' | ']' | '^' | '&' | '~') {
+                                out.push('\\');
+                            }
+                            out.push(member);
+                        }
+                        out.push(']');
+                        rest = &body[first + end + 1..];
+                    }
+                    None => out.push_str("\\["),
+                }
+            }
+            c => out.push_str(&regex::escape(c.encode_utf8(&mut [0; 4]))),
+        }
+    }
+    out.push('$');
+    regex::Regex::new(&out).map_err(|_| ())
+}
+
+/// An address range such as `10.0.0.0/8` or `169.254/16`, as CPython reads
+/// it: (first address, prefix length). None for a name pattern.
+fn address_range(entry: &str) -> Option<(u128, u64)> {
+    let numbers = entry
+        .split(|c: char| !(c.is_ascii_digit() || c == '.'))
+        .next()?;
+    let mut parts = Vec::new();
+    for part in numbers.split('.') {
+        if part.is_empty() {
+            break;
+        }
+        parts.push(part.parse::<u64>().unwrap_or(u64::MAX));
+    }
+    if parts.is_empty() {
+        return None;
+    }
+    let dotted = parts.len() as u64;
+    let length = entry[numbers.len()..]
+        .strip_prefix('/')
+        .map(|tail| {
+            tail.chars()
+                .take_while(char::is_ascii_digit)
+                .collect::<String>()
+        })
+        .filter(|digits| !digits.is_empty())
+        .map_or(8 * dotted, |digits| digits.parse().unwrap_or(u64::MAX));
+    parts.resize(4, 0);
+    let base = parts
+        .iter()
+        .zip([24, 16, 8, 0])
+        .fold(0u128, |all, (part, shift)| {
+            all | (u128::from(*part) << shift)
+        });
+    Some((base, length))
+}
+
+/// True when the system exceptions name the host, as CPython's
+/// `_proxy_bypass_macosx_sysconf` decides it. A name pattern is also tried
+/// without the port, so an internal name never reaches the proxy.
+fn excepted(exceptions: &[(Option<(u128, u64)>, regex::Regex)], authority: &str) -> bool {
+    let host = authority
+        .rsplit_once(':')
+        .filter(|(_, port)| port.bytes().all(|c| c.is_ascii_digit()))
+        .map_or(authority, |(host, _)| host);
+    let address = host
+        .parse::<std::net::Ipv4Addr>()
+        .ok()
+        .map(|ip| u128::from(u32::from(ip)));
+    exceptions
+        .iter()
+        .any(|(range, name)| match (range, address) {
+            (Some((base, length)), Some(ip)) => {
+                *length <= 32 && (ip >> (32 - length)) == (base >> (32 - length))
+            }
+            _ => name.is_match(host) || name.is_match(authority),
+        })
+}
+
 /// The one proxy rule of this transport, as `urllib` picks a proxy. The
 /// environment decides when it names any proxy setting, else the macOS system
 /// settings do. `target` is the request's authority; None checks only that the
@@ -328,10 +426,15 @@ fn proxy_rule(
             .or_else(|| env(upper))
             .filter(|value| !value.is_empty())
     };
-    let configured = PROXY_VARS
-        .iter()
-        .chain(&["no_proxy", "NO_PROXY"])
-        .any(|name| env(name).is_some());
+    // `urllib` drops an empty variable, so it does not count as a setting.
+    let configured = [
+        ("http_proxy", "HTTP_PROXY"),
+        ("https_proxy", "HTTPS_PROXY"),
+        ("all_proxy", "ALL_PROXY"),
+        ("no_proxy", "NO_PROXY"),
+    ]
+    .iter()
+    .any(|(lower, upper)| set(lower, upper).is_some());
     let value = if configured {
         if target.is_some_and(|authority| bypassed(env, authority)) {
             return Ok(None);
@@ -363,26 +466,21 @@ fn proxy_rule(
         if field(format!("{kind}Enable")) != Some("1") {
             return Ok(None);
         }
+        // Every entry is read before any host is checked, so an unusable one
+        // shows before the first write.
         let exceptions = settings
             .split_once("ExceptionsList : <array> {")
             .and_then(|(_, array)| array.split_once('}'))
-            .map(|(array, _)| {
-                array
-                    .lines()
-                    .filter_map(|line| {
-                        line.trim()
-                            .split_once(" : ")
-                            .map(|(_, name)| name.trim_start_matches("*."))
-                    })
-                    .collect::<Vec<_>>()
-                    .join(",")
-            })
-            .unwrap_or_default();
+            .map_or("", |(array, _)| array)
+            .lines()
+            .filter_map(|line| line.trim().split_once(" : "))
+            .filter(|(_, entry)| !entry.is_empty())
+            .map(|(_, entry)| Ok((address_range(entry), pattern(entry)?)))
+            .collect::<std::result::Result<Vec<_>, ()>>()?;
         let simple = field("ExcludeSimpleHostnames".to_owned()) == Some("1");
         if target.is_some_and(|authority| {
-            let excluded = |name: &str| (name == "no_proxy").then(|| exceptions.clone());
             let host = authority.split(':').next().unwrap_or(authority);
-            bypassed(&excluded, authority) || (simple && !host.contains('.'))
+            excepted(&exceptions, authority) || (simple && !host.contains('.'))
         }) {
             return Ok(None);
         }
@@ -1313,6 +1411,43 @@ mod tests {
         assert_eq!(
             proxy_rule("https", api, &environment(&[]), &|| Err(())),
             Err(())
+        );
+    }
+
+    #[test]
+    fn system_exceptions_match_ranges_and_patterns() {
+        const SYSTEM: &str = "<dictionary> {\n  ExceptionsList : <array> {\n    0 : 10.0.0.0/8\n    1 : 169.254/16\n    2 : 127.0.0.0/8\n    3 : 192.168.*\n    4 : *.corp*\n    5 : intranet-*\n    6 : *.local\n    7 : 172.16.1.1\n  }\n  HTTPEnable : 1\n  HTTPPort : 8080\n  HTTPProxy : system.example.com\n  HTTPSEnable : 1\n  HTTPSPort : 8080\n  HTTPSProxy : system.example.com\n}\n";
+        let system = || Ok(SYSTEM.to_owned());
+        let rule = |scheme: &str, target: &str| {
+            proxy_rule(scheme, Some(target), &environment(&[]), &system)
+        };
+        for target in [
+            "10.1.2.3",
+            "10.1.2.3:8443",
+            "169.254.7.7",
+            "192.168.0.10",
+            "api.corp.example.com",
+            "intranet-wiki.example.com:443",
+            "printer.local",
+            "172.16.1.1",
+        ] {
+            assert_eq!(rule("https", target), Ok(None), "{target}");
+        }
+        assert_eq!(rule("http", "127.0.0.1:8080"), Ok(None));
+        for target in ["11.1.2.3", "169.255.0.1", "local", "172.16.1.2"] {
+            let proxy = Some("http://system.example.com:8080".to_owned());
+            assert_eq!(rule("https", target), Ok(proxy), "{target}");
+        }
+    }
+
+    #[test]
+    fn an_empty_proxy_variable_is_not_a_setting() {
+        const SYSTEM: &str = "HTTPSEnable : 1\nHTTPSPort : 8080\nHTTPSProxy : system.example.com\n";
+        let system = || Ok(SYSTEM.to_owned());
+        let env = environment(&[("HTTPS_PROXY", ""), ("NO_PROXY", "")]);
+        assert_eq!(
+            proxy_rule("https", Some("api.example.com"), &env, &system),
+            Ok(Some("http://system.example.com:8080".to_owned()))
         );
     }
 

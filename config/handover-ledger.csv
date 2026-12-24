@@ -199,7 +199,7 @@ metrics.field,Field report or event data outside the native measurement subset,c
 metrics.weekly,"Weekly report with live collection, a populated search strategy or supported saved metrics",crates/cbcli/src/steps/rust28e3.rs::run,normal,port,#1838
 notify.act,Existing queue item or dispatch state cannot be applied without risking a lost action,crates/cbcli/src/steps/rust14.rs::notify_act,state,done,#1925
 notify.act,"A notification setting, suggestion record or saved source cannot be read, so restore or correct the named file and retry.",crates/cbcli/src/steps/rust14.rs::notify_act,rare,refuse,
-notify.act,"CAREERBREW_VERSION, CAREERBREW_NOW, the home folder or the key file setting is unusable, so unset or correct it.",crates/cbcli/src/steps/rust14.rs::notify_act,state,refuse,
+notify.act,"CAREERBREW_VERSION names another version, or CAREERBREW_NOW, the home folder or the key file setting is unusable, so unset or correct it.",crates/cbcli/src/steps/rust14.rs::notify_act,state,refuse,
 notify.act,"The id has characters no saved id uses, so copy one from careerbrew notify list.",crates/cbcli/src/steps/rust14.rs::notify_act,rare,refuse,
 notify.act,"The notification queue has invalid records, so restore a readable copy of day/notifications.json before retrying.",crates/cbcli/src/steps/rust14.rs::notify_act,rare,refuse,
 notify.act;notify.list;notify.status;notify.check,"Plugin notification settings or business grants, accepting a suggestion that changes a task or project, or dismissing an inbox suggestion other than a goal",crates/cbcli/src/steps/rust14.rs::notify_act;crates/cbcli/src/steps/rust14.rs::notify_list;crates/cbcli/src/steps/rust14.rs::notify_status;crates/cbcli/src/steps/rust14.rs::notify_check,normal,done,#1909
