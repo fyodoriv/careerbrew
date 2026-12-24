@@ -38,6 +38,7 @@
 //!   file with a carriage return (Python's universal newlines) refuses.
 use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
+use crate::interrupt::{Prompts, Reply};
 use crate::Outcome;
 use careerbrew_tutor::fsrs;
 use careerbrew_vault::canon::Canon;
@@ -561,12 +562,14 @@ fn cards_review(args: &Parsed, files: &Files, ctx: &Ctx, terms: &[String]) -> Op
         ok(String::new(), 1)
     };
     // A line in lower case without its margins; None at the end of input.
+    // Ctrl-C ends the session here as the end of input does: Python catches
+    // both and prints the summary.
+    let prompts = Prompts::start();
     let ask = |prompt: &str| {
         show(prompt);
-        let mut line = String::new();
-        match std::io::stdin().read_line(&mut line) {
-            Ok(0) | Err(_) => None,
-            Ok(_) => Some(line.trim().to_lowercase()),
+        match prompts.read() {
+            Reply::Line(line) => Some(line.trim().to_lowercase()),
+            Reply::End | Reply::Interrupted => None,
         }
     };
     let mut done = 0;

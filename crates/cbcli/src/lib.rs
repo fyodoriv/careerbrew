@@ -9,6 +9,7 @@ pub mod events;
 mod handover;
 pub use careerbrew_reports::handovers;
 pub mod help;
+mod interrupt;
 pub mod pyyaml;
 pub mod registry;
 pub mod render;

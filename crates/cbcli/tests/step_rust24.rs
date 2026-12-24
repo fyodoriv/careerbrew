@@ -5758,3 +5758,62 @@ fn a_damaged_private_file_stops_publish_before_the_first_write() {
     let path = cards_path(&home);
     assert_refused_unwritten(&home, &["cards", "publish", &path], "damaged private file");
 }
+
+/// Runs one side up to its first prompt, presses Ctrl-C, and returns the
+/// output and the exit code.
+fn interrupted(home: &Home, args: &[&str], side: &Side, prompt: &str) -> (String, Option<i32>) {
+    use std::io::Read;
+    use std::process::{Command, Stdio};
+    restore(home);
+    let mut command = if matches!(side, Side::Python) {
+        let mut command = python(home, args);
+        command.env("CAREERBREW_NATIVE", "off");
+        command
+    } else {
+        let mut command = Command::new(BIN);
+        command.args(args);
+        base(&mut command, home);
+        command
+    };
+    // The input stays open: only the signal can end the wait.
+    let mut child = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut out = child.stdout.take().unwrap();
+    let mut seen = Vec::new();
+    let mut chunk = [0; 1024];
+    while !String::from_utf8_lossy(&seen).contains(prompt) {
+        let read = out.read(&mut chunk).unwrap();
+        assert!(read > 0, "{}", String::from_utf8_lossy(&seen));
+        seen.extend_from_slice(&chunk[..read]);
+    }
+    let sent = Command::new("/bin/kill")
+        .args(["-INT", &child.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(sent.success());
+    out.read_to_end(&mut seen).unwrap();
+    let code = child.wait().unwrap().code();
+    (String::from_utf8(seen).unwrap(), code)
+}
+
+#[test]
+fn ctrl_c_ends_a_session_as_python_does() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "ctrl-c",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    for (args, prompt, code) in [
+        (["drill", "session"], "press Enter to grade", 130),
+        (["cards", "review"], "see the answer", 0),
+    ] {
+        let want = interrupted(&home, &args, &Side::Python, prompt);
+        assert_eq!(want.1, Some(code), "{args:?}: {}", want.0);
+        let got = interrupted(&home, &args, &Side::Native, prompt);
+        assert_eq!(got, want, "{args:?}");
+    }
+}

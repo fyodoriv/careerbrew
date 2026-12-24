@@ -38,6 +38,7 @@
 //! `rust20.rs`: step modules may not share code outside their own file.
 use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
+use crate::interrupt::{Prompts, Reply};
 use crate::Outcome;
 use careerbrew_teacher::teacher;
 use careerbrew_vault::canon::Canon;
@@ -1771,13 +1772,13 @@ fn drill_session(
         // A closed pipe must not stop a grade from being saved.
         let _ = out.write_all(text.as_bytes()).and_then(|()| out.flush());
     };
-    // `input()` writes its prompt as it is. None at the end of input.
+    // `input()` writes its prompt as it is.
+    let prompts = Prompts::start();
     let ask = |prompt: &str| {
         show(prompt);
-        let mut line = String::new();
-        match std::io::stdin().read_line(&mut line) {
-            Ok(0) | Err(_) => None,
-            Ok(_) => Some(line.trim().to_lowercase()),
+        match prompts.read() {
+            Reply::Line(line) => Reply::Line(line.trim().to_lowercase()),
+            other => other,
         }
     };
     let stopped = |line: &str, code: i32| {
@@ -1808,23 +1809,27 @@ fn drill_session(
         let mut reply = ask("Answer out loud or on paper, then press Enter to grade... ");
         let mut rest = rubric.iter();
         loop {
-            match reply.as_deref() {
+            match &reply {
                 // Input ended mid-question: record nothing half-graded.
-                None => {
+                Reply::End => {
                     show(&say(""));
                     break 'session;
                 }
-                Some("q") => {
+                Reply::Interrupted => {
+                    show(&say(""));
+                    return stopped(&format!("session stopped: {done} item(s)"), 130);
+                }
+                Reply::Line(line) if line == "q" => {
                     show(&say(""));
                     return stopped(&format!("session stopped: {done} item(s)"), 0);
                 }
-                Some(_) => {}
+                Reply::Line(_) => {}
             }
             let Some((criterion, words)) = rest.next() else {
                 break;
             };
             reply = ask(&format!("  {words}? [y/N] "));
-            if reply.as_deref().is_some_and(|line| line.starts_with('y')) {
+            if matches!(&reply, Reply::Line(line) if line.starts_with('y')) {
                 met.push(criterion.clone());
             }
         }
