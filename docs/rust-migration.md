@@ -12965,11 +12965,13 @@ request. Notification actions that affect multiple records keep the inbox
 and task locks and stop locally on a write error. Task edits retain the saved
 YAML field order, and an already completed task leaves the suggestion open.
 
-The #1833 ledger has one open row. Hosted Python comparisons covered
+The #1833 ledger has no open port row. Hosted Python comparisons covered
 terminal device sign-in, mixed mail and command sources, and live link
 opening with standup publication. They also covered all five forms of
-standard input and replay on handover. The remaining rows cover plugin
-routes outside the proven cases.
+standard input and replay on handover. A plugin run sends business
+text to a remote model only over HTTPS, with the route and its host granted
+in the plugin policy, and without a proxy. Other remote routes stop before
+the first write.
 
 The console launcher buffers piped input in memory for the work commands that
 accept `-`. Native handlers for feed add, analyze and research, live start,

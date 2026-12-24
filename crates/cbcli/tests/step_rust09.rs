@@ -916,8 +916,8 @@ fn work_review_ask_matches_python_without_a_connector() {
             "--check",
             "/nonexistent/draft.txt"
         ],
-        false,
-        "work.review-ask: --check refused"
+        true,
+        "work.review-ask: unreadable check file"
     ));
     let sources = empty_home(
         "review-ask-sources",
@@ -1075,7 +1075,7 @@ fn promotion_and_review_policy_redact_their_reports() {
 }
 
 #[test]
-fn plugin_ladder_and_review_source_defer_without_writes() {
+fn plugin_ladder_defers_and_a_plugin_without_github_says_so() {
     strict(NOW);
     let h = empty_home(
         "plugin-ladder-review",
@@ -1091,11 +1091,14 @@ fn plugin_ladder_and_review_source_defer_without_writes() {
         ],
     );
     assert_refused_unwritten(&h, &["work", "promo"], "plugin ladder");
-    assert_refused_unwritten(
-        &h,
-        &["work", "review-ask", "https://example.com/test/repo/pull/1"],
-        "plugin source",
-    );
+    let link = "https://example.com/test/repo/pull/1";
+    for args in [
+        &["work", "review-ask", link][..],
+        &["work", "review-ask", link, "--check", "-"],
+        &["work", "review-ask", "bad link"],
+    ] {
+        assert_same(&h, args, true, "plugin sources without GitHub");
+    }
 }
 
 #[test]
@@ -1317,11 +1320,51 @@ fn assert_remote_business_refused(args: &[&str]) {
         assert_same(&h, args, true, "promotion skips all routes with models off");
     }
     with_env(&mut h, "CAREERBREW_LLM", "on");
-    assert_refused_unwritten(&h, args, "non-local business route");
+    if args == ["work", "promo"] {
+        assert_stopped_unwritten(&h, args, "non-local business route");
+    } else {
+        assert_refused_unwritten(&h, args, "non-local business route");
+    }
     assert_eq!(
         listener.accept().unwrap_err().kind(),
         std::io::ErrorKind::WouldBlock
     );
+}
+
+#[test]
+fn a_granted_remote_business_route_is_served() {
+    strict(NOW);
+    let mut h = empty_home(
+        "plugin-granted-route",
+        &[
+            (".plaintext", ""),
+            ("machine.yaml", "role: personal\n"),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            PLUGIN_LOCK,
+            (
+                "plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\npolicy:\n  allowed_routes: [local]\n  allowed_hosts: [models.invalid]\n  agent_may_read_business: false\n",
+            ),
+        ],
+    );
+    let checkout = h._dir.path().join("checkout");
+    std::fs::create_dir_all(checkout.join("config")).unwrap();
+    let built = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    std::os::unix::fs::symlink(built.join("knowledge"), checkout.join("knowledge")).unwrap();
+    std::fs::copy(
+        built.join("pyproject.toml"),
+        checkout.join("pyproject.toml"),
+    )
+    .unwrap();
+    // A reserved name: no run reaches a server, so both sides fall back.
+    std::fs::write(
+        checkout.join("config/models.yaml"),
+        "routes:\n  - name: local\n    private_data: true\n    base_url: https://models.invalid/v1\n",
+    )
+    .unwrap();
+    with_env(&mut h, "CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap());
+    with_env(&mut h, "CAREERBREW_LLM", "on");
+    assert_same(&h, &["work", "promo"], true, "granted remote route");
 }
 
 #[test]

@@ -1147,8 +1147,8 @@ pub(super) fn configured_review(args: &Parsed, ctx: &Ctx, terms: &[String]) -> O
     if show && !super::unowned::utf8_stdout() {
         return None;
     }
-    let configs = careerbrew_feed::sources::inventory(&ctx.root).ok()?;
-    configs.iter().find(|row| row["kind"] == "github")?;
+    // `review::open` says when no GitHub source is configured.
+    careerbrew_feed::sources::inventory(&ctx.root).ok()?;
     if careerbrew_sources::transport::Transport::from_env().requires_proxy_handoff() {
         return None;
     }

@@ -470,6 +470,41 @@ pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
     )
 }
 
+/// Whether a plugin run may send business text to `routes`. Each remote
+/// route needs HTTPS, its name in the policy's `allowed_routes`, its host in
+/// `allowed_hosts` and no proxy. Err holds what to tell the user. None means
+/// the policy or a route address cannot be read here.
+pub(super) fn remote_routes(
+    routes: &[careerbrew_voice::models::Route],
+) -> Option<Result<(), &'static str>> {
+    use careerbrew_voice::models::on_this_machine;
+    if routes.iter().all(on_this_machine) {
+        return Some(Ok(()));
+    }
+    let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+    let names = policy["allowed_routes"].as_array();
+    let hosts = careerbrew_sources::allowed_hosts().ok()?;
+    let transport = careerbrew_sources::transport::Transport::from_env();
+    for route in routes.iter().filter(|route| !on_this_machine(route)) {
+        let url = careerbrew_sources::http::parse_url(&route.base_url).ok()?;
+        let named = names.is_some_and(|names| {
+            names
+                .iter()
+                .any(|name| name.as_str() == Some(route.name.as_str()))
+        });
+        let granted = hosts
+            .as_deref()
+            .is_some_and(|hosts| careerbrew_sources::http::host_allowed(&url.host, Some(hosts)));
+        if url.scheme != "https" || !named || !granted {
+            return Some(Err("A remote business model lacks an explicit HTTPS host grant, so grant the configured HTTPS host in the plugin or choose a local route."));
+        }
+        if transport.proxied(&url.host) {
+            return Some(Err("A remote business model is behind a proxy, so unset the proxy for that host or choose a local route."));
+        }
+    }
+    Some(Ok(()))
+}
+
 #[cfg(test)]
 mod said_tests {
     use super::{said, Said};
