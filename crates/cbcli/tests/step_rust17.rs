@@ -1659,12 +1659,12 @@ fn learn_replay_check_runs_the_task_command() {
     for (id, task, label) in [
         (
             "replay-pass",
-            r#"{"dir": "/", "cmd": ["true"], "tests": ["tests/test_add.py"]}"#,
+            r#"{"dir": "/", "cmd": ["/usr/bin/true"], "tests": ["tests/test_add.py"]}"#,
             "learn.replay.check pass",
         ),
         (
             "replay-fail",
-            r#"{"dir": "/", "cmd": ["false"], "tests": []}"#,
+            r#"{"dir": "/", "cmd": ["/usr/bin/false"], "tests": []}"#,
             "learn.replay.check fail",
         ),
     ] {
