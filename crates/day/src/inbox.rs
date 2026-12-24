@@ -668,9 +668,7 @@ impl Context {
         }
         let mut tasks = BTreeMap::new();
         for task in list(&yaml(store, root, "work/tasks.yaml")?, "tasks")? {
-            if get(task, "link").is_some() {
-                return Err(Stop::Refuse("a task with an old `link` field"));
-            }
+            let task = &migrated(task)?;
             let id = cstr(task, "id").ok_or(Stop::Refuse("a task with no text id"))?;
             tasks.insert(id.to_owned(), task.clone());
         }
@@ -1276,6 +1274,36 @@ pub struct Plan<'s> {
     source_rule: Option<AddSource>,
 }
 
+/// `priorities._migrate`: a task from an earlier version kept one `link`
+/// text, which is read as the first of its `links`.
+fn migrated(task: &Canon) -> R<Canon> {
+    let mut task = task.clone();
+    let Canon::Map(fields) = &mut task else {
+        return Ok(task);
+    };
+    let Some(at) = fields
+        .iter()
+        .position(|(k, _)| matches!(k, Canon::Str(k) if k == "link"))
+    else {
+        return Ok(task);
+    };
+    let old = match fields.remove(at).1 {
+        Canon::Null => String::new(),
+        Canon::Str(text) => join_words(&text),
+        _ => return Err(Stop::Refuse("a task link that is not text")),
+    };
+    let mut links = list(&task, "links")?.to_vec();
+    let known = links
+        .iter()
+        .any(|link| cstr(link, "url") == Some(&old) || matches!(link, Canon::Str(u) if *u == old));
+    if !old.is_empty() && !known {
+        let url: String = old.chars().take(300).collect();
+        links.insert(0, map(vec![("label", ctext("")), ("url", ctext(url))]));
+        set(&mut task, "links", Canon::List(links))?;
+    }
+    Ok(task)
+}
+
 /// `_prepend_rule`: the rule goes first under `rules:` and the rest of the
 /// owner's file stays as written.
 fn prepend_rule(text: &str, rule: Canon) -> R<String> {
@@ -1399,13 +1427,10 @@ impl<'s> Plan<'s> {
                         return Err(shape);
                     }
                     let tasks = list(&value, "tasks")?.to_vec();
-                    if tasks
-                        .iter()
-                        .any(|t| cstr(t, "id").is_none() || get(t, "link").is_some())
-                    {
+                    if tasks.iter().any(|t| cstr(t, "id").is_none()) {
                         return Err(shape);
                     }
-                    tasks
+                    tasks.iter().map(migrated).collect::<R<Vec<_>>>()?
                 }
             };
             self.tasks = Some(tasks);

@@ -2754,6 +2754,32 @@ fn rewritten_sources_and_odd_answers_match_python() {
 }
 
 #[test]
+fn old_task_links_match_python() {
+    strict(NOW);
+    const OLD: Setup = Setup {
+        id: "old-task-link",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/inbox.json",
+                "{\"items\": [{\"data\": {\"task\": \"t001\"}, \"id\": \"task-done-aaaa0000\", \"kind\": \"task-done\", \"status\": \"open\", \"type\": \"proposal\"}]}",
+            ),
+            (
+                "work/tasks.yaml",
+                "tasks:\n- id: t001\n  title: Synthetic task\n  link: https://example.com/synthetic\n",
+            ),
+        ],
+    };
+    for args in [
+        &["day", "accept", "task-done-aaaa0000"][..],
+        &["day", "inbox"],
+    ] {
+        assert_same(&prepare_setup(&OLD), args, true, "day inbox old link");
+    }
+}
+
+#[test]
 fn day_accept_matches_python() {
     strict(NOW);
     let home = prepare_setup(&INBOX_HOME);
