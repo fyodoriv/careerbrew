@@ -602,7 +602,12 @@ fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::Cale
         }
         rows
     };
-    if !plan.remote_calendars && !outlook.is_empty() {
+    if (!plan.remote_calendars && !outlook.is_empty())
+        || (plan.refresh_outlook
+            && outlook.iter().any(|row| {
+                !matches!(field(row, "token"), Some(Canon::Str(token)) if !token.trim().is_empty())
+            }))
+    {
         return None;
     }
     if !root.join(meetings::FILE).exists() && outlook.is_empty() {

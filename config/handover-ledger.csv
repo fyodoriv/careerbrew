@@ -79,6 +79,7 @@ day.loop,"The loop lock path does not name a regular file, so check the path bef
 day.loop,"The saved loop record is unreadable, so restore day/loops.json from a good backup before changing the loop.",crates/cbcli/src/steps/rust16.rs::day_loop,state,refuse,
 day.next;day.plan,Planner input or project priorities outside native day planning,crates/cbcli/src/steps/rust16.rs::day_next;crates/cbcli/src/steps/rust16.rs::day_plan,normal,done,#1922
 day.next;day.plan;day.send;work.focus;day.pm-grade,"Remote ICS URLs and local ICS recurrence exceptions that the native calendar reader cannot expand",crates/day/src/meetings.rs::load,normal,port,#1830
+day.next;day.plan;day.send;work.focus;day.pm-grade,"An Outlook source has no credential reference, so check the connector sign-in and retry.",crates/day/src/loader.rs::calendar,state,refuse,
 day.plan,"The requested day is not a valid date, so enter a valid calendar or ISO week date.",crates/cbcli/src/steps/rust16.rs::day_plan,rare,refuse,
 day.pm-sent,Saving sent PM text or linked promises needs recovery of existing day files,crates/cbcli/src/steps/rust17.rs::pm_sent,state,port,#1829
 day.question.add;day.question.recheck;day.question.stamp;day.question.check-text,Supported question fields or recheck paths outside native workflow,crates/cbcli/src/steps/rust15.rs::question_add;crates/cbcli/src/steps/rust15.rs::question_recheck;crates/cbcli/src/steps/rust15.rs::question_stamp;crates/cbcli/src/steps/rust15.rs::question_check_text,normal,port,#1829

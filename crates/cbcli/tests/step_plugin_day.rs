@@ -234,7 +234,7 @@ fn an_escaped_outlook_source_stays_pythons() {
 }
 
 #[test]
-fn a_source_pattern_that_matches_a_folder_stays_pythons_plan() {
+fn a_plugin_outlook_source_without_credentials_stays_pythons_plan() {
     let manifest = format!("{HEAD}provides:\n  evidence_sources: sources\n");
     let source = "sources:\n- {kind: outlook, name: a}\n";
     let h = written_home(&[
@@ -243,7 +243,7 @@ fn a_source_pattern_that_matches_a_folder_stays_pythons_plan() {
         (MANIFEST, &manifest),
         ("plugins/demo/sources/a.yaml", source),
     ]);
-    all_refuse(&h, PLANNER, "source folder");
+    all_refuse(&h, PLANNER, "Outlook source without credentials");
 }
 
 #[test]

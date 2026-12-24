@@ -1584,7 +1584,14 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
     }
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
-    let _lock = careerbrew_vault::lock::acquire_parent(&ctx.root.join("day/plan.json")).ok()?;
+    let plan_path = ctx.root.join("day/plan.json");
+    // Refusal must leave a fresh home without a day folder. Lock an existing
+    // folder before reading its plan, or create it when the plan is ready.
+    let lock = match std::fs::symlink_metadata(ctx.root.join("day")) {
+        Ok(meta) if meta.is_dir() => Some(careerbrew_vault::lock::acquire_parent(&plan_path).ok()?),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        _ => return None,
+    };
     let cfg =
         careerbrew_day::loader::day_planning_settings(&store, &ctx.root, Some(ctx.team_layers()?))?;
     let mut today = DayPlan::new(wall_now(ctx)?);
@@ -1645,6 +1652,16 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
         calendar_errors(ctx, errors, 1);
         if let Some((record, count)) = &parts.kept {
             let path = ctx.root.join(format!("day/plan-{}.json", today.day));
+            let _new_lock = if lock.is_none() {
+                let lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
+                // Another writer may have created the day while we validated it.
+                if std::fs::symlink_metadata(&path).is_ok() {
+                    return None;
+                }
+                Some(lock)
+            } else {
+                None
+            };
             store.write_json_if_changed(&path, record).ok()?;
             calendar_errors(ctx, errors, 1);
             plan_event(ctx, planner.inputs.calendar.day(today.day.0).len(), *count);

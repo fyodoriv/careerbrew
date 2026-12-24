@@ -3884,19 +3884,21 @@ fn stored_plan(store: &careerbrew_vault::store::Store, path: &Path) -> Option<bo
 
 /// Read source types without creating a data key or making a network call.
 fn has_outlook(ctx: &Ctx) -> bool {
-    [("work/sources.yaml", "sources"), ("work/connectors.yaml", "connectors")]
-        .into_iter()
-        .any(|(file, key)| {
-            super::rust18::peek_map_yaml(&ctx.root.join(file)).is_some_and(|config| {
-                config.get(key).and_then(Value::as_array).is_some_and(|rows| {
-                    rows.iter().any(|row| row["kind"] == "outlook")
-                })
-            })
+    [
+        ("work/sources.yaml", "sources"),
+        ("work/connectors.yaml", "connectors"),
+    ]
+    .into_iter()
+    .any(|(file, key)| {
+        super::rust18::peek_map_yaml(&ctx.root.join(file)).is_some_and(|config| {
+            config
+                .get(key)
+                .and_then(Value::as_array)
+                .is_some_and(|rows| rows.iter().any(|row| row["kind"] == "outlook"))
         })
-        || careerbrew_vault::transfer::Context::from_env().is_ok_and(|vault| {
-            ctx.plugins_present()
-                && careerbrew_day::loader::no_plugin_outlook(&vault.store()).is_none()
-        })
+    }) || careerbrew_vault::transfer::Context::from_env().is_ok_and(|vault| {
+        ctx.plugins_present() && careerbrew_day::loader::no_plugin_outlook(&vault.store()).is_none()
+    })
 }
 
 /// Study blocks can fill today's plan before the owner adds a first task.
@@ -3912,13 +3914,18 @@ fn has_planner_inputs(ctx: &Ctx) -> bool {
         || ctx.team_layers().is_some_and(|layers| {
             ["ladder", "target_level"].iter().any(|&key| {
                 layers.get(key).is_some_and(|(value, _)| {
-                    !super::rust15::initial_setting_ok(key, &careerbrew_setup::value::from_canon(value))
+                    !super::rust15::initial_setting_ok(
+                        key,
+                        &careerbrew_setup::value::from_canon(value),
+                    )
                 })
             })
         })
         || super::rust18::peek_map_yaml(&ctx.root.join("settings.yaml")).is_some_and(|settings| {
             ["ladder", "target_level"].iter().any(|&key| {
-                settings.get(key).is_some_and(|value| !super::rust15::initial_setting_ok(key, value))
+                settings
+                    .get(key)
+                    .is_some_and(|value| !super::rust15::initial_setting_ok(key, value))
             })
         })
 }
