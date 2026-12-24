@@ -3,6 +3,7 @@
 use crate::{append_jsonl, error, field, project, read_json, stamp, text, write_json, Result};
 use regex::Regex;
 use serde_json::{json, Value};
+use std::ffi::OsStr;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -146,17 +147,24 @@ fn command(tests: &[String], python: Option<&str>) -> Vec<String> {
     .collect()
 }
 
-fn run(folder: &Path, command: &[String]) -> Result<(bool, String)> {
+/// `now` is the `CAREERBREW_NOW` the caller was started with.
+fn run(folder: &Path, command: &[String], now: Option<&OsStr>) -> Result<(bool, String)> {
     let mut process = Command::new(&command[0]);
     process
         .args(&command[1..])
         .current_dir(folder)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    process.envs(
-        std::env::vars()
-            .filter(|(key, _)| !key.starts_with("CAREERBREW_") || key == "CAREERBREW_NOW"),
-    );
+    // The replayed tests set up their own data folder: never hand them the
+    // real one, or its key.
+    for (key, _) in std::env::vars_os() {
+        if key.to_string_lossy().starts_with("CAREERBREW_") {
+            process.env_remove(&key);
+        }
+    }
+    if let Some(now) = now {
+        process.env("CAREERBREW_NOW", now);
+    }
     process.env_remove("PYTHONHOME");
     process.env(
         "PYTHONPATH",
@@ -269,13 +277,19 @@ pub fn start(
 }
 
 pub fn check(root: &Path, project_name: &str, pr: u64) -> Result<Value> {
+    let now = std::env::var_os("CAREERBREW_NOW");
+    check_at(root, project_name, pr, now.as_deref())
+}
+
+/// `check` for a caller that has pinned its own clock: the tests get `now`.
+pub fn check_at(root: &Path, project_name: &str, pr: u64, now: Option<&OsStr>) -> Result<Value> {
     let relative = format!("learn/{}/replay/{pr}.json", project::slug(project_name));
     let task = read_json(root, &relative, Value::Null)?;
     if task.is_null() {
         return Err(error("KeyError", format!("no replay task #{pr} in {project_name}; start it with `careerbrew learn replay start {project_name} {pr}`")));
     }
     let command = crate::strings(field(&task, "cmd"));
-    let (passed, last) = run(Path::new(&text(field(&task, "dir"))), &command)?;
+    let (passed, last) = run(Path::new(&text(field(&task, "dir"))), &command, now)?;
     let row = json!({"pr": pr, "passed": passed, "at": stamp()});
     append_jsonl(
         root,
@@ -312,12 +326,13 @@ pub fn runnable(repo: &Path, candidate: &Value, python: Option<&str>) -> Result<
     let dest = temp.path().join("clone");
     clone(repo, &dest, &parent, &sha, &tests)?;
     let command = command(&tests, python);
-    let (before, _) = run(&dest, &command)?;
+    let now = std::env::var_os("CAREERBREW_NOW");
+    let (before, _) = run(&dest, &command, now.as_deref())?;
     if before {
         return Ok((false, "the tests already pass before the PR".into()));
     }
     git(&dest, &["checkout", "-q", "--detach", &sha], true)?;
-    let (after, last) = run(&dest, &command)?;
+    let (after, last) = run(&dest, &command, now.as_deref())?;
     if after {
         Ok((true, "fails before, passes after".into()))
     } else {

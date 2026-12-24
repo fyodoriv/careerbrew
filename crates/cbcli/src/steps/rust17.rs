@@ -2886,7 +2886,10 @@ mod learnw {
                 0,
             );
         }
-        let result = match pinned(root, || replay::check(root, project, pr))? {
+        // The PR's tests get the clock this command was started with.
+        let now = std::env::var_os("CAREERBREW_NOW");
+        let check = || replay::check_at(root, project, pr, now.as_deref());
+        let result = match pinned(root, check)? {
             Ok(result) => result,
             Err(error) => return learn_fail(ctx, "learn.replay", error),
         };

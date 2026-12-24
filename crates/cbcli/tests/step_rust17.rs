@@ -1686,6 +1686,42 @@ fn learn_replay_check_runs_the_task_command() {
     }
 }
 
+/// The PR's tests never see the owner's data folder or key path, and get no
+/// clock the command was not started with.
+#[test]
+fn learn_replay_check_hides_the_data_folder_from_the_tests() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "replay-env",
+        cli: &[LEARN_START],
+        files: PLAIN,
+    });
+    let out = home.home.join("child-env");
+    let folder = home.data.join("learn/alpha/replay");
+    std::fs::create_dir_all(&folder).unwrap();
+    let task = serde_json::json!({
+        "dir": "/",
+        "cmd": ["/bin/sh", "-c", "env > \"$1\"", "sh", out],
+        "tests": [],
+    });
+    std::fs::write(folder.join("7.json"), task.to_string()).unwrap();
+    learn_extend(&home, &[], &[]);
+    with_env(&mut home, "CAREERBREW_KEY_FILE", "/synthetic/key");
+    with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T09:00:00");
+    let got = observe(
+        &home,
+        &["learn", "replay", "check", "alpha", "7"],
+        &Side::Native,
+    );
+    assert_eq!(got.code, Some(0), "{got:?}");
+    let seen = std::fs::read_to_string(&out).unwrap();
+    let ours = seen
+        .lines()
+        .filter(|line| line.starts_with("CAREERBREW_"))
+        .collect::<Vec<_>>();
+    assert_eq!(ours, ["CAREERBREW_NOW=2026-11-20T09:00:00"]);
+}
+
 /// Negative control: the comparison sees a difference when one exists.
 #[test]
 fn a_different_learn_home_gives_a_different_observation() {
