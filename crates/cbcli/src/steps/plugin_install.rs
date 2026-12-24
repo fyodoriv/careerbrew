@@ -371,13 +371,8 @@ fn settings_after(
 }
 
 impl Prepared {
-    pub(super) fn plan_deployment(
-        &mut self,
-        vault: &careerbrew_vault::transfer::Context,
-    ) -> Result<(), String> {
-        let fragment = vault.root.join("agentbrew/Agentfile.yaml");
-        let has_fragment = !absent(&fragment);
-        if self.commands.is_empty() && !has_fragment {
+    fn check_command_conflicts(&self) -> Result<(), String> {
+        if self.commands.is_empty() {
             return Ok(());
         }
         let outputs = command_outputs().ok_or("could not read the command output folder")?;
@@ -406,6 +401,32 @@ impl Prepared {
                 ));
             }
         }
+        Ok(())
+    }
+
+    pub(super) fn plan_redeployment(
+        &mut self,
+        vault: &careerbrew_vault::transfer::Context,
+        installed: &[Installed],
+    ) -> Result<(), String> {
+        self.check_command_conflicts()?;
+        self.deployment = removal_deployment(vault, installed, &self.name)?;
+        if self.deployment.is_none() {
+            self.plan_deployment(vault)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn plan_deployment(
+        &mut self,
+        vault: &careerbrew_vault::transfer::Context,
+    ) -> Result<(), String> {
+        let fragment = vault.root.join("agentbrew/Agentfile.yaml");
+        let has_fragment = !absent(&fragment);
+        if self.commands.is_empty() && !has_fragment {
+            return Ok(());
+        }
+        self.check_command_conflicts()?;
         if has_fragment {
             self.deployment = removal_deployment(vault, &self.other_plugins, "")?;
         } else {

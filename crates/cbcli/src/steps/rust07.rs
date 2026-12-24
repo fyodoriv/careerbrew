@@ -1346,9 +1346,6 @@ fn refresh_installed(ctx: &Ctx) -> Option<Outcome> {
         return None;
     };
     if matches!(entry_get(&entry, "local_path")?, Canon::Null) {
-        if !owned.is_empty() {
-            return None;
-        }
         let release = if entry_get(&entry, "tag").is_some() {
             Some(super::plugin_git::Release {
                 tag: text("tag")?,

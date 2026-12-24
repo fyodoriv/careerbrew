@@ -609,6 +609,8 @@ printf '# Synthetic helper\n' > "$target/helper.md"
     assert_same(&h, &args, true, "remote command plugin");
     let data = std::fs::read_to_string(h.data.join("agentbrew/Agentfile.yaml")).unwrap();
     assert!(data.contains("remote-command/helper.md"));
+    prepare(&h, &args);
+    assert_same(&h, &["plugin", "refresh"], true, "refresh remote commands");
 }
 
 #[test]
