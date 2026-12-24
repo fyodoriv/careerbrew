@@ -299,9 +299,7 @@ pub fn set_owner_goal(
     before_save: impl FnOnce(&goals::QueueEdit),
     after_save: impl FnOnce(),
 ) -> Option<Result<String, (u16, String)>> {
-    trace("start");
     let teacher = teacher(repo)?;
-    trace("teacher");
     if teacher.root != ctx.root || !plain_goal(goal) {
         return None;
     }
@@ -309,7 +307,6 @@ pub fn set_owner_goal(
     let path = ctx.root.join("goals.yaml");
     let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
     let data = load(ctx, &path, now.date_naive())?;
-    trace("load");
     let queue = data
         .queue
         .iter()
@@ -327,9 +324,7 @@ pub fn set_owner_goal(
         .as_ref()
         .map(careerbrew_setup::value::from_canon)
         .unwrap_or(Value::Null);
-    trace("rows");
     let edit = goals::queue_edit(&teacher, goal, &current, queue).ok()?;
-    trace("edit");
     let rows = kept_dates(&edit.queue, &data.queue);
     apply_queue(
         ctx,
@@ -618,7 +613,6 @@ fn apply_queue<T>(
             return None;
         }
     }
-    trace("clean");
     free_ids(queue, &mut rows)?;
     if !matches!(ctx.role(), Ok(careerbrew_vault::sync::Role::Personal))
         && rows
@@ -628,13 +622,10 @@ fn apply_queue<T>(
         return None;
     }
     let after = current(&rows, now.date_naive())?;
-    trace("current");
+    // Every other input of the day plan is read before the save.
     plan_load(ctx, teacher, now)?;
-    trace("load-ok");
     study_gates(teacher, &rows, now)?;
-    trace("gates");
     let mut data = read_for_save()?;
-    trace("reload");
     if let Some(before) = data.upcoming.as_ref().filter(|g| truthy(g)) {
         let replaced = match &after {
             Some(after) => get(after, "id")? != get(before, "id")?,
@@ -933,15 +924,4 @@ pub(crate) fn plan_answer(file: &Canon) -> Option<J> {
         fields.push((key, value));
     }
     Some(json::obj(fields))
-}
-
-fn trace(step: &str) {
-    use std::io::Write;
-    if let Ok(mut file) = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open("/tmp/goal-trace")
-    {
-        let _ = writeln!(file, "{step}");
-    }
 }
