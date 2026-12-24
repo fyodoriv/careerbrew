@@ -57,16 +57,6 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let terms = ctx.say_terms()?;
-    let reads_business =
-        name == "work.plan" || (matches!(name, "work.standup" | "day.log") && args.flag("show"));
-    if reads_business
-        && careerbrew_setup::plugins::effective_policy()
-            .ok()?
-            .get("agent_may_read_business")?
-            .as_bool()?
-    {
-        return None;
-    }
     let out = match name {
         "work.note" => work_note(args, ctx),
         "work.gaps" => return work_gaps(args, ctx, &terms),
@@ -75,7 +65,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "ladder.import" => ladder_import(args, ctx),
         "work.plan" => return work_plan(args, ctx, &terms),
         "work.standup" => return work_standup(args, ctx, &terms),
-        "day.log" => day_log(args, ctx),
+        "day.log" => return day_log(args, ctx, &terms),
         _ => None,
     }?;
     let how = match name {
@@ -917,8 +907,7 @@ pub(super) fn plain_repr(value: f64) -> Option<String> {
 }
 
 fn work_plan(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
-    // The owner's terminal shows each title.
-    let show = ctx.shows_business()?;
+    let show = ctx.business_visibility()?;
     // Python cannot print stored text where stdout is not UTF-8.
     if show && !super::unowned::utf8_stdout() {
         return None;
@@ -1123,8 +1112,7 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
 }
 
 fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String, i32)> {
-    // `--show` adds row titles on the owner's terminal.
-    let show = ctx.shows_business()?;
+    let show = args.flag("show") && ctx.business_visibility()?;
     if show && !super::unowned::utf8_stdout() {
         return None;
     }
@@ -1509,11 +1497,11 @@ pub(super) fn log_history(dir: &Path) -> Option<Vec<String>> {
 
 /// `day log`: only `--list`, and `--date` for a day whose log is already
 /// kept (no rebuild: `daylog.save` builds the plan and stays Python). With
-/// `--show`, only the hidden-text line when stdout is not a terminal (no
-/// policy grants access: `run` checks it before calling this handler).
-fn day_log(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+/// `--show`, a kept log uses the active terminal or plugin policy.
+fn day_log(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let (dir, there) = day_dir(ctx)?;
+    let visible = !args.flag("list") && args.flag("show") && ctx.business_visibility()?;
     let out = if args.flag("list") {
         let days = if there {
             log_history(&dir)?
@@ -1529,13 +1517,16 @@ fn day_log(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         out.push('\n');
         out
     } else if args.text("date").is_none() {
+        if visible {
+            return None;
+        }
         let (mut line, saved) = super::rust28c::log_today(ctx, args.flag("show"))?;
         if !saved {
             return Some(Outcome {
                 stdout: if line.is_empty() {
-                    "error: could not save today's log (breaks US-59)\n".into()
+                    super::say_text("error: could not save today's log (breaks US-59)", terms)
                 } else {
-                    line
+                    crate::say_lines(&line, terms)
                 },
                 stderr: String::new(),
                 code: 1,
@@ -1549,7 +1540,7 @@ fn day_log(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     } else {
         let date = args.text("date")?;
         iso_day(date)?;
-        if !there || (args.flag("show") && ctx.terminal()) {
+        if !there || (visible && !super::unowned::utf8_stdout()) {
             return None;
         }
         let path = dir.join(format!("log-{date}.md"));
@@ -1557,12 +1548,19 @@ fn day_log(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return None;
         }
         let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
-        store_ctx.store().read_text(&path, None, false).ok()??;
-        if args.flag("show") {
+        let text = store_ctx.store().read_text(&path, None, false).ok()??;
+        if visible {
+            super::say_text(&text, terms)
+        } else if args.flag("show") {
             "log text hidden: stdout is not a terminal and no plugin policy allows agents to read business data (open it in the web app)\n".to_owned()
         } else {
             String::new()
         }
+    };
+    let out = if !visible {
+        crate::say_lines(&out, terms)
+    } else {
+        out
     };
     // A new log already created the folder. Never refuse after saving it.
     if args.flag("list") || args.text("date").is_some() {
