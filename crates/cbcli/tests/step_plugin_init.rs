@@ -822,6 +822,48 @@ printf 'deployed
 }
 
 #[test]
+fn adding_a_second_command_plugin_keeps_both_sources() {
+    let mut h = home();
+    let saved = h._dir.path().join("snap");
+    std::fs::write(saved.join("data/.plaintext"), "").unwrap();
+    for (name, cmd) in [("first-cmd", "first.md"), ("second-cmd", "second.md")] {
+        let source = saved.join("home").join(name);
+        std::fs::create_dir_all(&source).unwrap();
+        std::fs::write(
+            source.join("careerbrew-plugin.yaml"),
+            format!("name: {name}\nversion: '1'\nprovides: {{commands: {cmd}}}\n"),
+        )
+        .unwrap();
+        std::fs::write(source.join(cmd), "# Synthetic command\n").unwrap();
+    }
+    common::fake_tools(
+        &mut h,
+        &[(
+            "agentbrew",
+            "test \"$*\" = 'sync --only commands' && test -f Agentfile.yaml",
+        )],
+    );
+    let first = h.home.join("first-cmd");
+    let second = h.home.join("second-cmd");
+    let run = |side| {
+        restore(&h);
+        let initial = common::observe_current(
+            &h,
+            &["plugin", "add", first.to_str().unwrap()],
+            &Side::Python,
+        );
+        assert_eq!(initial.code, Some(0), "{initial:?}");
+        let got = common::observe_current(&h, &["plugin", "add", second.to_str().unwrap()], side);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        let fragment = std::fs::read_to_string(h.data.join("agentbrew/Agentfile.yaml")).unwrap();
+        assert!(fragment.contains("first-cmd/first.md"));
+        assert!(fragment.contains("second-cmd/second.md"));
+        (got, fragment)
+    };
+    assert_eq!(run(&Side::Native), run(&Side::Python));
+}
+
+#[test]
 fn refresh_redeploys_an_owned_local_command() {
     let mut h = home();
     let saved = h._dir.path().join("snap");

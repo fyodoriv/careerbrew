@@ -127,7 +127,7 @@ pub(super) fn read_installed(root: &Path, store: &Store) -> Option<InstalledStat
             return None;
         }
         let entry = value::from_canon(entry);
-        if entry.get("name")?.as_str()? != name || !entry.get("commands")?.as_array()?.is_empty() {
+        if entry.get("name")?.as_str()? != name {
             return None;
         }
         let root = folder.join(name);
@@ -139,6 +139,20 @@ pub(super) fn read_installed(root: &Path, store: &Store) -> Option<InstalledStat
             .ok()?;
         let manifest = value::from_canon(&careerbrew_vault::json_yaml::yaml_read(&text).ok()?);
         plugins::validate_manifest(&manifest, &root).ok()?;
+        let selected = plugins::command_files(&manifest, &root).ok()?;
+        let names = selected
+            .iter()
+            .map(|path| path.file_name()?.to_str())
+            .collect::<Option<Vec<_>>>()?;
+        let owned = entry.get("commands")?.as_array()?;
+        if names.len() != owned.len()
+            || names
+                .iter()
+                .zip(owned)
+                .any(|(name, owned)| owned.as_str() != Some(name))
+        {
+            return None;
+        }
         installed.push(Installed {
             name: name.clone(),
             entry,
@@ -258,8 +272,7 @@ pub(super) fn prepare_source(
         None if !absent(&plugins.join(&name)) => return None,
         _ => {}
     }
-    if !(absent(&ctx.root.join("agentbrew/Agentfile.yaml"))
-        || (refresh.is_some() && matches!(mode, SourceMode::LocalAdd)))
+    if !(absent(&ctx.root.join("agentbrew/Agentfile.yaml")) || matches!(mode, SourceMode::LocalAdd))
     {
         return None;
     }
@@ -555,12 +568,7 @@ impl Prepared {
                     .ok_or_else(|| "could not write plugin command metadata".to_owned())
             })
             .ok()?;
-            deployment.sync(
-                &ctx.root.join("agentbrew"),
-                &dest,
-                &self.source,
-                &self.commands,
-            )?;
+            deployment.sync(&ctx.root.join("agentbrew"))?;
         }
         emit_fields(&ctx.root, "plugin.add", &[("status", s("ok"))]);
         Some(())
@@ -568,13 +576,7 @@ impl Prepared {
 }
 
 impl Deployment {
-    fn sync(
-        &self,
-        folder: &Path,
-        target: &Path,
-        source: &Path,
-        commands: &[PathBuf],
-    ) -> Option<()> {
+    fn sync(&self, folder: &Path) -> Option<()> {
         self.run(
             folder,
             &["sync", "--only", "commands"],
@@ -593,12 +595,18 @@ impl Deployment {
         output.rewind().ok()?;
         let report: Value =
             careerbrew_setup::serde_json::from_reader(output.take(1_048_577)).ok()?;
+        let text = std::fs::read_to_string(folder.join("Agentfile.yaml")).ok()?;
+        let Canon::Map(items) = careerbrew_vault::json_yaml::yaml_read(&text).ok()? else {
+            return None;
+        };
+        let Some(Canon::List(commands)) = super::rust24::get(&items, "commands") else {
+            return None;
+        };
         for command in commands {
-            let installed = target
-                .join(command.strip_prefix(source).ok()?)
-                .canonicalize()
-                .ok()?;
-            if !super::rust28b::day::report_ready(&report, installed.to_str()?, &self.clients) {
+            let Canon::Str(path) = command else {
+                return None;
+            };
+            if !super::rust28b::day::report_ready(&report, path, &self.clients) {
                 return None;
             }
         }
@@ -678,17 +686,48 @@ pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         SourceMode::LocalAdd,
     )?
     .with_installed(ctx, &store, installed)?;
-    if !prepared.commands.is_empty() {
+    let fragment = ctx.root.join("agentbrew/Agentfile.yaml");
+    if !prepared.commands.is_empty() || !absent(&fragment) {
         let outputs = command_outputs()?;
+        let mut owned_paths = Vec::new();
+        for plugin in &prepared.other_plugins {
+            owned_paths.extend(plugins::command_files(&plugin.manifest, &plugin.root).ok()?);
+        }
         for command in &prepared.commands {
             let name = command.file_name()?.to_str()?;
-            if outputs.join(name).exists() {
+            if !absent(&outputs.join(name))
+                || owned_paths
+                    .iter()
+                    .any(|path| path.file_name() == command.file_name())
+            {
                 let stem = command.file_stem()?.to_str()?;
                 return ctx.python_error("plugin.add", "pluginerror", &format!(
                     "command /{stem} already exists and plugin {} does not own it (fix: rename {name} in the plugin)",
                     prepared.name,
                 ));
             }
+        }
+        let mut expected = owned_paths
+            .iter()
+            .map(|path| Some(path.canonicalize().ok()?.to_str()?.to_owned()))
+            .collect::<Option<Vec<_>>>()?;
+        expected.sort();
+        expected.dedup();
+        if !absent(&fragment) {
+            let old = store.read_text_nofollow(&fragment, false).ok()?;
+            let expected = Canon::Map(vec![(
+                s("commands"),
+                Canon::List(expected.iter().map(|path| s(path)).collect()),
+            )]);
+            if careerbrew_vault::json_yaml::yaml_read(&old).ok()? != expected {
+                return Some(super::recovery(
+                    "the managed command fragment differs from the installed plugins; review it before adding another plugin",
+                ));
+            }
+        } else if !expected.is_empty() {
+            return Some(super::recovery(
+                "the command fragment is missing; refresh the installed plugins before adding another",
+            ));
         }
         let Some(tool) = agentbrew_tool() else {
             return Some(super::recovery(
@@ -814,7 +853,7 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
     let store = vault.store();
     let _guard = careerbrew_vault::lock::acquire_parent(&plugins::lock_path(&ctx.root)).ok()?;
     let mut installed = read_installed(&ctx.root, &store)?;
-    if installed.plugins.len() < 2 {
+    if installed.plugins.len() < 2 || !absent(&ctx.root.join("agentbrew/Agentfile.yaml")) {
         return None;
     }
     let lock = Canon::Map(vec![(s("plugins"), Canon::Map(installed.entries.clone()))]);
