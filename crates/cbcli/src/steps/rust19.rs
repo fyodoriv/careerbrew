@@ -634,6 +634,7 @@ fn jobs_interview_gaps(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
         }
     }
     // An empty plan: the best scored reports, as `strategy.report_rows()`.
+    args.accept(&["top"]); // It limits the empty-plan reports only.
     if tiered.is_empty() {
         let top = usize::try_from(args.int("top").unwrap_or(20)).ok()?;
         let mut rows = careerbrew_career::strategy::scored_companies(&ctx.root)?;

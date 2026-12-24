@@ -748,6 +748,7 @@ fn project_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return populated_project_list(ctx, plain_map(records)?, args, allowed_hosts, business);
     }
     make_dirs(&ctx.root, &["work"])?;
+    args.accept(&["active", "all"]); // There is no project to filter.
     if args.flag("json") {
         return said("[]\n".to_owned(), 0);
     }
@@ -4182,6 +4183,7 @@ fn cards_publish(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> 
     let rows = match rows {
         Ok(rows) => rows,
         Err(class) => {
+            args.accept(&["dry_run"]); // Nothing is published.
             make_dirs(&ctx.root, &["tutor"])?;
             super::rust04::error_row(ctx, "cards.publish", class);
             return Some(Outcome {
@@ -4221,6 +4223,7 @@ fn cards_publish(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> 
         return None;
     }
     let (stdout, code) = if !verdict.problems.is_empty() {
+        args.accept(&["dry_run"]); // Nothing is published.
         (
             format!(
                 "{} card(s) not published; fix them and publish again:\n{}\n",

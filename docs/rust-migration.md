@@ -155,10 +155,10 @@ Release builds skip the check.
 | Any other exit (early validation error) | Every typed switch except `--json` and `--yes`; a value may stay unread |
 | Fallback to Python (`None`, or a refusal with exit 64) | Nothing: Python parses the command again |
 
-- A read is any call of `Parsed::get`, `flag`, `text`, `int` or `list`. These are the only ways to read.
+- A read is any call of `Parsed::get`, `flag`, `text`, `int` or `list`. These are the only ways to read a value.
 - A shared reader, a copy of `Parsed` and a computed name all count.
 - The check sees one run at a time, so a case needs a test that types the option.
-- When a command must accept an option and do nothing with it, read it in the handler and say why in a comment.
+- When a return does not need an option (business text hidden, nothing to import, a refusal), call `args.accept(&["name"])` at that return, with a comment that says why. Do not call it at the top of a handler.
 - The routed commands (`crates/cbcli/src/routed.rs`) take no options, so the check does not cover them.
 
 ## Python dependency census (#1236, #1237)

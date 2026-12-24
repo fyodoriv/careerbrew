@@ -307,6 +307,7 @@ fn draft_judge(args: &Parsed) -> Option<Outcome> {
     let draft = args.text("draft")?;
     let channel = args.text("channel")?;
     let path = args.text("directory")?;
+    let new_thread = args.flag("new_thread");
     if !channel.chars().all(printable) {
         return None;
     }
@@ -323,7 +324,7 @@ fn draft_judge(args: &Parsed) -> Option<Outcome> {
         &draft,
         channel,
         &directory,
-        args.flag("new_thread"),
+        new_thread,
     )
     .ok()?;
     if fails.is_empty() {

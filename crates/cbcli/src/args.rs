@@ -44,6 +44,15 @@ impl Parsed {
         self.values.get(name).unwrap_or(&Value::Missing)
     }
 
+    /// Say that this return does not need these arguments, so the unread
+    /// check (`unread`) passes them. Call it at that return only: the other
+    /// paths stay checked.
+    pub fn accept(&self, names: &[&str]) {
+        for name in names {
+            self.read.mark(name);
+        }
+    }
+
     /// True for a given `--flag`.
     pub fn flag(&self, name: &str) -> bool {
         matches!(self.get(name), Value::Flag(true))

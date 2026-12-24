@@ -189,6 +189,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let yes = name == "day.send" && args.flag("yes");
+    let again = name == "day.send" && args.flag("again");
     let terms = ctx.say_terms()?;
     own_ladder(ctx)?;
     let started = std::time::Instant::now();
@@ -411,7 +412,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 let body = serde_json::json!({
                     "text": format!("*{subject}*\n{text}"),
                     "to": cfg.slack.trim(),
-                    "again": args.flag("again"),
+                    "again": again,
                 });
                 Some(careerbrew_web::pm_send::prepare(
                     &store_ctx,

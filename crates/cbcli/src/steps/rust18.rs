@@ -1583,6 +1583,7 @@ fn day_log(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         return None;
     }
     let out = if args.flag("list") {
+        args.accept(&["date", "show"]); // The list has dates only.
         let days = if there {
             log_history(&dir)?
         } else {

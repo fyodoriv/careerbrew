@@ -207,6 +207,7 @@ fn project_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return None;
         }
     };
+    args.accept(&["dry_run"]); // Nothing is imported.
     under_lock(ctx, || ())?;
     project_error(ctx, &message)
 }

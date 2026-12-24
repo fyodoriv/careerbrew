@@ -198,6 +198,7 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 .map(|item| item.as_str())
                 .collect::<Option<Vec<_>>>()?;
             if !allowed.contains(&kind) {
+                args.accept(&["paste", "no_verify"]); // Nothing connects.
                 let list = repr_list(allowed.iter().copied())?;
                 return served(
                     super::say_text(
@@ -215,6 +216,7 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if kind == "outlook" && reference.is_none() && !args.flag("paste") {
         return outlook_device(args, ctx, terms, &policy);
     }
+    args.accept(&["paste"]); // Only the Outlook sign-in has a paste form.
     if reference.is_none() && std::io::stdin().is_terminal() {
         return None;
     }
@@ -981,6 +983,7 @@ fn plugin_new(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             )
         }
     };
+    args.accept(&["no_prompt"]); // An error asks nothing.
     super::rust04::error_row(ctx, "plugin.new", "pluginerror");
     Some(Outcome {
         stdout: format!("error: {message}\n"),
