@@ -6,29 +6,37 @@ mod sealed_day;
 use std::fs;
 
 #[test]
-fn a_sealed_staff_home_grades_like_python() {
+fn pm_commands_match_python_with_sealed_records() {
     common::strict("2026-11-20T09:00:00");
-    let mut h = sealed_day::home(common::prepare_setup, false);
-    common::with_env(&mut h, "TZ", "UTC");
-    fs::write(
-        h._dir.path().join("snap/data/settings.yaml"),
-        sealed_day::STAFF_SETTINGS,
-    )
-    .unwrap();
-    for args in [
-        &["day", "pm-grade"][..],
-        &["day", "pm-grade", "--json"],
-        &["day", "pm-grade", "--record"],
-    ] {
-        common::assert_same(&h, args, true, "sealed staff PM grade");
-        common::observe(&h, args, &common::Side::Python);
-        let python = sealed_day::sealed_texts(&h);
-        common::observe(&h, args, &common::Side::Native);
-        assert_eq!(
-            sealed_day::sealed_texts(&h),
-            python,
-            "{args:?}: sealed text"
-        );
+    for scenario in ["staff target", "saved sources"] {
+        let mut h = sealed_day::home(common::prepare_setup, false);
+        common::with_env(&mut h, "TZ", "UTC");
+        let snap = h._dir.path().join("snap");
+        if scenario == "staff target" {
+            fs::write(snap.join("data/settings.yaml"), sealed_day::STAFF_SETTINGS).unwrap();
+        } else {
+            let key = fs::read_to_string(snap.join("home/backup.key")).unwrap();
+            let sealed =
+                careerbrew_vault::seal(key.trim(), sealed_day::URL_SOURCES.as_bytes()).unwrap();
+            fs::write(snap.join("data/work/sources.yaml"), sealed).unwrap();
+        }
+        for args in [
+            &["day", "pm-grade"][..],
+            &["day", "pm-grade", "--json"],
+            &["day", "pm-grade", "--record"],
+            &["day", "send"],
+            &["day", "send", "--via", "email"],
+        ] {
+            common::assert_same(&h, args, true, scenario);
+            common::observe(&h, args, &common::Side::Python);
+            let python = sealed_day::sealed_texts(&h);
+            common::observe(&h, args, &common::Side::Native);
+            assert_eq!(
+                sealed_day::sealed_texts(&h),
+                python,
+                "{scenario}: {args:?}: sealed text"
+            );
+        }
     }
 }
 

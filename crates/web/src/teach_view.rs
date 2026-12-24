@@ -368,6 +368,26 @@ fn teacher_ctx(
     }
 }
 
+/// The checkout's Python, which runs learner and reference code. None when
+/// the checkout has no environment.
+pub fn practice_runner(repo: &Path) -> Option<PythonPractice> {
+    // The runner starts it from an empty folder, so a relative path is lost.
+    let interpreter = std::path::absolute(repo.join(".venv/bin/python")).ok()?;
+    interpreter
+        .is_file()
+        .then_some(PythonPractice { interpreter })
+}
+
+/// The teacher that runs a submitted solution.
+pub fn practice_ctx(
+    vault: &Context,
+    repo: PathBuf,
+    public: PathBuf,
+) -> Option<careerbrew_teacher::Ctx> {
+    let runner = Box::new(practice_runner(&repo)?);
+    Some(teacher_ctx(vault, repo, public, runner))
+}
+
 /// `repo` is the checkout Python reads (`knowledge/`), `public` its card decks.
 pub fn read(vault: &Context, repo: PathBuf, public: PathBuf) -> Option<Answer> {
     // Python reads an empty override as unset.
@@ -406,6 +426,14 @@ pub fn current(vault: &Context, repo: PathBuf, public: PathBuf) -> Option<Curren
         fields.push(("id".into(), J::Str(id.clone())));
     }
     Some(Current { step, id, json })
+}
+
+/// `goals.focus(goal)` with the tracked interview loops.
+pub(crate) fn goal_focus(vault: &Context, repo: PathBuf, goal: &Canon) -> Option<Value> {
+    let public = repo.join("knowledge/cards");
+    let ctx = teacher_ctx(vault, repo, public, Box::new(ReadOnly));
+    let goal = careerbrew_setup::value::from_canon(goal);
+    careerbrew_teacher::goals::focus(&ctx, Some(&goal)).ok()
 }
 
 /// `teacher._started`: when the learner started a step claimed to take
@@ -451,20 +479,25 @@ fn ready(ctx: &careerbrew_teacher::Ctx, step: &Value, result: &Value) -> Option<
             let id = step["drill"]["id"].as_str()?;
             let met = result["met"].as_array()?;
             let known = step["drill"]["criteria"].as_array()?;
-            result["answer"]
-                .as_str()
-                .is_some_and(|answer| !answer.trim().is_empty())
+            // A blank answer is refused by the teacher before any write.
+            (result["answer"].is_null() || result["answer"].is_string())
                 && met
                     .iter()
                     .all(|m| known.iter().any(|c| m.is_string() && c["id"] == *m))
-                && teacher::item_exists(ctx, id).ok()?
+                && (result["answer"]
+                    .as_str()
+                    .is_none_or(|a| a.trim().is_empty())
+                    || teacher::item_exists(ctx, id).ok()?)
         }
         "approve" => {
             let id = step["approval"]["id"].as_str()?;
             matches!(result["decision"].as_str(), Some("approved" | "rejected"))
                 && result.get("note").is_none_or(Value::is_string)
-                && teacher::pending(ctx)
+                // Another tab can have decided it: the teacher then refuses
+                // before any write.
+                && careerbrew_teacher::read_json(&ctx.root, "approvals.json", json!([]))
                     .ok()?
+                    .as_array()?
                     .iter()
                     .any(|row| row["id"] == id)
         }

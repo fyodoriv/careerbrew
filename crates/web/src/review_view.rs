@@ -1,6 +1,6 @@
 //! `GET /api/review` (#1280, `server.review`): `review.run()` over the reports
-//! library. Every read and every refusal comes first: None forwards the
-//! request to the Python handler. The `review.jsonl` row and `review.run`
+//! library. Every read and every refusal comes first: None becomes
+//! `BAD_REVIEW` in the server. The `review.jsonl` row and `review.run`
 //! are written last, so a failed write answers 500 and forwards nothing.
 
 use crate::acts::canon_j;
@@ -11,6 +11,8 @@ use careerbrew_reports::run::{evaluate, record, Row};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use std::path::Path;
+
+pub const BAD_REVIEW: &str = "The review cannot be built, so check goals.yaml, tutor/attempts.jsonl, metrics.jsonl and work/evidence.jsonl with careerbrew data show.";
 
 fn number(value: Num) -> J {
     match value {

@@ -380,6 +380,19 @@ pub fn resolve(path: &Path) -> PathBuf {
     }
 }
 
+/// True for a file `all_summaries` skips: Python's `json.loads` surely fails
+/// on it, as on a half-written page.
+pub fn python_skips_json(bytes: &[u8]) -> bool {
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return true;
+    };
+    // Python reads these forms, and serde does not.
+    !["NaN", "Infinity", "\\ud", "\\uD"]
+        .iter()
+        .any(|form| text.contains(form))
+        && serde_json::from_str::<serde::de::IgnoredAny>(text).is_err()
+}
+
 /// Convert JSON into the vault value codec, for the shared event cleaner.
 pub fn canon(value: &Value) -> Canon {
     careerbrew_setup::value::to_canon(value)

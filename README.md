@@ -385,7 +385,7 @@ To let an agent work on careerbrew itself, run `/careerbrew-grind` in Claude Cod
 
 It ends each batch with an HTML report and asks you what to do next. Then it watches for new issues and tasks every 5 minutes and ships each one at once.
 
-Agent workflows support Claude Code and ChatGPT Work/Codex through the same action catalogue. See [Agent hosts](docs/agent-hosts.md) for native controls, shared-memory boundaries and source-managed plugin deployment.
+Agent workflows support Claude Code and ChatGPT Work/Codex through the same action catalogue. See [Agent hosts](docs/agent-hosts.md) for native controls, shared-memory boundaries, and [Agent host development](docs/agent-hosts-development.md) for source-managed plugin deployment.
 
 In Codex, explicitly invoke `$agentbrew-command-careerbrew`; Claude Code uses `/careerbrew`. Both resolve this repo’s source command through agentbrew.
 

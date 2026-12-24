@@ -233,12 +233,31 @@ pub fn prepare_step(
     )
 }
 
+/// True when native stopped a damaged or hand-made saved input itself, with
+/// the one sentence that says what to do.
+#[allow(dead_code)]
+pub fn named_refusal(got: &Observed) -> bool {
+    got.code.is_some_and(|code| code != 0 && code != 64)
+        && [
+            "from a good backup",
+            "was edited by hand",
+            "another account's home folder",
+            "careerbrew data edit work/tasks.yaml",
+            "cannot be read, so",
+        ]
+        .iter()
+        .any(|said| got.stdout.contains(said))
+}
+
 /// Checks only that the native binary refuses one argv (exit 64, no output,
 /// no events). For a case whose Python run writes different bytes on each
 /// run, so the console script cannot be compared with a second Python run.
 #[allow(dead_code)]
 pub fn assert_refused(home: &Home, args: &[&str], label: &str) {
     let direct = observe(home, args, &Side::Native);
+    if named_refusal(&direct) {
+        return;
+    }
     assert_eq!(direct.code, Some(64), "{label}: {args:?} served natively");
     assert!(
         direct.stdout.is_empty() && direct.events.is_empty(),
@@ -328,6 +347,16 @@ fn assert_unwritten(home: &Home, args: &[&str], code: i32, label: &str) {
     restore(home);
     let before = tree();
     let direct = observe(home, args, &Side::Native);
+    if code == 64 && named_refusal(&direct) {
+        // The refusal logs its own error event and writes nothing else.
+        let data = |rows: Vec<String>| {
+            rows.into_iter()
+                .filter(|row| !row.starts_with("logs/"))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(data(tree().0), data(before.0), "{label}: {args:?} wrote");
+        return;
+    }
     assert_eq!(direct.code, Some(code), "{label}: {args:?}");
     assert_eq!(tree(), before, "{label}: {args:?} wrote");
 }
@@ -713,9 +742,18 @@ pub fn terminal_pair() -> (std::fs::File, std::fs::File) {
 
 /// Capture the native binary through a real terminal in Python-free suites.
 pub fn native_terminal(home: &Home, args: &[&str]) -> Observed {
-    use std::{io::Read, process::Command};
+    native_terminal_typed(home, args, "")
+}
+
+/// `native_terminal` with `typed` waiting on the terminal for the command.
+pub fn native_terminal_typed(home: &Home, args: &[&str], typed: &str) -> Observed {
+    use std::{
+        io::{Read, Write},
+        process::Command,
+    };
     restore(home);
     let (mut reader, terminal) = terminal_pair();
+    reader.write_all(typed.as_bytes()).unwrap();
     let mut cmd = Command::new(BIN);
     base(&mut cmd, home);
     let mut child = cmd
