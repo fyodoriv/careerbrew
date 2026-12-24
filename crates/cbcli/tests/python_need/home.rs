@@ -308,10 +308,11 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
     // one queue pause. Wait for the same process in bounded intervals.
     // `serve` runs until it is stopped: after this long it must answer.
     // With plugin terms `checkup` scans the whole checkout, which takes
-    // about a minute.
+    // about a minute. A full `exercises check` runs every solution.
     let limit = match name {
         "serve" => 5,
         "checkup" => 180,
+        "exercises.check" => 300,
         _ => 30,
     };
     let status = (0..limit).find_map(|_| child.wait_timeout(Duration::from_secs(1)).unwrap());

@@ -5,8 +5,7 @@
 //! Served now:
 //! - `GET /api/mistakes`: `mistakes.summary()`.
 //! - `GET /api/goals`: `goals.load()` with its focus, days left and kinds,
-//!   for every goal but an interview goal that names a company (its focus
-//!   reads the company's interview loop, which stays in Python).
+//!   for every goal; a `grow` goal and a company loop come from the teacher.
 //! - `POST /api/goals`: see `goals_act`.
 //! - `GET /api/exercises`: the exercise catalog with `exercises.status()`.
 //! - `GET /api/library` and `GET /api/library/<id>`: the public deck's and
@@ -137,7 +136,7 @@ fn serve_get(ctx: &Context, dist: &Path, path: &str) -> Option<Answer> {
     }
     match path {
         "/api/mistakes" => mistakes_view(ctx).map(Ok),
-        "/api/goals" => goals_view(ctx).map(Ok),
+        "/api/goals" => goals_view(ctx, dist).map(Ok),
         "/api/growth" => growth_view(ctx, dist).map(Ok),
         "/api/exercises" => exercises_view(ctx, dist).map(Ok),
         "/api/library" => library_view(ctx, dist).map(Ok),
@@ -693,8 +692,54 @@ fn pats_j(items: &[&str]) -> J {
     J::List(items.iter().map(|t| json::s(*t)).collect())
 }
 
-/// `goals.focus(goal)`; None for an interview goal with a company (its
-/// loop stays in Python) or a shape Python reads another way.
+/// `goals.focus(goal)` for the Goals page. A `grow` goal and an interview
+/// goal with a company come from the teacher, which reads the interview loop.
+fn page_focus(ctx: &Context, repo: PathBuf, goal: Option<&Canon>) -> Option<J> {
+    let Some(goal) = goal.filter(|g| truthy(g)) else {
+        return focus(None);
+    };
+    let company = field(goal, "company").filter(|c| is_true(Some(c)));
+    let kind = field(goal, "kind");
+    let grow = matches!(kind, Some(Canon::Str(k)) if k == "grow");
+    let loops = matches!(kind, Some(Canon::Str(k)) if k == "interview") && company.is_some();
+    if !grow && !loops {
+        return focus(Some(goal));
+    }
+    // Python fails on topics that are not text.
+    if let Some(topics) = field(goal, "topics").filter(|value| truthy(value)) {
+        texts(topics)?;
+    }
+    let mut found = crate::teach_view::goal_focus(ctx, repo.clone(), goal)?;
+    if let Some(Canon::Str(name)) = company.filter(|_| loops) {
+        let base = repo.join("knowledge");
+        let (_, known, _) = careerbrew_teacher::interview::loop_for(ctx, &base, name.trim(), 3)?;
+        if !known {
+            found["why"] = serde_json::json!(format!(
+                "shared default loop for {name}. Ask the careerbrew-company-research skill to research this company."
+            ));
+        }
+    }
+    let mut fields = Vec::new();
+    for key in ["patterns", "card_topics", "activities", "loop", "why"] {
+        match found.get(key) {
+            Some(Value::String(text)) => fields.push((key, json::s(text.clone()))),
+            Some(Value::Array(items)) => fields.push((
+                key,
+                J::List(
+                    items
+                        .iter()
+                        .map(|item| item.as_str().map(json::s))
+                        .collect::<Option<Vec<_>>>()?,
+                ),
+            )),
+            Some(_) => return None,
+            None => {}
+        }
+    }
+    Some(json::obj(fields))
+}
+
+/// The focus of every other goal; None for a shape Python reads another way.
 fn focus(goal: Option<&Canon>) -> Option<J> {
     let Some(goal) = goal.filter(|g| truthy(g)) else {
         return Some(json::obj(vec![
@@ -713,16 +758,9 @@ fn focus(goal: Option<&Canon>) -> Option<J> {
     let Canon::Str(kind) = field(goal, "kind")? else {
         return None;
     };
-    // A grow goal's focus is Python's to build here.
-    if kind == "grow" {
-        return None;
-    }
     let ai = kind != "promotion" && topics.iter().any(|t| t == AI_TOPIC);
     let focused = match kind.as_str() {
         "interview" => {
-            if is_true(field(goal, "company")) {
-                return None;
-            }
             let picked = PATTERNS
                 .iter()
                 .copied()
@@ -817,7 +855,7 @@ fn with_ai_track(focused: J) -> J {
     J::Obj(pairs)
 }
 
-fn goals_view(ctx: &Context) -> Option<J> {
+fn goals_view(ctx: &Context, dist: &Path) -> Option<J> {
     let today = now_local(&ctx.root)?.date_naive();
     let data = read_yaml(ctx, &sub(&ctx.root, "goals.yaml")?)?;
     let data = if truthy(&data) {
@@ -855,7 +893,7 @@ fn goals_view(ctx: &Context) -> Option<J> {
         ),
         ("upcoming", upcoming_j),
         ("history", cj(&history)?),
-        ("focus", focus(upcoming.as_ref())?),
+        ("focus", page_focus(ctx, repo(dist)?, upcoming.as_ref())?),
         ("days_left", days_left(upcoming.as_ref(), today)?),
         ("kinds", pats_j(KINDS)),
     ]))
@@ -1988,11 +2026,6 @@ mod tests {
         };
         let learn = json::dumps(&focus(Some(&goal("learn"))).unwrap());
         assert!(learn.starts_with(r#"{"patterns": ["trees"], "card_topics": ["caching"], "activities": ["exercise", "lesson", "cards", "mistakes"]"#));
-        let mut company = goal("interview");
-        if let Canon::Map(pairs) = &mut company {
-            pairs.push((s("company"), s("Example")));
-        }
-        assert!(focus(Some(&company)).is_none());
         assert!(json::dumps(&focus(None).unwrap())
             .ends_with(r#""why": "the default order (no upcoming goal yet)"}"#));
     }

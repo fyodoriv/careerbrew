@@ -157,7 +157,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return project_prep(name, args, ctx, &terms);
     }
     let out = if name == "cards.publish" {
-        cards_publish(args, ctx, &terms)?
+        cards_publish(args, ctx)?
     } else {
         serve(name, args, ctx)?
     };
@@ -3705,19 +3705,11 @@ fn card_rows(data: &Canon) -> Option<Vec<Pairs>> {
     }
 }
 
-/// Absent, or a list of text.
-fn texts_or_absent(card: &Pairs, key: &str) -> bool {
-    match get(card, key) {
-        None => true,
-        Some(Canon::List(items)) => items.iter().all(|item| matches!(item, Canon::Str(_))),
-        _ => false,
-    }
-}
-
-/// Text that is printable ASCII or `\n`: `strip`, `split`, `len` and
-/// `casefold` read it the same way in both languages.
+/// Text with no control character but a tab or a line end: `strip`, `split`
+/// and `len` read it the same way in both languages.
 fn card_text(text: &str) -> bool {
-    text.chars().all(|c| c == '\n' || (' '..='~').contains(&c))
+    text.chars()
+        .all(|c| !c.is_control() || matches!(c, '\n' | '\t'))
 }
 
 /// `str(r.get(key) or "")` for a text, null or absent field; None for any
@@ -3726,6 +3718,7 @@ fn row_text(row: &Pairs, key: &str) -> Option<String> {
     match get(row, key) {
         None | Some(Canon::Null) => Some(String::new()),
         Some(Canon::Str(text)) if card_text(text) => Some(text.clone()),
+        Some(Canon::Int(number)) => Some(number.to_string()),
         Some(_) => None,
     }
 }
@@ -3739,37 +3732,11 @@ fn row_flag(row: &Pairs, key: &str) -> Option<bool> {
     }
 }
 
-/// `public.lint` of a card with these fields (the domain crate's port).
-fn card_problems(fields: &[(&str, &str)]) -> Vec<String> {
-    let card = Canon::Map(
-        fields
-            .iter()
-            .map(|(key, value)| {
-                (
-                    Canon::Str((*key).to_owned()),
-                    Canon::Str((*value).to_owned()),
-                )
-            })
-            .collect(),
-    );
-    careerbrew_tutor::public::lint(&careerbrew_setup::value::from_canon(&card))
-}
-
-/// The input rows: `yaml.safe_load(text) or []`, a `cards` list when it is
-/// a map, every row a map. None for YAML the reader is not checked on
-/// (anchors, tags, merge keys, directives, complex keys, tabs).
-/// The rows `cards publish` reads, or `Err(class)` when Python raises that
-/// exception on the shape, before it writes anything.
+/// The rows `cards publish` reads (a list, or a map's `cards`), or
+/// `Err(class)` when Python raises that exception on the shape. None for a
+/// merge key, which this reader would keep as a plain key.
 fn publish_rows(text: &str) -> Option<Result<Vec<Pairs>, &'static str>> {
-    if text.contains(['&', '*', '!', '\r', '\t', '\u{feff}'])
-        || text.contains("<<")
-        || text.lines().any(|line| {
-            let line = line.trim_start();
-            line.starts_with('%') || line.starts_with('?')
-        })
-    {
-        return None;
-    }
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let data = careerbrew_vault::json_yaml::yaml_read(text).ok()?;
     let rows = match &data {
         value if !truthy(value) => return Some(Ok(Vec::new())),
@@ -3797,139 +3764,38 @@ fn publish_rows(text: &str) -> Option<Result<Vec<Pairs>, &'static str>> {
     }
     items
         .iter()
-        .map(|row| plain_map(row).cloned())
+        .map(|row| {
+            plain_map(row)
+                .filter(|row| get(row, "<<").is_none())
+                .cloned()
+        })
         .collect::<Option<Vec<_>>>()
         .map(Ok)
 }
 
-/// `load()` then `by_q`: the public deck as `{id: card}` (first-seen order,
-/// the last card of an id), and each question hash's id (the last wins).
-fn deck_by_question() -> Option<Vec<(String, String)>> {
-    let mut public: Vec<(String, Pairs)> = Vec::new();
-    for path in deck_files(&cards_dir()?)? {
-        for card in card_rows(&repo_yaml(&path)?)? {
-            let Some(Canon::Str(id)) = get(&card, "id") else {
-                return None;
-            };
-            let question_ok = matches!(get(&card, "question"), Some(Canon::Str(_)));
-            if !question_ok || !texts_or_absent(&card, "match") {
-                return None;
-            }
-            let id = id.clone();
-            match public.iter_mut().find(|(known, _)| *known == id) {
-                Some(slot) => slot.1 = card,
-                None => public.push((id, card)),
-            }
-        }
-    }
-    let mut by_q: Vec<(String, String)> = Vec::new();
-    for (id, card) in &public {
-        let Some(Canon::Str(question)) = get(card, "question") else {
-            return None;
-        };
-        let hash = careerbrew_tutor::public::qhash(question);
-        match by_q.iter_mut().find(|(known, _)| *known == hash) {
-            Some(slot) => slot.1 = id.clone(),
-            None => by_q.push((hash, id.clone())),
-        }
-    }
-    Some(by_q)
-}
-
-/// What `publish` decides for the rows, before any write: the problem
-/// lines, or the counts of public cards, private explanations and skips.
-struct Verdict {
-    problems: Vec<String>,
-    public: usize,
-    private: usize,
-    skipped: usize,
-}
-
-fn publish_verdict(rows: &[Pairs], by_q: &[(String, String)], terms: &[String]) -> Option<Verdict> {
-    let mut new: Vec<String> = Vec::new();
-    let mut new_private: Vec<String> = Vec::new();
-    let mut problems: Vec<String> = Vec::new();
-    let mut skipped = 0;
-    for (n, row) in rows.iter().enumerate() {
-        let src = row_text(row, "source_id")?;
+/// The fields `publish` reads have the types its text conversion matches.
+fn plain_rows(rows: &[Pairs]) -> Option<()> {
+    for row in rows {
+        row_text(row, "source_id")?;
         if row_flag(row, "skip")? {
             row_text(row, "reason")?;
-            if !src.is_empty() {
-                skipped += 1;
-            }
             continue;
         }
-        let question_raw = row_text(row, "question")?;
-        let rewrite = row_text(row, "rewrite")?;
-        let answer = row_text(row, "answer")?;
-        let topic = row_text(row, "topic")?;
-        let explanation = row_text(row, "explanation")?;
-        let private = row_flag(row, "private")?;
-        let tags = match get(row, "tags") {
-            None | Some(Canon::Null) => Vec::new(),
-            Some(Canon::List(items)) => items
-                .iter()
-                .map(|tag| match tag {
-                    Canon::Str(text) => Some(careerbrew_learn::casefold(text)),
-                    _ => None,
-                })
-                .collect::<Option<Vec<_>>>()?,
+        for key in ["question", "rewrite", "answer", "topic", "explanation"] {
+            row_text(row, key)?;
+        }
+        row_flag(row, "private")?;
+        match get(row, "tags") {
+            None | Some(Canon::Null) => {}
+            Some(Canon::List(tags)) if tags.iter().all(|t| matches!(t, Canon::Str(_))) => {}
             Some(_) => return None,
-        };
-        let hash = careerbrew_tutor::public::qhash(&question_raw);
-        let known = by_q
-            .iter()
-            .find(|(h, _)| *h == hash)
-            .map(|(_, id)| id.clone())
-            .filter(|id| !id.is_empty());
-        let question = question_raw.trim().to_owned();
-        let id = match (private, rewrite.is_empty()) {
-            (_, false) => rewrite,
-            (false, true) => known.unwrap_or_else(|| format!("kb-{hash}")),
-            (true, true) if !src.is_empty() => format!("me-{src}"),
-            (true, true) => format!("me-{}", careerbrew_tutor::public::qhash(&question)),
-        };
-        let topic = if topic.is_empty() {
-            "general".to_owned()
-        } else {
-            topic.to_ascii_lowercase()
-        };
-        let answer = answer.trim().to_owned();
-        let explanation = format!("{}\n", explanation.trim());
-        if !private && !terms.is_empty() {
-            let tags = careerbrew_career::py::list_repr(&tags[..tags.len().min(5)]);
-            let text = format!("{question} {answer} {explanation} {tags}");
-            // A hit needs Python's verdict, which lists term ids in term order.
-            if !careerbrew_policy::find_leaks(&text, terms).is_empty() {
-                return None;
-            }
-        }
-        let bad = card_problems(&[
-            ("id", &id),
-            ("question", &question),
-            ("answer", &answer),
-            ("topic", &topic),
-            ("explanation", &explanation),
-        ]);
-        if !bad.is_empty() {
-            problems.push(format!("card {}: {}", n + 1, bad.join("; ")));
-            continue;
-        }
-        let into = if private { &mut new_private } else { &mut new };
-        if !into.contains(&id) {
-            into.push(id);
         }
     }
-    Some(Verdict {
-        problems,
-        public: new.len(),
-        private: new_private.len(),
-        skipped,
-    })
+    Some(())
 }
 
 /// The key order of a card `publish` writes.
-const CARD_KEYS: [&str; 9] = [
+const CARD_KEYS: [&str; 10] = [
     "id",
     "question",
     "answer",
@@ -3938,24 +3804,10 @@ const CARD_KEYS: [&str; 9] = [
     "explanation",
     "match",
     "prompt",
+    // The card-refresh date.
+    "refreshed",
     "sources",
 ];
-
-/// True when Python's company check could stop a card: the owner has an
-/// application log, or a question asks why one company.
-fn company_question(ctx: &Ctx, rows: &[Pairs]) -> bool {
-    std::fs::symlink_metadata(ctx.root.join("jobs/applications.jsonl")).is_ok()
-        || rows.iter().any(|row| {
-            !matches!(row_flag(row, "skip"), Some(true))
-                && get(row, "question").is_some_and(|question| {
-                    let Canon::Str(question) = question else {
-                        return true;
-                    };
-                    let card = serde_json::json!({ "question": question.trim() });
-                    !careerbrew_tutor::public::company_hits(&card, &Default::default()).is_empty()
-                })
-        })
-}
 
 /// One page a card names, in the order the writer keeps: `checked`, then `url`.
 fn source_row(row: &Canon) -> bool {
@@ -3970,10 +3822,8 @@ fn source_row(row: &Canon) -> bool {
 }
 
 /// True when the Rust writer keeps every card of the deck as Python does:
-/// only the known keys, in their order, with text values, and no question
-/// two cards share (their order in a file would differ).
-fn deck_writable(dir: &Path, rows: &[Pairs], by_q: &[(String, String)]) -> Option<bool> {
-    let mut questions: Vec<(String, String)> = Vec::new();
+/// only the known keys, in their order, with text values.
+fn deck_writable(dir: &Path) -> Option<bool> {
     for path in deck_files(dir)? {
         for card in card_rows(&repo_yaml(&path)?)? {
             let mut next = 0;
@@ -3995,96 +3845,64 @@ fn deck_writable(dir: &Path, rows: &[Pairs], by_q: &[(String, String)]) -> Optio
                     return Some(false);
                 }
             }
-            let (Some(Canon::Str(id)), Some(Canon::Str(question))) =
-                (get(&card, "id"), get(&card, "question"))
-            else {
+            if !matches!(
+                (get(&card, "id"), get(&card, "question")),
+                (Some(Canon::Str(_)), Some(Canon::Str(_)))
+            ) {
                 return Some(false);
-            };
-            questions.push((careerbrew_learn::casefold(question), id.clone()));
+            }
         }
     }
-    for row in rows {
-        if row_flag(row, "skip")? {
-            continue;
-        }
-        // Private explanations are written in the row order, which the
-        // Rust writer does not keep.
-        if row_flag(row, "private")? {
-            return Some(false);
-        }
-        let question = row_text(row, "question")?;
-        let rewrite = row_text(row, "rewrite")?;
-        let hash = careerbrew_tutor::public::qhash(&question);
-        let id = if !rewrite.is_empty() {
-            rewrite
-        } else {
-            by_q.iter()
-                .find(|(known, _)| *known == hash)
-                .map_or_else(|| format!("kb-{hash}"), |(_, id)| id.clone())
-        };
-        questions.push((careerbrew_learn::casefold(question.trim()), id));
-    }
-    questions.sort();
-    questions.dedup();
-    Some(!questions.windows(2).any(|pair| pair[0].0 == pair[1].0))
+    Some(true)
 }
 
-/// A publish with no problem: `careerbrew_tutor::public::publish` writes the
-/// deck and the skips, then the input goes and the event row is written.
-/// Every refusal comes before the first write.
+/// `public.publish`: the deck, the private explanations and the skips, then
+/// the input goes and the event row is written. Every refusal comes before the
+/// first write.
 fn publish_write(
     args: &Parsed,
     ctx: &Ctx,
     store: &Store,
     rows: &[Pairs],
-    skipped: &Canon,
     file: &str,
 ) -> Option<Outcome> {
     let repo = cards_repo()?;
     let dir = cards_dir()?;
     // The store would seal a deck under the data root; Python writes it plain.
-    if dir.starts_with(&ctx.root)
-        || std::fs::symlink_metadata(ctx.root.join("tutor/explanation-flags.json")).is_ok()
-        || !deck_writable(&dir, rows, &deck_by_question()?)?
-    {
+    if dir.starts_with(&ctx.root) || !deck_writable(&dir)? {
         return None;
-    }
-    // The skips in Python's insertion order.
-    let mut skips = match skipped {
-        Canon::Map(pairs) => pairs.clone(),
-        _ => Vec::new(),
-    };
-    for row in rows {
-        let source = row_text(row, "source_id")?;
-        if !row_flag(row, "skip")? || source.is_empty() {
-            continue;
-        }
-        let reason = row_text(row, "reason")?;
-        let reason = Canon::Str(if reason.is_empty() {
-            "personal".into()
-        } else {
-            reason
-        });
-        let key = Canon::Str(source);
-        match skips.iter_mut().find(|(known, _)| *known == key) {
-            Some(slot) => slot.1 = reason,
-            None => skips.push((key, reason)),
-        }
     }
     let values: Vec<serde_json::Value> = rows
         .iter()
         .map(|row| careerbrew_setup::value::from_canon(&Canon::Map(row.clone())))
         .collect();
+    let dry_run = args.flag("dry_run");
+    let publish = |dry| careerbrew_tutor::public::publish(&ctx.root, &dir, &repo, &values, dry);
+    // The check first: it writes nothing.
+    let result = match publish(true) {
+        Ok(result) => result,
+        Err(error) if error.class == "PublishError" => {
+            make_dirs(&ctx.root, &["tutor"])?;
+            return said(format!("{}\n", error.message), 1);
+        }
+        Err(_) => return None,
+    };
     make_dirs(&ctx.root, &["tutor"])?;
+    if dry_run {
+        let count = |key: &str| result[key].as_u64().unwrap_or_default();
+        return said(
+            format!(
+                "dry run: {} public card(s) and {} private explanation(s) pass the bar, {} marked personal; nothing written\n",
+                count("published"),
+                count("private"),
+                count("skipped")
+            ),
+            0,
+        );
+    }
     store.prepare_write_key().ok()?;
-    let result = careerbrew_tutor::public::publish(&ctx.root, &dir, &repo, &values, false).ok()?;
+    let result = publish(false).ok()?;
     let count = |key: &str| result[key].as_u64().unwrap_or_default();
-    store
-        .write_json(
-            &ctx.root.join("tutor/public-skipped.json"),
-            &Canon::Map(skips),
-        )
-        .ok()?;
     if !args.flag("keep") {
         let _ = std::fs::remove_file(file);
     }
@@ -4110,9 +3928,9 @@ fn publish_write(
 
 /// `cards publish`: `--dry-run`, a card that fails the bar (`PublishError`,
 /// exit 1), and a publish of public cards and skips.
-fn cards_publish(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
+fn cards_publish(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let file = args.text("file")?;
-    if file.is_empty() || !printable(file) {
+    if file.is_empty() {
         return None;
     }
     let vault = vault_context()?;
@@ -4140,27 +3958,6 @@ fn cards_publish(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> 
     if String::from_utf8(prompt).ok()?.contains('\r') {
         return None;
     }
-    let by_q = deck_by_question()?;
-    // `skipped()` and `private_cards()`, read through the vault without
-    // creating a key.
-    let tutor = ctx.root.join("tutor");
-    if std::fs::symlink_metadata(&tutor).is_ok_and(|meta| !meta.is_dir()) {
-        return None;
-    }
-    let skipped = store
-        .read_json(&tutor.join("public-skipped.json"), Canon::Null, false)
-        .ok()?;
-    if truthy(&skipped) {
-        plain_map(&skipped)?;
-    }
-    let private = store
-        .read_yaml(&tutor.join("private-explanations.yaml"), Canon::Null, false)
-        .ok()?;
-    for card in card_rows(&private)? {
-        if !matches!(get(&card, "id"), Some(Canon::Str(_))) {
-            return None;
-        }
-    }
     let rows = match rows {
         Ok(rows) => rows,
         Err(class) => {
@@ -4174,59 +3971,8 @@ fn cards_publish(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> 
             });
         }
     };
-    // public._personal_terms also matches the stripped name and employer.
-    let profile = store
-        .read_yaml(&ctx.root.join("profile.yaml"), Canon::Null, false)
-        .ok()?;
-    let mut personal = terms.to_vec();
-    if truthy(&profile) {
-        let profile = plain_map(&profile)?;
-        for key in ["name", "employer"] {
-            match get(profile, key) {
-                Some(Canon::Str(value)) => {
-                    let value = value.trim_matches(careerbrew_setup::redaction::py_space);
-                    if value.chars().count() >= 3
-                        && !careerbrew_policy::allow::TEMPLATE_PLACEHOLDERS.contains(&value)
-                    {
-                        personal.push(value.to_owned());
-                    }
-                }
-                Some(value) if truthy(value) => return None,
-                _ => {}
-            }
-        }
-    }
-    let verdict = publish_verdict(&rows, &by_q, &personal)?;
-    // `company_hits` also reads the application log and the sample companies:
-    // Python runs a question that names why one company.
-    if company_question(ctx, &rows) {
-        return None;
-    }
-    let (stdout, code) = if !verdict.problems.is_empty() {
-        (
-            format!(
-                "{} card(s) not published; fix them and publish again:\n{}\n",
-                verdict.problems.len(),
-                verdict.problems.join("\n")
-            ),
-            1,
-        )
-    } else if args.flag("dry_run") {
-        (
-            format!(
-                "dry run: {} public card(s) and {} private explanation(s) pass the bar, {} marked personal; nothing written\n",
-                verdict.public, verdict.private, verdict.skipped
-            ),
-            0,
-        )
-    } else {
-        return publish_write(args, ctx, &store, &rows, &skipped, file);
-    };
-    if !printable_lines(&stdout) {
-        return None;
-    }
-    make_dirs(&ctx.root, &["tutor"])?;
-    said(stdout, code)
+    plain_rows(&rows)?;
+    publish_write(args, ctx, &store, &rows, file)
 }
 
 // ---------- wave 7: work project add errors ----------
@@ -5387,26 +5133,24 @@ fn drill_history(store: &Store, tutor: &Path, items: &[(String, String)]) -> Opt
     use careerbrew_setup::value::from_canon;
     use careerbrew_tutor::{engine, fsrs::CardState};
     let paths = ["cards.json", "attempts.jsonl", "readiness.jsonl"].map(|file| tutor.join(file));
-    let mut present = 0;
     for path in &paths {
         match path.symlink_metadata() {
-            Ok(meta) if meta.is_file() => present += 1,
+            Ok(meta) if meta.is_file() => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             _ => return None,
         }
-    }
-    if present == 0 {
-        return Some(DrillHistory::default());
-    }
-    if present != paths.len() {
-        return None;
     }
     let [states, answers, history] = paths;
     let at = std::panic::catch_unwind(careerbrew_tutor::now).ok()?;
     let mut report = DrillHistory::default();
     let mut cards = std::collections::BTreeMap::new();
+    // `store.read_json(path, {}) or {}`.
     let raw = store.read_json(&states, Canon::Null, false).ok()?;
-    for (id, row) in plain_map(&raw)? {
+    let saved = match &raw {
+        value if !truthy(value) => &[],
+        value => plain_map(value)?.as_slice(),
+    };
+    for (id, row) in saved {
         let Canon::Str(id) = id else { return None };
         let state = CardState::from_json(&from_canon(row)).ok()?;
         report.due += usize::from(state.due <= at);
@@ -5443,19 +5187,71 @@ fn drill_history(store: &Store, tutor: &Path, items: &[(String, String)]) -> Opt
     Some(report)
 }
 
+/// `tutor.items()` after the base bank: plugin knowledge in plugin order,
+/// then the generated gap items. A later item of an id keeps its place.
+fn drill_topics(
+    store: &Store,
+    root: &Path,
+    plugins: &[careerbrew_setup::plugins::Installed],
+) -> Option<Vec<(String, String)>> {
+    let mut by_id = base_topics()?;
+    let mut files: Vec<PathBuf> =
+        careerbrew_setup::redaction::plugin_resources(plugins, "knowledge")?
+            .into_iter()
+            .map(|(_, path)| path)
+            .filter(|path| {
+                matches!(
+                    path.extension().and_then(|ext| ext.to_str()),
+                    Some("yaml" | "yml")
+                )
+            })
+            .collect();
+    files.push(root.join("tutor").join("gap-items.yaml"));
+    for file in files {
+        let data = store.read_yaml(&file, Canon::Null, false).ok()?;
+        if !truthy(&data) {
+            continue;
+        }
+        let items = match get(plain_map(&data)?, "items") {
+            None => continue,
+            Some(Canon::List(items)) => items,
+            Some(_) => return None,
+        };
+        for item in items {
+            let pairs = plain_map(item)?;
+            let (Some(Canon::Str(id)), Some(Canon::Str(topic))) =
+                (get(pairs, "id"), get(pairs, "topic"))
+            else {
+                return None;
+            };
+            if topic.chars().any(char::is_control) {
+                return None;
+            }
+            match by_id.iter_mut().find(|(known, _)| known == id) {
+                Some(slot) => slot.1 = topic.clone(),
+                None => by_id.push((id.clone(), topic.clone())),
+            }
+        }
+    }
+    Some(by_id)
+}
+
 fn drill_progress(ctx: &Ctx) -> Option<Outcome> {
     use careerbrew_reports::charts::{Fmt, Report};
     let root = printed_root(ctx)?;
-    // The chart below reads base topics. Plugin knowledge can add topics.
     let plugins = careerbrew_setup::redaction::installed()?;
-    if !careerbrew_setup::redaction::plugin_resources(&plugins, "knowledge")?.is_empty() {
-        return None;
-    }
     let vault = vault_context()?;
     if vault.root != ctx.root {
         return None;
     }
     let store = vault.store();
+    // A corporate machine blocks the drill group with Python's error.
+    let machine = read_map(&store, &ctx.root.join("machine.yaml"))?;
+    if let Some(Canon::Str(role)) = get(&machine, "role") {
+        if let Some(message) = careerbrew_setup::machine::guard_decision("drill", role) {
+            return ctx.python_error("drill.progress", "roleerror", &message);
+        }
+    }
     personal_role(&store, &ctx.root)?;
     let settings = read_map(&store, &ctx.root.join("settings.yaml"))?;
     if !clock_safe(&settings) {
@@ -5468,22 +5264,26 @@ fn drill_progress(ctx: &Ctx) -> Option<Outcome> {
             return None;
         }
     }
-    if !absent(&tutor.join("gap-items.yaml")) {
-        return None;
-    }
     let page = out_dir.join("progress.html");
     if !(absent(&page) || std::fs::symlink_metadata(&page).is_ok_and(|m| m.is_file())) {
         return None;
     }
-    let items = base_topics()?;
+    let items = drill_topics(&store, &ctx.root, &plugins)?;
     let history = drill_history(&store, &tutor, &items)?;
     let target = if history.mastery.is_empty() {
         0.0
     } else {
-        if get(&settings, "selected_team").is_some() {
-            return None;
-        }
-        let level = match get(&settings, "target_level") {
+        // `config.get("target_level")`: the saved value, else the team
+        // and plugin defaults.
+        let layers;
+        let saved = match get(&settings, "target_level") {
+            Some(value) => Some(value),
+            None => {
+                layers = ctx.team_layers()?;
+                layers.get("target_level").map(|(value, _)| value)
+            }
+        };
+        let level = match saved {
             None => "",
             Some(Canon::Str(level)) => level.as_str(),
             _ => return None,

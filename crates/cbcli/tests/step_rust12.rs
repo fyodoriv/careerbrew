@@ -247,7 +247,7 @@ fn learn_note_refuses_what_it_cannot_repeat() {
         true,
         "learn.note unknown project",
     );
-    let refused = [
+    let served = [
         // `Path.read_text` turns `\r\n` into `\n`.
         vec!["learn", "note", "alpha", "01-core.md", "--set", crlf],
         // Python's errors (exit 2) and its own messages.
@@ -257,11 +257,16 @@ fn learn_note_refuses_what_it_cannot_repeat() {
         // `if a.set:` reads an empty value as no value: a read of a missing note.
         vec!["learn", "note", "alpha", "missing.md", "--set", ""],
     ];
-    for args in refused {
-        assert!(
-            !assert_same(&home, &args, false, "learn.note refusal"),
-            "{args:?} was served"
-        );
+    let typo = in_home(&home, "in/no-such.md");
+    let typo = typo.to_str().unwrap();
+    for args in [
+        &["learn", "note", "alpha", "01-core.md", "--set", typo][..],
+        &["learn", "note", "nobody", "01-core.md", "--set", crlf],
+    ] {
+        assert_same(&home, args, true, "learn.note mistake");
+    }
+    for args in served {
+        assert_same(&home, &args, true, "learn.note input");
     }
 }
 
@@ -407,28 +412,25 @@ fn learn_status_and_next_refuse_what_they_cannot_repeat() {
     for args in [&["learn", "status", "nobody"], &["learn", "next", "nobody"]] {
         assert_same(&home, args, true, "learn.status/next unknown project");
     }
-    let refused: [&[&str]; 2] = [
-        // `json.dumps(..., indent=2)` keeps insertion order; not ported.
-        &["learn", "status", "alpha", "--json"],
-        &["learn", "next", "alpha", "--json"],
-    ];
-    for args in refused {
-        assert!(
-            !assert_same(&home, args, false, "learn.status/next refusal"),
-            "{args:?} was served"
-        );
-    }
     // An extra word gets argparse's answer.
     let extra = &["learn", "status", "alpha", "extra"];
-    assert_same(&home, extra, true, "learn.status/next refusal");
-    // The learn crate breaks ties between sections by name, Python by order.
+    assert_same(&home, extra, true, "learn.status usage");
+    // Ties between equally weak sections follow their first appearance.
     let unsorted = learn_home("next-unsorted", UNSORTED, &[], None);
-    assert_same(
-        &unsorted,
-        &["learn", "next", "alpha"],
-        false,
-        "learn.next unsorted sections",
-    );
+    for (home, label) in [(&home, "pretests"), (&unsorted, "unsorted")] {
+        for args in [
+            &["learn", "status", "alpha", "--json"],
+            &["learn", "next", "alpha", "--json"],
+        ] {
+            assert_same(home, args, true, &format!("learn json {label}"));
+        }
+        assert_same(
+            home,
+            &["learn", "next", "alpha"],
+            true,
+            &format!("learn.next {label}"),
+        );
+    }
 }
 
 /// Python prints each line through `privacy.redact` (`say`). With terms in
@@ -505,7 +507,15 @@ fn tour_approve_and_export_without_a_tour_match_python() {
         cli: &[],
         files: &[(".plaintext", "")],
     });
-    let cases: [(&str, &[&str]); 5] = [
+    let cases: [(&str, &[&str]); 7] = [
+        (
+            "learn.tour.export",
+            &["learn", "tour", "export", "it's", "intro"],
+        ),
+        (
+            "learn.tour.export",
+            &["learn", "tour", "export", "a \\ \"b\" 'c'", "intro"],
+        ),
         (
             "learn.tour.approve",
             &["learn", "tour", "approve", "alpha", "intro", "--by", "Rev"],
@@ -549,10 +559,10 @@ fn tour_approve_and_export_refuse_what_they_cannot_repeat() {
             "learn.tour.approve",
             &["learn", "tour", "approve", "alpha", "intro", "--by", "Rev"],
         ),
-        // A quote in the project: the KeyError repr changes its quotes.
+        // A tab in the project: `repr` escapes it.
         (
             "learn.tour.export",
-            &["learn", "tour", "export", "it's", "intro"],
+            &["learn", "tour", "export", "a\tb", "intro"],
         ),
     ];
     for (label, args) in cases {
@@ -682,6 +692,42 @@ fn learn_concepts_import_matches_python() {
     ] {
         assert_same(&home, args, true, label);
     }
+}
+
+/// A second import after the sources changed: it clears the stale list and
+/// drops the retests of the concept that is gone. The file has `&` in words
+/// and Windows line endings.
+#[test]
+fn learn_concepts_reimport_matches_python() {
+    strict(NOW);
+    let mastered: &[Answer] = &[
+        ("queue", "correct", "high", "understand", "teach"),
+        ("queue", "correct", "medium", "apply", "quiz"),
+    ];
+    let home = learn_home("concepts-reimport", CONCEPTS, mastered, None);
+    let text = "concepts:\r\n- {id: deploy, section: R&D, title: A & B, cites: [file:readme], questions: [{bloom: apply, prompt: \"How?\", answer: make ship.}]}\r\n";
+    let file = concepts_file(&home, "in/again.yaml", text);
+    // A changed source marks the project stale.
+    let changed = in_home(&home, "in/changed.md");
+    let source = format!("readme:{}", changed.to_str().unwrap());
+    extend(
+        &home,
+        &[("in/changed.md", "# Changed\n\nA new paragraph.\n")],
+        &[words(&["learn", "start", "alpha", "--file", &source])],
+    );
+    assert_same(
+        &home,
+        &["learn", "concepts", "alpha", &file],
+        true,
+        "learn.concepts reimport",
+    );
+    let typo = in_home(&home, "in/no-such.yaml");
+    assert_same(
+        &home,
+        &["learn", "concepts", "alpha", typo.to_str().unwrap()],
+        true,
+        "learn.concepts mistyped file",
+    );
 }
 
 #[test]

@@ -516,9 +516,6 @@ fn corporate_content_checks_keep_personal_cards_off_limits() {
     let (seen, _) = compare_live(&home, &["cards", "public-check"], true, "public cards");
     assert_eq!(seen.code, Some(0));
     assert!(seen.stdout.contains("public cards:"));
-    // Complete exercises require the reference runner. The corporate gate
-    // test still checks the launcher's result for the full catalog.
-    assert_refused_unwritten(&home, &["exercises", "check"], "reference runner");
     for args in [
         &["cards", "stats"][..],
         &["cards", "explain-queue"],
@@ -1003,7 +1000,7 @@ fn check_easy_due(card: &mut serde_json::Value, row: &mut serde_json::Value, std
 }
 
 #[test]
-fn first_drill_grade_matches_python_and_a_repeat_forwards_unwritten() {
+fn first_drill_grade_and_its_repeat_match_python() {
     compare_first_grade("clarify", false);
 }
 
@@ -1112,15 +1109,40 @@ fn compare_first_grade(met: &str, easy: bool) {
     let expected = run(Side::Python);
     assert_eq!(run(Side::Console), expected);
     assert_eq!(run(Side::Native), expected);
-    let before = ["cards.json", "attempts.jsonl", "readiness.jsonl"].map(read);
-    let again = observe_current(&home, &args, &Side::Native);
-    assert_eq!(again.code, Some(64));
-    assert!(again.stdout.is_empty());
-    assert_eq!(again.events, expected.1);
-    assert_eq!(
-        ["cards.json", "attempts.jsonl", "readiness.jsonl"].map(read),
-        before
-    );
+    // A repeat grade of the saved card matches Python too. Both start from the
+    // same graded home.
+    let live = home.home.parent().unwrap();
+    let graded = live.with_file_name("graded");
+    copy_tree(live, &graded);
+    let repeat = |side| {
+        std::fs::remove_dir_all(live).unwrap();
+        copy_tree(&graded, live);
+        let result = observe_current(&home, &args, &side);
+        assert_eq!(result.code, Some(0), "{result:?}");
+        let mut cards: Value = serde_json::from_str(&read("cards.json")).unwrap();
+        // The first grade's ID is the clock of whichever side ran last.
+        cards[item].as_object_mut().unwrap().remove("card_id");
+        let mut rows = ["attempts.jsonl", "readiness.jsonl"].map(read);
+        let mut stdout = result.stdout;
+        if easy {
+            // The scheduler fuzzes this interval too: check it, then mask it.
+            let last: Value = serde_json::from_str(rows[0].lines().last().unwrap()).unwrap();
+            assert_eq!(cards[item]["due"], last["due"]);
+            let due = last["due"].as_str().unwrap().to_owned();
+            let day = due.split_once('T').unwrap().0.to_owned();
+            assert!(
+                ("2026-11-28".."2026-12-20").contains(&day.as_str()),
+                "{due}"
+            );
+            assert!(stdout.contains(&day), "{stdout}");
+            stdout = stdout.replace(&day, "<day>");
+            rows = rows.map(|text| text.replace(&due, "<due>"));
+            cards[item]["due"] = Value::from("<due>");
+        }
+        (stdout, result.events, cards, rows)
+    };
+    let want = repeat(Side::Python);
+    assert_eq!(repeat(Side::Native), want);
 }
 
 #[test]
@@ -1248,12 +1270,13 @@ fn concurrent_first_grades_keep_both_cards_and_rows() {
             let mut codes = children.map(|mut child| child.wait().unwrap().code().unwrap());
             codes.sort();
             if same_card {
-                assert_eq!(codes, [0, 64]);
+                // The second writer grades the card the first one saved.
+                assert_eq!(codes, [0, 0], "{writers:?} trial {trial}");
                 let cards: Value = serde_json::from_str(&read("cards.json")).unwrap();
                 assert_eq!(cards.as_object().unwrap().len(), 1);
                 assert!(cards[items[0]].is_object());
-                assert_eq!(rows("attempts.jsonl").len(), 1);
-                assert_eq!(rows("readiness.jsonl").len(), 1);
+                assert_eq!(rows("attempts.jsonl").len(), 2);
+                assert_eq!(rows("readiness.jsonl").len(), 2);
                 continue;
             }
             assert_eq!(codes, [0, 0], "{writers:?} trial {trial}");
@@ -1427,9 +1450,30 @@ fn unsupported_first_grades_forward_without_changing_files() {
             &["drill", "answer", "arrays-two-pointers-1"],
             &Side::Native,
         );
-        assert_eq!(result.code, Some(64), "{case:?} {result:?}");
-        assert!(result.stdout.is_empty(), "{case:?}");
-        unchanged(&live.with_file_name("snap"), live);
+        if result.code == Some(64) {
+            assert!(result.stdout.is_empty(), "{case:?}");
+            unchanged(&live.with_file_name("snap"), live);
+            continue;
+        }
+        // A served grade must match Python. A new card's ID is the clock.
+        let graded = |side| {
+            let mut result = observe(&home, &["drill", "answer", "arrays-two-pointers-1"], &side);
+            let read = |name: &str| fs::read_to_string(home.data.join("tutor").join(name));
+            let mut cards: Option<serde_json::Value> = read("cards.json")
+                .ok()
+                .and_then(|text| serde_json::from_str(&text).ok());
+            if let Some(card) = cards
+                .as_mut()
+                .and_then(|cards| cards["arrays-two-pointers-1"].as_object_mut())
+            {
+                card.remove("card_id");
+            }
+            let rows = ["attempts.jsonl", "readiness.jsonl"].map(|name| read(name).ok());
+            result.files.clear();
+            (result.code, result.stdout, result.events, cards, rows)
+        };
+        let want = graded(Side::Python);
+        assert_eq!(graded(Side::Native), want, "{case:?}");
     }
 }
 

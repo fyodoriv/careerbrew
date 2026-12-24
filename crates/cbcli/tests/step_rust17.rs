@@ -1312,30 +1312,21 @@ fn learn_answer_pretest_matches_python() {
     );
 }
 
+// A wrong answer on a card that exists is rated "again": FSRS adds no random
+// part to it, so two Python runs write the same card.
 #[test]
-fn learn_answer_refuses_what_it_cannot_match() {
+fn learn_graded_answers_match_python() {
     strict(NOW);
-    let home = learn_studied("answer-refuse", PLAIN);
-    // Any mode but pretest grades a spaced-review card. Python's card write
-    // differs between two Python runs, so check only the native refusal.
-    assert_refused(
-        &home,
-        &[
-            "learn",
-            "answer",
-            "alpha",
-            "queue",
-            "--result",
-            "correct",
-            "--confidence",
-            "high",
-            "--level",
-            "apply",
-            "--mode",
-            "quiz",
-        ],
-        "learn.answer quiz",
-    );
+    let home = learn_studied("answer-graded", PLAIN);
+    for (label, concept, mode, level) in [
+        ("learn.answer quiz", "queue", "quiz", "apply"),
+        ("learn.answer teach", "worker", "teach", "understand"),
+        ("learn.answer graded unknown", "nothing", "quiz", "apply"),
+    ] {
+        let args = answer_args(concept, "wrong", "high", level, mode);
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        assert_same(&home, &args, true, label);
+    }
 }
 
 #[test]
@@ -1407,11 +1398,17 @@ fn learn_start_matches_python() {
     // A repo source asks git for its commit.
     let repo = sample_repo(&home);
     let repo = repo.to_str().unwrap();
-    refuses(
-        &home,
-        &["learn", "start", "alpha", "--repo", repo],
-        "learn.start repo",
-    );
+    for (label, path) in [
+        ("learn.start repo", repo.to_owned()),
+        ("learn.start repo missing", format!("{repo}-gone")),
+    ] {
+        assert_same(
+            &home,
+            &["learn", "start", "alpha", "--repo", &path],
+            true,
+            label,
+        );
+    }
     refuses(
         &home,
         &["learn", "start", "alpha", "--file", "nolabel"],
@@ -1422,6 +1419,42 @@ fn learn_start_matches_python() {
 const TOUR_OK: &str = r#"{"repo": "src", "title": "A tour", "steps": [{"file": "main.txt", "line": 2, "description": "Synthetic step.", "concept": "queue"}, {"file": "main.txt", "line": 1, "description": "Another step."}]}"#;
 
 const TOUR_BAD: &str = r#"{"repo": "src", "title": " ", "steps": [{"file": "none.txt", "line": 1, "description": "x"}, {"file": "main.txt", "line": 9, "description": "", "concept": "nothing"}, {"line": 1}, {"file": "main.txt", "line": true, "description": "x"}]}"#;
+
+#[test]
+fn learn_tour_approve_and_export_match_python() {
+    strict(NOW);
+    let home = learn_studied("tour-present", PLAIN);
+    let src = home_path(&home, "src");
+    learn_extend(
+        &home,
+        &[("src/main.txt", "first\nsecond\n")],
+        &[owned(&["learn", "start", "alpha", "--repo", &src])],
+    );
+    let tour = r#"{"repo": "src", "title": "A tour \u00e9", "approved": null, "steps": [{"file": "main.txt", "line": 2, "description": "Synthetic \u2713 step.", "concept": "queue"}, {"file": "main.txt", "line": 1, "description": "Another step."}]}"#;
+    let approved = r#"{"repo": "src", "title": "Approved", "approved": {"by": "Rev", "sha": "0000000000000000000000000000000000000000", "at": "2026-11-20T09:00:00+00:00"}, "steps": [{"file": "main.txt", "line": 1, "description": "One."}]}"#;
+    let tours = home.data.join("learn/alpha/tours");
+    std::fs::create_dir_all(&tours).unwrap();
+    std::fs::write(tours.join("intro.json"), tour).unwrap();
+    std::fs::write(tours.join("old.json"), approved).unwrap();
+    learn_extend(&home, &[], &[]);
+    let cases: [(&str, &[&str]); 3] = [
+        (
+            "learn.tour.export unreviewed",
+            &["learn", "tour", "export", "alpha", "intro"],
+        ),
+        (
+            "learn.tour.export stale",
+            &["learn", "tour", "export", "alpha", "old"],
+        ),
+        (
+            "learn.tour.approve",
+            &["learn", "tour", "approve", "alpha", "intro", "--by", "Rev"],
+        ),
+    ];
+    for (label, args) in cases {
+        assert_same(&home, args, true, label);
+    }
+}
 
 #[test]
 fn learn_tour_add_matches_python() {
@@ -1536,29 +1569,198 @@ fn learn_replay_errors_match_python() {
     for (label, args) in cases {
         assert_same(&home, args, true, label);
     }
-    // Any `--repo`, a staged repo, or a task that is there runs git or tests.
-    let repo = sample_repo(&home);
-    let repo = repo.to_str().unwrap();
-    refuses(
-        &home,
-        &["learn", "replay", "list", "alpha", "--repo", repo],
-        "learn.replay.list repo",
-    );
     refuses(
         &home,
         &["learn", "replay", "check", "alpha", "1", "--bogus"],
         "learn.replay.check flag",
     );
-    let task = prepare_setup(&Setup {
-        id: "replay-task",
+}
+
+/// Adds two squash-merged PRs to the sample repository: one with a test file
+/// and one without.
+fn merged_repo(home: &Home) -> std::path::PathBuf {
+    let path = sample_repo(home);
+    for (files, subject) in [
+        (
+            &[("src/add.py", "A = 1\n"), ("tests/test_add.py", "B = 2\n")][..],
+            "feat: add numbers (#7)",
+        ),
+        (&[("notes.md", "# Synthetic\n")][..], "docs: add notes (#8)"),
+    ] {
+        for (name, text) in files {
+            let file = path.join(name);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, text).unwrap();
+        }
+        for args in [
+            &["add", "-A"][..],
+            &[
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "commit",
+                "-qm",
+                subject,
+            ],
+        ] {
+            let mut git = std::process::Command::new("git");
+            base(&mut git, home);
+            assert!(git
+                .current_dir(&path)
+                .args(args)
+                .env("GIT_AUTHOR_DATE", "2026-11-20T09:00:00Z")
+                .env("GIT_COMMITTER_DATE", "2026-11-20T09:00:00Z")
+                .output()
+                .unwrap()
+                .status
+                .success());
+        }
+    }
+    path
+}
+
+#[test]
+fn learn_replay_with_a_repo_matches_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "replay-repo",
         cli: &[LEARN_START],
-        files: &[(".plaintext", ""), ("learn/alpha/replay/7.json", "{}\n")],
+        files: PLAIN,
     });
-    refuses(
-        &task,
+    let repo = merged_repo(&home);
+    let repo = repo.to_str().unwrap();
+    let cases: [(&str, &[&str]); 4] = [
+        (
+            "learn.replay.list repo",
+            &["learn", "replay", "list", "alpha", "--repo", repo],
+        ),
+        (
+            "learn.replay.list json",
+            &["learn", "replay", "list", "alpha", "--repo", repo, "--json"],
+        ),
+        (
+            "learn.replay.start unknown",
+            &["learn", "replay", "start", "alpha", "99", "--repo", repo],
+        ),
+        (
+            "learn.replay.start no test",
+            &["learn", "replay", "start", "alpha", "8", "--repo", repo],
+        ),
+    ];
+    for (label, args) in cases {
+        assert_same(&home, args, true, label);
+    }
+}
+
+#[test]
+fn learn_replay_check_runs_the_task_command() {
+    strict(NOW);
+    for (id, task, label) in [
+        (
+            "replay-pass",
+            r#"{"dir": "/", "cmd": ["/usr/bin/true"], "tests": ["tests/test_add.py"]}"#,
+            "learn.replay.check pass",
+        ),
+        (
+            "replay-fail",
+            r#"{"dir": "/", "cmd": ["/usr/bin/false"], "tests": []}"#,
+            "learn.replay.check fail",
+        ),
+    ] {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[LEARN_START],
+            files: PLAIN,
+        });
+        let folder = home.data.join("learn/alpha/replay");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("7.json"), task).unwrap();
+        learn_extend(&home, &[], &[]);
+        assert_same(
+            &home,
+            &["learn", "replay", "check", "alpha", "7"],
+            true,
+            label,
+        );
+    }
+}
+
+/// With no `--python`, `start` uses the checkout's Python, never the
+/// project's `.venv`, and with none refuses before the clone.
+#[test]
+fn learn_replay_start_takes_the_checkouts_python_or_stops_first() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "replay-python",
+        cli: &[LEARN_START],
+        files: PLAIN,
+    });
+    let repo = merged_repo(&home);
+    let args = [
+        "learn",
+        "replay",
+        "start",
+        "alpha",
+        "7",
+        "--repo",
+        repo.to_str().unwrap(),
+    ];
+    let replay = home.data.join("learn/alpha/replay");
+    // A project environment with pytest, which must not be picked.
+    let venv = repo.join(".venv/bin");
+    std::fs::create_dir_all(&venv).unwrap();
+    std::os::unix::fs::symlink("/usr/bin/true", venv.join("python")).unwrap();
+    // An empty value: no checkout Python.
+    with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "");
+    let refused = observe(&home, &args, &Side::Native);
+    assert_eq!(refused.code, Some(2), "{refused:?}");
+    assert!(refused.stdout.contains("--python"), "{}", refused.stdout);
+    assert!(!replay.join("7").exists() && !replay.join("7.json").exists());
+
+    // Never run here: `start` only saves the command.
+    with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/bin/sh");
+    let started = observe(&home, &args, &Side::Native);
+    assert_eq!(started.code, Some(0), "{started:?}");
+    let task = std::fs::read_to_string(replay.join("7.json")).unwrap();
+    let task: serde_json::Value = serde_json::from_str(&task).unwrap();
+    assert_eq!(task["cmd"][0], "/bin/sh");
+}
+
+/// The PR's tests never see the owner's data folder or key path, and get no
+/// clock the command was not started with.
+#[test]
+fn learn_replay_check_hides_the_data_folder_from_the_tests() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "replay-env",
+        cli: &[LEARN_START],
+        files: PLAIN,
+    });
+    let out = home.home.join("child-env");
+    let folder = home.data.join("learn/alpha/replay");
+    std::fs::create_dir_all(&folder).unwrap();
+    let task = serde_json::json!({
+        "dir": "/",
+        "cmd": ["/bin/sh", "-c", "/usr/bin/env > \"$1\"", "sh", out],
+        "tests": [],
+    });
+    std::fs::write(folder.join("7.json"), task.to_string()).unwrap();
+    learn_extend(&home, &[], &[]);
+    with_env(&mut home, "CAREERBREW_KEY_FILE", "/synthetic/key");
+    with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T09:00:00");
+    let got = observe(
+        &home,
         &["learn", "replay", "check", "alpha", "7"],
-        "learn.replay.check task",
+        &Side::Native,
     );
+    assert_eq!(got.code, Some(0), "{got:?}");
+    let seen = std::fs::read_to_string(&out).unwrap();
+    let ours = seen
+        .lines()
+        .filter(|line| line.starts_with("CAREERBREW_"))
+        .collect::<Vec<_>>();
+    assert_eq!(ours, ["CAREERBREW_NOW=2026-11-20T09:00:00"]);
 }
 
 /// Negative control: the comparison sees a difference when one exists.

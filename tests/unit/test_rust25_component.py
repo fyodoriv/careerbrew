@@ -1316,7 +1316,7 @@ def _teach_setup(env: dict[str, str], case_id: str) -> None:
     run([sys.executable, "-B", "-c", code, str(ORACLE), env["CAREERBREW_HOME"], case_id], env)
 
 
-def _teach_native(candidate: Path, env: dict[str, str], status: bool = False, sent: str | None = None, path: str = "/api/teach/complete") -> str:
+def _teach_native(candidate: Path, env: dict[str, str], status: bool = False, sent: str | None = None, path: str = "/api/teach/complete", view: str = "/api/teach") -> str:
     """A native server with no Python to forward to: the raw body (or status) of the teach view, or of a POST of `sent` to `path`."""
     oracle = _oracle_module()
     token = "synthetic-teach-token"
@@ -1326,13 +1326,13 @@ def _teach_native(candidate: Path, env: dict[str, str], status: bool = False, se
         try:
             assert proc.stdout and select.select([proc.stdout], [], [], 30)[0], "the native server printed nothing in 30 s"
             assert b"(native)" in proc.stdout.readline()
-            case = {"method": "GET", "path": "/api/teach", "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]}
+            case = {"method": "GET", "path": view, "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]}
             if sent is not None:
                 case = {**case, "method": "POST", "path": path, "body": sent}
             raw = oracle.send_raw(port, oracle.request_bytes(case, port, token))
         finally:
             proc.terminate()
-            proc.communicate(timeout=10)
+            sys.stderr.write(proc.communicate(timeout=10)[1].decode(errors="replace"))
     head, _, body = raw.partition(b"\r\n\r\n")
     if status:
         return head.split()[1].decode()
@@ -1411,6 +1411,36 @@ def test_step_data_rust_does_not_read_goes_to_python(candidate: Path, tmp_path: 
     assert _teach_native(candidate, env, status=True) == "200"
     (repo / "knowledge" / name).write_text(text)
     assert _teach_native(candidate, env, status=True) != "200"
+
+
+_DECIDED = json.dumps([{"id": "ap1", "title": "Send the draft", "detail": "", "by": "agent", "at": "2026-11-20T08:00:00+00:00", "status": "approved", "note": "", "decided_at": "2026-11-20T09:00:00+00:00"}])
+_REFUSED = {
+    "drill-blank": ({"kind": "drill", "drill": {"id": "any", "criteria": []}}, {"answer": "   ", "met": []}, {}),
+    "approve-decided": ({"kind": "approve", "approval": {"id": "ap1"}}, {"decision": "approved"}, {"approvals.json": _DECIDED}),
+}
+
+
+@pytest.mark.parametrize("name", sorted(_REFUSED))
+def test_teach_complete_refuses_as_python_does_and_writes_nothing(candidate: Path, tmp_path: Path, name: str) -> None:
+    """#1836: a blank drill answer and an approval decided in another tab never reach Python."""
+    step, result, files = _REFUSED[name]
+    body = json.dumps({"step": step, "result": result})
+    env = synthetic_env(tmp_path)
+    _teach_setup(env, "teach-no-goal")
+    _teach_files(env, files)
+    before = _done_files(env)
+    code = "import json, sys; from careerbrew import server\ntry:\n    server.post('/api/teach/complete', json.loads(sys.argv[1]))\nexcept ValueError:\n    print('refused')"
+    assert run([sys.executable, "-B", "-c", code, body], env).strip() == "refused"
+    assert _teach_native(candidate, env, status=True, sent=body) == "400"
+    assert _done_files(env) == before
+
+
+@pytest.mark.parametrize("case", ["goals-grow", "goals-interview-known-company", "goals-interview-unknown-company"])
+def test_grow_and_company_goals_are_served_with_no_python(candidate: Path, tmp_path: Path, case: str) -> None:
+    """#1836: the forwarded-routes test compares these answers with Python; this one shows that no Python gives them."""
+    env = synthetic_env(tmp_path)
+    _teach_setup(env, case)
+    assert _teach_native(candidate, env, status=True, view="/api/goals") == "200"
 
 
 _DONE_FILES = ("approvals.json", "teach/steps.jsonl", "teach/state.json", "teach/explanations.jsonl", "tutor/decks/mine.yaml", "tutor/decks/mistakes.yaml", "tutor/mistakes.jsonl", "tutor/exercise-attempts.jsonl", "jobs/applications.jsonl")
