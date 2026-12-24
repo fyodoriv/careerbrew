@@ -675,7 +675,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .append(true)
         .create(true)
         .mode(0o600)
-        .open(ctx.root.join(".update.lock"))
+        .open(ctx.root.join(careerbrew_vault::lock::UPDATE_LOCK))
         .ok()?;
     update_lock.lock().ok()?;
     let stamp = ctx.root.join("work").join("update-success.json");

@@ -1447,7 +1447,10 @@ fn fresh_review_home(root: &Path) -> bool {
                     return false;
                 }
             } else if !(meta.is_file()
-                && (plugin || rel == super::PLUGIN_LOCK || REVIEW_FILES.contains(&rel)))
+                && (plugin
+                    || rel == super::PLUGIN_LOCK
+                    || careerbrew_vault::lock::is_update_lock(rel)
+                    || REVIEW_FILES.contains(&rel)))
             {
                 return false;
             }

@@ -258,6 +258,61 @@ while [ ! -f "$HOME/go" ] && [ "$tries" -lt 400 ]; do sleep 0.05; tries=$((tries
     assert_eq!(mode.permissions().mode() & 0o777, 0o600);
 }
 
+/// The lock file an update leaves must not send any command to Python.
+#[test]
+fn the_update_lock_keeps_native_commands_native() {
+    strict(NOW);
+    const HISTORY: &str =
+        r#"{"days": {"2026-11-19": {"/careerbrew": {"seconds": 50, "status": "done"}}}}"#;
+    const ENDED: &str = r#"{"day": "2026-11-20", "handled": {}, "rows": [], "end": {"at": "2026-11-20T08:30+00:00", "by": "owner", "handoff": {"prs": 0, "questions": 0, "other": 0}, "page": ""}}"#;
+    let history: &[(&str, &str)] = &[PLAIN, ("day/work-history.json", HISTORY)];
+    let ended: &[(&str, &str)] = &[PLAIN, ("day/work-2026-11-20.json", ENDED)];
+    let plain: &[(&str, &str)] = &[PLAIN];
+    for (id, files, args) in [
+        ("lock-history", history, &["day", "history"][..]),
+        ("lock-end", ended, &["day", "end"]),
+        ("lock-next", plain, &["day", "next"]),
+        ("lock-plan", plain, &["day", "plan"]),
+        ("lock-review", plain, &["review"]),
+    ] {
+        let h = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        let before = observe(&h, args, &Side::Native).code;
+        assert_ne!(before, Some(64), "{args:?} is not served without the lock");
+        restore(&h);
+        std::fs::write(h.data.join(".update.lock"), "").unwrap();
+        let after = observe_current(&h, args, &Side::Native).code;
+        assert_eq!(after, before, "{args:?}");
+    }
+}
+
+/// With a work step, the second update plans the day in a home that already
+/// holds the first one's lock file.
+#[test]
+fn a_second_update_with_a_work_step_stays_native() {
+    strict(NOW);
+    let h = start_home(
+        "rust28b-second-update",
+        &[
+            PLAIN,
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nwork_steps: [standup]\n",
+            ),
+        ],
+        "current",
+        "0",
+        false,
+    );
+    let first = spawn_update(&h).wait().unwrap().code();
+    assert_ne!(first, Some(64));
+    assert!(h.data.join(".update.lock").is_file());
+    assert_eq!(spawn_update(&h).wait().unwrap().code(), first);
+}
+
 /// The update refreshes local plugins itself, under the lock that
 /// `plugin add` and `plugin remove` take.
 #[test]

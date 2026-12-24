@@ -1552,6 +1552,7 @@ fn history_home_ok(root: &Path, dir: &Path, plugins: bool) -> Option<()> {
             continue;
         }
         let known = rel.starts_with("logs/")
+            || careerbrew_vault::lock::is_update_lock(&rel)
             || matches!(
                 rel.as_str(),
                 ".plaintext"
@@ -3603,6 +3604,7 @@ fn planner_home(root: &Path, dir: &Path, plan: &str, extra: &dyn Fn(&str) -> boo
             continue;
         }
         let known = rel.starts_with("logs/")
+            || careerbrew_vault::lock::is_update_lock(&rel)
             || rel == ".plaintext"
             || rel == "settings.yaml"
             || rel == "profile.yaml"
