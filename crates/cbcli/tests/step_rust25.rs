@@ -2166,13 +2166,14 @@ fn review_hides_a_plugin_term_in_the_output_and_keeps_it_on_the_page() {
 }
 
 #[test]
-fn weekly_metrics_defer_before_writing_when_a_plugin_term_is_in_the_note() {
+fn weekly_metrics_hide_a_plugin_term_in_the_note() {
     strict(NOW);
     let h = prepare_setup(&Setup {
         id: "weekly-plugin-term",
         cli: &[],
         files: &[
             PLAIN,
+            SHARE_ID,
             DEMO_LOCK,
             DEMO_MANIFEST,
             ("plugins/demo/terms.txt", "nothing\n"),
@@ -2182,8 +2183,7 @@ fn weekly_metrics_defer_before_writing_when_a_plugin_term_is_in_the_note() {
         &["metrics", "weekly"][..],
         &["metrics", "weekly", "--dry-run"],
     ] {
-        common::assert_refused_unwritten(&h, args, "a plugin term in the note");
-        assert!(!h.data.join("metrics-share.json").exists());
+        assert_same(&h, args, true, "a plugin term in the note");
     }
 }
 

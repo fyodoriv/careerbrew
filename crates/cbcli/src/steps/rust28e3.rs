@@ -8,23 +8,11 @@
 //! `review.jsonl` (sealed when encryption is on), creates the random
 //! machine id in `metrics-share.json` on the first run, and prints the
 //! numbers-only payload (or writes it to the metrics folder when sharing is
-//! on and `--dry-run` is not given).
+//! on and `--dry-run` is not given). On a corporate machine the payload also
+//! counts the readiness rows.
 //!
-//! The handler refuses (exit 64, Python serves the run) when:
-//! - a sensitive term matches the closing line, or the machine role is
-//!   `corporate` (readiness rows);
-//! - the strategy names dream or target companies (`interview.find_company`
-//!   reads the research files), or `tutor/gap-items.yaml` exists;
-//! - the data folder holds career-ops data (`score_separation` runs Node);
-//! - a value Python reads another way, or where Python raises: a stamp
-//!   that is not one of the plain ISO forms below, a naive stamp Python
-//!   compares with an aware one, a bool or non-finite number, a row that
-//!   is not a map, a missing key Python indexes, a YAML date, a non-ASCII
-//!   company name (`strategy.company_key` casefolds it);
-//! - `metrics-share.json` exists without a machine id, or a setting
-//!   (`metrics_share`, `higher_is_better`) is not a bool;
-//! - the clock lands in a daylight-saving gap, or the output folder is in
-//!   the data root, or is not a plain absolute path.
+//! A damaged file or a setting the handler cannot follow stops the run with
+//! `WEEKLY_REFUSED` before the first write.
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
@@ -32,7 +20,7 @@ use careerbrew_reports::review::{
     get, number, or_empty_map, plain_map, py_sum, round, str_of, Clock, Num, Pairs, Reader,
 };
 use careerbrew_reports::run::{evaluate, record};
-use careerbrew_reports::stories::{done_tasks, plan_files, top_companies, watch_history};
+use careerbrew_reports::stories::{done_tasks, plan_files, watch_history};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use chrono::{Datelike, Duration, NaiveDate};
@@ -51,17 +39,26 @@ pub const STEP: super::Step = super::Step {
     run,
 };
 
-/// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
+/// The sentence for a home the report cannot be built from.
+pub const WEEKLY_REFUSED: &str = "The weekly metrics cannot be built, so check settings.yaml, metrics-share.json and the other data files with careerbrew data show, and keep CAREERBREW_METRICS_DIR a full folder path outside the data folder.";
+
+/// Runs one of `COMMANDS`.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // Redaction inputs are read below (`redaction_terms`): the only
-    // redacted line is the closing note, served when no term matches it.
-    if !ctx.root.is_absolute() {
+    if name != "metrics.weekly" {
         return None;
     }
-    match name {
-        "metrics.weekly" => weekly(args, ctx),
-        _ => None,
-    }
+    ctx.root
+        .is_absolute()
+        .then(|| weekly(args, ctx))
+        .flatten()
+        .or_else(|| {
+            Some(Outcome {
+                stdout: format!("error: {WEEKLY_REFUSED}\n"),
+                stderr: String::new(),
+                code: 1,
+                emit_event: true,
+            })
+        })
 }
 
 fn vault_context() -> Option<Context> {
@@ -87,8 +84,7 @@ fn repo_root() -> Option<PathBuf> {
 }
 
 /// `review.run()`: the KEEP share of rows with a value, after appending the
-/// review row and emitting `review.run`. A data folder with career-ops and a
-/// strategy with top companies stay Python's here; the web view reads them.
+/// review row and emitting `review.run`.
 fn review(
     r: &Reader,
     vault: &Context,
@@ -96,9 +92,6 @@ fn review(
     repo: &Path,
     effects: bool,
 ) -> Option<Option<Num>> {
-    if r.path("career-ops").exists() || !top_companies(r)?.is_empty() {
-        return None;
-    }
     let review = evaluate(r, vault, clock, repo)?;
     if effects {
         record(r, clock, &review)?;
@@ -146,6 +139,7 @@ fn collect(
     vault: &Context,
     clock: &Clock,
     repo: &Path,
+    ctx: &Ctx,
     effects: bool,
 ) -> Option<(String, Vec<(&'static str, Num)>)> {
     let day = clock.date();
@@ -261,6 +255,17 @@ fn collect(
             Num::Float(round(py_sum(&seconds).f() / runs as f64, 1)),
         ));
     }
+    if careerbrew_setup::machine::role().ok()? == "corporate" {
+        let facts = super::machine_facts::readiness(ctx)?;
+        let mut rows = careerbrew_setup::machine::readiness_rows(&facts);
+        rows.extend(super::machine_facts::native_problem());
+        let passed = rows
+            .iter()
+            .filter(|row| row.get("ok").and_then(serde_json::Value::as_bool) == Some(true))
+            .count();
+        m.push(("readiness_passed", Num::Int(passed as i64)));
+        m.push(("readiness_total", Num::Int(rows.len() as i64)));
+    }
     if effects {
         // Python's `paths.sub` makes each folder it names.
         for folder in ["day", "prep", "tutor", "work"] {
@@ -287,7 +292,8 @@ fn payload_text(id: &str, week: &str, metrics: &[(&str, Num)]) -> String {
     out
 }
 
-/// `metrics_share.out_dir()`, None for a form Python may spell otherwise.
+/// `metrics_share.out_dir()`, spelled as `pathlib` prints it. None for a
+/// relative path or another user's home.
 fn out_dir() -> Option<String> {
     let dir = match std::env::var("CAREERBREW_METRICS_DIR") {
         Ok(dir) if !dir.is_empty() => {
@@ -304,16 +310,11 @@ fn out_dir() -> Option<String> {
             std::env::var("HOME").ok()?
         ),
     };
-    let plain = dir.starts_with('/')
-        && dir.len() > 1
-        && !(dir.contains("//")
-            || dir.contains("/./")
-            || dir.ends_with("/.")
-            || dir.contains("/../")
-            || dir.ends_with("/..")
-            || dir.ends_with('/'))
-        && dir.chars().all(|c| (' '..='~').contains(&c));
-    plain.then_some(dir)
+    let full = dir.starts_with('/') && !dir.chars().any(char::is_control);
+    // `components` drops doubled and trailing slashes and "." parts, as `pathlib` does.
+    let spelled: PathBuf = Path::new(&dir).components().collect();
+    let spelled = spelled.to_str()?;
+    (full && !spelled.split('/').any(|part| part == "..")).then(|| spelled.to_owned())
 }
 
 fn safe_destination(dir: &Path, name: &str, root: &Path) -> bool {
@@ -346,9 +347,6 @@ fn write_private_export(parent: &Path, name: &str, root: &Path, text: &str) -> i
 fn weekly(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let vault = vault_context()?;
     let repo = repo_root()?;
-    if careerbrew_setup::machine::role().ok()? == "corporate" {
-        return None;
-    }
     // `metrics_share.allowed`: a plugin policy can forbid sharing.
     let forbidden = careerbrew_setup::plugins::installed()
         .ok()?
@@ -391,8 +389,6 @@ fn weekly(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         Some(dir)
     };
-    // The one `say` line goes through `privacy.redact`: served only when
-    // no sensitive term matches it.
     let note = match &target {
         Some(dir) => format!("wrote {dir}/{name}"),
         None if forbidden => "metrics sharing is a plugin policy forbids sharing metrics on this machine; nothing written".to_owned(),
@@ -400,22 +396,21 @@ fn weekly(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         None => "metrics sharing is off (opt in: careerbrew config set metrics_share true); nothing written".to_owned(),
     };
     let terms = careerbrew_feed::sources::redaction_terms(&ctx.root).ok()?;
-    if careerbrew_policy::redact(&note, &terms) != note {
-        return None;
-    }
+    // `say`: the one closing line is redacted.
+    let note = super::say_text(&note, &terms);
     let reader = Reader {
         store: vault.store(),
         root: ctx.root.clone(),
     };
     // A check pass first: a refusal must come before any write.
-    collect(&reader, &vault, &clock, &repo, false)?;
-    let (id, metrics) = collect(&reader, &vault, &clock, &repo, true)?;
+    collect(&reader, &vault, &clock, &repo, ctx, false)?;
+    let (id, metrics) = collect(&reader, &vault, &clock, &repo, ctx, true)?;
     let text = payload_text(&id, &week, &metrics);
     let stdout = match target {
-        None => format!("{text}\n{note}\n"),
+        None => format!("{text}\n{note}"),
         Some(dir) => {
             // `write()` collects again: a second review row and event.
-            let (id, metrics) = collect(&reader, &vault, &clock, &repo, true)?;
+            let (id, metrics) = collect(&reader, &vault, &clock, &repo, ctx, true)?;
             let text = payload_text(&id, &week, &metrics);
             let written = export_parent(Path::new(&dir), &name, &ctx.root)
                 .and_then(|parent| write_private_export(&parent, &name, &ctx.root, &text));
@@ -437,7 +432,7 @@ fn weekly(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 ],
             )
             .ok()?;
-            format!("{note}\n")
+            note
         }
     };
     Some(Outcome {
