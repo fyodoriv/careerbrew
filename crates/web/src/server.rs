@@ -861,7 +861,16 @@ impl State {
         }
         match path {
             "/api/inbox" => crate::day_views::inbox_get(&self.ctx).map(Ok),
-            "/api/setup" => crate::setup_views::setup(&self.ctx),
+            "/api/setup" => crate::setup_views::setup(&self.ctx)
+                .or_else(|| stopped(crate::setup_views::BAD_SETUP)),
+            "/api/config" => self
+                .native_get(path)
+                .map(Ok)
+                .or_else(|| stopped(crate::views::BAD_SETTINGS)),
+            "/api/checklist" => self
+                .native_get(path)
+                .map(Ok)
+                .or_else(|| stopped(crate::work_views::BAD_CHECKLIST)),
             "/api/overview" => crate::day_views::overview_get(&self.ctx).map(Ok),
             "/api/actions" => crate::reads::actions_get().map(Ok),
             "/api/reports" => crate::reads::reports_get(&self.ctx)

@@ -1,5 +1,5 @@
-//! `GET /api/review`, `/api/reports` and `/api/time-saved` answer as Python
-//! from populated records (#1838). Live Python, synthetic data only.
+//! The review, report, time, setup and checklist views answer as Python from
+//! populated records (#1838). Live Python, synthetic data only.
 
 mod common;
 
@@ -23,7 +23,14 @@ print(json.dumps(out))";
 
 const FILES: &[(&str, &str)] = &[
     (".plaintext", ""),
-    ("settings.yaml", "timezone: Etc/UTC\ntarget_level: staff\n"),
+    (
+        "settings.yaml",
+        "timezone: Etc/UTC\ntarget_level: staff\nwork_steps:\n- {name: notes, run: 'true'}\n",
+    ),
+    (
+        "goals.yaml",
+        "queue:\n- {title: Senior, date: '2027-03-01'}\n",
+    ),
     (
         "tutor/gap-items.yaml",
         "items:\n- {id: gap-go-1, topic: staff behavioral, rubric: behavioral, title: Go, prompt: Tell it, origin: generated}\n",
@@ -38,7 +45,7 @@ const FILES: &[(&str, &str)] = &[
     ),
     (
         "out/reports/day-sessions-20261119-090000.json",
-        "{\"run\": \"day-sessions\", \"seq\": 1, \"at\": \"2026-11-19T09:00:00+00:00\", \"headline\": \"h\"}\n",
+        "{\"id\": \"day-sessions-20261119-090000\", \"run\": \"day-sessions\", \"seq\": 1, \"at\": \"2026-11-19T09:00:00+00:00\", \"headline\": \"h\"}\n",
     ),
     (
         "out/reports/day-sessions-20261119-090000.html",
@@ -111,6 +118,9 @@ fn populated_views_answer_as_python() {
         "/api/reports/100%",
         "/api/time-saved",
         "/api/review",
+        "/api/config",
+        "/api/setup",
+        "/api/checklist",
     ] {
         let (old, new) = (home("web-views"), home("web-views"));
         let expected = python(&old, path);
@@ -137,9 +147,29 @@ fn populated_views_answer_as_python() {
             "/api/time-saved",
             "Time saved cannot be counted",
         ),
+        (
+            "settings.yaml",
+            "- 1\n",
+            "/api/config",
+            "The settings file contains invalid values",
+        ),
+        (
+            "work/sources.yaml",
+            "sources: 1\n",
+            "/api/setup",
+            "The setup view cannot be built",
+        ),
+        (
+            "day/inbox.json",
+            "{\"items\": 1}\n",
+            "/api/checklist",
+            "The checklist cannot be built",
+        ),
     ] {
         let damaged = home("web-views");
-        std::fs::write(damaged.data.join(file), text).unwrap();
+        let target = damaged.data.join(file);
+        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+        std::fs::write(target, text).unwrap();
         let got = native(&damaged, path);
         assert_eq!(got[0], 500, "{path}: {got}");
         assert!(got.to_string().contains(message), "{path}: {got}");

@@ -104,6 +104,9 @@ fn effective(ctx: &Context, settings: &Canon) -> Option<J> {
     Some(J::Obj(vec![("settings".into(), J::List(rows))]))
 }
 
+/// The sentence for a settings file that no view can read.
+pub const BAD_SETTINGS: &str = "The settings file contains invalid values, so correct it with careerbrew data edit settings.yaml.";
+
 /// `GET /api/config`.
 pub fn config_get(ctx: &Context) -> Option<J> {
     effective(ctx, &stored_settings(ctx)?)
@@ -244,8 +247,8 @@ pub(crate) fn effective_values(ctx: &Context) -> Option<Vec<(String, Value)>> {
         .collect()
 }
 
-/// A plain response value back as JSON: null, booleans, integers, strings
-/// and lists of those. Maps return None.
+/// A plain response value back as JSON: null, booleans, integers, strings,
+/// and lists and maps of those (a saved `work_steps` entry is a map).
 fn j_to_value(value: &J) -> Option<Value> {
     Some(match value {
         J::Null => Value::Null,
@@ -254,7 +257,13 @@ fn j_to_value(value: &J) -> Option<Value> {
         J::Num(n) => json!(n.parse::<i64>().ok()?),
         J::Str(s) => Value::String(s.clone()),
         J::List(items) => Value::Array(items.iter().map(j_to_value).collect::<Option<_>>()?),
-        J::Obj(_) | J::Raw(_) => return None,
+        J::Obj(fields) => Value::Object(
+            fields
+                .iter()
+                .map(|(key, value)| Some((key.clone(), j_to_value(value)?)))
+                .collect::<Option<_>>()?,
+        ),
+        J::Raw(_) => return None,
     })
 }
 
