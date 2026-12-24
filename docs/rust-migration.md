@@ -12082,11 +12082,11 @@ It keeps Python's two counts. The message includes the requested entry,
 even if it was blank. The event counts only the saved entries.
 An invalid date or malformed list goes to Python before any write.
 
-## The Rust web server inside the CLI (#1470)
+## The Rust web server inside the CLI (#1470, #1952)
 
-With `web_server: native`, `careerbrew-native` is the web server for `serve`,
-`open`, `notify open` and the web part of `start`. An unset `web_server` stays
-Python. Issue #1499 covers the switch of the default and its gate.
+`careerbrew-native` is the only web server for `serve`, `open`, `notify open`
+and the web part of `start` (#1952).
+The `web_server` setting takes `native` alone, and a saved `python` value is ignored.
 
 - Rust answers `GET /api/ping`.
 - The Python handler starts on the first request that Rust does not answer.
@@ -12094,18 +12094,15 @@ Python. Issue #1499 covers the switch of the default and its gate.
   port after 60 s is stopped, and a handler that fails is not started again for
   10 s.
 - With no interpreter such a request answers 502 and says how to install it.
-- Python still serves when team defaults exist, when the web app is not built,
-  or when the port is taken (Python prints that error).
-- `start` still needs Python: the watcher loop is Python.
+- In a home with team settings every ported route goes to the handler, asked per
+  request. Native views that read the team defaults are #1979.
+- With no built web app, or with a taken port, `serve` says so and ends.
 
-When the setting says `native` and team settings keep Python serving, `config
-show` and the settings page say so next to `web_server` (#1499).
-
-Every background start picks the server the setting names (#1499).
-`day/web.json` keeps `kind` for a server that Python started and for a Rust one, and a tracked server of the other kind is replaced.
-With team defaults or no built web app, the wanted kind is Python.
-Python cannot start `careerbrew-native serve`, so the native `open` and `start` stop a tracked Python server and start the Rust one themselves.
-They do so only after the new server answered on a spare port.
+`day/web.json` keeps `kind`.
+A tracked server of another kind than `native`, or of none, was started by an older version.
+The next start names it on stderr, stops it and starts the Rust one, only after the new server answered on a spare port.
+Python's `server.start_background` launches the same binary.
+It starts Python's own server only in a checkout with no built binary or web app.
 
 - **Hypothesis**: a home with `web_server: native` runs `serve`, `open` and
   `notify open` with no Python.

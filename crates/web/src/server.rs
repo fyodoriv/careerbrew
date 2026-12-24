@@ -943,6 +943,18 @@ impl State {
         });
     }
 
+    /// Team settings put defaults under the saved ones, which not every native
+    /// view reads: the Python handler answers the ported routes of such a home
+    /// (#1952). Asked per request, so a plugin installed meanwhile counts. The
+    /// step that ported the route, to forward it.
+    fn team_forward(&self, method: &str, path: &str) -> Option<&'static str> {
+        let Some(Ported(step)) = owner(method, path) else {
+            return None;
+        };
+        let plugins = self.root().join("plugins.lock.json").is_file();
+        (plugins && careerbrew_career::strategy::team_defaults_present(self.root())).then_some(step)
+    }
+
     /// One request. `Forward` asks the caller to relay it to the Python handler.
     pub fn handle(&self, req: &Request, body: &[u8]) -> Outcome {
         let path = req.path().to_owned();
@@ -955,6 +967,9 @@ impl State {
                 let t0 = Instant::now();
                 if let Err(e) = self.guard(req, &path) {
                     return Outcome::Answer(send_json(e.status, &json::error(e.message), &[]));
+                }
+                if let Some(step) = self.team_forward("GET", &path) {
+                    return Outcome::Forward(step);
                 }
                 if path == crate::profession::PATH {
                     return self.profession_get(t0);
@@ -1030,6 +1045,9 @@ impl State {
             "POST" => {
                 if let Err(e) = self.guard(req, &path) {
                     return Outcome::Answer(send_json(e.status, &json::error(e.message), &[]));
+                }
+                if let Some(step) = self.team_forward("POST", &path) {
+                    return Outcome::Forward(step);
                 }
                 match owner("POST", &path) {
                     Some(Ported(step)) => self

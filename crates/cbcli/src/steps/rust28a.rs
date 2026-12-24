@@ -3,7 +3,9 @@
 //! `open` and `notify open` with no id: under `day/web.lock`, as
 //! `server.start_background` does, the native binary reuses the tracked web
 //! app when it answers to the stored token. If the port is free, it starts
-//! the selected backend in the background and records its pid in `day/web.json`.
+//! the Rust server in the background and records its pid in `day/web.json`.
+//! It is the only web server: a server an older version started is named on
+//! stderr, stopped once the new one answers, and replaced (#1952).
 //! Then it hands the signed-in link to the browser
 //! (`BROWSER`, then the platform opener).
 //! With no web token yet, it writes the first one as Python does, after
@@ -24,9 +26,8 @@
 //! same exit code. The console script starts these routes with inherited
 //! streams (`console.NATIVE_HANDOFF`). A missing Python refuses (exit 64).
 //!
-//! `serve` replaces the CLI process with the configured native front when
-//! it is built. Otherwise it hands over to Python. In both cases the pid
-//! recorded by `server.start_background` stays the pid that listens.
+//! `serve` is the web server, or replaces the CLI process with the front
+//! `CAREERBREW_WEB_BIN` names, so the tracked pid stays the one that listens.
 use super::unowned::emit_fields;
 use super::Ctx;
 use crate::args::Parsed;
@@ -161,9 +162,7 @@ fn refused(why: &str) -> Option<Outcome> {
     })
 }
 
-/// No server can be reused or started and Python cannot do it either: say
-/// what to fix. None leaves a `web_server: python` start, and the switch of
-/// a running server back to Python's, to Python.
+/// No server can be reused or started: say what to fix.
 fn cannot_start(ctx: &Ctx) -> Option<Outcome> {
     let vault = Context::from_env().ok()?;
     if vault.root != ctx.root {
@@ -183,21 +182,11 @@ fn cannot_start(ctx: &Ctx) -> Option<Outcome> {
     if tracked && std::fs::symlink_metadata(token::web_token_path(&ctx.root)).is_err() {
         return refused(STALE_STATE);
     }
-    // While Python's server is the default, it replaces a tracked server of
-    // another kind, also one saved with no kind. Nothing is written.
-    let wanted = wanted_kind(&vault, ctx)?;
-    if tracked
-        && wanted == "python"
-        && !matches!(field(&state, "kind"), Some(Canon::Str(kind)) if kind == "python")
-    {
-        return None;
-    }
-    if background_serve_command(&vault, ctx, port).is_none() {
+    if background_serve_command(ctx, port).is_none() {
         return refused(NO_SERVER);
     }
-    // A server could start, so the saved state stops it: a server of the
-    // other kind that cannot be proven ours, or a damaged record. Nothing
-    // is written yet.
+    // A server could start, so the saved state stops it. Nothing is written
+    // yet.
     refused(SAVED_SERVER)
 }
 
@@ -367,7 +356,7 @@ fn running_url(ctx: &Ctx, view: &str, failed: &mut Option<String>) -> Option<(i6
         // A hand-over comes before the first write: a server must be able to
         // start. The port is checked later, with the holder of that port.
         let port16 = u16::try_from(port).ok()?;
-        background_serve_command(&vault, ctx, port16)?;
+        background_serve_command(ctx, port16)?;
         let tok = write_token(&vault, &ctx.root, "age")?;
         // The token is written: from here a failure is an error, not a hand-over.
         *failed = Some(startup_message(i64::from(port16)));
@@ -378,8 +367,9 @@ fn running_url(ctx: &Ctx, view: &str, failed: &mut Option<String>) -> Option<(i6
     let answers = stored
         .as_ref()
         .filter(|tok| sport != 0 && tracked_answers(sport, spid, tok));
-    // A server of another kind is replaced (#1499).
-    let other = answers.is_some() && other_server(&vault, ctx, field(&state, "kind"), sport, spid)?;
+    // A server an older version started is replaced (#1499, #1952).
+    let kind = field(&state, "kind");
+    let other = answers.is_some() && other_server(kind, sport, spid);
     if other {
         // `server.start_background`: nothing stops until the new server can
         // take the port and has started on a spare one (#1499).
@@ -394,7 +384,7 @@ fn running_url(ctx: &Ctx, view: &str, failed: &mut Option<String>) -> Option<(i6
             ));
             return None;
         }
-        if !starts_on_a_spare_port(&vault, ctx, tok) {
+        if !starts_on_a_spare_port(ctx, tok) {
             *failed = Some(format!(
                 "the new web server does not start, so the old one keeps running (see {})",
                 ctx.root.join("logs/web.log").display()
@@ -402,6 +392,12 @@ fn running_url(ctx: &Ctx, view: &str, failed: &mut Option<String>) -> Option<(i6
             return None;
         }
         stop_answering(spid, sport, tok)?;
+        let was = match kind {
+            Some(Canon::Str(kind)) if kind == "python" => "the Python web server",
+            _ => "the web server an older careerbrew started",
+        };
+        // Stderr: the command's own answer stays as it was.
+        eprintln!("stopped {was} (pid {spid}, port {sport}) to start the native one");
     }
     let reused = answers.filter(|_| !other);
     let mut url = if let Some(tok) = reused {
@@ -409,8 +405,7 @@ fn running_url(ctx: &Ctx, view: &str, failed: &mut Option<String>) -> Option<(i6
     } else {
         let port16 = u16::try_from(port).ok()?;
         // Every refusal that can be known comes before a stop or a write.
-        let command = background_serve_command(&vault, ctx, port16)?;
-        let kind = wanted_kind(&vault, ctx)?;
+        let command = background_serve_command(ctx, port16)?;
         // The port setting changed: stop the old server too.
         if sport != 0
             && sport != port16
@@ -430,7 +425,7 @@ fn running_url(ctx: &Ctx, view: &str, failed: &mut Option<String>) -> Option<(i6
             Some(tok) => tok,
             None => write_token(&vault, &ctx.root, "first")?,
         };
-        start_server(&vault, command, kind, &state_path, port16, &tok)?
+        start_server(&vault, command, &state_path, port16, &tok)?
     };
     if !view.is_empty() {
         let (base, frag) = url.split_once('#').unwrap_or((&url, ""));
@@ -439,39 +434,12 @@ fn running_url(ctx: &Ctx, view: &str, failed: &mut Option<String>) -> Option<(i6
     Some((port, url))
 }
 
-/// `server._wanted_server`: whether a start launches the Rust server now.
-fn wanted_native(vault: &Context, ctx: &Ctx) -> Option<bool> {
-    Some(
-        rust_server(&token::settings(vault)?)?
-            && !ctx.team_defaults_present()
-            && checkout_root()?.join("web/dist/index.html").is_file(),
-    )
-}
-
-/// The kind of server a start launches now, as `day/web.json` saves it:
-/// the rule of Python's `server.wanted_kind`.
-pub(super) fn wanted_kind(vault: &Context, ctx: &Ctx) -> Option<&'static str> {
-    Some(if wanted_native(vault, ctx)? {
-        "native"
-    } else {
-        "python"
-    })
-}
-
-/// True when the tracked server is not the kind a start launches and its pid
-/// holds the port, so that the stop can be proven.
-pub(super) fn other_server(
-    vault: &Context,
-    ctx: &Ctx,
-    kind: Option<&Canon>,
-    port: u16,
-    pid: i64,
-) -> Option<bool> {
-    let wanted = wanted_kind(vault, ctx)?;
-    Some(
-        !matches!(kind, Some(Canon::Str(kind)) if kind == wanted)
-            && listening_pids(port).contains(&pid),
-    )
+/// True when the tracked server was saved as another kind than the Rust
+/// one, or with none, and its pid holds the port, so that the stop can be
+/// proven.
+pub(super) fn other_server(kind: Option<&Canon>, port: u16, pid: i64) -> bool {
+    !matches!(kind, Some(Canon::Str(kind)) if kind == "native")
+        && listening_pids(port).contains(&pid)
 }
 
 /// The holders of 127.0.0.1:`port`: only they can answer a ping there.
@@ -506,7 +474,7 @@ pub(super) fn tracked_answers(port: u16, pid: i64, tok: &str) -> bool {
 
 /// True when the server a start launches answers on a spare port. The trial
 /// and its children are stopped again; nothing is written.
-pub(super) fn starts_on_a_spare_port(vault: &Context, ctx: &Ctx, tok: &str) -> bool {
+fn starts_on_a_spare_port(ctx: &Ctx, tok: &str) -> bool {
     let Some(port) = std::net::TcpListener::bind(("127.0.0.1", 0))
         .and_then(|probe| probe.local_addr())
         .ok()
@@ -514,7 +482,7 @@ pub(super) fn starts_on_a_spare_port(vault: &Context, ctx: &Ctx, tok: &str) -> b
     else {
         return false;
     };
-    let Some(mut child) = background_serve_command(vault, ctx, port)
+    let Some(mut child) = background_serve_command(ctx, port)
         .and_then(|cmd| spawn_server(cmd, std::process::Stdio::null()))
     else {
         return false;
@@ -552,7 +520,7 @@ fn write_token(vault: &Context, root: &std::path::Path, reason: &str) -> Option<
 /// `server.START_WAIT_SECONDS`.
 const START_WAIT: Duration = Duration::from_secs(20);
 
-/// Starts the selected server, detached.
+/// Starts a server, detached.
 fn spawn_server(mut cmd: Command, errors: std::process::Stdio) -> Option<std::process::Child> {
     use std::os::unix::process::CommandExt;
     use std::process::Stdio;
@@ -591,11 +559,10 @@ fn answers_in_time(child: &mut std::process::Child, port: u16, tok: &str) -> boo
     false
 }
 
-/// The start half of `server.start_background` for the selected backend.
+/// The start half of `server.start_background`.
 fn start_server(
     vault: &Context,
     cmd: Command,
-    kind: &str,
     state_path: &std::path::Path,
     port: u16,
     tok: &str,
@@ -616,7 +583,7 @@ fn start_server(
                 Canon::Str("port".into()),
                 Canon::Int(i64::from(port).into()),
             ),
-            (Canon::Str("kind".into()), Canon::Str(kind.into())),
+            (Canon::Str("kind".into()), Canon::Str("native".into())),
         ])
     };
     if vault
@@ -854,10 +821,6 @@ fn handoff_argv(name: &str, args: &Parsed) -> Option<Vec<String>> {
                 argv.push("--offline".into());
             }
         }
-        "serve" => {
-            argv.push("--port".into());
-            argv.push(args.int("port").unwrap_or(DEFAULT_PORT).to_string());
-        }
         _ => return None,
     }
     Some(argv)
@@ -895,70 +858,48 @@ fn serve(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use std::os::unix::process::CommandExt;
 
     let port = args.int("port").unwrap_or(DEFAULT_PORT);
-    if let Some(mut front) = native_serve_command(port, ctx) {
+    if !front_named() {
+        serve_here(port, ctx);
+    } else if let Some(mut front) = native_serve_command(port, ctx) {
         // `exec` replaces this process, so `main` cannot count it (#1682).
         crate::handovers::record("serve", false);
         let _ = front.exec();
     }
-    serve_here(port, ctx);
-    handoff("serve", args).or_else(|| cannot_serve(port, ctx))
+    cannot_serve(port)
 }
 
-/// The Rust server could not start and no interpreter takes over: say why,
-/// for a web app that is not built (Python's words) or a taken port.
-fn cannot_serve(port: i64, ctx: &Ctx) -> Option<Outcome> {
-    let vault = Context::from_env().ok()?;
-    let wanted = vault.root == ctx.root && rust_server(&token::settings(&vault)?)?;
-    if !wanted {
-        return python().is_none().then(|| refused(NO_SERVER)).flatten();
-    }
+/// The server could not start: say why, for a web app that is not built (the
+/// words Python used), a taken port or a named front that does not run.
+fn cannot_serve(port: i64) -> Option<Outcome> {
     if !checkout_root()?.join("web/dist/index.html").is_file() {
         return outcome(
             "web app not built: cd web && npm ci && npm run build\n".into(),
             1,
         );
     }
-    if server::bind(u16::try_from(port).ok()?).is_ok() {
-        // The port is free: a named front or the interpreter is missing.
-        return refused(NO_SERVER);
-    }
-    outcome(
-        format!("port {port} is taken by another program (fix: stop it, or careerbrew config set serve_port <free port>)\n"),
-        1,
-    )
-}
-
-/// Whether the saved settings name the Rust server. An unset `web_server` is
-/// Python (#1499 changes that). None refuses a value Python must report.
-fn rust_server(saved: &Canon) -> Option<bool> {
-    match field(saved, "web_server") {
-        None | Some(Canon::Null) => Some(false),
-        Some(Canon::Str(value)) if value == "native" => Some(true),
-        Some(Canon::Str(value)) if value == "python" => Some(false),
-        Some(_) => None,
+    match u16::try_from(port) {
+        Ok(number) if server::bind(number).is_err() => outcome(
+            format!("port {port} is taken by another program (fix: stop it, or careerbrew config set serve_port <free port>)\n"),
+            1,
+        ),
+        _ => refused(NO_SERVER),
     }
 }
 
-/// A saved `web_server: native` with `CAREERBREW_WEB_BIN` set names a
-/// separate front, which then has to work, as in Python.
-fn front_named(saved: &Canon) -> bool {
-    matches!(field(saved, "web_server"), Some(Canon::Str(value)) if value == "native")
-        && std::env::var_os("CAREERBREW_WEB_BIN").is_some_and(|bin| !bin.is_empty())
+/// `CAREERBREW_WEB_BIN` names a separate build of the server, which then has
+/// to work.
+fn front_named() -> bool {
+    std::env::var_os("CAREERBREW_WEB_BIN").is_some_and(|bin| !bin.is_empty())
 }
 
 /// `careerbrew serve` in this process (`server.run`). It returns only when
-/// Python must serve: `web_server` python, team defaults, a named front that
-/// does not run, or a port this process cannot take (Python prints that
-/// error).
+/// it cannot serve: no built web app, a port this process cannot take, or a
+/// token that cannot be saved.
 fn serve_here(port: i64, ctx: &Ctx) -> Option<()> {
     use std::io::IsTerminal;
 
     let vault = Context::from_env().ok()?;
-    if vault.root != ctx.root || ctx.team_defaults_present() {
-        return None;
-    }
-    let saved = token::settings(&vault)?;
-    if !rust_server(&saved)? || front_named(&saved) {
+    if vault.root != ctx.root {
         return None;
     }
     let dist = checkout_root()?.join("web/dist");
@@ -979,7 +920,7 @@ fn serve_here(port: i64, ctx: &Ctx) -> Option<()> {
         Some(tok) => tok,
         None => {
             let tok = state.web_token();
-            // A token that was not saved signs nobody in: Python says why.
+            // A token that was not saved signs nobody in.
             token::stored_token(&state.ctx)?;
             tok
         }
@@ -1009,25 +950,16 @@ fn serve_here(port: i64, ctx: &Ctx) -> Option<()> {
     std::process::exit(0)
 }
 
-fn background_serve_command(vault: &Context, ctx: &Ctx, port: u16) -> Option<Command> {
-    let saved = token::settings(vault)?;
-    let port_text = port.to_string();
-    let mut command = if rust_server(&saved)? && !ctx.team_defaults_present() {
-        if front_named(&saved) {
-            return native_serve_command(i64::from(port), ctx);
-        }
-        // This binary is the server (`serve_here`). With no built web app
-        // Python starts instead.
-        if !checkout_root()?.join("web/dist/index.html").is_file() {
-            return None;
-        }
-        Command::new(std::env::current_exe().ok()?)
-    } else {
-        let mut python = Command::new(python()?);
-        python.args(["-m", "careerbrew"]);
-        python
-    };
-    command.args(["serve", "--port", &port_text]);
+fn background_serve_command(ctx: &Ctx, port: u16) -> Option<Command> {
+    if front_named() {
+        return native_serve_command(i64::from(port), ctx);
+    }
+    // This binary is the server (`serve_here`).
+    if !checkout_root()?.join("web/dist/index.html").is_file() {
+        return None;
+    }
+    let mut command = Command::new(std::env::current_exe().ok()?);
+    command.args(["serve", "--port", &port.to_string()]);
     Some(command)
 }
 
@@ -1035,11 +967,7 @@ fn native_serve_command(port: i64, ctx: &Ctx) -> Option<Command> {
     use std::os::unix::fs::PermissionsExt;
 
     let vault = Context::from_env().ok()?;
-    if vault.root != ctx.root || ctx.team_defaults_present() {
-        return None;
-    }
-    let saved = token::settings(&vault)?;
-    if !matches!(field(&saved, "web_server"), Some(Canon::Str(value)) if value == "native") {
+    if vault.root != ctx.root {
         return None;
     }
     let port = u16::try_from(port).ok()?.to_string();
@@ -1085,7 +1013,7 @@ fn handoff(name: &str, args: &Parsed) -> Option<Outcome> {
     }
     // Disable routing of this command in Python, but let watch.start use
     // the native loop when global rollback did not request Python.
-    if matches!(name, "start" | "serve")
+    if name == "start"
         && !std::env::var("CAREERBREW_NATIVE")
             .is_ok_and(|mode| mode.trim().eq_ignore_ascii_case("off"))
     {

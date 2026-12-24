@@ -207,5 +207,5 @@ tests/unit/test_exercises_cache.py,gap,,Other: Check that an unchanged exercise 
 tests/unit/test_gate_corporate.py,gap,,Other: Check that the repo content gate runs with a synthetic corporate role.
 tests/unit/test_issue_718.py,gap,,"Other: Check career-ops web versus terminal capture, child exit status and thread-local output interception."
 tests/unit/test_session_parity.py,gap,,"Other: Check shared session instructions, both command entry points and drift for each side of the shared block."
-tests/unit/test_web_server_in_use.py,gap,,Other: Check that the Python dependency census reports the team-setting web fallback.
+tests/unit/test_web_server_in_use.py,gap,,Other: Check that `config set web_server python` is refused and a saved one still reads.
 tests/unit/test_telemetry_sink.py,gap,,"Lost data: the Rust half of issue #282 (validation, merge, delivery) lands with the native sink pull request; these tests pin the Python guard (nothing reaches PostHog while a plugin names a sink, per-batch re-check, install refusal) until the native parity tests cover it."

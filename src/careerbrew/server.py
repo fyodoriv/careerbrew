@@ -1710,52 +1710,34 @@ def _port_is_free(port: int) -> bool:
     return True
 
 
-def native_binary() -> Path | None:
-    """The rust-25 native front (`web_server` native): the build `CAREERBREW_WEB_BIN` names.
+def native_binary() -> Path:
+    """The web server build: `CAREERBREW_WEB_BIN` names a separate front, else the checkout's `careerbrew-native`."""
+    from . import console
 
-    Setup does not rebuild it after a pull (it is not on scripts/rust-shipped-crates.txt), so the
-    opt-in names its own build instead of a path in the checkout.
-    """
-    value = os.environ.get("CAREERBREW_WEB_BIN", "")
-    return Path(value) if value else None
-
-
-def team_keeps_python() -> bool:
-    """A team plugin, or a team file that does not read: python serves, also with `web_server` native (#1499)."""
-    from . import config_io, plugins, team_settings
-
-    try:
-        team_settings.layers(config_io.read_settings().get("selected_team"))  # raises where the Rust CLI reads "team"
-        return plugins.lock_path().is_file() and any("team_settings" in p["manifest"] for p in plugins.installed())
-    except (plugins.PluginError, ValueError):
-        return True
+    return Path(os.environ.get("CAREERBREW_WEB_BIN") or os.environ.get("CAREERBREW_NATIVE_BIN") or console.NATIVE_BIN)
 
 
 def wanted_kind() -> str:
-    """The web server a start launches, "native" or "python": the rule of the Rust CLI's `wanted_kind` (#1499).
-
-    A team plugin, or a web app that is not built, means python also with `web_server` native.
-    """
-    if config.get("web_server") != "native" or not dist_exists() or team_keeps_python():
-        return "python"
-    return "native"
+    """The kind a start launches: "native", the only web server (#1952); "python" only with no built binary or web app."""
+    named = os.environ.get("CAREERBREW_WEB_BIN")
+    return "native" if dist_exists() and (named or os.access(native_binary(), os.X_OK)) else "python"
 
 
 def serve_command(port: int) -> tuple[list[str], dict[str, str]]:
     """The command line and extra environment that serve the web app on `port`.
 
-    `web_server` python (the default) runs `careerbrew serve`. native (opt-in, rust-25) runs the native
-    front: it answers the sign-in, the host and token checks, /api/changes, /api/tab-key and the static
-    files itself, and passes every other route to a `careerbrew serve` it starts on a private free port.
+    The Rust server answers what it has ported and passes every other route to a `careerbrew serve`
+    it starts on a private free port. A front named by `CAREERBREW_WEB_BIN` takes two more flags.
     """
     import sys
 
     if wanted_kind() != "native":
         return [sys.executable, "-m", "careerbrew", "serve", "--port", str(port)], {}
     binary = native_binary()
-    if binary is None or not (binary.is_file() and os.access(binary, os.X_OK)):
-        raise RuntimeError("web_server is native, but CAREERBREW_WEB_BIN does not name a built native web server (fix: docs/web.md, Native front; or careerbrew config set web_server python)")
-    return [str(binary), "serve", "--port", str(port), "--python", sys.executable, "--dist", str(DIST)], {"CAREERBREW_HOME": str(paths.data_root())}
+    if not (binary.is_file() and os.access(binary, os.X_OK)):
+        raise RuntimeError("CAREERBREW_WEB_BIN does not name a built native web server (fix: docs/web.md, Native front; or unset it)")
+    flags = ["--python", sys.executable, "--dist", str(DIST)] if os.environ.get("CAREERBREW_WEB_BIN") else []
+    return [str(binary), "serve", "--port", str(port), *flags], {"CAREERBREW_HOME": str(paths.data_root()), "CAREERBREW_NATIVE_PYTHON": sys.executable}
 
 
 def start_background(port: int) -> str:
@@ -1768,7 +1750,7 @@ def start_background(port: int) -> str:
     that nothing tracks (a crash, a test run, another data folder) instead of failing, and writes
     the state before it waits, so no server it starts is left untracked.
 
-    A tracked server of another kind than `web_server` names (or of no saved kind) is replaced, only
+    A tracked server of another kind than the one this start launches (or of no saved kind) is replaced, only
     when its pid holds the address that answered and the new server has started on a spare port (#1499).
     """
     with _web_lock():

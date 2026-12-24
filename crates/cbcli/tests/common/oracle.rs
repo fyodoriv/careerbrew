@@ -444,13 +444,42 @@ fn recorded_answers_drop_only_what_us133_added() {
     );
 }
 
+// Recorded answers are older than #1952, which left the Rust server as the
+// only one: its `web_server` default, help line and allowed values changed.
+fn before_1952(stdout: &str) -> String {
+    const ROW: &str = "web_server         ";
+    const NOW: &str = "which program serves the web app: native, the only one (a saved `python` value is ignored)";
+    const THEN: &str = "which program serves the web app: python (the default) or native (the opt-in rust-25 front, which passes views it has not ported to Python)";
+    stdout
+        .replace(NOW, THEN)
+        .replace(
+            &format!("{ROW}native                   default "),
+            &format!("{ROW}python                   default "),
+        )
+        .replace(
+            "web_server: use one of native\n",
+            "web_server: use one of python, native\n",
+        )
+}
+
+#[test]
+fn recorded_answers_map_only_the_web_server_row() {
+    let row = "web_server         native                   default        x\n";
+    assert_eq!(
+        before_1952(row),
+        "web_server         python                   default        x\n"
+    );
+    let saved = "web_server         native                   settings.yaml  x\n";
+    assert_eq!(before_1952(saved), saved);
+}
+
 pub fn result(observed: &Observed) -> Value {
     // The new-user help includes the public feedback destination. Compare
     // the exact bytes without duplicating an account name in each record.
     let stdout = if observed.stdout.contains("gh issue create -R ") {
         json!({"sha256": careerbrew_day::sha256_hex(&observed.stdout)})
     } else {
-        json!(before_us133(&observed.stdout))
+        json!(before_1952(&before_us133(&observed.stdout)))
     };
     json!({"code": observed.code, "stdout": stdout, "files": observed.files, "events": observed.events})
 }
