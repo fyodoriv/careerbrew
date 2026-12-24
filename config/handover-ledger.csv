@@ -42,10 +42,14 @@ POST /api/*,"The request body or length is invalid, so reload the page or send a
 POST /api/*,"This action route is unknown, so reload the web app and try again.",crates/web/src/server.rs::owner;crates/web/src/acts.rs::post;crates/web/src/tutor_views.rs::serve_post;crates/web/src/watch_acts.rs::post,rare,refuse,
 POST /api/*;GET /api/review,"The request could not start, so reload the page and try again.",crates/web/src/server.rs::once,state,refuse,
 POST /api/actions/*,Action outside the native launch list or one that returns native exit 64,crates/web/src/actions_run.rs::post,normal,port,#1838
-POST /api/actions/*,Native action executable or its output is unavailable,crates/web/src/actions_run.rs::post,state,port,#1838
+POST /api/actions/*,Native action executable or its output is unavailable,crates/web/src/actions_run.rs::post,state,done,#1940
+POST /api/actions/*,"The careerbrew program beside the web server cannot start, so reinstall careerbrew.",crates/web/src/actions_run.rs::post,state,refuse,
+POST /api/actions/*,"The action stopped before it finished, so check what it changed before you run it again.",crates/web/src/actions_run.rs::post,state,refuse,
 POST /api/actions/*,"The action values use an unsupported form, so enter the values again using the form.",crates/web/src/actions_run.rs::number_check;crates/web/src/actions_run.rs::post,rare,refuse,
 POST /api/cards/*;POST /api/explanations/*,A card or explanation update cannot safely use the existing review files,crates/web/src/tutor_views.rs::serve_post,state,port,#1836
-POST /api/config;POST /api/timing,A supported preference or time sample outside the native value subset,crates/web/src/views.rs::config_post;crates/web/src/acts.rs::timing,normal,port,#1838
+POST /api/config;POST /api/timing,A supported preference or time sample outside the native value subset,crates/web/src/views.rs::config_post;crates/web/src/acts.rs::timing,normal,done,#1940
+POST /api/config,"A hand-made request sends a decimal, list or object, so send the setting key and value as text.",crates/web/src/views.rs::config_post,rare,refuse,
+POST /api/config,"A hand-typed work_steps JSON list does not parse, so correct it and save it again.",crates/web/src/views.rs::config_post,rare,refuse,
 POST /api/drill/voice;POST /api/teach/complete;POST /api/teach/draft;POST /api/teach/feedback,"Voice or coaching flow requiring the exercise runner, teacher draft or full feedback shape",crates/web/src/drill_views.rs::voice;crates/web/src/teach_view.rs::complete;crates/web/src/acts.rs::teach_draft;crates/web/src/acts.rs::teach_feedback,normal,port,#1836
 POST /api/goals,Saving a valid goal change that needs a full day replan,crates/web/src/goals_act.rs::post,normal,port,#1836
 POST /api/goals,"The goal request contains invalid fields, so correct the goal form and resubmit.",crates/web/src/goals_act.rs::post,rare,refuse,
