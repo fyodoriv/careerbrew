@@ -798,3 +798,28 @@ fn a_saved_strategy_sets_the_plan_as_in_python() {
         "preferences with no strategy",
     );
 }
+
+/// `prep check` on a terminal asks each item. It lives here: this binary
+/// compares with a live Python, which a terminal run needs.
+#[test]
+fn prep_check_questions_match_python() {
+    strict(NOW);
+    let mut home = home(
+        "prep-check-asked",
+        &[
+            PLAIN,
+            ZONE,
+            (
+                "prep/stale.json",
+                "{\"stripe\": {\"company\": \"Stripe\", \"reason\": \"loop changed\", \"at\": \"2026-11-01\"}}",
+            ),
+        ],
+    );
+    native_checkout(&mut home);
+    let args = ["prep", "check", "Stripe"];
+    let replies = Some("y, YES ,no,,n,y");
+    let want = observe_typed(&home, &args, &Side::Python, replies);
+    let direct = observe_typed(&home, &args, &Side::Native, replies);
+    assert!(want.stdout.contains("(y/n, Enter=n) "), "{want:?}");
+    assert_eq!(direct, want, "prep.check asked");
+}

@@ -563,23 +563,6 @@ fn jobs_interview_gaps_matches_python() {
     );
 }
 
-/// A terminal run asks each item; a second run offers the last answers.
-#[test]
-fn prep_check_questions_match_python() {
-    strict(NOW);
-    let home = prepare_setup(&Setup {
-        id: "prep-check-asked",
-        cli: &[],
-        files: &[PLAINTEXT, STALE],
-    });
-    let args = ["prep", "check", "Stripe"];
-    let replies = Some("y, YES ,no,,n,y");
-    let want = observe_typed(&home, &args, &Side::Python, replies);
-    let direct = observe_typed(&home, &args, &Side::Native, replies);
-    assert!(want.stdout.contains("(y/n, Enter=n) "), "{want:?}");
-    assert_eq!(direct, want, "prep.check asked");
-}
-
 /// Negative control: two companies print different guides, so the
 /// comparison sees a planted difference.
 #[test]
