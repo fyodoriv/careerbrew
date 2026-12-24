@@ -103,27 +103,6 @@ fn same_in(home: &Home, input: &str, label: &str) {
     assert_eq!(console, want, "{label}: via the console script");
 }
 
-/// The native run refuses `input`; the console script hands the same
-/// stdin to Python, which prints its own result.
-fn refused_in(home: &Home, input: &str, label: &str) {
-    let direct = observe_in(home, ARGS, &Side::Native, input);
-    assert_eq!(direct.code, Some(64), "{label}: served natively");
-    assert!(
-        direct.stdout.is_empty() && direct.events.is_empty(),
-        "{label}"
-    );
-    let want = observe_in(home, ARGS, &Side::Python, input);
-    let mut console = observe_in(home, ARGS, &Side::Console, input);
-    if let Some(at) = console
-        .events
-        .iter()
-        .position(|row| row.contains("cli.native_unsupported"))
-    {
-        console.events.remove(at);
-    }
-    assert_eq!(console, want, "{label}: via the console script");
-}
-
 #[test]
 fn the_sessions_page_matches_python() {
     strict(NOW);
@@ -260,23 +239,37 @@ fn the_sessions_page_refuses_what_it_cannot_prove() {
     );
     same_in(&redact, HOST, "redacted sessions page");
     let home = home("page-odd", &[SETTINGS, PLAIN]);
-    // Python's json reads these; the native reader never guesses.
-    refused_in(
-        &home,
+    for input in [
         "{\"sessions\": [{\"id\": \"a\", \"title\": \"\\ud83d\\udfe2\"}]}",
-        "surrogate escape",
-    );
-    refused_in(
-        &home,
-        "{\"sessions\": [], \"sessions\": []}",
-        "duplicate key",
-    );
-    refused_in(
-        &home,
-        "{\"sessions\": [{\"id\": \"a\", \"title\": \"t\\u001c\"}]}",
-        "file separator",
-    );
-    refused_in(&home, "{\"sessions\": [], \"b'ad\": 1}", "quoted key repr");
+        "{\r\n\"sessions\": [],\r\n\"messages\": []}\r\n",
+        "{\"sessions\": [], \"messages\": [{\"from\": \"a\", \"to\": \"b\", \"sent\": \"09:00\"}, {\"from\": \"b\", \"to\": \"a\", \"sent\": \"09:01\", \"read\": \"09:02\"}]}",
+        "{\"sessions\": [], \"messages\": [{\"from\": \"a b\", \"to\": \"b\", \"sent\": \"09:00\"}]}",
+        "{\"sessions\": [], \"messages\": [{\"from\": \"a\", \"to\": \"b\"}]}",
+        "{\"sessions\": [], \"messages\": 1}",
+        "{\"sessions\": [\"\u{1}\"]}",
+    ] {
+        same_in(&home, input, input);
+    }
+    for (input, needle) in [
+        ("{\"sessions\": [], \"sessions\": []}", "a repeated key"),
+        (
+            "{\"sessions\": [{\"id\": \"a\", \"title\": \"t\\u001c\"}]}",
+            "a control character",
+        ),
+        (
+            "{\"sessions\": [], \"b'ad\": 1}",
+            "The sessions page cannot be built",
+        ),
+    ] {
+        stopped_in(&home, input, needle);
+    }
+}
+
+/// The native run ends the command itself, with no page.
+fn stopped_in(home: &Home, input: &str, needle: &str) {
+    let direct = observe_in(home, ARGS, &Side::Native, input);
+    assert!(matches!(direct.code, Some(1 | 2)), "{needle}: {direct:?}");
+    assert!(direct.stdout.contains(needle), "{needle}: {direct:?}");
 }
 
 /// The child is gone before the write, so the pipe is surely broken.
@@ -311,7 +304,7 @@ fn the_sessions_page_refuses_a_saved_team_that_is_not_text() {
         "page-team-not-text",
         &[("settings.yaml", "selected_team: 7\n"), PLAIN],
     );
-    assert_eq!(observe_in(&home, ARGS, &Side::Native, HOST).code, Some(64));
+    stopped_in(&home, HOST, "The sessions page cannot be built");
 }
 
 #[test]
@@ -372,7 +365,7 @@ fn sessions_page_is_served_with_a_plugin() {
 }
 
 #[test]
-fn session_page_defers_when_a_plugin_declares_team_settings() {
+fn sessions_page_is_served_with_team_settings() {
     strict(NOW);
     let h = prepare_setup(&Setup {
         id: "session-page-team",
@@ -385,7 +378,7 @@ fn session_page_defers_when_a_plugin_declares_team_settings() {
             ),
         ],
     });
-    refused_in(&h, HOST, "session page uses team settings");
+    same_in(&h, HOST, "session page with team settings");
 }
 
 #[test]
