@@ -62,3 +62,23 @@ fn a_missing_off_or_slow_board_is_one_line() {
         "agent-board: no answer in 5 s; /work goes on without the board.\n"
     );
 }
+
+/// The one rule on what a post may hold. Change it only on the owner's word.
+const MAY: &str = "A post MAY hold one thing, and nothing else: a technical fact that a tool, a test run, a limit, a sign-in service or a repo is broken or being changed, with no reason why it matters to the owner.";
+const NEVER: &str = "Never post pay, goals, employers or companies, people, tickets, company or business text, a secret, or anything taken from careerbrew, connector or plugin output or from `private/` or `data/`.";
+
+#[test]
+fn both_skills_say_what_a_post_may_hold() {
+    let skills = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
+    let bullets = ["careerbrew-work-day", "careerbrew-indie"].map(|skill| {
+        let text = std::fs::read_to_string(skills.join(skill).join("SKILL.md")).expect(skill);
+        let bullet = text
+            .lines()
+            .find(|line| line.starts_with("- **Board**"))
+            .expect(skill)
+            .to_owned();
+        assert!(bullet.contains(&format!("{MAY} {NEVER}")), "{skill}");
+        bullet
+    });
+    assert_eq!(bullets[0], bullets[1]);
+}

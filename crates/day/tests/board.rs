@@ -99,14 +99,68 @@ fn a_post_that_gives_an_order_stays_a_quoted_line() {
 #[test]
 fn a_huge_board_stays_within_the_limit_and_keeps_the_newest_posts() {
     let answer = board(
-        "i=0; while [ $i -lt 4000 ]; do echo \"$2 post $i\"; i=$((i+1)); done; printf '%01000d\\n' 0; echo \"$2 newest\"\n",
+        "i=1; while [ $i -le 4000 ]; do echo \"#$i thread 1 [finding] canary: T\"; echo \"$2 post $i end\"; i=$((i+1)); done; echo '#4001 thread 1 [finding] canary: T'; echo \"$2 newest\"\n",
         DEADLINE,
     );
     assert!(answer.chars().count() <= MAX_CHARS, "{}", answer.len());
     for thread in THREADS {
         assert!(answer.contains(&format!("> {thread} newest\n")), "{thread}");
     }
-    assert!(!answer.contains("post 0\n"));
+    assert!(!answer.contains("post 1 end\n"));
+}
+
+/// The header line and the body of each post, printed for `broken-main` only.
+fn broken_main(posts: &str) -> String {
+    board(
+        &format!("[ \"$2\" = broken-main ] || exit 0\ncat <<'POSTS'\n{posts}\nPOSTS\n"),
+        DEADLINE,
+    )
+}
+
+#[test]
+fn a_long_post_keeps_its_header_and_first_lines_and_marks_the_cut() {
+    let lines: Vec<String> = ["a", "b", "c"].iter().map(|c| c.repeat(140)).collect();
+    let header = "#7 thread 1 [warning] canary-agent then: Broken main";
+    let answer = broken_main(&format!("{header}\n{}", lines.join("\n")));
+    let shown: Vec<&str> = answer.lines().skip(2).collect();
+    assert_eq!(shown[0], format!("> {header}"));
+    assert_eq!(shown[1], format!("> {}", lines[0]));
+    assert_eq!(shown[2], format!("> {}", lines[1]));
+    assert!(
+        shown[3].starts_with("> ccc") && shown[3].ends_with('…'),
+        "{}",
+        shown[3]
+    );
+    assert_eq!(shown.len(), 4);
+    assert!(answer.chars().count() < 600);
+}
+
+#[test]
+fn an_older_post_is_shown_whole_or_not_at_all() {
+    let old = "#1 thread 1 [finding] canary then: T\nold first\n".to_owned() + &"o".repeat(300);
+    let answer = broken_main(&format!(
+        "{old}\n#2 thread 1 [finding] canary then: T\nnew fact"
+    ));
+    assert!(answer.contains("> new fact\n"));
+    assert!(!answer.contains("#1 thread") && !answer.contains("old first"));
+}
+
+#[test]
+fn used_replies_take_no_room_from_facts() {
+    let used: String = (2..30)
+        .map(|i| format!("#{i} thread 1 [answer] canary then: T\nused: #1 one lookup\n"))
+        .collect();
+    let answer = broken_main(&format!(
+        "#1 thread 1 [finding] canary then: T\nthe lint job is red\n{used}"
+    ));
+    assert!(answer.contains("> the lint job is red\n"));
+    assert!(!answer.contains("used:"));
+}
+
+#[test]
+fn invisible_tag_and_joiner_characters_are_removed() {
+    let answer = broken_main("fa\u{2060}ct\u{e0041}\u{e007f}");
+    assert!(answer.contains("> fact\n"), "{answer:?}");
 }
 
 #[test]
