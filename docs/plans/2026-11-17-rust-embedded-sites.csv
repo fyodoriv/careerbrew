@@ -274,6 +274,7 @@ agent-skill,skills/careerbrew-company-shortlist/SKILL.md,"skills/careerbrew-comp
 agent-skill,skills/careerbrew-study-plan/SKILL.md,"skills/careerbrew-study-plan/SKILL.md",rust-27
 agent-skill,skills/careerbrew-profession-switch/SKILL.md,"skills/careerbrew-profession-switch/SKILL.md",rust-27
 embedded,tests/e2e/us-282-telemetry-sink.sh,"""$ROOT/.venv/bin/python"" -I - ""$SCRATCH"" <<'PY' &",rust-27
+embedded,tests/e2e/us-282-telemetry-sink.sh,"perl -MFcntl=:flock -e 'open(my $dir, ""<&="", 9) or die $!; flock($dir, LOCK_EX) or die $!'",rust-27
 embedded,tests/e2e/us-282-telemetry-sink.sh,"data_cat telemetry-hec.json | ""$ROOT/.venv/bin/python"" -c '",rust-27
 embedded,tests/e2e/us-282-telemetry-sink.sh,"CAREERBREW_EVENTS=on ""$ROOT/.venv/bin/python"" - <<'PY'",rust-27
 embedded,tests/e2e/us-136-growth-privacy.sh,"""$ROOT/.venv/bin/python"" - ""$ROOT/knowledge"" > ""$SCRATCH/lane-text"" <<'PY'",rust-27
