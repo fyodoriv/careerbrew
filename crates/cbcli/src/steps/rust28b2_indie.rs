@@ -1312,7 +1312,7 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             .collect();
         let contract = format!(
             "{}You are the session for one bet. Work only in its repo and deliver its next action. An outcome is a merged feat, fix or perf change; a plan is not an outcome.",
-            super::rust28b::day::run::SHARED_CONTRACT
+            super::rust28b::day::run::shared_contract()
         );
         let mut flow = vec![
             "careerbrew peer status --for indie --json: review what /work learned before you start",
