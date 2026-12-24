@@ -183,7 +183,7 @@
           "files": [],
           "stdout": "sha256:5f15036f82132bdfeb9e15224cd6d1991fdd7345eb72a973aa95ce2bd62ce7dd"
         },
-        "served": false
+        "served": true
       },
       "start": "4b9d464b55b4dda80e622d794736686a6de71f637ea6927f97811d7e8788c206"
     },
@@ -200,11 +200,28 @@
           ],
           "stdout": "sha256:d5bd64d369cf37039e64f19e775a5d8e1ebdfd3c7e5e03f50eae8cf83d15c1cd"
         },
-        "served": false
+        "served": true
       },
       "start": "9252fce5e7f99bb8ac33b06ef0d7d8e484f71d3f2853cdc825dd9d2eec622dad"
     },
     "interview_matches_python#8": {
+      "answer": {
+        "inputs": "e58fd2a58bfa027cbd2bb1f6726fe49c56af3b1e29114962e90a049eb6779816",
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"interview\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "out/interview--zürich-strasse-gmbh-.md 14866 db5c91223f8f2a0f"
+          ],
+          "stdout": "sha256:8123d32d34c963cafdcff239580fd800738aa21ae963ff716bfad46f866c0495"
+        },
+        "served": true
+      },
+      "start": "f0808035328f5bafe19362f955c8efcc9b52b76b32308760d2178fcf91f8001a"
+    },
+    "interview_matches_python#9": {
       "answer": {
         "inputs": "991ed61d4bc3aaaa84ec964b0b674266b453f023011eadbccbae678286ae3b99",
         "python": {
@@ -313,6 +330,77 @@
       "start": "c6514f941d5df833954f6c1eb076edfcee8f31c04ffd4c25f06735f56eda39c3"
     },
     "jobs_choose_matches_python#10": {
+      "answer": {
+        "inputs": "ca97aa2bf5514b79279d324a03f191be4daf82fa4d4c5df238b8cc10679a46d6",
+        "python": {
+          "code": 1,
+          "events": [
+            "command\": \"jobs.choose\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "career-ops/data/applications.md 118 835960b2c43adb73",
+            "career-ops/reports/001-société.md 47 9f4d3a8067d5511d",
+            "career-ops/reports/002-a.md 49 6419cb8191f6f9a3",
+            "career-ops/reports/003-a.md 32 c8efbf37a75562ae",
+            "jobs/.applications.jsonl.lock 0 cbf29ce484222325",
+            "jobs/applications.jsonl 149 9b20c7228be9fbf9"
+          ],
+          "stdout": "sha256:952e31790ce7f21fe94aa19465b9e3d2b79d6211932956830737785b7c00af2f"
+        },
+        "served": true
+      },
+      "start": "36bb32167f8f3ad0a8ec9beee2fa1360fb83012bda28af9bd6882dea3e400f81"
+    },
+    "jobs_choose_matches_python#11": {
+      "answer": {
+        "inputs": "73d495ee6ff17527630bf46d09cf1b0477d11dddab5c8991b9f0d813c28a7e2b",
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"target\";v\": \"0.1.0\";",
+            "command\": \"jobs.choose\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "career-ops/data/applications.md 118 835960b2c43adb73",
+            "career-ops/reports/001-société.md 47 9f4d3a8067d5511d",
+            "career-ops/reports/002-a.md 49 6419cb8191f6f9a3",
+            "career-ops/reports/003-a.md 32 c8efbf37a75562ae",
+            "jobs/.applications.jsonl.lock 0 cbf29ce484222325",
+            "jobs/applications.jsonl 149 9b20c7228be9fbf9",
+            "jobs/chosen.json 19 92fcf8b7c45e4b96"
+          ],
+          "stdout": "sha256:bfa5ce0da53103d47e907e4c2522f84a0ee2a383eaa0ce1b0423f4a214dff3c9"
+        },
+        "served": true
+      },
+      "start": "73e986f3853b03a75cbfb6bf3a253353f2a558a4ddb643f3ab98c3287d8a843a"
+    },
+    "jobs_choose_matches_python#12": {
+      "answer": {
+        "inputs": "62ef16f9509cee1f95fddcec24fe9c94d4c5c5d70f9f26d5c30801b8b1fb2649",
+        "python": {
+          "code": 1,
+          "events": [
+            "command\": \"jobs.choose\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "career-ops/data/applications.md 118 835960b2c43adb73",
+            "career-ops/reports/001-société.md 47 9f4d3a8067d5511d",
+            "career-ops/reports/002-a.md 49 6419cb8191f6f9a3",
+            "career-ops/reports/003-a.md 32 c8efbf37a75562ae",
+            "jobs/.applications.jsonl.lock 0 cbf29ce484222325",
+            "jobs/applications.jsonl 149 9b20c7228be9fbf9"
+          ],
+          "stdout": "sha256:cb673002647b13ae94ae6ac556e09e1cd27a9ef5502b2c680066001530ecd66e"
+        },
+        "served": true
+      },
+      "start": "7b24e2bebd81a717ce296a9e7333364e6c3a7a15e823ea69d12eba342f339308"
+    },
+    "jobs_choose_matches_python#13": {
       "answer": {
         "inputs": "794f0e39bdac678b1effdc97e91f585aa7e3748287bd9b730dbef121c46cf1ac",
         "python": {
@@ -465,7 +553,7 @@
           ],
           "stdout": "sha256:97f6522e9b26dd1272792f3af7c962ed0d03db4c37215e499c95e782b6672704"
         },
-        "served": false
+        "served": true
       },
       "start": "95ecbcd2409c409da68249bb313da8f80900009da805a088a297cc57e6a7ac2b"
     },
@@ -767,9 +855,9 @@
           ],
           "stdout": "sha256:b798b1872494cbbcafd1150934da5893205fd779c5ca08e27953aed9e3b3aa93"
         },
-        "served": false
+        "served": true
       },
-      "start": "e8ab8dbb1302dcfaf533eb60171e8ef945b0d1629ddde1209cb5dc2af2f472fb"
+      "start": "1cbf0841c70c17dcde8c3836052841f02ce87854ec645fa66be4a1850f64d266"
     },
     "jobs_interview_gaps_matches_python#6": {
       "answer": {
@@ -790,6 +878,26 @@
     },
     "jobs_interview_gaps_matches_python#7": {
       "answer": {
+        "inputs": "c0885879e725daee36eec255d27cd369c5cf30193a85c3735e2390676d597b44",
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"jobs.interview-gaps\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "career-ops/reports/1-stripe.md 52 f95202989a7d9e7b",
+            "career-ops/reports/10-example.md 57 e25f582ab268a0fa",
+            "career-ops/reports/11-unscored.md 39 92bd355d0f840cf0",
+            "career-ops/reports/2-synthetic.md 58 30cda2a620ce6785"
+          ],
+          "stdout": "sha256:b798b1872494cbbcafd1150934da5893205fd779c5ca08e27953aed9e3b3aa93"
+        },
+        "served": true
+      },
+      "start": "9cb5da086c0649b53743cc3acf8e004cf64c47ae50688820e901a507eeadebba"
+    },
+    "jobs_interview_gaps_matches_python#8": {
+      "answer": {
         "inputs": "bc0611e893ed07275da68c2fd38f3ed1cd5834c6e80976885ccac71b6c47f408",
         "python": {
           "code": 0,
@@ -801,11 +909,11 @@
           ],
           "stdout": "sha256:a64f2da857a9c988009b6a5e1d96c2c9a6e207b2c9f9bff26c7188c8db91dac4"
         },
-        "served": false
+        "served": true
       },
       "start": "c0c06937b9492250e8bd3c9c9dec64bae5de94d6c0e573eeaca1719e721b8823"
     },
-    "jobs_interview_gaps_matches_python#8": {
+    "jobs_interview_gaps_matches_python#9": {
       "answer": {
         "inputs": "bc0611e893ed07275da68c2fd38f3ed1cd5834c6e80976885ccac71b6c47f408",
         "python": {
@@ -860,6 +968,57 @@
         "served": true
       },
       "start": "b0c746485bc7dd05621d20de392a27bd33b4fd9dcca8983c1e5e8c3fb989889c"
+    },
+    "jobs_log_matches_python#10": {
+      "answer": {
+        "inputs": "3549e55d33dc39ec8725965150c02cf8747149984621d10373d434815b04a710",
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"jobs.application\";status\": \"offer\";tier\": \"practice\";v\": \"0.1.0\";",
+            "command\": \"jobs.log\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "jobs/.applications.jsonl.lock 0 cbf29ce484222325",
+            "jobs/applications.jsonl 253"
+          ],
+          "stdout": "sha256:aef9ac1adee0b6cc9e40e71754f00920ad61a4096b3912d1bc03da94015ea8b5"
+        },
+        "served": true
+      },
+      "start": "8c36c177bc5d73795cc96c8fd397bb5497eced78fc165c09fa678c877572dc3b"
+    },
+    "jobs_log_matches_python#11": {
+      "answer": {
+        "inputs": "e26afb59276c3598ae4f180ae3c6f200f99bc1e01c703bd4f4ed77154d3ea11c",
+        "python": {
+          "code": 2,
+          "events": [
+            "command\": \"jobs.log\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [],
+          "stdout": "sha256:8dbd4344c1ede195787988a8846b43423831b2f0a140834b934300ede9ee4b1b"
+        },
+        "served": true
+      },
+      "start": "1b8ebc29042b0f7b53348190c7d7f9a987848f83904d0ea2b78c5449e59efbdd"
+    },
+    "jobs_log_matches_python#12": {
+      "answer": {
+        "inputs": "41c2a9c9436df0e080af67209d652648697078a50255e73c306238ccb092f72c",
+        "python": {
+          "code": 2,
+          "events": [
+            "command\": \"jobs.log\";error\": \"roleerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "machine.yaml 145"
+          ],
+          "stdout": "sha256:5c9135c6b6719d291c3008ab7c8042a8b1b7a07be98aa547748cfab5e29a7db7"
+        },
+        "served": true
+      },
+      "start": "54dbef140c8b922653f422674f836566adc816cd319190ef3701ad9788b1828a"
     },
     "jobs_log_matches_python#2": {
       "answer": {
@@ -944,7 +1103,7 @@
           "files": [],
           "stdout": "sha256:a72928f4a43e8fa68c5787b9fe33f130bd6cbc167cd34c3b6883509e796c8391"
         },
-        "served": false
+        "served": true
       },
       "start": "9b2d9bbd3d87aaa22b29741e37b4dd10388a9f24350b98dfcd7a86f93d1ee822"
     },
@@ -959,26 +1118,28 @@
           "files": [],
           "stdout": "sha256:cc6462992942303fb5a3ac29e58328206e83760f2fdb1b9cf184b194132c1943"
         },
-        "served": false
+        "served": true
       },
       "start": "d20f50640478e0e2a7255ac770304a3b4b8ac949bd6370c2576388133c828a87"
     },
     "jobs_log_matches_python#9": {
       "answer": {
-        "inputs": "41c2a9c9436df0e080af67209d652648697078a50255e73c306238ccb092f72c",
+        "inputs": "9c2d622f6f2082de7da4a0e42171e17c86077a78620552cd074a7e94e3974778",
         "python": {
-          "code": 2,
+          "code": 0,
           "events": [
-            "command\": \"jobs.log\";error\": \"roleerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+            "event\": \"jobs.application\";status\": \"offer\";tier\": \"practice\";v\": \"0.1.0\";",
+            "command\": \"jobs.log\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
           ],
           "files": [
-            "machine.yaml 145"
+            "jobs/.applications.jsonl.lock 0 cbf29ce484222325",
+            "jobs/applications.jsonl 253"
           ],
-          "stdout": "sha256:5c9135c6b6719d291c3008ab7c8042a8b1b7a07be98aa547748cfab5e29a7db7"
+          "stdout": "sha256:aef9ac1adee0b6cc9e40e71754f00920ad61a4096b3912d1bc03da94015ea8b5"
         },
         "served": true
       },
-      "start": "54dbef140c8b922653f422674f836566adc816cd319190ef3701ad9788b1828a"
+      "start": "2bc8e1cdbf201e2a0827aca761fba116692c34b7603ca3e0a62bc4a685d2ba49"
     },
     "jobs_strategy_core_readiness#0": {
       "answer": {
@@ -1041,6 +1202,188 @@
         "served": true
       },
       "start": "cb2acc1972da8f3fafc94ed467356e134b38849283105773840c204818a04e5c"
+    },
+    "jobs_strategy_ordinary_inputs#0": {
+      "answer": {
+        "inputs": "e69278bbe57fe6e6619e999190be5353ba8f3da5699a280b4c710601ff4d9321",
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
+            "command\": \"jobs.strategy\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "career-ops/reports/1-a.md 51 21378b28ffaa1586",
+            "career-ops/reports/2-b.md 52 84b889e0520fa8e4",
+            "jobs/applications.jsonl 78 20be5e31e11812a3",
+            "jobs/strategy.json 1683 d60341336891a35e",
+            "out/strategy.md 1471 86a07f265f9a5b56"
+          ],
+          "stdout": "sha256:d0967675c2720d2b86daacb226ef6a50bbdcc5d01c894cacd2154b279ae33f2f"
+        },
+        "served": true
+      },
+      "start": "ebaf89e0abf8630b74daf750d524319d0be048428757fa4e744dbe62b74d43fe"
+    },
+    "jobs_strategy_ordinary_inputs#1": {
+      "answer": {
+        "inputs": "5aaa0410c265afdf0f98a2884a0ff0b2a9ca4994e61db82ee81ce759a0b19a32",
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
+            "command\": \"jobs.strategy\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "career-ops/reports/1-a.md 51 21378b28ffaa1586",
+            "career-ops/reports/2-b.md 52 84b889e0520fa8e4",
+            "jobs/applications.jsonl 78 20be5e31e11812a3",
+            "jobs/strategy.json 1683 d60341336891a35e",
+            "out/strategy.md 1471 86a07f265f9a5b56"
+          ],
+          "stdout": "sha256:8e415f8c278714c158f420b0605661d88aa16f600b19e259f680019d7deae41d"
+        },
+        "served": true
+      },
+      "start": "f7140dded95924a6d8f7b48175b2c70fb36576da25411c3a37782604bb98ae0a"
+    },
+    "jobs_strategy_ordinary_inputs#2": {
+      "answer": {
+        "inputs": "e69278bbe57fe6e6619e999190be5353ba8f3da5699a280b4c710601ff4d9321",
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
+            "command\": \"jobs.strategy\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "career-ops/data/liveness-checks.tsv 154 1937cfa3cbb46d6e",
+            "career-ops/reports/1-a.md 107 0b52540cee7e8c98",
+            "career-ops/reports/2-b.md 77 30056e9abf8b8b16",
+            "jobs/strategy.json 1412 ad9b08b409d9064b",
+            "out/strategy.md 1412 d2893ac434e194c3"
+          ],
+          "stdout": "sha256:d9c57937d57849b44e2dee1647fa1986e9a055195610026b5551250284fd39a0"
+        },
+        "served": true
+      },
+      "start": "5c0f6176697841f157f18d308123cd10960ae67cf9fe15a56c35eca03dfa06cb"
+    },
+    "jobs_strategy_ordinary_inputs#3": {
+      "answer": {
+        "inputs": "5aaa0410c265afdf0f98a2884a0ff0b2a9ca4994e61db82ee81ce759a0b19a32",
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
+            "command\": \"jobs.strategy\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "career-ops/data/liveness-checks.tsv 154 1937cfa3cbb46d6e",
+            "career-ops/reports/1-a.md 107 0b52540cee7e8c98",
+            "career-ops/reports/2-b.md 77 30056e9abf8b8b16",
+            "jobs/strategy.json 1412 ad9b08b409d9064b",
+            "out/strategy.md 1412 d2893ac434e194c3"
+          ],
+          "stdout": "sha256:3057de53ee5be49d32f46b5e4ced0eb33a54c143a3c99ee18bb6e386b7187c3f"
+        },
+        "served": true
+      },
+      "start": "e6eb8d20c0df3f868a6347b682f513b38317d582961d68bb776044166f9439b9"
+    },
+    "jobs_strategy_ordinary_inputs#4": {
+      "answer": {
+        "inputs": "e69278bbe57fe6e6619e999190be5353ba8f3da5699a280b4c710601ff4d9321",
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
+            "command\": \"jobs.strategy\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "career-ops/reports/1-a.md 35 f8ad01235330c928",
+            "jobs/strategy.json 1649 ea321737447ab450",
+            "out/strategy.md 1453 fae6765496e6eccb",
+            "settings.yaml 20 60138927a860a733",
+            "tutor/gap-items.yaml 10 bc00f376d3791035"
+          ],
+          "stdout": "sha256:175fc6ea15d61c316d89a6661cf4ee981d1e00184197f2dea5c5b8a0eecb92a4"
+        },
+        "served": true
+      },
+      "start": "0d9942b16a099c481bba5d56e54271881a7ba6402df27831990872096eeaecc9"
+    },
+    "jobs_strategy_ordinary_inputs#5": {
+      "answer": {
+        "inputs": "5aaa0410c265afdf0f98a2884a0ff0b2a9ca4994e61db82ee81ce759a0b19a32",
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
+            "command\": \"jobs.strategy\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "career-ops/reports/1-a.md 35 f8ad01235330c928",
+            "jobs/strategy.json 1649 ea321737447ab450",
+            "out/strategy.md 1453 fae6765496e6eccb",
+            "settings.yaml 20 60138927a860a733",
+            "tutor/gap-items.yaml 10 bc00f376d3791035"
+          ],
+          "stdout": "sha256:50d8d8a45836997794cffee80a448c9a1a2c87f699c5602de453a0fe8b8799a9"
+        },
+        "served": true
+      },
+      "start": "cacfcd13f1f824ed8582730c49edcc887e2676b96417d75c48ed44afc3dbee13"
+    },
+    "jobs_strategy_ordinary_inputs#6": {
+      "answer": {
+        "inputs": "e69278bbe57fe6e6619e999190be5353ba8f3da5699a280b4c710601ff4d9321",
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
+            "command\": \"jobs.strategy\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "career-ops/reports/1-a.md 35 f8ad01235330c928",
+            "jobs/chosen.json 37 deca40b366675cfd",
+            "jobs/strategy.json 1799 744bbc0a399cf8c4",
+            "out/strategy.md 1597 b169b0c7ee8d696f"
+          ],
+          "stdout": "sha256:edf2b1ad9b7a45a29538e071d3e33bdc0e2895637188995227800595bc2e424a"
+        },
+        "served": true
+      },
+      "start": "cbaa459261a5ce12d4f4a92fcdcf28edabeabf83ca83c01280346741345ee25f"
+    },
+    "jobs_strategy_ordinary_inputs#7": {
+      "answer": {
+        "inputs": "5aaa0410c265afdf0f98a2884a0ff0b2a9ca4994e61db82ee81ce759a0b19a32",
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
+            "command\": \"jobs.strategy\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "career-ops/reports/1-a.md 35 f8ad01235330c928",
+            "jobs/chosen.json 37 deca40b366675cfd",
+            "jobs/strategy.json 1799 744bbc0a399cf8c4",
+            "out/strategy.md 1597 b169b0c7ee8d696f"
+          ],
+          "stdout": "sha256:219a4e77dffe2119bac1c909a1e1dc34433a890fbe1f37532f3b9f6de2f24250"
+        },
+        "served": true
+      },
+      "start": "712ea007ba63c67b90651a539b93099e511dd5ae009dc2b4eac5fb16687d8a0f"
     },
     "jobs_strategy_phase_gates#0": {
       "answer": {
@@ -1157,86 +1500,6 @@
         "served": true
       },
       "start": "1f33b0320b200203a4a1a87df2ae249b320da5b4e3da658aa47f104f0d412161"
-    },
-    "jobs_strategy_refuses_before_writing#1": {
-      "answer": {
-        "inputs": "e69278bbe57fe6e6619e999190be5353ba8f3da5699a280b4c710601ff4d9321",
-        "python": {
-          "code": 0,
-          "events": [
-            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
-            "command\": \"jobs.strategy\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-          ],
-          "files": [
-            "career-ops/reports/1-a.md 40 3d192a720520fc7f",
-            "jobs/strategy.json 2301",
-            "out/strategy.md 1458 429021366dfce7ac"
-          ],
-          "stdout": "sha256:175fc6ea15d61c316d89a6661cf4ee981d1e00184197f2dea5c5b8a0eecb92a4"
-        },
-        "served": true
-      },
-      "start": "632faecedc45a55281354c1c5e97d11fa8eb4021451d4f4d402c2775a16f8002"
-    },
-    "jobs_strategy_refuses_before_writing#2": {
-      "answer": {
-        "inputs": "e69278bbe57fe6e6619e999190be5353ba8f3da5699a280b4c710601ff4d9321",
-        "python": {
-          "code": 0,
-          "events": [
-            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
-            "command\": \"jobs.strategy\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-          ],
-          "files": [
-            "career-ops/data/liveness-checks.tsv 81 a8a8e16663a26e45",
-            "jobs/strategy.json 1981",
-            "out/strategy.md 1412 d2893ac434e194c3"
-          ],
-          "stdout": "sha256:d9c57937d57849b44e2dee1647fa1986e9a055195610026b5551250284fd39a0"
-        },
-        "served": true
-      },
-      "start": "041b467aadf0f723e9a782b6fd2ffe1ef5144488db79cc845aaac1b1e978ab3b"
-    },
-    "jobs_strategy_refuses_before_writing#3": {
-      "answer": {
-        "inputs": "e69278bbe57fe6e6619e999190be5353ba8f3da5699a280b4c710601ff4d9321",
-        "python": {
-          "code": 0,
-          "events": [
-            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
-            "command\": \"jobs.strategy\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-          ],
-          "files": [
-            "jobs/strategy.json 1981",
-            "out/strategy.md 1412 d2893ac434e194c3",
-            "settings.yaml 20 9998f1be33313d53"
-          ],
-          "stdout": "sha256:d9c57937d57849b44e2dee1647fa1986e9a055195610026b5551250284fd39a0"
-        },
-        "served": true
-      },
-      "start": "a30a4762775f6bf2569827b9f1e6338af642bcc85afe004d4b38ad707553c0e9"
-    },
-    "jobs_strategy_refuses_before_writing#4": {
-      "answer": {
-        "inputs": "e69278bbe57fe6e6619e999190be5353ba8f3da5699a280b4c710601ff4d9321",
-        "python": {
-          "code": 0,
-          "events": [
-            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
-            "command\": \"jobs.strategy\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-          ],
-          "files": [
-            "jobs/chosen.json 21 18bea232ddf868e7",
-            "jobs/strategy.json 2129",
-            "out/strategy.md 1517 236a238cf0151a9f"
-          ],
-          "stdout": "sha256:211564c1b7a178c4dfa97932af060fc45bc3628d1bb37c617c58633ba612391f"
-        },
-        "served": false
-      },
-      "start": "8bae8f3d375ab45abb1419c3a3b1e4fe16bc327b40efd69617c51fd24d8ab414"
     },
     "jobs_strategy_reports_and_history#0": {
       "answer": {
@@ -1379,23 +1642,6 @@
       "start": "9e24ebd80ff7b103e154b49dee033ae57ef418c5a268fdc650961d6fbb93b84a"
     },
     "jobs_unchoose_matches_python#4": {
-      "answer": {
-        "inputs": "670038a1e5f35972ca735dbffcb53e6c8e02aab91a6fe24d55d6a8f7760bbea7",
-        "python": {
-          "code": 1,
-          "events": [
-            "command\": \"jobs.unchoose\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-          ],
-          "files": [
-            "jobs/chosen.json 5 be8dce98a394cde0"
-          ],
-          "stdout": ""
-        },
-        "served": false
-      },
-      "start": "5e448710d2f19d257e30d6de70cd4f51dce970312565088adc51131d870c4ac4"
-    },
-    "jobs_unchoose_matches_python#5": {
       "answer": {
         "inputs": "670038a1e5f35972ca735dbffcb53e6c8e02aab91a6fe24d55d6a8f7760bbea7",
         "python": {
@@ -1869,6 +2115,65 @@
     },
     "prep_check_matches_python#10": {
       "answer": {
+        "inputs": "870460d148635548aff0334ac59260c9e6bb05aa6483d8168f0073fc75e536b6",
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"prep.check\";gaps\": 18;score\": 0.047;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"prep.check\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "prep/stripe.json 1318 89841c2dc809c27b"
+          ],
+          "stdout": "sha256:4e18c6d47db819cc36831c6e5399e5db30a8627590c88f8dc82e4dce5de613cb"
+        },
+        "served": true
+      },
+      "start": "b001b4ddefa66b33e48e66cbeef83d684fe356c8322c5213218934af94aa7957"
+    },
+    "prep_check_matches_python#11": {
+      "answer": {
+        "inputs": "22421ca6fcc9f3e56272b54d9a8efa70db670cea6e80beb4cf6e0391e468bb77",
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"prep.check\";gaps\": 20;score\": 0.0;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"prep.check\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "prep/stale.json 79 70e891e348ab2584",
+            "prep/stripe.json 701 5af661b174da8e02"
+          ],
+          "stdout": "sha256:d52e5fd4fe182dcfd1e6859ffa32125203e917056bc47b277244a86f51be9c88"
+        },
+        "served": true
+      },
+      "start": "d86423dd9e8bdc9d9c172613d61f31d255b1af4343e8fbdf2296d518ecd9b35f"
+    },
+    "prep_check_matches_python#12": {
+      "answer": {
+        "inputs": "7943a968fd13f2ce3a3ce9440566efc9faee4656d9c7d18c26f15fef7b6ccc7e",
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"prep.check\";gaps\": 19;score\": 0.085;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"prep.check\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "prep/stale.json 2 08f44b07b5901a25",
+            "prep/stripe.json 669 1ff003ee9ecdab73"
+          ],
+          "stdout": "sha256:3ac4b6de17123dc5fdc388d15715b3eca232c35cdd71f319bd0ace6178f3ea9a"
+        },
+        "served": true
+      },
+      "start": "5bdcb76dfad09feb0c45edb4e0f7523dec494a4ca298552eb02f33ab3b9e27a3"
+    },
+    "prep_check_matches_python#13": {
+      "answer": {
         "inputs": "22421ca6fcc9f3e56272b54d9a8efa70db670cea6e80beb4cf6e0391e468bb77",
         "python": {
           "code": 0,
@@ -1883,11 +2188,51 @@
           ],
           "stdout": "sha256:a08a6dd3927c23f4dc268fe553042a3e0dbafe72df40628ae59de75548b3b324"
         },
-        "served": false
+        "served": true
       },
-      "start": "63a7e3fba0a4274d5431568394ed518cecc66c5efb5240d97d391ab5118634ff"
+      "start": "c68908ccf37cf7e92bbac2f050df57a609b39ba2d09fa71d0cd7f42dd317290b"
     },
-    "prep_check_matches_python#11": {
+    "prep_check_matches_python#14": {
+      "answer": {
+        "inputs": "870460d148635548aff0334ac59260c9e6bb05aa6483d8168f0073fc75e536b6",
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"prep.check\";gaps\": 19;score\": 0.0;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"prep.check\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "prep/stripe.json 667 9c082f8df3b928e8",
+            "tutor/attempts.jsonl 76 075a33aef6e0f77e",
+            "tutor/cards.json 178 6e92f75548febf95"
+          ],
+          "stdout": "sha256:741fa2ed200bdae2ad5a7df5dc79aef88b517e018d5bbae8e6d12cd8a2c09077"
+        },
+        "served": true
+      },
+      "start": "2b7e2458b90948aea9129f3442390a3982bb059760716500e3c37a90207800cc"
+    },
+    "prep_check_matches_python#15": {
+      "answer": {
+        "inputs": "8f32dcddd70e5eaf870d536f3b28638571f2bbb3915a27e6bceeff2938654020",
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"interview\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "out/interview-stripe.md 11999 4817a001cf053818",
+            "settings.yaml 43 1b5724344325a5f9"
+          ],
+          "stdout": "sha256:64289546a6a09597d69152b4321e7b35f11499b3ed4b80cb93715c060805d88a"
+        },
+        "served": true
+      },
+      "start": "2f1b6cc624d8119b11e6ac221cdcb02496be8a916074e95c51e3fc3f82369a84"
+    },
+    "prep_check_matches_python#16": {
       "answer": {
         "inputs": "22421ca6fcc9f3e56272b54d9a8efa70db670cea6e80beb4cf6e0391e468bb77",
         "python": {
@@ -1905,7 +2250,7 @@
       },
       "start": "007cd0eed9717c9a8f4f545a2650a6ad069593be045107826243d0700d019911"
     },
-    "prep_check_matches_python#12": {
+    "prep_check_matches_python#17": {
       "answer": {
         "inputs": "c59e1d93331716ee8e0378c298f0e752bfa6daeb9ae7475b5efb928a744e3e89",
         "python": {
@@ -1920,11 +2265,11 @@
           ],
           "stdout": "sha256:038e9f710b24069bd90f4e151b32f032f0e34868d523c2723be31c50e9229b18"
         },
-        "served": false
+        "served": true
       },
       "start": "43d9e07f7667bc46493ccdf12c6e27eb589cbfa3cd9d8cf9c3137e7d0f17304c"
     },
-    "prep_check_matches_python#13": {
+    "prep_check_matches_python#18": {
       "answer": {
         "inputs": "141982a505d5f6ce73a01da7c7fcdcb813969f196da454210c7de7e25bf26b17",
         "python": {
@@ -1939,11 +2284,11 @@
           ],
           "stdout": "sha256:5f15036f82132bdfeb9e15224cd6d1991fdd7345eb72a973aa95ce2bd62ce7dd"
         },
-        "served": false
+        "served": true
       },
       "start": "2e59e5207d8893a80ad9336d93d69aff8b8904c26f08bb833be3abef04632b8c"
     },
-    "prep_check_matches_python#14": {
+    "prep_check_matches_python#19": {
       "answer": {
         "inputs": "22421ca6fcc9f3e56272b54d9a8efa70db670cea6e80beb4cf6e0391e468bb77",
         "python": {
@@ -1983,6 +2328,65 @@
     },
     "prep_check_matches_python#3": {
       "answer": {
+        "inputs": "8394a25c20347278193c506eca3139c3fa3e32fb23eb880952bc20a3aaac271e",
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"prep.check\";gaps\": 27;score\": 0.043;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"prep.check\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "answers.json 57 b670d3e8ce793f94",
+            "prep/société-générale.json 1004 b18233d25ac7adc8",
+            "prep/stories.yaml 241 823eac9a28d49d64"
+          ],
+          "stdout": "sha256:7c18a6000cf614da1ac59324b482711be3cd29e69b98e4174cfad42a781a99de"
+        },
+        "served": true
+      },
+      "start": "8e871f722c0326ee169b1a622a0d3a72d0827f22c37670df26d2a0f9365a50b1"
+    },
+    "prep_check_matches_python#4": {
+      "answer": {
+        "inputs": "dcd397dac067a2d96e1fb3414956ab30eb1fdeba653e2571ad7189d852313390",
+        "python": {
+          "code": 2,
+          "events": [
+            "command\": \"prep.check\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "answers.json 57 b670d3e8ce793f94",
+            "prep/stories.yaml 241 823eac9a28d49d64"
+          ],
+          "stdout": "sha256:938412883f4683b98a3a87b618df0bfb116d6ecd80ffe6df38c2937366422a18"
+        },
+        "served": true
+      },
+      "start": "9c6c3414c089e44e086d32e4cd8a0d3499800bfc35943220a380ff74a9e8b645"
+    },
+    "prep_check_matches_python#5": {
+      "answer": {
+        "inputs": "5b3730fde2adfea588bf0d05bb01015ff072d169e9a39bee2adab31ff1ecedc8",
+        "python": {
+          "code": 2,
+          "events": [
+            "command\": \"prep.check\";error\": \"filenotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "answers.json 57 b670d3e8ce793f94",
+            "prep/stories.yaml 241 823eac9a28d49d64"
+          ],
+          "stdout": "sha256:c09718f1f8c55da258f4242929de271de83ceecb578882f4038f040f9574d7fb"
+        },
+        "served": true
+      },
+      "start": "3a9cadb693ceceac551147a076f3d06f479732511f23bc086f3b792fb8201693"
+    },
+    "prep_check_matches_python#6": {
+      "answer": {
         "inputs": "e50d532f57643afa41b7d1bbba88ea44534263e9e467875955c580e42ea9b4bc",
         "python": {
           "code": 0,
@@ -2002,7 +2406,7 @@
       },
       "start": "1bccfc5880320b24c3634c3676526b1a0587aee9f6f51c8b0093c6a80e3c0279"
     },
-    "prep_check_matches_python#4": {
+    "prep_check_matches_python#7": {
       "answer": {
         "inputs": "9115aa27a8cbf7c2e67c34e232e15b466030bcefbb6f2878856da9fa65bee480",
         "python": {
@@ -2017,11 +2421,11 @@
           ],
           "stdout": "sha256:b0c9af176980217dc93ab75f5cb772b570827fc13a310af599b378bb236d17ba"
         },
-        "served": false
+        "served": true
       },
-      "start": "36c7a707c7692e18c5da8757721a88d844161c9cb4bfe217fcbf667215e6b078"
+      "start": "a4180b497d6953a6a1478333945c7e273f4d87a6660318728badf78363d11125"
     },
-    "prep_check_matches_python#5": {
+    "prep_check_matches_python#8": {
       "answer": {
         "inputs": "e078f246db8ae16ec906848d99918702a240d87fb4ac4d37c8d73db973f8cc1d",
         "python": {
@@ -2042,7 +2446,7 @@
       },
       "start": "a1369488ac0e81afa5e939e2a049a2505f0c1961c044c9c83b352e8a368f3666"
     },
-    "prep_check_matches_python#6": {
+    "prep_check_matches_python#9": {
       "answer": {
         "inputs": "26d01859f12117ee0a2a7aaad53424dea5936c0d834cd6b1badec78c2c5dd048",
         "python": {
@@ -2060,65 +2464,6 @@
         "served": true
       },
       "start": "4ea608f27dc4029982bb516800781e791c7b8445eef3523f731296e3d1113ea2"
-    },
-    "prep_check_matches_python#7": {
-      "answer": {
-        "inputs": "870460d148635548aff0334ac59260c9e6bb05aa6483d8168f0073fc75e536b6",
-        "python": {
-          "code": 0,
-          "events": [
-            "event\": \"prep.check\";gaps\": 18;score\": 0.047;status\": \"ok\";v\": \"0.1.0\";",
-            "command\": \"prep.check\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-          ],
-          "files": [
-            ".plaintext 0 cbf29ce484222325",
-            "prep/stripe.json 1318 89841c2dc809c27b"
-          ],
-          "stdout": "sha256:4e18c6d47db819cc36831c6e5399e5db30a8627590c88f8dc82e4dce5de613cb"
-        },
-        "served": true
-      },
-      "start": "b001b4ddefa66b33e48e66cbeef83d684fe356c8322c5213218934af94aa7957"
-    },
-    "prep_check_matches_python#8": {
-      "answer": {
-        "inputs": "22421ca6fcc9f3e56272b54d9a8efa70db670cea6e80beb4cf6e0391e468bb77",
-        "python": {
-          "code": 0,
-          "events": [
-            "event\": \"prep.check\";gaps\": 20;score\": 0.0;status\": \"ok\";v\": \"0.1.0\";",
-            "command\": \"prep.check\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-          ],
-          "files": [
-            ".plaintext 0 cbf29ce484222325",
-            "prep/stale.json 79 70e891e348ab2584",
-            "prep/stripe.json 701 5af661b174da8e02"
-          ],
-          "stdout": "sha256:d52e5fd4fe182dcfd1e6859ffa32125203e917056bc47b277244a86f51be9c88"
-        },
-        "served": true
-      },
-      "start": "d86423dd9e8bdc9d9c172613d61f31d255b1af4343e8fbdf2296d518ecd9b35f"
-    },
-    "prep_check_matches_python#9": {
-      "answer": {
-        "inputs": "7943a968fd13f2ce3a3ce9440566efc9faee4656d9c7d18c26f15fef7b6ccc7e",
-        "python": {
-          "code": 0,
-          "events": [
-            "event\": \"prep.check\";gaps\": 19;score\": 0.085;status\": \"ok\";v\": \"0.1.0\";",
-            "command\": \"prep.check\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-          ],
-          "files": [
-            ".plaintext 0 cbf29ce484222325",
-            "prep/stale.json 2 08f44b07b5901a25",
-            "prep/stripe.json 669 1ff003ee9ecdab73"
-          ],
-          "stdout": "sha256:3ac4b6de17123dc5fdc388d15715b3eca232c35cdd71f319bd0ace6178f3ea9a"
-        },
-        "served": true
-      },
-      "start": "5bdcb76dfad09feb0c45edb4e0f7523dec494a4ca298552eb02f33ab3b9e27a3"
     },
     "prep_story_matches_python#0": {
       "answer": {
@@ -2185,11 +2530,45 @@
           ],
           "stdout": "sha256:e2c3cb13672a36e5da302c04605bf7448d62255ae60a45942443b7679b48dd65"
         },
-        "served": false
+        "served": true
       },
-      "start": "35ee19f4f4da8806245cbd8ca50068245e8c34496d4d4adcb6e76948fc0050fa"
+      "start": "3d8f615b615a3e82731d42f5e602647b40705d94f2ea48611142a1a72c489369"
     },
     "prep_story_matches_python#4": {
+      "answer": {
+        "inputs": "3b2429b4c898b89b8247b085a254a3d091aa1be7548b994e57bcfdf01f9bb500",
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"prep.story\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "prep/stories.yaml 253"
+          ],
+          "stdout": "sha256:e2c3cb13672a36e5da302c04605bf7448d62255ae60a45942443b7679b48dd65"
+        },
+        "served": true
+      },
+      "start": "edf0c6b50bedcf6d3d4fea64ca67879d946c0ff921dfce556b057ea725ba6682"
+    },
+    "prep_story_matches_python#5": {
+      "answer": {
+        "inputs": "648efe67a30ffa9d7f3e8d5763f13b0cafdaa1394bebfc6a176face9ecc27b27",
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"prep.story\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "prep/stories.yaml 445"
+          ],
+          "stdout": "sha256:e2c3cb13672a36e5da302c04605bf7448d62255ae60a45942443b7679b48dd65"
+        },
+        "served": true
+      },
+      "start": "4ab3ae72ac64b850662b015162b6c7d0c187962e0de45d9486fc04251a5ba516"
+    },
+    "prep_story_matches_python#6": {
       "answer": {
         "inputs": "af7793da336de55506cff0de08e334bf54d065393b15fa6a25115e9e91add3b8",
         "python": {
@@ -2202,11 +2581,11 @@
           ],
           "stdout": "sha256:e0d77356ad43421566bcb299d5e59eeb5f8d7626845f155c6e282181034d69f1"
         },
-        "served": false
+        "served": true
       },
-      "start": "088b633cf05b90a41dfb09ce7105dcfbbf630eb61b5680c1e5c6d44f59b7a4f2"
+      "start": "e6d4a9642140cd48b67aed00e2bd5044889fd719acdc27e554158180726cae0d"
     },
-    "prep_story_matches_python#5": {
+    "prep_story_matches_python#7": {
       "answer": {
         "inputs": "0543de8ea538101a195dd14fabf365f888515d964ca16a21b61aaa16fb97ce34",
         "python": {
@@ -2256,7 +2635,7 @@
           ],
           "stdout": "sha256:849ab67bbdadabd1857893dbd2d234c006f6554b177c9bf43756cd5b9217aee7"
         },
-        "served": false
+        "served": true
       },
       "start": "91a49aed23e057206514486417ca54189edc2ed342c89b76e9bba53cc54e29ce"
     },
@@ -2390,7 +2769,7 @@
           ],
           "stdout": "sha256:fb54bf2876ecd6569f10c3a6d6fc4c4274133eb15541086b2032ae7230ebd62d"
         },
-        "served": false
+        "served": true
       },
       "start": "287a8ea6f89461224a35f469fc63fc6031ebd4d714365544b5339f8a8e4d79b6"
     },

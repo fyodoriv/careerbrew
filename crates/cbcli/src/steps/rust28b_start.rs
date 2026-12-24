@@ -13,8 +13,8 @@ use crate::steps::rust14::{get, read_yaml};
 use crate::steps::{say_text, Ctx};
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
-use std::fs::File;
 use std::io::Read;
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -498,6 +498,12 @@ fn write_stamp(
 /// after checkout updates and the previous success stamp have changed.
 fn refresh_local_plugins(ctx: &Ctx) -> (bool, String) {
     let started = std::time::Instant::now();
+    // The lock `plugin add`, `remove` and `refresh` take.
+    let lock_path = careerbrew_setup::plugins::lock_path(&ctx.root);
+    let _plugins = match careerbrew_vault::lock::acquire_parent(&lock_path) {
+        Ok(lock) => lock,
+        Err(_) => return (false, "could not lock the data folder".to_owned()),
+    };
     match careerbrew_setup::plugins::refresh_at(Some(&careerbrew_teacher::stamp(&ctx.root))) {
         Ok(names) => {
             for _ in names {
@@ -664,8 +670,14 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let store = vault.store();
-    let root_lock = File::open(&ctx.root).ok()?;
-    root_lock.lock().ok()?;
+    // Not the data folder itself: the plugin repair's child process locks that (#1949).
+    let update_lock = std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .mode(0o600)
+        .open(ctx.root.join(careerbrew_vault::lock::UPDATE_LOCK))
+        .ok()?;
+    update_lock.lock().ok()?;
     let stamp = ctx.root.join("work").join("update-success.json");
     let now = || careerbrew_teacher::now_local(&ctx.root).timestamp();
     // A success is not reused while the web pages are gone or cut.

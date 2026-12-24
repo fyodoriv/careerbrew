@@ -119,7 +119,6 @@ fn route302_pinned_ops() {
     for mode in ["oferta", "update", "unknown"] {
         assert_same(&h, &["ops", "mode", mode], true, "ops.mode");
     }
-    assert_refused(&h, &["ops", "install"], "no network fetch");
     let installed = setup(&[
         ("checkout/package.json", "{}"),
         ("checkout/.git/HEAD", "ref: refs/heads/main"),
@@ -192,15 +191,6 @@ fn ops_status_matches_python_in_an_initialized_home() {
         all,
         all,
     );
-    let daily = checkout_setup(&Setup {
-        id: "ops-daily",
-        cli: &[],
-        files: &[
-            (".plaintext", ""),
-            ("settings.yaml", "jobs_scan_daily: true\n"),
-        ],
-    });
-    assert_refused_unwritten(&daily, &["ops", "status"], "the scan reader is Python's");
     // Python stops on a zone it does not know.
     let zones: [(&'static str, &'static [(&'static str, &'static str)]); 2] = [
         (

@@ -667,7 +667,7 @@ pub fn argv(name: &str) -> Vec<&str> {
 
 /// Runs `argv` under a pseudo-terminal and prints what it wrote (with
 /// `\r\n` as `\n`); exits with its exit code.
-pub const PTY: &str = "import os, pty, sys\npid, fd = pty.fork()\nif pid == 0:\n    os.execv(sys.argv[1], sys.argv[1:])\nout = b''\nwhile True:\n    try:\n        chunk = os.read(fd, 65536)\n    except OSError:\n        break\n    if not chunk:\n        break\n    out += chunk\n_, status = os.waitpid(pid, 0)\nsys.stdout.write(out.decode().replace('\\r\\n', '\\n'))\nsys.exit(os.waitstatus_to_exitcode(status))\n";
+pub const PTY: &str = "import os, pty, signal, sys\ntyped = os.environ.pop('PTY_REPLIES', None)\nreplies = [] if typed is None else typed.split(',')\nsent = 0\npid, fd = pty.fork()\nif pid == 0:\n    os.execv(sys.argv[1], sys.argv[1:])\nsignal.alarm(120)\nout = b''\nwhile True:\n    try:\n        chunk = os.read(fd, 65536)\n    except OSError:\n        break\n    if not chunk:\n        break\n    out += chunk\n    while typed is not None and out.endswith(b') ') and out.count(b'Enter=') > sent:\n        os.write(fd, (replies[sent] if sent < len(replies) else '').encode() + b'\\n')\n        sent += 1\n_, status = os.waitpid(pid, 0)\nsys.stdout.write(out.decode().replace('\\r\\n', '\\n'))\nsys.exit(os.waitstatus_to_exitcode(status))\n";
 
 pub fn terminal_pair() -> (std::fs::File, std::fs::File) {
     use std::{fs::File, os::fd::FromRawFd, ptr};
@@ -726,6 +726,12 @@ pub fn native_terminal(home: &Home, args: &[&str]) -> Observed {
 
 /// `observe` with stdout on a terminal.
 pub fn observe_tty(h: &Home, args: &[&str], side: &Side) -> Observed {
+    observe_typed(h, args, side, None)
+}
+
+/// `observe_tty` that answers each whole `Enter=…) ` prompt with the next reply of the
+/// comma-separated list, and with an empty line after the last one.
+pub fn observe_typed(h: &Home, args: &[&str], side: &Side, replies: Option<&str>) -> Observed {
     restore(h);
     let py = repo().join(".venv/bin/python");
     let mut cmd = std::process::Command::new(&py);
@@ -739,6 +745,9 @@ pub fn observe_tty(h: &Home, args: &[&str], side: &Side) -> Observed {
         }
     }
     base(&mut cmd, h);
+    if let Some(replies) = replies {
+        cmd.env("PTY_REPLIES", replies);
+    }
     match side {
         Side::Python => {
             cmd.env("CAREERBREW_NATIVE", "off");
