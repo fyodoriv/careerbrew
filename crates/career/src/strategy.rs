@@ -45,14 +45,11 @@ pub(crate) fn reports(root: &Path, files: Vec<ReportFile>) -> Option<Vec<Report>
         for line in file.text.lines().take(40) {
             if let Some(value) = line.strip_prefix("**URL:**").filter(|s| !s.is_empty()) {
                 url = value.trim().to_owned();
-                // Python parses the port even with no liveness records.
-                let authority = url
-                    .split_once("://")
-                    .map(|(_, tail)| tail.split(['/', '?', '#']).next().unwrap_or(""));
-                if url.is_empty()
-                    || url.contains(['[', ']', '\t'])
-                    || authority.is_some_and(|host| !host.is_ascii() || host.contains(':'))
-                {
+                // Python parses the HTTP port even with no liveness records.
+                let http = url.split_once("://").is_some_and(|(scheme, _)| {
+                    scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")
+                });
+                if url.is_empty() || url.contains('\t') || (http && url_key(&url).is_none()) {
                     return None;
                 }
             }
@@ -177,6 +174,7 @@ pub fn scored_companies(root: &Path) -> Option<Vec<(String, f64)>> {
 #[derive(Eq, Ord, PartialEq, PartialOrd)]
 struct PostingUrlKey {
     host: String,
+    port: Option<u16>,
     path: String,
     query: Vec<(String, String)>,
 }
@@ -188,15 +186,41 @@ fn url_key(url: &str) -> Option<PostingUrlKey> {
     }
     let rest = rest.split_once('#').map_or(rest, |(location, _)| location);
     let (location, query) = rest.split_once('?').unwrap_or((rest, ""));
-    let (host, path) = location.split_once('/').unwrap_or((location, ""));
-    if host.is_empty()
-        || !host
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b".-".contains(&b))
-        || host.ends_with('.')
-    {
-        return None;
-    }
+    let (authority, path) = location.split_once('/').unwrap_or((location, ""));
+    let authority = authority.rsplit('@').next()?;
+    let (host, port) = if let Some(bracketed) = authority.strip_prefix('[') {
+        let (host, tail) = bracketed.split_once(']')?;
+        host.parse::<std::net::Ipv6Addr>().ok()?;
+        let port = if tail.is_empty() {
+            ""
+        } else {
+            tail.strip_prefix(':')?
+        };
+        (host, port)
+    } else {
+        let (host, port) = authority.split_once(':').unwrap_or((authority, ""));
+        if host.is_empty()
+            || !host
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b".-".contains(&b))
+        {
+            return None;
+        }
+        let host = if host.ends_with("..") {
+            host
+        } else {
+            host.strip_suffix('.').unwrap_or(host)
+        };
+        (host, port)
+    };
+    let port = if port.is_empty() {
+        None
+    } else {
+        if !port.bytes().all(|digit| digit.is_ascii_digit()) {
+            return None;
+        }
+        Some(port.parse::<u16>().ok()?).filter(|port| *port != 0)
+    };
     let decode = |field: &str| {
         percent_encoding::percent_decode_str(&field.replace('+', " "))
             .decode_utf8_lossy()
@@ -238,6 +262,7 @@ fn url_key(url: &str) -> Option<PostingUrlKey> {
     query.sort();
     Some(PostingUrlKey {
         host: host.to_ascii_lowercase(),
+        port,
         path: path.strip_suffix('/').unwrap_or(path).to_owned(),
         query,
     })

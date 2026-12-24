@@ -12928,7 +12928,7 @@ The interview goal planner uses the same sourced and default practice rounds as 
 
 Goal acceptance uses the web planner when an exported calendar or a prep project affects the schedule. The comparisons include both sources in the same home. The Outlook comparison covers a goal decision and its saved plan.
 
-The Jobs strategy ignores liveness rows without a supported timestamp or verdict. The newest valid verdict still controls the posting.
+Jobs matches the saved URL after normalizing host case and one trailing dot, and keeps an explicit port distinct from the default. Career-ops reports can use UTF-8 names and Windows line endings. The Jobs strategy ignores liveness rows without a supported timestamp or verdict. The newest valid verdict still controls the posting.
 
 ## Feed and connector input audit (#1833)
 

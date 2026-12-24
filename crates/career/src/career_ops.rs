@@ -264,7 +264,7 @@ fn read_report_files(root: &Path, strict: bool) -> Option<Vec<ReportFile>> {
     entries.sort_by_key(|entry| entry.file_name());
     for entry in entries {
         let name = entry.file_name().into_string().ok()?;
-        if strict && (!name.is_ascii() || name.chars().any(char::is_control)) {
+        if strict && name.chars().any(char::is_control) {
             return None;
         }
         if !name.ends_with(".md") {
@@ -278,7 +278,10 @@ fn read_report_files(root: &Path, strict: bool) -> Option<Vec<ReportFile>> {
         }
         let bytes = std::fs::read(entry.path()).ok()?;
         let text = if strict {
-            let text = String::from_utf8(bytes).ok()?;
+            let text = String::from_utf8(bytes)
+                .ok()?
+                .replace("\r\n", "\n")
+                .replace('\r', "\n");
             report_text(&text).then_some(text)?
         } else {
             String::from_utf8_lossy(&bytes).into_owned()
