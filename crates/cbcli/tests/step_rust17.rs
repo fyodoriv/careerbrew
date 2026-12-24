@@ -1312,30 +1312,21 @@ fn learn_answer_pretest_matches_python() {
     );
 }
 
+// A wrong answer on a card that exists is rated "again": FSRS adds no random
+// part to it, so two Python runs write the same card.
 #[test]
-fn learn_answer_refuses_what_it_cannot_match() {
+fn learn_graded_answers_match_python() {
     strict(NOW);
-    let home = learn_studied("answer-refuse", PLAIN);
-    // Any mode but pretest grades a spaced-review card. Python's card write
-    // differs between two Python runs, so check only the native refusal.
-    assert_refused(
-        &home,
-        &[
-            "learn",
-            "answer",
-            "alpha",
-            "queue",
-            "--result",
-            "correct",
-            "--confidence",
-            "high",
-            "--level",
-            "apply",
-            "--mode",
-            "quiz",
-        ],
-        "learn.answer quiz",
-    );
+    let home = learn_studied("answer-graded", PLAIN);
+    for (label, concept, mode, level) in [
+        ("learn.answer quiz", "queue", "quiz", "apply"),
+        ("learn.answer teach", "worker", "teach", "understand"),
+        ("learn.answer graded unknown", "nothing", "quiz", "apply"),
+    ] {
+        let args = answer_args(concept, "wrong", "high", level, mode);
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        assert_same(&home, &args, true, label);
+    }
 }
 
 #[test]
@@ -1407,11 +1398,17 @@ fn learn_start_matches_python() {
     // A repo source asks git for its commit.
     let repo = sample_repo(&home);
     let repo = repo.to_str().unwrap();
-    refuses(
-        &home,
-        &["learn", "start", "alpha", "--repo", repo],
-        "learn.start repo",
-    );
+    for (label, path) in [
+        ("learn.start repo", repo.to_owned()),
+        ("learn.start repo missing", format!("{repo}-gone")),
+    ] {
+        assert_same(
+            &home,
+            &["learn", "start", "alpha", "--repo", &path],
+            true,
+            label,
+        );
+    }
     refuses(
         &home,
         &["learn", "start", "alpha", "--file", "nolabel"],
@@ -1572,29 +1569,121 @@ fn learn_replay_errors_match_python() {
     for (label, args) in cases {
         assert_same(&home, args, true, label);
     }
-    // Any `--repo`, a staged repo, or a task that is there runs git or tests.
-    let repo = sample_repo(&home);
-    let repo = repo.to_str().unwrap();
-    refuses(
-        &home,
-        &["learn", "replay", "list", "alpha", "--repo", repo],
-        "learn.replay.list repo",
-    );
     refuses(
         &home,
         &["learn", "replay", "check", "alpha", "1", "--bogus"],
         "learn.replay.check flag",
     );
-    let task = prepare_setup(&Setup {
-        id: "replay-task",
+}
+
+/// Adds two squash-merged PRs to the sample repository: one with a test file
+/// and one without.
+fn merged_repo(home: &Home) -> std::path::PathBuf {
+    let path = sample_repo(home);
+    for (files, subject) in [
+        (
+            &[("src/add.py", "A = 1\n"), ("tests/test_add.py", "B = 2\n")][..],
+            "feat: add numbers (#7)",
+        ),
+        (&[("notes.md", "# Synthetic\n")][..], "docs: add notes (#8)"),
+    ] {
+        for (name, text) in files {
+            let file = path.join(name);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, text).unwrap();
+        }
+        for args in [
+            &["add", "-A"][..],
+            &[
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "commit",
+                "-qm",
+                subject,
+            ],
+        ] {
+            let mut git = std::process::Command::new("git");
+            base(&mut git, home);
+            assert!(git
+                .current_dir(&path)
+                .args(args)
+                .env("GIT_AUTHOR_DATE", "2026-11-20T09:00:00Z")
+                .env("GIT_COMMITTER_DATE", "2026-11-20T09:00:00Z")
+                .output()
+                .unwrap()
+                .status
+                .success());
+        }
+    }
+    path
+}
+
+#[test]
+fn learn_replay_with_a_repo_matches_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "replay-repo",
         cli: &[LEARN_START],
-        files: &[(".plaintext", ""), ("learn/alpha/replay/7.json", "{}\n")],
+        files: PLAIN,
     });
-    refuses(
-        &task,
-        &["learn", "replay", "check", "alpha", "7"],
-        "learn.replay.check task",
-    );
+    let repo = merged_repo(&home);
+    let repo = repo.to_str().unwrap();
+    let cases: [(&str, &[&str]); 4] = [
+        (
+            "learn.replay.list repo",
+            &["learn", "replay", "list", "alpha", "--repo", repo],
+        ),
+        (
+            "learn.replay.list json",
+            &["learn", "replay", "list", "alpha", "--repo", repo, "--json"],
+        ),
+        (
+            "learn.replay.start unknown",
+            &["learn", "replay", "start", "alpha", "99", "--repo", repo],
+        ),
+        (
+            "learn.replay.start no test",
+            &["learn", "replay", "start", "alpha", "8", "--repo", repo],
+        ),
+    ];
+    for (label, args) in cases {
+        assert_same(&home, args, true, label);
+    }
+}
+
+#[test]
+fn learn_replay_check_runs_the_task_command() {
+    strict(NOW);
+    for (id, task, label) in [
+        (
+            "replay-pass",
+            r#"{"dir": "/", "cmd": ["true"], "tests": ["tests/test_add.py"]}"#,
+            "learn.replay.check pass",
+        ),
+        (
+            "replay-fail",
+            r#"{"dir": "/", "cmd": ["false"], "tests": []}"#,
+            "learn.replay.check fail",
+        ),
+    ] {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[LEARN_START],
+            files: PLAIN,
+        });
+        let folder = home.data.join("learn/alpha/replay");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("7.json"), task).unwrap();
+        learn_extend(&home, &[], &[]);
+        assert_same(
+            &home,
+            &["learn", "replay", "check", "alpha", "7"],
+            true,
+            label,
+        );
+    }
 }
 
 /// Negative control: the comparison sees a difference when one exists.

@@ -5648,3 +5648,57 @@ fn a_terminal_absorbs_a_note_by_the_project_named_in_its_content() {
         "match a project from the file text",
     );
 }
+
+/// A started replay task holds a git clone, whose index differs between two
+/// runs. So compare everything but the clone's `.git` folder, live.
+#[test]
+fn learn_replay_start_matches_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "replay-start",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    let scratch = tempfile::tempdir().unwrap();
+    let repo = scratch.path().join("sample");
+    std::fs::create_dir(&repo).unwrap();
+    let git = |args: &[&str]| {
+        let mut cmd = std::process::Command::new("git");
+        base(&mut cmd, &home);
+        assert!(cmd
+            .current_dir(&repo)
+            .args(["-c", "user.name=Fixture"])
+            .args(["-c", "user.email=fixture@example.invalid"])
+            .args(args)
+            .output()
+            .unwrap()
+            .status
+            .success());
+    };
+    git(&["init", "--template=", "-q", "-b", "main"]);
+    git(&["commit", "--allow-empty", "-qm", "chore: start"]);
+    std::fs::create_dir(repo.join("tests")).unwrap();
+    std::fs::write(repo.join("add.py"), "A = 1\n").unwrap();
+    std::fs::write(repo.join("tests/test_add.py"), "B = 2\n").unwrap();
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "feat: add numbers (#7)"]);
+    let args = [
+        "learn",
+        "replay",
+        "start",
+        "alpha",
+        "7",
+        "--repo",
+        repo.to_str().unwrap(),
+        "--python",
+        "true",
+    ];
+    let outcome = |side: &Side| {
+        let mut seen = observe(&home, &args, side);
+        seen.files.retain(|line| !line.contains("/.git/"));
+        seen
+    };
+    let want = outcome(&Side::Python);
+    assert_eq!(want.code, Some(0));
+    assert_eq!(outcome(&Side::Native), want);
+}
