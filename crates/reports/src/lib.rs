@@ -330,9 +330,10 @@ pub fn from_iso(text: &str) -> Option<(NaiveDateTime, Option<FixedOffset>)> {
 /// local zone), else the wall clock in the local zone.
 pub fn now() -> Result<DateTime<FixedOffset>> {
     let tz = local_tz()?;
-    match std::env::var("CAREERBREW_NOW") {
-        Ok(pinned) if !pinned.is_empty() => {
-            let (naive, offset) = from_iso(&pinned).ok_or("CAREERBREW_NOW is not an ISO time")?;
+    match careerbrew_vault::clock::text() {
+        Some(pinned) => {
+            let (naive, offset) = careerbrew_vault::clock::parse(&pinned)
+                .map_err(|_| "CAREERBREW_NOW is not an ISO time")?;
             Ok(match offset {
                 Some(offset) => offset
                     .from_local_datetime(&naive)
@@ -345,7 +346,7 @@ pub fn now() -> Result<DateTime<FixedOffset>> {
                     .fixed_offset(),
             })
         }
-        _ => Ok(Utc::now().with_timezone(&tz).fixed_offset()),
+        None => Ok(Utc::now().with_timezone(&tz).fixed_offset()),
     }
 }
 
