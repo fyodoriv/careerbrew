@@ -2798,6 +2798,36 @@ fn an_item_for_a_gone_task_or_project_matches_python() {
     );
 }
 
+/// A port, a user name, an IPv6 host and an upper-case scheme are ordinary.
+#[test]
+fn web_addresses_with_a_port_or_brackets_match_python() {
+    strict(NOW);
+    let tasks = [
+        "http://localhost:3000/a",
+        "HTTPS://Example.com/b",
+        "https://someone@example.com/c",
+        "http://[::1]:8080/d",
+        "http://[broken/e",
+        "https://:80/f",
+    ]
+    .iter()
+    .enumerate()
+    .map(|(n, url)| {
+        format!("- id: t00{n}\n  title: Synthetic {n}\n  why: synthetic\n  source: agent\n  status: proposed\n  links:\n  - label: ''\n    url: {url}\n")
+    })
+    .collect::<String>();
+    let files = [
+        (".plaintext", ""),
+        ("work/tasks.yaml", format!("tasks:\n{tasks}").leak() as &str),
+    ];
+    let home = prepare_setup(&Setup {
+        id: "web-hosts",
+        cli: &[],
+        files: Box::leak(Box::new(files)),
+    });
+    assert_same(&home, &["day", "inbox"], true, "web hosts");
+}
+
 #[test]
 fn old_task_links_match_python() {
     strict(NOW);

@@ -565,22 +565,33 @@ fn projects_of(file: &Canon) -> R<Pairs> {
     }
 }
 
-/// `priorities.is_web`, for the addresses both readers split the same way.
+/// `priorities.is_web`: an http(s) address whose host `urlsplit` can name.
 fn web(url: &str) -> R<bool> {
-    let url = url.trim();
+    // `urlsplit` drops these anywhere in the text.
+    let url = url.trim().replace(['\t', '\r', '\n'], "");
     let Some((scheme, rest)) = url.split_once("://") else {
         return Ok(false);
     };
     if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
         return Ok(false);
     }
-    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-    if scheme.chars().any(|c| c.is_ascii_uppercase())
-        || host.contains(['@', '[', ']', ':', ' ', '\t', '\n'])
-    {
-        return Err(Stop::Refuse("a web address with an unusual host"));
+    let netloc = rest.split(['/', '?', '#']).next().unwrap_or("");
+    // A character that reads as one of these after `NFKC` is a `ValueError`.
+    let lookalike = |c: char| "／？＃＠：﹕﹖﹟﹫︓︖⁇⁈⁉℀℁℅℆︰⩴".contains(c);
+    if netloc.chars().any(lookalike) || netloc.contains('[') != netloc.contains(']') {
+        return Ok(false);
     }
-    Ok(!host.is_empty())
+    let host = netloc.rsplit_once('@').map_or(netloc, |(_, host)| host);
+    let Some((before, bracketed)) = host.split_once('[') else {
+        return Ok(!host.split(':').next().unwrap_or("").is_empty());
+    };
+    let Some((inside, after)) = bracketed.split_once(']') else {
+        return Ok(false);
+    };
+    let address = inside.split('%').next().unwrap_or("");
+    Ok(before.is_empty()
+        && (after.is_empty() || after.starts_with(':'))
+        && address.parse::<std::net::Ipv6Addr>().is_ok())
 }
 
 fn web_bases(store: &Store, root: &Path) -> R<(String, String)> {
