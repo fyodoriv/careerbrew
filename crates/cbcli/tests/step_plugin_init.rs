@@ -864,6 +864,48 @@ fn adding_a_second_command_plugin_keeps_both_sources() {
 }
 
 #[test]
+fn removing_a_command_plugin_updates_the_managed_fragment() {
+    let mut h = home();
+    let saved = h._dir.path().join("snap");
+    std::fs::write(saved.join("data/.plaintext"), "").unwrap();
+    let source = saved.join("home").join("remove-command");
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: remove-command\nversion: '1'\nprovides: {commands: remove-helper.md}\n",
+    )
+    .unwrap();
+    std::fs::write(source.join("remove-helper.md"), "# Synthetic helper\n").unwrap();
+    common::fake_tools(
+        &mut h,
+        &[(
+            "agentbrew",
+            "test \"$*\" = 'sync --only commands' && test -f Agentfile.yaml",
+        )],
+    );
+    let outputs = h.home.join("managed-commands");
+    common::with_env(&mut h, "CAREERBREW_COMMANDS_DIR", outputs.to_str().unwrap());
+    let source = h.home.join("remove-command");
+    let run = |side| {
+        restore(&h);
+        let add = common::observe_current(
+            &h,
+            &["plugin", "add", source.to_str().unwrap()],
+            &Side::Python,
+        );
+        assert_eq!(add.code, Some(0), "{add:?}");
+        let got = common::observe_current(&h, &["plugin", "remove", "remove-command"], side);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        let fragment = std::fs::read(h.data.join("agentbrew/Agentfile.yaml")).unwrap();
+        assert_eq!(fragment, b"commands: []\n");
+        assert!(!h.data.join("plugins/remove-command").exists());
+        assert!(source.join("remove-helper.md").is_file());
+        got
+    };
+    assert_eq!(run(&Side::Native), run(&Side::Python));
+}
+
+#[test]
 fn refresh_redeploys_an_owned_local_command() {
     let mut h = home();
     let saved = h._dir.path().join("snap");

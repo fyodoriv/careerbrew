@@ -174,7 +174,7 @@ pub(super) enum SourceMode {
     Git { include_history: bool },
 }
 
-struct Deployment {
+pub(super) struct Deployment {
     tool: PathBuf,
     clients: Vec<&'static str>,
 }
@@ -563,12 +563,7 @@ impl Prepared {
             .write_json(&ctx.root.join("plugins.lock.json"), &lock)
             .ok()?;
         if let Some(deployment) = &self.deployment {
-            plugins::sync_command_sources_as(&value::from_canon(&lock), |document| {
-                crate::pyyaml::safe_dump_ascii_width(&value::to_canon(document), 80)
-                    .ok_or_else(|| "could not write plugin command metadata".to_owned())
-            })
-            .ok()?;
-            deployment.sync(&ctx.root.join("agentbrew"))?;
+            deployment.write_fragment(ctx, &lock)?;
         }
         emit_fields(&ctx.root, "plugin.add", &[("status", s("ok"))]);
         Some(())
@@ -576,6 +571,15 @@ impl Prepared {
 }
 
 impl Deployment {
+    pub(super) fn write_fragment(&self, ctx: &Ctx, lock: &Canon) -> Option<()> {
+        plugins::sync_command_sources_as(&value::from_canon(lock), |document| {
+            crate::pyyaml::safe_dump_ascii_width(&value::to_canon(document), 80)
+                .ok_or_else(|| "could not write plugin command metadata".to_owned())
+        })
+        .ok()?;
+        self.sync(&ctx.root.join("agentbrew"))
+    }
+
     fn sync(&self, folder: &Path) -> Option<()> {
         self.run(
             folder,
@@ -657,6 +661,59 @@ fn agentbrew_tool() -> Option<PathBuf> {
         })?
         .canonicalize()
         .ok()
+}
+
+/// Check the managed fragment and legacy command leaves before removing anything.
+pub(super) fn removal_deployment(
+    vault: &careerbrew_vault::transfer::Context,
+    installed: &[Installed],
+    removed: &str,
+) -> Result<Option<Deployment>, &'static str> {
+    let fragment = vault.root.join("agentbrew/Agentfile.yaml");
+    if absent(&fragment) {
+        return Ok(None);
+    }
+    let outputs = command_outputs().ok_or("could not read the command output folder")?;
+    let mut expected = Vec::new();
+    for plugin in installed {
+        for command in plugins::command_files(&plugin.manifest, &plugin.root)
+            .map_err(|_| "could not read the installed plugin commands")?
+        {
+            if plugin.name == removed
+                && !command
+                    .file_name()
+                    .is_some_and(|name| absent(&outputs.join(name)))
+            {
+                return Err("a legacy command may contain local changes; review it before removing the plugin");
+            }
+            let path = command
+                .canonicalize()
+                .map_err(|_| "could not resolve an installed command")?;
+            expected.push(
+                path.to_str()
+                    .ok_or("the installed command path is not UTF-8")?
+                    .to_owned(),
+            );
+        }
+    }
+    expected.sort();
+    expected.dedup();
+    let existing = vault
+        .store()
+        .read_text_nofollow(&fragment, false)
+        .map_err(|_| "could not read the managed command fragment")?;
+    let expected = Canon::Map(vec![(
+        s("commands"),
+        Canon::List(expected.iter().map(|path| s(path)).collect()),
+    )]);
+    if careerbrew_vault::json_yaml::yaml_read(&existing).ok() != Some(expected) {
+        return Err("the managed command fragment differs from the installed plugins; review it before removal");
+    }
+    let tool = agentbrew_tool()
+        .ok_or("agentbrew is missing; install it before removing this plugin's commands")?;
+    let clients = super::rust28b::start::primary_agents(&vault.home)
+        .ok_or("could not read the configured command clients")?;
+    Ok(Some(Deployment { tool, clients }))
 }
 
 /// `plugin add <folder> [--allow-exec]` (`cli.cmd_plugin_add`).

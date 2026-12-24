@@ -1622,11 +1622,6 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let message = format!("plugin {name} is not installed (see `careerbrew plugin list`)");
         return plugin_error(ctx, "plugin.remove", "pluginerror", &installed, &message);
     }
-    // Python's `plugins._sync_command_sources` rewrites an existing agent
-    // fragment and runs agentbrew.
-    if !absent(&ctx.root.join("agentbrew/Agentfile.yaml"))? {
-        return None;
-    }
     let dependents = installed
         .iter()
         .filter(|plugin| plugin.manifest["extends"].as_str() == Some(name))
@@ -1639,6 +1634,12 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         );
         return plugin_error(ctx, "plugin.remove", "pluginerror", &installed, &message);
     }
+    let deployment = match super::plugin_install::removal_deployment(&vault, &installed, name) {
+        Ok(deployment) => deployment,
+        Err(message) => {
+            return plugin_error(ctx, "plugin.remove", "pluginerror", &installed, message)
+        }
+    };
     installed.retain(|plugin| plugin.name != name);
     entries.retain(|(key, _)| !matches!(key, Canon::Str(key) if key == name));
     let plugins = ctx.root.join("plugins");
@@ -1785,6 +1786,11 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             let _ = scratch.keep();
         }
         return failed();
+    }
+    if let Some(deployment) = deployment {
+        if deployment.write_fragment(ctx, &lock).is_none() {
+            return failed();
+        }
     }
     if let Some(inbox_edit) = inbox_edit {
         if store.write_json(&inbox, &inbox_edit).is_err() {

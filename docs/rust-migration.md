@@ -12300,6 +12300,7 @@ Local plugin installation can extend an installed base and adopt the extension's
 A first command plugin writes the same YAML source fragment as Python and runs Agentbrew in that folder.
 Refresh can redeploy a local plugin's commands when the installed sources match the managed fragment.
 Adding a command plugin keeps the command sources of earlier plugins and checks ownership before deployment.
+Removing a command plugin refreshes the managed fragment and keeps its local source.
 A local extension refreshes after its base and sees the settings saved by earlier installs in that refresh.
 Updating a signed release preserves other installed plugins and stops if its installed copy has local changes.
 It checks configured clients against the deployer's report when clients are present.
