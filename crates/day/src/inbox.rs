@@ -1818,16 +1818,15 @@ impl<'s> Plan<'s> {
         let value = careerbrew_setup::value::from_canon;
         let validated =
             feed::rules_from(&own.iter().map(value).collect::<Vec<_>>()).map_err(|_| refused())?;
-        let normalized = validated
-            .into_iter()
-            .take(own.len())
-            .map(|mut row| {
-                if let Some(fields) = row.as_object_mut() {
-                    fields.remove("builtin");
-                }
-                careerbrew_setup::value::to_canon(&row)
-            })
-            .collect();
+        // Keep the owner's field order: a JSON value would sort the keys.
+        let mut normalized = own.to_vec();
+        for (stored, checked) in normalized.iter_mut().zip(&validated) {
+            if get(stored, "when").is_none() {
+                set(stored, "when", map(Vec::new()))?;
+            }
+            let name = checked["name"].as_str().ok_or_else(refused)?;
+            set(stored, "name", ctext(name))?;
+        }
         let rules = prepend_feed_rule(rule, &old, normalized).ok_or_else(refused)?;
         let parsed = careerbrew_vault::json_yaml::yaml_read(&rules).map_err(|_| refused())?;
         let effective = feed::rules_from(
