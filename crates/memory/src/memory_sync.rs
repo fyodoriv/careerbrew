@@ -575,6 +575,7 @@ pub fn sync_in(root: &Path) -> Result<Value> {
         if state.get("files").is_none() {
             state["files"] = json!({});
         }
+        let before = state.clone();
         for (key, (path, users)) in files(root)? {
             let text = match read(root, &path) {
                 Ok(text) => text,
@@ -603,7 +604,9 @@ pub fn sync_in(root: &Path) -> Result<Value> {
                 increment(&mut out, name, count);
             }
         }
-        write_json_if_changed(root, "work/memory-sync.json", &state)?;
+        if state != before {
+            write_json_if_changed(root, "work/memory-sync.json", &state)?;
+        }
         Ok(out)
     })
 }
@@ -919,6 +922,7 @@ struct Work {
 }
 
 fn personal_ids(root: &Path) -> Result<BTreeSet<String>> {
+    std::fs::create_dir_all(root.join("work/feed"))?;
     let mut ids = BTreeSet::new();
     for row in read_jsonl(root, "work/feed/events.jsonl")? {
         if field(&row, "personal") == Some(&Value::Bool(true)) {

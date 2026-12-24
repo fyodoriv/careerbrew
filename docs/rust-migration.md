@@ -12992,3 +12992,5 @@ Promise acceptance and source addition recheck the selected records under
 the project lock. Absorb takes the memory lock before the project lock and
 keeps both through the append and source stamp. Project import takes the
 project lock before it reads the spreadsheet.
+Project sync also handles saved sources without a memory file. It checks
+the locks first and leaves the sync state file absent when no memory changed.

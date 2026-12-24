@@ -3014,13 +3014,17 @@ fn work_project_sync_on_a_terminal_matches_python() {
 }
 
 #[test]
-fn work_project_sync_refuses_what_it_cannot_prove() {
+fn work_project_sync_with_sources_and_no_memory_matches_python() {
     strict(NOW);
-    refused(
-        &shown_home("sync-sources", SHOWN),
-        &["work", "project", "sync"],
-        "work.project.sync a project with sources",
-    );
+    let home = shown_home("sync-sources", SHOWN);
+    let args = ["work", "project", "sync"];
+    same(&home, &args, "a project with sources and no memory file");
+    assert_same_tty(&home, &args, "the same project on the owner terminal");
+}
+
+#[test]
+fn work_project_sync_with_an_empty_feed_matches_python() {
+    strict(NOW);
     let feed = projects_home("sync-feed");
     plant(&feed, "work/feed/events.jsonl", "");
     same(
