@@ -775,8 +775,7 @@ struct DayPlan {
     study: usize,
 }
 
-/// Study blocks never reach the teacher's runner, loops or planner, except
-/// for an interview goal that names a company: that one fails here.
+/// Study blocks never invoke the teacher's runner or planner.
 struct Unserved;
 
 fn unserved() -> careerbrew_teacher::TutorError {
@@ -792,12 +791,6 @@ impl seams::Runner for Unserved {
     }
 }
 
-impl seams::Loops for Unserved {
-    fn loop_steps(&self, _: &str) -> careerbrew_teacher::Result<seams::InterviewLoop> {
-        Err(unserved())
-    }
-}
-
 impl seams::Planner for Unserved {
     fn replan(&self) -> careerbrew_teacher::Result<Value> {
         Err(unserved())
@@ -807,7 +800,10 @@ impl seams::Planner for Unserved {
 fn teacher(repo: &Path) -> Option<careerbrew_teacher::Ctx> {
     let seams = seams::Seams {
         runner: Box::new(Unserved),
-        loops: Box::new(Unserved),
+        loops: Box::new(crate::jobs_views::planning_loops(
+            &Context::from_env().ok()?,
+            repo,
+        )),
         planner: Box::new(Unserved),
         plant_utc_day: false,
     };

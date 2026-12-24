@@ -353,9 +353,16 @@ fn save<T>(
             || crate::steps::rust15::initial_list_ok(root, rel)
     })?;
     let now = careerbrew_teacher::now_local(root);
+    let repo = crate::steps::rust21::repo();
+    let mut today = today;
+    if web {
+        today.interview_loops = repo
+            .as_deref()
+            .map(|repo| careerbrew_web::jobs_views::planning_loops(&context, repo));
+    }
     let (planner, sources) = careerbrew_day::loader::planner_with_sources(
         root,
-        crate::steps::rust21::repo().as_deref(),
+        repo.as_deref(),
         &store,
         &today,
         home.files,

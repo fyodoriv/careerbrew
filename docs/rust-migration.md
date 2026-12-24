@@ -12924,6 +12924,8 @@ Accepting a learning goal in Today or Notifications uses the same queue edit as 
 
 Today can preview attached sources for a dated prep project or a promise. The planner checks prep gates and the PM draft uses the staged project record. The grouped acceptance test compares all resulting sources, the rebuilt log, and the event order.
 
+The interview goal planner uses the same sourced and default practice rounds as the interview guide. The Inbox and Notifications comparisons include a named company whose interview plan uses default rounds.
+
 The Jobs strategy ignores liveness rows without a supported timestamp or verdict. The newest valid verdict still controls the posting.
 
 ## Feed and connector input audit (#1833)

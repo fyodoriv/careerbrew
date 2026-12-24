@@ -363,6 +363,9 @@ pub(crate) fn load(
     } else {
         None
     };
+    day_plan.interview_loops = repo
+        .as_deref()
+        .map(|repo| crate::jobs_views::planning_loops(ctx, repo));
     let planner = loader::planner(
         root,
         repo.as_deref(),

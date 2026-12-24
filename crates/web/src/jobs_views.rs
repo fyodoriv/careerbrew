@@ -119,6 +119,61 @@ fn check_measurement(command: &str) -> Option<Option<&'static str>> {
     }
 }
 
+/// The same interview rounds the guide uses, without its display fields or events.
+pub fn planning_loops(
+    ctx: &Context,
+    repo: &Path,
+) -> std::rc::Rc<dyn careerbrew_teacher::seams::Loops> {
+    struct Planning {
+        ctx: Context,
+        knowledge: PathBuf,
+    }
+
+    impl careerbrew_teacher::seams::Loops for Planning {
+        fn loop_steps(
+            &self,
+            company: &str,
+        ) -> careerbrew_teacher::Result<careerbrew_teacher::seams::InterviewLoop> {
+            use careerbrew_teacher::{err, seams::InterviewLoop};
+            let unread = || err("ValueError", "the saved interview rounds cannot be read");
+            let know = Know {
+                ctx: &self.ctx,
+                knowledge: self.knowledge.clone(),
+            };
+            let companies = know.companies().ok_or_else(unread)?;
+            know.steps().ok_or_else(unread)?;
+            let company = company.trim_matches(is_space);
+            let found = find_company(&companies, company).ok_or_else(unread)?;
+            let (steps, uncovered) = match found {
+                CompanyMatch::Found(row) => {
+                    let steps = loop_steps(row)
+                        .ok_or_else(unread)?
+                        .into_iter()
+                        .map(|(step, _)| step)
+                        .collect::<Vec<_>>();
+                    let uncovered = if matches!(get(row, "complete"), Some(Canon::Bool(true))) {
+                        Vec::new()
+                    } else {
+                        uncovered(&know.patterns(&companies).ok_or_else(unread)?, &steps, 3)
+                    };
+                    (steps, uncovered)
+                }
+                CompanyMatch::Missing => (
+                    default_loop(&know.patterns(&companies).ok_or_else(unread)?, 3),
+                    Vec::new(),
+                ),
+                CompanyMatch::Ambiguous(_) => return Err(unread()),
+            };
+            Ok(InterviewLoop { steps, uncovered })
+        }
+    }
+
+    std::rc::Rc::new(Planning {
+        ctx: ctx.clone(),
+        knowledge: repo.join("knowledge"),
+    })
+}
+
 fn center_j(value: &Center) -> Option<J> {
     Some(match value {
         Center::Null => J::Null,

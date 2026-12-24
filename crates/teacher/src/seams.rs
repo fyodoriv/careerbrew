@@ -30,6 +30,12 @@ pub trait Loops {
     fn loop_steps(&self, company: &str) -> Result<InterviewLoop>;
 }
 
+impl Loops for std::rc::Rc<dyn Loops> {
+    fn loop_steps(&self, company: &str) -> Result<InterviewLoop> {
+        self.as_ref().loop_steps(company)
+    }
+}
+
 /// The day planner: rebuild today's plan after a goal change.
 pub trait Planner {
     fn replan(&self) -> Result<Value>;

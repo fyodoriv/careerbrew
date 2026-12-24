@@ -870,5 +870,68 @@
         "strong": 0
       }
     ]
+  },
+  {
+    "route": "/api/inbox/proposal-study/accept",
+    "before": {
+      "day/inbox.json": "{\"items\": [{\"id\": \"proposal-study\", \"type\": \"proposal\", \"kind\": \"goal\", \"status\": \"open\", \"text\": \"Practice the synthetic topic\", \"why\": \"Keep learning on the schedule\", \"data\": {\"kind\": \"interview\", \"title\": \"Practice the synthetic interview\", \"topics\": [\"graphs\"], \"company\": \"Synthetic Product\", \"date\": \"2026-11-26\", \"minutes_per_day\": 30}}]}"
+    },
+    "status": 200,
+    "answer": "{\"item\": {\"id\": \"proposal-study\", \"type\": \"proposal\", \"kind\": \"goal\", \"status\": \"accepted\", \"text\": \"Practice the synthetic topic\", \"why\": \"Keep learning on the schedule\", \"data\": {\"kind\": \"interview\", \"title\": \"Practice the synthetic interview\", \"topics\": [\"graphs\"], \"company\": \"Synthetic Product\", \"date\": \"2026-11-26\", \"minutes_per_day\": 30}, \"decided_at\": \"2026-11-20T10:00:00+00:00\"}, \"log\": {\"day\": \"2026-11-20\", \"tomorrow\": \"2026-11-23\", \"done\": {\"Shipped\": [], \"Meetings\": [], \"Notes\": [], \"Other work\": []}, \"planned\": [], \"today_holds\": 1, \"blockers\": [], \"risks\": [], \"housekeeping\": [], \"questions\": [], \"advice\": [\"This week: Flashcards: due reviews, then new cards (system design, behavioural)\", \"This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\"], \"details\": {\"done\": {\"Shipped\": [], \"Meetings\": [], \"Notes\": [], \"Other work\": []}, \"planned\": [], \"blockers\": [], \"later_today\": [{\"task\": \"t001\", \"title\": \"write the synthetic doc\", \"url\": \"\", \"project\": \"\", \"priority\": \"\", \"why\": \"Planned for later today by score.\", \"related\": [], \"history\": [{\"at\": \"2026-11-20T10:00:00+00:00\", \"event\": \"added by user\"}]}], \"signals\": []}}, \"markdown\": \"# Work log 2026-11-20\\n\\n## Done today\\n\\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \\\"...\\\"`.\\n\\n## Plan for 2026-11-23\\n\\n- Nothing left for 2026-11-23: today's plan holds every open task.\\n\\n## Focus\\n\\n- This week: Flashcards: due reviews, then new cards (system design, behavioural)\\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\\n\", \"pm\": {\"subject\": \"Daily update 2026-11-20\", \"body\": \"Other: next: write the synthetic doc.\", \"draft\": \"Other: next: write the synthetic doc.\", \"edited\": false, \"updated_at\": \"<saved>\", \"via\": \"slack\", \"slack_configured\": false, \"to\": \"\", \"left_out\": [], \"cut_context\": {\"schema\": 1, \"candidates\": []}, \"ladder\": {\"ladder\": \"generic-swe\", \"level\": \"senior\", \"lines\": [{\"line\": \"Other: next: write the synthetic doc.\", \"dims\": []}], \"coverage\": [{\"id\": \"delivery\", \"name\": \"Delivery and execution\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"quality\", \"name\": \"Code quality and reliability\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"impact\", \"name\": \"Measurable impact\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"design\", \"name\": \"Technical design\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"ownership\", \"name\": \"Ownership and operations\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"leadership\", \"name\": \"Leadership and mentoring\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"collaboration\", \"name\": \"Collaboration and communication\", \"lines\": [], \"coverage\": \"none\"}], \"suggestions\": [{\"id\": \"delivery\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Ship scoped work every sprint; link each launch to its ticket and PR.\"}, {\"id\": \"quality\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Fix root causes with regression tests; reduce a flaky or slow suite and record the before/after number.\"}, {\"id\": \"impact\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Pick one metric the business tracks (latency, cost, conversion) and move it; write the result with numbers.\"}, {\"id\": \"design\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Write a design doc or ADR for your next non-trivial change and get it reviewed by a senior peer.\"}, {\"id\": \"ownership\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Lead an incident review or own a service's alerts and runbook for a quarter.\"}, {\"id\": \"leadership\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Mentor one engineer with a written goal; run onboarding or interviews and log each one.\"}, {\"id\": \"collaboration\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Review peers' PRs weekly; write docs for what you ship; demo once a month.\"}]}, \"why\": [{\"label\": \"Other\", \"note\": \"Not sure: no impact recorded yet (careerbrew work impact).\"}], \"checks\": []}, \"inbox\": [], \"groups\": [], \"expired\": [], \"history\": [\"2026-11-20\"]}",
+    "files": {
+      ".plaintext": "",
+      "day/inbox.json": "{\n  \"items\": [\n    {\n      \"data\": {\n        \"company\": \"Synthetic Product\",\n        \"date\": \"2026-11-26\",\n        \"kind\": \"interview\",\n        \"minutes_per_day\": 30,\n        \"title\": \"Practice the synthetic interview\",\n        \"topics\": [\n          \"graphs\"\n        ]\n      },\n      \"decided_at\": \"2026-11-20T10:00:00+00:00\",\n      \"id\": \"proposal-study\",\n      \"kind\": \"goal\",\n      \"status\": \"accepted\",\n      \"text\": \"Practice the synthetic topic\",\n      \"type\": \"proposal\",\n      \"why\": \"Keep learning on the schedule\"\n    }\n  ]\n}",
+      "day/log-2026-11-20.md": "# Work log 2026-11-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-23\n\n- Nothing left for 2026-11-23: today's plan holds every open task.\n\n## Focus\n\n- This week: Flashcards: due reviews, then new cards (system design, behavioural)\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+      "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 360,\n  \"free_minutes\": 450,\n  \"meetings\": [],\n  \"schedule\": [\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-11-20T10:10+00:00\",\n      \"goal\": true,\n      \"reason\": \"shared default loop for Synthetic Product. Ask the careerbrew-company-research skill to research this company.\",\n      \"start\": \"2026-11-20T10:00+00:00\",\n      \"task\": \"goal:exercise\",\n      \"title\": \"Coding: 1 exercise(s) in graphs\"\n    },\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-11-20T10:25+00:00\",\n      \"goal\": true,\n      \"reason\": \"shared default loop for Synthetic Product. Ask the careerbrew-company-research skill to research this company.\",\n      \"start\": \"2026-11-20T10:15+00:00\",\n      \"task\": \"goal:system-design\",\n      \"title\": \"System design: one practice design\"\n    },\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-11-20T10:40+00:00\",\n      \"goal\": true,\n      \"reason\": \"shared default loop for Synthetic Product. Ask the careerbrew-company-research skill to research this company.\",\n      \"start\": \"2026-11-20T10:30+00:00\",\n      \"task\": \"goal:behavioural\",\n      \"title\": \"Behavioural: one STAR story out loud\"\n    },\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-11-20T10:55+00:00\",\n      \"goal\": true,\n      \"reason\": \"shared default loop for Synthetic Product. Ask the careerbrew-company-research skill to research this company.\",\n      \"start\": \"2026-11-20T10:45+00:00\",\n      \"task\": \"goal:cards\",\n      \"title\": \"Flashcards: due reviews, then new cards (system design, behavioural)\"\n    },\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-11-20T11:10+00:00\",\n      \"goal\": true,\n      \"reason\": \"so mistakes do not repeat\",\n      \"start\": \"2026-11-20T11:00+00:00\",\n      \"task\": \"goal:mistakes\",\n      \"title\": \"Mistake review: your prevention cards\"\n    },\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-11-20T12:15+00:00\",\n      \"reason\": \"impact 3\",\n      \"start\": \"2026-11-20T11:15+00:00\",\n      \"task\": \"t001\",\n      \"title\": \"write the synthetic doc\"\n    }\n  ],\n  \"unplaced\": []\n}",
+      "day/pm-shown-2026-11-20.json": "{\n  \"raw\": \"Other: next: write the synthetic doc.\",\n  \"shown\": \"Other: next: write the synthetic doc.\"\n}",
+      "goals.yaml": "long_term: []\nqueue:\n- id: practice-the-synthetic-interview\n  kind: interview\n  title: Practice the synthetic interview\n  date: '2026-11-26'\n  company: Synthetic Product\n  topics:\n  - graphs\n  minutes_per_day: 30\n  set_at: '2026-11-20T10:00:00+00:00'\nhistory: []\n",
+      "work/tasks.yaml": "tasks:\n- id: t001\n  title: write the synthetic doc\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: user\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: ''\n  links: []\n- id: t002\n  title: synthetic agent step alpha\n  impact: 2\n  urgency: 2\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: synthetic follow up\n  links: []\n- id: t003\n  title: synthetic agent step beta\n  impact: 2\n  urgency: 2\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: synthetic follow up\n  links: []\n- id: t004\n  title: synthetic agent step gamma\n  impact: 2\n  urgency: 2\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: synthetic follow up\n  links: []\n- id: t005\n  title: synthetic agent step delta\n  impact: 2\n  urgency: 2\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: synthetic follow up\n  links: []\n"
+    },
+    "events": [
+      {
+        "event": "goals.update",
+        "items": 1,
+        "status": "upcoming"
+      },
+      {
+        "event": "day.plan",
+        "meetings": 0,
+        "status": "ok",
+        "tasks": 6
+      },
+      {
+        "event": "day.inbox.accept",
+        "status": "ok"
+      },
+      {
+        "event": "day.plan",
+        "meetings": 0,
+        "status": "ok",
+        "tasks": 6
+      },
+      {
+        "event": "day.log",
+        "items": 0,
+        "status": "ok"
+      },
+      {
+        "event": "day.plan",
+        "meetings": 0,
+        "status": "ok",
+        "tasks": 6
+      },
+      {
+        "event": "day.log",
+        "items": 0,
+        "status": "ok"
+      },
+      {
+        "event": "work.ladder_grade",
+        "lines": 1,
+        "none": 7,
+        "status": "ok",
+        "strong": 0
+      }
+    ]
   }
 ]

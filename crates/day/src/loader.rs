@@ -468,13 +468,17 @@ fn study_blocks(
     day: i64,
     days: i64,
     queue: Option<&[serde_json::Value]>,
+    loops: Option<std::rc::Rc<dyn careerbrew_teacher::seams::Loops>>,
 ) -> Option<Vec<(i64, Vec<plan::Gate>)>> {
     if queue.is_none() {
         plain_goals(root)?;
     }
     let seams = careerbrew_teacher::seams::Seams {
         runner: Box::new(Unserved),
-        loops: Box::new(Unserved),
+        loops: loops.map_or_else(
+            || Box::new(Unserved) as Box<dyn careerbrew_teacher::seams::Loops>,
+            |loops| Box::new(loops),
+        ),
         planner: Box::new(Unserved),
         plant_utc_day: false,
     };
@@ -780,6 +784,7 @@ pub fn planner_with_sources(
             day_plan.day.0,
             day_plan.days,
             day_plan.goal_queue.as_deref(),
+            day_plan.interview_loops.clone(),
         )? {
             inputs.gates.entry(d).or_default().extend(blocks);
         }
@@ -834,6 +839,8 @@ pub struct DayPlan {
     pub goal_queue: Option<Vec<serde_json::Value>>,
     /// Project file staged by an Inbox source decision.
     pub projects: Option<Canon>,
+    /// The web interview reader for a goal with a company.
+    pub interview_loops: Option<std::rc::Rc<dyn careerbrew_teacher::seams::Loops>>,
 }
 
 impl DayPlan {
@@ -849,6 +856,7 @@ impl DayPlan {
             feed_rows: None,
             goal_queue: None,
             projects: None,
+            interview_loops: None,
         }
     }
 }
