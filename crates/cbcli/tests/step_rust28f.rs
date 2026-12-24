@@ -102,6 +102,20 @@ fn search_start_matches_python() {
             APPS,
         ],
     );
+    let odd = home(
+        "rust28f-odd-funnel",
+        &[
+            ZONE,
+            PLAIN,
+            (
+                "jobs/search.json",
+                "{\"started\": \"2026-10-05\", \"baseline_funnel\": {}}",
+            ),
+            APPS,
+        ],
+    );
+    every_metric(&odd, "a saved funnel with no counts");
+    same(&odd, &["jobs", "week", "--json"], "odd funnel week");
     every_metric(&saved, "saved funnel");
     same(&saved, &["jobs", "week", "--json"], "saved funnel week");
     same(

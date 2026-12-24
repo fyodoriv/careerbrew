@@ -198,11 +198,6 @@ fn the_command_center_answers_like_python_or_forwards() {
             "{\"stage\": \"applied\"}\n",
         ),
         (
-            "an old baseline funnel",
-            "jobs/search.json",
-            "{\"baseline_funnel\": {}}",
-        ),
-        (
             "pay in text",
             "jobs/preferences-2027.yaml",
             "current_pay_cad_year: '1'\ncurrent_hours_week: 40\n",
@@ -214,6 +209,20 @@ fn the_command_center_answers_like_python_or_forwards() {
         assert_eq!(ask(&front(&recorded, now, &home)), None, "{name}");
         assert!(!home.data.join("logs/events.jsonl").exists(), "{name}");
     }
+    // A saved funnel that is not four counts is dropped, as if the key were
+    // absent; the CLI suite compares that with a live Python.
+    let answers: Vec<String> = ["{\"baseline_funnel\": {}}", "{}"]
+        .iter()
+        .map(|text| {
+            let home = home(&recorded, filled);
+            write(&home.data, "jobs/search.json", text);
+            let now = cases[0]["now"].as_str().unwrap();
+            ask(&front(&recorded, now, &home))
+                .expect("an old funnel is native")
+                .1
+        })
+        .collect();
+    assert_eq!(answers[0], answers[1]);
     let case = cases
         .iter()
         .find(|case| case["name"] == "career-ops refreshes a stale strategy")
