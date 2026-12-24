@@ -1504,12 +1504,15 @@ fn a_plugin_that_grants_business_reading_matches_python() {
         cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
         files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
     });
-    assert!(assert_same(
-        &home,
-        &["work", "session", "list"],
-        true,
-        "plugin grant"
-    ));
+    for args in [
+        &["work", "session", "list"][..],
+        &["notify", "status"],
+        &["notify", "check"],
+        &["work", "live", "status"],
+        &["work", "live", "stop"],
+    ] {
+        assert!(assert_same(&home, args, true, "plugin grant"));
+    }
 }
 
 #[test]

@@ -12866,7 +12866,7 @@ Feed show, links, open, pending and teammate activity use the native terminal an
 
 Native project list, rules, show and idle sync use the same terminal and plugin visibility decision as the project view.
 
-Notification titles and work session listings honor the installed business reading policy in piped and terminal output.
+Notification titles and work session listings honor the installed business reading policy in piped and terminal output. Status commands that report no business text use the same native path with or without a read grant.
 
 The work plan, standup report and day logs show business text according to the terminal and installed policy.
 
