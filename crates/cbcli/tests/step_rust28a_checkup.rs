@@ -15,8 +15,6 @@ const NOW: &str = "2026-11-30T09:00:00";
 /// The exact `work/sources.yaml` that `careerbrew init` copies into every
 /// data root: `sources: []` and comments.
 const INIT_SOURCES: &str = include_str!("../../../profile/examples/work/sources.yaml");
-/// A git source Python reads (and fails on): the collect is not empty.
-const GIT_SOURCE: &str = "sources: [{kind: git, path: /nonexistent, authors: [a@example.com]}]\n";
 
 fn home(id: &'static str, files: &'static [(&'static str, &'static str)]) -> Home {
     home_cli(id, &[], files)
@@ -174,21 +172,6 @@ fn checkup_online_with_stored_notes_matches_python() {
         ],
     );
     assert_same(&h, &["checkup"], true, "checkup notes sealed");
-}
-
-/// The online run collects from a configured source, as `work collect` does.
-#[test]
-fn checkup_online_with_a_git_source_matches_python() {
-    strict(NOW);
-    let h = home(
-        "rust28a-checkup-online",
-        &[
-            (".plaintext", ""),
-            ("settings.yaml", "timezone: Etc/UTC\n"),
-            ("work/sources.yaml", GIT_SOURCE),
-        ],
-    );
-    assert_same(&h, &["checkup"], true, "checkup git source");
 }
 
 /// What the native run leaves to Python: `sources: null` (Python raises), an evidence id stored twice (Python

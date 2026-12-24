@@ -1,1 +1,2 @@
 crates/cbcli/src/steps/data_edit.rs,keep-native,rust-04,Terminal data edit (issue 1835)
+crates/cbcli/tests/handover_1835.rs,keep-native,rust-04,Live parity for ported inputs (issue 1835)

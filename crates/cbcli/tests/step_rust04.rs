@@ -673,8 +673,13 @@ fn privacy_scan_reports_terms_as_python() {
         same(&home, &args, true, "privacy.scan terms");
     }
     let shown = scan(&[&hits], &["--show"]);
-    let argv: Vec<&str> = shown.iter().map(String::as_str).collect();
-    assert_eq!(observe(&home, &argv, &Side::Native).code, Some(64));
+    // With no terminal both sides refuse to print the matched text.
+    same(
+        &home,
+        &shown,
+        true,
+        "privacy.scan --show without a terminal",
+    );
 }
 
 /// Negative control: a missing and an existing data file differ in output.

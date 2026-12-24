@@ -196,6 +196,9 @@ pub(crate) fn effective_values(ctx: &Context) -> Option<Vec<(String, Value)>> {
     effective_rows(ctx, &stored_settings(ctx)?)?
         .iter()
         .map(|row| {
+            if let Some(baseline) = fractional_baseline(row) {
+                return Some(baseline);
+            }
             let J::Obj(fields) = canon_to_j(row)? else {
                 return None;
             };
@@ -206,6 +209,28 @@ pub(crate) fn effective_values(ctx: &Context) -> Option<Vec<(String, Value)>> {
             Some((key.clone(), j_to_value(field("value")?)?))
         })
         .collect()
+}
+
+/// `time baseline` saves minutes such as 12.5. No view serves a float, so
+/// only these settings are read as one here.
+fn fractional_baseline(row: &Canon) -> Option<(String, Value)> {
+    let Canon::Map(pairs) = row else {
+        return None;
+    };
+    let field = |name: &str| {
+        let found = pairs
+            .iter()
+            .find(|(k, _)| matches!(k, Canon::Str(k) if k == name));
+        found.map(|(_, v)| v)
+    };
+    match (field("key")?, field("value")?) {
+        (Canon::Str(key), Canon::Float(v))
+            if key.starts_with("time_baseline_") && v.is_finite() =>
+        {
+            Some((key.clone(), json!(v)))
+        }
+        _ => None,
+    }
 }
 
 /// A plain response value back as JSON: null, booleans, integers, strings

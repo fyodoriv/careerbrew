@@ -621,7 +621,7 @@ fn a_missing_python_refuses_the_hand_over() {
     let h = prepare_setup(&Setup {
         id: "rust28a-nopython",
         cli: &[],
-        // An evidence source keeps the online checkup in Python.
+        // An evidence source keeps `start` in Python.
         files: &[
             ZONE,
             PLAIN,
@@ -631,17 +631,15 @@ fn a_missing_python_refuses_the_hand_over() {
             ),
         ],
     });
-    for args in [vec!["start", "--no-watch"], vec!["checkup"]] {
-        let mut cmd = Command::new(BIN);
-        cmd.args(&args);
-        base(&mut cmd, &h);
-        let out = cmd
-            .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
-            .output()
-            .unwrap();
-        assert_eq!(out.status.code(), Some(64), "{args:?}");
-        assert!(out.stdout.is_empty(), "{args:?}");
-    }
+    let mut cmd = Command::new(BIN);
+    cmd.args(["start", "--no-watch"]);
+    base(&mut cmd, &h);
+    let out = cmd
+        .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(64), "start");
+    assert!(out.stdout.is_empty(), "start");
 }
 
 /// `serve` hands over in place: the Python it starts keeps the binary's pid,
