@@ -903,8 +903,9 @@ fn drill_session_grades_typed_answers_as_python() {
         cli: &[],
         files: &[PLAIN],
     });
-    // Criteria lines past the rubric are never read: the count is one.
-    let full = format!("\n{}", "y\n".repeat(20));
+    // Criteria lines past the rubric are never read: the count is one. Nothing
+    // met is "again", whose interval has no random fuzz.
+    let full = format!("\n{}", "n\n".repeat(20));
     for (input, saved) in [
         (full.as_str(), 1),
         ("q\n", 0),

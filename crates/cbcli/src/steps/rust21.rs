@@ -98,6 +98,8 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return teach_complete(args, ctx, &vault, &terms);
     }
     if name == "teach.next" {
+        // Python stops on a time zone it does not know.
+        zone_valid(&vault)?;
         if args.flag("json") {
             return teach_next_json(&vault);
         }
@@ -1430,7 +1432,7 @@ const UNFINISHED: &str =
 fn grade_ready(vault: &careerbrew_vault::transfer::Context, repo: &Path) -> Option<()> {
     use careerbrew_tutor::{engine, fsrs};
 
-    if repo != careerbrew_voice::repo_root() || careerbrew_voice::data_root().ok()? != vault.root {
+    if careerbrew_voice::data_root().ok()? != vault.root {
         return None;
     }
     zone_valid(vault)?;
@@ -1469,7 +1471,7 @@ fn grade(
     use voice::{Practice, TutorPractice};
 
     grade_ready(vault, repo)?;
-    let practice = TutorPractice::open().ok()?;
+    let practice = TutorPractice::open_at(repo.to_path_buf()).ok()?;
     if !practice.items().ok()?.contains_key(item) {
         return None;
     }
