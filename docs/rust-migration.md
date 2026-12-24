@@ -6300,13 +6300,10 @@ the hosted checks job.
     `crates/cbcli/tests/common/mod.rs` (`strict` pins the clock and compares
     plaintext file content; `assert_same` checks native and console runs
     against Python). Arguments arrive parsed by `crates/cbcli/src/args.rs`
-    from the registry spec: exact `--flag` names, plain decimals and listed
-    choices only. Value options accept `--flag value` and `--flag=value`.
-    An abbreviation, a value on a switch or an invalid value returns 64.
-    Python handles the fallback and prints its own errors. It also handles
-    an extra word after a multi-value option and a positional list split by
-    an option (#850). Put the project before `--match` and keep exercise
-    slugs together to stay on the native path. Native `report list`
+    from the registry spec. Value options accept `--flag value` and
+    `--flag=value`. Since #1835, step commands read every other form in
+    `crates/cbcli/src/args/argparse.rs`, a port of CPython 3.12's parser:
+    see "Argument forms (#1835)" below. Native `report list`
     accepts a negative integer for `--top` and counts back from the end
     of the list, as Python does. Three-word keys
     (`work.priority.set`) route natively too (`console._native_action`). The
@@ -13187,3 +13184,23 @@ keeps both through the append and source stamp. Project import takes the
 project lock before it reads the spreadsheet.
 Project sync also handles saved sources without a memory file. It checks
 the locks first and leaves the sync state file absent when no memory changed.
+
+## Argument forms (#1835)
+
+A step command no longer hands its arguments to Python.
+`args::read` first takes the forms whose meaning is certain.
+It reads the rest as CPython 3.12's `argparse` does: ambiguous prefixes, `--`, Python's number syntax, split lists, extra words, and `-h` among other words.
+Help from this path is the 80-column page at any terminal width.
+
+One rule is native only.
+A number that is below zero, not finite or too large stops with a usage error before any write.
+`report list --top` and `jobs interview-gaps --top` still take a negative number.
+
+`crates/cbcli/tests/argparse_parity.rs` compares 200 generated argument lists for every command with Python's parser.
+The `actions` command and the routes outside `steps` keep their own readers.
+
+- **Hypothesis**: The native binary can read every argument list of a step command as Python does.
+- **Measurement**: `cargo test --locked -p careerbrew-cli --test argparse_parity` on hosted CI.
+- **Success**: 0 differences in 57,000 generated lists.
+- **Pivot**: 1 accepted value or error text that differs. Keep the ledger row open.
+- **Anchor**: https://docs.python.org/3.12/library/argparse.html (2026).

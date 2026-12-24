@@ -445,9 +445,19 @@ pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
     if std::env::var_os("CAREERBREW_HOME").as_deref() != Some(root.as_os_str()) {
         return Some(refuse(name, "home"));
     }
-    let parsed = match crate::args::parse_command(reg, name, &args[take..]) {
-        Some(Ok(parsed)) => parsed,
-        Some(Err(message)) if message.starts_with(crate::args::UNRECOGNIZED) => {
+    use crate::args::{Read, DATA_SET, UNRECOGNIZED};
+    let parsed = match crate::args::read(reg, name, &args[take..]) {
+        Some(Read::Parsed(parsed)) => parsed,
+        // The page as argparse renders it at 80 columns.
+        Some(Read::Help) => {
+            return Some(Outcome {
+                stdout: reg.help(&name.replace('.', " "))?.to_owned(),
+                stderr: String::new(),
+                code: 0,
+                emit_event: false,
+            });
+        }
+        Some(Read::Error(message)) if message.starts_with(UNRECOGNIZED) || message == DATA_SET => {
             let (usage, _) = reg.help("")?.split_once("\n\n")?;
             let mut usage = usage.to_owned();
             if !crate::help::width_is_80(env.columns.as_deref(), env.stdout_is_terminal) {
@@ -461,7 +471,7 @@ pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
                 emit_event: false,
             });
         }
-        Some(Err(message)) => {
+        Some(Read::Error(message)) => {
             let path = name.replace('.', " ");
             let (usage, _) = reg.help(&path)?.split_once("\n\n")?;
             let mut usage = usage.to_owned();
@@ -480,7 +490,7 @@ pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
                 emit_event: false,
             });
         }
-        _ => return Some(refuse(name, "arguments")),
+        None => return Some(refuse(name, "arguments")),
     };
     let step = STEPS.iter().find(|step| step.commands.contains(&name))?;
     let ctx = Ctx {
