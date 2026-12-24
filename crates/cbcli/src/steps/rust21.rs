@@ -363,7 +363,7 @@ fn owner_goal(
     ctx: &Ctx,
     vault: &careerbrew_vault::transfer::Context,
 ) -> Option<Outcome> {
-    if ctx.plugins_present() || ctx.team_defaults_present() || !ctx.root.is_absolute() {
+    if !ctx.root.is_absolute() {
         return None;
     }
     let day = today(vault)?;

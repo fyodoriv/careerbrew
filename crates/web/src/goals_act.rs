@@ -19,31 +19,16 @@ use crate::json::{self, J};
 use crate::server::emit;
 use crate::tutor_views::{cj, plain, sub, truthy};
 use crate::views::Answer;
-use careerbrew_day::planner::{self, Gate, Inputs, Planner};
+use careerbrew_day::planner::{self, Gate};
 use careerbrew_teacher::{goals, seams};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
-use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, Offset, TimeZone};
+use chrono::{DateTime, Datelike, FixedOffset, NaiveDate};
 use serde_json::{Map, Value};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 type Pairs = Vec<(Canon, Canon)>;
-
-/// Settings that change nothing in the day plan.
-const SETTINGS: &[&str] = &[
-    "backup_targets",
-    "first_run_checklist",
-    "metrics_share",
-    "run_pages",
-    "start_watch",
-    "start_web",
-    "telemetry_consent",
-    "web_cache_seconds",
-    "web_server",
-    "web_tab_cache",
-    "web_token_max_days",
-];
 
 fn s(text: &str) -> Canon {
     Canon::Str(text.to_owned())
@@ -637,7 +622,9 @@ fn apply_queue<T>(
         return None;
     }
     let after = current(&rows, now.date_naive())?;
-    let validated = plan_inputs(ctx, teacher, &rows, now)?;
+    // Every other input of the day plan is read before the save.
+    plan_load(ctx, teacher, now)?;
+    study_gates(teacher, &rows, now)?;
     let mut data = read_for_save()?;
     if let Some(before) = data.upcoming.as_ref().filter(|g| truthy(g)) {
         let replaced = match &after {
@@ -672,21 +659,11 @@ fn apply_queue<T>(
     }
     updated(ctx, "upcoming", count);
     after_save();
-    // Python can replace the queue without taking this lock. Reuse the
-    // validated study blocks only if they still match the saved queue.
     // A refusal after the save would repeat the edit.
     let Some(saved) = load(ctx, &path, now.date_naive()) else {
         return Some(Err(failed()));
     };
-    let (day, inputs) = if saved.queue == data.queue {
-        validated
-    } else {
-        let Some(fresh) = plan_inputs(ctx, teacher, &saved.queue, now) else {
-            return Some(Err(failed()));
-        };
-        fresh
-    };
-    let Some(plan) = day_plan(ctx, day, inputs, now) else {
+    let Some(plan) = day_plan(ctx, teacher, now) else {
         return Some(Err(failed()));
     };
     let Some(answer) = respond(&saved, plan.answer, plan.study) else {
@@ -701,7 +678,7 @@ fn apply_queue<T>(
         &ctx.root,
         "day.plan",
         vec![
-            ("meetings", Canon::Int(0.into())),
+            ("meetings", Canon::Int((plan.meetings as i64).into())),
             ("status", s("ok")),
             ("tasks", Canon::Int((plan.blocks as i64).into())),
         ],
@@ -748,11 +725,11 @@ struct DayPlan {
     /// The plan file to write; None when the saved plan holds the same work.
     write: Option<Canon>,
     blocks: usize,
+    meetings: usize,
     study: usize,
 }
 
-/// Study blocks never reach the teacher's runner, loops or planner, except
-/// for an interview goal that names a company: that one fails here.
+/// Study blocks never reach the teacher's runner or planner.
 struct Unserved;
 
 fn unserved() -> careerbrew_teacher::TutorError {
@@ -768,12 +745,6 @@ impl seams::Runner for Unserved {
     }
 }
 
-impl seams::Loops for Unserved {
-    fn loop_steps(&self, _: &str) -> careerbrew_teacher::Result<seams::InterviewLoop> {
-        Err(unserved())
-    }
-}
-
 impl seams::Planner for Unserved {
     fn replan(&self) -> careerbrew_teacher::Result<Value> {
         Err(unserved())
@@ -783,190 +754,60 @@ impl seams::Planner for Unserved {
 fn teacher(repo: &Path) -> Option<careerbrew_teacher::Ctx> {
     let seams = seams::Seams {
         runner: Box::new(Unserved),
-        loops: Box::new(Unserved),
+        loops: Box::new(careerbrew_teacher::interview::KnowledgeLoops {
+            base: repo.join("knowledge"),
+        }),
         planner: Box::new(Unserved),
         plant_utc_day: false,
     };
     careerbrew_teacher::Ctx::from_env(repo, seams).ok()
 }
 
-fn yaml(ctx: &Context, rel: &str) -> Option<Canon> {
-    let path = ctx.root.join(rel);
-    if !path.exists() {
-        return Some(Canon::Null);
-    }
-    ctx.store().read_yaml(&path, Canon::Null, false).ok()
-}
-
-/// The rows of `key` in a source file; an absent file or key holds none.
-fn rows_of(ctx: &Context, rel: &str, key: &str) -> Option<Vec<Canon>> {
-    let data = yaml(ctx, rel)?;
-    match &data {
-        Canon::Null => Some(Vec::new()),
-        Canon::Map(_) => match get(&data, key) {
-            None => Some(Vec::new()),
-            Some(Canon::List(items)) => Some(items.clone()),
-            Some(_) => None,
-        },
-        _ => None,
-    }
-}
-
-/// `HH:MM`, in minutes after midnight.
-fn minutes(value: &Canon) -> Option<i64> {
-    let Canon::Str(text) = value else {
-        return None;
-    };
-    let (h, m) = text.split_once(':')?;
-    let digits = |t: &str| t.len() == 2 && t.bytes().all(|b| b.is_ascii_digit());
-    if !digits(h) || !digits(m) {
-        return None;
-    }
-    let (h, m): (i64, i64) = (h.parse().ok()?, m.parse().ok()?);
-    (h < 24 && m < 60).then_some(h * 60 + m)
-}
-
-/// The work hours and days of `settings.yaml`.
-fn hours(ctx: &Context) -> Option<Inputs> {
-    let mut inputs = Inputs::default();
-    let pairs = match yaml(ctx, "settings.yaml")? {
-        Canon::Null => return Some(inputs),
-        Canon::Map(pairs) => pairs,
-        _ => return None,
-    };
-    for (key, value) in &pairs {
-        let Canon::Str(key) = key else {
-            return None;
-        };
-        match key.as_str() {
-            "work_start" => inputs.start_min = minutes(value)?,
-            "work_end" => inputs.end_min = minutes(value)?,
-            "work_days" => {
-                let Canon::List(items) = value else {
-                    return None;
-                };
-                let mut days = [false; 7];
-                for item in items {
-                    let Canon::Int(n) = item else {
-                        return None;
-                    };
-                    *days.get_mut(n.to_string().parse::<usize>().ok()?)? = true;
-                }
-                if items.is_empty() {
-                    return None;
-                }
-                inputs.days = days;
-            }
-            "ladder" if matches!(value, Canon::Str(v) if v == "generic-swe") => {}
-            "target_level" if matches!(value, Canon::Str(v) if v == "senior") => {}
-            key if SETTINGS.contains(&key) => {}
-            _ => return None,
-        }
-    }
-    Some(inputs)
-}
-
-/// Validate the settings and supported file shapes before committing.
-fn plan_inputs(
-    ctx: &Context,
+/// The new queue's study blocks: a goal the planner cannot read refuses
+/// before the save.
+fn study_gates(
     teacher: &careerbrew_teacher::Ctx,
     queue: &[Canon],
     now: &DateTime<FixedOffset>,
-) -> Option<(i64, Inputs)> {
-    let root = &ctx.root;
-    if careerbrew_setup::plugins::lock_path(root).exists()
-        || root.join("work/projects.yaml").exists()
-    {
-        return None;
-    }
-    if !rows_of(ctx, "day/calendars.yaml", "calendars")?.is_empty() {
-        return None;
-    }
-    for (rel, key) in [
-        ("work/sources.yaml", "sources"),
-        ("work/connectors.yaml", "connectors"),
-    ] {
-        if !rows_of(ctx, rel, key)?
-            .iter()
-            .all(|row| text_of(row, "kind").is_some_and(|kind| kind != "outlook"))
-        {
-            return None;
-        }
-    }
-    let mut inputs = hours(ctx)?;
-    let day = now
-        .date_naive()
-        .signed_duration_since(NaiveDate::from_ymd_opt(1970, 1, 1)?)
-        .num_days();
-    let store = ctx.store();
-    let yesterday = root.join(format!("day/plan-{}.json", planner::iso_day(day - 1)));
-    if yesterday.exists() {
-        inputs.carry = planner::load_carry(&store, &yesterday)?;
-    }
-    if root.join("metrics.jsonl").exists() {
-        inputs.ratios = planner::load_ratios(&store, root)?;
-    }
-    // A task shape that needs Python must still refuse before the save.
-    if root.join("work/tasks.yaml").exists() {
-        planner::load(root)?;
-    }
-    let path = root.join(format!("day/plan-{}.json", planner::iso_day(day)));
-    if let Ok(saved) = store.read_json(&path, Canon::Null, false) {
-        planner::same_plan(&saved, &saved)?;
-    }
+) -> Option<()> {
     let values = queue
         .iter()
         .map(careerbrew_setup::value::from_canon)
         .collect::<Vec<_>>();
-    let gates = goals::study_blocks_for(teacher, &values, Some(now.date_naive()))
+    goals::study_blocks_for(teacher, &values, Some(now.date_naive()))
         .ok()?
         .iter()
         .map(Gate::study)
         .collect::<Option<Vec<_>>>()?;
-    inputs.gates.insert(day, gates);
-    Some((day, inputs))
+    Some(())
+}
+
+/// Today's planner over the saved goals, as the Today page loads it.
+fn plan_load(
+    ctx: &Context,
+    teacher: &careerbrew_teacher::Ctx,
+    now: &DateTime<FixedOffset>,
+) -> Option<crate::plan_views::Loaded> {
+    crate::plan_views::load_at(ctx, || Some(teacher.repo.clone()), now, 1, true)
 }
 
 /// Only build the schedule from tasks read after the goal replacement.
 fn day_plan(
     ctx: &Context,
-    day: i64,
-    mut inputs: Inputs,
+    teacher: &careerbrew_teacher::Ctx,
     now: &DateTime<FixedOffset>,
 ) -> Option<DayPlan> {
     let root = &ctx.root;
-    // Read after the save: the bonus follows the goals that are saved now.
-    inputs.growth = careerbrew_projects::growth::push(root, now.date_naive()).ok()?;
-    let store = ctx.store();
-    let tasks = if root.join("work/tasks.yaml").exists() {
-        planner::load(root)?
-    } else {
-        Vec::new()
-    };
-    let planner = Planner::new(tasks, day, now, inputs)?;
-    let built = planner.build(day, now.naive_local().and_utc().timestamp_micros());
-    let zone = careerbrew_tutor::local_zone(root);
+    let loaded = plan_load(ctx, teacher, now)?;
+    let planner = &loaded.planner;
+    let day = loaded.day_plan.day.0;
+    let built = planner.build(day, loaded.day_plan.now);
     let file = planner.plan_canon(day, &built, &|wall| {
-        let naive = DateTime::from_timestamp_micros(wall)?.naive_utc();
-        // Python's default fold uses the offset before a clock change.
-        let offset = match zone.offset_from_local_datetime(&naive).earliest() {
-            Some(offset) => offset,
-            None => chrono_tz::GapInfo::new(&naive, &zone)?.begin?.1,
-        };
-        let secs = offset.fix().local_minus_utc();
-        let sign = if secs < 0 { '-' } else { '+' };
-        (secs % 60 == 0).then(|| {
-            format!(
-                "{}{sign}{:02}:{:02}",
-                naive.format("%Y-%m-%dT%H:%M"),
-                secs.abs() / 3600,
-                secs.abs() % 3600 / 60
-            )
-        })
+        careerbrew_day::loader::plan_time(root, wall)
     })?;
     let path = sub(root, &format!("day/plan-{}.json", planner::iso_day(day)))?;
     // An unreadable saved plan is rebuilt, as Python does.
-    let same = match store.read_json(&path, Canon::Null, false) {
+    let same = match ctx.store().read_json(&path, Canon::Null, false) {
         Ok(saved) => planner::same_plan(&saved, &file)?,
         Err(_) => false,
     };
@@ -980,6 +821,7 @@ fn day_plan(
     Some(DayPlan {
         study,
         answer: plan_answer(&file)?,
+        meetings: planner.inputs.calendar.day(day).len(),
         path,
         blocks: built.len(),
         write: (!same).then_some(file),

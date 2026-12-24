@@ -51,6 +51,8 @@ const FILLED: &[(&str, &str)] = &[
 ];
 
 const UP_LEARN: &str = r#"{"upcoming": {"kind": "learn", "title": "  Quibblefrost   evals ", "date": "2026-12-04", "topics": ["AI Engineering", " ", "Zorblatt"], "minutes_per_day": 120}}"#;
+const UP_COMPANY: &str = r#"{"upcoming": {"kind": "interview", "title": "Loop", "date": "2026-12-20", "company": "Zorblatt"}}"#;
+const UP_KNOWN_COMPANY: &str = r#"{"upcoming": {"kind": "interview", "title": "Loop", "date": "2026-12-20", "company": "gitlab"}}"#;
 const UP_SEARCH: &str = r#"{"upcoming": {"kind": "job-search", "title": "Zörblatt — new job", "date": "", "company": " ", "extra": 1}}"#;
 const UP_INTERVIEW: &str =
     r#"{"upcoming": {"kind": "interview", "title": "Onsite PROJECTZEBRA", "date": "2026-11-20"}}"#;
@@ -362,13 +364,16 @@ fn goal_saves_match_the_python_handler() {
         false,
         &[SAME_DATE, UP_LEARN, SAME_DATE, UP_NONE],
     );
-    // A plugin changes the planner's inputs: only long-term goals are served.
+    // A company interview goal reads that company's loop for its study blocks.
+    same(&filled, "UTC", false, &[UP_COMPANY, UP_KNOWN_COMPANY]);
+    // A plugin's sources are inputs of the day plan.
     let plugin = home(
         "web-goals-plugin",
         &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
         FILLED,
     );
     same(&plugin, "UTC", false, &[LONG, LONG_EMPTY]);
+    same(&plugin, "UTC", false, &[UP_LEARN, QUEUE, UP_NONE]);
     let corporate = home(
         "web-goals-corporate",
         &[],
@@ -377,7 +382,6 @@ fn goal_saves_match_the_python_handler() {
     same(&corporate, "UTC", false, &[UP_LEARN, LONG]);
 
     // Python must answer these, so the front writes nothing first.
-    forwards(&plugin, &[UP_LEARN, QUEUE, UP_NONE]);
     forwards(&corporate, &[UP_SEARCH, UP_INTERVIEW]);
     forwards(
         &filled,
@@ -390,7 +394,6 @@ fn goal_saves_match_the_python_handler() {
             r#"{"upcoming": {"title": "x", "date": "soon"}}"#,
             r#"{"upcoming": {"title": "x", "minutes_per_day": 9}}"#,
             r#"{"upcoming": {"title": "x", "minutes_per_day": "90"}}"#,
-            r#"{"upcoming": {"kind": "interview", "title": "x", "company": "Zorblatt"}}"#,
             r#"{"queue": [{"title": "x"}, {"title": "X"}]}"#,
             r#"{"queue": null}"#,
             r#"{"long_term": [{"text": "x", "by": "soon"}]}"#,
@@ -426,6 +429,6 @@ fn goal_saves_match_the_python_handler() {
         &[PLAIN, PERSONAL, ("settings.yaml", "target_level: staff\n")],
     );
     for home in [&calendar, &projects, &ladder] {
-        forwards(home, &[UP_LEARN, QUEUE]);
+        same(home, "UTC", false, &[UP_LEARN, QUEUE]);
     }
 }

@@ -397,9 +397,7 @@ pub const PROJECTS: &str = "work/projects.yaml";
 
 pub const GOALS: &str = "goals.yaml";
 
-/// The teacher's providers that study blocks never reach. An interview goal
-/// that names a company needs `interview.loop_for`, so it fails here and
-/// Python runs the command.
+/// The teacher's providers that study blocks never reach.
 struct Unserved;
 
 impl careerbrew_teacher::seams::Runner for Unserved {
@@ -412,15 +410,6 @@ impl careerbrew_teacher::seams::Runner for Unserved {
         _: &str,
         _: &serde_json::Value,
     ) -> careerbrew_teacher::Result<serde_json::Value> {
-        Err(unserved())
-    }
-}
-
-impl careerbrew_teacher::seams::Loops for Unserved {
-    fn loop_steps(
-        &self,
-        _: &str,
-    ) -> careerbrew_teacher::Result<careerbrew_teacher::seams::InterviewLoop> {
         Err(unserved())
     }
 }
@@ -482,7 +471,9 @@ fn study_blocks(
     plain_goals(root)?;
     let seams = careerbrew_teacher::seams::Seams {
         runner: Box::new(Unserved),
-        loops: Box::new(Unserved),
+        loops: Box::new(careerbrew_teacher::interview::KnowledgeLoops {
+            base: repo.join("knowledge"),
+        }),
         planner: Box::new(Unserved),
         plant_utc_day: false,
     };
