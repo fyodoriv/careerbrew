@@ -62,6 +62,10 @@ const MENTIONS: &[(&str, &str)] = &[
         "crates/cbcli/tests/fixtures/web_indie_active.json",
         "TASKS.md",
     ),
+    (
+        "crates/cbcli/tests/fixtures/web_indie_red_pr.json",
+        "TASKS.md",
+    ),
     // The retired learnings script's recorded output.
     (
         "xtask/tests/fixtures/oracle/learnings_table.json",
