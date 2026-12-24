@@ -1013,14 +1013,20 @@ mod pull_tests {
     use super::*;
     use crate::synthetic::SyntheticComponents;
     use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::{Barrier, Mutex};
+    use std::sync::{Barrier, Mutex, MutexGuard, PoisonError};
 
-    fn home(name: &str) -> PathBuf {
+    /// One test at a time: the store reads its home from the environment.
+    static HOME: Mutex<()> = Mutex::new(());
+
+    fn home(name: &str) -> (PathBuf, MutexGuard<'static, ()>) {
+        let held = HOME.lock().unwrap_or_else(PoisonError::into_inner);
         let root = std::env::temp_dir().join(format!("cb-pull-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         std::fs::write(root.join(".plaintext"), "").unwrap();
-        root
+        std::env::set_var("CAREERBREW_HOME", &root);
+        std::env::set_var("CAREERBREW_EVENTS", "off");
+        (root, held)
     }
 
     fn item(cfg: &Value, id: &str) -> Value {
@@ -1037,7 +1043,7 @@ mod pull_tests {
 
     #[test]
     fn three_slow_sources_read_at_the_same_time() {
-        let root = home("overlap");
+        let (root, _held) = home("overlap");
         let config = ["slack", "pagerduty", "outlook"].map(|kind| json!({"kind": kind}));
         // Each read waits for the other two: reads in a row would all time out.
         let barrier = Barrier::new(3);
@@ -1053,7 +1059,7 @@ mod pull_tests {
 
     #[test]
     fn a_late_source_is_dropped_and_the_others_are_stored() {
-        let root = home("late");
+        let (root, _held) = home("late");
         let kinds = ["slack", "pagerduty", "outlook"];
         let slack = ["slack".to_owned()];
         crate::feed::ingest(&root, &[], "user", "slack", &slack, &SyntheticComponents).unwrap();
@@ -1081,7 +1087,7 @@ mod pull_tests {
 
     #[test]
     fn sources_of_one_kind_keep_the_configuration_order() {
-        let root = home("order");
+        let (root, _held) = home("order");
         let config = [
             json!({"kind": "outlook", "origin": "first"}),
             json!({"kind": "outlook", "origin": "second"}),
