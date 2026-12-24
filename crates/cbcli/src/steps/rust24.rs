@@ -151,18 +151,6 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if matches!(name, "work.project.quiz" | "work.project.gate") {
         return project_prep(name, args, ctx, &terms);
     }
-    let reads_business = matches!(
-        name,
-        "work.project.rules" | "work.project.show" | "work.project.sync"
-    );
-    if reads_business
-        && careerbrew_setup::plugins::effective_policy()
-            .ok()?
-            .get("agent_may_read_business")?
-            .as_bool()?
-    {
-        return None;
-    }
     let out = if name == "cards.publish" {
         cards_publish(args, ctx, &terms)?
     } else {
@@ -675,7 +663,7 @@ fn populated_project_list(
     allowed_hosts: Option<Vec<String>>,
 ) -> Option<Outcome> {
     use careerbrew_projects::views::{Projects, Reading};
-    let business = ctx.shows_business()?;
+    let business = ctx.business_visibility()?;
     if business && !super::unowned::utf8_stdout() {
         return None;
     }
@@ -721,9 +709,6 @@ fn project_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Use the same policy for field visibility and source classification.
     // The full business view includes titles, updates and source status.
     let policy = careerbrew_setup::plugins::effective_policy().ok()?;
-    if policy.get("agent_may_read_business")?.as_bool()? {
-        return None;
-    }
     if args.flag("active") && args.flag("all") {
         return None;
     }
@@ -770,6 +755,10 @@ fn project_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 fn project_rules(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let show = ctx.business_visibility()?;
+    if show && !super::unowned::utf8_stdout() {
+        return None;
+    }
     let name = printable_name(args)?;
     let vault = vault_context()?;
     let store = vault.store();
@@ -788,17 +777,11 @@ fn project_rules(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Some(Canon::Null) => None,
         Some(_) => return None,
     };
-    if rules.is_some_and(|text| !text.is_empty()) {
-        if ctx.shows_business()? {
-            if !super::unowned::utf8_stdout() {
-                return None;
-            }
-        } else {
-            return said(
-                "standing rules are business data; reading them requires a terminal, owner UI, or plugin read permission\n".to_owned(),
-                3,
-            );
-        }
+    if rules.is_some_and(|text| !text.is_empty()) && !show {
+        return said(
+            "standing rules are business data; reading them requires a terminal, owner UI, or plugin read permission\n".to_owned(),
+            3,
+        );
     }
     if args.flag("json") {
         let shown = rules.map_or_else(|| "null".to_owned(), quoted);
@@ -4212,7 +4195,7 @@ fn proposed_of(record: &Pairs) -> Option<Vec<(String, String)>> {
 /// `work project show <name>` with native readers. The owner's terminal
 /// also gets the title, each status note and each next step's title.
 fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let show = ctx.shows_business()?;
+    let show = ctx.business_visibility()?;
     if show && !super::unowned::utf8_stdout() {
         return None;
     }
@@ -4394,7 +4377,7 @@ const SYNC_NOTES_OFF: &str = "note: business reading is off here: no notes writt
 /// source and no memory file, and no feed event exists. On the owner's
 /// terminal Python may write notes, so no evidence may exist either.
 fn project_sync(ctx: &Ctx) -> Option<Outcome> {
-    let show = ctx.shows_business()?;
+    let show = ctx.business_visibility()?;
     if show && !super::unowned::utf8_stdout() {
         return None;
     }

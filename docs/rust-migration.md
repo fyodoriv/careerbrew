@@ -12863,3 +12863,5 @@ Bulk encryption skips symlinks. Damaged installed files can still go through the
 Plugin refresh prepares mixed local and supported remote sources in dependency order before changing any installed copy.
 
 Feed show, links, open and teammate activity use the native terminal and plugin visibility policy while still redacting plugin terms.
+
+Native project list, rules, show and idle sync use the same terminal and plugin visibility decision as the project view.
