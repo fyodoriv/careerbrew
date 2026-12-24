@@ -847,7 +847,12 @@ impl State {
             return Some(answer);
         }
         if crate::work_views::serves(path) {
-            return crate::work_views::get(&self.ctx, path);
+            let answer = crate::work_views::get(&self.ctx, path);
+            return match path {
+                "/api/checklist" => answer.or_else(|| stopped(crate::work_views::BAD_CHECKLIST)),
+                "/api/time-saved" => answer.or_else(|| stopped(crate::work_views::BAD_TIMING)),
+                _ => answer,
+            };
         }
         if crate::work_rest::serves(path) {
             return crate::work_rest::get(&self.ctx, path);
@@ -867,19 +872,11 @@ impl State {
                 .native_get(path)
                 .map(Ok)
                 .or_else(|| stopped(crate::views::BAD_SETTINGS)),
-            "/api/checklist" => self
-                .native_get(path)
-                .map(Ok)
-                .or_else(|| stopped(crate::work_views::BAD_CHECKLIST)),
             "/api/overview" => crate::day_views::overview_get(&self.ctx).map(Ok),
             "/api/actions" => crate::reads::actions_get().map(Ok),
             "/api/reports" => crate::reads::reports_get(&self.ctx)
                 .map(Ok)
                 .or_else(|| stopped(crate::reads::BAD_PAGES)),
-            "/api/time-saved" => self
-                .native_get(path)
-                .map(Ok)
-                .or_else(|| stopped(crate::work_views::BAD_TIMING)),
             "/api/standup" => crate::standup_view::read(&self.ctx),
             // This GET writes, so it gets the panic guard of a POST.
             "/api/review" => crate::tutor_views::repo(&self.dist)
