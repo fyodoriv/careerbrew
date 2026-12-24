@@ -153,13 +153,13 @@ fn web_rotate_token_confirmed_matches_python_and_replaces_the_sealed_token() {
 
     let lock = std::fs::File::open(home.data.join("day/web.lock")).unwrap();
     lock.lock().unwrap();
-    let refused = observe_current(&home, args, &Side::Native);
-    assert_eq!(refused.code, Some(64));
-    assert_eq!(refused.events, native.events);
-    assert!(stored_web_token(&home).0 == previous_token);
-    drop(lock);
-
+    // A busy lock makes the rotation wait, as Python's does.
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        assert!(lock.unlock().is_ok());
+    });
     let next = observe_current(&home, args, &Side::Native);
+    release.join().unwrap();
     assert_eq!(next.code, Some(0));
     assert_eq!(next.events.len(), 2 * native.events.len());
     let (next_token, _) = stored_web_token(&home);

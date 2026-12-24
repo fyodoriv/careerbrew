@@ -197,8 +197,8 @@ fn rotate_token(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .append(true)
         .open(day.join("web.lock"))
         .ok()?;
-    // Let Python wait if another process holds the lock. No token has changed.
-    lock.try_lock().ok()?;
+    // Wait for another holder, as Python's lock does.
+    lock.lock().ok()?;
     let settings = token::settings(&vault)?;
     let days = match get(&settings, "web_token_max_days") {
         None => token::DEFAULT_TOKEN_DAYS,
