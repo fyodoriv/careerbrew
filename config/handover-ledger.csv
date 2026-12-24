@@ -235,6 +235,7 @@ report.latest;report.list;report.public;review,"A saved report has invalid field
 report.public;review,Publishing report content or reviewing a populated home outside the native report path,crates/cbcli/src/steps/unowned.rs::run,normal,port,#1838
 research.page,Live research page generation,crates/cbcli/src/steps/rust10.rs::research_page,normal,port,#1837
 research.stale,Saved source pages or plugin research inputs outside native stale checks,crates/cbcli/src/steps/rust19.rs::run,normal,port,#1837
+research.stale,"A saved plan, research file or installed plugin cannot be read, so rebuild the plan or restore the plugin and try again.",crates/cbcli/src/steps/rust19.rs::research_stale,rare,refuse,
 signals,Signal output needing plugin visibility or a reset outside native handling,crates/cbcli/src/steps/rust24.rs::signals,normal,done,#1902
 secret.set,Interactive secret prompt,crates/cbcli/src/steps/rust04.rs::secret_set,normal,done,#1903
 settings.team,Supported team settings outside native layer reader,crates/cbcli/src/steps/rust07.rs::select_team,normal,done,#1903

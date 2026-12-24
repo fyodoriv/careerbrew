@@ -92,7 +92,18 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         // One `say` text, the whole guide with `--show`.
         "interview" if same_repo() => (interview(args, ctx, &io)?, Said::One),
         "interview-patterns" if same_repo() => (interview_patterns(args, &io)?, listing),
-        "research.stale" if same_repo() => (research_stale(args, ctx, &io)?, Said::Unknown),
+        // Each line is redacted inside. It writes nothing, so what it cannot
+        // read is an answer of its own.
+        "research.stale" if same_repo() => {
+            return Some(
+                research_stale(args, ctx, &io, &terms).unwrap_or_else(|| Outcome {
+                    stdout: String::new(),
+                    stderr: RESEARCH_UNREADABLE.into(),
+                    code: 2,
+                    emit_event: false,
+                }),
+            );
+        }
         "jobs.interview-gaps" if same_repo() => {
             (jobs_interview_gaps(args, ctx, &io)?, Said::Unknown)
         }
@@ -516,7 +527,7 @@ fn pipeline(io: &Io) -> Option<Vec<String>> {
             let Some(Canon::Str(company)) = get(row, "company") else {
                 return None;
             };
-            out.push(ascii_fold(company)?);
+            out.push(careerbrew_tutor::casefold(company));
         }
     }
     Some(out)
@@ -530,7 +541,9 @@ struct StaleRow {
     in_pipeline: bool,
 }
 
-fn research_stale(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
+const RESEARCH_UNREADABLE: &str = "error: the saved plan, a research file or an installed plugin cannot be read; rebuild the plan with careerbrew jobs strategy or restore the plugin (breaks US-103)\n";
+
+fn research_stale(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> {
     let days = args.int("days")?;
     let top = args.int("top")?;
     let today = py_now(ctx)?.date_naive();
@@ -574,7 +587,7 @@ fn research_stale(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
             names.dedup();
             let mut in_pipeline = false;
             for name in &names {
-                in_pipeline |= pipeline.contains(&ascii_fold(name)?);
+                in_pipeline |= pipeline.contains(&careerbrew_tutor::casefold(name));
             }
             rows.push(StaleRow {
                 id: sid.clone(),
@@ -586,17 +599,22 @@ fn research_stale(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
         }
     }
     rows.sort_by_key(|r| (!r.in_pipeline, -r.age));
-    let mut out = format!("{} source(s) older than {days} days\n", rows.len());
+    // One `say` per line.
+    let say = |text: &str| say_text(text, terms);
+    let mut out = say(&format!("{} source(s) older than {days} days", rows.len()));
     for r in head(&rows, top) {
         let flag = if r.in_pipeline { " [pipeline]" } else { "" };
         let names = r.companies.join(", ");
         let names = if names.is_empty() { "strategy" } else { &names };
-        out += &format!("  {}d  {}{flag}  {}  ({names})\n", r.age, r.id, r.url);
+        out += &say(&format!(
+            "  {}d  {}{flag}  {}  ({names})",
+            r.age, r.id, r.url
+        ));
     }
     if !rows.is_empty() {
-        out.push_str(
-            "re-check with the browser-research skill, then rerun cargo xtask import-research\n",
-        );
+        out.push_str(&say(
+            "re-check with the browser-research skill, then rerun cargo xtask import-research",
+        ));
     }
     ok(out, 0)
 }

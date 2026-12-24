@@ -397,7 +397,7 @@ fn research_stale_matches_python() {
         cli: &[],
         files: &[ODD_PLAN],
     });
-    refused(
+    stale_same(
         &odd,
         &["research", "stale", "--days", "10"],
         "research.stale non-ASCII pipeline",
@@ -1272,7 +1272,7 @@ fn redaction_refuses_what_it_cannot_copy() {
         cli: &[],
         files: &[("sensitive-terms.txt", "days re check\n")],
     });
-    refused(
+    stale_same(
         &across,
         &["research", "stale", "--days", "10", "--top", "0"],
         "a term across the count line and the hint line",
