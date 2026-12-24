@@ -125,8 +125,7 @@ impl Transport {
             Self::Recorded(root) => http::get_bytes(root, url, allowed),
             Self::Network { deadline } => {
                 let headers = [("User-Agent", agent.to_owned())];
-                let (code, reason, body) =
-                    request(url, &headers, None, *deadline, allowed, false)?;
+                let (code, reason, body) = request(url, &headers, None, *deadline, allowed, false)?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }

@@ -2209,7 +2209,7 @@ mod hunt {
     }
 
     /// `connectors.http_get`'s `User-Agent`.
-    const AGENT: &str = "careerbrew/0.2 (personal job search; contact via github.com/fyodoriv)";
+    const AGENT: &str = "careerbrew/0.2 (personal job search)";
 
     // ---- mail scan ----
 
