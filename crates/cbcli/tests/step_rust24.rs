@@ -3005,9 +3005,12 @@ fn work_project_sync_on_a_terminal_matches_python() {
     strict(NOW);
     let home = projects_home("sync-tty");
     assert_same_tty(&home, &["work", "project", "sync"], "nothing to sync");
-    // Evidence may become a note there, so that stays with Python.
-    plant(&home, "work/evidence.jsonl", "");
-    assert_refused_tty(&home, &["work", "project", "sync"], "evidence");
+    let home = prepare_setup(&Setup {
+        id: "sync-tty-with-evidence",
+        cli: &[&["work", "note", "Shipped the synthetic sample"]],
+        files: &[ZONE, PLAIN],
+    });
+    assert_same_tty(&home, &["work", "project", "sync"], "existing evidence");
 }
 
 #[test]
