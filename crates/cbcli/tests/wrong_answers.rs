@@ -42,17 +42,17 @@ fn bad_hours_and_dates_are_refused_and_nothing_is_written() {
     let tasks = "tasks:\n- {id: t001, title: Synthetic, impact: 3, urgency: 3, estimate_h: 1, \
                  competencies: [], status: open}\n";
     let temp = home(&[("work/tasks.yaml", tasks)]);
-    for (args, message) in [
-        (&["work", "done", "t001", "0"][..], "hours must be"),
-        (&["work", "done", "t001", "-3"], "hours must be"),
+    let out = native(temp.path(), &["work", "done", "t001", "0"]);
+    assert_eq!(out.status.code(), Some(2), "{}", said(&out));
+    assert!(said(&out).contains("hours must be"), "{}", said(&out));
+    // Negative hours and a due date that is not a date are Python's to refuse.
+    for args in [
+        &["work", "done", "t001", "-3"][..],
+        &["work", "task", "x", "--due", "notadate"],
     ] {
         let out = native(temp.path(), args);
-        assert_eq!(out.status.code(), Some(2), "{args:?} {}", said(&out));
-        assert!(said(&out).contains(message), "{args:?} {}", said(&out));
+        assert_eq!(out.status.code(), Some(64), "{args:?} {}", said(&out));
     }
-    // A due date that is not a date is Python's to refuse.
-    let out = native(temp.path(), &["work", "task", "x", "--due", "notadate"]);
-    assert_eq!(out.status.code(), Some(64), "{}", said(&out));
     let kept = std::fs::read_to_string(temp.path().join("data/work/tasks.yaml")).unwrap();
     assert_eq!(kept, tasks);
 }
