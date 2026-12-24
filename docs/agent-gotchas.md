@@ -83,6 +83,8 @@ Late work-day jobs (#339): each active /work turn runs `careerbrew day loop catc
 
 Work-day freshness (#330, #305): run `careerbrew day start --update-only --json` before building a plan. Re-read changed workflow sources after an update. Preflight diagnoses stale installed commands and lost steps; preserve owner edits before source sync. Tests use scratch git remotes and fake repair commands, never the owner launcher or checkouts.
 
+`day start --update-only` timing out in its `plugins` repair (#1949): never hold `lock::acquire_parent`'s data-folder lock while starting a child command; `plugin refresh` takes it. Updates serialize on `.update.lock`.
+
 The optional `day start --fix --yes` repair changes Claude connector settings. Refuse agentbrew-registered settings and change their source instead. Ask the owner before using it on owner-managed real settings; a failed preflight is not approval. Tests must pin `CAREERBREW_CLAUDE_CONFIG` to a scratch symlink and use a fake gh command. Preserve the symlink target and mode, never inspect a live token, and prove live authentication through the intended client after reconnecting.
 
 ## Gotchas

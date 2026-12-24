@@ -13,7 +13,6 @@ use crate::steps::rust14::{get, read_yaml};
 use crate::steps::{say_text, Ctx};
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
-use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -664,8 +663,9 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let store = vault.store();
-    let root_lock = File::open(&ctx.root).ok()?;
-    root_lock.lock().ok()?;
+    // Not the data folder itself: the plugin repair's child process locks that (#1949).
+    let _update_lock =
+        careerbrew_vault::lock::acquire_exact(&ctx.root.join(".update.lock")).ok()?;
     let stamp = ctx.root.join("work").join("update-success.json");
     let now = || careerbrew_teacher::now_local(&ctx.root).timestamp();
     // A success is not reused while the web pages are gone or cut.

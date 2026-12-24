@@ -177,6 +177,38 @@ fn day_start_update_only_runs_natively() {
     }
 }
 
+/// `careerbrew plugin refresh` locks the data folder, so the update must not
+/// hold that lock while its repairs run (issue 1949).
+#[test]
+fn day_start_update_only_leaves_the_data_folder_free_for_plugin_refresh() {
+    strict(NOW);
+    let mut h = start_home("rust28b-repair-lock", &[ZONE, PLAIN], "current", "0", false);
+    fake_tools(
+        &mut h,
+        &[(
+            "uv",
+            r#"case "$*" in *"plugin refresh")
+    : > "$HOME/asked"
+    tries=0
+    while [ ! -f "$HOME/answered" ] && [ "$tries" -lt 600 ]; do sleep 0.05; tries=$((tries + 1)); done
+    ;;
+esac"#,
+        )],
+    );
+    let argv = ["day", "start", "--update-only", "--json"];
+    std::thread::scope(|scope| {
+        let run = scope.spawn(|| observe(&h, &argv, &Side::Native));
+        while !h.home.join("asked").exists() && !run.is_finished() {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(h.home.join("asked").exists(), "plugin refresh never ran");
+        let free = std::fs::File::open(&h.data).unwrap().try_lock().is_ok();
+        std::fs::write(h.home.join("answered"), "").unwrap();
+        assert_eq!(run.join().unwrap().code, Some(0));
+        assert!(free, "the update holds the data folder lock");
+    });
+}
+
 /// A failed repair reports its exit code and the last 3 non-empty output
 /// lines (issue 1137), scrubbed the same way on both sides: no escapes, no
 /// blank lines, and the home folder shown as `~`.

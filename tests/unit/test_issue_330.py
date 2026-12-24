@@ -1,5 +1,7 @@
 """Self-update runs before the old plan can be read (#330)."""
 
+import fcntl
+import os
 import subprocess
 
 import pytest
@@ -137,3 +139,26 @@ def test_fast_forward_reports_changed_instructions_and_plan_reads_new_step(monke
     assert str(clone / "commands/work.md") in got["changed_files"]
     assert "/new" in {s["step"] for s in plan.build()["steps"]}
     assert "/old" not in {s["step"] for s in plan.build()["steps"]}
+
+
+def test_a_repair_can_lock_the_data_folder_during_an_update(monkeypatch, tmp_path):
+    """`careerbrew plugin refresh` locks the data folder, so the update must not hold it (#1949)."""
+    from careerbrew.workday import self_update
+
+    monkeypatch.setattr(paths, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(start, "checkouts", lambda declared, **kwargs: [{"top": str(tmp_path), "for": ["careerbrew"], "duplicate_of": ""}])
+    monkeypatch.setattr(start, "refresh_one", lambda top: {"status": "current", "path": top})
+    monkeypatch.setattr(self_update, "declared_steps", lambda: [])
+    monkeypatch.setattr(self_update, "primary_agent_roots", lambda: {})
+    monkeypatch.setattr(self_update, "launcher_ready", lambda: True)
+
+    def locks_data_folder(argv, cwd):
+        fd = os.open(paths.data_root(), os.O_RDONLY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)  # raises while the update holds the folder
+        finally:
+            os.close(fd)
+        return True, ""
+
+    monkeypatch.setattr(self_update, "repair_detail", locks_data_folder)
+    assert self_update.run(force=True)["ok"]
