@@ -307,13 +307,14 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
     // A suspended worker must not spend the whole child budget during
     // one queue pause. Wait for the same process in bounded intervals.
     // `serve` runs until it is stopped: after this long it must answer.
-    // With plugin terms `checkup` scans the whole checkout, which takes
-    // about a minute. A full `exercises check` runs every solution.
+    // `checkup` and `machine ready` scan the whole checkout, and each has
+    // reached 30 s on a busy runner. With plugin terms `checkup` takes about
+    // a minute. A full `exercises check` runs every solution.
     let limit = match name {
         "serve" => 5,
         "checkup" => 180,
         "exercises.check" => 300,
-        _ => 30,
+        _ => 120,
     };
     let status = (0..limit).find_map(|_| child.wait_timeout(Duration::from_secs(1)).unwrap());
     // Ask a running server before it is stopped.
