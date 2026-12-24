@@ -120,8 +120,13 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             | "day.plan"
             | "day.next"
     );
-    if !promise_write && !uses_visibility && ctx.plugins_grant_business() {
-        return None;
+    if !promise_write && !uses_visibility {
+        // No grouped action is compared under a plugin grant yet.
+        let grouped = matches!(name, "day.accept-all" | "day.dismiss-all");
+        if grouped && ctx.plugins_grant_business() {
+            return None;
+        }
+        ctx.business_visibility()?;
     }
     if matches!(name, "day.loop" | "day.next" | "day.plan") {
         let team = team_work_hours(ctx)?;

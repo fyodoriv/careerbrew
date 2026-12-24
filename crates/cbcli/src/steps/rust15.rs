@@ -106,9 +106,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !context_ok(ctx) || !event_version_ok() {
         return None;
     }
-    if !matches!(name, "work.session.open" | "day.question.recheck") && ctx.plugins_grant_business()
-    {
-        return None;
+    // A readable grant is served; a policy Rust cannot read hands over.
+    if !matches!(name, "work.session.open" | "day.question.recheck") {
+        ctx.business_visibility()?;
     }
     // Session operations and the active-day check do not build the plan.
     if !name.starts_with("work.session.") && name != "day.active" && ctx.plugins_present() {

@@ -4666,3 +4666,21 @@ fn question_list_json_in_a_terminal_matches_python() {
         "question list --json",
     );
 }
+
+#[test]
+fn a_business_grant_serves_inbox_and_wrap_commands_like_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "grant-inbox",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: &[(".plaintext", ""), ("day/inbox.json", INBOX)],
+    });
+    for args in [
+        &["day", "suggestions"][..],
+        &["day", "dismiss", "goal-cccc0000"][..],
+        &["day", "wrap", "--at", "15:00"][..],
+        &["day", "loop"][..],
+    ] {
+        assert_same(&home, args, true, "plugin grant");
+    }
+}
