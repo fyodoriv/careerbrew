@@ -81,6 +81,14 @@ fn refuses(setup: &Setup, args: &[&str], label: &str) {
     );
 }
 
+/// A damaged record: one plain line, exit 2, and no output.
+fn stops(setup: &Setup, args: &[&str], label: &str) {
+    let home = prepare_setup(setup);
+    let seen = observe(&home, args, &Side::Native);
+    assert_eq!(seen.code, Some(2), "{label}: {args:?}");
+    assert!(seen.stdout.is_empty(), "{label}: {args:?}");
+}
+
 /// Each saving command, in a plaintext home, writes and prints what Python does.
 fn assert_saves(id: &'static str, files: &[(&'static str, &'static str)], commands: &[&[&str]]) {
     let mut all = vec![(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")];
@@ -299,7 +307,7 @@ fn indie_goal_matches_python() {
         &["indie", "goal"],
         "indie.goal corporate",
     );
-    refuses(
+    stops(
         &Setup {
             id: "goal-bad",
             cli: &[],
@@ -401,7 +409,7 @@ fn indie_income_matches_python() {
     assert_eq!(native.code, Some(0));
     assert_eq!(native.stdout, python.stdout);
     assert_eq!(read(), expected);
-    refuses(
+    stops(
         &Setup {
             id: "income-bad-row",
             cli: &[],
@@ -1069,7 +1077,7 @@ fn peer_experiment_matches_python() {
         true,
         "peer.experiment empty",
     );
-    refuses(
+    stops(
         &Setup {
             id: "peer-bad-row",
             cli: &[],
@@ -1323,7 +1331,7 @@ fn indie_scan_matches_python() {
         "indie.scan repos json",
     );
     assert_same(&repos, &["indie", "run"], true, "indie.run with new repos");
-    refuses(
+    stops(
         &Setup {
             id: "scan-odd-roots",
             cli: &[],

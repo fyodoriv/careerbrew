@@ -159,17 +159,17 @@ goals.set;goals.add-long-term;goals.show,Goal updates on the agent path and goal
 import.notion,Existing reimport state or interrupted write needs to preserve earlier cards,crates/cbcli/src/steps/rust20_import.rs::run,state,port,#1836
 import.notion,Notion bundle format produced by supported export,crates/cbcli/src/steps/rust20_import.rs::run,normal,port,#1836
 import.notion,"The Notion import has damaged or ambiguous fields, so export it again.",crates/cbcli/src/steps/rust20_import.rs::run,rare,refuse,
-indie.bet;indie.decide;indie.measure;indie.end,Reading a real bet or recording progress and measurements,crates/cbcli/src/steps/rust25.rs::run,normal,port,#1837
-indie.bets,A saved measurement history contains an undo marker without a date or status,crates/cbcli/src/steps/rust25.rs::early_readings;crates/cbcli/src/steps/rust25.rs::indie_bets,normal,port,#1837
-indie.bets,Saved bets or plugin visibility outside native list formatting,crates/cbcli/src/steps/rust25.rs::run,normal,port,#1837
-indie.bets,"A saved bet or reading holds a value careerbrew cannot read, so fix the file with careerbrew data edit.",crates/cbcli/src/steps/rust25.rs::indie_bets,rare,refuse,
+indie.bet;indie.decide;indie.measure;indie.end,Reading a real bet or recording progress and measurements,crates/cbcli/src/steps/rust25.rs::run,normal,done,#1938
+indie.bets,A saved measurement history contains an undo marker without a date or status,crates/cbcli/src/steps/rust25.rs::early_readings;crates/cbcli/src/steps/rust25.rs::indie_bets,normal,done,#1938
+indie.bets,Saved bets or plugin visibility outside native list formatting,crates/cbcli/src/steps/rust25.rs::run,normal,done,#1938
+indie.goal;indie.income;indie.bets;indie.bet;indie.decide;indie.measure;indie.end;indie.scan;peer.experiment,"A saved indie or peer record or setting is damaged, so fix it with careerbrew data edit and run careerbrew doctor.",crates/cbcli/src/steps/rust25.rs::answered,rare,refuse,
 indie.dashboard;career.gain.add;career.gain.judge;career.gains,"Live dashboard, saved career gains, or a model-judged gain",crates/cbcli/src/steps/rust28g.rs::run,normal,port,#1838
-indie.goal;indie.income,Saving a goal or income entry,crates/cbcli/src/steps/rust25.rs::run,normal,port,#1837
+indie.goal;indie.income,Saving a goal or income entry,crates/cbcli/src/steps/rust25.rs::run,normal,done,#1938
 indie.review,Review with live repo or income inputs,crates/cbcli/src/steps/rust24.rs::run,normal,port,#1837
-indie.run,A saved measurement history contains an undo marker in the readings after the last decision,crates/cbcli/src/steps/rust28b2_indie.rs::held,normal,port,#1837
+indie.run,A saved measurement history contains an undo marker in the readings after the last decision,crates/cbcli/src/steps/rust28b2_indie.rs::held,normal,done,#1938
 indie.run,Declared issue backend or live inputs for a real indie workflow,crates/cbcli/src/steps/rust28b2_indie.rs::usual,normal,port,#1837
 indie.run;day.run;work.collect,"A saved run, source, or timestamp has invalid fields, so repair the record before retrying.",crates/cbcli/src/steps/rust28b2.rs::work_metrics;crates/cbcli/src/steps/rust28b2.rs::indie_metrics;crates/cbcli/src/steps/rust28b2_collect.rs::plugin_sources;crates/cbcli/src/steps/rust29b_connectors.rs::utc,rare,refuse,
-indie.scan,A scan finds a checkout and may write the bet list,crates/cbcli/src/steps/rust25.rs::run,normal,port,#1837
+indie.scan,A scan finds a checkout and may write the bet list,crates/cbcli/src/steps/rust25.rs::run,normal,done,#1938
 init,"An initialization template is unreadable, so restore the shipped templates and try again.",crates/cbcli/src/steps/rust07.rs::init,rare,refuse,
 init;machine.set,Home initialization or role update on a pre-existing or partly initialized machine,crates/cbcli/src/steps/rust07.rs::init;crates/cbcli/src/steps/rust07.rs::machine_set,state,done,#1903
 init;machine.set,"A setup destination is blocked by a file of the wrong kind, so move that file aside and retry setup.",crates/cbcli/src/steps/rust07.rs::init;crates/cbcli/src/steps/rust07.rs::machine_set,state,refuse,
@@ -208,7 +208,7 @@ open;start;changes,Changed cached source set or plan requiring refresh before th
 ops.run;ops.mode;ops.install;ops.status,Career-ops command execution and configuration outside the native adapter,crates/cbcli/src/steps/rust19ops.rs::run,normal,port,#1837
 pair.init;pair.join,Existing key or pairing store access prevents saving the pairing,crates/cbcli/src/steps/rust08.rs::pair_init;crates/cbcli/src/steps/rust08.rs::pair_join,state,done,#1903
 pair.init;pair.join,"The pairing key path is blocked or leads inside the data folder, so choose a writable key location outside that folder.",crates/cbcli/src/steps/rust08.rs::pair_init;crates/cbcli/src/steps/rust08.rs::pair_join,state,refuse,
-peer.experiment,Starting or closing a peer experiment,crates/cbcli/src/steps/rust25.rs::run,normal,port,#1837
+peer.experiment,Starting or closing a peer experiment,crates/cbcli/src/steps/rust25.rs::run,normal,done,#1938
 peer.export;peer.import,Peer transfer with policy or data beyond the native work-home shape,crates/cbcli/src/steps/peertransfer.rs::run,normal,port,#1838
 plugin.add,Plugin installation options including an explicit signer and sources outside the native installer subset,crates/cbcli/src/steps/rust07.rs::run;crates/cbcli/src/steps/rust07.rs::plugin_add;crates/cbcli/src/steps/rust07.rs::missing_source;crates/cbcli/src/steps/plugin_install.rs::serve_add,normal,done,#1903
 plugin.add,"The verifier search includes a relative PATH entry, so remove it or replace it with an absolute directory before installing a release.",crates/cbcli/src/steps/rust07.rs::run;crates/cbcli/src/steps/rust07.rs::plugin_add;crates/cbcli/src/steps/rust07.rs::missing_source;crates/cbcli/src/steps/plugin_install.rs::serve_add,rare,refuse,
@@ -228,14 +228,14 @@ plugin.remove;machine.split-plugin-evidence,Existing plugin or evidence state ne
 plugin.remove;machine.split-plugin-evidence,"The plugin lock or evidence store cannot be read, so restore the saved files and their key before changing the installation.",crates/cbcli/src/steps/rust07.rs::plugin_remove;crates/cbcli/src/steps/rust07.rs::split_plugin_evidence,state,refuse,
 plugin.update,Plugin release lookup,crates/cbcli/src/steps/rust07.rs::check_release,normal,done,#1903
 plugin.update,"The installed release has no trusted signer or tag information, so reinstall it with its signer before updating.",crates/cbcli/src/steps/rust07.rs::check_release,state,refuse,
-prep.story,Updating a story bank that needs the Python YAML writer,crates/cbcli/src/steps/rust19.rs::run,normal,port,#1837
+prep.story,Updating a story bank that needs the Python YAML writer,crates/cbcli/src/steps/rust19.rs::run,normal,done,#1938
 prep.story,"The story file is damaged, so fix prep/stories.yaml with careerbrew data edit and try again.",crates/cbcli/src/steps/rust19.rs::prep_story,rare,refuse,
 privacy.scan,Relative repo paths and valid scan modes such as --show,crates/cbcli/src/steps/rust04.rs::privacy_scan,normal,port,#1835
 privacy.scan,"The draft file cannot be opened, so check its path and permissions.",crates/cbcli/src/steps/rust04.rs::privacy_scan,state,refuse,
 report.latest;report.list;report.public;review,"A saved report has invalid fields or encoding, so open a fresh report after checking the file.",crates/cbcli/src/steps/unowned.rs::run;crates/cbcli/src/steps/run_page.rs::open,rare,refuse,
 report.public;review,Publishing report content or reviewing a populated home outside the native report path,crates/cbcli/src/steps/unowned.rs::run,normal,port,#1838
 research.page,Live research page generation,crates/cbcli/src/steps/rust10.rs::research_page,normal,port,#1837
-research.stale,Saved source pages or plugin research inputs outside native stale checks,crates/cbcli/src/steps/rust19.rs::run,normal,port,#1837
+research.stale,Saved source pages or plugin research inputs outside native stale checks,crates/cbcli/src/steps/rust19.rs::run,normal,done,#1938
 research.stale,"A saved plan, research file or installed plugin cannot be read, so rebuild the plan or restore the plugin and try again.",crates/cbcli/src/steps/rust19.rs::research_stale,rare,refuse,
 signals,Signal output needing plugin visibility or a reset outside native handling,crates/cbcli/src/steps/rust24.rs::signals,normal,done,#1902
 secret.set,Interactive secret prompt,crates/cbcli/src/steps/rust04.rs::secret_set,normal,done,#1903

@@ -115,6 +115,17 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     super::said(out, &terms, how)
 }
 
+const UNREADABLE: &str = "error: a saved indie or peer record or setting holds a value careerbrew cannot read; fix it with careerbrew data edit, then run careerbrew doctor\n";
+
+fn answered(out: Option<Outcome>) -> Option<Outcome> {
+    Some(out.unwrap_or_else(|| Outcome {
+        stdout: String::new(),
+        stderr: UNREADABLE.into(),
+        code: 2,
+        emit_event: false,
+    }))
+}
+
 fn handle(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if name == "web.rotate-token" {
         return rotate_token(args, ctx);
@@ -128,27 +139,23 @@ fn handle(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outc
         vault: &vault,
     };
     match name {
-        "peer.experiment" => peer_experiment(args, ctx, &files),
+        // Each handler reads all it needs before its first write, so what it
+        // cannot read is an answer, not a handover.
+        "peer.experiment" => answered(peer_experiment(args, ctx, &files)),
         "changes" => changes(args, ctx, &files, terms),
         _ => {
             files.personal()?;
-            match name {
+            answered(match name {
                 "indie.goal" => indie_goal(args, &files),
                 "indie.income" => indie_income(args, &files),
-                // It writes no record, so what it cannot read is an answer.
-                "indie.bets" => Some(indie_bets(args, &files, terms).unwrap_or_else(|| Outcome {
-                    stdout: String::new(),
-                    stderr: BETS_UNREADABLE.into(),
-                    code: 2,
-                    emit_event: false,
-                })),
+                "indie.bets" => indie_bets(args, &files, terms),
                 "indie.bet" => indie_bet(args, ctx, &files),
                 "indie.decide" => indie_decide(args, ctx, &files),
                 "indie.measure" => indie_measure(args, ctx, &files),
                 "indie.end" => indie_end(args, ctx, &files),
                 "indie.scan" => indie_scan(args, ctx, &files),
-                _ => None,
-            }
+                _ => return None,
+            })
         }
     }
 }
@@ -877,8 +884,6 @@ struct BetRow {
     status: String,
     last_read_day: Option<String>,
 }
-
-const BETS_UNREADABLE: &str = "error: indie/bets.yaml or indie/measures.jsonl holds a value careerbrew cannot read; fix it with careerbrew data edit (breaks US-112)\n";
 
 fn indie_bets(args: &Parsed, files: &Files, terms: &[String]) -> Option<Outcome> {
     let rows = files.readings()?;
