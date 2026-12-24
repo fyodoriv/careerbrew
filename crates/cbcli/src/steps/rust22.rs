@@ -578,7 +578,7 @@ fn pinned_ok(text: &str) -> bool {
 /// None for the wall clock or a `timezone` setting the crates could read
 /// another way.
 fn pinned_utc(vault: &careerbrew_vault::transfer::Context) -> Option<String> {
-    let pinned = std::env::var("CAREERBREW_NOW").ok()?;
+    let pinned = careerbrew_vault::clock::read().ok()?;
     if !pinned_ok(&pinned) {
         return None;
     }

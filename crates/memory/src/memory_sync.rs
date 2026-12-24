@@ -660,29 +660,16 @@ pub fn local_time(root: &Path, value: &str) -> Option<String> {
 
 fn local_now(root: &Path) -> Result<DateTime<FixedOffset>> {
     let zone = local_zone(root);
-    if let Ok(pinned) = std::env::var("CAREERBREW_NOW") {
-        if !pinned.is_empty() {
-            // Python calendar.now returns an aware pinned value unchanged; only
-            // a naive value receives the current local zone.
-            // Python also reads an aware time without seconds.
-            if let Ok(aware) = DateTime::parse_from_rfc3339(&pinned)
-                .or_else(|_| DateTime::parse_from_str(&pinned, "%Y-%m-%dT%H:%M%:z"))
-            {
-                return Ok(aware);
-            }
-            for format in [
-                "%Y-%m-%dT%H:%M:%S%.f",
-                "%Y-%m-%d %H:%M:%S%.f",
-                "%Y-%m-%dT%H:%M",
-                "%Y-%m-%d %H:%M",
-            ] {
-                if let Ok(naive) = chrono::NaiveDateTime::parse_from_str(&pinned, format) {
-                    return local_naive(zone, naive)
-                        .ok_or_else(|| error("ValueError", "invalid CAREERBREW_NOW"));
-                }
-            }
-            return Err(error("ValueError", "invalid CAREERBREW_NOW"));
+    if let Some(pinned) = careerbrew_vault::clock::text() {
+        // Python calendar.now returns an aware pinned value unchanged; only
+        // a naive value receives the current local zone.
+        let invalid = || error("ValueError", "invalid CAREERBREW_NOW");
+        let (naive, offset) = careerbrew_vault::clock::parse(&pinned).map_err(|_| invalid())?;
+        return match offset {
+            Some(offset) => offset.from_local_datetime(&naive).single(),
+            None => local_naive(zone, naive),
         }
+        .ok_or_else(invalid);
     }
     Ok(chrono::Utc::now().with_timezone(&zone).fixed_offset())
 }

@@ -196,17 +196,10 @@ pub fn local_zone() -> chrono_tz::Tz {
 }
 
 pub fn now() -> DateTime<FixedOffset> {
-    std::env::var("CAREERBREW_NOW")
-        .ok()
-        .and_then(|value| {
-            DateTime::parse_from_rfc3339(&value).ok().or_else(|| {
-                chrono::NaiveDateTime::parse_from_str(&value, "%Y-%m-%dT%H:%M:%S%.f")
-                    .or_else(|_| chrono::NaiveDateTime::parse_from_str(&value, "%Y-%m-%dT%H:%M"))
-                    .ok()
-                    .and_then(|naive| {
-                        careerbrew_memory::memory_sync::local_naive(local_zone(), naive)
-                    })
-            })
+    careerbrew_vault::clock::pinned()
+        .and_then(|(naive, offset)| match offset {
+            Some(offset) => naive.and_local_timezone(offset).single(),
+            None => careerbrew_memory::memory_sync::local_naive(local_zone(), naive),
         })
         .unwrap_or_else(|| Utc::now().with_timezone(&local_zone()).fixed_offset())
 }

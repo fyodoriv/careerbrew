@@ -180,15 +180,15 @@ pub fn settings() -> Result<Value> {
 /// `calendar.now()`: the pinned clock (`CAREERBREW_NOW`), its zone kept; a
 /// pinned time with no offset is in the local zone.
 pub fn now() -> Result<chrono::DateTime<chrono::FixedOffset>> {
-    match std::env::var("CAREERBREW_NOW") {
-        Ok(pinned) if !pinned.is_empty() => {
+    match careerbrew_vault::clock::text() {
+        Some(pinned) => {
             let (naive, offset) = when::parse(&pinned).map_err(Error::value)?;
             Ok(match offset {
                 Some(offset) => when::fixed(naive, offset),
                 None => when::attach(naive, when::local_tz()?),
             })
         }
-        _ => Ok(chrono::Utc::now()
+        None => Ok(chrono::Utc::now()
             .with_timezone(&when::local_tz()?)
             .fixed_offset()),
     }

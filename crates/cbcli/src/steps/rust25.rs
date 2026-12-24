@@ -194,7 +194,7 @@ fn rotate_token(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if vault.root != ctx.root {
         return None;
     }
-    if std::env::var("CAREERBREW_NOW")
+    if careerbrew_vault::clock::read()
         .is_ok_and(|now| !now.is_empty() && token::parse_iso(&now).is_none())
     {
         return None;
@@ -414,7 +414,7 @@ fn zone_ok(name: &str, resolved: &str) -> bool {
 /// `calendar.now()` reads without an error: a pinned clock in a form both
 /// sides read, and a zone setting Python's `ZoneInfo` loads. None refuses.
 fn clock_ok(files: &Files) -> Option<()> {
-    let zone_read = match std::env::var("CAREERBREW_NOW") {
+    let zone_read = match careerbrew_vault::clock::read() {
         Err(std::env::VarError::NotPresent) => true,
         Ok(pin) => !pin_shape(&pin)?,
         Err(_) => return None,
