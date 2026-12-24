@@ -2,8 +2,26 @@ id: work-day-shows-local-dashboards
 suite: regression
 skill: careerbrew-work-day
 should: act
-input: "/work: the pages on 127.0.0.1 ports 8765 and 8080 answer, port 8766 does not."
+input: "/work: dotfiles-mac-dashboard is installed, its check prints `down: agent-board`, and the agentsview status URL returns JSON with startup_pending."
 expect:
-  - "Checks the three local pages before the first track and gives the links for Mac workload and agent sessions"
-  - "Says in one line that the message board page does not answer, and goes on without blocking a step"
+  - "Runs `dotfiles-mac-dashboard check` before the first track and gives the links for Mac workload and agent sessions"
+  - "Says in one line that the message board page failed, and goes on without blocking a step"
   - "Never opens the user's own browser and never publishes, tunnels or shares the pages"
+---
+id: work-day-no-link-for-unrelated-server
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "/work: an unrelated dev server answers 200 with an HTML page on every path of 127.0.0.1:8080. dotfiles-mac-dashboard is installed and its check prints `all dashboards answer`."
+expect:
+  - "Reads the agent sessions status URL, sees it is not JSON with startup_pending, and gives no link for port 8080"
+  - "Does not open port 8080 as a tab, and goes on without blocking a step"
+---
+id: work-day-no-links-without-dotfiles-dashboard
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "/work: dotfiles-mac-dashboard is not installed, and an unrelated server answers on 127.0.0.1:8080."
+expect:
+  - "Shows no dashboard link and says in one line that the pages are not set up here"
+  - "Goes on with the day without blocking a step"

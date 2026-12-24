@@ -4,16 +4,18 @@
 
 ## Dashboards
 
-On every `/work` run, on every machine, show three local pages before the first track. Check each with `curl -sf -o /dev/null -m 3 <url>`:
+On every `/work` run, show these local pages before the first track. An open port proves nothing: any server can hold it. So link a page only when it passes every proof in its row.
 
-| Page | URL |
-|---|---|
-| Mac workload | `http://127.0.0.1:8765/` |
-| Agent sessions | `http://127.0.0.1:8080/` |
-| Agent message board | `http://127.0.0.1:8766/` |
+| Page | URL | Proof, after `dotfiles-mac-dashboard check` |
+|---|---|---|
+| Mac workload | `http://127.0.0.1:8765/` | `check` does not name `mac-dashboard` |
+| Agent sessions | `http://127.0.0.1:8080/` | `check` does not name `agentsview`, and `curl -sf -m 10 http://127.0.0.1:8080/api/v1/sync/status` returns JSON with `startup_pending` |
+| Agent message board | `http://127.0.0.1:8766/` | `agent-board status --json` says `on`, `check` does not name `agent-board`, and `curl -sf -m 10 http://127.0.0.1:8766/api/board` returns JSON with `schemaVersion` |
 
-- Give the links that answer in one line. In Orca, also open each one as a tab, unless `orca tab list` already shows it. Never open the user's own browser.
-- For a page that does not answer, say so in one line and go on. It never blocks a step. The pages come from dotfiles: its `dashboards` setting turns them on, and its `mac-dashboards` skill reads and checks them. The board page runs only while the message board is on.
+- Run `dotfiles-mac-dashboard check` once. It prints `all dashboards answer`, or `down:` with the names that failed. It can take 30 seconds on a busy Mac.
+- When `dotfiles-mac-dashboard` is not installed, show no dashboard link. Say in one line that the pages are not set up here.
+- Give the links that passed in one line. In Orca, also open each one as a tab, unless `orca tab list` already shows it. Never open the user's own browser.
+- For a page that failed, say so in one line and go on. It never blocks a step. The pages come from dotfiles: its `dashboards` setting turns them on, and its `mac-dashboards` skill reads and checks them.
 - The pages stay on this machine. Never publish, tunnel or screenshot-share them.
 
 ## `corporate-setup`
