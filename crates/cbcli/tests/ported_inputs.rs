@@ -419,3 +419,32 @@ fn start_asks_the_telemetry_question_as_python_does() {
         }
     }
 }
+
+/// `changes --fetch` with nothing to download is the plain check: the
+/// baseline, the answer and the saved snapshot match Python's.
+#[test]
+fn changes_fetch_with_no_page_to_download_matches_python() {
+    for strategy in [
+        None,
+        Some("{\"tiers\": {\"reach\": [{\"company\": \"Canary Co\"}]}}"),
+    ] {
+        let files: &'static [(&'static str, &'static str)] = match strategy {
+            None => &[PLAIN, ZONE],
+            Some(_) => &[
+                PLAIN,
+                ZONE,
+                (
+                    "jobs/strategy.json",
+                    "{\"tiers\": {\"reach\": [{\"company\": \"Canary Co\"}]}}",
+                ),
+            ],
+        };
+        let mut h = prepare_setup(&Setup {
+            id: "handover-changes-fetch",
+            cli: &[],
+            files,
+        });
+        with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+        assert_same(&h, &["changes", "--fetch"], true, "fetch, nothing to read");
+    }
+}

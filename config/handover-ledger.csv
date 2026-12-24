@@ -72,6 +72,7 @@ backup.restore,"The restore folder already contains files, so choose an empty fo
 cards.*;library.*;drill.*,"The study file has invalid data or encoding, so check it or recover the last good copy.",crates/cbcli/src/steps/rust20.rs::run,rare,refuse,
 cards.next;cards.grade;cards.add;cards.stats;cards.unsuspend;cards.explain-queue;library.list;library.show;drill.list;drill.next;cards.review,"Valid deck, queue or library entries supplied by user content and plugins outside native reader",crates/cbcli/src/steps/rust20.rs::run,normal,port,#1836
 cards.publish,Confirmed public deck publication,crates/cbcli/src/steps/rust24.rs::run,normal,port,#1836
+changes,"A fetch request with no saved strategy company that has a source page",crates/cbcli/src/steps/rust25.rs::no_page_to_fetch,normal,done,#1939
 changes,"Remote fetch, plugin changes or a full promotion replan",crates/cbcli/src/steps/rust25.rs::run,normal,port,#1835
 checkup,"Interpreter architecture, missing storage key or unavailable plugin command blocks setup",crates/cbcli/src/steps/rust28a_checkup.rs::run,state,done,#1939
 checkup,Online checkup with configured sources or plugin commands,crates/cbcli/src/steps/rust28a_checkup.rs::run,normal,done,#1939
