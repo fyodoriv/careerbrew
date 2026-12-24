@@ -57,6 +57,11 @@ const MENTIONS: &[(&str, &str)] = &[
         "crates/cbcli/tests/fixtures/web_indie_board.json",
         "TASKS.md",
     ),
+    // Recorded web answers for a made-up home's own checkout.
+    (
+        "crates/cbcli/tests/fixtures/web_indie_active.json",
+        "TASKS.md",
+    ),
     // The retired learnings script's recorded output.
     (
         "xtask/tests/fixtures/oracle/learnings_table.json",

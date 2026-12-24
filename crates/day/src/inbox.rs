@@ -1806,8 +1806,9 @@ impl<'s> Plan<'s> {
             .filter(|value| matches!(value, Canon::Map(_)))
             .ok_or_else(refused)?;
         let path = self.root.join(FEED_RULES);
+        // The Inbox lock already keeps a second rule writer out. Python locks
+        // no rules file, so this leaves no new lock file.
         self.lock(feed::feed_dir(&self.root).join(".lock"))?;
-        self.lock(careerbrew_vault::lock::lock_path(&path))?;
         let old = self
             .store
             .read_text(&path, Some(""), false)
