@@ -203,11 +203,14 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
             } else {
                 modes.join(format!("{mode}.md"))
             };
-            if !path.is_file() {
-                return None;
-            }
             if !mark()? {
                 return error("could not write the career-ops data marker");
+            }
+            if !path.is_file() {
+                return error(&format!(
+                    "{} is missing; run `careerbrew ops install`",
+                    path.display()
+                ));
             }
             Some(out(
                 format!("{}\n{}", path.display(), super::say_text(&hint, terms)),
