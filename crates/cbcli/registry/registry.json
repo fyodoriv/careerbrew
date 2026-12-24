@@ -2,7 +2,7 @@
  "meta": {
   "python": "3.12",
   "columns": 80,
-  "rows": 285,
+  "rows": 286,
   "list_options": {
    "jobs.profession": {
     "meaning": "append",
@@ -2316,6 +2316,27 @@
      "many": false,
      "help": "",
      "default": 90
+    }
+   ],
+   "ui": true,
+   "terminal_only": null,
+   "confirm": null,
+   "agent_note": null
+  },
+  {
+   "name": "goals.remove",
+   "command": "careerbrew goals remove",
+   "help": "remove a goal; today re-plans at once",
+   "args": [
+    {
+     "name": "goal",
+     "flag": null,
+     "kind": "text",
+     "choices": null,
+     "required": true,
+     "many": false,
+     "help": "the goal's title or id",
+     "default": null
     }
    ],
    "ui": true,
@@ -10610,9 +10631,10 @@
   "learn tour add": "usage: careerbrew learn tour add [-h] [--consume] project name file\n\npositional arguments:\n  project\n  name\n  file\n\noptions:\n  -h, --help  show this help message and exit\n  --consume   delete the file once it is stored\n",
   "learn tour approve": "usage: careerbrew learn tour approve [-h] --by BY project name\n\npositional arguments:\n  project\n  name\n\noptions:\n  -h, --help  show this help message and exit\n  --by BY     who reviewed it\n",
   "learn tour export": "usage: careerbrew learn tour export [-h] project name\n\npositional arguments:\n  project\n  name\n\noptions:\n  -h, --help  show this help message and exit\n",
-  "goals": "usage: careerbrew goals [-h] {show,set,add-long-term} ...\n\npositional arguments:\n  {show,set,add-long-term}\n    show                your goals and what they focus on\n    set                 set the upcoming goal; today re-plans at once\n    add-long-term       add a long-term goal\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "goals": "usage: careerbrew goals [-h] {show,set,remove,add-long-term} ...\n\npositional arguments:\n  {show,set,remove,add-long-term}\n    show                your goals and what they focus on\n    set                 set the upcoming goal; today re-plans at once\n    remove              remove a goal; today re-plans at once\n    add-long-term       add a long-term goal\n\noptions:\n  -h, --help            show this help message and exit\n",
   "goals show": "usage: careerbrew goals show [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
   "goals set": "usage: careerbrew goals set [-h]\n                            [--kind {interview,learn,job-search,promotion,custom,grow}]\n                            [--date DATE] [--company COMPANY]\n                            [--topics TOPICS] [--minutes MINUTES]\n                            title\n\npositional arguments:\n  title\n\noptions:\n  -h, --help            show this help message and exit\n  --kind {interview,learn,job-search,promotion,custom,grow}\n  --date DATE\n  --company COMPANY\n  --topics TOPICS\n  --minutes MINUTES\n",
+  "goals remove": "usage: careerbrew goals remove [-h] goal\n\npositional arguments:\n  goal        the goal's title or id\n\noptions:\n  -h, --help  show this help message and exit\n",
   "goals add-long-term": "usage: careerbrew goals add-long-term [-h] [--by BY] text\n\npositional arguments:\n  text\n\noptions:\n  -h, --help  show this help message and exit\n  --by BY\n",
   "approvals": "usage: careerbrew approvals [-h] {request,list,guidance,show,decide} ...\n\npositional arguments:\n  {request,list,guidance,show,decide}\n    request             (for agents) ask the owner to approve an action\n    list                recent approval requests\n    guidance            your notes on past decisions: standing guidance agents\n                        read before they ask again\n    show                one request; exit 0 only when approved\n    decide              approve or reject (owner only)\n\noptions:\n  -h, --help            show this help message and exit\n",
   "approvals request": "usage: careerbrew approvals request [-h] [--detail DETAIL] [--by BY] title\n\npositional arguments:\n  title\n\noptions:\n  -h, --help       show this help message and exit\n  --detail DETAIL\n  --by BY\n",
