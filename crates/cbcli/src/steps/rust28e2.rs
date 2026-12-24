@@ -7,22 +7,13 @@
 //! follows `report.py` (`render`, `summary`, `write`, `_prune`).
 //! `careerbrew_workday` gives the session listing and the open questions.
 //!
-//! The handler refuses (exit 64, and Python runs it) when:
-//! - the redaction terms cannot be read, team settings can affect the
-//!   clock or report, or the data root is not a plain absolute path;
-//! - stdin is a terminal on the stdin form (the console script reads a
-//!   piped stdin first and hands it to Python on a refusal);
-//! - the host document holds a form Python's `json` module could read
-//!   differently: a raw control character, a surrogate escape, a duplicate
-//!   key, a malformed number, or a control character in a string;
-//! - an unknown key is not plain ASCII (its `repr` goes into the error);
-//! - a careerbrew session row or question record has a value of an
-//!   unexpected type, or a run page summary reads differently;
-//! - the `run_pages` setting is not a boolean.
+//! Every input ends here. Python's answer is matched for piped input of any
+//! line ending, escaped emoji and `messages`. A damaged or hand-typed input,
+//! file or machine state gets one sentence and exit 1 or 2.
 //!
 //! `metrics weekly` stays on Python: its `collect` runs `review.run`, whose
 //! twenty metrics read the job, tutor and interview data.
-use super::rust16::{pin_clock, Value};
+use super::rust16::{pin_clock, pin_local_clock, zone_settings, Value};
 use super::unowned::{summaries, Summary};
 use super::Ctx;
 use crate::args::Parsed;
@@ -30,8 +21,8 @@ use crate::registry::Json;
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
-use std::io::{IsTerminal, Read, Write};
-use std::path::Path;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
 
 /// The route keys this module serves. Each one must be routed `native` in
 /// `config/native-routes.txt` and have a parity case in
@@ -45,17 +36,26 @@ pub const STEP: super::Step = super::Step {
     run,
 };
 
-/// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
+/// Python's refusals this module cannot word the same way.
+pub const PAGE_REFUSED: &str = "The sessions page cannot be built or saved, so check settings.yaml, the day folder, out/reports and installed plugins with careerbrew data show.";
+const ODD_INPUT: &str = "input: holds a control character, a repeated key or an unreadable number, so remove it and retry";
+
+/// Runs one of `COMMANDS`.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if name != "day.sessions-page" {
+        return None;
+    }
+    page_command(args, ctx).or_else(|| out(format!("error: {PAGE_REFUSED}\n"), 1))
+}
+
+fn page_command(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let renders_page = !args.flag("show_url") && args.text("save_url").is_none_or(str::is_empty);
-    if !plain_root(&ctx.root) || (renders_page && ctx.team_defaults_present()) {
+    // Team layers hold no clock or report key, so only unreadable ones stop.
+    if !ctx.root.is_absolute() || (renders_page && ctx.team_layers().is_none()) {
         return None;
     }
     let terms = ctx.say_terms()?;
-    match name {
-        "day.sessions-page" => sessions_page(args, ctx, &terms),
-        _ => None,
-    }
+    sessions_page(args, ctx, &terms)
 }
 
 const MAX_INPUT: usize = 1_000_000;
@@ -88,19 +88,6 @@ fn out(stdout: String, code: i32) -> Option<Outcome> {
     })
 }
 
-/// A data root Python's `Path` prints the same way.
-fn plain_root(root: &Path) -> bool {
-    let Some(text) = root.to_str() else {
-        return false;
-    };
-    root.is_absolute()
-        && text.len() > 1
-        && !text.ends_with('/')
-        && !text.contains("//")
-        && !text.contains("/./")
-        && !text.ends_with("/.")
-}
-
 fn vault_context() -> Option<Context> {
     if std::env::var("HOME").map_or(true, |home| home.is_empty()) {
         return None;
@@ -131,22 +118,36 @@ fn odd_char(c: char) -> bool {
     (c < ' ' && !matches!(c, '\t' | '\n' | '\r' | '\0')) || ('\u{7f}'..='\u{9f}').contains(&c)
 }
 
+/// Python reads a pin such as `2026-11-29T10:00+00:00`; the shared clock
+/// readers want its seconds.
+fn add_pin_seconds() {
+    let Ok(pin) = std::env::var("CAREERBREW_NOW") else {
+        return;
+    };
+    if pin.len() == 22 && pin.is_ascii() && matches!(pin.as_bytes()[16], b'+' | b'-') {
+        std::env::set_var("CAREERBREW_NOW", format!("{}:00{}", &pin[..16], &pin[16..]));
+    }
+}
+
 // ---------- the three forms ----------
 
 fn sessions_page(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
-    let root = ctx.root.as_path();
-    let settings = pin_clock(root)?;
+    let root: PathBuf = ctx.root.components().collect();
+    let root = root.as_path();
+    add_pin_seconds();
+    // `pin_clock` stops on a clock-change day; the local pin covers that day.
+    let settings = match pin_clock(root) {
+        Some(settings) => settings,
+        None => {
+            pin_local_clock(root)?;
+            zone_settings(root)?
+        }
+    };
     let day = careerbrew_workday::today().format("%Y-%m-%d").to_string();
     let say = |text: &str| super::say_text(text, terms);
     let save = args.text("save_url").unwrap_or("");
     if !save.is_empty() {
-        if save
-            .chars()
-            .any(|c| c < ' ' || !c.is_ascii() || c == '\u{7f}')
-        {
-            return None;
-        }
-        if !url_ok(save) {
+        if save.chars().any(char::is_control) || !url_ok(save) {
             return out(
                 say("error: artifact URL: must be an https:// link without spaces (US-115)"),
                 2,
@@ -182,9 +183,6 @@ fn sessions_page(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> 
         Some(value) if value.is_null() => return None,
         Some(value) => value.as_bool()?,
     };
-    if std::io::stdin().is_terminal() {
-        return None;
-    }
     let mut bytes = Vec::new();
     std::io::stdin().read_to_end(&mut bytes).ok()?;
     let text = String::from_utf8(bytes).ok()?;
@@ -309,11 +307,11 @@ struct Host {
     sessions: Vec<HostSession>,
     merged: Vec<Merged>,
     decisions: Vec<String>,
+    messages: Vec<[String; 4]>,
 }
 
-/// True when every number token is one Python reads the way this reader
-/// does, every string escape is plain, and no string holds a raw control
-/// character. Python reports the others as "not valid JSON"; they refuse.
+/// True when every string escape is plain and no string holds a raw control
+/// character. Python reports the others as "not valid JSON".
 fn plain_json(text: &str) -> bool {
     let b = text.as_bytes();
     let mut i = 0;
@@ -331,11 +329,6 @@ fn plain_json(text: &str) -> bool {
                             return false;
                         };
                         if !hex.iter().all(u8::is_ascii_hexdigit) {
-                            return false;
-                        }
-                        let code = u32::from_str_radix(std::str::from_utf8(hex).unwrap_or("x"), 16)
-                            .unwrap_or(0xd800);
-                        if (0xd800..=0xdfff).contains(&code) {
                             return false;
                         }
                         i += 6;
@@ -493,25 +486,21 @@ fn parse(text: &str) -> Option<Checked<Host>> {
     if text.chars().count() > MAX_INPUT {
         return Some(Err(format!("input: larger than {MAX_INPUT} characters")));
     }
-    if text.contains('\r') {
-        // Python's text stdin turns `\r\n` into `\n` before it counts.
-        return None;
-    }
     if text
         .bytes()
         .all(|b| matches!(b, b' ' | b'\t' | b'\n' | b'\r'))
     {
         return Some(Err("input: not valid JSON".into()));
     }
+    let invalid = || Some(Err("input: not valid JSON".into()));
     if !plain_json(text) {
-        return None;
+        return invalid();
     }
-    let doc = crate::registry::parse(text).ok()?;
+    let Ok(doc) = crate::registry::parse(text) else {
+        return invalid();
+    };
     if !plain_value(&doc) {
-        return None;
-    }
-    if doc.get("messages").is_some() {
-        return None;
+        return Some(Err(ODD_INPUT.into()));
     }
     parse_doc(&doc)
 }
@@ -520,7 +509,7 @@ fn parse_doc(doc: &Json) -> Option<Checked<Host>> {
     let pairs = match host_obj(
         "input",
         doc,
-        &["sessions", "merged", "decisions"],
+        &["sessions", "merged", "decisions", "messages"],
         &["sessions"],
     )? {
         Ok(pairs) => pairs,
@@ -530,6 +519,7 @@ fn parse_doc(doc: &Json) -> Option<Checked<Host>> {
         sessions: Vec::new(),
         merged: Vec::new(),
         decisions: Vec::new(),
+        messages: Vec::new(),
     };
     let list = match host_list("sessions", get(pairs, "sessions")?) {
         Ok(list) => list,
@@ -648,6 +638,31 @@ fn parse_doc(doc: &Json) -> Option<Checked<Host>> {
         }
         host.decisions.push(d);
     }
+    let list = match host_list("messages", get(pairs, "messages").unwrap_or(&none)) {
+        Ok(list) => list,
+        Err(e) => return Some(Err(e)),
+    };
+    for (n, m) in list.iter().enumerate() {
+        let w = format!("messages[{n}]");
+        let keys = ["from", "to", "sent", "read"];
+        let m = match host_obj(&w, m, &keys, &keys[..3])? {
+            Ok(m) => m,
+            Err(e) => return Some(Err(e)),
+        };
+        let empty = Json::Str(String::new());
+        let row = [("from", 80), ("to", 80), ("sent", 40), ("read", 40)]
+            .map(|(k, limit)| host_text(&format!("{w}.{k}"), get(m, k).unwrap_or(&empty), limit));
+        let [from, to, sent, read] = match row {
+            [Ok(a), Ok(b), Ok(c), Ok(d)] => [a, b, c, d],
+            row => return row.into_iter().find_map(Result::err).map(Err),
+        };
+        if !id_ok(&from) || !id_ok(&to) || sent.trim().is_empty() {
+            return Some(Err(format!(
+                "{w}: needs sender and recipient session ids and a sent time"
+            )));
+        }
+        host.messages.push([from, to, sent, read]);
+    }
     Some(Ok(host))
 }
 
@@ -679,6 +694,7 @@ struct Model {
     asks: Vec<Ask>,
     merged: Vec<Merged>,
     decisions: Vec<String>,
+    messages: Vec<[String; 4]>,
     counts: [usize; 4],
 }
 
@@ -828,6 +844,7 @@ fn build(host: &Host, rows: &[Value], open_q: &[Value]) -> Option<Model> {
             })
             .collect(),
         decisions: host.decisions.clone(),
+        messages: host.messages.clone(),
         counts,
     })
 }
@@ -1066,6 +1083,27 @@ fn day_sessions(model: &Model, day: &str, before: Option<i64>) -> Page {
         foot: done_foot,
         empty: "No feat, fix or perf PR merged today.",
     });
+    if !model.messages.is_empty() {
+        tables.push(Table {
+            title: "Session messages",
+            headers: &["From", "To", "Sent", "Read"],
+            rows: model
+                .messages
+                .iter()
+                .map(|[from, to, sent, read]| {
+                    let read = if read.is_empty() { "Unread" } else { read };
+                    vec![
+                        t(from.clone()),
+                        t(to.clone()),
+                        t(sent.clone()),
+                        t(read.to_owned()),
+                    ]
+                })
+                .collect(),
+            foot: Vec::new(),
+            empty: "",
+        });
+    }
     tables.push(Table {
         title: "Decisions",
         headers: &["Decision"],

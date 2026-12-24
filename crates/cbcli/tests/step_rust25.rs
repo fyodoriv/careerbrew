@@ -2764,13 +2764,14 @@ fn review_hides_a_plugin_term_in_the_output_and_keeps_it_on_the_page() {
 }
 
 #[test]
-fn weekly_metrics_defer_before_writing_when_a_plugin_term_is_in_the_note() {
+fn weekly_metrics_hide_a_plugin_term_in_the_note() {
     strict(NOW);
     let h = prepare_setup(&Setup {
         id: "weekly-plugin-term",
         cli: &[],
         files: &[
             PLAIN,
+            SHARE_ID,
             DEMO_LOCK,
             DEMO_MANIFEST,
             ("plugins/demo/terms.txt", "nothing\n"),
@@ -2780,9 +2781,33 @@ fn weekly_metrics_defer_before_writing_when_a_plugin_term_is_in_the_note() {
         &["metrics", "weekly"][..],
         &["metrics", "weekly", "--dry-run"],
     ] {
-        common::assert_refused_unwritten(&h, args, "a plugin term in the note");
-        assert!(!h.data.join("metrics-share.json").exists());
+        assert_same(&h, args, true, "a plugin term in the note");
     }
+}
+
+/// A review that cannot be measured leaves `keep_share` out, as Python's
+/// `except` does; the report is still written.
+#[test]
+fn weekly_metrics_skip_a_review_that_cannot_be_measured() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "weekly-bad-review",
+        cli: &[],
+        files: &[
+            PLAIN,
+            SHARE_ID,
+            (
+                "tutor/attempts.jsonl",
+                "{\"item\": \"a\", \"score\": 1, \"at\": \"x\"}\n",
+            ),
+        ],
+    });
+    assert_same(
+        &h,
+        &["metrics", "weekly", "--dry-run"],
+        true,
+        "weekly metrics without a review",
+    );
 }
 
 /// The plugin allows sharing, and one evidence row is its own: the review

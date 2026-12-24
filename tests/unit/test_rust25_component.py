@@ -1850,9 +1850,20 @@ def test_the_review_view_answers_and_records_as_python_does(candidate: Path, tmp
     assert [row for row in _done_events(env, web=False) if row["event"] == "review.run"] == ran * 2
 
 
-def test_a_review_rust_cannot_measure_is_forwarded_with_nothing_written(candidate: Path, tmp_path: Path) -> None:
-    """#1280: the gap list stays Python's, and the refusal comes before the row."""
+def test_a_review_with_a_gap_list_answers_as_python_does(candidate: Path, tmp_path: Path) -> None:
+    """#1838: a saved gap list no longer goes to Python."""
     env = _review_home(tmp_path)
     _teach_files(env, {"tutor/gap-items.yaml": "items: []\n"})
+    code = "import sys; from careerbrew import server; sys.stdout.write(server._encode(server.review()).decode())"
+    python = run([sys.executable, "-B", "-c", code], env)
+    assert _review_native(candidate, env) == ("200", python)
+    first, second = _review_rows(env)
+    assert first == second
+
+
+def test_a_review_rust_cannot_measure_is_refused_with_nothing_written(candidate: Path, tmp_path: Path) -> None:
+    """#1280: a metric value Rust does not read stops the view before the row."""
+    env = _review_home(tmp_path)
+    _teach_files(env, {"metrics.jsonl": '{"metric": "promo_coverage", "value": true, "at": "2026-11-19T09:00:00+00:00"}\n'})
     assert _review_native(candidate, env)[0] != "200"
     assert _review_rows(env) == []
