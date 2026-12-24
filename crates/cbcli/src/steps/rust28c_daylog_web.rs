@@ -168,6 +168,7 @@ pub(super) fn ready(ctx: &Ctx, vault: &Context) -> Option<DecisionCalendar> {
     let wall = super::wall_now(ctx)?;
     let mut plan = DayPlan::new(wall);
     plan.remote_calendars = true;
+    plan.outlook_refresh_started = Some(Default::default());
     let calendar = careerbrew_day::loader::calendar(&ctx.root, &vault.store(), &plan)?;
     let snapshot = DecisionCalendar { wall, calendar };
     run(true, true, snapshot.preview())?;

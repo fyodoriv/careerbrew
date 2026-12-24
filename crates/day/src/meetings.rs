@@ -285,11 +285,11 @@ pub fn load(
             Source::Graph(row) => {
                 let device = device(&row);
                 if device {
-                    // Refresh may replace the credential. A later view failure
-                    // cannot restart this request in Python.
-                    careerbrew_vault::write_mark::mark();
-                    if let Some(started) = refresh_started {
-                        started.store(true, Ordering::Relaxed);
+                    // A refresh can rotate the credential before the calendar
+                    // responds.
+                    match refresh_started {
+                        Some(started) => started.store(true, Ordering::Relaxed),
+                        None => careerbrew_vault::write_mark::mark(),
                     }
                 }
                 let cfg = careerbrew_setup::value::from_canon(&Canon::Map(row));
