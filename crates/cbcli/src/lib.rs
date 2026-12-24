@@ -323,32 +323,10 @@ pub fn command_name(args: &[String]) -> Option<&'static str> {
 
 /// Validate a saved measurement against the action registry without dispatching it.
 pub fn check_measurement_argv(argv: &[String]) -> Option<bool> {
-    let registry = registry::Registry::load().ok()?;
-    let (row, words) = registry
-        .rows
-        .iter()
-        .filter_map(|row| {
-            let path = row
-                .get("command")?
-                .as_str()?
-                .strip_prefix("careerbrew ")?
-                .split_whitespace();
-            let words = path.clone().count();
-            (words <= argv.len() && path.eq(argv[..words].iter().map(String::as_str)))
-                .then_some((row, words))
-        })
-        .max_by_key(|(_, words)| *words)?;
-    let name = row.get("name")?.as_str()?;
-    let args = &argv[words..];
-    if name != "ops.run"
-        && args
-            .iter()
-            .take_while(|word| *word != "--")
-            .any(|word| matches!(word.as_str(), "--help" | "-h"))
-    {
-        return Some(false);
-    }
-    args::parse_measurement(&registry, name, args)
+    Some(args::accepts_measurement(
+        &registry::Registry::load().ok()?,
+        argv,
+    ))
 }
 
 #[cfg(test)]

@@ -281,6 +281,8 @@ __pycache__/
 !/crates/cbcli/src/events.rs
 !/crates/cbcli/src/routed.rs
 !/crates/cbcli/src/args.rs
+!/crates/cbcli/src/args/
+!/crates/cbcli/src/args/measurement.rs
 !/crates/cbcli/src/pyyaml.rs
 !/crates/cbcli/src/steps/
 !/crates/cbcli/tests/
