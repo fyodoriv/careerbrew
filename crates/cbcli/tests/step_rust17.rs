@@ -1686,12 +1686,13 @@ fn learn_replay_check_runs_the_task_command() {
     }
 }
 
-/// With no `--python` and no Python with pytest in the project, `start`
-/// refuses before the clone. `careerbrew-learn` tests which one it picks.
+/// With no `--python` and no Python with pytest in the project, `start` uses
+/// the checkout's, and with none refuses before the clone. `careerbrew-learn`
+/// tests the project's own.
 #[test]
 fn learn_replay_start_without_a_project_python_stops_first() {
     strict(NOW);
-    let home = prepare_setup(&Setup {
+    let mut home = prepare_setup(&Setup {
         id: "replay-python",
         cli: &[LEARN_START],
         files: PLAIN,
@@ -1707,10 +1708,20 @@ fn learn_replay_start_without_a_project_python_stops_first() {
         repo.to_str().unwrap(),
     ];
     let replay = home.data.join("learn/alpha/replay");
+    // An empty value: no checkout Python.
+    with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "");
     let refused = observe(&home, &args, &Side::Native);
     assert_eq!(refused.code, Some(2), "{refused:?}");
     assert!(refused.stdout.contains("--python"), "{}", refused.stdout);
     assert!(!replay.join("7").exists() && !replay.join("7.json").exists());
+
+    // Never run here: `start` only saves the command.
+    with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/bin/sh");
+    let started = observe(&home, &args, &Side::Native);
+    assert_eq!(started.code, Some(0), "{started:?}");
+    let task = std::fs::read_to_string(replay.join("7.json")).unwrap();
+    let task: serde_json::Value = serde_json::from_str(&task).unwrap();
+    assert_eq!(task["cmd"][0], "/bin/sh");
 }
 
 /// The PR's tests never see the owner's data folder or key path, and get no

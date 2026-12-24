@@ -137,7 +137,7 @@ fn subscribed(
     if network.proxied(&host) {
         return None;
     }
-    Some(match network.get_bytes(&url, allowed) {
+    Some(match network.get_calendar(&url, allowed) {
         Ok(bytes) => Ok(String::from_utf8_lossy(&bytes).into_owned()),
         // `urllib` raises URLError for a host it cannot reach.
         Err(error) if error.class == "OSError" => Err("URLError"),
@@ -328,6 +328,15 @@ pub fn load(
             _ => return None,
         }
     }
+    // A feed the parser refuses hands over before a token refresh writes.
+    for source in &sources {
+        if let Source::Ics(text) = source {
+            for day in days.clone() {
+                let date = date_of(day)?;
+                calendar::parse_ics(text, date, zone, &[]).ok()?;
+            }
+        }
+    }
     enum CalendarFeed {
         Ics(String),
         Note(String),
@@ -362,9 +371,8 @@ pub fn load(
             }
         }
     }
-    let epoch = chrono::NaiveDate::from_ymd_opt(1970, 1, 1)?;
     for day in days {
-        let date = epoch.checked_add_signed(chrono::Duration::days(day))?;
+        let date = date_of(day)?;
         let mut meetings = Vec::new();
         let mut errors = Vec::new();
         for source in &calendars {
@@ -420,6 +428,11 @@ pub fn load(
     Some(out)
 }
 
+/// The date `day` days after 1970-01-01.
+fn date_of(day: i64) -> Option<chrono::NaiveDate> {
+    chrono::NaiveDate::from_ymd_opt(1970, 1, 1)?.checked_add_signed(chrono::Duration::days(day))
+}
+
 fn graph_error(error: careerbrew_sources::SourceError) -> String {
     if error.class == "ReconnectNeeded" {
         RECONNECT.into()
@@ -455,5 +468,40 @@ mod tests {
         assert!(plain_ics(&with("SUMMARY:Synthetic\\, review")));
         assert!(plain_ics(&with("SUMMARY:Synthetic\r\n \\n review")));
         assert!(!plain_ics("\u{feff}BEGIN:VCALENDAR"));
+    }
+
+    #[test]
+    fn a_refused_feed_hands_over_before_a_token_refresh() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let feed = root.join("work.ics");
+        std::fs::write(
+            &feed,
+            "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID=Eastern Standard Time:20261130T100000\r\nDTEND;TZID=Eastern Standard Time:20261130T110000\r\nSUMMARY:Synthetic\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+        )
+        .unwrap();
+        std::fs::create_dir(root.join("day")).unwrap();
+        std::fs::write(
+            root.join(FILE),
+            format!(
+                "calendars:\n- {{kind: ics, path: '{}'}}\n- {{kind: graph, auth: device, token: 'env:SYNTH_UNSET_TOKEN'}}\n",
+                feed.display()
+            ),
+        )
+        .unwrap();
+        let keys = |_| unreachable!("plain files need no key");
+        let store = Store::new(root, false, &keys);
+        let started = AtomicBool::new(false);
+        let loaded = load(
+            &store,
+            root,
+            root,
+            "UTC",
+            20787..20788,
+            Some(Vec::new()),
+            Some(&started),
+        );
+        assert!(loaded.is_none());
+        assert!(!started.load(Ordering::Relaxed));
     }
 }
