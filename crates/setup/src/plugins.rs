@@ -1232,7 +1232,8 @@ fn write_metadata(
     result
 }
 
-fn resource_ids(manifest: &Value, root: &Path) -> Result<BTreeSet<String>> {
+/// Resource IDs used by the plugin installer to detect overlapping ladders.
+pub fn resource_ids(manifest: &Value, root: &Path) -> Result<BTreeSet<String>> {
     let mut ids = BTreeSet::new();
     let Some(paths) = value::get(manifest, "provides")
         .and_then(Value::as_object)
@@ -1249,7 +1250,7 @@ fn resource_ids(manifest: &Value, root: &Path) -> Result<BTreeSet<String>> {
                 let ladder = value::from_canon(&context()?.store().read_yaml(
                     &path,
                     careerbrew_vault::canon::Canon::Map(Vec::new()),
-                    true,
+                    false,
                 )?);
                 let id = value::get(&ladder, "id")
                     .and_then(Value::as_str)

@@ -12303,6 +12303,7 @@ Adding a command plugin keeps the command sources of earlier plugins and checks 
 The same deployment checks apply when installing or refreshing a command plugin from a supported Git checkout.
 Removing a command plugin refreshes the managed fragment and keeps its local source.
 A local extension refreshes after its base and sees the settings saved by earlier installs in that refresh.
+Install and refresh check for conflicting ladder IDs across the installed plugins.
 Updating a signed release preserves other installed plugins and stops if its installed copy has local changes.
 It checks configured clients against the deployer's report when clients are present.
 The evidence mover saves private records first, updates the shared local evidence file and reinstalls that copy.

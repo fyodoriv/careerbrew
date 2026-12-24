@@ -751,6 +751,31 @@ fn plugin_add_copies_a_colon_in_a_local_folder_without_running_git() {
 }
 
 #[test]
+fn local_plugins_with_distinct_ladder_ids_install_and_refresh() {
+    let h = home();
+    install_acme(
+        &h,
+        "provides: {ladders: ladder.yaml}\n",
+        &[("ladder.yaml", "id: base-ladder\n")],
+    );
+    let saved = h._dir.path().join("snap");
+    std::fs::write(saved.join("data/.plaintext"), "").unwrap();
+    let folder = saved.join("home").join("second-ladder-plugin");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("careerbrew-plugin.yaml"),
+        "name: second-ladder-plugin\nversion: '1'\nprovides: {ladders: ladder.yaml}\n",
+    )
+    .unwrap();
+    std::fs::write(folder.join("ladder.yaml"), "id: second-ladder\n").unwrap();
+    let source = h.home.join("second-ladder-plugin");
+    let args = ["plugin", "add", source.to_str().unwrap()];
+    assert_same(&h, &args, true, "distinct plugin ladders");
+    prepare(&h, &args);
+    assert_same(&h, &["plugin", "refresh"], true, "refresh distinct ladders");
+}
+
+#[test]
 fn adding_an_extension_keeps_its_base_and_inherits_a_replaceable_default() {
     let h = home();
     install_acme(&h, "settings_defaults: {ladder: base-ladder}\n", &[]);

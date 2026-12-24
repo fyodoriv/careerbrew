@@ -448,17 +448,27 @@ impl Prepared {
         Ok(())
     }
 
+    fn check_ladder_ids(&self, installed: &[Installed]) -> Option<()> {
+        let mine = plugins::resource_ids(&self.manifest, &self.source).ok()?;
+        if mine.is_empty() {
+            return Some(());
+        }
+        for other in installed.iter().filter(|other| other.name != self.name) {
+            let ids = plugins::resource_ids(&other.manifest, &other.root).ok()?;
+            if !mine.is_disjoint(&ids) {
+                return None;
+            }
+        }
+        Some(())
+    }
+
     pub(super) fn with_installed(
         mut self,
         ctx: &Ctx,
         store: &Store,
         installed: InstalledState,
     ) -> Option<Self> {
-        if !installed.plugins.is_empty()
-            && value::bool_value(self.manifest.get("provides").and_then(|v| v.get("ladders")))
-        {
-            return None;
-        }
+        self.check_ladder_ids(&installed.plugins)?;
         if let Some(base) = self
             .manifest
             .get("extends")
@@ -984,9 +994,7 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
             Some((&name, first)),
             SourceMode::LocalAdd,
         )?;
-        if value::bool_value(plan.manifest.get("provides").and_then(|v| v.get("ladders"))) {
-            return None;
-        }
+        plan.check_ladder_ids(&installed.plugins)?;
         plan.other_plugins = installed
             .plugins
             .iter()
