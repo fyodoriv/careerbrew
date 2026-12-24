@@ -789,15 +789,19 @@ fn report_public_matches_python() {
         "report.public no metrics",
     );
 
-    // A torn event line goes to Python, which skips it.
+    // A torn event line is a damaged file: refused (Python skips it).
     let torn = repo_dir.path().join("torn");
     synthetic_repo(
         &torn,
         &format!("{GATE_EVENTS}{{\"event\": \"check.step\", \"name\": \"do"),
     );
     let native = observe_repo(&home, &torn, &["report", "public"], true);
-    assert_eq!(native.code, Some(64), "report.public torn line served");
-    assert!(native.stdout.is_empty() && native.events.is_empty());
+    assert_eq!(native.code, Some(1), "report.public torn line served");
+    assert!(
+        native.stdout.starts_with("public export refused:"),
+        "{}",
+        native.stdout
+    );
     let python = observe_repo(&home, &torn, &["report", "public"], false);
     assert_eq!(python.code, Some(0), "report.public torn line in Python");
 }
