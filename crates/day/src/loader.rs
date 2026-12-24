@@ -552,9 +552,21 @@ fn plain_projects(file: &Canon) -> Option<()> {
 
 /// Python's week plan reads every day's gates: false when this port cannot.
 pub fn week_gates_read(root: &Path, day_plan: &DayPlan, planner: &plan::Planner) -> bool {
-    !root.join(PROJECTS).exists()
-        || (day_plan.day.0..day_plan.day.0 + day_plan.days)
-            .all(|d| plan::load_gates(root, d, &planner.inputs, day_plan.now).is_some())
+    let projects = day_plan
+        .projects
+        .as_ref()
+        .map(careerbrew_setup::value::from_canon);
+    (projects.is_none() && !root.join(PROJECTS).exists())
+        || (day_plan.day.0..day_plan.day.0 + day_plan.days).all(|d| {
+            plan::load_gates_in(
+                root,
+                d,
+                &planner.inputs,
+                day_plan.now,
+                projects.as_ref().map(|value| &value["projects"]),
+            )
+            .is_some()
+        })
 }
 
 fn has_sources(value: &serde_json::Value) -> bool {
@@ -722,12 +734,22 @@ pub fn planner_with_sources(
     inputs.growth =
         careerbrew_projects::growth::push(root, careerbrew_teacher::today(root)).ok()?;
     // Only the plan commands accept this file (`home`).
-    if root.join(PROJECTS).exists() {
+    let changed = day_plan
+        .projects
+        .as_ref()
+        .map(careerbrew_setup::value::from_canon);
+    if changed.is_some() || root.join(PROJECTS).exists() {
         let day = day_plan.day.0;
         for d in day..day + day_plan.days {
             // Only `work focus` reads the later days, and it checks them
             // itself (`week_gates_read`).
-            let gates = plan::load_gates(root, d, &inputs, day_plan.now);
+            let gates = plan::load_gates_in(
+                root,
+                d,
+                &inputs,
+                day_plan.now,
+                changed.as_ref().map(|value| &value["projects"]),
+            );
             let gates = if d == day {
                 gates?
             } else {
@@ -736,9 +758,12 @@ pub fn planner_with_sources(
             inputs.gates.insert(d, gates);
         }
         // In file order: Python gives a task to the first project that links it.
-        let every = store
-            .read_yaml(&root.join(PROJECTS), Canon::Null, false)
-            .ok()?;
+        let every = match &day_plan.projects {
+            Some(projects) => projects.clone(),
+            None => store
+                .read_yaml(&root.join(PROJECTS), Canon::Null, false)
+                .ok()?,
+        };
         plain_projects(&every)?;
         for (task, project) in careerbrew_projects::projects::task_projects(root).ok()? {
             inputs.projects.insert(task, project.as_str()?.to_string());
@@ -807,6 +832,8 @@ pub struct DayPlan {
     pub feed_rows: Option<Vec<serde_json::Value>>,
     /// A goal queue staged before it is saved.
     pub goal_queue: Option<Vec<serde_json::Value>>,
+    /// Project file staged by an Inbox source decision.
+    pub projects: Option<Canon>,
 }
 
 impl DayPlan {
@@ -821,6 +848,7 @@ impl DayPlan {
             task_rows: None,
             feed_rows: None,
             goal_queue: None,
+            projects: None,
         }
     }
 }

@@ -138,17 +138,17 @@ fn grade_counts(ladder: &Value) -> Option<Option<[i64; 3]>> {
 
 /// The response body of `GET /api/daylog`, as Python's handler writes it.
 pub fn web_daylog() -> Option<String> {
-    run(false, true, None, None, None)
+    run(false, true, daylog::Preview::default())
 }
 
 /// After a decision, keep the same local-only calendar used by its preflight.
 pub(super) fn after_inbox_decision() -> Option<String> {
-    run(false, false, None, None, None)
+    run(false, false, daylog::Preview::default())
 }
 
 /// Every check of `web_daylog`, with no write: None where it would refuse.
 pub(super) fn ready() -> Option<()> {
-    run(true, false, None, None, None).map(|_| ())
+    run(true, false, daylog::Preview::default()).map(|_| ())
 }
 
 /// Check the prospective plan before an Inbox decision saves its task or feed files.
@@ -156,22 +156,23 @@ pub(super) fn ready_with_changes(
     tasks: Option<&[Canon]>,
     feed: Option<&[Canon]>,
     goals: Option<Vec<serde_json::Value>>,
+    projects: Option<Canon>,
 ) -> Option<()> {
     let values = |rows: &[Canon]| {
         rows.iter()
             .map(careerbrew_setup::value::from_canon)
             .collect()
     };
-    run(true, false, tasks.map(values), feed.map(values), goals).map(|_| ())
+    let preview = daylog::Preview {
+        tasks: tasks.map(values),
+        feed: feed.map(values),
+        goals,
+        projects,
+    };
+    run(true, false, preview).map(|_| ())
 }
 
-fn run(
-    dry: bool,
-    remote_calendars: bool,
-    tasks: Option<Vec<serde_json::Value>>,
-    feed: Option<Vec<serde_json::Value>>,
-    goals: Option<Vec<serde_json::Value>>,
-) -> Option<String> {
+fn run(dry: bool, remote_calendars: bool, preview: daylog::Preview) -> Option<String> {
     let env = Env {
         columns: None,
         stdout_is_terminal: false,
@@ -200,6 +201,14 @@ fn run(
     };
     let wall = super::wall_now(&ctx)?;
     let passed = std::cell::Cell::new(false);
+    let staged_projects = preview
+        .projects
+        .as_ref()
+        .map(careerbrew_setup::value::from_canon);
+    let staged = pm_report::StagedInputs {
+        tasks: preview.tasks.as_deref(),
+        projects: staged_projects.as_ref().map(|value| &value["projects"]),
+    };
     let check = |saved: &daylog::Saved| {
         let workday = |date| daylog::is_workday(&saved.work_days, date);
         let settings = pm_report::Settings {
@@ -209,8 +218,15 @@ fn run(
             slack_source,
             ladder: (&saved.promotion.0, &saved.promotion.1),
         };
-        let pm =
-            pm_report::draft(&ctx.root, &saved.day, &settings, &saved.ranked, &workday).ok()?;
+        let pm = pm_report::draft_in(
+            &ctx.root,
+            &saved.day,
+            &settings,
+            &saved.ranked,
+            &workday,
+            staged,
+        )
+        .ok()?;
         let grade = grade_counts(&pm.answer["ladder"])?;
         let log = ordered(&saved.day, LOG_KEYS)?;
         let J::Obj(report) = ordered(&pm.answer, PM_KEYS)? else {
@@ -224,7 +240,7 @@ fn run(
         pm.remember(&ctx.root).ok()?;
         Some((pm, grade, log, report))
     };
-    let saved = daylog::save_web(&ctx, wall, remote_calendars, tasks, feed, goals, check);
+    let saved = daylog::save_web(&ctx, wall, remote_calendars, &preview, check);
     if dry {
         return passed.get().then(String::new);
     }

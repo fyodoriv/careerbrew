@@ -223,8 +223,9 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
         super::real::questions_in(&store, root, plan.items(), true)?;
         let tasks = plan.updated_tasks();
         let feed = plan.updated_feed();
-        if tasks.is_some() || feed.is_some() || goals.is_some() {
-            daylog_web::ready_with_changes(tasks, feed, goals)?;
+        let projects = plan.updated_projects();
+        if tasks.is_some() || feed.is_some() || goals.is_some() || projects.is_some() {
+            daylog_web::ready_with_changes(tasks, feed, goals, projects)?;
         }
         Some(())
     };
@@ -287,14 +288,11 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
     if let Some(projects) = plan.updated_projects() {
         let name = cstr(inbox::get(item, "data")?, "project")?;
         let project = inbox::get(inbox::get(&projects, "projects")?, name)?;
-        // A prep project's sources change its gates. A promise's sources can
-        // change the PM draft. A regular project's sources only change the
-        // day log's housekeeping, which we can check while both locks are held.
-        if !matches!(cstr(project, "kind"), None | Some("" | "project")) {
-            return None;
+        match cstr(project, "kind") {
+            None | Some("" | "project" | "promise") => {}
+            Some("prep") if cstr(project, "event_on").is_some_and(|event| !event.is_empty()) => {}
+            _ => return None,
         }
-        let now = careerbrew_teacher::now_local(root);
-        careerbrew_web::focus_views::day_housekeeping_in(&context, &now, &projects)?;
     }
     let goal = if let Some(proposal) = plan.accepted_goal() {
         let repo = crate::steps::rust21::repo()?;

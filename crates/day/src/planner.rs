@@ -118,6 +118,17 @@ impl Gate {
 /// `planner._gate_blocks(day, now)`: events up to the next workday count, so
 /// a Monday event's gates show on Friday. None refuses an unread file.
 pub fn load_gates(root: &Path, day: i64, inputs: &Inputs, now: i64) -> Option<Vec<Gate>> {
+    load_gates_in(root, day, inputs, now, None)
+}
+
+/// Build gates against the staged project input when present.
+pub fn load_gates_in(
+    root: &Path,
+    day: i64,
+    inputs: &Inputs,
+    now: i64,
+    projects: Option<&Value>,
+) -> Option<Vec<Gate>> {
     let next = (1..8).map(|n| day + n).find(|&d| inputs.workday(d));
     let last = if inputs.workday(day) {
         next.unwrap_or(day + 1)
@@ -125,8 +136,13 @@ pub fn load_gates(root: &Path, day: i64, inputs: &Inputs, now: i64) -> Option<Ve
         day
     };
     let date = |d: i64| chrono::NaiveDate::parse_from_str(&iso_day(d), "%Y-%m-%d").ok();
-    let blocks =
-        careerbrew_projects::projects::gate_blocks_until(root, date(day)?, date(last)?).ok()?;
+    use careerbrew_projects::projects;
+    let (day_date, last_date) = (date(day)?, date(last)?);
+    let blocks = match projects {
+        Some(every) => projects::gate_blocks_in(every, day_date, last_date),
+        None => projects::gate_blocks_until(root, day_date, last_date),
+    }
+    .ok()?;
     let mut out = Vec::new();
     for block in blocks {
         let text = |key: &str| block.get(key).and_then(Value::as_str).map(str::to_string);

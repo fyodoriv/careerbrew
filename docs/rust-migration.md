@@ -12922,6 +12922,8 @@ Accepting a feed rule in Today or Notifications stages the recalculated feed und
 
 Accepting a learning goal in Today or Notifications uses the same queue edit as the Goals page. Rust prepares the new queue and daily plan before it saves. Today also checks the day log with the staged study blocks.
 
+Today can preview attached sources for a dated prep project or a promise. The planner checks prep gates and the PM draft uses the staged project record. The grouped acceptance test compares all resulting sources, the rebuilt log, and the event order.
+
 The Jobs strategy ignores liveness rows without a supported timestamp or verdict. The newest valid verdict still controls the posting.
 
 ## Feed and connector input audit (#1833)

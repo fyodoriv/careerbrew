@@ -251,21 +251,28 @@ pub(in crate::steps) fn save_today<T>(
     save(ctx, DayPlan::new(wall), show, web, None, also, check)
 }
 
-/// A standalone day-log read can fetch the same static Graph sources as Week.
+#[derive(Default)]
+pub(super) struct Preview {
+    pub tasks: Option<Vec<Value>>,
+    pub feed: Option<Vec<Value>>,
+    pub goals: Option<Vec<Value>>,
+    pub projects: Option<Canon>,
+}
+
+/// A standalone day-log read can fetch the same Graph sources as Week.
 pub(super) fn save_web<T>(
     ctx: &Ctx,
     wall: i64,
     remote_calendars: bool,
-    task_rows: Option<Vec<Value>>,
-    feed_rows: Option<Vec<Value>>,
-    goal_queue: Option<Vec<Value>>,
+    preview: &Preview,
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
     let mut today = DayPlan::new(wall);
     today.remote_calendars = remote_calendars;
-    today.task_rows = task_rows;
-    today.feed_rows = feed_rows;
-    today.goal_queue = goal_queue;
+    today.task_rows = preview.tasks.clone();
+    today.feed_rows = preview.feed.clone();
+    today.goal_queue = preview.goals.clone();
+    today.projects = preview.projects.clone();
     save(ctx, today, false, true, None, &|_| false, check)
 }
 
@@ -356,7 +363,9 @@ fn save<T>(
         &now,
     )?;
     let notes = match sources {
-        Some(_) if web => careerbrew_web::focus_views::day_housekeeping(&context, &now)?,
+        Some(file) if web => {
+            careerbrew_web::focus_views::day_housekeeping_in(&context, &now, &file)?
+        }
         Some(file) => housekeeping(&file, now)?,
         None => Vec::new(),
     };
@@ -397,7 +406,10 @@ fn save<T>(
         stored_tasks = priorities::load(root).ok()?;
         &stored_tasks
     };
-    let projects_file = projects::load(root).ok()?;
+    let projects_file = match today.projects.as_ref() {
+        Some(file) => careerbrew_setup::value::from_canon(file)["projects"].clone(),
+        None => projects::load(root).ok()?,
+    };
     let linked = projects_file
         .as_object()
         .into_iter()
