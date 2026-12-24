@@ -350,20 +350,36 @@ pub fn within_one_minute<T>(
     }
 }
 
+/// The console script logs one row when it hands a refusal to Python.
+fn drop_refusal_event(console: &mut Observed) {
+    let refusal = |row: &String| row.contains("cli.native_unsupported");
+    if let Some(at) = console.events.iter().position(refusal) {
+        console.events.remove(at);
+    }
+}
+
+/// `compare_live` passes on this round: `(Python, native, console)`. A quiet
+/// refusal agrees, so a test that counts requests sees no second round.
+pub fn round_agrees((want, direct, console): &(Observed, Observed, Observed)) -> bool {
+    let refused = direct.code == Some(64) && direct.stdout.is_empty() && direct.events.is_empty();
+    console == want && (refused || direct == want)
+}
+
 /// Only the live checks and recorder start Python.
 pub fn compare_live(home: &Home, args: &[&str], must_serve: bool, label: &str) -> (Observed, bool) {
     let minute = || {
         let now = std::time::SystemTime::now();
         now.duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() / 60
     };
-    let (want, direct, mut console) = within_one_minute(
-        minute,
-        |(want, direct, console)| direct == want && console == want,
-        || {
-            let run = |side| observe(home, args, &side);
-            (run(Side::Python), run(Side::Native), run(Side::Console))
-        },
-    );
+    let (want, direct, console) = within_one_minute(minute, round_agrees, || {
+        let want = observe(home, args, &Side::Python);
+        let direct = observe(home, args, &Side::Native);
+        let mut console = observe(home, args, &Side::Console);
+        if direct.code == Some(64) {
+            drop_refusal_event(&mut console);
+        }
+        (want, direct, console)
+    });
     let served = direct.code != Some(64);
     if must_serve {
         assert!(served, "{label}: {args:?} refused natively");
@@ -375,15 +391,6 @@ pub fn compare_live(home: &Home, args: &[&str], must_serve: bool, label: &str) -
             direct.stdout.is_empty() && direct.events.is_empty(),
             "{label}: {args:?}"
         );
-    }
-    if !served {
-        if let Some(at) = console
-            .events
-            .iter()
-            .position(|row| row.contains("cli.native_unsupported"))
-        {
-            console.events.remove(at);
-        }
     }
     assert_eq!(console, want, "{label}: {args:?} via the console script");
     (want, served)

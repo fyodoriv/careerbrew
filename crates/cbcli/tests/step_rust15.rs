@@ -2689,6 +2689,24 @@ fn a_round_across_a_minute_runs_again() {
 }
 
 #[test]
+fn a_quiet_refusal_agrees_and_a_difference_does_not() {
+    let saw = |code: i32, stdout: &str| Observed {
+        code: Some(code),
+        stdout: stdout.into(),
+        files: vec![],
+        events: vec![],
+    };
+    let round = |direct: Observed, console: Observed| {
+        common::round_agrees(&(saw(0, "11:14"), direct, console))
+    };
+    assert!(round(saw(0, "11:14"), saw(0, "11:14")));
+    assert!(round(saw(64, ""), saw(0, "11:14")), "a quiet refusal");
+    assert!(!round(saw(64, "text"), saw(0, "11:14")), "a loud refusal");
+    assert!(!round(saw(0, "11:15"), saw(0, "11:14")), "native differs");
+    assert!(!round(saw(64, ""), saw(0, "11:15")), "the console differs");
+}
+
+#[test]
 fn first_day_end_grades_against_the_plugin_ladder() {
     strict(NOW);
     let home = prepare_setup(&Setup {
