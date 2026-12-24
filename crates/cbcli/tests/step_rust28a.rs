@@ -408,11 +408,12 @@ fn open_and_notify_open_refuse_before_their_first_write() {
     for (id, path, text) in refused {
         let files: &'static [(&'static str, &'static str)] =
             Box::leak(vec![ZONE, PLAIN, (path, text)].into_boxed_slice());
-        let h = prepare_setup(&Setup {
+        let mut h = prepare_setup(&Setup {
             id,
             cli: &[],
             files,
         });
+        with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/bin/sh");
         let before = std::fs::read(h.data.join("day/web-token.json")).ok();
         if id == "refuse-unreadable" {
             assert_refused(&h, &["open"], id);
@@ -441,11 +442,7 @@ fn open_and_notify_open_refuse_before_their_first_write() {
     says(&h, &["open"], "No web server can start here");
     assert!(!h.data.join("day/web-token.json").exists());
     // A notification id the store does not hold.
-    says(
-        &h,
-        &["notify", "open", "n1"],
-        "No web server can start here",
-    );
+    assert_refused(&h, &["notify", "open", "n1"], "notify.open id");
 }
 
 /// A broken setup: one sentence, exit 2, nothing more.
@@ -927,7 +924,8 @@ fn open_does_not_reuse_the_server_the_setting_no_longer_names() {
         format!("serve_port: {port}\nweb_server: python\n"),
     )
     .unwrap();
-    assert_eq!(run(&h, &browser, &["open"], true).code, Some(64));
+    // No interpreter is there to serve `web_server: python`.
+    assert_eq!(run(&h, &browser, &["open"], true).code, Some(2));
     std::fs::write(&settings, &*setting).unwrap();
     assert_eq!(run(&h, &browser, &["open"], true).code, Some(0));
     assert_eq!(tracked_pid(&h.data), pid);
@@ -1024,8 +1022,14 @@ fn open_refuses_a_busy_port_for_the_rust_server() {
         assert!(!h.data.join("day/web-token.json").exists());
         assert!(!h.data.join("day/web.json").exists());
     }
-    // This home is not one the native `start` serves; `step_rust28j` has that case.
-    assert_refused(&h, &["start", "--no-watch", "--no-refresh"], "busy port");
+    // `rust_home` names a checkout this program was not built from.
+    let out = observe(&h, &["start", "--no-watch", "--no-refresh"], &Side::Native);
+    assert_eq!(out.code, Some(2), "{}", out.stdout);
+    assert!(
+        out.stdout.contains("built from another checkout"),
+        "{}",
+        out.stdout
+    );
 }
 
 /// Holds the port and gives every request one fixed answer. `tail` ends its
@@ -1341,8 +1345,12 @@ fn open_and_notify_open_start_the_web_app_when_it_is_not_running() {
             .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
             .output()
             .unwrap();
-        assert_eq!(out.status.code(), Some(64), "{label}: no python");
-        assert!(out.stdout.is_empty(), "{label}: no python");
+        assert_eq!(out.status.code(), Some(2), "{label}: no python");
+        assert!(
+            out.stdout
+                .starts_with(b"error: No web server can start here"),
+            "{label}: no python"
+        );
         assert_eq!(
             std::fs::read(h.data.join("day/web.json")).unwrap(),
             before,

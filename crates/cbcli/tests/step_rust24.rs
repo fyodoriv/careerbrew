@@ -3655,7 +3655,7 @@ fn corporate_guard_never_trusts_a_duplicate_role() {
         assert_unreadable(&got);
         let console = observe_env(&h, &args, &Side::Console, TRACK_NO_KEY);
         assert_eq!(console.code, Some(2));
-        assert!(console.stdout.contains("no known role"));
+        assert!(console.stdout.contains("check machine.yaml"));
     }
 }
 
