@@ -1053,8 +1053,9 @@ fn plugin_refresh_refuses_before_writes() {
             }
             _ => unreachable!(),
         }
-        // A moved source, a link and a missing command get Python's line.
-        if matches!(case, "missing" | "link" | "commands") {
+        // A moved source, a link and a missing command get Python's line,
+        // and a renamed manifest installs a second plugin.
+        if matches!(case, "missing" | "link" | "commands" | "renamed") {
             assert!(assert_same(&home, &["plugin", "refresh"], true, case));
             continue;
         }

@@ -325,12 +325,16 @@ pub(super) fn prepare_refresh(
         Ok(checkout) => checkout,
         Err(message) => return Some(Err(message)),
     };
+    // A plain source whose manifest was renamed is a new plugin.
+    let renamed = release.is_none()
+        && plugin_install::manifest_name(store, &checkout.root)
+            .is_some_and(|name| name != existing.name);
     let prepared = plugin_install::prepare_source(
         ctx,
         store,
         checkout.root.to_str()?,
         allow_exec,
-        Some((existing.name, existing.first)),
+        (!renamed).then_some((existing.name, existing.first)),
         plugin_install::SourceMode::Git {
             include_history: release.is_none(),
             deploy: true,
@@ -382,22 +386,33 @@ pub(super) fn install(
     let _guard = careerbrew_vault::lock::acquire_parent(&lock_path).ok()?;
     let mut installed = plugin_install::read_installed(&ctx.root, &store)?;
     let current_plugins = installed.plugins.clone();
+    // A plain source whose manifest was renamed is a new plugin.
+    let renamed = release.is_none()
+        && existing.as_ref().is_some_and(|old| {
+            plugin_install::manifest_name(&store, &checkout.root)
+                .is_some_and(|name| name != old.name)
+        });
     let refresh = if let Some(old) = &existing {
         let index = installed
             .plugins
             .iter()
             .position(|plugin| plugin.name == old.name)?;
-        let prior = installed.plugins.remove(index);
+        let prior = &installed.plugins[index];
         if prior.entry.get("source")?.as_str()? != source
             || (old.pin.is_some() && prior.entry.get("tag_oid")?.as_str() != old.pin)
         {
             return failed("plugin lock changed during the release check; retry the command");
         }
-        Some((old.name, old.first))
+        if renamed {
+            None
+        } else {
+            installed.plugins.remove(index);
+            Some((old.name, old.first))
+        }
     } else {
         None
     };
-    let expected = existing.as_ref().map(|old| old.name);
+    let expected = release.as_ref().and(existing.as_ref()).map(|old| old.name);
     if let Some(message) =
         plugin_install::source_refusal(&store, &checkout.root, expected, &installed.plugins)
     {
@@ -414,7 +429,7 @@ pub(super) fn install(
             deploy: true,
         },
     )?;
-    let replaced = if existing.is_some() {
+    let replaced = if existing.is_some() && !renamed {
         true
     } else {
         match prepared.replace_installed(ctx, &mut installed)? {
@@ -435,7 +450,7 @@ pub(super) fn install(
         return failed("could not read the plugin terms; check the terms file and local data key before retrying");
     };
     let line = match command {
-        "plugin.refresh" => format!("refreshed 1 plugin(s): {}", prepared.name),
+        "plugin.refresh" => format!("refreshed 1 plugin(s): {}", existing.as_ref()?.name),
         "plugin.update" => format!("updated plugin {} to {}", prepared.name, release?.tag),
         _ => format!(
             "added plugin {} {} (plugin:{}), exec_allowed={}",

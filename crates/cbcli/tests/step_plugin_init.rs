@@ -1687,3 +1687,81 @@ fn another_transport_is_cloned_or_refused_like_python() {
     };
     assert_eq!(outcome(&Side::Native), outcome(&Side::Python));
 }
+
+#[test]
+fn a_renamed_manifest_is_refreshed_like_python() {
+    for others in [false, true] {
+        let h = home();
+        let source = folder(&h, "acme", "name: acme\nversion: '1'\n", &[]);
+        prepare(&h, &["plugin", "add", &source]);
+        if others {
+            let second = folder(&h, "second", "name: second\nversion: '1'\n", &[]);
+            prepare(&h, &["plugin", "add", &second]);
+        }
+        let saved = h._dir.path().join("snap/home/acme/careerbrew-plugin.yaml");
+        std::fs::write(saved, "name: renamed\nversion: '2'\n").unwrap();
+        assert!(assert_same(&h, &["plugin", "refresh"], true, "renamed"));
+    }
+}
+
+fn commit(repo: &std::path::Path, manifest: &str) {
+    std::fs::write(repo.join("careerbrew-plugin.yaml"), manifest).unwrap();
+    for args in [&["add", "-A"][..], &["commit", "-qm", "synthetic"]] {
+        let done = std::process::Command::new("git")
+            .current_dir(repo)
+            .args([
+                "-c",
+                "user.name=Synthetic",
+                "-c",
+                "user.email=s@example.invalid",
+            ])
+            .args(args)
+            .status()
+            .unwrap();
+        assert!(done.success());
+    }
+}
+
+#[test]
+fn a_renamed_git_source_is_refreshed_like_python() {
+    let h = home();
+    let repo = h._dir.path().join("snap/home/remote");
+    std::fs::create_dir_all(&repo).unwrap();
+    let done = std::process::Command::new("git")
+        .current_dir(&repo)
+        .args(["init", "-q"])
+        .status()
+        .unwrap();
+    assert!(done.success());
+    commit(&repo, "name: acme\nversion: '1'\n");
+    let url = format!("file://{}", h.home.join("remote").display());
+    prepare(&h, &["plugin", "add", &url]);
+    commit(&repo, "name: renamed\nversion: '2'\n");
+    assert!(assert_same(
+        &h,
+        &["plugin", "refresh"],
+        true,
+        "renamed remote"
+    ));
+}
+
+#[test]
+fn a_file_as_a_source_gets_the_clone_error() {
+    let h = home();
+    std::fs::write(h._dir.path().join("snap/home/notes.txt"), "synthetic\n").unwrap();
+    let file = h.home.join("notes.txt").to_str().unwrap().to_owned();
+    let args = ["plugin", "add", &file];
+    // The clone names its own temporary folder, so compare without that line.
+    let outcome = |side: &Side| {
+        restore(&h);
+        let done = observe_current(&h, &args, side);
+        let lines = done
+            .stdout
+            .lines()
+            .filter(|line| !line.contains("Cloning into"))
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
+        (done.code, lines)
+    };
+    assert_eq!(outcome(&Side::Native), outcome(&Side::Python));
+}
