@@ -48,11 +48,8 @@ fn read(name: &str, calendars: &str, started: &AtomicBool) -> Option<Calendar> {
 fn a_subscribed_http_link_is_fetched() {
     let calendars = "calendars:\n- {kind: ics, url: 'env:SYNTH_HTTP_FEED'}\n";
     let loaded = read("http", calendars, &AtomicBool::new(false)).unwrap();
-    assert!(
-        loaded.errors.iter().any(|error| error == "ics: URLError"),
-        "{:?}",
-        loaded.errors
-    );
+    // A feed's note is kept for each planned day.
+    assert_eq!(loaded.errors_on(20787), ["ics: URLError"]);
 }
 
 #[test]
