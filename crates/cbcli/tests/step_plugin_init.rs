@@ -1737,11 +1737,12 @@ fn a_renamed_git_source_is_refreshed_like_python() {
     let url = format!("file://{}", h.home.join("remote").display());
     prepare(&h, &["plugin", "add", &url]);
     commit(&repo, "name: renamed\nversion: '2'\n");
-    // A git index records inode times, so it differs on every clone.
+    // A git index and reflog record times, so they differ on every clone.
     let outcome = |side: &Side| {
         restore(&h);
         let mut done = observe_current(&h, &["plugin", "refresh"], side);
-        done.files.retain(|line| !line.contains(".git/index "));
+        done.files
+            .retain(|line| !line.contains(".git/index ") && !line.contains(".git/logs/"));
         done
     };
     let native = outcome(&Side::Native);
