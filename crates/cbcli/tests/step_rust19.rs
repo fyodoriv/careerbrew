@@ -145,7 +145,7 @@ fn jobs_log_matches_python() {
         ],
         "jobs.log today's date",
     );
-    refused(
+    same(
         &home,
         &[
             "jobs",
@@ -158,7 +158,7 @@ fn jobs_log_matches_python() {
         ],
         "jobs.log future date",
     );
-    refused(
+    same(
         &home,
         &[
             "jobs",
@@ -170,6 +170,45 @@ fn jobs_log_matches_python() {
             "2026-02-30",
         ],
         "jobs.log bad date",
+    );
+    same(
+        &home,
+        &[
+            "jobs",
+            "log",
+            "Synthetic Co",
+            "practice",
+            "offer",
+            "--date",
+            "2026-W47-3",
+        ],
+        "jobs.log week date",
+    );
+    same(
+        &home,
+        &[
+            "jobs",
+            "log",
+            "Synthetic Co",
+            "practice",
+            "offer",
+            "--date",
+            "20261118",
+        ],
+        "jobs.log compact date",
+    );
+    same(
+        &home,
+        &[
+            "jobs",
+            "log",
+            "Synthetic Co",
+            "practice",
+            "offer",
+            "--date",
+            "yesterday",
+        ],
+        "jobs.log a word for a date",
     );
     same(
         &corporate("log-corporate"),

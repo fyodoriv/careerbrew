@@ -194,7 +194,10 @@ fn jobs_log(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     if !STAGES.contains(&stage) || !["practice", "target", "dream"].contains(&tier) {
         return None;
     }
-    let at = stage_at(args.text("date"), ctx)?;
+    let at = match stage_at(args.text("date"), ctx)? {
+        Ok(at) => at,
+        Err(message) => return ctx.python_error("jobs.log", "valueerror", &message),
+    };
     let path = io.sub(&["jobs", "applications.jsonl"])?;
     let s = |text: &str| Canon::Str(text.to_owned());
     let row = Canon::Map(vec![
@@ -215,31 +218,76 @@ fn jobs_log(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     ok(format!("logged {tier} {stage}\n"), 0)
 }
 
-/// `strategy._stage_at`: now, or local noon of a past `YYYY-MM-DD` day,
-/// stored in UTC. A future day, a bad date or another ISO spelling refuses,
-/// so Python prints its error.
-fn stage_at(day: Option<&str>, ctx: &Ctx) -> Option<String> {
+/// `strategy._stage_at`: now, or local noon of a past day, stored in UTC.
+/// `Err` is the message Python raises for a bad or a future date.
+fn stage_at(day: Option<&str>, ctx: &Ctx) -> Option<Result<String, String>> {
     use careerbrew_career::when;
     let now = py_now_utc(ctx)?;
-    let Some(day) = day.filter(|day| !day.is_empty()) else {
-        return Some(when::iso_seconds(&now));
+    let Some(text) = day.filter(|day| !day.is_empty()) else {
+        return Some(Ok(when::iso_seconds(&now)));
     };
-    let day = when::date(day).ok()?;
+    let Some(day) = iso_day(text) else {
+        return Some(Err(format!(
+            "not a date: use YYYY-MM-DD (got {})",
+            careerbrew_career::py::repr(text)
+        )));
+    };
     let today = py_now(ctx)?.date_naive();
     if day > today {
-        return None;
+        return Some(Err(format!(
+            "{text} is in the future: log a stage on the day it happened or later"
+        )));
     }
     if day == today {
-        return Some(when::iso_seconds(&now));
+        return Some(Ok(when::iso_seconds(&now)));
     }
     let noon = when::attach(
         day.and_hms_opt(12, 0, 0)?,
         when::zone(&zone_name(ctx)?).ok()?,
     );
-    Some(when::iso_seconds(&when::into(
+    Some(Ok(when::iso_seconds(&when::into(
         &noon,
         when::zone("UTC").ok()?,
-    )))
+    ))))
+}
+
+/// `date.fromisoformat`: `YYYY-MM-DD`, `YYYYMMDD`, and the ISO week forms
+/// `YYYY-Www[-D]` and `YYYYWww[D]`.
+fn iso_day(text: &str) -> Option<chrono::NaiveDate> {
+    let shape: String = text
+        .chars()
+        .map(|c| if c.is_ascii_digit() { '0' } else { c })
+        .collect();
+    if !matches!(
+        shape.as_str(),
+        "0000-00-00" | "00000000" | "0000-W00" | "0000-W00-0" | "0000W00" | "0000W000"
+    ) {
+        return None;
+    }
+    let digits: String = text.chars().filter(char::is_ascii_digit).collect();
+    let year: i32 = digits.get(..4)?.parse().ok()?;
+    if year == 0 {
+        return None;
+    }
+    if !shape.contains('W') {
+        return chrono::NaiveDate::from_ymd_opt(
+            year,
+            digits.get(4..6)?.parse().ok()?,
+            digits.get(6..)?.parse().ok()?,
+        );
+    }
+    let week: u32 = digits.get(4..6)?.parse().ok()?;
+    let day = match digits.get(6..)? {
+        "" | "1" => chrono::Weekday::Mon,
+        "2" => chrono::Weekday::Tue,
+        "3" => chrono::Weekday::Wed,
+        "4" => chrono::Weekday::Thu,
+        "5" => chrono::Weekday::Fri,
+        "6" => chrono::Weekday::Sat,
+        "7" => chrono::Weekday::Sun,
+        _ => return None,
+    };
+    chrono::NaiveDate::from_isoywd_opt(year, week, day)
 }
 
 // ---------- jobs choose, jobs unchoose ----------
