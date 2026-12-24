@@ -2702,14 +2702,32 @@ fn first_day_end_matches_python_with_a_recorded_outlook_calendar() {
     );
     let (device, _) = compare_live(&home, &args, true, "first end refreshes Outlook sign-in");
     assert_eq!(device.code, Some(0));
-    std::fs::write(graph.join("v1.0_me_calendarView.json"), "invalid").unwrap();
-    let failed = observe(&home, &args, &Side::Native);
-    assert_eq!(failed.code, Some(2));
-    let state: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(home.data.join("work/outlook-auth.json")).unwrap())
-            .unwrap();
-    assert_eq!(state["reconnect"], false);
-    assert!(!home.data.join("day/work-2026-11-20.json").exists());
+    std::fs::write(
+        graph.join("v1.0_me_calendarView.json"),
+        r#"{"__status":503}"#,
+    )
+    .unwrap();
+    let (failed_calendar, _) = compare_live(
+        &home,
+        &args,
+        true,
+        "day end saves after a Graph outage following refresh",
+    );
+    assert_eq!(failed_calendar.code, Some(0));
+    assert!(failed_calendar
+        .events
+        .iter()
+        .any(|row| row.contains("calendar.error")
+            && row.contains("httperror")
+            && row.contains("graph")));
+    assert!(failed_calendar
+        .files
+        .iter()
+        .any(|file| file.starts_with("day/work-2026-11-20.json ")));
+    assert!(failed_calendar
+        .files
+        .iter()
+        .any(|file| file.starts_with("work/outlook-auth.json ")));
 
     std::fs::write(graph.join("v1.0_me_calendarView.json"), r#"{"value":[]}"#).unwrap();
     plant(&home, "work/connectors.yaml", "connectors: []\n");

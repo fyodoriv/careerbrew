@@ -36,12 +36,18 @@ pub struct Meeting {
 pub struct Calendar {
     /// Any calendar is configured.
     pub connected: bool,
-    /// `events_for`'s notes; the same for every day.
+    /// The missing local sources, shared by all days.
     pub errors: Vec<String>,
     days: BTreeMap<i64, Vec<Meeting>>,
+    day_errors: BTreeMap<i64, Vec<String>>,
 }
 
 impl Calendar {
+    /// Notes from the sources for this day, in configuration order.
+    pub fn errors_on(&self, day: i64) -> &[String] {
+        self.day_errors.get(&day).unwrap_or(&self.errors)
+    }
+
     /// The busy events of one loaded day, by start.
     pub fn day(&self, day: i64) -> &[Meeting] {
         self.days.get(&day).map_or(&[], Vec::as_slice)
@@ -87,6 +93,7 @@ fn ics_path(row: &Fields, home: &Path) -> Option<PathBuf> {
 
 enum Source {
     Ics(String),
+    MissingIcs,
     Graph(String),
 }
 
@@ -232,6 +239,7 @@ pub fn load(
                 Ok(text) if plain_ics(&text) => sources.push(Source::Ics(text)),
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                     out.errors.push(MISSING.to_string());
+                    sources.push(Source::MissingIcs);
                 }
                 _ => return None,
             },
@@ -258,9 +266,14 @@ pub fn load(
     for day in days {
         let date = epoch.checked_add_signed(chrono::Duration::days(day))?;
         let mut meetings = Vec::new();
+        let mut errors = Vec::new();
         for source in &sources {
             let events = match source {
                 Source::Ics(text) => calendar::parse_ics(text, date, zone, &[]).ok()?,
+                Source::MissingIcs => {
+                    errors.push(MISSING.to_string());
+                    continue;
+                }
                 Source::Graph(token) => {
                     let headers = [
                         ("Authorization", format!("Bearer {token}")),
@@ -268,7 +281,14 @@ pub fn load(
                     ];
                     let allowed = allowed_hosts.as_ref()?.as_deref();
                     let mut fetch = |url: &str| network.get_json(url, &headers, allowed);
-                    calendar::graph_calendar(date, zone, GRAPH_API, &mut fetch).ok()?
+                    match calendar::graph_calendar(date, zone, GRAPH_API, &mut fetch) {
+                        Ok(events) => events,
+                        Err(error) if refresh_started.is_some() => {
+                            errors.push(format!("graph: {}", error.class));
+                            continue;
+                        }
+                        Err(_) => return None,
+                    }
                 }
             };
             for event in events {
@@ -291,6 +311,7 @@ pub fn load(
         }
         meetings.sort_by_key(|m| m.start);
         out.days.insert(day, meetings);
+        out.day_errors.insert(day, errors);
     }
     Some(out)
 }

@@ -159,7 +159,7 @@ Native question checks can use the saved sign-in probe and recheck a GitHub revi
 
 Native `day run` uses the same business-read policy on a pipe as on other outputs. It keeps recognized status fields and leaves any extra saved fields on disk. With a grow goal, the work-day view includes the growth report and day start can propose an inbox task.
 
-The first native day end accepts local ICS calendars, Outlook calendars using the standard Graph endpoint with a saved bearer token or device sign-in, evidence sources and a team PM title, grading target, and plugin ladder. The delivery route and destination come from personal settings, and team declarations of those keys are ignored. Feed ask overdue hours apply to feed views. If an interruption leaves only the end claim, a text retry reports the running loops and the incomplete PM record.
+The first native day end accepts local ICS calendars, Outlook calendars using the standard Graph endpoint with a saved bearer token or device sign-in, evidence sources and a team PM title, grading target, and plugin ladder. If Outlook refreshes the sign-in and Graph is unavailable, day end records the calendar error and finishes with the other sources. The delivery route and destination come from personal settings, and team declarations of those keys are ignored. Feed ask overdue hours apply to feed views. If an interruption leaves only the end claim, a text retry reports the running loops and the incomplete PM record.
 
   Native `work agent show` and `work claim list` use the installed plugin’s business-read grant for titles, links, and claim resources.
 
