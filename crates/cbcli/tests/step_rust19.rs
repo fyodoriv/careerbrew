@@ -370,7 +370,7 @@ fn interview_matches_python() {
         files: &[],
     });
     same(&encrypted, &["interview", "Datadog"], "interview encrypted");
-    refused(&home, &["interview", ""], "interview empty name");
+    same(&home, &["interview", ""], "interview empty name");
     same(
         &home,
         &["interview", "Caf\u{e9}"],
@@ -558,6 +558,23 @@ fn jobs_interview_gaps_matches_python() {
     );
 }
 
+/// A terminal run asks each item; a second run offers the last answers.
+#[test]
+fn prep_check_questions_match_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "prep-check-asked",
+        cli: &[],
+        files: &[PLAINTEXT, STALE],
+    });
+    let args = ["prep", "check", "Stripe"];
+    let replies = Some("y, YES ,no,,n,y");
+    let want = observe_typed(&home, &args, &Side::Python, replies);
+    let direct = observe_typed(&home, &args, &Side::Native, replies);
+    assert!(want.stdout.contains("(y/n, Enter=n) "), "{want:?}");
+    assert_eq!(direct, want, "prep.check asked");
+}
+
 /// Negative control: two companies print different guides, so the
 /// comparison sees a planted difference.
 #[test]
@@ -635,6 +652,22 @@ fn prep_check_matches_python() {
             "logistics",
         ],
         "prep.check non-ASCII name",
+    );
+    same(
+        &home,
+        &[
+            "prep",
+            "check",
+            "Stripe",
+            "--yes",
+            "zz,logistics,\u{e9}t\u{e9}",
+        ],
+        "prep.check unknown answers",
+    );
+    same(
+        &home,
+        &["prep", "check", "Stripe", "--answers", "./no//such.json"],
+        "prep.check missing answers file",
     );
     same(
         &home,
@@ -747,12 +780,12 @@ fn prep_check_matches_python() {
         &["prep", "check", "Stripe"],
         "prep.check encrypted",
     );
-    refused(
+    same(
         &home,
         &["prep", "check", "Stripe", "--answers", "missing.json"],
         "prep.check missing answers",
     );
-    refused(&home, &["prep", "check", " "], "prep.check empty name");
+    same(&home, &["prep", "check", " "], "prep.check empty name");
     same(
         &corporate("prep-check-corporate"),
         &["prep", "check", "Stripe"],

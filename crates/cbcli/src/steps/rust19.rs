@@ -923,9 +923,8 @@ fn interview(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
         return None;
     }
     let company = raw.trim();
-    // An empty name raises ValueError in Python.
     if company.is_empty() {
-        return None;
+        return Some(value_error(ctx, "interview", NO_COMPANY));
     }
     let level = args.int("level")?;
     let show = args.flag("show");
@@ -1263,11 +1262,8 @@ fn load_answers(args: &Parsed) -> Option<Vec<(String, bool)>> {
         }
     }
     if let Some(yes) = args.text("yes") {
-        if !yes.is_ascii() {
-            return None;
-        }
         for part in yes.split(',') {
-            let id = part.trim_matches(PY_ASCII_SPACE);
+            let id = part.trim_matches(careerbrew_policy::text::is_space);
             if !id.is_empty() {
                 set_answer(&mut out, id, true);
             }
@@ -1335,8 +1331,45 @@ fn prep_slug(company: &str) -> String {
     }
 }
 
-/// `prep check` without the terminal prompts (`--yes`, `--answers`, or a
-/// run whose stdin is not a terminal).
+const NO_COMPANY: &str = "name a company, e.g. careerbrew interview Stripe";
+
+fn value_error(ctx: &Ctx, command: &str, message: &str) -> Outcome {
+    super::rust14::cli_error(ctx, command, "valueerror", message)
+}
+
+/// `say` for the text form of `prep check`; `run` redacts the JSON form.
+fn redacted(mut out: Outcome, json: bool, terms: &[String]) -> Outcome {
+    if !json {
+        let text = out.stdout.strip_suffix('\n').unwrap_or(&out.stdout);
+        out.stdout = say_text(text, terms);
+    }
+    out
+}
+
+/// `str(Path(path))`: empty and `.` parts dropped.
+fn pathlib_text(path: &str) -> String {
+    let parts: Vec<&str> = path
+        .split('/')
+        .filter(|part| !part.is_empty() && *part != ".")
+        .collect();
+    let root = if path.starts_with('/') { "/" } else { "" };
+    match format!("{root}{}", parts.join("/")) {
+        text if text.is_empty() => ".".to_owned(),
+        text => text,
+    }
+}
+
+/// `input()` for one checklist item: None when the input ends.
+fn ask_item(step: &str, text: &str, default: &str) -> Option<String> {
+    use std::io::Write;
+    let mut out = std::io::stdout().lock();
+    write!(out, "[{step}] {text}? (y/n, Enter={default}) ").ok()?;
+    out.flush().ok()?;
+    let mut reply = String::new();
+    (std::io::stdin().read_line(&mut reply).ok()? > 0).then_some(reply)
+}
+
+/// `prep check`. A terminal run without answers asks each item.
 fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> {
     use std::io::IsTerminal;
     let raw = args.text("company")?;
@@ -1344,22 +1377,32 @@ fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Out
         return None;
     }
     let company = raw.trim();
-    // An empty name raises ValueError in Python.
+    let json = args.flag("json");
+    // Python reads the answers file before it looks at the company.
+    if let Some(path) = args.text("answers").filter(|path| !path.is_empty()) {
+        let shown = pathlib_text(path);
+        if std::fs::metadata(&shown).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+            let message = format!(
+                "[Errno 2] No such file or directory: {}",
+                careerbrew_career::py::repr(&shown)
+            );
+            let out = super::rust14::cli_error(ctx, "prep.check", "filenotfounderror", &message);
+            return Some(redacted(out, json, terms));
+        }
+    }
     if company.is_empty() {
-        return None;
+        let out = value_error(ctx, "prep.check", NO_COMPANY);
+        return Some(redacted(out, json, terms));
     }
     plugin_tutor_knowledge()?;
     let level = args.int("level")?;
     let top = args.int("top")?;
-    let json = args.flag("json");
     let mut answers = load_answers(args)?;
-    // `sys.stdin` is None when descriptor 0 is closed; a terminal with no
-    // answers asks each item with `input()`. Both stay Python.
-    if !Path::new("/dev/fd/0").exists()
-        || std::io::stdin().is_terminal() && !json && answers.is_empty()
-    {
+    // `sys.stdin` is None when descriptor 0 is closed: that stays Python.
+    if !Path::new("/dev/fd/0").exists() {
         return None;
     }
+    let ask = std::io::stdin().is_terminal() && !json && answers.is_empty();
     let (name, known, steps) = loop_for(io, company, level)?;
     let folded = casefold(&name);
     let stale_path = io.sub(&["prep", "stale.json"])?;
@@ -1506,12 +1549,26 @@ fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Out
         }
     }
     let mut items = grouped;
-    // Refuse before writing so Python can print the full list of valid answers.
-    if answers
+    let asked = |id: &str| items.iter().any(|it| !it.auto && it.id == id);
+    let mut unknown: Vec<&str> = answers
         .iter()
-        .any(|(id, _)| !items.iter().any(|it| !it.auto && it.id == *id))
-    {
-        return None;
+        .map(|(id, _)| id.as_str())
+        .filter(|id| !asked(id))
+        .collect();
+    if !unknown.is_empty() {
+        unknown.sort_unstable();
+        let valid: Vec<&str> = items
+            .iter()
+            .filter(|it| !it.auto)
+            .map(|it| it.id.as_str())
+            .collect();
+        let message = format!(
+            "Unknown or automatic answers {}, valid answers are {}",
+            unknown.join(", "),
+            valid.join(", ")
+        );
+        let out = value_error(ctx, "prep.check", &message);
+        return Some(redacted(out, json, terms));
     }
     let slug = prep_slug(&name);
     if slug == "stale" {
@@ -1539,10 +1596,35 @@ fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Out
         },
         Some(_) => return None,
     };
+    // Nothing may send the run to Python after a question, so the stored
+    // scores of the trend are read first.
+    let scored = |run: &Canon| {
+        matches!(run, Canon::Map(fields)
+            if get(fields, "score").and_then(score_of).and_then(|(x, _)| pct(x)).is_some())
+    };
+    if !runs.iter().rev().take(4).all(scored) {
+        return None;
+    }
     for it in items.iter_mut().filter(|it| !it.auto) {
+        let previous = get(&last, &it.id).is_some_and(truthy);
         let done = match answer(&answers, &it.id) {
             Some(done) => done,
-            None => get(&last, &it.id).is_some_and(truthy),
+            None if ask => {
+                let default = if previous { "y" } else { "n" };
+                let Some(reply) = ask_item(&it.step, &it.text, default) else {
+                    return ok(
+                        "\nprep check stopped: the input ended, so nothing was saved\n".into(),
+                        1,
+                    );
+                };
+                let reply = reply.trim();
+                if reply.is_empty() {
+                    previous
+                } else {
+                    reply.starts_with(['y', 'Y'])
+                }
+            }
+            None => previous,
         };
         it.done = done;
         set_answer(&mut answers, &it.id, done);

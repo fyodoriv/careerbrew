@@ -182,7 +182,7 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
                     .iter()
                     .map(|p| p.to_str().map(|p| format!("{p}\n")))
                     .collect::<Option<String>>()?;
-                return Some(out(format!("{list}{}\n", super::say_text(&hint, terms)), 0));
+                return Some(out(format!("{list}{}", super::say_text(&hint, terms)), 0));
             }
             if features
                 .get(&format!("mode:{mode}"))
