@@ -2886,6 +2886,8 @@ fn github_review_recheck_uses_the_https_proxy_without_sending_the_bearer_to_it()
         while count < 3 && Instant::now() < end {
             match listener.accept() {
                 Ok((mut stream, _)) => {
+                    // An accepted socket can inherit the listener's nonblocking mode.
+                    stream.set_nonblocking(false).unwrap();
                     stream
                         .set_read_timeout(Some(Duration::from_secs(2)))
                         .unwrap();
@@ -3059,6 +3061,8 @@ fn github_review_recheck_refuses_live_same_and_cross_origin_redirects() {
                     }
                     Err(error) => panic!("review API accept: {error}"),
                 };
+                // An accepted socket can inherit the listener's nonblocking mode.
+                stream.set_nonblocking(false).unwrap();
                 stream
                     .set_read_timeout(Some(Duration::from_secs(3)))
                     .unwrap();
