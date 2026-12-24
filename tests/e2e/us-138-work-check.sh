@@ -76,5 +76,49 @@ expect "$(data_cat day/log-2026-10-16.md)" "check overdue: metrics read (due 202
 api="$("$ROOT/.venv/bin/python" -c 'import json; from urllib.parse import urlsplit; from careerbrew import server; print(json.dumps(server.view(urlsplit("/api/checks"))))')"
 expect "$api" '"name": "metrics read"' "/api/checks gives the rows"
 expect "$api" "CANARY-PENDING-1" "the owner's web app shows pending items"
+# `--date` plans with the checks of that day, not of today.
+refute "$(data_cat day/plan-2026-10-16.json)" "status pass" "a fresh check is not due today"
+cb day plan --date 2026-10-30 >/dev/null
+expect "$(data_cat day/plan-2026-10-30.json)" "check due: status pass" "the dated plan names what is due then"
+
+# The web app gives the program's own reason and exit code for a refused action.
+web() { "$ROOT/.venv/bin/python" -c 'import json,sys; from careerbrew import actions; r = actions.run(sys.argv[1], json.loads(sys.argv[2])); print(r["exit"]); print(r["output"])' "$@"; }
+out="$(web work.check.add '{"name": "web check", "every": "2 weeks"}')"
+[ "$(head -1 <<<"$out")" = "2" ] || fail "a refused web action exits 2"
+expect "$out" "--every takes a number" "the web app says why"
+out="$(web work.check.done '{"name": "no such check"}')"
+expect "$out" "no check named no such check" "and for an unknown name"
+
+# A sensitive term is hidden from every terminal and agent output, --json too. Web views keep it.
+printf 'zqxplugh\n' | data_write sensitive-terms.txt
+cb work check add "zqxplugh parity" --every 1w >/dev/null
+cb work check done "zqxplugh parity" --result "zqxplugh gap" >/dev/null
+for out in "$(CAREERBREW_TEST_OWNER=0 cb work check list --json)" "$(owner work check list --json)" "$(CAREERBREW_TEST_OWNER=0 cb work check list)" "$(cb work check add "zqxplugh parity" --every 1w)"; do
+  refute "$out" "zqxplugh" "the term is hidden"
+  expect "$out" "[REDACTED]" "and marked"
+done
+expect "$(web work.check.list '{"json": true}')" "zqxplugh gap" "a web action keeps the text"
 event_seen cli.run
+
+# A home the native planner fully covers: every native plan writer keeps the due checks.
+mkdir "$SCRATCH/native"
+export CAREERBREW_HOME="$SCRATCH/native/data"
+: > "$SCRATCH/native/.data.careerbrew-test-owner"
+cb init >/dev/null
+for n in $(seq 1 13); do cb work check add "check $n" --every 1w >/dev/null; done
+native() { (unset CAREERBREW_EXTRA_KNOWLEDGE; owner "$@"); }
+kept() { # the saved plan has the checks; remove it for the next writer
+  expect "$(data_cat day/plan-2026-10-16.json)" '"recurring_checks"' "$1 keeps the checks"
+  rm "$CAREERBREW_HOME/day/plan-2026-10-16.json"
+}
+expect "$(native day plan)" "12 next action(s)" "the page holds at most 12 next actions"
+kept "day plan"
+native day next >/dev/null
+kept "day next with no task"
+cb work task "write design doc" --hours 1 >/dev/null
+rm "$CAREERBREW_HOME/work/sources.yaml" # with it, the native `day next` leaves a task day to Python
+native day next >/dev/null
+kept "day next with a task"
+native work focus >/dev/null
+kept "work focus"
 echo "US-138 ok"

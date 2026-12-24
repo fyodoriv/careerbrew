@@ -198,7 +198,7 @@ def growth_view() -> dict[str, Any]:
 def checks_view() -> Any:
     from .work import growth
 
-    return json.loads(growth.native("list", "--json", show=True, command=("work", "check")))
+    return json.loads(growth.native("list", "--json", show=True, command=("work", "check"), raw=True))
 
 
 def goals_view() -> dict[str, Any]:

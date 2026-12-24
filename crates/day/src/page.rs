@@ -459,7 +459,7 @@ pub fn write(
 }
 
 /// `runs.MAX_NEXT`.
-const MAX_NEXT: usize = 12;
+pub const MAX_NEXT: usize = 12;
 
 /// `runs.day_plan` for the plan record the planner built. None refuses a
 /// record of another shape.

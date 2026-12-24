@@ -1210,7 +1210,9 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
         calendar_errors(ctx, errors, 1);
         if let Some((record, count)) = &parts.kept {
             let path = ctx.root.join(format!("day/plan-{}.json", today.day));
-            store.write_json_if_changed(&path, record).ok()?;
+            let day = today.day.to_string();
+            let record = careerbrew_projects::checks::add_to_plan(record.clone(), &ctx.root, &day)?;
+            store.write_json_if_changed(&path, &record).ok()?;
             calendar_errors(ctx, errors, 1);
             plan_event(ctx, planner.inputs.calendar.day(today.day.0).len(), *count);
         }
@@ -1400,7 +1402,9 @@ fn focus_writes(
         let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
         let current = store.read_json(&path, Canon::Null, false).ok()?;
         if current == Canon::Null {
-            store.write_json_if_changed(&path, canon).ok()?;
+            let day = day_plan.day.to_string();
+            let canon = careerbrew_projects::checks::add_to_plan(canon.clone(), &ctx.root, &day)?;
+            store.write_json_if_changed(&path, &canon).ok()?;
         } else if !careerbrew_day::planner::same_plan(&current, canon)? {
             // Another session saved different work while this run built its report.
             return None;

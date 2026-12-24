@@ -253,7 +253,9 @@ fn right_now(
         work_views::make_dirs(ctx, &["work/feed"])?;
     }
     if let Some((canon, tasks)) = &step.built {
-        ctx.store().write_json_if_changed(&path, canon).ok()?;
+        let canon =
+            careerbrew_projects::checks::add_to_plan(canon.clone(), root, &day.to_string())?;
+        ctx.store().write_json_if_changed(&path, &canon).ok()?;
         plan_event(ctx, *tasks, planner.inputs.calendar.day(day.0).len());
     }
     Some(json::obj(vec![

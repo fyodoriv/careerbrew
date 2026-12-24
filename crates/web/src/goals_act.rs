@@ -1125,6 +1125,7 @@ fn day_plan(
         })
     })?;
     let path = sub(root, &format!("day/plan-{}.json", planner::iso_day(day)))?;
+    let file = careerbrew_projects::checks::add_to_plan(file, root, &planner::iso_day(day))?;
     // An unreadable saved plan is rebuilt, as Python does.
     let same = match store.read_json(&path, Canon::Null, false) {
         Ok(saved) => planner::same_plan(&saved, &file)?,

@@ -6,6 +6,7 @@
 //! only: an entry with any other key is skipped, so none can name a command.
 
 use crate::{read_yaml, write_yaml, ProjectError, Result};
+use careerbrew_vault::canon::Canon;
 use chrono::{Days, Months, NaiveDate};
 use serde_json::{json, Map, Value};
 use std::path::Path;
@@ -361,6 +362,34 @@ pub fn due_line(row: &Row) -> String {
     format!("check {}: {} ({when}){pending}", row.state.word(), row.name)
 }
 
+/// A day plan with `recurring_checks`: names, states and counts, never a result
+/// or a pending text. Unchanged when no check waits. None for a plan that is
+/// not a map.
+pub fn in_plan(record: Canon, due: &[Row]) -> Option<Canon> {
+    let Canon::Map(mut pairs) = record else {
+        return None;
+    };
+    if !due.is_empty() {
+        let key = "recurring_checks";
+        pairs.retain(|(k, _)| !matches!(k, Canon::Str(k) if k == key));
+        let at = pairs
+            .iter()
+            .position(|(k, _)| matches!(k, Canon::Str(k) if k.as_str() > key))
+            .unwrap_or(pairs.len());
+        let rows = Value::Array(due.iter().map(|row| row.json(false)).collect());
+        let value = careerbrew_setup::value::to_canon(&rows);
+        pairs.insert(at, (Canon::Str(key.into()), value));
+    }
+    Some(Canon::Map(pairs))
+}
+
+/// `in_plan` for the checks that wait on `day`. A list that cannot be read adds
+/// nothing here; the day log and `work check list` say so.
+pub fn add_to_plan(record: Canon, root: &Path, day: &str) -> Option<Canon> {
+    let due = day.parse().ok().and_then(|day| due(root, day).ok());
+    in_plan(record, &due.unwrap_or_default())
+}
+
 /// Changes the stored records under their lock.
 fn change<T>(root: &Path, edit: impl FnOnce(&mut Vec<Value>) -> Result<T>) -> Result<T> {
     let _lock = careerbrew_vault::lock::acquire_parent(&root.join(FILE))?;
@@ -454,6 +483,14 @@ pub fn done(
             records.len() - 1
         });
         let mut history = runs(&records[index]);
+        history.sort_by_key(|run| day_of(run.get("at")));
+        // A run older than all the runs kept would be recorded and dropped at once.
+        let oldest = history.len().checked_sub(KEEP_RUNS);
+        if oldest.is_some_and(|first| day_of(history[first].get("at")) > Some(at)) {
+            return Err(problem(format!(
+                "--at is older than the {KEEP_RUNS} runs kept, so it is not recorded"
+            )));
+        }
         history.push(json!({"at": at.to_string(), "result": result, "pending": pending}));
         history.sort_by_key(|run| day_of(run.get("at")));
         let extra = history.len().saturating_sub(KEEP_RUNS);

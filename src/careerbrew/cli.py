@@ -1993,10 +1993,12 @@ def cmd_work_check(a: argparse.Namespace) -> int:
     flags += [f"--pending={v}" for v in getattr(a, "pending", [])] + [f"--{k}" for k in ("due", "json") if getattr(a, k, False)]
     name = ["--", a.name] if hasattr(a, "name") else []
     try:
-        print(growth.native(a.verb, *flags, *name, show=may_show_business(), command=("work", "check")), end="")
+        print(growth.native(a.verb, *flags, *name, show=may_show_business(), command=("work", "check"), raw=_owner_ui()), end="")
     except RuntimeError as e:
-        say(f"error: {e}")
-        return 1
+        refused: Any = e.__cause__  # the program's own reason and exit code, when it refused
+        said = getattr(refused, "stdout", "")
+        print(said or f"error: {e}", end="" if said else "\n")
+        return refused.returncode if said else 1
     return 0
 
 

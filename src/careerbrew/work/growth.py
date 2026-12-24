@@ -137,14 +137,15 @@ def cap(rows: list[tuple[float, dict[str, Any]]]) -> None:
             t["score"], parts["growth_bonus"] = new, round(parts.get("growth_bonus", 0.0) + (new - score) * math.sqrt(parts["size_h"]), 2)
 
 
-def native(*flags: str, show: bool = False, ranked: list[str] | None = None, command: tuple[str, str] = ("work", "growth")) -> str:
+def native(*flags: str, show: bool = False, ranked: list[str] | None = None, command: tuple[str, str] = ("work", "growth"), raw: bool = False, on: str = "") -> str:
     """What `careerbrew-native work growth` prints; RuntimeError when it is missing or fails.
 
-    `show`: task titles may be printed. `ranked`: the planner's order ([] is no open task, None lets the program rank). The report alone logs no event.
+    `show`: task titles may be printed. `raw`: no term is hidden (a web view, or a caller that redacts). `on`: the day to take as today. `ranked`: the planner's order ([] is no open task, None lets the program rank). The report alone logs no event.
     """
     binary = Path(os.environ.get("CAREERBREW_NATIVE_BIN") or console.NATIVE_BIN)
     env = {**os.environ, "CAREERBREW_HOME": str(paths.data_root()), "CAREERBREW_NATIVE_REPO": str(paths.REPO_ROOT), "CAREERBREW_NATIVE_STDOUT_TTY": "1" if show else "0"}
     env.pop("CAREERBREW_GROWTH_RANKED", None)
+    env |= {"CAREERBREW_NATIVE_RAW": "1" if raw else "0"} | ({"CAREERBREW_NOW": f"{on}T12:00"} if on else {})
     if ranked is not None:
         env["CAREERBREW_GROWTH_RANKED"] = json.dumps(ranked)
     if flags[-1:] == ("--json",):  # a read for a view logs no event
@@ -155,12 +156,12 @@ def native(*flags: str, show: bool = False, ranked: list[str] | None = None, com
         raise RuntimeError(NO_NATIVE) from e
 
 
-def due_checks() -> list[dict[str, Any]]:
+def due_checks(day: date) -> list[dict[str, Any]]:
     """The checks that wait (US-138), for the plan and the log that Python still builds when the native ones refuse."""
     if not any((paths.data_root() / name).exists() for name in ("work/checks.yaml", "plugins.lock.json")):
         return []
     try:
-        return json.loads(native("list", "--due", "--json", command=("work", "check")))["checks"]
+        return json.loads(native("list", "--due", "--json", command=("work", "check"), raw=True, on=day.isoformat()))["checks"]
     except (RuntimeError, ValueError):
         return []
 

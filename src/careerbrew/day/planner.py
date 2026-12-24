@@ -199,7 +199,7 @@ def build(day: date | None = None, now: datetime | None = None, persist: bool = 
         "calendar_errors": cal_errors,
         "calendar_connected": bool(calendar.configured()),
     }
-    if checks := growth.due_checks():
+    if checks := growth.due_checks(day):
         plan["recurring_checks"] = checks
     if persist:
         # Today returns live minutes. Only a change to the plan should wake other pages (#1234).

@@ -3803,10 +3803,8 @@ pub(super) fn prepare_promotion_plan(
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         _ => return None,
     }
-    Some((
-        path,
-        empty_plan(&plan.today, plan.free_minutes(Some(plan.now))),
-    ))
+    let text = empty_plan(&plan.today, plan.free_minutes(Some(plan.now)));
+    Some((path, with_waiting(ctx, &plan.today, text)?))
 }
 
 /// What a stored plan file means to `next_step`: Some(true) when it is
@@ -3841,6 +3839,17 @@ fn stored_plan(store: &careerbrew_vault::store::Store, path: &Path) -> Option<bo
         Some(Canon::List(items)) if items.is_empty() => Some(true),
         _ => None,
     }
+}
+
+/// An empty plan's text with the checks that wait on `day` (US-138).
+fn with_waiting(ctx: &Ctx, day: &str, text: String) -> Option<String> {
+    let due = due_checks(ctx, day);
+    if due.is_empty() {
+        return Some(text);
+    }
+    let record = careerbrew_vault::json_yaml::json_read(&text).ok()?;
+    let record = careerbrew_projects::checks::in_plan(record, &due)?;
+    careerbrew_vault::json_yaml::json_write(&record).ok()
 }
 
 /// Study blocks can fill today's plan before the owner adds a first task.
@@ -3882,6 +3891,7 @@ fn day_next(ctx: &Ctx) -> Option<Outcome> {
     let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
     if !stored_plan(&store, &path)? {
         let text = empty_plan(&plan.today, plan.free_minutes(Some(plan.now)));
+        let text = with_waiting(ctx, &plan.today, text)?;
         if store.write_text_if_changed(&path, &text).is_err() {
             return Some(fail("could not save the plan", "US-24"));
         }
@@ -3906,7 +3916,7 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
             pages,
         } = super::rust28c::task_plan(ctx, args.text("date"))?;
         let due = due_checks(ctx, &day);
-        let record = with_checks(record, &due)?;
+        let record = careerbrew_projects::checks::in_plan(record, &due)?;
         let data = careerbrew_setup::value::from_canon(&record);
         let meetings = data["meetings"].as_array()?.len();
         let errors = data["calendar_errors"].as_array()?;
@@ -3962,6 +3972,7 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
             pin_clock(root)?;
             let mut run = careerbrew_day::page::day_plan(&data)?;
             run.next.extend(check_items(&due));
+            run.next.truncate(careerbrew_day::page::MAX_NEXT);
             Some((run, ctx.say_terms()?, careerbrew_workday::now()))
         } else {
             return None;
@@ -4013,7 +4024,7 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
     }
     let free = plan.free_minutes((day == plan.today).then_some(plan.now));
     let due = due_checks(ctx, &day);
-    let record = with_checks(
+    let record = careerbrew_projects::checks::in_plan(
         careerbrew_vault::json_yaml::json_read(&empty_plan(&day, free)).ok()?,
         &due,
     )?;
@@ -4032,6 +4043,7 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
     if let Some((terms, now)) = pages {
         let mut run = careerbrew_day::page::empty_day_plan(&day, free, focus(free));
         run.next.extend(check_items(&due));
+        run.next.truncate(careerbrew_day::page::MAX_NEXT);
         let Some(text) = finish_page(root, &run, &terms, now) else {
             return Some(fail("could not write the plan page", "US-24"));
         };
@@ -4057,31 +4069,6 @@ fn due_checks(ctx: &Ctx, day: &str) -> Vec<careerbrew_projects::checks::Row> {
         .ok()
         .and_then(|day| careerbrew_projects::checks::due(&ctx.root, day).ok())
         .unwrap_or_default()
-}
-
-/// The plan record with `recurring_checks`: names, states and counts, never a
-/// result or a pending text. Unchanged when no check waits.
-fn with_checks(record: Canon, due: &[careerbrew_projects::checks::Row]) -> Option<Canon> {
-    let Canon::Map(mut pairs) = record else {
-        return None;
-    };
-    if !due.is_empty() {
-        let rows: Vec<serde_json::Value> = due.iter().map(|row| row.json(false)).collect();
-        let at = pairs
-            .iter()
-            .position(
-                |(key, _)| matches!(key, Canon::Str(key) if key.as_str() > "recurring_checks"),
-            )
-            .unwrap_or(pairs.len());
-        pairs.insert(
-            at,
-            (
-                Canon::Str("recurring_checks".into()),
-                careerbrew_setup::value::to_canon(&serde_json::Value::Array(rows)),
-            ),
-        );
-    }
-    Some(Canon::Map(pairs))
 }
 
 /// Python's `_same_plan` plus the waiting checks: a new run of a check must
