@@ -1437,6 +1437,9 @@ fn accept_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             let revision =
                 careerbrew_day::pm_learn::outcome_revision_cli_locked(&ctx.root, &day, || {})
                     .ok()?;
+            if revision.is_empty() {
+                return Some(stale());
+            }
             let result = careerbrew_vault::lock::with_lock(&path, || {
                 let mut updated = projects_load(&store, &path)?;
                 let Some(index) = updated.iter().position(|(candidate, _)| candidate == name)
@@ -1451,8 +1454,7 @@ fn accept_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 }
                 let decision = map_or_empty(lookup(stored, "pm_decision").ok()?)?;
                 let state = stored_text(lookup(obs, "state").ok()?)?.to_owned();
-                if revision.is_empty()
-                    || !is_str(lookup(obs, "revision").ok()?, &revision)
+                if !is_str(lookup(obs, "revision").ok()?, &revision)
                     || is_str(lookup(decision, "revision").ok()?, &revision)
                     || truthy(lookup(current, "archived_at").ok()?)?
                     || !matches!(state.as_str(), "done" | "moved")
