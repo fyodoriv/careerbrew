@@ -1238,14 +1238,57 @@ fn wave10_hunt_commands_refuse_what_they_do_not_port() {
         ],
     );
     check(&account, &["mail", "scan"], false, "mail.scan: an account");
-    // An https page is a fetch: only the native side runs here (no network).
-    let page = observe(
-        &account,
-        &["research", "page", "https://example.com/page"],
+}
+
+/// Writes a data file into the home and the snapshot each run restores.
+fn add_data(home: &Home, rel: &str, text: &str) {
+    let snap = home.home.parent().unwrap().with_file_name("snap");
+    for root in [home.data.clone(), snap.join("data")] {
+        let path = root.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+}
+
+/// A recorded page: the first fetch, the same page again, then a changed one.
+#[test]
+fn research_page_reads_a_recorded_page() {
+    strict(NOW);
+    let mut home = hunt_home("hunt-page", &[(".plaintext", "")]);
+    // Under the home's folder, so a recorded case names the same path each run.
+    let fixtures = home._dir.path().join("page-http");
+    let folder = fixtures.join("example.com");
+    std::fs::create_dir_all(&folder).unwrap();
+    let page = folder.join("careers_loop.html");
+    with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    let words = ["research", "page", "https://example.com/careers/loop"];
+    let url = "https://example.com/careers/loop";
+    let saved = format!(
+        "research/pages/{}.json",
+        &careerbrew_day::sha256_hex(url)[..24]
+    );
+    for (body, label) in [
+        (
+            "<html><body><h1>Loop &amp; rounds</h1>\n\t<p>Caf&eacute;&nbsp;4 &#x2014; &lt;b&gt;two&lt;/b&gt; &copy 2026</p></body></html>",
+            "research.page: first fetch",
+        ),
+        ("<p>Another loop &notareference; &#150;</p>", "research.page: changed"),
+    ] {
+        std::fs::write(&page, body).unwrap();
+        check(&home, &words, true, label);
+        add_data(&home, &saved, "{\"sha256\": \"0\"}");
+    }
+    let missing = observe(
+        &home,
+        &["research", "page", "https://example.com/gone"],
         &Side::Native,
     );
-    assert_eq!(page.code, Some(64), "research.page: https served");
-    assert!(page.stdout.is_empty() && page.events.is_empty());
+    assert_eq!(missing.code, Some(2), "research.page: no answer");
+    assert!(missing.stdout.is_empty() && missing.events.is_empty());
 }
 
 #[test]
@@ -1476,6 +1519,39 @@ fn a_plugin_that_grants_business_reading_refuses() {
         files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
     });
     assert_same(&home, &["work", "agent", "show"][..], true, "plugin grant");
+}
+
+#[test]
+fn research_page_stamps_utc_in_another_zone() {
+    strict(NOW);
+    let mut home = hunt_home(
+        "hunt-page-zone",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: America/Toronto\n"),
+        ],
+    );
+    let fixtures = home._dir.path().join("page-http");
+    std::fs::create_dir_all(fixtures.join("example.com")).unwrap();
+    std::fs::write(
+        fixtures.join("example.com/loop.html"),
+        "<p>Synthetic loop</p>",
+    )
+    .unwrap();
+    with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    let url = "https://example.com/loop";
+    let done = observe(&home, &["research", "page", url], &Side::Native);
+    assert_eq!(done.code, Some(0), "{done:?}");
+    let saved = home.data.join(format!(
+        "research/pages/{}.json",
+        &careerbrew_day::sha256_hex(url)[..24]
+    ));
+    let record = std::fs::read_to_string(saved).unwrap();
+    assert!(record.contains("2026-11-20T14:00:00+00:00"), "{record}");
 }
 
 #[test]

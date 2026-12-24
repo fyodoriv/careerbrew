@@ -1,6 +1,8 @@
 //! The job search measure of US-116 (`jobs/search.py`), shared by the CLI
 //! and the web server. None: Python must answer.
-use crate::career_ops::{application_text, company_key, tracker_paths};
+use crate::career_ops::{
+    application_text, company_key, report_files_utf8, tracker_paths, tracker_stages_text,
+};
 use crate::clock::{py_now, zone_name};
 use crate::py::py_string;
 use crate::stored::py_round;
@@ -327,6 +329,29 @@ pub struct Settings {
     pub baseline_weeks: f64,
     pub cap_hours_week: f64,
     pub hours_per_week: f64,
+    /// The last search's counts per stage, set with `--baseline-funnel`.
+    pub baseline_funnel: Option<[i64; 4]>,
+}
+
+/// `_funnel_counts`: four nonnegative counts in descending stage order.
+pub fn funnel_counts(counts: &[i64]) -> Option<[i64; 4]> {
+    let counts: [i64; 4] = counts.try_into().ok()?;
+    (counts.iter().all(|n| *n >= 0) && counts.windows(2).all(|w| w[0] >= w[1])).then_some(counts)
+}
+
+/// A stored funnel that is not four such counts is dropped, as in Python.
+fn saved_funnel(value: Option<&Canon>) -> Option<[i64; 4]> {
+    let Some(Canon::Map(saved)) = value else {
+        return None;
+    };
+    let counts = FUNNEL
+        .iter()
+        .map(|stage| match get(saved, stage) {
+            Some(Canon::Int(n)) => n.to_string().parse().ok(),
+            _ => None,
+        })
+        .collect::<Option<Vec<i64>>>()?;
+    funnel_counts(&counts)
 }
 
 pub fn falsy(value: &Canon) -> bool {
@@ -363,10 +388,6 @@ pub fn settings(io: &Io) -> Option<Settings> {
         Canon::Map(pairs) => pairs,
         _ => Vec::new(),
     };
-    // The Python handler validates and preserves aggregate historical counts.
-    if get(&pairs, "baseline_funnel").is_some() {
-        return None;
-    }
     let num = |key: &str, default: f64| -> Option<f64> {
         let Some(value) = get(&pairs, key) else {
             return Some(default);
@@ -396,6 +417,7 @@ pub fn settings(io: &Io) -> Option<Settings> {
         baseline_weeks: num("baseline_weeks", BASELINE_WEEKS)?,
         cap_hours_week: num("cap_hours_week", CAP_HOURS_WEEK)?,
         hours_per_week: num("hours_per_week", HOURS_PER_WEEK)?,
+        baseline_funnel: saved_funnel(get(&pairs, "baseline_funnel")),
     })
 }
 
@@ -491,15 +513,25 @@ fn application_metrics_with(
         .collect()
 }
 
-/// A folder with a career-ops tracker: its rows join the funnel through
-/// `career_ops.applications`, which stays Python.
-pub fn tracker_blank(root: &Path) -> Option<()> {
-    for file in tracker_paths(root) {
-        if file.exists() {
+/// `strategy.application_rows()`: the `jobs log` rows, then the rows of the
+/// career-ops tracker (issue 715).
+pub fn tracked_applications(io: &Io) -> Option<Vec<App>> {
+    let mut apps = applications(io)?;
+    if !tracker_paths(&io.root).iter().any(|file| file.is_file()) {
+        return Some(apps);
+    }
+    let reports = report_files_utf8(&io.root)?;
+    for row in tracker_stages_text(&io.root, &reports)? {
+        if !application_text(&row.company) {
             return None;
         }
+        apps.push(App {
+            day: local_day(&io.root, Some(&Canon::Str(row.at)))?,
+            stage: Some(row.stage),
+            company: company_key(&row.company),
+        });
     }
-    Some(())
+    Some(apps)
 }
 
 /// `funnel(since, before)`: companies that reached each stage.
@@ -599,8 +631,368 @@ pub fn tutor_blank(root: &Path) -> Option<()> {
     Some(())
 }
 
-/// A folder with a saved job-switch plan: its target comes from
-/// `center.switch`, which stays Python.
+/// What `search.compute()` reads beside the hour log and applications.
+#[derive(Default)]
+pub struct Extras {
+    /// `(source, day, hours)` of each timed row, in `hour_rows` order.
+    pub(crate) timed: Vec<(&'static str, i64, f64)>,
+    pub(crate) drills: Vec<(i64, f64)>,
+    pub(crate) reviews: Vec<(i64, f64)>,
+    pub(crate) plan: Option<Plan>,
+}
+
+/// `plan_target()`: the saved job-switch plan's own target.
+pub struct Plan {
+    pub(crate) hours: f64,
+    pub(crate) weeks: f64,
+    /// The plan's first day.
+    pub(crate) from: i64,
+    pub(crate) pace: f64,
+}
+
+const TIMED: [(&str, &str); 4] = [
+    ("cards", "tutor/card-reviews.jsonl"),
+    ("drills", "tutor/attempts.jsonl"),
+    ("exercises", "tutor/exercise-attempts.jsonl"),
+    ("lessons", "teach/steps.jsonl"),
+];
+
+/// `float(row.get("score") or 0)`.
+fn score(value: Option<&Canon>) -> Option<f64> {
+    match value {
+        None | Some(Canon::Null) | Some(Canon::Bool(false)) => Some(0.0),
+        Some(Canon::Bool(true)) => Some(1.0),
+        Some(Canon::Int(n)) => n.to_string().parse().ok(),
+        Some(Canon::Float(x)) if x.is_finite() => Some(*x),
+        _ => None,
+    }
+}
+
+/// `cards.all_cards()`: the ids of every private and public card.
+fn known_cards(io: &Io, public: &Path) -> Option<Vec<String>> {
+    let mut known = Vec::new();
+    let mut mine = Vec::new();
+    let folder = std::path::Path::join(&io.root, "tutor").join("decks");
+    let mut files = Vec::new();
+    if folder.is_dir() {
+        for entry in std::fs::read_dir(&folder).ok()? {
+            let path = entry.ok()?.path();
+            if path.extension().is_some_and(|ext| ext == "yaml") {
+                files.push(path);
+            }
+        }
+    }
+    files.sort();
+    for file in files {
+        let deck = match io.store().read_yaml(&file, Canon::Null, true).ok()? {
+            Canon::Null => continue,
+            Canon::Map(deck) => deck,
+            _ => return None,
+        };
+        let cards = match get(&deck, "cards") {
+            None => continue,
+            Some(Canon::List(cards)) => cards,
+            _ => return None,
+        };
+        for card in cards {
+            let Canon::Map(card) = card else { return None };
+            let (Some(Canon::Str(id)), Some(Canon::Str(question))) =
+                (get(card, "id"), get(card, "question"))
+            else {
+                return None;
+            };
+            known.push(id.clone());
+            mine.push(careerbrew_tutor::public::qhash(question));
+        }
+    }
+    for card in careerbrew_tutor::public::load(public).ok()? {
+        let question = card.get("question")?.as_str()?;
+        let shared = mine.contains(&careerbrew_tutor::public::qhash(question))
+            || card
+                .get("match")
+                .and_then(|m| m.as_array())
+                .is_some_and(|m| {
+                    m.iter()
+                        .filter_map(|h| h.as_str())
+                        .any(|h| mine.iter().any(|own| own == h))
+                });
+        if !shared {
+            known.push(card.get("id")?.as_str()?.to_owned());
+        }
+    }
+    Some(known)
+}
+
+/// None: a practice file cannot be read, or a row has a shape Python would
+/// stop on. `public` is the public card folder.
+fn practice(io: &Io, public: &Path) -> Option<Extras> {
+    let mut out = Extras::default();
+    let mut known: Option<Vec<String>> = None;
+    for (source, file) in TIMED {
+        let path = std::path::Path::join(&io.root, file);
+        if !path.exists() {
+            continue;
+        }
+        for row in io.read_jsonl(&path)? {
+            let Canon::Map(row) = row else { return None };
+            if source == "lessons"
+                && !matches!(get(&row, "kind"), Some(Canon::Str(k)) if k == "lesson")
+            {
+                continue;
+            }
+            let day = local_day(&io.root, get(&row, "at"))?;
+            let seconds = match get(&row, "seconds") {
+                Some(Canon::Int(n)) => n.to_string().parse::<f64>().ok(),
+                Some(Canon::Float(x)) => Some(*x),
+                _ => None,
+            };
+            if let (Some(day), Some(sec)) = (day, seconds) {
+                if sec > 0.0 && sec <= 14_400.0 {
+                    out.timed.push((source, day, sec / 3600.0));
+                }
+            }
+            let Some(day) = day else { continue };
+            if source == "drills" {
+                out.drills.push((day, score(get(&row, "score"))?));
+            }
+            if source == "cards" {
+                let Some(Canon::Str(rating)) = get(&row, "rating") else {
+                    return None;
+                };
+                let card = match get(&row, "card") {
+                    Some(Canon::Str(card)) => Some(card.clone()),
+                    Some(Canon::List(_) | Canon::Map(_)) => return None,
+                    _ => None,
+                };
+                if known.is_none() {
+                    known = Some(known_cards(io, public)?);
+                }
+                if card.is_some_and(|card| known.as_ref().is_some_and(|k| k.contains(&card))) {
+                    out.reviews
+                        .push((day, f64::from(u8::from(rating != "again"))));
+                }
+            }
+        }
+    }
+    Some(out)
+}
+
+/// `_practice(rows, key, end, days)`.
+fn practiced(rows: &[(i64, f64)], end: i64, days: i64) -> (Option<f64>, i64) {
+    let scores: Vec<f64> = rows
+        .iter()
+        .filter(|(day, _)| end - days < *day && *day <= end)
+        .map(|(_, value)| *value)
+        .collect();
+    if scores.is_empty() {
+        return (None, 0);
+    }
+    let mean = scores.iter().sum::<f64>() / scores.len() as f64;
+    (Some(py_round(mean, 3)), scores.len() as i64)
+}
+
+/// Python's `_day(str(value)[:10])`. `Some(None)` is a date it rejects; None
+/// is a spelling only Python reads (compact or week dates).
+fn plan_day(value: Option<&serde_json::Value>) -> Option<Option<i64>> {
+    let text = match value {
+        Some(serde_json::Value::String(text)) => text.chars().take(10).collect::<String>(),
+        Some(serde_json::Value::Number(n)) => n.to_string().chars().take(10).collect(),
+        _ => return Some(None),
+    };
+    let b = text.as_bytes();
+    let dashed = b.len() == 10
+        && b.iter().enumerate().all(|(i, c)| match i {
+            4 | 7 => *c == b'-',
+            _ => c.is_ascii_digit(),
+        });
+    if dashed {
+        return Some(day_number(&text).filter(|day| civil(*day) == text));
+    }
+    if b.len() >= 4 && b[..4].iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    Some(None)
+}
+
+/// `_load(page)`: a version 1 object, `Some(None)` for a broken one.
+fn plan_file(io: &Io, page: &Path) -> Option<Option<serde_json::Map<String, serde_json::Value>>> {
+    let text = io
+        .store()
+        .read_text(page, None, false)
+        .ok()?
+        .unwrap_or_default();
+    let text: String = text.chars().take(2_000_000).collect();
+    let text = if text.is_empty() { "null" } else { &text };
+    let data: serde_json::Value = match serde_json::from_str(text) {
+        Ok(data) => data,
+        // Python also reads NaN and Infinity.
+        Err(_) if text.contains("NaN") || text.contains("Infinity") => return None,
+        Err(_) => return Some(None),
+    };
+    let serde_json::Value::Object(data) = data else {
+        return Some(None);
+    };
+    let one = data
+        .get("version")
+        .is_some_and(|v| v.as_f64() == Some(1.0) || *v == serde_json::Value::Bool(true));
+    Some(one.then_some(data))
+}
+
+fn plan_weeks(data: &serde_json::Map<String, serde_json::Value>) -> &[serde_json::Value] {
+    data.get("weeks")
+        .and_then(serde_json::Value::as_array)
+        .map_or(&[], Vec::as_slice)
+}
+
+/// The newest job-switch file in `out/reports/`, with the study plan of an
+/// older one when it has none. `None` inside: no version 1 object to read.
+/// The flag: some file is named like a job-switch file.
+type SwitchPage = (bool, Option<serde_json::Map<String, serde_json::Value>>);
+
+fn switch_page(io: &Io) -> Option<SwitchPage> {
+    let folder = std::path::Path::join(&io.root, "out").join("reports");
+    let mut files = Vec::new();
+    let mut named = false;
+    if folder.is_dir() {
+        for entry in std::fs::read_dir(&folder).ok()? {
+            let path = entry.ok()?.path();
+            let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            let Some(day) = name
+                .strip_prefix("job-switch-")
+                .and_then(|n| n.strip_suffix(".json"))
+                .filter(|d| {
+                    d.len() == 10
+                        && d.bytes().enumerate().all(|(i, c)| match i {
+                            4 | 7 => c == b'-',
+                            _ => c.is_ascii_digit(),
+                        })
+                })
+            else {
+                continue;
+            };
+            named = true;
+            if day_number(day).is_some_and(|n| civil(n) == day) {
+                files.push((day.to_owned(), path));
+            }
+        }
+    }
+    files.sort();
+    let Some((_, page)) = files.pop() else {
+        return Some((named, None));
+    };
+    let Some(mut data) = plan_file(io, &page)? else {
+        return Some((named, None));
+    };
+    if plan_weeks(&data).is_empty() {
+        for (_, older) in files.iter().rev() {
+            if let Some(old) = plan_file(io, older)? {
+                if !plan_weeks(&old).is_empty() {
+                    data = old;
+                    break;
+                }
+            }
+        }
+    }
+    Some((named, Some(data)))
+}
+
+/// One dated week of the saved job-switch plan.
+pub struct SwitchWeek {
+    pub day: i64,
+    pub week: i64,
+    pub hours: serde_json::Number,
+    /// The stage words, one space apart.
+    pub stage: String,
+}
+
+/// The dated weeks `jobs plan` builds from, by date. `Some(None)`: no
+/// job-switch file. `Some(Some(None))`: a plan with no usable dated weeks.
+pub fn switch_weeks(io: &Io) -> Option<Option<Option<Vec<SwitchWeek>>>> {
+    let (named, data) = switch_page(io)?;
+    let Some(data) = data else {
+        return Some(named.then_some(None));
+    };
+    let mut weeks: Vec<SwitchWeek> = Vec::new();
+    for row in plan_weeks(&data) {
+        let day = match row.as_object() {
+            Some(row) => plan_day(row.get("date"))?,
+            None => None,
+        };
+        let number = row.get("week").and_then(serde_json::Value::as_i64);
+        let hours = match row.get("hours") {
+            Some(serde_json::Value::Number(n))
+                if n.as_f64().is_some_and(|h| h.is_finite() && h > 0.0) =>
+            {
+                Some(n.clone())
+            }
+            _ => None,
+        };
+        let (Some(day), Some(week), Some(hours)) = (day, number, hours) else {
+            return Some(Some(None));
+        };
+        if weeks.iter().any(|w| w.week == week) {
+            return Some(Some(None));
+        }
+        let stage = match row.get("stage") {
+            Some(serde_json::Value::String(text)) => {
+                text.split_whitespace().collect::<Vec<_>>().join(" ")
+            }
+            _ => String::new(),
+        };
+        weeks.push(SwitchWeek {
+            day,
+            week,
+            hours,
+            stage,
+        });
+    }
+    weeks.sort_by_key(|w| w.day);
+    Some(Some((!weeks.is_empty()).then_some(weeks)))
+}
+
+/// `search.plan_target()`. `Some(None)`: no saved plan sets a target. None:
+/// a plan file cannot be read.
+fn plan_target(io: &Io, today: i64) -> Option<Option<Plan>> {
+    let Some(data) = switch_page(io)?.1 else {
+        return Some(None);
+    };
+    let mut weeks: Vec<(i64, i64, f64)> = Vec::new();
+    for row in plan_weeks(&data) {
+        let start = match row.as_object() {
+            Some(row) => plan_day(row.get("date"))?,
+            None => None,
+        };
+        let number = row.get("week").and_then(serde_json::Value::as_i64);
+        let hours = row
+            .get("hours")
+            .and_then(serde_json::Value::as_f64)
+            .filter(|h| h.is_finite() && *h > 0.0);
+        // A broken, repeated or hourless week: the target stays 3x.
+        let (Some(start), Some(number), Some(hours)) = (start, number, hours) else {
+            return Some(None);
+        };
+        if weeks.iter().any(|w| w.1 == number) {
+            return Some(None);
+        }
+        weeks.push((start, number, hours));
+    }
+    weeks.sort_by_key(|w| w.0);
+    let Some(first) = weeks.first().copied() else {
+        return Some(None);
+    };
+    let pace = weeks.iter().rfind(|w| w.0 <= today).unwrap_or(&first).2;
+    Some(Some(Plan {
+        hours: py_round(weeks.iter().map(|w| w.2).sum(), 1),
+        weeks: weeks.len() as f64,
+        from: first.0,
+        pace,
+    }))
+}
+
+/// A folder with a saved job-switch plan: Command center's view of it
+/// (`center.switch`) stays Python.
 pub fn switch_blank(root: &Path) -> Option<()> {
     let dir = root.join("out").join("reports");
     if !dir.exists() {
@@ -640,35 +1032,40 @@ pub fn pct(value: f64, base: f64) -> f64 {
     }
 }
 
-/// `search.compute()` with empty tutor clocks.
-pub fn compute(io: &Io) -> Option<J> {
-    tutor_blank(&io.root)?;
-    switch_blank(&io.root)?;
-    tracker_blank(&io.root)?;
-    compute_with_applications(io, applications(io)?, None)
+/// The practice rows and the plan target. None: one of those files cannot
+/// be read.
+pub fn inputs(io: &Io, public: &Path) -> Option<Extras> {
+    let mut extras = practice(io, public)?;
+    extras.plan = plan_target(io, today(&io.root)?)?;
+    Some(extras)
 }
 
-pub(crate) struct PlanTarget {
-    pub start: i64,
-    pub weeks: i64,
-    pub hours: f64,
-    pub pace: f64,
+/// `search.compute()`.
+pub fn compute(io: &Io, public: &Path) -> Option<J> {
+    let extras = inputs(io, public)?;
+    compute_with_applications(io, tracked_applications(io)?, &extras)
 }
 
-pub(crate) fn compute_with_applications(
-    io: &Io,
-    apps: Vec<App>,
-    plan: Option<PlanTarget>,
-) -> Option<J> {
+pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>, extras: &Extras) -> Option<J> {
     let s = settings(io)?;
     let today = today(&io.root)?;
     let logs = log_rows(io)?;
     let since = started(&s, &logs, today);
-    let rows: Vec<(i64, f64)> = logs
+    let mut rows: Vec<(i64, f64)> = logs
         .iter()
         .filter_map(|r| Some((r.day?, r.hours)))
         .filter(|(d, _)| *d >= since && *d <= today)
         .collect();
+    let logged = sum_round(rows.iter().map(|r| r.1), 2);
+    let timed: Vec<&(&str, i64, f64)> = extras
+        .timed
+        .iter()
+        .filter(|(_, day, _)| since <= *day && *day <= today)
+        .collect();
+    rows.extend(timed.iter().map(|(_, day, hours)| (*day, *hours)));
+    let source = |name: &str| sum_round(timed.iter().filter(|t| t.0 == name).map(|t| t.2), 2);
+    let (drill, drills) = practiced(&extras.drills, today, 14);
+    let (recall, reviewed) = practiced(&extras.reviews, today, 30);
     let total = sum_round(rows.iter().map(|r| r.1), 2);
     let week = sum_round(rows.iter().filter(|r| r.0 > today - 7).map(|r| r.1), 2);
     let before = today + 1;
@@ -721,40 +1118,36 @@ pub(crate) fn compute_with_applications(
         ("applied-to-screen", J::Float(ratio(f[1], f[0]))),
         ("screen-to-onsite", J::Float(ratio(f[2], f[1]))),
         ("onsite-to-offer", J::Float(ratio(f[3], f[2]))),
-        ("drill-score", J::Float(0.0)),
-        ("card-retention", J::Float(0.0)),
+        ("drill-score", J::Float(drill.unwrap_or(0.0))),
+        ("card-retention", J::Float(recall.unwrap_or(0.0))),
     ]);
     let (bh, bw) = (s.baseline_hours, s.baseline_weeks);
     let has_offer = offer_day.is_some();
-    let target_weeks = plan
-        .as_ref()
-        .map_or_else(|| py_round(bw / TARGET_FACTOR, 1), |p| p.weeks as f64);
-    let target_hours = plan
-        .as_ref()
-        .map_or_else(|| py_round(bh / TARGET_FACTOR, 1), |p| p.hours);
+    let plan = extras.plan.as_ref();
+    let target_weeks = plan.map_or_else(|| py_round(bw / TARGET_FACTOR, 1), |p| p.weeks);
+    let target_hours = plan.map_or_else(|| py_round(bh / TARGET_FACTOR, 1), |p| p.hours);
     let pivot_weeks = py_round(bw / PIVOT_FACTOR, 1).max(target_weeks);
     let pivot_hours = py_round(bh / PIVOT_FACTOR, 1).max(target_hours);
-    let plan_weeks = plan.as_ref().map(|p| {
-        let begun = if today < p.start {
-            0
-        } else {
-            (today - p.start) / 7 + 1
-        };
-        let end = p.start + p.weeks * 7;
-        (begun as f64, ((end - since).div_euclid(7) + 1).max(1))
+    let named = if plan.is_some() { "saved plan's" } else { "3x" };
+    // `_plan_weeks`: (weeks of the plan begun, the search week of its target).
+    let begun = plan.map(|p| {
+        let begun = ((today - p.from + 1) + 6).div_euclid(7).max(0);
+        let end = p.from + 7 * p.weeks as i64;
+        (begun, ((end - since).div_euclid(7) + 1).max(1))
     });
-    let plan_pivot = plan_weeks.filter(|_| pivot_weeks == target_weeks);
-    let target_name = if plan.is_some() { "saved plan's" } else { "3x" };
+    let plan_pivot = begun.filter(|_| pivot_weeks == target_weeks);
     let week_why = if plan_pivot.is_some() {
-        "past the saved plan's pivot"
+        format!("past the {named} pivot")
     } else {
-        "under 2x better"
+        "under 2x better".into()
     };
     let hours_why = if pivot_hours > py_round(bh / PIVOT_FACTOR, 1) {
-        "past the saved plan's pivot"
+        format!("past the {named} pivot")
     } else {
-        "under 2x better"
+        "under 2x better".into()
     };
+    let past =
+        |weeks: Option<(i64, i64)>, limit: f64| weeks.map_or(weeks_elapsed, |w| w.0 as f64) > limit;
     let whole = &week_hours[..week_hours.len().saturating_sub(1)];
     let over: Vec<bool> = whole.iter().map(|h| *h > s.cap_hours_week).collect();
     let hours = total.num();
@@ -762,9 +1155,9 @@ pub(crate) fn compute_with_applications(
         ("over-cap", 1, format!("two weeks in a row over {} h: cut scope, do not add hours", fmt_g(s.cap_hours_week)?), over.windows(2).any(|w| w[0] && w[1])),
         ("few-screens", 6, "by week 6, 10+ applications but under 1 screen per 5: change positioning or ask for referrals".into(), n_weeks >= 6 && f[0] >= 10 && f[1] * 5 < f[0]),
         ("no-onsite", 10, "by week 10, no onsite: change the target list or the loop prep".into(), n_weeks >= 10 && f[2] == 0),
-        ("past-target", plan_weeks.map_or(target_weeks as i64 + 1, |(_, from)| from), format!("past week {} with no offer: the {target_name} target is missed", fmt_g(target_weeks)?), !has_offer && plan_weeks.map_or(weeks_elapsed, |(elapsed, _)| elapsed) > target_weeks),
-        ("past-pivot", plan_pivot.map_or(pivot_weeks as i64 + 1, |(_, from)| from), format!("past week {} with no offer: {week_why}, pivot the approach", fmt_g(pivot_weeks)?), !has_offer && plan_pivot.map_or(weeks_elapsed, |(elapsed, _)| elapsed) > pivot_weeks),
-        ("past-target-hours", 1, format!("over {} h with no offer: the {target_name} hours target is missed", fmt_g(target_hours)?), !has_offer && hours > target_hours),
+        ("past-target", begun.map_or(target_weeks as i64 + 1, |w| w.1), format!("past week {} with no offer: the {named} target is missed", fmt_g(target_weeks)?), !has_offer && past(begun, target_weeks)),
+        ("past-pivot", plan_pivot.map_or(pivot_weeks as i64 + 1, |w| w.1), format!("past week {} with no offer: {week_why}, pivot the approach", fmt_g(pivot_weeks)?), !has_offer && past(plan_pivot, pivot_weeks)),
+        ("past-target-hours", 1, format!("over {} h with no offer: the {named} hours target is missed", fmt_g(target_hours)?), !has_offer && hours > target_hours),
         ("past-pivot-hours", 1, format!("over {} h with no offer: {hours_why}, pivot the approach", fmt_g(pivot_hours)?), !has_offer && hours > pivot_hours),
     ];
     let mut lines = Vec::new();
@@ -782,7 +1175,6 @@ pub(crate) fn compute_with_applications(
     }
     // The planned pace never passes the weekly limit, as in Python.
     let pace = plan
-        .as_ref()
         .map_or(s.hours_per_week, |p| p.pace)
         .min(s.cap_hours_week);
     let comparison = |base: J, target: f64, pivot: f64, line: &str| {
@@ -811,7 +1203,9 @@ pub(crate) fn compute_with_applications(
             ),
         ),
     ];
-    let prior = funnel(&apps, None, Some(since.min(before)));
+    let prior = s
+        .baseline_funnel
+        .unwrap_or_else(|| funnel(&apps, None, Some(since.min(before))));
     for (name, index, target, pivot, id) in [
         ("applied-to-screen", Some(0usize), 0.25, 0.2, "few-screens"),
         (
@@ -825,17 +1219,34 @@ pub(crate) fn compute_with_applications(
         ("drill-score", None, 0.7, 0.3, "low-drill-score"),
         ("card-retention", None, 0.8, 0.6, "low-card-retention"),
     ] {
-        let base = index
-            .filter(|&i| prior[i] > 0)
-            .map_or(J::Null, |i| J::Float(ratio(prior[i + 1], prior[i])));
+        let day_before = since - 1;
+        let seen = match name {
+            "drill-score" => Some((practiced(&extras.drills, day_before, 14).0, drills, drill)),
+            "card-retention" => Some((
+                practiced(&extras.reviews, day_before, 30).0,
+                reviewed,
+                recall,
+            )),
+            _ => None,
+        };
+        let base = match seen {
+            Some((history, _, _)) => history.map_or(J::Null, J::Float),
+            None => index
+                .filter(|&i| prior[i] > 0)
+                .map_or(J::Null, |i| J::Float(ratio(prior[i + 1], prior[i]))),
+        };
         let mut measure = comparison(base, target, pivot, id);
         if let J::Map(fields) = &mut measure {
-            fields.push(("samples".into(), J::Int(index.map_or(0, |i| f[i]))));
+            let samples = seen.map_or_else(|| index.map_or(0, |i| f[i]), |s| s.1);
+            fields.push(("samples".into(), J::Int(samples)));
         }
         comparisons.push((name, measure));
         if id != "few-screens" {
-            let crossed =
-                n_weeks >= 6 && index.is_some_and(|i| f[i] > 0 && ratio(f[i + 1], f[i]) < pivot);
+            let value = match seen {
+                Some((_, samples, value)) => (samples > 0).then(|| value.unwrap_or(0.0)),
+                None => index.filter(|&i| f[i] > 0).map(|i| ratio(f[i + 1], f[i])),
+            };
+            let crossed = n_weeks >= 6 && value.is_some_and(|value| value < pivot);
             any |= crossed;
             lines.push(J::map(vec![
                 ("id", J::str(id)),
@@ -928,11 +1339,11 @@ pub(crate) fn compute_with_applications(
         (
             "sources",
             J::map(vec![
-                ("log", total.clone()),
-                ("cards", J::Int(0)),
-                ("drills", J::Int(0)),
-                ("exercises", J::Int(0)),
-                ("lessons", J::Int(0)),
+                ("log", logged),
+                ("cards", source("cards")),
+                ("drills", source("drills")),
+                ("exercises", source("exercises")),
+                ("lessons", source("lessons")),
             ]),
         ),
         ("weeks", J::List(weeks)),

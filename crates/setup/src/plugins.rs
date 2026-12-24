@@ -343,10 +343,25 @@ pub fn validate_manifest_data(
     let empty = json!({});
     let provides = map.get("provides").and_then(Value::as_object);
     if let Some(provides) = provides {
-        for kind in provides.keys() {
-            if !RESOURCE_KINDS.contains(&kind.as_str()) {
-                return Err(error(format!("unknown provides key: {kind}")));
-            }
+        let mut unknown = provides
+            .keys()
+            .filter(|kind| !RESOURCE_KINDS.contains(&kind.as_str()))
+            .collect::<Vec<_>>();
+        unknown.sort();
+        if !unknown.is_empty() {
+            let list = |items: &[&str]| {
+                let quoted = items
+                    .iter()
+                    .map(|item| format!("'{item}'"))
+                    .collect::<Vec<_>>();
+                format!("[{}]", quoted.join(", "))
+            };
+            let unknown = unknown.iter().map(|kind| kind.as_str()).collect::<Vec<_>>();
+            return Err(error(format!(
+                "unknown provides keys: {}; allowed: {}",
+                list(&unknown),
+                list(RESOURCE_KINDS)
+            )));
         }
         for (kind, paths) in provides {
             for item in value::strings(Some(paths)) {
@@ -388,7 +403,7 @@ pub fn validate_manifest_data(
                     .is_some_and(|items| items.values().any(|item| !item.is_object())))
     }) {
         return Err(error(
-            "connector_defaults maps a connector kind to its fields",
+            "connector_defaults maps a connector kind to its fields, e.g. {jira: {base_url: ...}}",
         ));
     }
     if map.get("agent_reads").is_some_and(|reads| {
@@ -397,21 +412,20 @@ pub fn validate_manifest_data(
                 .as_array()
                 .is_none_or(|items| items.iter().any(|item| !item.is_string()))
     }) {
-        return Err(error("agent_reads is a list of connector kinds"));
+        return Err(error(
+            "agent_reads is a list of connector kinds the agent reads itself, e.g. [slack, gdocs]",
+        ));
     }
-    if map.contains_key("team_settings")
-        && facts.get("team_settings_valid").and_then(Value::as_bool) != Some(true)
-    {
-        return Err(error("team_settings must name a YAML file inside the plugin that maps team names to settings mappings"));
-    }
+    const LIVE_SHAPE: &str = "live maps sources and team to files in the plugin, e.g. {sources: live/sources.yaml, team: live/team.yaml}";
     if let Some(live) = map.get("live").filter(|v| !v.is_null()) {
-        let live = live
-            .as_object()
-            .ok_or_else(|| error("live maps sources and team to files in the plugin"))?;
+        let live = live.as_object().ok_or_else(|| error(LIVE_SHAPE))?;
+        if live
+            .keys()
+            .any(|key| !matches!(key.as_str(), "sources" | "team"))
+        {
+            return Err(error(LIVE_SHAPE));
+        }
         for (key, rel) in live {
-            if !matches!(key.as_str(), "sources" | "team") {
-                return Err(error("live maps only sources and team"));
-            }
             let rel = value::text(Some(rel));
             let fact = value::get(facts, "live")
                 .and_then(Value::as_object)
@@ -426,6 +440,11 @@ pub fn validate_manifest_data(
                 )));
             }
         }
+    }
+    if map.contains_key("team_settings")
+        && facts.get("team_settings_valid").and_then(Value::as_bool) != Some(true)
+    {
+        return Err(error("team_settings must name a YAML file inside the plugin that maps team names to settings mappings"));
     }
     if let Some(problem) = step_error(map.get("work_steps"), &format!("plugin:{name}")) {
         return Err(error(format!(

@@ -52,7 +52,7 @@ NATIVE_ROUTES = Path(__file__).resolve().parents[2] / "config" / "native-routes.
 NATIVE_BIN = Path(__file__).resolve().parents[2] / "target" / "release" / "careerbrew-native"
 NATIVE_UNSUPPORTED = 64  # careerbrew-native's exit code for argv outside its pilot surface
 # Routes careerbrew-native hands over to Python (`exec`): long or live runs, so they share this process's streams.
-NATIVE_HANDOFF = frozenset({"start", "checkup", "serve"})
+NATIVE_HANDOFF = frozenset({"start", "checkup", "serve", "ops.run", "ops.install"})
 # Hand-over routes the console script `exec`s in place (rust-28a3): `server.start_background` records the pid of the
 # `careerbrew serve` it starts, so that pid must stay the one that listens (console script, binary, then Python).
 NATIVE_EXEC = frozenset({"serve"})
@@ -185,7 +185,7 @@ def _native_route(argv: list[str], via: Callable[[], str] | None = None) -> int 
     # Keep real terminal streams for confirmation and keep pairing keys out of captured output.
     confirm_promise = name == "work.promise.accept" and "--yes" in rest and sys.stdin is not None and sys.stdin.isatty() and sys.stdout.isatty()
     outlook_terminal = name == "connect" and rest[1:2] == ["outlook"] and sys.stdout.isatty()
-    if name in NATIVE_HANDOFF or confirm_promise or outlook_terminal or (name == "pair.init" and sys.stdout.isatty()):
+    if name in NATIVE_HANDOFF or confirm_promise or outlook_terminal or (name == "pair.init" and sys.stdout.isatty()) or (name == "prep.check" and sys.stdin is not None and sys.stdin.isatty()):
         child_env |= {"CAREERBREW_NATIVE_HANDOFF": "1", "CAREERBREW_NATIVE_PYTHON": sys.executable}
         if name in NATIVE_EXEC:
             # No way back after exec, so only the argv the binary always hands over: `serve [--port N]`.

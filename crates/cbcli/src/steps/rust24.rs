@@ -4593,6 +4593,62 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     )
 }
 
+/// Whether `add_project` can read the project records: ask before the first
+/// write of a command that ends by adding one.
+pub(super) fn can_add_project(ctx: &Ctx) -> bool {
+    let Some(vault) = vault_context() else {
+        return false;
+    };
+    (ctx.root.join("work").is_dir() || absent(&ctx.root.join("work")))
+        && load_projects(&vault.store(), &ctx.root).is_some()
+}
+
+/// `projects.add(name)` that ignores `ProjectError`: a name it will not take
+/// or a record already there changes nothing. None when the write failed.
+pub(super) fn add_project(ctx: &Ctx, name: &str) -> Option<()> {
+    if !valid_name(name) {
+        return Some(());
+    }
+    let vault = vault_context()?;
+    let every = load_projects(&vault.store(), &ctx.root)?;
+    if every.iter().any(|(known, _)| known == name)
+        || add_record(&every, name, "7", "", "", "", &[], "", "")?.is_err()
+    {
+        return Some(());
+    }
+    // `pin_clock` leaves a pin it does not take (minutes with an offset)
+    // alone, and `now_local` reads that one itself.
+    let _ = super::rust16::pin_clock(&ctx.root);
+    let created = careerbrew_teacher::now_local(&ctx.root)
+        .to_utc()
+        .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+    let id = careerbrew_projects::projects::new_record()["incarnation_id"]
+        .as_str()?
+        .to_owned();
+    project_write(ctx, |store| {
+        let mut every = load_projects(store, &ctx.root)?;
+        let fields = add_record(&every, name, "7", "", "", "", &[], "", "")?.ok()?;
+        let text = |v: &str| Canon::Str(v.into());
+        let mut record: Pairs = vec![
+            (text("incarnation_id"), text(&id)),
+            (text("created_at"), text(&created)),
+            (text("memory"), text("")),
+            (text("stale_after_days"), Canon::Int(7.into())),
+            (text("sources"), Canon::List(Vec::new())),
+            (text("tasks"), Canon::List(Vec::new())),
+        ];
+        record.extend(fields);
+        every.push((name.to_owned(), Canon::Map(record)));
+        Some(Change::Save {
+            yaml: save_yaml(&every)?,
+            out: String::new(),
+            event: Some(vec![("action", quoted("add")), ("status", quoted("ok"))]),
+        })
+    })
+    .filter(|outcome| outcome.code == 0)
+    .map(|_| ())
+}
+
 // ---------- wave 7: work project show ----------
 
 /// The pinned `_now()` in UTC seconds when Python reads it for sure: a
@@ -6903,44 +6959,289 @@ fn indie_progress_json(store: &Store, root: &Path, year: i64, month: u32) -> Opt
     ))
 }
 
-/// True when `indie.bets()` holds no active bet: every bet is killed, or
-/// names an absolute folder that does not exist, so Python runs no `git`.
-/// None refuses (another shape, or an active bet).
-fn no_active_bet(store: &Store, root: &Path) -> Option<()> {
+/// One bet `indie review` counts: not killed, and its folder is there.
+struct ReviewBet {
+    id: String,
+    state: String,
+    kind: String,
+    path: String,
+    decided: usize,
+}
+
+/// The active bets of `indie.bets()`, in file order. None refuses a shape
+/// Python would raise on or print differently.
+fn review_bets(store: &Store, root: &Path) -> Option<Vec<ReviewBet>> {
     let data = yaml_or_null(store, &root.join("indie").join("bets.yaml"))?;
     if !truthy(&data) {
-        return Some(());
+        return Some(Vec::new());
     }
     let Some(all) = get(plain_map(&data)?, "bets") else {
-        return Some(());
+        return Some(Vec::new());
     };
-    for (_, bet) in plain_map(all)? {
+    let mut active = Vec::new();
+    for (id, bet) in plain_map(all)? {
+        let Canon::Str(id) = id else { return None };
         let bet = plain_map(bet)?;
-        if matches!(get(bet, "state")?, Canon::Str(state) if state == "killed") {
-            continue;
-        }
-        let Some(Canon::Str(path)) = get(bet, "path") else {
+        let Canon::Str(state) = get(bet, "state")? else {
             return None;
         };
-        if !path.starts_with('/') || path.contains('\0') {
-            return None;
+        if state == "killed" {
+            continue;
         }
-        match std::fs::metadata(path) {
-            Ok(meta) if !meta.is_dir() => {}
+        let Canon::Str(path) = get(bet, "path")? else {
+            return None;
+        };
+        // `Path("")` is the working folder, and `git -C ""` stays in it.
+        let folder = if path.is_empty() { "." } else { path.as_str() };
+        match std::fs::metadata(folder) {
+            _ if path.contains('\0') => continue,
+            Ok(meta) if meta.is_dir() => {}
+            Ok(_) => continue,
             Err(e)
                 if matches!(
                     e.kind(),
                     std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
-                ) => {}
-            _ => return None,
+                ) =>
+            {
+                continue
+            }
+            Err(_) => return None,
         }
+        let kind = match get(bet, "kind") {
+            None => String::new(),
+            Some(Canon::Str(kind)) => kind.clone(),
+            Some(_) => return None,
+        };
+        let decided = match get(bet, "decided_readings") {
+            None => 0,
+            Some(value) if !truthy(value) => 0,
+            Some(Canon::Int(n)) => n.to_string().parse().ok()?,
+            Some(_) => return None,
+        };
+        active.push(ReviewBet {
+            id: id.clone(),
+            state: state.clone(),
+            kind,
+            path: path.clone(),
+            decided,
+        });
     }
-    Some(())
+    Some(active)
 }
 
-/// `indie review` with no active bet: every week has no outcome and no
-/// recorded hours, there is no bet row, and the trend has only zeros and
-/// nulls. The text form ends with a run page.
+/// `date.fromisoformat` of the two forms a person types.
+fn review_day(text: &str) -> Option<chrono::NaiveDate> {
+    let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    let parts = match text.len() {
+        8 if digits(text) => (&text[..4], &text[4..6], &text[6..]),
+        10 if text.is_ascii() && &text[4..5] == "-" && &text[7..8] == "-" => {
+            (&text[..4], &text[5..7], &text[8..])
+        }
+        _ => return None,
+    };
+    if !(digits(parts.0) && digits(parts.1) && digits(parts.2)) {
+        return None;
+    }
+    let year: i32 = parts.0.parse().ok()?;
+    if year == 0 {
+        return None;
+    }
+    chrono::NaiveDate::from_ymd_opt(year, parts.1.parse().ok()?, parts.2.parse().ok()?)
+}
+
+/// One day row of an active bet.
+struct Logged {
+    day: chrono::NaiveDate,
+    hours: f64,
+    asks: i64,
+}
+
+/// The day rows of the active bets. Python reads the day, the hours and the
+/// asks of these rows only.
+fn review_logged(store: &Store, root: &Path, active: &[ReviewBet]) -> Option<Vec<Logged>> {
+    let mut logged = Vec::new();
+    for row in jsonl_rows(store, &root.join("indie").join("days.jsonl"))? {
+        let row = plain_map(&row)?;
+        let bet = match get(row, "bet")? {
+            Canon::List(_) | Canon::Map(_) => return None,
+            Canon::Str(bet) => bet,
+            _ => continue,
+        };
+        if !active.iter().any(|b| &b.id == bet) {
+            continue;
+        }
+        let Canon::Str(day) = get(row, "day")? else {
+            return None;
+        };
+        let Some(Canon::Float(hours)) = get(row, "hours") else {
+            return None;
+        };
+        let asks = match get(row, "asks") {
+            None => 0,
+            Some(Canon::Int(n)) => n.to_string().parse::<i32>().ok()?.into(),
+            Some(_) => return None,
+        };
+        logged.push(Logged {
+            day: review_day(day)?,
+            hours: hours.is_finite().then_some(*hours)?,
+            asks,
+        });
+    }
+    Some(logged)
+}
+
+/// `indie._adapter_hours`: Some(None) where Python reads no data, None
+/// where it would raise or the answer is of another shape.
+fn adapter_hours(command: &str, ident: &str, days: i64) -> Option<Option<f64>> {
+    use std::io::Read;
+    use std::process::{Command, Stdio};
+    use wait_timeout::ChildExt;
+    if days <= 0 {
+        return Some(Some(0.0));
+    }
+    let Ok(words) = careerbrew_voice::shlex::split(command) else {
+        return Some(None);
+    };
+    let argv: Vec<String> = words
+        .iter()
+        .map(|word| {
+            word.replace("{project}", ident)
+                .replace("{days}", &days.to_string())
+        })
+        .collect();
+    let (program, rest) = argv.split_first()?;
+    let spawned = Command::new(program)
+        .args(rest)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn();
+    let Ok(mut child) = spawned else {
+        return Some(None);
+    };
+    let mut pipe = child.stdout.take()?;
+    let reader = std::thread::spawn(move || {
+        let mut out = Vec::new();
+        pipe.read_to_end(&mut out).map(|_| out)
+    });
+    if child
+        .wait_timeout(std::time::Duration::from_secs(60))
+        .ok()?
+        .is_none()
+    {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Some(None);
+    }
+    let Ok(Ok(out)) = reader.join() else {
+        return Some(None);
+    };
+    let Ok(text) = String::from_utf8(out) else {
+        return Some(None);
+    };
+    let Ok(answer) = careerbrew_vault::json_yaml::json_read(&text) else {
+        return Some(None);
+    };
+    let Canon::Map(pairs) = &answer else {
+        return Some(None);
+    };
+    let ms = match pairs
+        .iter()
+        .rev()
+        .find(|(k, _)| matches!(k, Canon::Str(k) if k == "toolMs"))
+    {
+        None => return Some(None),
+        Some((_, Canon::Null | Canon::List(_) | Canon::Map(_))) => return Some(None),
+        Some((_, value)) => indie_number(value)?,
+    };
+    Some(Some(ms / 3_600_000.0))
+}
+
+/// One week of the review.
+struct Week {
+    ending: String,
+    outcomes: usize,
+    hours: Option<f64>,
+    asks: i64,
+    per_hour: Option<f64>,
+    per_ask: Option<f64>,
+    has_rows: bool,
+}
+
+/// One bet row of the review.
+struct BetRow {
+    id: String,
+    state: String,
+    kind: String,
+    outcomes: usize,
+    status: String,
+    held: bool,
+}
+
+/// `indie._ratio`.
+fn ratio(a: Option<f64>, b: usize) -> Option<f64> {
+    a.filter(|_| b > 0)
+        .map(|a| careerbrew_reports::py_round(a / b as f64, 2))
+}
+
+/// The bet rows, sorted by id: `indie.readings()` and `indie.held`.
+fn review_rows(
+    store: &Store,
+    root: &Path,
+    active: &[ReviewBet],
+    outcomes: &[usize],
+) -> Option<Vec<BetRow>> {
+    let readings = jsonl_rows(store, &root.join("indie").join("measures.jsonl"))?;
+    let bet_of = |row: &Canon| match row {
+        Canon::Map(pairs) => get(pairs, "bet").cloned(),
+        _ => None,
+    };
+    if !readings.iter().all(|row| bet_of(row).is_some()) {
+        return None;
+    }
+    let mut rows = Vec::new();
+    for (bet, &outcomes) in active.iter().zip(outcomes) {
+        let mine: Vec<&Pairs> = readings
+            .iter()
+            .filter(|row| matches!(bet_of(row), Some(Canon::Str(id)) if id == bet.id))
+            .map(plain_map)
+            .collect::<Option<_>>()?;
+        let kept = |skip: usize| {
+            mine.iter()
+                .skip(skip)
+                .filter(|row| !get(row, "removed").is_some_and(truthy))
+                .collect::<Vec<_>>()
+        };
+        let status = |row: &Pairs| match get(row, "status") {
+            Some(Canon::Str(status)) => Some(status.clone()),
+            _ => None,
+        };
+        let since = kept(bet.decided);
+        let held = since.len() >= 2 && {
+            let mut all = true;
+            for row in &since[since.len() - 2..] {
+                all &= status(row)? == "PIVOT";
+            }
+            all
+        };
+        rows.push(BetRow {
+            id: bet.id.clone(),
+            state: bet.state.clone(),
+            kind: bet.kind.clone(),
+            outcomes,
+            status: match kept(0).last() {
+                Some(row) => status(row)?,
+                None => "no-data".to_owned(),
+            },
+            held,
+        });
+    }
+    rows.sort_by(|a, b| a.id.cmp(&b.id));
+    Some(rows)
+}
+
+/// `indie review`: per week the outcomes on each active bet's default
+/// branch, the agent-hours and the owner asks; then the bets and the trend.
+/// The text form ends with a run page.
 fn indie_review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let json = args.flag("json");
     let weeks: i64 = match args.get("weeks") {
@@ -6955,29 +7256,112 @@ fn indie_review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let vault = vault_context()?;
     let store = vault.store();
     personal_role(&store, &ctx.root)?;
-    let (year, month, day) = indie_today(&store, &ctx.root)?;
-    no_active_bet(&store, &ctx.root)?;
-    // `r["bet"] in active` for every day row: a hashable value.
-    for row in jsonl_rows(&store, &ctx.root.join("indie").join("days.jsonl"))? {
-        match get(plain_map(&row)?, "bet")? {
-            Canon::List(_) | Canon::Map(_) => return None,
-            _ => {}
-        }
-    }
-    jsonl_rows(&store, &ctx.root.join("indie").join("measures.jsonl"))?;
+    let (year, month, _) = indie_today(&store, &ctx.root)?;
+    let active = review_bets(&store, &ctx.root)?;
+    let logged = review_logged(&store, &ctx.root, &active)?;
     let settings = stored_settings(&store)?;
-    let source = if get(plain_map(&settings)?, "indie_agent_time_command").is_some_and(truthy) {
-        "adapter"
-    } else {
-        "sessions"
+    let adapter = match get(plain_map(&settings)?, "indie_agent_time_command") {
+        Some(value) if truthy(value) => match value {
+            Canon::Str(command) => Some(command.clone()),
+            _ => return None,
+        },
+        _ => None,
     };
     let goal = indie_progress_json(&store, &ctx.root, year, month)?;
-    let today = civil_days(year, month, day)?;
-    let mut days = Vec::new();
+
+    // `at - timedelta(days=n)`: the wall clock moves, the offset follows
+    // the zone.
+    let at = careerbrew_feed::now();
+    let zone = careerbrew_feed::local_zone();
+    let back = |days: i64| {
+        let naive = at.naive_local() - chrono::Duration::days(days);
+        careerbrew_memory::memory_sync::local_naive(zone, naive)
+    };
+    let since = back(7 * weeks)?;
+    let times = active
+        .iter()
+        .map(|bet| super::rust28b2_indie::outcome_times(&bet.path, &since))
+        .collect::<Option<Vec<_>>>()?;
+    let cumulative = match &adapter {
+        Some(command) => active
+            .iter()
+            .map(|bet| {
+                (0..=weeks)
+                    .map(|k| adapter_hours(command, &bet.id, 7 * k))
+                    .collect::<Option<Vec<_>>>()
+            })
+            .collect::<Option<Vec<_>>>()?,
+        None => Vec::new(),
+    };
+
+    let round = |x: f64| careerbrew_reports::py_round(x, 2);
+    let mut out_weeks = Vec::new();
     for k in (0..weeks).rev() {
-        let end = u64::try_from(today - 7 * k).ok()?;
-        days.push(events::stamp(end * 86_400).get(..10)?.to_owned());
+        let (start, end) = (back(7 * (k + 1))?, back(7 * k)?);
+        let outcomes = times
+            .iter()
+            .flatten()
+            .filter(|&&t| start < t && t <= end)
+            .count();
+        let mine: Vec<&Logged> = logged
+            .iter()
+            .filter(|r| start.date_naive() < r.day && r.day <= end.date_naive())
+            .collect();
+        let has_rows = !mine.is_empty();
+        let hours = if adapter.is_some() {
+            let k = usize::try_from(k).ok()?;
+            let parts: Option<Vec<f64>> = cumulative
+                .iter()
+                .map(|cum| Some(cum[k + 1]? - cum[k]?))
+                .collect();
+            parts
+                .filter(|parts| !parts.is_empty())
+                .map(|parts| round(careerbrew_exercises::py::fsum(parts).max(0.0)))
+        } else {
+            has_rows.then(|| round(careerbrew_exercises::py::fsum(mine.iter().map(|r| r.hours))))
+        };
+        let asks: i64 = mine.iter().map(|r| r.asks).sum();
+        out_weeks.push(Week {
+            ending: end.date_naive().format("%Y-%m-%d").to_string(),
+            outcomes,
+            hours,
+            asks,
+            per_hour: ratio(hours, outcomes),
+            per_ask: if has_rows {
+                ratio(Some(asks as f64), outcomes)
+            } else {
+                None
+            },
+            has_rows,
+        });
     }
+    let counts: Vec<usize> = times.iter().map(Vec::len).collect();
+    let bets = review_rows(&store, &ctx.root, &active, &counts)?;
+
+    let half = usize::try_from((weeks / 2).max(1)).ok()?;
+    let old = &out_weeks[..half];
+    let new = &out_weeks[out_weeks.len() - half..];
+    let mean = |rows: &[Week]| {
+        let total: usize = rows.iter().map(|w| w.outcomes).sum();
+        Some(round(total as f64 / rows.len() as f64))
+    };
+    let hours_cost = |rows: &[Week]| {
+        let have: Vec<&Week> = rows.iter().filter(|w| w.hours.is_some()).collect();
+        let total = careerbrew_exercises::py::fsum(have.iter().filter_map(|w| w.hours));
+        ratio(Some(total), have.iter().map(|w| w.outcomes).sum())
+    };
+    let asks_cost = |rows: &[Week]| {
+        let have: Vec<&Week> = rows.iter().filter(|w| w.has_rows).collect();
+        let total: i64 = have.iter().map(|w| w.asks).sum();
+        ratio(Some(total as f64), have.iter().map(|w| w.outcomes).sum())
+    };
+    let trend = [
+        ("outcomes", mean(old), mean(new)),
+        ("hours_per_outcome", hours_cost(old), hours_cost(new)),
+        ("asks_per_outcome", asks_cost(old), asks_cost(new)),
+    ];
+    let total: usize = out_weeks.iter().map(|w| w.outcomes).sum();
+
     // Everything the run page depends on is read before the first write.
     let page = if json {
         None
@@ -6990,64 +7374,153 @@ fn indie_review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "indie.review",
         &[
             ("weeks", weeks.to_string()),
-            ("outcomes", "0".to_owned()),
-            ("bets", "0".to_owned()),
+            ("outcomes", total.to_string()),
+            ("bets", bets.len().to_string()),
         ],
     );
     if let Some((pages, terms)) = page {
-        return indie_review_text(ctx, pages, &days, &terms);
+        return indie_review_text(
+            ctx,
+            pages,
+            &out_weeks,
+            &bets,
+            (trend[1].1, trend[1].2),
+            &terms,
+        );
     }
-    let rows: Vec<String> = days
+    let week_rows: Vec<String> = out_weeks
         .iter()
-        .map(|day| {
+        .map(|w| {
             format!(
-                "{{\"week_ending\": {}, \"outcomes\": 0, \"agent_hours\": null, \"asks\": 0, \"hours_per_outcome\": null, \"asks_per_outcome\": null}}",
-                quoted(day)
+                "{{\"week_ending\": {}, \"outcomes\": {}, \"agent_hours\": {}, \"asks\": {}, \"hours_per_outcome\": {}, \"asks_per_outcome\": {}}}",
+                quoted(&w.ending),
+                w.outcomes,
+                opt_float(w.hours),
+                w.asks,
+                opt_float(w.per_hour),
+                opt_float(w.per_ask)
             )
         })
         .collect();
+    let bet_rows: Vec<String> = bets
+        .iter()
+        .map(|b| {
+            format!(
+                "{{\"bet\": {}, \"state\": {}, \"kind\": {}, \"outcomes\": {}, \"metric_status\": {}, \"held\": {}}}",
+                quoted(&b.id),
+                quoted(&b.state),
+                quoted(&b.kind),
+                b.outcomes,
+                quoted(&b.status),
+                b.held
+            )
+        })
+        .collect();
+    let trend: Vec<String> = trend
+        .iter()
+        .map(|(name, earlier, recent)| {
+            format!(
+                "\"{name}\": {{\"earlier\": {}, \"recent\": {}}}",
+                opt_float(*earlier),
+                opt_float(*recent)
+            )
+        })
+        .collect();
+    let source = if adapter.is_some() {
+        "adapter"
+    } else {
+        "sessions"
+    };
     said(
         format!(
-            "{{\"weeks\": [{}], \"bets\": [], \"trend\": {{\"outcomes\": {{\"earlier\": 0.0, \"recent\": 0.0}}, \"hours_per_outcome\": {{\"earlier\": null, \"recent\": null}}, \"asks_per_outcome\": {{\"earlier\": null, \"recent\": null}}}}, \"goal\": {goal}, \"hours_source\": \"{source}\"}}\n",
-            rows.join(", ")
+            "{{\"weeks\": [{}], \"bets\": [{}], \"trend\": {{{}}}, \"goal\": {goal}, \"hours_source\": \"{source}\"}}\n",
+            week_rows.join(", "),
+            bet_rows.join(", "),
+            trend.join(", ")
         ),
         0,
     )
 }
 
-/// The text form with no active bet: `runs.indie_review` of weeks that hold
-/// nothing, or the step lines with `run_pages` off.
+/// The text form: `runs.indie_review`, or the step lines with `run_pages`
+/// off.
 fn indie_review_text(
     ctx: &Ctx,
     pages: super::run_page::Pages,
-    days: &[String],
+    weeks: &[Week],
+    bets: &[BetRow],
+    (earlier, recent): (Option<f64>, Option<f64>),
     terms: &[String],
 ) -> Option<Outcome> {
     use super::run_page::{Count, Item, Run};
-    let n = days.len();
+    let n = weeks.len();
+    let total: usize = weeks.iter().map(|w| w.outcomes).sum();
+    let or_none =
+        |value: Option<f64>| value.map_or("no-data".to_owned(), careerbrew_reports::py_repr);
     let count = |name: &'static str, value: usize| Count {
         name,
         shown: value.to_string(),
         json: value.to_string(),
     };
     let headline = format!(
-        "indie review: 0 outcome(s) in {n} week(s); agent-hours per outcome no-data -> no-data"
+        "indie review: {total} outcome(s) in {n} week(s); agent-hours per outcome {} -> {}",
+        or_none(earlier),
+        or_none(recent)
     );
+    let mut next: Vec<Item> = bets
+        .iter()
+        .filter(|b| !b.held && b.status == "no-data" && b.state == "active")
+        .map(|b| Item {
+            label: format!("Measure {}", b.id),
+            id: format!("measure-{}", b.id),
+            command: format!("careerbrew indie measure {}", b.id),
+            ..Default::default()
+        })
+        .collect();
+    // `runs.MAX_NEXT`.
+    next.truncate(12);
     let run = Run {
         run: "indie-review",
         title: "Indie review",
-        done: days
+        done: weeks
             .iter()
-            .map(|day| Item {
-                label: format!("Week to {day}: 0 outcome(s)"),
-                id: format!("week-{day}"),
-                evidence: "no agent-hours recorded; 0 ask(s)".into(),
+            .map(|w| Item {
+                label: format!("Week to {}: {} outcome(s)", w.ending, w.outcomes),
+                id: format!("week-{}", w.ending),
+                evidence: format!(
+                    "{}; {} ask(s)",
+                    w.per_hour
+                        .map_or("no agent-hours recorded".to_owned(), |v| {
+                            format!(
+                                "{} agent-hour(s) per outcome",
+                                careerbrew_reports::py_repr(v)
+                            )
+                        }),
+                    w.asks
+                ),
                 ..Default::default()
             })
             .collect(),
-        blockers: Vec::new(),
-        next: Vec::new(),
-        counts: vec![count("weeks", n), count("outcomes", 0), count("bets", 0)],
+        blockers: bets
+            .iter()
+            .filter(|b| b.held)
+            .map(|b| Item {
+                label: format!("{} is held", b.id),
+                id: format!("held-{}", b.id),
+                why: "its metric was under the pivot line twice in a row".into(),
+                command: format!(
+                    "careerbrew indie decide {} persevere|pivot|kill --yes",
+                    b.id
+                ),
+                ..Default::default()
+            })
+            .collect(),
+        next,
+        counts: vec![
+            count("weeks", n),
+            count("outcomes", total),
+            count("bets", bets.len()),
+        ],
         commands: &["careerbrew indie review"],
         tables: Vec::new(),
         page_headline: headline.clone(),
@@ -7055,14 +7528,21 @@ fn indie_review_text(
     };
     let mut stdout = String::new();
     if !pages.on() {
-        for day in days {
+        for w in weeks {
             stdout.push_str(&super::say_text(
-                &format!("  week to {day}: 0 outcome(s), no-data agent-hour(s), no-data h per outcome, 0 ask(s)"),
+                &format!(
+                    "  week to {}: {} outcome(s), {} agent-hour(s), {} h per outcome, {} ask(s)",
+                    w.ending,
+                    w.outcomes,
+                    or_none(w.hours),
+                    or_none(w.per_hour),
+                    w.asks
+                ),
                 terms,
             ));
         }
         stdout.push_str(&super::say_text(
-            &format!("indie review: 0 outcome(s) in {n} week(s)"),
+            &format!("indie review: {total} outcome(s) in {n} week(s)"),
             terms,
         ));
     }

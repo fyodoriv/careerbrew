@@ -121,8 +121,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             | "day.plan"
             | "day.next"
     );
-    if !promise_write && !uses_visibility && ctx.plugins_grant_business() {
-        return None;
+    if !promise_write && !uses_visibility {
+        ctx.business_visibility()?;
     }
     if matches!(name, "day.loop" | "day.next" | "day.plan") {
         let team = team_work_hours(ctx)?;
@@ -282,7 +282,7 @@ fn team_work_hours(ctx: &Ctx) -> Option<bool> {
 /// True when Python's `may_show_business()` is false for sure: no terminal
 /// stdout and no business grant. The caller still redacts what it prints.
 pub(crate) fn business_hidden(ctx: &Ctx) -> bool {
-    !ctx.terminal() && !ctx.plugins_grant_business()
+    ctx.business_visibility() != Some(true)
 }
 
 fn digits(bytes: &[u8]) -> bool {
@@ -1552,6 +1552,7 @@ fn history_home_ok(root: &Path, dir: &Path, plugins: bool) -> Option<()> {
             continue;
         }
         let known = rel.starts_with("logs/")
+            || careerbrew_vault::lock::is_update_lock(&rel)
             || matches!(
                 rel.as_str(),
                 ".plaintext"
@@ -2841,7 +2842,7 @@ fn day_group(command: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Optio
     let count = ids.len();
     if !args.flag("yes") {
         let mut stdout = String::new();
-        if ctx.terminal() {
+        if ctx.business_visibility()? {
             let line = format!(
                 "would {action} all {count}: {}\n{}",
                 cstr(row, "label")?,
@@ -3603,6 +3604,7 @@ fn planner_home(root: &Path, dir: &Path, plan: &str, extra: &dyn Fn(&str) -> boo
             continue;
         }
         let known = rel.starts_with("logs/")
+            || careerbrew_vault::lock::is_update_lock(&rel)
             || rel == ".plaintext"
             || rel == "settings.yaml"
             || rel == "profile.yaml"

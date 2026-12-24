@@ -237,7 +237,7 @@ CASES = {
 }
 
 # The native front must forward these; Python's answer is recorded all the same.
-FORWARDED = {"baseline funnel"}
+FORWARDED: set[str] = set()
 # Cases that ask at another time than NOW.
 NOWS = {"just after midnight": "2026-11-20T00:00:30"}
 
