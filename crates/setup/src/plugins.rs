@@ -1360,8 +1360,9 @@ fn add_source_at(source: &str, allow_exec: bool, installed_at: Option<&str>) -> 
             "plugin {name} extends {base}, which is not installed"
         )));
     }
-    check_conflicts(&name, &manifest, &staging, &lock)?;
-    if let Err(problem) = check_commands(&name, &manifest, &staging, &lock) {
+    if let Err(problem) = check_conflicts(&name, &manifest, &staging, &lock)
+        .and_then(|()| check_commands(&name, &manifest, &staging, &lock))
+    {
         let _ = std::fs::remove_dir_all(&staging);
         return Err(problem);
     }
