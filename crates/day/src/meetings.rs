@@ -504,4 +504,36 @@ mod tests {
         assert!(loaded.is_none());
         assert!(!started.load(Ordering::Relaxed));
     }
+
+    /// The planner reads a subscribed `http://` link: the host is tried and
+    /// not found, where any other request would refuse plain HTTP.
+    #[test]
+    fn a_subscribed_http_link_is_fetched() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        std::env::set_var("SYNTH_HTTP_FEED", "http://calendar.invalid/work.ics");
+        std::fs::create_dir(root.join("day")).unwrap();
+        std::fs::write(
+            root.join(FILE),
+            "calendars:\n- {kind: ics, url: 'env:SYNTH_HTTP_FEED'}\n",
+        )
+        .unwrap();
+        let keys = |_| unreachable!("plain files need no key");
+        let store = Store::new(root, false, &keys);
+        let loaded = load(
+            &store,
+            root,
+            root,
+            "UTC",
+            20787..20788,
+            Some(Vec::new()),
+            None,
+        )
+        .unwrap();
+        assert!(
+            loaded.errors.iter().any(|error| error == "ics: URLError"),
+            "{:?}",
+            loaded.errors
+        );
+    }
 }

@@ -134,42 +134,21 @@ fn hide_ours(process: &mut Command) {
     process.env_remove("PYTHONHOME");
 }
 
-/// `--python`, else the project's own virtual environment. The system
-/// `python3` often has no pytest, so it is never guessed.
-fn test_python(repo: &Path, supplied: Option<&str>, checkout: Option<&str>) -> Result<String> {
+/// `--python`, else the checkout's, as Python uses its own interpreter. The
+/// project's `.venv` is never picked: an editable install there can import
+/// the original checkout, and `check` would pass with no work done.
+fn test_python(supplied: Option<&str>, checkout: Option<&str>) -> Result<String> {
     // `CAREERBREW_RUST12_PYTHON` is set by the tests and xtask only.
-    if let Some(python) = supplied
+    supplied
         .map(str::to_owned)
         .or_else(|| std::env::var("CAREERBREW_RUST12_PYTHON").ok())
-    {
-        return Ok(python);
-    }
-    for name in [".venv", "venv"] {
-        let python = repo.join(name).join("bin/python");
-        if !python.is_file() {
-            continue;
-        }
-        let mut probe = Command::new(&python);
-        probe
-            .args(["-I", "-c", "import pytest"])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
-        hide_ours(&mut probe);
-        if probe.status().is_ok_and(|status| status.success()) {
-            return Ok(python.to_string_lossy().into_owned());
-        }
-    }
-    if let Some(python) = checkout {
-        return Ok(python.to_owned());
-    }
-    Err(error(
-        "ValueError",
-        format!(
-            "no Python with pytest in {}: install pytest into its .venv, or pass --python PATH",
-            repo.display()
-        ),
-    ))
+        .or_else(|| checkout.map(str::to_owned))
+        .ok_or_else(|| {
+            error(
+                "ValueError",
+                "no Python to run the tests with: pass --python PATH",
+            )
+        })
 }
 
 fn command(tests: &[String], python: &str) -> Vec<String> {
@@ -300,7 +279,7 @@ pub fn start(
         .trim()
         .to_owned();
     // Refuses before the clone, the first write.
-    let python = test_python(&repo, python, checkout)?;
+    let python = test_python(python, checkout)?;
     let dest = project::folder(root, project_name)
         .join("replay")
         .join(pr.to_string());
@@ -363,7 +342,7 @@ pub fn runnable(repo: &Path, candidate: &Value, python: Option<&str>) -> Result<
         .tempdir()?;
     let dest = temp.path().join("clone");
     clone(repo, &dest, &parent, &sha, &tests)?;
-    let command = command(&tests, &test_python(repo, python, None)?);
+    let command = command(&tests, &test_python(python, None)?);
     let now = std::env::var_os("CAREERBREW_NOW");
     let (before, _) = run(&dest, &command, now.as_deref())?;
     if before {
@@ -406,23 +385,15 @@ pub fn measure(repo: &Path, limit: usize, python: Option<&str>) -> Result<Value>
 mod tests {
     use super::*;
 
-    /// With no `--python`: the project's own Python that has pytest, else the
-    /// checkout's, else a refusal that names the option.
+    /// `--python`, else the checkout's, else a refusal that names the option.
+    /// The project's own environment is not an input.
     #[test]
-    fn the_projects_own_python_runs_its_tests() {
-        use std::os::unix::fs::PermissionsExt;
-        let repo = tempfile::tempdir().unwrap();
-        let refused = test_python(repo.path(), None, None).unwrap_err();
-        assert!(refused.message.contains("--python"), "{}", refused.message);
-
-        let fallback = test_python(repo.path(), None, Some("/checkout/python"));
+    fn replay_takes_the_supplied_python_then_the_checkouts() {
+        let supplied = test_python(Some("/mine/python"), Some("/checkout/python"));
+        assert_eq!(supplied.unwrap(), "/mine/python");
+        let fallback = test_python(None, Some("/checkout/python"));
         assert_eq!(fallback.unwrap(), "/checkout/python");
-
-        let python = repo.path().join(".venv/bin/python");
-        std::fs::create_dir_all(python.parent().unwrap()).unwrap();
-        std::fs::write(&python, "#!/bin/sh\nexit 0\n").unwrap();
-        std::fs::set_permissions(&python, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let picked = test_python(repo.path(), None, Some("/checkout/python")).unwrap();
-        assert_eq!(picked, python.to_string_lossy());
+        let refused = test_python(None, None).unwrap_err();
+        assert!(refused.message.contains("--python"), "{}", refused.message);
     }
 }

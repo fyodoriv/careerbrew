@@ -835,7 +835,8 @@ fn request(
         let reason = response.status_text().trim().to_owned();
         if (300..400).contains(&code) && body.is_none() && !no_redirect {
             if let Some(next) = response.header("location").and_then(|location| {
-                if public.is_some() {
+                // A calendar link follows a relative target, as `urllib` does.
+                if public.is_some() || plain_http {
                     return ::url::Url::parse(&url)
                         .ok()?
                         .join(location)
@@ -1559,6 +1560,17 @@ mod tests {
             refused.message.contains("plain HTTP is refused"),
             "{refused:?}"
         );
+    }
+
+    #[test]
+    fn a_calendar_link_follows_a_relative_redirect() {
+        let (base, server) = serve(vec![
+            answer("302 Found", "Location: basic.ics\r\n", ""),
+            answer("200 OK", "", "feed"),
+        ]);
+        let feed = NET.get_calendar(&format!("{base}/folder/start"), None);
+        assert_eq!(feed.unwrap(), b"feed");
+        assert!(server.join().unwrap()[1].starts_with("get /folder/basic.ics "));
     }
 
     #[test]

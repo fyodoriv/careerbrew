@@ -1686,11 +1686,10 @@ fn learn_replay_check_runs_the_task_command() {
     }
 }
 
-/// With no `--python` and no Python with pytest in the project, `start` uses
-/// the checkout's, and with none refuses before the clone. `careerbrew-learn`
-/// tests the project's own.
+/// With no `--python`, `start` uses the checkout's Python, never the
+/// project's `.venv`, and with none refuses before the clone.
 #[test]
-fn learn_replay_start_without_a_project_python_stops_first() {
+fn learn_replay_start_takes_the_checkouts_python_or_stops_first() {
     strict(NOW);
     let mut home = prepare_setup(&Setup {
         id: "replay-python",
@@ -1708,6 +1707,10 @@ fn learn_replay_start_without_a_project_python_stops_first() {
         repo.to_str().unwrap(),
     ];
     let replay = home.data.join("learn/alpha/replay");
+    // A project environment with pytest, which must not be picked.
+    let venv = repo.join(".venv/bin");
+    std::fs::create_dir_all(&venv).unwrap();
+    std::os::unix::fs::symlink("/usr/bin/true", venv.join("python")).unwrap();
     // An empty value: no checkout Python.
     with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "");
     let refused = observe(&home, &args, &Side::Native);
