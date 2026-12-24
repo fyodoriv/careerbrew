@@ -541,6 +541,11 @@ fn jobs_interview_gaps_matches_python() {
         &["jobs", "interview-gaps"],
         "jobs.interview-gaps scored and sourced",
     );
+    same(
+        &scored,
+        &["jobs", "interview-gaps", "--top", "-1"],
+        "jobs.interview-gaps negative top",
+    );
     let odd = prepare_setup(&Setup {
         id: "gaps-odd",
         cli: &[],

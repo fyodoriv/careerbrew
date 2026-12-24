@@ -706,10 +706,17 @@ fn jobs_interview_gaps(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     }
     // An empty plan: the best scored reports, as `strategy.report_rows()`.
     if tiered.is_empty() {
-        let top = usize::try_from(args.int("top").unwrap_or(20)).ok()?;
+        let top = args.int("top").unwrap_or(20);
         let mut rows = careerbrew_career::strategy::scored_companies(&ctx.root)?;
         rows.sort_by(|a, b| b.1.total_cmp(&a.1));
-        for (company, want) in rows.into_iter().take(top) {
+        // Python's `rows[:top]`: a negative count drops from the end.
+        let count = usize::try_from(top.unsigned_abs()).ok()?;
+        let keep = if top < 0 {
+            rows.len().saturating_sub(count)
+        } else {
+            count
+        };
+        for (company, want) in rows.into_iter().take(keep) {
             tiered.push(("unplanned", company, careerbrew_reports::py_repr(want)));
         }
     }

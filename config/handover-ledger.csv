@@ -176,7 +176,11 @@ init;machine.set,Home initialization or role update on a pre-existing or partly 
 init;machine.set,"A setup destination is blocked by a file of the wrong kind, so move that file aside and retry setup.",crates/cbcli/src/steps/rust07.rs::init;crates/cbcli/src/steps/rust07.rs::machine_set,state,refuse,
 init;machine.set;machine.new-user,Change a used home to corporate or set up a new user whose plugin or profile requires the full role and readiness transition.,crates/cbcli/src/steps/rust07.rs::init;crates/cbcli/src/steps/rust07.rs::machine_set;crates/cbcli/src/steps/rust28b_newuser.rs::run_checked,normal,port,#1834
 machine.set,Change a used work-only home to corporate without deleting job-hunt files.,crates/cbcli/src/steps/rust07.rs::machine_set,normal,done,#1912
-interview;interview-patterns;jobs.interview-gaps;prep.check,Configured interviews or preparation inputs outside the native view,crates/cbcli/src/steps/rust19.rs::run,normal,port,#1837
+interview;interview-patterns;jobs.interview-gaps;prep.check,Configured interviews or preparation inputs outside the native view,crates/cbcli/src/steps/rust19.rs::run,normal,done,#1938
+prep.check,"The answers file is not a JSON object of item ids, so write it again or use --yes with the item ids.",crates/cbcli/src/steps/rust19.rs::load_answers,rare,refuse,
+prep.check,"The company name stale is reserved for the change marks, so use the full name of the company.",crates/cbcli/src/steps/rust19.rs::prep_check,rare,refuse,
+interview;prep.check,"The company name holds a control character, so type the name again.",crates/cbcli/src/steps/rust19.rs::prep_check;crates/cbcli/src/steps/rust19.rs::interview,rare,refuse,
+interview;prep.check;jobs.interview-gaps,"Two company files match this name, so give the company id instead of the name.",crates/teacher/src/interview.rs::find_company,state,refuse,
 interview;prep.check;jobs.interview-gaps,"The interview or preparation record has invalid fields, so review its stored format before retrying.",crates/cbcli/src/steps/rust19.rs::prep_check;crates/cbcli/src/steps/rust19.rs::run,rare,refuse,
 jobs.log;jobs.choose;jobs.unchoose,Existing search records or destination state prevent a safe write,crates/cbcli/src/steps/rust19.rs::run,state,done,#1938
 jobs.log;jobs.choose;jobs.unchoose,"A career-ops report or job-search file cannot be read, so fix it with careerbrew data edit and run careerbrew doctor.",crates/cbcli/src/steps/rust19.rs::jobs_stop,rare,refuse,
