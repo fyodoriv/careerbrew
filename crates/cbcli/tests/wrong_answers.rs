@@ -45,12 +45,14 @@ fn bad_hours_and_dates_are_refused_and_nothing_is_written() {
     for (args, message) in [
         (&["work", "done", "t001", "0"][..], "hours must be"),
         (&["work", "done", "t001", "-3"], "hours must be"),
-        (&["work", "task", "x", "--due", "notadate"], "due must be"),
     ] {
         let out = native(temp.path(), args);
         assert_eq!(out.status.code(), Some(2), "{args:?} {}", said(&out));
         assert!(said(&out).contains(message), "{args:?} {}", said(&out));
     }
+    // A due date that is not a date is Python's to refuse.
+    let out = native(temp.path(), &["work", "task", "x", "--due", "notadate"]);
+    assert_eq!(out.status.code(), Some(64), "{}", said(&out));
     let kept = std::fs::read_to_string(temp.path().join("data/work/tasks.yaml")).unwrap();
     assert_eq!(kept, tasks);
 }
