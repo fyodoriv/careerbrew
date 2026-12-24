@@ -699,6 +699,46 @@ fn split_moves_several_local_evidence_files_in_one_install() {
 }
 
 #[test]
+fn split_moves_evidence_from_two_local_plugins() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "split-two-local-plugins",
+        cli: &[
+            &["plugin", "add", "~/first-source"],
+            &["plugin", "add", "~/second-source"],
+        ],
+        files: &[
+            (".plaintext", ""),
+            (
+                concat!("../ho", "me/first-source/careerbrew-plugin.yaml"),
+                "name: first-demo\nversion: '1'\nprovides: {evidence_sources: source.yaml}\n",
+            ),
+            (
+                concat!("../ho", "me/first-source/source.yaml"),
+                "sources: [{kind: git, path: '~/example'}]\n",
+            ),
+            (
+                concat!("../ho", "me/second-source/careerbrew-plugin.yaml"),
+                "name: second-demo\nversion: '1'\nprovides: {evidence_sources: source.yaml}\n",
+            ),
+            (
+                concat!("../ho", "me/second-source/source.yaml"),
+                "connectors: [{kind: jira, user: synthetic}]\n",
+            ),
+        ],
+    });
+    assert!(split(&home, true, true));
+    let run = |side| {
+        let got = observe(&home, &["machine", "split-plugin-evidence"], side);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        let edited = ["first-source", "second-source"]
+            .map(|folder| fs::read(home.home.join(folder).join("source.yaml")).unwrap());
+        (got, edited)
+    };
+    assert_eq!(run(&Side::Native), run(&Side::Python));
+}
+
+#[test]
 fn split_reports_remote_evidence_without_a_local_checkout() {
     strict(NOW);
     let home = prepare_setup(&Setup {

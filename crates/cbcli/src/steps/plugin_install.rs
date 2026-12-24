@@ -510,6 +510,11 @@ impl Prepared {
     }
 
     /// The writes of `plugins.add`, in Python's order.
+    pub(super) fn apply_after_another_install(mut self, ctx: &Ctx, store: &Store) -> Option<()> {
+        self.prior_entries = read_installed(&ctx.root, store)?.entries;
+        self.apply(ctx)
+    }
+
     pub(super) fn apply(&self, ctx: &Ctx) -> Option<()> {
         if let Some((source, _)) = &self.checkout {
             return self.apply_git(ctx, source, std::iter::empty());
