@@ -641,33 +641,6 @@ fn data_decrypt(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     )
 }
 
-/// The data file `name` names: plain lowercase ASCII words with no symlink
-/// on the way, so Python's `resolve()` and the native one agree and the
-/// relative path prints as typed.
-fn plain_name(root: &Path, name: &str) -> bool {
-    if name.is_empty()
-        || !name.is_ascii()
-        || name
-            .bytes()
-            .any(|b| b.is_ascii_uppercase() || b < 0x20 || b == 0x7f)
-    {
-        return false;
-    }
-    let mut path = root.to_path_buf();
-    for part in name.split('/') {
-        if part.is_empty() || part == "." || part == ".." {
-            return false;
-        }
-        path.push(part);
-        match std::fs::symlink_metadata(&path) {
-            Ok(meta) if meta.file_type().is_symlink() => return false,
-            Ok(_) => {}
-            Err(_) => break,
-        }
-    }
-    true
-}
-
 fn data_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let show = ctx.business_visibility()?;
     if !utf8_stdout() {
@@ -675,9 +648,10 @@ fn data_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let file = args.text("file")?;
     let name = file.strip_prefix("private/").unwrap_or(file);
-    if !plain_name(&ctx.root, name) {
+    if name.is_empty() || name.chars().any(char::is_control) {
         return None;
     }
+    // The vault resolves the target before checking its visibility.
     let context = vault_context(ctx)?;
     match careerbrew_vault::cli::cmd_data_show(
         &context.store(),

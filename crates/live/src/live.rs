@@ -928,6 +928,17 @@ pub fn cycle_with_ingest(
     read_allowed: bool,
     components: &impl ComponentProvider,
 ) -> Result<Value> {
+    cycle_with_publish(root, read_allowed, components, |state, rows| {
+        standup(root, state, rows)
+    })
+}
+
+pub fn cycle_with_publish(
+    root: &Path,
+    read_allowed: bool,
+    components: &impl ComponentProvider,
+    publish: impl FnOnce(&mut Value, &[Value]) -> Value,
+) -> Result<Value> {
     let _lock = CycleLock::new(root)?;
     let mut state = state(root)?;
     if !truthy(field(&state, "running")) {
@@ -1133,7 +1144,7 @@ pub fn cycle_with_ingest(
             }
         })
         .sum::<usize>();
-    let published = standup(root, &mut state, &mine);
+    let published = publish(&mut state, &mine);
     let mut rec = mark_cycle(
         root,
         &mut state,

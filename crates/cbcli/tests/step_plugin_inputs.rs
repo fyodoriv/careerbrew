@@ -232,7 +232,12 @@ fn grant_and_unreadable_policy_defer_before_writing() {
     let result = common::observe(&h, &["data", "show", "work/note.txt"], &Side::Native);
     assert_eq!(result.code, Some(0));
     assert_eq!(result.stdout, "synthetic business note\n");
-    refuses(&h, &["work", "proofs", "list"]);
+    let args = ["work", "proofs", "list"];
+    let proofs = common::observe(&h, &args, &Side::Native);
+    assert_eq!(proofs.code, Some(0), "{proofs:?}");
+    if common::repo().join(".venv/bin/python").is_file() {
+        assert_eq!(proofs, common::observe(&h, &args, &Side::Python));
+    }
     for args in [
         &["work", "feed", "open", "ev-1"][..],
         &["work", "live", "start"],
@@ -261,21 +266,22 @@ fn grant_and_unreadable_policy_defer_before_writing() {
 }
 
 #[test]
-fn plugin_evidence_with_outlook_allowed_defers() {
+fn plugin_outlook_with_an_imap_account_defers_before_reading_mail() {
     let h = policy(
         "provides:\n  evidence_sources: sources.yaml\npolicy:\n  allowed_connectors: [outlook]",
     );
-    for sources in [
-        "sources: []\n",
-        "sources:\n- kind: outlook\n  token: env:MISSING_SYNTHETIC\n",
-    ] {
-        fs::write(
-            h._dir.path().join("snap/data/plugins/demo/sources.yaml"),
-            sources,
-        )
-        .unwrap();
-        refuses(&h, &["mail", "scan"]);
-    }
+    let saved = h._dir.path().join("snap/data");
+    fs::write(
+        saved.join("plugins/demo/sources.yaml"),
+        "sources: [{kind: outlook, token: 'env:MISSING_SYNTHETIC'}]\n",
+    )
+    .unwrap();
+    fs::write(
+        saved.join("mail.yaml"),
+        "accounts: [{kind: imap, token: 'env:MISSING_IMAP'}]\n",
+    )
+    .unwrap();
+    refuses(&h, &["mail", "scan"]);
 }
 
 #[test]
@@ -412,17 +418,16 @@ fn plugin_term_blocks_peer_export() {
 }
 
 #[test]
-fn day_inbox_defers_for_plugin_evidence_or_proofs() {
+fn day_inbox_defers_before_reading_plugin_jira() {
     common::strict(NOW);
-    for (kind, contents) in [
-        ("evidence_sources", "sources: []\n"),
-        ("proofs", "proofs: []\n"),
-    ] {
-        let h = plugin_policy_home(&format!("provides:\n  {kind}: {kind}.yaml"));
-        let plugin = h._dir.path().join("snap/data/plugins/demo");
-        fs::write(plugin.join(format!("{kind}.yaml")), contents).unwrap();
-        refuses(&h, &["day", "inbox"]);
-    }
+    let h = plugin_policy_home("provides:\n  evidence_sources: evidence.yaml");
+    let plugin = h._dir.path().join("snap/data/plugins/demo");
+    fs::write(
+        plugin.join("evidence.yaml"),
+        "sources: [{kind: jira, base_url: 'https://example.com', token: 'env:SYNTHETIC_JIRA'}]\n",
+    )
+    .unwrap();
+    refuses(&h, &["day", "inbox"]);
 }
 
 #[test]
@@ -451,8 +456,12 @@ fn plugin_files_and_team_defaults_defer_before_writes() {
     let got = common::observe(&h, &args, &Side::Native);
     assert_eq!(got.code, Some(0), "{got:?}");
     assert!(got.stdout.contains("wrap-up: held"), "{got:?}");
-    refuses(&h, &["notify", "check"]);
-    refuses(&h, &["notify", "act", "n-1", "snooze"]);
+    let check = common::observe(&h, &["notify", "check"], &Side::Native);
+    assert_eq!(check.code, Some(0), "{check:?}");
+    assert!(check.stdout.starts_with("notifications are off"));
+    let snooze = common::observe(&h, &["notify", "act", "n-1", "snooze"], &Side::Native);
+    assert_eq!(snooze.code, Some(2), "{snooze:?}");
+    assert!(snooze.stdout.contains("no notification n-1"));
     oracle::assert_same(
         &h,
         &["day", "active"],
@@ -718,21 +727,11 @@ fn add_other_plugin(root: &Path, manifest: &str) -> std::path::PathBuf {
 fn notification_list_checks_default_and_selected_team_settings() {
     common::strict(NOW);
     let args = &["notify", "list"];
-    for defaults in [
-        "work_end: bogus",
-        "notify_min_priority: 2",
-        "project_priority: [alpha]",
-    ] {
-        let h = plugin_policy_home(&format!(
-            "team_settings: teams.yaml\nsettings_defaults:\n  {defaults}"
-        ));
-        let root = h._dir.path().join("snap/data");
-        fs::write(root.join("plugins/demo/teams.yaml"), "example: {}\n").unwrap();
-        refuses(&h, args);
-        if defaults == "work_end: bogus" {
-            oracle::require_refusal(&h, args, "notify list rejects invalid work hours");
-        }
-    }
+    let h = plugin_policy_home("team_settings: teams.yaml\nsettings_defaults:\n  work_end: bogus");
+    let root = h._dir.path().join("snap/data");
+    fs::write(root.join("plugins/demo/teams.yaml"), "example: {}\n").unwrap();
+    refuses(&h, args);
+    oracle::require_refusal(&h, args, "notify list rejects invalid work hours");
     let h = plugin_policy_home("team_settings: teams.yaml");
     let root = h._dir.path().join("snap/data");
     fs::write(
@@ -1103,5 +1102,7 @@ fn team_feed_reads_project_priority_even_with_no_events() {
     fs::write(plugin.join("careerbrew-plugin.yaml"),
         "name: demo\nversion: '1'\npolicy:\n  agent_may_read_business: false\nteam_settings: teams.yaml\nsettings_defaults:\n  project_priority: [alpha]\n",
     ).unwrap();
-    refuses(&h, args);
+    let got = common::observe(&h, args, &Side::Native);
+    assert_eq!(got.code, Some(0), "{got:?}");
+    assert!(got.stdout.starts_with("no kept teammate events"));
 }

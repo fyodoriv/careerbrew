@@ -12253,9 +12253,25 @@ The ledger keeps the original input keys. The narrower rows record which support
 | Visibility and secrets | Terminal `data show` with plugin terms. Hidden terminal input with the synthetic Keychain, including the denied backend message. | Terminal commands whose own renderer or write policy still depends on a plugin grant. |
 | Receipts and pairing | A request with prior guidance, receipt reads and decisions, and a pairing key linked to an existing or missing file outside the data root. | Repair unreadable receipt files and locks. Restore the pairing key or fix the key path when it cannot be written safely. |
 | Configuration and data | Team time zones, edits that preserve finite decimals, bulk encryption recovery and key-only views. | Shared settings shapes and file aliases that a reader cannot represent. Repair malformed YAML or restore a missing key before changing data. |
-| Setup and plugins | Repeated initialization, the personal role, a configured company plugin, and signed add, refresh and update with one compatible plugin. | Corporate role changes on used homes, setup with unsupported plugin sources, command deployment, multiple plugins or extensions, and moving or purging existing evidence. |
+| Setup and plugins | Repeated initialization, work-only corporate setup, signed add and update, and install, refresh or removal that preserve the other plugins. | Corporate role changes that need job-hunt cleanup, unsupported setup sources, command deployment, plugin extensions and moving evidence. |
 | Sync | Live UTC export with a saved time zone, export through a link outside the data folder, paired corporate import using a weighted ladder, standard Base64 pairing keys, and existing saved decimal settings. | Supported transfer settings and paths outside the native reader. Restore invalid keys and repair unreadable or unsafe bundle paths before transferring. |
-| Backup | The two rows still belong to #1840. | The backup work package owns the remaining decisions and tests. |
+| Backup | The Restic command validates repositories and enforces corporate backup and restore policy. Both entry points use the same Rust backup command. | Choose an empty restore folder to protect the files already there. |
+
+### Follow-up after train Y (#1834)
+
+The backup routes reject an occupied restore folder before staging a restore.
+The plugin installer preserves other installations during local add and refresh.
+It supports HTTPS and SSH checkouts through Git.
+Removal holds the inbox lock while deciding which items to purge.
+After acquiring the inbox lock, it scans each JSONL file under its record lock.
+The installer opens sealed terms with the vault before changing the installed copy. A local folder takes precedence over Git, even if its name contains a colon.
+Settings edits read and update the current settings under the shared lock.
+
+A work-only home can set the corporate role while keeping its profile and work files.
+The proof readers apply the same terminal and plugin policy as Python.
+A data alias uses the resolved record's visibility rules, and a link outside the vault remains unreadable.
+
+The remaining ports cover command deployment, extensions and moving plugin evidence, role changes that need job-hunt cleanup, broader terminal renderers, and unsupported settings and data shapes.
 
 **Focus promotion context (#1831).** Quarter, Year and Company use the
 planner's task-link reader when a competency ID matches a stored task.
@@ -12896,3 +12912,54 @@ scaffold. A plugin registered while Git runs keeps its entry. Research waits
 on the feed lock when the first import is still saving its events. Live
 cycles keep the fractional time in the saved cycle and its state, and review
 asks continue to the next CODEOWNERS location if the first file is empty.
+
+The native team feed reads inherited project priorities before it reports an
+empty feed. The plugin source fixture also compares a first feed cycle that
+needs a required source from the plugin, including the missing-coverage output
+and saved receipts.
+
+Draft #1909 records two hosted comparisons that passed in #1901
+(run 51429722801). The configured live cycle preserves the file-backed
+coverage receipt and fractional time. Team removal changes the local roster
+when an installed plugin also supplies members. The narrower rows for
+remaining live acquisition and populated plugin feed states stay open.
+The next draft has 12 open #1833 rows.
+
+A configured live cycle can run with a validated installed roster and a
+saved standup. Intake uses the merged roster. The team list shows the local
+roster and can read a plaintext home without an encryption key. An authorized terminal shows pull hints on live start and available
+follow-up details during a cycle. Live link opening still hands over before
+the cycle writes. Native publication rebuilds the page under the cycle lock
+when rows match newly stored events, the report is stale, or standup is near
+in its configured time zone. An unreadable standup file also hands over
+before the cycle writes.
+
+Team edits load the current roster under its lock, then retriage with the
+feed lock. Inbox refresh likewise merges against the decisions it reads
+under the inbox lock. If a later operation fails, Rust reports the error
+without retrying the writes in Python.
+
+The inbox accepts installed proof files and inherited priorities. It leaves
+a plugin Jira source with Python before requesting assigned tickets. Feed
+pull accepts one configured plugin source, including an existing Outlook
+sign-in. Mail scan reads plugin Outlook through the Graph metadata reader
+and keeps job-hunt writes disabled on corporate homes.
+
+Notification status, checks, and lists use installed team defaults when no
+user setting takes precedence. An agent can show notification titles only
+when the installed policy grants business access. Complex inbox actions
+still use the pre-write handover.
+
+Connectors can use an HTTP tunnel proxy for HTTPS requests. Outlook uses the
+same transport to refresh an existing sign-in and fetch the calendar. The
+configured bypass list is checked on every request and redirect. Unsupported
+proxy settings still hand over before a connector reads a token or starts a
+request. Notification actions that affect multiple records keep the inbox
+and task locks and stop locally on a write error. Task edits retain the saved
+YAML field order, and an already completed task leaves the suggestion open.
+
+The #1833 ledger has seven open rows. The remaining work covers device
+sign-in, adapters the native commands cannot run, queue decisions that can
+lose work, standard input, installed plugin routes outside the proven cases,
+recovery of incomplete plugin installs, and live cycles that open links.
+The new Python comparisons run in hosted native-cli.
