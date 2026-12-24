@@ -41,7 +41,8 @@ fn the_ai_engineering_goal_serves_its_drill_topics_first() {
         at,
         graded_by: "self",
     };
-    let row = engine::record(root, &repo, &[], &[], item, &met, attempt).unwrap();
+    let rubrics = engine::resources(root, &repo, "rubrics").unwrap();
+    let row = engine::record(root, &repo, &[], &rubrics, item, &met, attempt).unwrap();
     let due = chrono::DateTime::parse_from_rfc3339(row["due"].as_str().unwrap()).unwrap();
     assert!(due >= at + chrono::Duration::days(1), "{due}");
     let later = at + chrono::Duration::minutes(30);
