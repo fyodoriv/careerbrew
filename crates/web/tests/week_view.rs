@@ -156,10 +156,15 @@ fn with_recorded_calendar(case: Case) -> Case {
     .env("SYNTHETIC_OUTLOOK", "synthetic")
 }
 
+// The receipt uses the store's indented JSON so a refresh with the same
+// value leaves the file version and the response cache key alone.
+const OUTLOOK_CONNECTED: &str = "{\n  \"reconnect\": false\n}";
+const OUTLOOK_EXPIRED: &str = "{\n  \"reconnect\": true\n}";
+
 fn outlook_device_case() -> Case {
     with_recorded_calendar(case("outlook-device", Want::Same))
         .file("work/connectors.yaml", "connectors:\n- {kind: outlook, auth: device, client_id: synthetic-client, token: 'env:SYNTHETIC_OUTLOOK'}\n")
-        .file("work/outlook-auth.json", "{\"reconnect\": false}\n")
+        .file("work/outlook-auth.json", OUTLOOK_CONNECTED)
         .file(
             "http/login.microsoftonline.com/organizations_oauth2_v2.0_token.json",
             r#"{"access_token":"synthetic-outlook","expires_in":3600}"#,
@@ -794,7 +799,7 @@ fn an_open_ask_stays_native() {
 
 fn outlook_expired_sign_in_matches_python() {
     let case = outlook_device_case()
-        .file("work/outlook-auth.json", r#"{"reconnect": true}"#)
+        .file("work/outlook-auth.json", OUTLOOK_EXPIRED)
         .file(
             "http/login.microsoftonline.com/organizations_oauth2_v2.0_token.json",
             r#"{"error":"invalid_grant"}"#,
@@ -803,7 +808,7 @@ fn outlook_expired_sign_in_matches_python() {
 }
 
 fn outlook_proxy_hands_over_before_refresh() {
-    let case = outlook_device_case().file("work/outlook-auth.json", r#"{"reconnect": true}"#);
+    let case = outlook_device_case().file("work/outlook-auth.json", OUTLOOK_EXPIRED);
     let dir = tempfile::tempdir().unwrap();
     make(&case, dir.path());
     let mut env = vars(&case, dir.path());
@@ -832,12 +837,12 @@ fn outlook_proxy_hands_over_before_refresh() {
     assert!(!data.join("day/plan-2026-11-20.json").exists());
     assert_eq!(
         fs::read_to_string(data.join("work/outlook-auth.json")).unwrap(),
-        r#"{"reconnect": true}"#
+        OUTLOOK_EXPIRED
     );
 }
 
 fn outlook_refresh_clears_the_saved_reconnect_flag() {
-    let case = outlook_device_case().file("work/outlook-auth.json", r#"{"reconnect": true}"#);
+    let case = outlook_device_case().file("work/outlook-auth.json", OUTLOOK_EXPIRED);
     let dir = tempfile::tempdir().unwrap();
     let (ours, theirs) = (dir.path().join("native"), dir.path().join("python"));
     make(&case, &ours);

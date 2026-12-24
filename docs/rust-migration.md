@@ -12910,7 +12910,7 @@ An Inbox plugin suggestion without a task can be acknowledged natively. The ackn
 
 An analyzed feed task accepted from Notifications checks the current ask under the feed lock before adding the task. The refusal for changed analysis keeps the task and notification files intact.
 
-The web day log can rebuild in a home with saved Indie records, job selections, job strategy, approval receipts and cache entries. The comparison checks that it leaves those records alone. The ledger lists a required Outlook proxy as a special machine state. Inbox decisions that change more records remain on the Inbox decision row.
+The web day log can rebuild in a home with saved Indie records, job selections, job strategy, approval receipts and cache entries. The comparison checks that it leaves those records alone. The ledger lists a required Outlook proxy as a special machine state. A device refresh keeps the same reconnect receipt bytes when the saved value and format already match. That keeps the next planner response on the same cache key. Inbox decisions that change more records remain on the Inbox decision row.
 
 A single Inbox decision can add or close a task and rebuild the day log. Rust checks the next Inbox and planner views from the staged task rows under the same lock before it saves. The comparison covers ordinary task, plugin and analyzed feed suggestions. Group accepts check the final view before saving the first member. A completed-task suggestion refuses when its target has a different title under the task lock.
 
