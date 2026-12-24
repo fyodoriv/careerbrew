@@ -433,6 +433,8 @@ fn stale_strategy_and_closed_postings() {
         "profile.yaml",
         "name: Sam Example\nemployer: Example Corp\n",
     )]);
+    let jobs = |home: &Home| home.get(NOW, "/api/jobs").expect("native").1["strategy"].clone();
+    assert_eq!(jobs(&home), json!({}), "no report and nothing saved");
     let old = [
         (1, "Example Shop", "4.6/5"),
         (2, "Synthetic Labs", "3.8/5"),
@@ -441,8 +443,6 @@ fn stale_strategy_and_closed_postings() {
     for (num, company, score) in old {
         report(&home, num, company, score);
     }
-    let jobs = |home: &Home| home.get(NOW, "/api/jobs").expect("native").1["strategy"].clone();
-    assert_eq!(jobs(&home), json!({}), "nothing saved yet");
     home.ok(NOW, &["jobs", "choose", "2", "target"]);
     home.ok(NOW, &["jobs", "strategy"]);
     for name in [
