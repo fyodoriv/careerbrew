@@ -138,8 +138,8 @@ append_rows() {
 # First sends take the lock before writing an install id or an initial cursor.
 default_state="$(cksum "$CAREERBREW_HOME/telemetry.json" 2>/dev/null || true)"
 (
-  # A Mac has no `flock` command. The lock stays with descriptor 9 after Python ends.
-  "$ROOT/.venv/bin/python" -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX)'
+  # A Mac has no `flock` command. The lock stays with descriptor 9 after Perl ends.
+  perl -MFcntl=:flock -e 'open(my $dir, "<&=", 9) or die $!; flock($dir, LOCK_EX) or die $!'
   sink "$base/first" managed > "$installed"
   expect "$(run send)" "another send is running" "lock precedes state writes"
   [ ! -e "$CAREERBREW_HOME/telemetry-hec.json" ] || fail "the locked send wrote company state"
