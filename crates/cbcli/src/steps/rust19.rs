@@ -267,36 +267,6 @@ fn jobs_unchoose(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
 
 // ---------- prep story ----------
 
-/// True when PyYAML writes `text` as a plain scalar on one line, unquoted:
-/// ASCII letters, digits and single spaces, starting with a letter and
-/// ending with a letter or digit, short, and no YAML 1.1 bool or null word.
-fn plain_word(text: &str) -> bool {
-    let bytes = text.as_bytes();
-    let (Some(first), Some(last)) = (bytes.first(), bytes.last()) else {
-        return false;
-    };
-    let words = ["yes", "no", "true", "false", "on", "off", "null", "y", "n"];
-    text.len() <= 50
-        && first.is_ascii_alphabetic()
-        && last.is_ascii_alphanumeric()
-        && !text.contains("  ")
-        && bytes
-            .iter()
-            .all(|b| b.is_ascii_alphanumeric() || *b == b' ')
-        && !words.contains(&text.to_ascii_lowercase().as_str())
-}
-
-/// A story field: `''` when empty, else the plain word.
-fn scalar(text: &str) -> Option<String> {
-    if text.is_empty() {
-        Some("''".into())
-    } else if plain_word(text) {
-        Some(text.to_owned())
-    } else {
-        None
-    }
-}
-
 fn trim_story_text(text: &str) -> &str {
     text.trim_matches(|c: char| c.is_whitespace() || PY_ASCII_SPACE.contains(&c))
 }
@@ -316,38 +286,56 @@ fn normalize_competencies<'a>(labels: impl IntoIterator<Item = &'a str>) -> Vec<
     competencies
 }
 
+const STORIES_UNREADABLE: &str = "error: prep/stories.yaml cannot be read as a list of stories; fix it with careerbrew data edit prep/stories.yaml (breaks US-105)\n";
+
 fn prep_story(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     let path = io.sub(&["prep", "stories.yaml"])?;
-    // Only the first story is served: the YAML of stories already in the
-    // bank is re-dumped by PyYAML, which stays Python.
-    if path.exists() || path.is_symlink() {
-        return None;
-    }
-    let title = scalar(args.text("title")?)?;
-    if title == "''" {
-        return None;
-    }
-    let competencies = normalize_competencies(args.text("competencies").unwrap_or("").split(','));
-    if competencies.iter().any(|label| !plain_word(label)) {
-        return None;
-    }
-    let field = |name: &str| scalar(args.text(name).unwrap_or(""));
-    let (situation, action, result) = (field("situation")?, field("action")?, field("result")?);
-    let added = careerbrew_career::when::strftime(&py_now_utc(ctx)?, "%Y-%m-%d");
-    let comps = if competencies.is_empty() {
-        " []\n".to_owned()
-    } else {
-        competencies
-            .iter()
-            .map(|c| format!("\n  - {c}"))
-            .collect::<String>()
-            + "\n"
+    let damaged = || {
+        Some(Outcome {
+            stdout: String::new(),
+            stderr: STORIES_UNREADABLE.into(),
+            code: 2,
+            emit_event: false,
+        })
     };
-    let text = format!(
-        "stories:\n- id: s01\n  title: {title}\n  competencies:{comps}  situation: {situation}\n  action: {action}\n  result: {result}\n  added: '{added}'\n"
-    );
+    // `(read_yaml(path, {}) or {}).get("stories", [])`.
+    let Ok(bank) = io.store().read_yaml(&path, Canon::Null, true) else {
+        return damaged();
+    };
+    let mut stories = match &bank {
+        Canon::Null => Vec::new(),
+        Canon::Map(pairs) => match get(pairs, "stories") {
+            None => Vec::new(),
+            Some(Canon::List(stories)) => stories.clone(),
+            Some(_) => return damaged(),
+        },
+        _ => return damaged(),
+    };
+    let title = args.text("title")?;
+    let competencies = normalize_competencies(args.text("competencies").unwrap_or("").split(','));
+    let field = |name: &str| Canon::Str(args.text(name).unwrap_or("").into());
+    let added = careerbrew_career::when::strftime(&py_now_utc(ctx)?, "%Y-%m-%d");
+    let ident = format!("s{:02}", stories.len() + 1);
+    let key = |name: &str| Canon::Str(name.into());
+    stories.push(Canon::Map(vec![
+        (key("id"), Canon::Str(ident.clone())),
+        (key("title"), Canon::Str(title.into())),
+        (
+            key("competencies"),
+            Canon::List(competencies.into_iter().map(Canon::Str).collect()),
+        ),
+        (key("situation"), field("situation")),
+        (key("action"), field("action")),
+        (key("result"), field("result")),
+        (key("added"), Canon::Str(added)),
+    ]));
+    let count = stories.len();
+    let data = Canon::Map(vec![(key("stories"), Canon::List(stories))]);
+    let Some(text) = crate::pyyaml::safe_dump(&data) else {
+        return damaged();
+    };
     io.write_text(&path, &text)?;
-    ok("story s01 saved (1 in the bank)\n".into(), 0)
+    ok(format!("story {ident} saved ({count} in the bank)\n"), 0)
 }
 
 // ---------- interview knowledge (interview.py, research.py) ----------
@@ -1568,19 +1556,4 @@ fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Out
     }
     out.push_str(&say("answer items non-interactively: careerbrew prep check <company> --yes id,id   (ids via --json)"));
     ok(out, 0)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn plain_words_are_only_the_unquoted_ones() {
-        assert!(plain_word("Shipped thing") && plain_word("design") && plain_word("a1"));
-        for text in [
-            "", "yes", "Off", "1a", "a:b", "a  b", " a", "a ", "naïve", "a-b",
-        ] {
-            assert!(!plain_word(text), "{text:?}");
-        }
-    }
 }

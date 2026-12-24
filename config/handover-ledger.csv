@@ -228,6 +228,7 @@ plugin.remove;machine.split-plugin-evidence,"The plugin lock or evidence store c
 plugin.update,Plugin release lookup,crates/cbcli/src/steps/rust07.rs::check_release,normal,done,#1903
 plugin.update,"The installed release has no trusted signer or tag information, so reinstall it with its signer before updating.",crates/cbcli/src/steps/rust07.rs::check_release,state,refuse,
 prep.story,Updating a story bank that needs the Python YAML writer,crates/cbcli/src/steps/rust19.rs::run,normal,port,#1837
+prep.story,"The story file is damaged, so fix prep/stories.yaml with careerbrew data edit and try again.",crates/cbcli/src/steps/rust19.rs::prep_story,rare,refuse,
 privacy.scan,Relative repo paths and valid scan modes such as --show,crates/cbcli/src/steps/rust04.rs::privacy_scan,normal,port,#1835
 privacy.scan,"The draft file cannot be opened, so check its path and permissions.",crates/cbcli/src/steps/rust04.rs::privacy_scan,state,refuse,
 report.latest;report.list;report.public;review,"A saved report has invalid fields or encoding, so open a fresh report after checking the file.",crates/cbcli/src/steps/unowned.rs::run;crates/cbcli/src/steps/run_page.rs::open,rare,refuse,

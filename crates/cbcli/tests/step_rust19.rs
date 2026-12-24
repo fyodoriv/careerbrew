@@ -220,17 +220,31 @@ fn prep_story_matches_python() {
         &["prep", "story", "Synthetic story"],
         "prep.story encrypted",
     );
-    refused(
-        &empty,
-        &["prep", "story", "Synthetic: with a colon"],
-        "prep.story quoted title",
-    );
+    for args in [
+        &["prep", "story", "Synthetic: with a colon"][..],
+        &["prep", "story", ""],
+        &[
+            "prep",
+            "story",
+            "Synthetic tri\u{e9} story that is long enough to make the YAML writer fold the line in two places or more",
+            "--competencies",
+            "Leadership, two words,LEADERSHIP",
+            "--situation",
+            "first\nsecond",
+            "--action",
+            "yes",
+            "--result",
+            "2027",
+        ],
+    ] {
+        same(&empty, args, "prep.story quoted text");
+    }
     let banked = prepare_setup(&Setup {
         id: "story-banked",
-        cli: &[&["prep", "story", "First synthetic story"]],
+        cli: &[&["prep", "story", "First: synthetic story"]],
         files: &[],
     });
-    refused(
+    same(
         &banked,
         &["prep", "story", "Second synthetic story"],
         "prep.story second story",
