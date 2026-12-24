@@ -74,7 +74,7 @@ cards.next;cards.grade;cards.add;cards.stats;cards.unsuspend;cards.explain-queue
 cards.publish,Confirmed public deck publication,crates/cbcli/src/steps/rust24.rs::run,normal,port,#1836
 changes,"Remote fetch, plugin changes or a full promotion replan",crates/cbcli/src/steps/rust25.rs::run,normal,port,#1835
 checkup,"Interpreter architecture, missing storage key or unavailable plugin command blocks setup",crates/cbcli/src/steps/rust28a_checkup.rs::run,state,port,#1835
-checkup,Online checkup with configured sources or plugin commands,crates/cbcli/src/steps/rust28a_checkup.rs::run,normal,port,#1835
+checkup,Online checkup with configured sources or plugin commands,crates/cbcli/src/steps/rust28a_checkup.rs::run,normal,done,#1939
 config.show;config.set;config.unset;telemetry.off,Settings that use team layers or values outside the native setting subset,crates/cbcli/src/steps/rust05.rs::config_show;crates/cbcli/src/steps/rust05.rs::config_set;crates/cbcli/src/steps/rust05.rs::config_unset;crates/cbcli/src/steps/rust05.rs::telemetry_off,normal,done,#1903
 config.show;config.set;config.unset;telemetry.off,"The settings file uses YAML anchors or duplicate keys, so replace them with a single explicit value for each setting.",crates/cbcli/src/steps/rust05.rs::config_show;crates/cbcli/src/steps/rust05.rs::config_set;crates/cbcli/src/steps/rust05.rs::config_unset;crates/cbcli/src/steps/rust05.rs::telemetry_off,rare,refuse,
 config.show;config.set;config.unset;telemetry.off,"The settings file contains unreadable values, so correct it with careerbrew data edit settings.yaml.",crates/cbcli/src/steps/rust05.rs::config_show;crates/cbcli/src/steps/rust05.rs::config_set;crates/cbcli/src/steps/rust05.rs::config_unset;crates/cbcli/src/steps/rust05.rs::telemetry_off,rare,refuse,
@@ -82,7 +82,7 @@ connect,"Live connector identity check, 1Password or Keychain reference",crates/
 connect,Start or reconnect an Outlook device sign-in that needs a user to confirm a code in the browser,crates/cbcli/src/steps/rust28c_policy.rs::run,normal,port,#1833
 connect;mail.scan;work.collect;work.feed.pull;work.review-ask,Outbound requests must respect the configured HTTP proxy and bypass settings,crates/cbcli/src/steps/rust28c_policy.rs::run;crates/cbcli/src/steps/rust10.rs::mail_scan;crates/cbcli/src/steps/rust28b2_collect.rs::work_collect;crates/cbcli/src/steps/rust09.rs::pull;crates/cbcli/src/steps/rust14.rs::configured_review,normal,done,#1909
 connect;mail.scan;work.collect;work.feed.pull;work.review-ask,"The machine has proxy settings this reader cannot use, so select a supported HTTPS proxy or use the Python command.",crates/sources/src/transport.rs::requires_proxy_handoff,state,refuse,
-data.edit,Terminal editor for an existing data file,crates/cbcli/src/steps/rust04.rs::data_edit,normal,port,#1835
+data.edit,Terminal editor for an existing data file,crates/cbcli/src/steps/rust04.rs::data_edit,normal,done,#1939
 data.encrypt;data.decrypt;data.show;data.set,"Storage state, key availability or input paths prevent a safe data operation",crates/cbcli/src/steps/unowned.rs::run,state,done,#1903
 data.encrypt;data.decrypt;data.show;data.set,"An encrypted record cannot be read with the current key, so restore the data key from your password manager before trying again.",crates/cbcli/src/steps/unowned.rs::run,state,refuse,
 data.show;data.set,"The data file contains invalid values, so recover a valid copy before reading or setting fields.",crates/cbcli/src/steps/unowned.rs::run,rare,refuse,
@@ -191,7 +191,7 @@ learn.tour.approve;learn.tour.export,An existing tour that can be approved or ex
 machine.new-user,An explicit plugin or current plugin lock during new-user setup,crates/cbcli/src/steps/rust28b_newuser.rs::run,normal,done,#1903
 machine.new-user,"An installed plugin manifest cannot be read, so restore the installed plugin before running new-user setup.",crates/cbcli/src/steps/rust28b_newuser.rs::run,state,refuse,
 machine.ready,"A readiness input is unreadable, so check the settings, installed plugins and existing run reports.",crates/cbcli/src/steps/rust28c_ready.rs::run;crates/cbcli/src/steps/machine_facts.rs::readiness,rare,refuse,
-machine.ready,A staged picture needs the unported scan or an earlier run page needs a supported reader,crates/cbcli/src/steps/rust28c_ready.rs::finish_checks;crates/cbcli/src/steps/machine_facts.rs::readiness,normal,port,#1835
+machine.ready,A staged picture needs the unported scan or an earlier run page needs a supported reader,crates/cbcli/src/steps/rust28c_ready.rs::finish_checks;crates/cbcli/src/steps/machine_facts.rs::readiness,normal,done,#1939
 machine.split-plugin-evidence,"The evidence split cannot identify a valid source, so check the installed plugin and its evidence files.",crates/cbcli/src/steps/rust07.rs::split_plugin_evidence,rare,refuse,
 mail.scan,Configured mail provider outside the supported native input,crates/cbcli/src/steps/rust10.rs::mail_scan,normal,done,#1901
 mail.scan;work.collect;work.feed.pull,"A configured source needs an adapter that the native command cannot run, such as an IMAP mailbox or mixed Graph and IMAP scan, plugin-only Outlook mail, a plugin command source for evidence, or Outlook device auth for feed pulls",crates/cbcli/src/steps/rust10.rs::mail_scan;crates/cbcli/src/steps/rust28b2_collect.rs::work_collect;crates/cbcli/src/steps/rust09.rs::pull,normal,port,#1833
@@ -228,7 +228,7 @@ plugin.remove;machine.split-plugin-evidence,"The plugin lock or evidence store c
 plugin.update,Plugin release lookup,crates/cbcli/src/steps/rust07.rs::check_release,normal,done,#1903
 plugin.update,"The installed release has no trusted signer or tag information, so reinstall it with its signer before updating.",crates/cbcli/src/steps/rust07.rs::check_release,state,refuse,
 prep.story,Updating a story bank that needs the Python YAML writer,crates/cbcli/src/steps/rust19.rs::run,normal,port,#1837
-privacy.scan,Relative repo paths and valid scan modes such as --show,crates/cbcli/src/steps/rust04.rs::privacy_scan,normal,port,#1835
+privacy.scan,Relative repo paths and valid scan modes such as --show,crates/cbcli/src/steps/rust04.rs::privacy_scan,normal,done,#1939
 privacy.scan,"The draft file cannot be opened, so check its path and permissions.",crates/cbcli/src/steps/rust04.rs::privacy_scan,state,refuse,
 report.latest;report.list;report.public;review,"A saved report has invalid fields or encoding, so open a fresh report after checking the file.",crates/cbcli/src/steps/unowned.rs::run;crates/cbcli/src/steps/run_page.rs::open,rare,refuse,
 report.public;review,Publishing report content or reviewing a populated home outside the native report path,crates/cbcli/src/steps/unowned.rs::run,normal,port,#1838
@@ -251,13 +251,13 @@ sync.import;sync.export,Existing pairing or data paths fail validation or the tr
 sync.import;sync.export,"The pairing key or bundle path cannot be opened safely, so restore the key or choose an accessible path, with export outside the data folder.",crates/cbcli/src/steps/rust06.rs::import;crates/cbcli/src/steps/rust06.rs::export,state,refuse,
 sync.import;sync.export,"The pairing key file is invalid, so pair the machines again.",crates/cbcli/src/steps/rust06.rs::import;crates/cbcli/src/steps/rust06.rs::export,rare,refuse,
 teach.next;teach.complete;teach.feedback;teach.improvements,"Plugin exercises, interview focus or supported teaching milestones outside the native tutor",crates/cbcli/src/steps/rust21.rs::run,normal,port,#1836
-telemetry.record-install,Enabled install event recording,crates/cbcli/src/steps/rust02.rs::run,normal,port,#1835
+telemetry.record-install,Enabled install event recording,crates/cbcli/src/steps/rust02.rs::run,normal,done,#1939
 telemetry.record-install,"The install event flags are invalid, so rerun the installer.",crates/cbcli/src/steps/rust02.rs::run,rare,refuse,
 telemetry.send,Enabled send or queue dry run and JSON output,crates/cbcli/src/steps/rust02.rs::run,normal,port,#1835
 telemetry.status;telemetry.on,Consent and status with configured telemetry or input outside native setup,crates/cbcli/src/steps/rust24.rs::telemetry_status;crates/cbcli/src/steps/rust24.rs::telemetry_on,normal,port,#1835
 telemetry.users,Configured telemetry query outside the native transport subset,crates/cbcli/src/steps/rust28g.rs::run,normal,port,#1838
-time.baseline;metrics.time-saved;checklist,Custom time baseline or checklist and event data supplied by an active home,crates/cbcli/src/steps/rust24.rs::time_baseline;crates/cbcli/src/steps/rust24.rs::time_saved;crates/cbcli/src/steps/rust24.rs::checklist,normal,port,#1835
-web.rotate-token,Current web token or lock state prevents safe rotation,crates/cbcli/src/steps/rust25.rs::run,state,port,#1835
+time.baseline;metrics.time-saved;checklist,Custom time baseline or checklist and event data supplied by an active home,crates/cbcli/src/steps/rust24.rs::time_baseline;crates/cbcli/src/steps/rust24.rs::time_saved;crates/cbcli/src/steps/rust24.rs::checklist,normal,done,#1939
+web.rotate-token,Current web token or lock state prevents safe rotation,crates/cbcli/src/steps/rust25.rs::run,state,done,#1939
 work.agent.event;work.claim.take;work.claim.release,Agent event or claim update cannot preserve existing records under the current storage state,crates/cbcli/src/steps/rust10.rs::agent_event;crates/cbcli/src/steps/rust10.rs::claim_take;crates/cbcli/src/steps/rust10.rs::claim_release,state,done,#1896
 work.agent.event;work.claim.take;work.claim.release,"Record an agent event with a Unicode title or bracketed IPv6 link, or change a claim in a session file containing duplicate keys or float values.",crates/cbcli/src/steps/rust10.rs::agent_event;crates/cbcli/src/steps/rust10.rs::claim_take;crates/cbcli/src/steps/rust10.rs::claim_release,state,done,#1896
 work.agent.event;work.claim.take;work.claim.release,"The agent event URL uses a bracketed IPv6 address, so use the service hostname.",crates/cbcli/src/steps/rust10.rs::agent_event;crates/cbcli/src/steps/rust10.rs::claim_take;crates/cbcli/src/steps/rust10.rs::claim_release,rare,refuse,
@@ -375,3 +375,6 @@ GET /api/daylog,Rebuild and save the day log and shown PM draft using the team's
 GET /api/standup,Read a saved Standup window with team days and project ranks and a personal Standup time.,crates/day/src/standup.rs::cfg;crates/web/src/standup_view.rs::read,normal,done,#1911
 GET /api/interviews;GET /api/interviews/*,Match an accented company name and show its saved prep score and stale marker.,crates/web/src/jobs_views.rs::read,normal,done,#1911
 POST /api/inbox/*,Accept a source suggestion for a source already attached to its project.,crates/cbcli/src/steps/rust28c_inbox_web.rs::web_inbox,normal,done,#1911
+web.rotate-token,"The web_token_max_days setting is not a whole number, so set it to a number of days and run the command again.",crates/cbcli/src/steps/rust25.rs::run,rare,refuse,
+checklist,"A goal date in goals.yaml is not quoted text, so put the date in quotes and run the command again.",crates/cbcli/src/steps/rust24.rs::checklist,rare,refuse,
+metrics.time-saved,"The event log holds a timestamp that careerbrew did not write, so remove that hand-edited row and run the command again.",crates/cbcli/src/steps/rust24.rs::time_saved,rare,refuse,
