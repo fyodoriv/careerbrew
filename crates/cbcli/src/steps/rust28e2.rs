@@ -208,7 +208,7 @@ fn sessions_page(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> 
     let at = careerbrew_workday::stamp();
     let at = at.get(..25).filter(|_| at.len() == 25)?.to_owned();
     let seq = 1 + kept.iter().map(|s| s.seq).max().unwrap_or(0).max(0);
-    let id = new_id(&kept, &folder, &at, seq)?;
+    let id = new_id(RUN, &kept, &folder, &at, seq)?;
     let path = folder.join(format!("{id}.html"));
     let html = render(&page, &id);
     let data = summary_json(&page, &at, &id, &path.display().to_string(), seq, terms);
@@ -858,17 +858,17 @@ fn before_merged(kept: &[Summary], day: &str) -> Option<Option<i64>> {
 
 // ---------- `runs.day_sessions` ----------
 
-enum Cell {
+pub(super) enum Cell {
     Text(String),
     Link(String, String),
 }
 
-struct Table {
-    title: &'static str,
-    headers: &'static [&'static str],
-    rows: Vec<Vec<Cell>>,
-    foot: Vec<Cell>,
-    empty: &'static str,
+pub(super) struct Table {
+    pub(super) title: &'static str,
+    pub(super) headers: &'static [&'static str],
+    pub(super) rows: Vec<Vec<Cell>>,
+    pub(super) foot: Vec<Cell>,
+    pub(super) empty: &'static str,
 }
 
 struct Page {
@@ -1111,7 +1111,7 @@ fn summary_line(page: &Page) -> String {
 }
 
 /// `html.escape(str(x))`.
-fn esc(text: &str) -> String {
+pub(super) fn esc(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         match c {
@@ -1134,7 +1134,7 @@ fn words(text: &str, day: &str) -> String {
 }
 
 /// `report._when` of the run's own time: "Mon Nov 30, 09:00".
-fn when() -> String {
+pub(super) fn when() -> String {
     let t = careerbrew_workday::now();
     format!(
         "{} {}, {}",
@@ -1144,7 +1144,7 @@ fn when() -> String {
     )
 }
 
-fn slug(title: &str) -> String {
+pub(super) fn slug(title: &str) -> String {
     let mut out = String::new();
     let mut dash = false;
     for c in title.to_lowercase().chars() {
@@ -1178,7 +1178,7 @@ fn cell(c: &Cell) -> String {
     }
 }
 
-fn table(tb: &Table) -> String {
+pub(super) fn table(tb: &Table) -> String {
     let id = slug(tb.title);
     let body = if tb.rows.is_empty() {
         format!("<p class=\"empty\">{}</p>", esc(tb.empty))
@@ -1305,7 +1305,7 @@ fn summary_json(page: &Page, at: &str, id: &str, path: &str, seq: i64, terms: &[
 }
 
 /// `report._clean`: collapse whitespace, redact, then keep 300 characters.
-fn clean(text: &str, terms: &[String]) -> String {
+pub(super) fn clean(text: &str, terms: &[String]) -> String {
     let words = text
         .split(careerbrew_setup::redaction::py_space)
         .filter(|word| !word.is_empty())
@@ -1318,12 +1318,18 @@ fn clean(text: &str, terms: &[String]) -> String {
 }
 
 /// `report._new_id`.
-fn new_id(kept: &[Summary], folder: &Path, at: &str, seq: i64) -> Option<String> {
+pub(super) fn new_id(
+    run: &str,
+    kept: &[Summary],
+    folder: &Path,
+    at: &str,
+    seq: i64,
+) -> Option<String> {
     let digits: String = at.chars().take(19).filter(char::is_ascii_digit).collect();
     if digits.len() != 14 {
         return None;
     }
-    let base = format!("{RUN}-{}-{}", &digits[..8], &digits[8..14]);
+    let base = format!("{run}-{}-{}", &digits[..8], &digits[8..14]);
     let prefix = format!("{base}-");
     let same = kept.iter().any(|s| {
         s.get("id")

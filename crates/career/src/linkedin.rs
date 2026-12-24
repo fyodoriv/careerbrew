@@ -11,6 +11,9 @@ use careerbrew_policy::{allow, canary, scrub, Rules};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
+#[path = "proof_pack.rs"]
+pub mod proof_pack;
+
 pub const LIMIT: usize = 2000;
 const TAG_RANK: &[(&str, i64)] = &[
     ("impact", 5),
