@@ -340,7 +340,7 @@ fn prep_gates_stay_out_of_the_plan_for_tomorrow_and_the_pm_update() {
     let files = json!({
         ".plaintext": "",
         "settings.yaml": "timezone: Etc/UTC\n",
-        "work/tasks.yaml": "tasks:\n- {id: t001, title: Ship the export, impact: 4, estimate_h: 1}\n",
+        "work/tasks.yaml": "tasks:\n- {id: t001, title: Ship the export, impact: 4, estimate_h: 20}\n",
         "work/projects.yaml": "projects:\n  demo: {kind: prep, event_on: '2026-11-03T16:00', sources: []}\n",
     });
     let (root, _) = home_of(&json!({"files": files}), &base);

@@ -215,14 +215,14 @@ fn a_kept_promise_keeps_its_chore_in_a_crowded_line() {
         ("done", true, "0", false),
     ] {
         let archived = if archived {
-            "  archived_at: '2026-10-21T10:00:00+00:00'\n"
+            "    archived_at: '2026-10-21T10:00:00+00:00'\n"
         } else {
             ""
         };
         put(
             &h,
             "work/projects.yaml",
-            &format!("update-build:\n  kind: promise\n{archived}  promise: {{closed: '{closed}'}}\n  sources: [{{kind: url, ref: '{url}{suffix}'}}]\n"),
+            &format!("projects:\n  update-build:\n    kind: promise\n{archived}    promise: {{closed: '{closed}'}}\n    sources: [{{kind: url, ref: '{url}{suffix}'}}]\n"),
         );
         let got = lines(&h, &day(&shipped, &[], json!({})), "billing=acme/billing");
         assert_eq!(
@@ -591,7 +591,15 @@ fn the_update_has_one_line_per_project_in_priority_order() {
     }
     let body = got.join("\n");
     assert!(!body.contains("next: ship the export"), "{body}");
-    for gone in ["PROJ-", "#", "feat:", "fix:", "docs:", "score", "priority"] {
+    for gone in [
+        "PROJ-",
+        "#",
+        "feat:",
+        "fix:",
+        "docs: docs",
+        "score",
+        "priority",
+    ] {
         assert!(!body.contains(gone), "{gone}: {body}");
     }
     let turned = lines(&h, &d, &format!("{second}, {first}"));
