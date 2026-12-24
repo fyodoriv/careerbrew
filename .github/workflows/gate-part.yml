@@ -288,6 +288,10 @@ jobs:
           CAREERBREW_US58_RECORD: ${{ runner.temp }}/us-58-timings.txt
         run: scripts/check.sh
 
+      - name: Temporary unread list
+        if: always()
+        run: sort /tmp/unread-1846.txt | uniq -c || true
+
       # Counts only, and no artifact: `scripts/metrics.sh proof <run-id>` reads them from the log.
       - name: README proof report (scripts/metrics.sh proof print)
         if: inputs.proof
