@@ -5090,7 +5090,12 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
     }) {
         return None;
     }
-    if show && !matches!(get(&settings, "project_priority"), None | Some(Canon::List(_))) {
+    if show
+        && !matches!(
+            get(&settings, "project_priority"),
+            None | Some(Canon::List(_))
+        )
+    {
         return None;
     }
     if show {
