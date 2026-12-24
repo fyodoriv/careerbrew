@@ -838,6 +838,57 @@
       },
       "start": "b0c746485bc7dd05621d20de392a27bd33b4fd9dcca8983c1e5e8c3fb989889c"
     },
+    "jobs_log_matches_python#10": {
+      "answer": {
+        "inputs": "3549e55d33dc39ec8725965150c02cf8747149984621d10373d434815b04a710",
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"jobs.application\";status\": \"offer\";tier\": \"practice\";v\": \"0.1.0\";",
+            "command\": \"jobs.log\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "jobs/.applications.jsonl.lock 0 cbf29ce484222325",
+            "jobs/applications.jsonl 253"
+          ],
+          "stdout": "sha256:aef9ac1adee0b6cc9e40e71754f00920ad61a4096b3912d1bc03da94015ea8b5"
+        },
+        "served": true
+      },
+      "start": "8c36c177bc5d73795cc96c8fd397bb5497eced78fc165c09fa678c877572dc3b"
+    },
+    "jobs_log_matches_python#11": {
+      "answer": {
+        "inputs": "e26afb59276c3598ae4f180ae3c6f200f99bc1e01c703bd4f4ed77154d3ea11c",
+        "python": {
+          "code": 2,
+          "events": [
+            "command\": \"jobs.log\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [],
+          "stdout": "sha256:8dbd4344c1ede195787988a8846b43423831b2f0a140834b934300ede9ee4b1b"
+        },
+        "served": true
+      },
+      "start": "1b8ebc29042b0f7b53348190c7d7f9a987848f83904d0ea2b78c5449e59efbdd"
+    },
+    "jobs_log_matches_python#12": {
+      "answer": {
+        "inputs": "41c2a9c9436df0e080af67209d652648697078a50255e73c306238ccb092f72c",
+        "python": {
+          "code": 2,
+          "events": [
+            "command\": \"jobs.log\";error\": \"roleerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "machine.yaml 145"
+          ],
+          "stdout": "sha256:5c9135c6b6719d291c3008ab7c8042a8b1b7a07be98aa547748cfab5e29a7db7"
+        },
+        "served": true
+      },
+      "start": "54dbef140c8b922653f422674f836566adc816cd319190ef3701ad9788b1828a"
+    },
     "jobs_log_matches_python#2": {
       "answer": {
         "inputs": "10f97be1a316f51bda7816e1ff933370b473062686818d3c0f7a31e0b87f812e",
@@ -921,7 +972,7 @@
           "files": [],
           "stdout": "sha256:a72928f4a43e8fa68c5787b9fe33f130bd6cbc167cd34c3b6883509e796c8391"
         },
-        "served": false
+        "served": true
       },
       "start": "9b2d9bbd3d87aaa22b29741e37b4dd10388a9f24350b98dfcd7a86f93d1ee822"
     },
@@ -936,26 +987,28 @@
           "files": [],
           "stdout": "sha256:cc6462992942303fb5a3ac29e58328206e83760f2fdb1b9cf184b194132c1943"
         },
-        "served": false
+        "served": true
       },
       "start": "d20f50640478e0e2a7255ac770304a3b4b8ac949bd6370c2576388133c828a87"
     },
     "jobs_log_matches_python#9": {
       "answer": {
-        "inputs": "41c2a9c9436df0e080af67209d652648697078a50255e73c306238ccb092f72c",
+        "inputs": "9c2d622f6f2082de7da4a0e42171e17c86077a78620552cd074a7e94e3974778",
         "python": {
-          "code": 2,
+          "code": 0,
           "events": [
-            "command\": \"jobs.log\";error\": \"roleerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+            "event\": \"jobs.application\";status\": \"offer\";tier\": \"practice\";v\": \"0.1.0\";",
+            "command\": \"jobs.log\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
           ],
           "files": [
-            "machine.yaml 145"
+            "jobs/.applications.jsonl.lock 0 cbf29ce484222325",
+            "jobs/applications.jsonl 253"
           ],
-          "stdout": "sha256:5c9135c6b6719d291c3008ab7c8042a8b1b7a07be98aa547748cfab5e29a7db7"
+          "stdout": "sha256:aef9ac1adee0b6cc9e40e71754f00920ad61a4096b3912d1bc03da94015ea8b5"
         },
         "served": true
       },
-      "start": "54dbef140c8b922653f422674f836566adc816cd319190ef3701ad9788b1828a"
+      "start": "2bc8e1cdbf201e2a0827aca761fba116692c34b7603ca3e0a62bc4a685d2ba49"
     },
     "jobs_strategy_core_readiness#0": {
       "answer": {
