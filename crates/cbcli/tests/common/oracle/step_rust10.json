@@ -21,7 +21,7 @@
         ],
         "stdout": "no agent activity yet: an agent reports each step with careerbrew work agent event <agent> \"<what it did>\" [--project <name>] [--url <link>]; --status done ends the run\n"
       },
-      "served": false,
+      "served": true,
       "start": "a5adf2ab35075022d5957f3d4c82ff8f699ce5118774efb9ba7372a3206eb9c8"
     },
     "a_plugin_without_a_business_grant_is_served#1": {
@@ -902,7 +902,7 @@
         ],
         "stdout": "draft: reply (write the reply to the newest message)\n"
       },
-      "served": false,
+      "served": true,
       "start": "df363812e51bba0eb34d11eb64b1fa26e812d4a6f9f38b68c15f076206c99c68"
     },
     "draft_fit_refuses_what_it_does_not_port#1": {
@@ -934,7 +934,7 @@
         ],
         "stdout": "draft: ack (a release has started: approve or acknowledge)\ntext: Looks good, approved. Thanks for shipping this.\nsave it: careerbrew draft replace <target> --file <draft file>\n"
       },
-      "served": false,
+      "served": true,
       "start": "3d5ce8c1db343e1cfa7d2f0938994a45ff18fdb9ce1d5040ab225b6b22625099"
     },
     "draft_fit_refuses_what_it_does_not_port#2": {
@@ -1027,7 +1027,7 @@
         ],
         "stdout": "error: could not read the thread file: FileNotFoundError (breaks US-98)\n"
       },
-      "served": false,
+      "served": true,
       "start": "24b5b8b10cfd6f4cb11ab93d86e51b8a0c67bfddd5100c89bb9b9cb2001b740f"
     },
     "draft_fit_refuses_what_it_does_not_port#5": {
@@ -1061,7 +1061,7 @@
         ],
         "stdout": "draft: emoji (the newest message is a small acknowledgement: react, do not reply)\nemoji: :pray:\n"
       },
-      "served": false,
+      "served": true,
       "start": "96cc11d0b210333049271e0cf78e031d3c2f2d865fc169645e80426b7575cb71"
     },
     "draft_fit_refuses_what_it_does_not_port#6": {
@@ -2369,6 +2369,50 @@
       },
       "served": true,
       "start": "f703195c366fd16a25b8e9b7ca98d9df4b0c926e2c97da566d3f236c1ad784e5"
+    },
+    "research_page_reads_a_recorded_page#0": {
+      "args": [
+        "research",
+        "page",
+        "https://example.com/careers/loop"
+      ],
+      "label": "research.page: first fetch",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"research.page\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"research.page\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "research/pages/a8eaba5d719404635692a88c.json 269 06baf4e93854f880"
+        ],
+        "stdout": "fetched 33 chars at 2026-11-20T09:00:00+00:00; unchanged or first fetch; sha256 c2d0d1e82fe7\n"
+      },
+      "served": true,
+      "start": "ac5842a2cda96c40d51c2dfbc03d9c0e8f592836260d602487eafe0626c1fa37"
+    },
+    "research_page_reads_a_recorded_page#1": {
+      "args": [
+        "research",
+        "page",
+        "https://example.com/careers/loop"
+      ],
+      "label": "research.page: changed",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"research.page\";status\": \"changed\";v\": \"0.1.0\";",
+          "command\": \"research.page\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "research/pages/a8eaba5d719404635692a88c.json 257 9437644006f9b958"
+        ],
+        "stdout": "fetched 27 chars at 2026-11-20T09:00:00+00:00; CHANGED since last fetch; sha256 c40db70e0548\n"
+      },
+      "served": true,
+      "start": "d4149e7033d857cc5b9f549e70824960ab3b7c1c95d2e3482e3ad7d687f2be46"
     },
     "setup/a_plugin_that_grants_business_reading_refuses#0": {
       "answer": {
@@ -3707,7 +3751,7 @@
         ],
         "stdout": "error: unknown project synth (fix: `careerbrew work project add synth`; have: none yet) (breaks US-98)\n"
       },
-      "served": false,
+      "served": true,
       "start": "c44ecebc2c0a97effb327f457cb9b269508b42e4b55bc56438b52d9405158bb7"
     },
     "wave4_commands_refuse_what_they_do_not_port#1": {
@@ -3891,7 +3935,7 @@
         ],
         "stdout": "no agent activity yet: an agent reports each step with careerbrew work agent event <agent> \"<what it did>\" [--project <name>] [--url <link>]; --status done ends the run\n"
       },
-      "served": false,
+      "served": true,
       "start": "69bdf524c324f56a933ebf3ff41fdc8b6e0c0d41934cbec9c67b42baf3505b0d"
     },
     "work_agent_event_matches_python#1": {
@@ -5337,7 +5381,7 @@
         ],
         "stdout": "error: file:(hidden) is claimed by session sess-1 until 09:30: skip it (the claim ends when that session releases it, ends, or at that time) (breaks US-107)\n"
       },
-      "served": false,
+      "served": true,
       "start": "e8663dc7dfff65f16fd08fd932e4ff5b7ecd2ba9b2901160128e046461c6753a"
     },
     "work_commands_refuse_what_they_do_not_port#3": {
@@ -5468,7 +5512,7 @@
         ],
         "stdout": "event stored: bot running; Agent activity on Work shows it within seconds\n"
       },
-      "served": false,
+      "served": true,
       "start": "79b814f5d343ccdd2c18b0eb172c95758eb870d2c7b7440ca98642fb7bd00f5a"
     },
     "work_commands_refuse_what_they_do_not_port#7": {
@@ -5608,5 +5652,5 @@
       "start": "7ebc8996c10a186fc4e9f3b2948a574a0a9c8325260ee712e40bcc2922a33f8b"
     }
   },
-  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+  "revision": "afb7e2521e34af5455be8ce4c67edbfc6a34fa6a"
 }
