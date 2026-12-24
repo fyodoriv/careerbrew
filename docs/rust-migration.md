@@ -12875,3 +12875,5 @@ Day handoff reads use terminal access or a plugin business reading grant, with t
 Opening a work session decides whether to show the project brief before changing the session records.
 
 Adding a teammate uses the installed read grant for its confirmation and keeps plugin terms redacted.
+
+Authorized question lists preserve all fields in JSON, and closing a question uses the same writer with or without a read grant.

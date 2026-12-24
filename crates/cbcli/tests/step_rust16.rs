@@ -3404,12 +3404,14 @@ fn a_plugin_that_grants_business_reading_matches_python() {
             ("day/work-2026-11-20.json", QUESTIONS_TODAY),
         ],
     });
-    assert!(assert_same(
-        &home,
+    for args in [
         &["day", "question", "list"][..],
-        true,
-        "plugin grant"
-    ));
+        &["day", "question", "list", "--json"],
+        &["day", "question", "close", "q-aaaa1111"],
+    ] {
+        assert!(assert_same(&home, args, true, "plugin grant"));
+        assert_same_tty(&home, args, "terminal and plugin grant");
+    }
 }
 
 /// Private terms that occur in the stored text of the terminal reads (#1420).

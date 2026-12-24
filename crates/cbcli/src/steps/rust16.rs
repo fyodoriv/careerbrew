@@ -84,9 +84,6 @@ pub const STEP: super::Step = super::Step {
 /// Each `say` text is redacted as Python does it. The terms are read first,
 /// so that this refusal comes before any write.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if name == "day.question.close" {
-        ctx.terminal_write()?;
-    }
     let started = std::time::Instant::now();
     // These three actions return a redacted confirmation before Python's
     // business-visible promise list. Check the terminal before any lock.
@@ -101,7 +98,10 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     {
         return None;
     }
-    let uses_visibility = matches!(name, "day.question.list" | "day.history" | "day.handoff");
+    let uses_visibility = matches!(
+        name,
+        "day.question.list" | "day.question.close" | "day.history" | "day.handoff"
+    );
     if !uses_visibility && ctx.plugins_grant_business() {
         return None;
     }
@@ -714,9 +714,7 @@ fn question_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             .ok()?;
     let mut stdout = String::new();
     if args.flag("json") && show && !rows.is_empty() {
-        return include_closed
-            .then(|| question_history_json(root, &rows))
-            .flatten();
+        return question_history_json(root, &rows);
     }
     if args.flag("json") {
         stdout.push_str("{\"questions\": [");
