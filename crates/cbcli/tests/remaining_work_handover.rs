@@ -788,3 +788,31 @@ fn linkedin_uses_the_policy_approved_remote_route_and_matches_its_unavailability
         .iter()
         .any(|event| event.contains("llm.unavailable") && event.contains("sample-model")));
 }
+
+#[test]
+fn proof_import_rejects_a_cache_without_an_index_or_json_lines() {
+    strict(NOW);
+    let home = common::prepare_step(
+        &Setup {
+            id: "empty-proof-cache",
+            cli: &[],
+            files: &[PLAIN, ZONE],
+        },
+        tempfile::tempdir().unwrap(),
+        |home, _| {
+            fs::create_dir(home.home.join("empty-cache")).unwrap();
+        },
+    );
+    let (result, _) = common::compare_live(
+        &home,
+        &["work", "proofs", "import", "~/empty-cache"],
+        true,
+        "empty cache",
+    );
+    assert_eq!(result.code, Some(2));
+    assert!(result.stdout.contains("the folder has no index file"));
+    assert!(!result
+        .files
+        .iter()
+        .any(|file| file.starts_with("work/proofs/")));
+}
