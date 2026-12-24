@@ -819,11 +819,13 @@ fn stale_decisions_and_missing_locks_stay_on_python() {
             &["work", "promise", "outcomes", "--json"][..],
             &["work", "promise", "stats", "--days", "7"],
         ] {
-            refuses(&home, args, setup.id);
             if setup.id == "missing-lock" {
+                assert_same(&home, args, true, setup.id);
                 observe(&home, args, &Side::Native);
-                assert!(!home.data.join(SENT_LOCK.0).exists());
-                assert!(!home.data.join(FEED_LOCK.0).exists());
+                assert!(home.data.join(SENT_LOCK.0).is_file());
+                assert!(home.data.join(FEED_LOCK.0).is_file());
+            } else {
+                refuses(&home, args, setup.id);
             }
         }
     }

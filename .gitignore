@@ -291,6 +291,7 @@ __pycache__/
 !/crates/cbcli/tests/cli.rs
 !/crates/cbcli/tests/handovers.rs
 !/crates/cbcli/tests/handover_project_records.rs
+!/crates/cbcli/tests/remaining_work_handover.rs
 !/crates/cbcli/tests/checkup_history.rs
 !/crates/cbcli/tests/review_github_inventory.rs
 !/crates/cbcli/tests/day_end.rs

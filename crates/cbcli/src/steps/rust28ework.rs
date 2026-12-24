@@ -149,19 +149,19 @@ const COLUMNS: &str = "name, title, group, parent, links, trackers";
 
 fn project_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let source = args.text("source")?;
-    if source.is_empty() || !printable(source) || source.trim() != source {
+    if source.is_empty()
+        || !source.chars().all(careerbrew_policy::text::is_printable)
+        || (!source.is_ascii() && !super::unowned::utf8_stdout())
+    {
         return None;
     }
     if source.starts_with("https://docs.google.com/spreadsheets/d/") {
         let url = careerbrew_memory::project_import::sheet_csv_url(source).ok()?;
         let allowed = careerbrew_sources::allowed_hosts().ok()?;
         let transport = careerbrew_sources::transport::Transport::from_env();
-        if transport.proxied("docs.google.com") {
-            return None;
-        }
         let fetched = transport
             .within(std::time::Duration::from_secs(30))
-            .get_bytes(&url, allowed.as_deref());
+            .get_public_bytes(&url, allowed.as_deref());
         const SHARE: &str = "fix: use File > Download > CSV and import the file (recommended); use a shared link only when the sheet's owner and your company policy allow it";
         let rows = match fetched {
             Ok(bytes) => {
@@ -188,15 +188,14 @@ fn project_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let message = if is_link(source) {
         "import reads a .csv or .json file, or a Google Sheets link (https://docs.google.com/spreadsheets/d/<id>/...); for another site, download the sheet as CSV and import the file".to_owned()
     } else {
-        let path = if source == "~" || source.starts_with("~/") {
-            let home = PathBuf::from(std::env::var_os("HOME")?);
-            source
-                .strip_prefix("~/")
-                .map_or(home.clone(), |path| home.join(path.trim_start_matches('/')))
-        } else if source.starts_with('~') {
-            return None;
-        } else {
-            PathBuf::from(source)
+        let path = match crate::events::expand_user(source, std::env::var("HOME").ok()) {
+            Some(path) => PathBuf::from(path),
+            // The argument names an account explicitly. Use the same
+            // password database lookup as the vault's file paths.
+            None if source.starts_with('~') && !source.starts_with("~/") && source != "~" => {
+                careerbrew_vault::keyfile::expand_user(source, std::path::Path::new("")).ok()?
+            }
+            None => return None,
         };
         if std::fs::symlink_metadata(&path).is_err() {
             format!("no file {source} (fix: give a .csv or .json file, or a Google Sheets link)")
@@ -590,7 +589,7 @@ fn read_rows(path: &Path, ctx: &Ctx) -> Option<ReadRows> {
     };
     let text = if real.starts_with(ctx.root.canonicalize().ok()?) {
         // `store.read_text`: a sealed file opens, and no newline changes.
-        match vault_context()?.store().read_text(path, None, true) {
+        match vault_context()?.store().read_text(path, None, false) {
             Ok(text) => text.unwrap_or_default(),
             Err(StoreError::Utf8) => return not_text(),
             Err(_) => return None,
@@ -1142,7 +1141,12 @@ fn import_rows(input: ReadRows, dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
                 canon_str("projects"),
                 Canon::Map(projects),
             )]))?;
-            store.write_text(&file, &yaml).ok()?;
+            if store.write_text(&file, &yaml).is_err() {
+                return Some(Err(
+                    "could not confirm the project import; check work project list before trying again"
+                        .into(),
+                ));
+            }
         }
         Some(Ok(merged))
     })??;

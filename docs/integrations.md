@@ -455,4 +455,4 @@ Reconnect using an exposed host tool, then run `careerbrew day start` to recheck
 
 Claude documents [dynamic authentication headers](https://code.claude.com/docs/en/mcp#use-dynamic-headers-for-custom-authentication). This repair targets Claude JSON settings; the native Codex preflight remains read-only.
 
-Native project imports accept paths under `~/` and read shared Sheets through the host and redirect checks. Project explain and PRD outlines list saved sources in the same order as `work project show`. A PRD outline formats a numeric plan slot in dev weeks, as Python does, including slots smaller than 0.0001.
+Native project imports accept paths under `~/` and read shared Sheets through the host and redirect checks. Project explain and PRD outlines list saved sources in the same order as `work project show`. A PRD outline formats a numeric plan slot in dev weeks, as Python does, including slots smaller than 0.0001. Project explain can check a local document reached through a symlink. From the owner terminal, a repository check with `--since` can count new pull requests through the standard GitHub connector.
