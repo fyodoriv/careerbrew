@@ -1417,6 +1417,17 @@ fn py_float(text: &str) -> Option<f64> {
 /// The bet's `measure` command: run in its repo with no shell. The reading
 /// is the last line it prints.
 fn run_measure(ident: &str, b: &Canon, command: &str) -> Option<Result<f64, String>> {
+    run_measure_within(ident, b, command, std::time::Duration::from_secs(120))
+}
+
+/// The limit covers the command and the end of its output: a process it
+/// leaves behind can hold the pipes open.
+fn run_measure_within(
+    ident: &str,
+    b: &Canon,
+    command: &str,
+    limit: std::time::Duration,
+) -> Option<Result<f64, String>> {
     use std::io::Read;
     use std::os::unix::process::ExitStatusExt;
     use std::process::{Command, Stdio};
@@ -1447,15 +1458,17 @@ fn run_measure(ident: &str, b: &Canon, command: &str) -> Option<Result<f64, Stri
         Err(_) => return failed("OSError"),
     };
     let drain = |mut pipe: Box<dyn Read + Send>| {
+        let (done, output) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let mut out = Vec::new();
             let _ = pipe.read_to_end(&mut out);
-            out
-        })
+            let _ = done.send(out);
+        });
+        output
     };
     let stdout = drain(Box::new(child.stdout.take()?));
-    let _stderr = drain(Box::new(child.stderr.take()?));
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
+    let stderr = drain(Box::new(child.stderr.take()?));
+    let deadline = std::time::Instant::now() + limit;
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break status,
@@ -1469,6 +1482,10 @@ fn run_measure(ident: &str, b: &Canon, command: &str) -> Option<Result<f64, Stri
             }
         }
     };
+    let left = || deadline.saturating_duration_since(std::time::Instant::now());
+    let (Ok(printed), Ok(_)) = (stdout.recv_timeout(left()), stderr.recv_timeout(left())) else {
+        return failed("TimeoutExpired");
+    };
     if !status.success() {
         let code = status
             .code()
@@ -1477,7 +1494,7 @@ fn run_measure(ident: &str, b: &Canon, command: &str) -> Option<Result<f64, Stri
             "the measure command of {ident} failed (exit {code}): no reading recorded"
         )));
     }
-    let printed = String::from_utf8_lossy(&stdout.join().ok()?).into_owned();
+    let printed = String::from_utf8_lossy(&printed).into_owned();
     let last = printed
         .split([
             '\n', '\r', '\x0b', '\x0c', '\x1c', '\x1d', '\x1e', '\u{85}', '\u{2028}', '\u{2029}',
@@ -3885,4 +3902,25 @@ pub(crate) fn snapshot_check(
     );
     let text = careerbrew_vault::json_yaml::json_write(&snapshot).ok()?;
     Some((old_text, text))
+}
+
+#[cfg(test)]
+mod measure_tests {
+    use super::*;
+
+    #[test]
+    fn a_command_that_leaves_stdout_open_times_out() {
+        let bet = Canon::Map(vec![(
+            Canon::Str("path".to_owned()),
+            Canon::Str(".".to_owned()),
+        )]);
+        let got = run_measure_within(
+            "demo",
+            &bet,
+            "sh -c 'sleep 5 & echo 1'",
+            std::time::Duration::from_millis(500),
+        );
+        let want = "the measure command of demo did not run (TimeoutExpired)";
+        assert_eq!(got, Some(Err(want.to_owned())));
+    }
 }

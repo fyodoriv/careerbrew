@@ -860,4 +860,8 @@ fn prep_check_questions_match_python() {
     let direct = observe_typed(&home, &args, &Side::Native, replies);
     assert!(want.stdout.contains("(y/n, Enter=n) "), "{want:?}");
     assert_eq!(direct, want, "prep.check asked");
+    // The console script must leave the terminal to the binary, or no
+    // question shows and the harness stops at its time limit.
+    let console = observe_typed(&home, &args, &Side::Console, replies);
+    assert_eq!(console, want, "prep.check asked through the console script");
 }

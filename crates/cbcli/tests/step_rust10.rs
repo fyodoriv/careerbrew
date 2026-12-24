@@ -1520,3 +1520,36 @@ fn a_plugin_that_grants_business_reading_refuses() {
     });
     assert_same(&home, &["work", "agent", "show"][..], true, "plugin grant");
 }
+
+#[test]
+fn research_page_stamps_utc_in_another_zone() {
+    strict(NOW);
+    let mut home = hunt_home(
+        "hunt-page-zone",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: America/Toronto\n"),
+        ],
+    );
+    let fixtures = home._dir.path().join("page-http");
+    std::fs::create_dir_all(fixtures.join("example.com")).unwrap();
+    std::fs::write(
+        fixtures.join("example.com/loop.html"),
+        "<p>Synthetic loop</p>",
+    )
+    .unwrap();
+    with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    let url = "https://example.com/loop";
+    let done = observe(&home, &["research", "page", url], &Side::Native);
+    assert_eq!(done.code, Some(0), "{done:?}");
+    let saved = home.data.join(format!(
+        "research/pages/{}.json",
+        &careerbrew_day::sha256_hex(url)[..24]
+    ));
+    let record = std::fs::read_to_string(saved).unwrap();
+    assert!(record.contains("2026-11-20T14:00:00+00:00"), "{record}");
+}

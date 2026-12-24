@@ -146,6 +146,25 @@ impl Transport {
         matches!(self, Self::Network { .. }) && hands_over(&env, &system_proxy, host)
     }
 
+    /// True when `post_json_system_proxy` cannot use this machine's proxy
+    /// settings for `host`.
+    pub fn proxy_unsupported(&self, host: &str) -> bool {
+        matches!(self, Self::Network { .. }) && review_proxy(host, host).is_err()
+    }
+
+    /// `post_json` through the HTTPS proxy of the environment or, with no
+    /// proxy variable, of the macOS system settings. HTTPS only.
+    pub fn post_json_system_proxy(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        body: &Value,
+        allowed: Option<&[String]>,
+    ) -> Result<Value> {
+        let data = self.post(url, headers, &body.to_string(), allowed, true)?;
+        Ok(serde_json::from_slice(&data)?)
+    }
+
     /// POST a JSON body and return the JSON answer. A POST follows no
     /// redirect, so any status outside 2xx is an error.
     pub fn post_json(
@@ -168,6 +187,17 @@ impl Transport {
         text: &str,
         allowed: Option<&[String]>,
     ) -> Result<Vec<u8>> {
+        self.post(url, headers, text, allowed, false)
+    }
+
+    fn post(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        text: &str,
+        allowed: Option<&[String]>,
+        system_proxy: bool,
+    ) -> Result<Vec<u8>> {
         match self {
             Self::Recorded(root) => http::posted(root, url, allowed),
             Self::Network { deadline } => {
@@ -177,7 +207,7 @@ impl Transport {
                 ];
                 all.extend(headers.iter().cloned());
                 let (code, reason, data) =
-                    request(url, &all, Some(text), *deadline, allowed, false)?;
+                    request(url, &all, Some(text), *deadline, allowed, system_proxy)?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }

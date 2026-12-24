@@ -2973,3 +2973,67 @@ fn review_prints_story_metrics_with_a_plugin() {
         );
     }
 }
+
+#[test]
+fn indie_scan_skips_a_file_with_a_control_character() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "scan-icon-file",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    git_repo(&home, "apps/alpha", None);
+    std::fs::write(home.data.join("apps/Icon\r"), "").unwrap();
+    plant(
+        &home,
+        "settings.yaml",
+        &format!(
+            "timezone: Etc/UTC\nindie_roots: {}\n",
+            home.data.join("apps").display()
+        ),
+    );
+    let done = observe(&home, &["indie", "scan"], &Side::Native);
+    assert_eq!(done.code, Some(0), "{done:?}");
+    assert!(done.stdout.contains("alpha"), "{done:?}");
+}
+
+#[test]
+fn indie_run_behind_a_proxy_still_prints_the_plan() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "run-red-pr-proxy",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nrun_pages: false\nindie_roots: /nonexistent/roots\nindie_red_first: true\n",
+            ),
+            (
+                "work/sources.yaml",
+                "sources:\n- kind: github\n  user: me\n  token: env:SYNTHETIC_RED_TOKEN\n",
+            ),
+        ],
+    });
+    git_repo(&home, "repos/red", Some("https://github.com/me/red"));
+    let bet = format!(
+        "bets:\n  red:\n    path: {}\n    state: active\n",
+        home.data.join("repos/red").display()
+    );
+    plant(&home, "indie/bets.yaml", &bet);
+    common::with_env(&mut home, "SYNTHETIC_RED_TOKEN", "synthetic");
+    // Nothing listens on port 1, so no request leaves the machine.
+    common::with_env(&mut home, "HTTPS_PROXY", "http://127.0.0.1:1");
+    let done = observe(&home, &["indie", "run"], &Side::Native);
+    assert_eq!(done.code, Some(0), "{done:?}");
+    assert!(done.stdout.contains("red"), "{done:?}");
+    common::with_env(&mut home, "HTTPS_PROXY", "ftp://127.0.0.1:1");
+    let noted = common::native_terminal(&home, &["indie", "run"]);
+    assert_eq!(noted.code, Some(0), "{noted:?}");
+    assert!(
+        noted
+            .stdout
+            .contains("failing pull requests were not checked"),
+        "{noted:?}"
+    );
+}

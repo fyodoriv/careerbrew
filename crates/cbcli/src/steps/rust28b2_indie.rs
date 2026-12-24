@@ -147,6 +147,10 @@ fn subdirs(dir: &str) -> Option<Vec<String>> {
     let mut out = Vec::new();
     for entry in std::fs::read_dir(dir).ok()? {
         let entry = entry.ok()?;
+        // A file is never a repo, whatever its name (macOS writes `Icon\r`).
+        if !entry.path().is_dir() {
+            continue;
+        }
         let name = entry.file_name().into_string().ok()?;
         if name.starts_with('.') {
             continue;
@@ -154,10 +158,7 @@ fn subdirs(dir: &str) -> Option<Vec<String>> {
         if name.chars().any(char::is_control) {
             return None;
         }
-        let path = child(dir, &name);
-        if is_dir(&path) {
-            out.push(name);
-        }
+        out.push(name);
     }
     out.sort();
     Some(out)
@@ -661,7 +662,7 @@ struct RedPrs {
 const RED_PR_QUERY: &str = "query($filter: String!) {\n  search(type: ISSUE, first: 10, query: $filter) {\n    nodes { ... on PullRequest { number state viewerDidAuthor repository { nameWithOwner }\n      commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }\n    } }\n  }\n}";
 
 /// The source `github_red_pr` picks. `Some(None)`: no query can run, so no
-/// pull request is red. None: a setting cannot be read, or a proxy is set.
+/// pull request is red. None: a setting cannot be read.
 fn red_source(root: &Path) -> Option<Option<RedPrs>> {
     let policy = careerbrew_setup::plugins::effective_policy().ok()?;
     let strings = |name: &str| -> Option<Option<Vec<String>>> {
@@ -699,8 +700,11 @@ fn red_source(root: &Path) -> Option<Option<RedPrs>> {
         return Some(None);
     };
     let transport = careerbrew_sources::transport::Transport::from_env();
-    if transport.proxied("api.github.com") {
-        return None;
+    if transport.proxy_unsupported("api.github.com") {
+        eprintln!(
+            "note: failing pull requests were not checked: this proxy setting is not supported"
+        );
+        return Some(None);
     }
     let Ok(token) = careerbrew_sources::transport::secret(reference) else {
         return Some(None);
@@ -727,7 +731,7 @@ impl RedPrs {
         let answer = self
             .transport
             .within(std::time::Duration::from_secs(5))
-            .post_json(
+            .post_json_system_proxy(
                 "https://api.github.com/graphql",
                 &[("Authorization", format!("Bearer {}", self.token))],
                 &serde_json::json!({"query": RED_PR_QUERY, "variables": {"filter": query}}),
@@ -928,7 +932,7 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         let Some(source) = red_source(root) else {
             return Some(Outcome {
                 stdout: String::new(),
-                stderr: "error: failing pull requests cannot be read here (a proxy, or a connector setting that cannot be read); set indie_red_first to false with careerbrew config set indie_red_first false\n".into(),
+                stderr: "error: failing pull requests cannot be read here (a connector setting cannot be read); set indie_red_first to false with careerbrew config set indie_red_first false\n".into(),
                 code: 2,
                 emit_event: false,
             });

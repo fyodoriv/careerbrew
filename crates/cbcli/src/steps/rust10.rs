@@ -2173,7 +2173,7 @@ mod hunt {
             }
             _ => return None,
         };
-        let at = careerbrew_feed::now()
+        let at = careerbrew_feed::now_utc()
             .format("%Y-%m-%dT%H:%M:%S+00:00")
             .to_string();
         let chars = text.chars().count();
