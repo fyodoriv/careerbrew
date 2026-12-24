@@ -58,6 +58,13 @@ fn stale_same(home: &Home, args: &[&str], label: &str) {
     oracle::job_case_renamed(home, args, true, label, RENAMED_IMPORTER);
 }
 
+/// A damaged search file: the native binary refuses it itself.
+fn stops(home: &Home, args: &[&str]) {
+    let got = observe(home, args, &Side::Native);
+    assert_eq!(got.code, Some(2), "{args:?}");
+    assert!(got.stdout.is_empty() && got.events.is_empty(), "{args:?}");
+}
+
 /// A corporate home. `machine set corporate` refuses while job-hunt data is
 /// present, so it holds none.
 fn corporate(id: &'static str) -> Home {
@@ -795,7 +802,7 @@ fn jobs_choose_matches_python() {
         &["jobs", "choose", "7", "dream"],
         "choose encrypted",
     );
-    refused(&home, &["jobs", "choose", "7'", "dream"], "choose quote");
+    same(&home, &["jobs", "choose", "7'", "dream"], "choose quote");
     let crlf = prepare_setup(&Setup {
         id: "choose-crlf",
         cli: &[],
@@ -804,10 +811,56 @@ fn jobs_choose_matches_python() {
             "# Synthetic Co — Staff Engineer\r\n",
         )],
     });
-    refused(
+    same(
         &crlf,
         &["jobs", "choose", "7", "dream"],
         "choose crlf report",
+    );
+    // Names in any script, in a report, its file name, the tracker and the log.
+    let scripts = prepare_setup(&Setup {
+        id: "choose-scripts",
+        cli: &[&["jobs", "log", "Société Générale Inc.", "practice", "screen"]],
+        files: &[
+            PLAINTEXT,
+            (
+                "career-ops/reports/001-société.md",
+                "# Société Générale — Lead\n**Score:** 4/5\n",
+            ),
+            (
+                "career-ops/reports/002-a.md",
+                "# Zürich Robotics — Ingénieur\n**Score:** 4/5\n",
+            ),
+            (
+                "career-ops/reports/003-a.md",
+                "# Alias — Lead\n**Score:** 4/5\n",
+            ),
+            (
+                "career-ops/data/applications.md",
+                concat!(
+                    "| # | Status | Company | Report | Date |\n",
+                    "|---|---|---|---|---|\n",
+                    "| 1 | Interview | Страна | [#003] | 2026-11-01 |\n",
+                ),
+            ),
+        ],
+    });
+    for id in ["1", "2", "3"] {
+        same(&scripts, &["jobs", "choose", id, "target"], "choose script");
+    }
+    stops(
+        &prepare_setup(&Setup {
+            id: "choose-damaged",
+            cli: &[],
+            files: &[
+                PLAINTEXT,
+                ("jobs/applications.jsonl", "not a record\n"),
+                (
+                    "career-ops/reports/007-a.md",
+                    "# Synthetic Co — Lead\n**Score:** 4/5\n",
+                ),
+            ],
+        }),
+        &["jobs", "choose", "7", "dream"],
     );
     same(
         &corporate("choose-corporate"),
@@ -922,7 +975,7 @@ fn jobs_unchoose_matches_python() {
         cli: &[],
         files: &[("jobs/chosen.json", "[\"7\"]")],
     });
-    refused(&odd, &["jobs", "unchoose", "7"], "unchoose list file");
+    stops(&odd, &["jobs", "unchoose", "7"]);
     same(
         &corporate("unchoose-corporate"),
         &["jobs", "unchoose", "7"],

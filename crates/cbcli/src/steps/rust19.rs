@@ -176,6 +176,16 @@ impl Io<'_> {
     }
 }
 
+/// A damaged search file or folder: refused before the first write.
+fn jobs_stop() -> Option<Outcome> {
+    Some(Outcome {
+        stdout: String::new(),
+        stderr: "error: a saved career-ops report or job-search file cannot be read; fix it with careerbrew data edit, then run careerbrew doctor\n".into(),
+        code: 2,
+        emit_event: false,
+    })
+}
+
 // ---------- jobs log ----------
 
 const STAGES: &[&str] = &[
@@ -198,7 +208,9 @@ fn jobs_log(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
         Ok(at) => at,
         Err(message) => return ctx.python_error("jobs.log", "valueerror", &message),
     };
-    let path = io.sub(&["jobs", "applications.jsonl"])?;
+    let Some(path) = io.sub(&["jobs", "applications.jsonl"]) else {
+        return jobs_stop();
+    };
     let s = |text: &str| Canon::Str(text.to_owned());
     let row = Canon::Map(vec![
         (s("company"), s(company)),
@@ -209,7 +221,9 @@ fn jobs_log(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     ]);
     let context = io.ctx;
     let store = context.store();
-    store.append_jsonl(&path, &[row]).ok()?;
+    if store.append_jsonl(&path, &[row]).is_err() {
+        return jobs_stop();
+    }
     emit(
         ctx,
         "jobs.application",
@@ -298,8 +312,13 @@ fn jobs_choose(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     if !TIERS.contains(&tier) {
         return None;
     }
-    let (path, picks) = match strategy_core::choose(&ctx.root, io.ctx, posting, tier)? {
-        // `say(str(KeyError(msg)).strip("'\""))`: the message itself.
+    // A clock pin Python reads another way stays with it.
+    py_now_utc(ctx)?;
+    let Some(choice) = strategy_core::choose(&ctx.root, io.ctx, posting, tier) else {
+        return jobs_stop();
+    };
+    let (path, picks) = match choice {
+        // `say(str(error).strip("'\""))`.
         Choice::Unknown(message) | Choice::Refused(message) => {
             return ok(format!("{message}\n"), 1)
         }
@@ -318,7 +337,9 @@ fn jobs_choose(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
 
 fn jobs_unchoose(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     let posting = args.text("posting")?;
-    let (path, kept) = strategy_core::unchoose(&ctx.root, io.ctx, posting)?;
+    let Some((path, kept)) = strategy_core::unchoose(&ctx.root, io.ctx, posting) else {
+        return jobs_stop();
+    };
     let count = kept.len();
     io.write_json(&path, &Canon::Map(kept))?;
     ok(format!("removed {posting}; {count} job(s) chosen\n"), 0)
