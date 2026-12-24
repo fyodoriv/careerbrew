@@ -291,6 +291,77 @@
     },
     "jobs_choose_matches_python#10": {
       "answer": {
+        "inputs": "ca97aa2bf5514b79279d324a03f191be4daf82fa4d4c5df238b8cc10679a46d6",
+        "python": {
+          "code": 1,
+          "events": [
+            "command\": \"jobs.choose\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "career-ops/data/applications.md 118 835960b2c43adb73",
+            "career-ops/reports/001-société.md 47 9f4d3a8067d5511d",
+            "career-ops/reports/002-a.md 49 6419cb8191f6f9a3",
+            "career-ops/reports/003-a.md 32 c8efbf37a75562ae",
+            "jobs/.applications.jsonl.lock 0 cbf29ce484222325",
+            "jobs/applications.jsonl 149 9b20c7228be9fbf9"
+          ],
+          "stdout": "sha256:952e31790ce7f21fe94aa19465b9e3d2b79d6211932956830737785b7c00af2f"
+        },
+        "served": true
+      },
+      "start": "36bb32167f8f3ad0a8ec9beee2fa1360fb83012bda28af9bd6882dea3e400f81"
+    },
+    "jobs_choose_matches_python#11": {
+      "answer": {
+        "inputs": "73d495ee6ff17527630bf46d09cf1b0477d11dddab5c8991b9f0d813c28a7e2b",
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"target\";v\": \"0.1.0\";",
+            "command\": \"jobs.choose\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "career-ops/data/applications.md 118 835960b2c43adb73",
+            "career-ops/reports/001-société.md 47 9f4d3a8067d5511d",
+            "career-ops/reports/002-a.md 49 6419cb8191f6f9a3",
+            "career-ops/reports/003-a.md 32 c8efbf37a75562ae",
+            "jobs/.applications.jsonl.lock 0 cbf29ce484222325",
+            "jobs/applications.jsonl 149 9b20c7228be9fbf9",
+            "jobs/chosen.json 19 92fcf8b7c45e4b96"
+          ],
+          "stdout": "sha256:bfa5ce0da53103d47e907e4c2522f84a0ee2a383eaa0ce1b0423f4a214dff3c9"
+        },
+        "served": true
+      },
+      "start": "73e986f3853b03a75cbfb6bf3a253353f2a558a4ddb643f3ab98c3287d8a843a"
+    },
+    "jobs_choose_matches_python#12": {
+      "answer": {
+        "inputs": "62ef16f9509cee1f95fddcec24fe9c94d4c5c5d70f9f26d5c30801b8b1fb2649",
+        "python": {
+          "code": 1,
+          "events": [
+            "command\": \"jobs.choose\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "career-ops/data/applications.md 118 835960b2c43adb73",
+            "career-ops/reports/001-société.md 47 9f4d3a8067d5511d",
+            "career-ops/reports/002-a.md 49 6419cb8191f6f9a3",
+            "career-ops/reports/003-a.md 32 c8efbf37a75562ae",
+            "jobs/.applications.jsonl.lock 0 cbf29ce484222325",
+            "jobs/applications.jsonl 149 9b20c7228be9fbf9"
+          ],
+          "stdout": "sha256:cb673002647b13ae94ae6ac556e09e1cd27a9ef5502b2c680066001530ecd66e"
+        },
+        "served": true
+      },
+      "start": "7b24e2bebd81a717ce296a9e7333364e6c3a7a15e823ea69d12eba342f339308"
+    },
+    "jobs_choose_matches_python#13": {
+      "answer": {
         "inputs": "794f0e39bdac678b1effdc97e91f585aa7e3748287bd9b730dbef121c46cf1ac",
         "python": {
           "code": 2,
@@ -442,7 +513,7 @@
           ],
           "stdout": "sha256:97f6522e9b26dd1272792f3af7c962ed0d03db4c37215e499c95e782b6672704"
         },
-        "served": false
+        "served": true
       },
       "start": "95ecbcd2409c409da68249bb313da8f80900009da805a088a297cc57e6a7ac2b"
     },
@@ -459,7 +530,7 @@
           ],
           "stdout": "sha256:3f63fdfb5314cb8881c43a056f384a215e37e2c4d9567d99d798d73903030f4a"
         },
-        "served": false
+        "served": true
       },
       "start": "3ae766916a96bef64829544cbe22efd2c106b89a1837d0ba613e307b820886d4"
     },
@@ -1409,23 +1480,6 @@
       "start": "9e24ebd80ff7b103e154b49dee033ae57ef418c5a268fdc650961d6fbb93b84a"
     },
     "jobs_unchoose_matches_python#4": {
-      "answer": {
-        "inputs": "670038a1e5f35972ca735dbffcb53e6c8e02aab91a6fe24d55d6a8f7760bbea7",
-        "python": {
-          "code": 1,
-          "events": [
-            "command\": \"jobs.unchoose\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-          ],
-          "files": [
-            "jobs/chosen.json 5 be8dce98a394cde0"
-          ],
-          "stdout": ""
-        },
-        "served": false
-      },
-      "start": "5e448710d2f19d257e30d6de70cd4f51dce970312565088adc51131d870c4ac4"
-    },
-    "jobs_unchoose_matches_python#5": {
       "answer": {
         "inputs": "670038a1e5f35972ca735dbffcb53e6c8e02aab91a6fe24d55d6a8f7760bbea7",
         "python": {
