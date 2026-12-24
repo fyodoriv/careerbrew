@@ -159,6 +159,7 @@ __pycache__/
 !/crates/day/tests/log_parts.rs
 !/crates/day/tests/log_detail.rs
 !/crates/day/tests/pm_report.rs
+!/crates/day/tests/owner_rules.rs
 !/crates/day/tests/fixtures/
 /crates/day/tests/fixtures/*
 !/crates/day/tests/fixtures/log_detail.json
@@ -329,6 +330,7 @@ __pycache__/
 !/crates/cbcli/tests/python_need.rs
 !/crates/cbcli/tests/refresh_checkouts.rs
 !/crates/cbcli/tests/standup_contracts.rs
+!/crates/cbcli/tests/owner_rules.rs
 !/crates/cbcli/tests/web_inbox.rs
 !/crates/cbcli/tests/web_daylog_links.rs
 !/crates/cbcli/tests/web_indie_board.rs

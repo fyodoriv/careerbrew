@@ -1,0 +1,235 @@
+//! Teacher, interview and teammate rules (#1812). One test owns this
+//! binary's environment.
+use careerbrew_feed::feed;
+use careerbrew_projects::team;
+use careerbrew_teacher::{goals, interview, seams::Seams, teacher, Ctx};
+use careerbrew_tutor::cards;
+use careerbrew_vault::{canon::Canon, transfer::Context};
+use serde_json::{json, Value};
+use std::{env, fs, path::Path, path::PathBuf, process::Command};
+
+/// A new plaintext data root under `home`, made the current one.
+fn root_in(home: &Path, name: &str) -> PathBuf {
+    let root = home.join(name);
+    fs::create_dir(&root).unwrap();
+    fs::write(root.join(".plaintext"), "").unwrap();
+    env::set_var("CAREERBREW_HOME", &root);
+    root
+}
+
+#[test]
+fn teacher_interview_and_teammate_rules_hold() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().canonicalize().unwrap();
+    env::set_var("HOME", &home);
+    env::set_var("CAREERBREW_KEY_FILE", home.join("keys/backup.key"));
+    env::set_var("CAREERBREW_EVENTS", "off");
+    env::set_var("CAREERBREW_EXTRA_KNOWLEDGE", "0");
+    env::set_var("CAREERBREW_NOW", "2026-10-21T09:00:00+00:00");
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    every_seeded_loop_renders_with_tips_and_one_source_list(&home, &repo);
+    goal_topics_drops_and_retries_steer_teach_me(&home, &repo);
+    teammate_events_are_never_noise(&home);
+}
+
+fn every_seeded_loop_renders_with_tips_and_one_source_list(home: &Path, repo: &Path) {
+    let root = root_in(home, "interview");
+    let base = repo.join("knowledge");
+    let vault = Context::from_env().unwrap();
+    let companies = interview::companies(&vault, &base).unwrap();
+    let ids: Vec<&str> = companies.iter().map(|(id, _)| id.as_str()).collect();
+    for id in ["amazon", "datadog", "gitlab", "google", "stripe"] {
+        assert!(ids.contains(&id), "{id}: {ids:?}");
+    }
+    let count = |step: &[(Canon, Canon)], key: &str| match interview::get(step, key) {
+        Some(Canon::List(items)) => items.len(),
+        _ => 0,
+    };
+    let guide = |name: &str| {
+        let out = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+            .env_clear()
+            .current_dir(repo)
+            .env("HOME", home)
+            .env("PATH", "/usr/bin:/bin")
+            .env("CAREERBREW_HOME", &root)
+            .env("CAREERBREW_EXTRA_KNOWLEDGE", "0")
+            .env("CAREERBREW_EVENTS", "off")
+            .args(["interview", name, "--show"])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(0), "{name}: {out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    for id in &ids {
+        let (_, known, steps) = interview::loop_for(&vault, &base, id, 3).unwrap();
+        assert!(known && !steps.is_empty(), "{id}");
+        for step in &steps {
+            assert!(count(step, "tips") >= 3, "{id}: {step:?}");
+            assert!(count(step, "traps") >= 3, "{id}: {step:?}");
+        }
+        let text = guide(id);
+        let (body, sources) = text.split_once("## Sources").expect("a source list");
+        assert!(!body.contains("https://"), "{id}: a link outside the list");
+        let links: Vec<&str> = sources
+            .split_whitespace()
+            .filter(|word| word.contains("https://"))
+            .collect();
+        let unique: std::collections::BTreeSet<&&str> = links.iter().collect();
+        assert!(
+            !links.is_empty() && links.len() == unique.len(),
+            "{id}: {links:?}"
+        );
+    }
+    assert!(guide("stripe").contains("Loop checked: "));
+    // Names match whatever the case; the default loop depends on the level.
+    for (name, found) in [("DATADOG", true), ("GitLab", true), ("nobody", false)] {
+        let hit = interview::find_company(&companies, name).unwrap();
+        assert_eq!(hit.is_some(), found, "{name}");
+    }
+    for (level, design) in [(3, true), (1, false)] {
+        let (_, known, steps) = interview::loop_for(&vault, &base, "Nobody Inc", level).unwrap();
+        let has = steps.iter().any(|step| {
+            matches!(interview::get(step, "id"), Some(Canon::Str(id)) if id == "system-design")
+        });
+        assert!(!known && has == design, "level {level}");
+    }
+}
+
+fn goal_topics_drops_and_retries_steer_teach_me(home: &Path, repo: &Path) {
+    let root = root_in(home, "teach");
+    let ctx = Ctx::from_env(repo, Seams::synthetic(repo).unwrap()).unwrap();
+    let goal = |kind: &str, topics: &[&str]| {
+        let goal =
+            json!({"kind": kind, "title": "Practice", "topics": topics, "minutes_per_day": 90});
+        goals::set_upcoming(&ctx, Some(&goal)).unwrap();
+    };
+
+    // The goal's topics reach the card queue: its new card comes first.
+    let deck: Vec<Value> = ["coding", "behavioral", "system design"]
+        .iter()
+        .map(|t| {
+            json!({"id": format!("syn-{}", &t[..3]), "question": format!("{t}?"),
+                   "answer": "a", "topic": t, "tags": [t]})
+        })
+        .collect();
+    cards::write_deck(&root, "test", &deck).unwrap();
+    for topic in ["system design", "behavioral"] {
+        goal("promotion", &[topic]);
+        let step = teacher::next_step(&ctx).unwrap();
+        assert_eq!(step["kind"], "card", "{step}");
+        assert_eq!(step["card"]["topic"], topic, "{step}");
+    }
+
+    // A dropped card leaves the review.
+    let tags = ["cs".to_owned()];
+    let card = cards::add(&root, "What is a heap?", "A tree.", &tags, "mine").unwrap();
+    let queued = || {
+        let at = careerbrew_tutor::now();
+        let rows = cards::queue(&root, &ctx.public, at, Some(100_000), 100_000, &[]).unwrap();
+        rows.iter().any(|row| row["id"] == card["id"])
+    };
+    assert!(queued());
+    let step = json!({"kind": "validate", "card": card});
+    teacher::complete(&ctx, &step, &json!({"decision": "drop"})).unwrap();
+    assert!(!queued());
+
+    // A retry exercise waits three days, and reading it does not use it up.
+    goal("custom", &[]);
+    fs::create_dir_all(root.join("tutor")).unwrap();
+    fs::write(
+        root.join("tutor/exercise-attempts.jsonl"),
+        "{\"exercise\": \"contains-duplicate\", \"at\": \"2026-10-21T09:00:00+00:00\", \"correct\": false}\n",
+    )
+    .unwrap();
+    let mut state = teacher::state(&ctx).unwrap();
+    state["retry_later"] = json!(["contains-duplicate"]);
+    teacher::save_state(&ctx, &state).unwrap();
+    for (now, due) in [
+        ("2026-10-23T09:00:00+00:00", false),
+        ("2026-10-24T10:00:00+00:00", true),
+        ("2026-10-24T10:00:00+00:00", true),
+    ] {
+        env::set_var("CAREERBREW_NOW", now);
+        let step = teacher::next_step(&ctx).unwrap();
+        assert_eq!(step["retry"] == true, due, "{now}: {step}");
+        let same = step["exercise"]["id"] == "contains-duplicate";
+        assert_eq!(same, due, "{now}: {step}");
+    }
+    env::set_var("CAREERBREW_NOW", "2026-10-21T09:00:00+00:00");
+}
+
+fn teammate_events_are_never_noise(home: &Path) {
+    let root = root_in(home, "team");
+    fs::create_dir_all(root.join("work/feed")).unwrap();
+    fs::write(
+        root.join("work/feed-rules.yaml"),
+        "rules:\n  - {name: chatter, when: {source: slack, kind: message}, triage: noise}\n",
+    )
+    .unwrap();
+    team::add(&root, "Sam Lee", "U0SAM", "Sam@Example.com", "samlee").unwrap();
+    team::add(&root, "Max", "U0MAX", "", "").unwrap();
+    let rules = feed::rules(&root).unwrap();
+    let roster = feed::roster(&root).unwrap();
+    let event = |extra: Value| {
+        let mut item = json!({"id": "slack:C1:1", "source": "slack", "kind": "message",
+                              "at": "2026-10-21T14:00:00Z", "title": "message", "actor": "other"});
+        for (key, value) in extra.as_object().unwrap() {
+            item[key] = value.clone();
+        }
+        feed::analyze(&item, &rules, "", None, &roster)
+    };
+    for (extra, mates) in [
+        (
+            json!({"actor_id": "U0SAM", "text": "shipping today"}),
+            json!(["Sam Lee"]),
+        ),
+        (
+            json!({"actor_id": "U0ANA", "text": "ping <@U0SAM>"}),
+            json!(["Sam Lee"]),
+        ),
+        (
+            json!({"text": "@samlee can you review?"}),
+            json!(["Sam Lee"]),
+        ),
+        (json!({"text": "ask Sam Lee"}), json!(["Sam Lee"])),
+        (json!({"text": "ask Max"}), json!(["Max"])),
+        (
+            json!({"actor": "bot", "actor_id": "U0MAX", "text": "deploy"}),
+            json!(["Max"]),
+        ),
+        (
+            json!({"actor": "bot", "text": "Max merged a PR"}),
+            json!([]),
+        ),
+        (json!({"text": "Sam Leeds called"}), json!([])),
+        (json!({"text": "raise max retries"}), json!([])),
+        (json!({"text": "mail sam@example.com"}), json!([])),
+        (json!({"text": "lunch?"}), json!([])),
+    ] {
+        let row = event(extra.clone());
+        let named = mates != json!([]);
+        assert_eq!(row["team"], mates, "{extra}");
+        let triage = if named { "fyi" } else { "noise" };
+        assert_eq!(row["triage"], triage, "{extra}");
+        let rule = if named { "teammate" } else { "chatter" };
+        assert_eq!(row["rule"], rule, "{extra}");
+    }
+
+    // A roster edit re-reads the kept events.
+    let kept = event(json!({"actor_id": "U0ANA", "text": "the plan is in the doc"}));
+    fs::write(root.join("work/feed/events.jsonl"), format!("{kept}\n")).unwrap();
+    fs::write(
+        root.join("work/feed/originals.jsonl"),
+        "{\"id\": \"slack:C1:1\", \"at\": \"2026-10-21T14:00:00Z\", \"text\": \"the plan is in the doc\"}\n",
+    )
+    .unwrap();
+    let triage = || {
+        feed::retriage(&root).unwrap();
+        feed::load(&root).unwrap()[0]["triage"].clone()
+    };
+    assert_eq!(triage(), "noise");
+    team::add(&root, "Ana Ruiz", "U0ANA", "", "").unwrap();
+    assert_eq!(triage(), "fyi");
+    team::remove(&root, "ana ruiz").unwrap();
+    assert_eq!(triage(), "noise");
+}

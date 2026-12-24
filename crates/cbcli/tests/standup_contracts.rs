@@ -188,3 +188,177 @@ fn invalid_speaking_notes_refuse_the_report_and_explain_the_fix() {
         assert!(hint.contains("fix:"), "{hint}");
     }
 }
+
+#[test]
+fn the_window_follows_the_days_the_length_and_the_standup_zone() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path();
+    fs::write(root.join(".plaintext"), "").unwrap();
+    let la = "standup_tz: America/Los_Angeles\nstandup_time: '09:30'\nstandup_window: since-last\n";
+    let last = "standup_window: since-last\n";
+    let long = "standup_window: since-last\nstandup_minutes: 30\n";
+    for (now, extra, since) in [
+        ("2026-10-19T09:00", "", "Fri Oct 16, 10:00"),
+        (
+            "2026-10-19T09:00",
+            "standup_days: [0,2]\n",
+            "Wed Oct 14, 10:00",
+        ),
+        ("2026-10-19T10:15", last, "Mon Oct 19, 10:00"),
+        ("2026-10-19T10:20", long, "Fri Oct 16, 10:00"),
+        ("2026-10-20T12:30-04:00", la, "Mon Oct 19, 09:30"),
+        ("2026-10-20T13:00-04:00", la, "Tue Oct 20, 09:30"),
+    ] {
+        let settings = format!("timezone: America/Toronto\n{extra}");
+        fs::write(root.join("settings.yaml"), settings).unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+            .env_clear()
+            .env("HOME", root)
+            .env("CAREERBREW_HOME", root)
+            .env("PATH", root)
+            .env("CAREERBREW_EVENTS", "off")
+            .env("DO_NOT_TRACK", "1")
+            .env("CAREERBREW_NOW", now)
+            .args(["work", "standup"])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{now} {out:?}");
+        let text = String::from_utf8(out.stdout).unwrap();
+        let line = format!("standup since {since} (");
+        assert!(text.contains(&line), "{now} {extra}{text}");
+    }
+}
+
+/// A report over these rows, from Friday's standup to Monday 09:00.
+fn monday(
+    zone: &str,
+    saved: Value,
+    notes: Value,
+    evidence: &[Value],
+    me: &[String],
+) -> standup::Report {
+    let zone = when::zone(zone).unwrap();
+    let at = |s| when::attach(when::parse(s).unwrap().0, zone);
+    let window = standup::Window {
+        start: at("2026-10-16T10:00:00"),
+        end: at("2026-10-19T09:00:00"),
+        zone,
+        minutes: 60,
+    };
+    let stamp = "2026-10-19T09:00:00-04:00";
+    let saved = standup::parse_rows(&saved, stamp).unwrap();
+    let notes = standup::parse_notes(&window, &saved, &Value::Null, &notes, stamp).unwrap();
+    let inputs = standup::Inputs {
+        saved: &saved,
+        notes: &notes,
+        evidence,
+        feed: &[],
+        ranked: &[],
+        me,
+    };
+    standup::build(&window, inputs).unwrap()
+}
+
+fn done(id: &str, title: &str, at: &str) -> Value {
+    json!({"id": id, "kind": "external", "title": title, "at": at, "tags": [], "origin": "user"})
+}
+
+#[test]
+fn work_matches_by_project_then_ticket_then_repo_then_whole_word() {
+    let saved = json!({"rows": [
+        {"title": "By word", "owner": "me", "aliases": ["export", "log"]},
+        {"title": "By repo", "owner": "Sam Lee", "repos": ["acme/shop"]},
+        {"title": "By key", "owner": "jane doe", "keys": ["PROJ-7"]},
+        {"title": "By project", "owner": "me", "project": "payments"},
+        {"title": "No update", "owner": "me"},
+    ], "groups": [{"label": "Tooling", "repos": ["agentbrew"], "never_rows": true}]});
+    let with = |mut row: Value, key: &str, value: &str| {
+        row[key] = json!(value);
+        row
+    };
+    let a = done("a", "Export totals for PROJ-7", "2026-10-16T12:00:00-04:00");
+    let b = done("b", "Export rows for PROJ-7", "2026-10-16T12:01:00-04:00");
+    let c = done("c", "Export fixes", "2026-10-16T12:02:00-04:00");
+    let tool = done("t", "Export skill", "2026-10-16T12:05:00-04:00");
+    let evidence = [
+        with(with(a, "repo", "acme/shop"), "project", "Payments"),
+        with(b, "repo", "acme/shop"),
+        with(c, "repo", "acme/shop"),
+        done("d", "Export fixes, round two", "2026-10-16T12:03:00-04:00"),
+        done("e", "Cleaned the catalog page", "2026-10-16T12:04:00-04:00"),
+        with(tool, "repo", "agentbrew"),
+    ];
+    let me = ["Jane Doe".to_owned()];
+    let got = monday("America/Toronto", saved, json!({}), &evidence, &me);
+    let text = |v: &Value| v.as_str().unwrap().to_owned();
+    let vias: Vec<(String, Vec<String>)> = got
+        .rows
+        .iter()
+        .map(|row| {
+            let actions = row["actions"].as_array().unwrap();
+            let via = actions.iter().map(|a| text(&a["via"])).collect();
+            (text(&row["title"]), via)
+        })
+        .collect();
+    let shown = [
+        ("By word", "word \"export\""),
+        ("By repo", "repo acme/shop"),
+        ("By key", "ticket PROJ-7"),
+        ("By project", "project Payments"),
+    ]
+    .map(|(title, via)| (title.to_owned(), vec![via.to_owned()]));
+    assert_eq!(vias, shown);
+    let mine: Vec<&Value> = got.rows.iter().map(|row| &row["mine"]).collect();
+    assert_eq!(mine, [true, false, true, true]);
+    assert_eq!((got.yours, got.hidden), (3, 1));
+    assert_eq!(
+        got.groups,
+        [("Tooling".to_owned(), 1), ("Other work".to_owned(), 1)]
+    );
+    // The page: the talking point, then the status, then the evidence.
+    let section = &got.sections[0];
+    let at = |mark: &str| section.find(mark).expect("a part of the section");
+    assert!(at("class=\"talk\"") < at("class=\"status\""));
+    assert!(at("class=\"status\"") < at("class=\"evidence\""));
+}
+
+#[test]
+fn a_time_with_no_offset_is_read_in_the_standup_zone() {
+    let evidence = [
+        done("in", "Moved the ledger job", "2026-10-16T10:30:00"),
+        done("out", "Drafted the rollback plan", "2026-10-16T09:30:00"),
+    ];
+    let zone = "America/Los_Angeles";
+    let got = monday(zone, json!([]), json!({}), &evidence, &[]);
+    assert_eq!(got.actions, 1);
+    let first = &got.group_data[0]["actions"][0];
+    assert_eq!(first["title"], "Moved the ledger job");
+}
+
+#[test]
+fn agent_notes_replace_the_line_add_actions_and_fall_to_other_work() {
+    let saved = json!([
+        {"title": "Order export", "owner": "me"},
+        {"title": "Billing ledger", "owner": "me"},
+        {"title": "Search ranking", "owner": "Ana"},
+    ]);
+    let notes = json!({
+        "talk": {"Order export": "Said on the call."},
+        "extra": [
+            {"title": "Agreed the schema", "at": "2026-10-16T14:00:00", "kind": "meeting", "row": "Billing ledger"},
+            {"title": "Demo for support", "at": "2026-10-16T16:00:00", "kind": "mail"},
+        ],
+    });
+    let got = monday("America/Toronto", saved, notes, &[], &[]);
+    let titles: Vec<&Value> = got.rows.iter().map(|row| &row["title"]).collect();
+    assert_eq!(titles, ["Order export", "Billing ledger"]);
+    assert_eq!(got.rows[0]["talking_point"], "Said on the call.");
+    assert_eq!(got.rows[0]["agent_written"], true);
+    assert_eq!(
+        got.rows[1]["talking_point"],
+        "Agreed the schema (1 meeting)."
+    );
+    assert_eq!(got.rows[1]["actions"][0]["via"], "an agent");
+    assert_eq!(got.groups, [("Other work".to_owned(), 1)]);
+    assert_eq!((got.talked, got.extra, got.hidden), (1, 2, 1));
+}
