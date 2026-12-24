@@ -1450,7 +1450,6 @@ fn refresh_installed(ctx: &Ctx) -> Option<Outcome> {
         || !matches!(kind(&plugins)?, Kind::Dir)
         || !matches!(kind(&dest)?, Kind::Dir)
         || !removable_tree(&dest)?
-        || careerbrew_setup::plugins::tree_hash(&dest).ok()? != text("tree_sha256")?
     {
         return None;
     }
@@ -1527,20 +1526,7 @@ fn plugin_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let lock_path = ctx.root.join(super::PLUGIN_LOCK);
     let _guard = careerbrew_vault::lock::acquire_parent(&lock_path).ok()?;
     let prior = plugin_lock(&store, &ctx.root, &name)?;
-    // Check the clock input without creating a key. Python rejects an
-    // invalid configured time zone instead of substituting UTC.
-    let settings = store
-        .read_yaml(&ctx.root.join("settings.yaml"), Canon::Null, false)
-        .ok()?;
-    match settings {
-        Canon::Null => {}
-        Canon::Map(fields) => match entry_get(&fields, "timezone") {
-            None | Some(Canon::Null) => {}
-            Some(Canon::Str(zone)) if zone.is_empty() || zone.parse::<chrono_tz::Tz>().is_ok() => {}
-            _ => return None,
-        },
-        _ => return None,
-    }
+    super::plugin_install::install_zone_ok(&store, &ctx.root)?;
     let now = super::plugin_install::install_stamp();
     let first = match &prior {
         None => now.clone(),

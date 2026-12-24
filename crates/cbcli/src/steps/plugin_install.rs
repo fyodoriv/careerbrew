@@ -40,6 +40,29 @@ pub(super) fn install_stamp() -> String {
         .to_string()
 }
 
+/// Check the clock input before a write, without creating a key. Python
+/// rejects an invalid configured time zone instead of substituting UTC.
+pub(super) fn install_zone_ok(store: &Store, root: &Path) -> Option<()> {
+    let settings = store
+        .read_yaml(&root.join("settings.yaml"), Canon::Null, false)
+        .ok()?;
+    match settings {
+        Canon::Null => Some(()),
+        Canon::Map(fields) => match fields
+            .iter()
+            .find(|(key, _)| matches!(key, Canon::Str(key) if key == "timezone"))
+            .map(|(_, value)| value)
+        {
+            None | Some(Canon::Null) => Some(()),
+            Some(Canon::Str(zone)) if zone.is_empty() || zone.parse::<chrono_tz::Tz>().is_ok() => {
+                Some(())
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// True when nothing is at `path` (a dangling link counts as something).
 fn absent(path: &Path) -> bool {
     matches!(std::fs::symlink_metadata(path), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
@@ -941,6 +964,7 @@ pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let store = vault.store();
     let _guard = careerbrew_vault::lock::acquire_parent(&plugins::lock_path(&ctx.root)).ok()?;
     let mut installed = read_installed(&ctx.root, &store)?;
+    install_zone_ok(&store, &ctx.root)?;
     let allow_exec = args.flag("allow_exec");
     let source = crate::events::expand_user(args.text("source")?, std::env::var("HOME").ok())?;
     if source.is_empty() {
