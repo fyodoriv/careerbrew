@@ -436,7 +436,16 @@ fn plain_goals(root: &Path) -> Option<()> {
         return None;
     }
     let text = |v: &Value| v.as_str().is_some_and(|s| !s.contains('\n'));
-    for goal in data.get("queue")?.as_array()? {
+    // `goals.load`: a file from before the queue holds one `upcoming` goal.
+    let queue = match data.get("queue") {
+        None | Some(Value::Null) => match data.get("upcoming") {
+            None | Some(Value::Null) => Vec::new(),
+            Some(Value::Object(goal)) if goal.is_empty() => Vec::new(),
+            Some(goal) => vec![goal.clone()],
+        },
+        Some(queue) => queue.as_array()?.clone(),
+    };
+    for goal in &queue {
         let goal = goal.as_object()?;
         if !["id", "kind", "title"]
             .iter()

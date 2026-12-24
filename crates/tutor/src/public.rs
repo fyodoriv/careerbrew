@@ -461,10 +461,11 @@ fn write_private(root: &Path, new: &[(String, Value)]) -> Result<()> {
         _ => String::new(),
     });
     let cards = cards.into_iter().map(|(_, card)| card).collect();
-    store.write_yaml(
-        &path,
-        &Canon::Map(vec![(Canon::Str("cards".into()), Canon::List(cards))]),
-    )?;
+    // `store.write_yaml`: PyYAML's `safe_dump` at its default width.
+    let document = Canon::Map(vec![(Canon::Str("cards".into()), Canon::List(cards))]);
+    let body = crate::pyyaml::safe_dump_width(&document, 80)
+        .ok_or_else(|| publish_error("cannot encode private explanations"))?;
+    store.write_text(&path, &body)?;
     Ok(())
 }
 
