@@ -6534,6 +6534,28 @@ fn sorted_json(value: &serde_json::Value) -> crate::registry::Json {
     }
 }
 
+/// `json.dumps` separators, `", "` and `": "`, for the request body.
+fn spaced_json(value: &serde_json::Value) -> String {
+    use serde_json::Value;
+    match value {
+        Value::Array(items) => {
+            let items: Vec<String> = items.iter().map(spaced_json).collect();
+            format!("[{}]", items.join(", "))
+        }
+        Value::Object(map) => {
+            let pairs: Vec<String> = map
+                .iter()
+                .map(|(key, value)| {
+                    let key = Value::String(key.clone());
+                    format!("{key}: {}", spaced_json(value))
+                })
+                .collect();
+            format!("{{{}}}", pairs.join(", "))
+        }
+        other => other.to_string(),
+    }
+}
+
 /// The PostHog half of `telemetry send`; a company sink ran before this.
 pub(super) fn telemetry_send(ctx: &Ctx, dry: bool, json_only: bool) -> Option<Outcome> {
     telemetry_or_refuse(ctx, |ctx| send_of(ctx, dry, json_only))
@@ -6702,7 +6724,7 @@ fn send_of(ctx: &Ctx, dry: bool, json_only: bool) -> Option<Outcome> {
     let mut sent = 0;
     for (index, chunk) in items.chunks(500).enumerate() {
         let batch: Vec<_> = chunk.iter().map(|(e, _)| e.clone()).collect();
-        let body = serde_json::json!({"api_key": key, "batch": batch}).to_string();
+        let body = spaced_json(&serde_json::json!({"api_key": key, "batch": batch}));
         let posted = transport
             .within(std::time::Duration::from_secs(10))
             .post_text(&endpoint, &agent, &body, hosts.as_deref());
