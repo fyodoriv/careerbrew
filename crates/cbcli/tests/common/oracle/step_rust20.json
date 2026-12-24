@@ -2619,6 +2619,43 @@
         "import",
         "notion"
       ],
+      "label": "import.notion sealed",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"notion.import\";items\": 8;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"import.notion\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "imports/notion/flashcards.json 253",
+          "imports/notion/jobs.json 209",
+          "imports/notion/manifest.json 233",
+          "imports/notion/pages.json 189",
+          "imports/notion/plan.json 209",
+          "imports/notion/skills.json 209",
+          "imports/notion/stories.json 189",
+          "jobs/applications.jsonl 253",
+          "jobs/notion-board.json 617",
+          "library/notion/fixed-a-flaky-test-t1.md 105",
+          "library/notion/index.json 1193",
+          "library/notion/learn-graphs-g1cccccc.md 105",
+          "library/notion/my-skills-skills.md 145",
+          "library/notion/synthetic-notes-p1aaaaaa.md 105",
+          "prep/stories.yaml 317",
+          "profile.yaml 401",
+          "tutor/decks/notion.yaml 273",
+          "work/evidence.jsonl 105"
+        ],
+        "stdout": "imported from notion: pages 1, jobs 1, flashcards 2, plan 1, skills 2, stories 1, past_job 0\ncards in the notion deck: 1 (blank cards skipped: 1); applications logged: 1; skills added: 2; leak terms added: 0\n"
+      },
+      "served": true,
+      "start": "c39331d24673273bdef7147f4ed622e734287f7c24e7cd90b6c4da8a5e383db5"
+    },
+    "import_notion_matches_python#11": {
+      "args": [
+        "import",
+        "notion"
+      ],
       "label": "import.notion corporate",
       "python": {
         "code": 2,
@@ -2641,7 +2678,7 @@
       "served": true,
       "start": "68f63c2d234c2fd528a411e7a956868a25b7c24d0102ec1054500673e668fc77"
     },
-    "import_notion_matches_python#11": {
+    "import_notion_matches_python#12": {
       "args": [
         "import",
         "notion"
@@ -2687,7 +2724,7 @@
       "served": false,
       "start": "b588f370fed0a0f5d1507d6ec3c31ac892a3c3abad123c1055ccbc46e2ba8582"
     },
-    "import_notion_matches_python#12": {
+    "import_notion_matches_python#13": {
       "args": [
         "import",
         "notion"
@@ -2733,7 +2770,7 @@
       "served": false,
       "start": "1aad30943ae1d9a54dfc36b1dcd706fe1dd21e027b2939afc3d7d314f1bed751"
     },
-    "import_notion_matches_python#13": {
+    "import_notion_matches_python#14": {
       "args": [
         "import",
         "notion"
@@ -2779,7 +2816,7 @@
       "served": false,
       "start": "b3e661e730c283876fff1438d7bf29baf882326b674d6e36ac81566d14e9ff1f"
     },
-    "import_notion_matches_python#14": {
+    "import_notion_matches_python#15": {
       "args": [
         "import",
         "notion"
@@ -2955,7 +2992,46 @@
       "served": true,
       "start": "92300f125a50cea158b4d3fcef9bc5fa7e3b42df959621a2da19cccf91387442"
     },
-    "import_notion_matches_python#8": {
+    "import_notion_matches_python#7": {
+      "args": [
+        "import",
+        "notion"
+      ],
+      "label": "import.notion interrupted",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"notion.import\";items\": 8;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"import.notion\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "imports/notion/flashcards.json 112 c33c4094b267ebe8",
+          "imports/notion/jobs.json 95 44d5c8ccd986d31d",
+          "imports/notion/manifest.json 105 52b574fdda908142",
+          "imports/notion/pages.json 79 9b8bb58283fbe36f",
+          "imports/notion/plan.json 82 3a26d6a7d45f56b9",
+          "imports/notion/skills.json 86 97eb48477146f785",
+          "imports/notion/stories.json 73 9f7113ad2ab7d3d1",
+          "jobs/applications.jsonl 124 d8a271a5b34de1ce",
+          "jobs/notion-board.json 389 15876f63aee86959",
+          "library/notion/fixed-a-flaky-test-t1.md 12 84112daa7ed00450",
+          "library/notion/index.json 829 ae25c4812d402bd2",
+          "library/notion/learn-graphs-g1cccccc.md 0 cbf29ce484222325",
+          "library/notion/my-skills-skills.md 43 bc6a630fef19662c",
+          "library/notion/synthetic-notes-p1aaaaaa.md 11 5ec97d5dfe0f2d1a",
+          "prep/stories.yaml 175 08dde9a471f66607",
+          "profile.yaml 233 3550cf100cc02f33",
+          "tutor/card-reviews.jsonl 75 d132e2bea97e617e",
+          "tutor/decks/notion.yaml 128 3159dc0d87745f49",
+          "work/evidence.jsonl 0 cbf29ce484222325"
+        ],
+        "stdout": "imported from notion: pages 1, jobs 1, flashcards 2, plan 1, skills 2, stories 1, past_job 0\ncards in the notion deck: 1 (blank cards skipped: 1); applications logged: 1; skills added: 2; leak terms added: 0\n"
+      },
+      "served": true,
+      "start": "672fc8445c081139b05e26438e14a16b7ff59494bf4c72aaa364502e50e4f786"
+    },
+    "import_notion_matches_python#9": {
       "args": [
         "import",
         "notion"
@@ -2993,43 +3069,6 @@
       },
       "served": true,
       "start": "6bced7e269224e9d5d4bacccdca44f564f59a596c86264883e1d788a819b5725"
-    },
-    "import_notion_matches_python#9": {
-      "args": [
-        "import",
-        "notion"
-      ],
-      "label": "import.notion sealed",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"notion.import\";items\": 8;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"import.notion\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "imports/notion/flashcards.json 253",
-          "imports/notion/jobs.json 209",
-          "imports/notion/manifest.json 233",
-          "imports/notion/pages.json 189",
-          "imports/notion/plan.json 209",
-          "imports/notion/skills.json 209",
-          "imports/notion/stories.json 189",
-          "jobs/applications.jsonl 253",
-          "jobs/notion-board.json 617",
-          "library/notion/fixed-a-flaky-test-t1.md 105",
-          "library/notion/index.json 1193",
-          "library/notion/learn-graphs-g1cccccc.md 105",
-          "library/notion/my-skills-skills.md 145",
-          "library/notion/synthetic-notes-p1aaaaaa.md 105",
-          "prep/stories.yaml 317",
-          "profile.yaml 401",
-          "tutor/decks/notion.yaml 273",
-          "work/evidence.jsonl 105"
-        ],
-        "stdout": "imported from notion: pages 1, jobs 1, flashcards 2, plan 1, skills 2, stories 1, past_job 0\ncards in the notion deck: 1 (blank cards skipped: 1); applications logged: 1; skills added: 2; leak terms added: 0\n"
-      },
-      "served": true,
-      "start": "c39331d24673273bdef7147f4ed622e734287f7c24e7cd90b6c4da8a5e383db5"
     },
     "library_matches_python#0": {
       "args": [
@@ -4868,7 +4907,7 @@
       },
       "start": "1a1561188806b7d3293f163f3df20fae5f50d144fb64e14c439a34200278ece0"
     },
-    "setup/import_notion_matches_python#7": {
+    "setup/import_notion_matches_python#8": {
       "answer": {
         "files": {
           ".plaintext": {
