@@ -403,7 +403,12 @@ fn indie_run_with_no_repos_and_a_word_for_the_session_cap() {
             PLAIN,
         ],
     );
-    assert_refused(&h, &["indie", "run", "--json"], "indie.run default cap");
+    assert_same(
+        &h,
+        &["indie", "run", "--json"],
+        true,
+        "indie.run default cap",
+    );
 }
 
 /// `indie` is personal-only (#849): on a corporate machine the native binary
@@ -518,7 +523,7 @@ fn indie_run_ranks_every_bet_and_writes_the_page() {
     assert_same(&h, &["indie", "run"], true, "indie day page");
     add_data(&h, "sensitive-terms.txt", "page\nindie\n");
     assert_same(&h, &["indie", "run"], true, "indie summary with terms");
-    assert_refused(&h, &["indie", "run", "--json"], "indie day json");
+    assert_same(&h, &["indie", "run", "--json"], true, "indie day json");
     let h = indie_home(
         "rust28b2-indie-text",
         "timezone: Etc/UTC\nindie_roots: ~/apps\nrun_pages: false\nwork_session_cap: 2\n",

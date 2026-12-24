@@ -2055,6 +2055,16 @@ fn progress_json(p: &Progress) -> Option<String> {
     ))
 }
 
+/// `indie.progress()` as JSON, for the `indie run` plan.
+pub(super) fn progress(root: &std::path::Path) -> Option<String> {
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let files = Files {
+        root: root.to_path_buf(),
+        vault: &vault,
+    };
+    progress_with(&files, None, None).and_then(|p| progress_json(&p))
+}
+
 fn indie_goal(args: &Parsed, files: &Files) -> Option<Outcome> {
     let mut saved = None;
     if let Some(monthly) = float_arg(args, "monthly")? {

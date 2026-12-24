@@ -8,8 +8,7 @@
 //! goal and income records, each bet's `git log` and `TASKS.md`.
 //!
 //! It refuses (exit 64, and Python runs it) before any write or event when:
-//! - `--json` is asked (the plan holds the session contract and settings);
-//! - `indie_session_model` or `indie_session_effort` is set;
+//! - `indie_red_first` is on (a red pull request is read over GitHub's API);
 //! - a setting, bet or record has a type Python would read otherwise
 //!   (a string session cap, a bet with no state or path, an hour that is
 //!   not a number, a day not `YYYY-MM-DD`);
@@ -44,6 +43,9 @@ struct Bet {
     origin: Option<Canon>,
     lack: Vec<&'static str>,
     decided: usize,
+    /// It has a measure command and a reading is due.
+    measure_due: bool,
+    due: bool,
 }
 
 struct Ranked {
@@ -54,8 +56,7 @@ struct Ranked {
     score: Option<f64>,
     recent: usize,
     reason: String,
-    next_kind: &'static str,
-    next_do: String,
+    next: Next,
     rank: usize,
     slot: bool,
 }
@@ -381,6 +382,111 @@ fn outcomes_since(path: &str, since: &chrono::DateTime<chrono::FixedOffset>) -> 
     Some(n)
 }
 
+/// One `next` action; `number`, `id`, `priority` and `line` show only in the
+/// JSON plan.
+struct Next {
+    kind: &'static str,
+    number: Option<u64>,
+    id: Option<String>,
+    priority: Option<String>,
+    line: Option<usize>,
+    act: String,
+}
+
+impl Next {
+    fn new(kind: &'static str, act: String) -> Self {
+        Self {
+            kind,
+            number: None,
+            id: None,
+            priority: None,
+            line: None,
+            act,
+        }
+    }
+
+    fn json(&self) -> String {
+        let mut out = format!("{{\"kind\": {}", text_json(self.kind));
+        if let Some(number) = self.number {
+            out.push_str(&format!(", \"number\": {number}"));
+        }
+        if let Some(id) = &self.id {
+            out.push_str(&format!(", \"id\": {}", text_json(id)));
+        }
+        if let Some(priority) = &self.priority {
+            out.push_str(&format!(", \"priority\": {}", text_json(priority)));
+        }
+        if let Some(line) = self.line {
+            out.push_str(&format!(", \"line\": {line}"));
+        }
+        out.push_str(&format!(", \"do\": {}}}", text_json(&self.act)));
+        out
+    }
+}
+
+fn text_json(text: &str) -> String {
+    let mut out = String::new();
+    crate::render::py_string(text, &mut out);
+    out
+}
+
+fn texts_json(items: &[&str]) -> String {
+    let items: Vec<String> = items.iter().map(|item| text_json(item)).collect();
+    format!("[{}]", items.join(", "))
+}
+
+/// `indie.session_start` as JSON. Err is Python's error for a models file
+/// with no default alias; None refuses a setting of another type.
+fn session_start(settings: &Canon) -> Option<Result<String, String>> {
+    let setting = |name: &str, default: &str| match get(settings, name) {
+        None => Some(default.to_owned()),
+        Some(Canon::Str(text))
+            if !text.contains(['\'', '\\']) && !text.chars().any(char::is_control) =>
+        {
+            Some(text.clone())
+        }
+        Some(_) => None,
+    };
+    let mut alias = setting("indie_session_model", "opus")?;
+    let mut effort = setting("indie_session_effort", "low")?;
+    let known = careerbrew_voice::models::session_models().ok()?;
+    let mut warnings = Vec::new();
+    if !known.contains_key(&alias) {
+        if !known.contains_key("opus") {
+            return Some(Err("error: config/models.yaml has no session_models alias 'opus'; add `opus: <model id>` under session_models (breaks US-112)".to_owned()));
+        }
+        warnings.push(format!("indie_session_model '{alias}' is not in session_models in config/models.yaml; using opus (fix: careerbrew config set indie_session_model <alias>)"));
+        alias = "opus".to_owned();
+    }
+    let efforts = ["low", "medium", "high", "xhigh", "max"];
+    if !efforts.contains(&effort.as_str()) {
+        warnings.push(format!("indie_session_effort '{effort}' is not one of {}; using low (fix: careerbrew config set indie_session_effort <level>)", efforts.join(", ")));
+        effort = "low".to_owned();
+    }
+    let mut out = format!(
+        "{{\"model\": {}, \"model_id\": {}, \"effort\": {}",
+        text_json(&alias),
+        text_json(known.get(&alias)?),
+        text_json(&effort)
+    );
+    if !warnings.is_empty() {
+        out.push_str(&format!(
+            ", \"warning\": {}",
+            text_json(&warnings.join("; "))
+        ));
+    }
+    out.push('}');
+    Some(Ok(out))
+}
+
+/// `reading_due`: no first reading day is set, or it has come.
+fn reading_due(b: &Canon, day: &str) -> Option<bool> {
+    match key(b, "first_reading") {
+        Some(value) if truthy(value) => Some(day >= str_of(Some(value))?),
+        _ => Some(true),
+    }
+}
+
 /// `indie_dashboard.task_backend`: the declared backend and repository.
 /// None refuses a config file Python would raise on.
 fn task_backend(path: &str) -> Option<(String, String)> {
@@ -468,14 +574,12 @@ fn gh_output(args: &[&str]) -> Option<String> {
 }
 
 /// `indie._issue_action`: None refuses an answer Python would raise on.
-fn issue_action(repo: &str, bet: &str) -> Option<(&'static str, String)> {
-    let unavailable = Some((
-        "plan",
-        "check the GitHub task queue for this bet".to_owned(),
-    ));
+fn issue_action(repo: &str, bet: &str) -> Option<Next> {
+    let plan = |act: &str| Some(Next::new("plan", act.to_owned()));
+    let unavailable = || plan("check the GitHub task queue for this bet");
     let repo_shape = regex::Regex::new(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\n?$").ok()?;
     if !repo_shape.is_match(repo) {
-        return unavailable;
+        return unavailable();
     }
     let url = format!("repos/{repo}/issues?state=open&labels=tasks.md&per_page=100");
     let Some(pages) = gh_output(&[
@@ -487,7 +591,7 @@ fn issue_action(repo: &str, bet: &str) -> Option<(&'static str, String)> {
         &url,
     ])
     .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok()) else {
-        return unavailable;
+        return unavailable();
     };
     let blocked = regex::Regex::new(r"(?m)^- \*\*Blocked(?: by)?\*\*:").ok()?;
     let task = regex::Regex::new(r"(?m)^- \*\*ID\*\*: ([a-zA-Z0-9_-]+)\s*$").ok()?;
@@ -524,17 +628,23 @@ fn issue_action(repo: &str, bet: &str) -> Option<(&'static str, String)> {
             choices.push((other, priority, number, id));
         }
     }
-    Some(match choices.into_iter().min() {
-        Some((_, _, number, id)) => ("task", format!("deliver task {id} in issue #{number}")),
-        None => (
-            "plan",
-            "no open unblocked issue: add the next task for this bet, or pause the bet".to_owned(),
-        ),
-    })
+    match choices.into_iter().min() {
+        Some((_, priority, number, id)) => Some(Next {
+            act: format!("deliver task {id} in issue #{number}"),
+            id: Some(id),
+            priority: Some(if priority == "Z" {
+                String::new()
+            } else {
+                priority
+            }),
+            ..Next::new("task", String::new())
+        }),
+        None => plan("no open unblocked issue: add the next task for this bet, or pause the bet"),
+    }
 }
 
-/// `indie.next_action`: (kind, do).
-fn next_action(path: &str, bet: &str, origin: Option<&Canon>) -> Option<(&'static str, String)> {
+/// `indie.next_action`.
+fn next_action(path: &str, bet: &str, origin: Option<&Canon>) -> Option<Next> {
     let (backend, declared) = task_backend(path)?;
     if backend == "github-issues" {
         let repo = if declared.is_empty() {
@@ -549,7 +659,7 @@ fn next_action(path: &str, bet: &str, origin: Option<&Canon>) -> Option<(&'stati
         return issue_action(&repo, bet);
     }
     let Ok(bytes) = std::fs::read(format!("{path}/TASKS.md")) else {
-        return Some((
+        return Some(Next::new(
             "plan",
             "no TASKS.md: add the first task for this bet, with its hypothesis and measurement"
                 .to_owned(),
@@ -563,16 +673,22 @@ fn next_action(path: &str, bet: &str, origin: Option<&Canon>) -> Option<(&'stati
         return None;
     }
     struct Task {
+        priority: String,
         id: String,
         line: usize,
         blocked: bool,
         matches_bet: bool,
     }
+    let heading = regex::Regex::new(r"^## (P[0-9])\b").ok()?;
+    let mut priority = String::new();
     let mut fallback = None;
     let mut task: Option<Task> = None;
     let lines = text.lines().chain(std::iter::once("- [ ] end"));
     for (n, line) in lines.enumerate() {
         let n = n + 1;
+        if let Some(found) = heading.captures(line) {
+            priority = found[1].to_owned();
+        }
         if line.starts_with("- ") || line.starts_with('#') {
             if let Some(t) = &task {
                 if !t.blocked {
@@ -581,7 +697,12 @@ fn next_action(path: &str, bet: &str, origin: Option<&Canon>) -> Option<(&'stati
                     } else {
                         t.id.clone()
                     };
-                    let action = ("task", format!("deliver task {at} in TASKS.md"));
+                    let action = Next {
+                        id: Some(t.id.clone()),
+                        priority: Some(t.priority.clone()),
+                        line: Some(t.line),
+                        ..Next::new("task", format!("deliver task {at} in TASKS.md"))
+                    };
                     if t.matches_bet {
                         return Some(action);
                     }
@@ -589,6 +710,7 @@ fn next_action(path: &str, bet: &str, origin: Option<&Canon>) -> Option<(&'stati
                 }
             }
             task = (line.starts_with("- [ ] ") && line.len() > 6).then(|| Task {
+                priority: priority.clone(),
                 id: String::new(),
                 line: n,
                 blocked: false,
@@ -615,7 +737,7 @@ fn next_action(path: &str, bet: &str, origin: Option<&Canon>) -> Option<(&'stati
     if fallback.is_some() {
         return fallback;
     }
-    Some((
+    Some(Next::new(
         "plan",
         "no open unblocked task: add the next task for this bet, or pause the bet".to_owned(),
     ))
@@ -649,7 +771,8 @@ fn str_of(value: Option<&Canon>) -> Option<&str> {
 
 /// `indie run` beyond the narrow case; None refuses.
 pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
-    if args.flag("json") || !plain_root(&ctx.root) {
+    let json = args.flag("json");
+    if !plain_root(&ctx.root) {
         return None;
     }
     let root = &ctx.root;
@@ -657,12 +780,24 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if !matches!(settings, Canon::Map(_)) {
         return None;
     }
-    if get(&settings, "indie_session_model").is_some()
-        || get(&settings, "indie_red_first").is_some()
-        || get(&settings, "indie_session_effort").is_some()
-    {
+    // A red pull request is read over GitHub's API, which Python does.
+    if !matches!(
+        get(&settings, "indie_red_first"),
+        None | Some(Canon::Bool(false))
+    ) {
         return None;
     }
+    let start = match session_start(&settings)? {
+        Ok(start) => start,
+        Err(error) => {
+            return Some(Outcome {
+                stdout: super::say_text(&error, terms),
+                stderr: String::new(),
+                code: 2,
+                emit_event: false,
+            })
+        }
+    };
     let cap = match get(&settings, "work_session_cap") {
         None => 3,
         Some(value @ Canon::Int(_)) => small_int(value)?,
@@ -714,6 +849,10 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     } else {
         None
     };
+    let today = careerbrew_feed::now()
+        .date_naive()
+        .format("%Y-%m-%d")
+        .to_string();
     let mut bets: Vec<Bet> = Vec::new();
     for (ident, b) in &pairs {
         let Canon::Str(ident) = ident else {
@@ -737,7 +876,10 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             Some(value) => usize::try_from(small_int(value)?).ok()?,
         };
         let lack = ready(b);
+        let due = reading_due(b, &today)?;
         bets.push(Bet {
+            measure_due: due && key(b, "measure").is_some_and(truthy),
+            due,
             id: ident.clone(),
             state,
             kind,
@@ -804,8 +946,7 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             score: None,
             recent: 0,
             reason: String::new(),
-            next_kind: "none",
-            next_do: String::new(),
+            next: Next::new("none", String::new()),
             rank: 0,
             slot: false,
         };
@@ -813,33 +954,41 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         if !is_dir(&b.path) {
             row.order = 5;
             row.reason = "its folder is gone".into();
-            row.next_kind = "decide";
-            row.next_do = format!("careerbrew indie decide {id} kill --yes, or restore the folder");
+            row.next = Next::new(
+                "decide",
+                format!("careerbrew indie decide {id} kill --yes, or restore the folder"),
+            );
         } else if b.state == "proposed" {
             row.order = 3;
             row.reason = "no income hypothesis yet: it gets no agent time".into();
-            row.next_kind = "question";
-            row.next_do = format!("owner: say how {id} leads to income (careerbrew indie bet {id} ..., then careerbrew indie decide {id} activate --yes)");
+            row.next = Next::new("question", format!("owner: say how {id} leads to income (careerbrew indie bet {id} ..., then careerbrew indie decide {id} activate --yes)"));
         } else if b.state == "active" && b.lack == ["measure"] {
             row.recent = outcomes_since(&b.path, &month_ago)?;
             row.reason = "it has no measure command yet: measurement comes first".into();
-            row.next_kind = "measure";
-            row.next_do = format!("build a command that prints the metric on its last line, then careerbrew indie bet {id} --measure '<command>' and careerbrew indie measure {id}");
+            let then = if b.due {
+                format!(" and careerbrew indie measure {id}")
+            } else {
+                String::new()
+            };
+            row.next = Next::new("measure", format!("build a command that prints the metric on its last line, then careerbrew indie bet {id} --measure '<command>'{then}"));
         } else if b.state == "active" && !b.lack.is_empty() {
             row.order = 3;
             row.reason = format!("it lacks {}: it gets no agent time", b.lack.join(", "));
-            row.next_kind = "question";
-            row.next_do = format!("owner: complete the bet (careerbrew indie bet {id} ...)");
+            row.next = Next::new(
+                "question",
+                format!("owner: complete the bet (careerbrew indie bet {id} ...)"),
+            );
         } else if b.state != "active" {
             row.order = 4;
             row.reason = format!("{} by the owner", b.state);
-            row.next_kind = "none";
-            row.next_do = format!("nothing until the owner decides again (careerbrew indie decide {id} persevere --yes)");
+            row.next = Next::new("none", format!("nothing until the owner decides again (careerbrew indie decide {id} persevere --yes)"));
         } else if held(id, b.decided, &readings)? {
             row.order = 2;
             row.reason = "its metric was under the pivot line twice in a row: held".into();
-            row.next_kind = "decide";
-            row.next_do = format!("owner: careerbrew indie decide {id} persevere|pivot|kill --yes");
+            row.next = Next::new(
+                "decide",
+                format!("owner: careerbrew indie decide {id} persevere|pivot|kill --yes"),
+            );
         } else {
             let recent = outcomes_since(&b.path, &month_ago)?;
             if mine.is_empty() {
@@ -879,9 +1028,7 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 );
             }
             row.recent = recent;
-            let (kind, act) = next_action(&b.path, id, b.origin.as_ref())?;
-            row.next_kind = kind;
-            row.next_do = act;
+            row.next = next_action(&b.path, id, b.origin.as_ref())?;
         }
         ranked.push(row);
     }
@@ -917,11 +1064,17 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let sessions = ranked.iter().filter(|r| r.slot).count();
     let questions = ranked
         .iter()
-        .filter(|r| matches!(r.next_kind, "question" | "decide"))
+        .filter(|r| matches!(r.next.kind, "question" | "decide"))
         .count();
-    let with_next = ranked.iter().filter(|r| r.next_kind != "none").count();
+    let with_next = ranked.iter().filter(|r| r.next.kind != "none").count();
     let repos = ranked.len();
     let headline = format!("indie day {day}: {sessions} session(s), {questions} question(s) for you, {with_next}/{repos} repos with a next action");
+
+    let goal_json = if json {
+        Some(super::rust25::progress(root)?)
+    } else {
+        None
+    };
 
     // Everything is read: now the writes and events, in Python's order.
     std::fs::create_dir_all(&indie).ok()?;
@@ -949,13 +1102,97 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             ("added", int(added.len())),
         ],
     );
+    if let Some(goal) = goal_json {
+        let rows: Vec<String> = ranked
+            .iter()
+            .map(|r| {
+                let path = bets
+                    .iter()
+                    .find(|b| b.id == r.bet)
+                    .map_or("", |b| b.path.as_str());
+                let plays = days
+                    .iter()
+                    .filter(|d| str_of(key(d, "bet")) == Some(r.bet.as_str()))
+                    .count();
+                let score = r.score.map_or("null".to_owned(), careerbrew_career::py::float_repr);
+                format!(
+                    "{{\"bet\": {}, \"state\": {}, \"kind\": {}, \"path\": {}, \"plays\": {plays}, \"slot\": {}, \"score\": {score}, \"reason\": {}, \"next\": {}, \"rank\": {}}}",
+                    text_json(&r.bet),
+                    text_json(&r.state),
+                    text_json(&r.kind),
+                    text_json(path),
+                    r.slot,
+                    text_json(&r.reason),
+                    r.next.json(),
+                    r.rank
+                )
+            })
+            .collect();
+        let mut measured: Vec<&str> = bets
+            .iter()
+            .filter(|b| b.measure_due)
+            .map(|b| b.id.as_str())
+            .collect();
+        measured.sort_unstable();
+        let chosen: Vec<&str> = ranked
+            .iter()
+            .filter(|r| r.slot)
+            .map(|r| r.bet.as_str())
+            .collect();
+        let asked: Vec<&str> = ranked
+            .iter()
+            .filter(|r| matches!(r.next.kind, "question" | "decide"))
+            .map(|r| r.bet.as_str())
+            .collect();
+        let new: Vec<&str> = added.iter().map(String::as_str).collect();
+        let attention: Vec<String> = super::rust28b::day::run::ATTENTION
+            .iter()
+            .map(|(name, emoji, means)| {
+                format!(
+                    "{}: {{\"emoji\": {}, \"means\": {}}}",
+                    text_json(name),
+                    text_json(emoji),
+                    text_json(means)
+                )
+            })
+            .collect();
+        let contract = format!(
+            "{}You are the session for one bet. Work only in its repo and deliver its next action. An outcome is a merged feat, fix or perf change; a plan is not an outcome.",
+            super::rust28b::day::run::SHARED_CONTRACT
+        );
+        let mut flow = vec![
+            "careerbrew peer status --for indie --json: review what /work learned before you start",
+            "ask the owner every item in `questions` in one batched ask; a bet with no hypothesis gets no agent time",
+            "for each bet in `sessions`: start its agent session with `session_start` (model and effort), careerbrew work session open <bet> --id <id>, title the agent session with its `attention` emoji and the bet (re-title on each state change), then deliver its `next` action in its repo",
+        ];
+        if !measured.is_empty() {
+            flow.push("careerbrew indie measure <bet> for each bet in measure_bets");
+        }
+        flow.push(
+            "careerbrew indie end: record hours and asks, then read careerbrew indie review --json",
+        );
+        let with_task = ranked.iter().filter(|r| r.next.kind == "task").count();
+        return out(format!(
+            "{{\"day\": {}, \"goal\": {}, \"cap\": {cap}, \"bets\": [{}], \"measure_bets\": {}, \"sessions\": {}, \"attention\": {{{}}}, \"questions\": {}, \"coverage\": {{\"repos\": {repos}, \"with_next_action\": {with_next}, \"with_task\": {with_task}}}, \"added\": {}, \"contract\": {}, \"session_start\": {start}, \"flow\": {}}}\n",
+            text_json(&day),
+            goal.trim_end(),
+            rows.join(", "),
+            texts_json(&measured),
+            texts_json(&chosen),
+            attention.join(", "),
+            texts_json(&asked),
+            texts_json(&new),
+            text_json(&contract),
+            texts_json(&flow)
+        ));
+    }
     if !pages {
         let mut stdout = String::new();
         for r in &ranked {
             let state = if r.slot { "SESSION" } else { r.state.as_str() };
             stdout.push_str(&format!(
                 "  {}. {:<24} {:<9} {} -> {}\n",
-                r.rank, r.bet, state, r.reason, r.next_do
+                r.rank, r.bet, state, r.reason, r.next.act
             ));
         }
         stdout.push_str(&headline);
@@ -976,16 +1213,16 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 ..Item::default()
             });
             next.push(Item {
-                label: format!("{}: {}", b.bet, b.next_do),
+                label: format!("{}: {}", b.bet, b.next.act),
                 id: format!("next-{}", b.bet),
                 command: open,
                 ..Item::default()
             });
-        } else if matches!(b.next_kind, "question" | "decide") {
+        } else if matches!(b.next.kind, "question" | "decide") {
             next.push(Item {
                 label: format!("You decide: {} ({})", b.bet, b.reason),
                 id: format!("ask-{}", b.bet),
-                command: b.next_do.clone(),
+                command: b.next.act.clone(),
                 ..Item::default()
             });
         } else {
@@ -994,7 +1231,7 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 id: b.bet.clone(),
                 evidence: b.reason.clone(),
                 why: b.reason.clone(),
-                command: b.next_do.clone(),
+                command: b.next.act.clone(),
             });
         }
     }

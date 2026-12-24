@@ -1339,8 +1339,42 @@ fn indie_run_reads_declared_issue_queues_as_python_does() {
             "## P1\n\n- [ ] one\n  - **ID**: from-file\n",
         );
     }
+    for (bet, extra) in [
+        (
+            "unmeasured",
+            "    state: active\n    kind: product\n    hypothesis: h\n    metric: m\n    success: 2\n    pivot: 1\n    first_reading: '2999-01-01'\n",
+        ),
+        ("asleep", "    state: killed\n"),
+        ("fresh", "    state: proposed\n    measure: echo 1\n"),
+    ] {
+        let folder = home.data.join("repos").join(bet);
+        bets.push_str(&format!(
+            "  {bet}:\n    path: {}\n{extra}",
+            folder.display()
+        ));
+        plant(&home, &format!("repos/{bet}/note.txt"), "x");
+    }
+    bets.push_str("  gone:\n    path: /nonexistent/gone\n    state: active\n");
     plant(&home, "indie/bets.yaml", &bets);
+    plant(&home, "indie/goal.yaml", "monthly: 100\nby: '2999-12-31'\n");
     assert_same(&home, &["indie", "run"], true, "indie.run issue queues");
+    assert_same(
+        &home,
+        &["indie", "run", "--json"],
+        true,
+        "indie.run json plan",
+    );
+    plant(
+        &home,
+        "settings.yaml",
+        "timezone: Etc/UTC\nrun_pages: false\nindie_roots: /nonexistent/roots\nindie_red_first: false\nindie_session_model: gone\nindie_session_effort: Low\n",
+    );
+    assert_same(
+        &home,
+        &["indie", "run", "--json"],
+        true,
+        "indie.run json plan with stale session settings",
+    );
 }
 
 #[test]
