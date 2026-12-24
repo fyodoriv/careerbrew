@@ -3300,18 +3300,6 @@ fn time_source(time: &str) -> Option<&'static str> {
     })
 }
 
-/// True when `pathlib.Path` prints `path` unchanged (no `//`, `/./`,
-/// `/../`, trailing `/` or `/.`), so `wrote <path>` reads the same.
-fn plain_path_text(path: &str) -> bool {
-    path.starts_with('/')
-        && !(path.contains("//")
-            || path.contains("/./")
-            || path.ends_with("/.")
-            || path.contains("/../")
-            || path.ends_with("/..")
-            || (path.len() > 1 && path.ends_with('/')))
-}
-
 /// An int that converts to a float exactly (|n| < 2^53).
 fn small_int(value: &Canon) -> Option<i64> {
     let Canon::Int(n) = value else {
@@ -3352,8 +3340,7 @@ fn baseline_ok(value: Option<&Canon>) -> bool {
         },
         Some(_) => return false,
     };
-    // `{:>5.0f}` of an exact half: keep the rounding rule out of question.
-    (minutes - minutes.trunc()).abs() != 0.5
+    minutes.is_finite()
 }
 
 fn leap(year: u32) -> bool {
@@ -3570,9 +3557,6 @@ fn time_saved_text(data: &Pairs, path: &str) -> Option<String> {
     for (action, _, _) in careerbrew_reports::time_saved::ACTIONS {
         let row = plain_map(get(baselines, action)?)?;
         let minutes = as_f64(get(row, "minutes")?)?;
-        if (minutes - minutes.trunc()).abs() == 0.5 {
-            return None;
-        }
         let Some(Canon::Str(kind)) = get(row, "kind") else {
             return None;
         };
@@ -3591,10 +3575,8 @@ fn time_saved_text(data: &Pairs, path: &str) -> Option<String> {
 }
 
 fn time_saved(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let root = ctx.root.to_str()?;
-    if !plain_path_text(root) {
-        return None;
-    }
+    // Python prints the root as `pathlib` spells it.
+    let root = super::pathlib_str(ctx.root.to_str()?);
     let vault = vault_context()?;
     if vault.root != ctx.root {
         return None;

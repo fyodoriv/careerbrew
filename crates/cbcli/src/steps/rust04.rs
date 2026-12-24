@@ -23,7 +23,7 @@
 //! `privacy.scan_repo`), `--show` included: a matched text goes to
 //! `/dev/tty` only. A draft that cannot be read, another user's `~name` path
 //! and a missing data root go to Python. The handler writes nothing.
-use super::{say_text, Ctx, Said};
+use super::{pathlib_str, say_text, Ctx, Said};
 use crate::args::{Parsed, Value};
 use crate::registry::{self, Json};
 use crate::Outcome;
@@ -349,26 +349,6 @@ fn draft_of(bytes: Vec<u8>) -> Draft {
     match String::from_utf8(bytes) {
         Ok(text) => Draft::Text(text.replace("\r\n", "\n").replace('\r', "\n")),
         Err(_) => Draft::NotText,
-    }
-}
-
-/// `str(Path(name))`: empty and `.` parts and a trailing slash are dropped.
-fn pathlib_str(name: &str) -> String {
-    let lead = if name.starts_with("//") && !name.starts_with("///") {
-        "//"
-    } else if name.starts_with('/') {
-        "/"
-    } else {
-        ""
-    };
-    let parts: Vec<&str> = name
-        .split('/')
-        .filter(|part| !part.is_empty() && *part != ".")
-        .collect();
-    if lead.is_empty() && parts.is_empty() {
-        ".".to_owned()
-    } else {
-        format!("{lead}{}", parts.join("/"))
     }
 }
 

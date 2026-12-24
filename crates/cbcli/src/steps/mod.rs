@@ -63,6 +63,26 @@ step_modules!(declare_steps);
 
 pub const PLUGIN_LOCK: &str = "plugins.lock.json";
 
+/// `str(Path(name))`: empty and `.` parts and a trailing slash are dropped.
+fn pathlib_str(name: &str) -> String {
+    let lead = if name.starts_with("//") && !name.starts_with("///") {
+        "//"
+    } else if name.starts_with('/') {
+        "/"
+    } else {
+        ""
+    };
+    let parts: Vec<&str> = name
+        .split('/')
+        .filter(|part| !part.is_empty() && *part != ".")
+        .collect();
+    if lead.is_empty() && parts.is_empty() {
+        ".".to_owned()
+    } else {
+        format!("{lead}{}", parts.join("/"))
+    }
+}
+
 /// Reject links, directories and special files before reading or locking a record.
 fn regular_or_missing(path: &std::path::Path) -> bool {
     match std::fs::symlink_metadata(path) {

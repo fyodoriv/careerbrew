@@ -820,3 +820,35 @@ test "$line" = "add-generic-password -U -s synth-service -a synth-user -w fixtur
         "secret backend keychain is not allowed by plugin policy (allowed: ['op'])",
     );
 }
+
+/// "metrics.time-saved", "time.baseline" and "checklist" in a used home: a
+/// data folder named with a trailing slash and hand-typed half minutes.
+#[test]
+fn time_commands_in_a_used_home_match_python() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "time-used",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\ntime_baseline_pm_update: 12.5\ntime_baseline_standup: 7.5\n",
+            ),
+            (
+                "logs/events.jsonl",
+                "{\"event\": \"cli.run\", \"status\": \"ok\", \"saves\": \"pm_update\", \"ms\": 4000, \"ts\": \"2026-11-17T10:00:00Z\"}\n",
+            ),
+        ],
+    });
+    let slashed = format!("{}/", home.data.display());
+    with_env(&mut home, "CAREERBREW_HOME", &slashed);
+    for args in [
+        &["metrics", "time-saved"][..],
+        &["metrics", "time-saved", "--json"],
+        &["checklist"],
+        &["time", "baseline", "inbox", "9"],
+    ] {
+        assert_same(&home, args, true, "time commands");
+    }
+}
