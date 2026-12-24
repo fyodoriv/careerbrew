@@ -5090,14 +5090,11 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
     }) {
         return None;
     }
-    if show
-        && (!absent(&work.join("evidence.jsonl"))
-            || !matches!(
-                get(&settings, "project_priority"),
-                None | Some(Canon::List(_))
-            ))
-    {
+    if show && !matches!(get(&settings, "project_priority"), None | Some(Canon::List(_))) {
         return None;
+    }
+    if show {
+        store.read_jsonl(&work.join("evidence.jsonl"), false).ok()?;
     }
     let every = load_projects(&store, &ctx.root)?;
     let mut has_memory = false;
