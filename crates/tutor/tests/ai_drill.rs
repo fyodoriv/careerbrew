@@ -41,6 +41,8 @@ fn the_ai_engineering_goal_serves_its_drill_topics_first() {
         at,
         graded_by: "self",
     };
+    // The store writes plain files in this synthetic home.
+    fs::write(root.join(".plaintext"), "").unwrap();
     let rubrics = engine::resources(root, &repo, "rubrics").unwrap();
     let row = engine::record(root, &repo, &[], &rubrics, item, &met, attempt).unwrap();
     let due = chrono::DateTime::parse_from_rfc3339(row["due"].as_str().unwrap()).unwrap();
