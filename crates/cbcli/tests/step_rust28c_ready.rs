@@ -218,18 +218,29 @@ fn machine_ready_refuses_what_it_cannot_match() {
     assert_refused(&h, &["machine", "ready"], "machine.ready");
 }
 
-/// A repo scan that cannot finish is a failed row on both sides.
+/// The repo scan reads a staged picture, and an index it cannot read is a
+/// failed row, both as in Python. Each case uses its own throwaway index.
 #[test]
-fn machine_ready_reports_an_unfinished_repo_scan_like_python() {
+fn machine_ready_scans_the_index_like_python() {
     strict(NOW);
-    let mut h = common::prepare_setup(&Setup {
-        id: "rust28c-ready-scan",
-        cli: &[],
-        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
-    });
-    synthetic_index(&mut h);
-    let junk = h._dir.path().join("junk-index");
-    std::fs::write(&junk, "not an index").unwrap();
-    with_env(&mut h, "GIT_INDEX_FILE", junk.to_str().unwrap());
-    common::assert_same(&h, &["machine", "ready"], true, "machine.ready");
+    let shot = "web/visual/__screenshots__/us-04-strategy.spec.ts/season-strategy-phone-linux.png";
+    for (id, staged) in [("rust28c-ready-shot", true), ("rust28c-ready-scan", false)] {
+        let mut h = common::prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+        });
+        synthetic_index(&mut h);
+        if staged {
+            let mut add = std::process::Command::new("git");
+            base(&mut add, &h);
+            add.envs(h.env.iter().map(|(key, value)| (key, value)));
+            assert!(add.args(["add", "--", shot]).status().unwrap().success());
+        } else {
+            let junk = h._dir.path().join("junk-index");
+            std::fs::write(&junk, "not an index").unwrap();
+            with_env(&mut h, "GIT_INDEX_FILE", junk.to_str().unwrap());
+        }
+        common::assert_same(&h, &["machine", "ready"], true, "machine.ready");
+    }
 }
