@@ -15,6 +15,8 @@ use wait_timeout::ChildExt;
 mod cache_cases;
 #[path = "support/gate_primary.rs"]
 mod gate_primary;
+#[path = "support/new_git.rs"]
+mod new_git;
 #[path = "support/process_identity.rs"]
 mod process_identity;
 
@@ -28,26 +30,6 @@ const RUST: &str = "docs leaks rust-fmt rust-clippy rust-test rust-inventory";
 fn stub(path: &Path, body: &str) {
     fs::write(path, format!("#!/bin/sh\n{body}\n")).unwrap();
     fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
-}
-
-/// The first git on the test's own PATH that knows `merge-tree -X`, which the
-/// `merges` step needs. Apple's `/usr/bin/git` can be too old for it (#1932).
-fn git_program() -> PathBuf {
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    std::env::split_paths(&path)
-        .map(|dir| dir.join("git"))
-        .find(|git| {
-            Command::new(git)
-                .args(["merge-tree", "-h"])
-                .env_clear()
-                .env("PATH", "/usr/bin:/bin")
-                .output()
-                .is_ok_and(|out| {
-                    String::from_utf8_lossy(&[out.stdout, out.stderr].concat())
-                        .contains("strategy-option")
-                })
-        })
-        .expect("no git on PATH knows `merge-tree -X`: install a newer git")
 }
 
 fn success(out: Output) -> String {
@@ -99,7 +81,10 @@ impl Repo {
             repo.tool(name, "exit 0");
         }
         // A script, not a link: a test that replaces it must not write to git.
-        repo.tool("git", &format!("exec '{}' \"$@\"", git_program().display()));
+        repo.tool(
+            "git",
+            &format!("exec '{}' \"$@\"", new_git::git_program().display()),
+        );
         repo.write(".gitignore", ".metrics/\n");
         repo.write("notes.txt", "one\n");
         fs::create_dir(repo.root().join("docs")).unwrap();

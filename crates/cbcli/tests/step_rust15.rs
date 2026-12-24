@@ -2942,6 +2942,13 @@ fn review_test_tls(dir: &std::path::Path) -> std::sync::Arc<rustls::ServerConfig
             String::from_utf8_lossy(&out.stderr)
         );
     };
+    // Own settings: the system's may already mark a CA, and an old openssl
+    // then writes `basicConstraints` twice, which rustls refuses (#1934).
+    std::fs::write(
+        dir.join("ca.cnf"),
+        "[req]\ndistinguished_name=name\n[name]\n[ca]\nbasicConstraints=critical,CA:TRUE\n",
+    )
+    .unwrap();
     openssl(&[
         "req",
         "-x509",
@@ -2952,8 +2959,10 @@ fn review_test_tls(dir: &std::path::Path) -> std::sync::Arc<rustls::ServerConfig
         "2",
         "-subj",
         "/CN=Careerbrew Test CA",
-        "-addext",
-        "basicConstraints=critical,CA:TRUE",
+        "-config",
+        "ca.cnf",
+        "-extensions",
+        "ca",
         "-keyout",
         "ca.key",
         "-out",

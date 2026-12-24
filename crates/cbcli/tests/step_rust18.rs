@@ -841,7 +841,11 @@ fn standup_checks_every_proof_again_at_build_time() {
     let result = observe(&home, args, &Side::Native);
     assert!(result.stdout.contains("proof check: 2 passed, 4 failed"));
     assert!(!result.stdout.contains("Order export"));
-    assert!(!result.stdout.contains("private"));
+    // The printed path of the page starts with `/private` on a Mac.
+    let said = result
+        .stdout
+        .replace(home._dir.path().to_str().unwrap(), "<root>");
+    assert!(!said.contains("private"));
     let html = std::fs::read_to_string(home.data.join("out/standup.html")).unwrap();
     assert!(html.contains("One &lt;tag&gt;"));
     assert!(html.contains("via an agent"));
