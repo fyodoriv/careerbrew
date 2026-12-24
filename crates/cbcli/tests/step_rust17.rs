@@ -1709,7 +1709,7 @@ fn learn_replay_start_picks_the_projects_python() {
     ];
     let replay = home.data.join("learn/alpha/replay");
     let refused = observe(&home, &args, &Side::Native);
-    assert_eq!(refused.code, Some(1), "{refused:?}");
+    assert_eq!(refused.code, Some(2), "{refused:?}");
     assert!(refused.stdout.contains("--python"), "{}", refused.stdout);
     assert!(!replay.join("7").exists() && !replay.join("7.json").exists());
 
