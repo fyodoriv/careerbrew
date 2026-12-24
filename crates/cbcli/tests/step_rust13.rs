@@ -95,6 +95,7 @@ fn feed_visibility_and_plugin_terms_match_python() {
             &["work", "feed", "show", "--show"][..],
             &["work", "feed", "links"],
             &["work", "feed", "open", "ev-1"],
+            &["work", "feed", "pending"],
             &["work", "team", "feed"],
         ] {
             assert!(assert_same(&home, args, true, "piped plugin feed"));

@@ -102,6 +102,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             | "work.feed.show"
             | "work.feed.links"
             | "work.feed.open"
+            | "work.feed.pending"
     );
     if !ctx.root.is_absolute() || (!reads_visibility && ctx.plugins_grant_business()) {
         return None;
@@ -173,11 +174,6 @@ fn done(stdout: String) -> Option<Outcome> {
         code: 0,
         emit_event: true,
     })
-}
-
-/// `run` already excluded a plugin grant. Only a terminal can show names.
-fn hidden(ctx: &Ctx) -> bool {
-    !ctx.terminal()
 }
 
 /// True when nothing (not even a dangling symlink) is at `path`.
@@ -3338,6 +3334,7 @@ fn work_promo(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 fn feed_pending(ctx: &Ctx) -> Option<Outcome> {
+    let show = ctx.business_visibility()?;
     make_dirs(&ctx.root, &["work", "feed"])?;
     let rows = vault_context()?
         .store()
@@ -3349,7 +3346,7 @@ fn feed_pending(ctx: &Ctx) -> Option<Outcome> {
             pending.push((cstr(row, "at")?, cstr(row, "id")?, row));
         }
     }
-    if hidden(ctx) {
+    if !show {
         return done(format!("{} pending event(s)\n", pending.len()));
     }
     pending.sort_by_key(|&(at, id, _)| (at, id));

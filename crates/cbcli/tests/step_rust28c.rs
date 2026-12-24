@@ -78,6 +78,7 @@ fn damaged_shown_draft_stops_before_the_day_log_is_saved() {
 fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
     damaged_send_marks_stop_before_the_day_log_is_saved();
     damaged_shown_draft_stops_before_the_day_log_is_saved();
+    plugin_grant_shows_focus_and_plan_titles();
     // Monday inside work hours, before them, after them, a few seconds
     // before the end, a Saturday and a Sunday (the next and previous
     // workdays move), and a pin with no seconds.
@@ -435,7 +436,6 @@ fn a_home_with_tasks_is_served_for_work_focus() {
     }
 }
 
-#[test]
 fn plugin_grant_shows_focus_and_plan_titles() {
     strict("2026-11-30T10:00:00");
     let home = prepare_setup(&Setup {
