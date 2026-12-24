@@ -645,6 +645,44 @@ fn split_moves_local_plugin_evidence_into_the_private_store() {
     assert_eq!(run(&Side::Native), run(&Side::Python));
 }
 
+#[test]
+fn split_reports_remote_evidence_without_a_local_checkout() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "split-remote-plugin-evidence",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"remote-demo":{"name":"remote-demo","version":"1","origin":"plugin:remote-demo","source":"https://example.com/plugin.git","local_path":null}}}"#,
+            ),
+            (
+                "plugins/remote-demo/careerbrew-plugin.yaml",
+                "name: remote-demo\nversion: '1'\nprovides: {evidence_sources: [team.yaml, work.yaml]}\n",
+            ),
+            (
+                "plugins/remote-demo/team.yaml",
+                "sources: [{kind: git, path: /synthetic/shared}]\n",
+            ),
+            (
+                "plugins/remote-demo/work.yaml",
+                "sources: [{kind: git, path: '~/example'}]\nconnectors: [{kind: jira}]\n",
+            ),
+        ],
+    });
+    assert!(split(&home, true, true));
+    assert!(split(&home, false, true));
+    let got = observe(&home, &["machine", "split-plugin-evidence"], &Side::Native);
+    assert_eq!(got.code, Some(1), "{got:?}");
+    assert!(got.stdout.contains("skip  plugin remote-demo work.yaml"));
+    assert!(got
+        .stdout
+        .contains("evidence sources work collect reads: 3 -> 3"));
+    assert!(!got.stdout.contains("~/example"));
+    assert!(!home.data.join("work/sources.yaml").exists());
+}
+
 /// Every case where Python could install, deploy, fail or count otherwise
 /// refuses natively, and the console script prints Python's result.
 #[test]

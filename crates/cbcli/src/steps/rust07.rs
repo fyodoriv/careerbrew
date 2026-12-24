@@ -689,23 +689,6 @@ fn repo_root() -> Option<PathBuf> {
     }
 }
 
-/// The `machine.split_evidence` row Python's `events.emit` appends, keys
-/// sorted.
-fn split_row(dry_run: bool) -> String {
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
-    let status = if dry_run { "dry_run" } else { "none" };
-    let mut out = format!(
-        "{{\"event\": \"machine.split_evidence\", \"left\": 0, \"moved\": 0, \"skipped\": 0, \"status\": \"{status}\", \"ts\": "
-    );
-    crate::render::py_string(&crate::events::stamp(secs), &mut out);
-    out.push_str(", \"v\": ");
-    crate::render::py_string(crate::events::version(), &mut out);
-    out.push_str("}\n");
-    out
-}
-
 /// Move the records in one local plugin evidence file. Build the new
 /// private and shared documents before changing either copy.
 fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
@@ -930,29 +913,12 @@ fn evidence_rows(doc: &[(Canon, Canon)], key: &str) -> Option<Vec<Canon>> {
     }
 }
 
-/// `machine.split_plugin_evidence` with no plugin evidence: nothing moves
-/// and nothing is written except the `work` folder `paths.sub` makes.
+/// Report evidence with no local checkout, or move from a compatible local copy.
 fn split_plugin_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
     let failed = || {
         Some(super::rust14::cli_error(ctx, "machine.split-plugin-evidence",
         "oserror", "could not check evidence storage; check work/sources.yaml, work/connectors.yaml and the local data key"))
     };
-    if ctx.plugins_present() {
-        use careerbrew_setup::redaction::{installed, origin, plugin_resources};
-        if !ctx.root.join("plugins").is_dir() {
-            return None;
-        }
-        // Python builds its origin index even with no evidence files.
-        let plugins = installed()?;
-        for plugin in &plugins {
-            origin(plugin)?;
-        }
-        if !plugin_resources(&plugins, "evidence_sources")?.is_empty() {
-            return split_local_evidence(dry_run, ctx);
-        }
-    } else {
-        no_plugins(ctx)?;
-    }
     let terms = ctx.say_terms()?;
     // Base evidence files would add to the count and the per-person check.
     if !absent(&repo_root()?.join("knowledge/evidence_sources"))? {
@@ -963,6 +929,52 @@ fn split_plugin_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let store = vault.store();
+    let mut skipped = Vec::new();
+    let mut flagged = Vec::new();
+    let mut plugin_rows = 0;
+    if ctx.plugins_present() {
+        use careerbrew_setup::redaction::{installed, origin, plugin_resources};
+        if !ctx.root.join("plugins").is_dir() {
+            return None;
+        }
+        let plugins = installed()?;
+        for plugin in &plugins {
+            origin(plugin)?;
+        }
+        for (source, file) in plugin_resources(&plugins, "evidence_sources")? {
+            let plugin = plugins
+                .iter()
+                .find(|plugin| origin(plugin).as_ref() == Some(&source))?;
+            if plugin
+                .entry
+                .get("local_path")
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|path| Path::new(path).is_dir())
+            {
+                return split_local_evidence(dry_run, ctx);
+            }
+            let doc = super::rust24::read_map(&store, &file)?;
+            let mut per_user = false;
+            for key in ["sources", "connectors"] {
+                let rows = evidence_rows(&doc, key)?;
+                plugin_rows += rows.len();
+                per_user |= rows.iter().any(|row| {
+                    careerbrew_setup::machine::per_user(&careerbrew_setup::value::from_canon(row))
+                });
+            }
+            if per_user {
+                let rel = file.strip_prefix(&plugin.root).ok()?.to_str()?;
+                let name = file.file_name()?.to_str()?;
+                flagged.push(format!("{source}:{name}"));
+                skipped.push(format!(
+                    "skip  plugin {} {rel}: no plugin folder on this machine to edit (installed from a git URL, or the folder moved): run `careerbrew plugin add <its folder>` once, then rerun",
+                    plugin.name,
+                ));
+            }
+        }
+    } else {
+        no_plugins(ctx)?;
+    }
     let work = ctx.root.join("work");
     match std::fs::symlink_metadata(&work) {
         Ok(meta) if meta.is_dir() => {}
@@ -977,45 +989,51 @@ fn split_plugin_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
     else {
         return failed();
     };
-    let total = sources + connectors;
-    std::fs::create_dir_all(&work).ok()?;
-    let mut stdout = String::from(
+    let total = sources + connectors + plugin_rows;
+    let mut stdout = String::new();
+    for row in &skipped {
+        stdout.push_str(&say_text(row, &terms));
+    }
+    let mut summary = String::from(
         "nothing to move: no plugin folder here holds per-person sources or connectors\n",
     );
-    stdout.push_str(&format!(
+    summary.push_str(&format!(
         "your work/sources.yaml: {sources} -> {sources} source(s); work/connectors.yaml: {connectors} -> {connectors} connector(s)\n"
     ));
-    stdout.push_str(&format!(
+    summary.push_str(&format!(
         "evidence sources work collect reads: {total} -> {total}\n"
     ));
     if dry_run {
-        stdout.push_str("dry run: nothing written; rerun without --dry-run to move them\n");
+        summary.push_str("dry run: nothing written; rerun without --dry-run to move them\n");
     } else {
-        stdout.push_str(&format!(
-            "ok    {}\n",
+        let result = if flagged.is_empty() { "ok  " } else { "FAIL" };
+        summary.push_str(&format!(
+            "{result}  {}",
             careerbrew_setup::machine::PER_USER_CHECK
         ));
-    }
-    if std::env::var("CAREERBREW_EVENTS").as_deref() != Ok("off") {
-        let logs = ctx.root.join("logs");
-        if std::fs::create_dir_all(&logs).is_ok() {
-            if let Ok(mut log) = std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(logs.join("events.jsonl"))
-            {
-                use std::io::Write;
-                let _ = log.write_all(split_row(dry_run).as_bytes());
-            }
+        if !flagged.is_empty() {
+            let shown = &flagged[..flagged.len().min(3)];
+            summary.push_str(&format!("  -> still in {}", shown.join(", ")));
         }
+        summary.push('\n');
     }
-    // One `say` text per line.
-    Some(Outcome {
-        stdout: crate::say_lines(&stdout, &terms),
-        stderr: String::new(),
-        code: 0,
-        emit_event: true,
-    })
+    if std::fs::create_dir_all(&work).is_err() {
+        return failed();
+    }
+    let status = if dry_run { "dry_run" } else { "none" };
+    use super::unowned::{canon_int, emit_fields};
+    emit_fields(
+        &ctx.root,
+        "machine.split_evidence",
+        &[
+            ("left", canon_int(flagged.len())),
+            ("moved", canon_int(0)),
+            ("skipped", canon_int(skipped.len())),
+            ("status", Canon::Str(status.into())),
+        ],
+    );
+    stdout.push_str(&crate::say_lines(&summary, &terms));
+    super::unowned::ok(stdout, i32::from(!dry_run && !flagged.is_empty()))
 }
 
 /// `plugins._NAME`: `^[a-z][a-z0-9-]{1,39}$`, and not a YAML 1.1 word
