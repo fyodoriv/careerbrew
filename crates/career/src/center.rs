@@ -60,8 +60,11 @@ pub fn build(
     let apps = applications(&source, &files, &picks)?;
     let metrics = search::application_metrics(root, &apps)?;
     let switch = switch::read(&source, today, check_measurement)?;
-    let plan_target = switch.as_ref().and_then(|plan| plan.target(today));
-    let data = search::compute_with_applications(&source, metrics, plan_target)?;
+    let extras = search::Extras {
+        plan: switch.as_ref().and_then(|plan| plan.target(today)),
+        ..search::Extras::default()
+    };
+    let data = search::compute_with_applications(&source, metrics, &extras)?;
     let latest = latest_stages(&apps)?;
     let plan = current_strategy(
         &source,

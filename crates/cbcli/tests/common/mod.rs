@@ -330,10 +330,56 @@ pub fn assert_same(home: &Home, args: &[&str], must_serve: bool, label: &str) ->
     compare_live(home, args, must_serve, label).1
 }
 
+/// Runs `observe` until one round starts and ends in the same minute, three
+/// rounds at most, and returns the last one. Some answers print the minute a
+/// file was saved, from the real clock, so runs from two minutes differ. A
+/// round that agrees is kept at once, and a real difference stays.
+pub fn within_one_minute<T>(
+    minute: impl Fn() -> u64,
+    agrees: impl Fn(&T) -> bool,
+    mut observe: impl FnMut() -> T,
+) -> T {
+    let mut round = 1;
+    loop {
+        let before = minute();
+        let seen = observe();
+        if agrees(&seen) || minute() == before || round == 3 {
+            return seen;
+        }
+        round += 1;
+    }
+}
+
+/// The console script logs one row when it hands a refusal to Python.
+fn drop_refusal_event(console: &mut Observed) {
+    let refusal = |row: &String| row.contains("cli.native_unsupported");
+    if let Some(at) = console.events.iter().position(refusal) {
+        console.events.remove(at);
+    }
+}
+
+/// `compare_live` passes on this round: `(Python, native, console)`. A quiet
+/// refusal agrees, so a test that counts requests sees no second round.
+pub fn round_agrees((want, direct, console): &(Observed, Observed, Observed)) -> bool {
+    let refused = direct.code == Some(64) && direct.stdout.is_empty() && direct.events.is_empty();
+    console == want && (refused || direct == want)
+}
+
 /// Only the live checks and recorder start Python.
 pub fn compare_live(home: &Home, args: &[&str], must_serve: bool, label: &str) -> (Observed, bool) {
-    let want = observe(home, args, &Side::Python);
-    let direct = observe(home, args, &Side::Native);
+    let minute = || {
+        let now = std::time::SystemTime::now();
+        now.duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() / 60
+    };
+    let (want, direct, console) = within_one_minute(minute, round_agrees, || {
+        let want = observe(home, args, &Side::Python);
+        let direct = observe(home, args, &Side::Native);
+        let mut console = observe(home, args, &Side::Console);
+        if direct.code == Some(64) {
+            drop_refusal_event(&mut console);
+        }
+        (want, direct, console)
+    });
     let served = direct.code != Some(64);
     if must_serve {
         assert!(served, "{label}: {args:?} refused natively");
@@ -345,16 +391,6 @@ pub fn compare_live(home: &Home, args: &[&str], must_serve: bool, label: &str) -
             direct.stdout.is_empty() && direct.events.is_empty(),
             "{label}: {args:?}"
         );
-    }
-    let mut console = observe(home, args, &Side::Console);
-    if !served {
-        if let Some(at) = console
-            .events
-            .iter()
-            .position(|row| row.contains("cli.native_unsupported"))
-        {
-            console.events.remove(at);
-        }
     }
     assert_eq!(console, want, "{label}: {args:?} via the console script");
     (want, served)
@@ -631,7 +667,7 @@ pub fn argv(name: &str) -> Vec<&str> {
 
 /// Runs `argv` under a pseudo-terminal and prints what it wrote (with
 /// `\r\n` as `\n`); exits with its exit code.
-pub const PTY: &str = "import os, pty, sys\npid, fd = pty.fork()\nif pid == 0:\n    os.execv(sys.argv[1], sys.argv[1:])\nout = b''\nwhile True:\n    try:\n        chunk = os.read(fd, 65536)\n    except OSError:\n        break\n    if not chunk:\n        break\n    out += chunk\n_, status = os.waitpid(pid, 0)\nsys.stdout.write(out.decode().replace('\\r\\n', '\\n'))\nsys.exit(os.waitstatus_to_exitcode(status))\n";
+pub const PTY: &str = "import os, pty, signal, sys\ntyped = os.environ.pop('PTY_REPLIES', None)\nreplies = [] if typed is None else typed.split(',')\nsent = 0\npid, fd = pty.fork()\nif pid == 0:\n    os.execv(sys.argv[1], sys.argv[1:])\nsignal.alarm(120)\nout = b''\nwhile True:\n    try:\n        chunk = os.read(fd, 65536)\n    except OSError:\n        break\n    if not chunk:\n        break\n    out += chunk\n    while typed is not None and out.endswith(b') ') and out.count(b'Enter=') > sent:\n        os.write(fd, (replies[sent] if sent < len(replies) else '').encode() + b'\\n')\n        sent += 1\n_, status = os.waitpid(pid, 0)\nsys.stdout.write(out.decode().replace('\\r\\n', '\\n'))\nsys.exit(os.waitstatus_to_exitcode(status))\n";
 
 pub fn terminal_pair() -> (std::fs::File, std::fs::File) {
     use std::{fs::File, os::fd::FromRawFd, ptr};
@@ -699,6 +735,12 @@ pub fn native_terminal_typed(home: &Home, args: &[&str], typed: &str) -> Observe
 
 /// `observe` with stdout on a terminal.
 pub fn observe_tty(h: &Home, args: &[&str], side: &Side) -> Observed {
+    observe_typed(h, args, side, None)
+}
+
+/// `observe_tty` that answers each whole `Enter=…) ` prompt with the next reply of the
+/// comma-separated list, and with an empty line after the last one.
+pub fn observe_typed(h: &Home, args: &[&str], side: &Side, replies: Option<&str>) -> Observed {
     restore(h);
     let py = repo().join(".venv/bin/python");
     let mut cmd = std::process::Command::new(&py);
@@ -712,6 +754,9 @@ pub fn observe_tty(h: &Home, args: &[&str], side: &Side) -> Observed {
         }
     }
     base(&mut cmd, h);
+    if let Some(replies) = replies {
+        cmd.env("PTY_REPLIES", replies);
+    }
     match side {
         Side::Python => {
             cmd.env("CAREERBREW_NATIVE", "off");

@@ -1,8 +1,8 @@
 //! Season planning (`jobs/strategy.py`), shared by the CLI and the web
 //! server. Build and render both outputs before touching either file.
 use crate::career_ops::{
-    company_key, plugin_tutor_knowledge, report_files, report_id, report_text, tracker_stages,
-    ReportFile,
+    company_key, digits_id, plugin_tutor_knowledge, report_files_utf8, report_id, report_text,
+    tracker_stages, tracker_stages_utf8, ReportFile,
 };
 use crate::clock::py_now_utc;
 use crate::stored::{
@@ -123,6 +123,8 @@ pub(crate) fn reports(root: &Path, files: Vec<ReportFile>) -> Option<Vec<Report>
 fn report_summary(text: &str) -> (String, Option<String>) {
     let mut location = String::new();
     let mut compensation = None;
+    // Python reads the file with universal newlines.
+    let text = text.replace("\r\n", "\n");
     if let Some((_, summary)) = text.rsplit_once("\n## Machine Summary\n") {
         if let Some(block) = summary
             .trim_start()
@@ -162,7 +164,7 @@ fn report_summary(text: &str) -> (String, Option<String>) {
 /// `jobs.strategy.report_rows()` as (company, want): the scored reports, by
 /// report number. None where Python might read a report another way.
 pub fn scored_companies(root: &Path) -> Option<Vec<(String, f64)>> {
-    let mut rows = reports(root, report_files(root)?)?;
+    let mut rows = reports(root, report_files_utf8(root)?)?;
     rows.sort_by_key(|row| row.id.parse::<u64>().unwrap_or(0));
     Some(
         rows.into_iter()
@@ -282,8 +284,14 @@ fn tracker(
     reports: &[ReportFile],
     picks: &[(Canon, Canon)],
     apps: &mut Vec<Application>,
+    any_name: bool,
 ) -> Option<()> {
-    for row in tracker_stages(root, reports)? {
+    let stages = if any_name {
+        tracker_stages_utf8(root, reports)?
+    } else {
+        tracker_stages(root, reports)?
+    };
+    for row in stages {
         apps.push(Application {
             company: company_key(&row.company),
             tier: text_or(picks, &row.report, "")?,
@@ -312,6 +320,7 @@ fn applications(
     reports: &[ReportFile],
     picks: &[(Canon, Canon)],
     now: when::At,
+    any_name: bool,
 ) -> Option<BTreeMap<String, History>> {
     let since = when::iso(&now.checked_sub_signed(chrono::Duration::days(COOLDOWN_DAYS))?);
     let mut apps = Vec::new();
@@ -340,7 +349,7 @@ fn applications(
             notion: field("origin") == Some("notion"),
         });
     }
-    tracker(root, reports, picks, &mut apps)?;
+    tracker(root, reports, picks, &mut apps, any_name)?;
     Some(history(apps, &since))
 }
 
@@ -399,7 +408,7 @@ fn used_this_season(
     company: &str,
 ) -> Option<bool> {
     // A tier affects pass rates only. Check the cooldown before opening chosen.json.
-    let history = applications(root, vault, files, &[], py_now_utc(root)?)?;
+    let history = applications(root, vault, files, &[], py_now_utc(root)?, true)?;
     Some(history.get(&company_key(company)).is_some_and(|h| h.used))
 }
 
@@ -538,6 +547,15 @@ fn groups(rows: &Groups, chosen: bool) -> J {
         .collect())
 }
 
+/// `shlex.quote`.
+fn shell_quote(word: &str) -> String {
+    let safe = |b: u8| b.is_ascii_alphanumeric() || b"_@%+=:,./-".contains(&b);
+    if !word.is_empty() && word.bytes().all(safe) {
+        return word.to_owned();
+    }
+    format!("'{}'", word.replace('\'', "'\"'\"'"))
+}
+
 fn steps(
     phase: &str,
     percent: &str,
@@ -560,7 +578,7 @@ fn steps(
     if !stale.is_empty() {
         let commands = stale
             .iter()
-            .map(|id| format!("`careerbrew jobs unchoose {id}`"))
+            .map(|id| format!("`careerbrew jobs unchoose {}`", shell_quote(id)))
             .collect::<Vec<_>>()
             .join(", ");
         out.push(format!(
@@ -748,16 +766,36 @@ fn saved(root: &Path, vault: &Context) -> Option<(PathBuf, Pairs)> {
     unique(&picks).then_some((path, picks))
 }
 
+/// `career_ops.report_id` of any typed text. None for the digits of another
+/// script, which Python's `int` reads.
+fn posting_id(value: &str) -> Option<String> {
+    if let Some(id) = report_id(value) {
+        return Some(id);
+    }
+    let separator = |c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c);
+    let v = value.trim_matches(separator).trim_start_matches('#');
+    if v.chars().any(|c| c.is_numeric() && !c.is_ascii()) {
+        return None;
+    }
+    Some(digits_id(v)?.unwrap_or_else(|| v.to_owned()))
+}
+
 /// `strategy.choose` up to its write. `posting` is the text the owner gave
 /// and `tier` is one of `TIERS`. None: Python must answer.
 pub fn choose(root: &Path, vault: &Context, posting: &str, tier: &str) -> Option<Choice> {
-    let rid = report_id(posting)?;
-    let files = report_files(root)?;
+    let rid = posting_id(posting)?;
+    let files = report_files_utf8(root)?;
     let matching: Vec<_> = files.iter().filter(|file| file.id == rid).collect();
     let Some(report) = matching.first() else {
-        return Some(Choice::Unknown(format!(
+        // Python prints `str(KeyError(message))` without its outer quotes.
+        let message = format!(
             "unknown career-ops report {posting} (evaluate the job first: `careerbrew ops mode oferta`)"
-        )));
+        );
+        return Some(Choice::Unknown(
+            crate::py::repr(&message)
+                .trim_matches(['\'', '"'])
+                .to_owned(),
+        ));
     };
     if matching.len() > 1 {
         let names = matching
@@ -787,7 +825,7 @@ pub fn choose(root: &Path, vault: &Context, posting: &str, tier: &str) -> Option
 
 /// `strategy.unchoose` up to its write.
 pub fn unchoose(root: &Path, vault: &Context, posting: &str) -> Option<(PathBuf, Pairs)> {
-    let rid = report_id(posting)?;
+    let rid = posting_id(posting)?;
     let (path, picks) = saved(root, vault)?;
     let kept = picks
         .into_iter()
@@ -819,7 +857,7 @@ pub fn prepare(
         return None;
     }
     let now = py_now_utc(root)?;
-    let history = applications(root, vault, &files, &picks, now)?;
+    let history = applications(root, vault, &files, &picks, now, true)?;
     let reports = reports(root, files)?;
     let ready = readiness(root, vault, knowledge, now)?;
     let percent = pct(ready)?;
@@ -896,13 +934,6 @@ pub fn prepare(
                 tiers[t].push(Entry::new(r, t, ready)?)
             }
         } else {
-            if id.is_empty()
-                || !id
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"_@%+=:,./-".contains(&b))
-            {
-                return None;
-            }
             stale.insert(id.as_str());
         }
     }

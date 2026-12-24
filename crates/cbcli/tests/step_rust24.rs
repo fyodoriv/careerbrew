@@ -4311,22 +4311,102 @@ fn indie_review_matches_python() {
     same(&terms, &["indie", "review"], "indie.review with terms");
 }
 
+/// Two counted bets (`/usr` is a folder on every machine) and one killed.
+const LIVE_BETS: (&str, &str) = (
+    "indie/bets.yaml",
+    "bets:\n  beta:\n    path: /usr\n    state: paused\n    kind: income\n    decided_readings: 1\n  alpha:\n    path: /usr\n    state: active\n  gone:\n    path: /usr\n    state: killed\n",
+);
+const LIVE_DAYS: (&str, &str) = (
+    "indie/days.jsonl",
+    "{\"id\": \"2026-11-19:alpha\", \"day\": \"2026-11-19\", \"bet\": \"alpha\", \"hours\": 0.1, \"asks\": 2, \"session\": \"\"}\n{\"id\": \"2026-11-18:beta\", \"day\": \"20261118\", \"bet\": \"beta\", \"hours\": 0.2, \"asks\": 1, \"session\": \"\"}\n{\"id\": \"2026-11-13:alpha\", \"day\": \"2026-11-13\", \"bet\": \"alpha\", \"hours\": 3.0, \"asks\": 0, \"session\": \"\"}\n{\"id\": \"x:gone\", \"day\": \"someday\", \"bet\": \"gone\", \"hours\": 1.0, \"asks\": 9, \"session\": \"\"}\n",
+);
+const LIVE_MEASURES: (&str, &str) = (
+    "indie/measures.jsonl",
+    "{\"at\": \"2026-11-02T09:00:00+00:00\", \"bet\": \"beta\", \"status\": \"KEEP\", \"value\": 12.0}\n{\"at\": \"2026-11-03T09:00:00+00:00\", \"bet\": \"beta\", \"status\": \"PIVOT\", \"value\": 1.0}\n{\"bet\": \"beta\", \"removed\": true}\n{\"at\": \"2026-11-05T09:00:00+00:00\", \"bet\": \"beta\", \"status\": \"PIVOT\", \"value\": 1.0}\n",
+);
+
+/// A `git` with a default branch and merged changes at fixed stamps, and an
+/// hours command whose answer grows with the window.
+const LIVE_GIT: &str = r#"case "$3" in
+symbolic-ref) echo origin/main ;;
+log) printf '2026-11-19T10:00:00+00:00\tfeat: one\n2026-11-13T09:00:00+00:00\tfix(cli): on a week edge\n2026-11-10T08:00:00-05:00\tperf!: three\n2026-11-01T10:00:00+00:00\tdocs: skipped\n2026-10-25T10:00:00+00:00\tfeat: early\n' ;;
+*) exit 1 ;;
+esac"#;
+const LIVE_HOURS: &str = r#"echo "{\"toolMs\": $(( $2 * 1234567 ))}""#;
+
+fn live_home(id: &'static str, files: &'static [(&'static str, &'static str)]) -> Home {
+    let mut home = prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files,
+    });
+    fake_tools(
+        &mut home,
+        &[("git", LIVE_GIT), ("synthetic-hours", LIVE_HOURS)],
+    );
+    home
+}
+
+#[test]
+fn indie_review_of_live_bets_matches_python() {
+    strict(NOW);
+    let sessions = live_home(
+        "review-bets",
+        &[PLAIN, ZONE, LIVE_BETS, LIVE_DAYS, LIVE_MEASURES],
+    );
+    for (args, label) in [
+        (vec!["indie", "review", "--json"], "indie.review bets"),
+        (
+            vec!["indie", "review", "--json", "--weeks", "1"],
+            "indie.review bets one week",
+        ),
+        (vec!["indie", "review"], "indie.review bets page"),
+    ] {
+        same(&sessions, &args, label);
+    }
+    for (id, settings) in [
+        (
+            "review-hours",
+            "timezone: Etc/UTC\nindie_agent_time_command: synthetic-hours {project} {days}\n",
+        ),
+        (
+            "review-no-hours",
+            "timezone: Etc/UTC\nindie_agent_time_command: synthetic-absent {project}\n",
+        ),
+        ("review-lines", "timezone: Etc/UTC\nrun_pages: false\n"),
+    ] {
+        let files = vec![
+            PLAIN,
+            ("settings.yaml", settings),
+            LIVE_BETS,
+            LIVE_DAYS,
+            LIVE_MEASURES,
+        ];
+        let home = live_home(id, files.leak());
+        same(&home, &["indie", "review", "--json"], id);
+        same(&home, &["indie", "review"], id);
+    }
+}
+
 #[test]
 fn indie_review_refuses_what_it_cannot_prove() {
     strict(NOW);
-    // An active bet runs git.
-    let live = prepare_setup(&Setup {
-        id: "review-live",
-        cli: &[],
-        files: &[(
-            "indie/bets.yaml",
-            "bets:\n  alpha:\n    path: /usr\n    state: active\n",
-        )],
-    });
+    let typed = live_home(
+        "review-day-word",
+        &[
+            PLAIN,
+            ZONE,
+            LIVE_BETS,
+            (
+                "indie/days.jsonl",
+                "{\"id\": \"yesterday:alpha\", \"day\": \"yesterday\", \"bet\": \"alpha\", \"hours\": 1.0, \"asks\": 0, \"session\": \"\"}\n",
+            ),
+        ],
+    );
     refused(
-        &live,
+        &typed,
         &["indie", "review", "--json"],
-        "indie.review active bet",
+        "indie.review a day that is not a date",
     );
     let corporate = prepare_setup(&Setup {
         id: "review-corporate",

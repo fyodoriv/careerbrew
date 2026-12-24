@@ -9,39 +9,25 @@
 //! (`super::run_page`).
 //!
 //! Refused (exit 64, Python runs them):
-//! - without `--json`: a team settings layer, or a zone the page clock could
+//! - a team settings layer, or for a run page a zone the page clock could
 //!   read differently.
-//! - a folder with any `tutor/` file or a teach log: card reviews, drill and
-//!   exercise attempts and lessons add hours and practice numbers through the
-//!   tutor modules, which stay Python. With neither, every clock is empty and
-//!   both practice numbers are 0.
-//! - plans with owner drill or funnel settings, and the funnel comparison metric;
-//! - a bad date or number, a cap under the plan's week,
-//!   and any value Python would read or print in a way
-//!   this module does not copy byte for byte (a non-ISO date Python still
-//!   parses, a non-ASCII company, a float outside the plain `repr` range).
-//! - `jobs hours` for a day before a set start (a note says no total counts
-//!   it, issue 767).
-//! - a folder with a saved job-switch plan (`out/reports/job-switch-*.json`):
-//!   its weeks set the hours and weeks target (issue 534), and reading that
-//!   plan stays Python (`center.switch`). Without one the target is 3x the
-//!   baseline and `target_source` is "factor".
-//!
-//! - a folder with a career-ops tracker (`career-ops/data/applications.md`
-//!   or `career-ops/applications.md`): its rows join the funnel (issue 715),
-//!   and reading them stays Python (`career_ops.applications`).
+//! - a number with digit separators or non-ASCII digits, an ISO week date,
+//!   and any stored value Python would read or print in a way this module
+//!   does not copy byte for byte (a float outside the plain `repr` range).
 //!
 //! Every refusal comes before any write.
 //!
 //! The measure itself (`search.compute`) is in `careerbrew_career::search`,
 //! so the web server can use it too (#1356).
 use super::rust18::{ok, py_now_utc, read_map_yaml};
+type Preferences = serde_json::Map<String, serde_json::Value>;
 use super::{run_page, Ctx};
 use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_career::search::{
-    civil, compute, dumps, float_repr, fmt_g, pct, py_day, settings, switch_blank, today, Io,
-    Parsed2, Settings, CAP_HOURS_WEEK, J,
+    civil, compute, dumps, float_repr, fmt_g, funnel, funnel_counts, funnel_json, inputs, log_rows,
+    pct, py_day, settings, started, sum_round, switch_weeks, today, tracked_applications, Io,
+    Parsed2, Settings, SwitchWeek, CAP_HOURS_WEEK, J,
 };
 pub(super) use careerbrew_career::stored::py_round;
 use careerbrew_career::when;
@@ -262,6 +248,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     match name {
         "jobs.search-start" => super::said(search_start(args, ctx, &io)?, &terms, super::Said::One),
         "jobs.hours" => super::said(hours(args, ctx, &io)?, &terms, super::Said::One),
+        "jobs.metric" | "jobs.week" if inputs(&io, &public_dir()?).is_none() => practice_stop(),
         "jobs.metric" => metric(args, &io, &terms),
         "jobs.week" => week(args, ctx, &io, &terms),
         "jobs.plan" => plan(args, ctx, &io, &terms),
@@ -311,33 +298,43 @@ fn emit(ctx: &Ctx, event: &str, fields: Vec<(&str, J)>) -> Option<()> {
 
 // ---------- commands ----------
 
-/// `float(text)` for a plain decimal CLI value in [low, high]; None refuses.
-fn number(text: Option<&str>, low: f64, high: f64) -> Option<Option<f64>> {
+/// A CLI value, or the `SearchError` text Python prints for it. The outer
+/// None keeps a spelling only Python reads.
+type Read<T> = Option<Result<T, String>>;
+
+/// `search._number` for an ASCII spelling without digit separators.
+fn number(text: Option<&str>, name: &str, low: f64, high: f64) -> Read<Option<f64>> {
     let Some(text) = text else {
-        return Some(None);
+        return Some(Ok(None));
     };
-    let (int, frac) = text.split_once('.').unwrap_or((text, "0"));
-    let digits = |s: &str| !s.is_empty() && s.len() <= 9 && s.bytes().all(|b| b.is_ascii_digit());
-    if !digits(int) || !digits(frac) {
+    if !text.is_ascii() || text.contains('_') {
         return None;
     }
-    let n: f64 = text.parse().ok()?;
-    if !(low..=high).contains(&n) {
-        return None;
+    let Ok(n) = text.trim().parse::<f64>() else {
+        return Some(Err(format!("{name} must be a number")));
+    };
+    if !n.is_finite() || !(low..=high).contains(&n) {
+        let (low, high) = (fmt_g(low)?, fmt_g(high)?);
+        return Some(Err(format!("{name} must be between {low} and {high}")));
     }
     float_repr(n)?;
-    Some(Some(n))
+    Some(Ok(Some(n)))
 }
 
-/// A `--date` value: None refuses (a bad date is an error in Python).
-fn arg_day(text: Option<&str>, today: i64) -> Option<i64> {
-    match text {
-        None => Some(today),
-        Some(t) => match py_day(t)? {
-            Parsed2::Day(d) => Some(d),
-            Parsed2::Bad => None,
-        },
-    }
+/// A `--date` value, also in the compact `YYYYMMDD` form.
+fn arg_day(text: Option<&str>, today: i64) -> Read<i64> {
+    let Some(text) = text.filter(|text| !text.is_empty()) else {
+        return Some(Ok(today));
+    };
+    let compact = (text.len() == 8 && text.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| format!("{}-{}-{}", &text[..4], &text[4..6], &text[6..]));
+    Some(match py_day(compact.as_deref().unwrap_or(text))? {
+        Parsed2::Day(day) => Ok(day),
+        Parsed2::Bad => Err(format!(
+            "not a date: use YYYY-MM-DD (got {})",
+            careerbrew_career::py::repr(text)
+        )),
+    })
 }
 
 /// The new settings `search.start` writes (validated, nothing written).
@@ -353,49 +350,92 @@ fn start_values(
     bh: Option<&str>,
     bw: Option<&str>,
     hpw: Option<&str>,
-) -> Option<Start> {
+) -> Read<Start> {
     let today = today(&ctx.root)?;
     let cur = settings(io)?;
+    let day = day.filter(|day| !day.is_empty());
+    let given = match arg_day(day, today)? {
+        Ok(given) => given,
+        Err(message) => return Some(Err(message)),
+    };
+    // A start in the future is refused (issue 399).
+    if day.is_some() && given > today {
+        return Some(Err("search start cannot be in the future".into()));
+    }
     // Without `--date`, a start already set stays (issue 827).
     let started = match (day, cur.started) {
-        (None, Some(d)) => d,
-        _ => arg_day(day, today)?,
+        (None, Some(set)) => set,
+        _ => given,
     };
-    // A start in the future is refused (issue 399); Python prints the refusal.
-    if day.is_some() && started > today {
-        return None;
+    macro_rules! value {
+        ($text:expr, $name:expr, $low:expr, $high:expr) => {
+            match number($text, $name, $low, $high)? {
+                Ok(value) => value,
+                Err(message) => return Some(Err(message)),
+            }
+        };
     }
-    let bh = number(bh, 1.0, 5000.0)?.unwrap_or(cur.baseline_hours);
-    let bw = number(bw, 1.0, 260.0)?.unwrap_or(cur.baseline_weeks);
-    let pace = number(hpw, 0.5, MAX_HOURS_PER_WEEK)?;
+    let pace = value!(hpw, "hours per week", 0.5, MAX_HOURS_PER_WEEK);
+    let bh = value!(bh, "baseline hours", 1.0, 5000.0).unwrap_or(cur.baseline_hours);
+    let bw = value!(bw, "baseline weeks", 1.0, 260.0).unwrap_or(cur.baseline_weeks);
     let cap = pace.map_or(cur.cap_hours_week, |hours| CAP_HOURS_WEEK.max(hours));
     let hpw = pace.unwrap_or(cur.hours_per_week);
     for value in [bh, bw, hpw, cap] {
         float_repr(value)?;
         fmt_g(value)?;
     }
-    Some(Start {
+    Some(Ok(Start {
         settings: Settings {
             started: Some(started),
             baseline_hours: bh,
             baseline_weeks: bw,
             cap_hours_week: cap,
             hours_per_week: hpw,
+            baseline_funnel: cur.baseline_funnel,
         },
         started,
-    })
+    }))
+}
+
+/// `--baseline-funnel`: `int(part)` for each part, then `_funnel_counts`.
+/// The count type is what `funnel_counts` returns.
+fn arg_funnel(text: &str) -> Read<[i64; 4]> {
+    if text.contains('_') || !text.is_ascii() {
+        return None;
+    }
+    let parts: Result<Vec<i64>, _> = text.split(',').map(|part| part.trim().parse()).collect();
+    let Ok(parts) = parts else {
+        return Some(Err(
+            "baseline funnel needs four integer counts: applied,screen,onsite,offer".into(),
+        ));
+    };
+    Some(funnel_counts(&parts).ok_or_else(|| {
+        "baseline funnel needs four nonnegative counts in descending stage order: applied,screen,onsite,offer".into()
+    }))
+}
+
+fn search_error(ctx: &Ctx, command: &str, message: &str) -> Option<Outcome> {
+    Some(super::rust14::cli_error(
+        ctx,
+        command,
+        "searcherror",
+        message,
+    ))
 }
 
 /// Writes the settings and emits `search.start`.
 fn write_start(ctx: &Ctx, io: &Io, s: &Start) -> Option<()> {
     let st = &s.settings;
-    let value = J::map(vec![
+    let mut value = J::map(vec![
         ("started", J::Str(civil(s.started))),
         ("baseline_hours", J::Float(st.baseline_hours)),
         ("baseline_weeks", J::Float(st.baseline_weeks)),
         ("cap_hours_week", J::Float(st.cap_hours_week)),
         ("hours_per_week", J::Float(st.hours_per_week)),
     ]);
+    if let (J::Map(fields), Some(counts)) = (&mut value, st.baseline_funnel) {
+        fields.push(("baseline_funnel".into(), funnel_json(counts)));
+    }
     io.store()
         .write_json(&io.jobs("search.json")?, &value.canon())
         .ok()?;
@@ -412,18 +452,24 @@ fn write_start(ctx: &Ctx, io: &Io, s: &Start) -> Option<()> {
 }
 
 fn search_start(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
-    if args.text("baseline_funnel").is_some() {
-        return None;
-    }
     let kept = args.text("date").is_none() && settings(io)?.started.is_some();
-    let s = start_values(
+    let mut s = match start_values(
         ctx,
         io,
         args.text("date"),
         args.text("baseline_hours"),
         args.text("baseline_weeks"),
         args.text("hours_per_week"),
-    )?;
+    )? {
+        Ok(start) => start,
+        Err(message) => return search_error(ctx, "jobs.search-start", &message),
+    };
+    if let Some(text) = args.text("baseline_funnel") {
+        match arg_funnel(text)? {
+            Ok(counts) => s.settings.baseline_funnel = Some(counts),
+            Err(message) => return search_error(ctx, "jobs.search-start", &message),
+        }
+    }
     let st = &s.settings;
     let head = if kept {
         format!(
@@ -449,16 +495,25 @@ fn hours(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     if !KINDS.contains(&kind) {
         return None;
     }
-    let h = number(Some(args.text("hours")?), 0.05, 16.0)??;
-    let h = py_round(h, 2);
-    let day = arg_day(args.text("date"), today(&ctx.root)?)?;
-    // A day before a set start prints a note (issue 767), which stays Python.
-    if settings(io)?.started.is_some_and(|s| day < s) {
-        return None;
-    }
+    let h = match number(Some(args.text("hours")?), "hours", 0.05, 16.0)? {
+        Ok(h) => py_round(h?, 2),
+        Err(message) => return search_error(ctx, "jobs.hours", &message),
+    };
+    let day = match arg_day(args.text("date"), today(&ctx.root)?)? {
+        Ok(day) => day,
+        Err(message) => return search_error(ctx, "jobs.hours", &message),
+    };
+    // Issue 767: the row is kept, but no total counts a day before the start.
+    let started = settings(io)?.started.filter(|started| day < *started);
     let day = civil(day);
     let at = when::iso_seconds(&py_now_utc(ctx)?);
-    let line = format!("logged {} h {kind} on {day}\n", fmt_g(h)?);
+    let mut line = format!("logged {} h {kind} on {day}\n", fmt_g(h)?);
+    if let Some(started) = started {
+        line.push_str(&format!(
+            "note: {day} is before the search start {}, so no total counts it; to count it: careerbrew jobs search-start --date {day}\n",
+            civil(started)
+        ));
+    }
     float_repr(h)?;
     let row = J::map(vec![
         ("day", J::Str(day)),
@@ -476,10 +531,211 @@ fn hours(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     ok(line, 0)
 }
 
+/// `public.cards_dir()`: `CAREERBREW_PUBLIC_CARDS` when set and not empty.
+fn public_dir() -> Option<std::path::PathBuf> {
+    match std::env::var("CAREERBREW_PUBLIC_CARDS") {
+        Ok(dir) if !dir.is_empty() => Some(dir.into()),
+        Ok(_) | Err(std::env::VarError::NotPresent) => {
+            Some(super::rust21::repo()?.join("knowledge/cards"))
+        }
+        Err(_) => None,
+    }
+}
+
+/// A damaged practice or job-switch file: refused before a write.
+fn practice_stop() -> Option<Outcome> {
+    Some(Outcome {
+        stdout: String::new(),
+        stderr: "error: a saved practice or job-switch file cannot be read; fix it with careerbrew data edit, then run careerbrew doctor\n".into(),
+        code: 2,
+        emit_event: false,
+    })
+}
+
+/// `config.JOB_DRILL_AREAS`, with the plan block and command for each.
+const AREAS: &[(&str, &str, &str)] = &[
+    (
+        "coding",
+        "coding drill: practice your weakest area",
+        "careerbrew exercises list",
+    ),
+    (
+        "system-design",
+        "system-design drill: practice your weakest area",
+        "careerbrew ops mode interview/practice",
+    ),
+    (
+        "behavioral",
+        "behavioral drill: practice your weakest area",
+        "careerbrew ops mode interview/practice",
+    ),
+];
+
+const STAGE_PAIRS: [(&str, &str); 3] = [
+    (
+        "applied-to-screen",
+        "applied-to-screen: rehearse a targeted application pitch",
+    ),
+    (
+        "screen-to-onsite",
+        "screen-to-onsite: rehearse a recruiter call",
+    ),
+    (
+        "onsite-to-offer",
+        "onsite-to-offer: rehearse an onsite interview",
+    ),
+];
+
+fn setting_stop(key: &str, what: &str) -> Outcome {
+    Outcome {
+        stdout: String::new(),
+        stderr: format!("error: {key} {what}; set it again with careerbrew config set {key}\n"),
+        code: 2,
+        emit_event: false,
+    }
+}
+
+/// `_saved_funnel`: the `jobs_last_funnel` setting, `None` when it is empty.
+fn last_funnel(preferences: &Preferences) -> Result<Option<[i64; 4]>, Outcome> {
+    let Some(value) = preferences.get("jobs_last_funnel") else {
+        return Ok(None);
+    };
+    let stop = || setting_stop("jobs_last_funnel", "needs four non-increasing stage counts");
+    let items = value.as_array().ok_or_else(stop)?;
+    if items.is_empty() {
+        return Ok(None);
+    }
+    items
+        .iter()
+        .map(|n| n.as_i64().filter(|n| *n <= 999_999_999))
+        .collect::<Option<Vec<_>>>()
+        .and_then(|counts| funnel_counts(&counts))
+        .map(Some)
+        .ok_or_else(stop)
+}
+
+/// `stage_rates`: the pass rate of each step, none when nothing reached it.
+fn stage_rates(counts: [i64; 4]) -> [Option<f64>; 3] {
+    [0, 1, 2].map(|i| (counts[i] != 0).then(|| counts[i + 1] as f64 / counts[i] as f64))
+}
+
+/// `_lowest_stage`: the first step with the lowest rate under 1.
+fn lowest_stage(counts: [i64; 4]) -> Option<usize> {
+    let mut lowest: Option<(usize, f64)> = None;
+    for (stage, rate) in stage_rates(counts).into_iter().enumerate() {
+        if let Some(rate) = rate.filter(|r| *r < 1.0) {
+            if lowest.is_none_or(|(_, low)| rate < low) {
+                lowest = Some((stage, rate));
+            }
+        }
+    }
+    lowest.map(|(stage, _)| stage)
+}
+
+/// `_practice_blocks`.
+fn practice_blocks(preferences: &Preferences) -> Result<Vec<Block>, Outcome> {
+    let mut blocks = Vec::new();
+    if let Some(value) = preferences.get("jobs_weakest_first") {
+        let stop = || setting_stop("jobs_weakest_first", "needs distinct drill areas");
+        let mut seen = Vec::new();
+        for item in value.as_array().ok_or_else(stop)? {
+            let area = item
+                .as_str()
+                .and_then(|name| AREAS.iter().find(|a| a.0 == name))
+                .ok_or_else(stop)?;
+            if seen.contains(area) {
+                return Err(stop());
+            }
+            seen.push(*area);
+        }
+        if let Some(area) = seen.first() {
+            blocks.push((0.75, area.1, area.2));
+        }
+    }
+    if let Some(stage) = last_funnel(preferences)?.and_then(lowest_stage) {
+        blocks.push((
+            0.25,
+            STAGE_PAIRS[stage].1,
+            "careerbrew ops mode interview/practice",
+        ));
+    }
+    Ok(blocks)
+}
+
+/// The card step that is left after the practice blocks take their hours.
+fn cards_step(practice: &[Block]) -> Block {
+    let left = DAILY[0].0 - practice.iter().map(|b| b.0).sum::<f64>();
+    let what = if left == 0.25 {
+        "cards: 15 min of spaced retrieval across the week (mixed topics)"
+    } else if left == 0.5 {
+        "cards: 30 min of spaced retrieval across the week (mixed topics)"
+    } else {
+        "cards: 60 min of spaced retrieval across the week (mixed topics)"
+    };
+    (left, what, DAILY[0].2)
+}
+
+/// `jobs metric funnel`: the pass rates of the last search and this one.
+fn funnel_metric(args: &Parsed, io: &Io, terms: &[String]) -> Option<Outcome> {
+    let preferences = read_map_yaml(&std::path::Path::join(&io.root, "settings.yaml"))?;
+    let saved = match last_funnel(&preferences) {
+        Ok(saved) => saved,
+        Err(stop) => return Some(stop),
+    };
+    let today = today(&io.root)?;
+    let since = started(&settings(io)?, &log_rows(io)?, today);
+    let apps = tracked_applications(io)?;
+    let baseline = saved.unwrap_or_else(|| funnel(&apps, None, Some(since)));
+    let current = funnel(&apps, Some(since), None);
+    let stage = lowest_stage(baseline);
+    if args.flag("json") {
+        let rates = |counts| {
+            let [screen, onsite, offer] = stage_rates(counts).map(|r| r.map_or(J::Null, J::Float));
+            J::map(vec![
+                (STAGE_PAIRS[0].0, screen),
+                (STAGE_PAIRS[2].0, offer),
+                (STAGE_PAIRS[1].0, onsite),
+            ])
+        };
+        let counts = |c: [i64; 4]| {
+            J::map(vec![
+                ("applied", J::Int(c[0])),
+                ("offer", J::Int(c[3])),
+                ("onsite", J::Int(c[2])),
+                ("screen", J::Int(c[1])),
+            ])
+        };
+        let out = J::map(vec![
+            ("baseline", counts(baseline)),
+            ("baseline_rates", rates(baseline)),
+            ("current", counts(current)),
+            ("current_rates", rates(current)),
+            (
+                "focus_stage",
+                stage.map_or(J::Null, |s| J::str(STAGE_PAIRS[s].0)),
+            ),
+        ]);
+        return ok(dumps(&out, None)? + "\n", 0);
+    }
+    let measured = stage.and_then(|s| Some((s, stage_rates(current)[s]?)));
+    let Some((stage, rate)) = measured else {
+        let text = "no measured pass rate for the previous funnel's weakest stage";
+        return ok(super::say_text(text, terms), 1);
+    };
+    let label = super::say_text(
+        &format!("{}: current pass rate", STAGE_PAIRS[stage].0),
+        terms,
+    );
+    ok(format!("{label}\n{}\n", fmt_g(rate)?), 0)
+}
+
 fn metric(args: &Parsed, io: &Io, terms: &[String]) -> Option<Outcome> {
     let name = args.text("name")?;
+    if name == "funnel" {
+        return funnel_metric(args, io, terms);
+    }
     let &(_, unit, what) = METRICS.iter().find(|m| m.0 == name)?;
-    let data = compute(io)?;
+    let data = compute(io, &public_dir()?)?;
     let value = data.get("values")?.get(name)?.num();
     let change = data
         .get("change_pct")?
@@ -610,10 +866,15 @@ fn week_page(data: &J) -> Option<run_page::Run> {
         evidence,
         ..Default::default()
     };
+    // The label names a target that the saved job-switch plan set.
+    let source = match at(data, &["baseline", "target_source"]) {
+        Some(J::Str(from)) if from == "plan" => " from the saved plan",
+        _ => "",
+    };
     let mut done = vec![
         item(
             format!(
-                "Hours so far: {} (baseline {} per offer, target {}, pivot over {})",
+                "Hours so far: {} (baseline {} per offer, target {}{source}, pivot over {})",
                 shown("hours-total")?,
                 base("hours")?,
                 base("target_hours")?,
@@ -627,7 +888,7 @@ fn week_page(data: &J) -> Option<run_page::Run> {
         ),
         item(
             format!(
-                "Weeks so far: {} (baseline {}, target {}, pivot over {})",
+                "Weeks so far: {} (baseline {}, target {}{source}, pivot over {})",
                 shown("weeks-to-offer")?,
                 base("weeks")?,
                 base("target_weeks")?,
@@ -779,7 +1040,7 @@ fn week_page(data: &J) -> Option<run_page::Run> {
 }
 
 fn week(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> {
-    let data = compute(io)?;
+    let data = compute(io, &public_dir()?)?;
     let (text, page) = if args.flag("json") {
         (dumps(&data, Some(1))? + "\n", None)
     } else {
@@ -834,15 +1095,136 @@ struct Week {
     phase: &'static str,
     outcome: &'static str,
     hours: f64,
-    steps: Vec<&'static Block>,
+    steps: Vec<Block>,
+}
+
+/// A number of hours as Python holds it: a whole number stays whole.
+#[derive(Clone, Copy)]
+struct Hours {
+    value: f64,
+    whole: bool,
+}
+
+impl Hours {
+    fn of(n: &serde_json::Number) -> Option<Self> {
+        Some(Self {
+            value: n.as_f64()?,
+            whole: !n.is_f64(),
+        })
+    }
+
+    fn json(self) -> J {
+        if self.whole {
+            J::Int(self.value as i64)
+        } else {
+            J::Float(self.value)
+        }
+    }
+
+    fn repr(self) -> Option<String> {
+        if self.whole {
+            Some((self.value as i64).to_string())
+        } else {
+            float_repr(self.value)
+        }
+    }
+}
+
+/// `STRATEGY_STAGES`: the only stage words that reach the output.
+const STRATEGY_STAGES: [&str; 9] = [
+    "study",
+    "foundations",
+    "prep",
+    "warm-up",
+    "applications",
+    "top pick",
+    "stretch",
+    "interview loops",
+    "negotiation",
+];
+
+/// A week of the starter plan or of the saved strategy.
+struct Planned {
+    week: Week,
+    hours: Hours,
+}
+
+/// The fifteen-week starter plan, with the practice blocks first.
+fn starter_weeks(since: i64, practice: &[Block]) -> Vec<Planned> {
+    let mut planned = Vec::new();
+    for (lo_week, hi_week, phase, outcome, steps) in PHASES {
+        for n in *lo_week..=*hi_week {
+            let blocks: Vec<Block> = if practice.is_empty() {
+                steps.iter().chain(DAILY).copied().collect()
+            } else {
+                practice
+                    .iter()
+                    .chain(*steps)
+                    .chain(std::iter::once(&cards_step(practice)))
+                    .chain(&DAILY[1..])
+                    .copied()
+                    .collect()
+            };
+            let hours = py_round(blocks.iter().fold(0.0, |a, b| a + b.0), 2);
+            let lo = since + 7 * (n - 1);
+            planned.push(Planned {
+                week: Week {
+                    n,
+                    from: civil(lo),
+                    to: civil(lo + 6),
+                    phase,
+                    outcome,
+                    hours,
+                    steps: blocks,
+                },
+                hours: Hours {
+                    value: hours,
+                    whole: false,
+                },
+            });
+        }
+    }
+    planned
+}
+
+/// The weeks of the saved job-switch plan: its hours, no steps.
+fn strategy_weeks(rows: &[SwitchWeek]) -> Option<Vec<Planned>> {
+    rows.iter()
+        .map(|row| {
+            let hours = Hours::of(&row.hours)?;
+            let stage = row.stage.to_lowercase();
+            Some(Planned {
+                week: Week {
+                    n: row.week,
+                    from: civil(row.day),
+                    to: civil(row.day + 6),
+                    phase: STRATEGY_STAGES
+                        .into_iter()
+                        .find(|known| *known == stage)
+                        .unwrap_or("saved strategy"),
+                    outcome: "See the weekly task and checkpoint in Command center.",
+                    hours: hours.value,
+                    steps: Vec::new(),
+                },
+                hours,
+            })
+        })
+        .collect()
+}
+
+/// `cli.main` on a `SearchError` from `jobs plan`.
+fn plan_stop(ctx: &Ctx, terms: &[String], message: &str) -> Outcome {
+    let message = super::say_text(message, terms);
+    let message = message.strip_suffix('\n').unwrap_or(&message);
+    super::rust14::cli_error(ctx, "jobs.plan", "searcherror", message)
 }
 
 /// `runs.search_plan` (`started` is the week-1 day; a preview saves nothing).
 fn plan_page(
     weeks: &[Week],
     started: i64,
-    total: f64,
-    max: f64,
+    total: Hours,
+    max: Hours,
     change: (f64, f64),
     preview: bool,
 ) -> Option<run_page::Run> {
@@ -874,6 +1256,14 @@ fn plan_page(
             ..Default::default()
         })
         .collect();
+    if next.is_empty() {
+        next.push(run_page::Item {
+            label: "Open Job search → Command center for the weekly tasks and checkpoints".into(),
+            id: "strategy".into(),
+            command: "careerbrew open".into(),
+            ..Default::default()
+        });
+    }
     next.truncate(12);
     let (hours_pct, weeks_pct) = change;
     let day = civil(started);
@@ -881,9 +1271,9 @@ fn plan_page(
         ": {} weeks ({}%), {} h ({}%) against the baseline; at most {} h a week",
         weeks.len(),
         fmt_signed(weeks_pct),
-        fmt_g(total)?,
+        fmt_g(total.value)?,
         fmt_signed(hours_pct),
-        fmt_g(max)?
+        fmt_g(max.value)?
     );
     let date = chrono::NaiveDate::parse_from_str(&day, "%Y-%m-%d").ok()?;
     let words = format!("{} {}", date.format("%a %b"), date.format("%-d"));
@@ -912,8 +1302,8 @@ fn plan_page(
         next,
         counts: vec![
             count("weeks", weeks.len().to_string(), weeks.len().to_string()),
-            count("hours", fmt_g(total)?, float_repr(total)?),
-            count("max_week_hours", fmt_g(max)?, float_repr(max)?),
+            count("hours", fmt_g(total.value)?, total.repr()?),
+            count("max_week_hours", fmt_g(max.value)?, max.repr()?),
         ],
         commands: &["careerbrew jobs plan", "careerbrew jobs week"],
         tables: vec![run_page::Table {
@@ -927,61 +1317,107 @@ fn plan_page(
 }
 
 fn plan(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> {
-    switch_blank(&ctx.root)?;
-    if io.jobs("preferences-2027.yaml")?.try_exists().ok()? {
-        return None;
-    }
     let preferences = read_map_yaml(&ctx.root.join("settings.yaml"))?;
-    if preferences.contains_key("jobs_weakest_first")
-        || preferences.contains_key("jobs_last_funnel")
-    {
-        return None; // Python allocates the configured practice time before writing the plan.
-    }
+    let practice = match practice_blocks(&preferences) {
+        Ok(practice) => practice,
+        Err(stop) => return Some(stop),
+    };
     let cur = settings(io)?;
-    // `start()` runs with `--start`. With no start day set yet the plan is a
-    // preview that saves nothing (issue 764) and begins today.
-    let start = match args.text("start") {
-        Some(day) => Some(start_values(ctx, io, Some(day), None, None, None)?),
-        None => None,
+    let today = today(&ctx.root)?;
+    let given = args.text("start");
+    let (planned, since, saved) = match switch_weeks(io)? {
+        Some(rows) => {
+            let Some(rows) = rows else {
+                return Some(plan_stop(
+                    ctx,
+                    terms,
+                    "open the strategy page in Command center and update its dated weeks and hours",
+                ));
+            };
+            let since = rows.first()?.day;
+            if let Some(day) = given.filter(|day| !day.is_empty()) {
+                match arg_day(Some(day), today)? {
+                    Ok(day) if day == since => {}
+                    Ok(_) => {
+                        return Some(plan_stop(ctx, terms, "the start date differs from the saved strategy; update the strategy or omit --start"));
+                    }
+                    Err(message) => return Some(plan_stop(ctx, terms, &message)),
+                }
+            }
+            (strategy_weeks(&rows)?, since, true)
+        }
+        None => {
+            if io.jobs("preferences-2027.yaml")?.try_exists().ok()? {
+                return Some(plan_stop(ctx, terms, "jobs/preferences-2027.yaml disables the starter plan even when empty. No strategy with dated weeks was found. Ask your agent to use careerbrew-switch-strategy to save dated weeks with hours, then rerun careerbrew jobs plan."));
+            }
+            let since = match (given, cur.started) {
+                (Some(day), _) if !day.is_empty() => match arg_day(Some(day), today)? {
+                    Ok(day) => day,
+                    Err(message) => return Some(plan_stop(ctx, terms, &message)),
+                },
+                (_, Some(day)) => day,
+                (_, None) => today,
+            };
+            (starter_weeks(since, &practice), since, false)
+        }
     };
-    let preview = start.is_none() && cur.started.is_none();
+    let total = if planned.iter().all(|p| p.hours.whole) {
+        Hours {
+            value: planned.iter().map(|p| p.hours.value).sum(),
+            whole: true,
+        }
+    } else {
+        Hours {
+            value: sum_round(planned.iter().map(|p| p.hours.value), 1).num(),
+            whole: false,
+        }
+    };
+    // `max` keeps the first of equal weeks, and with it int or float.
+    let max = planned
+        .iter()
+        .map(|p| p.hours)
+        .reduce(|a, b| if b.value > a.value { b } else { a })?;
+    if max.value > cur.cap_hours_week {
+        let message = format!(
+            "a plan week needs {} h, over the {} h cap",
+            max.repr()?,
+            fmt_g(cur.cap_hours_week)?
+        );
+        return Some(plan_stop(ctx, terms, &message));
+    }
+    // `start()` runs with `--start`, and for a saved strategy with no start
+    // yet. A starter plan with no start is a preview that saves nothing
+    // (issue 764) and begins today.
+    let preview = !saved && given.is_none() && cur.started.is_none();
+    let start = if given.is_some() || (saved && cur.started.is_none()) {
+        if since > today {
+            return Some(plan_stop(
+                ctx,
+                terms,
+                "search start cannot be in the future",
+            ));
+        }
+        Some(start_values(ctx, io, Some(&civil(since)), None, None, None)?.ok()?)
+    } else {
+        None
+    };
     let s = start.as_ref().map_or(&cur, |st| &st.settings);
-    let since = match &start {
-        Some(st) => st.started,
-        None => match cur.started {
-            Some(day) => day,
-            None => today(&ctx.root)?,
-        },
-    };
-    let mut planned = Vec::new();
-    let mut weeks = Vec::new();
-    let mut week_hours = Vec::new();
-    for (lo_week, hi_week, phase, outcome, steps) in PHASES {
-        for n in *lo_week..=*hi_week {
-            let blocks: Vec<&Block> = steps.iter().chain(DAILY.iter()).collect();
-            let hours = py_round(blocks.iter().fold(0.0, |a, b| a + b.0), 2);
-            week_hours.push(hours);
-            let lo = since + 7 * (n - 1);
-            planned.push(Week {
-                n,
-                from: civil(lo),
-                to: civil(lo + 6),
-                phase,
-                outcome,
-                hours,
-                steps: blocks.clone(),
-            });
-            weeks.push(J::map(vec![
-                ("week", J::Int(n)),
-                ("from", J::Str(civil(lo))),
-                ("to", J::Str(civil(lo + 6))),
-                ("phase", J::str(phase)),
-                ("outcome", J::str(outcome)),
-                ("hours", J::Float(hours)),
+    let week_count = planned.len();
+    let weeks: Vec<J> = planned
+        .iter()
+        .map(|p| {
+            let w = &p.week;
+            J::map(vec![
+                ("week", J::Int(w.n)),
+                ("from", J::Str(w.from.clone())),
+                ("to", J::Str(w.to.clone())),
+                ("phase", J::str(w.phase)),
+                ("outcome", J::str(w.outcome)),
+                ("hours", p.hours.json()),
                 (
                     "steps",
                     J::List(
-                        blocks
+                        w.steps
                             .iter()
                             .map(|(h, d, c)| {
                                 J::map(vec![
@@ -993,23 +1429,19 @@ fn plan(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> 
                             .collect(),
                     ),
                 ),
-            ]));
-        }
-    }
-    let total = py_round(week_hours.iter().fold(0.0, |a, b| a + b), 1);
-    let max = week_hours.iter().copied().fold(f64::MIN, f64::max);
-    if max > s.cap_hours_week {
-        return None;
-    }
+            ])
+        })
+        .collect();
+    let planned: Vec<Week> = planned.into_iter().map(|p| p.week).collect();
     let change = (
-        pct(total, s.baseline_hours),
-        pct(week_hours.len() as f64, s.baseline_weeks),
+        pct(total.value, s.baseline_hours),
+        pct(week_count as f64, s.baseline_weeks),
     );
     let mut fields = vec![
         ("started", J::Str(civil(since))),
         ("weeks", J::List(weeks)),
-        ("total_hours", J::Float(total)),
-        ("max_week_hours", J::Float(max)),
+        ("total_hours", total.json()),
+        ("max_week_hours", max.json()),
         ("cap_hours_week", J::Float(s.cap_hours_week)),
         (
             "baseline",
@@ -1072,8 +1504,8 @@ fn plan(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> 
         "search.plan",
         vec![
             ("action", J::str("set")),
-            ("weeks", J::Int(week_hours.len() as i64)),
-            ("hours", J::Float(total)),
+            ("weeks", J::Int(week_count as i64)),
+            ("hours", total.json()),
         ],
     )?;
     end(text)

@@ -1,7 +1,7 @@
 //! Saved job-switch shortlists and study plans for the command center.
 
 use super::{action, civil, day_number, fmt_g, get, Io, J};
-use crate::search::{self, PlanTarget};
+use crate::search;
 use crate::stored::py_round;
 use careerbrew_vault::canon::Canon;
 use std::collections::BTreeSet;
@@ -271,16 +271,16 @@ impl Switch {
         self.weeks.last().map(|week| week.start + 6)
     }
 
-    pub fn target(&self, today: i64) -> Option<PlanTarget> {
+    pub fn target(&self, today: i64) -> Option<search::Plan> {
         let first = self.weeks.first()?;
         let pace = self
             .weeks
             .iter()
             .rfind(|w| w.start <= today)
             .unwrap_or(first);
-        Some(PlanTarget {
-            start: first.start,
-            weeks: self.weeks.len() as i64,
+        Some(search::Plan {
+            from: first.start,
+            weeks: self.weeks.len() as f64,
             hours: py_round(self.weeks.iter().map(|week| week.hours.num()).sum(), 1),
             pace: pace.hours.num(),
         })

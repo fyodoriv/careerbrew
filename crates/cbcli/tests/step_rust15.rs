@@ -2669,6 +2669,44 @@ fn first_day_end_grades_the_selected_team_target_with_a_personal_override() {
 }
 
 #[test]
+fn a_round_across_a_minute_runs_again() {
+    // A round reads the clock twice, or once when its answers agree.
+    let rounds = |clock: &[u64], agree_at: usize| {
+        let (at, mut runs) = (std::cell::Cell::new(0), 0);
+        common::within_one_minute(
+            || clock[at.replace(at.get() + 1)],
+            |round: &usize| *round == agree_at,
+            || {
+                runs += 1;
+                runs
+            },
+        )
+    };
+    assert_eq!(rounds(&[7, 8], 1), 1, "agreement needs no second round");
+    assert_eq!(rounds(&[7, 7], 0), 1, "a real difference is not repeated");
+    assert_eq!(rounds(&[7, 8, 8, 8], 0), 2, "a minute passed once");
+    assert_eq!(rounds(&[1, 2, 2, 3, 3, 4], 0), 3, "three rounds at most");
+}
+
+#[test]
+fn a_quiet_refusal_agrees_and_a_difference_does_not() {
+    let saw = |code: i32, stdout: &str| Observed {
+        code: Some(code),
+        stdout: stdout.into(),
+        files: vec![],
+        events: vec![],
+    };
+    let round = |direct: Observed, console: Observed| {
+        common::round_agrees(&(saw(0, "11:14"), direct, console))
+    };
+    assert!(round(saw(0, "11:14"), saw(0, "11:14")));
+    assert!(round(saw(64, ""), saw(0, "11:14")), "a quiet refusal");
+    assert!(!round(saw(64, "text"), saw(0, "11:14")), "a loud refusal");
+    assert!(!round(saw(0, "11:15"), saw(0, "11:14")), "native differs");
+    assert!(!round(saw(64, ""), saw(0, "11:15")), "the console differs");
+}
+
+#[test]
 fn first_day_end_grades_against_the_plugin_ladder() {
     strict(NOW);
     let home = prepare_setup(&Setup {
@@ -3078,5 +3116,34 @@ fn github_review_recheck_refuses_live_same_and_cross_origin_redirects() {
         let day = std::fs::read_to_string(home.data.join("day/work-2026-11-20.json")).unwrap();
         let day: serde_json::Value = serde_json::from_str(&day).unwrap();
         assert_eq!(day["questions"][0]["closed"], "");
+    }
+}
+
+#[test]
+fn a_business_grant_serves_day_and_session_commands_like_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "grant-day-session",
+        cli: &[
+            &["plugin", "add", "tests/fixtures/plugin-1249-business"],
+            &["work", "project", "add", "synth-proj"],
+            &["work", "session", "open", "synth-proj", "--id", "sess-1"],
+        ],
+        files: PLAIN,
+    });
+    for args in [
+        &["day", "active"][..],
+        &["day", "render"][..],
+        &["day", "check"][..],
+        &["day", "update", "/careerbrew", "--status", "running"][..],
+        &[
+            "work",
+            "session",
+            "handoff",
+            "sess-1",
+            "first status; next: review the draft",
+        ][..],
+    ] {
+        assert_same(&home, args, true, "plugin grant");
     }
 }
