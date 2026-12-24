@@ -1031,9 +1031,8 @@ fn plugin_refresh_keeps_a_sealed_lock_and_default_permissions() {
 
 #[test]
 fn plugin_refresh_refuses_before_writes() {
-    for case in [
-        "missing", "renamed", "commands", "link", "edited", "managed",
-    ] {
+    // An edited installed copy is replaced; `step_plugin_init` compares it.
+    for case in ["missing", "renamed", "commands", "link", "managed"] {
         let home = refresh_home();
         let snap = home._dir.path().join("snap");
         let source = snap.join("home/src");
@@ -1047,10 +1046,6 @@ fn plugin_refresh_refuses_before_writes() {
             )
             .unwrap(),
             "link" => std::os::unix::fs::symlink("notes-b", source.join("link")).unwrap(),
-            "edited" => {
-                std::fs::write(snap.join("data/plugins/synth-plugin/.hidden"), "local edit")
-                    .unwrap()
-            }
             "managed" => {
                 std::fs::create_dir_all(snap.join("data/agentbrew")).unwrap();
                 std::fs::write(snap.join("data/agentbrew/Agentfile.yaml"), "commands: []\n")
