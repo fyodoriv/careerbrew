@@ -1568,6 +1568,7 @@ fn plugin_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let error = say_text("error: could not install local plugin", &terms);
     let had_previous = matches!(kind(&dest)?, Kind::Dir);
     let install = || {
+        careerbrew_setup::plugins::migrate_legacy_commands(&name).ok()?;
         std::fs::create_dir_all(&plugins).ok()?;
         let scratch = tempfile::tempdir_in(&plugins).ok()?;
         let staging = scratch.path().join("plugin");
@@ -1816,6 +1817,9 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     else {
         return failed();
     };
+    if careerbrew_setup::plugins::migrate_legacy_commands(name).is_err() {
+        return failed();
+    }
     let previous = scratch.path().join("previous");
     let removed = match std::fs::rename(&folder, &previous) {
         Ok(()) => true,

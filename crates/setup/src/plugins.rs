@@ -1262,7 +1262,23 @@ fn check_commands(name: &str, manifest: &Value, root: &Path, lock: &Value) -> Re
     Ok(())
 }
 
+/// Python's refusal before a write: an owned legacy command differs from its
+/// installed source. The caller holds the plugin lock.
+pub fn check_legacy_commands(name: &str) -> Result<()> {
+    legacy_commands(name, &read_lock(&context()?)?, false)
+}
+
+/// Python's `_migrate_legacy_commands`: archive each owned legacy command,
+/// then remove it. The caller holds the plugin lock.
+pub fn migrate_legacy_commands(name: &str) -> Result<()> {
+    legacy_commands(name, &read_lock(&context()?)?, true)
+}
+
 fn migrate_legacy(name: &str, lock: &Value) -> Result<()> {
+    legacy_commands(name, lock, true)
+}
+
+fn legacy_commands(name: &str, lock: &Value, archive_them: bool) -> Result<()> {
     let ctx = context()?;
     let Some(entry) = value::get(lock, "plugins")
         .and_then(Value::as_object)
@@ -1304,6 +1320,9 @@ fn migrate_legacy(name: &str, lock: &Value) -> Result<()> {
         {
             return Err(error("legacy command edited or prior source unavailable; preserve it and adopt changes into its source before refresh"));
         }
+    }
+    if !archive_them {
+        return Ok(());
     }
     for filename in owned {
         let leaf = commands_dir().join(&filename);

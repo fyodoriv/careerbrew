@@ -1383,3 +1383,81 @@ fn local_add_stops_after_installing_the_folder_if_the_lock_write_fails() {
     );
     assert!(!lock.exists());
 }
+
+/// A home with one installed command plugin and its own command folder.
+fn command_home() -> Home {
+    let mut h = home();
+    let saved = h._dir.path().join("snap");
+    std::fs::write(saved.join("data/.plaintext"), "").unwrap();
+    for (name, command) in [("helper", "helper.md"), ("other", "other.md")] {
+        let source = saved.join("home").join(name);
+        std::fs::create_dir_all(&source).unwrap();
+        std::fs::write(
+            source.join("careerbrew-plugin.yaml"),
+            format!("name: {name}\nversion: '1'\nprovides: {{commands: {command}}}\n"),
+        )
+        .unwrap();
+        std::fs::write(source.join(command), "# Synthetic command\n").unwrap();
+    }
+    common::fake_tools(
+        &mut h,
+        &[(
+            "agentbrew",
+            "test \"$*\" = 'sync --only commands' && test -f Agentfile.yaml",
+        )],
+    );
+    let outputs = h.home.join("managed-commands");
+    common::with_env(&mut h, "CAREERBREW_COMMANDS_DIR", outputs.to_str().unwrap());
+    let source = h.home.join("helper");
+    prepare(&h, &["plugin", "add", source.to_str().unwrap()]);
+    h
+}
+
+/// Refresh, remove and a second add, each compared with Python.
+fn command_changes_match(h: &Home, label: &str) {
+    let other = h.home.join("other");
+    for args in [
+        &["plugin", "refresh"][..],
+        &["plugin", "remove", "helper"],
+        &["plugin", "add", other.to_str().unwrap()],
+    ] {
+        assert!(assert_same(h, args, true, label));
+    }
+}
+
+#[test]
+fn a_missing_command_fragment_is_written_again_like_python() {
+    let h = command_home();
+    let saved = h._dir.path().join("snap/data/agentbrew/Agentfile.yaml");
+    std::fs::remove_file(saved).unwrap();
+    command_changes_match(&h, "missing fragment");
+}
+
+#[test]
+fn a_stale_command_fragment_is_written_again_like_python() {
+    let h = command_home();
+    let saved = h._dir.path().join("snap/data/agentbrew/Agentfile.yaml");
+    std::fs::write(saved, "commands:\n- /synthetic/moved/helper.md\n").unwrap();
+    command_changes_match(&h, "stale fragment");
+}
+
+/// An older install left a copy of the command in the output folder.
+fn legacy_copy(h: &Home, text: &str) {
+    let outputs = h._dir.path().join("snap/home/managed-commands");
+    std::fs::create_dir_all(&outputs).unwrap();
+    std::fs::write(outputs.join("helper.md"), text).unwrap();
+}
+
+#[test]
+fn an_untouched_legacy_command_is_archived_like_python() {
+    let h = command_home();
+    legacy_copy(&h, "# Synthetic command\n");
+    command_changes_match(&h, "untouched legacy command");
+}
+
+#[test]
+fn an_edited_legacy_command_is_kept_like_python() {
+    let h = command_home();
+    legacy_copy(&h, "# My own edit\n");
+    command_changes_match(&h, "edited legacy command");
+}
