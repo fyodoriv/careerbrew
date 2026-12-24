@@ -523,3 +523,16 @@ fn unrecognized_arguments_match_python() {
         );
     }
 }
+
+/// An unknown notification id: the same error and event as Python, and no
+/// server or browser.
+#[test]
+fn notify_open_of_an_unknown_id_matches_python() {
+    let mut h = prepare_setup(&Setup {
+        id: "handover-notify-unknown",
+        cli: &[],
+        files: &[PLAIN, ZONE],
+    });
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+    assert_same(&h, &["notify", "open", "n-canary"], true, "unknown id");
+}

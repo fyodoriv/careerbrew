@@ -96,7 +96,17 @@ fn open(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return open_report(ctx, report);
     }
     if let Some(id) = id {
-        super::rust14::readable(ctx, id)?;
+        if super::rust14::readable(ctx, id).is_none() {
+            if !super::rust14::unknown_notification(ctx, id)? {
+                return None;
+            }
+            // Python marks it read first, which names the unknown id.
+            let terms = ctx.say_terms()?;
+            let error = careerbrew_live::notify::act(&ctx.root, id, "read", "cli", None).err()?;
+            let mut out = super::rust14::cli_error(ctx, name, "notifyerror", &error.message);
+            out.stdout = crate::say_lines(&out.stdout, &terms);
+            return Some(out);
+        }
     }
     let view = match id {
         Some(id) => format!("notifications/{id}"),
@@ -138,6 +148,8 @@ fn open(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 const NO_SERVER: &str = "No web server can start here, so run `uv sync`, build the web app with `cd web && npm ci && npm run build`, check CAREERBREW_WEB_BIN, and try again.";
+const SAVED_SERVER: &str = "The saved web server does not fit your settings or cannot be read, so stop that server, delete day/web.json and try again.";
+const UNREADABLE_PAGES: &str = "A saved run page or the serve_port setting cannot be read, so check out/reports and `careerbrew config`, and try again.";
 const STALE_STATE: &str = "day/web.json names a server that has no sign-in token, so stop that server, delete day/web.json and try again.";
 
 fn refused(why: &str) -> Option<Outcome> {
@@ -171,10 +183,13 @@ fn cannot_start(ctx: &Ctx) -> Option<Outcome> {
         return refused(STALE_STATE);
     }
     token::settings(&vault)?;
-    if background_serve_command(&vault, ctx, port).is_some() {
-        return None;
+    if background_serve_command(&vault, ctx, port).is_none() {
+        return refused(NO_SERVER);
     }
-    refused(NO_SERVER)
+    // A server could start, so the saved state stops it: a server of the
+    // other kind that cannot be proven ours, or a damaged record. Nothing
+    // is written yet.
+    refused(SAVED_SERVER)
 }
 
 /// `Path.as_uri` for an absolute POSIX path: every byte but the unreserved
@@ -199,9 +214,12 @@ fn open_report(ctx: &Ctx, wanted: &str) -> Option<Outcome> {
     use crate::registry::Json;
     let terms = ctx.say_terms()?;
     let say = |text: String, code| outcome(super::say_text(&text, &terms), code);
-    serve_port(&Context::from_env().ok()?)?;
+    let port = serve_port(&Context::from_env().ok()?);
     let root = super::unowned::shown_root(ctx)?;
-    let pages = super::unowned::summaries(&super::unowned::reports_folder(ctx))?;
+    let pages = super::unowned::summaries(&super::unowned::reports_folder(ctx));
+    let (Some(_), Some(pages)) = (port, pages) else {
+        return refused(UNREADABLE_PAGES);
+    };
     // `report.resolve`: `latest`, a page id, or a run name (its newest page).
     let text = |page: &Json, key: &str| page.get(key).and_then(Json::as_str).map(str::to_owned);
     let found = pages.iter().find(|page| {

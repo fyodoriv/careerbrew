@@ -416,8 +416,8 @@ fn open_and_notify_open_refuse_before_their_first_write() {
         with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/bin/sh");
         let before = std::fs::read(h.data.join("day/web-token.json")).ok();
         if id == "refuse-unreadable" {
-            assert_refused(&h, &["open"], id);
-            assert_refused(&h, &["notify", "open"], id);
+            says(&h, &["open"], "The saved web server");
+            says(&h, &["notify", "open"], "The saved web server");
         } else {
             says(&h, &["open"], "day/web.json names a server");
             says(&h, &["notify", "open"], "day/web.json names a server");
@@ -442,7 +442,7 @@ fn open_and_notify_open_refuse_before_their_first_write() {
     says(&h, &["open"], "No web server can start here");
     assert!(!h.data.join("day/web-token.json").exists());
     // A notification id the store does not hold.
-    assert_refused(&h, &["notify", "open", "n1"], "notify.open id");
+    says(&h, &["notify", "open", "n1"], "no notification n1");
 }
 
 /// A broken setup: one sentence, exit 2, nothing more.
@@ -1451,7 +1451,7 @@ fn notify_open_with_an_id_marks_it_read_and_opens_its_view() {
     let state = h.data.join("day/notifications.json");
     let before = std::fs::read(&state).unwrap();
 
-    assert_refused_unwritten(&h, &["notify", "open", "n2"], "unknown id");
+    says(&h, &["notify", "open", "n2"], "no notification n2");
     assert_eq!(std::fs::read(&state).unwrap(), before);
 
     // Made here: the refusal check above restores the home folder.

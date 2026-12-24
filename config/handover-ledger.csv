@@ -207,7 +207,8 @@ notify.act;notify.list;notify.status;notify.check,"Plugin notification settings 
 notify.list;notify.status;notify.check,Notification settings or queue output outside native support,crates/cbcli/src/steps/rust14.rs::notify_list;crates/cbcli/src/steps/rust14.rs::notify_status;crates/cbcli/src/steps/rust14.rs::notify_check,normal,done,#1901
 open;notify.open;serve,"Expired server state, occupied port or missing interpreter when starting the web app",crates/cbcli/src/steps/rust28a.rs::start_url;crates/cbcli/src/steps/rust28a.rs::checkout_python,state,done,#1939
 open,"A saved run page in a data folder whose path needs URL escaping",crates/cbcli/src/steps/rust28a.rs::open_report;crates/cbcli/src/steps/rust28a.rs::file_uri,normal,done,#1939
-open;notify.open;serve,"Python server selection, saved report pages or browser launches outside the native view starter",crates/cbcli/src/steps/rust28a.rs::run;crates/cbcli/src/steps/rust28a.rs::start_url;crates/cbcli/src/steps/rust28a.rs::wanted_kind,normal,port,#1835
+open;notify.open;serve,"Python server selection, saved report pages or browser launches outside the native view starter",crates/cbcli/src/steps/rust28a.rs::run;crates/cbcli/src/steps/rust28a.rs::start_url;crates/cbcli/src/steps/rust28a.rs::wanted_kind,normal,done,#1939
+notify.open,"A notification id that the queue does not hold",crates/cbcli/src/steps/rust14.rs::unknown_notification,normal,done,#1939
 open;start;changes,Changed cached source set or plan requiring refresh before the next view,crates/cbcli/src/steps/rust29f_refresh.rs::plan,normal,port,#1835
 ops.run;ops.mode;ops.install;ops.status,Career-ops command execution and configuration outside the native adapter,crates/cbcli/src/steps/rust19ops.rs::run,normal,port,#1837
 pair.init;pair.join,Existing key or pairing store access prevents saving the pairing,crates/cbcli/src/steps/rust08.rs::pair_init;crates/cbcli/src/steps/rust08.rs::pair_join,state,done,#1903
@@ -389,6 +390,8 @@ checkup,"The Python in .venv is built for another CPU, so delete .venv, run `uv 
 checkup,"A plugin checkup command is not found, so install it or remove that step from the plugin, then run `careerbrew checkup` again.",crates/cbcli/src/steps/rust28a_checkup.rs::run,state,refuse,
 open;notify.open;serve,"No web server can start here, so run `uv sync`, build the web app with `cd web && npm ci && npm run build`, check CAREERBREW_WEB_BIN, and try again.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
 open;notify.open;serve,"day/web.json names a server that has no sign-in token, so stop that server, delete day/web.json and try again.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
+open;notify.open;serve,"The saved web server does not fit your settings or cannot be read, so stop that server, delete day/web.json and try again.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
+open,"A saved run page or the serve_port setting cannot be read, so check out/reports and `careerbrew config`, and try again.",crates/cbcli/src/steps/rust28a.rs::run,rare,refuse,
 start,"This `careerbrew` program was built from another checkout, so run `uv sync` in this checkout and run `careerbrew start` again.",crates/cbcli/src/steps/rust28a_start.rs::start,state,refuse,
 telemetry.status;telemetry.on,"Telemetry cannot read its files here, so check machine.yaml, settings.yaml and telemetry.json, then run the command again.",crates/cbcli/src/steps/rust24.rs::telemetry_status,rare,refuse,
 telemetry.send,"Telemetry cannot read its files here, so check machine.yaml, settings.yaml and telemetry.json, then run the command again.",crates/cbcli/src/steps/rust24.rs::telemetry_send,rare,refuse,
