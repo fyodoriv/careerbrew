@@ -4000,7 +4000,7 @@
       },
       "start": "0b0033c39f3fd319712460581e1c1c5e883c1e3cc589d32733d0142f9dcc37c0"
     },
-    "setup/learn_replay_start_without_a_project_python_stops_first#0": {
+    "setup/learn_replay_start_takes_the_checkouts_python_or_stops_first#0": {
       "answer": {
         "files": {
           ".plaintext": {
