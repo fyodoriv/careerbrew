@@ -492,6 +492,47 @@ fn mapping<'a>(body: &'a [(String, J)], name: &str) -> ApiResult<&'a [(String, J
     }
 }
 
+/// Check the outgoing search words before any source reader can start.
+pub(crate) fn query_refusal(ctx: &Context, body: &[(String, J)]) -> Option<Failure> {
+    let from = text(body, "from", "");
+    let to = text(body, "to", "");
+    let country = text(body, "country", "CA").to_uppercase();
+    let place = text(body, "place", "any").to_lowercase();
+    if from.trim().is_empty()
+        || to.trim().is_empty()
+        || rules::country(&country).is_none()
+        || !rules::PLACES.contains(&place.as_str())
+        || input_edits(mapping(body, "me").ok()?).is_err()
+    {
+        return None;
+    }
+    let words = search_meanings(body).ok()?;
+    let terms = careerbrew_feed::sources::redaction_terms(&ctx.root).ok()?;
+    let search = std::iter::once(from)
+        .chain(std::iter::once(to))
+        .chain(words)
+        .collect::<Vec<_>>()
+        .join("\n");
+    careerbrew_policy::assert_clean(
+        &careerbrew_policy::Rules::python(),
+        &search,
+        "a public job search",
+        &terms,
+    )
+    .err()
+    .map(|_| refuse("blocked: the public job search contains a sensitive term"))
+}
+
+fn search_meanings(body: &[(String, J)]) -> ApiResult<Vec<String>> {
+    Ok(match field(body, "meanings").filter(|v| truthy(v)) {
+        Some(J::List(items)) => items.iter().map(py_text).collect(),
+        Some(J::Obj(items)) => items.iter().map(|(key, _)| key.clone()).collect(),
+        Some(J::Str(items)) => items.chars().map(|c| c.to_string()).collect(),
+        Some(_) => return Err(bad_input("meanings must be iterable", true)),
+        None => Vec::new(),
+    })
+}
+
 pub fn check(ctx: &Context, python: &Path, body: &[(String, J)]) -> ApiResult<J> {
     let edits = input_edits(mapping(body, "me")?)?;
     let from = text(body, "from", "");
@@ -517,13 +558,7 @@ pub fn check(ctx: &Context, python: &Path, body: &[(String, J)]) -> ApiResult<J>
     if from.trim().is_empty() || to.trim().is_empty() {
         return Err(refuse("name both professions"));
     }
-    let meanings: Vec<_> = match field(body, "meanings").filter(|v| truthy(v)) {
-        Some(J::List(items)) => items.iter().map(py_text).collect(),
-        Some(J::Obj(items)) => items.iter().map(|(key, _)| key.clone()).collect(),
-        Some(J::Str(items)) => items.chars().map(|c| c.to_string()).collect(),
-        Some(_) => return Err(bad_input("meanings must be iterable", true)),
-        None => Vec::new(),
-    };
+    let meanings = search_meanings(body)?;
     let fresh = field(body, "fresh").is_some_and(truthy);
     // Only public search fields cross this boundary. No private report or input
     // values are in the request or in the reader's response.

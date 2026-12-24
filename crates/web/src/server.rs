@@ -1063,8 +1063,11 @@ impl State {
             crate::profession::PATH
                 if parsed.get("action").and_then(serde_json::Value::as_str) == Some("check") =>
             {
-                let python = self.on_demand.get().map(Backend::python)?;
                 let fields = crate::profession::request_fields(body).ok()?;
+                if let Some(error) = crate::profession::query_refusal(&self.ctx, &fields) {
+                    return Some(Err((error.status, error.message)));
+                }
+                let python = self.on_demand.get().map(Backend::python)?;
                 Some(
                     crate::profession::check(&self.ctx, python, &fields).map_err(|error| {
                         if let Some(class) = error.class {

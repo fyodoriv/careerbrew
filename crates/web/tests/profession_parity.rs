@@ -498,6 +498,37 @@ fn the_python_source_reader_refuses_a_sensitive_term_without_echoing_it() {
 }
 
 #[test]
+fn the_native_front_rejects_sensitive_questions_before_the_public_reader() {
+    let _env = ENV.lock().unwrap_or_else(|error| error.into_inner());
+    let (tmp, data, ctx, reader, packet) = fixture();
+    let term = "syntheticpostingcanary";
+    write(&data, "sensitive-terms.txt", term);
+    let no_reader = State::new(ctx, PORT, Some(TOKEN.into()), "web/dist".into());
+    let mut request = packet["cases"][2]["request"].clone();
+    request["meanings"] = json!([format!("Synthetic role={term}")]);
+    let expected = (
+        400,
+        "{\"error\": \"blocked: the public job search contains a sensitive term\"}".to_owned(),
+    );
+    assert_eq!(ask(&reader, "POST", Some(&request)), expected);
+    assert_eq!(ask(&no_reader, "POST", Some(&request)), expected);
+    let python = std::process::Command::new(python())
+        .args(["-c", "import json, sys; from careerbrew import server; \ntry: server.post(sys.argv[1], json.loads(sys.argv[2]))\nexcept server.ApiError as error: print(json.dumps([error.status, str(error)]))", ROUTE, &request.to_string()])
+        .env("CAREERBREW_NATIVE", "off")
+        .env("PYTHONPATH", Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src"))
+        .output()
+        .unwrap();
+    assert!(python.status.success());
+    let python: Value = serde_json::from_slice(&python.stdout).unwrap();
+    assert_eq!(python[0], expected.0);
+    assert!(python[1].as_str().unwrap().contains("a public job search"));
+    assert!(!python[1].as_str().unwrap().contains(term));
+    assert!(!tmp.path().join("request").exists());
+    assert!(!data.join("jobs/profession.yaml").exists());
+    assert!(!data.join(packet["path"].as_str().unwrap()).exists());
+}
+
+#[test]
 fn a_wrong_key_emits_both_profession_error_events() {
     let _env = ENV.lock().unwrap_or_else(|error| error.into_inner());
     let (_tmp, data, ctx, front, packet) = fixture();
