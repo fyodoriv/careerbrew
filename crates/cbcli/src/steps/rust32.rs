@@ -117,7 +117,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 Some(day) => match day.parse::<NaiveDate>() {
                     Ok(day) => day,
                     Err(_) => {
-                        return Some(recovery("--at takes a date like 2026-05-04 (breaks US-138)"))
+                        return Some(recovery(
+                            "--at takes a date like 2026-05-04 (breaks US-138)",
+                        ))
                     }
                 },
                 None => today,

@@ -3948,7 +3948,10 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
             line.push_str(&format!("  calendar error {}\n", error.as_str()?));
         }
         for row in &due {
-            line.push_str(&format!("  {}\n", careerbrew_projects::checks::due_line(row)));
+            line.push_str(&format!(
+                "  {}\n",
+                careerbrew_projects::checks::due_line(row)
+            ));
         }
         // The page, its terms and its time, checked before the first write.
         let root = ctx.root.as_path();
@@ -4039,7 +4042,10 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         focus(free)
     );
     for row in &due {
-        line.push_str(&format!("  {}\n", careerbrew_projects::checks::due_line(row)));
+        line.push_str(&format!(
+            "  {}\n",
+            careerbrew_projects::checks::due_line(row)
+        ));
     }
     Some(plan_output(ctx, started, line))
 }
@@ -4063,7 +4069,9 @@ fn with_checks(record: Canon, due: &[careerbrew_projects::checks::Row]) -> Optio
         let rows: Vec<serde_json::Value> = due.iter().map(|row| row.json(false)).collect();
         let at = pairs
             .iter()
-            .position(|(key, _)| matches!(key, Canon::Str(key) if key.as_str() > "recurring_checks"))
+            .position(
+                |(key, _)| matches!(key, Canon::Str(key) if key.as_str() > "recurring_checks"),
+            )
             .unwrap_or(pairs.len());
         pairs.insert(
             at,
