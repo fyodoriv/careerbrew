@@ -106,7 +106,10 @@ fn open(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Prepare the error path before starting a child. Reading terms after
     // the wait could fail and send a second start to Python.
     let terms = ctx.say_terms()?;
-    let (port, url) = match started(ctx, &view)? {
+    let Some(start) = started(ctx, &view) else {
+        return cannot_start(ctx);
+    };
+    let (port, url) = match start {
         Ok(found) => found,
         Err(why) => {
             // Python marks the notification read before it finds the port held.
@@ -132,6 +135,46 @@ fn open(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let line = format!("opened the web app in your browser: http://127.0.0.1:{port}/#/{shown}");
     let shown = careerbrew_policy::outputs::redact(&line, &terms);
     outcome(format!("{shown}\n"), 0)
+}
+
+const NO_SERVER: &str = "No web server can start here, so run `uv sync`, build the web app with `cd web && npm ci && npm run build`, check CAREERBREW_WEB_BIN, and try again.";
+const STALE_STATE: &str = "day/web.json names a server that has no sign-in token, so stop that server, delete day/web.json and try again.";
+
+fn refused(why: &str) -> Option<Outcome> {
+    Some(Outcome {
+        stdout: format!("error: {why}\n"),
+        stderr: String::new(),
+        code: 2,
+        emit_event: false,
+    })
+}
+
+/// No server can be reused or started and Python cannot do it either: say
+/// what to fix. None leaves a `web_server: python` start to Python.
+fn cannot_start(ctx: &Ctx) -> Option<Outcome> {
+    let vault = Context::from_env().ok()?;
+    if vault.root != ctx.root {
+        return None;
+    }
+    let port = u16::try_from(serve_port(&vault)?).ok()?;
+    let state = vault
+        .store()
+        .read_json(
+            &ctx.root.join("day/web.json"),
+            Canon::Map(Vec::new()),
+            false,
+        )
+        .ok()?;
+    let tracked = !matches!(field(&state, "port"), None | Some(Canon::Null))
+        || field(&state, "token").is_some();
+    if tracked && std::fs::symlink_metadata(token::web_token_path(&ctx.root)).is_err() {
+        return refused(STALE_STATE);
+    }
+    token::settings(&vault)?;
+    if background_serve_command(&vault, ctx, port).is_some() {
+        return None;
+    }
+    refused(NO_SERVER)
 }
 
 /// `careerbrew open --report R`: the run page through the web app when it is
@@ -811,7 +854,7 @@ fn cannot_serve(port: i64, ctx: &Ctx) -> Option<Outcome> {
     let vault = Context::from_env().ok()?;
     let wanted = vault.root == ctx.root && rust_server(&token::settings(&vault)?)?;
     if !wanted {
-        return None;
+        return python().is_none().then(|| refused(NO_SERVER)).flatten();
     }
     if !checkout_root()?.join("web/dist/index.html").is_file() {
         return outcome(
@@ -819,9 +862,10 @@ fn cannot_serve(port: i64, ctx: &Ctx) -> Option<Outcome> {
             1,
         );
     }
-    server::bind(u16::try_from(port).ok()?)
-        .is_err()
-        .then_some(())?;
+    if server::bind(u16::try_from(port).ok()?).is_ok() {
+        // The port is free: a named front or the interpreter is missing.
+        return refused(NO_SERVER);
+    }
     outcome(
         format!("port {port} is taken by another program (fix: stop it, or careerbrew config set serve_port <free port>)\n"),
         1,

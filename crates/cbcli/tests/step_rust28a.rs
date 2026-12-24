@@ -414,8 +414,13 @@ fn open_and_notify_open_refuse_before_their_first_write() {
             files,
         });
         let before = std::fs::read(h.data.join("day/web-token.json")).ok();
-        assert_refused(&h, &["open"], id);
-        assert_refused(&h, &["notify", "open"], id);
+        if id == "refuse-unreadable" {
+            assert_refused(&h, &["open"], id);
+            assert_refused(&h, &["notify", "open"], id);
+        } else {
+            says(&h, &["open"], "day/web.json names a server");
+            says(&h, &["notify", "open"], "day/web.json names a server");
+        }
         assert_eq!(
             std::fs::read(h.data.join("day/web-token.json")).ok(),
             before
@@ -433,10 +438,25 @@ fn open_and_notify_open_refuse_before_their_first_write() {
         "CAREERBREW_NATIVE_PYTHON",
         missing.to_str().unwrap(),
     );
-    assert_refused(&h, &["open"], "open with no python");
+    says(&h, &["open"], "No web server can start here");
     assert!(!h.data.join("day/web-token.json").exists());
     // A notification id the store does not hold.
-    assert_refused(&h, &["notify", "open", "n1"], "notify.open id");
+    says(
+        &h,
+        &["notify", "open", "n1"],
+        "No web server can start here",
+    );
+}
+
+/// A broken setup: one sentence, exit 2, nothing more.
+fn says(h: &Home, args: &[&str], want: &str) {
+    let out = observe(h, args, &Side::Native);
+    assert_eq!(out.code, Some(2), "{args:?}: {}", out.stdout);
+    assert!(
+        out.stdout.starts_with(&format!("error: {want}")),
+        "{args:?}: {}",
+        out.stdout
+    );
 }
 
 #[test]
@@ -1562,7 +1582,7 @@ fn notify_open_starts_once_when_the_front_stops_during_its_start() {
 }
 
 /// A tracked server that listens and never answers, with an expired token: with
-/// no web program the command hands over before the renewal; with one it ends
+/// no web program the command says so before the renewal; with one it ends
 /// with an error, never a hand-over after the write.
 #[test]
 fn open_never_hands_over_after_it_renews_the_token() {
@@ -1600,7 +1620,13 @@ fn open_never_hands_over_after_it_renews_the_token() {
             );
             assert!(renewed);
         } else {
-            assert_eq!(out.code, Some(64), "{}", out.stdout);
+            assert_eq!(out.code, Some(2), "{}", out.stdout);
+            assert!(
+                out.stdout
+                    .starts_with("error: No web server can start here"),
+                "{}",
+                out.stdout
+            );
             assert!(!renewed);
         }
     }
@@ -1624,9 +1650,46 @@ fn open_keeps_an_expired_token_when_no_server_can_start() {
     std::fs::create_dir_all(h.data.join("day")).unwrap();
     std::fs::write(&file, old).unwrap();
     let out = run(&h, &browser, &["open"], true);
-    assert_eq!(out.code, Some(64), "{}", out.stdout);
-    assert!(out.stdout.is_empty() && out.links.is_empty());
+    assert_eq!(out.code, Some(2), "{}", out.stdout);
+    assert!(
+        out.stdout
+            .starts_with("error: No web server can start here"),
+        "{}",
+        out.stdout
+    );
+    assert!(out.links.is_empty());
     assert_eq!(std::fs::read_to_string(&file).unwrap(), old);
+    // A tracked server with no token is stale state, not a hand-over.
+    std::fs::remove_file(&file).unwrap();
+    std::fs::write(h.data.join("day/web.json"), r#"{"port":1,"pid":1}"#).unwrap();
+    let out = run(&h, &browser, &["open"], true);
+    assert_eq!(out.code, Some(2), "{}", out.stdout);
+    assert!(
+        out.stdout.starts_with("error: day/web.json names a server"),
+        "{}",
+        out.stdout
+    );
+    assert!(!file.exists());
+}
+
+/// `web_server: python` and no interpreter: one sentence, no start.
+#[test]
+fn serve_without_an_interpreter_says_what_to_do() {
+    let mut h = rust_home(
+        "rust28a-no-interpreter",
+        vec![("settings.yaml", "web_server: python\n"), PLAIN],
+    );
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+    let mut cmd = Command::new(BIN);
+    cmd.args(["serve", "--port", "0"]);
+    base(&mut cmd, &h);
+    let out = cmd.output().unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    let said = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        said.starts_with("error: No web server can start here"),
+        "{said}"
+    );
 }
 
 /// and without a running server, and the link carries the new one.
