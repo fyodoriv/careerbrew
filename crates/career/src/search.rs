@@ -599,6 +599,156 @@ pub fn tutor_blank(root: &Path) -> Option<()> {
     Some(())
 }
 
+/// The practice history `search.compute()` reads beside the hour log.
+#[derive(Default)]
+pub struct Practice {
+    /// `(source, day, hours)` of each timed row, in `hour_rows` order.
+    timed: Vec<(&'static str, i64, f64)>,
+    drills: Vec<(i64, f64)>,
+    reviews: Vec<(i64, f64)>,
+}
+
+const TIMED: [(&str, &str); 4] = [
+    ("cards", "tutor/card-reviews.jsonl"),
+    ("drills", "tutor/attempts.jsonl"),
+    ("exercises", "tutor/exercise-attempts.jsonl"),
+    ("lessons", "teach/steps.jsonl"),
+];
+
+/// `float(row.get("score") or 0)`.
+fn score(value: Option<&Canon>) -> Option<f64> {
+    match value {
+        None | Some(Canon::Null) | Some(Canon::Bool(false)) => Some(0.0),
+        Some(Canon::Bool(true)) => Some(1.0),
+        Some(Canon::Int(n)) => n.to_string().parse().ok(),
+        Some(Canon::Float(x)) if x.is_finite() => Some(*x),
+        _ => None,
+    }
+}
+
+/// `cards.all_cards()`: the ids of every private and public card.
+fn known_cards(io: &Io, public: &Path) -> Option<Vec<String>> {
+    let mut known = Vec::new();
+    let mut mine = Vec::new();
+    let folder = io.root.join("tutor").join("decks");
+    let mut files = Vec::new();
+    if folder.is_dir() {
+        for entry in std::fs::read_dir(&folder).ok()? {
+            let path = entry.ok()?.path();
+            if path.extension().is_some_and(|ext| ext == "yaml") {
+                files.push(path);
+            }
+        }
+    }
+    files.sort();
+    for file in files {
+        let deck = match io.store().read_yaml(&file, Canon::Null, true).ok()? {
+            Canon::Null => continue,
+            Canon::Map(deck) => deck,
+            _ => return None,
+        };
+        let cards = match get(&deck, "cards") {
+            None => continue,
+            Some(Canon::List(cards)) => cards,
+            _ => return None,
+        };
+        for card in cards {
+            let Canon::Map(card) = card else { return None };
+            let (Some(Canon::Str(id)), Some(Canon::Str(question))) =
+                (get(card, "id"), get(card, "question"))
+            else {
+                return None;
+            };
+            known.push(id.clone());
+            mine.push(careerbrew_tutor::public::qhash(question));
+        }
+    }
+    for card in careerbrew_tutor::public::load(public).ok()? {
+        let question = card.get("question")?.as_str()?;
+        let shared = mine.contains(&careerbrew_tutor::public::qhash(question))
+            || card
+                .get("match")
+                .and_then(|m| m.as_array())
+                .is_some_and(|m| {
+                    m.iter()
+                        .filter_map(|h| h.as_str())
+                        .any(|h| mine.iter().any(|own| own == h))
+                });
+        if !shared {
+            known.push(card.get("id")?.as_str()?.to_owned());
+        }
+    }
+    Some(known)
+}
+
+/// None: a practice file cannot be read, or a row has a shape Python would
+/// stop on. `public` is the public card folder.
+pub fn practice(io: &Io, public: &Path) -> Option<Practice> {
+    let mut out = Practice::default();
+    let mut known: Option<Vec<String>> = None;
+    for (source, file) in TIMED {
+        let path = io.root.join(file);
+        if !path.exists() {
+            continue;
+        }
+        for row in io.read_jsonl(&path)? {
+            let Canon::Map(row) = row else { return None };
+            if source == "lessons"
+                && !matches!(get(&row, "kind"), Some(Canon::Str(k)) if k == "lesson")
+            {
+                continue;
+            }
+            let day = local_day(&io.root, get(&row, "at"))?;
+            let seconds = match get(&row, "seconds") {
+                Some(Canon::Int(n)) => n.to_string().parse::<f64>().ok(),
+                Some(Canon::Float(x)) => Some(*x),
+                _ => None,
+            };
+            if let (Some(day), Some(sec)) = (day, seconds) {
+                if sec > 0.0 && sec <= 14_400.0 {
+                    out.timed.push((source, day, sec / 3600.0));
+                }
+            }
+            let Some(day) = day else { continue };
+            if source == "drills" {
+                out.drills.push((day, score(get(&row, "score"))?));
+            }
+            if source == "cards" {
+                let Some(Canon::Str(rating)) = get(&row, "rating") else {
+                    return None;
+                };
+                let card = match get(&row, "card") {
+                    Some(Canon::Str(card)) => Some(card.clone()),
+                    Some(Canon::List(_) | Canon::Map(_)) => return None,
+                    _ => None,
+                };
+                if known.is_none() {
+                    known = Some(known_cards(io, public)?);
+                }
+                if card.is_some_and(|card| known.as_ref().is_some_and(|k| k.contains(&card))) {
+                    out.reviews
+                        .push((day, f64::from(u8::from(rating != "again"))));
+                }
+            }
+        }
+    }
+    Some(out)
+}
+
+/// `_practice(rows, key, end, days)`.
+fn practiced(rows: &[(i64, f64)], end: i64, days: i64) -> (Option<f64>, i64) {
+    let scores: Vec<f64> = rows
+        .iter()
+        .filter(|(day, _)| end - days < *day && *day <= end)
+        .map(|(_, value)| *value)
+        .collect();
+    if scores.is_empty() {
+        return (None, 0);
+    }
+    let mean = scores.iter().sum::<f64>() / scores.len() as f64;
+    (Some(py_round(mean, 3)), scores.len() as i64)
+}
+
 /// A folder with a saved job-switch plan: its target comes from
 /// `center.switch`, which stays Python.
 pub fn switch_blank(root: &Path) -> Option<()> {
@@ -640,24 +790,34 @@ pub fn pct(value: f64, base: f64) -> f64 {
     }
 }
 
-/// `search.compute()` with empty tutor clocks.
-pub fn compute(io: &Io) -> Option<J> {
-    tutor_blank(&io.root)?;
+/// `search.compute()`.
+pub fn compute(io: &Io, public: &Path) -> Option<J> {
+    let practice = practice(io, public)?;
     switch_blank(&io.root)?;
     tracker_blank(&io.root)?;
-    compute_with_applications(io, applications(io)?)
+    compute_with_applications(io, applications(io)?, &practice)
 }
 
-pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>) -> Option<J> {
+pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>, practice: &Practice) -> Option<J> {
     let s = settings(io)?;
     let today = today(&io.root)?;
     let logs = log_rows(io)?;
     let since = started(&s, &logs, today);
-    let rows: Vec<(i64, f64)> = logs
+    let mut rows: Vec<(i64, f64)> = logs
         .iter()
         .filter_map(|r| Some((r.day?, r.hours)))
         .filter(|(d, _)| *d >= since && *d <= today)
         .collect();
+    let logged = sum_round(rows.iter().map(|r| r.1), 2);
+    let timed: Vec<&(&str, i64, f64)> = practice
+        .timed
+        .iter()
+        .filter(|(_, day, _)| since <= *day && *day <= today)
+        .collect();
+    rows.extend(timed.iter().map(|(_, day, hours)| (*day, *hours)));
+    let source = |name: &str| sum_round(timed.iter().filter(|t| t.0 == name).map(|t| t.2), 2);
+    let (drill, drills) = practiced(&practice.drills, today, 14);
+    let (recall, reviewed) = practiced(&practice.reviews, today, 30);
     let total = sum_round(rows.iter().map(|r| r.1), 2);
     let week = sum_round(rows.iter().filter(|r| r.0 > today - 7).map(|r| r.1), 2);
     let before = today + 1;
@@ -710,8 +870,8 @@ pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>) -> Option<J> {
         ("applied-to-screen", J::Float(ratio(f[1], f[0]))),
         ("screen-to-onsite", J::Float(ratio(f[2], f[1]))),
         ("onsite-to-offer", J::Float(ratio(f[3], f[2]))),
-        ("drill-score", J::Float(0.0)),
-        ("card-retention", J::Float(0.0)),
+        ("drill-score", J::Float(drill.unwrap_or(0.0))),
+        ("card-retention", J::Float(recall.unwrap_or(0.0))),
     ]);
     let (bh, bw) = (s.baseline_hours, s.baseline_weeks);
     let has_offer = offer_day.is_some();
@@ -796,17 +956,34 @@ pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>) -> Option<J> {
         ("drill-score", None, 0.7, 0.3, "low-drill-score"),
         ("card-retention", None, 0.8, 0.6, "low-card-retention"),
     ] {
-        let base = index
-            .filter(|&i| prior[i] > 0)
-            .map_or(J::Null, |i| J::Float(ratio(prior[i + 1], prior[i])));
+        let day_before = since - 1;
+        let seen = match name {
+            "drill-score" => Some((practiced(&practice.drills, day_before, 14).0, drills, drill)),
+            "card-retention" => Some((
+                practiced(&practice.reviews, day_before, 30).0,
+                reviewed,
+                recall,
+            )),
+            _ => None,
+        };
+        let base = match seen {
+            Some((history, _, _)) => history.map_or(J::Null, J::Float),
+            None => index
+                .filter(|&i| prior[i] > 0)
+                .map_or(J::Null, |i| J::Float(ratio(prior[i + 1], prior[i]))),
+        };
         let mut measure = comparison(base, target, pivot, id);
         if let J::Map(fields) = &mut measure {
-            fields.push(("samples".into(), J::Int(index.map_or(0, |i| f[i]))));
+            let samples = seen.map_or_else(|| index.map_or(0, |i| f[i]), |s| s.1);
+            fields.push(("samples".into(), J::Int(samples)));
         }
         comparisons.push((name, measure));
         if id != "few-screens" {
-            let crossed =
-                n_weeks >= 6 && index.is_some_and(|i| f[i] > 0 && ratio(f[i + 1], f[i]) < pivot);
+            let value = match seen {
+                Some((_, samples, value)) => (samples > 0).then(|| value.unwrap_or(0.0)),
+                None => index.filter(|&i| f[i] > 0).map(|i| ratio(f[i + 1], f[i])),
+            };
+            let crossed = n_weeks >= 6 && value.is_some_and(|value| value < pivot);
             any |= crossed;
             lines.push(J::map(vec![
                 ("id", J::str(id)),
@@ -896,11 +1073,11 @@ pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>) -> Option<J> {
         (
             "sources",
             J::map(vec![
-                ("log", total.clone()),
-                ("cards", J::Int(0)),
-                ("drills", J::Int(0)),
-                ("exercises", J::Int(0)),
-                ("lessons", J::Int(0)),
+                ("log", logged),
+                ("cards", source("cards")),
+                ("drills", source("drills")),
+                ("exercises", source("exercises")),
+                ("lessons", source("lessons")),
             ]),
         ),
         ("weeks", J::List(weeks)),

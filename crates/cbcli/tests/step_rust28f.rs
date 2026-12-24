@@ -353,24 +353,86 @@ fn plan_matches_python() {
     refused(&tight, &["jobs", "plan", "--json"], "plan over the cap");
 }
 
+/// Drills, cards, exercises and lessons add hours, scores and recall.
+const DRILLS: (&str, &str) = (
+    "tutor/attempts.jsonl",
+    "{\"at\": \"2026-11-25T09:00:00+00:00\", \"score\": 0.2, \"seconds\": 1800}\n\
+     {\"at\": \"2026-11-28T09:00:00Z\", \"score\": 0.5, \"seconds\": 600}\n\
+     {\"at\": \"2026-11-01T09:00:00\", \"score\": 1, \"seconds\": 20000}\n\
+     {\"at\": \"2026-10-12T09:00:00+00:00\", \"score\": 0.9, \"seconds\": 450.5}\n\
+     {\"at\": \"2026-11-29T09:00:00+00:00\"}\n\
+     {\"score\": 0.8, \"seconds\": 60}\n",
+);
+const DECK: (&str, &str) = (
+    "tutor/decks/synthetic.yaml",
+    "cards:\n- id: syn-1\n  question: What is a synthetic canary?\n  answer: A made-up value.\n",
+);
+const REVIEWS: (&str, &str) = (
+    "tutor/card-reviews.jsonl",
+    "{\"card\": \"syn-1\", \"at\": \"2026-11-20T09:00:00+00:00\", \"rating\": \"good\", \"seconds\": 40}\n\
+     {\"card\": \"syn-1\", \"at\": \"2026-11-22T09:00:00+00:00\", \"rating\": \"again\", \"seconds\": 75}\n\
+     {\"card\": \"gone\", \"at\": \"2026-11-22T09:00:00+00:00\", \"rating\": \"again\", \"seconds\": 30}\n\
+     {\"card\": \"syn-1\", \"at\": \"2026-10-09T09:00:00+00:00\", \"rating\": \"hard\"}\n",
+);
+const EXERCISES: (&str, &str) = (
+    "tutor/exercise-attempts.jsonl",
+    "{\"exercise\": \"two-sum\", \"at\": \"2026-11-27T09:00:00+00:00\", \"seconds\": 900}\n",
+);
+const LESSONS: (&str, &str) = (
+    "teach/steps.jsonl",
+    "{\"kind\": \"lesson\", \"at\": \"2026-11-26T09:00:00+00:00\", \"seconds\": 1200}\n\
+     {\"kind\": \"card\", \"at\": \"2026-11-26T09:00:00+00:00\", \"seconds\": 1200}\n",
+);
+
 #[test]
-fn tutor_data_and_odd_rows_refuse() {
+fn practice_history_matches_python() {
     strict(NOW);
-    let tutor = home(
-        "rust28f-tutor",
-        &[ZONE, PLAIN, SETTINGS, ("tutor/attempts.jsonl", "")],
+    let h = home(
+        "rust28f-practice",
+        &[
+            ZONE, PLAIN, SETTINGS, HOURS, APPS, DRILLS, DECK, REVIEWS, EXERCISES, LESSONS,
+        ],
     );
-    refused(&tutor, &["jobs", "metric", "drill-score"], "metric tutor");
-    refused(&tutor, &["jobs", "week", "--json"], "week tutor");
-    let lessons = home(
-        "rust28f-lessons",
-        &[ZONE, PLAIN, SETTINGS, ("teach/steps.jsonl", "")],
+    every_metric(&h, "practice");
+    same(&h, &["jobs", "week", "--json"], "practice week json");
+    same(&h, &["jobs", "week"], "practice week page");
+    let empty = home(
+        "rust28f-practice-empty",
+        &[
+            ZONE,
+            PLAIN,
+            SETTINGS,
+            ("tutor/attempts.jsonl", ""),
+            ("teach/steps.jsonl", ""),
+        ],
     );
-    refused(
-        &lessons,
-        &["jobs", "metric", "hours-week"],
-        "metric lesson clock",
+    every_metric(&empty, "empty practice");
+    same(&empty, &["jobs", "week", "--json"], "empty practice week");
+}
+
+#[test]
+fn damaged_practice_and_odd_rows_refuse() {
+    strict(NOW);
+    let damaged = home(
+        "rust28f-practice-damaged",
+        &[
+            ZONE,
+            PLAIN,
+            SETTINGS,
+            (
+                "tutor/attempts.jsonl",
+                "{\"at\": \"2026-11-28T09:00:00+00:00\", \"score\": \"high\"}\n",
+            ),
+        ],
     );
+    for args in [
+        &["jobs", "metric", "drill-score"][..],
+        &["jobs", "week", "--json"],
+    ] {
+        let got = observe(&damaged, args, &Side::Native);
+        assert_eq!(got.code, Some(2), "{args:?}");
+        assert!(got.stdout.is_empty() && got.events.is_empty(), "{args:?}");
+    }
     let odd = home(
         "rust28f-odd",
         &[

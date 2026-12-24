@@ -53,7 +53,7 @@ pub fn build(ctx: &Context, knowledge: Option<&Path>) -> Option<J> {
     let picks = or_map(Some(&chosen))?;
     let apps = applications(&source, &files, &picks)?;
     let metrics = search::application_metrics(root, &apps)?;
-    let data = search::compute_with_applications(&source, metrics)?;
+    let data = search::compute_with_applications(&source, metrics, &search::Practice::default())?;
     let latest = latest_stages(&apps)?;
     let plan = current_strategy(
         &source,

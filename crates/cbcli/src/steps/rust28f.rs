@@ -40,8 +40,8 @@ use super::{run_page, Ctx};
 use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_career::search::{
-    civil, compute, dumps, float_repr, fmt_g, pct, py_day, settings, switch_blank, today, Io,
-    Parsed2, Settings, CAP_HOURS_WEEK, J,
+    civil, compute, dumps, float_repr, fmt_g, pct, practice, py_day, settings, switch_blank, today,
+    Io, Parsed2, Settings, CAP_HOURS_WEEK, J,
 };
 pub(super) use careerbrew_career::stored::py_round;
 use careerbrew_career::when;
@@ -262,6 +262,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     match name {
         "jobs.search-start" => super::said(search_start(args, ctx, &io)?, &terms, super::Said::One),
         "jobs.hours" => super::said(hours(args, ctx, &io)?, &terms, super::Said::One),
+        "jobs.metric" | "jobs.week" if practice(&io, &public_dir()?).is_none() => practice_stop(),
         "jobs.metric" => metric(args, &io, &terms),
         "jobs.week" => week(args, ctx, &io, &terms),
         "jobs.plan" => plan(args, ctx, &io, &terms),
@@ -476,10 +477,31 @@ fn hours(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     ok(line, 0)
 }
 
+/// `public.cards_dir()`: `CAREERBREW_PUBLIC_CARDS` when set and not empty.
+fn public_dir() -> Option<std::path::PathBuf> {
+    match std::env::var("CAREERBREW_PUBLIC_CARDS") {
+        Ok(dir) if !dir.is_empty() => Some(dir.into()),
+        Ok(_) | Err(std::env::VarError::NotPresent) => {
+            Some(super::rust21::repo()?.join("knowledge/cards"))
+        }
+        Err(_) => None,
+    }
+}
+
+/// A damaged drill, card, exercise or teach file: refused before a write.
+fn practice_stop() -> Option<Outcome> {
+    Some(Outcome {
+        stdout: String::new(),
+        stderr: "error: a saved practice file cannot be read; fix it with careerbrew data edit, then run careerbrew doctor\n".into(),
+        code: 2,
+        emit_event: false,
+    })
+}
+
 fn metric(args: &Parsed, io: &Io, terms: &[String]) -> Option<Outcome> {
     let name = args.text("name")?;
     let &(_, unit, what) = METRICS.iter().find(|m| m.0 == name)?;
-    let data = compute(io)?;
+    let data = compute(io, &public_dir()?)?;
     let value = data.get("values")?.get(name)?.num();
     let change = data
         .get("change_pct")?
@@ -779,7 +801,7 @@ fn week_page(data: &J) -> Option<run_page::Run> {
 }
 
 fn week(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> {
-    let data = compute(io)?;
+    let data = compute(io, &public_dir()?)?;
     let (text, page) = if args.flag("json") {
         (dumps(&data, Some(1))? + "\n", None)
     } else {
