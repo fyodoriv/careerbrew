@@ -79,7 +79,10 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "indie.run" => indie_run(ctx).or_else(|| super::rust28b2_indie::usual(args, ctx, &terms)),
         _ => None,
     }?;
-    if result.code == 0 && args.flag("json") && matches!(name, "peer.status" | "day.run") {
+    if result.code == 0
+        && args.flag("json")
+        && matches!(name, "peer.status" | "day.run" | "indie.run")
+    {
         return Some(result);
     }
     let how = if result.code != 0 || args.flag("json") {
