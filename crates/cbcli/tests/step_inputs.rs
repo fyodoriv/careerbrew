@@ -47,14 +47,17 @@ fn masked(stdout: &str) -> String {
 }
 
 /// A sealed home, so the stored record is compared by its length and the
-/// random id does not show.
+/// random id does not show. The answer is recorded with the id masked, so two
+/// recordings are equal.
 fn same_request(home: &Home, args: &[&str]) {
-    let want = oracle::control(home, args);
-    let got = observe(home, args, &Side::Native);
-    assert_eq!(got.code, want.code, "{args:?}: {}", got.stdout);
-    assert_eq!(masked(&got.stdout), masked(&want.stdout), "{args:?}");
-    assert_eq!(got.files, want.files, "{args:?}");
-    assert_eq!(got.events, want.events, "{args:?}");
+    let seen = |side: &Side| {
+        let mut seen = observe(home, args, side);
+        seen.stdout = masked(&seen.stdout);
+        oracle::result(&seen)
+    };
+    let key = oracle::next_case();
+    let want = oracle::answer(&key, oracle::start(home, args), || seen(&Side::Python));
+    assert_eq!(seen(&Side::Native), want, "{args:?}");
 }
 
 #[test]
