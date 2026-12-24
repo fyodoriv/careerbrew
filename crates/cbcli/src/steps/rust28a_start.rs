@@ -1008,9 +1008,8 @@ fn start_loop(
 }
 
 /// `server.start_background()`'s checks before any write: Some(true) when
-/// the first token must be written. None refuses (Python runs it): an
-/// expired token with a tracked server of the other kind, an unreadable token
-/// file, a `web.json` token to adopt, a new token with a tracked port, or an
+/// the first token must be written. None refuses (Python runs it): a switch
+/// of a tracked server to Python's, an unreadable token file, a `web.json` token to adopt, a new token with a tracked port, or an
 /// unavailable launcher for a server that must start.
 pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
     let root = &ctx.root;
@@ -1039,12 +1038,14 @@ pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
     let first = match token::stored_token(vault) {
         Some((tok, created)) => {
             if token::now(vault) >= token::expires(vault, created) {
-                // The start renews it, so no ping can prove the server yet.
-                // A switch of server kind needs that proof: it is Python's,
-                // before any write.
+                // The start renews it, so no ping can prove the server yet:
+                // `running_url` proves it with the new token. Only a switch
+                // to the native server happens here.
                 if sport != 0 && spid != 0 && super::listening_pids(sport).contains(&spid) {
                     let kind = get_pair(&pairs, "kind");
-                    if super::other_server(vault, ctx, kind, sport, spid)? {
+                    if super::other_server(vault, ctx, kind, sport, spid)?
+                        && !super::wanted_native(vault, ctx)?
+                    {
                         return None;
                     }
                     super::background_serve_command(vault, ctx, port16)?;
@@ -1057,10 +1058,7 @@ pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
                 }
                 // Python cannot launch the CLI's own server, so the switch to it
                 // happens here; every other switch is Python's, before any write.
-                let proven = super::wanted_native(vault, ctx)?
-                    && sport == port16
-                    && super::starts_on_a_spare_port(vault, ctx, &tok);
-                return proven.then_some(false);
+                return super::wanted_native(vault, ctx)?.then_some(false);
             }
             false
         }

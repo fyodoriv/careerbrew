@@ -925,7 +925,10 @@ fn open_does_not_reuse_the_server_the_setting_no_longer_names() {
     )
     .unwrap();
     // No interpreter is there to serve `web_server: python`.
-    assert_eq!(run(&h, &browser, &["open"], true).code, Some(2));
+    let refused = run(&h, &browser, &["open"], true);
+    assert_eq!(refused.code, Some(2));
+    let fix = "careerbrew config set web_server native";
+    assert!(refused.stdout.contains(fix), "{}", refused.stdout);
     std::fs::write(&settings, &*setting).unwrap();
     assert_eq!(run(&h, &browser, &["open"], true).code, Some(0));
     assert_eq!(tracked_pid(&h.data), pid);
@@ -1755,4 +1758,44 @@ fn start_names_a_program_from_another_checkout() {
         out.stdout
     );
     assert!(!h.data.join("profile.yaml").exists());
+}
+
+/// An expired token and a new port do not stop the switch to the Rust server.
+#[test]
+fn open_replaces_the_python_server_after_the_token_expired_and_the_port_moved() {
+    let port = free_port();
+    let setting = Box::leak(format!("serve_port: {port}\ntimezone: Etc/UTC\n").into_boxed_str());
+    let mut h = rust_home(
+        "rust28a-replace-expired",
+        vec![("settings.yaml", &*setting), PLAIN, NATIVE_TOKEN],
+    );
+    let child = server::launcher(&h);
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());
+    // `lsof` names the server that holds the port.
+    with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
+    let browser = fake_browser(&h.home);
+    let _python = Server::of(&h);
+    let moved = free_port();
+    let _rust = RustServer(h.data.clone(), moved);
+    assert_eq!(run(&h, &browser, &["open"], true).code, Some(0));
+    let old = tracked_pid(&h.data);
+
+    std::fs::write(
+        h.data.join("settings.yaml"),
+        format!("serve_port: {moved}\ntimezone: Etc/UTC\nweb_server: native\n"),
+    )
+    .unwrap();
+    let path = h.data.join("day/web-token.json");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let mut token: serde_json::Value = serde_json::from_str(&text).unwrap();
+    token["created"] = "2000-01-01T00:00:00+00:00".into();
+    std::fs::write(&path, token.to_string()).unwrap();
+    let again = run(&h, &browser, &["open"], true);
+    assert_eq!(again.code, Some(0), "{}", again.stdout);
+    let new = tracked_pid(&h.data);
+    assert_ne!(new, old);
+    let seen = command_line(&new);
+    assert!(seen.contains("careerbrew-native serve --port"), "{seen}");
+    assert!(std::net::TcpStream::connect(("127.0.0.1", moved)).is_ok());
+    assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_err());
 }

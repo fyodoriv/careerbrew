@@ -150,6 +150,7 @@ fn open(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 const NO_SERVER: &str = "No web server can start here, so run `uv sync`, build the web app with `cd web && npm ci && npm run build`, check CAREERBREW_WEB_BIN, and try again.";
 const SAVED_SERVER: &str = "The saved web server does not fit your settings or cannot be read, so stop that server, delete day/web.json and try again.";
 const UNREADABLE_PAGES: &str = "A saved run page or the serve_port setting cannot be read, so check out/reports and `careerbrew config`, and try again.";
+const NATIVE_SERVER_RUNS: &str = "The native web server still runs and web_server now asks for Python, which careerbrew no longer switches to, so run `careerbrew config set web_server native` and try again.";
 const STALE_STATE: &str = "day/web.json names a server that has no sign-in token, so stop that server, delete day/web.json and try again.";
 
 fn refused(why: &str) -> Option<Outcome> {
@@ -182,7 +183,13 @@ fn cannot_start(ctx: &Ctx) -> Option<Outcome> {
     if tracked && std::fs::symlink_metadata(token::web_token_path(&ctx.root)).is_err() {
         return refused(STALE_STATE);
     }
-    token::settings(&vault)?;
+    let saved = token::settings(&vault)?;
+    if matches!(field(&state, "kind"), Some(Canon::Str(kind)) if kind == "native")
+        && !rust_server(&saved)?
+        && !ctx.team_defaults_present()
+    {
+        return refused(NATIVE_SERVER_RUNS);
+    }
     if background_serve_command(&vault, ctx, port).is_none() {
         return refused(NO_SERVER);
     }
@@ -372,8 +379,27 @@ fn running_url(ctx: &Ctx, view: &str, failed: &mut Option<String>) -> Option<(i6
     // A server of another kind is replaced (#1499).
     let other = answers.is_some() && other_server(&vault, ctx, field(&state, "kind"), sport, spid)?;
     if other {
-        // `web_ready` proved that the new Rust server starts; anything else is Python's.
-        stop_answering(spid, sport, stored.as_deref()?)?;
+        // `server.start_background`: nothing stops until the new server can
+        // take the port and has started on a spare one (#1499).
+        let tok = stored.as_deref()?;
+        let port16 = u16::try_from(port).ok()?;
+        let holders = listening_pids(port16);
+        if holders.iter().any(|pid| *pid != spid && !runs_serve(*pid))
+            || (port16 != sport && holders.is_empty() && server::bind(port16).is_err())
+        {
+            *failed = Some(format!(
+                "port {port} is taken, so the web app stays on port {sport} (fix: careerbrew config set serve_port <free port>)"
+            ));
+            return None;
+        }
+        if !starts_on_a_spare_port(&vault, ctx, tok) {
+            *failed = Some(format!(
+                "the new web server does not start, so the old one keeps running (see {})",
+                ctx.root.join("logs/web.log").display()
+            ));
+            return None;
+        }
+        stop_answering(spid, sport, tok)?;
     }
     let reused = answers.filter(|_| !other);
     let mut url = if let Some(tok) = reused {
