@@ -397,3 +397,25 @@ pub fn measure(repo: &Path, limit: usize, python: Option<&str>) -> Result<Value>
     };
     Ok(json!({"prs": rows.len(), "runnable": runnable, "share": share, "rows": rows}))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// With no `--python`: the project's own Python that has pytest, else a
+    /// refusal that names the option.
+    #[test]
+    fn the_projects_own_python_runs_its_tests() {
+        use std::os::unix::fs::PermissionsExt;
+        let repo = tempfile::tempdir().unwrap();
+        let refused = test_python(repo.path(), None).unwrap_err();
+        assert!(refused.message.contains("--python"), "{}", refused.message);
+
+        let python = repo.path().join(".venv/bin/python");
+        std::fs::create_dir_all(python.parent().unwrap()).unwrap();
+        std::fs::write(&python, "#!/bin/sh\nexit 0\n").unwrap();
+        std::fs::set_permissions(&python, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let picked = test_python(repo.path(), None).unwrap();
+        assert_eq!(picked, python.to_string_lossy());
+    }
+}

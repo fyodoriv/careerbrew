@@ -1686,11 +1686,10 @@ fn learn_replay_check_runs_the_task_command() {
     }
 }
 
-/// With no `--python`, `start` saves the project's own Python that has
-/// pytest, and refuses before the clone when there is none.
+/// With no `--python` and no Python with pytest in the project, `start`
+/// refuses before the clone. `careerbrew-learn` tests which one it picks.
 #[test]
-fn learn_replay_start_picks_the_projects_python() {
-    use std::os::unix::fs::PermissionsExt;
+fn learn_replay_start_without_a_project_python_stops_first() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "replay-python",
@@ -1712,19 +1711,6 @@ fn learn_replay_start_picks_the_projects_python() {
     assert_eq!(refused.code, Some(2), "{refused:?}");
     assert!(refused.stdout.contains("--python"), "{}", refused.stdout);
     assert!(!replay.join("7").exists() && !replay.join("7.json").exists());
-
-    let python = repo.join(".venv/bin/python");
-    std::fs::create_dir_all(python.parent().unwrap()).unwrap();
-    std::fs::write(&python, "#!/bin/sh\nexit 0\n").unwrap();
-    std::fs::set_permissions(&python, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let started = observe(&home, &args, &Side::Native);
-    assert_eq!(started.code, Some(0), "{started:?}");
-    let task = std::fs::read_to_string(replay.join("7.json")).unwrap();
-    let task: serde_json::Value = serde_json::from_str(&task).unwrap();
-    assert_eq!(
-        task["cmd"][0].as_str().unwrap(),
-        python.canonicalize().unwrap().to_str().unwrap()
-    );
 }
 
 /// The PR's tests never see the owner's data folder or key path, and get no
@@ -1742,7 +1728,7 @@ fn learn_replay_check_hides_the_data_folder_from_the_tests() {
     std::fs::create_dir_all(&folder).unwrap();
     let task = serde_json::json!({
         "dir": "/",
-        "cmd": ["/bin/sh", "-c", "env > \"$1\"", "sh", out],
+        "cmd": ["/bin/sh", "-c", "/usr/bin/env > \"$1\"", "sh", out],
         "tests": [],
     });
     std::fs::write(folder.join("7.json"), task.to_string()).unwrap();

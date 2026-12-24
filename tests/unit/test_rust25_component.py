@@ -1413,7 +1413,7 @@ def test_step_data_rust_does_not_read_goes_to_python(candidate: Path, tmp_path: 
     assert _teach_native(candidate, env, status=True) != "200"
 
 
-_DECIDED = json.dumps([{"id": "ap1", "title": "Send the draft", "detail": "", "by": "agent", "at": "2026-11-20T08:00:00+00:00", "status": "approved", "note": ""}])
+_DECIDED = json.dumps([{"id": "ap1", "title": "Send the draft", "detail": "", "by": "agent", "at": "2026-11-20T08:00:00+00:00", "status": "approved", "note": "", "decided_at": "2026-11-20T09:00:00+00:00"}])
 _REFUSED = {
     "drill-blank": ({"kind": "drill", "drill": {"id": "any", "criteria": []}}, {"answer": "   ", "met": []}, {}),
     "approve-decided": ({"kind": "approve", "approval": {"id": "ap1"}}, {"decision": "approved"}, {"approvals.json": _DECIDED}),
