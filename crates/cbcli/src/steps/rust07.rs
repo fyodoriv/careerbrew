@@ -1555,18 +1555,6 @@ fn plugin_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !removable_tree(&dest)? {
         return None;
     }
-    if let Some(Canon::Str(expected)) = prior
-        .as_ref()
-        .and_then(|entry| entry_get(entry, "tree_sha256"))
-    {
-        if dest.is_dir() && careerbrew_setup::plugins::tree_hash(&dest).ok()?.as_str() != expected {
-            return ctx.python_error(
-                "plugin.add",
-                "pluginerror",
-                "the installed plugin has local changes; review them before replacing the installed copy",
-            );
-        }
-    }
     // `_migrate_legacy_commands` reads the old manifest when it is a file.
     let old_manifest = dest.join("careerbrew-plugin.yaml");
     match kind(&old_manifest)? {

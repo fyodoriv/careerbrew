@@ -1601,6 +1601,15 @@ fn signed_plugin_release_add_refresh_and_update_match_python() {
     ] {
         assert!(assert_same(&signed, args, true, "signed release install"));
     }
+    // A Finder file makes the installed copy differ; the release replaces it.
+    let copy = signed._dir.path().join("snap/records/plugins/demo");
+    std::fs::write(copy.join(".DS_Store"), "synthetic finder file\n").unwrap();
+    for args in [
+        &["plugin", "refresh"][..],
+        &["plugin", "update", "demo", "v1"],
+    ] {
+        assert!(assert_same(&signed, args, true, "edited release copy"));
+    }
 }
 
 #[test]

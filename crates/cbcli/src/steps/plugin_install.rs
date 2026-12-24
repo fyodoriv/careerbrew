@@ -381,8 +381,8 @@ fn settings_after(
 }
 
 impl Prepared {
-    /// Select a registered replacement. A copy with local changes is Python's:
-    /// adding the source again is how a person repairs it (US-12).
+    /// Select a registered replacement. A copy with local changes is replaced
+    /// too: adding the source again is how a person repairs it (US-12).
     /// The caller holds the plugin lock for the check and installation.
     pub(super) fn replace_installed(
         &mut self,
@@ -395,11 +395,6 @@ impl Prepared {
             .position(|plugin| plugin.name == self.name);
         if let Some(index) = replaced {
             let prior = &installed.plugins[index];
-            if plugins::tree_hash(&prior.root).ok()?.as_str()
-                != prior.entry.get("tree_sha256")?.as_str()?
-            {
-                return None;
-            }
             self.refresh_first_install = Some(
                 prior
                     .entry
@@ -1124,10 +1119,6 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
             .position(|plugin| plugin.name == name)?;
         let plugin = &installed.plugins[index];
         let entry = &plugin.entry;
-        if plugins::tree_hash(&plugin.root).ok()?.as_str() != entry.get("tree_sha256")?.as_str()? {
-            return ctx.python_error("plugin.refresh", "pluginerror",
-                "the installed plugin has local changes; review them before replacing the installed copy");
-        }
         let mut current_tree = Vec::new();
         tree(&plugin.root, &plugin.root, true, &mut current_tree)?;
         let first = entry

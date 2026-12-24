@@ -12304,7 +12304,7 @@ The same deployment checks apply when installing or refreshing a command plugin 
 Removing a command plugin refreshes the managed fragment and keeps its local source.
 A local extension refreshes after its base and sees the settings saved by earlier installs in that refresh.
 Install and refresh check for conflicting ladder IDs across the installed plugins.
-Updating a signed release preserves other installed plugins and stops if its installed copy has local changes.
+Updating a signed release preserves other installed plugins and replaces its installed copy, edits included.
 It checks configured clients against the deployer's report when clients are present.
 The evidence mover saves private records first, updates the shared local evidence file and reinstalls that copy.
 Without a local checkout, the evidence mover reports the skipped plugin files and leaves them intact.
@@ -12336,7 +12336,7 @@ Work focus, day plan and day next use the plugin read grant for task titles as w
 The day inbox uses the active business grant for supported proposals, with the resource checks applied before the inbox write.
 
 Re-adding a plugin from a moved local or remote source keeps the original install time and other installed plugins.
-An installed copy with its own edits stays with Python, which replaces it from the source.
+An installed copy with its own edits is replaced from the source.
 
 Feed pulls, cached checkout updates and growth reports use the shared visibility check instead of treating an unreadable policy as permission.
 
