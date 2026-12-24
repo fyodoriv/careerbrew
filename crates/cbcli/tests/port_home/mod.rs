@@ -121,7 +121,7 @@ impl Home {
                 let body = serde_json::from_slice(&response.body).unwrap_or_default();
                 Some((response.status, body))
             }
-            Outcome::Forward => None,
+            Outcome::Forward(_) => None,
         }
     }
 }
