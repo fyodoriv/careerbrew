@@ -539,7 +539,7 @@ fn open_known_project(args: &Parsed, ctx: &Ctx, project: &str, id: &str) -> Opti
 }
 
 fn ask_clock() -> Option<(String, String)> {
-    match std::env::var("CAREERBREW_NOW") {
+    match careerbrew_vault::clock::read() {
         Ok(value) => {
             if value.len() != 25
                 || !matches!(iso(&value), Some(Some(_)))

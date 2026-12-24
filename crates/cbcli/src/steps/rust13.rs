@@ -1303,7 +1303,7 @@ fn retriage_after_team_write(ctx: &Ctx) -> Result<u64, Outcome> {
 /// True for a `CAREERBREW_NOW` that `datetime.fromisoformat` reads (or none):
 /// `YYYY-MM-DDTHH:MM[:SS]` with no zone, `Z` or `+HH:MM`, in range.
 fn clock_ok() -> bool {
-    let Ok(value) = std::env::var("CAREERBREW_NOW") else {
+    let Ok(value) = careerbrew_vault::clock::read() else {
         return true;
     };
     if value.is_empty() {

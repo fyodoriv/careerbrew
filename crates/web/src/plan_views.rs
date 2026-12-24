@@ -386,7 +386,7 @@ pub(crate) fn load(
 /// here does. The two differ when the clocks change during today's working
 /// hours, so that pin goes to Python.
 fn one_clock_today(ctx: &Context, at: &DateTime<FixedOffset>, inputs: &Inputs) -> Option<()> {
-    let pin = std::env::var("CAREERBREW_NOW").unwrap_or_default();
+    let pin = careerbrew_vault::clock::read().unwrap_or_default();
     if !matches!(token::parse_iso(&pin), Some((_, Some(_)))) {
         return Some(());
     }

@@ -551,7 +551,7 @@ fn zone_ok(name: &str, resolved: &str) -> bool {
 /// `calendar.now().date()` as `YYYY-MM-DD`, or None for any clock or zone
 /// Python could fail on or read as another date.
 fn today(vault: &careerbrew_vault::transfer::Context) -> Option<String> {
-    let zone_read = match std::env::var("CAREERBREW_NOW") {
+    let zone_read = match careerbrew_vault::clock::read() {
         Err(std::env::VarError::NotPresent) => true,
         Ok(pin) => !pin_shape(&pin)?,
         Err(_) => return None,
