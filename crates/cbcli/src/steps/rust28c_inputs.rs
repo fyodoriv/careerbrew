@@ -12,14 +12,14 @@ use std::path::Path;
 use crate::steps::rust14::{get, read_yaml};
 
 /// Every saved input has a shape both sides read alike.
-pub(super) fn readable(store: &Store<'_>, root: &Path) -> bool {
+pub(super) fn readable(store: &Store<'_>, root: &Path, today: &str) -> bool {
     plain_files(root)
         && goals(root)
         && calendars(root)
         && projects(root)
         && tasks(root)
         && evidence(store, root)
-        && plans(store, root)
+        && todays_plan(store, root, today)
 }
 
 fn is_text(value: &Canon) -> bool {
@@ -69,14 +69,18 @@ fn goals(root: &Path) -> bool {
     !repeated && when_present(&goals, "long_term", |value| matches!(value, Canon::List(_)))
 }
 
-/// A calendar's owner is text.
+/// A calendar's owner is one address or a list of them.
 fn calendars(root: &Path) -> bool {
     let Some(file) = read_yaml(root, "day/calendars.yaml") else {
         return true;
     };
     when_present(&file, "calendars", |list| {
         !matches!(list, Canon::List(_))
-            || each(list, |calendar| when_present(calendar, "me", is_text))
+            || each(list, |calendar| {
+                when_present(calendar, "me", |me| {
+                    is_text(me) || matches!(me, Canon::Null) || each(me, is_text)
+                })
+            })
     })
 }
 
@@ -129,22 +133,14 @@ fn with_offset(text: &str) -> bool {
     matches!(careerbrew_career::when::parse(&text), Ok((_, Some(_))))
 }
 
-/// Every step of a saved plan has a title.
-fn plans(store: &Store<'_>, root: &Path) -> bool {
-    let Ok(days) = std::fs::read_dir(root.join("day")) else {
+/// Every step of today's saved plan has a title. Of an older plan Python
+/// reads only the task ids.
+fn todays_plan(store: &Store<'_>, root: &Path, today: &str) -> bool {
+    let path = root.join(format!("day/plan-{today}.json"));
+    let Ok(plan) = store.read_json(&path, Canon::Null, false) else {
         return true;
     };
-    days.flatten().all(|entry| {
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        if !(name.starts_with("plan-") && name.ends_with(".json")) {
-            return true;
-        }
-        let Ok(plan) = store.read_json(&entry.path(), Canon::Null, false) else {
-            return true;
-        };
-        when_present(&plan, "schedule", |steps| {
-            each(steps, |step| get(step, "title").is_some_and(is_text))
-        })
+    when_present(&plan, "schedule", |steps| {
+        each(steps, |step| get(step, "title").is_some_and(is_text))
     })
 }

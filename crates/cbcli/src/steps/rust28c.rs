@@ -202,7 +202,8 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
-    if !inputs::readable(&store, &ctx.root) {
+    let today = DayPlan::new(local_now(&ctx.root)?).day.to_string();
+    if !inputs::readable(&store, &ctx.root, &today) {
         return None;
     }
     let cfg = if focus_or_grade {
