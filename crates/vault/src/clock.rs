@@ -65,7 +65,8 @@ pub fn aware_at(text: &str) -> Option<DateTime<FixedOffset>> {
 /// nine digits), and an offset `Z`, `+HH`, `+HHMM`, `+HH:MM` or `+HH:MM:SS`.
 /// As Python 3.12, some text may stand before an offset (see `fields`).
 /// Refused, unlike Python: a fraction of a second in an offset that is not
-/// zero, and a NUL character before the offset.
+/// zero, and a NUL character at the end of the time or of the offset: Python
+/// stops reading there and takes the text (`12\0`, `12:00\0+00:00`).
 pub fn parse(text: &str) -> std::result::Result<(NaiveDateTime, Option<FixedOffset>), String> {
     iso(text).ok_or_else(|| format!("Invalid isoformat string: {text:?}"))
 }
