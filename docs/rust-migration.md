@@ -13762,6 +13762,7 @@ Three damaged states stop the start with their fix and write nothing: a `day/wat
 
 Settings that daily use saves and that neither a start nor a turn reads keep the home native (#1995): `pm_send_via`, `pm_email`, `work_steps` (names only) and `feed_tool_sources`.
 A watcher turn also serves `run_pages`; a start does not, because it writes a run page.
+A start in a home with work serves `jobs/search.json`, the file of an active job search.
 The census home `used` still hands over: its git source, its `.ics` calendar, its projects and its `project_priority` need Python.
 
 

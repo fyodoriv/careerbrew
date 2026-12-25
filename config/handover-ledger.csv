@@ -741,3 +741,4 @@ work.focus;day.pm-grade;day.send,"A saved goal, calendar, project, task, evidenc
 start,"A start with a refresh next to saved evidence, feed events or feed rules.",crates/cbcli/src/steps/rust28a_used.rs::start;crates/cbcli/src/steps/watch_loop.rs::read_as_python,normal,done,#2207
 watcher;day.watch,"A watch cycle in a home whose settings hold the PM email, your own /work steps, feed tool sources or run_pages, which a turn does not read.",crates/cbcli/src/steps/watch_loop.rs::turn_settings,normal,done,#1995
 start,"Start in a home whose settings hold the PM email, your own /work steps or feed tool sources, which a start does not read.",crates/cbcli/src/steps/rust28a_start.rs::start_settings,normal,done,#1995
+start,"Start in a home with an active job search (jobs/search.json).",crates/cbcli/src/steps/rust28a_used.rs::start,normal,done,#1995
