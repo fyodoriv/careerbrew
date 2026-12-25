@@ -2528,19 +2528,27 @@ fn changes_ladder_replan_matches_python() {
     }
 }
 
+/// A custom ladder takes the full planner, which reads the home's time zone.
+#[test]
+fn changes_replan_in_another_time_zone_matches_python() {
+    strict(NOW);
+    let mut home = ladder_home(&[
+        PLAIN,
+        LADDER,
+        (
+            "settings.yaml",
+            "ladder: synthetic-ladder\ntarget_level: two\ntimezone: Europe/Paris\n",
+        ),
+    ]);
+    common::with_env(&mut home, "CAREERBREW_LLM", "off");
+    common::with_env(&mut home, "TZ", "UTC");
+    assert_same(&home, &["changes"], true, "replan in another time zone");
+}
+
 #[test]
 fn changes_ladder_replan_refuses_before_writing() {
     strict(NOW);
     for files in [
-        // A promotion plan still needs the machine's own time zone.
-        &[
-            PLAIN,
-            LADDER,
-            (
-                "settings.yaml",
-                "ladder: synthetic-ladder\ntarget_level: two\ntimezone: Europe/Paris\n",
-            ),
-        ] as &[(&str, &str)],
         &[
             PLAIN,
             LADDER,
@@ -2548,7 +2556,7 @@ fn changes_ladder_replan_refuses_before_writing() {
                 "metrics.jsonl",
                 "{\"metric\":\"estimate_ratio\",\"value\":1.5}\n",
             ),
-        ],
+        ] as &[(&str, &str)],
         &[
             PLAIN,
             LADDER,

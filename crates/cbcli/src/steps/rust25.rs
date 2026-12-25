@@ -3012,9 +3012,7 @@ fn prepare_replan(
             return None;
         }
         promo::summary_prompt(&assessment)?;
-        careerbrew_voice::models::set_config_dir(Some(
-            super::unowned::repo_root()?.join("config"),
-        ));
+        careerbrew_voice::models::set_config_dir(Some(super::unowned::repo_root()?.join("config")));
         careerbrew_voice::models::allowed_routes("business").ok()?;
     }
     let gaps = promo::gaps(&assessment);
@@ -3031,9 +3029,7 @@ fn prepare_replan(
 
 /// `planner.build` for a home with tasks, goals, meetings or a calendar.
 fn full_plan(ctx: &Ctx, related: &dyn Fn(&str) -> bool) -> Option<(PathBuf, DayRecord)> {
-    let also = |rel: &str| {
-        related(rel) || rel == super::PLUGIN_LOCK || rel.starts_with("plugins/")
-    };
+    let also = |rel: &str| related(rel) || super::rust16::plugin_file(rel);
     let plan = super::rust28c::task_plan_with(ctx, None, &also)?;
     let record = careerbrew_projects::checks::add_to_plan(plan.record, &ctx.root, &plan.day)?;
     let data = careerbrew_setup::value::from_canon(&record);

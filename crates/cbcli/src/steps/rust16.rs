@@ -1553,7 +1553,7 @@ fn loop_stop(args: &Parsed, root: &Path) -> Option<Outcome> {
 
 /// What `careerbrew plugin add` writes. These are not the user's records.
 /// A caller first checks what its command reads from the installed plugins.
-fn plugin_file(rel: &str) -> bool {
+pub(super) fn plugin_file(rel: &str) -> bool {
     rel == super::PLUGIN_LOCK || rel.starts_with("plugins/")
 }
 
