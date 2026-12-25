@@ -349,20 +349,38 @@ def _accept() -> None:
     _patch(telemetry_consent_time=_now_ts(), offset=_log_end())
 
 
-def consent_saved(was: object, answer: object) -> None:
-    """The one step after each save of the answer (`telemetry on` and `off`, `config set` and `unset`, the settings page).
-    A yes covers only what is recorded after it: every other answer forgets the last yes, and leaving a no restarts the
-    company sink's cursor (the native sender's `telemetry-hec.json`)."""
-    company = paths.sub("telemetry-hec.json")
-    if was == "no" and answer != "no" and (sink := store.read_json(company, {})) and "destination" in sink:
-        store.write_json_if_changed(company, {**sink, "since": _now_ts(), "offset": _log_end()})
-    state = _state()
-    if was == answer == "yes" and state.get("telemetry_consent_time"):
-        return
-    if answer == "yes" and not _destination_block(endpoint()):
-        _accept()
-    elif state.pop("telemetry_consent_time", None) is not None:
-        _save(state)
+def consent_saving(was: object, answer: object) -> bool:
+    """Before each save of the answer, under the settings lock (#2106). True: a new answer, then call `consent_saved`.
+    A new answer other than no first forgets the last yes and, after a no, restarts the company sink's cursor
+    (`telemetry-hec.json`), so a step that fails leaves no old time with a new yes."""
+    name = "telemetry.json"
+    try:
+        state = _state()
+        if was == answer == "yes" and state.get("telemetry_consent_time"):
+            return False
+        if answer != "no":
+            if was == "no":
+                name = "telemetry-hec.json"
+                if "destination" in (sink := store.read_json(paths.sub(name), {}) or {}):
+                    sink.update(since=_now_ts(), offset=_log_end())
+                    store.write_json_if_changed(paths.sub(name), sink)
+                name = "telemetry.json"
+            if state.pop("telemetry_consent_time", None) is not None:
+                _save(state)
+    except ValueError as e:
+        raise ValueError(f"could not save the answer; check {name}, then retry") from e
+    return True
+
+
+def consent_saved(answer: object) -> None:
+    """After the save of a new answer: a yes starts its time, a no forgets the last one."""
+    try:
+        if answer == "yes" and not _destination_block(endpoint()):
+            _accept()
+        elif answer == "no" and (state := _state()).pop("telemetry_consent_time", None) is not None:
+            _save(state)
+    except ValueError as e:
+        raise ValueError("saved the answer, but not the consent time; check telemetry.json, then retry") from e
 
 
 def set_consent(answer: str) -> str | None:
@@ -372,7 +390,7 @@ def set_consent(answer: str) -> str | None:
         raise ValueError("use yes or no")
     if answer == "yes" and (why := _destination_block(endpoint())):
         return why
-    config.set_value("telemetry_consent", answer)  # runs `consent_saved`
+    config.set_value("telemetry_consent", answer)  # runs the consent step
     if answer == "yes":
         _emit_install()
     return None

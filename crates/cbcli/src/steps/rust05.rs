@@ -27,6 +27,7 @@ use careerbrew_vault::canon::Canon;
 use careerbrew_vault::receipts::{ReceiptError, Receipts, Runtime};
 use careerbrew_vault::store::Store;
 use careerbrew_vault::transfer::Context;
+use careerbrew_web::consent::Failed;
 use std::io::Write;
 use std::path::Path;
 
@@ -197,17 +198,34 @@ fn edit_setting_checked(
     let path = root.join("settings.yaml");
     Some(
         careerbrew_vault::lock::with_lock(&path, || {
-            let current = editable_settings(root, store).ok_or(())?;
-            if expected.is_some_and(|before| current != before) {
-                return Err(());
-            }
-            if let Some(text) = settings_text(current, key, change).ok_or(())? {
-                store.write_text(&path, &text).map_err(|_| ())?;
-            }
-            Ok(())
+            write_locked(root, store, expected, key, change)
         })
         .unwrap_or(Err(())),
     )
+}
+
+/// The read, check and write of one setting, for a holder of the lock.
+fn write_locked(
+    root: &Path,
+    store: &Store,
+    expected: Option<&[(Canon, Canon)]>,
+    key: &str,
+    change: Option<Canon>,
+) -> Result<(), ()> {
+    let current = editable_settings(root, store).ok_or(())?;
+    if expected.is_some_and(|before| current != before) {
+        return Err(());
+    }
+    if let Some(text) = settings_text(current, key, change).ok_or(())? {
+        let path = root.join("settings.yaml");
+        store.write_text(&path, &text).map_err(|_| ())?;
+    }
+    Ok(())
+}
+
+fn not_saved(ctx: &Ctx, command: &str, failed: &Failed) -> Outcome {
+    let text = failed.text().unwrap_or_else(|| SETTING_RETRY.to_owned());
+    super::rust14::cli_error(ctx, command, "oserror", &text)
 }
 
 fn settings_text(
@@ -241,42 +259,48 @@ const SETTING_RETRY: &str =
     "could not save settings.yaml; check the settings file and local data key, then retry";
 
 const CONSENT: &str = "telemetry_consent";
-const CONSENT_RETRY: &str =
-    "saved the answer, but not the consent time; check telemetry.json, then retry";
 
-/// The saved answer, empty for none.
-fn saved_answer(ctx: &Ctx, store: &Store) -> Option<String> {
-    let saved = editable_settings(&ctx.root, store)?;
-    Some(match super::rust24::get(&saved, CONSENT) {
+/// Save the answer (None removes it) with the consent step around it, all
+/// under the settings lock. `after` writes the row of the save. None hands an
+/// unsupported settings file to Python.
+pub(super) fn save_answer(
+    root: &Path,
+    store: &Store,
+    expected: Option<&[(Canon, Canon)]>,
+    value: Option<Canon>,
+    open: bool,
+    after: impl FnOnce(),
+) -> Option<Result<(), Failed>> {
+    settings_text(editable_settings(root, store)?, CONSENT, value.clone())?;
+    let path = root.join("settings.yaml");
+    let now = match &value {
         Some(Canon::Str(answer)) => answer.clone(),
         _ => String::new(),
-    })
+    };
+    let saved = careerbrew_vault::lock::with_lock(&path, || {
+        let current = editable_settings(root, store).ok_or(Failed::Save)?;
+        let was = careerbrew_web::consent::answer(&current).to_owned();
+        careerbrew_web::consent::around(store, root, &was, &now, open, || {
+            let written = write_locked(root, store, expected, CONSENT, value).is_ok();
+            if written {
+                after();
+            }
+            written
+        })
+    });
+    Some(saved.unwrap_or(Err(Failed::Save)))
 }
 
 fn config_unset(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let key = args.text("key")?;
-    let consent = key == CONSENT;
-    let was = if consent {
-        saved_answer(ctx, store)?
+    let saved = if key == CONSENT {
+        save_answer(&ctx.root, store, None, None, false, || {})?
     } else {
-        String::new()
+        edit_setting_checked(&ctx.root, store, None, key, None)?.map_err(|()| Failed::Save)
     };
-    if edit_setting_checked(&ctx.root, store, None, key, None)?.is_err() {
-        return Some(super::rust14::cli_error(
-            ctx,
-            "config",
-            "oserror",
-            SETTING_RETRY,
-        ));
-    }
-    if consent && careerbrew_web::consent::saved(store, &ctx.root, &was, "", false).is_none() {
-        return Some(super::rust14::cli_error(
-            ctx,
-            "config",
-            "oserror",
-            CONSENT_RETRY,
-        ));
+    if let Err(failed) = saved {
+        return Some(not_saved(ctx, "config", &failed));
     }
     // `cli.main` names this run `config` (the subparser's dest is `action`,
     // not `sub`), so the row is written here, not by `main`.
@@ -536,31 +560,16 @@ fn config_set(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
     if !line.is_ascii() && !super::unowned::utf8_stdout() {
         return None;
     }
-    // Read what the shared consent step needs before the write.
-    let consent = key == CONSENT;
-    let was = if consent {
-        saved_answer(ctx, store)?
+    let after = || append_row(ctx, &row(&[("event", "config.set"), ("status", "ok")], &[]));
+    let saved = if key == CONSENT {
+        let open = shown == "yes" && super::rust24::consent_open(ctx)?;
+        save_answer(&ctx.root, store, None, Some(value), open, after)?
     } else {
-        String::new()
+        let saved = edit_setting_checked(&ctx.root, store, None, key, Some(value))?;
+        saved.map(|()| after()).map_err(|()| Failed::Save)
     };
-    let open = consent && shown == "yes" && super::rust24::consent_open(ctx)?;
-    if edit_setting_checked(&ctx.root, store, None, key, Some(value))?.is_err() {
-        return Some(super::rust14::cli_error(
-            ctx,
-            "config",
-            "oserror",
-            SETTING_RETRY,
-        ));
-    }
-    append_row(ctx, &row(&[("event", "config.set"), ("status", "ok")], &[]));
-    // After the row, so the yes does not cover its own `config.set`.
-    if consent && careerbrew_web::consent::saved(store, &ctx.root, &was, &shown, open).is_none() {
-        return Some(super::rust14::cli_error(
-            ctx,
-            "config",
-            "oserror",
-            CONSENT_RETRY,
-        ));
+    if let Err(failed) = saved {
+        return Some(not_saved(ctx, "config", &failed));
     }
     let ms = started.elapsed().as_millis() as u64;
     events::emit_command(&ctx.env.caps, "config", true, ms);
@@ -577,26 +586,11 @@ fn config_set(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
 /// fixed line. The shared settings writer validates the file before the lock.
 fn telemetry_off(ctx: &Ctx, store: &Store) -> Option<Outcome> {
     let started = std::time::Instant::now();
-    let was = saved_answer(ctx, store).unwrap_or_default();
-    if edit_setting_checked(
-        &ctx.root,
-        store,
-        None,
-        "telemetry_consent",
-        Some(Canon::Str("no".into())),
-    )?
-    .is_err()
-    {
-        return Some(super::rust14::cli_error(
-            ctx,
-            "telemetry.off",
-            "oserror",
-            SETTING_RETRY,
-        ));
+    let no = Some(Canon::Str("no".into()));
+    let after = || append_row(ctx, &row(&[("event", "config.set"), ("status", "ok")], &[]));
+    if let Err(failed) = save_answer(&ctx.root, store, None, no, false, after)? {
+        return Some(not_saved(ctx, "telemetry.off", &failed));
     }
-    append_row(ctx, &row(&[("event", "config.set"), ("status", "ok")], &[]));
-    // Best effort: the answer is saved, and nothing is sent without a yes.
-    let _ = careerbrew_web::consent::saved(store, &ctx.root, &was, "no", false);
     let ms = started.elapsed().as_millis() as u64;
     events::emit_command(&ctx.env.caps, "telemetry.off", true, ms);
     Some(Outcome {

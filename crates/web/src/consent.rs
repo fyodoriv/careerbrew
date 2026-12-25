@@ -1,5 +1,6 @@
-//! The one step after each save of `telemetry_consent` (#2106), as
-//! `telemetry.consent_saved`. The CLI and the settings page both take it.
+//! The step around each save of `telemetry_consent` (#2106), as
+//! `telemetry.consent_saving` and `consent_saved`. The CLI and the settings
+//! page both take it, under the settings lock.
 
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
@@ -7,42 +8,126 @@ use std::path::Path;
 
 const STAMP: &str = "telemetry_consent_time";
 
-/// A yes covers only what is recorded after it. `was` and `now` are the saved
-/// answers, empty for none. A new yes starts its time and moves the cursor to
-/// the end of the log; a repeated yes keeps both; every other answer forgets
-/// the last time. `open` is false where PostHog may not be used: then a yes
-/// gets its time at the first read that may. Leaving a no also restarts the
-/// company sink's cursor. None: a state or the log cannot be read or written.
-pub fn saved(store: &Store, root: &Path, was: &str, now: &str, open: bool) -> Option<()> {
-    let path = root.join("telemetry.json");
-    let mut pairs = read(store, &path)?;
-    let stamped = pairs
-        .iter()
-        .any(|(key, value)| is(key, STAMP) && matches!(value, Canon::Str(v) if !v.is_empty()));
-    if !(was == "yes" && now == "yes" && stamped) {
-        if now == "yes" && open {
-            put(&mut pairs, STAMP, Canon::Str(stamp()));
-            put(&mut pairs, "offset", end_of_log(root)?);
-            store
-                .write_json_if_changed(&path, &Canon::Map(pairs))
-                .ok()?;
-        } else if stamped {
-            pairs.retain(|(key, _)| !is(key, STAMP));
-            store
-                .write_json_if_changed(&path, &Canon::Map(pairs))
-                .ok()?;
+/// Which part of `around` failed.
+#[derive(Debug)]
+pub enum Failed {
+    /// Before the save, so nothing is saved. Names the file.
+    Before(&'static str),
+    /// `save` itself.
+    Save,
+    /// The answer is saved, the consent time is not.
+    After,
+}
+
+impl Failed {
+    /// The message for the person. None: the caller's own save error.
+    pub fn text(&self) -> Option<String> {
+        match self {
+            Failed::Before(file) => Some(format!(
+                "could not save the answer; check {file}, then retry"
+            )),
+            Failed::Save => None,
+            Failed::After => Some(
+                "saved the answer, but not the consent time; check telemetry.json, then retry"
+                    .to_owned(),
+            ),
         }
     }
-    if was == "no" && now != "no" {
-        let path = root.join("telemetry-hec.json");
-        let mut pairs = read(store, &path)?;
-        if pairs.iter().any(|(key, _)| is(key, "destination")) {
-            put(&mut pairs, "since", Canon::Str(stamp()));
-            put(&mut pairs, "offset", end_of_log(root)?);
-            store
-                .write_json_if_changed(&path, &Canon::Map(pairs))
-                .ok()?;
+}
+
+/// The saved answer, empty for none. An old `telemetry: false` is a no.
+pub fn answer(settings: &[(Canon, Canon)]) -> &str {
+    match settings
+        .iter()
+        .find(|(key, _)| is(key, "telemetry_consent"))
+    {
+        Some((_, Canon::Str(answer))) => answer,
+        Some(_) => "",
+        None if settings
+            .iter()
+            .any(|(key, value)| is(key, "telemetry") && *value == Canon::Bool(false)) =>
+        {
+            "no"
         }
+        None => "",
+    }
+}
+
+/// A yes covers only what is recorded after it. `was` and `now` are the
+/// answers, empty for none; `save` writes `now`. A repeated yes keeps its
+/// time. A new answer other than no forgets the last time and, after a no,
+/// restarts the company sink's cursor before the save, so a step that fails
+/// leaves no old time with a new yes. After the save a new yes starts its
+/// time, and a no forgets the last one. `open` is false where PostHog may not
+/// be used: then a yes gets its time at the first read that may.
+pub fn around(
+    store: &Store,
+    root: &Path,
+    was: &str,
+    now: &str,
+    open: bool,
+    save: impl FnOnce() -> bool,
+) -> Result<(), Failed> {
+    let new = !(was == "yes" && now == "yes" && stamped(store, root));
+    if new && now != "no" {
+        if was == "no" {
+            restart_company(store, root).ok_or(Failed::Before("telemetry-hec.json"))?;
+        }
+        forget(store, root).ok_or(Failed::Before("telemetry.json"))?;
+    }
+    if !save() {
+        return Err(Failed::Save);
+    }
+    if new && now == "yes" && open {
+        start(store, root).ok_or(Failed::After)?;
+    } else if now == "no" {
+        forget(store, root).ok_or(Failed::After)?;
+    }
+    Ok(())
+}
+
+/// Start the time of a saved yes and move the cursor to the end of the log.
+pub fn start(store: &Store, root: &Path) -> Option<()> {
+    let path = root.join("telemetry.json");
+    let mut pairs = read(store, &path)?;
+    put(&mut pairs, STAMP, Canon::Str(stamp()));
+    put(&mut pairs, "offset", end_of_log(root)?);
+    store
+        .write_json_if_changed(&path, &Canon::Map(pairs))
+        .ok()?;
+    Some(())
+}
+
+fn stamped(store: &Store, root: &Path) -> bool {
+    read(store, &root.join("telemetry.json")).is_some_and(|pairs| {
+        pairs
+            .iter()
+            .any(|(key, value)| is(key, STAMP) && matches!(value, Canon::Str(v) if !v.is_empty()))
+    })
+}
+
+fn forget(store: &Store, root: &Path) -> Option<()> {
+    let path = root.join("telemetry.json");
+    let mut pairs = read(store, &path)?;
+    let before = pairs.len();
+    pairs.retain(|(key, value)| !is(key, STAMP) || *value == Canon::Null);
+    if pairs.len() != before {
+        store
+            .write_json_if_changed(&path, &Canon::Map(pairs))
+            .ok()?;
+    }
+    Some(())
+}
+
+fn restart_company(store: &Store, root: &Path) -> Option<()> {
+    let path = root.join("telemetry-hec.json");
+    let mut pairs = read(store, &path)?;
+    if pairs.iter().any(|(key, _)| is(key, "destination")) {
+        put(&mut pairs, "since", Canon::Str(stamp()));
+        put(&mut pairs, "offset", end_of_log(root)?);
+        store
+            .write_json_if_changed(&path, &Canon::Map(pairs))
+            .ok()?;
     }
     Some(())
 }

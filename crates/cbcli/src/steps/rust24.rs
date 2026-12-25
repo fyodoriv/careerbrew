@@ -7243,19 +7243,15 @@ fn ask_locked(ctx: &Ctx) -> Option<()> {
 
 fn save_consent(ctx: &Ctx, store: &Store, answer: &str) -> Option<()> {
     let settings = editable_settings(&ctx.root, store)?;
-    edit_setting(
-        &ctx.root,
-        store,
-        &settings,
-        "telemetry_consent",
-        Some(Canon::Str(answer.into())),
-    )?;
-    emit(ctx, "config.set", &[("status", "ok")]);
-    if answer != "yes" {
-        // Best effort: the answer is saved, and nothing is sent without a yes.
-        let _ = careerbrew_web::consent::saved(store, &ctx.root, "", answer, false);
+    let value = Some(Canon::Str(answer.into()));
+    let after = || emit(ctx, "config.set", &[("status", "ok")]);
+    let open = answer == "yes";
+    match super::rust05::save_answer(&ctx.root, store, Some(&settings), value, open, after)? {
+        Ok(()) => Some(()),
+        // A no is saved, and nothing is sent without a yes.
+        Err(careerbrew_web::consent::Failed::After) if answer == "no" => Some(()),
+        Err(_) => None,
     }
-    Some(())
 }
 
 /// `set_consent("yes")`: the refusal of a destination, else the answer, the
@@ -7266,7 +7262,6 @@ fn answer_yes(ctx: &Ctx, store: &Store, path: &Path) -> Option<()> {
         return Some(());
     }
     save_consent(ctx, store, "yes")?;
-    accept_consent(store, path)?;
     let state = json_map(store, path)?;
     if !get(&state, "install_sent").is_some_and(truthy)
         && matches!(get(&state, "install"), Some(Canon::Map(_)))
@@ -7278,10 +7273,9 @@ fn answer_yes(ctx: &Ctx, store: &Store, path: &Path) -> Option<()> {
     Some(())
 }
 
-/// A first yes, or a yes with no time: the shared step gives it its time.
+/// A saved yes with no time gets it at this read.
 fn accept_consent(store: &Store, path: &Path) -> Option<()> {
-    json_map(store, path)?;
-    careerbrew_web::consent::saved(store, path.parent()?, "", "yes", true)
+    careerbrew_web::consent::start(store, path.parent()?)
 }
 
 /// Whether a yes saved now may start its time: PostHog is permitted here.
@@ -7499,22 +7493,12 @@ fn turn_on(ctx: &Ctx) -> Option<Outcome> {
             format!("note: nothing is sent yet ({TELEMETRY_NO_KEY}); events are recorded locally until then\n")
         }
     };
-    edit_setting(
-        &ctx.root,
-        &store,
-        &settings,
-        "telemetry_consent",
-        Some(Canon::Str("yes".into())),
-    )?;
+    let yes = Some(Canon::Str("yes".into()));
     // The config.set event predates consent, so include it in the offset.
-    emit(ctx, "config.set", &[("status", "ok")]);
-    if accept && accept_consent(&store, &path).is_none() {
-        return cli_error(
-            ctx,
-            "telemetry.on",
-            "oserror",
-            "could not record the consent time",
-        );
+    let after = || emit(ctx, "config.set", &[("status", "ok")]);
+    let saved = super::rust05::save_answer(&ctx.root, &store, Some(&settings), yes, true, after)?;
+    if let Err(failed) = saved {
+        return cli_error(ctx, "telemetry.on", "oserror", &failed.text()?);
     }
     if install_left && emit_install(ctx, &store, &path, "personal").is_none() {
         return cli_error(

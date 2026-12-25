@@ -362,29 +362,29 @@ def set_value(key: str, raw: str) -> Any:
         value = DEFAULTS[key][1](raw)
     except ValueError as e:
         raise ValueError(f"{key}: {e}") from None
+    from . import telemetry  # here: it imports config
+
     with _settings_lock():
         data = _file()
-        was = data.get(key)
+        was = data.get(key, "no" if data.get("telemetry") is False else None)
+        new = key == "telemetry_consent" and telemetry.consent_saving(was, value)
         data[key] = value
         config_io.write_settings(data)
-    events.emit("config.set", status="ok")
-    if key == "telemetry_consent":  # after the event, so the yes does not cover its own `config.set`
-        from . import telemetry
-
-        telemetry.consent_saved(was, value)
+        events.emit("config.set", status="ok")
+        if new:  # after the event, so the yes does not cover its own `config.set`
+            telemetry.consent_saved(value)
     return value
 
 
 def unset(key: str) -> None:
+    from . import telemetry
+
     with _settings_lock():
         data = _file()
-        was = data.pop(key, None)
-        if was is not None:
+        if key == "telemetry_consent":
+            telemetry.consent_saving(data.get(key), None)
+        if data.pop(key, None) is not None:
             config_io.write_settings(data)
-    if key == "telemetry_consent":
-        from . import telemetry
-
-        telemetry.consent_saved(was, None)
 
 
 @contextlib.contextmanager
