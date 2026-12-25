@@ -40,7 +40,7 @@ pub(super) struct Occupation {
 
 #[derive(Serialize)]
 pub(super) struct Meaning {
-    name: String,
+    pub(super) name: String,
     pub(super) titles: Vec<String>,
     pub(super) soc: String,
     pub(super) slug: String,

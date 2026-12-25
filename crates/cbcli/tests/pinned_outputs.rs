@@ -118,7 +118,7 @@ fn texts(dir: &Path) -> String {
 #[test]
 fn saved_records_and_reports_carry_the_pinned_time() {
     let home = Home::new("2026-01-05T09:00:00", "Etc/GMT+4");
-    let cases: [(&[&str], &str, &str); 7] = [
+    let cases: [(&[&str], &str, &str); 8] = [
         (
             &["work", "task", "Fix the synthetic test"],
             "work/tasks.yaml",
@@ -150,6 +150,11 @@ fn saved_records_and_reports_carry_the_pinned_time() {
             "2026-01-05T13:00",
         ),
         (
+            &["exercises", "sync", "contains-duplicate"],
+            "tutor/synced-solved.json",
+            "2026-01-05T13:00",
+        ),
+        (
             &[
                 "prep",
                 "story",
@@ -174,6 +179,17 @@ fn saved_records_and_reports_carry_the_pinned_time() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+    let tasks = home.read("work/tasks.yaml");
+    for field in ["added_at", "done_at"] {
+        assert!(
+            tasks.lines().any(|line| {
+                line.trim_start()
+                    .strip_prefix(field)
+                    .is_some_and(|value| value.contains("2026-01-05T09:00"))
+            }),
+            "{field}: {tasks}"
+        );
+    }
     // A review of this home with records, and its HTML page.
     home.ok(&["review", "--html"]);
     let saved = home.read("review.jsonl");
@@ -306,8 +322,18 @@ fn hours_are_finite_and_an_unknown_task_names_a_real_command() {
     // Both sides plan each such task with the usual hour and a ratio of 1.0.
     let out = home.ok(&["day", "plan"]);
     assert!(out.contains("estimates x1.0"), "{out}");
-    let plan = home.read("day/plan-2026-10-19.json");
-    assert!(plan.contains("legacy 0") && !plan.contains("NaN"), "{plan}");
+    let plan: Value = serde_json::from_str(&home.read("day/plan-2026-10-19.json")).unwrap();
+    let schedule = plan["schedule"].as_array().unwrap();
+    assert!(!schedule.is_empty(), "{plan}");
+    assert!(
+        schedule.iter().all(|block| {
+            let (Some(start), Some(end)) = (block["start"].as_str(), block["end"].as_str()) else {
+                return false;
+            };
+            start < end
+        }),
+        "{plan}"
+    );
 }
 
 /// Views answer in process, so this is the one test that sets the environment.

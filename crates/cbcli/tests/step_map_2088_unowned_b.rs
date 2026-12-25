@@ -4,13 +4,22 @@ mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
 
-use common::{strict, Setup};
-use oracle::{assert_same, prepare_setup};
+use common::{observe, strict, Home, Setup, Side};
+use oracle::{answer, prepare_setup, result, start};
 
 const NOW: &str = "2026-10-30T12:00:00+00:00";
 const PRIVATE_DRAFT: &str = "synthetic-private-line: no action needed.";
 const PLAIN: (&str, &str) = (".plaintext", "");
 const ZONE: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\n");
+
+fn same(home: &Home, args: &[&str], key: &str) {
+    let want = answer(key, start(home, args), || {
+        result(&observe(home, args, &Side::Python))
+    });
+    let native = observe(home, args, &Side::Native);
+    assert_ne!(native.code, Some(64), "{key}: {native:?}");
+    assert_eq!(result(&native), want, "{key}");
+}
 
 #[test]
 fn saved_and_explicit_pm_text_report_the_rule_without_exporting_the_line() {
@@ -20,16 +29,15 @@ fn saved_and_explicit_pm_text_report_the_rule_without_exporting_the_line() {
         cli: &[],
         files: &[PLAIN, ZONE, ("day/pm-2026-10-30.md", PRIVATE_DRAFT)],
     });
-    assert_same(&home, &["day", "send"], true, "restricted saved draft");
+    same(&home, &["day", "send"], "restricted saved draft");
     let home = prepare_setup(&Setup {
         id: "map-2088-explicit-pm",
         cli: &[],
         files: &[PLAIN, ZONE],
     });
-    assert_same(
+    same(
         &home,
         &["day", "send", "--text", PRIVATE_DRAFT],
-        true,
         "restricted explicit text",
     );
 }
@@ -46,7 +54,7 @@ fn the_unknown_company_keeps_shared_ai_guidance_and_blank_names_fail() {
         ("Synthetic Unseeded Company", "unknown company guide"),
         ("  ", "blank company name"),
     ] {
-        assert_same(&home, &["interview", name, "--show"], true, label);
+        same(&home, &["interview", name, "--show"], label);
     }
 }
 
@@ -69,5 +77,5 @@ fn review_uses_the_pinned_day_for_evidence_age_and_the_last_workday() {
             ),
         ],
     });
-    assert_same(&home, &["review"], true, "review of today's kept evidence");
+    same(&home, &["review"], "review of today's kept evidence");
 }

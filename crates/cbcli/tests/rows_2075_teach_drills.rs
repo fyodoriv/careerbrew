@@ -310,6 +310,31 @@ fn a_first_drill_has_an_ai_topic_and_criteria_and_counts_its_minutes() {
 }
 
 #[test]
+fn a_planned_drill_waits_until_there_is_room_and_scores_once() {
+    for (spent_day, new_day) in [("2027-01-04", "2027-01-05"), ("2027-01-10", "2027-01-11")] {
+        let home = Home::ai(30);
+        home.plan("ai-sd-evals-1");
+        home.confirm(&patterns()[..1]);
+        home.write(
+            LOG,
+            &format!(
+                "{{\"kind\":\"exercise\",\"outcome\":\"pass\",\"ref\":\"x\",\"at\":\"{spent_day}T09:00:00+00:00\",\"seconds\":1500}}\n"
+            ),
+        );
+        let now = format!("{new_day}T09:00+00:00");
+        let step = home.next(&now);
+        assert_eq!(step["kind"], "drill", "{step}");
+        assert_eq!(step["drill"]["id"], "ai-sd-evals-1", "{step}");
+        home.finish(&now, &step, 60);
+        let attempts = home.rows("tutor/attempts.jsonl");
+        assert_eq!(attempts.len(), 1);
+        assert_eq!(attempts[0]["item"], "ai-sd-evals-1");
+        assert_eq!(attempts[0]["score"].as_f64(), Some(1.0));
+        assert_ne!(home.next(&now)["kind"], "drill");
+    }
+}
+
+#[test]
 fn work_drills_are_ai_drills_and_never_come_from_the_plan() {
     let mut home = Home::ai(600).corporate();
     let catalog = home.path("no-exercises");
@@ -528,12 +553,7 @@ fn a_refusal_reads_no_file_and_writes_no_record() {
         assert_eq!(code, Some(2), "{said}");
         assert!(said.contains(want), "{said}");
     }
-    // Unlike Python, the native command leaves an empty `teach` folder.
-    let written = fs::read_dir(home.path("teach"))
-        .into_iter()
-        .flatten()
-        .count();
-    assert_eq!(written, 0);
+    assert!(!home.path("teach").exists());
 }
 
 #[test]

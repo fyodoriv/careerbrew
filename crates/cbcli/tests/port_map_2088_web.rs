@@ -4,8 +4,11 @@ use careerbrew_vault::transfer::Context;
 use careerbrew_web::http::{Request, Response};
 use careerbrew_web::server::{Outcome, State};
 use serde_json::Value;
+use std::io::{Read, Write};
+use std::net::TcpStream;
 use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 static ENV: Mutex<()> = Mutex::new(());
 const PORT: u16 = 8765;
@@ -60,7 +63,7 @@ fn json(response: &Response) -> Value {
 fn the_tab_key_belongs_to_one_authenticated_server_and_can_be_disabled() {
     let (_env, _home, ctx) = home();
     let state = server(&ctx);
-    let get = |state| request(state, "GET", "/api/tab-key", b"", true);
+    let get = |state: &State| request(state, "GET", "/api/tab-key", b"", true);
     let first = get(&state);
     assert_eq!(first.status, 200);
     assert_eq!(first.header("X-Careerbrew-Cache"), None);
@@ -101,11 +104,20 @@ fn an_unknown_focus_block_answers_with_a_dashboard_404() {
 fn unknown_tasks_and_nonfinite_metrics_have_valid_web_answers() {
     let (_env, _home, ctx) = home();
     let state = server(&ctx);
-    let response = request(&state, "POST", "/api/tasks/t999/done", br#"{"hours":1}"#, true);
+    let response = request(
+        &state,
+        "POST",
+        "/api/tasks/t999/done",
+        br#"{"hours":1}"#,
+        true,
+    );
     assert_eq!(response.status, 404);
     let body = json(&response);
     let error = body["error"].as_str().unwrap();
-    assert!(error.contains("work plan") && !error.contains("work tasks"), "{error}");
+    assert!(
+        error.contains("work plan") && !error.contains("work tasks"),
+        "{error}"
+    );
     std::fs::write(
         ctx.root.join("metrics.jsonl"),
         "{\"metric\":\"estimate_ratio\",\"value\":NaN,\"at\":\"2026-10-18T10:00:00+00:00\"}\n",
@@ -116,4 +128,150 @@ fn unknown_tasks_and_nonfinite_metrics_have_valid_web_answers() {
         assert_eq!(response.status, 200, "{path}");
         assert!(json(&response).is_object(), "{path}");
     }
+}
+
+#[test]
+fn pm_rule_candidates_stay_in_the_encrypted_history() {
+    let (_env, _home, ctx) = home();
+    std::fs::remove_file(ctx.root.join(".plaintext")).unwrap();
+    let key = careerbrew_vault::synthetic::key_for_data(&ctx.root, &ctx.key_file, true).unwrap();
+    let day = "2026-10-30";
+    let draft = "synthetic-history-canary: Build dashboard";
+    careerbrew_day::pm_learn::remember(&ctx.root, day, draft, draft).unwrap();
+    careerbrew_day::pm_learn::record(&ctx.root, day, &format!("{draft}. In draft"), "web").unwrap();
+    let relative = "day/pm-edits.jsonl";
+    let bytes = std::fs::read(ctx.root.join(relative)).unwrap();
+    assert!(bytes.starts_with(careerbrew_vault::MAGIC));
+    assert!(!String::from_utf8_lossy(&bytes).contains("synthetic-history-canary"));
+    let decrypted = careerbrew_vault::open(Some(key.trim()), &bytes).unwrap();
+    let record: Value = serde_json::from_slice(&decrypted).unwrap();
+    assert!(record["edit_rules"][0]["rule"]
+        .as_str()
+        .is_some_and(|rule| !rule.is_empty()));
+    let now = "2026-10-30T12:00:00";
+    let binary = env!("CARGO_BIN_EXE_careerbrew-native");
+    for (args, want) in [
+        (&["data", "show", relative][..], 3),
+        (&["data", "show", relative, "--keys"], 0),
+    ] {
+        let out = std::process::Command::new(binary)
+            .args(args)
+            .env_clear()
+            .env("HOME", &ctx.home)
+            .env("CAREERBREW_HOME", &ctx.root)
+            .env("CAREERBREW_KEY_FILE", &ctx.key_file)
+            .env("CAREERBREW_NOW", now)
+            .env("CAREERBREW_EVENTS", "off")
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(want), "{out:?}");
+        let said = [out.stdout, out.stderr].concat();
+        assert!(!String::from_utf8_lossy(&said).contains("synthetic-history-canary"));
+    }
+}
+
+#[test]
+fn the_listener_serves_a_burst_larger_than_the_old_backlog() {
+    let (_env, _home, ctx) = home();
+    let listener = careerbrew_web::server::bind(0).unwrap();
+    let address = listener.local_addr().unwrap();
+    let state = State::new(ctx, address.port(), Some(TOKEN.into()), PathBuf::new());
+    let timeout = Duration::from_secs(5);
+    for _ in 0..5 {
+        // Queue the whole burst before the server starts accepting requests.
+        let mut clients: Vec<_> = (0..40)
+            .map(|_| {
+                let mut client = TcpStream::connect_timeout(&address, timeout).unwrap();
+                client.set_read_timeout(Some(timeout)).unwrap();
+                write!(
+                    client,
+                    "GET /api/ping HTTP/1.1\r\nHost: {address}\r\nX-Careerbrew-Token: {TOKEN}\r\nConnection: close\r\n\r\n"
+                )
+                .unwrap();
+                client
+            })
+            .collect();
+        for _ in &clients {
+            let (stream, _) = listener.accept().unwrap();
+            careerbrew_web::server::serve_one(&state, stream);
+        }
+        for client in &mut clients {
+            let mut reply = String::new();
+            client.read_to_string(&mut reply).unwrap();
+            assert!(reply.starts_with("HTTP/1.0 200 "), "{reply}");
+        }
+    }
+}
+
+#[test]
+fn dashboard_blocks_match_the_whole_dashboard_and_keep_their_own_cache_entry() {
+    let (_env, _home, ctx) = home();
+    let state = server(&ctx);
+    let get = |path: &str| request(&state, "GET", path, b"", true);
+    let whole = json(&get("/api/focus"));
+    let horizons = whole["horizons"].as_array().unwrap();
+    assert_eq!(
+        horizons
+            .iter()
+            .map(|h| h["id"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["now", "today", "week", "month", "quarter", "year", "company"]
+    );
+    for id in careerbrew_web::plan_views::BLOCKS
+        .into_iter()
+        .chain(careerbrew_web::focus_views::BLOCKS)
+    {
+        let path = format!("/api/focus/{id}");
+        let response = get(path.as_str());
+        assert_eq!(response.status, 200, "{id}");
+        assert_eq!(response.header("X-Careerbrew-Cache"), Some("miss"), "{id}");
+        let block = json(&response);
+        assert_eq!(block["id"], id);
+        assert_eq!(block["at"], whole["at"]);
+        if let Some(expected) = horizons.iter().find(|h| h["id"] == id) {
+            assert_eq!(&block["horizon"], expected, "{id}");
+        } else {
+            assert_eq!(block[id], whole[id], "{id}");
+        }
+        assert_eq!(get(path.as_str()).header("X-Careerbrew-Cache"), Some("hit"));
+        if id == "company" {
+            assert_eq!(block["ladder"], whole["ladder"]);
+        }
+        if id == "now" {
+            assert!(block.get("ladder").is_none());
+        }
+    }
+}
+
+fn wait_warm(state: &State) {
+    let deadline = Instant::now() + Duration::from_secs(15);
+    loop {
+        let ping = request(state, "GET", "/api/ping", b"", true);
+        if json(&ping)["warm"] == "done" {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the warmer did not finish");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+#[test]
+fn the_warmer_skips_builds_when_the_cache_is_off() {
+    let (_env, _home, ctx) = home();
+    std::env::set_var("CAREERBREW_EVENTS", "on");
+    std::fs::write(
+        ctx.root.join("settings.yaml"),
+        "timezone: Etc/UTC\nweb_cache_seconds: 0\n",
+    )
+    .unwrap();
+    let state = Arc::new(server(&ctx));
+    state.start_views_warmer();
+    wait_warm(&state);
+    for _ in 0..2 {
+        let response = request(&state, "GET", "/api/work", b"", true);
+        assert_eq!(response.status, 200);
+        assert_eq!(response.header("X-Careerbrew-Cache"), Some("miss"));
+    }
+    let log = std::fs::read_to_string(ctx.root.join("logs/events.jsonl")).unwrap_or_default();
+    assert!(!log.contains("\"web.warm\""), "{log}");
 }
