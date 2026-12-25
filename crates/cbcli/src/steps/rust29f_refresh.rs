@@ -86,7 +86,7 @@ pub(super) const GAP_KEYS: &[&str] = &[
 /// and the ladders, less the example evidence sources. `day inbox` reads more
 /// of them (`rust13::INBOX_ABSENT`). Any of them sends a rebuild to Python.
 /// `{day}` is today.
-const INBOX_ABSENT: [&str; 11] = [
+const INBOX_ABSENT: [&str; 10] = [
     "day/{day}.jsonl",
     "work/tasks.yaml",
     "work/feed/events.jsonl",
@@ -97,7 +97,6 @@ const INBOX_ABSENT: [&str; 11] = [
     "work/projects.yaml",
     "goals.yaml",
     "work/evidence.jsonl",
-    "day/signal-resets.json",
 ];
 
 /// The inbox rebuild: `_merge` runs again under the lock on the items
@@ -123,11 +122,13 @@ pub(super) struct Refresh {
     runs: Vec<&'static str>,
     cursors: Vec<(Canon, Canon)>,
     snapshot: Option<String>,
-    noted: Vec<crate::steps::rust25::Noted>,
-    /// The noted changes today's results do not hold yet: a row's id has no
-    /// time, so the same change again adds nothing.
+    /// The `changes` pivots: a note per company, a re-plan for a changed
+    /// plugin or ladder.
+    pivots: Option<crate::steps::rust25::Prepared>,
+    /// The changes today's results do not hold yet: a row's id has no time,
+    /// so the same change again adds nothing.
     added: usize,
-    /// The redacted pop-up about the noted changes.
+    /// The redacted pop-up about the changes.
     notice: Option<String>,
     rebuild: Option<Inbox>,
     work: Option<Work>,
@@ -155,6 +156,13 @@ pub(super) fn pivot_results(root: &Path, rel: &str) -> bool {
         rows.iter()
             .all(|row| row["kind"] == "pivot" && row.get("personal").is_none())
     })
+}
+
+/// The promotion case a re-plan writes. The page reads nothing from it; the
+/// day log's own checks cover the plan and the coverage rows.
+pub(super) fn replan_file(rel: &str) -> bool {
+    rel.strip_prefix("out/promo-")
+        .is_some_and(|name| name.ends_with(".md") && !name.contains('/'))
 }
 
 fn touch(path: &Path) -> Option<()> {
@@ -378,6 +386,9 @@ fn regenerate(
             return None;
         }
     }
+    // Python stops on damaged resets. They only order the candidates, and
+    // this rebuild has one.
+    careerbrew_day::inbox::signal_resets(store, root).ok()?;
     let path = root.join("day/inbox.json");
     let lock = root.join("day/inbox.lock");
     if std::fs::symlink_metadata(&lock).is_ok_and(|m| !m.is_file()) {
@@ -403,7 +414,7 @@ fn regenerate(
 
 /// The files the work rebuild does not read: each one sends the turn to
 /// Python.
-const WORK_ABSENT: [&str; 2] = ["work/projects.yaml", "day/signal-resets.json"];
+const WORK_ABSENT: [&str; 1] = ["work/projects.yaml"];
 
 /// The kept work records a watcher turn serves: each one absent, or in the
 /// shape Python writes. `watch_loop::records_read` checks them; a caller of
@@ -425,12 +436,13 @@ pub(super) fn plan_work(
     ctx: &Ctx,
     store: &Store<'_>,
     vault: &careerbrew_vault::transfer::Context,
+    watch_on: bool,
     also: &dyn Fn(&str) -> bool,
 ) -> Option<Refresh> {
     if WORK_ABSENT.iter().any(|rel| !absent(&ctx.root.join(rel))) {
         return None;
     }
-    let mut cycle = plan_as(ctx, store, vault, false, false)?;
+    let mut cycle = plan_as(ctx, store, vault, watch_on, false)?;
     let day = &cycle.day;
     // As `_rebuild`: a missing log, or a row the cycle adds.
     if cycle.added > 0 || absent(&ctx.root.join(format!("day/log-{day}.md"))) {
@@ -560,17 +572,19 @@ fn plan_as(
             runs.push(name);
         }
     }
-    let (snapshot, noted) = if runs.contains(&"changes") {
-        let checked = crate::steps::rust25::snapshot_check(root, vault)?;
+    let (snapshot, pivots) = if runs.contains(&"changes") {
+        let checked = crate::steps::rust25::snapshot_check(ctx, vault)?;
+        // `changes.check` pivots only after it wrote a different snapshot.
         let snapshot =
             (checked.old.as_deref() != Some(checked.text.as_str())).then_some(checked.text);
-        (snapshot, checked.noted)
+        let pivots = checked.pivots.filter(|_| snapshot.is_some());
+        (snapshot, pivots)
     } else {
-        (None, Vec::new())
+        (None, None)
     };
     let mut notice = None;
     let mut added = 0;
-    if !noted.is_empty() {
+    if let Some(pivots) = &pivots {
         // The rows are appended to these two logs: both must be readable.
         let events = root.join("changes/events.jsonl");
         store.read_text(&events, None, false).ok()?;
@@ -583,15 +597,14 @@ fn plan_as(
         if held.iter().any(|row| !row["id"].is_string()) {
             return None;
         }
-        for change in &noted {
-            let id = change.result("")?["id"].take();
-            added += usize::from(!held.iter().any(|row| row["id"] == id));
+        for row in pivots.results("")? {
+            added += usize::from(!held.iter().any(|have| have["id"] == row["id"]));
         }
         if pops_up() {
             which("osascript")?;
             let text = format!(
                 "{} change(s) in ladders, plugins, or company data: careerbrew re-planned. Details: careerbrew day results",
-                noted.len()
+                pivots.len()
             );
             notice = Some(careerbrew_policy::outputs::redact(&text, &ctx.say_terms()?));
         }
@@ -602,6 +615,17 @@ fn plan_as(
     } else if absent(&log) || added > 0 {
         let (inbox, items) = regenerate(ctx, store, root, &at, day)?;
         let goal = open_goal(&items)?;
+        // A model that fails leaves the stored goal and no rebuild, and the
+        // page is made before the call: both goals must read the same.
+        if pivots.as_ref().is_some_and(|p| p.calls_model()) && !absent(&log) {
+            let shown = |goal: &Option<Item>| {
+                goal.as_ref()
+                    .map(|item| (item.label.clone(), item.detail.clone()))
+            };
+            if shown(&stored_goal(store, root)?) != shown(&goal) {
+                return None;
+            }
+        }
         // A notice may pop up: `watch.notify` runs `osascript` from PATH.
         let (p, q) = open_counts(&items);
         if p + q > 0 && pops_up() && which("osascript").is_none() {
@@ -617,7 +641,7 @@ fn plan_as(
         runs,
         cursors,
         snapshot,
-        noted,
+        pivots,
         added,
         notice,
         rebuild,
@@ -703,6 +727,8 @@ pub(super) fn pop_up(message: &str) -> Option<()> {
 }
 
 pub(super) struct CycleStats {
+    /// The result rows the cycle added: 0 when the changes source failed.
+    pub(super) added: usize,
     pub(super) cpu_ms: i64,
     pub(super) rss_mb: f64,
 }
@@ -713,28 +739,28 @@ impl Refresh {
         &self.day
     }
 
-    /// The result rows the cycle adds.
-    pub(super) fn added(&self) -> usize {
-        self.added
-    }
-
-    /// The writes of a noted change: its events, the pop-up, and the day's
-    /// result rows.
-    fn record(&self, ctx: &Ctx, store: &Store<'_>) -> Option<usize> {
-        if self.noted.is_empty() {
-            return Some(0);
+    /// `watch._src_changes`: the pivots, the pop-up, and the day's result
+    /// rows. Ok(Err) holds the class of the exception a model reply raises.
+    fn record(
+        &self,
+        ctx: &Ctx,
+        pivots: &crate::steps::rust25::Prepared,
+        snapshot: &str,
+    ) -> Option<Result<usize, String>> {
+        let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+        match pivots.apply(ctx, &vault, snapshot) {
+            Ok(()) => {}
+            Err(Some(class)) => return Some(Err(class)),
+            Err(None) => return None,
         }
-        crate::steps::rust25::record_noted(ctx, store, &self.noted)?;
         if let Some(notice) = &self.notice {
             pop_up(notice)?;
         }
         let at = careerbrew_career::when::iso_seconds(&crate::steps::rust18::py_now(ctx)?);
-        let rows = self
-            .noted
-            .iter()
-            .map(|change| change.result(&at))
-            .collect::<Option<Vec<_>>>()?;
-        careerbrew_day::results::append(&ctx.root, &rows, self.day.parse().ok()?).ok()
+        let rows = pivots.results(&at)?;
+        careerbrew_day::results::append(&ctx.root, &rows, self.day.parse().ok()?)
+            .ok()
+            .map(Ok)
     }
 
     /// The cycle's writes, in Python's order. `extra`: the files the
@@ -756,6 +782,8 @@ impl Refresh {
                 break;
             }
             let mail_started = (*name == "mail").then(wall_now);
+            // A source that fails keeps its error in its cursor.
+            let mut failed = None;
             match *name {
                 "feed" => emit_fields(
                     root,
@@ -786,20 +814,40 @@ impl Refresh {
                 "changes" => {
                     if let Some(snapshot) = &self.snapshot {
                         std::fs::create_dir_all(root.join("changes")).map_err(|_| "refresh")?;
-                        store
-                            .write_text(&root.join("changes/snapshot.json"), snapshot)
-                            .map_err(|_| "refresh")?;
+                        if let Some(pivots) = &self.pivots {
+                            match self.record(ctx, pivots, snapshot).ok_or("refresh")? {
+                                Ok(rows) => added = rows,
+                                Err(class) => failed = Some(class),
+                            }
+                        } else {
+                            store
+                                .write_text(&root.join("changes/snapshot.json"), snapshot)
+                                .map_err(|_| "refresh")?;
+                        }
                     }
-                    added = self.record(ctx, store).ok_or("refresh")?;
                 }
                 _ => {}
             }
-            touch(&results_lock).ok_or("refresh")?;
+            if failed.is_none() {
+                touch(&results_lock).ok_or("refresh")?;
+            }
             let stamp = wall_now().format("%Y-%m-%dT%H:%M:%S").to_string();
             let mut cursor = vec![
                 (key("at"), Canon::Str(stamp)),
-                (key("ok"), Canon::Bool(true)),
+                (key("ok"), Canon::Bool(failed.is_none())),
             ];
+            if let Some(class) = failed {
+                emit_fields(
+                    root,
+                    "day.source.error",
+                    &[
+                        ("source_kind", key(name)),
+                        ("error", Canon::Str(class.to_ascii_lowercase())),
+                        ("story", key("us-26")),
+                    ],
+                );
+                cursor.push((key("error"), Canon::Str(class)));
+            }
             if let Some(started) = mail_started {
                 let last_good = started.format("%Y-%m-%dT%H:%M:%S").to_string();
                 cursor.push((key("last_good"), Canon::Str(last_good)));
@@ -842,7 +890,10 @@ impl Refresh {
             );
             Ok::<(), &'static str>(())
         };
-        if let Some(work) = &self.work {
+        // `_rebuild` runs for an added row or a missing log. A failed source
+        // adds none, so a saved log stays as it is.
+        let rebuilds = added > 0 || absent(&root.join(format!("day/log-{}.md", self.day)));
+        if let Some(work) = self.work.as_ref().filter(|_| rebuilds) {
             refreshed()?;
             let (p, q) = work.inbox.write(ctx, store).ok_or("inbox")?;
             if crate::steps::rust28c::daylog::save_for_watch(ctx, work.wall, extra, true)
@@ -853,7 +904,7 @@ impl Refresh {
             sent_locks()?;
             weekly_metrics(ctx);
             notice(p, q)?;
-        } else if let Some(inbox) = &self.rebuild {
+        } else if let Some(inbox) = self.rebuild.as_ref().filter(|_| rebuilds) {
             refreshed()?;
             // `_merge` under the lock reads the items stored now.
             let created_at = crate::steps::rust18::py_now(ctx)
@@ -943,7 +994,11 @@ impl Refresh {
             ])
         })
         .ok_or("refresh")?;
-        Ok(CycleStats { cpu_ms, rss_mb })
+        Ok(CycleStats {
+            added,
+            cpu_ms,
+            rss_mb,
+        })
     }
 }
 

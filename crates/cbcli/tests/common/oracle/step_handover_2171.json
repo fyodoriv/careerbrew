@@ -1,0 +1,485 @@
+{
+  "cases": {
+    "a_task_link_that_is_not_a_plain_web_address_matches_python#0": {
+      "args": [
+        "work",
+        "task",
+        "Synthetic task",
+        "--source",
+        "agent",
+        "--why",
+        "a synthetic reason",
+        "--link",
+        "ftp://example.com/a",
+        "--link",
+        "mailto:someone@example.com",
+        "--link",
+        "HTTPS://Example.COM/Path",
+        "--link",
+        "https://",
+        "--link",
+        "https://:80/x"
+      ],
+      "label": "schemes and hosts",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 5;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 1;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 474 6aa3ab06ba7feefe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 436 9280d91de0423d75"
+        ],
+        "stdout": "warning: --link 'ftp://example.com/a' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nwarning: --link 'mailto:someone@example.com' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nwarning: --link 'https://' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nwarning: --link 'https://:80/x' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nproposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "ce6e35ef13bd43cfb4a4cd0a496f7453b574e94654e6b3af98e7a48b318cc349"
+    },
+    "a_task_link_that_is_not_a_plain_web_address_matches_python#1": {
+      "args": [
+        "work",
+        "task",
+        "Synthetic task",
+        "--source",
+        "agent",
+        "--why",
+        "a synthetic reason",
+        "--link",
+        "plain   text  here",
+        "--link",
+        "Docs = HTTPS://example.com/guide",
+        "--link",
+        "PR=https://",
+        "--link",
+        "it's \"quoted\" \\ text",
+        "--link",
+        "",
+        "--link",
+        "example.com/page?next=https://example.com"
+      ],
+      "label": "labels and plain text",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 5;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 2;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 474 6aa3ab06ba7feefe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 457 046b0f5a9ec96c0e"
+        ],
+        "stdout": "warning: --link 'plain   text  here' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nwarning: --link 'PR=https://' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nwarning: --link 'it\\'s \"quoted\" \\\\ text' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nwarning: --link '' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nproposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "3da360ccffbbea0b1cfbce1f1174759132ae854d9c195874aae6c6a8c483b29a"
+    },
+    "a_task_link_that_is_not_a_plain_web_address_matches_python#2": {
+      "args": [
+        "work",
+        "task",
+        "Synthetic task",
+        "--source",
+        "agent",
+        "--why",
+        "a synthetic reason",
+        "--link",
+        "ftp://example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "--link",
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb=https://example.com"
+      ],
+      "label": "long values",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 2;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 1;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 474 6aa3ab06ba7feefe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 671 059f0814753ee11c"
+        ],
+        "stdout": "warning: --link 'ftp://example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nproposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "97cef5ccab5fd6631177c62b55c22438d140e71226e59299d5603a16f8dabefd"
+    },
+    "a_task_link_that_is_not_a_plain_web_address_matches_python#3": {
+      "args": [
+        "work",
+        "task",
+        "Synthetic task",
+        "--source",
+        "agent",
+        "--why",
+        "a synthetic reason",
+        "--link",
+        "",
+        "--link",
+        "a",
+        "--link",
+        "b",
+        "--link",
+        "c",
+        "--link",
+        "d",
+        "--link",
+        "e",
+        "--link",
+        "f",
+        "--link",
+        "g",
+        "--link",
+        "h",
+        "--link",
+        "i"
+      ],
+      "label": "more than eight links",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 8;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 474 6aa3ab06ba7feefe",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 426 229f507d11f531e4"
+        ],
+        "stdout": "warning: --link '' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nwarning: --link 'a' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nwarning: --link 'b' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nwarning: --link 'c' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nwarning: --link 'd' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nwarning: --link 'e' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nwarning: --link 'f' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nwarning: --link 'g' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nwarning: --link 'h' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nwarning: --link 'i' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nwarning: a task keeps 8 links; the last 2 were left out\nproposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "77826f5034b60353c2aa7f6d7f2ed3bc80d6ca585f72572d781207537c07eca0"
+    },
+    "checkup_on_a_corporate_machine_matches_python#0": {
+      "args": [
+        "checkup",
+        "--offline"
+      ],
+      "label": "corporate checkup",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"checkup\";failed\": 2;status\": \"fail\";v\": \"0.1.0\";",
+          "blockers\": 2;command\": \"checkup\";done\": 9;event\": \"report.write\";next\": 3;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 58 912e13470fe1c8e1",
+          "machine.yaml 16 e1724df6f39d0a08",
+          "out/reports/checkup-20261130-090000.html 5282 4bc5279a0feec7c9",
+          "out/reports/checkup-20261130-090000.json 2155 f1d5a0210fa6dcc1",
+          "out/reports/latest.html 5282 4bc5279a0feec7c9",
+          "out/reports/latest.json 2155 f1d5a0210fa6dcc1",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/checkup-20261130-090000.html\ncheckup: blocked: checkup: 9/11 passed; 9 done, 2 blocker(s), 3 next action(s); next: cd web && npm ci && npm run build (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "4cce3edf8b3aaf76cfccd8d900d713e29a259ba4ce10a048199d80c94415046b"
+    },
+    "checkup_on_a_corporate_machine_matches_python#1": {
+      "args": [
+        "checkup",
+        "--offline"
+      ],
+      "label": "corporate fails",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"checkup\";failed\": 4;status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 58 912e13470fe1c8e1",
+          "machine.yaml 16 e1724df6f39d0a08",
+          "settings.yaml 75 4728df269765325a"
+        ],
+        "stdout": "pass  project sources fresh (0 stale)\nFAIL  pull-only clone (push to origin disabled)  -> git remote set-url --push origin DISABLED\nFAIL  no cloud-synced data or backups (Dropbox)  -> careerbrew machine ready\npass  venv architecture on matching hardware\nFAIL  web app built (web/dist)  -> cd web && npm ci && npm run build\npass  plugin files unchanged (0 changed)\nFAIL  corporate readiness 6/14  -> careerbrew machine ready\npass  privacy scan 0 finding(s)\npass  data encryption (2 file(s) not sealed by data encryption)\npass  evidence collect (skipped: --offline)\npass  promo coverage 0% (first run)\ncheckup: 7/11 passed\n"
+      },
+      "served": true,
+      "start": "5129cbb2e299e4fd5bbf7236ce9a6f8a9379d78cfa166ab4feac3912baab227c"
+    },
+    "checkup_on_a_corporate_machine_matches_python#2": {
+      "args": [
+        "checkup"
+      ],
+      "label": "corporate checkup online",
+      "python": {
+        "code": 1,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"checkup\";failed\": 4;status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 58 912e13470fe1c8e1",
+          "machine.yaml 16 e1724df6f39d0a08",
+          "settings.yaml 75 4728df269765325a",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "pass  project sources fresh (0 stale)\nFAIL  pull-only clone (push to origin disabled)  -> git remote set-url --push origin DISABLED\nFAIL  no cloud-synced data or backups (Dropbox)  -> careerbrew machine ready\npass  venv architecture on matching hardware\nFAIL  web app built (web/dist)  -> cd web && npm ci && npm run build\npass  plugin files unchanged (0 changed)\nFAIL  corporate readiness 6/14  -> careerbrew machine ready\npass  privacy scan 0 finding(s)\npass  data encryption (2 file(s) not sealed by data encryption)\npass  evidence collect 0 new, 0 source error(s)\npass  promo coverage 0% (first run)\ncheckup: 7/11 passed\n"
+      },
+      "served": true,
+      "start": "cf5a36e368628e970c5cfcf8963ca4ada314da583c5feaa48eafd9580723d439"
+    },
+    "checkup_on_a_corporate_machine_matches_python#3": {
+      "args": [
+        "checkup",
+        "--offline"
+      ],
+      "label": "wide host fails",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"checkup\";failed\": 4;status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 58 912e13470fe1c8e1",
+          "machine.yaml 16 e1724df6f39d0a08",
+          "settings.yaml 75 4728df269765325a"
+        ],
+        "stdout": "pass  project sources fresh (0 stale)\nFAIL  pull-only clone (push to origin disabled)  -> git remote set-url --push origin DISABLED\nFAIL  no cloud-synced data or backups (Dropbox)  -> careerbrew machine ready\npass  venv architecture on matching hardware\nFAIL  web app built (web/dist)  -> cd web && npm ci && npm run build\npass  plugin files unchanged (0 changed)\nFAIL  corporate readiness 6/14  -> careerbrew machine ready\npass  privacy scan 0 finding(s)\npass  data encryption (2 file(s) not sealed by data encryption)\npass  evidence collect (skipped: --offline)\npass  promo coverage 0% (first run)\ncheckup: 7/11 passed\n"
+      },
+      "served": true,
+      "start": "26184dd794b43cd03cbcd0ad78788f3b603718b9f7e3441d5f7d780b9aefda49"
+    },
+    "day_send_with_an_impact_record_matches_python#0": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "preview",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 6;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 442 514d326d039d58d9",
+          "day/pm-shown-2026-11-30.json 108 060a59c8d2009928",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 309 5bd4d2c98755ad3e"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "975246c55ed0a59766b4d34e6c3a250e6c59fbeba4f89757254fa232e801c224"
+    },
+    "day_send_with_an_impact_record_matches_python#1": {
+      "args": [
+        "day",
+        "send",
+        "--yes"
+      ],
+      "label": "send",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 6;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";error\": \"senderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 442 514d326d039d58d9",
+          "day/pm-shown-2026-11-30.json 108 060a59c8d2009928",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 309 5bd4d2c98755ad3e"
+        ],
+        "stdout": "error: no Slack destination (fix: careerbrew config set pm_slack <#channel or member id>)\n"
+      },
+      "served": true,
+      "start": "cad2f7ca3949fa55c930a9b0cdfff2de0985c703e96c0bb4f32c1a6a22f0d8e5"
+    },
+    "day_send_with_an_impact_record_matches_python#2": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "preview",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 440 d73ebaa30156c065",
+          "day/pm-shown-2026-11-30.json 168 e7593f6ba7bece58",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 620 ba2f071b416309b3"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "081cb94a49dbc6bf63932e47464584191e5f37dbad8a27f538e6e850cd5938e3"
+    },
+    "day_send_with_an_impact_record_matches_python#3": {
+      "args": [
+        "day",
+        "send",
+        "--yes"
+      ],
+      "label": "send",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";error\": \"senderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 440 d73ebaa30156c065",
+          "day/pm-shown-2026-11-30.json 168 e7593f6ba7bece58",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 620 ba2f071b416309b3"
+        ],
+        "stdout": "error: no Slack destination (fix: careerbrew config set pm_slack <#channel or member id>)\n"
+      },
+      "served": true,
+      "start": "cb866e80cbc5631e603beca6dd53eea95b87d8a1a48beee85b7a830be87056b4"
+    },
+    "day_send_with_an_impact_record_matches_python#4": {
+      "args": [
+        "day",
+        "send",
+        "--via",
+        "slack"
+      ],
+      "label": "shown preview",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 326 839788dedd02128f",
+          "day/plan-2026-11-30.json 440 d73ebaa30156c065",
+          "day/pm-shown-2026-11-30.json 168 e7593f6ba7bece58",
+          "plugins.lock.json 516 85c74133d63319b2",
+          "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+          "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 620 ba2f071b416309b3"
+        ],
+        "stdout": "would post to (pm_slack not set):\nDaily update 2026-11-30\n\nOther: next: fix the synthetic alert; impact: pages fell from 9 to 4.\n\nWhy it matters (for you only, never sent):\n  Other: Helps the on-call engineer; checked: pages fell from 9 to 4 (1 evidence link).\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "02d151d763eed59b5c02dffcbcc41e48af9600136fa65611c18bf9b790536478"
+    },
+    "plugin/h2171-send-shown": {
+      "answer": "{\n  \"plugins\": {\n    \"demo-business\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-business\",\n      \"name\": \"demo-business\",\n      \"origin\": \"plugin:demo-business\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"75c9afc9a1b38b9f9d39520d7bb0e843361163ba9e5c0b208299fcb982bffcf9\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "705e12b4236482bc7c872b07219d0a7a28d510d1b96b227459f067d55290fc73"
+    },
+    "project_check_since_a_url_source_matches_python#0": {
+      "args": [
+        "work",
+        "project",
+        "check",
+        "alpha",
+        "--since"
+      ],
+      "label": "every url source",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"since\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 398 dfb2717bcc829c5a"
+        ],
+        "stdout": "alpha: what changed since each source's last check (nothing stamped)\n  never read url      https://example.com/policy  never checked\n  unknown    url      https://example.com/status  why: a url source has no change date: read it\n  reference  url      https://docs.google.com/document/d/synthetic  skipped: careerbrew has no reader for docs.google.com links (they open a sign-in page)\n  never read repo     https://github.com/demo/synthetic/pull/1  never checked\n  reference  chat     https://example.slack.com/archives/C0SYNTH  skipped: careerbrew has no reader for example.slack.com links (they open a sign-in page)\nread these 3 of 3 (changed, never read, unknown), then stamp each one you read: careerbrew work project check alpha <ref> --status \"<one line>\"\n"
+      },
+      "served": true,
+      "start": "9c8c8274c40cfe5e8852b453102f1a2df3f0f0bcc1496cea343fe6c5847d345e"
+    },
+    "project_check_since_a_url_source_matches_python#1": {
+      "args": [
+        "work",
+        "project",
+        "check",
+        "alpha",
+        "https://example.com/policy",
+        "--since"
+      ],
+      "label": "one url source",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"since\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 398 dfb2717bcc829c5a"
+        ],
+        "stdout": "alpha: what changed since each source's last check (nothing stamped)\n  never read url      https://example.com/policy  never checked\nread these 1 of 1 (changed, never read, unknown), then stamp each one you read: careerbrew work project check alpha <ref> --status \"<one line>\"\n"
+      },
+      "served": true,
+      "start": "e01799dd1e7ca3f19b7884cf98a4937d05d5138a132ab1e1c2e9eb29506207bb"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

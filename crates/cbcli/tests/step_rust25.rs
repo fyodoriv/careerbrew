@@ -1719,6 +1719,174 @@ fn pages_home(
     home
 }
 
+/// A source page to fetch goes through the proxy that `urllib` picks. The
+/// stand-in proxy refuses the tunnel, so both sides leave each page out.
+#[test]
+fn changes_fetch_sends_its_pages_through_the_proxy_like_python() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "changes-pages-proxy",
+        cli: BASELINE,
+        files: &[
+            PLAIN,
+            (
+                "jobs/strategy.json",
+                r#"{"tiers": {"a": [{"company": "Stripe"}]}}"#,
+            ),
+        ],
+    });
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let proxy = format!("http://{}", listener.local_addr().unwrap());
+    common::with_env(&mut home, "https_proxy", &proxy);
+    let tunnels = Arc::new(AtomicUsize::new(0));
+    let seen = Arc::clone(&tunnels);
+    // The thread ends with the test process.
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut reader = BufReader::new(&stream);
+            let mut line = String::new();
+            if reader.read_line(&mut line).is_err() {
+                continue;
+            }
+            if line.starts_with("CONNECT stripe.com:443 ") {
+                seen.fetch_add(1, Ordering::SeqCst);
+            }
+            while !line.trim().is_empty() {
+                line.clear();
+                if reader.read_line(&mut line).unwrap_or(0) == 0 {
+                    break;
+                }
+            }
+            let _ = stream.write_all(
+                b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            );
+        }
+    });
+    let native = observe(&home, &["changes", "--fetch"], &Side::Native);
+    assert_eq!(native.code, Some(0), "{native:?}");
+    assert!(
+        tunnels.load(Ordering::SeqCst) > 0,
+        "no tunnel was asked for"
+    );
+    assert_same(
+        &home,
+        &["changes", "--fetch"],
+        true,
+        "changes proxied pages",
+    );
+}
+
+/// The demo plugin, a Stripe pipeline and recorded pages (#1835).
+fn plugin_pages_home(id: &'static str, report: bool) -> common::Home {
+    let mut files = DEMO_PLUGIN.to_vec();
+    files.push((
+        "jobs/strategy.json",
+        r#"{"tiers": {"a": [{"company": "Stripe"}]}}"#,
+    ));
+    if report {
+        files.push((
+            "career-ops/reports/1-stripe.md",
+            "# Evaluation: Stripe \u{2014} Engineer\n\n**Score:** 3.6/5\n",
+        ));
+    }
+    let mut home = prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files: Box::leak(files.into_boxed_slice()),
+    });
+    let fixtures = home._dir.path().join("page-http").join("stripe.com");
+    std::fs::create_dir_all(&fixtures).unwrap();
+    std::fs::write(fixtures.join("jobs.html"), "<h1>Synthetic jobs</h1>").unwrap();
+    let root = home._dir.path().join("page-http");
+    common::with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        root.to_str().unwrap(),
+    );
+    home
+}
+
+/// Changes one stored page hash in the home.
+fn move_page(home: &common::Home) {
+    let path = home.data.join("changes/snapshot.json");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let mut value: serde_json::Value = serde_json::from_str(&text).unwrap();
+    value["pages"] = serde_json::json!({"stripe-stripe-jobs": "0000000000000000"});
+    std::fs::write(&path, value.to_string()).unwrap();
+}
+
+/// With a plugin, the pages are fetched and compared as without one.
+#[test]
+fn changes_fetches_pages_in_a_plugin_home_like_python() {
+    strict(NOW);
+    let home = plugin_pages_home("changes-plugin-pages", false);
+    assert_same(&home, &["changes", "--fetch"], true, "plugin first pages");
+    let first = observe(&home, &["changes", "--fetch"], &Side::Native);
+    assert_eq!(first.code, Some(0), "{first:?}");
+    let records = home.data.join("research/pages");
+    assert!(records.is_dir(), "no page was saved");
+}
+
+/// A plugin that limits the hosts stops the fetch of another host.
+#[test]
+fn changes_keeps_the_plugin_host_limit_like_python() {
+    strict(NOW);
+    let home = plugin_pages_home("changes-plugin-hosts", false);
+    plant(
+        &home,
+        "plugins/demo/careerbrew-plugin.yaml",
+        "name: demo\nversion: '1'\nprovides:\n  knowledge: ['company-*.yaml']\npolicy:\n  allowed_hosts: [example.com]\n",
+    );
+    assert_same(&home, &["changes", "--fetch"], true, "a limited host");
+    assert!(!home.data.join("research/pages").exists());
+}
+
+/// The job strategy reads plugin files, so a page change that would rebuild
+/// it stays with Python, before any fetch.
+#[test]
+fn changes_hands_a_strategy_rebuild_with_a_plugin_to_python() {
+    strict(NOW);
+    let home = plugin_pages_home("changes-plugin-report", true);
+    assert_same(&home, &["changes", "--fetch"], true, "plugin first pages");
+    let first = observe(&home, &["changes", "--fetch"], &Side::Native);
+    assert_eq!(first.code, Some(0), "{first:?}");
+    move_page(&home);
+    let mut before = Vec::new();
+    common::walk(&home.data, &home.data, &mut before);
+    before.sort();
+    // The second run keeps the home of the first one.
+    let seen = observe_current(&home, &["changes", "--fetch"], &Side::Native);
+    assert_eq!(seen.code, Some(64), "{seen:?}");
+    assert_eq!(seen.files, before);
+}
+
+/// A name with `/` cannot name the promotion document: the run hands over
+/// before any write.
+#[test]
+fn changes_ladder_replan_hands_over_a_name_with_a_slash() {
+    strict(NOW);
+    let mut home = ladder_home(&[
+        PLAIN,
+        (
+            "ladders/named.yaml",
+            "id: a/b\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n  - id: craft\n    name: Craft\n    weight: 1\n    signals: {tags: [quality]}\n    expect: {one: 1}\n",
+        ),
+        ("settings.yaml", "ladder: a/b\ntarget_level: one\n"),
+    ]);
+    common::with_env(&mut home, "CAREERBREW_LLM", "off");
+    let data = home._dir.path().join("snap/data");
+    let mut before = Vec::new();
+    common::walk(&data, &data, &mut before);
+    before.sort();
+    let native = observe(&home, &["changes"], &Side::Native);
+    assert_eq!(native.code, Some(64), "{native:?}");
+    assert_eq!(native.files, before);
+}
+
 /// Every input a fetch run needs is read before the first request, so a
 /// hand-over never follows a saved page or a `research.page` event.
 #[test]
@@ -2524,6 +2692,50 @@ fn changes_ladder_replan_matches_python() {
         assert_eq!(again.files, first.files);
         assert_eq!(std::fs::read_to_string(&trace).unwrap(), writes);
     }
+}
+
+/// A file that no day command reads does not stop a re-plan (#2168).
+#[test]
+fn changes_ladder_replan_ignores_unread_files_like_python() {
+    strict(NOW);
+    let tasks = "tasks:\n  - {id: t1, title: Synthetic task, status: todo}\n";
+    let mut home = ladder_home(Box::leak(Box::new([
+        PLAIN,
+        LADDER,
+        ("work/tasks.yaml", tasks),
+        ("notes/own.txt", "synthetic\n"),
+        ("work/own.bin", "synthetic\n"),
+    ])));
+    common::with_env(&mut home, "CAREERBREW_LLM", "off");
+    common::with_env(&mut home, "TZ", "UTC");
+    assert_same(&home, &["changes"], true, "replan beside unread files");
+}
+
+/// A ladder or level name with spaces and marks names the document as in
+/// Python (#1835).
+#[test]
+fn changes_ladder_replan_takes_a_level_with_spaces_like_python() {
+    strict(NOW);
+    let mut home = ladder_home(&[
+        PLAIN,
+        (
+            "ladders/named.yaml",
+            "id: Synthetic (IC) ladder\nname: Synthetic ladder\nlevels: ['Staff Engineer, L6']\ncompetencies:\n  - id: craft\n    name: Craft\n    weight: 1\n    signals: {tags: [quality]}\n    expect: {'Staff Engineer, L6': 3}\n",
+        ),
+        (
+            "settings.yaml",
+            "ladder: Synthetic (IC) ladder\ntarget_level: Staff Engineer, L6\n",
+        ),
+    ]);
+    common::with_env(&mut home, "CAREERBREW_LLM", "off");
+    common::with_env(&mut home, "TZ", "UTC");
+    assert_same(&home, &["changes"], true, "a level with spaces");
+    let seen = observe(&home, &["changes"], &Side::Native);
+    assert_eq!(seen.code, Some(0), "{seen:?}");
+    assert!(home
+        .data
+        .join("out/promo-Synthetic (IC) ladder-Staff Engineer, L6.md")
+        .is_file());
 }
 
 #[test]

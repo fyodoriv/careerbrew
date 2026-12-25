@@ -1,8 +1,10 @@
 //! The `day` commands in a home like the one the browser tests seed (#2165):
 //! a ladder and a target, notification and speech settings, a connector, a
 //! saved standup, and `CAREERBREW_EXTRA_KNOWLEDGE=0`. No `day` command
-//! reads the settings, the standup or that variable, so each one runs in
-//! Rust and answers as Python does.
+//! reads those settings or the standup. `0` turns the extra knowledge
+//! files off; `day plan` and `day next` read company files for an interview
+//! goal, and the native reader follows the variable. So each command runs
+//! in Rust and answers as Python does.
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
@@ -10,7 +12,7 @@ mod oracle;
 #[allow(dead_code)]
 #[path = "common/seed.rs"]
 mod seed;
-use common::{native_checkout, observe, strict, with_env, Home, Setup, Side};
+use common::{assert_refused, day_tools, native_checkout, strict, with_env, Home, Setup};
 use oracle::{assert_same, prepare_setup};
 
 const NOW: &str = "2026-11-20T09:00:00";
@@ -71,14 +73,42 @@ fn day_commands_run_natively_in_a_seeded_home() {
     }
 }
 
-/// These three print or save what the checkout's git state holds, which
-/// differs with each commit. So only the native run is checked.
+/// These three read the checkout's git state, and `day start` fetches and
+/// fast-forwards it: a fake git stands in for the developer's checkout.
 #[test]
 fn day_run_start_and_end_run_natively_in_a_seeded_home() {
     strict(NOW);
     for args in [&["day", "run"][..], &["day", "start"], &["day", "end"]] {
-        let got = observe(&home(), args, &Side::Native);
-        assert_eq!(got.code, Some(0), "{args:?}: {}", got.stdout);
+        let mut home = day_tools(prepare_setup(&HOME));
+        with_env(&mut home, "CAREERBREW_EXTRA_KNOWLEDGE", "0");
+        assert_same(&home, args, true, &args.join(" "));
+    }
+}
+
+/// Where no calendar is fetched, an Outlook connector is still Python's.
+const OUTLOOK: Setup = Setup {
+    id: "outlook-connector",
+    cli: &[],
+    files: &[
+        (".plaintext", ""),
+        ("settings.yaml", "timezone: Etc/UTC\n"),
+        ("work/connectors.yaml", "connectors:\n- kind: outlook\n"),
+    ],
+};
+
+#[test]
+fn an_outlook_connector_is_handed_over() {
+    strict(NOW);
+    assert_refused(&prepare_setup(&OUTLOOK), &["day", "plan"], "outlook");
+}
+
+#[test]
+fn other_extra_knowledge_values_are_handed_over() {
+    strict(NOW);
+    for args in [&["day", "log"][..], &["day", "send"]] {
+        let mut home = home();
+        with_env(&mut home, "CAREERBREW_EXTRA_KNOWLEDGE", "1");
+        assert_refused(&home, args, "extra knowledge 1");
     }
 }
 
