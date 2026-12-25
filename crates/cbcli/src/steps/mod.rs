@@ -412,7 +412,7 @@ pub fn present_notification(id: &str, env: &Env) -> bool {
         reason: Default::default(),
     };
     careerbrew_live::notify::present_with_browser(&ctx.root, id, &|view| {
-        rust28a::open_notification_view(&ctx, view);
+        rust28a::open_notification_view(&ctx, view)
     })
     .is_ok()
 }
