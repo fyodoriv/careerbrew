@@ -736,10 +736,10 @@ day.update,"The --handled value is not checkout:<path> or pr:<repo>#<number>, so
 start;day.watch,"A later start of a day with no tasks next to a kept work record, or a later start or `day watch once` next to a project file.",crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust29f_refresh.rs::plan,normal,port,#1835
 GET /api/jobs/search,Read jobs/target.yaml or goals.yaml or the preferences with a second byte-order mark.,crates/career/src/center.rs::second_mark,state,refuse,
 work.focus,A saved task has a text impact,crates/cbcli/src/steps/rust28c.rs::focus_tasks,state,done,#2222
-work.focus;day.pm-grade;day.send,"A saved task has an impact that is a list, a mapping, a bool, a decimal number, a special number or a text beyond plain ASCII numerals, or a text urgency or estimate.",crates/cbcli/src/steps/rust28c.rs::focus_tasks,state,port,#2171
+work.focus;day.pm-grade;day.send,"A saved task has an impact that is a list, a mapping, a bool, a decimal number, an integer beyond 64 bits, a number that is not finite, a timestamp, or a text with an underscore, a control character, a numeral that is not ASCII or a value of 1e15 or more; or a text urgency or estimate.",crates/cbcli/src/steps/rust28c.rs::focus_tasks,state,port,#2171
 work.task,"A task link that is not a plain web address: another scheme, upper-case HTTPS, no host or plain text",crates/cbcli/src/steps/rust13.rs::work_task,normal,done,#2171
 work.task,A task link with non-ASCII text or a control character (tab or newline) or a host in square brackets,crates/cbcli/src/steps/rust13.rs::task_link,normal,port,#1835
-day.send,A task impact that is not a map of text and lists of text and nulls,crates/cbcli/src/steps/rust28c.rs::holds_impact,normal,port,#1835
+day.send,"A task holds an `expected_impact` or `measured_impact` that is not a map of text, lists of text and nulls.",crates/cbcli/src/steps/rust28c.rs::holds_impact,normal,port,#1835
 checkup,Run the checkup on a corporate machine,crates/cbcli/src/steps/rust28a_checkup.rs::run,normal,done,#2171
 work.project.check,Run check --since with a URL source and no plugin installed,crates/cbcli/src/steps/rust24.rs::project_since,normal,done,#2171
 work.project.check,"Run check --since on a checked tracker, chat, doc or repo source saved as a URL",crates/cbcli/src/steps/rust24.rs::project_since,normal,port,#1835

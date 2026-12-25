@@ -5435,10 +5435,10 @@ fn add_a_fifth_task(home: &Home) {
     std::fs::write(home._dir.path().join("snap/data/work/tasks.yaml"), tasks).unwrap();
 }
 
-/// Three dismissed competency questions mute the kind: Python keeps the
-/// fourth question and asks nothing new. The native inbox hands that over.
+/// Three dismissed competency questions mute the kind: both programs keep
+/// the fourth question and ask nothing new.
 #[test]
-fn day_inbox_after_dismissed_questions_stays_with_python() {
+fn day_inbox_after_dismissed_questions_matches_python() {
     strict(NOW);
     let files = &[ZONE, PLAIN, ("work/tasks.yaml", FOUR_TASKS)];
     let fifth = "competency-16fd8d12";
@@ -5464,14 +5464,14 @@ fn day_inbox_after_dismissed_questions_stays_with_python() {
         files,
     });
     add_a_fifth_task(&muted);
-    refused(
+    same(
         &muted,
         &["day", "inbox"],
         "day.inbox after three dismissals",
     );
-    let python = observe(&muted, &["day", "inbox"], &Side::Python).stdout;
-    assert!(python.contains("competency-7c2b4931"), "{python}");
-    assert!(!python.contains(fifth), "{python}");
+    let native = observe(&muted, &["day", "inbox"], &Side::Native).stdout;
+    assert!(native.contains("competency-7c2b4931"), "{native}");
+    assert!(!native.contains(fifth), "{native}");
 }
 
 #[test]
