@@ -49,7 +49,7 @@ OTHER *,"This HTTP method is unsupported, so use the web app or the documented G
 POST /api/*,"The request body or length is invalid, so reload the page or send a valid JSON object within the size limit.",crates/web/src/server.rs::native_post,rare,refuse,
 POST /api/*,"This action route is unknown, so reload the web app and try again.",crates/web/src/server.rs::owner;crates/web/src/acts.rs::post;crates/web/src/tutor_views.rs::serve_post;crates/web/src/watch_acts.rs::post,rare,refuse,
 POST /api/*;GET /api/review,"The request could not start, so reload the page and try again.",crates/web/src/server.rs::once,state,refuse,
-POST /api/actions/*,Action outside the native launch list or one that returns native exit 64,crates/web/src/actions_run.rs::post,normal,port,#1838
+POST /api/actions/*,Action outside the native launch list or one that returns native exit 64,crates/web/src/actions_run.rs::post,normal,done,#1838
 POST /api/actions/*,Native action executable or its output is unavailable,crates/web/src/actions_run.rs::post,state,done,#1940
 POST /api/actions/*,"The action values use an unsupported form, so enter the values again using the form.",crates/web/src/actions_run.rs::number_check;crates/web/src/actions_run.rs::post,rare,refuse,
 POST /api/cards/*;POST /api/explanations/*,A card or explanation update cannot safely use the existing review files,crates/web/src/tutor_views.rs::serve_post,state,done,#1941
@@ -84,6 +84,8 @@ cards.*;library.*;drill.*,"The study file has invalid data or encoding, so check
 cards.next;cards.grade;cards.add;cards.stats;cards.unsuspend;cards.explain-queue;library.list;library.show;drill.list;drill.next;cards.review,"Valid deck, queue or library entries supplied by user content and plugins outside native reader",crates/cbcli/src/steps/rust20.rs::run,normal,done,#1941
 cards.publish,Confirmed public deck publication,crates/cbcli/src/steps/rust24.rs::run,normal,done,#1941
 changes,"Remote fetch, plugin changes or a full promotion replan",crates/cbcli/src/steps/rust25.rs::run,normal,port,#1835
+changes,Fetch the source pages of the saved job strategy,crates/cbcli/src/steps/rust25.rs::fetch_pages,normal,done,#1835
+day.watch,A watcher turn in a work home on a day with a company data change,crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,done,#1835
 checkup,"Interpreter architecture, missing storage key or unavailable plugin command blocks setup",crates/cbcli/src/steps/rust28a_checkup.rs::run,state,done,#1939
 checkup,Online checkup with configured sources or plugin commands,crates/cbcli/src/steps/rust28a_checkup.rs::run,normal,done,#1939
 config.show;config.set;config.unset;telemetry.off,Settings that use team layers or values outside the native setting subset,crates/cbcli/src/steps/rust05.rs::config_show;crates/cbcli/src/steps/rust05.rs::config_set;crates/cbcli/src/steps/rust05.rs::config_unset;crates/cbcli/src/steps/rust05.rs::telemetry_off,normal,done,#1903
@@ -505,7 +507,7 @@ POST /api/jobs/profession,Read O*NET and exchange rates and save a new report wh
 *,"A wrong value of the only positional argument",crates/cbcli/src/args.rs::parse_command,normal,done,#1939
 *,"An extra word after all required positional arguments",crates/cbcli/src/args.rs::parse_command,normal,done,#1939
 *,"A word that names no command of a command group, at any terminal width",crates/cbcli/src/lib.rs::unknown_command,normal,done,#1939
-changes,"A fetch request with no saved strategy company that has a source page",crates/cbcli/src/steps/rust25.rs::no_page_to_fetch,normal,done,#1939
+changes,"A fetch request with no saved strategy company that has a source page",crates/cbcli/src/steps/rust25.rs::pages_to_fetch,normal,done,#1939
 day.watch;POST /api/watch/on,"A turn on a home where the owner has edited profile.yaml",crates/cbcli/src/steps/watch_loop.rs::prepare_cycle,normal,done,#1939
 open,"A saved run page in a data folder whose path needs URL escaping",crates/cbcli/src/steps/rust28a.rs::open_report;crates/cbcli/src/steps/rust28a.rs::file_uri,normal,done,#1939
 notify.open,"A notification id that the queue does not hold",crates/cbcli/src/steps/rust14.rs::unknown_notification,normal,done,#1939
