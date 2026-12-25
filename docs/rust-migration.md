@@ -13813,7 +13813,8 @@ A yes is saved before any count is sent, and the test points the send at a close
 
 ## A watcher turn learns the sent updates (#1835)
 
-A watcher turn or a start with a sent PM update handed over, because `watch._learn_sent` learns from it.
+A watcher turn with a sent PM update handed over, because `watch._learn_sent` learns from it.
+A start in a home with a `day/pm-*` file still hands over: its day log check does not accept these files.
 The native cycle now learns too: from yesterday, today and the days of the own Slack messages the feed keeps.
 It serves the `pm_slack` setting, which says where to find the sent message.
 A promise in a message that the turn finds can make `work/projects.yaml`. The same turn then plans beside it.
@@ -13821,7 +13822,7 @@ A record that Python cannot read still hands over before the first write.
 
 - Hypothesis: a home with a sent PM update needs no Python for a watcher turn.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust29f_changes watch_loop"`.
-- Success: files and events equal Python's in 3 synthetic homes.
+- Success: files and events equal Python's in 4 synthetic homes.
 - Pivot: 1 difference that 2 fix rounds do not remove; then that input keeps its handover.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
@@ -13831,7 +13832,8 @@ A watcher turn with a marked feed event to keep, or with evidence of today that 
 The native cycle now runs the evidence source in a home with tasks, goals or results, as `watch._src_evidence` does.
 It adds the marked events to `work/evidence.jsonl` and today's evidence to today's results.
 The inbox is planned again after that, so it reads the new rows.
-A home with no work and saved evidence still hands over.
+The writes read the feed events and the evidence again, so a mark taken back while the turn plans is not saved.
+A home with no work and saved evidence, a feed, or a marked event of today still hands over.
 
 - Hypothesis: new evidence needs no Python in a watcher turn of a home with work.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust29f_changes watch_loop"`.

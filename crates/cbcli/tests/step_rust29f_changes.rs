@@ -721,6 +721,17 @@ fn a_work_turn_learns_sent_updates_like_python() {
             ][..],
             true,
         ),
+        (
+            "rust29f-sent-promise",
+            &[
+                ("day/pm-shown-2026-11-30.json", shown),
+                (
+                    "day/pm-sent-2026-11-30.md",
+                    "sample: shipped the parser.\n\nTomorrow\n- write the parser notes\n",
+                ),
+            ][..],
+            false,
+        ),
     ] {
         let h = started(Setup {
             id,
@@ -739,6 +750,8 @@ fn a_work_turn_learns_sent_updates_like_python() {
         same_turn(&h, id);
         let history = std::fs::read_to_string(h.data.join("day/pm-edits.jsonl")).unwrap();
         assert!(history.contains("\"sent\""), "{id}: {history}");
+        let promised = h.data.join("work/projects.yaml").exists();
+        assert_eq!(promised, id == "rust29f-sent-promise", "{id}");
     }
 }
 
@@ -995,4 +1008,48 @@ fn remove(h: &Home, rels: &[&str]) {
     let snap = live.with_file_name("snap");
     std::fs::remove_dir_all(&snap).unwrap();
     copy_tree(live, &snap);
+}
+
+/// `feed.mark` takes a mark back while the turn plans: the row is not saved
+/// again. The control run proves that the source saves a kept mark.
+#[test]
+fn a_mark_taken_back_after_the_plan_stays_out_of_evidence() {
+    let marked = "{\"at\": \"2026-11-30T08:00:00Z\", \"evidence\": true, \"id\": \"e1\", \"source\": \"github\", \"title\": \"A sample merge\"}\n";
+    let personal = "{\"at\": \"2026-11-30T08:00:00Z\", \"evidence\": false, \"id\": \"e1\", \"personal\": true, \"source\": \"github\", \"title\": \"A sample merge\"}\n";
+    // The probe reads its home from the environment, so it gets its own run.
+    let Ok(taken) = std::env::var("PROBE_TAKES_BACK") else {
+        for taken in ["yes", "no"] {
+            let home = tempfile::tempdir().unwrap();
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", std::thread::current().name().unwrap()])
+                .env_clear()
+                .env("HOME", home.path())
+                .env("CAREERBREW_HOME", home.path().join("records"))
+                .env("CAREERBREW_ENCRYPT", "off")
+                .env("CAREERBREW_NOW", "2026-11-30T09:00:00-05:00")
+                .env("TZ", "America/Toronto")
+                .env("PROBE_TAKES_BACK", taken)
+                .status()
+                .unwrap();
+            assert!(status.success(), "{taken}");
+        }
+        return;
+    };
+    let root = std::path::PathBuf::from(std::env::var("CAREERBREW_HOME").unwrap());
+    let events = root.join("work/feed/events.jsonl");
+    std::fs::create_dir_all(events.parent().unwrap()).unwrap();
+    std::fs::create_dir_all(root.join("day")).unwrap();
+    std::fs::write(&events, marked).unwrap();
+    let new = careerbrew_cli::steps::evidence_source_probe("2026-11-30", &|| {
+        if taken == "yes" {
+            std::fs::write(&events, personal).unwrap();
+        }
+    })
+    .unwrap();
+    let text = |rel: &str| std::fs::read_to_string(root.join(rel)).unwrap_or_default();
+    let kept = usize::from(taken == "no");
+    assert_eq!(new, kept);
+    for rel in ["work/evidence.jsonl", "day/2026-11-30.jsonl"] {
+        assert_eq!(text(rel).matches("\"e1\"").count(), kept, "{rel}");
+    }
 }
