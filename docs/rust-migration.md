@@ -13360,3 +13360,15 @@ daily send after `start`, so the start now stays native. A yes that
 role or a telemetry state that cannot be read still hand over. The parity
 case is `a_start_on_a_terminal_after_a_yes_is_served` in
 `crates/cbcli/tests/ported_inputs.rs`.
+
+## Live status with a saved direct cycle (#1835)
+
+An agent's live pull saves `work/feed/direct-cycle.json`.
+`careerbrew work live status` handed over in such a home; it now reads the receipt natively.
+A home with a live sources file, a worker's cycle record or a saved standup still runs in Python.
+
+- Hypothesis: the status of such a home needs no Python.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust14`.
+- Success: 0 differences from Python in text and JSON over 3 synthetic homes.
+- Pivot: 1 difference after 2 fix rounds; then that form stays in Python.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.

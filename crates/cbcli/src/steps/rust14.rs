@@ -1487,8 +1487,44 @@ fn unread_tools(root: &Path) -> Option<bool> {
     )
 }
 
+/// The status of a home whose only live record is a direct cycle, which an
+/// agent's live pull saves (#1835). None refuses a file of another shape.
+fn direct_cycle_status(args: &Parsed, root: &Path) -> Option<Outcome> {
+    let settings = read_yaml(root, "settings.yaml")?;
+    match get(&settings, "feed_tool_sources") {
+        None => {}
+        Some(Canon::List(tools)) if tools.iter().all(|t| matches!(t, Canon::Str(_))) => {}
+        Some(_) => return None,
+    }
+    let state = read_json(root, "work/live/state.json")?;
+    let direct = read_json(root, "work/feed/direct-cycle.json")?;
+    if !matches!(state, Canon::Null | Canon::Map(_))
+        || !matches!(direct, Canon::Map(_))
+        || !plain(&state)
+        || !plain(&direct)
+        || !absent(root, "work/live/cycles.jsonl")
+        || !absent(root, "work/standup.json")
+    {
+        return None;
+    }
+    let result = careerbrew_live::cli::live_status(root, args.flag("json"));
+    if result["exit"] != 0 {
+        return None;
+    }
+    std::fs::create_dir_all(root.join("work/live")).ok()?;
+    Some(Outcome {
+        stdout: result["stdout"].as_str()?.to_owned(),
+        stderr: String::new(),
+        code: 0,
+        emit_event: true,
+    })
+}
+
 fn live_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
+    if no_live_sources(root) && !absent(root, "work/feed/direct-cycle.json") {
+        return direct_cycle_status(args, root);
+    }
     let tools = unread_tools(root)?;
     if tools || !no_live_sources(root) {
         let state = read_json(root, "work/live/state.json")?;
