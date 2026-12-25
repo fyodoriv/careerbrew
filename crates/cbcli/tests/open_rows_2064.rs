@@ -230,7 +230,7 @@ fn a_planned_block_uses_the_median_of_its_projects_own_ratios() {
         ("metrics.jsonl", &metrics),
         (
             "work/projects.yaml",
-            "projects:\n  billing:\n    tasks: [b1, b2, b3, t001]\n",
+            "projects:\n  billing:\n    tasks: [b1, b2, b3, t001]\n    sources: []\n",
         ),
         (
             "work/tasks.yaml",

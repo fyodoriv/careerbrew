@@ -6,6 +6,7 @@ pub mod actions_run;
 pub mod acts;
 pub mod backend;
 pub mod cases;
+pub mod consent;
 pub mod day_views;
 pub mod drill_views;
 pub mod focus_views;

@@ -223,6 +223,13 @@ fn company(
         let mut state =
             rust24::json_map(&store, &path).ok_or("the telemetry cursor could not be read")?;
         let bound = rust24::get(&state, "destination") == Some(&Canon::Str(id.clone()));
+        let seen = careerbrew_web::consent::cursor(&state, "since");
+        // A new yes during this send moved the cursor past what it may read.
+        if let (Some(end), Some(Canon::Int(offset))) = (limit, &seen.1) {
+            if offset.to_string().parse::<usize>().is_ok_and(|at| at > end) {
+                return Ok(Some((format!("sent {sent} event(s)"), 0)));
+            }
+        }
         let managed = hec.consent == "managed";
         let destination = hec.destination();
         let question = format!("Send anonymous usage counts to your organization's log system at {destination}? To agree, run careerbrew telemetry on");
@@ -360,14 +367,21 @@ fn company(
             }
             sent += events.len();
         }
-        rust24::put(&mut state, "offset", Canon::Int((offset as u64).into()));
-        if save(state).is_err() {
+        let moved = careerbrew_web::consent::move_cursor(
+            &store,
+            &ctx.root,
+            &path,
+            "since",
+            &seen,
+            offset as u64,
+        );
+        let Some(moved) = moved else {
             return Ok(Some((
                 format!("sent {sent} event(s); the telemetry cursor could not be saved"),
                 1,
             )));
-        }
-        if waiting <= BATCH {
+        };
+        if !moved || waiting <= BATCH {
             super::unowned::emit_fields(
                 &ctx.root,
                 "telemetry.send",

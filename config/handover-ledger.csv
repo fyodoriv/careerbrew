@@ -629,7 +629,7 @@ indie.dashboard,"The red pull request is read first, a bet has a GitHub origin, 
 indie.dashboard,"The proxy settings cannot be used, so set HTTPS_PROXY to an http proxy address or unset them and retry.",crates/cbcli/src/steps/rust28g.rs::dashboard,state,refuse,
 work.standup,"A --rows input is invalid, so give every row a title and fix the key or group that the message names.",crates/cbcli/src/steps/rust18.rs::standup_report,rare,refuse,
 work.standup,"A --talk, --extra or --proof input is refused, so give each extra action a title, a kind and a time inside the standup window, and name a known row.",crates/cbcli/src/steps/rust18.rs::standup_report,rare,refuse,
-day.next;day.plan,Plan the day in a home in daily use (census home used).,crates/cbcli/src/steps/rust16.rs::day_next;crates/cbcli/src/steps/rust16.rs::day_plan;crates/cbcli/src/steps/rust16.rs::planner_home,normal,port,#1995
+day.next;day.plan,Plan the day in a home in daily use (census home used).,crates/cbcli/src/steps/rust16.rs::day_next;crates/cbcli/src/steps/rust16.rs::day_plan;crates/cbcli/src/steps/rust16.rs::planner_home,normal,done,#1995
 day.history,Read the work history in a home in daily use (census home used).,crates/cbcli/src/steps/rust16.rs::history;crates/cbcli/src/steps/rust16.rs::history_home_ok,normal,done,#1995
 work.focus;day.pm-grade;day.send,Show the focus page or grade and send the update in a home in daily use (census home used).,crates/cbcli/src/steps/rust28c.rs::run,normal,done,#1995
 day.update;day.check;day.render,Update the day log in a home in daily use (census home used).,crates/cbcli/src/steps/rust15.rs::day_update;crates/cbcli/src/steps/rust15.rs::day_check;crates/cbcli/src/steps/rust15.rs::day_render,normal,done,#1995
@@ -639,6 +639,7 @@ day.start;day.run,Start or run the work day in a home in daily use (census home 
 day.inbox,List the inbox in a home in daily use (census home used).,crates/cbcli/src/steps/rust13.rs::day_inbox,normal,done,#2059
 day.inbox,"List the inbox with results of today, a home Jira source, a dismissed feed ask, a proposed project source or three skipped questions with one to ask; a shape Python reads but Rust does not (a number as a project name, ref, parent, memory, source kind or dismissed notification key, or a list as a source host)",crates/cbcli/src/steps/rust13.rs::day_inbox,normal,port,#1835
 day.log,Show the day log in a home in daily use (census home used).,crates/cbcli/src/steps/rust18.rs::day_log,normal,port,#1995
+day.next;day.plan,"A saved file holds a shape that the app does not write, so Python reads it.",crates/cbcli/src/steps/rust28c.rs::day_inputs_ok,state,port,#1995
 indie.run,Start the indie day in a home in daily use (census home used).,crates/cbcli/src/steps/rust28b2_indie.rs::usual,normal,done,#1995
 signals,Show the signals in a home in daily use (census home used).,crates/cbcli/src/steps/rust24.rs::signals,normal,done,#1995
 start,Start the app in a home in daily use (census home used).,crates/cbcli/src/steps/rust28a_start.rs::start,normal,port,#1995
@@ -647,6 +648,8 @@ watcher,Run the watch loop with saved goals in a home in daily use (census home 
 serve,"Start the web server, which still runs in Python in every census home.",crates/cbcli/src/steps/rust28a.rs::run,normal,done,#1952
 cards.grade;cards.review,Grade or review a card in a home in daily use (census home used).,crates/cbcli/src/steps/rust20.rs::run,normal,done,#1995
 checkup,Run the checkup in a home in daily use (census home used).,crates/cbcli/src/steps/rust28a_checkup.rs::run,normal,done,#1995
+checkup,"A stale source that the refresh would read, in a terminal or with an installed plugin.",crates/cbcli/src/steps/rust28a_checkup.rs::projects_step,normal,port,#2129
+checkup,A source reference that the refresh repairs or trims.,crates/cbcli/src/steps/rust28a_checkup.rs::projects_step,normal,port,#2129
 draft.fit,Fit a draft to its thread in a home in daily use (census home used).,crates/cbcli/src/steps/rust10.rs::draft_fit,normal,done,#1995
 learn.list,List the learn projects in a home in daily use (census home used).,crates/cbcli/src/steps/rust12.rs::list,normal,done,#1995
 work.feed.transcript,Read a transcript into the feed in a home in daily use (census home used).,crates/cbcli/src/steps/rust13.rs::feed_transcript,normal,done,#1995

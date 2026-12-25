@@ -312,6 +312,8 @@ __pycache__/
 !/crates/cbcli/tests/checkup_history.rs
 !/crates/cbcli/tests/goal_rules.rs
 !/crates/cbcli/tests/open_rows_2064.rs
+!/crates/cbcli/tests/rows_2075_teach_drills.rs
+!/crates/cbcli/tests/rows_teacher.rs
 !/crates/cbcli/tests/rows_watch_idle.rs
 !/crates/cbcli/tests/rows_voice.rs
 !/crates/cbcli/tests/rows_time_saved.rs
@@ -339,6 +341,7 @@ __pycache__/
 !/crates/cbcli/tests/day_plan_phase.rs
 !/crates/cbcli/tests/open_report.rs
 !/crates/cbcli/tests/ported_inputs.rs
+!/crates/cbcli/tests/consent_covers_after.rs
 !/crates/cbcli/tests/argparse_parity.rs
 !/crates/cbcli/tests/fixtures/
 /crates/cbcli/tests/fixtures/*
