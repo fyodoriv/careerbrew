@@ -1313,6 +1313,8 @@ What changed:
   Debug assertions and overflow checks stay on, so the tests check the same
   things. The first local build after this change compiles the registry crates
   again, and a debugger shows no source lines inside a registry crate.
+- `careerbrew-vault`, which reads all YAML, also builds with `opt-level = 2`
+  (issue #2014).
 
 What was tried in the first hosted run (49805143794) and removed:
 
