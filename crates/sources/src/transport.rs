@@ -748,7 +748,8 @@ pub fn git_read(path: &std::path::Path, args: &[&str]) -> Option<String> {
 /// The absolute target of a `Location` header; None for a form this client
 /// does not follow.
 fn target(source: &str, location: &str) -> Option<String> {
-    if location.contains("://") {
+    // Absolute only with a scheme of its own: a query may hold a URL.
+    if ::url::Url::parse(location).is_ok() {
         return Some(location.to_owned());
     }
     // A relative path or `//host/path` is joined, as `urllib` does.
@@ -1241,6 +1242,15 @@ mod tests {
             ("page", "https://a.example/x/page"),
             ("//b.example/z", "https://b.example/z"),
             ("/z", "https://a.example/z"),
+            (
+                "/x/final?next=https://c.example/a",
+                "https://a.example/x/final?next=https://c.example/a",
+            ),
+            (
+                "final?next=https://c.example/a",
+                "https://a.example/x/final?next=https://c.example/a",
+            ),
+            ("https://d.example/q", "https://d.example/q"),
         ] {
             assert_eq!(target(from, location).as_deref(), Some(to), "{location}");
         }

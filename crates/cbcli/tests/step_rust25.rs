@@ -1355,6 +1355,8 @@ fn indie_run_reads_declared_issue_queues_as_python_does() {
         plant(&home, &format!("repos/{bet}/note.txt"), "x");
     }
     bets.push_str("  gone:\n    path: /nonexistent/gone\n    state: active\n");
+    // Python does not expand `~` here, so the folder is gone.
+    bets.push_str("  away:\n    path: ~/away-repo\n    state: proposed\n");
     plant(&home, "indie/bets.yaml", &bets);
     plant(&home, "indie/goal.yaml", "monthly: 100\nby: '2999-12-31'\n");
     assert_same(&home, &["indie", "run"], true, "indie.run issue queues");
@@ -1779,13 +1781,46 @@ fn run_broken(
     records: &dyn Fn() -> Vec<(std::path::PathBuf, Vec<u8>)>,
     label: &str,
 ) {
-    let before = records();
+    // The clock and the pages are fixed, so a second save writes the same
+    // bytes: its `research.page` event tells it apart.
+    let fetched = || {
+        std::fs::read_to_string(home.data.join("logs/events.jsonl"))
+            .unwrap_or_default()
+            .matches("research.page")
+            .count()
+    };
+    let (before, events) = (records(), fetched());
     let mut cmd = std::process::Command::new(common::BIN);
     cmd.args(["changes", "--fetch"]);
     common::base(&mut cmd, home);
     let out = cmd.output().unwrap();
     assert_eq!(out.status.code(), Some(64), "{label}: {out:?}");
     assert_eq!(records(), before, "{label}: a page was saved");
+    assert_eq!(fetched(), events, "{label}: a page was fetched");
+}
+
+/// A snapshot that cannot be written after the pages are saved is an error,
+/// not a hand-over.
+#[test]
+fn changes_fetch_says_an_unwritable_snapshot() {
+    use std::os::unix::fs::PermissionsExt;
+    strict(NOW);
+    let home = pages_home("changes-pages-readonly", &[], true);
+    let folder = home.data.join("changes");
+    std::fs::create_dir_all(&folder).unwrap();
+    let mode = |bits| std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(bits));
+    mode(0o500).unwrap();
+    let mut cmd = std::process::Command::new(common::BIN);
+    cmd.args(["changes", "--fetch"]);
+    common::base(&mut cmd, &home);
+    let out = cmd.output().unwrap();
+    mode(0o700).unwrap();
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        said.contains("could not save the changes snapshot"),
+        "{said}"
+    );
 }
 
 /// A sealed home: both sides print the same and save the same snapshot.

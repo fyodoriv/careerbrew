@@ -267,12 +267,27 @@ fn two_quiet_turns_leave_what_python_leaves() {
 }
 
 /// Twenty turns in a home with planned tasks, a goal, results of today, both
-/// tasks and results, and an empty goal (#1665): no Python starts, and the
+/// tasks and results, and an empty goal (#1665), and with a results file of
+/// an earlier day, with and without tasks (#1835): no Python starts, and the
 /// first two turns leave what Python's two turns leave.
 #[test]
 fn twenty_turns_with_work_need_no_python() {
     let record = record();
-    for name in ["tasks", "goals", "results", "shipped", "empty_goal"] {
+    for name in [
+        "tasks",
+        "goals",
+        "results",
+        "shipped",
+        "empty_goal",
+        "earlier_results",
+        "proposed",
+        "recorded",
+        "passed_goal",
+        "two_proposed",
+        "decided_proposal",
+        "two_passed_goals",
+        "earlier_shipped",
+    ] {
         let want = &record["work_turns"][name];
         let home = Home::new();
         let text = |value: &Value| value.as_str().unwrap().to_owned();
@@ -331,25 +346,73 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
     };
     let open = tasks("  status: open\n");
     let settings = fs::read_to_string(repo().join("profile/examples/settings.yaml")).unwrap();
+    // Two fresh candidates of different kinds beside three dismissed goals:
+    // a reset changes their order, so the turn must not weigh them itself.
+    let shipped_log = record()["work_turns"]["shipped"]["inputs"][1]["text"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let dismissed: Vec<Value> = ["a", "b", "c"]
+        .iter()
+        .map(|id| {
+            serde_json::json!({"id": id, "type": "proposal", "kind": "goal", "status": "dismissed",
+                "data": {}, "decided_at": "2026-11-18T10:00:00-05:00"})
+        })
+        .collect();
+    let decided_goals = serde_json::json!({ "items": dismissed }).to_string();
+    let reset = |resets: &str| {
+        vec![
+            ("work/tasks.yaml", tasks("  status: done\n")),
+            ("day/2026-12-03.jsonl", shipped_log.clone()),
+            ("day/inbox.json", decided_goals.clone()),
+            ("day/signal-resets.json", resets.to_owned()),
+        ]
+    };
     let homes = [
         (
-            "proposed task",
-            vec![("work/tasks.yaml", tasks("  status: proposed\n"))],
+            "a signal reset",
+            reset(r#"{"resets": {"goal": "2026-11-20T10:00:00-05:00"}}"#),
         ),
+        ("damaged signal resets", reset("{\"resets\": ")),
         (
-            "recorded impact",
+            "impact saved as text",
             vec![(
                 "work/tasks.yaml",
                 tasks("  status: done\n  measured_impact: saved 2 hours\n"),
             )],
         ),
         (
-            "passed goals",
+            "proposed task with no why",
+            vec![(
+                "work/tasks.yaml",
+                tasks("  status: proposed\n").replace("source: user", "source: agent"),
+            )],
+        ),
+        (
+            "unquoted passed date",
             vec![(
                 "goals.yaml",
-                "long_term: []\nqueue:\n- id: graphs\n  kind: learn\n  title: Learn graph search\n  date: '2026-01-05'\n"
+                "long_term: []\nqueue:\n- id: graphs\n  kind: learn\n  title: Learn graph search\n  date: 2026-01-05\n"
                     .to_owned(),
             )],
+        ),
+        (
+            "three skipped questions beside one to ask",
+            vec![
+                ("work/tasks.yaml", tasks("  status: done\n")),
+                (
+                    "day/2026-12-03.jsonl",
+                    record()["work_turns"]["shipped"]["inputs"][1]["text"]
+                        .as_str()
+                        .unwrap()
+                        .to_owned(),
+                ),
+                (
+                    "day/inbox.json",
+                    r#"{"items": [{"id": "a", "type": "question", "kind": "impact", "status": "dismissed", "data": {}}, {"id": "b", "type": "question", "kind": "impact", "status": "dismissed", "data": {}}, {"id": "c", "type": "question", "kind": "impact", "status": "dismissed", "data": {}}]}"#
+                        .to_owned(),
+                ),
+            ],
         ),
         (
             "daily job scan",
@@ -367,6 +430,7 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
         home.turn();
         assert_eq!(home.python_starts().len(), 1, "{name}");
         assert_eq!(home.cycles(), 0, "{name}");
+        let stored_inbox = files.iter().any(|(path, _)| *path == "day/inbox.json");
         for file in [
             "day/cursors.json",
             "day/inbox.json",
@@ -374,6 +438,9 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             "day/plan-2026-12-03.json",
             "day/suggestions.jsonl",
         ] {
+            if stored_inbox && file == "day/inbox.json" {
+                continue;
+            }
             assert!(!home.data().join(file).exists(), "{name}: wrote {file}");
         }
     }

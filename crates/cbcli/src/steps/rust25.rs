@@ -4105,8 +4105,15 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
             careerbrew_vault::synthetic::key_for_data(&files.root, &files.vault.key_file, true)
                 .ok()?;
         }
-        std::fs::create_dir_all(&folder).ok()?;
-        store.write_text(&path, &text).ok()?;
+        let saved =
+            std::fs::create_dir_all(&folder).is_ok() && store.write_text(&path, &text).is_ok();
+        if !saved {
+            // With pages saved, a hand-over would fetch them a second time.
+            if targets.is_empty() {
+                return None;
+            }
+            return ok("error: could not save the changes snapshot\n".into(), 2);
+        }
     }
     ok(
         super::say_text(

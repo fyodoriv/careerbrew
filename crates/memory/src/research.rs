@@ -510,55 +510,60 @@ pub fn normalize_sources(root: &Path) -> Result<()> {
     projects::with_lock(root, || {
         let mut every = projects::load(root)?;
         let before = every.clone();
-        let channel_id = Regex::new(r"^#[CGD][A-Z0-9]+$").unwrap();
-        for (_, project) in every
-            .as_object_mut()
-            .into_iter()
-            .flat_map(|rows| rows.iter_mut())
-        {
-            let mut normalized = Vec::<Value>::new();
-            for source in project["sources"].as_array().cloned().unwrap_or_default() {
-                let mut source = source;
-                let kind = text(field(&source, "kind"));
-                let original = text(field(&source, "ref"));
-                let reference_only = field(&source, "reference") == Some(&Value::Bool(true));
-                let replacement = if reference_only && kind != "tracker" {
-                    original.clone()
-                } else if kind == "chat" && channel_id.is_match(&original) {
-                    original[1..].to_owned()
-                } else if kind == "memory" {
-                    original.clone()
-                } else {
-                    match detect(&original) {
-                        Ok((detected, value)) if detected == kind => value,
-                        _ => original.clone(),
-                    }
-                };
-                if replacement != original {
-                    source["ref"] = json!(replacement);
-                    source["checked_at"] = Value::Null;
-                    source["status"] = json!("");
-                    source
-                        .as_object_mut()
-                        .expect("source object")
-                        .remove("stale_reason");
-                }
-                let identity = (kind, text(field(&source, "ref")));
-                if let Some(existing) = normalized.iter_mut().find(|existing| {
-                    (text(field(existing, "kind")), text(field(existing, "ref"))) == identity
-                }) {
-                    if reference_only {
-                        existing["reference"] = Value::Bool(true);
-                    }
-                } else {
-                    normalized.push(source);
-                }
-            }
-            project["sources"] = Value::Array(normalized);
-        }
+        normalize(&mut every);
         if every != before {
             projects::save(root, &every)?;
         }
         Ok(())
     })
+}
+
+/// The repair `normalize_sources` saves, on records already loaded.
+pub fn normalize(every: &mut Value) {
+    let channel_id = Regex::new(r"^#[CGD][A-Z0-9]+$").unwrap();
+    for (_, project) in every
+        .as_object_mut()
+        .into_iter()
+        .flat_map(|rows| rows.iter_mut())
+    {
+        let mut normalized = Vec::<Value>::new();
+        for source in project["sources"].as_array().cloned().unwrap_or_default() {
+            let mut source = source;
+            let kind = text(field(&source, "kind"));
+            let original = text(field(&source, "ref"));
+            let reference_only = field(&source, "reference") == Some(&Value::Bool(true));
+            let replacement = if reference_only && kind != "tracker" {
+                original.clone()
+            } else if kind == "chat" && channel_id.is_match(&original) {
+                original[1..].to_owned()
+            } else if kind == "memory" {
+                original.clone()
+            } else {
+                match detect(&original) {
+                    Ok((detected, value)) if detected == kind => value,
+                    _ => original.clone(),
+                }
+            };
+            if replacement != original {
+                source["ref"] = json!(replacement);
+                source["checked_at"] = Value::Null;
+                source["status"] = json!("");
+                source
+                    .as_object_mut()
+                    .expect("source object")
+                    .remove("stale_reason");
+            }
+            let identity = (kind, text(field(&source, "ref")));
+            if let Some(existing) = normalized.iter_mut().find(|existing| {
+                (text(field(existing, "kind")), text(field(existing, "ref"))) == identity
+            }) {
+                if reference_only {
+                    existing["reference"] = Value::Bool(true);
+                }
+            } else {
+                normalized.push(source);
+            }
+        }
+        project["sources"] = Value::Array(normalized);
+    }
 }
