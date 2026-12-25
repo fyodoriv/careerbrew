@@ -11,6 +11,7 @@ use oracle::assert_same;
 use seed::prepare_setup;
 
 use common::*;
+use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
 /// One clock for every test in this binary (the variable is per process).
@@ -818,4 +819,68 @@ fn a_bad_concepts_file_gives_a_different_check() {
     );
     let want = oracle::control(&home, &["learn", "concepts", "alpha", &bad, "--check"]);
     assert_ne!(got, want);
+}
+
+const DECK: &str = "learn/alpha/srs/decks/concepts.yaml";
+
+/// Python stops on each of these card decks (#2086): one case per rule.
+#[test]
+fn learn_list_hands_over_a_deck_python_stops_on() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "deck-shapes",
+        cli: &[START_ALPHA],
+        files: &[],
+    });
+    let deck = home.data.join(DECK);
+    for (label, bytes) in [
+        ("a number", &b"5\n"[..]),
+        ("a text", b"words\n"),
+        ("a list", b"- one\n"),
+        ("cards null", b"cards: null\n"),
+        ("cards number", b"cards: 0\n"),
+        ("cards text", b"cards: words\n"),
+        ("card text", b"cards: [words]\n"),
+        ("no id", b"cards: [{topic: core}]\n"),
+        ("no topic", b"cards: [{id: one}]\n"),
+        ("topic list", b"cards: [{id: one, topic: [a]}]\n"),
+        ("not UTF-8", b"cards: []\n# \xff\n"),
+    ] {
+        assert_hands_over_damaged(&home, &["learn", "list"], label, || {
+            std::fs::create_dir_all(deck.parent().unwrap()).unwrap();
+            std::fs::write(&deck, bytes).unwrap();
+        });
+    }
+    assert_hands_over_damaged(&home, &["learn", "list"], "a folder", || {
+        std::fs::create_dir_all(&deck).unwrap();
+    });
+    assert_hands_over_damaged(&home, &["learn", "list"], "no read permission", || {
+        std::fs::create_dir_all(deck.parent().unwrap()).unwrap();
+        std::fs::write(&deck, "cards: []\n").unwrap();
+        std::fs::set_permissions(&deck, std::fs::Permissions::from_mode(0o000)).unwrap();
+    });
+}
+
+/// The control: decks Python reads are served with the same answer.
+#[test]
+fn learn_list_reads_a_good_deck_as_python_does() {
+    strict(NOW);
+    let cases: [(&'static str, &'static [(&'static str, &'static str)]); 2] = [
+        (
+            "deck-good",
+            &[(
+                DECK,
+                "cards: [{id: one, topic: core, question: Q, answer: A}]\n",
+            )],
+        ),
+        ("deck-empty", &[(DECK, "")]),
+    ];
+    for (id, files) in cases {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[START_ALPHA],
+            files,
+        });
+        assert_same(&home, &["learn", "list"], true, id);
+    }
 }

@@ -221,6 +221,16 @@ home got records under the ids that the census arguments use. The rows of
 #1995.
 `learn list` and `signals` read a `CAREERBREW_NOW` with no zone as Python
 does: in the `timezone` setting, or else in the machine's zone.
+`learn list` hands over a card deck that Python cannot count. `work feed
+transcript` hands over a damaged team roster or feed lock before it stores
+anything (#2086).
+It reads each transcript line, each reply of a mapped tool and each saved-output
+file it names by one rule, and hands over on: a text Python reads and serde does
+not (`NaN`, `Infinity`, `1e400`, a lone surrogate), a `type` that is a list or a
+map, a number past `9.2e18`, a line break only Python splits on, and, on a
+line, a tool call part that is not a map.
+An event field of another wrong type is not checked.
+
 The work-day plan commands (`day check`, `update`, `render`, `history` and
 `question`) share one list of files that `plan.build` never opens
 (`other_record` in `crates/cbcli/src/steps/rust15.rs`). Add a new feature's
