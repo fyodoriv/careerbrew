@@ -2045,6 +2045,82 @@ fn read_feed_input(name: &str) -> Option<String> {
     std::fs::read_to_string(path).ok()
 }
 
+/// The files `transcript.store` reads or locks, checked before the first
+/// write. None where Python stops or reads another way.
+fn transcript_inputs(root: &Path, transcript: &Path) -> Option<()> {
+    let team = vault_context()?;
+    team_rows(&team.store(), root)?;
+    // `_locked` opens the lock to append.
+    let lock = root.join("work/feed/.lock");
+    if !absent(&lock) {
+        std::fs::OpenOptions::new()
+            .read(true)
+            .append(true)
+            .open(&lock)
+            .ok()?;
+    }
+    python_reads_transcript(&std::fs::read(transcript).ok()?).then_some(())
+}
+
+/// False for a transcript that Python splits into other lines, parses
+/// with other rules, or stops on.
+fn python_reads_transcript(bytes: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(bytes).replace("\r\n", "\n");
+    // `str.splitlines` also splits on these.
+    if text.chars().any(|c| {
+        matches!(
+            c,
+            '\r' | '\u{0b}' | '\u{0c}' | '\u{1c}'..='\u{1e}' | '\u{85}' | '\u{2028}' | '\u{2029}'
+        )
+    }) {
+        return false;
+    }
+    text.lines().all(
+        |line| match serde_json::from_str::<serde_json::Value>(line) {
+            Ok(row) => python_reads_row(&row),
+            // `json.loads` accepts these two words, and serde does not.
+            Err(_) => !line.contains("NaN") && !line.contains("Infinity"),
+        },
+    )
+}
+
+/// Python tests a `type` value for set membership, which stops on a list or
+/// a map, and calls `.get` on a tool call's `invocation`, `result` and `Ok`.
+fn python_reads_row(row: &serde_json::Value) -> bool {
+    use serde_json::Value;
+    fn types_hash(value: &Value) -> bool {
+        match value {
+            Value::Object(map) => map.iter().all(|(key, item)| {
+                !(key == "type" && (item.is_array() || item.is_object())) && types_hash(item)
+            }),
+            Value::Array(items) => items.iter().all(types_hash),
+            _ => true,
+        }
+    }
+    fn map_or_empty(value: Option<&Value>) -> bool {
+        value.is_none_or(|value| match value {
+            Value::Object(_) => true,
+            Value::Null => true,
+            Value::Bool(flag) => !flag,
+            Value::Number(number) => number.as_f64() == Some(0.0),
+            Value::String(text) => text.is_empty(),
+            Value::Array(items) => items.is_empty(),
+        })
+    }
+    let payload = row.get("payload");
+    let call = payload.and_then(|value| value.get("type"))
+        == Some(&Value::String("mcp_tool_call_end".into()));
+    types_hash(row)
+        && (!call
+            || (map_or_empty(payload.and_then(|value| value.get("invocation")))
+                && map_or_empty(payload.and_then(|value| value.get("result")))
+                && map_or_empty(
+                    payload
+                        .and_then(|value| value.get("result"))
+                        .and_then(|value| value.get("Ok")),
+                )))
+}
+
 fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use super::rust09::populated::{memory, ready, Ingest};
     use careerbrew_feed::transcript;
@@ -2061,6 +2137,7 @@ fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         make_dirs(root, &[])?;
         return cli_error(ctx, "work.feed", "feederror", NO_TRANSCRIPT);
     }
+    transcript_inputs(root, &path)?;
 
     let allowed = ready(ctx)?;
     let sources = transcript::mapped_sources(&transcript::tool_map(root).ok()?);

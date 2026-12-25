@@ -18,6 +18,7 @@ mod terminal;
 use terminal::assert_same_tty;
 
 use common::*;
+use std::os::unix::fs::PermissionsExt;
 
 /// One clock for every test in this binary (the variable is per process).
 const NOW: &str = "2026-11-20T09:00:00+00:00";
@@ -2359,4 +2360,81 @@ fn team_feed_reads_the_zone_as_python_does() {
         let args = ["work", "team", "feed"];
         assert_eq!(assert_same(&home, &args, served, id), served);
     }
+}
+
+const CALL: &str = concat!(
+    r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"mcp__chat__search"}]}}"#,
+    "\n",
+    r#"{"type":"user","timestamp":"2026-11-20T08:00:00Z","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"[{\"id\":\"e1\",\"at\":\"2026-11-20T08:00:00Z\",\"title\":\"Synthetic\"}]"}]}}"#,
+    "\n",
+);
+
+/// A mapped home with a transcript of one event.
+fn transcript_home(id: &'static str) -> (Home, String) {
+    let home = plain(id, &[TOOLS]);
+    let session = with_files(&home, &[("in/session.jsonl", CALL)]).remove(0);
+    (home, session)
+}
+
+/// Each file the command reads or locks, in a shape Python stops on or
+/// reads another way (#2086). Nothing is stored before the hand-over.
+#[test]
+fn feed_transcript_hands_over_damaged_files() {
+    strict(NOW);
+    let (home, session) = transcript_home("transcript-damaged");
+    let args = ["work", "feed", "transcript", session.as_str()];
+    let team = home.data.join("work/team.yaml");
+    for (label, text) in [
+        ("team number", "team: 5\n"),
+        ("team true", "team: true\n"),
+        ("file number", "5\n"),
+        ("file list", "- one\n"),
+        ("name number", "team: [{name: 5}]\n"),
+        ("broken YAML", "team: [\n"),
+    ] {
+        assert_hands_over_damaged(&home, &args, label, || {
+            std::fs::create_dir_all(team.parent().unwrap()).unwrap();
+            std::fs::write(&team, text).unwrap();
+        });
+    }
+    let lock = home.data.join("work/feed/.lock");
+    assert_hands_over_damaged(&home, &args, "lock folder", || {
+        std::fs::create_dir_all(&lock).unwrap();
+    });
+    let closed = std::fs::Permissions::from_mode(0o000);
+    assert_hands_over_damaged(&home, &args, "lock not readable", || {
+        std::fs::create_dir_all(lock.parent().unwrap()).unwrap();
+        std::fs::write(&lock, "").unwrap();
+        std::fs::set_permissions(&lock, closed.clone()).unwrap();
+    });
+    let file = std::path::Path::new(&session);
+    assert_hands_over_damaged(&home, &args, "transcript not readable", || {
+        std::fs::set_permissions(file, closed.clone()).unwrap();
+    });
+    for (label, line) in [
+        ("line separator", "{\"note\":\"a\u{2028}b\"}\n"),
+        ("type is a list", "{\"type\":[1]}\n"),
+        ("NaN", "{\"n\":NaN}\n"),
+        (
+            "invocation is a text",
+            "{\"type\":\"event_msg\",\"payload\":{\"type\":\"mcp_tool_call_end\",\"invocation\":\"x\"}}\n",
+        ),
+    ] {
+        assert_hands_over_damaged(&home, &args, label, || {
+            std::fs::write(file, format!("{CALL}{line}")).unwrap();
+        });
+    }
+}
+
+/// The control: good files are served with the same answer.
+#[test]
+fn feed_transcript_reads_good_files_as_python_does() {
+    strict(NOW);
+    let (home, session) = transcript_home("transcript-good");
+    assert_same(
+        &home,
+        &["work", "feed", "transcript", session.as_str()],
+        true,
+        "work.feed.transcript good",
+    );
 }

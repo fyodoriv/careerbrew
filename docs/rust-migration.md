@@ -214,6 +214,9 @@ and `notify.open` have open ledger rows under #1952, and the other 31 under
 #1995.
 `learn list` and `signals` read a `CAREERBREW_NOW` with no zone as Python
 does: in the `timezone` setting, or else in the machine's zone.
+`learn list` hands over a card deck that Python cannot count. `work feed
+transcript` hands over a damaged team roster, feed lock or transcript before it
+stores anything (#2086).
 An exit 2 counts as native, so seed a record for each id that a census case
 names, or the case measures only the answer for a missing record.
 
