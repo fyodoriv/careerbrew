@@ -75,6 +75,9 @@ browser_story() {
   export CAREERBREW_E2E_OUT="$ROOT/web/test-results/$(basename "$0" .sh)"
   CAREERBREW_E2E_PORT="$("$ROOT/.venv/bin/python" -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
   export CAREERBREW_E2E_PORT PWTEST_CACHE_DIR="$SCRATCH/playwright-cache"
+  # Build the health helper here: Playwright gives a server 180 s, and another story's build can hold cargo longer (#2003).
+  CAREERBREW_LIVE_HEALTH_BIN="$(xtask_tool live-health-fixture)"
+  export CAREERBREW_LIVE_HEALTH_BIN
 }
 # pw_total <test dir> [playwright args...]: print how many tests `npx playwright test [args] --list` finds, run in web/.
 # It fails, and shows the list with its stderr, when the list fails or has no test from a spec file in <test dir>.

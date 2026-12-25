@@ -772,3 +772,6 @@ __pycache__/
 !/crates/cbcli/tests/wrong_answers.rs
 !/crates/cbcli/tests/teach_flow.rs
 !/crates/cbcli/tests/pinned_outputs.rs
+!/crates/cbcli/tests/port_*.rs
+!/crates/cbcli/tests/port_home/
+!/crates/cbcli/tests/port_home/mod.rs
