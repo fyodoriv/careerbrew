@@ -1,6 +1,7 @@
 # Agent command reference
 
 Run every command from the repo root.
+`careerbrew` is the installed launcher: it runs the checkout that `careerbrew where` prints, not a linked worktree.
 
 Native commands that use the generated argument parser accept both
 `report list --top=3` and `report list --top 3`. Use switches such as
@@ -8,17 +9,17 @@ Native commands that use the generated argument parser accept both
 
 | Task | Command |
 |---|---|
-| Start everything (watcher, web app, refresh) | `uv run careerbrew` (agents: `/careerbrew`) |
+| Start everything (watcher, web app, refresh) | `careerbrew` (agents: `/careerbrew`) |
 | Check the native build version or its checkout | `target/release/careerbrew-native --version` or `target/release/careerbrew-native where` |
 | Check which commands, routes and watcher need Python (#1237) | `cargo xtask python-need` (add `--write` to record a reduction) |
 | Capture the bounded synthetic HTTP handler contract (local receipt) | `cargo xtask migration capture-http --python "$PWD/.venv/bin/python" --out "$PWD/.metrics/http-contract.json"` |
 | Capture the bounded synthetic DATA API contract (developer receipt) | `cargo xtask migration capture-data --python "$PWD/.venv/bin/python" --out "$PWD/.metrics/data-contract.json"`; use a new local output, not a user data route |
-| List every action (web app, agents; CLI where it helps) | `uv run careerbrew actions [--json]` |
-| Show or change a setting | `uv run careerbrew config` · `uv run careerbrew config set <key> <value>` |
+| List every action (web app, agents; CLI where it helps) | `careerbrew actions [--json]` |
+| Show or change a setting | `careerbrew config` · `careerbrew config set <key> <value>` |
 | One-line setup (idempotent) | `scripts/setup.sh` |
 | Health check | `scripts/doctor.sh` |
 | Checkup (whole repo: when it last ran here and the commits since, open PRs and branches, health, the hosted gate on main, broken stories, speed, P0s, monthly audit) | `scripts/checkup.sh` (ends with a run page and one summary line; a copy stays at `.metrics/checkup.html`; it reads the gate from `scripts/hosted-gate.sh`, and `CHECKUP_LOCAL_GATE=1` runs `scripts/check.sh` here instead); agents: `/careerbrew-checkup`, which ends by filing each problem found (duplicate search first, drafts checked with `careerbrew privacy scan --file`) |
-| What a long run did, its blockers, and next commands (content-free, for agents) | `uv run careerbrew report latest --json` (open the page: `uv run careerbrew open --report latest`) |
+| What a long run did, its blockers, and next commands (content-free, for agents) | `careerbrew report latest --json` (open the page: `careerbrew open --report latest`) |
 | Install | `uv sync` |
 | One test (hosted CI only; the `block-local-tests` hook blocks it here) | `uv run pytest tests/test_file.py::test_name -q` |
 | Select Python tests while iterating | `cargo run --quiet --locked -p careerbrew-xtask --bin tests-affected -- [<ref>]` lists modules. Add `--run` in a trusted checkout and Python environment. The hosted checks run the full gate for the pull request. |
@@ -65,7 +66,7 @@ Native commands that use the generated argument parser accept both
 | Public-readiness baseline for the open-source release (one line per exposure surface S1 to S22: id, kind, status, count; reads a git ref, never prints matched text; exit 0 only when no surface is `fail` or `error`) | `scripts/public-readiness.sh [--tree <git-ref>]`; owner mode on the owner's Mac: `--release` (adds the private pattern, the privacy scan, the guard, plugin-name and owner-place checks, and the review signatures in `docs/proof/public-readiness.md`); `--tree-hash` prints the hash a signature must carry; `--list-binaries` prints the path and hash of each non-text file for the S7 inventory (one row file per file, `docs/proof/public-readiness-binaries.d/<path>.tsv`); `--first-run` makes S17 run setup, doctor and the fast gate in a scratch copy that holds one commit, like a clone (slow; a failed S17 names each failing command by its place and script, and for the gate its failed step ids from the copy's `.metrics/events.jsonl`, for example `failed=4:check.sh(unit)`; never a line a command printed); `--allow-home-override` lets S16 and S20 read the data folder that `CAREERBREW_HOME` names (without it they are `unmeasured` when it is set) |
 | The public release tree (the ref without the paths in `config/public-release-exclude.txt`; every readiness check and the signature hash read this tree, and the summary line says `excluded=<files>`) | `scripts/public-readiness.sh --write-release-tree <new-dir> [--tree <git-ref>]` writes it; `--release-tree-id` prints its git tree id for `git commit-tree`; `--list-dangling` prints each file that points to a left-out path (surface S21), with its count of paths; add `--released` to every run on the release commit itself |
 | Work the whole queue, then keep watching it (agents) | `/careerbrew-grind`: checkup and its HTML page, open work, every open issue by the owner and unblocked task, a batch report, then the agentbrew `watch-issues` skill (polls every 5 minutes) |
-| Web app (TypeScript) | `uv run careerbrew serve`; dev: `cd web && npm run dev`; checks: `npm run typecheck && npm run lint && npm test && npx playwright test` |
+| Web app (TypeScript) | `careerbrew serve`; dev: `cd web && npm run dev`; checks: `npm run typecheck && npm run lint && npm test && npx playwright test` |
 | Visual tests (approved pictures of each story's screens) | hosted only: the Linux gate compares the `*-linux.png` pictures, the only approved set (`npm run visual` stops on a Mac). After a change on purpose: `gh workflow run visual-pictures.yml --ref <branch>`, then `scripts/visual-pictures.sh fetch <run-id>`, then open every changed picture ([`docs/web.md`](web.md), "Linux pictures"). After a merge of `main`: `scripts/visual-pictures.sh rows` makes the picture rows of the S7 inventory match the pictures |
 
 ### Native eval case and label checks (#303)

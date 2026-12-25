@@ -165,17 +165,17 @@ checks are advisory. Follow the fix on each line, then run doctor again.
 Run these steps on the personal machine:
 
 1. Install the pinned engine and check it:
-   `uv run careerbrew ops install`, then `uv run careerbrew ops run doctor`.
+   `careerbrew ops install`, then `careerbrew ops run doctor`.
 2. Install `pdftotext` so intake can read PDFs: `brew install poppler`.
 3. Export your LinkedIn profile with **More → Save to PDF**. Put the file in
    `<data root>/career-ops/documents/linkedin/`. A master CV, if you have one,
    goes in `documents/cv/`.
 4. Ask your agent to follow the `intake` mode:
-   `uv run careerbrew ops mode intake` prints its prompt. It reads the
+   `careerbrew ops mode intake` prints its prompt. It reads the
    documents locally and proposes edits to `config/profile.yml`, `cv.md` and
    `modes/_profile.md`. It writes nothing until you approve each item.
 5. Ask your agent to follow the `onboarding` mode:
-   `uv run careerbrew ops mode onboarding` prints its prompt (upstream
+   `careerbrew ops mode onboarding` prints its prompt (upstream
    `modes/_onboarding.md`). It runs `node doctor.mjs --json --init-templates`,
    asks for your target titles and countries, and runs `node onboard-write.mjs`,
    which writes `portals.yml` (the job-board list the scan reads) and
@@ -183,7 +183,7 @@ Run these steps on the personal machine:
    files to `<data root>/career-ops`. Do not run doctor's
    `cp templates/portals.example.yml portals.yml` fix: from the code folder it
    copies the file outside the data root. Done means
-   `uv run careerbrew ops run doctor -- --json` reports `"onboardingNeeded": false`
+   `careerbrew ops run doctor -- --json` reports `"onboardingNeeded": false`
    (issue #713).
 6. Set the search target in `config/profile.yml`. For fully remote roles at
    companies that hire from anywhere:
@@ -193,8 +193,8 @@ Run these steps on the personal machine:
    - `compensation.location_flexibility`: `"Remote only, any time zone overlap"`;
    - `compensation.minimum`: your walk-away number. The agent compares each
      offer with it during the `oferta` mode; careerbrew runs no code check on it.
-7. Run a first scan with `uv run careerbrew ops run scan`, then score the
-   whole inbox with the `pipeline` mode (`uv run careerbrew ops mode pipeline`);
+7. Run a first scan with `careerbrew ops run scan`, then score the
+   whole inbox with the `pipeline` mode (`careerbrew ops mode pipeline`);
    use the `oferta` mode for one posting at a time. A scan writes no report:
    it adds each new posting to the inbox `data/pipeline.md` and every posting
    it saw to `data/scan-history.tsv`. careerbrew ranks the reports in the
@@ -206,7 +206,7 @@ Run these steps on the personal machine:
    the tracking command from step 8. It exits with code 2 without running either.
 8. Start the search clock on the first day of prep or later. For a search
    that began on 2027-01-04, set week 1 and the baseline:
-   `uv run careerbrew jobs search-start --date 2027-01-04 --baseline-hours <h> --baseline-weeks <w>`.
+   `careerbrew jobs search-start --date 2027-01-04 --baseline-hours <h> --baseline-weeks <w>`.
    The baseline is your last search: the hours and calendar weeks it took to
    an offer. Without the two flags, careerbrew uses 234 h and 39 weeks. These
    defaults are an estimate of the owner's last search until the owner
@@ -223,14 +223,14 @@ Run these steps on the personal machine:
    change keeps your start day. The default is 6 hours a week. Command
    center flags study weeks above your pace. The cap for search tracking
    and `jobs plan` is 8 hours or your pace, whichever is higher.
-9. Run `uv run careerbrew jobs plan`. A saved switch strategy supplies the
+9. Run `careerbrew jobs plan`. A saved switch strategy supplies the
    dates and hours. Without a strategy or a `jobs/preferences-2027.yaml`
    file, the 13-week starter plan uses the start from step 8.
 
    Even `{}` or income settings alone in that file disable the starter plan.
    Keep the file. If you have no strategy page yet, ask your agent to
    use `careerbrew-switch-strategy` to create a strategy and save dated
-   weeks with hours. Then rerun `uv run careerbrew jobs plan`.
+   weeks with hours. Then rerun `careerbrew jobs plan`.
 
 Run `careerbrew jobs week` to compare all nine weekly measures. The JSON
 field `comparisons` gives the baseline, target, pivot and line id for each.
@@ -278,7 +278,7 @@ career-ops leaves scheduling to the operating system (its
 work day, so it can run the scan for you. This is careerbrew's `extra:` on
 `script:scan`.
 
-- Turn it on: `uv run careerbrew config set jobs_scan_daily true`
+- Turn it on: `careerbrew config set jobs_scan_daily true`
   (or Settings on the web app's Setup view). It is off by default.
 - What it does: on the watcher's first cycle of each local day, it runs
   `scan --json` once on your data root. The scan is zero-token and
@@ -290,7 +290,7 @@ work day, so it can run the scan for you. This is careerbrew's `extra:` on
 - When new postings passed your filters, a pop-up says how many (macOS).
 - Check it: the web app's Command center shows the last run in Latest openings
   (a warning when it failed or has not run for 3 days), and
-  `uv run careerbrew ops status` prints the last run, how many
+  `careerbrew ops status` prints the last run, how many
   new postings passed the filters, the ok and failed days of the last 7,
   and the median days from a posting's `posted_at` to its `first_seen`
   in career-ops's `data/scan-history.tsv`.
@@ -312,9 +312,9 @@ company to `data/blacklist.md`. career-ops's `reconcile --refilter` (since
 the pin `1c5d53d7`, upstream PR 9104, issue 649) replays the current
 filters over every pending posting:
 
-1. `uv run careerbrew ops run reconcile --refilter --dry-run` lists the
+1. `careerbrew ops run reconcile --refilter --dry-run` lists the
    postings it would drop and writes nothing.
-2. `uv run careerbrew ops run reconcile --refilter` drops them and logs each
+2. `careerbrew ops run reconcile --refilter` drops them and logs each
    one to `data/discard.log`. A second run with the same rules changes
    nothing.
 
@@ -327,16 +327,16 @@ Use these steps for each scored report you want to apply to. Each step names
 the command or mode to run. An agent follows each mode's prompt with the
 career-ops checkout as its working folder (`careerbrew-career-ops` skill).
 
-1. **Choose.** `uv run careerbrew jobs choose <report number> <tier>` (tier:
-   `practice`, `target` or `dream`), then `uv run careerbrew jobs strategy`.
+1. **Choose.** `careerbrew jobs choose <report number> <tier>` (tier:
+   `practice`, `target` or `dream`), then `careerbrew jobs strategy`.
    careerbrew never chooses for you. `jobs choose` refuses a report with no
    score, a company that used its loop this season, and a number two reports
    share (it names both files), since none of them would show in a tier
    (issues 836, 837).
-2. **Tailor.** `uv run careerbrew ops mode pdf` tailors the CV to the report
-   and writes the PDF. `uv run careerbrew ops mode cover` drafts a cover letter
+2. **Tailor.** `careerbrew ops mode pdf` tailors the CV to the report
+   and writes the PDF. `careerbrew ops mode cover` drafts a cover letter
    when the form asks for one.
-3. **Fill the form.** `uv run careerbrew ops mode apply` opens the posting in a
+3. **Fill the form.** `careerbrew ops mode apply` opens the posting in a
    browser that career-ops starts, checks the posting is still open, and drafts
    each answer from the tailored CV and the report. It stops before Submit.
    **You press Submit yourself.**
@@ -345,20 +345,20 @@ career-ops checkout as its working folder (`careerbrew-career-ops` skill).
    seeds its follow-up dates. That is the only record: careerbrew's funnel,
    pivot lines and Command center read career-ops's tracker ("One application
    tracker" above), so add no `jobs log` row for it.
-5. **Follow up.** `uv run careerbrew ops mode followup` lists overdue
+5. **Follow up.** `careerbrew ops mode followup` lists overdue
    follow-ups and drafts each message. You send it. Command center also shows
    "Follow up with <company>" after 7 days with no change.
 6. **Prep at each interview stage.** When a company books a screen or an
-   onsite, set it in career-ops's tracker (`uv run careerbrew ops mode tracker`:
+   onsite, set it in career-ops's tracker (`careerbrew ops mode tracker`:
    Responded for a screen, Interview for an onsite). Command center then puts
    "Prep for <company> <stage>" first in
-   Next 3 actions, for 14 days. Run `uv run careerbrew ops mode interview-prep`
+   Next 3 actions, for 14 days. Run `careerbrew ops mode interview-prep`
    for the company research and story bank. careerbrew adds its company
    interview loops (`knowledge/research`) and its drills:
    `careerbrew-interview-drill` and the study cards.
 7. **Close the loop.** Set each later stage, or the end (Offer, Rejected,
    Discarded), in career-ops's tracker the same way. After a few results, run
-   `uv run careerbrew ops mode patterns` to find what the rejections share.
+   `careerbrew ops mode patterns` to find what the rejections share.
 
 ## Re-check whether a posting is still open
 
@@ -366,7 +366,7 @@ The company shortlist and the job-switch plan re-check each posting with
 career-ops's liveness check, not with a careerbrew board reader:
 
 ```sh
-uv run careerbrew ops run liveness --no-fallback --no-record --file <data root>/career-ops/liveness-urls.txt
+careerbrew ops run liveness --no-fallback --no-record --file <data root>/career-ops/liveness-urls.txt
 ```
 
 - Put one URL per line in `liveness-urls.txt` in the career-ops data folder
@@ -442,7 +442,7 @@ The native profession-switch view reads career-ops evaluation reports for the ap
   issue when the selected revision adds or drops a feature.
 - Moving the pin is a normal PR:
   1. `git clone --depth 1 --branch <tag> https://github.com/career-ops-hq/career-ops.git <dir>`
-  2. `uv run careerbrew ops coverage --checkout <dir> --write-lock`
+  2. `careerbrew ops coverage --checkout <dir> --write-lock`
   3. Map each new feature in `config/career-ops.yaml` (run, mode, or skip with a why).
   4. Set `tag` and `commit` to the new release.
 - The pin may be a commit ahead of its tag, when an upstream fix lands before
@@ -509,7 +509,7 @@ and which feature keys to cite for an unmapped request. Making both steps
 explicit brought the second evaluation to 9/9.
 
 **Three-month check.** After each job-search PR, run
-`uv run careerbrew ops coverage` to check the map. Each month, compare new
+`careerbrew ops coverage` to check the map. Each month, compare new
 modules under `src/careerbrew/jobs/` with the mapped features. Coverage checks
 the manifest and cannot detect a second implementation. The target is zero
 duplicates over three months. If one lands, require a mapping note for each
