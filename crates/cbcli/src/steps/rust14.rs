@@ -1664,9 +1664,10 @@ fn cycle_rows(root: &Path) -> Check {
 }
 
 /// A `pull` that the source identity can hold as Python writes it: plain
-/// values and finite decimal numbers.
+/// values, whole numbers of any size and finite decimal numbers.
 fn encodable(value: &Canon) -> bool {
     match value {
+        Canon::Int(_) => true,
         Canon::Float(number) => number.is_finite(),
         Canon::List(items) => items.iter().all(encodable),
         Canon::Map(pairs) => pairs
@@ -1689,10 +1690,32 @@ fn holds_date(value: &Canon) -> bool {
     }
 }
 
+/// `json.dumps(sort_keys=True)` stops on a mapping with keys of kinds it
+/// cannot compare, such as a text and a number.
+fn mixed_keys(value: &Canon) -> bool {
+    let kind = |key: &Canon| match key {
+        Canon::Str(_) => 0,
+        Canon::Bool(_) | Canon::Int(_) | Canon::Float(_) => 1,
+        _ => 2,
+    };
+    match value {
+        Canon::List(items) => items.iter().any(mixed_keys),
+        Canon::Map(pairs) => {
+            pairs
+                .windows(2)
+                .any(|two| kind(&two[0].0) != kind(&two[1].0))
+                || pairs.iter().any(|(_, value)| mixed_keys(value))
+        }
+        _ => false,
+    }
+}
+
 /// The live sources as the status reads them. None hands over; an error is the
 /// sentence where Python stops too.
 fn status_sources(config: &Canon) -> Option<Result<(), String>> {
-    let value = careerbrew_setup::value::from_canon(config);
+    let mut checked = config.clone();
+    careerbrew_live::live::keep_non_finite_pulls(&mut checked);
+    let value = careerbrew_setup::value::from_canon(&checked);
     if let Err(error) = careerbrew_live::live::read_sources(&value, "work/live-sources.yaml") {
         // Python stops with this sentence; other faults stay with Python.
         return error
@@ -1718,6 +1741,9 @@ fn status_sources(config: &Canon) -> Option<Result<(), String>> {
                 if let Some((_, pull)) = fields.iter().find(|(key, _)| is_pull(key)) {
                     if holds_date(pull) {
                         return Some(Err("a pull in work/live-sources.yaml holds a date (fix: write the date in quotes)".into()));
+                    }
+                    if mixed_keys(pull) {
+                        return Some(Err("a pull in work/live-sources.yaml mixes kinds of key (fix: write every key as text)".into()));
                     }
                     if !encodable(pull) {
                         return None;
@@ -1810,7 +1836,9 @@ fn inboxes_resolve(root: &Path) -> Option<bool> {
             continue;
         }
         let inbox = source["inbox"].as_str().unwrap_or_default();
-        let home = std::env::var_os("HOME")?;
+        // Only `~` needs a home.
+        let home = std::env::var_os("HOME")
+            .or_else(|| (!inbox.starts_with('~')).then(Default::default))?;
         let Ok(path) = careerbrew_vault::keyfile::expand_user(inbox, Path::new(&home)) else {
             return Some(false);
         };
