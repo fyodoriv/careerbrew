@@ -83,7 +83,7 @@ End every drained batch with an HTML report (the "End long runs with an HTML rep
 
 Then load the agentbrew `watch-issues` skill for this repo (`/watch-issues "$(careerbrew where)"`). A pass runs every 5 minutes and lists new issues (task issues have the `tasks.md` label), and your own red or conflicting PRs. Ship each new item at once, with the rules of step 3.
 
-Claude Code only: Run the poll outside the sandbox when the available permission controls allow it. A Monitor runs sandboxed, and `gh` fails there with a TLS error. On Claude Code only, start the poll loop with Bash `run_in_background` (sandbox off), write its lines to a log, and let a Monitor follow that log for new-item and error lines.
+Claude Code only: before you start the poll, read "Issue poll" in `docs/grind-host-controls.md`.
 
 If your installed agentbrew has no `watch-issues` skill yet, Claude Code may poll with `/loop 5m` when that control is available. Codex uses the native shell-session polling in `docs/grind-host-controls.md`; if persistent controls are absent, do a bounded sequential check and report that watching stopped. Each poll lists the queue as step 3 says, checks each `rc`, and skips what is blocked, in flight, or waiting for triage. A new item is one that passes those checks. Ship each new item with step 3, and end the batch with step 4. Keep watching until the user says stop.
 

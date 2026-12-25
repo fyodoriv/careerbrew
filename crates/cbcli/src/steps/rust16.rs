@@ -1624,6 +1624,9 @@ fn history_home_ok(root: &Path, dir: &Path, plugins: bool) -> Option<()> {
                     | "sensitive-terms.txt"
                     | "day/work-history.json"
                     | "day/.work-history.json.lock"
+                    // The web app's sign-in: no plan reads it.
+                    | "day/web-token.json"
+                    | "day/web.lock"
                     | "work/feed/.lock"
             )
             || (rel.starts_with("day/.pm-sent-") && rel.ends_with(".lock"))

@@ -22,12 +22,13 @@ const DEFAULT_GROUPS: &[&str] = &[
 
 // Unlike a value following "--", a hyphenated word is usually an option.
 static NEGATIVE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\A-(?:\d+|\d*\.\d+)\z").unwrap());
-static FLOAT: LazyLock<Regex> = LazyLock::new(|| {
+pub(super) static FLOAT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\A[+-]?(?i:inf(?:inity)?|nan|(?:[0-9](?:_?[0-9])*(?:\.(?:[0-9](?:_?[0-9])*)?)?|\.[0-9](?:_?[0-9])*)(?:e[+-]?[0-9](?:_?[0-9])*)?)\z").unwrap()
 });
-static INT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\A[+-]?[0-9](?:_?[0-9])*\z").unwrap());
+pub(super) static INT: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\A[+-]?[0-9](?:_?[0-9])*\z").unwrap());
 
-fn option_like(value: &str) -> bool {
+pub(super) fn option_like(value: &str) -> bool {
     value.starts_with('-') && value != "-" && !value.contains(' ') && !NEGATIVE.is_match(value)
 }
 
@@ -269,7 +270,7 @@ fn groups_ok(reg: &Registry, name: &str, given: &BTreeSet<&str>) -> bool {
     })
 }
 
-fn ascii_digits(text: &str) -> String {
+pub(super) fn ascii_digits(text: &str) -> String {
     text.chars()
         .map(|ch| {
             if ch.is_ascii() || !is_decimal(ch) {

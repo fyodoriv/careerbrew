@@ -436,6 +436,9 @@ fn outlook_device(
         args.accept(&["no_verify"]); // Nothing to verify.
         return served(out, 2);
     }
+    if ctx.owner_in_web_app() {
+        return served(say("Outlook sign-in waits for you to type a code: run `careerbrew connect outlook` in your terminal"), 3);
+    }
     if !std::io::stdout().is_terminal() {
         return None;
     }

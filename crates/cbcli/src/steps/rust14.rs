@@ -1612,7 +1612,7 @@ fn populated_notify_check(ctx: &Ctx, wait: bool) -> Outcome {
     use careerbrew_live::notify;
     let run = || -> careerbrew_live::Result<String> {
         let report = notify::run_with_browser(&ctx.root, wait, None, &|view| {
-            super::rust28a::open_notification_view(ctx, view);
+            super::rust28a::open_notification_view(ctx, view)
         })?;
         let status = notify::status(&ctx.root)?;
         let count = &report["batched"];

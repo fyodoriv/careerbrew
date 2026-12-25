@@ -91,7 +91,7 @@ step_key() { # step_key <name>: set k to one step's cache key, from its inputs (
 # The filter is this run's only: a test that runs check.sh in a scratch repo
 # must not inherit it (export -n keeps the value here, hides it from children).
 steps_filter="${CHECK_STEPS:-}" only=" ${steps_filter//,/ } " seen=" "
-export -n CHECK_STEPS RUST_TEST_GROUP
+export -n CHECK_STEPS RUST_TEST_GROUP NATIVE_SUITES
 step() {
   # step <name> <command...>: run, time, and log one gate step; skip it on a cache hit.
   name="$1"; shift
@@ -242,6 +242,15 @@ if [ -f Cargo.toml ]; then
         cargo test --doc -p careerbrew-xtask
       ;;
     cli-nextest)
+        if [ -n "${NATIVE_SUITES:-}" ]; then
+          # A short run (docs/ci.md, "Run only some suites"): the named test programs, nothing else.
+          scripts/native-suites.sh check "$NATIVE_SUITES" || return 1
+          local suites suite tests=()
+          read -r -a suites <<< "$NATIVE_SUITES"
+          for suite in "${suites[@]}"; do tests+=(--test "$suite"); done
+          cargo nextest run -p careerbrew-cli --no-fail-fast "${tests[@]}"
+          return
+        fi
         cargo nextest run -p careerbrew-cli --no-fail-fast &&
           cargo test --doc -p careerbrew-cli
         ;;
