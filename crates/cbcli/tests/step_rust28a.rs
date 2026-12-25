@@ -456,6 +456,30 @@ fn open_and_notify_open_refuse_before_their_first_write() {
     says(&h, &["notify", "open", "n1"], "no notification n1");
 }
 
+/// A file that does not read once handed `open` to Python (#1952).
+#[test]
+fn open_refuses_an_unreadable_file_instead_of_handing_over() {
+    for (id, path, args) in [
+        ("refuse-state", "day/web.json", &["open"][..]),
+        (
+            "refuse-feed",
+            "day/notifications.json",
+            &["notify", "open", "n1"][..],
+        ),
+    ] {
+        let files: &'static [(&'static str, &'static str)] =
+            Box::leak(vec![ZONE, PLAIN, (path, "{")].into_boxed_slice());
+        let mut h = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        stub_front(&mut h);
+        says(&h, args, "The web app cannot open");
+        assert!(!h.data.join("day/web-token.json").exists());
+    }
+}
+
 /// A broken setup: one sentence, exit 2, nothing more.
 fn says(h: &Home, args: &[&str], want: &str) {
     let out = observe(h, args, &Side::Native);

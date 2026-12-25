@@ -69,7 +69,8 @@ const DEFAULT_PORT: i64 = 8765;
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     match name {
-        "open" | "notify.open" => open(name, args, ctx),
+        // Nothing hands over: a file that does not read is a refusal (#1952).
+        "open" | "notify.open" => open(name, args, ctx).or_else(|| refused(CANNOT_OPEN)),
         "start" => start::start(args, ctx).or_else(|| handoff(name, args)),
         "checkup" => checkup::run(args, ctx).or_else(|| handoff(name, args)),
         "serve" => serve(args, ctx),
@@ -148,6 +149,7 @@ fn open(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     outcome(format!("{shown}\n"), 0)
 }
 
+const CANNOT_OPEN: &str = "The web app cannot open because a saved setting, notification or web state file cannot be read, so check `careerbrew config` and logs/web.log, and try again.";
 const NO_SERVER: &str = "No web server can start here, so run `uv sync`, build the web app with `cd web && npm ci && npm run build`, check CAREERBREW_WEB_BIN, and try again.";
 const SAVED_SERVER: &str = "The saved web server does not fit your settings or cannot be read, so stop that server, delete day/web.json and try again.";
 const UNREADABLE_PAGES: &str = "A saved run page or the serve_port setting cannot be read, so check out/reports and `careerbrew config`, and try again.";

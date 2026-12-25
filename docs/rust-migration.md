@@ -214,6 +214,9 @@ and `notify.open` have open ledger rows under #1952, and the other 31 under
 #1995.
 An exit 2 counts as native, so seed a record for each id that a census case
 names, or the case measures only the answer for a missing record.
+For `serve`, `open` and `notify.open` the census also supplies a built web app,
+a free port and a fake browser, and fails unless each one really starts:
+a refusal to start would count as native too (#1952).
 
 The census measures one invocation per command. A native domain error still
 counts as handled. Exit 64 and an attempted Python launch both count as

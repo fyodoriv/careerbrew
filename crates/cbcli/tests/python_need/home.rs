@@ -35,6 +35,10 @@ pub fn snapshot(plugin: bool) -> Home {
     let popup = bin.join("osascript");
     fs::write(&popup, "#!/bin/sh\nexit 0\n").unwrap();
     fs::set_permissions(popup, fs::Permissions::from_mode(0o755)).unwrap();
+    // No case may open a real browser.
+    let browser = bin.join("browser");
+    fs::write(&browser, "#!/bin/sh\nexit 0\n").unwrap();
+    fs::set_permissions(browser, fs::Permissions::from_mode(0o755)).unwrap();
     let home = Home {
         home: live.join("home"),
         data: live.join("records"),
@@ -240,6 +244,33 @@ fn pings(h: &Home, port: &u16) -> bool {
         && answer.contains("\"ok\": true")
 }
 
+/// A start of the web app needs a built one, and a port no other program
+/// holds: a start stops a careerbrew server on its port.
+fn web_app(h: &Home, cmd: &mut Command) -> u16 {
+    let checkout = h._dir.path().join("web-checkout");
+    fs::create_dir_all(checkout.join("web/dist")).unwrap();
+    fs::write(checkout.join("web/dist/index.html"), "<!doctype html>").unwrap();
+    cmd.env("CAREERBREW_NATIVE_REPO", checkout);
+    let port = std::net::TcpListener::bind(("127.0.0.1", 0))
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let keys = |create| key_for_data(&h.data, Path::new(&h.key), create);
+    let store = Store::new(&h.data, true, &keys);
+    let path = h.data.join("settings.yaml");
+    let mut settings = store
+        .read_text(&path, None, false)
+        .unwrap()
+        .unwrap_or_default();
+    if !settings.is_empty() && !settings.ends_with('\n') {
+        settings.push('\n');
+    }
+    settings.push_str(&format!("serve_port: {port}\n"));
+    store.write_text(&path, &settings).unwrap();
+    port
+}
+
 /// Stops a web app a command left running, so the next one finds the port free.
 /// Waits for its end: a server that still writes makes the next `restore` fail
 /// with "Directory not empty".
@@ -294,6 +325,7 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
         // still needs Python, on every machine that takes this census.
         .env("TZ", "America/New_York")
         .env("CAREERBREW_NATIVE_PYTHON", bin.join("python"))
+        .env("BROWSER", bin.join("browser"))
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .stdout(Stdio::null());
@@ -305,11 +337,13 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
             let _ = io::copy(&mut master, &mut io::sink());
         })
     });
+    let free = matches!(name, "open" | "notify.open" | "serve").then(|| web_app(h, cmd));
     let port = cmd
         .get_args()
         .skip_while(|arg| *arg != "--port")
         .nth(1)
         .and_then(|port| port.to_str()?.parse::<u16>().ok())
+        .or(free)
         .unwrap_or(8765);
     let mut child = cmd.spawn().unwrap();
     cmd.stdout(Stdio::null());
