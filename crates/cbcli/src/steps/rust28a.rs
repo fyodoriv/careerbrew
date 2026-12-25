@@ -30,10 +30,10 @@
 //!
 //! `serve` is the web server, or replaces the CLI process with the front
 //! `CAREERBREW_WEB_BIN` names, so the tracked pid stays the one that listens.
-use super::Ctx;
 use super::unowned::emit_fields;
-use crate::Outcome;
+use super::Ctx;
 use crate::args::Parsed;
+use crate::Outcome;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use careerbrew_web::{server, token};

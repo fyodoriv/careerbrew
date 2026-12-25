@@ -41,19 +41,19 @@
 //! items and 0 errors: it makes the `work/` and `work/feed/` folders and the
 //! evidence lock file, reads the stored evidence ids, and logs a
 //! `work.collect` row before the `checkup` row.
-use super::super::Ctx;
 use super::super::rust18;
-use super::super::rust28c_ready::{CheckRow, Checks, finish_checks, pages_on};
+use super::super::rust28c_ready::{finish_checks, pages_on, CheckRow, Checks};
 use super::super::unowned::{
     canon_int, emit_fields, os_error_name, repo_root, reports_folder, review_clock_ok, shown_root,
     summaries,
 };
+use super::super::Ctx;
 use super::refresh;
-use crate::Outcome;
 use crate::args::Parsed;
+use crate::Outcome;
 use careerbrew_setup::plugins::Installed;
 use careerbrew_setup::redaction;
-use careerbrew_setup::serde_json::{Value, json};
+use careerbrew_setup::serde_json::{json, Value};
 use careerbrew_setup::value;
 use careerbrew_vault::canon::Canon;
 use std::fs;

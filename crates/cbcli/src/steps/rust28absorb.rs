@@ -596,7 +596,11 @@ pub(super) fn pull_notes(pulls: &[serde_json::Value]) -> Option<Vec<String>> {
 }
 
 /// Keep the file body out of events and command output.
-pub(super) fn local_notes(store: &Store, root: &std::path::Path, norm: &str) -> Option<Vec<String>> {
+pub(super) fn local_notes(
+    store: &Store,
+    root: &std::path::Path,
+    norm: &str,
+) -> Option<Vec<String>> {
     const MAX_BYTES: u64 = 1024 * 1024;
     const MAX_NOTES: usize = 8;
     let file = std::path::Path::new(norm);
