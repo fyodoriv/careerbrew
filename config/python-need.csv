@@ -1173,7 +1173,7 @@ indie.goal,used,native,handled
 indie.income,used,native,handled
 indie.measure,used,native,handled
 indie.review,used,native,handled
-indie.run,used,python,exit-64
+indie.run,used,native,handled
 indie.scan,used,native,handled
 init,used,native,handled
 interview,used,native,handled
