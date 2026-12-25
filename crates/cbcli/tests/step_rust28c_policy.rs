@@ -1050,7 +1050,7 @@ fn outlook_proxy_tls(dir: &std::path::Path) -> std::sync::Arc<rustls::ServerConf
     use rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer};
 
     let openssl = |args: &[&str]| {
-        let out = std::process::Command::new("openssl")
+        let out = std::process::Command::new("/usr/bin/openssl")
             .current_dir(dir)
             .args(args)
             .output()
