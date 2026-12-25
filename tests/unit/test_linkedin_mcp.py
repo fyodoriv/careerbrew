@@ -358,5 +358,5 @@ def test_tools_prints_the_pin_and_both_lists(capsys):
 
 def test_the_agentfile_registers_the_proxy_not_the_raw_upstream():
     text = (Path(__file__).resolve().parents[2] / "Agentfile.yaml").read_text()
-    assert "careerbrew-native\\\" linkedin-mcp serve" in text
+    assert 'careerbrew-native\\" linkedin-mcp serve' in text
     assert "mcp-server-linkedin" not in text
