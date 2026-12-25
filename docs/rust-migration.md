@@ -13964,3 +13964,7 @@ Where native differs from Python:
 The rust-22, rust-28e, rust-28e2, rust-28g and populated rust-29g suites
 read pinned answers. Sessions-page receipts sign stdin. Telemetry signs
 synthetic service replies and checks the native request during replay.
+
+Exercise solution execution still starts the configured language interpreter.
+`step_rust22_runtime.rs` checks that native CLI path in hosted CI. The recorded
+exercise suite covers the CLI comparisons that need no language execution.
