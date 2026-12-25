@@ -510,6 +510,19 @@ fn a_tilde_data_folder_keeps_its_corporate_role() {
 }
 
 #[test]
+fn a_machine_file_that_is_no_mapping_starts_nothing() {
+    for text in ["corporate\n", "- role: corporate\n", "[]\n"] {
+        let home = Home::new();
+        std::fs::write(home.path("data/machine.yaml"), text).unwrap();
+        for mode in ["serve", "login", "status"] {
+            let output = home.command(mode, &[]).output().unwrap();
+            assert_eq!(output.status.code(), Some(2), "{text:?} {mode}: {output:?}");
+        }
+        assert!(!home.path("fake.log").exists(), "{text:?}");
+    }
+}
+
+#[test]
 fn a_data_folder_that_is_not_there_starts_nothing() {
     let home = Home::new();
     let env = [("CAREERBREW_HOME", "~/no-such-folder")];
@@ -527,6 +540,8 @@ fn a_data_folder_that_is_not_there_starts_nothing() {
     }
     assert!(!home.path("fake.log").exists());
     assert!(!checkout.home.path("fake.log").exists());
+    // Nothing made a folder that others could read.
+    assert!(!checkout.home.path("repo/private").exists());
 }
 
 #[test]
@@ -719,17 +734,38 @@ fn the_agentfile_line_starts_what_the_checkout_has() {
     let output = run();
     assert_eq!(output.status.code(), Some(127));
     assert!(String::from_utf8_lossy(&output.stderr).contains("scripts/build-native.sh"));
+    // With no launcher there is no checkout to name.
+    let launcher = std::fs::read_to_string(bin.join("careerbrew")).unwrap();
+    std::fs::remove_file(bin.join("careerbrew")).unwrap();
+    let said = String::from_utf8(run().stderr).unwrap();
+    assert!(said.contains("launcher was not found"), "{said}");
+    assert!(!said.contains("/scripts/"), "{said}");
+    std::fs::write(bin.join("careerbrew"), launcher).unwrap();
+    std::fs::set_permissions(
+        bin.join("careerbrew"),
+        std::fs::Permissions::from_mode(0o755),
+    )
+    .unwrap();
     // No program yet: the Python server, while its module exists.
     script(&bin.join("uv"), "echo \"python $*\"");
     std::fs::write(repo.join("src/careerbrew/linkedin_mcp.py"), "").unwrap();
     let said = String::from_utf8(run().stdout).unwrap();
-    assert!(said.contains("-m careerbrew.linkedin_mcp serve"), "{said}");
+    assert!(
+        said.contains("-P -m careerbrew.linkedin_mcp serve"),
+        "{said}"
+    );
     // A build from before this command: the Python server still.
     script(&built.join("careerbrew-native"), "exit 64");
     let said = String::from_utf8(run().stdout).unwrap();
     assert!(said.contains("-m careerbrew.linkedin_mcp serve"), "{said}");
     // Built: the program.
-    script(&built.join("careerbrew-native"), "echo \"native $*\"");
+    script(
+        &built.join("careerbrew-native"),
+        "echo \"native $* $CAREERBREW_NATIVE_REPO\"",
+    );
     let said = String::from_utf8(run().stdout).unwrap();
-    assert_eq!(said, "native linkedin-mcp serve\n");
+    assert!(
+        said.ends_with(&format!("native linkedin-mcp serve {}\n", repo.display())),
+        "{said}"
+    );
 }

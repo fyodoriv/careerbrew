@@ -72,6 +72,7 @@ const STOPPED: &str =
 const STUCK: &str =
     "the LinkedIn server did not stop when asked, so careerbrew ended it and its browser.";
 const NO_DATA: &str = "careerbrew cannot find its data folder, so it cannot read this machine's role: run `careerbrew init`, or point CAREERBREW_HOME at the folder.";
+const NO_ROLE: &str = "machine.yaml is not a mapping such as `role: personal`, so careerbrew cannot read this machine's role. Fix the file.";
 const CORPORATE: &str = "LinkedIn search is personal-only and this machine's role is corporate. Run it on your personal machine (job-hunt data never goes on employer hardware).";
 
 struct NowClock;
@@ -586,6 +587,11 @@ pub fn main(args: &[String], home: bool) -> i32 {
     let folder = env("CAREERBREW_HOME").is_some_and(|root| std::path::Path::new(&root).is_dir());
     if !(home && folder) {
         eprintln!("{NO_DATA}");
+        return 2;
+    }
+    // Python stops on a `machine.yaml` that is one word or a list.
+    if careerbrew_setup::machine::info().is_ok_and(|info| !(info.is_object() || info.is_null())) {
+        eprintln!("{NO_ROLE}");
         return 2;
     }
     if careerbrew_setup::machine::role().map_or(true, |role| role == "corporate") {
