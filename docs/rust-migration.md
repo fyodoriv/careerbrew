@@ -4123,8 +4123,8 @@ Only the turn that builds today's log (the log is missing):
 
 - a proposed task that no agent added;
 - a recorded impact that is not a mapping, which Python cannot read;
-- an accepted, dismissed or answered inbox item while the turn has a question
-  to ask;
+- three or more skipped inbox questions while the turn has a question to
+  ask;
 - a plugin suggestion in `day/suggestions.jsonl`.
 
 A task an agent added gets its plan proposal, a recorded impact answers the
@@ -4140,6 +4140,17 @@ no notice, `day.cycle` event, plan or next step. The log names the step, and the
 next turn tries again (#2040).
 
 `day watch once` still runs only the quiet cycle.
+
+#### `day inbox` in a used home (#1835)
+
+`day inbox` runs in Rust in the census `used` home. It reads the settings keys
+the inbox never uses, a `work/sources.yaml` with no Jira source, saved goals,
+unread notifications, decided items and `work/projects.yaml`. It asks where
+the notes of each project tree go, as Python does.
+
+It still hands over with results of today, feed rules, connectors, signal
+resets, a home Jira source, a dismissed feed ask, a proposed project source,
+or three skipped questions when it has a question to ask.
 
 #### Native promise add (#291, 2026-12-15)
 
