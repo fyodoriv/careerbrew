@@ -2741,17 +2741,27 @@ fn feed_transcript_hands_over_damaged_replies() {
             std::fs::write(file, reply(&pointer)).unwrap();
         });
     }
-    // Plain text, and a good saved-output file, stay native.
-    for content in ["no events: NaN", "Full output saved to: saved.txt"] {
-        restore(&home);
-        std::fs::write(
-            &saved,
-            "{\"id\":\"a\",\"title\":\"b\",\"at\":1.7e9}\nplain\n",
-        )
-        .unwrap();
-        std::fs::write(file, reply(content)).unwrap();
-        let got = observe_current(&home, &args, &Side::Native);
-        assert_eq!(got.code, Some(0), "{content}: {got:?}");
+    // Plain text, and a good saved-output file, stay native and match Python.
+    for (n, content) in ["no events: NaN", "Full output saved to: saved.txt"]
+        .into_iter()
+        .enumerate()
+    {
+        let run = |side: &Side| {
+            restore(&home);
+            std::fs::write(
+                &saved,
+                "{\"id\":\"a\",\"title\":\"b\",\"at\":1.7e9}\nplain\n",
+            )
+            .unwrap();
+            std::fs::write(file, reply(content)).unwrap();
+            oracle::result(&observe_current(&home, &args, side))
+        };
+        let want = oracle::answer(
+            &format!("good-reply-{n}"),
+            serde_json::json!([NOW, content]),
+            || run(&Side::Python),
+        );
+        assert_eq!(run(&Side::Native), want, "{content}");
     }
     assert_hands_over_damaged(&home, &args, "a lone surrogate on a line", || {
         std::fs::write(file, format!("{CALL}{{\"note\":\"\\ud800\"}}\n")).unwrap();
