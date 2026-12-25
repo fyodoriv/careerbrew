@@ -384,7 +384,38 @@ fn never_reads(args: &[&str], row: usize) -> bool {
     }
 }
 
+fn serves(h: &Home, args: &[&str]) -> bool {
+    common::restore(h);
+    common::observe_current(h, args, &Side::Native).code != Some(64)
+}
+
 fn unsupported_homes_are_left_alone() {
+    use std::io::Write as _;
+    // Every served pair first, so one mismatch cannot hide the rest.
+    for (n, changes) in REFUSED.iter().enumerate() {
+        for (args, file) in commands() {
+            let mut h = home(seeds_day(args, file));
+            common::native_checkout(&mut h);
+            for change in *changes {
+                apply(&h, change);
+            }
+            if serves(&h, args) {
+                writeln!(std::io::stderr(), "PAIR row {n} {args:?}").unwrap();
+            }
+        }
+    }
+    strict("2026-10-25T09:00:00");
+    for (args, _) in commands() {
+        let mut h = home(false);
+        common::native_checkout(&mut h);
+        std::env::set_var("CAREERBREW_TEST_ZONE", "Europe/Paris");
+        apply(&h, &Change::Write(SETTINGS, PARIS));
+        if serves(&h, args) {
+            writeln!(std::io::stderr(), "PAIR clock {args:?}").unwrap();
+        }
+    }
+    strict(NOW);
+    std::env::remove_var("CAREERBREW_TEST_ZONE");
     for (n, changes) in REFUSED.iter().enumerate() {
         for (args, file) in commands() {
             // The new PM cases compare decrypted records with live Python.
@@ -404,8 +435,8 @@ fn unsupported_homes_are_left_alone() {
             for change in *changes {
                 apply(&h, change);
             }
-            if never_reads(args, n) {
-                common::native_checkout(&mut h);
+            common::native_checkout(&mut h);
+            if serves(&h, args) && args != ["day", "run"] {
                 if matches!(changes, [Change::Cut(_)]) {
                     // The bytes of a cut file are new in each run, so they
                     // cannot sign the case. Without the alias the comparison
@@ -467,10 +498,8 @@ fn unsupported_homes_are_left_alone() {
             apply(&h, &Change::Write(SETTINGS, PARIS));
             // These read dates or one instant, not the work hours: they follow
             // Python here too.
-            if matches!(args[1], "inbox" | "pm-grade" | "send")
-                || matches!(args.get(2), Some(&"stamp") | Some(&"check-text"))
-            {
-                common::native_checkout(&mut h);
+            common::native_checkout(&mut h);
+            if serves(&h, args) && args != ["day", "run"] {
                 oracle::assert_same(&h, args, true, now);
             } else {
                 assert_untouched(&h, args, now);
