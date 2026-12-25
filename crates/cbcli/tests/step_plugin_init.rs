@@ -1661,6 +1661,19 @@ fn unicode_folder_version_and_settings_are_added_like_python() {
     ));
 }
 
+/// Compares two git messages up to the cut. careerbrew keeps 200 characters of
+/// git's output, and that output starts with the clone's own temporary folder.
+/// The folder names differ in length, so on a Mac, with its long temporary
+/// path, one side loses more of the last line.
+fn assert_same_until_the_cut(native: &str, python: &str, both: &str) {
+    assert!(native.contains(both), "{native}");
+    assert!(python.contains(both), "{python}");
+    assert!(
+        native.starts_with(python) || python.starts_with(native),
+        "native: {native}\npython: {python}"
+    );
+}
+
 #[test]
 fn another_transport_is_cloned_or_refused_like_python() {
     let h = home();
@@ -1683,9 +1696,15 @@ fn another_transport_is_cloned_or_refused_like_python() {
             .filter(|line| !line.contains("Cloning into"))
             .map(str::to_owned)
             .collect::<Vec<_>>();
-        (done.code, lines)
+        (done.code, lines.join("\n"))
     };
-    assert_eq!(outcome(&Side::Native), outcome(&Side::Python));
+    let (native, python) = (outcome(&Side::Native), outcome(&Side::Python));
+    assert_eq!(native.0, python.0);
+    assert_same_until_the_cut(
+        &native.1,
+        &python.1,
+        "fatal: unable to connect to 127.0.0.1:",
+    );
 }
 
 #[test]
@@ -1773,8 +1792,11 @@ fn a_file_as_a_source_gets_the_clone_error() {
             .stdout
             .lines()
             .find(|line| !line.contains("Cloning into"))
-            .map(str::to_owned);
-        (done.code, first, done.files)
+            .unwrap()
+            .to_owned();
+        (first, (done.code, done.files))
     };
-    assert_eq!(outcome(&Side::Native), outcome(&Side::Python));
+    let (native, python) = (outcome(&Side::Native), outcome(&Side::Python));
+    assert_eq!(native.1, python.1);
+    assert_same_until_the_cut(&native.0, &python.0, "error: '");
 }
