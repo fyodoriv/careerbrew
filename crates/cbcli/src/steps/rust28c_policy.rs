@@ -440,7 +440,12 @@ fn outlook_device(
         return served(say("Outlook sign-in waits for you to type a code: run `careerbrew connect outlook` in your terminal"), 3);
     }
     if !std::io::stdout().is_terminal() {
-        return None;
+        // A marked test home signs in with a pipe, which Python does (#2150).
+        if ctx.owner_input() {
+            return None;
+        }
+        args.accept(&["no_verify"]); // Nothing to verify.
+        return served(say("Outlook sign-in shows a one-time code: run `careerbrew connect outlook` in your own terminal"), 3);
     }
     if !policy["secret_backends"].is_null()
         && !policy["secret_backends"]

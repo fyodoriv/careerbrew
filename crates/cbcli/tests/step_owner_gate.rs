@@ -43,8 +43,12 @@ fn owner_switch_alone_does_not_authorize_writes() {
             3,
             "only you add tasks directly",
         ),
-        // Device sign-in always goes to Python. No device code reaches a pipe.
-        (&["connect", "outlook", "--client-id", "synthetic"], 64, ""),
+        // No device code reaches a pipe (#2150).
+        (
+            &["connect", "outlook", "--client-id", "synthetic"],
+            3,
+            "Outlook sign-in shows a one-time code",
+        ),
     ];
     let mut before = Vec::new();
     common::walk(&home.data, &home.data, &mut before);
@@ -53,12 +57,8 @@ fn owner_switch_alone_does_not_authorize_writes() {
     for &(args, code, reason) in cases {
         let got = observe(&home, args, &Side::Native);
         assert_eq!(got.code, Some(code), "{args:?}");
-        if code == 64 {
-            assert!(got.stdout.is_empty());
-        } else {
-            assert!(got.stdout.contains(reason), "{args:?}");
-            assert!(!got.stdout.contains("TEST_OWNER") && !got.stdout.contains("test-owner"));
-        }
+        assert!(got.stdout.contains(reason), "{args:?}");
+        assert!(!got.stdout.contains("TEST_OWNER") && !got.stdout.contains("test-owner"));
         assert_eq!(got.files, before, "{args:?}");
         assert!(!marker.exists());
     }
@@ -88,4 +88,38 @@ fn owner_switch_alone_does_not_authorize_writes() {
     let edited = common::observe_current(&home, args, &Side::Native);
     assert_eq!(edited.code, Some(0));
     assert_ne!(edited.files, before);
+}
+
+/// A team file that turned invalid after install: both commands name the
+/// plugin and the fix, with no Python (#2128).
+#[test]
+fn a_damaged_team_file_is_refused_with_the_fix() {
+    strict("2026-11-20T09:00:00");
+    let home = prepare_setup(&Setup {
+        id: "damaged-team-file",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"example-plugin":{"name":"example-plugin","version":"1","origin":"plugin:example-plugin"}}}"#,
+            ),
+            (
+                "plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\nteam_settings: teams.yaml\n",
+            ),
+            ("plugins/example-plugin/teams.yaml", "team-a: []\n"),
+        ],
+    });
+    for args in [&["settings", "team", "team-a"][..], &["config", "show"]] {
+        let got = observe(&home, args, &Side::Native);
+        assert_eq!(got.code, Some(1), "{args:?}");
+        assert!(
+            got.stdout
+                .starts_with("error: installed plugin example-plugin has an invalid manifest: "),
+            "{args:?} {}",
+            got.stdout
+        );
+        assert!(got.stdout.contains("(fix: "), "{args:?}");
+    }
 }

@@ -56,6 +56,11 @@ pub const STEP: super::Step = super::Step {
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Every command prints through `say`. The terms are read first: a
     // source that could read differently refuses before any write.
+    if name == "config.show" {
+        if let Some(broken) = broken_plugin(ctx, "config", &vault_context()?) {
+            return Some(broken);
+        }
+    }
     let terms = ctx.say_terms()?;
     let vault = vault_context()?;
     let store = vault.store();
@@ -462,6 +467,32 @@ fn stored_settings(store: &Store) -> Option<Canon> {
         names.push(k);
     }
     Some(data)
+}
+
+/// An installed plugin whose manifest or team file turned invalid: Python
+/// stops with this sentence, which names the plugin and the fix (#2128). It
+/// is checked before the redaction terms, which such a plugin makes
+/// unreadable. Python prints it unredacted too: it holds the plugin's name
+/// and fixed text, nothing from the file.
+pub(super) fn broken_plugin(
+    ctx: &Ctx,
+    command: &str,
+    vault: &careerbrew_vault::transfer::Context,
+) -> Option<Outcome> {
+    if vault.root != ctx.root || !ctx.root.join("plugins.lock.json").is_file() {
+        return None;
+    }
+    let error = careerbrew_setup::plugins::installed_in(vault, true).err()?;
+    if !error.message.contains(" has an invalid manifest: ") {
+        return None;
+    }
+    super::rust04::error_row(ctx, command, "pluginerror");
+    Some(Outcome {
+        stdout: format!("error: {}\n", error.message),
+        stderr: String::new(),
+        code: 1,
+        emit_event: false,
+    })
 }
 
 fn config_show(ctx: &Ctx, store: &Store, terms: &[String]) -> Option<Outcome> {
