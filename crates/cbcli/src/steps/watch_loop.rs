@@ -286,10 +286,6 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
     let examples = super::examples()?;
-    if let Err(Some(file)) = saved_files(ctx, &store) {
-        log(&format!("watcher: {}", unreadable(&file)));
-        return Some(0);
-    }
     let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
     let results = root.join(format!("day/{today}.jsonl"));
     if root.join("work/tasks.yaml").exists()
@@ -321,45 +317,17 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
     Some(stats.added as u64)
 }
 
-/// Why the turn does not serve the saved files: Some names a file in a form
-/// the app never writes, so the turn says so and stops. None is a shape Python
-/// reads, so Python runs the turn.
-type Unread = Option<String>;
-
-/// `Ok(())`, or the refusal that names `file`.
-fn holds(ok: bool, file: &str) -> Result<(), Unread> {
-    ok.then_some(()).ok_or_else(|| Some(file.to_owned()))
-}
-
-/// The one sentence a turn says about such a file.
-fn unreadable(file: &str) -> String {
-    format!(
-        "{file} is damaged or holds an entry careerbrew does not write, so fix or remove it and try again."
-    )
-}
-
-/// None before any write: Python runs the turn.
-fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
-    saved_files(ctx, store).ok()
-}
-
 /// Saved shapes Python stops on, or reads in another way than the turn
-/// does (#2083).
-fn saved_files(ctx: &Ctx, store: &Store<'_>) -> Result<(), Unread> {
+/// does. None before any write: Python runs the turn (#2083).
+fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
     let root = ctx.root.as_path();
-    let today = crate::steps::rust18::py_now(ctx).ok_or(None)?.date_naive();
-    let damaged = |rel: &str| Some(rel.to_owned());
-    let rows = |rel: &str| {
-        store
-            .read_jsonl(&root.join(rel), false)
-            .map_err(|_| damaged(rel))
-    };
+    let today = crate::steps::rust18::py_now(ctx)?.date_naive();
+    let rows = |rel: &str| store.read_jsonl(&root.join(rel), false).ok();
     let text = |value: Option<&Canon>| matches!(value, Some(Canon::Str(_)));
     let field = crate::steps::rust14::get;
 
     // Saving new results reads each stored row.
-    let results = format!("day/{today}.jsonl");
-    let results_read = rows(&results)?.iter().all(|row| {
+    let results_read = rows(&format!("day/{today}.jsonl"))?.iter().all(|row| {
         matches!(row, Canon::Map(_))
             && !matches!(
                 field(row, "id"),
@@ -370,17 +338,14 @@ fn saved_files(ctx: &Ctx, store: &Store<'_>) -> Result<(), Unread> {
                 None | Some(Canon::Null | Canon::Str(_))
             )
     });
-    holds(results_read, &results)?;
     // Learning from sent updates maps the originals by id.
     let originals_read = rows("work/feed/originals.jsonl")?
         .iter()
         .all(|row| text(field(row, "id")));
 
-    holds(originals_read, "work/feed/originals.jsonl")?;
-
     let tasks = store
         .read_yaml(&root.join("work/tasks.yaml"), Canon::Null, false)
-        .map_err(|_| damaged("work/tasks.yaml"))?;
+        .ok()?;
     let tasks_read = match field(&tasks, "tasks") {
         Some(Canon::List(tasks)) => tasks.iter().all(|task| {
             // A date id is written another way, and Python walks `links`.
@@ -396,12 +361,10 @@ fn saved_files(ctx: &Ctx, store: &Store<'_>) -> Result<(), Unread> {
         _ => true,
     };
 
-    holds(tasks_read, "work/tasks.yaml")?;
-
     // The mail source parses the time of its last good check.
     let cursors = store
         .read_json(&root.join("day/cursors.json"), Canon::Null, false)
-        .map_err(|_| damaged("day/cursors.json"))?;
+        .ok()?;
     let checked_read = match field(&cursors, "mail").and_then(|mail| field(mail, "last_good")) {
         None | Some(Canon::Null) => true,
         Some(Canon::Str(at)) => {
@@ -412,40 +375,37 @@ fn saved_files(ctx: &Ctx, store: &Store<'_>) -> Result<(), Unread> {
         Some(_) => false,
     };
 
-    holds(checked_read, "day/cursors.json")?;
-
     // Python walks the long-term goals; an empty `long_term:` stops it too.
     let goals = store
         .read_yaml(&root.join("goals.yaml"), Canon::Null, false)
-        .map_err(|_| damaged("goals.yaml"))?;
+        .ok()?;
     let goals_read = match field(&goals, "long_term") {
         None => true,
         Some(Canon::List(goals)) => goals.iter().all(|goal| matches!(goal, Canon::Map(_))),
         Some(_) => false,
     };
 
-    holds(goals_read, "goals.yaml")?;
-
     // Python builds a plan again; the turn counts the saved one.
-    let saved = format!("day/plan-{today}.json");
-    let path = root.join(&saved);
+    let path = root.join(format!("day/plan-{today}.json"));
     let plan_read = !path.exists() || {
-        let plan = store
-            .read_json(&path, Canon::Null, false)
-            .map_err(|_| damaged(&saved))?;
+        let plan = store.read_json(&path, Canon::Null, false).ok()?;
         ["schedule", "meetings"]
             .iter()
             .all(|name| matches!(field(&plan, name), Some(Canon::List(_))))
     };
 
-    holds(plan_read, &saved)?;
+    let scan_read = crate::steps::rust19ops::watch_scan_readable(ctx, store);
 
+    (results_read
+        && originals_read
+        && tasks_read
+        && goals_read
+        && checked_read
+        && plan_read
+        && scan_read)
+        .then_some(())?;
     records_read(ctx, store)?;
-    // The daily scan and the weekly numbers have readers of their own.
-    (crate::steps::rust19ops::watch_scan_readable(ctx, store)
-        && crate::steps::rust28e3::watch_weekly_readable(ctx))
-    .then_some(())
-    .ok_or(None)
+    crate::steps::rust28e3::watch_weekly_readable(ctx).then_some(())
 }
 
 /// The values of one owner rule, as `feed._check_rule` takes them.
@@ -505,71 +465,64 @@ fn markable(event: &Canon) -> bool {
     })
 }
 
-/// Checks `refresh::WORK_RECORDS`, before the turn's first write.
-fn records_read(ctx: &Ctx, store: &Store<'_>) -> Result<(), Unread> {
+/// Checks `refresh::WORK_RECORDS`. A broken one hands the turn over before
+/// its first write.
+fn records_read(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
     let root = ctx.root.as_path();
     let field = crate::steps::rust14::get;
     let there = |rel: &str| root.join(rel).exists();
     let text = |value: Option<&Canon>| matches!(value, Some(Canon::Str(_)));
     let map = |value: &Canon| matches!(value, Canon::Map(_));
-    let damaged = |rel: &str| Some(rel.to_owned());
     let mut events = Vec::new();
     let mut notices = Vec::new();
     if there("work/evidence.jsonl") {
-        let file = "work/evidence.jsonl";
         let rows = store
-            .read_jsonl(&root.join(file), false)
-            .map_err(|_| damaged(file))?;
-        // A plugin's own command can save a time with no zone, or a day.
-        let timed = |at: Option<&Canon>| matches!(at, Some(Canon::Str(at)) if careerbrew_day::local_day(at).is_some());
-        let written = rows.iter().all(|row| {
-            text(field(row, "id"))
-                && text(field(row, "title"))
-                && timed(field(row, "at"))
-                && match field(row, "tags") {
-                    None => true,
-                    Some(Canon::List(tags)) => tags.iter().all(|tag| text(Some(tag))),
-                    Some(_) => false,
-                }
-        });
-        holds(written, file)?;
-        // Two notes of one second share an id: Python keeps both.
+            .read_jsonl(&root.join("work/evidence.jsonl"), false)
+            .ok()?;
+        let zoned = |at: Option<&Canon>| matches!(at, Some(Canon::Str(at)) if careerbrew_vault::clock::aware_at(at).is_some());
+        rows.iter()
+            .all(|row| {
+                text(field(row, "id"))
+                    && text(field(row, "title"))
+                    && zoned(field(row, "at"))
+                    && match field(row, "tags") {
+                        None => true,
+                        Some(Canon::List(tags)) => tags.iter().all(|tag| text(Some(tag))),
+                        Some(_) => false,
+                    }
+            })
+            .then_some(())?;
         let mut ids = std::collections::BTreeSet::new();
         rows.iter()
             .all(|row| matches!(field(row, "id"), Some(Canon::Str(id)) if ids.insert(id.clone())))
-            .then_some(())
-            .ok_or(None)?;
+            .then_some(())?;
     }
     if there("work/feed/events.jsonl") {
-        let file = "work/feed/events.jsonl";
         let rows = store
-            .read_jsonl(&root.join(file), false)
-            .map_err(|_| damaged(file))?;
-        let written = rows
-            .iter()
-            .all(|row| text(field(row, "id")) && reviewed(row) && markable(row));
-        holds(written, file)?;
+            .read_jsonl(&root.join("work/feed/events.jsonl"), false)
+            .ok()?;
+        rows.iter()
+            .all(|row| text(field(row, "id")) && reviewed(row) && markable(row))
+            .then_some(())?;
         events = rows;
     }
     if there("work/feed-rules.yaml") {
-        let file = "work/feed-rules.yaml";
         let saved = store
-            .read_yaml(&root.join(file), Canon::Null, false)
-            .map_err(|_| damaged(file))?;
+            .read_yaml(&root.join("work/feed-rules.yaml"), Canon::Null, false)
+            .ok()?;
         let listed = saved == Canon::Null
             || (map(&saved) && matches!(field(&saved, "rules"), None | Some(Canon::List(_))));
-        holds(listed, file)?;
-        careerbrew_feed::feed::rules(root).map_err(|_| damaged(file))?;
+        listed.then_some(())?;
+        careerbrew_feed::feed::rules(root).ok()?;
         if let Some(Canon::List(rules)) = field(&saved, "rules") {
-            holds(rules.iter().all(rule_values), file)?;
+            rules.iter().all(rule_values).then_some(())?;
         }
     }
     if there("work/connectors.yaml") {
         // A configured connector is collected by Python only.
-        let file = "work/connectors.yaml";
         let saved = store
-            .read_yaml(&root.join(file), Canon::Null, false)
-            .map_err(|_| damaged(file))?;
+            .read_yaml(&root.join("work/connectors.yaml"), Canon::Null, false)
+            .ok()?;
         let none = saved == Canon::Null
             || (map(&saved)
                 && match field(&saved, "connectors") {
@@ -577,27 +530,26 @@ fn records_read(ctx: &Ctx, store: &Store<'_>) -> Result<(), Unread> {
                     Some(Canon::List(rows)) => rows.is_empty(),
                     Some(_) => false,
                 });
-        none.then_some(()).ok_or(None)?;
+        none.then_some(())?;
     }
     if there("day/notifications.json") {
-        let file = "day/notifications.json";
         let saved = store
-            .read_json(&root.join(file), Canon::Null, false)
-            .map_err(|_| damaged(file))?;
+            .read_json(&root.join("day/notifications.json"), Canon::Null, false)
+            .ok()?;
         let Some(Canon::List(items)) = field(&saved, "items") else {
-            return Err(damaged(file));
+            return None;
         };
-        let written = items
+        items
             .iter()
-            .all(|item| text(field(item, "id")) && text(field(item, "key")));
-        holds(written, file)?;
+            .all(|item| text(field(item, "id")) && text(field(item, "key")))
+            .then_some(())?;
         notices.clone_from(items);
     }
     feed_shapes(&events, &notices)
 }
 
 /// The inbox proposes feed rules from these fields; Python takes each as text.
-fn feed_shapes(events: &[Canon], notices: &[Canon]) -> Result<(), Unread> {
+fn feed_shapes(events: &[Canon], notices: &[Canon]) -> Option<()> {
     let field = crate::steps::rust14::get;
     let text = |value: Option<&Canon>| matches!(value, None | Some(Canon::Null | Canon::Str(_)));
     let marks = events.iter().all(|row| {
@@ -612,8 +564,7 @@ fn feed_shapes(events: &[Canon], notices: &[Canon]) -> Result<(), Unread> {
                 other => text(other),
             }
     });
-    holds(marks, "work/feed/events.jsonl")?;
-    holds(refs, "day/notifications.json")
+    (marks && refs).then_some(())
 }
 
 /// `watch.turn` in a home with planned tasks, goals or results (#1665).
@@ -785,14 +736,6 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let examples = super::examples()?;
     let extra = |rel: &str| watch_extra(&ctx.root, &examples, rel);
-    if let Err(Some(file)) = saved_files(ctx, &vault.store()) {
-        return Some(Outcome {
-            stdout: String::new(),
-            stderr: crate::steps::say_text(&format!("error: {}", unreadable(&file)), &terms),
-            code: 2,
-            emit_event: true,
-        });
-    }
     let cycle = prepare_cycle(ctx, &vault, &examples, &extra)?;
     let (line, code) = match cycle.run(ctx, &vault.store(), &extra) {
         Ok(stats) => (
