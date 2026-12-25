@@ -2406,8 +2406,9 @@ fn readable_work(store: &Store<'_>, root: &Path) -> Option<()> {
             row.as_object().is_some_and(|row| {
                 row.get("title").is_none_or(Value::is_string)
                     && row.get("at").is_none_or(|at| {
-                        at.as_str()
-                            .is_some_and(|at| chrono::DateTime::parse_from_rfc3339(at).is_ok())
+                        at.as_str().is_some_and(|at| {
+                            careerbrew_vault::clock::aware_at(&at.replace('Z', "+00:00")).is_some()
+                        })
                     })
                     && row.get("tags").is_none_or(|tags| {
                         tags.as_array()

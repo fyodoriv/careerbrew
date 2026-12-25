@@ -21,10 +21,12 @@ pub fn read() -> Result<String, VarError> {
 }
 
 /// Several readers check the pin's length and offset, so `Z` changes here once.
+/// A text that `parse` refuses stays as it is: without its `Z`, the date
+/// `2026-11-20+00:00` would read as a time.
 fn numeric_utc(text: String) -> String {
     match text.strip_suffix('Z') {
-        Some(rest) => format!("{rest}+00:00"),
-        None => text,
+        Some(rest) if parse(&text).is_ok() => format!("{rest}+00:00"),
+        _ => text,
     }
 }
 
