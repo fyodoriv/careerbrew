@@ -354,8 +354,11 @@ pub fn assert_stopped_on_a_file(home: &Home, args: &[&str], code: i32, rel: &str
     assert_ne!(python.code, Some(0), "{label}: {args:?}: Python reads it");
     let direct = observe(home, args, &Side::Native);
     assert_eq!(direct.code, Some(code), "{label}: {args:?}");
+    // `day log` words a damaged note file as its own check did before.
+    let log_of_notes = args == ["day", "log"] && rel == "work/evidence.jsonl";
     assert!(
-        direct.stdout.contains(&format!("cannot read {rel};")),
+        direct.stdout.contains(&format!("cannot read {rel};"))
+            || log_of_notes && direct.stdout.contains("cannot read the evidence log;"),
         "{label}: {args:?}: {}",
         direct.stdout
     );
