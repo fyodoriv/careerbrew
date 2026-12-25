@@ -674,3 +674,19 @@ open;notify.open,"day/notifications.json or a notify setting cannot be read, so 
 open;notify.open,"day/web-token.json cannot be read, so delete it and try again; open tabs must sign in again.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
 open;notify.open,"The key is missing but data files are encrypted, so restore the key from your password manager.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
 GET /api/jobs/search,Read jobs/target.yaml or goals.yaml or the preferences with a second byte-order mark.,crates/career/src/center.rs::second_mark,state,refuse,
+day.watch;POST /api/watch/on,"A watcher turn with kept feed events, a connector or project file, or a saved notification file",crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,port,#1835
+day.watch;POST /api/watch/on,A watcher turn on a day with a sent PM update or its receipt,crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,port,#1835
+day.watch;POST /api/watch/on,A watcher turn that writes the weekly numbers file when metrics_share is on,crates/cbcli/src/steps/watch_loop.rs::native_turn,normal,port,#1835
+jobs.levels,Fetch live levels.fyi pay bands for a company,crates/cbcli/src/steps/rust19ops.rs::run,normal,port,#1835
+linkedin_mcp.serve,Start the read-only LinkedIn server that Agentfile.yaml runs with Python,Agentfile.yaml,normal,port,#1835
+report.html;checkup.sh,"Write a run page from the repo scripts, which start Python",scripts/report-html.sh;scripts/checkup.sh,normal,port,#1835
+work.plan,"A saved task holds text where impact or urgency needs a number, so fix that value in work/tasks.yaml.",crates/cbcli/src/steps/rust18.rs::work_plan,rare,refuse,
+connect,"The Outlook sign-in code shows in your own terminal only, so run careerbrew connect outlook there.",crates/cbcli/src/steps/rust28c_policy.rs::run,state,refuse,
+day.question.add,"The --recheck command has an unclosed quote, so close the quote and add the question again.",crates/cbcli/src/steps/rust28b_day_rest.rs::run,rare,refuse,
+plugin.new,"The plugin folder is inside the data folder, so choose a folder outside it.",crates/cbcli/src/steps/rust28c_plugin.rs::scaffold,state,refuse,
+checkup,A work machine with a backup folder inside cloud storage fails the cloud step,crates/cbcli/src/steps/rust28a_checkup.rs::run,state,done,#2127
+plugin.add,A plugin folder that holds a symlink is refused by name,crates/cbcli/src/steps/plugin_install.rs::run,rare,done,#2127
+plugin.add,"A bad plugin name, a path outside the folder or a wrong agent_reads shape is refused with the fix",crates/cbcli/src/steps/plugin_install.rs::run,rare,done,#2127
+checkup,Project sources that an agent reads itself are labeled and do not fail the step,crates/cbcli/src/steps/rust28a_checkup.rs::projects_step,normal,done,#2127
+POST /api/session/open,"No browser can open from the web app, so the answer says to run careerbrew open",crates/web/src/server.rs::session,state,done,#2127
+jobs.profession,Run the profession check natively,config/native-routes.txt,normal,done,#2127
