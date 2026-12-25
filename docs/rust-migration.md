@@ -13267,6 +13267,7 @@ This is true for every native project write, not only for sync (#2006).
 A goal, task or growth day record that cannot be read stops it before the first write.
 With a grow goal, a first end, a repeated end and an end by clock save the day's counts to `growth/days.jsonl`, with the events Python writes.
 A repeated end stays native after the first end saved the day's plan file (`day/plan-<date>.json`): it reads none of them.
+A first end also stays native after `day plan` saved that file: the day log reads it as Python does.
 
 - Hypothesis: the native day end can save the growth counts as Python does.
 - Measurement: `cargo test --locked -p careerbrew-cli --test step_rust16 growth_goal` on hosted CI.
