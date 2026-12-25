@@ -197,7 +197,7 @@ fn day_start_update_only_runs_natively() {
         ("rust28b-update-no-agentbrew", false),
         ("rust28b-update-agentbrew", true),
     ] {
-        let h = start_home(id, &[ZONE, PLAIN], "behind", "0", agentbrew);
+        let mut h = start_home(id, &[ZONE, PLAIN], "behind", "0", agentbrew);
         with_claude_folder(&mut h);
         for args in forms {
             assert_same(&h, args, true, id);
@@ -925,7 +925,7 @@ fn day_start_with_a_primary_agent_runs_natively() {
     strict(NOW);
     let source = std::fs::canonicalize(repo().join("commands/work.md")).unwrap();
     // No agentbrew on PATH: no report.
-    let h = plain_home("rust28k-agent-none", &[ZONE, PLAIN], "current");
+    let mut h = plain_home("rust28k-agent-none", &[ZONE, PLAIN], "current");
     with_claude_folder(&mut h);
     for args in PLAIN_FORMS {
         assert_same(&h, args, true, "agent, no agentbrew");
