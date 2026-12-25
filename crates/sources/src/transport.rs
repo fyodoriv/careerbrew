@@ -98,7 +98,7 @@ impl Transport {
                     }
                 }
                 let (code, reason, body) = request(
-                    url, &all, None, *deadline, allowed, None, review, false, false,
+                    url, &all, None, *deadline, allowed, None, review, false, false, false,
                 )?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
@@ -123,6 +123,7 @@ impl Transport {
                     false,
                     false,
                     false,
+                    false,
                 )?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
@@ -138,8 +139,18 @@ impl Transport {
         match self {
             Self::Recorded(root) => http::get_bytes(root, url, allowed),
             Self::Network { deadline } => {
-                let (code, reason, body) =
-                    request(url, &[], None, *deadline, allowed, None, false, true, false)?;
+                let (code, reason, body) = request(
+                    url,
+                    &[],
+                    None,
+                    *deadline,
+                    allowed,
+                    None,
+                    false,
+                    true,
+                    false,
+                    false,
+                )?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
@@ -155,7 +166,7 @@ impl Transport {
             Self::Network { deadline } => {
                 let headers = [("User-Agent", agent.to_owned())];
                 let (code, reason, body) = request(
-                    url, &headers, None, *deadline, allowed, None, false, false, false,
+                    url, &headers, None, *deadline, allowed, None, false, false, false, false,
                 )?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
@@ -204,6 +215,7 @@ impl Transport {
                     *deadline,
                     allowed,
                     Some(page),
+                    false,
                     false,
                     false,
                     false,
@@ -260,6 +272,38 @@ impl Transport {
         self.post(url, headers, text, allowed, false)
     }
 
+    /// A live POST whose reply is an event stream that may close without its
+    /// last chunk: what arrived is kept.
+    pub fn post_stream(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        text: &str,
+        allowed: Option<&[String]>,
+    ) -> Result<Vec<u8>> {
+        let Self::Network { deadline } = self else {
+            return Err(SourceError::missing());
+        };
+        let mut all = vec![("Content-Type", "application/json".to_owned())];
+        all.extend(headers.iter().cloned());
+        let (code, reason, data) = request(
+            url,
+            &all,
+            Some(text),
+            *deadline,
+            allowed,
+            None,
+            false,
+            false,
+            false,
+            true,
+        )?;
+        if !(200..300).contains(&code) {
+            return Err(status_error(code, &reason));
+        }
+        Ok(data)
+    }
+
     /// `post_json` through the proxy `urllib` takes: `ALL_PROXY` alone names
     /// no proxy for an https address, so the request goes direct.
     pub fn post_json_as_urllib(
@@ -299,6 +343,7 @@ impl Transport {
                     false,
                     false,
                     urllib,
+                    false,
                 )?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
@@ -342,6 +387,7 @@ impl Transport {
                     *deadline,
                     allowed,
                     None,
+                    false,
                     false,
                     false,
                     false,
@@ -830,6 +876,28 @@ struct PublicPage {
     resolve: fn(&http::Url) -> Result<Vec<SocketAddr>>,
 }
 
+/// The type of `URLError.reason` that `urllib` gives for the same failure.
+fn urllib_reason(error: &ureq::Transport) -> &'static str {
+    if error.kind() == ureq::ErrorKind::Dns {
+        return "gaierror";
+    }
+    if error.to_string().contains("invalid peer certificate") {
+        return "SSLCertVerificationError";
+    }
+    let mut cause = std::error::Error::source(error);
+    while let Some(inner) = cause {
+        match inner
+            .downcast_ref::<std::io::Error>()
+            .map(std::io::Error::kind)
+        {
+            Some(std::io::ErrorKind::ConnectionRefused) => return "ConnectionRefusedError",
+            Some(std::io::ErrorKind::ConnectionReset) => return "ConnectionResetError",
+            _ => cause = inner.source(),
+        }
+    }
+    "OSError"
+}
+
 /// One request and its redirects: (status, reason, body). A POST is not
 /// redirected.
 #[allow(clippy::too_many_arguments)]
@@ -843,6 +911,7 @@ fn request(
     no_redirect: bool,
     plain_http: bool,
     urllib: bool,
+    keep_partial: bool,
 ) -> Result<(u16, String, Vec<u8>)> {
     http::check_host(url, allowed)?;
     let mut url = url.to_owned();
@@ -912,10 +981,13 @@ fn request(
                 if deadline.is_some_and(|end| Instant::now() >= end) {
                     return Err(timed_out());
                 }
-                return Err(SourceError::new(
-                    "URLError",
-                    format!("{host} could not be reached ({})", error.kind()),
-                ));
+                // A stream caller prints the cause by the name `urllib` gives it.
+                let why = if keep_partial {
+                    urllib_reason(&error).to_owned()
+                } else {
+                    format!("{host} could not be reached ({})", error.kind())
+                };
+                return Err(SourceError::new("URLError", why));
             }
         };
         let code = response.status();
@@ -936,16 +1008,31 @@ fn request(
                 continue;
             }
         }
+        // `urllib` follows these as a GET; a stream caller does not, and says
+        // why a target the redirect rules refuse is refused.
+        if keep_partial && matches!(code, 301..=303) {
+            if let Some(next) = response
+                .header("location")
+                .and_then(|location| target(&url, location))
+            {
+                http::redirect(&url, &next, &names, allowed)?;
+            }
+        }
         let mut data = Vec::new();
         response
             .into_reader()
             .take(public.map_or(http::MAX_RESPONSE_BYTES + 1, |page| page.max_bytes as u64))
             .read_to_end(&mut data)
-            .map_err(|_| {
+            .or_else(|_| {
                 if deadline.is_some_and(|end| Instant::now() >= end) {
-                    timed_out()
+                    Err(timed_out())
+                } else if keep_partial && !data.is_empty() {
+                    Ok(data.len())
                 } else {
-                    SourceError::new("OSError", format!("{host} answer was cut off"))
+                    Err(SourceError::new(
+                        "OSError",
+                        format!("{host} answer was cut off"),
+                    ))
                 }
             })?;
         if data.len() as u64 > http::MAX_RESPONSE_BYTES {
