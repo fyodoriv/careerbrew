@@ -1,0 +1,261 @@
+//! Plugin changes and the full promotion replan of `changes`. Python's
+//! answers are recorded, so these cases outlive the Python code.
+mod common;
+#[path = "common/model.rs"]
+mod model;
+#[path = "common/oracle.rs"]
+mod oracle;
+use common::{assert_refused_unwritten, observe, strict, with_env, Home, Setup, Side};
+use oracle::{assert_same, prepare_setup};
+
+const NOW: &str = "2026-11-20T09:00:00";
+const PLAIN: (&str, &str) = (".plaintext", "");
+const BASELINE: &[&[&str]] = &[&["changes"]];
+const ACME_ADD: &[&str] = &["plugin", "add", "tests/fixtures/plugin-acme"];
+const TEAMS: &str = "synth:\n  ladder: acme-eng\n  target_level: e5\n";
+const LADDER: (&str, &str) = (
+    "ladders/synthetic.yaml",
+    "id: synthetic-ladder\nname: Synthetic ladder é\nlevels: [one, two]\ncompetencies:\n  - id: craft\n    name: Craft ✓\n    weight: 0.5\n    signals: {tags: [quality], keywords: [widget*]}\n    expect: {one: 1, two: 3}\n",
+);
+const SETTINGS: (&str, &str) = (
+    "settings.yaml",
+    "ladder: synthetic-ladder\ntarget_level: two\n",
+);
+const TASKS: (&str, &str) = (
+    "work/tasks.yaml",
+    "tasks:\n  - {id: t1, title: Ship the synthetic feature, project: alpha, effort_hours: 1, impact: 4, urgency: 3, tags: [delivery]}\n",
+);
+const GOALS: (&str, &str) = (
+    "goals.yaml",
+    "long_term:\n  - {id: g1, text: Lead design reviews}\n",
+);
+const RATIO: (&str, &str) = (
+    "metrics.jsonl",
+    "{\"metric\":\"estimate_ratio\",\"value\":1.5,\"at\":\"2026-11-10T10:00:00+00:00\",\"task\":\"t1\"}\n",
+);
+const EVIDENCE: (&str, &str) = (
+    "work/evidence.jsonl",
+    "{\"title\":\"Shipped synthetic feature\",\"at\":\"2026-11-19T10:30:00+00:00\",\"tags\":[\"delivery\",\"quality\"]}\n",
+);
+/// What `work promo` leaves in `out/`, for this level and an earlier one.
+const DOCUMENT: (&str, &str) = ("out/promo-synthetic-ladder-two.md", "# Synthetic case\n");
+const CHART: (&str, &str) = (
+    "out/promo-synthetic-ladder-two.html",
+    "<h1>Synthetic chart</h1>\n",
+);
+const EARLIER: (&str, &str) = (
+    "out/promo-generic-swe-senior.html",
+    "<h1>Earlier chart</h1>\n",
+);
+
+fn offline(home: &mut Home) {
+    with_env(home, "CAREERBREW_LLM", "off");
+    with_env(home, "TZ", "UTC");
+}
+
+/// A first snapshot, then an edit of it: one ladder added, one changed and
+/// one removed.
+fn ladder_home(files: &'static [(&'static str, &'static str)]) -> Home {
+    let home = prepare_setup(&Setup {
+        id: "replan-ladders",
+        cli: BASELINE,
+        files,
+    });
+    let path = home._dir.path().join("snap/data/changes/snapshot.json");
+    let key = std::fs::read_to_string(&home.key).ok();
+    let key = key.as_deref().map(str::trim);
+    let raw = std::fs::read(&path).unwrap();
+    let plain = careerbrew_vault::open(key, &raw).unwrap();
+    let mut snapshot: serde_json::Value = serde_json::from_slice(&plain).unwrap();
+    let ladders = snapshot["ladders"].as_object_mut().unwrap();
+    ladders.remove("synthetic-ladder");
+    *ladders.get_mut("generic-swe").unwrap() = "old".into();
+    ladders.insert("former-ladder".into(), "old".into());
+    let edited = snapshot.to_string().into_bytes();
+    let sealed = raw.starts_with(careerbrew_vault::MAGIC);
+    let bytes = match key.filter(|_| sealed) {
+        Some(key) => careerbrew_vault::seal(key, &edited).unwrap(),
+        None => edited,
+    };
+    std::fs::write(path, bytes).unwrap();
+    home
+}
+
+/// A plugin change after the baseline, as one setup.
+fn plugin_home(id: &'static str, cli: &'static [&'static [&'static str]]) -> Home {
+    prepare_setup(&Setup {
+        id,
+        cli,
+        files: &[PLAIN],
+    })
+}
+
+fn edit_plugin(home: &Home) {
+    let data = home._dir.path().join("snap/data");
+    std::fs::write(data.join("plugins/acme/note.txt"), "synthetic change\n").unwrap();
+}
+
+/// A team file in the installed plugin, and that team selected.
+fn select_team(home: &Home, teams: &str) {
+    let data = home._dir.path().join("snap/data");
+    let manifest = data.join("plugins/acme/careerbrew-plugin.yaml");
+    let text = std::fs::read_to_string(&manifest).unwrap() + "team_settings: teams.yaml\n";
+    std::fs::write(&manifest, text).unwrap();
+    std::fs::write(data.join("plugins/acme/teams.yaml"), teams).unwrap();
+    std::fs::write(data.join("settings.yaml"), "selected_team: synth\n").unwrap();
+}
+
+/// An added, removed or changed plugin re-assesses the promotion case.
+#[test]
+fn changes_plugin_pivot_matches_python() {
+    strict(NOW);
+    let mut added = plugin_home("replan-plugin-added", &[&["changes"], ACME_ADD]);
+    offline(&mut added);
+    assert_same(&added, &["changes"], true, "an added plugin");
+
+    let mut removed = plugin_home("replan-plugin-removed", &[ACME_ADD, &["changes"]]);
+    let data = removed._dir.path().join("snap/data");
+    std::fs::remove_dir_all(data.join("plugins/acme")).unwrap();
+    std::fs::write(data.join("plugins.lock.json"), r#"{"plugins":{}}"#).unwrap();
+    offline(&mut removed);
+    assert_same(&removed, &["changes"], true, "a removed plugin");
+
+    let mut changed = plugin_home("replan-plugin-edited", &[ACME_ADD, &["changes"]]);
+    edit_plugin(&changed);
+    offline(&mut changed);
+    assert_same(&changed, &["changes"], true, "a changed plugin folder");
+
+    let mut team = plugin_home("replan-plugin-team", &[ACME_ADD, &["changes"]]);
+    select_team(&team, TEAMS);
+    offline(&mut team);
+    assert_same(&team, &["changes"], true, "a changed plugin with a team");
+
+    // A team's work hours are planner inputs, read by the full planner.
+    let mut hours = plugin_home("replan-plugin-hours", &[ACME_ADD, &["changes"]]);
+    select_team(&hours, "synth:\n  ladder: acme-eng\n  work_end: '12:00'\n");
+    offline(&mut hours);
+    assert_same(&hours, &["changes"], true, "a team with work hours");
+}
+
+/// A home with tasks or goals re-plans with the full planner.
+#[test]
+fn changes_full_replan_matches_python() {
+    strict(NOW);
+    for files in [
+        &[PLAIN, LADDER, TASKS] as &[(&str, &str)],
+        &[PLAIN, LADDER, TASKS, GOALS, RATIO],
+        &[PLAIN, LADDER, GOALS],
+    ] {
+        let mut home = ladder_home(files);
+        offline(&mut home);
+        assert_same(&home, &["changes"], true, "full replan");
+    }
+}
+
+/// The documents `work promo` saved do not stop the replan.
+#[test]
+fn changes_replan_after_work_promo_matches_python() {
+    strict(NOW);
+    for files in [
+        &[PLAIN, LADDER, SETTINGS, DOCUMENT, CHART, EARLIER] as &[(&str, &str)],
+        &[PLAIN, LADDER, SETTINGS, TASKS, DOCUMENT, CHART, EARLIER],
+    ] {
+        let mut home = ladder_home(files);
+        offline(&mut home);
+        assert_same(&home, &["changes"], true, "replan after work promo");
+    }
+}
+
+/// A custom ladder takes the full planner, which reads the home's time zone.
+#[test]
+fn changes_replan_in_another_time_zone_matches_python() {
+    strict(NOW);
+    let mut home = ladder_home(&[
+        PLAIN,
+        LADDER,
+        (
+            "settings.yaml",
+            "ladder: synthetic-ladder\ntarget_level: two\ntimezone: Europe/Paris\n",
+        ),
+    ]);
+    offline(&mut home);
+    assert_same(&home, &["changes"], true, "replan in another time zone");
+}
+
+/// The full planner of a sealed home reads and writes sealed records.
+#[test]
+fn changes_full_replan_sealed_matches_python() {
+    strict(NOW);
+    let mut home = ladder_home(&[LADDER, SETTINGS, TASKS, EVIDENCE]);
+    let key = std::fs::read_to_string(&home.key).unwrap();
+    for rel in [LADDER.0, SETTINGS.0, TASKS.0, EVIDENCE.0] {
+        let path = home._dir.path().join("snap/data").join(rel);
+        let raw = std::fs::read(&path).unwrap();
+        std::fs::write(&path, careerbrew_vault::seal(key.trim(), &raw).unwrap()).unwrap();
+    }
+    offline(&mut home);
+    assert_same(&home, &["changes"], true, "sealed full replan");
+}
+
+/// The model writes the summary, also when its reply is not text.
+#[test]
+fn changes_replan_with_a_model_matches_python() {
+    strict(NOW);
+    for reply in [
+        serde_json::json!("A synthetic summary."),
+        serde_json::json!(7),
+    ] {
+        let mut home = ladder_home(&[PLAIN, LADDER, TASKS]);
+        let (port, _) = model::fake_reply(serde_json::json!({
+            "choices": [{"message": {"role": "assistant", "content": reply}}]
+        }));
+        model::model_repo(&mut home, port, true);
+        with_env(&mut home, "TZ", "UTC");
+        assert_same(&home, &["changes"], true, "replan with a model");
+    }
+}
+
+/// A goal file of an older release still has `upcoming:`. Python moves it
+/// to the queue, so the run goes to Python before any write.
+#[test]
+fn changes_replan_with_an_upcoming_goal_goes_to_python() {
+    strict(NOW);
+    let mut home = ladder_home(&[
+        PLAIN,
+        LADDER,
+        (
+            "goals.yaml",
+            "upcoming:\n  text: Learn synthetic design\n  date: '2026-12-01'\n",
+        ),
+    ]);
+    offline(&mut home);
+    assert_refused_unwritten(&home, &["changes"], "an upcoming goal");
+}
+
+/// In a plugin home, a business route to another machine needs a grant.
+/// Without one the run goes to Python, which refuses it.
+#[test]
+fn changes_replan_with_a_remote_route_goes_to_python() {
+    strict(NOW);
+    let mut home = plugin_home("replan-remote-route", &[ACME_ADD, &["changes"]]);
+    edit_plugin(&home);
+    let (port, asked) = model::fake_reply(serde_json::json!({
+        "choices": [{"message": {"role": "assistant", "content": "A synthetic summary."}}]
+    }));
+    model::model_repo(&mut home, port, false);
+    with_env(&mut home, "TZ", "UTC");
+    let config = home._dir.path().join("repo/config/models.yaml");
+    let local = std::fs::read_to_string(&config).unwrap();
+    let remote = local.replace(
+        &format!("http://127.0.0.1:{port}/v1"),
+        "https://models.example.com/v1",
+    );
+    std::fs::write(&config, remote).unwrap();
+    assert_refused_unwritten(&home, &["changes"], "a remote route without a grant");
+
+    // The control: the same home with the local route is served.
+    std::fs::write(&config, local).unwrap();
+    let served = observe(&home, &["changes"], &Side::Native);
+    assert_eq!(served.code, Some(0), "{}", served.stdout);
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+}

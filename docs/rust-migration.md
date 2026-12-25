@@ -5848,7 +5848,7 @@ promotion case.
 - **Hypothesis**: At 3dfebeb06 the native `changes` command hands 2 input
   kinds to Python: a changed plugin, and a replan with tasks, goals, plugins
   or a model. Rust can serve both.
-- **Measurement**: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust25`.
+- **Measurement**: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_replan`.
   Each case runs Python and Rust on made-up homes and compares exit code,
   output, saved files and, with a fake model server, the model request.
 - **Success**: 2/2 input kinds served and 0 differences from Python.

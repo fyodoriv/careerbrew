@@ -2959,7 +2959,8 @@ fn prepare_replan(
     }
     let document = format!("out/promo-{ladder}-{level}.md");
     let related = |rel: &str| {
-        rel == document
+        // `work promo` writes a document and a chart page for each level.
+        (rel.starts_with("out/promo-") && (rel.ends_with(".md") || rel.ends_with(".html")))
             || rel.starts_with("research/pages/")
             || matches!(rel, "jobs/strategy.json" | "prep/stale.json")
             || (rel.starts_with("ladders/") && rel.ends_with(".yaml"))
@@ -2988,6 +2989,21 @@ fn prepare_replan(
     {
         return None;
     }
+    let words = goal_words(files)?;
+    let assessment = assessed(ctx, files, ladder, level, record, &words)?;
+    // Everything the model call needs, checked while the run can still hand
+    // over. In a plugin home, a business route to another machine without a
+    // grant goes to Python, which refuses it.
+    if std::env::var("CAREERBREW_LLM").as_deref() != Ok("off") {
+        if ctx.plugins_present() && promo_route_stop()?.is_some() {
+            return None;
+        }
+        promo::summary_prompt(&assessment)?;
+        careerbrew_voice::models::set_config_dir(Some(super::unowned::repo_root()?.join("config")));
+        careerbrew_voice::models::allowed_routes("business").ok()?;
+    }
+    // Last: the full planner reads the calendar and Outlook, which a
+    // hand-over after it would make Python read again.
     let (path, plan) = if super::rust16::has_planner_inputs(ctx) {
         full_plan(ctx, &related)?
     } else {
@@ -3003,18 +3019,6 @@ fn prepare_replan(
         let (path, plan) = super::rust16::prepare_promotion_plan(ctx, &related)?;
         (path, DayRecord::Empty(plan))
     };
-    let words = goal_words(files)?;
-    let assessment = assessed(ctx, files, ladder, level, record, &words)?;
-    // Everything the model call needs, checked while the run can still hand
-    // over. A remote route without a grant is Python's to refuse.
-    if std::env::var("CAREERBREW_LLM").as_deref() != Ok("off") {
-        if ctx.plugins_present() && promo_route_stop()?.is_some() {
-            return None;
-        }
-        promo::summary_prompt(&assessment)?;
-        careerbrew_voice::models::set_config_dir(Some(super::unowned::repo_root()?.join("config")));
-        careerbrew_voice::models::allowed_routes("business").ok()?;
-    }
     let gaps = promo::gaps(&assessment);
     let top = gaps.first().map_or("none", |gap| &gap.id);
     Some(LadderPivot {
@@ -3786,17 +3790,6 @@ fn apply_pivots(
         None
     };
     clock_ok(files)?;
-    let ladder = if changes.iter().any(|c| replans(c.kind)) {
-        // A sealed replan reads settings with the key: a lost key refuses
-        // here, before any read can create one.
-        if files.vault.store().encryption_enabled() {
-            careerbrew_vault::synthetic::key_for_data(&files.root, &files.vault.key_file, false)
-                .ok()?;
-        }
-        Some(ladder_pivot(ctx, files, ladders)?)
-    } else {
-        None
-    };
     let at = careerbrew_tutor::stamp_at(careerbrew_tutor::now());
     let store = files.vault.store();
     let stale = files.root.join("prep/stale.json");
@@ -3830,6 +3823,17 @@ fn apply_pivots(
             marks = old;
         }
     }
+    let ladder = if changes.iter().any(|c| replans(c.kind)) {
+        // A sealed replan reads settings with the key: a lost key refuses
+        // here, before any read can create one.
+        if files.vault.store().encryption_enabled() {
+            careerbrew_vault::synthetic::key_for_data(&files.root, &files.vault.key_file, false)
+                .ok()?;
+        }
+        Some(ladder_pivot(ctx, files, ladders)?)
+    } else {
+        None
+    };
     let mut stdout = String::new();
     let mut rows = Vec::new();
     for Pivot {
@@ -4125,6 +4129,14 @@ fn ready_to_fetch(
                 .read_text(&files.root.join("changes/events.jsonl"), None, false)
                 .ok()?;
         }
+        if may.iter().any(|c| !c.names.is_empty()) {
+            let marks = store
+                .read_json(&files.root.join("prep/stale.json"), Canon::Null, false)
+                .ok()?;
+            if !falsy(&marks) && !plain_map(&marks) {
+                return None;
+            }
+        }
         if may.iter().any(|c| replans(c.kind)) {
             if store.encryption_enabled() {
                 careerbrew_vault::synthetic::key_for_data(
@@ -4135,14 +4147,6 @@ fn ready_to_fetch(
                 .ok()?;
             }
             ladder_pivot(ctx, files, ladders)?;
-        }
-        if may.iter().any(|c| !c.names.is_empty()) {
-            let marks = store
-                .read_json(&files.root.join("prep/stale.json"), Canon::Null, false)
-                .ok()?;
-            if !falsy(&marks) && !plain_map(&marks) {
-                return None;
-            }
         }
     }
     // Last: this creates the key, as Python's first sealed write does.
