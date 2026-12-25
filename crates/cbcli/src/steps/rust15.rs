@@ -1356,7 +1356,8 @@ fn work_step_ok(item: &Value, opts: Opts) -> bool {
         return false;
     };
     // Python resolves aliases in input order. A sorted map loses that order.
-    if map.contains_key("operator_turn") && map.contains_key("operatorTurn") {
+    let both = |a, b| map.contains_key(a) && map.contains_key(b);
+    if both("operator_turn", "operatorTurn") || both("long_running", "longRunning") {
         return false;
     }
     map.get("step").is_some_and(Value::is_string)
@@ -1366,7 +1367,7 @@ fn work_step_ok(item: &Value, opts: Opts) -> bool {
                 verify.is_empty() || super::rust28b::day::rest::probe_ok(verify).is_some()
             }),
             "timeout" => small_int(value),
-            "long_running" => value.is_boolean(),
+            "long_running" | "longRunning" => value.is_boolean(),
             "operator_turn" | "operatorTurn" => opts.started && value.is_boolean(),
             "scope" | "after" | "uses" => strings_ok(value),
             _ => false,
