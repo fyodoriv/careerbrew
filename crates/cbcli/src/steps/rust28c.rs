@@ -2457,13 +2457,21 @@ fn plain_title(title: &str) -> bool {
         || has(&["nothing", "to", "do"]))
 }
 
+/// The non-blank lines of a draft, split and tested as Python's
+/// `str.splitlines` and `str.strip` do.
+fn draft_lines(draft: &str) -> Vec<String> {
+    let mut lines = careerbrew_day::splitlines(draft);
+    lines.retain(|line| !careerbrew_day::strip(line).is_empty());
+    lines
+}
+
 /// The competency indexes each non-blank draft line shows, by the ladder's
 /// own signals (`ladder_grade.grade`).
 fn grade_lines(draft: &str) -> Option<Vec<Vec<usize>>> {
     let mut out = Vec::new();
-    for line in draft.lines().filter(|l| !l.trim().is_empty()) {
+    for line in draft_lines(draft) {
         let mut dims = Vec::new();
-        for id in careerbrew_career::ladder_grade::dims_of(line, Some("generic-swe")).ok()? {
+        for id in careerbrew_career::ladder_grade::dims_of(&line, Some("generic-swe")).ok()? {
             let id = id.as_str()?;
             dims.push(COMPETENCIES.iter().position(|(c, _)| *c == id)?);
         }
@@ -2614,7 +2622,8 @@ fn touch(path: &Path) -> Option<()> {
 /// `ladder_grade.grade` of the draft: every line's text and the hints,
 /// which only the owner sees.
 fn owner_grade(draft: &str, level: &str) -> Option<Value> {
-    let lines: Vec<&str> = draft.lines().collect();
+    let lines = draft_lines(draft);
+    let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
     careerbrew_career::ladder_grade::grade(&lines, "generic-swe", level).ok()
 }
 

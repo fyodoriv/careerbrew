@@ -23,6 +23,9 @@ const PASSWORD: &str =
 const UNREADABLE_ARCHIVE: &str = "could not read the backup archive; choose a readable backup file";
 const UNREADABLE_DESTINATION: &str =
     "could not restore into the destination; choose a writable local folder with no conflicting files";
+const BACKEND_PREFIX: &str = "configure a local repository path without a restic backend prefix";
+const UNVERIFIED: &str =
+    "warning: a newer snapshot is not verified; run `careerbrew backup create`\n";
 const INSTALL: &str = if cfg!(target_os = "macos") {
     "restic was not found on PATH; install it with `brew install restic`"
 } else {
@@ -179,14 +182,17 @@ impl Backups<'_> {
         for path in paths.iter().cloned() {
             snapshot_stage::check()?;
             let repo = Repository::new(path, &binary, &password);
-            let _lock = crate::lock::acquire_parent(&repo.path.join("config"))?;
+            let config = repo.path.join("config");
+            let _lock = crate::lock::acquire_parent_unless(&config, snapshot_stage::check)?;
             init(&repo)?;
-            let pending = match self.save_and_compare(&repo, &root, &vault_tag, &source)? {
-                Some(id) => id,
-                None => {
+            let pending = match self.save_and_compare(&repo, &root, &vault_tag, &source) {
+                Ok(Some(id)) => id,
+                first => {
+                    // A file that changed or left during the read gets one more try.
+                    snapshot_stage::check()?;
                     let current = manifest(&root, true)?;
                     if current == source || current.is_empty() {
-                        return Err(mismatch());
+                        return Err(first.err().unwrap_or_else(mismatch));
                     }
                     self.save_and_compare(&repo, &root, &vault_tag, &current)?
                         .ok_or_else(mismatch)?
@@ -300,8 +306,19 @@ impl Backups<'_> {
         let paths = self.allowed_paths(self.context.configured_targets()?)?;
         let mut repositories = Vec::new();
         let mut legacy = Vec::new();
+        let mut unverified = false;
         for path in paths {
-            if path.join("config").is_file() && has_snapshot_files(&path)? {
+            let mut snapshots = path.join("config").is_file() && has_snapshot_files(&path)?;
+            // An interrupted first backup leaves unverified snapshots beside old archives.
+            if snapshots && backup::latest(std::slice::from_ref(&path))?.is_some() {
+                snapshots = !self
+                    .repository(path.clone())?
+                    .verified(None)
+                    .map_err(|failure| restic_error("snapshots", failure))?
+                    .is_empty();
+                unverified |= !snapshots;
+            }
+            if snapshots {
                 repositories.push(path);
             } else {
                 legacy.push(path);
@@ -320,7 +337,11 @@ impl Backups<'_> {
             legacy.extend(repositories);
         }
         if let Some(path) = backup::latest(&legacy)? {
-            return self.verify_legacy(&path).map(Some);
+            let mut report = self.verify_legacy(&path)?;
+            if unverified {
+                report.push_str(UNVERIFIED);
+            }
+            return Ok(Some(report));
         }
         if unidentified || tag.is_some() {
             return Err(no_vault_backup());
@@ -604,9 +625,21 @@ pub fn validate_repository(path: &Path) -> Result<(), TransferError> {
         .next()
         .unwrap_or_default();
     if prefix.contains(&b':') {
-        return Err(error(
-            "configure a local repository path without a restic backend prefix",
-        ));
+        return Err(error(BACKEND_PREFIX));
+    }
+    Ok(())
+}
+
+/// A list splits at `:`, which would cut `sftp:host:/path` into local folders.
+pub(crate) fn validate_repository_list(list: &OsStr) -> Result<(), TransferError> {
+    const BACKENDS: [&[u8]; 9] = [
+        b"sftp", b"s3", b"rest", b"local", b"rclone", b"b2", b"gs", b"azure", b"swift",
+    ];
+    let mut words = list.as_bytes().split(|byte| *byte == b':').peekable();
+    while let Some(word) = words.next() {
+        if words.peek().is_some() && BACKENDS.contains(&word) {
+            return Err(error(BACKEND_PREFIX));
+        }
     }
     Ok(())
 }
@@ -620,6 +653,11 @@ pub fn validate_repository_env() -> Result<(), TransferError> {
     if std::env::var_os("RESTIC_PASSWORD").is_some_and(|value| !value.is_empty()) {
         return Err(error(
             "unset RESTIC_PASSWORD and use RESTIC_PASSWORD_FILE for a custom credential",
+        ));
+    }
+    if std::env::var_os("RESTIC_PASSWORD_COMMAND").is_some_and(|value| !value.is_empty()) {
+        return Err(error(
+            "unset RESTIC_PASSWORD_COMMAND and use RESTIC_PASSWORD_FILE for a custom credential",
         ));
     }
     if let Some(path) = std::env::var_os("RESTIC_REPOSITORY").filter(|path| !path.is_empty()) {

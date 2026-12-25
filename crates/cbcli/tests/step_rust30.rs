@@ -267,11 +267,11 @@ const ENDED: (&str, &str) = (
     "{\"day\": \"2026-11-20\", \"end\": {\"at\": \"2026-11-20T08:30:00+00:00\", \"by\": \"owner\"}}",
 );
 
-/// Python runs a repeated `day end --json` and saves the counts: the native
-/// program must not have saved them first.
+/// Tasks that cannot be read: the end is handed over before anything is saved.
 #[test]
 fn a_command_handed_to_python_saves_nothing_first() {
-    let home = home("growth-end", &[CORPORATE, GOAL, TASKS, ENDED]);
+    const DAMAGED: (&str, &str) = ("work/tasks.yaml", "tasks: [unclosed\n");
+    let home = home("growth-end-damaged", &[CORPORATE, GOAL, DAMAGED, ENDED]);
     let got = observe_current(&home, &["day", "end", "--json"], &Side::Native);
     assert_eq!(
         got.code,

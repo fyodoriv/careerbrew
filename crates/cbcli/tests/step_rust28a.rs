@@ -1128,6 +1128,57 @@ fn open_stops_nothing_that_only_looks_half_like_careerbrew() {
     }
 }
 
+/// Another user's careerbrew server passes both checks above and is still left
+/// running (#1796). A second user needs root, so a stand-in `lsof` lists the
+/// holder for the port and not for this user.
+#[test]
+fn open_stops_no_server_of_another_user() {
+    let port = free_port();
+    let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
+    let mut h = rust_home(
+        "rust28a-other-user",
+        vec![("settings.yaml", &*setting), PLAIN],
+    );
+    let refusal = "401 Unauthorized|Connection: close||missing or wrong token";
+    let mut holder = Child(
+        Command::new("/usr/bin/perl")
+            .args(["-e", HOLDER, &port.to_string(), refusal])
+            .args(["careerbrew", "serve"])
+            .spawn()
+            .unwrap(),
+    );
+    for _ in 0..100 {
+        if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let lsof = h.home.join("lsof");
+    std::fs::write(
+        &lsof,
+        format!(
+            "#!/bin/sh\ncase \" $* \" in *\" -a -u \"*) exit 1 ;; esac\necho {}\n",
+            holder.0.id()
+        ),
+    )
+    .unwrap();
+    let done = Command::new("/bin/chmod")
+        .arg("+x")
+        .arg(&lsof)
+        .output()
+        .unwrap();
+    assert!(done.status.success());
+    let path = format!("{}:/usr/bin:/bin:/usr/sbin", h.home.display());
+    with_env(&mut h, "PATH", &path);
+    let browser = fake_browser(&h.home);
+    let out = run(&h, &browser, &["open"], true);
+    assert_eq!(out.code, Some(2), "{}", out.stdout);
+    let said = format!("pid {} uses it", holder.0.id());
+    assert!(out.stdout.contains(&said), "{}", out.stdout);
+    assert!(holder.0.try_wait().unwrap().is_none(), "it was stopped");
+    assert!(!h.data.join("day/web-token.json").exists());
+}
+
 /// A careerbrew server that nothing tracks is stopped and replaced (#118).
 #[test]
 fn open_replaces_an_untracked_careerbrew_server() {
@@ -1544,7 +1595,8 @@ fn notify_open_redacts_the_id_it_prints() {
     );
 }
 
-/// `BROWSER` with arguments and `%s`, as Python's `webbrowser` reads it.
+/// `BROWSER` with arguments and `%s`, as Python's `webbrowser` reads it: a `#`
+/// is text, not a comment (#1796).
 #[test]
 fn open_runs_a_browser_command_with_arguments() {
     let port = free_port();
@@ -1564,13 +1616,16 @@ fn open_runs_a_browser_command_with_arguments() {
     cmd.arg("open");
     base(&mut cmd, &h);
     let out = cmd
-        .env("BROWSER", format!("{} --new-tab %s", bin.display()))
+        .env(
+            "BROWSER",
+            format!("{} -P #work --new-tab %s", bin.display()),
+        )
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(0));
     let links = lines(&log);
     assert_eq!(links.len(), 1, "{links:?}");
-    let start = format!("--new-tab http://127.0.0.1:{port}/#/today&token=");
+    let start = format!("-P #work --new-tab http://127.0.0.1:{port}/#/today&token=");
     assert!(links[0].starts_with(&start), "{links:?}");
 }
 
@@ -1830,4 +1885,106 @@ fn open_replaces_the_python_server_after_the_token_expired_and_the_port_moved() 
     assert!(seen.contains("careerbrew-native serve --port"), "{seen}");
     assert!(std::net::TcpStream::connect(("127.0.0.1", moved)).is_ok());
     assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_err());
+}
+
+/// A clicked **Open** on an alerter pop-up, through the detached presenter
+/// (`notify check`) and the waiting check (`notify check --wait`). A web app
+/// that cannot start gives one explanation with the retry command. A web app
+/// that starts opens the view once. Both keep the notification and its click.
+#[test]
+fn a_clicked_open_reports_a_failed_web_launch_once() {
+    const SETTINGS: &str = "timezone: Etc/UTC\nweb_server: native\nnotify_events: true\nnotify_backend: alerter\nnotify_quiet_hours: ''\nnotify_min_priority: 1\n";
+    const INBOX: &str = r#"{"items":[{"id":"in-demo","type":"proposal","kind":"goal","status":"open","data":{"title":"Synthetic goal"}}]}"#;
+    // An old per-run token with no token file: only Python adopts it.
+    const LEGACY: &str = r#"{"token":"synthetic-legacy-token-0123456789"}"#;
+    for (id, args, legacy) in [
+        ("open-fail-detached", &["notify", "check"][..], true),
+        ("open-fail-wait", &["notify", "check", "--wait"][..], true),
+        ("open-ok-detached", &["notify", "check"][..], false),
+        ("open-ok-wait", &["notify", "check", "--wait"][..], false),
+    ] {
+        let port = free_port();
+        let settings = Box::leak(format!("{SETTINGS}serve_port: {port}\n").into_boxed_str());
+        let token = if legacy {
+            ("day/web.json", LEGACY)
+        } else {
+            NATIVE_TOKEN
+        };
+        let mut h = rust_home(
+            id,
+            vec![
+                ("settings.yaml", &*settings),
+                PLAIN,
+                ("day/inbox.json", INBOX),
+                token,
+            ],
+        );
+        fake_tools(
+            &mut h,
+            &[(
+                "alerter",
+                "printf '%s\\n' \"$*\" >> \"$CAREERBREW_HOME/alerter.log\"\ncase \"$*\" in *-actions*) echo Open ;; esac",
+            )],
+        );
+        let browser = fake_browser(&h.home);
+        let _server = RustServer(h.data.clone(), port);
+        let got = run(&h, &browser, args, true);
+        assert_eq!(got.code, Some(0), "{id}: {}", got.stdout);
+
+        let log = h.data.join("alerter.log");
+        let events_path = h.data.join("logs/events.jsonl");
+        let want_popups = if legacy { 2 } else { 1 };
+        let done = || lines(&log).len() >= want_popups && (legacy || !lines(&browser.1).is_empty());
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while !done() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        // A second explanation or link would follow at once.
+        std::thread::sleep(std::time::Duration::from_millis(300));
+
+        let stored: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(h.data.join("day/notifications.json")).unwrap(),
+        )
+        .unwrap();
+        let item = &stored["items"][0];
+        assert_eq!(item["status"], "read", "{id}");
+        let nid = item["id"].as_str().unwrap();
+        let events = std::fs::read_to_string(&events_path).unwrap();
+        assert_eq!(
+            events.matches("\"notify.act\"").count(),
+            1,
+            "{id}: {events}"
+        );
+        assert_eq!(
+            events.matches("\"weblaunch\"").count(),
+            usize::from(legacy),
+            "{id}: {events}"
+        );
+        let shown = lines(&log);
+        assert_eq!(shown.len(), want_popups, "{id}: {shown:?}");
+        let links = lines(&browser.1);
+        if legacy {
+            assert!(links.is_empty(), "{id}: {links:?}");
+            assert!(shown[1].contains("The web app did not open"), "{shown:?}");
+            assert!(
+                shown[1].contains(&format!("careerbrew notify open {nid}")),
+                "{shown:?}"
+            );
+            assert!(!shown[1].contains("-actions"), "{shown:?}");
+            // The retry says how to repair this state.
+            let retry = run(&h, &browser, &["notify", "open", nid], true);
+            assert_eq!(retry.code, Some(2), "{id}: {}", retry.stdout);
+            assert!(
+                retry.stdout.contains("delete day/web.json"),
+                "{}",
+                retry.stdout
+            );
+        } else {
+            assert_eq!(links.len(), 1, "{id}: {links:?}");
+            assert!(
+                links[0].contains(&format!("#/notifications/{nid}&")),
+                "{id}: {links:?}"
+            );
+        }
+    }
 }

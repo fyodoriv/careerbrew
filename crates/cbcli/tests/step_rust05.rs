@@ -304,16 +304,11 @@ fn approvals_decide_refuses_before_any_write() {
     for (home, args) in cases {
         let before = oracle::control(home, &["approvals", "list"]).files;
         let direct = observe_env(home, args, &Side::Native, OWNER);
-        let usage_error = args[3] == "maybe";
-        assert_eq!(
-            direct.code,
-            Some(if usage_error { 64 } else { 2 }),
-            "{args:?}"
-        );
+        assert_eq!(direct.code, Some(2), "{args:?}");
         let mut records = direct.files.clone();
         records.retain(|file| !file.starts_with(".approvals.json.lock "));
         assert_eq!(records, before, "{args:?} changed the receipt store");
-        assert_same_env(home, args, OWNER, !usage_error, "approvals.decide");
+        assert_same_env(home, args, OWNER, true, "approvals.decide");
     }
 }
 
