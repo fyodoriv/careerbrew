@@ -58,6 +58,7 @@ fn a_queue_with_utc_stamps_matches_python() {
             &["notify", "list", "--all", "--show"],
             &["notify", "check"],
             &["notify", "list", "--all"],
+            &["notify", "act", "n-0000000001", "read"],
         ] {
             assert_same(&queued, args, true, id);
         }
@@ -77,8 +78,10 @@ fn live_status_with_a_saved_standup_matches_python() {
     strict(NOW);
     let old = text(STANDUP.replace("2026-11-20T08:30", "2026-11-10T08:30"));
     let never = text(STANDUP.replace(r#""saved_at":"2026-11-20T08:30:00+00:00","#, ""));
+    let utc = text(STANDUP.replace("08:30:00+00:00", "08:30:00Z"));
     for (id, standup) in [
         ("standup-fresh", STANDUP),
+        ("standup-z", utc),
         ("standup-old", old),
         ("standup-undated", never),
     ] {
