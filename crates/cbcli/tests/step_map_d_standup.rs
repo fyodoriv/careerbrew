@@ -1,4 +1,4 @@
-//! Recorded standup reports for the Part D unit test map (#2088).
+//! Standup report and Indie privacy proofs for the Part D unit test map (#2088).
 mod common;
 #[allow(dead_code)]
 #[path = "common/oracle.rs"]
@@ -13,6 +13,8 @@ const NOW: &str = "2026-10-19T09:00:00-04:00";
 const PATH: &str = "/api/standup";
 const SETTINGS: &str =
     "timezone: America/Toronto\nstandup_tz: America/Toronto\nstandup_me: ['Jane Doe']\n";
+// The native web front reads the data folder and clock from the test process.
+static WEB_HOME: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn jsonl(rows: &[Value]) -> String {
     rows.iter().map(|row| format!("{row}\n")).collect()
@@ -20,6 +22,7 @@ fn jsonl(rows: &[Value]) -> String {
 
 #[test]
 fn standup_keeps_distinct_actions_and_merges_copies() {
+    let _home = WEB_HOME.lock().unwrap();
     common::strict_here(NOW);
     let rows = json!({
         "rows": [
@@ -160,4 +163,63 @@ fn standup_keeps_distinct_actions_and_merges_copies() {
         page.contains("Order &lt;export&gt;") && !page.contains("<script>"),
         "{page}"
     );
+}
+
+#[test]
+fn indie_dashboard_reveals_values_only_in_the_owner_view() {
+    let _home = WEB_HOME.lock().unwrap();
+    let bets = "bets:\n  synthetic:\n    path: /nonexistent/synthetic-indie\n    state: active\n    goal: CANARY-INDIE-GOAL\n";
+    let facts = concat!(
+        "{\"bet\":\"synthetic\",\"field\":\"users\",\"source\":\"typed\",\"at\":\"2026-10-15T09:00:00Z\",\"value\":4321}\n",
+        "{\"bet\":\"synthetic\",\"field\":\"mrr\",\"source\":\"typed\",\"at\":\"2026-10-15T09:00:00Z\",\"value\":8765}\n",
+    );
+    let home = port_home::Home::new(&[
+        ("indie/bets.yaml", bets),
+        ("indie/facts.jsonl", facts),
+        (
+            "indie/income.jsonl",
+            "{\"bet\":\"synthetic\",\"month\":\"2026-09\",\"amount\":27183}\n",
+        ),
+    ]);
+    for args in [
+        &["indie", "dashboard"][..],
+        &["indie", "dashboard", "--json"],
+    ] {
+        let (code, out, err) = home.run_with(NOW, &[("CAREERBREW_EVENTS", "on")], args);
+        assert_eq!(code, 0, "{args:?}: {out}{err}");
+        let log = home.read("logs/events.jsonl");
+        assert!(log.contains("indie.dashboard"), "{log}");
+        for word in ["4321", "8765", "27183", "CANARY-INDIE-GOAL"] {
+            assert!(!out.contains(word) && !log.contains(word), "leaked {word}");
+        }
+        if args.contains(&"--json") {
+            let view: Value = serde_json::from_str(&out).unwrap();
+            for field in ["users", "mrr", "revenue"] {
+                assert_eq!(view["projects"][0][field]["known"], true, "{view}");
+            }
+        }
+    }
+    let (status, owner) = home.get(NOW, "/api/indie").expect("owner Indie board");
+    assert_eq!(status, 200);
+    assert_eq!(
+        owner["projects"][0]["users"]["value"].as_f64(),
+        Some(4321.0)
+    );
+
+    for (option, value, problem) in [
+        ("--deadline", "next week", "date"),
+        ("--mrr-stripe", "CANARY-NOT-A-REFERENCE", "secret reference"),
+    ] {
+        let (code, out, err) = home.run(NOW, &["indie", "bet", "synthetic", option, value]);
+        let diagnostic = format!("{out}{err}");
+        assert!(!matches!(code, 0 | 64), "{option}: {code} {diagnostic}");
+        assert!(diagnostic.contains(problem), "{diagnostic}");
+        assert_eq!(home.read("indie/bets.yaml"), bets);
+    }
+
+    home.write("machine.yaml", "role: corporate\n");
+    let (code, out, err) = home.run(NOW, &["indie", "dashboard"]);
+    assert!(!matches!(code, 0 | 64), "{out}{err}");
+    let (status, _) = home.get(NOW, "/api/indie").expect("native role response");
+    assert_eq!(status, 403);
 }
