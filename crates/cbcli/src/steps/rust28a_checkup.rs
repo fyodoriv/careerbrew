@@ -1,7 +1,8 @@
 //! Native `careerbrew checkup` (`cli.cmd_checkup`, `checkup.run`,
 //! `runs.checkup`, `report.finish`; issue #452).
 //!
-//! It serves the usual personal-machine run natively: a personal role, a
+//! It serves the usual run natively: either machine role (a corporate one
+//! adds the pull-only, cloud-sync and readiness rows), a
 //! project refresh `rust28a_refresh` can make, a clean privacy scan of the
 //! checkout, and a promo coverage `promo.assess` reads as Rust does
 //! (`rust18::coverage_assessment`). It writes `checkup.json`, the `checkup` event
@@ -23,7 +24,7 @@
 //!
 //! Every other run returns None, and `rust28a` hands it over to the
 //! checkout's Python as before: a run without `--offline` that has an
-//! evidence source to read (see `collect_free`), a corporate role, a
+//! evidence source to read (see `collect_free`), a
 //! source the refresh cannot read as Python does, a privacy finding or an unfinished scan, an unknown
 //! ladder or level, unreadable goals, a `checkup.json` that is not a map
 //! with a number or null `coverage`, a venv Python built for another CPU
@@ -41,6 +42,7 @@
 //! items and 0 errors: it makes the `work/` and `work/feed/` folders and the
 //! evidence lock file, reads the stored evidence ids, and logs a
 //! `work.collect` row before the `checkup` row.
+use super::super::machine_facts;
 use super::super::rust18;
 use super::super::rust28c_ready::{finish_checks, pages_on, CheckRow, Checks};
 use super::super::unowned::{
@@ -631,15 +633,115 @@ fn sealed(path: &Path) -> Option<bool> {
     Some(fs::read(path).ok()?.starts_with(careerbrew_vault::MAGIC))
 }
 
+/// `checkup._pushable`: a URL, a `user@host:path` form, or a folder that
+/// exists. None for another user's `~name` folder.
+fn pushable(url: &str) -> Option<bool> {
+    let head = url
+        .split(|c: char| c == '/' || c.is_whitespace())
+        .next()
+        .unwrap_or("");
+    let account = head
+        .char_indices()
+        .skip(1)
+        .find(|(_, c)| *c == '@')
+        .is_some_and(|(at, _)| {
+            // Step over one character: the host may start with a wide one.
+            let mut host = head[at + 1..].chars();
+            host.next().is_some() && host.as_str().contains(':')
+        });
+    if url.contains("://") || account {
+        return Some(true);
+    }
+    let path = match url.strip_prefix('~') {
+        None => PathBuf::from(url),
+        Some(rest) if rest.is_empty() || rest.starts_with('/') => {
+            PathBuf::from(std::env::var_os("HOME")?).join(rest.trim_start_matches('/'))
+        }
+        Some(_) => return None,
+    };
+    Some(path.exists())
+}
+
+/// `checkup.pull_only_step` on a corporate machine.
+fn pull_only_row(repo: &Path) -> Option<CheckRow> {
+    let repo = std::env::var_os("CAREERBREW_REPO_DIR")
+        .filter(|folder| !folder.is_empty())
+        .map_or_else(|| repo.to_path_buf(), PathBuf::from);
+    let out = std::process::Command::new("git")
+        .arg("-C")
+        .arg(repo)
+        .args(["remote", "get-url", "--push", "origin"])
+        .output()
+        .ok()?;
+    let url = String::from_utf8(out.stdout).ok()?;
+    let url = url.trim();
+    let ok = !out.status.success() || url.is_empty() || !pushable(url)?;
+    Some(row(
+        "pull-only clone (push to origin disabled)",
+        ok,
+        if ok {
+            ""
+        } else {
+            "git remote set-url --push origin DISABLED"
+        },
+    ))
+}
+
+/// `checkup.cloud_step` on a corporate machine.
+fn cloud_row(ctx: &Ctx, context: &careerbrew_vault::transfer::Context) -> Option<CheckRow> {
+    let mut found: Vec<String> = context
+        .configured_targets()
+        .ok()?
+        .iter()
+        .map(|target| context.cloud_synced(target).to_string())
+        .chain([context.cloud_synced(&ctx.root).to_string()])
+        .filter(|service| !service.is_empty())
+        .collect();
+    found.sort();
+    found.dedup();
+    let names = if found.is_empty() {
+        "none found".to_owned()
+    } else {
+        found.join(", ")
+    };
+    Some(row(
+        &format!("no cloud-synced data or backups ({names})"),
+        found.is_empty(),
+        if found.is_empty() {
+            ""
+        } else {
+            "careerbrew machine ready"
+        },
+    ))
+}
+
+/// `checkup.ready_step` on a corporate machine: `machine ready`'s counts.
+fn ready_row(ctx: &Ctx) -> Option<CheckRow> {
+    let facts = machine_facts::readiness(ctx)?;
+    let mut rows = careerbrew_setup::machine::readiness_rows(&facts);
+    rows.extend(machine_facts::native_problem());
+    let mut bad = 0;
+    for found in &rows {
+        bad += usize::from(!found.get("ok").and_then(Value::as_bool)?);
+    }
+    Some(row(
+        &format!("corporate readiness {}/{}", rows.len() - bad, rows.len()),
+        bad == 0,
+        if bad == 0 {
+            ""
+        } else {
+            "careerbrew machine ready"
+        },
+    ))
+}
+
 /// Runs `checkup` natively; None hands it over to Python.
 pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let offline = args.flag("offline");
     if !review_clock_ok() {
         return None;
     }
-    if careerbrew_setup::machine::role().ok()? == "corporate" {
-        return None;
-    }
+    let corporate = careerbrew_setup::machine::role().ok()? == "corporate";
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     // As in Python, a home with nothing sealed yet gets its key on first write.
@@ -720,6 +822,27 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Every input is read before any write, so a refusal leaves nothing.
     let arch = arch_row()?;
     let repo = repo_root()?;
+    let (pull_only, cloud, ready) = if corporate {
+        (
+            pull_only_row(&repo)?,
+            cloud_row(ctx, &context)?,
+            ready_row(ctx)?,
+        )
+    } else {
+        (
+            row("pull-only clone (personal role: not required)", true, ""),
+            row(
+                "no cloud-synced data or backups (personal role: not required)",
+                true,
+                "",
+            ),
+            row(
+                "corporate readiness (personal role: not required)",
+                true,
+                "",
+            ),
+        )
+    };
     let collecting = !offline && !collect_free(&store, ctx, &repo, &plugins);
     if !offline && !collecting {
         stored_ids_ok(&store, &ctx.root.join("work").join("evidence.jsonl"))?;
@@ -757,12 +880,8 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
     let mut rows = vec![
         projects,
-        row("pull-only clone (personal role: not required)", true, ""),
-        row(
-            "no cloud-synced data or backups (personal role: not required)",
-            true,
-            "",
-        ),
+        pull_only,
+        cloud,
         arch,
         web,
         row(
@@ -774,11 +893,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 "careerbrew plugin refresh"
             },
         ),
-        row(
-            "corporate readiness (personal role: not required)",
-            true,
-            "",
-        ),
+        ready,
         row("privacy scan 0 finding(s)", true, ""),
         row(
             &format!("data encryption ({plaintext} file(s) not sealed by data encryption)"),

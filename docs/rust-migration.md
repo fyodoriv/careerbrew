@@ -13872,3 +13872,20 @@ Python reads this variable only for the company and source files.
 So `start`, `day next`, `day plan` and `day log` serve a home that sets it to `0`, as the browser tests do.
 Any other value still goes to Python.
 The `seeded` census rows of `start` and the watcher stay: saved files of that home still need Python.
+
+## Four more hand-overs (#2171)
+
+Four normal commands no longer hand over to Python.
+`work task --link` saves a value that is not a plain web address as text, with the same warning.
+A link with non-ASCII text, a control character (tab, newline) or a bracketed host still goes to Python.
+`checkup` on a corporate machine prints the pull-only, cloud-sync and readiness rows.
+`work project check --since` reads a URL source with no plugin installed.
+A checked tracker, chat, doc or repo source saved as a URL still goes to Python.
+`day send` with a task that holds an impact builds the saved day's update, which prints the impact.
+An impact that is not a map of text, lists of text and nulls still goes to Python, before anything is written.
+
+- Hypothesis: these 4 inputs need no Python and get the same answers and files.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_handover_2171"`.
+- Success: 0 differences from Python in the recorded cases.
+- Pivot: 1 difference after 2 fix rounds; then that row stays `port`.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.

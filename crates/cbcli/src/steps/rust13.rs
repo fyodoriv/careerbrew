@@ -3468,52 +3468,47 @@ fn inbox_lines(
 // ---------- wave 9: work task (an agent's proposal) ----------
 
 /// A `--link` value as `priorities.parse_link` reads it: (label, url, web).
-/// None for any form whose `urlsplit` reading this module does not repeat:
-/// only `http(s)://host[/...]` with a plain lowercase host, `LABEL=` that
-/// address, or a plain text with no `:` (never a web address).
-fn task_link(value: &str) -> Option<(String, String, bool)> {
-    if value.is_empty()
-        || value.len() > 300
-        || !printable(value)
-        || value.contains([' ', '\'', '"', '\\'])
-    {
-        return None;
-    }
-    let web = |text: &str| -> bool {
-        let rest = text
-            .strip_prefix("https://")
-            .or_else(|| text.strip_prefix("http://"));
-        let Some(rest) = rest else {
-            return false;
-        };
-        let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-        !host.is_empty()
-            && host
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'-')
-            && !rest.contains(['[', ']'])
+/// `priorities.is_web`: an http(s) address with a host, as `urlsplit` reads
+/// it. None for a bracketed (IPv6) host, whose checks this does not repeat.
+fn is_web(url: &str) -> Option<bool> {
+    let Some((scheme, rest)) = url.trim().split_once(':') else {
+        return Some(false);
     };
-    if web(value) {
-        return Some((String::new(), value.to_owned(), true));
-    }
-    if value.starts_with("http") {
+    let known = ["http", "https"]
+        .iter()
+        .any(|known| scheme.eq_ignore_ascii_case(known));
+    let Some(rest) = rest.strip_prefix("//").filter(|_| known) else {
+        return Some(false);
+    };
+    let netloc = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if netloc.contains(['[', ']']) {
         return None;
     }
-    if let Some((label, rest)) = value.split_once('=') {
-        let label_ok = !label.is_empty()
-            && label.len() <= 80
-            && label
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
-        if label_ok && web(rest) {
-            return Some((label.to_owned(), rest.to_owned(), true));
+    let host = netloc.rsplit('@').next().unwrap_or("");
+    Some(!host.split(':').next().unwrap_or("").is_empty())
+}
+
+/// `priorities.parse_link`: the label, the url, and whether the web app shows
+/// the url as a link. None for a value this module does not read the way
+/// Python does: not printable ASCII, or a bracketed host.
+fn task_link(value: &str) -> Option<(String, String, bool)> {
+    if !printable(value) {
+        return None;
+    }
+    let value = one_line(value);
+    let (label, url) = if is_web(&value)? {
+        ("", value.as_str())
+    } else {
+        match value.split_once('=') {
+            Some((label, rest)) if !label.trim().is_empty() && is_web(rest)? => {
+                (label.trim(), rest.trim())
+            }
+            _ => ("", value.as_str()),
         }
-        return None;
-    }
-    if value.contains(':') {
-        return None;
-    }
-    Some((String::new(), value.to_owned(), false))
+    };
+    let url: String = url.chars().take(300).collect();
+    let web = is_web(&url)?;
+    Some((label.chars().take(80).collect(), url, web))
 }
 
 /// A `YYYY-MM-DD` that `date.fromisoformat` reads.
@@ -3645,10 +3640,14 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let (label, url, web) = task_link(value)?;
         if !web {
             stdout.push_str(&format!(
-                "warning: --link '{value}' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\n"
+                "warning: --link {} is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\n",
+                careerbrew_career::py::repr(value)
             ));
         }
-        links.push((label, url, web));
+        // Python keeps no link for a blank value.
+        if !url.is_empty() {
+            links.push((label, url, web));
+        }
     }
     if given.len() > 8 {
         stdout.push_str(&format!(
