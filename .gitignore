@@ -223,6 +223,7 @@ __pycache__/
 !/crates/vault/src/bin/
 !/crates/vault/tests/
 /crates/vault/tests/*
+!/crates/vault/tests/map_component.rs
 !/crates/vault/tests/saved_time.rs
 !/crates/vault/tests/saved_time.json
 !/crates/depvec/
@@ -821,7 +822,4 @@ __pycache__/
 !/crates/cbcli/tests/port_home/mod.rs
 !/crates/cbcli/tests/map_389_promises.rs
 !/crates/cbcli/tests/map_native_build.rs
-!/crates/vault/tests/
-/crates/vault/tests/*
-!/crates/vault/tests/map_component.rs
 !/crates/cbcli/tests/bare_promise_due.rs

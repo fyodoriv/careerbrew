@@ -1327,7 +1327,7 @@ pub(super) fn day_inputs_ok(root: &Path, day: &str) -> Option<()> {
             && text_or_absent(row.get("title"))
             && row.get("at").is_none_or(|at| {
                 at.as_str()
-                    .is_some_and(|at| chrono::DateTime::parse_from_rfc3339(at).is_ok())
+                    .is_some_and(|at| careerbrew_vault::clock::aware_at(at).is_some())
             })
             && list_of(row.get("tags"), &Value::is_string)
     };

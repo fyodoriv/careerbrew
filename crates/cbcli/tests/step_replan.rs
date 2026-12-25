@@ -154,6 +154,19 @@ fn changes_full_replan_matches_python() {
     }
 }
 
+/// A saved file with a shape the app does not write goes to Python before
+/// any write, as in `day plan`.
+#[test]
+fn changes_replan_with_an_odd_saved_file_goes_to_python() {
+    strict(NOW);
+    let mut home = ladder_home(&[PLAIN, LADDER, TASKS]);
+    offline(&mut home);
+    let day = home._dir.path().join("snap/data/day");
+    std::fs::create_dir_all(&day).unwrap();
+    std::fs::write(day.join("inbox.json"), r#"{"items": [1]}"#).unwrap();
+    assert_refused_unwritten(&home, &["changes"], "an odd inbox");
+}
+
 /// The documents `work promo` saved do not stop the replan.
 #[test]
 fn changes_replan_after_work_promo_matches_python() {

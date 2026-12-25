@@ -3038,6 +3038,9 @@ fn full_plan(ctx: &Ctx, related: &dyn Fn(&str) -> bool) -> Option<(PathBuf, DayR
     // Beside the files of the promotion case, the shared rule of the day
     // commands decides which files may be there (#1835).
     let also = |rel: &str| related(rel) || super::rust15::shared_home_file(&ctx.root, rel);
+    // As `day plan`: a saved file with a shape the app does not write goes to Python.
+    let today = super::rust28c::wall_day(super::rust28c::wall_now(ctx)?);
+    super::rust28c::day_inputs_ok(&ctx.root, &today)?;
     let plan = super::rust28c::task_plan_with(ctx, None, &also)?;
     let record = careerbrew_projects::checks::add_to_plan(plan.record, &ctx.root, &plan.day)?;
     let data = careerbrew_setup::value::from_canon(&record);
