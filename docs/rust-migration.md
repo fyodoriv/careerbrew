@@ -13742,7 +13742,9 @@ The suite runs the turn of both sides in a plaintext and a sealed home, and the 
 It fetches the source pages of the companies in the saved job strategy, as `research.page` does.
 A page that differs from the last fetch rebuilds the strategy and marks prep stale.
 A page that does not answer is left out, as in Python.
-A plugin home with such pages, and an address that needs a proxy, still run in Python.
+The pages go through the proxy that Python's `urllib` picks; a proxy the Rust client cannot use, such as SOCKS, still runs in Python (#1835).
+A plugin home is served too, and keeps the plugin policy's `allowed_hosts`.
+It runs in Python only when a page change would rebuild the job strategy from scored reports, because that rebuild reads plugin files.
 The check is `-f suites=step_rust25`.
 A fetch run reads every input before the first request, so a hand-over never follows a saved page.
 A snapshot that cannot be written after the pages ends the run with exit 2.
