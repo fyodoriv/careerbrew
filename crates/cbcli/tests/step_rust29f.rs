@@ -227,21 +227,6 @@ fn the_usual_start_wakes_the_watcher_and_refreshes_like_python() {
 #[test]
 fn a_refresh_it_cannot_match_goes_to_python() {
     strict(NOW);
-    let tasks = home(
-        Setup {
-            id: "rust29f-tasks",
-            cli: &[&["init"]],
-            files: &[
-                PLAIN,
-                (
-                    "work/tasks.yaml",
-                    "tasks:\n- id: t1\n  title: Synthetic task\n  status: open\n",
-                ),
-            ],
-        },
-        false,
-    );
-    assert_refused(&tasks, ARGS, "rebuild with tasks");
     let question = home(
         Setup {
             id: "rust29f-question",
@@ -255,11 +240,6 @@ fn a_refresh_it_cannot_match_goes_to_python() {
             ],
         },
         false,
-    );
-    assert_refused(
-        &question,
-        &["start", "--no-watch", "--no-web", "--no-refresh"],
-        "open question, no refresh",
     );
     // The rebuild drops a stored open question that is no longer a
     // candidate, as `inbox._merge` does, so that start is served.

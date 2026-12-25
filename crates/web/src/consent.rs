@@ -35,21 +35,25 @@ impl Failed {
     }
 }
 
-/// The saved answer, empty for none. An old `telemetry: false` is a no.
+/// A saved no, as `telemetry.saved_no`: `no` in any case, YAML false (a bare
+/// `no` or `off` typed by hand), or `telemetry: false` with no yes.
+pub fn says_no(settings: &[(Canon, Canon)]) -> bool {
+    match value(settings, "telemetry_consent") {
+        Some(Canon::Bool(false)) => true,
+        Some(Canon::Str(answer)) if answer.eq_ignore_ascii_case("no") => true,
+        Some(Canon::Str(answer)) if answer == "yes" => false,
+        _ => value(settings, "telemetry") == Some(&Canon::Bool(false)),
+    }
+}
+
+/// The saved answer, empty for none. Each saved no is `no`.
 pub fn answer(settings: &[(Canon, Canon)]) -> &str {
-    match settings
-        .iter()
-        .find(|(key, _)| is(key, "telemetry_consent"))
-    {
-        Some((_, Canon::Str(answer))) => answer,
-        Some(_) => "",
-        None if settings
-            .iter()
-            .any(|(key, value)| is(key, "telemetry") && *value == Canon::Bool(false)) =>
-        {
-            "no"
-        }
-        None => "",
+    if says_no(settings) {
+        return "no";
+    }
+    match value(settings, "telemetry_consent") {
+        Some(Canon::Str(answer)) => answer,
+        _ => "",
     }
 }
 
@@ -157,14 +161,21 @@ fn forget(store: &Store, root: &Path) -> Option<()> {
 fn restart_company(store: &Store, root: &Path) -> Option<()> {
     let path = root.join("telemetry-hec.json");
     let mut pairs = read(store, &path)?;
-    if pairs.iter().any(|(key, _)| is(key, "destination")) {
+    let end = end_of_log(root)?;
+    // With no new row there is nothing to move.
+    if value(&pairs, "destination").is_some() && value(&pairs, "offset") != Some(&end) {
         put(&mut pairs, "since", Canon::Str(stamp()));
-        put(&mut pairs, "offset", end_of_log(root)?);
+        put(&mut pairs, "offset", end);
         store
             .write_json_if_changed(&path, &Canon::Map(pairs))
             .ok()?;
     }
     Some(())
+}
+
+fn value<'a>(pairs: &'a [(Canon, Canon)], name: &str) -> Option<&'a Canon> {
+    let found = pairs.iter().find(|(key, _)| is(key, name));
+    found.map(|(_, value)| value)
 }
 
 fn is(key: &Canon, name: &str) -> bool {
