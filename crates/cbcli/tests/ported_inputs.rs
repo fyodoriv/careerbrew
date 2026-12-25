@@ -458,7 +458,9 @@ fn start_asks_the_telemetry_question_as_python_does() {
 fn a_start_on_a_terminal_after_a_yes_is_served() {
     strict(NOW);
     let args = ["start", "--no-watch", "--no-web", "--no-refresh"];
-    const YES: (&str, &str) = ("settings.yaml", "telemetry_consent: 'yes'\n");
+    // A served `settings.yaml` holds the example's settings too.
+    let example = std::fs::read_to_string(repo().join("profile/examples/settings.yaml")).unwrap();
+    let settings = format!("{example}telemetry_consent: 'yes'\n");
     for (id, state) in [
         (
             "start-yes-stamped",
@@ -473,7 +475,8 @@ fn a_start_on_a_terminal_after_a_yes_is_served() {
         });
         let data = h._dir.path().join("snap/data");
         std::fs::create_dir_all(&data).unwrap();
-        for (name, body) in [PLAIN, YES, ("telemetry.json", state)] {
+        let yes = ("settings.yaml", settings.as_str());
+        for (name, body) in [PLAIN, yes, ("telemetry.json", state)] {
             std::fs::write(data.join(name), body).unwrap();
         }
         let venv = repo().join(".venv/bin/python");
