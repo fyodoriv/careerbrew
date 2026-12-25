@@ -25,7 +25,6 @@ pub(in crate::steps) struct Inbox {
     lock: PathBuf,
     path: PathBuf,
     fresh: Vec<(String, Pairs)>,
-    agent_tasks: bool,
 }
 
 /// The impacts tasks already hold (#214): a shipped row one of them names
@@ -107,12 +106,18 @@ fn words(text: &str) -> std::collections::BTreeSet<String> {
         .collect()
 }
 
-fn item_id(kind: &str, of: &str) -> Option<String> {
+pub(super) fn item_id(kind: &str, of: &str) -> Option<String> {
     let digest = careerbrew_vault::helpers::digest(&[ctext(kind), ctext(of)]).ok()?;
     Some(format!("{kind}-{}", digest.get(..8)?))
 }
 
-fn item(id: String, kind: (&str, &str), text: String, why: Option<String>, data: Canon) -> Pairs {
+pub(super) fn item(
+    id: String,
+    kind: (&str, &str),
+    text: String,
+    why: Option<String>,
+    data: Canon,
+) -> Pairs {
     let mut pairs = vec![
         (ctext("id"), ctext(id)),
         (ctext("type"), ctext(kind.0)),
@@ -129,7 +134,7 @@ fn item(id: String, kind: (&str, &str), text: String, why: Option<String>, data:
 /// Whether the saved goals ask for a new goal: Some(Some(false)) with no
 /// goal saved, Some(Some(true)) when every saved date has passed, and
 /// Some(None) while one is current.
-fn wants_goal(store: &Store<'_>, ctx: &Ctx, today: &str) -> Option<Option<bool>> {
+pub(super) fn wants_goal(store: &Store<'_>, ctx: &Ctx, today: &str) -> Option<Option<bool>> {
     let data = store
         .read_yaml(&ctx.root.join("goals.yaml"), Canon::Null, false)
         .ok()?;
@@ -166,6 +171,12 @@ fn wants_goal(store: &Store<'_>, ctx: &Ctx, today: &str) -> Option<Option<bool>>
         }
     }
     Some(Some(true))
+}
+
+/// The goal proposal's reason when every saved date has passed.
+pub(super) fn passed_why(why: &str) -> Option<String> {
+    let gap = why.strip_suffix("you have no upcoming goal")?;
+    Some(format!("{gap}your last goal's date has passed"))
 }
 
 /// `inbox.candidates` in this home, merged once to refuse before any write.
@@ -262,7 +273,6 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
         }
     }
     // `inbox.candidates` asks to plan these after the task-done rows.
-    let agent_tasks = !proposed.is_empty();
     fresh.extend(proposed);
     if let Some(passed) = wants_goal(store, ctx, &today)? {
         if let Some(gap) = top_gap(ctx, &at, keys, None)? {
@@ -272,8 +282,7 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
             }
             let (id, text, mut why, data) = goal_item(gap, when.to_string())?;
             if passed {
-                let gap = why.strip_suffix("you have no upcoming goal")?;
-                why = format!("{gap}your last goal's date has passed");
+                why = passed_why(&why)?;
             }
             let kind = ("proposal", "goal");
             fresh.push((id.clone(), item(id, kind, text, Some(why), data)));
@@ -299,12 +308,7 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
         fresh.push((id, item));
     }
     fresh.extend(competency_questions(ctx, &unmapped)?);
-    let inbox = Inbox {
-        lock,
-        path,
-        fresh,
-        agent_tasks,
-    };
+    let inbox = Inbox { lock, path, fresh };
     inbox.merged(ctx, store)?;
     Some(inbox)
 }
@@ -314,7 +318,7 @@ impl Inbox {
         let at = super::super::rust18::py_now(ctx)?;
         let (_, stored) = inbox_items(store, &self.path)?;
         let created = careerbrew_career::when::iso_seconds(&at);
-        merge_fresh(stored, &self.fresh, self.agent_tasks, &created, at.to_utc())
+        merge_fresh(stored, &self.fresh, &created, at.to_utc())
     }
 
     /// The open (proposals, questions) after the write.
