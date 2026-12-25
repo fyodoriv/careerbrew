@@ -147,9 +147,9 @@ metrics.weekly,init,native,handled
 notify.act,init,native,handled
 notify.check,init,native,handled
 notify.list,init,native,handled
-notify.open,init,python,python-exec
+notify.open,init,native,handled
 notify.status,init,native,handled
-open,init,python,python-exec
+open,init,native,handled
 ops.coverage,init,native,handled
 ops.install,init,native,handled
 ops.mode,init,native,handled
@@ -178,7 +178,7 @@ research.page,init,native,handled
 research.stale,init,native,handled
 review,init,native,handled
 secret.set,init,native,handled
-serve,init,python,python-exec
+serve,init,native,handled
 settings.team,init,native,handled
 signals,init,native,handled
 start,init,python,python-exec
@@ -506,9 +506,9 @@ metrics.weekly,plugin,native,handled
 notify.act,plugin,native,handled
 notify.check,plugin,native,handled
 notify.list,plugin,native,handled
-notify.open,plugin,python,python-exec
+notify.open,plugin,native,handled
 notify.status,plugin,native,handled
-open,plugin,python,python-exec
+open,plugin,native,handled
 ops.coverage,plugin,native,handled
 ops.install,plugin,native,handled
 ops.mode,plugin,native,handled
@@ -537,7 +537,7 @@ research.page,plugin,native,handled
 research.stale,plugin,native,handled
 review,plugin,native,handled
 secret.set,plugin,native,handled
-serve,plugin,python,python-exec
+serve,plugin,native,handled
 settings.team,plugin,native,handled
 signals,plugin,native,handled
 start,plugin,python,python-exec
@@ -865,9 +865,9 @@ metrics.weekly,tty,native,handled
 notify.act,tty,native,handled
 notify.check,tty,native,handled
 notify.list,tty,native,handled
-notify.open,tty,python,python-exec
+notify.open,tty,native,handled
 notify.status,tty,native,handled
-open,tty,python,python-exec
+open,tty,native,handled
 ops.coverage,tty,native,handled
 ops.install,tty,native,handled
 ops.mode,tty,native,handled
@@ -896,7 +896,7 @@ research.page,tty,native,handled
 research.stale,tty,native,handled
 review,tty,native,handled
 secret.set,tty,native,handled
-serve,tty,python,python-exec
+serve,tty,native,handled
 settings.team,tty,native,handled
 signals,tty,native,handled
 start,tty,python,python-exec
@@ -1126,7 +1126,7 @@ day.log,used,python,exit-64
 day.loop,used,native,handled
 day.next,used,python,exit-64
 day.plan,used,python,exit-64
-day.pm-grade,used,python,exit-64
+day.pm-grade,used,native,handled
 day.pm-sent,used,native,handled
 day.question.add,used,native,handled
 day.question.check-text,used,native,handled
@@ -1138,7 +1138,7 @@ day.render,used,native,handled
 day.reopen,used,native,handled
 day.results,used,native,handled
 day.run,used,native,handled
-day.send,used,python,exit-64
+day.send,used,native,handled
 day.sessions-page,used,native,handled
 day.start,used,python,exit-64
 day.suggest,used,native,handled
@@ -1224,9 +1224,9 @@ metrics.weekly,used,native,handled
 notify.act,used,native,handled
 notify.check,used,native,handled
 notify.list,used,native,handled
-notify.open,used,python,python-exec
+notify.open,used,native,handled
 notify.status,used,native,handled
-open,used,python,python-exec
+open,used,native,handled
 ops.coverage,used,native,handled
 ops.install,used,native,handled
 ops.mode,used,native,handled
@@ -1255,7 +1255,7 @@ research.page,used,native,handled
 research.stale,used,native,handled
 review,used,native,handled
 secret.set,used,native,handled
-serve,used,python,python-exec
+serve,used,native,handled
 settings.team,used,native,handled
 signals,used,native,handled
 start,used,python,python-exec
@@ -1296,7 +1296,7 @@ work.feed.retriage,used,native,handled
 work.feed.rules,used,native,handled
 work.feed.show,used,native,handled
 work.feed.transcript,used,native,handled
-work.focus,used,python,exit-64
+work.focus,used,native,handled
 work.gaps,used,native,handled
 work.growth,used,native,handled
 work.impact,used,native,handled

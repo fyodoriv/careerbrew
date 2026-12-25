@@ -115,7 +115,7 @@ struct StaleSource {
 fn stale_sources(
     file: &Canon,
     now: DateTime<FixedOffset>,
-    open_urls: bool,
+    open_hosts: bool,
 ) -> Option<Vec<StaleSource>> {
     let Canon::Map(top) = file else { return None };
     let Canon::Map(projects) = careerbrew_day::loader::field(top, "projects")? else {
@@ -153,8 +153,9 @@ fn stale_sources(
                 if !projects::reference_reason(source).is_empty() {
                     continue;
                 }
-                // An unmarked URL can depend on the plugin's allowed hosts and readers.
-                if kind == "url" && !open_urls {
+                // A plugin's allowed hosts and readers decide an unmarked URL.
+                // With no plugin, Python tracks it.
+                if kind == "url" && !open_hosts {
                     return None;
                 }
             }
@@ -184,9 +185,10 @@ fn stale_sources(
     Some(notes)
 }
 
-fn housekeeping(file: &Canon, now: DateTime<FixedOffset>, open_urls: bool) -> Option<Vec<String>> {
+/// The five stalest sources, one housekeeping line each.
+fn housekeeping(file: &Canon, now: DateTime<FixedOffset>, open_hosts: bool) -> Option<Vec<String>> {
     Some(
-        stale_sources(file, now, open_urls)?
+        stale_sources(file, now, open_hosts)?
             .into_iter()
             .take(5)
             .map(|s| {
@@ -205,12 +207,12 @@ fn housekeeping(file: &Canon, now: DateTime<FixedOffset>, open_urls: bool) -> Op
 pub(super) fn stale_warnings(
     file: Option<&Canon>,
     now: DateTime<FixedOffset>,
-    open_urls: bool,
+    open_hosts: bool,
 ) -> Option<String> {
     let Some(file) = file else {
         return Some(String::new());
     };
-    let notes = stale_sources(file, now, open_urls)?;
+    let notes = stale_sources(file, now, open_hosts)?;
     let mut output = String::new();
     for s in notes.iter().take(3) {
         let age = match s.age {
