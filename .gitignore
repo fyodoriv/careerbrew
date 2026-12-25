@@ -412,6 +412,7 @@ __pycache__/
 !/crates/cbcli/tests/standup_publish.rs
 !/crates/cbcli/tests/step_partb_412.rs
 !/crates/cbcli/tests/step_partb_scan.rs
+!/crates/cbcli/tests/step_seeded_state.rs
 !/crates/cbcli/tests/work_lane.rs
 !/crates/cbcli/tests/switch_guidance.rs
 !/crates/cbcli/registry/

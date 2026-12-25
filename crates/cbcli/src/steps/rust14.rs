@@ -395,6 +395,14 @@ fn notify_settings_ok(settings: &Canon) -> bool {
     }
 }
 
+/// `iso` for a stamp the app copies from a feed event, which may end in `Z`.
+fn row_iso(text: &str) -> Option<Option<i32>> {
+    match text.strip_suffix('Z') {
+        Some(local) => iso(&format!("{local}+00:00")),
+        None => iso(text),
+    }
+}
+
 /// One stored notification as `notify.view` reads it without raising.
 fn item_ok(row: &Canon) -> bool {
     if !matches!(row, Canon::Map(_))
@@ -408,7 +416,7 @@ fn item_ok(row: &Canon) -> bool {
         return false;
     }
     // `_dt(at)` sorts the rows: an aware stamp sorts the same everywhere.
-    if !matches!(string(row, "at").and_then(iso), Some(Some(_))) {
+    if !matches!(string(row, "at").and_then(row_iso), Some(Some(_))) {
         return false;
     }
     if string(row, "kind") == Some("suggestion") {
@@ -420,7 +428,7 @@ fn item_ok(row: &Canon) -> bool {
 
 fn popup_ok(popup: &Canon) -> bool {
     if !matches!(popup, Canon::Map(_))
-        || string(popup, "at").and_then(iso).is_none()
+        || string(popup, "at").and_then(row_iso).is_none()
         || !null_or_str(get(popup, "launch_state"))
     {
         return false;
@@ -1399,13 +1407,9 @@ struct LiveState {
 /// direct-cycle receipt and no saved standup (whose age is a float).
 fn live_status_inputs(root: &Path) -> Option<LiveState> {
     if !no_live_sources(root)
-        || ![
-            "work/live/cycles.jsonl",
-            "work/feed/direct-cycle.json",
-            "work/standup.json",
-        ]
-        .iter()
-        .all(|rel| absent(root, rel))
+        || !["work/live/cycles.jsonl", "work/feed/direct-cycle.json"]
+            .iter()
+            .all(|rel| absent(root, rel))
     {
         return None;
     }
@@ -1644,6 +1648,11 @@ fn saved_as_read(root: &Path, config: &Canon) -> Option<()> {
 fn direct_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
     direct_status_inputs(root)?;
+    domain_status(args, root)
+}
+
+/// The crate's status over inputs that the caller checked.
+fn domain_status(args: &Parsed, root: &Path) -> Option<Outcome> {
     let result = careerbrew_live::cli::live_status(root, args.flag("json"));
     if result["exit"] != 0 {
         return None;
@@ -1699,6 +1708,15 @@ fn live_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         });
     }
     let state = live_status_inputs(root)?;
+    // A saved standup dates the row review, so the crate builds the answer.
+    if !absent(root, "work/standup.json") {
+        let standup = record(root, "work/standup.json")?;
+        optional(&standup, "saved_at", |v| {
+            matches!(v, Canon::Null) || stamp(v)
+        })
+        .then_some(())?;
+        return domain_status(args, root);
+    }
     let stdout = if args.flag("json") {
         let as_of = pinned_utc_iso()?;
         let running = if state.running { "true" } else { "false" };

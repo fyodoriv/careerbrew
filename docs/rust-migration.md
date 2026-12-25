@@ -224,6 +224,9 @@ Python: Rust now reads a pin without seconds as `:00`.
 The first count on 25 December 2026 was 23 commands. That is above the limit
 of 15 in #2144, so they are split by area: `day` (#2165), `notify`, live status
 and focus (#2166), and `start` with the watcher (#2167).
+`notify check`, `notify list` and `work live status` now run in Rust there: a
+stamp may end in `Z`, and a saved standup dates the row review. `work focus`
+stays open in #2166.
 The first count on 24 December 2026 was 26 commands. It was 34 after the
 home got records under the ids that the census arguments use. The rows of
 `serve`, `open` and `notify.open` closed under #1952; the other 31 went to
