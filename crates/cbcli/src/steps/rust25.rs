@@ -2966,7 +2966,8 @@ fn prepare_replan(
     let document = format!("out/promo-{ladder}-{level}.md");
     let related = |rel: &str| {
         also(rel)
-            || rel == document
+            // `work promo` writes a document and a chart page for each level.
+            || (rel.starts_with("out/promo-") && (rel.ends_with(".md") || rel.ends_with(".html")))
             || rel.starts_with("research/pages/")
             || matches!(rel, "jobs/strategy.json" | "prep/stale.json")
             || (rel.starts_with("ladders/") && rel.ends_with(".yaml"))
@@ -2995,8 +2996,25 @@ fn prepare_replan(
     {
         return None;
     }
-    let (path, plan) = if super::rust16::has_planner_inputs(ctx) {
-        full_plan(ctx, &related)?
+    let words = goal_words(files)?;
+    let assessment = assessed(ctx, files, ladder, level, record, &words)?;
+    // Everything the model call needs, checked while the run can still hand
+    // over. In a plugin home, a business route to another machine without a
+    // grant goes to Python, which refuses it.
+    if std::env::var("CAREERBREW_LLM").as_deref() != Ok("off") {
+        if ctx.plugins_present() && promo_route_stop()?.is_some() {
+            return None;
+        }
+        promo::summary_prompt(&assessment)?;
+        careerbrew_voice::models::set_config_dir(Some(super::unowned::repo_root()?.join("config")));
+        careerbrew_voice::models::allowed_routes("business").ok()?;
+    }
+    // Last: the full planner reads the calendar and Outlook, which a
+    // hand-over after it would make Python read again.
+    let (path, plan) = if let Some(plan) = full_plan(ctx, &related) {
+        plan
+    } else if super::rust16::has_planner_inputs(ctx) {
+        return None;
     } else {
         // The rows this pivot appends measure coverage, so they do not
         // affect the empty plan's estimate calibration.
@@ -3010,18 +3028,6 @@ fn prepare_replan(
         let (path, plan) = super::rust16::prepare_promotion_plan(ctx, &related)?;
         (path, DayRecord::Empty(plan))
     };
-    let words = goal_words(files)?;
-    let assessment = assessed(ctx, files, ladder, level, record, &words)?;
-    // Everything the model call needs, checked while the run can still hand
-    // over. A remote route without a grant is Python's to refuse.
-    if std::env::var("CAREERBREW_LLM").as_deref() != Ok("off") {
-        if ctx.plugins_present() && promo_route_stop()?.is_some() {
-            return None;
-        }
-        promo::summary_prompt(&assessment)?;
-        careerbrew_voice::models::set_config_dir(Some(super::unowned::repo_root()?.join("config")));
-        careerbrew_voice::models::allowed_routes("business").ok()?;
-    }
     let gaps = promo::gaps(&assessment);
     let top = gaps.first().map_or("none", |gap| &gap.id);
     Some(LadderPivot {
@@ -3036,7 +3042,9 @@ fn prepare_replan(
 
 /// `planner.build` for a home with tasks, goals, meetings or a calendar.
 fn full_plan(ctx: &Ctx, related: &dyn Fn(&str) -> bool) -> Option<(PathBuf, DayRecord)> {
-    let also = |rel: &str| related(rel) || super::rust16::plugin_file(rel);
+    // Beside the files of the promotion case, the shared rule of the day
+    // commands decides which files may be there (#1835).
+    let also = |rel: &str| related(rel) || super::rust15::shared_home_file(&ctx.root, rel);
     let plan = super::rust28c::task_plan_with(ctx, None, &also)?;
     let record = careerbrew_projects::checks::add_to_plan(plan.record, &ctx.root, &plan.day)?;
     let data = careerbrew_setup::value::from_canon(&record);
@@ -3803,6 +3811,7 @@ fn prepare_pivots(
     files: &Files,
     changes: Vec<Pivot<'_>>,
     ladders: &Ladders,
+    prepared: Option<LadderPivot>,
     terms: &[String],
     also: &dyn Fn(&str) -> bool,
 ) -> Option<Prepared> {
@@ -3819,17 +3828,6 @@ fn prepare_pivots(
         None
     };
     clock_ok(files)?;
-    let ladder = if changes.iter().any(|c| replans(c.kind)) {
-        // A sealed replan reads settings with the key: a lost key refuses
-        // here, before any read can create one.
-        if files.vault.store().encryption_enabled() {
-            careerbrew_vault::synthetic::key_for_data(&files.root, &files.vault.key_file, false)
-                .ok()?;
-        }
-        Some(ladder_pivot(ctx, files, ladders, also)?)
-    } else {
-        None
-    };
     let at = careerbrew_tutor::stamp_at(careerbrew_tutor::now());
     let store = files.vault.store();
     let stale = files.root.join("prep/stale.json");
@@ -3863,6 +3861,22 @@ fn prepare_pivots(
             marks = old;
         }
     }
+    let ladder = if changes.iter().any(|c| replans(c.kind)) {
+        // A sealed replan reads settings with the key: a lost key refuses
+        // here, before any read can create one.
+        if files.vault.store().encryption_enabled() {
+            careerbrew_vault::synthetic::key_for_data(&files.root, &files.vault.key_file, false)
+                .ok()?;
+        }
+        // A run with pages built the plan before its first request: Python
+        // reads the calendar once.
+        match prepared {
+            Some(pivot) => Some(pivot),
+            None => Some(ladder_pivot(ctx, files, ladders, also)?),
+        }
+    } else {
+        None
+    };
     let mut stdout = String::new();
     let mut found = Vec::new();
     for Pivot {
@@ -4026,9 +4040,10 @@ fn apply_pivots(
     snapshot: &str,
     changes: Vec<Pivot<'_>>,
     ladders: &Ladders,
+    prepared: Option<LadderPivot>,
     terms: &[String],
 ) -> Option<Outcome> {
-    let prepared = prepare_pivots(ctx, files, changes, ladders, terms, &|_| false)?;
+    let prepared = prepare_pivots(ctx, files, changes, ladders, prepared, terms, &|_| false)?;
     match prepared.write(ctx, files.vault, snapshot) {
         Ok(()) => {}
         // Python crashes on this reply: a traceback, exit 1 and `cli.error`.
@@ -4192,7 +4207,8 @@ fn ready_to_fetch(
     ladders: &Ladders,
     companies: &Companies,
     targets: &[(String, String)],
-) -> Option<()> {
+) -> Option<Option<LadderPivot>> {
+    let mut prepared = None;
     for (path, directory) in [
         ("research", true),
         ("research/pages", true),
@@ -4239,6 +4255,14 @@ fn ready_to_fetch(
                 .read_text(&files.root.join("changes/events.jsonl"), None, false)
                 .ok()?;
         }
+        if may.iter().any(|c| !c.names.is_empty()) {
+            let marks = store
+                .read_json(&files.root.join("prep/stale.json"), Canon::Null, false)
+                .ok()?;
+            if !falsy(&marks) && !plain_map(&marks) {
+                return None;
+            }
+        }
         if may.iter().any(|c| replans(c.kind)) {
             if store.encryption_enabled() {
                 careerbrew_vault::synthetic::key_for_data(
@@ -4248,22 +4272,14 @@ fn ready_to_fetch(
                 )
                 .ok()?;
             }
-            ladder_pivot(ctx, files, ladders, &|_| false)?;
-        }
-        if may.iter().any(|c| !c.names.is_empty()) {
-            let marks = store
-                .read_json(&files.root.join("prep/stale.json"), Canon::Null, false)
-                .ok()?;
-            if !falsy(&marks) && !plain_map(&marks) {
-                return None;
-            }
+            prepared = Some(ladder_pivot(ctx, files, ladders, &|_| false)?);
         }
     }
     // Last: this creates the key, as Python's first sealed write does.
     if store.encryption_enabled() {
         careerbrew_vault::synthetic::key_for_data(&files.root, &files.vault.key_file, true).ok()?;
     }
-    Some(())
+    Some(prepared)
 }
 
 /// Fetches each page as `research.page` does: the hash of each one that
@@ -4324,9 +4340,11 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
         return None;
     }
     // Last, so every check of the saved files comes before the fetches.
-    if !targets.is_empty() {
-        ready_to_fetch(ctx, files, &prev, &ladders, &companies, &targets)?;
-    }
+    let prepared = if targets.is_empty() {
+        None
+    } else {
+        ready_to_fetch(ctx, files, &prev, &ladders, &companies, &targets)?
+    };
     let pages = fetch_pages(ctx, &targets)?;
     let now: [(&str, &[(String, String)]); 4] = [
         ("ladders", &ladders.hashes),
@@ -4351,7 +4369,7 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
     let text = careerbrew_vault::json_yaml::json_write(&snapshot).ok()?;
     if old_text.as_deref() != Some(text.as_str()) {
         if !changes.is_empty() {
-            return apply_pivots(ctx, files, &text, changes, &ladders, terms);
+            return apply_pivots(ctx, files, &text, changes, &ladders, prepared, terms);
         }
         // The first sealed write creates the key in Python; load (or create)
         // it first so a key error refuses before the snapshot is written.
@@ -4440,6 +4458,7 @@ pub(crate) fn snapshot_check(
             files,
             changes,
             &ladders,
+            None,
             &terms,
             &|_| true,
         )?)

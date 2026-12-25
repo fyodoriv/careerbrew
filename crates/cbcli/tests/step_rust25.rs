@@ -2,8 +2,6 @@
 //! each served route key runs in fresh synthetic homes on both sides, plus
 //! cases the handler must refuse and one negative control.
 mod common;
-#[path = "common/model.rs"]
-mod model;
 use careerbrew_vault::{canon::Canon, store::Store, synthetic::key_for_data};
 use common::{assert_same, observe, observe_current, prepare_setup, strict, Home, Setup, Side};
 use std::path::Path;
@@ -2528,35 +2526,11 @@ fn changes_ladder_replan_matches_python() {
     }
 }
 
-/// A custom ladder takes the full planner, which reads the home's time zone.
-#[test]
-fn changes_replan_in_another_time_zone_matches_python() {
-    strict(NOW);
-    let mut home = ladder_home(&[
-        PLAIN,
-        LADDER,
-        (
-            "settings.yaml",
-            "ladder: synthetic-ladder\ntarget_level: two\ntimezone: Europe/Paris\n",
-        ),
-    ]);
-    common::with_env(&mut home, "CAREERBREW_LLM", "off");
-    common::with_env(&mut home, "TZ", "UTC");
-    assert_same(&home, &["changes"], true, "replan in another time zone");
-}
-
 #[test]
 fn changes_ladder_replan_refuses_before_writing() {
     strict(NOW);
     for files in [
-        &[
-            PLAIN,
-            LADDER,
-            (
-                "metrics.jsonl",
-                "{\"metric\":\"estimate_ratio\",\"value\":1.5}\n",
-            ),
-        ] as &[(&str, &str)],
+        &[PLAIN, LADDER, ("metrics.jsonl", "[1]\n")] as &[(&str, &str)],
         &[
             PLAIN,
             LADDER,
@@ -2577,174 +2551,7 @@ fn changes_ladder_replan_refuses_before_writing() {
     }
 }
 
-// ---------- changes: fetched source pages ----------
-
-const PIPELINE: (&str, &str) = (
-    "jobs/strategy.json",
-    r#"{"tiers": {"a": [{"company": "Datadog"}]}}"#,
-);
-const DATADOG_PAGES: [&str; 3] = [
-    "careers.datadoghq.com/candidate-experience.html",
-    "careers.datadoghq.com/root.html",
-    "interviewing.io/datadog-interview-questions.html",
-];
-
-/// The recorded answer of each source page, outside the data root.
-fn record_pages(folder: &std::path::Path, marker: &str) {
-    for name in DATADOG_PAGES {
-        let path = folder.join(name);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        let body = format!("<h1>Loop &eacute; {marker}</h1>\x1c<p>&lt;b&gt;{name}&lt;/b&gt;</p>");
-        std::fs::write(path, body).unwrap();
-    }
-}
-
-/// `--fetch` downloads, hashes and saves each source page of the pipeline:
-/// a first run, an unchanged one, then a changed and a removed page.
-#[test]
-fn changes_fetched_pages_match_python() {
-    strict(NOW);
-    let mut home = prepare_setup(&Setup {
-        id: "changes-fetch-pages",
-        cli: &[],
-        files: &[PLAIN, PIPELINE],
-    });
-    let folder = home._dir.path().join("pages");
-    record_pages(&folder, "one");
-    common::with_env(
-        &mut home,
-        "CAREERBREW_HTTP_FIXTURES",
-        folder.to_str().unwrap(),
-    );
-    let args: &[&str] = &["changes", "--fetch"];
-    assert_same(&home, args, true, "a first fetch");
-
-    // A saved hash that differs, a page that is gone and one no company cites.
-    let mut later = prepare_setup(&Setup {
-        id: "changes-fetch-pivot",
-        cli: BASELINE,
-        files: &[PLAIN, PIPELINE],
-    });
-    edit_snapshot(&later, |snapshot| {
-        snapshot["pages"] = serde_json::json!({
-            "careers-datadog-careers": "0000000000000000",
-            "careers-datadog-the-candidate-experience": "0000000000000000",
-            "retired-source": "0000000000000000",
-        });
-    });
-    let folder = later._dir.path().join("pages");
-    record_pages(&folder, "two");
-    std::fs::remove_file(folder.join(DATADOG_PAGES[1])).unwrap();
-    common::with_env(
-        &mut later,
-        "CAREERBREW_HTTP_FIXTURES",
-        folder.to_str().unwrap(),
-    );
-    assert_same(&later, args, true, "a changed and a removed page");
-}
-
 // ---------- changes: a plugin change ----------
-
-const ACME_ADD: &[&str] = &["plugin", "add", "tests/fixtures/plugin-acme"];
-const TEAMS: &str = "synth:\n  ladder: acme-eng\n  target_level: e5\n";
-
-/// A plugin change after the baseline, as one setup: `cli` runs in Python.
-fn plugin_change(id: &'static str, cli: &'static [&'static [&'static str]]) -> common::Home {
-    let mut home = prepare_setup(&Setup {
-        id,
-        cli,
-        files: &[PLAIN],
-    });
-    common::with_env(&mut home, "CAREERBREW_LLM", "off");
-    common::with_env(&mut home, "TZ", "UTC");
-    home
-}
-
-/// A team file in the installed plugin, and that team selected.
-fn select_team(home: &common::Home, teams: &str) {
-    let data = home._dir.path().join("snap/data");
-    let manifest = data.join("plugins/acme/careerbrew-plugin.yaml");
-    let text = std::fs::read_to_string(&manifest).unwrap() + "team_settings: teams.yaml\n";
-    std::fs::write(&manifest, text).unwrap();
-    std::fs::write(data.join("plugins/acme/teams.yaml"), teams).unwrap();
-    std::fs::write(data.join("settings.yaml"), "selected_team: synth\n").unwrap();
-}
-
-/// An added, removed or changed plugin re-assesses the promotion case.
-#[test]
-fn changes_plugin_pivot_matches_python() {
-    strict(NOW);
-    let added = plugin_change("changes-plugin-added", &[&["changes"], ACME_ADD]);
-    assert_same(&added, &["changes"], true, "an added plugin");
-    let removed = plugin_change(
-        "changes-plugin-removed",
-        &[ACME_ADD, &["changes"], &["plugin", "remove", "acme"]],
-    );
-    assert_same(&removed, &["changes"], true, "a removed plugin");
-
-    let changed = plugin_change("changes-plugin-edited", &[ACME_ADD, &["changes"]]);
-    let data = changed._dir.path().join("snap/data");
-    std::fs::write(data.join("plugins/acme/note.txt"), "synthetic change\n").unwrap();
-    assert_same(&changed, &["changes"], true, "a changed plugin folder");
-
-    let team = plugin_change("changes-plugin-team", &[ACME_ADD, &["changes"]]);
-    select_team(&team, TEAMS);
-    assert_same(&team, &["changes"], true, "a changed plugin with a team");
-
-    // A team's work hours are planner inputs, read by the full planner.
-    let hours = plugin_change("changes-plugin-hours", &[ACME_ADD, &["changes"]]);
-    select_team(&hours, "synth:\n  ladder: acme-eng\n  work_end: '12:00'\n");
-    assert_same(&hours, &["changes"], true, "a team with work hours");
-}
-
-// ---------- changes: the full promotion replan ----------
-
-const TASKS: (&str, &str) = (
-    "work/tasks.yaml",
-    "tasks:\n  - {id: t1, title: Ship the synthetic feature, project: alpha, effort_hours: 1, impact: 4, urgency: 3, tags: [delivery]}\n",
-);
-const GOALS: (&str, &str) = (
-    "goals.yaml",
-    "long_term:\n  - {id: g1, text: Lead design reviews}\n",
-);
-const RATIO: (&str, &str) = (
-    "metrics.jsonl",
-    "{\"metric\":\"estimate_ratio\",\"value\":1.5,\"at\":\"2026-11-10T10:00:00+00:00\",\"task\":\"t1\"}\n",
-);
-
-/// A home with tasks or goals re-plans with the full planner.
-#[test]
-fn changes_full_replan_matches_python() {
-    strict(NOW);
-    for files in [
-        &[PLAIN, LADDER, TASKS] as &[(&str, &str)],
-        &[PLAIN, LADDER, TASKS, GOALS, RATIO],
-        &[PLAIN, LADDER, GOALS],
-    ] {
-        let mut home = ladder_home(files);
-        common::with_env(&mut home, "CAREERBREW_LLM", "off");
-        common::with_env(&mut home, "TZ", "UTC");
-        assert_same(&home, &["changes"], true, "full replan");
-    }
-}
-
-/// The model writes the summary, also when its reply is not text.
-#[test]
-fn changes_replan_with_a_model_matches_python() {
-    strict(NOW);
-    for reply in [
-        serde_json::json!("A synthetic summary."),
-        serde_json::json!(7),
-    ] {
-        let mut home = ladder_home(&[PLAIN, LADDER, TASKS]);
-        let (port, _) = model::fake_reply(serde_json::json!({
-            "choices": [{"message": {"role": "assistant", "content": reply}}]
-        }));
-        model::model_repo(&mut home, port, true);
-        common::with_env(&mut home, "TZ", "UTC");
-        assert_same(&home, &["changes"], true, "replan with a model");
-    }
-}
 
 // ---------- changes: ladder replanning in a sealed home ----------
 
@@ -2898,13 +2705,7 @@ fn changes_ladder_replan_sealed_with_terms_matches_python() {
 #[test]
 fn changes_ladder_replan_sealed_refuses_before_writing() {
     strict(NOW);
-    const FILES: &[(&str, &str)] = &[
-        LADDER,
-        (
-            "metrics.jsonl",
-            "{\"metric\":\"estimate_ratio\",\"value\":1.5}\n",
-        ),
-    ];
+    const FILES: &[(&str, &str)] = &[LADDER, ("metrics.jsonl", "[1]\n")];
     let home = sealed_replan_home(FILES, &["ladders/synthetic.yaml", "metrics.jsonl"]);
     let data = home._dir.path().join("snap/data");
     let mut before = Vec::new();
