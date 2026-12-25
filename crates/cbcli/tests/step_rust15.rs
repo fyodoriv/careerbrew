@@ -3246,7 +3246,10 @@ fn the_plan_commands_refuse_a_folder_in_place_of_a_record() {
         cli: &[&["init"]],
         files: &[],
     });
-    std::fs::create_dir_all(home.data.join("day/plan-2026-12-03.json")).unwrap();
+    used::fill(&home);
+    let plan = home.data.join("day/plan-2026-12-03.json");
+    std::fs::remove_file(&plan).unwrap();
+    std::fs::create_dir(&plan).unwrap();
     assert!(!assert_same(&home, &["day", "next"], false, "folder plan"));
 }
 
