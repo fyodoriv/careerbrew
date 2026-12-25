@@ -2,7 +2,10 @@
 //! the served route key runs in fresh synthetic homes on both sides, plus
 //! cases the handler must refuse and one negative control.
 mod common;
-use common::{assert_same, prepare_setup, strict, Setup};
+#[path = "common/oracle.rs"]
+mod oracle;
+use common::{strict, Setup};
+use oracle::{assert_same, prepare_setup};
 
 const NOW: &str = "2026-11-20T09:00:00";
 const TERMS: (&str, &str) = ("sensitive-terms.txt", "zebrafruit\n");

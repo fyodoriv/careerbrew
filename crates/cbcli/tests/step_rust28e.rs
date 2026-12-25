@@ -2,6 +2,9 @@
 //! for "metrics.field" (`metrics weekly` is in `step_rust28e3.rs`). These tests
 //! start Python. The recorded test of a new salt is in `step_rust28e_salt.rs`.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+use oracle::{assert_same, prepare_setup};
 
 use common::*;
 

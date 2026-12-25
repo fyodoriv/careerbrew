@@ -13958,3 +13958,9 @@ Where native differs from Python:
 - Outside work hours, with a damaged file and a project file, `day next` still goes to Python.
 - Some files that Python reads still go to Python, so two rows of `config/handover-ledger.csv` stay open:
   a damaged file that the command does not read, an inbox with items, an empty list as the goals or projects file, a plan step without a title, and a check list that cannot be read at `day end`.
+
+### Recorded metrics, sessions, exercises and PM inputs (#2247)
+
+The rust-22, rust-28e, rust-28e2, rust-28g and populated rust-29g suites
+read pinned answers. Sessions-page receipts sign stdin. Telemetry signs
+synthetic service replies and checks the native request during replay.
