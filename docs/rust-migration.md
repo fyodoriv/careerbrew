@@ -13548,3 +13548,18 @@ A half-made or partly deleted data folder is served as before.
 - Success: exit 2, the fix in the output and 0 writes in each synthetic home that stops; exit 0 in the 2 homes with an old web file (`step_rust28j`).
 - Pivot: 1 home where Python is still needed; then that state keeps its handover.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## Four saved inputs (#1835, #1995)
+
+Four inputs no longer hand over to Python.
+`GET /api/jobs/search` reads broken and odd job-switch files, and a week setting that holds text.
+`config set` saves `jobs_weakest_first` and `jobs_last_funnel`.
+`work live status` shows a saved direct cycle.
+Some shapes still go to Python, and each has an open row in `config/handover-ledger.csv`.
+They are: job-switch dates as a number or in a compact or week form, a very deep or huge job-switch file, week settings with digits outside ASCII, and, next to a direct cycle, saved cycle rows, other time forms and a relative, missing or linked inbox.
+
+- Hypothesis: these 4 inputs need no Python and get the same answers.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust14 web_config_inputs"`.
+- Success: 0 differences from Python in the recorded cases.
+- Pivot: 1 difference after 2 fix rounds; then that row stays `port`.
+- Anchor: [Strangler Fig, Fowler (2024)](https://martinfowler.com/bliki/StranglerFigApplication.html).

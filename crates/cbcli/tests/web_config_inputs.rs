@@ -6,7 +6,10 @@
 mod common;
 
 use careerbrew_vault::transfer::Context;
-use common::{base, prepare_setup, repo, Home, Setup, BIN};
+use common::{
+    assert_same, base, observe_current, prepare_setup, repo, restore, strict, Home, Setup, Side,
+    BIN,
+};
 use serde_json::{json, Value};
 
 const PYTHON: &str = "import json, sys
@@ -133,4 +136,73 @@ fn web_settings_and_a_missing_program_answer_natively() {
         Some(Err((500, careerbrew_web::actions_run::NO_PROGRAM.into())))
     );
     assert_eq!(saved(&refused), before);
+}
+
+const RANKING_SETTINGS: &str = "ladder: generic-swe\nserve_port: 9000\ntimezone: null\n";
+
+/// The job rankings are validated in Rust: every accepted and refused value,
+/// over each settings file that Python reads (#1835).
+#[test]
+fn config_set_job_rankings_match_python() {
+    strict("2026-11-20T09:00:00");
+    let home = |id: &'static str, settings: &'static str| {
+        prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: Box::leak(Box::new([(".plaintext", ""), ("settings.yaml", settings)])),
+        })
+    };
+    let good = home("plain-settings", RANKING_SETTINGS);
+    let saved = home(
+        "saved-rankings",
+        "jobs_weakest_first: 7\njobs_last_funnel:\n- 9\n",
+    );
+    let bare = prepare_setup(&Setup {
+        id: "plain-no-file",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    for home in [&good, &saved, &bare] {
+        for [key, value] in [
+            ["jobs_weakest_first", "behavioral, coding"],
+            ["jobs_weakest_first", "system-design"],
+            ["jobs_weakest_first", ""],
+            ["jobs_weakest_first", "cooking"],
+            ["jobs_weakest_first", "coding,coding"],
+            ["jobs_last_funnel", " 9, 4 ,2,1"],
+            ["jobs_last_funnel", "0,0,0,0"],
+            ["jobs_last_funnel", "1,2"],
+            ["jobs_last_funnel", "1,2,3,4"],
+            ["jobs_last_funnel", "9,4,2,x"],
+            ["jobs_last_funnel", "1234567890,4,2,1"],
+        ] {
+            assert_same(home, &["config", "set", key, value], true, "config.set");
+        }
+    }
+    // A settings file that the native editor cannot keep: exit 64, no write.
+    let damaged = home("damaged-settings", "jobs_weakest_first: [coding\n");
+    let listed = home("list-settings", "- coding\n");
+    let marked = home("two-marks", "\u{feff}\u{feff}ladder: generic-swe\n");
+    let later = home(
+        "later-mark",
+        "ladder: generic-swe\n\u{feff}serve_port: 9000\n",
+    );
+    let locked = home("locked-settings", RANKING_SETTINGS);
+    let path = locked.data.join("settings.yaml");
+    let mode = |bits| {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(bits)).unwrap();
+    };
+    let args = ["config", "set", "jobs_last_funnel", "4,3,2,1"];
+    for home in [&damaged, &listed, &marked, &later, &locked] {
+        // `observe` rebuilds the home, so lock the file after that step.
+        restore(home);
+        if std::ptr::eq(home, &locked) {
+            mode(0o000);
+        }
+        let direct = observe_current(home, &args, &Side::Native);
+        assert_eq!(direct.code, Some(64), "{args:?}");
+        assert!(direct.stdout.is_empty() && direct.events.is_empty());
+    }
+    mode(0o600);
 }
