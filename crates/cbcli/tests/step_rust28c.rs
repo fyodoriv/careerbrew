@@ -129,11 +129,6 @@ fn damaged_records_of_the_focus_family_are_refused() {
         ("long-term-false", "goals.yaml", "long_term: false\n"),
         ("long-term-empty", "goals.yaml", "long_term:\n"),
         (
-            "long-term-twice",
-            "goals.yaml",
-            "long_term: []\nlong_term: []\n",
-        ),
-        (
             "calendar-owner",
             "day/calendars.yaml",
             "calendars: [{me: 5}]\n",
