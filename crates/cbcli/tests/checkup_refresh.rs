@@ -400,6 +400,6 @@ fn a_run_that_hands_over_has_sent_no_request() {
     assert_eq!(count.load(Ordering::SeqCst), 0, "{out}{err}");
     // The control: the same source is read once the folder is ASCII again.
     std::fs::rename(&odd, &home.data).unwrap();
-    checkup(&home, &["checkup"]);
-    assert!(count.load(Ordering::SeqCst) > 0);
+    let (code, out, err) = home.run_with(NOW, &env[..1], &["checkup"]);
+    assert!(count.load(Ordering::SeqCst) > 0, "exit {code}: {out}{err}");
 }
