@@ -1088,20 +1088,38 @@ fn concurrent_status_probes_do_not_report_a_watcher() {
     assert!(home.state()["pid"].is_null());
 }
 
+/// Whether the process holds `path` open: `/proc` on Linux, `lsof` on macOS.
+fn has_open(pid: u32, path: &Path) -> bool {
+    if let Ok(entries) = fs::read_dir(format!("/proc/{pid}/fd")) {
+        return entries
+            .flatten()
+            .any(|fd| fs::read_link(fd.path()).is_ok_and(|to| to == path));
+    }
+    let mut lsof = std::process::Command::new("/usr/sbin/lsof");
+    let out = lsof.arg("-t").arg(path).output().unwrap();
+    let pid = pid.to_string();
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .any(|line| line == pid)
+}
+
 #[test]
 fn a_probe_in_flight_does_not_stop_a_start() {
     let home = Home::new();
     home.write("day/watch.json", "{\"state\": \"paused\"}");
     let probe = fs::File::create(home.data().join("day/watch.lock")).unwrap();
     probe.lock_shared().unwrap();
-    std::thread::scope(|scope| {
-        scope.spawn(move || {
-            std::thread::sleep(Duration::from_millis(400));
-            drop(probe);
-        });
-        let _watcher = start(&home, &[]);
-        assert!(day_watcher_running(&home.data()).unwrap());
+    let mut cmd = home.command(&["__day-watch"]);
+    cmd.stdout(Stdio::null());
+    let watcher = Watcher(cmd.spawn().unwrap());
+    let pid = watcher.0.id();
+    let lock = home.data().join("day/watch.lock").canonicalize().unwrap();
+    until("the watcher waits at the lock", || has_open(pid, &lock));
+    drop(probe);
+    until("the watcher starts", || {
+        home.state()["pid"].as_u64() == Some(u64::from(pid))
     });
+    assert!(day_watcher_running(&home.data()).unwrap());
 }
 
 #[test]

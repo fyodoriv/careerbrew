@@ -49,7 +49,10 @@ pub(crate) fn reports(root: &Path, files: Vec<ReportFile>) -> Option<Vec<Report>
                 let http = url.split_once("://").is_some_and(|(scheme, _)| {
                     scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")
                 });
-                if url.is_empty() || url.contains('\t') || (http && url_key(&url).is_none()) {
+                if url.is_empty()
+                    || url.contains('\t')
+                    || (http && !no_host(&url) && url_key(&url).is_none())
+                {
                     return None;
                 }
             }
@@ -83,7 +86,7 @@ pub(crate) fn reports(root: &Path, files: Vec<ReportFile>) -> Option<Vec<Report>
             let web = raw_url.split_once("://").is_some_and(|(scheme, _)| {
                 scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")
             });
-            if !web {
+            if !web || no_host(raw_url) {
                 continue;
             }
             let url = url_key(raw_url)?;
@@ -182,6 +185,14 @@ struct PostingUrlKey {
     port: Option<u16>,
     path: String,
     query: Vec<(String, String)>,
+}
+
+/// A link with a scheme and no host has no key, so it marks nothing.
+fn no_host(url: &str) -> bool {
+    let rest = url.split_once("://").map_or("", |(_, rest)| rest);
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = authority.rsplit('@').next().unwrap_or_default();
+    host.split(':').next().unwrap_or_default().is_empty()
 }
 
 fn url_key(url: &str) -> Option<PostingUrlKey> {
@@ -1009,4 +1020,34 @@ pub fn prepare(
         json,
         path,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // #2136 review: these links handed the whole strategy to Python.
+    #[test]
+    fn a_web_link_with_no_host_has_no_key_and_marks_nothing() {
+        let root = tempfile::tempdir().unwrap();
+        let data = root.path().join("career-ops/data");
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(
+            data.join("liveness-checks.tsv"),
+            "https://\t2026-12-02\texpired\nhttp://:80/x\t2026-12-02\texpired\n",
+        )
+        .unwrap();
+        for link in ["https://", "http://?q=1", "https://:443/a"] {
+            let file = ReportFile {
+                name: "001-a.md".into(),
+                id: "001".into(),
+                company: "Northwind".into(),
+                title: "Staff".into(),
+                text: format!("**URL:** {link}\n"),
+            };
+            let rows = reports(root.path(), vec![file]).expect(link);
+            assert_eq!(rows[0].url, link);
+            assert!(!rows[0].expired, "{link}");
+        }
+    }
 }

@@ -60,8 +60,11 @@ fn the_nearest_goal_drives_and_bad_goals_are_refused() {
     let review = blocks();
     assert_eq!(review.len(), 1, "{review:?}");
     assert_eq!(review[0]["id"], "goal:review");
+    let earlier = || goals::study_blocks_for(&ctx, &onsite, Some(day("2026-10-10"))).unwrap();
+    assert!(!earlier().is_empty(), "a study day before the goal day");
     fs::write(root.join("machine.yaml"), "role: corporate\n").unwrap();
     assert!(blocks().is_empty(), "no job-hunt study at work");
+    assert!(earlier().is_empty(), "nor on an earlier day");
     fs::remove_file(root.join("machine.yaml")).unwrap();
 
     for (goal, reason) in [
