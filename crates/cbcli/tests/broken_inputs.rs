@@ -23,21 +23,25 @@ const CASES: &[Case] = &[
         name: "signals",
         args: &["signals"],
         files: &[],
+        only: "",
     },
     Case {
         name: "work.feed.pull",
         args: &["work", "feed", "pull"],
         files: &[],
+        only: "",
     },
     Case {
         name: "cards.grade",
         args: &["cards", "grade", "mine-085dc80f98", "good"],
         files: &[],
+        only: "",
     },
     Case {
         name: "cards.review",
         args: &["cards", "review", "--count", "3"],
         files: &[],
+        only: "",
     },
     Case {
         name: "draft.fit",
@@ -50,26 +54,37 @@ const CASES: &[Case] = &[
             "{home}/draft.txt",
         ],
         files: &[],
+        only: "",
     },
     Case {
         name: "learn.list",
         args: &["learn", "list"],
         files: &[],
+        only: "",
     },
     Case {
         name: "work.feed.transcript",
         args: &["work", "feed", "transcript", "{home}/session.jsonl"],
         files: &[],
+        only: "",
     },
     Case {
         name: "work.live.status",
         args: &["work", "live", "status"],
         files: &[],
+        only: "",
     },
     Case {
         name: "work.proofs.save",
         args: &["work", "proofs", "save", "--file", "{home}/proofs.json"],
         files: &[],
+        only: "",
+    },
+    Case {
+        name: "indie.run",
+        args: &["indie", "run"],
+        files: &[],
+        only: "",
     },
 ];
 
@@ -81,24 +96,28 @@ const RECEIPT: &str = r#"{"checked_at": "2026-12-03T14:55:00+00:00", "acquired":
 /// Commands that showed a fault in a past review, with the file of the fault.
 const PAST: &[Case] = &[
     Case {
-        name: "goals.show",
-        args: &["goals", "show", "--json"],
+        name: "day.check",
+        args: &["day", "check"],
         files: &[("goals.yaml", GOALS)],
+        only: "goals.yaml",
     },
     Case {
         name: "changes",
         args: &["changes", "--fetch"],
         files: &[("changes/snapshot.json", SNAPSHOT)],
+        only: "changes/snapshot.json",
     },
     Case {
         name: "day.watch",
         args: &["day", "watch", "status"],
         files: &[("day/watch.json", WATCH)],
+        only: "day/watch.json",
     },
     Case {
         name: "work.live.status receipt",
         args: &["work", "live", "status"],
         files: &[("work/feed/direct-cycle.json", RECEIPT)],
+        only: "work/feed/direct-cycle.json",
     },
 ];
 
@@ -161,9 +180,10 @@ fn check(command: &str) {
     common::strict(NOW);
     let case = named(command);
     let started = std::time::Instant::now();
-    let (cases, found) = damage::run(case, 2, &|| used_home(case.files));
+    let (tried, found) = damage::run(case, 2, &|| used_home(case.files));
     println!(
-        "{command}: {cases} damaged copies, {} differences, {:.0}s",
+        "{command}: {} damaged copies, {} differences, {:.0}s",
+        tried.len(),
         found.len(),
         started.elapsed().as_secs_f64()
     );
@@ -181,7 +201,12 @@ fn check(command: &str) {
         .collect();
     let gone: Vec<&&str> = known
         .iter()
-        .filter(|line| !seen.iter().any(|s| s == *line))
+        .filter(|line| {
+            let mut fields = line.split(',').skip(1);
+            let (file, damage) = (fields.next().unwrap(), fields.next().unwrap());
+            // Another shard may hold the copy.
+            tried.iter().any(|(f, d)| f == file && d == damage) && !seen.iter().any(|s| s == *line)
+        })
         .collect();
     assert!(
         new.is_empty(),
@@ -217,7 +242,7 @@ fn past_review_faults_are_found() {
     common::strict(NOW);
     for (command, file, damage) in [
         (
-            "goals.show",
+            "day.check",
             "goals.yaml",
             "queue[0].date: date with no quotes",
         ),
@@ -261,7 +286,8 @@ commands! {
     work_feed_transcript: "work.feed.transcript",
     work_live_status: "work.live.status",
     work_proofs_save: "work.proofs.save",
-    goals_show: "goals.show",
+    indie_run: "indie.run",
+    day_check: "day.check",
     changes: "changes",
     day_watch: "day.watch",
     work_live_status_receipt: "work.live.status receipt",

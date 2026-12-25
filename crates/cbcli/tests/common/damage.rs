@@ -15,6 +15,9 @@ use std::sync::{LazyLock, Mutex};
 const KEYS: usize = 12;
 /// How far down a value the damage goes.
 const DEPTH: usize = 5;
+/// The share of the damaged copies one run takes, when
+/// `BROKEN_INPUTS_SHARD` (`index/count`, from 0) does not say.
+const SHARD: &str = "0/16";
 
 /// Python writes each path it opens or asks about to `CAREERBREW_READ_LOG`.
 /// `path.exists()` is a `stat`, which no audit event reports.
@@ -51,6 +54,8 @@ pub enum Damage {
     Gone,
     FolderNoRead,
     FolderGone,
+    /// The good home as it is: the control.
+    Nothing,
 }
 
 /// One command of the list, with the files it needs beyond the used home.
@@ -61,6 +66,8 @@ pub struct Case {
     pub args: &'static [&'static str],
     /// Files of the data root that only this case holds.
     pub files: &'static [(&'static str, &'static str)],
+    /// The one data-root file to damage; empty for every file read.
+    pub only: &'static str,
 }
 
 pub fn args(home: &Home, case: &Case) -> Vec<String> {
@@ -186,6 +193,18 @@ fn opened(key: &str, tree: BTreeMap<String, Node>) -> BTreeMap<String, Node> {
             (name, node)
         })
         .collect()
+}
+
+/// The first paths that the two trees hold differently.
+fn apart(left: &BTreeMap<String, Node>, right: &BTreeMap<String, Node>) -> String {
+    let names: BTreeSet<String> = left
+        .keys()
+        .chain(right.keys())
+        .filter(|name| left.get(*name) != right.get(*name))
+        .map(|name| masked(name))
+        .collect();
+    let first: Vec<&str> = names.iter().take(3).map(String::as_str).collect();
+    first.join(";")
 }
 
 /// Every file a command could read, as paths under `live`.
@@ -333,8 +352,9 @@ fn replacements(node: &Canon, yaml: bool) -> Vec<(&'static str, Canon)> {
 /// Entries that look alike are damaged once.
 fn signature(node: &Canon) -> Option<String> {
     match node {
-        Canon::Map(pairs) => Some(pairs.iter().map(|(k, _)| key_name(k)).collect()),
-        Canon::List(_) => Some("[]".into()),
+        Canon::Map(pairs) if !pairs.is_empty() => {
+            Some(pairs.iter().map(|(k, _)| key_name(k) + ",").collect())
+        }
         _ => None,
     }
 }
@@ -481,7 +501,7 @@ fn apply(home: &Home, path: &Path, damage: &Damage, seal: bool) {
             fs::set_permissions(folder, fs::Permissions::from_mode(0o0)).unwrap();
         }
         Damage::FolderGone if !shared => fs::remove_dir_all(folder).unwrap(),
-        Damage::FolderNoRead | Damage::FolderGone => {}
+        Damage::FolderNoRead | Damage::FolderGone | Damage::Nothing => {}
     }
 }
 
@@ -559,16 +579,21 @@ fn differs(
     let python = common::observe_current(home, argv, &Side::Python);
     let mut what = Vec::new();
     if rust.code == Some(64) {
-        what.push(if unwritten { "events" } else { "wrote" });
+        what.push(if unwritten {
+            "events".to_owned()
+        } else {
+            format!("wrote[{}]", apart(&opened(&key, before), &saved))
+        });
     } else {
         if python.code != rust.code || masked(&python.stdout) != masked(&rust.stdout) {
-            what.push("output");
+            what.push("output".to_owned());
         }
         if events(&python) != events(&rust) {
-            what.push("events");
+            what.push("events".to_owned());
         }
-        if opened(&key, tree(home)) != saved {
-            what.push("files");
+        let other = opened(&key, tree(home));
+        if other != saved {
+            what.push(format!("files[{}]", apart(&other, &saved)));
         }
         if what.is_empty() {
             return None;
@@ -598,15 +623,44 @@ fn source(home: &Home, path: &Path) -> (Option<String>, bool) {
     }
 }
 
+/// The share of the copies this run takes.
+fn shard() -> (usize, usize) {
+    let text = std::env::var("BROKEN_INPUTS_SHARD").unwrap_or_else(|_| SHARD.to_owned());
+    let (index, count) = text
+        .split_once('/')
+        .expect("BROKEN_INPUTS_SHARD is index/count");
+    (index.parse().unwrap(), count.parse().unwrap())
+}
+
 /// Runs every damaged copy of every file the command reads, on `homes`
-/// threads, each with its own home. Returns (cases, differences).
+/// threads, each with its own home. Returns the copies tried, as
+/// (file, damage), and the differences.
 pub fn run(
     case: &Case,
     homes: usize,
     build: &(dyn Fn() -> Home + Sync),
-) -> (usize, Vec<Difference>) {
+) -> (Vec<(String, String)>, Vec<Difference>) {
     let first = build();
-    let files = read_by(&first, case);
+    let argv = args(&first, case);
+    let data = first.data.strip_prefix(live(&first)).unwrap().to_owned();
+    // A difference of the good home would repeat on every copy.
+    let control = differs(&first, &words(&argv), &first.data, &Damage::Nothing, false);
+    if let Some((outcome, python, rust)) = control {
+        let found = Difference {
+            command: case.name,
+            file: "-".into(),
+            damage: "none".into(),
+            outcome,
+            python,
+            rust,
+        };
+        return (vec![("-".into(), "none".into())], vec![found]);
+    }
+    let files = if case.only.is_empty() {
+        read_by(&first, case)
+    } else {
+        vec![data.join(case.only)]
+    };
     assert!(!files.is_empty(), "{}: reads no file", case.name);
     println!("{} reads: {files:?}", case.name);
     reset(&first);
@@ -617,6 +671,8 @@ pub fn run(
             work.push((rel.clone(), label, damage, seal));
         }
     }
+    let (index, count) = shard();
+    let work: Vec<_> = work.into_iter().skip(index).step_by(count).collect();
     let next = AtomicUsize::new(0);
     let found = Mutex::new(Vec::new());
     std::thread::scope(|scope| {
@@ -649,7 +705,11 @@ pub fn run(
     reset(&first);
     let mut found = found.into_inner().unwrap();
     found.sort_by(|a, b| (&a.file, &a.damage).cmp(&(&b.file, &b.damage)));
-    (work.len(), found)
+    let tried = work
+        .iter()
+        .map(|(rel, label, ..)| (rel.display().to_string(), label.clone()))
+        .collect();
+    (tried, found)
 }
 
 /// One past fault: the damage must be among the copies of its file, and a
