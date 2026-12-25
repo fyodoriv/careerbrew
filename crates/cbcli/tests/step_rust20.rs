@@ -1672,6 +1672,32 @@ fn cards_grade_later_reviews_match_python_byte_for_byte() {
     );
 }
 
+/// `Card.from_dict` ignores a key it does not know, and the next save
+/// writes the state without it (#1995).
+#[test]
+fn cards_grade_and_review_read_a_state_with_one_more_key() {
+    strict(NOW);
+    const MORE: &str = r#"{"kb-b34d21ae5816": {"card_id": 7, "state": 1, "step": 1, "stability": 2.3065, "difficulty": 2.118103970459016, "due": "2026-11-20T08:00:00+00:00", "last_review": "2026-11-20T07:50:00+00:00", "suspended": true}}
+"#;
+    let home = prepare_setup(&Setup {
+        id: "grade-more-keys",
+        cli: &[&["cards", "add", "What is a heap?", "A tree with order"]],
+        files: &[PLAIN, ("tutor/card-state.json", MORE)],
+    });
+    assert_same(
+        &home,
+        &["cards", "grade", PUBLIC_ID, "hard"],
+        true,
+        "cards.grade with one more key",
+    );
+    assert_same(
+        &home,
+        &["cards", "review", "--count", "1"],
+        true,
+        "cards.review with one more key",
+    );
+}
+
 /// An "easy" first review graduates to Review with an 8-day interval,
 /// which py-fsrs fuzzes to 6 to 11 days with `random()`. Both sides' due
 /// must land in that range; every other field must match.

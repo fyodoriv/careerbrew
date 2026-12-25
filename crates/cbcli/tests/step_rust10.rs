@@ -89,6 +89,9 @@ fn fit_setup() -> Home {
             ("in/draft-approve.txt", DRAFT_APPROVE),
             ("in/draft-ack.txt", DRAFT_ACK),
             ("in/draft-crlf.txt", "Looks good\r\n"),
+            ("in/channels.json", "{\"channels\": []}\n"),
+            ("in/empty.json", "[]"),
+            ("in/word.json", "\"messages\""),
         ],
     })
 }
@@ -202,6 +205,10 @@ fn draft_fit_matches_python() {
     ];
     for (words, label) in &cases {
         check(&home, words, true, label);
+    }
+    // A JSON file with no list of messages gets Python's error (#1995).
+    for name in ["in/channels.json", "in/empty.json", "in/word.json"] {
+        check(&home, &["draft", "fit", "--thread", &p(name)], true, name);
     }
 }
 

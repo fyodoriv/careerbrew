@@ -2451,15 +2451,7 @@ impl FsrsCard {
         let Canon::Map(pairs) = value else {
             return None;
         };
-        let keys = [
-            "card_id",
-            "difficulty",
-            "due",
-            "last_review",
-            "stability",
-            "state",
-            "step",
-        ];
+        let keys = CARD_KEYS;
         if pairs.len() != keys.len()
             || pairs
                 .iter()
@@ -2591,6 +2583,31 @@ fn lapse_base(meta: &Canon) -> Option<Option<&Canon>> {
 
 /// `tutor/card-state.json`: missing or a map of states `to_dict` writes back
 /// unchanged.
+const CARD_KEYS: [&str; 7] = [
+    "card_id",
+    "difficulty",
+    "due",
+    "last_review",
+    "stability",
+    "state",
+    "step",
+];
+
+/// One saved state without the keys `Card.from_dict` does not read.
+fn card_fields(value: &Canon) -> Option<Canon> {
+    let Canon::Map(pairs) = value else {
+        return None;
+    };
+    let known = |key: &Canon| matches!(key, Canon::Str(key) if CARD_KEYS.contains(&key.as_str()));
+    Some(Canon::Map(
+        pairs
+            .iter()
+            .filter(|(key, _)| known(key))
+            .cloned()
+            .collect(),
+    ))
+}
+
 fn card_states(files: &Files) -> Option<Vec<(String, FsrsCard)>> {
     let raw = files.json("tutor/card-state.json")?;
     let mut states: Vec<(String, FsrsCard)> = Vec::new();
@@ -2604,8 +2621,11 @@ fn card_states(files: &Files) -> Option<Vec<(String, FsrsCard)>> {
                 if states.iter().any(|(seen, _)| seen == key) {
                     return None;
                 }
-                let state = FsrsCard::from_canon(value)?;
-                if state.to_canon() != *value {
+                // `Card.from_dict` reads its own seven keys and drops the
+                // rest, and a save writes those seven only (#1995).
+                let value = card_fields(value)?;
+                let state = FsrsCard::from_canon(&value)?;
+                if state.to_canon() != value {
                     return None;
                 }
                 states.push((key.clone(), state));
