@@ -1379,8 +1379,6 @@ What changed:
   Debug assertions and overflow checks stay on, so the tests check the same
   things. The first local build after this change compiles the registry crates
   again, and a debugger shows no source lines inside a registry crate.
-- `careerbrew-vault`, which reads all YAML, also builds with `opt-level = 2`
-  (issue #2014).
 
 What was tried in the first hosted run (49805143794) and removed:
 
@@ -1391,6 +1389,16 @@ What was tried in the first hosted run (49805143794) and removed:
   workers it took 600 s before the change, and 753 s and 1026 s after it. The
   runs differ in runner speed and in the profile, so this is not a clean
   comparison. 2 stays until issue #1040 measures it.
+
+What was tried on 2026-12-25 and removed (issue #2014):
+
+- `careerbrew-vault`, which reads all YAML, at `opt-level = 2`. The goal was a
+  `native-cli` test time that is 15% shorter. The two runs with the change
+  (51711666372 and 51750039868) took 933 s and 1061 s, 997 s on average. Six
+  runs of the same day without it took 1037, 1068, 1091, 1170, 1281 and 1533 s,
+  with a median of 1131 s. That is 12% shorter, less than the goal and less than
+  the normal difference between two runs. To make this part faster, split it
+  (issue #2061).
 
 `E2E_JOBS` stays 2: the browser stories assert load times.
 

@@ -12,10 +12,6 @@ opt-level = 2
 # docs/ci.md, "Runner minutes per PR"). Debug assertions and overflow checks stay on.
 [profile.dev.package.careerbrew-setup]
 opt-level = 2
-# Almost every command reads YAML through this crate, and the native tests start
-# thousands of commands (#2014).
-[profile.dev.package.careerbrew-vault]
-opt-level = 2
 # The scan normalizes every file's text with this crate.
 [profile.dev.package.unicode-normalization]
 opt-level = 2
