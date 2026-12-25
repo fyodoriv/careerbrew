@@ -309,7 +309,16 @@ fn changes_replan_in_an_init_home_matches_python() {
         "calendars: [{kind: ics, path: ~/sample.ics}]\n",
     )
     .unwrap();
-    std::fs::write(calendar._dir.path().join("snap/home/sample.ics"), ICS).unwrap();
+    std::fs::write(
+        calendar
+            ._dir
+            .path()
+            .join("snap")
+            .join("home")
+            .join("sample.ics"),
+        ICS,
+    )
+    .unwrap();
     offline(&mut calendar);
     assert_same(&calendar, &["changes"], true, "a local calendar");
 }
@@ -333,7 +342,15 @@ fn changes_replan_in_a_used_home_matches_python() {
         std::fs::write(path, text).unwrap();
     }
     add_ladder(&home);
-    std::fs::write(home._dir.path().join("snap/home/sample.ics"), ICS).unwrap();
+    std::fs::write(
+        home._dir
+            .path()
+            .join("snap")
+            .join("home")
+            .join("sample.ics"),
+        ICS,
+    )
+    .unwrap();
     offline(&mut home);
     assert_same(&home, &["changes"], true, "the used home");
 }
