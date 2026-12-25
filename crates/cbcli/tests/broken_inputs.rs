@@ -163,6 +163,12 @@ const CASES: &[Case] = &[
         only: "",
     },
     Case {
+        name: "day.check",
+        args: &["day", "check"],
+        files: &[],
+        only: "",
+    },
+    Case {
         name: "indie.run",
         args: &["indie", "run"],
         files: &[],
@@ -178,7 +184,7 @@ const RECEIPT: &str = r#"{"checked_at": "2026-12-03T14:55:00+00:00", "acquired":
 /// Commands that showed a fault in a past review, with the file of the fault.
 const PAST: &[Case] = &[
     Case {
-        name: "day.check",
+        name: "day.check goal date",
         args: &["day", "check"],
         files: &[("goals.yaml", GOALS)],
         only: "goals.yaml",
@@ -227,6 +233,18 @@ const SAMPLES: &str = include_str!("broken_inputs/samples.json");
 fn used_home(files: &[(&str, &str)]) -> Home {
     let mut h = home::snapshot(false);
     used::fill(&h);
+    // A background git maintenance run holds lock files while the home is
+    // copied.
+    for key in ["maintenance.auto", "gc.auto"] {
+        let off = if key == "gc.auto" { "0" } else { "false" };
+        let done = std::process::Command::new("git")
+            .arg("-C")
+            .arg(h.home.join("sample-repo"))
+            .args(["config", key, off])
+            .status()
+            .unwrap();
+        assert!(done.success(), "git config {key}");
+    }
     for (name, text) in INPUTS {
         std::fs::write(h.home.join(name), text).unwrap();
     }
@@ -350,7 +368,7 @@ fn past_review_faults_are_found() {
     common::strict(NOW);
     for (command, file, damage) in [
         (
-            "day.check",
+            "day.check goal date",
             "goals.yaml",
             "queue[0].date: date with no quotes",
         ),
@@ -406,8 +424,9 @@ commands! {
     day_question_stamp: "day.question.stamp",
     day_render: "day.render",
     day_update: "day.update",
-    indie_run: "indie.run",
     day_check: "day.check",
+    indie_run: "indie.run",
+    day_check_goal_date: "day.check goal date",
     changes: "changes",
     day_watch: "day.watch",
     work_live_status_receipt: "work.live.status receipt",
