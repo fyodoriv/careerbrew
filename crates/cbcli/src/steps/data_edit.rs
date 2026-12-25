@@ -51,10 +51,10 @@ fn readable(target: &Path, text: &str) -> bool {
     match target.extension().and_then(|suffix| suffix.to_str()) {
         Some("yaml" | "yml") => careerbrew_vault::json_yaml::yaml_read(text).is_ok(),
         // The YAML reader drops one mark itself; `json_read` takes none.
-        Some("json") => careerbrew_vault::json_yaml::json_read(
-            text.strip_prefix('\u{feff}').unwrap_or(text),
-        )
-        .is_ok(),
+        Some("json") => {
+            careerbrew_vault::json_yaml::json_read(text.strip_prefix('\u{feff}').unwrap_or(text))
+                .is_ok()
+        }
         _ => true,
     }
 }
