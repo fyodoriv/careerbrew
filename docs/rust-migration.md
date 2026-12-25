@@ -13408,3 +13408,17 @@ daily send after `start`, so the start now stays native. A yes that
 role or a telemetry state that cannot be read still hand over. The parity
 case is `a_start_on_a_terminal_after_a_yes_is_served` in
 `crates/cbcli/tests/ported_inputs.rs`.
+
+## Four saved inputs (#1835, #1995)
+
+Four inputs no longer hand over to Python.
+`GET /api/jobs/search` reads broken and odd job-switch files, and a week setting that holds text.
+`config set` saves `jobs_weakest_first` and `jobs_last_funnel`.
+`work live status` shows a saved direct cycle.
+Rare shapes still go to Python: a very deep or huge job-switch file, an unreadable file, and a direct cycle next to saved cycle rows.
+
+- Hypothesis: these 4 inputs need no Python and get the same answers.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust05 step_rust14"`.
+- Success: 0 differences from Python in the recorded cases.
+- Pivot: 1 difference after 2 fix rounds; then that row stays `port`.
+- Anchor: [Strangler Fig, Fowler (2024)](https://martinfowler.com/bliki/StranglerFigApplication.html).
