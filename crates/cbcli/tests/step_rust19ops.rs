@@ -294,7 +294,8 @@ fn market_refuses_a_file_it_cannot_use() {
     ] {
         let home = setup(&[(".plaintext", ""), ("jobs/market.yaml", "")]);
         std::fs::write(home.data.join("jobs/market.yaml"), text).unwrap();
-        let result = observe(&home, &["jobs", "market"], &Side::Native);
+        // `observe` restores the empty file that `setup` wrote.
+        let result = observe_current(&home, &["jobs", "market"], &Side::Native);
         assert_eq!(result.code, Some(2), "{text}");
         assert!(result.stdout.contains("jobs/market.yaml"), "{text}");
         assert!(!result.stdout.contains("canary"), "{text}");
