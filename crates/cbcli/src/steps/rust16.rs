@@ -1723,6 +1723,9 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             .is_some_and(|plugins| history_home_ok(root, root, plugins).is_some());
     let declared = if small {
         vec![("/careerbrew".to_owned(), "careerbrew".to_owned())]
+    } else if ctx.plugins_present() || root.join("plugins").exists() {
+        // A home with a plugin is served in the small form only.
+        return None;
     } else {
         super::rust15::declared_steps(ctx)?
     };
