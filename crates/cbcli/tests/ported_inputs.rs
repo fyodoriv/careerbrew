@@ -937,7 +937,7 @@ fn a_native_command_makes_the_daily_send() {
     }
 }
 
-const PENDING: &str = "{\"command\": \"start\", \"event\": \"cli.run\", \"status\": \"ok\", \"ts\": \"2099-01-01T00:00:00+00:00\"}\n";
+const PENDING: &str = "{\"command\": \"start\", \"event\": \"cli.run\", \"status\": \"ok\", \"ts\": \"2099-01-01T00:00:00Z\"}\n";
 
 /// What a case of the test above saved before the command.
 #[derive(Clone, Copy, Debug, PartialEq)]

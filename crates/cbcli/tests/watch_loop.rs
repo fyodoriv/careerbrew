@@ -1132,7 +1132,7 @@ fn a_watcher_turn_makes_the_daily_send() {
         // A row that is pending however the turn's own rows are dated.
         home.write(
             "logs/events.jsonl",
-            "{\"command\": \"start\", \"event\": \"cli.run\", \"status\": \"ok\", \"ts\": \"2099-01-01T00:00:00+00:00\"}\n",
+            "{\"command\": \"start\", \"event\": \"cli.run\", \"status\": \"ok\", \"ts\": \"2099-01-01T00:00:00Z\"}\n",
         );
         for _ in 0..2 {
             let out = home
