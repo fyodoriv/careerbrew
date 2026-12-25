@@ -3250,6 +3250,32 @@ fn the_plan_commands_refuse_a_folder_in_place_of_a_record() {
     }
 }
 
+/// Shapes the app never writes stop Python, or change its answer, so the plan
+/// commands leave them to it (#1995).
+#[test]
+fn the_plan_commands_refuse_shapes_the_app_never_writes() {
+    strict("2026-12-03T10:00:00+00:00");
+    for (rel, text, command) in [
+        ("goals.yaml", "long_term: x\n", "next"),
+        ("work/tasks.yaml", "tasks: [{id: t001, title: a, links: [null]}]\n", "plan"),
+        ("work/projects.yaml", "projects: {a: {sources: null}}\n", "next"),
+        ("work/evidence.jsonl", "{\"at\": 5, \"title\": \"a\"}\n", "next"),
+        ("day/inbox.json", "{\"items\": [{\"data\": \"x\"}]}", "log"),
+        ("day/handoff-2026-12-03.json", "{\"items\": null}", "end"),
+        ("work/sessions.json", "{}", "end"),
+    ] {
+        let home = prepare_setup(&Setup {
+            id: "plan-shapes",
+            cli: &[],
+            files: Box::leak(Box::new([(".plaintext", ""), (rel, text)])),
+        });
+        assert!(
+            !assert_same(&home, &["day", command], false, "plan shapes"),
+            "{rel}"
+        );
+    }
+}
+
 /// Python stops on job search settings it cannot read, so this goes to it.
 #[test]
 fn the_work_day_refuses_broken_job_search_settings() {
