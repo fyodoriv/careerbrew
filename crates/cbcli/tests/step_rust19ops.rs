@@ -440,3 +440,27 @@ fn profession_check_names_a_missing_career_ops() {
     );
     assert!(!home.data.join("jobs/profession").exists());
 }
+
+/// A web run is captured: a page server is refused, and both streams keep
+/// their order.
+#[test]
+fn ops_run_from_the_web_refuses_a_page_server() {
+    let mut h = setup(&[("checkout/package.json", "{}")]);
+    with_env(&mut h, "CAREERBREW_NATIVE_VIA", "ui");
+    fake_tools(
+        &mut h,
+        &[("npm", "echo one; echo two >&2; echo three; exit 3")],
+    );
+    for script in ["serve:dashboard", "ui", "capture:server"] {
+        let result = observe(&h, &["ops", "run", script], &Side::Native);
+        assert_eq!(result.code, Some(2), "{}", result.stdout);
+        assert!(
+            result.stdout.contains("serves a page until you stop it"),
+            "{}",
+            result.stdout
+        );
+    }
+    let result = observe(&h, &["ops", "run", "scan"], &Side::Native);
+    assert_eq!(result.code, Some(3), "{}", result.stdout);
+    assert_eq!(result.stdout, "one\ntwo\nthree\n");
+}
