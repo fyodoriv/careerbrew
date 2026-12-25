@@ -9,16 +9,17 @@
 //! confirm, the output captured, the exit code passed on. The child logs its
 //! own `cli.run` row with via `ui` (`CAREERBREW_NATIVE_VIA`), as Python's
 //! `ran_via` does under `OWNER_UI`. It also gets the owner's view, as under
-//! `OWNER_UI`: the server writes its current stored web token to the child's
-//! stdin. With no such token (a pinned one is not stored) it says `parent`,
-//! and the child checks that its parent is a careerbrew web server (#2069).
+//! `OWNER_UI`: the server writes its stored web token to the child's stdin.
 //!
 //! The child reads the same argv that `argv_for` builds, `--flag=value` and
 //! `--` included, with the native copy of argparse.
 //!
 //! None means "not this shape": the front forwards the request to Python.
 //! It is returned only before anything was written: for an action Python
-//! runs, and when the binary refuses with exit 64 (it writes nothing then).
+//! runs, for an owner action when no web token is stored, and when the binary
+//! refuses with exit 64 (it writes nothing then). A server with a pinned
+//! token stores one before its first owner action, so that the binary has the
+//! same proof there (#2069).
 
 use crate::json::{self, J};
 use crate::views::Answer;
@@ -65,6 +66,23 @@ fn launch_with(name: &str, get: impl Fn(&str) -> Option<String>) -> bool {
     });
     route == Some("native")
 }
+
+/// Actions that print the same with or without the owner's view, so they run
+/// even when no web token is stored.
+pub const OWNER_FREE: &[&str] = &[
+    "config.show",
+    "config.set",
+    "config.unset",
+    "approvals.list",
+    "machine.show",
+    "plugin.list",
+    "plugin.verify",
+    "connectors.list",
+    "data.status",
+    "backup.create",
+    "backup.verify",
+    "backup.restore",
+];
 
 /// `v in (None, "", [], False)`: `0 == False` and `0.0 == False` too.
 fn missing(value: Option<&Value>) -> bool {
@@ -338,6 +356,12 @@ pub(crate) fn native_bin() -> Option<PathBuf> {
 
 /// `server.post` for `/api/actions/<name>`; None forwards.
 pub fn post(path: &str, body: &Value) -> Option<Answer> {
+    post_with(path, body, || ())
+}
+
+/// `post` for a server: `before_proof` runs only before an owner action that
+/// passed every check, just before the stored token is read.
+pub(crate) fn post_with(path: &str, body: &Value, before_proof: impl FnOnce()) -> Option<Answer> {
     let body = body.as_object()?;
     let name = crate::acts::unquote(path.strip_prefix("/api/actions/")?)?;
     let values = match body.get("values") {
@@ -391,6 +415,9 @@ pub fn post(path: &str, body: &Value) -> Option<Answer> {
     if !native_launch(&name) {
         return None;
     }
+    if !OWNER_FREE.contains(&name.as_str()) {
+        before_proof();
+    }
     run_native(&name, argv.shown)
 }
 
@@ -409,10 +436,13 @@ fn run_native(name: &str, argv: Vec<String>) -> Option<Answer> {
     };
     let token = careerbrew_vault::transfer::Context::from_env()
         .ok()
-        .and_then(|vault| {
-            let (token, created) = crate::token::stored_token(&vault)?;
-            (crate::token::now(&vault) < crate::token::expires(&vault, created)).then_some(token)
-        });
+        .and_then(|vault| crate::token::stored_token(&vault))
+        .map(|(token, _)| token);
+    // With no stored token the binary has no proof of the owner here; Python
+    // runs the action. Nothing was written yet.
+    if token.is_none() && !OWNER_FREE.contains(&name) {
+        return None;
+    }
     let mut command = Command::new(bin);
     command
         .args(&argv)
@@ -428,8 +458,6 @@ fn run_native(name: &str, argv: Vec<String>) -> Option<Answer> {
         command
             .env("CAREERBREW_OWNER_PROOF", "stdin")
             .stdin(Stdio::piped());
-    } else {
-        command.env("CAREERBREW_OWNER_PROOF", "parent");
     }
     let ran = command.spawn().and_then(|mut child| {
         if let (Some(mut pipe), Some(token)) = (child.stdin.take(), token) {
@@ -688,6 +716,20 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn every_owner_free_action_is_in_the_registry_and_native() {
+        let registry: Value = serde_json::from_str(REGISTRY).unwrap();
+        let rows = registry["rows"].as_array().unwrap();
+        let routes = include_str!("../../../config/native-routes.txt");
+        for name in OWNER_FREE {
+            assert!(rows.iter().any(|r| r["name"] == *name), "{name}");
+            assert!(
+                routes.lines().any(|l| l == format!("{name} native")),
+                "{name}"
+            );
+        }
+    }
 }
 
 #[cfg(test)]
@@ -767,14 +809,14 @@ mod dispatch_contract {
     }
 
     #[test]
-    fn yes_from_confirm_matches_the_live_console() {
+    fn native_action_allowlist_matches_the_live_console() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .unwrap()
             .parent()
             .unwrap();
         let home = tempfile::tempdir().unwrap();
-        // Ask the reference process for the live list.
+        // Ask the reference process for the live catalog and handler dependencies.
         let probe = Command::new(root.join(".venv/bin/python"))
             .current_dir(root)
             .env_clear()
@@ -787,13 +829,29 @@ mod dispatch_contract {
                 "-B",
                 "-c",
                 r#"import json
-from careerbrew import actions
-print(json.dumps(sorted(actions.YES_FROM_CONFIRM)))"#,
+from careerbrew import actions, cli, console, time_saved
+print(json.dumps(dict(
+    ui=[a["name"] for a in actions.catalog() if not a["terminal_only"]],
+    saves=list(time_saved.COMMAND_ACTION), handoff=list(console.NATIVE_HANDOFF),
+    names=cli.cmd_config.__code__.co_names + cli.cmd_approvals_list.__code__.co_names,
+    yes=sorted(actions.YES_FROM_CONFIRM))))"#,
             ])
             .output()
             .unwrap();
         assert!(probe.status.success(), "console inventory failed");
         let live: Value = serde_json::from_slice(&probe.stdout).unwrap();
+        let has = |key: &str, value: &str| live[key].as_array().unwrap().iter().any(|v| v == value);
+        let names: std::collections::BTreeSet<_> = OWNER_FREE.iter().copied().collect();
+        assert!(!names.is_empty());
+        assert_eq!(names.len(), OWNER_FREE.len(), "duplicate native action");
+        for name in names {
+            assert!(native_launch(name), "{name}");
+            assert!(has("ui", name) && !has("saves", name), "{name}");
+            assert!(!has("handoff", name.split('.').next().unwrap()), "{name}");
+        }
+        for word in ["may_show_business", "_owner_ui", "OWNER_UI"] {
+            assert!(!has("names", word), "{word}");
+        }
         let registry: Value = serde_json::from_str(REGISTRY).unwrap();
         let mut flags: Vec<_> = registry["notes"]["yes_from_confirm"]
             .as_array()
@@ -802,7 +860,7 @@ print(json.dumps(sorted(actions.YES_FROM_CONFIRM)))"#,
             .map(|v| v.as_str().unwrap())
             .collect();
         flags.sort_unstable();
-        assert_eq!(json!(flags), live);
+        assert_eq!(json!(flags), live["yes"]);
         let production = include_str!("actions_run.rs")
             .split_once("#[cfg(test)]")
             .unwrap()

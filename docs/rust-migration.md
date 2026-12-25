@@ -6131,11 +6131,9 @@ timestamp after acquiring the project lock and rechecking the snapshot.
   10,000 characters and a count of any omitted characters for long output, and `CAREERBREW_NATIVE_VIA=ui` so the
   child's `cli.run` row says via `ui`. The server also writes its stored web
   token to the child's stdin, and the child then gives the owner's view, as
-  `OWNER_UI` does (issue #1838); an expired token grants nothing. With no
-  current stored token (a pinned token is not stored), the server says
-  `CAREERBREW_OWNER_PROOF=parent`, and the child gives the owner's view only
-  when the system says its parent runs `careerbrew serve` or the
-  `web-component` beside it (issue #2069). The variable alone grants nothing, so an
+  `OWNER_UI` does (issue #1838); an expired token grants nothing. A server
+  with a pinned token stores a current one in `day/web-token.json` before an
+  owner action, and requests still need the pinned token (issue #2069). The variable alone grants nothing, so an
   agent that sets it gets no owner right. A step that prints a key or a
   sign-in code still asks stdout itself. These actions still go to Python
   after their checks: `jobs.profession` (its route is

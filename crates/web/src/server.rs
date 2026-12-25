@@ -635,8 +635,21 @@ impl State {
         (body(true), vec![("Set-Cookie".to_owned(), cookie)])
     }
 
+    /// A pinned token is not stored, so the native program could not prove
+    /// the owner with it. Stores a current token by the clock the program
+    /// checks it with. Requests still need the pinned token.
+    fn store_owner_proof(&self) {
+        if !self.tokens.pinned.is_empty() {
+            self.web_token_at(token::proof_now(&self.ctx));
+        }
+    }
+
     /// `web_token()`: the stable token, made when missing or expired, under `day/web.lock`.
     pub fn web_token(&self) -> String {
+        self.web_token_at(token::now(&self.ctx))
+    }
+
+    fn web_token_at(&self, now: DateTime<FixedOffset>) -> String {
         let root = self.root();
         let _ = std::fs::create_dir_all(root.join("day"));
         let lock = std::fs::OpenOptions::new()
@@ -649,16 +662,12 @@ impl State {
             unsafe { libc::flock(fd, libc::LOCK_EX) };
         }
         let reason = match token::stored_token(&self.ctx) {
-            Some((tok, created)) if token::now(&self.ctx) < token::expires(&self.ctx, created) => {
-                return tok
-            }
+            Some((tok, created)) if now < token::expires(&self.ctx, created) => return tok,
             Some(_) => "age",
             None => "first",
         };
         let tok = token_urlsafe();
-        let created = token::now(&self.ctx)
-            .format("%Y-%m-%dT%H:%M:%S%:z")
-            .to_string();
+        let created = now.format("%Y-%m-%dT%H:%M:%S%:z").to_string();
         let record = Canon::Map(vec![
             (Canon::Str("token".into()), Canon::Str(tok.clone())),
             (Canon::Str("created".into()), Canon::Str(created)),
@@ -1104,7 +1113,9 @@ impl State {
             "/api/config" => crate::views::config_post(&self.ctx, &parsed),
             "/api/drill/voice" => crate::drill_views::voice(&self.ctx, &parsed),
             p if crate::work_rest::posts(p) => crate::work_rest::post(&self.ctx, &self.dist, p),
-            p if p.starts_with("/api/actions/") => crate::actions_run::post(p, &parsed),
+            p if p.starts_with("/api/actions/") => {
+                crate::actions_run::post_with(p, &parsed, || self.store_owner_proof())
+            }
             p if p.starts_with("/api/watch/") && parsed.is_object() => {
                 crate::watch_acts::post(&self.ctx, p)
             }
