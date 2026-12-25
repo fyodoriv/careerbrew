@@ -44,10 +44,6 @@ def page(url: str) -> dict[str, Any]:
     return rec
 
 
-def last_page(url: str) -> dict[str, Any] | None:
-    return store.read_json(_page_path(url), None)
-
-
 def stale(days: int = 180, today: date | None = None) -> list[dict[str, Any]]:
     from . import interview
 

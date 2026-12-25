@@ -144,6 +144,7 @@ __pycache__/
 !/crates/day/src/pm_report.rs
 !/crates/day/src/focus.rs
 !/crates/day/src/loader.rs
+!/crates/day/src/token_use.rs
 !/crates/day/src/meetings.rs
 !/crates/day/src/page.rs
 !/crates/day/src/page.css
@@ -301,6 +302,7 @@ __pycache__/
 !/crates/cbcli/tests/handover_project_records.rs
 !/crates/cbcli/tests/remaining_work_handover.rs
 !/crates/cbcli/tests/checkup_history.rs
+!/crates/cbcli/tests/goal_rules.rs
 !/crates/cbcli/tests/review_github_inventory.rs
 !/crates/cbcli/tests/day_end.rs
 !/crates/cbcli/tests/web_config_inputs.rs
