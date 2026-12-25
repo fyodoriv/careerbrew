@@ -8,7 +8,9 @@ mod common;
 mod oracle;
 use oracle::{assert_same, compare_live, prepare_setup};
 
-use common::{fake_tools, strict, synthetic_index, with_env, Home, Setup};
+use common::{
+    assert_refused_unwritten, fake_tools, strict, synthetic_index, with_env, Home, Setup,
+};
 
 const NOW: &str = "2026-11-30T09:00:00";
 const PLAIN: (&str, &str) = (".plaintext", "");
@@ -135,6 +137,17 @@ fn checkup_on_a_corporate_machine_matches_python() {
         "{failed:?}"
     );
     assert_same(&h, &["checkup"], true, "corporate checkup online");
+    // The host starts with a two-byte character.
+    let h = corporate(
+        "h2171-checkup-wide",
+        "git@über.example.com:team/repo.git",
+        FILES,
+    );
+    let (failed, _) = compare_live(&h, &["checkup", "--offline"], true, "wide host fails");
+    assert!(
+        failed.stdout.contains("FAIL  pull-only clone"),
+        "{failed:?}"
+    );
 }
 
 const URL_SOURCES: (&str, &str) = (
@@ -207,4 +220,29 @@ fn day_send_with_an_impact_record_matches_python() {
         true,
         "shown preview",
     );
+}
+
+/// An impact whose values the draft could print another way goes to Python
+/// before anything is written.
+#[test]
+fn day_send_hands_over_an_impact_that_is_not_text_before_any_write() {
+    strict(NOW);
+    for (id, value) in [
+        ("h2171-impact-time", "{at: 2026-11-30T08:30:00+00:00}"),
+        ("h2171-impact-date", "{at: 2026-11-30}"),
+        ("h2171-impact-inf", "{result: .inf}"),
+        ("h2171-impact-nan", "{result: .nan}"),
+        ("h2171-impact-text", "fewer synthetic pages"),
+    ] {
+        let tasks = format!(
+            "tasks:\n- {{id: t001, title: Ship the synthetic report, status: open, impact: 3, \
+             urgency: 3, estimate_h: 1.0, competencies: [], due: null, source: user, why: '', \
+             added_at: '2026-11-27T09:00:00+00:00', links: [], expected_impact: {value}}}\n"
+        );
+        let files: &'static [(&'static str, &'static str)] =
+            Box::leak(Box::new([PLAIN, ZONE, ("work/tasks.yaml", &*tasks.leak())]));
+        let h = home(id, &[], files);
+        assert_refused_unwritten(&h, &["day", "send"], value);
+        assert_refused_unwritten(&h, &["day", "send", "--yes"], value);
+    }
 }

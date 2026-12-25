@@ -687,8 +687,11 @@ fn pushable(url: &str) -> Option<bool> {
         .char_indices()
         .skip(1)
         .find(|(_, c)| *c == '@')
-        .and_then(|(at, _)| head.get(at + 2..))
-        .is_some_and(|rest| rest.contains(':'));
+        .is_some_and(|(at, _)| {
+            // Step over one character: the host may start with a wide one.
+            let mut host = head[at + 1..].chars();
+            host.next().is_some() && host.as_str().contains(':')
+        });
     if url.contains("://") || account {
         return Some(true);
     }

@@ -339,6 +339,8 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             // is already Python's: the check above refuses it.
             || (!focus && super::rust15::initial_list_ok(&ctx.root, rel))
     });
+    // Asked before either draft is built, so a hand-over writes nothing.
+    let impact = sender && holds_impact(&store, &ctx.root)?;
     let Some(home) = home else {
         if sender {
             return send_saved_day(args, ctx, cfg, &terms, started);
@@ -352,7 +354,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     // The short draft below prints no impact record; the saved day's does.
-    if sender && holds_impact(&ctx.root)? {
+    if impact {
         return send_saved_day(args, ctx, cfg, &terms, started);
     }
     let (planner, sources) = planner_with_sources(
@@ -2819,13 +2821,42 @@ const PLAIN_KEYS: &[&str] = &[
 ];
 
 /// Whether a task holds an expected or measured impact (`work impact`).
-fn holds_impact(root: &Path) -> Option<bool> {
-    let tasks = careerbrew_projects::priorities::load(root).ok()?;
-    Some(tasks.iter().any(|task| {
-        ["expected_impact", "measured_impact"]
+/// None hands over an impact the JSON rows lose or print another way: each
+/// must be null, or a map of text, lists of text and nulls.
+fn holds_impact(store: &Store, root: &Path) -> Option<bool> {
+    let Ok(saved) = store.read_yaml(&root.join("work/tasks.yaml"), Canon::Null, true) else {
+        // The draft's own reader answers for a file nobody can read.
+        return Some(false);
+    };
+    let get = |map: &Canon, key: &str| match map {
+        Canon::Map(fields) => fields
             .iter()
-            .any(|key| task.get(key).is_some())
-    }))
+            .find(|(name, _)| matches!(name, Canon::Str(name) if name == key))
+            .map(|(_, value)| value.clone()),
+        _ => None,
+    };
+    let Some(Canon::List(tasks)) = get(&saved, "tasks") else {
+        return Some(false);
+    };
+    let text = |value: &Canon| matches!(value, Canon::Str(_) | Canon::Null);
+    let plain = |value: &Canon| match value {
+        Canon::List(items) => items.iter().all(text),
+        value => text(value),
+    };
+    let mut held = false;
+    for task in &tasks {
+        for key in ["expected_impact", "measured_impact"] {
+            match get(task, key) {
+                None => {}
+                Some(Canon::Null) => held = true,
+                Some(Canon::Map(fields)) if fields.iter().all(|(_, value)| plain(value)) => {
+                    held = true;
+                }
+                Some(_) => return None,
+            }
+        }
+    }
+    Some(held)
 }
 
 /// Refuses (None) a task list this port could draft differently: a task
