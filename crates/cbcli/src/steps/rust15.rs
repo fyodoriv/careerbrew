@@ -1228,13 +1228,7 @@ fn plan_home_ok(root: &Path, dir: &Path) -> Option<()> {
 fn other_record(root: &Path, rel: &str) -> bool {
     let folder = rel.split_once('/').map_or("", |(folder, _)| folder);
     match rel {
-        "goals.yaml" => careerbrew_projects::read_yaml(root, rel, Value::Null).is_ok_and(|goals| {
-            goals.is_null()
-                || goals.as_object().is_some_and(|map| {
-                    map.get("queue")
-                        .is_none_or(|queue| queue.is_null() || queue.is_array())
-                })
-        }),
+        "goals.yaml" => goals_ok(root),
         "jobs/search.json" => super::rust14::read_json(root, rel).is_some(),
         "approvals.json"
         | ".approvals.json.lock"
@@ -1274,6 +1268,55 @@ fn other_record(root: &Path, rel: &str) -> bool {
                 || dated_day_file(rel, "pm-shown-", ".json")
         }
     }
+}
+
+/// A goal file `goals.load` and its readers accept: a map, or nothing, whose
+/// queue (or the older `upcoming` goal) holds maps with a text date or none.
+/// The check reads the YAML itself: in JSON a date looks like text.
+fn goals_ok(root: &Path) -> bool {
+    let Ok(vault) = careerbrew_vault::transfer::Context::from_env() else {
+        return false;
+    };
+    let Ok(goals) = vault
+        .store()
+        .read_yaml(&root.join("goals.yaml"), Canon::Null, false)
+    else {
+        return false;
+    };
+    let empty =
+        |value: &Canon| !careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(value)));
+    let goal_ok = |goal: &Canon| {
+        matches!(goal, Canon::Map(_))
+            && get(goal, "date").is_none_or(|date| matches!(date, Canon::Str(_)) || empty(date))
+    };
+    match &goals {
+        Canon::Null => true,
+        Canon::Map(_) => match get(&goals, "queue") {
+            Some(Canon::List(queue)) => queue.iter().all(goal_ok),
+            None | Some(Canon::Null) => {
+                get(&goals, "upcoming").is_none_or(|goal| empty(goal) || goal_ok(goal))
+            }
+            Some(_) => false,
+        },
+        _ => false,
+    }
+}
+
+/// The session and loop stores as Python's `_load` accepts them. Python stops
+/// on one it cannot read, so the command is its own then.
+fn stores_ok(root: &Path) -> bool {
+    let sessions = !root.join("work/sessions.json").exists()
+        || (careerbrew_sessions::sessions::load(root).is_ok()
+            && read_json(root, "work/sessions.json").is_some_and(|store| {
+                let rows = |key: &str| match get(&store, key) {
+                    None => Some(&[][..]),
+                    value => list(value),
+                };
+                rows("sessions").is_some_and(|rows| rows.iter().all(session_ok))
+                    && rows("claims").is_some_and(|rows| rows.iter().all(claim_ok))
+            }));
+    sessions
+        && (!root.join("day/loops.json").exists() || careerbrew_workexec::watch::load(root).is_ok())
 }
 
 fn dated_day_file(rel: &str, prefix: &str, suffix: &str) -> bool {
@@ -1801,6 +1844,13 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
             || (opts.kept_plans && kept_plan_file(rel))
             || plugin_file(rel)
     })?;
+    // A home in daily use holds these; a broken one stops Python.
+    if opts.records {
+        super::rust28b::day::machine_ok(root)?;
+        if !stores_ok(root) {
+            return None;
+        }
+    }
     let installed = plan_plugins(ctx)?;
     if opts.used && !opts.started {
         super::rust28b::day::projects_ok(root)?;

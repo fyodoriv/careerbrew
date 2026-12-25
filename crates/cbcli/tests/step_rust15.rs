@@ -3220,3 +3220,53 @@ fn the_work_day_refuses_broken_job_search_settings() {
         "broken search"
     ));
 }
+
+/// Python stops on each of these files, so the work day leaves them to it.
+fn refused_with(id: &'static str, rel: &'static str, shapes: &[&'static str]) {
+    strict(NOW);
+    for &text in shapes {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: Box::leak(Box::new([(".plaintext", ""), (rel, text)])),
+        });
+        assert!(!assert_same(&home, &["day", "check"], false, id), "{text}");
+    }
+}
+
+#[test]
+fn the_work_day_refuses_a_goal_python_cannot_compare() {
+    refused_with(
+        "broken-goals",
+        "goals.yaml",
+        &[
+            "queue: [{id: a, kind: interview, title: t, date: 2026-12-10}]\n",
+            "queue: [{id: a, kind: interview, title: t, date: 5}]\n",
+            "queue: [1, 2]\n",
+            "upcoming: x\n",
+        ],
+    );
+}
+
+#[test]
+fn the_work_day_refuses_a_broken_session_store() {
+    refused_with(
+        "broken-sessions",
+        "work/sessions.json",
+        &["{", "[1]", "{\"sessions\": [{\"id\": \"x\"}]}"],
+    );
+}
+
+#[test]
+fn the_work_day_refuses_a_broken_loop_store() {
+    refused_with(
+        "broken-loops",
+        "day/loops.json",
+        &["{", "[1]", "{\"loops\": [1]}"],
+    );
+}
+
+#[test]
+fn the_work_day_refuses_a_broken_machine_file() {
+    refused_with("broken-machine", "machine.yaml", &["{", "[1]", "role: ["]);
+}
