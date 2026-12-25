@@ -491,6 +491,8 @@ fn a_work_turn_checks_what_is_done_elsewhere_like_python() {
             state.insert("state".into(), "on".into());
         });
         age_cursors(&h);
+        // A turn rebuilds the inbox when today's log is missing.
+        let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
         same_turn(&h, id);
         let inbox = std::fs::read_to_string(h.data.join("day/inbox.json")).unwrap();
         assert!(inbox.contains(shows), "{id}: {inbox}");
