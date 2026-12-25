@@ -1124,7 +1124,7 @@ day.dismiss-all,used,native,handled
 day.end,used,native,handled
 day.handoff,used,native,handled
 day.history,used,native,handled
-day.inbox,used,python,exit-64
+day.inbox,used,native,handled
 day.log,used,native,handled
 day.loop,used,native,handled
 day.next,used,native,handled
