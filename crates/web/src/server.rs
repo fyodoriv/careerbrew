@@ -1420,13 +1420,18 @@ pub fn serve_one(state: &State, stream: TcpStream) {
                     let _ = stream.write_all(raw);
                 }
                 Err(_) => {
-                    let message = if state.on_demand.get().is_none() {
+                    let mut message = if state.on_demand.get().is_none() {
                         NO_PYTHON.to_owned()
                     } else {
                         format!(
                             "the Python handler behind the native web server did not answer ({SIGN_IN})"
                         )
                     };
+                    let name = format!("{} {}", req.method, req.path());
+                    for sentence in crate::refusal::sentences(&name, "webroute") {
+                        message.push(' ');
+                        message.push_str(sentence);
+                    }
                     let _ = write_answer(
                         &mut stream,
                         &send_json(502, &json::error(message), &[]),

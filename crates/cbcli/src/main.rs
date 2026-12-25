@@ -11,7 +11,10 @@ fn main() {
     {
         Ok(args) => args,
         Err(_) => {
-            eprintln!("native: unsupported argv");
+            eprintln!(
+                "{}native: unsupported argv",
+                careerbrew_web::refusal::lines("argv", "argv")
+            );
             std::process::exit(careerbrew_cli::UNSUPPORTED);
         }
     };

@@ -220,7 +220,7 @@ fn terminal_refusal(home: &Home, args: &[&str], label: &str) {
     assert_eq!(child.wait().unwrap().code(), Some(64), "{label}");
     assert!(output
         .lines()
-        .all(|line| line.starts_with("native: unsupported")));
+        .all(|line| line.starts_with("native: unsupported") || line.starts_with("refused: ")));
     assert!(std::fs::read(home.data.join("logs/events.jsonl"))
         .unwrap_or_default()
         .is_empty());
