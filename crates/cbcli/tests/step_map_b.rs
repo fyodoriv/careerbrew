@@ -1372,7 +1372,11 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
     let data = home.data.clone();
     let root = data.parent().unwrap().to_owned();
     fs::create_dir_all(data.join("work")).unwrap();
+    fs::create_dir_all(data.join("day")).unwrap();
     fs::write(data.join(".plaintext"), "").unwrap();
+    // The stored web token is the owner's proof for a web action.
+    let token = json!({"token": "a".repeat(43), "created": format!("{STANDUP}+00:00")});
+    fs::write(data.join("day/web-token.json"), token.to_string()).unwrap();
     for (name, text) in standup_files() {
         match name.strip_prefix("$R/") {
             Some(name) => fs::write(root.join(name), text).unwrap(),
@@ -1432,7 +1436,10 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
 
     let act = |id: &str, body: Value| {
         let answer = actions_run::post(&format!("/api/actions/{id}"), &body);
-        careerbrew_web::json::dumps(&answer.expect("run here").expect("an answer"))
+        match answer.expect("run here") {
+            Ok(answer) => careerbrew_web::json::dumps(&answer),
+            Err((_, message)) => message,
+        }
     };
     cli(&["work", "project", "add", "sample"]);
     fs::write(data.join("work/connectors.yaml"), CONNECTORS).unwrap();
