@@ -7226,7 +7226,9 @@ functions, and one function may need several lines. The check fails when a
 function or a Rust test that does not exist, or when a Rust name has no test
 attribute, is ignored, or has a `cfg` other than `cfg(test)`. Use
 `Python internal: <reason>` in a proof line for a test of an implementation
-detail that leaves with Python. A reviewer checks the assertion and the reason.
+detail that leaves with Python. Use `Ledger refusal: <command> | <input>` for a
+test whose input the hand-over ledger explicitly refuses. Copy the command and
+input cells from that ledger row. A reviewer checks the assertion and the reason.
 
 A proof must outlive the Python code (#2037).
 The check also fails when a line names a test file that starts Python and has no `mod oracle;`.
