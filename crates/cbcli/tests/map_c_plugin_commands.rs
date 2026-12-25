@@ -89,6 +89,10 @@ fn command_sync_uses_only_selected_installed_files_and_retries_a_failed_removal(
 fn a_command_symlink_and_an_outside_pattern_never_reach_deployment() {
     for pattern in ["commands/*.md", "../*.md", "/etc/*", "commands/../../x"] {
         let home = Home::new(&[]);
+        let tool = home.base.join("agentbrew");
+        fs::write(&tool, "#!/bin/sh\n: > \"$HOME/deployer-called\"\n").unwrap();
+        fs::set_permissions(&tool, fs::Permissions::from_mode(0o700)).unwrap();
+        let path = format!("{}:/usr/bin:/bin", home.base.display());
         let source = home.base.join("source");
         fs::create_dir_all(source.join("commands")).unwrap();
         fs::write(source.join("shared.md"), "# Synthetic shared command\n").unwrap();
@@ -100,8 +104,19 @@ fn a_command_symlink_and_an_outside_pattern_never_reach_deployment() {
             format!("name: map-commands\nversion: '1'\nprovides: {{commands: '{pattern}'}}\n"),
         )
         .unwrap();
-        let (code, out, err) = home.run(NOW, &["plugin", "add", source.to_str().unwrap()]);
+        let (code, out, err) = home.run_with(
+            NOW,
+            &[("PATH", &path)],
+            &["plugin", "add", source.to_str().unwrap()],
+        );
         assert_eq!(code, 2, "{pattern}: {out}{err}");
+        let reason = if pattern == "commands/*.md" {
+            "plugin contains a symlink"
+        } else {
+            "escapes the plugin folder"
+        };
+        assert!(out.contains(reason), "{pattern}: {out}{err}");
+        assert!(!home.base.join("deployer-called").exists());
         assert!(!home.data.join("agentbrew/Agentfile.yaml").exists());
         assert!(!home.data.join("plugins/.staging").exists());
         assert!(!home.data.join("plugins/map-commands").exists());

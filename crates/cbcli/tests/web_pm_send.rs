@@ -424,6 +424,22 @@ fn a_send_around_midnight_is_not_posted_twice() {
 }
 
 #[test]
+fn a_missing_connector_refuses_before_resolving_a_secret() {
+    let dir = home([(".plaintext", ""), ("settings.yaml", SETTINGS)]);
+    let body = json!({"text": "Synthetic update", "to": "#synthetic"});
+    let reply = at(dir.path(), "2026-11-20T10:00", |ctx| {
+        decide(ctx, body.as_object().unwrap(), &open_route(), &|_| {
+            panic!("missing connector tried to resolve a credential")
+        })
+        .expect("native answer")
+        .err()
+        .expect("send refused")
+    });
+    assert_eq!(reply.0, 400);
+    assert!(reply.1.contains("connect slack"), "{reply:?}");
+}
+
+#[test]
 fn an_event_append_failure_keeps_the_mark_and_success_response() {
     let dir = home([
         (".plaintext", ""),
@@ -435,8 +451,8 @@ fn an_event_append_failure_keeps_the_mark_and_success_response() {
     let (status, body) = post_once(dir.path(), "2026-11-20T10:00", &mut calls);
     assert_eq!(status, 200, "{body}");
     let answer: Value = serde_json::from_str(&body).unwrap();
-    assert_eq!(answer["via"], "slack");
-    assert!(answer.get("warning").is_none(), "{body}");
+    assert_eq!(answer["sent"]["via"], "slack");
+    assert!(!body.contains("warning"), "{body}");
     let (status, body) = post_once(dir.path(), "2026-11-20T10:00", &mut calls);
     assert_eq!(status, 409, "{body}");
     assert!(body.contains("already sent"), "{body}");

@@ -52,6 +52,18 @@ fn repair_is_confirmed_once_and_the_helper_follows_the_stable_gh_entry() {
     assert_eq!(code, 2, "{out}");
     assert!(out.contains("--yes"), "{out}");
     assert_eq!(snapshot(), before);
+    let (code, out, err) = home.run_with(
+        NOW,
+        &[
+            env[0],
+            env[1],
+            ("CAREERBREW_NATIVE_REPO", home.base.to_str().unwrap()),
+        ],
+        &["day", "start", "--update-only", "--fix", "--yes"],
+    );
+    assert_eq!(code, 2, "{out}{err}");
+    assert!(out.contains("separately"), "{out}");
+    assert_eq!(snapshot(), before);
 
     for script in [
         "exit 7",
@@ -124,4 +136,37 @@ fn repair_is_confirmed_once_and_the_helper_follows_the_stable_gh_entry() {
     assert_eq!(code, 0, "{out}{err}");
     assert_eq!(serde_json::from_str::<Value>(&out).unwrap()["changed"], 0);
     assert_eq!(snapshot(), fixed);
+}
+
+#[test]
+fn repair_keeps_an_edit_made_after_reading_the_config() {
+    let home = Home::new(&[]);
+    let config = home.base.join("repair.json");
+    fs::write(&config, CONFIG).unwrap();
+    let owner_edit = CONFIG.replace("\"keep\":true", "\"keep\":true,\"owner_edit\":true");
+    fs::write(home.base.join("owner-edit"), &owner_edit).unwrap();
+    executable(
+        &home.base.join("launchctl"),
+        "cat \"$HOME/owner-edit\" > \"$CAREERBREW_CLAUDE_CONFIG\"",
+    );
+    executable(&home.base.join("gh"), "exit 9");
+    let path = format!("{}:/usr/bin:/bin", home.base.display());
+    let (code, out, err) = home.run_with(
+        NOW,
+        &[
+            ("PATH", &path),
+            ("CAREERBREW_CLAUDE_CONFIG", config.to_str().unwrap()),
+        ],
+        &["day", "start", "--fix", "--yes", "--json"],
+    );
+    assert_eq!(code, 2, "{out}{err}");
+    assert!(out.contains("changed during repair"), "{out}");
+    assert_eq!(fs::read_to_string(&config).unwrap(), owner_edit);
+    assert!(!fs::read_dir(&home.base).unwrap().any(|entry| {
+        entry
+            .unwrap()
+            .file_name()
+            .to_str()
+            .is_some_and(|name| name.starts_with(".careerbrew-mcp-") && name.ends_with(".tmp"))
+    }));
 }

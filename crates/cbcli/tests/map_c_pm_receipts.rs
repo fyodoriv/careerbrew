@@ -1,0 +1,265 @@
+//! Test the sent text and receipt through the native learner and data CLI.
+mod port_home;
+
+use careerbrew_day::{pm_learn, promises::ProsePromises};
+use port_home::Home;
+use serde_json::{json, Value};
+use std::{fs, sync::Mutex};
+
+const DAY: &str = "2026-10-21";
+const NOW: &str = "2026-10-21T18:00:00+00:00";
+const ID: &str = "slack:C0PM:1792618200.000001";
+const OTHER_ID: &str = "slack:C0PM:1792618201.000001";
+const DRAFT: &str = "billing: shipped export.\ntooling: fixed CI.";
+const SENT: &str = "billing: shipped export. In draft";
+const EDIT: &str = "billing: shipped export. In draft; shared the runbook.";
+const MANUAL: &str = "billing: owner chose a separate final update.";
+static ENV: Mutex<()> = Mutex::new(());
+
+fn jsonl(rows: &[Value]) -> String {
+    rows.iter().map(|row| format!("{row}\n")).collect()
+}
+
+fn event(id: &str, actor: &str) -> Value {
+    json!({"id":id,"source":"slack","actor":actor,"channel":"team-updates","kind":"message",
+        "origin":"user","title":"Synthetic own message","at":"2026-10-21T17:30:00Z"})
+}
+
+#[test]
+fn a_receipt_binds_only_its_edit_and_a_manual_record_replaces_it() {
+    let _guard = ENV.lock().unwrap();
+    let home = Home::new(&[(
+        "settings.yaml",
+        "timezone: Etc/UTC\npm_slack: '#team-updates'\n",
+    )]);
+    let root = &home.data;
+    fs::remove_file(root.join(".plaintext")).unwrap();
+    drop(home.front(NOW));
+    std::env::set_var("CAREERBREW_EVENTS", "on");
+    let key = careerbrew_vault::synthetic::key_for_data(root, &home.base.join("backup.key"), true)
+        .unwrap();
+    let receipt = pm_learn::Receipt {
+        channel: "C0PM",
+        ts: "1792618200.000001",
+    };
+    pm_learn::remember(root, DAY, DRAFT, DRAFT).unwrap();
+    let path = pm_learn::receipt_relative(DAY);
+    let read = || pm_learn::pm_sent_text(root, DAY).unwrap().unwrap();
+    pm_learn::save_sent(root, DAY, SENT, Some(&receipt), &ProsePromises).unwrap();
+    let raw = fs::read(root.join(&path)).unwrap();
+    assert!(raw.starts_with(careerbrew_vault::MAGIC));
+    assert!(!String::from_utf8_lossy(&raw).contains(ID));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&careerbrew_vault::open(Some(&key), &raw).unwrap())
+            .unwrap(),
+        json!({"id":ID}),
+    );
+    let (code, out, err) = home.run(NOW, &["data", "show", &path]);
+    assert_eq!(code, 3, "{out}{err}");
+    assert!(!format!("{out}{err}").contains("C0PM"));
+    assert!(!format!("{out}{err}").contains(receipt.ts));
+
+    home.write(
+        "work/feed/events.jsonl",
+        &jsonl(&[event(ID, "me"), event(OTHER_ID, "me")]),
+    );
+    home.write(
+        "work/feed/originals.jsonl",
+        &jsonl(&[json!({"id":OTHER_ID,"text":EDIT})]),
+    );
+    assert_eq!(read(), SENT);
+
+    let matching = jsonl(&[json!({"id":ID,"text":EDIT})]);
+    home.write("work/feed/originals.jsonl", &matching);
+    assert_eq!(read(), EDIT);
+    assert!(pm_learn::learn_sent(root, DAY, &ProsePromises).unwrap());
+    home.write("work/feed/originals.jsonl", "");
+    assert_eq!(
+        read(),
+        EDIT,
+        "the saved fallback must keep the reconciled edit"
+    );
+    home.write("work/feed/originals.jsonl", &matching);
+    pm_learn::save_sent(root, DAY, MANUAL, None, &ProsePromises).unwrap();
+    assert!(!root.join(&path).exists());
+    assert_eq!(read(), MANUAL);
+
+    for invalid in [
+        json!(["not-a-receipt"]),
+        json!("not-a-receipt"),
+        json!({"id":17}),
+        json!({"id":[ID]}),
+        json!({"id":"untrusted-id"}),
+    ] {
+        let bytes = careerbrew_vault::seal(&key, invalid.to_string().as_bytes()).unwrap();
+        fs::write(root.join(&path), &bytes).unwrap();
+        assert_eq!(read(), MANUAL);
+        pm_learn::learn_sent(root, DAY, &ProsePromises).unwrap();
+        assert_eq!(fs::read(root.join(&path)).unwrap(), bytes);
+    }
+    let events = fs::read_to_string(root.join("logs/events.jsonl")).unwrap();
+    assert!(events
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .any(|row| {
+            row["event"] == "day.source.error"
+                && row["source_kind"] == "pm-receipt"
+                && row["error"] == "InvalidReceipt"
+                && row["story"] == "us-59"
+        }));
+}
+
+#[test]
+fn a_pm_direct_message_needs_exact_retained_recipient_metadata() {
+    let _guard = ENV.lock().unwrap();
+    let home = Home::new(&[("settings.yaml", "timezone: Etc/UTC\npm_slack: U0ALEX\n")]);
+    drop(home.front(NOW));
+    pm_learn::remember(&home.data, DAY, DRAFT, DRAFT).unwrap();
+    for (actor, channel, matched) in [
+        (
+            "me",
+            json!({"id":"D0ALEX","name":"U0ALEX","is_im":true}),
+            true,
+        ),
+        (
+            "me",
+            json!({"id":"D0PAT","name":"U0PAT","is_im":true}),
+            false,
+        ),
+        (
+            "other",
+            json!({"id":"D0ALEX","name":"U0ALEX","is_im":true}),
+            false,
+        ),
+        (
+            "me",
+            json!({"id":"G0TEAM","name":"U0ALEX","is_im":true,"is_mpim":true}),
+            false,
+        ),
+        ("me", json!({"id":"D0ALEX","is_im":true}), false),
+        (
+            "me",
+            json!({"id":"D0ALEX","name":"U0ALEX","is_im":"false"}),
+            false,
+        ),
+        (
+            "me",
+            json!({"id":"D0ALEX","name":"U0ALEX","is_im":1}),
+            false,
+        ),
+        (
+            "me",
+            json!({"id":"D0ALEX","name":"U0ALEX","is_im":true,"is_mpim":"false"}),
+            false,
+        ),
+        (
+            "me",
+            json!({"id":"D0ALEX","name":"U0ALEX","is_im":true,"is_mpim":""}),
+            false,
+        ),
+    ] {
+        home.write("work/feed/events.jsonl", &jsonl(&[event(ID, actor)]));
+        home.write(
+            "work/feed/originals.jsonl",
+            &jsonl(&[json!({"id":ID,"text":SENT,"original":{"channel":channel}})]),
+        );
+        assert_eq!(
+            pm_learn::pm_sent_text(&home.data, DAY).unwrap().as_deref(),
+            matched.then_some(SENT),
+            "{actor}: {channel}",
+        );
+    }
+}
+
+#[test]
+fn edits_of_one_sent_day_do_not_count_as_two_days() {
+    let _guard = ENV.lock().unwrap();
+    let home = Home::new(&[]);
+    drop(home.front(NOW));
+    let other = "2026-10-20";
+    for day in [DAY, other] {
+        pm_learn::remember(&home.data, day, DRAFT, DRAFT).unwrap();
+    }
+    pm_learn::save_sent(&home.data, DAY, DRAFT, None, &ProsePromises).unwrap();
+    assert!(!pm_learn::learn_sent(&home.data, DAY, &ProsePromises).unwrap());
+    assert!(!home.data.join(pm_learn::HISTORY).exists());
+    for body in [SENT, EDIT] {
+        pm_learn::save_sent(&home.data, DAY, body, None, &ProsePromises).unwrap();
+        assert!(pm_learn::learn_sent(&home.data, DAY, &ProsePromises).unwrap());
+        assert_eq!(pm_learn::rules(&home.data, None).unwrap()["cut"], json!([]));
+    }
+    pm_learn::save_sent(&home.data, other, SENT, None, &ProsePromises).unwrap();
+    assert!(pm_learn::learn_sent(&home.data, other, &ProsePromises).unwrap());
+    assert_eq!(
+        pm_learn::rules(&home.data, None).unwrap()["cut"],
+        json!(["tooling"])
+    );
+}
+
+#[test]
+fn readers_and_learners_wait_for_the_complete_sent_pair() {
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    let _guard = ENV.lock().unwrap();
+    let home = Home::new(&[(
+        "settings.yaml",
+        "timezone: Etc/UTC\npm_slack: '#team-updates'\n",
+    )]);
+    drop(home.front(NOW));
+    let root = &home.data;
+    let receipt = pm_learn::Receipt {
+        channel: "C0PM",
+        ts: "1792618200.000001",
+    };
+    pm_learn::remember(root, DAY, DRAFT, DRAFT).unwrap();
+    pm_learn::save_sent(root, DAY, SENT, Some(&receipt), &ProsePromises).unwrap();
+    home.write("work/feed/events.jsonl", &jsonl(&[event(ID, "me")]));
+    home.write(
+        "work/feed/originals.jsonl",
+        &jsonl(&[json!({"id":ID,"text":EDIT})]),
+    );
+    assert_eq!(
+        pm_learn::pm_sent_text(root, DAY).unwrap().as_deref(),
+        Some(EDIT)
+    );
+
+    let held =
+        careerbrew_vault::lock::acquire_exact(&root.join("day/.pm-sent-2026-10-21.lock")).unwrap();
+    home.write(&pm_learn::sent_relative(DAY), &format!("{MANUAL}\n"));
+    let (ready, started) = mpsc::channel();
+    let (done, finished) = mpsc::channel();
+    let reader = {
+        let (root, ready, done) = (root.clone(), ready.clone(), done.clone());
+        std::thread::spawn(move || {
+            ready.send(()).unwrap();
+            done.send(pm_learn::pm_sent_text(&root, DAY).unwrap().unwrap())
+                .unwrap();
+        })
+    };
+    let learner = {
+        let root = root.clone();
+        std::thread::spawn(move || {
+            ready.send(()).unwrap();
+            pm_learn::learn_sent(&root, DAY, &ProsePromises).unwrap();
+            done.send("learned".to_owned()).unwrap();
+        })
+    };
+    for _ in 0..2 {
+        started.recv_timeout(Duration::from_secs(5)).unwrap();
+    }
+    let while_torn = finished.recv_timeout(Duration::from_millis(200));
+    pm_learn::save_sent_locked(root, DAY, MANUAL, None, &ProsePromises).unwrap();
+    drop(held);
+    assert_eq!(while_torn, Err(mpsc::RecvTimeoutError::Timeout));
+    let mut after = [
+        finished.recv_timeout(Duration::from_secs(5)).unwrap(),
+        finished.recv_timeout(Duration::from_secs(5)).unwrap(),
+    ];
+    after.sort();
+    assert_eq!(after, [MANUAL, "learned"]);
+    reader.join().unwrap();
+    learner.join().unwrap();
+    assert!(!root.join(pm_learn::receipt_relative(DAY)).exists());
+    assert_eq!(home.read(&pm_learn::sent_relative(DAY)).trim(), MANUAL);
+}
