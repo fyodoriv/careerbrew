@@ -556,15 +556,17 @@ fn native_refusals_carry_only_a_fixed_reason_to_the_local_table() {
     assert_eq!(case.events(), rows);
 }
 
-// A projects file makes Rust exec Python for checkup. The replacement
+// A project without `sources` makes Rust exec Python for checkup. The replacement
 // interpreter enters the real console again but stops at the CLI boundary.
 // Only Rust can set the delegation marker in this path.
 fn delegated_checkup(case: &Case) {
     let home = &case.0;
     fs::create_dir_all(home.data.join("work")).unwrap();
-    fs::write(home.data.join("work/projects.yaml"), "projects: {}\n").unwrap();
-    // A corporate checkup is one the native program leaves to Python.
-    fs::write(home.data.join("machine.yaml"), "role: corporate\n").unwrap();
+    fs::write(
+        home.data.join("work/projects.yaml"),
+        "projects: {alpha: {}}\n",
+    )
+    .unwrap();
     let interpreter = home.home.join("interpreter");
     fs::write(
         &interpreter,
