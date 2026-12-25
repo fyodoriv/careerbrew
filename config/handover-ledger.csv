@@ -755,3 +755,4 @@ checkup,"The refresh meets a web page that is no GitHub item, a memory source wh
 *,"A path in HOME, CAREERBREW_HOME or CAREERBREW_KEY_FILE has a doubled or trailing slash, so write it with single slashes.",crates/cbcli/src/routed.rs::plain_path,rare,refuse,
 work.focus;day.pm-grade;day.send,"A saved goal, calendar, project, task, evidence note, plan, day log or work-day record of these commands is damaged, or work focus has a level the ladder does not have, so Python stops on it or reads it another way.",crates/cbcli/src/steps/rust28c_inputs.rs::readable,state,port,#2073
 work.feed.cycle;work.feed.add,"The source name is not a short lowercase name, so pass one such as slack or jira.",crates/cbcli/src/steps/rust13.rs::run;crates/cbcli/src/steps/rust13.rs::feed_add,rare,refuse,
+start,A bare start in a home that holds a handoff from an earlier day.,crates/cbcli/src/steps/rust28a_start.rs::start,normal,port,#2232

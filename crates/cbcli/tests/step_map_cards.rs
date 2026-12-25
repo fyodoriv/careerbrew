@@ -73,7 +73,7 @@ fn failing_while_learning_is_not_a_lapse() {
         grade(&h, "c1", time, "again");
         time += Duration::minutes(1);
     }
-    step(&h, &["cards", "stats", "--json"]);
+    step(&h, &["cards", "stats"]);
 }
 
 #[test]
@@ -84,7 +84,7 @@ fn a_leech_is_suspended_and_unsuspend_gives_room() {
     grade(&h, "c1", time, "good");
     step(&h, &["cards", "unsuspend", "c1"]);
     graduate_and_lapse(&h, 1, time);
-    step(&h, &["cards", "stats", "--json"]);
+    step(&h, &["cards", "stats"]);
 }
 
 #[test]
@@ -107,7 +107,7 @@ fn today_is_the_local_day() {
     // 20:30 at UTC-4: the next day in UTC, the same day here.
     at(evening + Duration::hours(1));
     step(&h, &["cards", "next", "--json"]);
-    step(&h, &["cards", "stats", "--json"]);
+    step(&h, &["cards", "stats"]);
 }
 
 #[test]
@@ -116,7 +116,7 @@ fn the_streak_counts_yesterday_until_today_has_a_review() {
     let h = home("map-cards-streak", &[PLAIN, ONE_CARD]);
     grade(&h, "c1", start(), "good");
     at(start() + Duration::days(1));
-    step(&h, &["cards", "stats", "--json"]);
+    step(&h, &["cards", "stats"]);
 }
 
 #[test]
@@ -131,7 +131,7 @@ fn an_empty_careerbrew_home_is_an_error_not_the_real_data() {
     let said = [done.stdout, done.stderr].concat();
     let said = String::from_utf8_lossy(&said);
     assert!(!done.status.success(), "{said}");
-    assert!(said.contains("CAREERBREW_HOME is set but empty"), "{said}");
+    assert!(said.contains("set CAREERBREW_HOME"), "{said}");
 }
 
 /// A manifest that counts nothing, a job with no valid date and a job with no
@@ -171,7 +171,7 @@ fn a_damaged_notion_export_is_refused_unwritten() {
         if case == "no-counts" {
             std::fs::remove_file(bundle.join("stories.json")).unwrap();
         }
-        let args = ["import", "notion", bundle.to_str().unwrap()];
+        let args = ["import", "notion", "--dir", bundle.to_str().unwrap()];
         assert_refused_unwritten(&h, &args, case);
     }
 }
