@@ -2021,7 +2021,8 @@ fn changes_fetch_keeps_a_bad_proxy_that_every_page_bypasses() {
         ],
     });
     common::with_env(&mut home, "https_proxy", "http://proxy.example.com:port");
-    common::with_env(&mut home, "no_proxy", "stripe.com");
+    // Every domain of a source, and not the made-up `.invalid` one.
+    common::with_env(&mut home, "no_proxy", "com,io,org,dev,net,ai,co");
     common::assert_refused_unwritten(&home, &["changes", "--fetch"], "a bypassed bad proxy");
 }
 
