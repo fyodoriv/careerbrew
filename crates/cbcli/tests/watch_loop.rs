@@ -675,6 +675,8 @@ fn a_code_change_reloads_only_when_the_check_passes() {
         });
         assert_eq!(home.state()["pid"], pid);
         assert_eq!(home.state()["state"], "paused");
+        let reloads = home.state()["reloads"].as_u64().unwrap_or(0);
+        assert_eq!(reloads, u64::from(passes));
         assert!(home.python_starts().is_empty());
         // The process that answers now still obeys the state.
         let mut watcher = watcher;
@@ -685,6 +687,27 @@ fn a_code_change_reloads_only_when_the_check_passes() {
         });
         assert!(watcher.0.wait().unwrap().success());
     }
+}
+
+#[test]
+fn a_reload_signal_during_a_turn_is_not_lost() {
+    let home = held();
+    let code = home.dir.path().join("code");
+    fs::create_dir(&code).unwrap();
+    let mut cmd = home.command(&["__day-watch", "--interval=600"]);
+    cmd.env("CAREERBREW_CODE_DIR", &code)
+        .env("CAREERBREW_RELOAD_PRECHECK", "true")
+        .stdout(Stdio::null());
+    let watcher = Watcher(cmd.spawn().unwrap());
+    until("the Python turn", || home.python_starts().len() == 1);
+    watcher.signal("-USR2");
+    fs::remove_file(home.dir.path().join("hold")).unwrap();
+    // Without the signal the next pass would be 600 s away.
+    until("the reload", || {
+        home.events()
+            .iter()
+            .any(|event| event["event"] == "day.watch.reload" && event["status"] == "ok")
+    });
 }
 
 #[test]

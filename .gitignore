@@ -649,6 +649,7 @@ __pycache__/
 !/docs/plans/2026-11-05-rust-data-fault-schema.json
 !/docs/plans/2026-11-17-rust-embedded-sites.csv
 !/docs/plans/rust-inventory.d/
+!/docs/plans/rust-inventory.d/map-part-a2.csv
 !/docs/plans/rust-inventory.d/rust-27b-check-docs.csv
 !/docs/plans/rust-inventory.d/rust-27b-browser-test-receipts.csv
 !/docs/plans/rust-inventory.d/review-inventory-303.csv
@@ -771,6 +772,7 @@ __pycache__/
 !/crates/voice/tests/wrong_answers.rs
 !/crates/cbcli/tests/wrong_answers.rs
 !/crates/cbcli/tests/teach_flow.rs
+!/crates/cbcli/tests/map_vault_writers.rs
 !/crates/cbcli/tests/pinned_outputs.rs
 !/crates/cbcli/tests/port_*.rs
 !/crates/cbcli/tests/port_home/
