@@ -2930,6 +2930,7 @@ fn day_decide(
     // `cli.main` logs `day.accept` with `saves=inbox`
     // (`time_saved.COMMAND_ACTION`), which the shared row has no field for.
     let ms = started.elapsed().as_millis() as u64;
+    crate::events::ran();
     let _ = careerbrew_feed::emit(
         root,
         "cli.run",

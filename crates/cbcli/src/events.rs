@@ -6,6 +6,7 @@
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 pub use careerbrew_vault::events::project_version as version;
 
@@ -146,8 +147,23 @@ pub fn python_name(command: &str) -> &str {
     }
 }
 
+static RAN: AtomicBool = AtomicBool::new(false);
+
+/// Notes that this run reached the point where `cli.main` writes its
+/// `cli.run` row: Python makes the daily telemetry send right after it.
+/// Call it beside every `cli.run` row that `emit_command` does not write.
+pub fn ran() {
+    RAN.store(true, Ordering::Relaxed);
+}
+
+/// True once a `cli.run` row was due, with events on or off.
+pub fn did_run() -> bool {
+    RAN.load(Ordering::Relaxed)
+}
+
 /// `emit` for a routed command (`crate::routed`).
 pub fn emit_command(caps: &Caps, command: &str, ok: bool, ms: u64) {
+    ran();
     if !caps.events_on {
         return;
     }
