@@ -276,6 +276,8 @@ pub struct State {
     /// wrote `web.view`. Server-instance scope: it lives and dies with this
     /// `State`, like the Python handler's module set in its own process.
     pub views_seen: Mutex<HashSet<(String, String)>>,
+    /// Set by the server a start launches: see `forwarding_team_homes`.
+    team_homes_forward: bool,
 }
 
 /// `telemetry.VIEW_ROUTES`: the web app's views by route name.
@@ -488,6 +490,7 @@ impl State {
             backend: Arc::new(AtomicU16::new(0)),
             on_demand: OnceLock::new(),
             views_seen: Mutex::new(HashSet::new()),
+            team_homes_forward: false,
         }
     }
 
@@ -943,11 +946,21 @@ impl State {
         });
     }
 
+    /// The Rust server now also serves team homes (#1952). Not every view reads
+    /// team defaults yet (#1979), so there each ported route goes to the handler.
+    pub fn forwarding_team_homes(mut self) -> Self {
+        self.team_homes_forward = true;
+        self
+    }
+
     /// Team settings put defaults under the saved ones, which not every native
     /// view reads: the Python handler answers the ported routes of such a home
     /// (#1952). Asked per request, so a plugin installed meanwhile counts. The
     /// step that ported the route, to forward it.
     fn team_forward(&self, method: &str, path: &str) -> Option<&'static str> {
+        if !self.team_homes_forward {
+            return None;
+        }
         let Some(Ported(step)) = owner(method, path) else {
             return None;
         };
