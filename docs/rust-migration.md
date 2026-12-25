@@ -13937,3 +13937,9 @@ Where native differs from Python:
 - Outside work hours, with a damaged file and a project file, `day next` still goes to Python.
 - Some files that Python reads still go to Python, so two rows of `config/handover-ledger.csv` stay open:
   a damaged file that the command does not read, an inbox with items, an empty list as the goals or projects file, a plan step without a title, and a check list that cannot be read at `day end`.
+
+### The own Slack source in `GET /api/daylog` (#2243)
+
+The native route counted only the Slack sources of a plugin.
+It now counts `work/sources.yaml` and `work/connectors.yaml` too, as Python does.
+It reads them only for a Slack update, and hands over when it cannot read one then.

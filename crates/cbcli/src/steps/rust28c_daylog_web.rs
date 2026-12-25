@@ -213,7 +213,11 @@ fn run(dry: bool, remote_calendars: bool, preview: daylog::Preview) -> Option<St
         reg: &reg,
     };
     let vault = Context::from_env().ok()?;
-    let slack_source = plugin_slack_source(&ctx, &vault)?;
+    let plugin_slack = plugin_slack_source(&ctx, &vault)?;
+    // Python reads the user's own files only for a Slack update, so a file
+    // this port cannot read hands over only then.
+    let own = careerbrew_day::loader::own_source_rows(&vault.store(), &ctx.root);
+    let own_slack = own.map(|rows| rows.iter().any(|row| is_slack(row)));
     // The inbox and the kept days are read first: the save changes neither,
     // but for today's own log.
     let J::Obj(inbox) = careerbrew_web::day_views::inbox_get(&vault)? else {
@@ -237,6 +241,7 @@ fn run(dry: bool, remote_calendars: bool, preview: daylog::Preview) -> Option<St
     };
     let check = |saved: &daylog::Saved| {
         let workday = |date| daylog::is_workday(&saved.work_days, date);
+        let slack_source = saved.via == "slack" && (own_slack? || plugin_slack);
         let settings = pm_report::Settings {
             title: &saved.title,
             via: saved.via,
@@ -308,10 +313,15 @@ fn run(dry: bool, remote_calendars: bool, preview: daylog::Preview) -> Option<St
     Some(json::dumps(&J::Obj(body)))
 }
 
+fn is_slack(row: &[(Canon, Canon)]) -> bool {
+    let kind = careerbrew_day::loader::field(row, "kind");
+    matches!(kind, Some(Canon::Str(kind)) if kind == "slack")
+}
+
 /// A configured plugin Slack source affects the draft control. No connector
 /// runs here, and Outlook still uses the day planner's calendar preflight.
 fn plugin_slack_source(ctx: &Ctx, vault: &Context) -> Option<bool> {
-    use careerbrew_day::loader::{field, plugin_source_rows};
+    use careerbrew_day::loader::plugin_source_rows;
     use careerbrew_setup::plugins;
     if !ctx.plugins_present() {
         return Some(false);
@@ -328,6 +338,6 @@ fn plugin_slack_source(ctx: &Ctx, vault: &Context) -> Option<bool> {
     Some(
         plugin_source_rows(&vault.store(), &plugins)?
             .iter()
-            .any(|row| matches!(field(row, "kind"), Some(Canon::Str(kind)) if kind == "slack")),
+            .any(|row| is_slack(row)),
     )
 }
