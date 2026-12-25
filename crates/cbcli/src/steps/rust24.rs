@@ -478,6 +478,18 @@ pub(super) fn clock_safe(settings: &Pairs) -> bool {
     zone_safe(settings)
 }
 
+/// Resolves a pin with no zone as `calendar.now()` does, for the components
+/// that read only RFC 3339 (#1995). A pin with a zone, or none, stays.
+pub(super) fn pin_naive_clock(root: &Path) -> Option<()> {
+    let naive = careerbrew_vault::clock::text().is_some_and(|pin| {
+        careerbrew_vault::clock::parse(&pin).is_ok_and(|(_, offset)| offset.is_none())
+    });
+    if naive {
+        super::rust16::pin_clock(root)?;
+    }
+    Some(())
+}
+
 /// True when `calendar.local_tz()` cannot raise: a `timezone` setting that
 /// is empty or names a zone file `ZoneInfo` loads from the system folder.
 pub(super) fn zone_safe(settings: &Pairs) -> bool {
@@ -5941,6 +5953,7 @@ fn signals(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         };
         return signals_reset(ctx, &store, kind, source);
     }
+    pin_naive_clock(&ctx.root)?;
     let now = signal_now(&store);
     let counts = inbox_counts(&store, &ctx.root, now)?;
     let pm = pm_signals(&store, &ctx.root)?;
