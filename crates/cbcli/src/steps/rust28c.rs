@@ -86,7 +86,7 @@ pub(super) mod daylog;
 mod daylog_web;
 #[path = "rust28c_inputs.rs"]
 mod inputs;
-pub(super) use inputs::{goals_queue_reads, DayCommand};
+pub(super) use inputs::{goals_queue_reads, stray_mark, DayCommand};
 
 #[path = "rust28c_inbox_web.rs"]
 mod inbox_web;
