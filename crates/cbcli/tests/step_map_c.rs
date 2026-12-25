@@ -347,48 +347,17 @@ fn a_link_outside_the_allowed_hosts_is_a_reference() {
     };
     let files = [("settings.yaml", "timezone: Etc/UTC\n")];
     let mine = "5eeb1db2ef147d8520d3ad6568e8449baf56b5f7bf06a1aebf2c39ccf8bf59f8";
-    let agent = "e91b8efb5e8c2072a82aeffb5dd04d23334ac27d65f3e0ce52fdab3b667c0111";
     let case = |name: &str, script: &str, reads: &str, tree: &str| {
         let policy = format!("agent_reads: [{reads}]\n{HOSTS}");
         same(with(flow(name, &files, script), &policy, tree));
     };
     let off = format!(
-        "checkup
-         work project reference billing {sso} --off
+        "work project reference billing {sso} --off
          work project show billing"
     );
     case("101-mine", &script(sso, &off), "slack, gdocs", mine);
     case("101-allowed", &script(allowed, ""), "slack, gdocs", mine);
-    let again = "checkup\n work project show billing";
-    case("101-agent", &script(sso, again), "slack, gdocs, url", agent);
     run("101-no-policy", &files, &script(sso, ""));
-}
-
-#[test]
-fn an_agent_read_source_names_the_agent_step() {
-    let slack = "8f9e2628b0b800ae19a3c46e99113710f2763b46b103e7692f55c89c8adcd388";
-    let gdocs = "f9453c5acb91ffa9774395b60e6a365a05419e94f303f64b00105b74f01e8a48";
-    let chat = "@10-01
-        work project add billing
-        work project source billing chat C0SYNTH1
-        @10-20
-        checkup
-        work project show billing";
-    let policy = "agent_reads: [slack]\n";
-    same(with(flow("184-chat", &[], chat), policy, slack));
-    let doc = "@10-01
-        work project add billing
-        work project source billing doc $D/notes.md
-        @10-20
-        work project show billing
-        checkup
-        work project show billing";
-    let notes = [(
-        "notes.md",
-        "# Billing\n\n- decided: ship the export first\n",
-    )];
-    let policy = "agent_reads: [gdocs]\n";
-    same(with(flow("184-doc", &notes, doc), policy, gdocs));
 }
 
 #[test]
@@ -482,24 +451,6 @@ fn source_references_are_saved_in_one_form() {
         work project absorb billing '#C0123'
         work project show billing";
     run("309-absorb", &[], absorb);
-    let row = |kind: &str, reference: &str, extra: &str| {
-        format!("    - {{kind: {kind}, ref: '{reference}', checked_at: null, status: ''{extra}}}\n")
-    };
-    let mut old = "projects:\n  billing:\n    created_at: '2026-10-01T09:00:00+00:00'\n    \
-                   memory: ''\n    stale_after_days: 7\n    tasks: []\n    sources:\n"
-        .to_owned();
-    old += &row(
-        "tracker",
-        "https://jira.example.com/browse/PROJ-7",
-        ", reference: true",
-    );
-    old += &row("tracker", "PROJ-7", "");
-    old += &row("chat", "#C0123", "");
-    old += &row("chat", "C0123", "");
-    old += &row("repo", "https://github.com/acme/billing/tree/main/src", "");
-    old += &row("repo", "acme/billing", "");
-    let repair = "checkup\n work project show billing\n checkup";
-    run("309-repair", &[("work/projects.yaml", &old)], repair);
     let promise = "work promise add 'Send update' --link https://jira.example.com/browse/PROJ-7
         work promise list --json";
     run("309-promise", &[], promise);
@@ -549,14 +500,6 @@ fn projects_absorb_links_and_research() {
     same(online(business(flow("research-notes", &[], &notes))));
     // With no permission to read, only the reference and date are saved.
     same(online(flow("research-restricted", &[], &notes)));
-    let refresh = format!(
-        "{start}
-         work project source billing tracker PROJ-7
-         work project source billing url https://unknown-host.example.com/x
-         checkup
-         work project show billing"
-    );
-    same(online(business(flow("research-refresh", &[], &refresh))));
 }
 
 /// Only the session stores: the rest of `day start` checks the machine.
