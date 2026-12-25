@@ -81,13 +81,17 @@ fn connect(home: &Home, args: &[&str], lines: &str) -> (i32, String) {
     drop(command);
     master.write_all(lines.as_bytes()).unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);
-    while Instant::now() < deadline {
+    loop {
         // SAFETY: tcgetattr initializes the termios of the open terminal.
         let mut attrs = unsafe { std::mem::zeroed::<libc::termios>() };
         assert_eq!(unsafe { libc::tcgetattr(slave.as_raw_fd(), &mut attrs) }, 0);
         if attrs.c_lflag & libc::ECHO == 0 {
             master.write_all(format!("{TOKEN}\n").as_bytes()).unwrap();
             break;
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            panic!("no hidden token prompt");
         }
         std::thread::sleep(Duration::from_millis(10));
     }
@@ -136,8 +140,9 @@ fn a_typed_token_that_fails_the_check_is_not_saved() {
     let answers = home.base.join("http/api.github.com");
     std::fs::create_dir_all(&answers).unwrap();
     std::fs::write(answers.join("user.json"), r#"{"__status": 401}"#).unwrap();
-    let (code, out) = connect(&home, &["connect", "github"], "");
+    let (code, out) = connect(&home, &["connect", "github"], "synthetic-login\n");
     assert_eq!(code, 1, "{out}");
+    assert!(out.contains("2. user: "), "{out}");
     assert!(out.contains("FAIL  "), "{out}");
     assert!(!home.data.join("work/connectors.yaml").exists());
     assert!(!home.base.join("security.txt").exists());
