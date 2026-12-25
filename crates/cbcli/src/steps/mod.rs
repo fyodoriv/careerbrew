@@ -533,10 +533,32 @@ pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
         reg,
         reason: Default::default(),
     };
-    Some(
-        (step.run)(name, &parsed, &ctx)
-            .unwrap_or_else(|| refuse(name, ctx.reason.get().unwrap_or("handler"))),
-    )
+    let outcome = (step.run)(name, &parsed, &ctx);
+    assert_read(name, &parsed, outcome.as_ref().map(|out| out.code));
+    Some(outcome.unwrap_or_else(|| refuse(name, ctx.reason.get().unwrap_or("handler"))))
+}
+
+/// Stops a debug build when a handler left a typed argument unread (#1846).
+fn assert_read(name: &str, args: &crate::args::Parsed, code: Option<i32>) {
+    if cfg!(debug_assertions) {
+        let unread = crate::args::unread(args, code);
+        assert!(
+            unread.is_empty(),
+            "{name}: the native handler never read {unread:?} (#1846)"
+        );
+    }
+}
+
+#[cfg(test)]
+mod unread_tests {
+    #[test]
+    #[should_panic(expected = "indie.measure: the native handler never read")]
+    fn a_success_that_read_nothing_stops_the_run() {
+        let words = ["demo".to_owned(), "--remove-last".to_owned()];
+        let registry = crate::registry::Registry::load().unwrap();
+        let args = crate::args::parse(&registry, "indie.measure", &words).unwrap();
+        super::assert_read("indie.measure", &args, Some(0));
+    }
 }
 
 /// Whether a plugin run may send business text to `routes`. Each remote

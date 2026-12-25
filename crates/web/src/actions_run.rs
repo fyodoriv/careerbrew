@@ -358,6 +358,11 @@ fn argv_for(
                 }
             }
             None => {
+                // Python shlex-splits these into script arguments, flags
+                // included (#698).
+                if name == "ops.run" && arg_name == "args" {
+                    return Err(None);
+                }
                 if texts.iter().any(|t| t.starts_with('-')) {
                     return Err(refused(format!("{arg_name} cannot start with '-'")));
                 }
@@ -674,6 +679,64 @@ mod dispatch_contract {
             terminal >= 20 && confirm >= 33,
             "{terminal} terminal, {confirm} confirmation"
         );
+    }
+
+    #[test]
+    fn request_fields_are_checked_before_an_action_runs() {
+        let refusals = [
+            ("config.set", json!({}), "key is required for config.set"),
+            (
+                "config.set",
+                json!({"key": "--purge-data", "value": "1"}),
+                "key cannot start with '-'",
+            ),
+            (
+                "config.show",
+                json!({"nope": 1}),
+                "unknown field(s) ['nope'] for config.show",
+            ),
+            (
+                "machine.set",
+                json!({"role": "boss"}),
+                "role must be one of ['personal', 'corporate']",
+            ),
+            (
+                "plugin.add",
+                json!({"source": ["a", "b"]}),
+                "source takes one value",
+            ),
+            ("day.log", json!({"show": "yes"}), "show is on or off"),
+            (
+                "interview",
+                json!({"company": "acme", "level": "3;x"}),
+                "level must be a whole number",
+            ),
+        ];
+        for (name, values, message) in refusals {
+            assert_eq!(
+                post(
+                    &format!("/api/actions/{name}"),
+                    &json!({"values": values, "confirm": true})
+                ),
+                Some(Err((400, message.to_owned()))),
+                "{name}"
+            );
+        }
+        // Values the native reader cannot take go to Python, never to a
+        // refusal: a flag-like option text, and script arguments.
+        for (name, values) in [
+            ("day.send", json!({"text": "- shipped"})),
+            ("ops.run", json!({"script": "scan", "args": ["--dry-run"]})),
+        ] {
+            assert_eq!(
+                post(
+                    &format!("/api/actions/{name}"),
+                    &json!({"values": values, "confirm": true})
+                ),
+                None,
+                "{name}"
+            );
+        }
     }
 
     #[test]

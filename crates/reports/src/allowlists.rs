@@ -279,6 +279,7 @@ pub const VIEW_ROUTES: &[&str] = &[
     "agents",
     "cards",
     "checklist",
+    "checks",
     "daylog",
     "daylog.day",
     "drill",

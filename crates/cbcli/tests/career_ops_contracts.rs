@@ -27,6 +27,118 @@ fn both_guides_start_with_a_dry_run() {
     assert!(!doc.contains("does not re-filter"));
 }
 
+#[test]
+fn guides_and_manifest_keep_the_career_ops_promises() {
+    let manifest_text = include_str!("../../../config/career-ops.yaml");
+    let manifest = yaml_read(manifest_text).unwrap();
+    let doc = include_str!("../../../docs/career-ops.md");
+    let skill = include_str!("../../../skills/careerbrew-career-ops/SKILL.md");
+    let shortlist = include_str!("../../../skills/careerbrew-company-shortlist/SKILL.md");
+    let strategy = include_str!("../../../skills/careerbrew-switch-strategy/SKILL.md");
+    let stories = include_str!("../../../docs/user-stories.md");
+    let privacy = include_str!("../../../docs/privacy.md");
+
+    // The first run names the onboarding mode, between intake and the scan.
+    let at = |step: &str| doc.find(step).unwrap_or_else(|| panic!("{step}"));
+    assert!(at("ops mode intake") < at("ops mode onboarding"));
+    assert!(at("ops mode onboarding") < at("ops run scan`, then"));
+    for text in [doc, skill] {
+        assert!(text.contains("careerbrew ops mode onboarding"));
+        assert!(text.contains("<data root>/career-ops"));
+    }
+
+    // Both skills re-check postings, from a list inside the data root.
+    assert_eq!(manifest["features"]["script:liveness"]["via"], "run");
+    for text in [shortlist, strategy] {
+        assert!(text.contains("careerbrew ops run liveness"));
+    }
+    for (index, text) in [shortlist, strategy, doc, stories, privacy]
+        .into_iter()
+        .enumerate()
+    {
+        let list = "<data root>/career-ops/liveness-urls.txt";
+        assert!(text.contains(list), "guide {index}");
+        assert!(!text.contains("--file urls.txt"), "guide {index}");
+        assert!(
+            !text.contains("`urls.txt` in your current folder"),
+            "guide {index}"
+        );
+        assert!(
+            index > 2 || text.to_lowercase().contains("delete"),
+            "guide {index}"
+        );
+    }
+
+    // Features that post or change the checkout are never run.
+    for name in [
+        "script:star",
+        "script:manifesto",
+        "script:update",
+        "mode:update",
+    ] {
+        let feature = &manifest["features"][name];
+        assert_eq!(feature["via"], "skip", "{name}");
+        assert!(!feature["why"].as_str().unwrap().is_empty(), "{name}");
+    }
+
+    // No guide claims a pay floor check that no code does.
+    for text in [doc, skill, manifest_text] {
+        assert!(!text.contains("pay check reads it"));
+        assert!(text.contains("no code check"));
+    }
+    let extra = manifest["features"]["mode:oferta"]["extra"]
+        .as_str()
+        .unwrap();
+    assert!(extra.contains("agent") && extra.contains("no code check"));
+}
+
+#[test]
+fn drift_checks_the_pin_until_a_new_release_appears() {
+    let workflow = include_str!("../../../.github/workflows/career-ops-drift.yml");
+    for part in [
+        "schedule:",
+        "releases/latest",
+        "ops coverage",
+        "--label tasks.md",
+    ] {
+        assert!(workflow.contains(part), "{part}");
+    }
+    let manifest = yaml_read(include_str!("../../../config/career-ops.yaml")).unwrap();
+    let parsed = yaml_read(workflow).unwrap();
+    let script = parsed["jobs"]["drift"]["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|step| step["run"].as_str())
+        .find(|run| run.contains("releases/latest"))
+        .expect("the compare step");
+    let (compare, _) = script.split_once("export CAREERBREW_HOME").unwrap();
+    // Stub tools: `gh` names the newest release, `git` prints its arguments.
+    let fake = format!("gh() {{ echo \"$LATEST\"; }}\ngit() {{ echo \"$*\"; }}\n{compare}");
+    let tag = manifest["tag"].as_str().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    for (latest, want) in [
+        (tag, manifest["commit"].as_str().unwrap().to_owned()),
+        ("v99.0.0", "refs/tags/v99.0.0".to_owned()),
+    ] {
+        let done = Command::new("bash")
+            .args(["-euo", "pipefail", "-c", &fake])
+            .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
+            .env("RUNNER_TEMP", dir.path())
+            .env("LATEST", latest)
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "{latest}: {done:?}");
+        let out = String::from_utf8(done.stdout).unwrap();
+        let calls: Vec<&str> = out.lines().collect();
+        let [.., fetch, checkout] = calls.as_slice() else {
+            panic!("{out}");
+        };
+        assert!(fetch.contains(" fetch ") && fetch.ends_with(&want), "{out}");
+        assert!(checkout.contains(" checkout ") && checkout.ends_with(" FETCH_HEAD"));
+    }
+}
+
 use careerbrew_career::career_ops::{report_files, tracker_rows};
 use careerbrew_vault::{
     backup::{self, Role},

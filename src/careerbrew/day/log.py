@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import calendar, config, events, paths, store
-from ..work import feed, priorities, project_priority, projects, promises
+from ..work import feed, growth, priorities, project_priority, projects, promises
 from . import inbox, planner, results
 
 GROUPS = (("Shipped", {"commit", "pr", "github", "jira"}), ("Meetings", {"meeting"}), ("Notes", {"note"}), ("Other work", {"gdocs", "slack", "zoom", "outlook", "pagerduty", "feed", "external"}))
@@ -112,6 +112,7 @@ def build(day: date | None = None) -> dict[str, Any]:
     blocker_details = [{"task": t["id"], "title": t["title"], "due": str(t["due"]), "url": priorities.web_url(t), "project": of.get(t["id"], ""), "priority": _priority_of(t, of, ranked)} for t in overdue]
     risks = [f"{t['id']} {t['title']} is due {t['due']}" for t in open_tasks.values() if t.get("due") and day.isoformat() <= str(t["due"]) <= tomorrow.isoformat()]
     housekeeping = [f"{s['project']}: {s['kind']} {s['ref']} not read for {'ever' if s['age_days'] is None else str(s['age_days']) + ' days'}" for s in projects.stale_sources()[:5]]
+    housekeeping += [c["line"] for c in growth.due_checks(day)]
     questions = [i["text"] for i in inbox.open_items() if i["type"] == "question"]
     try:
         from ..work import focus

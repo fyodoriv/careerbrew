@@ -46,6 +46,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// day start in a plan home (`rust28b_day.rs`).
 fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if args.flag("force") && !args.flag("update_only") {
+        args.accept(&["fix"]); // The command stops here.
         return Some(Outcome {
             stdout: "error: --force requires --update-only (breaks US-102)\n".to_string(),
             stderr: String::new(),
