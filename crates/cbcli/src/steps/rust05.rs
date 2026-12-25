@@ -472,8 +472,9 @@ fn stored_settings(store: &Store) -> Option<Canon> {
 /// An installed plugin whose manifest or team file turned invalid: Python
 /// stops with this sentence, which names the plugin and the fix (#2128). It
 /// is checked before the redaction terms, which such a plugin makes
-/// unreadable. Python prints it unredacted too: it holds the plugin's name
-/// and fixed text, nothing from the file.
+/// unreadable. The sentence may quote the manifest, so it goes to stderr,
+/// where Python's traceback puts it; stdout stays empty. None also when only
+/// this reader cannot read a team file (a merge key): Python may read it.
 pub(super) fn broken_plugin(
     ctx: &Ctx,
     command: &str,
@@ -486,10 +487,18 @@ pub(super) fn broken_plugin(
     if !error.message.contains(" has an invalid manifest: ") {
         return None;
     }
+    for plugin in careerbrew_setup::plugins::installed_in(vault, false).ok()? {
+        let Some(team) = plugin.manifest["team_settings"].as_str() else {
+            continue;
+        };
+        if let Ok(text) = std::fs::read_to_string(plugin.root.join(team)) {
+            careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
+        }
+    }
     super::rust04::error_row(ctx, command, "pluginerror");
     Some(Outcome {
-        stdout: format!("error: {}\n", error.message),
-        stderr: String::new(),
+        stdout: String::new(),
+        stderr: format!("error: {}\n", error.message),
         code: 1,
         emit_event: false,
     })

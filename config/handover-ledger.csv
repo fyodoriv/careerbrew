@@ -299,6 +299,7 @@ signals,Signal output needing plugin visibility or a reset outside native handli
 secret.set,Interactive secret prompt,crates/cbcli/src/steps/rust04.rs::secret_set,normal,done,#1903
 settings.team,Supported team settings outside native layer reader,crates/cbcli/src/steps/rust07.rs::select_team,normal,done,#1903
 settings.team,"The settings or plugin lock cannot be read, so restore the affected file and its key before selecting a team.",crates/cbcli/src/steps/rust07.rs::select_team,state,refuse,
+config.show;settings.team,An installed plugin team file that the Rust YAML reader cannot read (merge keys or a syntax error).,crates/cbcli/src/steps/rust05.rs::broken_plugin,state,port,#2128
 config.show;config.set;config.unset;telemetry.off;data.show;data.set;settings.team;sync.import;sync.export,"Read or change supported home-relative files and structured settings, including profile forms and custom team or ladder resources outside the native readers.",crates/cbcli/src/steps/rust05.rs::config_show;crates/cbcli/src/steps/rust05.rs::editable_settings;crates/cbcli/src/steps/unowned.rs::data_show;crates/cbcli/src/steps/unowned.rs::data_set;crates/cbcli/src/steps/rust07.rs::select_team;crates/cbcli/src/steps/rust06.rs::import;crates/cbcli/src/steps/rust06.rs::export,normal,done,#1921
 data.set,"The profile uses anchors or a multiline value for an identity field, so change it with careerbrew data edit profile.yaml.",crates/cbcli/src/steps/unowned.rs::profile_update,rare,refuse,
 sync.import,"A ladder points outside its data or plugin folder, so place its file inside that folder before importing.",crates/cbcli/src/steps/machine_facts.rs::ladders,state,refuse,
@@ -652,11 +653,9 @@ checkup,"A stale source that the refresh would read, in a terminal or with an in
 checkup,A source reference that the refresh repairs or trims.,crates/cbcli/src/steps/rust28a_checkup.rs::projects_step,normal,port,#2129
 draft.fit,Fit a draft to its thread in a home in daily use (census home used).,crates/cbcli/src/steps/rust10.rs::draft_fit,normal,done,#1995
 learn.list,List the learn projects in a home in daily use (census home used).,crates/cbcli/src/steps/rust12.rs::list,normal,done,#1995
-learn.list,A project deck in the home that is damaged or has a shape that the app does not write.,crates/cbcli/src/steps/rust12.rs::list,state,done,#2116
-learn.list,"A file of a learn project is damaged, so restore the files under learn/<project> from a good backup, or move that folder out of learn.",crates/cbcli/src/steps/rust12.rs::list,state,refuse,
+learn.list,A project deck in the home that is damaged or has a shape that the app does not write.,crates/cbcli/src/steps/rust12.rs::list,state,port,#1995
 work.feed.transcript,Read a transcript into the feed in a home in daily use (census home used).,crates/cbcli/src/steps/rust13.rs::feed_transcript,normal,done,#1995
-work.feed.transcript,A saved feed input or a transcript that is damaged or has a shape that the app does not write.,crates/cbcli/src/steps/rust13.rs::feed_transcript,state,done,#2116
-work.feed.transcript,"The transcript, work/team.yaml or a work/feed file is damaged, so restore that file from a good backup and run work feed transcript again.",crates/cbcli/src/steps/rust13.rs::feed_transcript,state,refuse,
+work.feed.transcript,A saved feed input or a transcript that is damaged or has a shape that the app does not write.,crates/cbcli/src/steps/rust13.rs::feed_transcript,state,port,#1995
 work.live.status,Show the live feed in a home in daily use (census home used).,crates/cbcli/src/steps/rust14.rs::live_status,normal,done,#1995
 work.live.status,Show the live feed in a home that holds a saved live cycle (work/feed/direct-cycle.json).,crates/cbcli/src/steps/rust14.rs::live_status,normal,done,#2070
 GET /api/jobs/search,Read a saved job-switch date that is a number or has a compact or week form.,crates/career/src/center_switch.rs::day_of,state,port,#1835

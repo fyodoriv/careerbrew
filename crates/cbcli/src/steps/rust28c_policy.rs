@@ -441,7 +441,7 @@ fn outlook_device(
     }
     if !std::io::stdout().is_terminal() {
         // A marked test home signs in with a pipe, which Python does (#2150).
-        if ctx.owner_input() {
+        if ctx.test_owner() {
             return None;
         }
         args.accept(&["no_verify"]); // Nothing to verify.

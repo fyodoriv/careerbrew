@@ -13654,9 +13654,10 @@ A native `teach` read makes no `teach` folder, as in Python (#2152).
 
 ### Damaged files and the piped Outlook sign-in (#2116, #2128, #2150)
 
-`settings team` and `config show` name an installed plugin whose manifest or team file turned invalid, with the fix (#2128).
+`settings team` and `config show` name an installed plugin whose manifest or team file turned invalid, with the fix, on stderr (#2128).
+A team file that only Python's YAML reader can read, or that neither reads, is still handed over.
 `connect outlook` with piped output answers that the one-time code needs your own terminal (#2150).
-A damaged learn project file or feed input gets no silent repair: `learn list` and `work feed transcript` still hand it over, and the ledger marks it `refuse` with a sentence that names the file and the next step (#2116).
+The damaged inputs of `learn list` and `work feed transcript` are not ported; their ledger rows stay `port`.
 
 ### `jobs levels`: where native differs from Python
 
