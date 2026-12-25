@@ -127,6 +127,45 @@ describe("daily log panel", () => {
     clearCache();
   });
 
+  it("keeps a refused answer to copy after another view dismissed the question (issue #1877)", async () => {
+    clearCache();
+    const ask = { id: "impact-9", type: "question", kind: "impact", text: "What was the impact of: synthetic cache?", status: "open" };
+    let open = [ask];
+    let refuse = () => {};
+    const posts: string[] = [];
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        posts.push(String(url));
+        if (String(url).endsWith("/dismiss")) {
+          open = [];
+          return Promise.resolve(new Response(JSON.stringify({ ...view, inbox: [] }), { status: 200 }));
+        }
+        return new Promise<Response>((done) => { refuse = () => done(new Response(JSON.stringify({ error: "impact-9 is already dismissed" }), { status: 400 })); });
+      }
+      const out = String(url).endsWith("/api/inbox") ? { inbox: open } : { ...view, inbox: open };
+      return Promise.resolve(new Response(JSON.stringify(out), { status: 200 }));
+    }));
+    const first = within(render(<DayLogPanel />).container);
+    const second = within(render(<DayLogPanel />).container);
+    const field = await first.findByRole("textbox", { name: `Answer: ${ask.text}` });
+    fireEvent.change(field, { target: { value: "Cut the synthetic load time" } });
+    fireEvent.click(first.getByRole("button", { name: "Answer" }));
+    fireEvent.click(await second.findByRole("button", { name: "Skip" }));
+    act(() => { window.dispatchEvent(new Event("careerbrew:changed")); });
+    await waitFor(() => expect(first.queryByRole("textbox", { name: `Answer: ${ask.text}` })).toBeNull());
+    await act(async () => { refuse(); });
+    expect(await first.findByRole("textbox", { name: `Kept answer: ${ask.text}` })).toHaveValue("Cut the synthetic load time");
+    expect(first.getByRole("alert")).toHaveTextContent("impact-9 is already dismissed");
+    expect(second.queryByRole("textbox", { name: /Kept answer/ })).toBeNull();
+    const copied = clipboard(() => Promise.resolve());
+    fireEvent.click(first.getByRole("button", { name: "Copy answer" }));
+    expect(copied).toHaveBeenCalledWith("Cut the synthetic load time");
+    fireEvent.click(first.getByRole("button", { name: "Discard" }));
+    expect(first.queryByRole("textbox", { name: /Kept answer/ })).toBeNull();
+    expect(posts.map((url) => url.split("/api/inbox/")[1])).toEqual(["impact-9/answer", "impact-9/dismiss"]);
+    clearCache();
+  });
+
   it("sends the edited update to Slack by default", async () => {
     const posts: { url: string; body: string }[] = [];
     const slackView = { ...view, pm: { ...view.pm, via: "slack", to: "#billing-pm", slack_configured: true } };
