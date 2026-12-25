@@ -1,6 +1,6 @@
 //! The goal queue's rules (#1812): which goal drives, the goal day and what a
 //! goal must hold.
-use careerbrew_teacher::{goals, seams::Seams, Ctx};
+use careerbrew_teacher::{goals, interview::KnowledgeLoops, seams::Seams, Ctx};
 use chrono::NaiveDate;
 use serde_json::{json, Value};
 use std::{env, fs, path::Path, process::Command};
@@ -23,7 +23,11 @@ fn the_nearest_goal_drives_and_bad_goals_are_refused() {
     env::set_var("CAREERBREW_EVENTS", "off");
     env::set_var("CAREERBREW_NOW", "2026-10-19T09:00");
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let ctx = Ctx::from_env(&repo, Seams::synthetic(&repo).unwrap()).unwrap();
+    let mut seams = Seams::synthetic(&repo).unwrap();
+    // A company's loop comes from the public knowledge files.
+    let base = repo.join("knowledge");
+    seams.loops = Box::new(KnowledgeLoops { base });
+    let ctx = Ctx::from_env(&repo, seams).unwrap();
 
     let queue = [
         json!({"kind": "promotion", "title": "Promotion packet", "date": "2026-12-01"}),

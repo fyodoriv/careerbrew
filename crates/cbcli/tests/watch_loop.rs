@@ -1111,24 +1111,19 @@ fn a_turn_says_the_study_block_or_an_urgent_task_once_and_keeps_the_plan() {
     let urgent = "- {id: t002, title: Send a synthetic thank-you, impact: 5, urgency: 5, estimate_h: 0.5, due: '2026-12-03', status: open, source: user}\n";
     for (goals, later, said) in [(goal, "", "study:goal:"), ("queue: []\n", urgent, ":t002")] {
         let home = Home::new();
-        let at_nine = |args: &[&str]| {
-            let mut cmd = home.command(args);
-            let out = cmd
-                .env("CAREERBREW_NOW", "2026-12-03T09:00:00")
-                .output()
-                .unwrap();
+        let turn = || {
+            let mut cmd = home.command(&["__day-watch", "--interval=1", "--turns=1"]);
+            let at_nine = cmd.env("CAREERBREW_NOW", "2026-12-03T09:00:00");
+            let out = at_nine.output().unwrap();
             assert!(out.status.success(), "{out:?}");
         };
-        let turn = || at_nine(&["__day-watch", "--interval=1", "--turns=1"]);
         let read = |name: &str| fs::read_to_string(home.data().join(name)).unwrap_or_default();
-        home.write(
-            "day/watch.json",
-            r#"{"state":"on","last_plan_day":"2026-12-03"}"#,
-        );
         home.write("goals.yaml", goals);
         home.write("work/tasks.yaml", &format!("tasks:\n{task}"));
-        at_nine(&["day", "plan"]);
+        // The first turn writes the plan. The urgent task comes after it.
+        turn();
         let plan = read("day/plan-2026-12-03.json");
+        assert!(!plan.is_empty());
         home.write("work/tasks.yaml", &format!("tasks:\n{task}{later}"));
         turn();
         let last = home.state()["last_suggestion"].clone();

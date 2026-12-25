@@ -438,8 +438,8 @@ fn follow_ups_and_spent_marks() {
     let started = ("jobs/search.json", "{\"started\": \"2026-11-02\"}");
     let home = Home::new(&[started]);
     let head = "| # | Date | Company | Role | Score | Status | PDF | Report | Notes |\n|---|---|---|---|---|---|---|---|---|\n";
-    let tracker = format!("{head}| 1 | 2026-11-10 | Northwind | Staff | 4.6/5 | Applied | x | - | a |\n| 2 | 2026-11-21 | ? | Staff | 4.6/5 | Applied | x | - | b |\n");
-    home.write("career-ops/data/applications.md", &tracker);
+    let first = "| 1 | 2026-11-10 | Northwind | Staff | 4.6/5 | Applied | x | - | a |\n";
+    home.write("career-ops/data/applications.md", &format!("{head}{first}"));
     home.write(
         "jobs/applications.jsonl",
         &stage("Contoso", "applied", "2026-12-07"),
@@ -454,6 +454,11 @@ fn follow_ups_and_spent_marks() {
         command("follow-up-contoso"),
         "careerbrew jobs log 'Contoso' target <stage>"
     );
+    // A row with no company is named by its number.
+    let unnamed = "| 2 | 2026-11-21 | ? | Staff | 4.6/5 | Applied | x | - | b |\n";
+    let tracker = format!("{head}{first}{unnamed}");
+    home.write("career-ops/data/applications.md", &tracker);
+    let got = center(&home, "2026-12-20T10:00:00");
     let live = &got["pipeline"]["live"];
     let companies = column(live, "company");
     assert!(companies.contains(&"? #2"), "{companies:?}");

@@ -213,6 +213,8 @@ fn an_owner_task_is_planned_at_once_and_the_log_names_the_agent_one() {
     let now = "2026-10-16T17:45:00"; // after work hours: both are Monday's
     let owner = [("CAREERBREW_TEST_OWNER", "1")];
     let home = Home::new(&[SETTINGS]);
+    // The switch counts only beside the fixture's empty marker.
+    std::fs::write(home.base.join(".data.careerbrew-test-owner"), "").unwrap();
     let task = ["work", "task", "Write the design doc", "--hours", "1"];
     let (code, out, err) = home.run_with(now, &owner, &task);
     assert_eq!(code, 0, "{out}{err}");

@@ -14,6 +14,16 @@ fn repo() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
+/// The library reads of this process need a data folder with no plugin.
+fn library() {
+    static EMPTY: std::sync::OnceLock<tempfile::TempDir> = std::sync::OnceLock::new();
+    EMPTY.get_or_init(|| {
+        let empty = tempfile::tempdir().unwrap();
+        std::env::set_var("CAREERBREW_HOME", empty.path());
+        empty
+    });
+}
+
 fn next(home: &Home) -> Value {
     home.json(NOW, &["drill", "next", "--json"])
 }
@@ -24,6 +34,7 @@ fn answer(home: &Home, id: &str, met: &str) {
 
 /// The criteria ids of an item's rubric, joined as `--met` takes them.
 fn all_met(home: &Home, id: &str) -> String {
+    library();
     let plugin = engine::resources(&home.data, &repo(), "rubrics").unwrap();
     let rubrics = engine::rubrics(&home.data, &repo(), &plugin).unwrap();
     let items = engine::items(&home.data, &repo(), &[]).unwrap();
@@ -36,6 +47,7 @@ fn all_met(home: &Home, id: &str) -> String {
 
 /// Grades every item whose topic `wanted` takes, but the ids in `but`.
 fn answer_all(home: &Home, wanted: impl Fn(&str) -> bool, but: &[&str]) {
+    library();
     for (id, item) in engine::items(&home.data, &repo(), &[]).unwrap() {
         if wanted(item["topic"].as_str().unwrap()) && !but.contains(&id.as_str()) {
             answer(home, &id, "");
@@ -53,6 +65,7 @@ fn readiness(home: &Home) -> f64 {
 fn next_shows_the_rubric_and_a_partial_answer_scores_its_share() {
     let home = Home::new(&[]);
     let item = next(&home);
+    library();
     let plugin = engine::resources(&home.data, &repo(), "rubrics").unwrap();
     let rubrics = engine::rubrics(&home.data, &repo(), &plugin).unwrap();
     let rubric = &rubrics[item["rubric"].as_str().unwrap()];
@@ -103,6 +116,7 @@ fn staff_readiness_shows_in_progress_and_staff_drills_start_early() {
 #[test]
 fn ties_break_by_id_and_ai_drills_need_the_ai_goal() {
     let home = Home::new(&[]);
+    library();
     let items = engine::items(&home.data, &repo(), &[]).unwrap();
     let first = items
         .iter()
