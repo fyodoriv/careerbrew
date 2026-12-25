@@ -272,6 +272,118 @@ fn deck_shape(path: &Path) -> Option<()> {
     Some(())
 }
 
+/// What Python expects in a saved file.
+#[derive(Clone, Copy)]
+pub(super) enum Kind {
+    /// A YAML mapping, or an empty value.
+    Mapping,
+    /// A JSON object, or an empty value.
+    Object,
+    /// One JSON object on each line.
+    Lines,
+}
+
+/// The exit code, the event class and the problem of a file that Python
+/// surely stops on. Ok(None): nothing wrong that this reader can prove.
+/// Err: it cannot tell, so the command is handed over.
+type Damage = Result<Option<(i32, &'static str, &'static str)>, ()>;
+
+fn damage(store: &careerbrew_vault::store::Store, path: &Path, kind: Kind) -> Damage {
+    use super::rust13::{python_json, python_splits_alike, PyJson};
+    if path.is_dir() {
+        return Ok(Some((1, "isadirectoryerror", "is a folder, not a file")));
+    }
+    let Some(text) = store.read_text(path, None, false).map_err(drop)? else {
+        return Ok(None);
+    };
+    let filled = |value: &serde_json::Value| match value {
+        serde_json::Value::Null | serde_json::Value::Bool(false) => false,
+        serde_json::Value::String(text) => !text.is_empty(),
+        serde_json::Value::Array(items) => !items.is_empty(),
+        _ => value.as_f64() != Some(0.0),
+    };
+    let json = |text: &str| match python_json(text) {
+        PyJson::Rejects => Ok(None),
+        PyJson::Reads => serde_json::from_str::<serde_json::Value>(text)
+            .map(Some)
+            .map_err(drop),
+        PyJson::Unknown => Err(()),
+    };
+    match kind {
+        // Another YAML reader may read what this one cannot, such as a merge key.
+        Kind::Mapping => Ok(match careerbrew_vault::json_yaml::yaml_read(&text) {
+            Ok(Canon::Str(value)) if !value.is_empty() => {
+                Some((1, "attributeerror", "does not hold a mapping"))
+            }
+            Ok(Canon::List(items)) if !items.is_empty() => {
+                Some((1, "attributeerror", "does not hold a mapping"))
+            }
+            Ok(_) => None,
+            Err(_) => return Err(()),
+        }),
+        Kind::Object if text.trim().is_empty() => Err(()),
+        Kind::Object => Ok(match json(&text)? {
+            None => Some((2, "jsondecodeerror", "is not valid JSON")),
+            Some(value) if !value.is_object() && filled(&value) => {
+                Some((1, "attributeerror", "does not hold a JSON object"))
+            }
+            Some(_) => None,
+        }),
+        Kind::Lines => {
+            if !python_splits_alike(&text) {
+                return Err(());
+            }
+            // Python parses every line before it reads any of them.
+            let mut other = false;
+            for line in text.lines().filter(|line| !line.trim().is_empty()) {
+                match json(line)? {
+                    None => {
+                        let problem = "has a line that is not valid JSON";
+                        return Ok(Some((2, "jsondecodeerror", problem)));
+                    }
+                    Some(value) => other |= !value.is_object(),
+                }
+            }
+            Ok(other.then_some((1, "typeerror", "has a line that is not a JSON object")))
+        }
+    }
+}
+
+/// Name the first of these files that Python stops on, before any write, with
+/// Python's exit code: a handled error prints to stdout, a crash to stderr.
+pub(super) fn refuse_damaged(
+    ctx: &Ctx,
+    command: &str,
+    files: &[(&str, Kind)],
+    fix: &str,
+) -> Option<Outcome> {
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    if vault.root != ctx.root {
+        return None;
+    }
+    let store = vault.store();
+    for &(file, kind) in files {
+        let Some((code, class, problem)) = damage(&store, &ctx.root.join(file), kind).ok()? else {
+            continue;
+        };
+        let line = format!("error: {file} {problem} (fix: {fix})");
+        let line = super::say_text(&line, &ctx.say_terms()?);
+        super::rust04::error_row(ctx, command, class);
+        let (stdout, stderr) = if code == 2 {
+            (line, String::new())
+        } else {
+            (String::new(), line)
+        };
+        return Some(Outcome {
+            stdout,
+            stderr,
+            code,
+            emit_event: false,
+        });
+    }
+    None
+}
+
 fn list(ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
     let base = root.join("learn");
@@ -299,8 +411,19 @@ fn list(ctx: &Ctx) -> Option<Outcome> {
             return None;
         }
     }
-    if !names.iter().all(|name| project_ok(root, name)) {
-        return None;
+    names.sort();
+    if let Some(name) = names.iter().find(|name| !project_ok(root, name)) {
+        // The order `status` reads them in.
+        let files = [
+            ("concepts.yaml", Kind::Mapping),
+            ("model.json", Kind::Object),
+            ("log.jsonl", Kind::Lines),
+            ("manifest.json", Kind::Object),
+        ]
+        .map(|(file, kind)| (format!("learn/{name}/{file}"), kind));
+        let files = files.each_ref().map(|(file, kind)| (file.as_str(), *kind));
+        let fix = format!("restore it from a good backup, or move learn/{name} aside");
+        return refuse_damaged(ctx, "learn", &files, &fix);
     }
     let out = careerbrew_learn::cli::learn_list(root).ok()?;
     if out.exit != 0 {
