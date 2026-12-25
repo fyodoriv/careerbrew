@@ -1063,7 +1063,9 @@ fn run_of(
     let ci = workflow(CI);
     let jobs = &ci["jobs"];
     let pull = draft.map_or(json!({}), |d| json!({"draft": d}));
-    let readiness = if event == "pull_request" {
+    let event_context = json!({"github": {"event_name": event, "event": {"pull_request": pull}}});
+    let ready = truthy(&expr(text(&jobs["readiness"]["if"]), &event_context));
+    let readiness = if ready {
         json!({"result": "success", "outputs": {"docs_only": "false", "web_only": "false"}})
     } else {
         json!({"result": "skipped"})
@@ -1078,6 +1080,9 @@ fn run_of(
     });
     let holds = |node: &Yaml, context: &Value| truthy(&expr(text(node), context));
     let mut started = BTreeSet::new();
+    if ready {
+        started.insert("readiness".to_owned());
+    }
     for name in ["quick", "restic", "record-steps", "proof"] {
         if holds(&jobs[name]["if"], &context) {
             started.insert(name.to_owned());
@@ -1149,10 +1154,20 @@ fn a_draft_runs_only_the_quick_job_and_cannot_report_the_required_check() {
 fn ready_for_review_starts_the_whole_gate() {
     assert!(words(&workflow(CI)["on"]["pull_request"]["types"])
         .contains(&"ready_for_review".to_owned()));
+    let (mut jobs, check) = whole_gate();
+    jobs.insert("readiness".to_owned());
     assert_eq!(
         run_of("pull_request", Some(false), None, None),
-        whole_gate()
+        (jobs, check)
     );
+}
+
+#[test]
+fn readiness_still_runs_for_main_and_by_hand() {
+    let on = triggers(&workflow("public-readiness.yml"));
+    for event in ["push", "workflow_dispatch", "workflow_call"] {
+        assert!(on.contains(event), "{event}");
+    }
 }
 
 #[test]

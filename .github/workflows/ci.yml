@@ -119,8 +119,9 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # Not on a draft (#2310): `ready_for_review` starts it with the whole gate.
   readiness:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     uses: ./.github/workflows/public-readiness.yml
 
   # A draft's one quick job. It never satisfies the required check.
