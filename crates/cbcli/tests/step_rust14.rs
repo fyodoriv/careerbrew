@@ -3063,28 +3063,46 @@ fn live_cycle_publishes_a_matched_row_once_and_then_skips() {
             ),
         ],
     });
-    let inbox = home.data.join("tickets.json");
+    // Each observation restores the snapshot, so the fixtures go there.
+    let inbox = home._dir.path().join("tickets.json");
     std::fs::write(
         &inbox,
         r#"{"total":1,"tickets":[{"key":"SHOP-12","summary":"SHOP-12 moved to review","created":"2026-11-20T08:55:00Z","actor":"me","kind":"ticket","status":"In Review","url":"https://tickets.example.com/browse/SHOP-12"}]}"#,
     )
     .unwrap();
+    std::fs::File::open(&inbox)
+        .unwrap()
+        .set_times(
+            std::fs::FileTimes::new().set_modified(
+                std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_795_165_140),
+            ),
+        )
+        .unwrap();
     std::fs::write(
-        home.data.join("work/live-sources.yaml"),
+        home._dir.path().join("snap/data/work/live-sources.yaml"),
         format!(
             "sources:\n- name: tickets\n  kind: tickets\n  adapter: file\n  inbox: {}\n",
             inbox.display()
         ),
     )
     .unwrap();
-    for line in [
-        "standup: 1 rows published (match)",
-        "standup: skipped, fresh",
-    ] {
-        let got = observe_tty(&home, &["work", "live", "cycle"], &Side::Native);
-        assert!(got.stdout.contains(line), "{line}: {got:?}");
+    let args = ["work", "live", "cycle"];
+    let published_at = || {
         let state = std::fs::read_to_string(home.data.join("work/live/state.json")).unwrap();
         let state: serde_json::Value = serde_json::from_str(&state).unwrap();
-        assert_eq!(state["standup_at"], "2026-11-20T09:00:00+00:00", "{state}");
-    }
+        state["standup_at"].clone()
+    };
+    let first = observe_tty(&home, &args, &Side::Native);
+    assert!(
+        first.stdout.contains("standup: 1 rows published (match)"),
+        "{first:?}"
+    );
+    assert_eq!(published_at(), "2026-11-20T09:00:00+00:00", "{first:?}");
+    // The second cycle keeps what the first one saved.
+    let second = observe_current(&home, &args, &Side::Native);
+    assert!(
+        second.stdout.contains("standup: skipped, fresh"),
+        "{second:?}"
+    );
+    assert_eq!(published_at(), "2026-11-20T09:00:00+00:00", "{second:?}");
 }
