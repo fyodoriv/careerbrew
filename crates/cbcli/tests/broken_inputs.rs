@@ -108,6 +108,12 @@ const CASES: &[Case] = &[
         only: "",
     },
     Case {
+        name: "day.inbox",
+        args: &["day", "inbox"],
+        files: &[],
+        only: "",
+    },
+    Case {
         name: "indie.run",
         args: &["indie", "run"],
         files: &[],
@@ -343,6 +349,7 @@ commands! {
     work_focus: "work.focus",
     day_pm_grade: "day.pm-grade",
     day_send: "day.send",
+    day_inbox: "day.inbox",
     indie_run: "indie.run",
     day_check: "day.check",
     changes: "changes",

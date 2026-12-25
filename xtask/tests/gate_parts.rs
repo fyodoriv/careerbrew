@@ -1455,10 +1455,7 @@ fn a_short_run_tests_only_the_named_programs() {
 
 #[test]
 fn a_whole_run_keeps_every_part_and_the_required_name() {
-    for (event, part) in [
-        ("workflow_dispatch", Some("all")),
-        ("push", None),
-    ] {
+    for (event, part) in [("workflow_dispatch", Some("all")), ("push", None)] {
         assert_eq!(run_of(event, None, part, None), whole_gate(), "{event}");
     }
 }
