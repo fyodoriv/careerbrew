@@ -113,7 +113,7 @@ reading user data. Built in from the first commit, not added later.
 | `notify.check` | a notification check (each watcher cycle, or `notify check`) | `status` (`sent`, `scheduled`, `not_sent`, `quiet`, `cap`, `batch`, `off`, `ok`: nothing new to pop up), `source_kind` (the notifier: `alerter`, `terminal-notifier`, `osascript`, `none`), `new`, `sent`, `batched`, `held`, `capped`; for detached alerter, `sent` means the presenter was scheduled, not that display was confirmed |
 | `notify.act` | the owner acted on a notification | `status` (`read`, `accept`, `dismiss`, `snooze`, `open`), `source_kind` (`popup`, `ui`, `cli`) |
 | `notify.remind` | a one-off reminder pop-up showed (the work day's wrap-up, US-106) | `status`, `source_kind` |
-| `notify.error` | the notifier failed, or a click came after the item was decided elsewhere | `source_kind`, `error`, `story` |
+| `notify.error` | the notifier failed, a click came after the item was decided elsewhere, or a clicked Open did not open the web app (`error`: `weblaunch`) | `source_kind`, `error`, `story` |
 | `metrics.weekly`, `metrics.weekly.skip` | the opt-in weekly metrics file was written, or one metric could not be measured | `status`, `items`, `source_kind`, `error` |
 | `day.pm.send` | the PM update was posted to Slack | `status`, `source_kind` |
 | `day.pm.draft` | the owner saved (or reset) the day's PM update; `status: refused` when a save or send named a PR or ticket key outside a link (issue #227) | `status`, `edited`, `unlinked` (count of lines) |
@@ -215,7 +215,7 @@ A line holds the command, the caller (`terminal`, `pipe`, `web`, `watcher`) and 
 Nothing sends it anywhere, and `CAREERBREW_EVENTS=off` stops it.
 
 Run `target/release/careerbrew-native __handovers` for the last 7 days, most frequent first.
-The Review view of the web app shows the same count with the 10 most frequent commands, on the Rust web server only (`web_server: native`).
+The Review view of the web app shows the same count with the 10 most frequent commands, on the Rust web server only (a home without team settings).
 `scripts/doctor.sh` prints the summary line.
 
 The count does not include these calls:

@@ -219,6 +219,32 @@ fn a_refusal_inside_the_check_writes_no_data() {
     assert_eq!(data_of(&root), before);
 }
 
+/// Records of other features do not make the web day log hand over (#1952).
+#[test]
+fn records_the_day_log_never_reads_do_not_hand_it_over() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let files = json!({
+        "settings.yaml": "timezone: America/New_York\n",
+        "career-ops/reports/001-sample.md": "sample\n",
+        "jobs/notion-board.json": "{}",
+        "library/notion/index.json": "{}",
+        "out/standup.html": "<p>sample</p>",
+        "prep/sample.json": "{}",
+        "review.jsonl": "{}\n",
+        "tutor/decks/sample.yaml": "cards: []\n",
+        "work/standup-notes.json": "{}",
+        "work/standup.json": "{}",
+    });
+    let (root, _) = home_of(&json!({ "files": files }), &base);
+    let out = native(&root, &base, "2026-11-05T09:30:00", &["__web-daylog"])
+        .env("CAREERBREW_ENCRYPT", "off")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(stored(&root, None, "day/log-2026-11-05.md").is_some());
+}
+
 #[test]
 fn the_web_child_exits_one_when_the_draft_saves_but_the_log_cannot() {
     let temp = tempfile::tempdir().unwrap();
@@ -357,6 +383,32 @@ fn housekeeping_keeps_the_first_five_unread_notes_in_file_order() {
     let pm = str_of(&view["pm"]["body"]);
     assert!(pm.contains("overdue: ship the export (due 2026-10-14)"));
     assert!(!pm.contains("not read"));
+}
+
+#[test]
+fn prep_gates_stay_out_of_the_plan_for_tomorrow_and_the_pm_update() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    // More work than one day holds, so tomorrow's plan has tasks of its own.
+    let tasks = (1..=10)
+        .map(|n| format!("- {{id: t{n:03}, title: Ship part {n}, impact: 4, estimate_h: 3}}\n"))
+        .collect::<String>();
+    let files = json!({
+        ".plaintext": "",
+        "settings.yaml": "timezone: Etc/UTC\n",
+        "work/tasks.yaml": format!("tasks:\n{tasks}"),
+        "work/projects.yaml": "projects:\n  demo: {kind: prep, event_on: '2026-11-03T16:00', sources: []}\n",
+    });
+    let (root, _) = home_of(&json!({"files": files}), &base);
+    let out = native(&root, &base, "2026-11-02T09:00:00", &["__web-daylog"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let view: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let planned = view["log"]["planned"].to_string();
+    assert!(planned.contains("Ship part"), "{planned}");
+    assert!(!planned.contains("Prep gate"), "{planned}");
+    assert!(!str_of(&view["pm"]["body"]).contains("Prep gate"));
 }
 
 #[test]

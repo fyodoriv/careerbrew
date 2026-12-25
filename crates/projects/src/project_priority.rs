@@ -13,7 +13,9 @@ const STANDARDS: &[&str] = &[
 ];
 
 pub fn entries(root: &Path) -> Result<Vec<Value>> {
-    let settings = read_yaml(root, "settings.yaml", json!({}))?;
+    let mut settings = read_yaml(root, "settings.yaml", json!({}))?;
+    careerbrew_setup::team_settings::under_saved(root, &mut settings)
+        .map_err(|_| ProjectError::value("cannot read the team settings"))?;
     let raw = field(&settings, "project_priority")
         .cloned()
         .unwrap_or_else(|| json!([]));

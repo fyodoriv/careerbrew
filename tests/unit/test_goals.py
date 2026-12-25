@@ -1,6 +1,8 @@
+from datetime import date
+
 import pytest
 
-from careerbrew import cli, goals, machine
+from careerbrew import cli, goals, machine, paths, store
 
 
 def _today_tasks(plan):
@@ -53,8 +55,6 @@ def test_long_term_goals_are_the_owners_list(home):
 
 
 def test_goal_day_is_light_review_and_corporate_machines_get_no_job_hunt_study(home, monkeypatch):
-    from datetime import date
-
     goals.set_upcoming({"kind": "interview", "title": "Onsite", "company": "Datadog", "date": "2026-10-19"})
     [b] = goals.study_blocks(date(2026, 10, 19))
     assert b["id"] == "goal:review"
@@ -70,8 +70,6 @@ def test_interview_goal_focus_follows_the_company_loop(home):
 
 
 def test_any_upcoming_goal_can_change_and_the_nearest_drives_the_plan(home, monkeypatch):
-    from datetime import date
-
     monkeypatch.setenv("CAREERBREW_NOW", "2026-10-19T09:00")
     queue = [
         {"kind": "promotion", "title": "Promotion packet", "date": "2026-12-01"},
@@ -145,3 +143,13 @@ def test_owner_fixture_requires_both_switch_and_regular_marker(home, monkeypatch
     marker.touch()
     home.symlink_to(home.parent, target_is_directory=True)
     assert not cli._test_owner()
+
+
+def test_the_day_studies_first_until_the_plans_first_application_week(home):
+    goals.set_upcoming({"kind": "job-search", "title": "New job", "date": "2027-06-01"})
+    applies = ["goal:applications", "goal:exercise", "goal:cards"]
+    assert [b["id"] for b in goals.study_blocks(date(2027, 1, 5))] == applies, "no saved plan"
+    weeks = [{"week": 1, "date": "2027-01-04", "stage": "Study", "hours": 5}, {"week": 2, "date": "2027-01-18", "stage": "Warm-up", "hours": 5}]
+    store.write_json(paths.sub("out", "reports", "job-switch-2026-12-01.json"), {"version": 1, "weeks": weeks})
+    for day, blocks in ((date(2027, 1, 5), applies[1:]), (date(2027, 1, 18), applies), (date(2027, 1, 26), applies)):
+        assert [b["id"] for b in goals.study_blocks(day)] == blocks, day

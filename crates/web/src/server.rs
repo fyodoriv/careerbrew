@@ -946,6 +946,44 @@ impl State {
         });
     }
 
+    /// Keep the work views warm for the server a start launches, as Python's
+    /// warmer does (issue #142), so the first open answers from memory.
+    pub fn start_views_warmer(self: &Arc<Self>) {
+        self.response_cache.warmer_starts();
+        let state = Arc::downgrade(self);
+        std::thread::spawn(move || {
+            let mut last = None;
+            while let Some(state) = state.upgrade() {
+                state.warm_views(&mut last);
+                drop(state);
+                std::thread::sleep(crate::response_cache::POLL);
+            }
+        });
+    }
+
+    fn warm_views(&self, last: &mut Option<String>) {
+        let started = Instant::now();
+        let cache = &self.response_cache;
+        let Some((rebuilt, failed)) = cache.warm_views_if_changed(&self.ctx, &self.dist, last)
+        else {
+            return;
+        };
+        let views =
+            crate::response_cache::WARM_WRITERS.len() + crate::response_cache::WARM_READERS.len();
+        let status = if failed == 0 { "ok" } else { "fail" };
+        emit(
+            self.root(),
+            "web.warm",
+            vec![
+                ("status", Canon::Str(status.into())),
+                ("views", int(views as i64)),
+                ("rebuilt", int(rebuilt)),
+                ("failed", int(failed)),
+                ("ms", int(started.elapsed().as_millis() as i64)),
+            ],
+        );
+    }
+
     /// One request. `Forward` asks the caller to relay it to the Python handler.
     pub fn handle(&self, req: &Request, body: &[u8]) -> Outcome {
         let path = req.path().to_owned();
@@ -1012,17 +1050,7 @@ impl State {
                 match native {
                     Some(data) => {
                         self.api_read(t0, &path, false);
-                        // Python's response cache marks a cached view it rebuilt.
-                        let extra = if matches!(
-                            path.as_str(),
-                            "/api/agents" | "/api/actions" | "/api/jobs"
-                        ) || crate::work_views::cached(&path)
-                        {
-                            vec![("X-Careerbrew-Cache".to_owned(), "miss".to_owned())]
-                        } else {
-                            Vec::new()
-                        };
-                        Outcome::Answer(send_json(200, &data, &extra))
+                        Outcome::Answer(send_json(200, &data, &[]))
                     }
                     None => Outcome::Answer(send_json(404, &json::error("no such endpoint"), &[])),
                 }
@@ -1254,8 +1282,10 @@ fn open_with(entry: &str, url: &str) -> bool {
     use std::os::unix::process::CommandExt;
     let templated = entry.contains("%s");
     let mut words = if templated {
-        match shlex::split(entry) {
-            Some(words) => words,
+        // This crate starts a comment at `#`; Python's `shlex.split` keeps
+        // it. An environment value holds no NUL, so NUL stands in for it.
+        match shlex::split(&entry.replace('#', "\0")) {
+            Some(words) => words.iter().map(|word| word.replace('\0', "#")).collect(),
             None => return false,
         }
     } else {

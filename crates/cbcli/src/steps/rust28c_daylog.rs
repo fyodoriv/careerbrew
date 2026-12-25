@@ -237,6 +237,21 @@ fn cache_record(relative: &str) -> bool {
         .is_some_and(|key| key.len() == 24 && key.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
+/// Records that no part of the day log reads. They must not make the web day
+/// log hand the request over.
+fn unread_by_web_log(relative: &str) -> bool {
+    matches!(
+        relative,
+        "jobs/notion-board.json"
+            | "out/standup.html"
+            | "review.jsonl"
+            | "work/standup-notes.json"
+            | "work/standup.json"
+    ) || ["career-ops/", "library/", "prep/", "tutor/decks/"]
+        .iter()
+        .any(|folder| relative.starts_with(folder))
+}
+
 #[derive(Default)]
 pub(super) struct Preview {
     pub tasks: Option<Vec<Value>>,
@@ -305,6 +320,26 @@ pub(super) fn save_for_sending<T>(
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
     save(ctx, wall, View::Sending(Box::new(cfg)), also, check)
+}
+
+/// `daylog.save()` for the watcher's turn, which checks the files `also`
+/// accepts itself. With `write` off it only runs every refusal. None
+/// refuses before any write; Some(false) is a failed save.
+pub(in crate::steps) fn save_for_watch(
+    ctx: &Ctx,
+    wall: i64,
+    also: &dyn Fn(&str) -> bool,
+    write: bool,
+) -> Option<bool> {
+    let mut checked = false;
+    let saved = save(ctx, wall, View::Log(None), also, |_| {
+        checked = true;
+        write.then_some(())
+    });
+    match saved {
+        Some(saved) => Some(saved.is_some()),
+        None => (checked && !write).then_some(true),
+    }
 }
 
 pub(super) fn save_log(
@@ -429,7 +464,8 @@ fn save<T>(
                             | "jobs/chosen.json"
                             | "jobs/strategy.json"
                             | "out/strategy.md"
-                    )))
+                    )
+                    || unread_by_web_log(rel)))
             || (today.remote_calendars && matches!(rel, "work/sources.yaml" | "work/connectors.yaml" | "work/outlook-auth.json"))
             || also(rel)
             // The empty lists `careerbrew init` writes.

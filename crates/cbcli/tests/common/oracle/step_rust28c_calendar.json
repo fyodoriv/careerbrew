@@ -1399,8 +1399,8 @@
         ],
         "stdout": "plan for 2026-11-30: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:40-12:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n  calendar error ics: FileNotFoundError\n"
       },
-      "served": false,
-      "start": "ae8be5f9b3b39457db93199189e1d681c8df98fa36f68f7998372253eef3bc94"
+      "served": true,
+      "start": "7d2e0e98f9ccdbae2b9423a5f12f63e2b2fb9c526be2940d69489f57f7d0dcef"
     },
     "local_calendar_files_match_python#42": {
       "args": [
@@ -1427,8 +1427,8 @@
         ],
         "stdout": "next: Work on t001 now (510 min free).\nwhy: due 2026-12-02; closes promotion gap ; impact 5\n"
       },
-      "served": false,
-      "start": "1b80d9d089f2897a738464463527344813676ed68ad21df71d0b33aa7f087056"
+      "served": true,
+      "start": "be14f7523676b5bdde3c29343d18bfbc20d91a1b4bac9800672ca0e3cd34b69e"
     },
     "local_calendar_files_match_python#43": {
       "args": [
@@ -1463,8 +1463,8 @@
         ],
         "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": false,
-      "start": "b0b135674c5c7c7e63dd7fd04ec185f122306efd5e464749256edcb97b691341"
+      "served": true,
+      "start": "dc36dec63483f3063b73e10ffcc2370dfeb81a0173fbeae5a3c8bccc7a0c4080"
     },
     "local_calendar_files_match_python#44": {
       "args": [
@@ -1488,8 +1488,8 @@
         ],
         "stdout": "plan for 2026-11-30: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:40-12:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n  calendar error ics: FileNotFoundError\n"
       },
-      "served": false,
-      "start": "82283970c0224de2baf0c74b57d46833c658e4b658cd25cd5e98453984fa2861"
+      "served": true,
+      "start": "28a2f05a6b6a8c35b0f02f3adcfe1d242efb35ae7ae9c3dc2e9cfdd69db91ff7"
     },
     "local_calendar_files_match_python#45": {
       "args": [
@@ -1516,8 +1516,8 @@
         ],
         "stdout": "next: Work on t001 now (510 min free).\nwhy: due 2026-12-02; closes promotion gap ; impact 5\n"
       },
-      "served": false,
-      "start": "6e5e07a07b405fa0b870cbef834b4c996a7198a051a927aae02497759fe22dad"
+      "served": true,
+      "start": "09baffdbedfe634b8bd72e82a10a44fc90b77660c49e9ece617823cf62ee2c9f"
     },
     "local_calendar_files_match_python#46": {
       "args": [
@@ -1552,8 +1552,8 @@
         ],
         "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": false,
-      "start": "f6d916383c54a1927d2c6ad3f2fb07c8700b6be4c17af900c7b83b95c14948e1"
+      "served": true,
+      "start": "ee272e2705cd12020b481a657875391dfc9cadf07e4689f937c30ee2ecd29863"
     },
     "local_calendar_files_match_python#47": {
       "args": [
@@ -3028,5 +3028,5 @@
       "start": "d21c8b1e9930c13400be40dbe58b0aca19ac150a8a2b63a61bcb1aa3596777f4"
     }
   },
-  "revision": "afb7e2521e34af5455be8ce4c67edbfc6a34fa6a"
+  "revision": "b6665fb42587aa69a087f8030477b9df701f933d"
 }

@@ -451,6 +451,71 @@ fn start_asks_the_telemetry_question_as_python_does() {
     }
 }
 
+/// After a saved yes a terminal start stays native, asks nothing and stamps
+/// a yes that has no time, as Python does. Today's send try is already used,
+/// so neither side sends.
+#[test]
+fn a_start_on_a_terminal_after_a_yes_is_served() {
+    strict(NOW);
+    let args = ["start", "--no-watch", "--no-web", "--no-refresh"];
+    // A served `settings.yaml` holds the example's settings too.
+    let example = std::fs::read_to_string(repo().join("profile/examples/settings.yaml")).unwrap();
+    let settings = format!("{example}telemetry_consent: 'yes'\n");
+    for (id, state) in [
+        (
+            "start-yes-stamped",
+            "{\"last_attempt_day\": \"2026-11-30\", \"offset\": 0, \"telemetry_consent_time\": \"2026-11-01T09:00:00+00:00\"}",
+        ),
+        ("start-yes-plain", "{\"last_attempt_day\": \"2026-11-30\"}"),
+    ] {
+        let h = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: &[],
+        });
+        let data = h._dir.path().join("snap/data");
+        std::fs::create_dir_all(&data).unwrap();
+        let yes = ("settings.yaml", settings.as_str());
+        for (name, body) in [PLAIN, yes, ("telemetry.json", state)] {
+            std::fs::write(data.join(name), body).unwrap();
+        }
+        let venv = repo().join(".venv/bin/python");
+        let run = |native: bool| {
+            restore(&h);
+            let mut cmd = Command::new(&venv);
+            cmd.arg("-c").arg(ANSWER_PTY).arg("");
+            if native {
+                cmd.arg(BIN).args(args);
+            } else {
+                cmd.arg(&venv).args(["-m", "careerbrew"]).args(args);
+            }
+            base(&mut cmd, &h);
+            cmd.env_remove("DO_NOT_TRACK")
+                .env("CAREERBREW_POSTHOG_KEY", "phc_canary");
+            if native {
+                cmd.env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+            } else {
+                cmd.env("CAREERBREW_NATIVE", "off");
+            }
+            let out = cmd.output().unwrap();
+            let text = String::from_utf8_lossy(&out.stdout).into_owned();
+            assert_eq!(out.status.code(), Some(0), "{id} {native}: {text}");
+            assert!(!text.contains("careerbrew: share"), "{id}: {text}");
+            let saved = std::fs::read_to_string(h.data.join("telemetry.json")).unwrap();
+            let saved: serde_json::Value = serde_json::from_str(&saved).unwrap();
+            let mut saved = saved.as_object().unwrap().clone();
+            // A new stamp holds the clock and the log's length at that moment.
+            if id == "start-yes-plain" {
+                for name in ["telemetry_consent_time", "offset"] {
+                    assert!(saved.remove(name).is_some(), "{id} {native}: {name}");
+                }
+            }
+            saved
+        };
+        assert_eq!(run(true), run(false), "{id}");
+    }
+}
+
 /// `changes --fetch` with nothing to download is the plain check: the
 /// baseline, the answer and the saved snapshot match Python's.
 #[test]
@@ -938,4 +1003,26 @@ fn a_plugin_sink_stops_the_daily_send_before_it_writes() {
             );
         }
     }
+}
+
+/// Above 100 open items the list is cut, and a line counts the rest.
+#[test]
+fn day_inbox_over_a_hundred_open_items_matches_python() {
+    strict(NOW);
+    let mut tasks = String::from("tasks:\n");
+    // 105 suggestions on their own, then six alike ones that make a group.
+    for n in 1..=111 {
+        let why = if n > 105 { 0 } else { n };
+        // The form the app itself saves.
+        tasks.push_str(&format!(
+            "- id: t{n}\n  title: Synthetic task\n  status: proposed\n  source: agent\n  why: reason {why}\n"
+        ));
+    }
+    let tasks: &'static str = Box::leak(tasks.into_boxed_str());
+    let h = prepare_setup(&Setup {
+        id: "handover-inbox-over-100",
+        cli: &[],
+        files: Box::leak(Box::new([PLAIN, ZONE, ("work/tasks.yaml", tasks)])),
+    });
+    assert_same(&h, &["day", "inbox"], true, "day.inbox over 100");
 }

@@ -1206,11 +1206,19 @@ fn replay_failures_allow_cli_tests_and_fail_the_part_at_the_end() {
     assert!(guard.contains("CI=true scripts/step-oracle.sh replay 2>"));
     assert!(guard.contains("$status != 2") && guard.contains("CI replay requires --trace"));
     assert!(guard.contains("exit 1"));
-    for (step, command) in [
-        (&steps[rust], "scripts/step-oracle.sh replay --trace"),
-        (&steps[yaml], "scripts/yaml-oracle.sh replay"),
+    for (step, condition, command) in [
+        (
+            &steps[rust],
+            cli_only,
+            r#"scripts/step-oracle.sh replay --trace ${names[@]+"${names[@]}"}"#,
+        ),
+        (
+            &steps[yaml],
+            Some("inputs.rust_group == 'cli-nextest' && (inputs.suites == '' || contains(inputs.suites, 'pyyaml_emitter'))"),
+            "scripts/yaml-oracle.sh replay",
+        ),
     ] {
-        assert_eq!(step["if"].as_str(), cli_only);
+        assert_eq!(step["if"].as_str(), condition);
         assert_eq!(step["continue-on-error"].as_bool(), Some(true));
         assert!(text(&step["run"]).lines().any(|line| line == command));
     }
@@ -1218,6 +1226,70 @@ fn replay_failures_allow_cli_tests_and_fail_the_part_at_the_end() {
     assert!(steps[gate]["continue-on-error"].is_badvalue());
     assert!(ends_with_replay_check(steps));
     assert!(!ends_with_replay_check(&steps[..steps.len() - 1]));
+}
+
+#[test]
+fn only_a_native_cli_dispatch_can_be_short() {
+    let ci = workflow(CI);
+    let suites = text(&ci["jobs"]["linux-rust"]["with"]["suites"]);
+    for (part, named, expected) in [
+        (Some("native-cli"), "parity cli", "parity cli"),
+        (Some("native-cli"), "", ""),
+        (Some("native-cli"), "all", ""),
+        (Some("all"), "parity", ""),
+        (Some("xtask"), "parity", ""),
+        (None, "parity", ""),
+    ] {
+        let mut inputs = json!({"suites": named});
+        if let Some(part) = part {
+            inputs["part"] = json!(part);
+        }
+        let got = expr(suites, &json!({"inputs": inputs}));
+        assert_eq!(got.as_str(), Some(expected), "{part:?} {named}");
+    }
+    assert!(ci["jobs"]["linux"]["with"]["suites"].is_badvalue());
+}
+
+#[test]
+fn a_short_run_tests_only_the_named_programs() {
+    let (_temp, repo) = check_repo();
+    write(&repo.join("Cargo.toml"), "");
+    fs::copy(
+        root().join("scripts/native-suites.sh"),
+        repo.join("scripts/native-suites.sh"),
+    )
+    .unwrap();
+    fs::set_permissions(
+        repo.join("scripts/native-suites.sh"),
+        fs::Permissions::from_mode(0o755),
+    )
+    .unwrap();
+    fs::create_dir_all(repo.join("crates/cbcli/tests")).unwrap();
+    for name in ["parity", "cli"] {
+        write(&repo.join(format!("crates/cbcli/tests/{name}.rs")), "");
+    }
+    executable(
+        &repo.join("cargo"),
+        "#!/bin/sh\ncase \"$1\" in test|nextest) echo \"$*\" >> ran ;; esac\n",
+    );
+    for (named, passes) in [("parity cli", true), ("parity typo", false)] {
+        let _ = fs::remove_file(repo.join("ran"));
+        let status = gate_command(&repo)
+            .env("PATH", format!("{}:/usr/bin:/bin", repo.display()))
+            .env("CHECK_STEPS", "rust-test")
+            .env("CHECK_EVALS", "0")
+            .env("RUST_TEST_GROUP", "cli-nextest")
+            .env("NATIVE_SUITES", named)
+            .status()
+            .unwrap();
+        assert_eq!(status.success(), passes, "{named}");
+        let expected: &[&str] = if passes {
+            &["nextest run -p careerbrew-cli --no-fail-fast --test parity --test cli"]
+        } else {
+            &[]
+        };
+        assert_eq!(lines(&repo.join("ran")), expected, "{named}");
+    }
 }
 
 #[test]
@@ -1697,4 +1769,24 @@ fn a_shard_run_does_not_write_the_whole_suite_results() {
     let repo = e2e_repo(&STORIES);
     assert!(e2e(repo.path(), "1/2").status.success());
     assert!(!repo.path().join(".metrics/e2e-results.json").exists());
+}
+
+#[test]
+fn every_native_test_has_a_time_limit() {
+    // Issue #2022: one hanging test held a hosted slot until the job limit.
+    let text = fs::read_to_string(root().join(".config/nextest.toml")).unwrap();
+    let config: toml::Value = toml::from_str(&text).unwrap();
+    let profile = &config["profile"]["default"];
+    let minutes = |node: &toml::Value| {
+        let limit = &node["slow-timeout"];
+        assert_eq!(limit["period"].as_str(), Some("60s"));
+        limit["terminate-after"].as_integer().unwrap()
+    };
+    let default = minutes(profile);
+    assert!((1..=10).contains(&default), "default is {default} minutes");
+    for entry in profile["overrides"].as_array().unwrap() {
+        let longer = minutes(entry);
+        // A limit of 60 minutes or more is not a limit inside a 90-minute job.
+        assert!((default + 1..60).contains(&longer), "{longer} minutes");
+    }
 }

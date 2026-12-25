@@ -1424,6 +1424,15 @@ pub(super) struct TaskPlan {
 
 /// A standalone plan uses all work hours on a date other than today.
 pub(super) fn task_plan(ctx: &Ctx, date: Option<&str>) -> Option<TaskPlan> {
+    task_plan_with(ctx, date, &|_| false)
+}
+
+/// `task_plan` for a caller that checks the files `also` accepts itself.
+pub(super) fn task_plan_with(
+    ctx: &Ctx,
+    date: Option<&str>,
+    also: &dyn Fn(&str) -> bool,
+) -> Option<TaskPlan> {
     let titles = ctx.business_visibility()?;
     let readable = if titles {
         super::unowned::utf8_stdout() && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
@@ -1478,6 +1487,7 @@ pub(super) fn task_plan(ctx: &Ctx, date: Option<&str>) -> Option<TaskPlan> {
             || planner_records(rel)
             || output_terms_file(rel)
             || rel == format!("day/{0}.jsonl", clock.day)
+            || also(rel)
     })?;
     let planner = planner(ctx, &store, &clock, &home, cfg.inputs, false)?;
     let day = clock.day.0;
@@ -1517,7 +1527,18 @@ fn planner_records(relative: &str) -> bool {
             .is_some_and(|day| day.len() == 10 && plan::due_days(day, 0).is_some())
 }
 
+/// A suggestion the watcher may repeat: `planner.next_step`'s kind, task,
+/// title and words, and the row `log_suggestion` keeps.
+pub(super) struct Nudge {
+    pub(super) kind: &'static str,
+    pub(super) task: String,
+    pub(super) title: String,
+    pub(super) text: String,
+    pub(super) row: Option<Canon>,
+}
+
 struct NextHint {
+    kind: &'static str,
     text: String,
     title: String,
     why: &'static str,
@@ -1542,6 +1563,7 @@ fn next_without_task(
     });
     if shipped && !results.iter().any(|row| row["kind"] == "note") {
         return Some(NextHint {
+            kind: "log",
             text: "You shipped work today with no note yet: record the impact with `careerbrew work note`.".into(),
             title: String::new(),
             why: "Shipped work with no note is evidence your promotion case will miss.",
@@ -1593,6 +1615,7 @@ fn next_without_task(
                 "Read and respond to this ask"
             };
             return Some(NextHint {
+                kind: "feed",
                 text: format!("{action} ({minutes} min)."),
                 title: if show { title } else { String::new() },
                 why: "Next step from your plan and calendar.",
@@ -1600,6 +1623,7 @@ fn next_without_task(
         }
     }
     Some(NextHint {
+        kind: "small",
         text: format!("{window} min free and nothing fits: review a PR or clear your inbox."),
         title: String::new(),
         why:
@@ -1608,6 +1632,35 @@ fn next_without_task(
 }
 
 pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
+    let (outcome, nudge) = next_step(ctx, &|_| false, true)?;
+    if let Some(row) = nudge.and_then(|nudge| nudge.row) {
+        let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+        if context
+            .store()
+            .append_jsonl(&ctx.root.join("day/suggestions.jsonl"), &[row])
+            .is_err()
+        {
+            return suggestion_failed();
+        }
+    }
+    Some(outcome)
+}
+
+fn suggestion_failed() -> Option<Outcome> {
+    Some(super::rust16::out(
+        "error: could not save the suggestion (breaks US-24)\n".into(),
+        1,
+    ))
+}
+
+/// `planner.next_step` with the plan it saves, as `day next` words it, and
+/// the suggestion it found. `also`: files the caller checks itself. With
+/// `write` off it only checks that this run can serve the home.
+pub(super) fn next_step(
+    ctx: &Ctx,
+    also: &dyn Fn(&str) -> bool,
+    write: bool,
+) -> Option<(Outcome, Option<Nudge>)> {
     let show = ctx.business_visibility()?;
     if (show && !super::unowned::utf8_stdout())
         || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some()
@@ -1646,41 +1699,49 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
             )
             || planner_records(rel)
             || output_terms_file(rel)
+            || also(rel)
     })?;
     let (planner, sources) = planner_with_sources(ctx, &store, &today, &home, cfg.inputs, false)?;
     let parts = focus_parts(&ctx.root, &planner, &today, &home)?;
     let warnings =
         daylog::stale_warnings(sources.as_ref(), careerbrew_teacher::now_local(&ctx.root))?;
     let report = |line: String| super::rust16::out(warnings + &line, 0);
-    let noted = || calendar_errors_on(ctx, &planner.inputs.calendar, [today.day.0]);
+    let noted = || {
+        if write {
+            calendar_errors_on(ctx, &planner.inputs.calendar, [today.day.0]);
+        }
+    };
     let window = match planner.moment(today.day.0, today.now) {
         plan::Moment::Meeting => {
             noted();
             let line = "next: You are in a meeting. Afterwards, log any decision with `careerbrew work note`.\n";
-            return Some(report(line.into()));
+            return Some((report(line.into()), None));
         }
         plan::Moment::Prepare(minutes) => {
             noted();
-            let line = format!(
-                "next: Meeting in {minutes} min: skim its agenda and write one question.\n"
-            );
-            return Some(report(line));
+            let text = format!("Meeting in {minutes} min: skim its agenda and write one question.");
+            let outcome = report(format!("next: {text}\n"));
+            let nudge = Nudge {
+                kind: "prepare",
+                task: String::new(),
+                title: String::new(),
+                text,
+                row: None,
+            };
+            return Some((outcome, Some(nudge)));
         }
         plan::Moment::Free(window) => window,
     };
     if window <= 0 {
         noted();
-        return Some(report(
-            "next: Work hours are over. Run `careerbrew day results` to review the day.\n".into(),
-        ));
+        let line = "next: Work hours are over. Run `careerbrew day results` to review the day.\n";
+        return Some((report(line.into()), None));
     }
-    let failure = || {
-        Some(super::rust16::out(
-            "error: could not save the suggestion (breaks US-24)\n".into(),
-            1,
-        ))
-    };
+    let failure = || suggestion_failed().map(|outcome| (outcome, None));
     let save_plan = || {
+        if !write {
+            return Some(());
+        }
         noted();
         if let Some((record, count)) = &parts.kept {
             let path = ctx.root.join(format!("day/plan-{}.json", today.day));
@@ -1713,7 +1774,14 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
         if save_plan().is_none() {
             return failure();
         }
-        return Some(report(line));
+        let nudge = (hint.kind == "log").then(|| Nudge {
+            kind: "log",
+            task: String::new(),
+            title: hint.title,
+            text: hint.text,
+            row: None,
+        });
+        return Some((report(line), nudge));
     };
     let (id, text, reason, title, kind) = if let plan::NextTask::Gate { index, free } = next {
         let gate = &planner.gates(today.day.0)[index];
@@ -1779,6 +1847,7 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
         };
         (id, text, reason, task.title.as_str(), None)
     };
+    let nudge_title = title.to_owned();
     // The caller redacts line by line. Python passes each message as a whole.
     let title = if show { title } else { "" };
     if [id, &reason, title]
@@ -1806,19 +1875,18 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
     if let Some(kind) = kind {
         row.push((Canon::Str("kind".into()), Canon::Str(kind.into())));
     }
-    let row = Canon::Map(row);
+    let nudge = Nudge {
+        kind: kind.unwrap_or("task"),
+        task: id.to_owned(),
+        title: nudge_title,
+        text,
+        // `log_suggestion` keeps task and gate suggestions only.
+        row: (kind != Some("study")).then_some(Canon::Map(row)),
+    };
     if save_plan().is_none() {
         return failure();
     }
-    // `log_suggestion` keeps task and gate suggestions only.
-    if kind != Some("study")
-        && store
-            .append_jsonl(&ctx.root.join("day/suggestions.jsonl"), &[row])
-            .is_err()
-    {
-        return failure();
-    }
-    Some(report(line))
+    Some((report(line), Some(nudge)))
 }
 
 pub(super) fn rebuild_log(
@@ -2457,13 +2525,21 @@ fn plain_title(title: &str) -> bool {
         || has(&["nothing", "to", "do"]))
 }
 
+/// The non-blank lines of a draft, split and tested as Python's
+/// `str.splitlines` and `str.strip` do.
+fn draft_lines(draft: &str) -> Vec<String> {
+    let mut lines = careerbrew_day::splitlines(draft);
+    lines.retain(|line| !careerbrew_day::strip(line).is_empty());
+    lines
+}
+
 /// The competency indexes each non-blank draft line shows, by the ladder's
 /// own signals (`ladder_grade.grade`).
 fn grade_lines(draft: &str) -> Option<Vec<Vec<usize>>> {
     let mut out = Vec::new();
-    for line in draft.lines().filter(|l| !l.trim().is_empty()) {
+    for line in draft_lines(draft) {
         let mut dims = Vec::new();
-        for id in careerbrew_career::ladder_grade::dims_of(line, Some("generic-swe")).ok()? {
+        for id in careerbrew_career::ladder_grade::dims_of(&line, Some("generic-swe")).ok()? {
             let id = id.as_str()?;
             dims.push(COMPETENCIES.iter().position(|(c, _)| *c == id)?);
         }
@@ -2614,7 +2690,8 @@ fn touch(path: &Path) -> Option<()> {
 /// `ladder_grade.grade` of the draft: every line's text and the hints,
 /// which only the owner sees.
 fn owner_grade(draft: &str, level: &str) -> Option<Value> {
-    let lines: Vec<&str> = draft.lines().collect();
+    let lines = draft_lines(draft);
+    let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
     careerbrew_career::ladder_grade::grade(&lines, "generic-swe", level).ok()
 }
 

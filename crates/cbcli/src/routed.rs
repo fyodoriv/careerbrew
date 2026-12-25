@@ -16,6 +16,7 @@
 //! Backup commands return a final status and never hand over after running.
 use crate::{args, events, handover::refuse, registry::Registry, say, say_terms, Env, Outcome};
 use careerbrew_vault::{
+    restic,
     snapshots::{self, Backups},
     transfer::Context,
 };
@@ -160,22 +161,26 @@ fn run_backup(name: &str, files: &[String], env: &Env) -> Outcome {
     if !std::env::var_os("HOME").is_some_and(|home| Path::new(&home).is_absolute()) {
         return failed("set HOME to your absolute home folder before running backup");
     }
+    // An old archive named by path needs no restic, so RESTIC_* settings cannot block it.
+    let legacy = files
+        .first()
+        .is_some_and(|file| restic::reference(Path::new(file)).is_none());
+    let restic_password = (!legacy).then_some("RESTIC_PASSWORD_FILE");
     for path in files.iter().map(std::ffi::OsString::from).chain(
-        [
-            "CAREERBREW_HOME",
-            "CAREERBREW_KEY_FILE",
-            "RESTIC_PASSWORD_FILE",
-        ]
-        .into_iter()
-        .filter_map(std::env::var_os),
+        ["CAREERBREW_HOME", "CAREERBREW_KEY_FILE"]
+            .into_iter()
+            .chain(restic_password)
+            .filter_map(std::env::var_os),
     ) {
         if let Err(error) = snapshots::validate_path(Path::new(&path)) {
             return failed(&error.message);
         }
     }
 
-    if let Err(error) = snapshots::validate_repository_env() {
-        return failed(&error.message);
+    if !legacy {
+        if let Err(error) = snapshots::validate_repository_env() {
+            return failed(&error.message);
+        }
     }
     // The ordinary route creates the vault root. A failed backup preflight
     // must leave even a missing root untouched.

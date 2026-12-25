@@ -4849,6 +4849,44 @@ const SYNC_IDLE: &str = concat!(
 
 const SYNC_NOTES_OFF: &str = "note: business reading is off here: no notes written (run it in your terminal, or a plugin sets agent_may_read_business)\n";
 
+/// True when the note writer reads this stored work item as Python does: the
+/// fields it prints are text, and its time is one the writer reads or one
+/// that is no date at all. Python also reads compact and week dates.
+fn proven_item(row: &Canon) -> bool {
+    let Some(fields) = plain_map(row) else {
+        return false;
+    };
+    let texts = [
+        "title", "at", "url", "source", "kind", "channel", "repo", "triage",
+    ];
+    matches!(get(fields, "id"), Some(Canon::Str(_)))
+        && matches!(get(fields, "personal"), None | Some(Canon::Bool(_)))
+        && texts
+            .iter()
+            .all(|key| matches!(get(fields, key), None | Some(Canon::Null | Canon::Str(_))))
+        && match get(fields, "team") {
+            None | Some(Canon::Null) => true,
+            Some(Canon::List(names)) => names.iter().all(|name| matches!(name, Canon::Str(_))),
+            Some(_) => false,
+        }
+        && match get(fields, "at") {
+            Some(Canon::Str(at)) => {
+                let at = at.trim();
+                let year = at.len() >= 4 && at.bytes().take(4).all(|byte| byte.is_ascii_digit());
+                !year || careerbrew_vault::clock::parse(at).is_ok()
+            }
+            _ => true,
+        }
+}
+
+/// Python also splits lines at these, and reads `\r\n` as `\n` outside the
+/// data root, so its line digests and rewrites would differ.
+fn plain_line_breaks(text: &str) -> bool {
+    !text.contains([
+        '\r', '\u{b}', '\u{c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}', '\u{2029}',
+    ])
+}
+
 /// Preflight the stored inputs and locks before handing sync to the memory engine.
 fn project_sync(ctx: &Ctx) -> Option<Outcome> {
     let show = ctx.business_visibility()?;
@@ -4872,12 +4910,7 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
     let feed = store
         .read_jsonl(&work.join("feed/events.jsonl"), false)
         .ok()?;
-    if feed.iter().any(|row| {
-        plain_map(row).is_none_or(|fields| {
-            !matches!(get(fields, "personal"), None | Some(Canon::Bool(_)))
-                || !matches!(get(fields, "id"), Some(Canon::Str(_)))
-        })
-    }) {
+    if !feed.iter().all(proven_item) {
         return None;
     }
     if show
@@ -4889,7 +4922,10 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     if show {
-        store.read_jsonl(&work.join("evidence.jsonl"), false).ok()?;
+        let evidence = store.read_jsonl(&work.join("evidence.jsonl"), false).ok()?;
+        if !evidence.iter().all(proven_item) {
+            return None;
+        }
     }
     let every = load_projects(&store, &ctx.root)?;
     let mut has_memory = false;
@@ -4909,7 +4945,7 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
             if !file.is_file() {
                 return None;
             }
-            if file
+            let text = if file
                 .canonicalize()
                 .ok()?
                 .starts_with(ctx.root.canonicalize().ok()?)
@@ -4917,9 +4953,12 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
                 if !seal_is_certain(&ctx.root, &file) {
                     return None;
                 }
-                store.read_text_nofollow(&file, false).ok()?;
+                store.read_text_nofollow(&file, false).ok()?
             } else {
-                std::fs::read_to_string(&file).ok()?;
+                std::fs::read_to_string(&file).ok()?
+            };
+            if !plain_line_breaks(&text) {
+                return None;
             }
             has_memory = true;
         }
@@ -7016,11 +7055,13 @@ pub(super) enum StartQuestion {
     Skip { missing: bool },
     /// Consent is unset and a key is here: ask after the start's writes.
     Ask,
+    /// `config set` saved a yes with no time: `consent()` stamps it.
+    Stamp,
 }
 
 /// The question's conditions, read before any write. None hands the start
-/// to Python: a saved yes (it sends after the command), or settings or a
-/// role this cannot read for certain.
+/// to Python: settings or a role this cannot read for certain. After a saved
+/// yes the binary sends by itself (`daily_send`).
 pub(super) fn start_question(ctx: &Ctx) -> Option<StartQuestion> {
     let skip = StartQuestion::Skip { missing: false };
     if !telemetry_env_off()?.is_empty() {
@@ -7032,7 +7073,16 @@ pub(super) fn start_question(ctx: &Ctx) -> Option<StartQuestion> {
     let saved = plain_map(&settings)?;
     match get(saved, "telemetry_consent") {
         Some(Canon::Str(answer)) if answer == "no" => return Some(skip),
-        Some(Canon::Str(answer)) if answer == "yes" => return None,
+        Some(Canon::Str(answer)) if answer == "yes" => {
+            let state = json_map(&store, &ctx.root.join("telemetry.json"))?;
+            if destination_refusal(ctx)?.is_some()
+                || get(&state, "telemetry_consent_time").is_some_and(truthy)
+            {
+                return Some(skip);
+            }
+            consent_offset(&ctx.root.join("logs/events.jsonl"))?;
+            return Some(StartQuestion::Stamp);
+        }
         _ => {}
     }
     if get(saved, "telemetry") == Some(&Canon::Bool(false)) {
@@ -7059,6 +7109,22 @@ pub(super) fn start_question(ctx: &Ctx) -> Option<StartQuestion> {
 }
 
 const TELEMETRY_QUESTION: &str = "Share anonymous usage counts? [y/n] ";
+
+/// The stamp `consent()` gives a yes on its first read: nothing from before
+/// it is ever sent. It never fails the start.
+pub(super) fn stamp_on_start(ctx: &Ctx) {
+    let _ = stamp(ctx);
+}
+
+fn stamp(ctx: &Ctx) -> Option<()> {
+    let vault = vault_context()?;
+    make_dirs(&ctx.root, &["logs"])?;
+    accept_consent(
+        &vault.store(),
+        &ctx.root.join("telemetry.json"),
+        &ctx.root.join("logs/events.jsonl"),
+    )
+}
 
 /// `_ask_locked`: the question on stderr, at most once a day and three
 /// times. It never fails the start, as in Python.

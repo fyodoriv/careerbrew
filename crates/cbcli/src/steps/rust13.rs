@@ -2729,15 +2729,16 @@ struct Refresh {
     maybe: usize,
 }
 
-fn merge_inbox(
+/// `inbox._merge` of `stored` with the `fresh` candidates, less the check
+/// of what is done elsewhere. None refuses what Python could order or
+/// update another way.
+fn merge_fresh(
     stored: Vec<Canon>,
     fresh: &[(String, Pairs)],
-    proposed: &[(String, Canon)],
-    signals: Option<&careerbrew_day::done_elsewhere::Signals>,
+    agent_tasks: bool,
     created: &str,
-    args: &Parsed,
-    (terms, show, view, utc): (&[String], bool, OpenView, chrono::DateTime<chrono::Utc>),
-) -> Option<Refresh> {
+    utc: chrono::DateTime<chrono::Utc>,
+) -> Option<Vec<Canon>> {
     use careerbrew_day::signals;
     let counts = signals::inbox_counts(&stored, None, utc).ok()?;
     let mut ordered = Vec::new();
@@ -2756,8 +2757,7 @@ fn merge_inbox(
         if status != "open" {
             // Prior decisions can reorder the fresh candidates, and mute
             // or spend the budget of the questions.
-            if (!proposed.is_empty() || asks) && careerbrew_day::signals::DECIDED.contains(&status)
-            {
+            if (agent_tasks || asks) && careerbrew_day::signals::DECIDED.contains(&status) {
                 return None;
             }
             items.push(item);
@@ -2787,14 +2787,24 @@ fn merge_inbox(
         }
         (items, _) = inbox::offer(&items, fields, id, created.to_owned()).ok()?;
     }
+    Some(items)
+}
+
+fn merge_inbox(
+    stored: Vec<Canon>,
+    fresh: &[(String, Pairs)],
+    proposed: &[(String, Canon)],
+    signals: Option<&careerbrew_day::done_elsewhere::Signals>,
+    created: &str,
+    args: &Parsed,
+    (terms, show, view, utc): (&[String], bool, OpenView, chrono::DateTime<chrono::Utc>),
+) -> Option<Refresh> {
+    let mut items = merge_fresh(stored, fresh, !proposed.is_empty(), created, utc)?;
     let (expired_now, maybe) = match signals {
         Some(signals) => complete_proposals(signals, &mut items, proposed, created)?,
         None => (0, 0),
     };
     let (open, groups) = view(&items)?;
-    if open.len() > 100 {
-        return None;
-    }
     let expired = items
         .iter()
         .filter(|i| cstr(i, "status") == Some("expired"))
@@ -2896,6 +2906,9 @@ fn one_text<'a>(value: &'a Canon, key: &str) -> Option<&'a str> {
     cstr(value, key).filter(|text| !text.contains(['\n', '\r']))
 }
 
+/// `_say_inbox` shows this many groups, and this many other items.
+const INBOX_LIMIT: usize = 100;
+
 /// `_say_inbox`: one line for each group, then each other item. A terminal
 /// with no plugin also gets the texts, the links and what each answer does.
 fn inbox_lines(
@@ -2912,7 +2925,8 @@ fn inbox_lines(
             .map(str::to_owned)
     };
     let mut out = String::new();
-    let items: Vec<&Canon> = match group {
+    let mut more = None;
+    let mut items: Vec<&Canon> = match group {
         Some(group) => {
             let items: Vec<&Canon> = open
                 .iter()
@@ -2927,7 +2941,7 @@ fn inbox_lines(
             items
         }
         None => {
-            for row in groups {
+            for row in groups.iter().take(INBOX_LIMIT) {
                 let id = cstr(row, "id")?;
                 let count = int(get(row, "count"))?;
                 let label = if show {
@@ -2953,6 +2967,11 @@ fn inbox_lines(
             open.iter().filter(|i| member(i).is_none()).collect()
         }
     };
+    // One group is listed whole.
+    if group.is_none() && items.len() > INBOX_LIMIT {
+        more = Some((items.len() - INBOX_LIMIT, items.len()));
+        items.truncate(INBOX_LIMIT);
+    }
     for item in items {
         let id = cstr(item, "id")?;
         let kind = cstr(item, "type")?;
@@ -3013,6 +3032,12 @@ fn inbox_lines(
         let dismiss = one_text(item, "dismiss")?;
         out.push_str(&say_text(
             &format!("         accept: {accept}\n         dismiss: {dismiss}"),
+            terms,
+        ));
+    }
+    if let Some((rest, total)) = more {
+        out.push_str(&say_text(
+            &format!("... {rest} more of {total} open (careerbrew day inbox)"),
             terms,
         ));
     }
@@ -3584,6 +3609,9 @@ fn feed_analyze(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .flatten()
         .or_else(|| cli_error(ctx, "work.feed", "oserror", "cannot write feed analysis"))
 }
+
+#[path = "rust13_watch.rs"]
+pub(super) mod watch;
 
 mod cycle {
     use super::super::rust14;

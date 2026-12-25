@@ -25,13 +25,14 @@
 //! the first token when none is stored, then `rust28a::running_url` (reuse a
 //! tracked server that answers, or start the checkout's server).
 //!
-//! On a terminal the sign-in link prints first, as `cmd_start` says it. A
-//! start that could ask the one-time telemetry question runs in Python.
+//! On a terminal the sign-in link prints first, as `cmd_start` says it. The
+//! start asks the one-time telemetry question itself, and after a saved yes
+//! the binary sends by itself (#1835).
 //!
 //! Every other run returns None before its first write, and `rust28a`
 //! hands it over to Python:
-//! a refresh `rust29f_refresh` cannot plan, a possible
-//! telemetry question, any other file in the
+//! a refresh `rust29f_refresh` cannot plan, a telemetry
+//! condition it cannot read for certain, any other file in the
 //! data folder, an example file that was edited, another checkout, a clock
 //! or an earlier run page this port could read differently, an expired or
 //! adopted web token, and no checkout Python
@@ -667,6 +668,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             let _ = std::io::Write::flush(&mut std::io::stdout());
             super::super::rust24::ask_on_start(ctx);
         }
+        super::super::rust24::StartQuestion::Stamp => super::super::rust24::stamp_on_start(ctx),
     }
     emit_fields(
         &root,
@@ -1040,26 +1042,18 @@ pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
         Some((tok, created)) => {
             if token::now(vault) >= token::expires(vault, created) {
                 // The start renews it, so no ping can prove the server yet:
-                // `running_url` proves it with the new token. Only a switch
-                // to the native server happens here.
+                // `running_url` proves it with the new token.
                 if sport != 0 && spid != 0 && super::listening_pids(sport).contains(&spid) {
-                    let kind = get_pair(&pairs, "kind");
-                    if super::other_server(vault, ctx, kind, sport, spid)?
-                        && !super::wanted_native(vault, ctx)?
-                    {
-                        return None;
-                    }
-                    super::background_serve_command(vault, ctx, port16)?;
+                    super::background_serve_command(ctx, port16)?;
                     return Some(false);
                 }
             } else if sport != 0 && super::tracked_answers(sport, spid, &tok) {
-                let kind = get_pair(&pairs, "kind");
-                if !super::other_server(vault, ctx, kind, sport, spid)? {
-                    return Some(false);
+                // A server an older version started is replaced, which needs
+                // one that can start.
+                if super::other_server(get_pair(&pairs, "kind"), sport, spid) {
+                    super::background_serve_command(ctx, port16)?;
                 }
-                // Python cannot launch the CLI's own server, so the switch to it
-                // happens here; every other switch is Python's, before any write.
-                return super::wanted_native(vault, ctx)?.then_some(false);
+                return Some(false);
             }
             false
         }
@@ -1070,7 +1064,7 @@ pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
             true
         }
     };
-    super::background_serve_command(vault, ctx, port16)?;
+    super::background_serve_command(ctx, port16)?;
     Some(first)
 }
 
