@@ -226,9 +226,8 @@ const INPUTS: &[(&str, &str)] = &[
     ),
 ];
 
-fn used_home(files: &[(&str, &str)]) -> Home {
-    let mut h = home::snapshot(false);
-    used::fill(&h);
+fn fill_used(h: &Home) {
+    used::fill(h);
     // A background git maintenance run holds lock files while the home is
     // copied.
     for key in ["maintenance.auto", "gc.auto"] {
@@ -243,6 +242,19 @@ fn used_home(files: &[(&str, &str)]) -> Home {
     }
     for (name, text) in INPUTS {
         std::fs::write(h.home.join(name), text).unwrap();
+    }
+}
+
+/// The home of one case. The goal date fault shows only in a home without the
+/// used records.
+fn home_of(case: &Case) -> Home {
+    home_with(case.files, case.name != "day.check goal date")
+}
+
+fn home_with(files: &[(&str, &str)], used: bool) -> Home {
+    let mut h = home::snapshot(false);
+    if used {
+        fill_used(&h);
     }
     let keys = |create| key_for_data(&h.data, Path::new(&h.key), create);
     let store = Store::new(&h.data, true, &keys);
@@ -281,7 +293,7 @@ fn check(command: &str) {
     common::strict(NOW);
     let case = named(command);
     let started = std::time::Instant::now();
-    let damage::Run { all, tried, found } = damage::run(case, 2, &|| used_home(case.files));
+    let damage::Run { all, tried, found } = damage::run(case, 2, &|| home_of(case));
     println!(
         "{command}: {} damaged copies, {} differences, {:.0}s",
         tried.len(),
@@ -354,6 +366,8 @@ fn every_known_row_names_a_command_and_an_issue() {
 #[test]
 fn past_review_faults_are_found() {
     common::strict(NOW);
+    // Every case runs before one message, so one hosted run shows them all.
+    let mut missed = Vec::new();
     for (command, file, damage) in [
         (
             "day.check goal date",
@@ -374,19 +388,9 @@ fn past_review_faults_are_found() {
         ),
     ] {
         let case = named(command);
-        // The date fault shows only in a home that also holds other records.
-        let mut files = case.files.to_vec();
-        if command == "day.check goal date" {
-            files.extend(
-                damage::samples()
-                    .iter()
-                    .filter(|(name, _)| files.iter().all(|(held, _)| held != name))
-                    .map(|(name, text)| (name.as_str(), text.as_str()))
-                    .collect::<Vec<_>>(),
-            );
-        }
-        damage::finds(&used_home(&files), case, file, damage);
+        missed.extend(damage::finds(&home_of(case), case, file, damage));
     }
+    assert!(missed.is_empty(), "{missed:#?}");
 }
 
 macro_rules! commands {

@@ -714,7 +714,7 @@ fn control(
 /// them: native hands over a home with a file it does not know.
 const SAMPLES: &str = include_str!("../broken_inputs/samples.json");
 
-pub fn samples() -> &'static BTreeMap<String, String> {
+fn samples() -> &'static BTreeMap<String, String> {
     static ALL: LazyLock<BTreeMap<String, String>> =
         LazyLock::new(|| serde_json::from_str(SAMPLES).unwrap());
     &ALL
@@ -886,19 +886,12 @@ pub fn run(case: &Case, homes: usize, build: &(dyn Fn() -> Home + Sync)) -> Run 
 /// that Python reacts to it, not that the suite's comparison catches it: a
 /// Rust that never looks at the damage (the test double: it gives the answer
 /// of the good home) must differ from Python. The real Rust is printed too.
-pub fn finds(home: &Home, case: &Case, file: &str, damage: &str) {
+pub fn finds(home: &Home, case: &Case, file: &str, damage: &str) -> Option<String> {
     let argv = args(home, case);
     let argv = words(&argv);
     let path = home.data.join(file);
     reset(home);
     let good = common::observe(home, &argv, &Side::Native);
-    // A hand-over would differ from Python on every copy.
-    assert_ne!(
-        good.code,
-        Some(64),
-        "{}: the good home hands over",
-        case.name
-    );
     reset(home);
     let (text, seal) = source(home, &path);
     let (_, copy) = damages(file, text.as_deref(), seal)
@@ -916,10 +909,12 @@ pub fn finds(home: &Home, case: &Case, file: &str, damage: &str) {
         python.code,
         good.code,
     );
-    assert!(
-        (python.code, masked(&python.stdout)) != (good.code, masked(&good.stdout)),
-        "{} {file} [{damage}]: a double that ignores the damage passes",
-        case.name
-    );
     reset(home);
+    let name = format!("{} {file} [{damage}]", case.name);
+    // A hand-over would differ from Python on every copy.
+    if good.code == Some(64) {
+        return Some(format!("{name}: the good home hands over"));
+    }
+    ((python.code, masked(&python.stdout)) == (good.code, masked(&good.stdout)))
+        .then(|| format!("{name}: a double that ignores the damage passes"))
 }
