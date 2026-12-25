@@ -451,6 +451,25 @@ fn housekeeping_filters_before_rounding_and_preserves_ties() {
     );
 }
 
+/// A url note on a home with no plugin has no reader here or in Python's
+/// housekeeping, so the log is written without it (#1995).
+#[test]
+fn a_remote_source_does_not_hand_the_log_over() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let files = json!({
+        "settings.yaml": "timezone: America/New_York\n",
+        "work/projects.yaml": "projects:\n  alpha:\n    sources:\n    - {kind: url, ref: 'https://example.invalid/alpha-doc'}\n    - {kind: memory, ref: 'https://example.invalid/note'}\n",
+    });
+    let (root, _) = home_of(&json!({ "files": files }), &base);
+    let out = native(&root, &base, "2026-11-05T09:30:00", &["day", "log"])
+        .env("CAREERBREW_ENCRYPT", "off")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(stored(&root, None, "day/log-2026-11-05.md").is_some());
+}
+
 #[test]
 fn a_refused_day_log_changes_nothing() {
     let settings = "timezone: America/New_York\n";
@@ -467,12 +486,6 @@ fn a_refused_day_log_changes_nothing() {
             "a checked note needs an offset",
             "work/projects.yaml",
             "projects:\n  alpha:\n    sources:\n    - {kind: memory, ref: a.md, checked_at: '2026-09-01T12:00:00'}\n",
-            pinned,
-        ),
-        (
-            "a remote note needs a reader",
-            "work/projects.yaml",
-            "projects:\n  alpha:\n    sources:\n    - {kind: memory, ref: 'https://example.com/notes'}\n",
             pinned,
         ),
         (

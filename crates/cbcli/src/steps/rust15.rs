@@ -1225,7 +1225,7 @@ fn plan_home_ok(root: &Path, dir: &Path) -> Option<()> {
 /// What a home in daily use holds beside the work day (#1995). `plan.build`
 /// and the commands on it open none of these, except the goals and the job
 /// search settings (`mode.job_search_active`), which must still parse.
-fn other_record(root: &Path, rel: &str) -> bool {
+pub(super) fn other_record(root: &Path, rel: &str) -> bool {
     let folder = rel.split_once('/').map_or("", |(folder, _)| folder);
     match rel {
         "goals.yaml" => goals_ok(root),
@@ -1375,7 +1375,7 @@ fn dated_day_file(rel: &str, prefix: &str, suffix: &str) -> bool {
 
 // The dispatcher checks plugin steps and resources. Keep the separate
 // day start and day run callers on their own original input set.
-fn used_day_file(rel: &str) -> bool {
+pub(super) fn used_day_file(rel: &str) -> bool {
     rel == "work/update-success.json"
         || session_file_ok(rel)
         || start_file_ok(rel)

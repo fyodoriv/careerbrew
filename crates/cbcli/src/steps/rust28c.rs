@@ -358,8 +358,11 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         if !week_gates_read(&ctx.root, &day_plan, &planner) {
             return None;
         }
-        let warnings =
-            daylog::stale_warnings(sources.as_ref(), careerbrew_teacher::now_local(&ctx.root))?;
+        let warnings = daylog::stale_warnings(
+            sources.as_ref(),
+            careerbrew_teacher::now_local(&ctx.root),
+            !ctx.plugins_present(),
+        )?;
         let mut result = focus_tasks(ctx, &store, &day_plan, &home, &planner, &terms, owner)?;
         result
             .stdout
@@ -1424,7 +1427,7 @@ pub(super) struct TaskPlan {
 
 /// A standalone plan uses all work hours on a date other than today.
 pub(super) fn task_plan(ctx: &Ctx, date: Option<&str>) -> Option<TaskPlan> {
-    task_plan_with(ctx, date, &|_| false)
+    task_plan_with(ctx, date, &|rel| used_home_record(&ctx.root, rel))
 }
 
 /// `task_plan` for a caller that checks the files `also` accepts itself.
@@ -1516,6 +1519,18 @@ pub(super) fn wall_now(ctx: &Ctx) -> Option<i64> {
         .with_timezone(&careerbrew_tutor::local_zone(&ctx.root))
         .naive_local();
     (local == at.naive_local()).then(|| local.and_utc().timestamp_micros())
+}
+
+/// What a home in daily use holds beside the planner's own inputs (#1995):
+/// the records of other features and the work day's files. Each command on
+/// the work-day plan accepts them, and `other_record` checks the ones Python
+/// reads on the way.
+pub(super) fn used_home_record(root: &Path, rel: &str) -> bool {
+    crate::steps::rust15::other_record(root, rel)
+        || crate::steps::rust15::used_day_file(rel)
+        || rel == "day/work-history.json"
+        // The empty lists `careerbrew init` writes.
+        || crate::steps::rust15::initial_list_ok(root, rel)
 }
 
 /// Saved records that do not participate in planning or picking a next task.
@@ -1632,7 +1647,8 @@ fn next_without_task(
 }
 
 pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
-    let (outcome, nudge) = next_step(ctx, &|_| false, true)?;
+    let used = |rel: &str| used_home_record(&ctx.root, rel);
+    let (outcome, nudge) = next_step(ctx, &used, true)?;
     if let Some(row) = nudge.and_then(|nudge| nudge.row) {
         let context = careerbrew_vault::transfer::Context::from_env().ok()?;
         if context
@@ -1703,8 +1719,11 @@ pub(super) fn next_step(
     })?;
     let (planner, sources) = planner_with_sources(ctx, &store, &today, &home, cfg.inputs, false)?;
     let parts = focus_parts(&ctx.root, &planner, &today, &home)?;
-    let warnings =
-        daylog::stale_warnings(sources.as_ref(), careerbrew_teacher::now_local(&ctx.root))?;
+    let warnings = daylog::stale_warnings(
+        sources.as_ref(),
+        careerbrew_teacher::now_local(&ctx.root),
+        !ctx.plugins_present(),
+    )?;
     let report = |line: String| super::rust16::out(warnings + &line, 0);
     let noted = || {
         if write {
@@ -1907,7 +1926,8 @@ pub(super) fn rebuild_log(
             false,
         ));
     }
-    let Some((saved, ())) = daylog::save_log(ctx, wall, requested)? else {
+    let used = |rel: &str| used_home_record(&ctx.root, rel);
+    let Some((saved, ())) = daylog::save_log(ctx, wall, requested, &used)? else {
         return Some((String::new(), false));
     };
     if saved.kept {
@@ -2140,6 +2160,14 @@ fn week_reads(planner: &plan::Planner, day_plan: &DayPlan) -> Option<impl Iterat
     Some((day..day + 7).chain(day..day + again))
 }
 
+/// A folder with a record's file name. Python stops when it reads it.
+pub(super) fn folder_as_record(dir: &Path) -> bool {
+    matches!(
+        dir.extension().and_then(|ext| ext.to_str()),
+        Some("json" | "jsonl" | "yaml" | "md" | "txt")
+    )
+}
+
 /// Every regular file under `dir`, relative to `root`; None on a symlink
 /// or an unreadable folder.
 fn walk(root: &Path, dir: &Path, out: &mut Vec<String>, skip_plugins: bool) -> Option<()> {
@@ -2155,6 +2183,9 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<String>, skip_plugins: bool) -> O
         }
         let meta = std::fs::symlink_metadata(&path).ok()?;
         if meta.is_dir() {
+            if folder_as_record(&path) {
+                return None;
+            }
             if !skip_plugins || path != root.join("plugins") {
                 walk(root, &path, out, skip_plugins)?;
             }

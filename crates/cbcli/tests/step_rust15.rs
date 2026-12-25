@@ -3210,6 +3210,46 @@ fn the_work_day_serves_the_used_home() {
     }
 }
 
+/// `day next`, `plan`, `log` and `end` accept the records of other features,
+/// the empty mail list and an unmarked url source (#1995).
+#[test]
+fn the_plan_log_and_end_serve_the_used_home() {
+    strict("2026-12-03T10:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "used-plan-end",
+        cli: &[&["init"]],
+        files: &[],
+    });
+    used::fill(&home);
+    for args in [
+        &["day", "next"][..],
+        &["day", "plan"],
+        &["day", "plan", "--date", "2026-12-05"],
+        &["day", "log"],
+        &["day", "log", "--date", "2026-12-01"],
+        &["day", "end"],
+        &["day", "end", "--json"],
+    ] {
+        assert_same(&home, args, true, "used plan and end");
+    }
+}
+
+/// A folder in the place of today's plan stops Python, so the plan commands
+/// leave it to Python (#1995).
+#[test]
+fn the_plan_commands_refuse_a_folder_in_place_of_a_record() {
+    strict("2026-12-03T10:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "folder-plan",
+        cli: &[&["init"]],
+        files: &[],
+    });
+    std::fs::create_dir_all(home.data.join("day/plan-2026-12-03.json")).unwrap();
+    for args in [&["day", "next"][..], &["day", "log"]] {
+        assert!(!assert_same(&home, args, false, "folder plan"), "{args:?}");
+    }
+}
+
 /// Python stops on job search settings it cannot read, so this goes to it.
 #[test]
 fn the_work_day_refuses_broken_job_search_settings() {

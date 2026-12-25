@@ -110,10 +110,12 @@ struct StaleSource {
 }
 
 /// Projects keep their file order for tied ages. Reference sources are not stale.
+/// `open_urls`: no plugin is installed, so no policy limits the hosts a `url`
+/// source may name.
 fn stale_sources(
     file: &Canon,
     now: DateTime<FixedOffset>,
-    memory_only: bool,
+    open_urls: bool,
 ) -> Option<Vec<StaleSource>> {
     let Canon::Map(top) = file else { return None };
     let Canon::Map(projects) = careerbrew_day::loader::field(top, "projects")? else {
@@ -144,7 +146,6 @@ fn stale_sources(
                 .iter()
                 .any(|text| text.contains(['\n', '\r']))
                 || reference.is_empty()
-                || (memory_only && (kind != "memory" || reference.contains("://")))
             {
                 return None;
             }
@@ -153,7 +154,7 @@ fn stale_sources(
                     continue;
                 }
                 // An unmarked URL can depend on the plugin's allowed hosts and readers.
-                if kind == "url" {
+                if kind == "url" && !open_urls {
                     return None;
                 }
             }
@@ -183,10 +184,9 @@ fn stale_sources(
     Some(notes)
 }
 
-/// The day log still uses its memory-source scope.
-fn housekeeping(file: &Canon, now: DateTime<FixedOffset>) -> Option<Vec<String>> {
+fn housekeeping(file: &Canon, now: DateTime<FixedOffset>, open_urls: bool) -> Option<Vec<String>> {
     Some(
-        stale_sources(file, now, true)?
+        stale_sources(file, now, open_urls)?
             .into_iter()
             .take(5)
             .map(|s| {
@@ -202,11 +202,15 @@ fn housekeeping(file: &Canon, now: DateTime<FixedOffset>) -> Option<Vec<String>>
     )
 }
 
-pub(super) fn stale_warnings(file: Option<&Canon>, now: DateTime<FixedOffset>) -> Option<String> {
+pub(super) fn stale_warnings(
+    file: Option<&Canon>,
+    now: DateTime<FixedOffset>,
+    open_urls: bool,
+) -> Option<String> {
     let Some(file) = file else {
         return Some(String::new());
     };
-    let notes = stale_sources(file, now, false)?;
+    let notes = stale_sources(file, now, open_urls)?;
     let mut output = String::new();
     for s in notes.iter().take(3) {
         let age = match s.age {
@@ -346,8 +350,9 @@ pub(super) fn save_log(
     ctx: &Ctx,
     wall: i64,
     day: Option<NaiveDate>,
+    also: &dyn Fn(&str) -> bool,
 ) -> Option<Option<(Saved, ())>> {
-    save(ctx, wall, View::Log(day), &|_| false, |_| Some(()))
+    save(ctx, wall, View::Log(day), also, |_| Some(()))
 }
 
 enum View {
@@ -490,7 +495,7 @@ fn save<T>(
         Some(file) if web => {
             careerbrew_web::focus_views::day_housekeeping_in(&context, &now, &file)?
         }
-        Some(file) => housekeeping(&file, now)?,
+        Some(file) => housekeeping(&file, now, !ctx.plugins_present())?,
         None => Vec::new(),
     };
     notes.extend(careerbrew_projects::checks::due_lines(
