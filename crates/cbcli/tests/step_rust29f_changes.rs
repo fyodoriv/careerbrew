@@ -428,6 +428,76 @@ fn a_work_turn_reads_kept_records_like_python() {
     }
 }
 
+/// An agent's proposed task, which the inbox offers as a plan proposal.
+fn proposed(title: &str) -> String {
+    format!("{TASKS}- id: t2\n  title: {title}\n  status: proposed\n  why: A sample reason\n  source: agent\n")
+}
+
+/// `_merge` hides or marks a proposal that is done elsewhere, and asks no
+/// impact question that a noted result answers.
+#[test]
+fn a_work_turn_checks_what_is_done_elsewhere_like_python() {
+    strict(NOW);
+    let merged = "{\"at\": \"2026-11-30T08:00:00Z\", \"id\": \"m1\", \"kind\": \"merge\", \"origin\": \"user\", \"source\": \"github\", \"status\": \"merged\", \"title\": \"sample/demo#1\", \"url\": \"https://example.invalid/pr/1\"}\n";
+    let reviewed = "{\"actor\": \"me\", \"at\": \"2026-11-30T08:00:00Z\", \"id\": \"r1\", \"kind\": \"review\", \"origin\": \"user\", \"source\": \"github\", \"title\": \"sample/demo#1\", \"url\": \"not a web address\"}\n";
+    let closed = "{\"at\": \"2026-11-27T08:20:00-05:00\", \"id\": \"pr:sample/demo#1\", \"kind\": \"pr\", \"origin\": \"user\", \"state\": \"merged\", \"tags\": [], \"title\": \"A sample change\"}\n";
+    let noted = "{\"at\": \"2026-11-27T08:20:00-05:00\", \"id\": \"note:impact\", \"impact\": \"half the time\", \"kind\": \"note\", \"origin\": \"user\", \"tags\": [], \"title\": \"Ship the parser cleanup\"}\n";
+    let results = "day/2026-11-30.jsonl";
+    for (id, title, rel, text, shows, hides) in [
+        (
+            "rust29f-done-feed",
+            "Merge sample/demo#1",
+            "work/feed/events.jsonl",
+            merged,
+            "\"expired\"",
+            "maybe_done",
+        ),
+        (
+            "rust29f-done-review",
+            "Review sample/demo#1",
+            "work/feed/events.jsonl",
+            reviewed,
+            "maybe_done",
+            "\"expired\"",
+        ),
+        (
+            "rust29f-done-evidence",
+            "Merge sample/demo#1",
+            "work/evidence.jsonl",
+            closed,
+            "\"expired\"",
+            "maybe_done",
+        ),
+        (
+            "rust29f-done-noted",
+            "Merge sample/demo#1",
+            "work/evidence.jsonl",
+            noted,
+            "agent-task-",
+            "impact-",
+        ),
+    ] {
+        let h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        let tasks = proposed(title);
+        plant(&h, &[("work/tasks.yaml", tasks.as_str()), (rel, text)]);
+        if id == "rust29f-done-noted" {
+            plant(&h, &[(results, SHIPPED)]);
+        }
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+        });
+        age_cursors(&h);
+        same_turn(&h, id);
+        let inbox = std::fs::read_to_string(h.data.join("day/inbox.json")).unwrap();
+        assert!(inbox.contains(shows), "{id}: {inbox}");
+        assert!(!inbox.contains(hides), "{id}: {inbox}");
+    }
+}
+
 /// An edited settings file is normal use: a missing key reads as its
 /// default, and a key no turn reads changes nothing.
 #[test]

@@ -2624,7 +2624,9 @@ fn complete_proposals(
         let Canon::Map(fields) = item else {
             return None;
         };
-        fields.retain(|(key, _)| *key != ctext("maybe_done"));
+        if signal.get("maybe_done").is_none() {
+            fields.retain(|(key, _)| *key != ctext("maybe_done"));
+        }
         if let Some(reason) = signal.get("expired") {
             set_key(fields, "status", ctext("expired"));
             set_key(fields, "expired", to_canon(reason));

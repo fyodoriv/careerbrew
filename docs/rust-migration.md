@@ -4204,12 +4204,22 @@ before its first write and hands over for another shape:
 - a feed event marked as evidence that `work/evidence.jsonl` does not hold in
   the form Python writes: a new one, a changed title or source, or an older row
   without `feed_source` (Python's evidence source writes it);
-- an event the inbox would propose from, which the native turn does not: a
-  review with `needs_user: true`, or three not-ask marks (dismissed `feed:`
-  notices count) or three personal marks from one channel or sender;
+- an event the inbox could propose from, which the native turn does not: a
+  review with `needs_user: true` on an ask not marked done or not-ask, or
+  three not-ask marks (dismissed `feed:` notices count) or three personal
+  marks from one channel or sender. The turn also hands over in two cases
+  where Python proposes nothing: you already have the rule, or the ask is
+  personal or answered;
 - an open `feed-task` or `feed-rule` in the saved inbox;
 - a feed rule Python does not take;
-- a notification list of another shape.
+- a notification list of another shape;
+- for the done-elsewhere check, an evidence row with no `kind`, or a `pr` or
+  `jira` row whose `id` has another form;
+- a note in the evidence whose `impact` is not text.
+
+The inbox merge of a turn hides or marks a plan proposal that is done
+elsewhere, as `day inbox` does, and asks no impact question that a note
+answers.
 
 A home with `day/signal-resets.json` hands over: the native inbox merge of a
 turn does not read the resets yet.

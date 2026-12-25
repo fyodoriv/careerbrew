@@ -622,8 +622,11 @@ fn no_feed_proposal(events: &[Canon], notices: &[Canon]) -> Option<()> {
         (*seen < RULE_AFTER).then_some(())
     };
     for row in events {
+        // A finished or dropped ask is no longer open (`feed.open_asks`).
         if field(row, "agent_analysis")
             .is_some_and(|review| field(review, "needs_user") == Some(&Canon::Bool(true)))
+            && !is(row, "ask_mark", "done")
+            && !is(row, "ask_mark", "not-ask")
         {
             return None;
         }

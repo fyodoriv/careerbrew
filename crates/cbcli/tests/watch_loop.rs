@@ -719,6 +719,22 @@ fn a_work_home_with_shapes_python_reads_needs_no_python() {
         "work/feed/originals.jsonl",
         "{\"id\": \"o1\", \"at\": \"2026-12-02T09:00:00Z\"}\n",
     );
+    // Two marks of one place suggest no rule, and a finished or dropped ask
+    // is no longer open.
+    let ask = r#""agent_analysis": {"needs_user": true, "project": "", "summary": "Sample"}"#;
+    let events: String = [
+        r#""channel": "a", "ask_mark": "not-ask""#.to_owned(),
+        r#""channel": "a", "ask_mark": "not-ask""#.to_owned(),
+        r#""channel": "b", "marked": true"#.to_owned(),
+        r#""channel": "b", "marked": true"#.to_owned(),
+        format!(r#""channel": "c", "ask_mark": "done", {ask}"#),
+        format!(r#""channel": "d", "ask_mark": "not-ask", {ask}"#),
+    ]
+    .iter()
+    .enumerate()
+    .map(|(n, more)| format!("{{\"id\": \"m{n}\", \"source\": \"slack\", {more}}}\n"))
+    .collect();
+    home.write("work/feed/events.jsonl", &events);
     home.write(
         "day/cursors.json",
         r#"{"mail": {"last_good": "2026-12-02T09:00:00"}}"#,
