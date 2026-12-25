@@ -19,7 +19,8 @@
 //! makes, and nothing else.
 //!
 //! `GET /api/jobs/search` is native too (`search`, cached by
-//! `response_cache`) for supported career-ops and job news inputs. Job-switch plans still use Python.
+//! `response_cache`) for supported career-ops and job news inputs. Saved job-switch plans are read
+//! natively too, broken ones included.
 //!
 //! `POST /api/jobs/choose` and `/api/jobs/unchoose` are native too (`post`).
 //! They build the new strategy before the first write, and forward when
