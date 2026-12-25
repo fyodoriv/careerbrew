@@ -214,6 +214,11 @@ home got records under the ids that the census arguments use. The rows of
 #1995.
 `learn list` and `signals` read a `CAREERBREW_NOW` with no zone as Python
 does: in the `timezone` setting, or else in the machine's zone.
+The work-day plan commands (`day check`, `update`, `render`, `history` and
+`question`) share one list of files that `plan.build` never opens
+(`other_record` in `crates/cbcli/src/steps/rust15.rs`). Add a new feature's
+file there, not to each command.
+
 `work focus`, `day pm-grade` and `day send` accept the records whose content
 does not change their answer (`unread_record` in
 `crates/cbcli/src/steps/rust28c.rs`).
