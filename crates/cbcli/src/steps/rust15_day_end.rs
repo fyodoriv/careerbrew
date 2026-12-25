@@ -458,6 +458,7 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
             stamped: true,
             used: true,
             growth: true,
+            kept_plans: true,
             ..Opts::default()
         },
     )?;
