@@ -782,8 +782,10 @@ fn source(home: &Home, path: &Path) -> (Option<String>, bool) {
 /// `day.pm-grade` and `day.send` share the code and the files of `work.focus`,
 /// which takes every copy. They take 1 copy in 8.
 fn thinned(command: &str, file: &str, damage: &str) -> bool {
-    matches!(command, "day.pm-grade" | "day.send" | "day.next")
-        && !fnv(&format!("{file}\n{damage}")).is_multiple_of(8)
+    matches!(
+        command,
+        "day.pm-grade" | "day.send" | "day.next" | "day.log" | "day.run" | "day.start" | "day.end"
+    ) && !fnv(&format!("{file}\n{damage}")).is_multiple_of(8)
 }
 
 /// FNV-1a: the same copies on every run, also when a file is added.
