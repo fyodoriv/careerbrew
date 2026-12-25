@@ -967,8 +967,8 @@
         "events": [],
         "files": {
           ".plaintext": "",
-          "plugins.lock.json": "{\"plugins\":{\"acme\":{\"commands\":[],\"exec_allowed\":false,\"extends\":null,\"first_installed_at\":\"2026-10-01T09:00:00+00:00\",\"installed_at\":\"2026-10-01T09:00:00+00:00\",\"local_path\":\"/synthetic/p\",\"name\":\"acme\",\"origin\":\"plugin:acme\",\"source\":\"local-folder\",\"tree_sha256\":\"<id0>\",\"version\":\"0.1.0\"}}}",
-          "work/connectors.yaml": "connectors:\n- kind: jira\n  base_url: https://jira.example.com\n  email: me@example.com\n  token: env:CB_T\n- kind: github\n  user: me\n  token: env:CB_T\n"
+          "plugins.lock.json": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-10-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-10-20T09:00:00+00:00\",\n      \"local_path\": \"<root>/live/p\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"<id0>\",\n      \"version\": \"0.1.0\"\n    }\n  }\n}",
+          "work/connectors.yaml": "connectors:\n- kind: github\n  user: me\n  api: https://github.example.com/api/v3\n  token: env:CB_T\n- kind: jira\n  base_url: https://scoped.atlassian.example.com\n  email: me@example.com\n  token: env:CB_T\n"
         },
         "said": [
           [
@@ -981,19 +981,36 @@
           ],
           [
             0,
-            "connectors:\n- kind: jira\n  base_url: https://jira.example.com\n  email: me@example.com\n  token: env:CB_T\n"
+            "1. Create a github token: https://github.example.com/settings/personal-access-tokens/new\n   It looks like github_pat_... or ghp_.... Scope: read-only: Pull requests, Metadata.\nconnector github saved with secret reference env (no token stored in files)\n"
           ],
           [
             0,
-            "1. Create a github token: https://github.com/settings/personal-access-tokens/new\n   It looks like github_pat_... or ghp_.... Scope: read-only: Pull requests, Metadata.\nconnector github saved with secret reference env (no token stored in files)\n"
-          ],
-          [
-            2,
-            "1. Create a jira token: https://id.atlassian.com/manage-profile/security/api-tokens\n   It looks like a long string that often starts with ATATT (Cloud) or a personal access token (Data Center). Scope: read:jira-work and read:jira-user (a scoped token works only through https://api.atlassian.com/ex/jira/<cloudId>; careerbrew finds it).\nmissing --email (fix: rerun with it, e.g. --email you@example.com)\n"
+            "1. Create a jira token: https://id.atlassian.com/manage-profile/security/api-tokens\n   It looks like a long string that often starts with ATATT (Cloud) or a personal access token (Data Center). Scope: read:jira-work and read:jira-user (a scoped token works only through https://api.atlassian.com/ex/jira/<cloudId>; careerbrew finds it).\nconnector jira saved with secret reference env (no token stored in files)\n"
           ]
         ]
       },
-      "start": "e063a433e0d176d4ff748e9dd3716f9c5b58ea3410b347888d2abd46461024cd"
+      "start": "cd504d5a4dc9858183901aa37b9385ab5bc7266d35b471e3afa7466a8d9f4d23"
+    },
+    "flow/defaults-jira": {
+      "answer": {
+        "events": [],
+        "files": {
+          ".plaintext": "",
+          "plugins.lock.json": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-10-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-10-20T09:00:00+00:00\",\n      \"local_path\": \"<root>/live/p\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"<id0>\",\n      \"version\": \"0.1.0\"\n    }\n  }\n}",
+          "work/connectors.yaml": "connectors:\n- kind: jira\n  base_url: https://jira.example.com\n  email: me@example.com\n  token: env:CB_T\n"
+        },
+        "said": [
+          [
+            0,
+            "added plugin acme 0.1.0 (plugin:acme), exec_allowed=False\n"
+          ],
+          [
+            0,
+            "1. Create a jira token: https://id.atlassian.com/manage-profile/security/api-tokens\n   It looks like a long string that often starts with ATATT (Cloud) or a personal access token (Data Center). Scope: read:jira-work and read:jira-user (a scoped token works only through https://api.atlassian.com/ex/jira/<cloudId>; careerbrew finds it).\nok    jira: token works on the site URL\nconnector jira saved with secret reference env (no token stored in files)\n"
+          ]
+        ]
+      },
+      "start": "dfff03daa25a7c39f247ff92be3bbd1c94438e8638adabfae089c1895cb71230"
     },
     "flow/metrics-days": {
       "answer": {
