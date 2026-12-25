@@ -94,10 +94,10 @@ fn an_unknown_focus_block_answers_with_a_dashboard_404() {
     let (_env, _home, ctx) = home();
     let reply = request(&server(&ctx), "GET", "/api/focus/forever", b"", true);
     assert_eq!(reply.status, 404);
-    assert!(json(&reply)["error"]
-        .as_str()
-        .unwrap()
-        .contains("Dashboard block"));
+    assert_eq!(
+        json(&reply)["error"],
+        "no such Dashboard block (one of now, today, week, month, quarter, year, company, tomorrow, stale)"
+    );
 }
 
 #[test]

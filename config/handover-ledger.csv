@@ -801,3 +801,4 @@ day.watch,"Collect GitHub draft and merge state into the same result as a pull r
 review,"No machine time zone can be read, so the command uses UTC and needs to name the timezone setting once.",crates/feed/src/lib.rs::local_zone,state,port,#1995
 GET /api/focus/*,Concurrent ladder blocks share one promotion assessment for the same minute and data version.,crates/web/src/response_cache.rs::respond,normal,port,#1995
 work.task;work.done,"Out-of-range finite task estimates, so pass hours from 0.05 to 200.",crates/cbcli/src/steps/rust13.rs::work_task;crates/cbcli/src/steps/rust09.rs::done,rare,refuse,
+serve,"A warmed Work view fails before writing, so report one failed warm view and return HTTP 500 to its request.",crates/web/src/response_cache.rs::warm_views_if_changed,normal,port,#1995

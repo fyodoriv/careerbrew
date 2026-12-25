@@ -921,3 +921,4 @@ tests/unit/test_teach_drills.py,test_the_drill_the_plan_names_this_week_is_offer
 tests/unit/test_web_blocks.py,test_the_inbox_answers_on_its_own,crates/cbcli/tests/port_map_2088_web.rs::a_standalone_inbox_agrees_with_the_day_log
 tests/unit/test_regrade.py,test_hours_must_be_finite_and_sane,"Ledger refusal: work.task;work.done | Out-of-range finite task estimates, so pass hours from 0.05 to 200."
 tests/unit/test_regrade.py,test_hostile_requests_get_a_status_not_a_dropped_connection,"Ledger refusal: POST /api/tasks;POST /api/tasks/*;POST /api/approvals/* | The task or receipt request contains invalid fields, so reload the form and correct them."
+tests/unit/test_web_blocks.py,test_an_unknown_block_answers_404,crates/cbcli/tests/port_map_2088_web.rs::an_unknown_focus_block_answers_with_a_dashboard_404

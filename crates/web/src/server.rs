@@ -1047,6 +1047,18 @@ impl State {
                                 &[("X-Careerbrew-Cache".into(), status.into())],
                             ));
                         }
+                        if path.starts_with("/api/focus/") {
+                            let plan = &crate::plan_views::BLOCKS;
+                            let reports = &crate::focus_views::BLOCKS;
+                            let blocks = [&plan[..4], &reports[..3], &plan[4..], &reports[3..]]
+                                .concat()
+                                .join(", ");
+                            return Outcome::Answer(send_json(
+                                404,
+                                &json::error(format!("no such Dashboard block (one of {blocks})")),
+                                &[],
+                            ));
+                        }
                         match self.native_read(&path) {
                             Some(Ok(data)) => Some(data),
                             Some(Err((status, message))) => {
