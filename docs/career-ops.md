@@ -392,7 +392,7 @@ uv run careerbrew ops run liveness --no-fallback --no-record --file <data root>/
 ## Raw postings for the profession-switch report
 
 `careerbrew jobs profession check` (US-131) needs the postings themselves, not career-ops's scores.
-career-ops's own providers read every board. `src/careerbrew/jobs/career_ops_postings.mjs` calls them and adds only what career-ops v1.41.0 leaves out:
+career-ops's own providers read every board. `crates/web/src/profession/career_ops_postings.mjs` calls them and adds only what career-ops v1.41.0 leaves out:
 
 | Gap in career-ops v1.41.0 | What careerbrew adds |
 |---|---|

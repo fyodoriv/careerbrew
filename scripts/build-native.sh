@@ -16,9 +16,8 @@ cd "$(dirname "$0")/.."
 program=target/release/careerbrew-native
 # What the program is made of: the crates, plus each file outside them that a crate embeds
 # (include_str!; tests/unit/test_native_build.py keeps this list complete).
-sources=(crates Cargo.toml Cargo.lock rust-toolchain.toml pyproject.toml config/native-routes.txt
+sources=(crates Cargo.toml Cargo.lock rust-toolchain.toml config/native-routes.txt
   config/handover-ledger.csv
-  src/careerbrew/agent-web-mirrors.txt src/careerbrew/tutor/exercises.py
   config/models.yaml config/plan-checks.yaml config/work-safe-words.yaml knowledge/curricula/ai-engineering/work.yaml
   tests/fixtures/web tests/fixtures/pm-promise-outcomes tests/fixtures/job-switch/sample-plan.json)
 

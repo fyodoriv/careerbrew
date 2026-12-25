@@ -44,6 +44,14 @@ branch="$(git rev-parse --abbrev-ref HEAD)"
 last="$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || true)"
 range="${last:+$last..}HEAD"
 uv version --quiet "$arg"
+# The native program takes its version from the vault crate (#2244).
+crate=crates/vault/Cargo.toml
+if [ -f "$crate" ]; then
+  sed -i.bak "s/^version = \"$now\"$/version = \"$arg\"/" "$crate"
+  sed -i.bak "/^name = \"careerbrew-vault\"$/{n;s/^version = .*/version = \"$arg\"/;}" Cargo.lock
+  rm "$crate.bak" Cargo.lock.bak
+  git add "$crate" Cargo.lock
+fi
 
 # Squash merges keep the pull request number in the subject: "feat: ... (#92)".
 entries="$(git log --no-merges --format='- %s' "$range" | grep -E '\(#[0-9]+\)$' || true)"

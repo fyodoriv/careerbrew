@@ -10,7 +10,7 @@
 
 use crate::json::J;
 use crate::views::Answer;
-use careerbrew_exercises::runner::PythonPractice;
+use careerbrew_exercises::runner::{PythonPractice, NO_PRACTICE_PYTHON};
 use careerbrew_teacher::seams::{Planner, Runner, Seams};
 use careerbrew_teacher::{interview::KnowledgeLoops, teacher};
 use careerbrew_vault::canon::Canon;
@@ -365,14 +365,9 @@ fn teacher_ctx(
     }
 }
 
-/// The checkout's Python, which runs learner and reference code. None when
-/// the checkout has no environment.
+/// The Python that runs learner and reference code: see [`PythonPractice::find`].
 pub fn practice_runner(repo: &Path) -> Option<PythonPractice> {
-    // The runner starts it from an empty folder, so a relative path is lost.
-    let interpreter = std::path::absolute(repo.join(".venv/bin/python")).ok()?;
-    interpreter
-        .is_file()
-        .then_some(PythonPractice { interpreter })
+    PythonPractice::find(repo)
 }
 
 /// The teacher that runs a submitted solution.
@@ -552,12 +547,17 @@ pub fn complete(vault: &Context, repo: PathBuf, public: PathBuf, body: &Value) -
     let since = Instant::now();
     // Every file the next step reads must be one Rust reads.
     read(vault, repo.clone(), public.clone())?.ok()?;
-    // The runner starts it from an empty folder, so a relative path is lost.
-    let interpreter = std::path::absolute(repo.join(".venv/bin/python")).ok()?;
-    if step["kind"] == "exercise" && !interpreter.is_file() {
-        return None;
-    }
-    let runner = Box::new(PythonPractice { interpreter });
+    let runner = match practice_runner(&repo) {
+        Some(runner) => runner,
+        None if step["kind"] == "exercise" => {
+            return Some(Err((400, format!("bad request: {NO_PRACTICE_PYTHON}"))));
+        }
+        // No other step starts it.
+        None => PythonPractice {
+            interpreter: "python3".into(),
+        },
+    };
+    let runner = Box::new(runner);
     let ctx = teacher_ctx(vault, repo, public, runner);
     if !ready(&ctx, step, result)? {
         return None;
