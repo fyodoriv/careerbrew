@@ -161,7 +161,11 @@ pub fn check(ctx: &Context, repo: &Path, question: &Question<'_>) -> Result<Stri
     .map_err(|error| Stop::Said("privacyerror", error.message))?;
     // One saved report that does not load would stop the save halfway, or the
     // print after it. Python takes the whole command, before any read.
-    if !careerbrew_career::profession::all_load(&ctx.root, ctx) {
+    if !careerbrew_career::profession::all_load(&ctx.root, ctx)
+        || !reports_save(ctx)
+        || !inputs_plain(ctx)
+        || !public::caches_plain(ctx, question.fresh)
+    {
         return Err(Stop::Refuse);
     }
     match check_saved(ctx, repo, &body) {
@@ -173,6 +177,123 @@ pub fn check(ctx: &Context, repo: &Path, question: &Question<'_>) -> Result<Stri
         Some(Err(error)) => Err(failed(error)),
         Some(Ok((id, _))) => Ok(id),
     }
+}
+
+/// Every saved report also passes the reader that saves a new one, and its
+/// `labels`, when there, is a list of four texts each.
+fn reports_save(ctx: &Context) -> bool {
+    let Ok(paths) = super::paths(ctx) else {
+        return false;
+    };
+    paths.iter().all(|path| {
+        let Ok(value) = super::read(ctx, path, true) else {
+            return false;
+        };
+        let labels = value.get("labels").is_none_or(|labels| {
+            serde_json::from_value::<Vec<[String; 4]>>(labels.clone()).is_ok()
+        });
+        labels
+            && super::report(&value, true)
+                .is_ok_and(|report| super::compute::compute(&report).is_ok())
+    })
+}
+
+/// The fields of one private file: none for a file that is not there or is
+/// empty. `None` for anything that is not a mapping in a plain file.
+fn fields(ctx: &Context, file: &str) -> Option<Vec<(Canon, Canon)>> {
+    let path = ctx.root.join(file);
+    if !path.exists() {
+        return Some(Vec::new());
+    }
+    if !path.is_file() {
+        return None;
+    }
+    let store = ctx.store();
+    let value = if file.ends_with(".json") {
+        store.read_json(&path, Canon::Null, false)
+    } else {
+        store.read_yaml(&path, Canon::Null, false)
+    };
+    match value.ok()? {
+        Canon::Null => Some(Vec::new()),
+        Canon::Map(fields) => Some(fields),
+        _ => None,
+    }
+}
+
+fn field<'a>(fields: &'a [(Canon, Canon)], key: &str) -> Option<&'a Canon> {
+    fields
+        .iter()
+        .find(|(name, _)| matches!(name, Canon::Str(name) if name == key))
+        .map(|(_, value)| value)
+        .filter(|value| !matches!(value, Canon::Null))
+}
+
+fn finite(value: &Canon) -> bool {
+    match value {
+        Canon::Int(_) => true,
+        Canon::Float(number) => number.is_finite(),
+        _ => false,
+    }
+}
+
+/// Each private file the save reads holds the types a person means. Python
+/// reads other types in its own ways.
+fn inputs_plain(ctx: &Context) -> bool {
+    let text = |value: &Canon| matches!(value, Canon::Str(_));
+    let mine = || {
+        let fields = fields(ctx, INPUTS)?;
+        let plain = fields.iter().all(|(key, value)| {
+            let Canon::Str(key) = key else { return false };
+            match value {
+                Canon::Null => true,
+                Canon::Str(value) if value.is_empty() => true,
+                _ => match key.as_str() {
+                    "education" | "currency" | "country" | "place" => {
+                        matches!(value, Canon::Str(text) if cleaned(key, text)
+                            .is_ok_and(|clean| clean == *value))
+                    }
+                    _ => {
+                        finite(value)
+                            && !matches!(value, Canon::Int(n) if n.to_string().starts_with(['-', '0']))
+                            && !matches!(value, Canon::Float(n) if *n <= 0.0)
+                    }
+                },
+            }
+        });
+        Some(plain)
+    };
+    let profile = || {
+        let fields = fields(ctx, "profile.yaml")?;
+        Some(match field(&fields, "skills") {
+            None => true,
+            Some(Canon::List(skills)) => skills.iter().all(text),
+            Some(Canon::Map(skills)) => skills.iter().all(|(name, _)| text(name)),
+            Some(_) => false,
+        })
+    };
+    let preferences = || {
+        let fields = fields(ctx, "jobs/preferences-2027.yaml")?;
+        Some(match field(&fields, "current_pay_cad_year") {
+            None => true,
+            Some(Canon::List(pay)) => pay.iter().all(finite),
+            Some(pay) => finite(pay),
+        })
+    };
+    let search = || {
+        let fields = fields(ctx, "jobs/search.json")?;
+        let hours = field(&fields, "hours_per_week").is_none_or(finite);
+        let funnel = match field(&fields, "baseline_funnel") {
+            None => true,
+            Some(Canon::Map(counts)) => counts
+                .iter()
+                .all(|(_, count)| matches!(count, Canon::Int(_))),
+            Some(_) => false,
+        };
+        Some(hours && funnel)
+    };
+    [mine(), profile(), preferences(), search()] == [Some(true); 4]
+        && fields(ctx, "jobs/chosen.json").is_some()
 }
 
 /// Nothing is saved after a failure, so a server error goes to Python.

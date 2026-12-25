@@ -569,6 +569,68 @@ fn profession_hands_over_before_a_write() {
     oracle::job_case(&home, &args, false, "jobs.profession");
 }
 
+/// One home for each thing Python reads in its own way: a `check` hands each
+/// to Python and leaves every file as it was.
+#[test]
+fn profession_hands_over_odd_files() {
+    for extra in [
+        // An older saved report that only the reader of the pages takes.
+        (
+            "jobs/profession/2025-01-01-deadbeef.json",
+            older_report_without_rates(),
+        ),
+        // A private input file with another type.
+        ("jobs/chosen.json", "[1]"),
+        ("profile.yaml", "skills: Python\n"),
+        ("jobs/preferences-2027.yaml", "current_pay_cad_year: .nan\n"),
+        ("jobs/search.json", "{\"hours_per_week\": \"1_0\"}"),
+        ("jobs/profession.yaml", "weeks: \"5\"\n"),
+    ] {
+        let home = cached_home(vec![extra].leak());
+        hands_over(&home, extra.0);
+    }
+    // A cache entry that no read wrote.
+    let home = cached_home(&[]);
+    let entry = std::fs::read_dir(home.data.join("cache"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| {
+            std::fs::read_to_string(path)
+                .unwrap()
+                .contains("\"value\":{}")
+        })
+        .unwrap();
+    std::fs::write(entry, "[]").unwrap();
+    hands_over(&home, "cache");
+}
+
+/// The saved report of the filled home with `"rates": null`, which Python
+/// saves over and the reader of the pages does not take.
+fn older_report_without_rates() -> &'static str {
+    let text = include_str!("../../web/tests/fixtures/profession.json");
+    let fixture: serde_json::Value = serde_json::from_str(text).unwrap();
+    let files = fixture["homes"]["filled"]["files"].as_object().unwrap();
+    let (_, body) = files
+        .iter()
+        .find(|(name, _)| name.starts_with("jobs/profession/") && name.ends_with(".json"))
+        .unwrap();
+    let mut report: serde_json::Value = serde_json::from_str(body.as_str().unwrap()).unwrap();
+    report["rates"] = serde_json::Value::Null;
+    report.to_string().leak()
+}
+
+/// The check exits 64, and no report is written.
+#[track_caller]
+fn hands_over(home: &Home, what: &str) {
+    let reports = || {
+        std::fs::read_dir(home.data.join("jobs/profession")).map_or(0, |entries| entries.count())
+    };
+    let before = reports();
+    let result = observe(home, &CHECK, &Side::Native);
+    assert_eq!(result.code, Some(64), "{what}: {}", result.stdout);
+    assert_eq!(reports(), before, "{what}");
+}
+
 /// Python names the missing checkout and saves nothing.
 #[test]
 fn profession_check_names_a_missing_career_ops() {
