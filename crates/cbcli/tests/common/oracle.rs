@@ -680,8 +680,8 @@ pub fn compare_live(home: &Home, args: &[&str], must_serve: bool, label: &str) -
 }
 
 /// `checkup` has a row for the web build of this checkout. The answers were
-/// recorded without a build, and the replay step of `native-cli` runs before
-/// one exists, so it compares every byte. The later nextest run has a build,
+/// recorded without a build, and the job `native-cli-replay` has none,
+/// so it compares every byte. A nextest run has a build,
 /// which changes that row, the counts and the page. Compare the rest there.
 fn checkup_with_a_web_build(case: &Value, native: Observed, label: &str) -> (Observed, bool) {
     let served = native.code != Some(64);

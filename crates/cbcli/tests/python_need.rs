@@ -118,6 +118,11 @@ fn commands() -> Cases {
     // separately. In step_rust15 /synth-missing names a step, not a path.
     for (name, args) in [
         ("actions", &["actions"][..]),
+        // The start itself, not a saved run page or an unknown id.
+        ("open", &["open"]),
+        ("notify.open", &["notify", "open"]),
+        // The census pings the port it chose.
+        ("serve", &["serve"]),
         ("privacy.scan", &["privacy", "scan", "--file", "sample"]),
         (
             "day.question.add",
@@ -237,6 +242,10 @@ fn measure(cases: &Cases) -> String {
         for (name, words) in cases {
             writers::restore(&h);
             let reason = home::run(&h, Command::new(common::BIN).args(words), name, kind);
+            // A refusal would count as native too: these must start (#1952).
+            if matches!(name.as_str(), "open" | "notify.open" | "serve") {
+                assert_eq!(reason, "ok", "{name} must start natively in {kind}");
+            }
             match reason {
                 "exit-2" => usage.push(name.as_str()),
                 "native-error" => errors.push(name.as_str()),
