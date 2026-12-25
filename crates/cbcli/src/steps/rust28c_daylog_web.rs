@@ -213,7 +213,7 @@ fn run(dry: bool, remote_calendars: bool, preview: daylog::Preview) -> Option<St
         reg: &reg,
     };
     let vault = Context::from_env().ok()?;
-    let slack_source = plugin_slack_source(&ctx, &vault)?;
+    let slack_source = has_slack_source(&ctx, &vault)?;
     // The inbox and the kept days are read first: the save changes neither,
     // but for today's own log.
     let J::Obj(inbox) = careerbrew_web::day_views::inbox_get(&vault)? else {
@@ -308,25 +308,23 @@ fn run(dry: bool, remote_calendars: bool, preview: daylog::Preview) -> Option<St
     Some(json::dumps(&J::Obj(body)))
 }
 
-/// A configured plugin Slack source affects the draft control. No connector
-/// runs here, and Outlook still uses the day planner's calendar preflight.
-fn plugin_slack_source(ctx: &Ctx, vault: &Context) -> Option<bool> {
-    use careerbrew_day::loader::{field, plugin_source_rows};
+/// `_slack_source()`: a Slack row of the owner's sources, of `careerbrew
+/// connect` or of a plugin turns on the draft's Send button. No connector runs
+/// here, and Outlook still uses the day planner's calendar preflight.
+fn has_slack_source(ctx: &Ctx, vault: &Context) -> Option<bool> {
+    use careerbrew_day::loader::{evidence_source_rows, field};
     use careerbrew_setup::plugins;
-    if !ctx.plugins_present() {
-        return Some(false);
-    }
     // The last removed plugin can leave a valid empty lock without a folder.
-    if super::plugin_folder_missing(ctx)
+    if ctx.plugins_present()
+        && super::plugin_folder_missing(ctx)
         && !plugins::lock_entries(&plugins::lock(vault).ok()?)
             .ok()?
             .is_empty()
     {
         return None;
     }
-    let plugins = plugins::installed_in(vault, true).ok()?;
     Some(
-        plugin_source_rows(&vault.store(), &plugins)?
+        evidence_source_rows(vault)?
             .iter()
             .any(|row| matches!(field(row, "kind"), Some(Canon::Str(kind)) if kind == "slack")),
     )
