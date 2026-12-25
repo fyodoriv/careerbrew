@@ -69,6 +69,8 @@ pub(super) fn start(
             || rel == "work/feed/originals.jsonl"
             || crate::steps::rust28c::output_terms_file(rel)
             || served_extra(root, examples, rel)
+            // An active job search: a start reads none of it.
+            || rel == "jobs/search.json"
             || results_file(rel)
     };
     // A project adds stale sources to the page, which stay Python's.
