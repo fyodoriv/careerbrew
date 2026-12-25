@@ -720,7 +720,9 @@ fn command_line(value: Option<&Value>, field: &str) -> Result<()> {
     }
     let words = shell_words(command);
     let mut head = words;
-    if head.first().is_some_and(|word| word == "env") {
+    // `env` and the shells count by file name, so a full path is no way around.
+    let name = |word: &String| word.rsplit('/').next().unwrap_or("").to_owned();
+    if head.first().map(name).is_some_and(|word| word == "env") {
         head = head
             .into_iter()
             .skip(1)
@@ -729,6 +731,7 @@ fn command_line(value: Option<&Value>, field: &str) -> Result<()> {
     }
     if head
         .first()
+        .map(name)
         .is_some_and(|word| matches!(word.as_str(), "sh" | "bash" | "zsh"))
     {
         if let Some(index) = head.iter().position(|word| word == "-c") {
@@ -739,10 +742,8 @@ fn command_line(value: Option<&Value>, field: &str) -> Result<()> {
                 .collect();
         }
     }
-    let first = head
-        .first()
-        .map(|word| word.rsplit('/').next().unwrap_or(""))
-        .unwrap_or("");
+    // The whole word, as Python: `.venv/bin/python` names its interpreter.
+    let first = head.first().map_or("", String::as_str);
     let bare = matches!(first, "python" | "python3")
         || first.strip_prefix("python3.").is_some_and(|version| {
             !version.is_empty() && version.bytes().all(|b| b.is_ascii_digit())
