@@ -917,8 +917,7 @@ fn stopped_watcher(store: &Store<'_>, root: &Path) -> Option<Outcome> {
 /// True for a state lock that is there and does not open for a write.
 fn state_lock_refused(root: &Path) -> bool {
     let lock = root.join("day/watch.state.lock");
-    std::fs::symlink_metadata(&lock).is_ok()
-        && OpenOptions::new().append(true).open(&lock).is_err()
+    std::fs::symlink_metadata(&lock).is_ok() && OpenOptions::new().append(true).open(&lock).is_err()
 }
 
 /// `watch.start()`'s checks before the native loop starts.
