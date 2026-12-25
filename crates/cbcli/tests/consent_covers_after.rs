@@ -102,7 +102,7 @@ fn a_yes_sends_nothing_from_the_time_without_consent() {
         ],
     });
     let (url, received) = collector();
-    let run = |native: bool, args: &[&str]| {
+    let call = |native: bool, args: &[&str]| {
         let mut cmd = if native {
             let mut cmd = Command::new(BIN);
             base(&mut cmd, &h);
@@ -114,13 +114,27 @@ fn a_yes_sends_nothing_from_the_time_without_consent() {
             cmd.env("CAREERBREW_NATIVE", "off");
             cmd
         };
-        let out = cmd
+        cmd.env("CB_TEST_HEC_TOKEN", "synthetic-token")
             .env("DO_NOT_TRACK", "0")
             .env("CAREERBREW_POSTHOG_KEY", "phc_synthetic0000")
             .env("CAREERBREW_TELEMETRY_URL", &url)
             .output()
-            .unwrap();
+            .unwrap()
+    };
+    let run = |native: bool, args: &[&str]| {
+        let out = call(native, args);
         assert!(out.status.success(), "native {native} {args:?}: {out:?}");
+    };
+    // Judge the requests made since the last check.
+    let check = |case: &str, wrong: &mut Vec<String>| {
+        let sent = received.try_iter().collect::<String>().replace(' ', "");
+        let has = |command: &str| sent.contains(&format!("\"command\":\"{command}\""));
+        if has("review") {
+            wrong.push(format!("{case}: sent a row from the time without consent"));
+        }
+        if !has("changes") {
+            wrong.push(format!("{case}: did not send the row after the yes"));
+        }
     };
     let cases = [
         (Off::Command, Yes::TelemetryOn),
@@ -159,15 +173,39 @@ fn a_yes_sends_nothing_from_the_time_without_consent() {
             }
             log_row(&h, "changes");
             run(native, &["telemetry", "send"]);
-            let sent = received.try_iter().collect::<String>().replace(' ', "");
-            let has = |command: &str| sent.contains(&format!("\"command\":\"{command}\""));
-            if has("review") {
-                wrong.push(format!("{case}: sent a row from the time without consent"));
-            }
-            if !has("changes") {
-                wrong.push(format!("{case}: did not send the row after the yes"));
-            }
+            check(&case, &mut wrong);
         }
+    }
+    // The company sink keeps its own cursor and sends natively. Its collector
+    // here never acknowledges, so only the request body counts.
+    let plugin = h.home.join("sink-plugin");
+    for (native, yes) in [
+        (false, Yes::ConfigSet),
+        (true, Yes::ConfigSet),
+        (false, Yes::SettingsPage),
+        (true, Yes::SettingsPage),
+    ] {
+        let case = format!("company sink, native {native}, on by {yes:?}");
+        restore(&h);
+        std::fs::create_dir_all(&plugin).unwrap();
+        std::fs::write(
+            plugin.join("careerbrew-plugin.yaml"),
+            format!(
+                "name: example-hec\nversion: 1.0.0\nrequires: \">=0.1.0\"\npolicy:\n  allowed_hosts: [127.0.0.1]\n  telemetry_sink: {{kind: splunk-hec, url: '{url}/hec', token: 'env:CB_TEST_HEC_TOKEN', consent: ask}}\n"
+            ),
+        )
+        .unwrap();
+        run(true, &["plugin", "add", plugin.to_str().unwrap()]);
+        run(true, &["telemetry", "on"]);
+        run(true, &["telemetry", "off"]);
+        log_row(&h, "review");
+        match yes {
+            Yes::SettingsPage => settings_page(&h, native),
+            _ => run(native, &["config", "set", "telemetry_consent", "yes"]),
+        }
+        log_row(&h, "changes");
+        call(true, &["telemetry", "send"]);
+        check(&case, &mut wrong);
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
