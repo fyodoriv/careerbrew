@@ -491,7 +491,7 @@ fn the_route_hands_a_proxied_send_to_python() {
 /// ticket keys, and a refused text is neither saved nor logged.
 #[test]
 fn a_draft_save_refuses_bare_refs_of_the_ranked_projects() {
-    let ranked = "project_priority: billing=BILL-*\n";
+    let ranked = "project_priority: ['billing=BILL-*']\n";
     let dir = home([("settings.yaml", ranked), (".plaintext", "")]);
     let saved = dir.path().join("day/pm-2026-10-16.md");
     let save = |text: &str| {
