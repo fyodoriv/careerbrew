@@ -81,6 +81,66 @@ fn checkup_online_with_a_plugin_source_matches_python() {
     assert_same(&h, &["checkup"], true, "checkup plugin source");
 }
 
+/// A collect can move the coverage to a `.5` percent (issue #2122): one of
+/// eight expected items is 12.5%. Both sides round it the same way.
+#[test]
+fn checkup_counts_collected_evidence_on_a_rounding_tie_like_python() {
+    strict(NOW);
+    let h = checkup_home(
+        "handover-checkup-tie",
+        &[
+            PLAIN,
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nladder: tie\ntarget_level: senior\n",
+            ),
+            (
+                "ladders/tie.yaml",
+                "id: tie\nlevels: [senior]\ncompetencies:\n- {id: c1, name: Sample, weight: 1, signals: {keywords: [synthetic]}, expect: {senior: 8}}\n",
+            ),
+        ],
+    );
+    let repo = h.home.join("sample-repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    for args in [
+        &["init", "--quiet"][..],
+        &[
+            "commit",
+            "--quiet",
+            "--allow-empty",
+            "-m",
+            "feat: synthetic change",
+        ],
+    ] {
+        let done = Command::new("git")
+            .arg("-C")
+            .arg(&repo)
+            .args(["-c", "user.name=Sample", "-c", "user.email=a@example.com"])
+            .args(args)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_AUTHOR_DATE", "2026-11-29T10:00:00+00:00")
+            .env("GIT_COMMITTER_DATE", "2026-11-29T10:00:00+00:00")
+            .status()
+            .unwrap();
+        assert!(done.success(), "git {args:?}");
+    }
+    std::fs::create_dir_all(h.data.join("work")).unwrap();
+    std::fs::write(
+        h.data.join("work/sources.yaml"),
+        format!(
+            "sources: [{{kind: git, path: {}, authors: [a@example.com]}}]\n",
+            repo.display()
+        ),
+    )
+    .unwrap();
+    let live = h.home.parent().unwrap();
+    let snap = live.with_file_name("snap");
+    std::fs::remove_dir_all(&snap).unwrap();
+    copy_tree(live, &snap);
+    assert_same(&h, &["checkup"], true, "checkup rounding tie");
+}
+
 /// The repo scan reads a staged picture, and an index it cannot read is a
 /// failed row. Each case uses its own throwaway index.
 #[test]
