@@ -307,10 +307,9 @@ fn company(
                 0,
             )));
         }
+        // A refused send writes nothing: another collector's cursor stays for
+        // the day the policy names it again.
         if let Some(why) = blocked {
-            if !read_only && !bound && rust24::get(&state, "destination").is_some() {
-                save(Vec::new())?;
-            }
             return stopped(sent, why);
         }
         let install = match rust24::get(&state, "install_id") {
@@ -340,10 +339,22 @@ fn company(
             )));
         }
         if !events.is_empty() {
-            if let Err(why) = sink::deliver(&hec, &body, allowed.as_deref()) {
-                return Ok(Some((format!(
+            let failed = |sent: usize, why: String| {
+                Ok(Some((format!(
                     "sent {sent} event(s)\nsend failed ({why}); the events stay queued for the next send"
-                ), 1)));
+                ), 1)))
+            };
+            let token = match sink::token(&hec) {
+                Ok(token) => token,
+                Err(why) => return failed(sent, why),
+            };
+            // The lookup can outlast a policy change. Start over, so the
+            // checks above decide again before anything leaves the machine.
+            if careerbrew_setup::plugins::effective_policy().ok().as_ref() != Some(&policy) {
+                continue;
+            }
+            if let Err(why) = sink::deliver(&hec, &token, &body, allowed.as_deref()) {
+                return failed(sent, why);
             }
             sent += events.len();
         }
