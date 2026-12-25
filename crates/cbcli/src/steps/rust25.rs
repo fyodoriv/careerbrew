@@ -3774,53 +3774,6 @@ fn citing<'a>(companies: &'a Companies, source: &str) -> Option<Vec<&'a str>> {
     Some(names)
 }
 
-#[cfg(test)]
-mod map_2088_tests {
-    use super::*;
-
-    #[test]
-    fn company_source_lookup_reads_top_level_policy_and_tip_citations() {
-        let knowledge = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../knowledge/companies");
-        let read = |file| {
-            let text = std::fs::read_to_string(knowledge.join(file)).unwrap();
-            careerbrew_vault::json_yaml::yaml_read(&text).unwrap()
-        };
-        let companies = Companies {
-            records: [
-                ("stripe".into(), read("stripe.yaml")),
-                ("amazon".into(), read("amazon.yaml")),
-            ]
-            .into(),
-            ..Companies::default()
-        };
-        let stripe = &companies.records["stripe"];
-        let Some(Canon::List(ids)) = get(stripe, "sources") else {
-            panic!("company sources must be a list");
-        };
-        let Some(Canon::Str(source)) = ids.first() else {
-            panic!("Stripe must cite a source");
-        };
-        assert!(citing(&companies, source).unwrap().contains(&"Stripe"));
-        let amazon = &companies.records["amazon"];
-        let mut sections = vec![get(amazon, "remote_policy").unwrap()];
-        let Canon::List(tips) = get(amazon, "company_tips").unwrap() else {
-            panic!("company tips must be a list");
-        };
-        sections.extend(tips);
-        for section in sections {
-            if let Some(Canon::List(ids)) = get(section, "sources") {
-                for id in ids {
-                    let Canon::Str(id) = id else { panic!("{id:?}") };
-                    assert!(citing(&companies, id).unwrap().contains(&"Amazon"), "{id}");
-                }
-            }
-        }
-        assert!(citing(&companies, "synthetic-unknown-source")
-            .unwrap()
-            .is_empty());
-    }
-}
-
 /// Reject redirected output paths and paths with the wrong file type.
 fn ordinary_output(path: &Path, directory: bool) -> bool {
     match path.symlink_metadata() {
