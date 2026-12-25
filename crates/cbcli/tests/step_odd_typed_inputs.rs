@@ -56,7 +56,7 @@ fn settings_commands_leave_yaml_python_cannot_read_alone() {
     }
 }
 
-const CARD: &str = r#"{"sample":{"card_id":1,"state":2,"step":null,"stability":2.3,"difficulty":2.1,"last_review":null,"due":"2026-12-01T10:00:59+00:00"}}"#;
+const CARD: &str = r#"{"sample":{"card_id":1,"state":2,"step":null,"stability":2.3,"difficulty":2.1,"last_review":"2026-11-30T10:00:00+00:00","due":"2026-12-01T10:00:59+00:00"}}"#;
 
 #[test]
 fn learn_status_hands_over_a_card_state_with_second_sixty() {
@@ -159,7 +159,7 @@ fn company_sinks_keep_native_add_and_refresh() {
         let home = prepare_setup(&Setup {
             id: "company-sink",
             cli: &[],
-            files: &[PLAIN],
+            files: &[PLAIN, ("settings.yaml", "timezone: Etc/UTC\t\n")],
         });
         let plugin = home.home.join("sample-plugin");
         let manifest = plugin.join("careerbrew-plugin.yaml");
@@ -173,8 +173,7 @@ fn company_sinks_keep_native_add_and_refresh() {
         ] {
             let legacy = observe(&home, args, &Side::Python);
             assert_eq!(legacy.code, Some(2), "{sink}: Python {args:?}");
-            assert!(format!("{}{}", legacy.stdout, legacy.stderr)
-                .contains("names a company log system"));
+            assert!(legacy.stdout.contains("names a company log system"));
             let native = observe(&home, args, &Side::Native);
             assert_eq!(native.code, Some(0), "{sink}: {args:?}: {native:?}");
             assert!(home
