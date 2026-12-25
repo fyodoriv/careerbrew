@@ -73,8 +73,8 @@ says so in a comment. Do not add it to a plugin yet.
 ## Before you start
 
 1. A core commit at or after `480acf34`: `git -C <careerbrew-checkout> merge-base --is-ancestor 480acf34 HEAD` exits 0.
-2. The baseline count: run `uv run careerbrew machine ready` and write down the `corporate readiness: N/N` line. This is the "before" number.
-3. `uv run careerbrew plugin verify` prints each plugin as ok. If not, stop: the installed tree differs from the lock.
+2. The baseline count: run `careerbrew machine ready` and write down the `corporate readiness: N/N` line. This is the "before" number.
+3. `careerbrew plugin verify` prints each plugin as ok. If not, stop: the installed tree differs from the lock.
 
 ## Step (a): public repo and leak gate
 
@@ -87,7 +87,7 @@ private pattern.
 4. Never copy a plugin file, a host, or a term into a core issue, PR, or test. Use `<org-overlay>`, `*.example.com`, `PROJ-123`.
 5. Before you file a core issue from the company Mac, run `careerbrew privacy scan --file <draft>`. It uses the plugin's `sensitive_terms`.
 
-**Verify**: `bash scripts/plugin-leak-check.sh <draft>` prints `0`; `careerbrew privacy scan --file <draft>` passes; `uv run careerbrew machine ready` still shows the baseline N/N.
+**Verify**: `bash scripts/plugin-leak-check.sh <draft>` prints `0`; `careerbrew privacy scan --file <draft>` passes; `careerbrew machine ready` still shows the baseline N/N.
 
 **Rollback**: remove the script and the pattern file in one revert commit. No core change is involved.
 
@@ -105,15 +105,15 @@ Steps for the plugin:
 
 1. Add a hosted CI workflow to the plugin repo on the company's CI runners. It should:
    - check out the plugin and a pinned core commit;
-   - run `uv run careerbrew plugin add <plugin-folder>` in a scratch `CAREERBREW_HOME` (manifest validation is the test);
-   - run `uv run careerbrew plugin verify`;
+   - run `careerbrew plugin add <plugin-folder>` in a scratch `CAREERBREW_HOME` (manifest validation is the test);
+   - run `careerbrew plugin verify`;
    - run the step (a) leak check;
    - pin every action by full commit SHA, not by `@v4`.
 2. Add a weekly job that does the same against the newest core `main`, so a core change that breaks the plugin shows early.
 3. On the company Mac, do not run the core suite locally. When the hook lands, leave `CAREERBREW_ALLOW_LOCAL_TESTS` unset. Set it to `1` for one command only when hosted CI is down, and say so in the PR. If the core checkout is not at `~/apps/careerbrew`, the hook does not run: follow this rule by hand.
 4. Do not run the core e2e suite in plugin CI. It needs no plugin and costs about 14 minutes (the whole gate job is about 30).
 
-**Verify**: the plugin PR's hosted checks are green (company CI page); `uv run careerbrew plugin verify` prints ok; after the hook lands, `rg -n CAREERBREW_ALLOW_LOCAL_TESTS hooks/block-local-tests.sh` in the core finds the opt-out.
+**Verify**: the plugin PR's hosted checks are green (company CI page); `careerbrew plugin verify` prints ok; after the hook lands, `rg -n CAREERBREW_ALLOW_LOCAL_TESTS hooks/block-local-tests.sh` in the core finds the opt-out.
 
 **Rollback**: delete the workflow file. The hook has no plugin-side setting to undo.
 
@@ -129,7 +129,7 @@ file. A corporate machine starts at consent `no`.
 3. Do not add `policy.telemetry_sink`. It is not a field yet. When task `telemetry-plugin-sink` lands, follow task `telemetry-plugin-sink-company` (its own steps: written approval, token in an allowed secret backend, `consent: ask` unless approved in writing).
 4. Run `careerbrew plugin refresh`.
 
-**Verify**: with `telemetry: false`, `uv run careerbrew telemetry status` prints `telemetry: off (a plugin policy forbids telemetry on this machine)` (`status()` → `enabled()` → `blocked()`, `src/careerbrew/telemetry.py:340`); `uv run careerbrew telemetry on` prints the same reason as a `note:` line (`src/careerbrew/cli.py:2793`); `uv run careerbrew telemetry send --dry-run` sends nothing; `uv run careerbrew machine ready` shows the baseline N/N.
+**Verify**: with `telemetry: false`, `careerbrew telemetry status` prints `telemetry: off (a plugin policy forbids telemetry on this machine)` (`status()` → `enabled()` → `blocked()`, `src/careerbrew/telemetry.py:340`); `careerbrew telemetry on` prints the same reason as a `note:` line (`src/careerbrew/cli.py:2793`); `careerbrew telemetry send --dry-run` sends nothing; `careerbrew machine ready` shows the baseline N/N.
 
 **Rollback**: remove the `telemetry` line and run `careerbrew plugin refresh`. Consent stays `no` on a corporate machine, so nothing sends until the user says yes.
 
@@ -145,7 +145,7 @@ blocked behind `rust-00` to `rust-05`.
 3. Keep every `provides` path relative, inside the plugin, with no symlink (`src/careerbrew/plugins.py:220` to `:230`).
 4. When `rust-07` lands, its PR states the parity result. Rerun the step (b) plugin CI against that core commit before you update the company Mac.
 
-**Verify**: `uv run careerbrew plugin add <plugin-folder>` in a scratch `CAREERBREW_HOME` succeeds; `rg -n 'rust-07' docs/rust-migration.md` in the core shows its state; `uv run careerbrew machine ready` shows the baseline N/N.
+**Verify**: `careerbrew plugin add <plugin-folder>` in a scratch `CAREERBREW_HOME` succeeds; `rg -n 'rust-07' docs/rust-migration.md` in the core shows its state; `careerbrew machine ready` shows the baseline N/N.
 
 **Rollback**: pin the company Mac to the last core commit before `rust-07` (`git checkout <commit>` then `uv sync --locked`) until the plugin is fixed. The core keeps the Python handler as its own rollback.
 
@@ -166,8 +166,8 @@ measures more cache options is in flight.
 
 ## Done when
 
-- `uv run careerbrew machine ready` prints `corporate readiness: N/N` with the same or higher N than the baseline.
-- `uv run careerbrew plugin verify` prints ok for every plugin.
+- `careerbrew machine ready` prints `corporate readiness: N/N` with the same or higher N than the baseline.
+- `careerbrew plugin verify` prints ok for every plugin.
 - Plugin CI is green on its pinned core and on the weekly newest-core run.
 - The step (a) leak check prints `0` on every report sent back to the core.
 
