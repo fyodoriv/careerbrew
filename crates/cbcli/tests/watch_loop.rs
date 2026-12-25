@@ -344,6 +344,24 @@ fn a_later_turn_with_a_task_suggests_it_without_python() {
     assert_eq!(rows().len(), 1);
 }
 
+/// A goal or a result today also stays native on a later turn.
+#[test]
+fn a_later_turn_with_a_goal_or_a_result_stays_native() {
+    let goal = "queue:\n- {id: g, kind: learn, title: Study graphs, topics: [graphs], minutes_per_day: 90}\n";
+    let shipped = "{\"id\":\"commit:a\",\"at\":\"2026-12-03T09:00:00\",\"kind\":\"commit\",\"title\":\"synthetic change\",\"source\":\"git\",\"origin\":\"user\"}\n";
+    for (file, text, suggestion) in [
+        ("goals.yaml", goal, Value::Null),
+        ("day/2026-12-03.jsonl", shipped, Value::from("log:")),
+    ] {
+        let home = Home::new();
+        home.turn();
+        home.write(file, text);
+        home.turn();
+        assert_eq!(home.python_starts(), Vec::<String>::new(), "{file}");
+        assert_eq!(home.state()["last_suggestion"], suggestion, "{file}");
+    }
+}
+
 #[test]
 fn a_manual_cycle_runs_while_the_watcher_is_off() {
     let home = Home::new();

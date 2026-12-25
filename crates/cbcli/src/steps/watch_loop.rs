@@ -236,7 +236,9 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
         Some((next, terms)) => Some((next, terms?)),
         None => None,
     };
-    let cycle = prepare_cycle(ctx, &vault, &examples, &extra)?;
+    // A busy turn writes no day log, so its titles need no check for one;
+    // `watch_suggestion` already refused any other file.
+    let cycle = prepare_cycle(ctx, &vault, &examples, &extra, !busy)?;
     if let Err(step) = cycle.run(ctx, &store, &extra) {
         log(&format!(
             "watcher: the {step} step failed; the next turn tries again"
@@ -294,6 +296,7 @@ fn prepare_cycle(
     vault: &careerbrew_vault::transfer::Context,
     examples: &[(String, String)],
     extra: &dyn Fn(&str) -> bool,
+    saves_log: bool,
 ) -> Option<refresh::Refresh> {
     if !crate::steps::rust18::same_repo() || !review_clock_ok() {
         return None;
@@ -302,7 +305,9 @@ fn prepare_cycle(
     // The owner's profile only adds redaction terms: no turn reads it
     // for what it writes. Any other edited file may change the turn.
     unedited(&store, &ctx.root, examples)?;
-    crate::steps::rust28c::prepare_save(ctx, extra)?;
+    if saves_log {
+        crate::steps::rust28c::prepare_save(ctx, extra)?;
+    }
     refresh::plan(ctx, &store, vault, false)
 }
 
@@ -313,7 +318,7 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let examples = super::examples()?;
     let extra = |rel: &str| watch_extra(&examples, rel);
-    let cycle = prepare_cycle(ctx, &vault, &examples, &extra)?;
+    let cycle = prepare_cycle(ctx, &vault, &examples, &extra, true)?;
     let (line, code) = match cycle.run(ctx, &vault.store(), &extra) {
         Ok(stats) => (
             format!(
