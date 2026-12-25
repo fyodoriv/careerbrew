@@ -184,7 +184,7 @@ fn apply(every: &mut Value, name: &str, ctx: &Value, choice: &str) -> ProjectRes
 /// Read the choices for one corrected receipt. A caller that supplies a
 /// confirmed proposal applies it under the sent-day, feed and project locks.
 pub fn review(root: &Path, name: &str, day: &str, proposal: Option<&str>) -> Result<Vec<Value>> {
-    review_with(root, name, day, proposal, projects::save)
+    review_with(root, name, day, proposal, projects::save_added)
 }
 
 pub(super) fn review_with(
@@ -223,7 +223,7 @@ pub(super) fn review_with(
                         &ctx,
                         choice["choice"].as_str().ok_or_else(stale)?,
                     )?;
-                    save(root, &every)
+                    save(root, &every, &[])
                 })?;
             }
             Ok(choices)
