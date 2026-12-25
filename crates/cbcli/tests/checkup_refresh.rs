@@ -332,3 +332,29 @@ fn a_link_outside_ascii_in_the_notes_still_gives_the_row() {
     );
     assert!(sources(&home, "billing")[0]["checked_at"].is_string());
 }
+
+#[test]
+fn a_stale_local_file_with_a_space_stays_in_the_row() {
+    let ledger = "projects:
+  billing:
+    sources:
+    - {kind: doc, ref: '~/My Docs/plan.txt', checked_at: null, status: ''}
+";
+    let home = Home::new(&[SETTINGS]);
+    plugin(
+        &home,
+        "agent_reads: [gdocs]\npolicy:\n  agent_may_read_business: false\n",
+    );
+    std::fs::create_dir(home.base.join("My Docs")).unwrap();
+    std::fs::write(home.base.join("My Docs/plan.txt"), "Decision: synthetic\n").unwrap();
+    home.write(LEDGER, ledger);
+    // Reading is off, so the file stays stale after the refresh writes.
+    let out = checkup(&home, &["checkup"]);
+    // The save expands `~`.
+    let row = format!(
+        "1 stale; stalest: billing doc {}/My Docs/plan.txt",
+        home.base.display()
+    );
+    assert!(out.contains(&row), "{out}");
+    assert!(!out.contains("the agent reads itself"), "{out}");
+}

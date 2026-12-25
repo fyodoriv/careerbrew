@@ -113,12 +113,12 @@ pub(super) fn stale_sources(
             if !written && (!printable(kind) || !printable(reference)) {
                 return None;
             }
-            // The readers' checks take ASCII only. The host, which decides
-            // them, is kept.
+            // The link checks take ASCII only. The host, which decides them,
+            // is kept. A path is a file name, so it goes in as saved.
             let ascii = reference
                 .chars()
                 .map(|c| {
-                    if c.is_ascii_graphic() || !written {
+                    if c.is_ascii_graphic() || !written || !reference.contains("://") {
                         c
                     } else {
                         '_'
