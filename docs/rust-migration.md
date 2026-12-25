@@ -7038,6 +7038,14 @@ Python test infrastructure that can disappear when its Python callers go.
 Keep a Python test if the normal home still uses its route, an initialized
 home still falls back, or a story script needs the file.
 
+The first pass over the wrong answer rows that #1812 left open (#2047) added
+Rust tests for seven files: the AI course, the exercise cache, the corporate
+content checks, the standup republish, the Pro data sample, the study material
+and the new teach cards. Their rows are `covered`. The exercise diagnostics row
+gained tests but stays `partly`: `runner::child` reaches the timeout with a one
+second limit, but the whole diagnostic comes from `runner::run`, which has a
+fixed 600 s limit.
+
 The audit found more than 80 gaps, so this change keeps every Python test.
 Take the remaining work in the order used by the map:
 

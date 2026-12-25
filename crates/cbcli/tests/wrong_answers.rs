@@ -181,3 +181,16 @@ fn work_and_indie_keep_one_shared_sessions_block() {
         }
     }
 }
+
+#[test]
+fn the_exercise_check_runs_on_a_corporate_machine() {
+    let temp = home(&[("machine.yaml", "role: corporate\n")]);
+    let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../knowledge/exercises/001-contains-duplicate.yaml")
+        .canonicalize()
+        .unwrap();
+    let out = native(temp.path(), &["exercises", "check", file.to_str().unwrap()]);
+    let text = said(&out);
+    assert_eq!(out.status.code(), Some(0), "{text}");
+    assert!(text.contains("1 checked, 0 problem"), "{text}");
+}
