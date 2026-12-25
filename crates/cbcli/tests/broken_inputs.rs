@@ -158,7 +158,7 @@ const CASES: &[Case] = &[
     },
     Case {
         name: "day.update",
-        args: &["day", "update"],
+        args: &["day", "update", "/careerbrew", "--status", "running"],
         files: &[],
         only: "",
     },
