@@ -553,6 +553,19 @@ fn web_owner_actions_match_python() {
             "connect",
             r#"{"values":{"kind":"outlook","client_id":"synthetic"},"confirm":true}"#,
         ),
+        // Values the web server used to hand to Python (#1838).
+        (
+            "work.task",
+            r#"{"values":{"title":"Synthetic task","why":"- shipped","hours":" 1_0 "},"confirm":true}"#,
+        ),
+        (
+            "config.set",
+            r#"{"values":{"key":"web_token_max_days","value":1.5}}"#,
+        ),
+        (
+            "ops.run",
+            r#"{"values":{"script":"no-such-script","args":"--dry-run 'two words'"}}"#,
+        ),
     ] {
         let run = |native: bool| owner_action(&home, name, body, native);
         let (expected, actual) = (run(false), run(true));

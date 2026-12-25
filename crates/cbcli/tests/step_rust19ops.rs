@@ -250,3 +250,31 @@ fn ops_status_reads_the_zone_as_python_does() {
         assert_eq!(assert_same(&home, &["ops", "status"], served, id), served);
     }
 }
+
+/// A web run is captured: a page server is refused, and both streams keep
+/// their order.
+#[test]
+fn ops_run_from_the_web_refuses_a_page_server() {
+    let mut h = setup(&[("checkout/package.json", "{}")]);
+    with_env(&mut h, "CAREERBREW_NATIVE_VIA", "ui");
+    fake_tools(
+        &mut h,
+        &[("npm", "echo one; echo two >&2; echo three; exit 3")],
+    );
+    for script in ["serve:dashboard", "ui", "capture:server"] {
+        let result = observe(&h, &["ops", "run", script], &Side::Native);
+        assert_eq!(result.code, Some(2), "{}", result.stdout);
+        assert!(
+            result.stdout.contains("serves a page until you stop it")
+                && result
+                    .stdout
+                    .contains(&format!("careerbrew ops run {script}` in a terminal")),
+            "{}",
+            result.stdout
+        );
+        assert!(!result.stdout.contains("one"), "npm started");
+    }
+    let result = observe(&h, &["ops", "run", "scan"], &Side::Native);
+    assert_eq!(result.code, Some(3), "{}", result.stdout);
+    assert_eq!(result.stdout, "one\ntwo\nthree\n");
+}
