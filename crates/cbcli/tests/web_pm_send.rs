@@ -424,6 +424,26 @@ fn a_send_around_midnight_is_not_posted_twice() {
 }
 
 #[test]
+fn an_event_append_failure_keeps_the_mark_and_success_response() {
+    let dir = home([
+        (".plaintext", ""),
+        ("settings.yaml", SETTINGS),
+        ("work/connectors.yaml", SLACK),
+    ]);
+    std::fs::create_dir_all(dir.path().join("logs/events.jsonl")).unwrap();
+    let mut calls = 0;
+    let (status, body) = post_once(dir.path(), "2026-11-20T10:00", &mut calls);
+    assert_eq!(status, 200, "{body}");
+    let answer: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(answer["via"], "slack");
+    assert!(answer.get("warning").is_none(), "{body}");
+    let (status, body) = post_once(dir.path(), "2026-11-20T10:00", &mut calls);
+    assert_eq!(status, 409, "{body}");
+    assert!(body.contains("already sent"), "{body}");
+    assert_eq!(calls, 1);
+}
+
+#[test]
 fn a_failed_receipt_write_after_the_post_still_reads_as_sent() {
     let dir = home([
         (".plaintext", ""),

@@ -1,0 +1,109 @@
+//! Native command deployment, with the external Agentbrew process replaced
+//! by a script that records calls and never touches an agent's real home.
+mod port_home;
+
+use port_home::Home;
+use std::fs;
+use std::os::unix::fs::{symlink, PermissionsExt};
+
+const NOW: &str = "2026-10-20T09:00:00+00:00";
+
+#[test]
+fn command_sync_uses_only_selected_installed_files_and_retries_a_failed_removal() {
+    let home = Home::new(&[]);
+    let bin = home.base.join("bin");
+    let source = home.base.join("source");
+    let commands = home.base.join("legacy");
+    fs::create_dir(&bin).unwrap();
+    fs::create_dir(&commands).unwrap();
+    fs::create_dir_all(source.join("commands")).unwrap();
+    let script = bin.join("agentbrew");
+    fs::write(&script, "#!/bin/sh\ntest \"$*\" = 'sync --only commands' && test -f Agentfile.yaml || exit 2\necho sync >> \"$HOME/calls\"\nif [ -f \"$HOME/refuse\" ]; then echo SYNTH-PRIVATE-DEPLOYER-PAYLOAD; exit 1; fi\n").unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    let manifest = source.join("careerbrew-plugin.yaml");
+    fs::write(
+        &manifest,
+        "name: map-commands\nversion: '1'\nprovides: {commands: commands/selected.md}\n",
+    )
+    .unwrap();
+    for name in ["selected", "unselected"] {
+        fs::write(
+            source.join(format!("commands/{name}.md")),
+            "# Synthetic command\n",
+        )
+        .unwrap();
+    }
+    let path = format!("{}:/usr/bin:/bin", bin.display());
+    let env = [
+        ("PATH", path.as_str()),
+        ("CAREERBREW_COMMANDS_DIR", commands.to_str().unwrap()),
+    ];
+    let run = |args, expected| {
+        let (code, out, err) = home.run_with(NOW, &env, args);
+        assert_eq!(code, expected, "{args:?}: {out}{err}");
+        assert!(!format!("{out}{err}").contains("SYNTH-PRIVATE-DEPLOYER-PAYLOAD"));
+        out
+    };
+    let add = ["plugin", "add", source.to_str().unwrap()];
+    let legacy = commands.join("selected.md");
+    fs::write(&legacy, "owner edit").unwrap();
+    let refused = run(&add, 2);
+    assert!(refused.contains("does not own"), "{refused}");
+    assert_eq!(fs::read_to_string(&legacy).unwrap(), "owner edit");
+    assert!(!home.data.join("plugins/map-commands").exists());
+    fs::remove_file(&legacy).unwrap();
+
+    run(&add, 0);
+    let fragment = || home.read("agentbrew/Agentfile.yaml");
+    let installed = home.data.join("plugins/map-commands");
+    assert!(fragment().contains(installed.join("commands/selected.md").to_str().unwrap()));
+    assert!(!fragment().contains("unselected"));
+    assert!(!legacy.exists());
+    fs::write(
+        &manifest,
+        "name: map-commands\nversion: '1'\nprovides: {commands: commands/new.md}\n",
+    )
+    .unwrap();
+    fs::remove_file(source.join("commands/selected.md")).unwrap();
+    fs::write(source.join("commands/new.md"), "# New synthetic command\n").unwrap();
+    run(&["plugin", "refresh"], 0);
+    assert!(fragment().contains("commands/new.md"));
+    assert!(!fragment().contains("commands/selected.md"));
+    assert!(!installed.join("commands/selected.md").exists());
+    assert!(installed.join("commands/new.md").is_file());
+
+    fs::write(home.base.join("refuse"), "").unwrap();
+    let refused = run(&["plugin", "remove", "map-commands"], 2);
+    assert!(refused.contains("could not finish removing"), "{refused}");
+    fs::remove_file(home.base.join("refuse")).unwrap();
+    run(&["plugin", "refresh"], 0);
+    assert_eq!(fragment(), "commands: []\n");
+    assert!(!installed.exists());
+    assert_eq!(
+        fs::read_to_string(home.base.join("calls")).unwrap(),
+        "sync\nsync\nsync\nsync\n"
+    );
+}
+
+#[test]
+fn a_command_symlink_and_an_outside_pattern_never_reach_deployment() {
+    for pattern in ["commands/*.md", "../*.md", "/etc/*", "commands/../../x"] {
+        let home = Home::new(&[]);
+        let source = home.base.join("source");
+        fs::create_dir_all(source.join("commands")).unwrap();
+        fs::write(source.join("shared.md"), "# Synthetic shared command\n").unwrap();
+        if pattern.starts_with("commands/*") {
+            symlink("../shared.md", source.join("commands/alias.md")).unwrap();
+        }
+        fs::write(
+            source.join("careerbrew-plugin.yaml"),
+            format!("name: map-commands\nversion: '1'\nprovides: {{commands: '{pattern}'}}\n"),
+        )
+        .unwrap();
+        let (code, out, err) = home.run(NOW, &["plugin", "add", source.to_str().unwrap()]);
+        assert_eq!(code, 2, "{pattern}: {out}{err}");
+        assert!(!home.data.join("agentbrew/Agentfile.yaml").exists());
+        assert!(!home.data.join("plugins/.staging").exists());
+        assert!(!home.data.join("plugins/map-commands").exists());
+    }
+}

@@ -684,6 +684,72 @@ fn a_turn_mutes_a_question_skipped_three_times() {
     }
 }
 
+#[test]
+fn a_zero_add_watch_turn_reconciles_an_old_sent_edit_only_once() {
+    use careerbrew_day::pm_learn::{shown_relative, HISTORY};
+
+    let home = Home::new();
+    home.write(
+        "settings.yaml",
+        "timezone: America/New_York\npm_slack: '#team-updates'\n",
+    );
+    home.write("day/log-2026-12-03.md", "Existing synthetic day log\n");
+    let day = "2026-11-30";
+    let draft = "billing: shipped export.\ntooling: fixed CI.";
+    let first = "billing: shipped export. In draft.";
+    let edited = "billing: shipped export. In draft and shared the runbook.";
+    home.write(
+        &shown_relative(day),
+        &serde_json::json!({"raw":draft, "shown":draft}).to_string(),
+    );
+    home.write(
+        "work/feed/events.jsonl",
+        "{\"id\":\"slack:C0PM:1.0\",\"source\":\"slack\",\"actor\":\"me\",\"channel\":\"team-updates\",\"kind\":\"message\",\"origin\":\"user\",\"title\":\"Synthetic update\",\"at\":\"2026-11-30T21:30:00Z\"}\n",
+    );
+    let input = |body: &str| {
+        home.write(
+            "work/feed/originals.jsonl",
+            &format!(
+                "{}\n",
+                serde_json::json!({"id":"slack:C0PM:1.0","text":body})
+            ),
+        )
+    };
+    let history = || {
+        fs::read_to_string(home.data().join(HISTORY))
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap())
+            .collect::<Vec<_>>()
+    };
+    for body in [first, edited] {
+        input(body);
+        home.turn();
+        assert_eq!(home.state()["last_cycle"]["added"], 0);
+        assert!(home.python_starts().is_empty());
+        let saved = history();
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0]["day"], day);
+        assert_eq!(saved[0]["body"], body);
+        assert!(saved[0]["edit_rules"]
+            .as_array()
+            .is_some_and(|rules| !rules.is_empty()));
+    }
+    let history_path = home.data().join(HISTORY);
+    let before = (
+        fs::read(&history_path).unwrap(),
+        fs::metadata(&history_path).unwrap().modified().unwrap(),
+    );
+    home.turn();
+    assert_eq!(home.state()["last_cycle"]["added"], 0);
+    assert!(home.python_starts().is_empty());
+    assert_eq!(fs::read(&history_path).unwrap(), before.0);
+    assert_eq!(
+        fs::metadata(&history_path).unwrap().modified().unwrap(),
+        before.1
+    );
+}
+
 /// The shapes beside the refused ones stay native (#2083).
 #[test]
 fn a_work_home_with_shapes_python_reads_needs_no_python() {
