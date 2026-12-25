@@ -4,7 +4,7 @@
 mod port_home;
 use careerbrew_web::http::Request;
 use careerbrew_web::server::{Outcome, State};
-use port_home::{column, Home};
+use port_home::{column, Home, BIN};
 use serde_json::{json, Value};
 
 const NINE: &str = "2026-10-19T09:00:00";
@@ -31,8 +31,33 @@ fn ask(state: &State, method: &str, path: &str, sent: &Value) -> (u16, Option<St
     (answer.status, cache, body)
 }
 
+const CASE: &str = "the_day_log_and_the_views_that_plan_from_now_answer_from_memory";
+
+/// The front rebuilds the day log with the `careerbrew-native` beside its own
+/// program, so the case runs again from a folder that holds both. True when
+/// that second run did the work.
+fn ran_beside_the_binary() -> bool {
+    if std::env::var_os("CAREERBREW_TEST_BESIDE").is_some() {
+        return false;
+    }
+    let dir = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let front = dir.path().join("front");
+    std::fs::hard_link(std::env::current_exe().unwrap(), &front).unwrap();
+    std::fs::hard_link(BIN, dir.path().join("careerbrew-native")).unwrap();
+    let status = std::process::Command::new(front)
+        .args(["--exact", CASE, "--nocapture"])
+        .env("CAREERBREW_TEST_BESIDE", "1")
+        .status()
+        .unwrap();
+    assert!(status.success(), "{status}");
+    true
+}
+
 #[test]
 fn the_day_log_and_the_views_that_plan_from_now_answer_from_memory() {
+    if ran_beside_the_binary() {
+        return;
+    }
     let ask_line = json!({"id": "acme:1", "source": "acme", "kind": "dm",
         "at": "2026-10-19T08:30:00+00:00", "title": "Ask", "to_me": true, "triage": "act"});
     let home = Home::new(&[
