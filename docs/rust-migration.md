@@ -217,6 +217,17 @@ does: in the `timezone` setting, or else in the machine's zone.
 An exit 2 counts as native, so seed a record for each id that a census case
 names, or the case measures only the answer for a missing record.
 
+**Checkup with a stale source.** The online `checkup` refreshes stale project
+sources first. In a terminal, or with any plugin, that reads each source
+and stays in Python. In any other run Python reads nothing: it marks each
+source as not read. Rust does the same, after every other input is checked. A
+ref that the refresh would repair still hands over. So does a home with
+encryption on and a plaintext `work/projects.yaml`, which Python seals first.
+
+**Indie day with a `~/…` bet path.** Python does not expand `~` in a saved bet
+path, so it lists that bet as gone. Rust does the same for a `~/…` path when no
+folder has that literal name. Other odd paths still go to Python.
+
 The census measures one invocation per command. A native domain error still
 counts as handled. Exit 64 and an attempted Python launch both count as
 refusals, even when the parent exits successfully. The web count includes
@@ -4123,6 +4134,10 @@ the day log, the day's plan and the next step. `tests/oracles/day_watch_loop.py`
 records Python's answers for tasks, a goal, results, tasks with a matching
 result, and an empty goal.
 
+A results file of an earlier day (`day/<date>.jsonl`) does not stop a native
+turn (#1835). No turn reads it. The oracle records such a home with and without
+tasks.
+
 One Python process still runs the whole turn, before the first write, in these
 cases.
 
@@ -4134,15 +4149,28 @@ Any turn:
 - a plugin that does more than add redaction terms;
 - a setting or example file the cycle does not serve, such as
   `jobs_scan_daily: true`;
-- any file the native day log or `day next` does not serve.
+- any file the native day log or `day next` does not serve;
+- a company data change that this turn notes, or a `pivot` row already in
+  today's results (#1835).
 
 Only the turn that builds today's log (the log is missing):
 
-- a proposed task, or a task with a recorded impact;
-- a goal list with only passed dates;
-- an accepted, dismissed or answered inbox item while the turn has a question
-  to ask;
+- a proposed task that no agent added, or whose id is not `t` and digits, or
+  with no text title or `why`;
+- a passed goal with an unquoted date;
+- a recorded impact that is not a mapping, which Python cannot read;
+- a recorded impact with a result, when its `evidence` is not a list of text or
+  its task has no text title;
+- three or more skipped inbox questions while the turn has a question to ask;
 - a plugin suggestion in `day/suggestions.jsonl`.
+
+A task an agent added gets its plan proposal, a recorded impact answers the
+impact question of the row it names, and a goal list with only passed, quoted
+dates gets a new goal proposal (#1835).
+Accepted, dismissed and answered inbox items stay as they are beside all of
+these, so a turn after one accepted proposal is still native (#1835).
+`jobs_scan_daily: true` still runs in Python, because the scan reads job
+boards. The ledger keeps one open row, for the daily job scan.
 
 One difference from Python remains. When the inbox or the day log write fails,
 Python records `day.source.error` and finishes the turn. The native turn stops:
@@ -6127,20 +6155,26 @@ timestamp after acquiring the project lock and rechecking the snapshot.
   `OWNER_UI` does (issue #1838); an expired token grants nothing. The variable alone grants nothing, so an
   agent that sets it gets no owner right. A step that prints a key or a
   sign-in code still asks stdout itself. These actions still go to Python
-  after their checks: `jobs.market` and `jobs.profession` (their route is
-  Python), the console script's hand-over actions (`start`, `checkup`,
-  `serve`, `ops.run`, `ops.install`), `day start` with `--update-only` or
-  `--force`, and, when no web token is stored, every action that needs the
-  owner's view. A value whose Python `str()` or
-  number check is unclear (a float as text, whitespace, `_`, non-ASCII
-  digits) forwards too, and so does a run the CLI refuses with exit 64 (a
-  sealed `settings.yaml` write). `acts.rs` now also answers the rare shapes
+  after their checks: `jobs.profession` (its route is
+  Python), and a run the CLI refuses with exit 64. The child gets the argv
+  that Python's `argv_for` builds, `--flag=value` and `--` included, and
+  reads it with the native copy of argparse, so a value that starts with
+  `-`, a float, or a number with space, `_` or other digits stays native.
+  From the web, `ops run` refuses the scripts that serve a page and stops any
+  other script after 900 s with its process group, as Python does.
+  `checkup`, `ops.run`, `ops.install` and `day start --update-only` or
+  `--force` run in the child too: `day start` takes the same `.update.lock`
+  as the Python launcher. A list or object value, a null byte, and a missing
+  or unreadable web token are refused before anything runs. `acts.rs` also answers the rare shapes
   of its routes: text numbers, bools and floats where Python calls `int()` or
   `float()`, the `ValueError` and `TypeError` texts, hours out of range, a
   date `date.fromisoformat` refuses, and `str()` of an int, bool or null
   text field. The output is all of stdout, then all of stderr. A step that
   prints on both streams can show its lines in another order than Python
   does.
+- **`jobs market` (#1838):** `crates/cbcli/src/steps/jobs_market.rs` reads the
+  public and private market files and prints what `jobs/market.py` prints.
+  `jobs.market` is native; `step_rust19ops` compares both programs.
 - **Browser stories on the native front (rust-25, #1073):**
   pre-registered before implementation.
   - **Hypothesis:** The browser seed can use `web_server native` with the same
@@ -10057,7 +10091,7 @@ in 12 cases. Unsupported candidate sources and grouping still use Python.
 
 A competing dismissal now survives the refresh. Rust bases the output
 and event counts on the saved decision. An agent proposal alongside an
-accepted, dismissed or answered item still needs Python for ordering.
+accepted, dismissed or answered item needed Python for ordering until #1835.
 The sealed proposal and the already dismissed goal both matched the
 pinned answers. A malformed inbox, truncated ciphertext and a symlink to
 a sealed task without a key all left the home unchanged. The task reader
@@ -13370,6 +13404,20 @@ A first end also stays native after `day plan` saved that file: the day log read
 - Success: 0 differences in output, events and files over the 3 ways to end a day.
 - Pivot: 1 difference; then the ledger row stays open.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004 (compare with the old behavior).
+
+## Company data changes in the start's refresh (#1835)
+
+An update of careerbrew can change the shipped company data.
+The next `careerbrew start` or quiet watcher cycle then notes each change itself: the change events, one result row for each change, a new day log and the pop-up.
+A watcher turn with tasks, goals or results notes that change in Python, and so runs each later watcher turn that day.
+A ladder or plugin change needs a re-plan, so that start still runs in Python.
+The two ledger rows for it stay `port` until the re-plan is native.
+
+- Hypothesis: a start after a company data update needs no Python when it notes the change as Python does.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust29f_changes`.
+- Success: 0 differences from Python in output, files and events over 3 synthetic homes.
+- Pivot: 1 difference after 2 fix rounds; then that start stays in Python.
+- Anchor: [Strangler Fig, Fowler (2024)](https://martinfowler.com/bliki/StranglerFigApplication.html).
 
 ## Terminal start after a telemetry yes (#1835)
 

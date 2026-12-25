@@ -1,5 +1,27 @@
 {
   "cases": {
+    "answered_decision_with_proposal_matches_python#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "answered decision with a proposal",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 1705",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 233"
+        ],
+        "stdout": "proposal agent-task-24ae61cd  agent-task t1  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "361d6e6b68b2b32ad6d15c3df70c796a6f2ce3f9e3c1df6603364cb3107201ea"
+    },
     "refreshes_like_python_and_preserves_decisions#0": {
       "args": [
         "day",
@@ -222,5 +244,5 @@
       "start": "86b36370e42f4735a2559f4f028912b6125660c138fd6a98a413de732f4a0804"
     }
   },
-  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+  "revision": "b6665fb42587aa69a087f8030477b9df701f933d"
 }
