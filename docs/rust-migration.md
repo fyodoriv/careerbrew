@@ -5374,8 +5374,8 @@ one state write outside the test folder or a missing page label.
 From the checkout root, use
 `cargo run --quiet --locked -p careerbrew-cli --bin checkup-runs -- last NAME [REPO ...]`
 to show a plugin's previous result. Use `record NAME RESULT [REPO ...]`
-after `--` to save its next result. These commands replace
-`python -m careerbrew.checkup_runs`. They share the original JSON files.
+after `--` to save its next result. `python -m careerbrew.checkup_runs` stays for
+plugin checkups until #1986: it starts this program. Both share the original JSON files.
 The page renderer and telemetry summary still use Python.
 An invalid name in `last` reports no earlier checkup and exits 0 without
 opening a file. An invalid name in `record` still fails. Saved checkout

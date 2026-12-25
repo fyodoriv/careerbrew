@@ -271,6 +271,11 @@ A plugin step that writes chat reply drafts uses careerbrew's draft rules instea
 
 A plugin slash command that runs a checkup can mirror the last step of `/careerbrew-checkup`. It lists each problem it found, searches the plugin's own tracker for a duplicate first, files the rest there, and reports the ids. A careerbrew problem goes to careerbrew through `/careerbrew-checkup`'s step, whose drafts must pass `careerbrew privacy scan --file` (it blocks every plugin's terms), so company content never reaches this repo.
 
+Such a command reads and records its last run with `uv run python -m careerbrew.checkup_runs last <name> [repo ...]` and `record <name> <green|degraded|blocked> [repo ...]` (issue #1957).
+A repo left out means the folder the command runs in.
+The command builds the Rust `checkup-runs` program, so it needs cargo, and the first run and a run after a pull can take minutes.
+This Python form is temporary: it goes away with the Python package, and issue #1986 gives plugins a native command.
+
 ## Compared with agentbrew team overlays
 
 agentbrew allows one team at a time and trusts its Agentfile. careerbrew allows several plugins and adds hash verification, exec opt-in, policy merging, and data purge. It keeps the same litmus test: a contributor outside the company can clone the base repo and use it fully.
