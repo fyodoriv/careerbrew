@@ -119,8 +119,9 @@ A send refused before it starts, for example to a new destination with no
 consent yet, keeps the previous collector's cursor.
 A yes that careerbrew saves after a `no` (`telemetry on`, `config set`, the
 settings page) moves the cursor to the end of the log, so events from the time
-of that `no` are not sent. A `yes` typed into `settings.yaml` by hand keeps the
-old cursor, so those events can be sent (#2115).
+of that `no` are not sent. A `no` typed into `settings.yaml` by hand moves the
+cursor at each ordinary command that runs while it stands. Events logged after
+the last such command, or with no command between your two edits, can be sent.
 Events logged while the refused collector is named stay queued. They go to the
 previous collector when the policy names it again, within the limits of 30 days
 and the newest 2,000 events.

@@ -6804,7 +6804,32 @@ fn send_key() -> Option<(Option<String>, bool)> {
 /// `telemetry.maybe_send()`: at most one try a day, only after a yes and with
 /// a key, three seconds in all. It never fails the command.
 pub(super) fn daily_send(ctx: &Ctx) {
+    let _ = heed_no(ctx);
     let _ = daily(ctx);
+}
+
+/// A no typed by hand runs no save step, so each command takes the step for
+/// a saved no, as `maybe_send` does (#2115).
+fn heed_no(ctx: &Ctx) -> Option<()> {
+    let vault = vault_context()?;
+    let store = vault.store();
+    let says_no = || {
+        let settings = editable_settings(&ctx.root, &store)?;
+        let answer = get(&settings, "telemetry_consent");
+        Some(matches!(answer, Some(Canon::Str(answer)) if answer == "no"))
+    };
+    if says_no()? {
+        let path = ctx.root.join("settings.yaml");
+        careerbrew_vault::lock::with_lock(&path, || {
+            if says_no()? {
+                let save = || true;
+                careerbrew_web::consent::around(&store, &ctx.root, "no", "", false, save).ok()?;
+            }
+            Some(())
+        })
+        .ok()??;
+    }
+    Some(())
 }
 
 fn daily(ctx: &Ctx) -> Option<()> {

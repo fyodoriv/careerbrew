@@ -804,6 +804,10 @@ def maybe_send() -> dict[str, Any] | None:
     """After an ordinary command and in the watcher: at most one try a day (a dead network costs one try), only after
     a yes and with a key, AUTO_TIMEOUT_S in all. Never raises."""
     try:
+        if config._file().get("telemetry_consent") == "no":  # typed by hand, it ran no save step (#2115)
+            with config._settings_lock():
+                if config._file().get("telemetry_consent") == "no":
+                    consent_saving("no", None)
         today = calendar.now().date().isoformat()
         if _state().get("last_attempt_day") == today or blocked():
             return None
