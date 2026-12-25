@@ -13208,3 +13208,15 @@ keeps both through the append and source stamp. Project import takes the
 project lock before it reads the spreadsheet.
 Project sync also handles saved sources without a memory file. It checks
 the locks first and leaves the sync state file absent when no memory changed.
+
+## Day end with goal records (#1835)
+
+`day end` stays native while `goals.yaml` or `work/tasks.yaml` holds records.
+With a grow goal, a first end, a repeated end and an end by clock save the day's counts to `growth/days.jsonl`, with the events Python writes.
+
+- Hypothesis: the native day end can save the growth counts as Python does.
+- Measurement: `cargo test --locked -p careerbrew-cli --test step_rust16 growth_goal` on hosted CI.
+- Success: 0 differences in output, events and files over the 3 ways to end a day.
+- Pivot: 1 difference; then the ledger row stays open.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004 (compare with the old behavior).
+
