@@ -159,7 +159,8 @@ fn tree(home: &Home) -> BTreeMap<String, Node> {
 /// A new id differs on each run.
 fn masked(text: &str) -> String {
     static ID: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new("[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+        // Random ids, and a clock in seconds since 1970.
+        Regex::new("[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\\b1[0-9]{9}\\.[0-9]+")
             .unwrap()
     });
     ID.replace_all(text, "<id>").into_owned()
@@ -599,7 +600,13 @@ fn differs(
         if events(&python) != events(&rust) {
             what.push("events".to_owned());
         }
-        let other = opened(&key, tree(home));
+        // An empty folder holds nothing: only the files count here.
+        let files = |mut tree: BTreeMap<String, Node>| {
+            tree.retain(|_, node| *node != Node::Folder);
+            tree
+        };
+        let saved = files(saved);
+        let other = files(opened(&key, tree(home)));
         if other != saved {
             what.push(format!("files[{}]", apart(&other, &saved)));
         }

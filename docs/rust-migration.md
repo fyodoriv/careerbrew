@@ -288,6 +288,8 @@ What the suite does not check:
 - A file that Python only lists or checks for, or that `git` reads, gets no damaged copy unless Python also asks for it by path.
 - Calendar, repository and key files are not damaged.
 - stderr is not compared.
+- When Rust answers, only files are compared: an empty folder that one side makes is not a difference.
+- `open` and `notify.open` start the web app and do not end, so the suite does not run them.
 - `checkup` takes about a minute, so it gets 24 copies spread over its files.
 - The hand-over log (`~/.local/state/careerbrew/handovers`) is Rust's own count and is not compared.
 

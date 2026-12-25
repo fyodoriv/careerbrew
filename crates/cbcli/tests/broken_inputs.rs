@@ -16,6 +16,9 @@ use std::path::Path;
 
 const NOW: &str = "2026-12-03T10:00:00";
 
+/// Used-home commands that start the web app and do not end.
+const SERVERS: &[&str] = &["open", "notify.open"];
+
 /// The commands, each in the used home. Add a command here when its used-home
 /// row in `config/handover-ledger.csv` turns `done`.
 const CASES: &[Case] = &[
@@ -336,7 +339,7 @@ fn every_done_used_home_row_is_covered() {
     assert!(!done.is_empty());
     for command in done {
         assert!(
-            listed.contains(&command),
+            listed.contains(&command) || SERVERS.contains(&command),
             "add {command} to CASES in crates/cbcli/tests/broken_inputs.rs"
         );
     }
