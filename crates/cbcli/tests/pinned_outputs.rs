@@ -250,7 +250,12 @@ fn project_checks_stamp_utc_go_stale_by_age_and_sort_stale_first() {
 #[test]
 fn hours_are_finite_and_an_unknown_task_names_a_real_command() {
     let home = Home::new("2026-10-19T09:00:00", "UTC");
-    for bad in ["nan", "inf", "-inf", "1e-9", "1e6"] {
+    for bad in ["nan", "inf", "-inf"] {
+        let (code, out) = home.run(&["work", "task", "x", &format!("--hours={bad}")]);
+        assert_eq!(code, 2, "{bad}: {out}");
+        assert!(out.contains("use 0 or a larger number"), "{bad}: {out}");
+    }
+    for bad in ["1e-9", "1e6"] {
         // Handed to Python, which words the refusal.
         let (code, out) = home.run(&["work", "task", "x", &format!("--hours={bad}")]);
         assert_eq!(code, 64, "{bad}: {out}");
@@ -420,10 +425,11 @@ fn time_saved_tells_measured_from_estimated_and_refuses_unknown_actions() {
     assert_eq!(saved(), (json!(0), json!(9.0)));
     home.ok(&["time", "baseline", "standup", "12"]);
     assert_eq!(saved(), (json!(1), json!(11.0)));
-    // An unknown action is handed to Python, which words the refusal.
+    // An unknown action is refused and nothing changes.
     let before = home.read("settings.yaml");
     let (code, out) = home.run(&["time", "baseline", "lunch", "5"]);
-    assert_eq!(code, 64, "{out}");
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("invalid choice: 'lunch'"), "{out}");
     assert_eq!(home.read("settings.yaml"), before);
 
     // One baseline setting for each action, under the action's own id.
