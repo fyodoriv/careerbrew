@@ -1,0 +1,2 @@
+crates/cbcli/src/linkedin_mcp.rs,keep-native,rust-00,the read-only LinkedIn MCP proxy
+crates/cbcli/tests/step_linkedin_mcp.rs,keep-native,rust-00,tests of the read-only LinkedIn MCP proxy

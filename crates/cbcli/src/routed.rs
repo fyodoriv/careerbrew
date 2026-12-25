@@ -309,6 +309,25 @@ fn said(name: &str, root: &std::path::Path, stdout: String, code: i32) -> Outcom
     }
 }
 
+/// Sets `CAREERBREW_HOME` for a hidden entry (`linkedin-mcp`,
+/// `__report-html`), which `main` starts before `export_home`: `caps.home`,
+/// else the `private/` folder of the checkout, Python's default. False when
+/// neither is known; a set `CAREERBREW_HOME` that cannot be read never falls
+/// back.
+pub fn export_entry_home(caps: &events::Caps) -> bool {
+    let unset = std::env::var_os("CAREERBREW_HOME").is_none();
+    let home = caps.home.clone().or_else(|| {
+        let repo = unset.then(crate::checkout).flatten()?;
+        Some(std::path::PathBuf::from(repo).join("private"))
+    });
+    let Some(home) = home else {
+        return false;
+    };
+    // No thread has started.
+    std::env::set_var("CAREERBREW_HOME", home);
+    true
+}
+
 /// Sets `CAREERBREW_HOME` to the data root Python resolves (`~` expanded,
 /// or the default `<repo>/private`) for a routed argv and for `actions`
 /// (its text listing reads the redaction terms). Called once in `main`,

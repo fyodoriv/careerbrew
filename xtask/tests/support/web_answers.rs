@@ -6,7 +6,7 @@ use std::{
     process::Command,
 };
 
-const PIN: &str = "f362ebfc8d353eda2d7ee70328ab6573b0779b61";
+const PIN: &str = "c11d51a59a9af393e8932cb88e13867c7c3d3ddf";
 const FIXTURE: &str = include_str!("../../../tests/fixtures/web/rust25-cases.json");
 
 fn digest(text: &str) -> String {

@@ -13069,6 +13069,13 @@ Not ported yet: a printed text of more than one line on a terminal, a team ranki
 
 `day inbox` with more than 100 open items is native since #1835: it lists 100 groups and 100 other items, as Python does, and one line counts the rest.
 
+## The order of `work/projects.yaml` (#2006)
+
+A native writer keeps the order of the saved file, as Python does.
+New projects and new keys go to the end, and the text is PyYAML's.
+A writer that starts from JSON records must use `careerbrew_projects::projects::file_value`.
+The order matters: `day inbox` asks its memory questions in file order.
+
 ## The work feed with stored events (#1730)
 
 `work feed show` stays with Python when a plugin or the saved team sets the ask hours, the work hours or the ranked projects and `settings.yaml` does not.
@@ -13606,3 +13613,15 @@ They are: job-switch dates as a number or in a compact or week form, a very deep
 - Success: 0 differences from Python in the recorded cases.
 - Pivot: 1 difference after 2 fix rounds; then that row stays `port`.
 - Anchor: [Strangler Fig, Fowler (2024)](https://martinfowler.com/bliki/StranglerFigApplication.html).
+
+`work promise list` and `day handoff show` read a bare date in a saved promise as text, in memory only (#2109).
+An older writer left such dates, and both commands handed them to Python.
+Neither command writes the ledger.
+A native `teach` read makes no `teach` folder, as in Python (#2152).
+
+### `jobs levels`: where native differs from Python
+
+- A redirect to the same address (301, 302 or 303): Python follows it as a GET; native says `levels.fyi answered HTTP <code>` and follows nothing.
+- A network failure other than a name lookup, a refused or reset connection, or a bad certificate: native says `(OSError)`.
+- A proxy the native client cannot use: the command is handed to Python before the token is read.
+- A company name with vowel signs in a non-Latin script may get a different slug.

@@ -11,7 +11,7 @@ use std::path::Path;
 
 #[allow(dead_code)]
 #[path = "../../cbcli/src/pyyaml.rs"]
-mod pyyaml;
+pub(crate) mod pyyaml;
 
 pub const MAX_HOURS: f64 = 200.0;
 pub const MAX_RATIO: f64 = 10.0;

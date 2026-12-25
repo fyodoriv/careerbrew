@@ -2010,6 +2010,41 @@ fn map_or_empty(value: Option<&Canon>) -> Option<Vec<(Canon, Canon)>> {
     }
 }
 
+/// A saved project with the dates of its promise as text. A date with no
+/// quotes reads as a date, and Python prints it as that text (#2109).
+/// In memory only: a read command does not write the ledger.
+pub(super) fn promise_dates_as_text(project: &Canon) -> Canon {
+    let Canon::Map(pairs) = project else {
+        return project.clone();
+    };
+    Canon::Map(
+        pairs
+            .iter()
+            .map(|(key, value)| {
+                let value = match key {
+                    Canon::Str(key) if key == "promise" => dates_as_text(value),
+                    _ => value.clone(),
+                };
+                (key.clone(), value)
+            })
+            .collect(),
+    )
+}
+
+fn dates_as_text(value: &Canon) -> Canon {
+    match value {
+        Canon::Date(day) => Canon::Str(day.clone()),
+        Canon::List(items) => Canon::List(items.iter().map(dates_as_text).collect()),
+        Canon::Map(pairs) => Canon::Map(
+            pairs
+                .iter()
+                .map(|(k, v)| (k.clone(), dates_as_text(v)))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
 /// What `projects._load()` returns, as pairs. Refuse a file that is not
 /// exactly `safe_dump` of what it parses to, or any shape Python would read
 /// differently or fail on.
@@ -3321,7 +3356,8 @@ fn live_promises(root: &Path, show: bool) -> Option<Vec<LivePromise>> {
         let Canon::Str(name) = name else {
             return None;
         };
-        let p = dict_of(project)?;
+        let project = promise_dates_as_text(project);
+        let p = dict_of(&project)?;
         if !matches!(pget(p, "kind").ok()?, Some(Canon::Str(kind)) if kind == "promise") {
             continue;
         }
