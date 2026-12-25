@@ -98,14 +98,13 @@ pub(super) fn start(
     let stamp = stamp(ready)?;
 
     let (mut done, watch_at) = opening_steps(ready);
-    if let Some(cycle) = &cycle {
-        let mut item = Item::new(
+    if cycle.is_some() {
+        // The count is known after the cycle's writes.
+        done.push(Item::new(
             "refresh",
             "Refreshed your sources",
             "careerbrew day watch once",
-        );
-        item.evidence = format!("{} new item(s)", cycle.added());
-        done.push(item);
+        ));
     }
     let mut run = Run {
         at: stamp.at.clone(),
@@ -123,8 +122,12 @@ pub(super) fn start(
         Err(ended) => return ended,
     };
     if let Some(plan) = &cycle {
-        if let Err(step) = plan.run(ctx, &store, &extra) {
-            return crash(ctx, step);
+        let stats = match plan.run(ctx, &store, &extra) {
+            Ok(stats) => stats,
+            Err(step) => return crash(ctx, step),
+        };
+        for item in run.done.iter_mut().filter(|item| item.id == "refresh") {
+            item.evidence = format!("{} new item(s)", stats.added);
         }
     }
     let Some(day) = crate::steps::rust28c::wall_now(ctx)

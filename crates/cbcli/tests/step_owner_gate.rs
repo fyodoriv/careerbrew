@@ -107,17 +107,14 @@ fn owner_switch_alone_does_not_authorize_writes() {
 /// Run the native program with stdin on a terminal or closed, and both
 /// outputs in pipes.
 fn piped(home: &common::Home, args: &[&str], typed: bool) -> std::process::Output {
-    const CODE: &str = "import os, pty, subprocess, sys
-stdin = pty.openpty()[1] if sys.argv[1] == 'typed' else subprocess.DEVNULL
-done = subprocess.run(sys.argv[2:], stdin=stdin, capture_output=True)
-sys.stdout.buffer.write(done.stdout)
-sys.stderr.buffer.write(done.stderr)
-sys.exit(done.returncode)";
-    let mut cmd = std::process::Command::new(common::repo().join(".venv/bin/python"));
-    cmd.args(["-c", CODE, if typed { "typed" } else { "closed" }])
-        .arg(common::BIN)
-        .args(args);
+    let (_controller, terminal) = common::terminal_pair();
+    let mut cmd = std::process::Command::new(common::BIN);
     common::base(&mut cmd, home);
+    cmd.args(args).stdin(if typed {
+        terminal.into()
+    } else {
+        std::process::Stdio::null()
+    });
     cmd.output().unwrap()
 }
 
