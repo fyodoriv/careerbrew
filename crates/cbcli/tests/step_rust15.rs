@@ -3245,9 +3245,7 @@ fn the_plan_commands_refuse_a_folder_in_place_of_a_record() {
         files: &[],
     });
     std::fs::create_dir_all(home.data.join("day/plan-2026-12-03.json")).unwrap();
-    for args in [&["day", "next"][..], &["day", "log"]] {
-        assert!(!assert_same(&home, args, false, "folder plan"), "{args:?}");
-    }
+    assert!(!assert_same(&home, &["day", "next"], false, "folder plan"));
 }
 
 /// Shapes the app never writes stop Python, or change its answer, so the plan

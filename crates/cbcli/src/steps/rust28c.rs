@@ -1339,7 +1339,7 @@ pub(super) fn day_inputs_ok(root: &Path, day: &str) -> Option<()> {
     let task = |task: &Value| {
         task.is_object()
             && list_of(task.get("links"), &|link| {
-                link.is_object() && link.get("url").is_some_and(Value::is_string)
+                link.is_string() || link.get("url").is_some_and(Value::is_string)
             })
     };
     ok(yaml("work/tasks.yaml"), &|data| {
@@ -1381,15 +1381,17 @@ pub(super) fn day_inputs_ok(root: &Path, day: &str) -> Option<()> {
     .then_some(())?;
     ok(json(&format!("day/plan-{day}.json")), &|data| {
         list_of(data.get("schedule"), &|row| {
-            row.get("title").is_some_and(Value::is_string)
+            let titled = row.get("title").is_some_and(Value::is_string);
+            let extra = row
+                .get("task")
+                .and_then(Value::as_str)
+                .is_some_and(|id| id.starts_with("goal:") || id.starts_with("gate:"));
+            (titled || (!extra && row.get("title").is_none()))
                 && row.get("carry_over").is_none_or(Value::is_boolean)
         })
     })
     .then_some(())?;
     ok(json(&format!("day/pm-shown-{day}.json")), &|_| true).then_some(())?;
-    if let Some(body) = text(&format!("day/log-{day}.md")) {
-        body?;
-    }
     if root.join(careerbrew_projects::checks::FILE).exists() {
         careerbrew_projects::checks::list(root, day.parse().ok()?).ok()?;
     }
@@ -1663,7 +1665,7 @@ pub(super) struct TaskPlan {
 
 /// A standalone plan uses all work hours on a date other than today.
 pub(super) fn task_plan(ctx: &Ctx, date: Option<&str>) -> Option<TaskPlan> {
-    let today = plan_day(ctx)?;
+    let today = wall_day(wall_now(ctx)?);
     day_inputs_ok(
         &ctx.root,
         date.filter(|date| !date.is_empty()).unwrap_or(&today),
@@ -1765,11 +1767,6 @@ pub(super) fn wall_now(ctx: &Ctx) -> Option<i64> {
 /// The planner's day of a `wall_now` instant.
 pub(super) fn wall_day(wall: i64) -> String {
     DayPlan::new(wall).day.to_string()
-}
-
-/// Today as the planner counts it.
-fn plan_day(ctx: &Ctx) -> Option<String> {
-    Some(DayPlan::new(local_now(&ctx.root)?).day.to_string())
 }
 
 /// What a home in daily use holds beside the planner's own inputs (#1995):
@@ -1953,7 +1950,7 @@ fn next_without_task(
 }
 
 pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
-    day_inputs_ok(&ctx.root, &plan_day(ctx)?)?;
+    day_inputs_ok(&ctx.root, &wall_day(wall_now(ctx)?))?;
     let used = |rel: &str| used_home_record(&ctx.root, rel);
     let (outcome, nudge) = next_step(ctx, &used, true)?;
     if let Some(row) = nudge.and_then(|nudge| nudge.row) {
@@ -2470,10 +2467,16 @@ fn week_reads(planner: &plan::Planner, day_plan: &DayPlan) -> Option<impl Iterat
 
 /// A folder with a record's file name. Python stops when it reads it.
 pub(super) fn folder_as_record(dir: &Path) -> bool {
-    matches!(
-        dir.extension().and_then(|ext| ext.to_str()),
-        Some("json" | "jsonl" | "yaml" | "md" | "txt")
-    )
+    // The day log has its own refusal for a saved log it cannot read.
+    let day_log = dir
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.starts_with("log-") && name.ends_with(".md"));
+    !day_log
+        && matches!(
+            dir.extension().and_then(|ext| ext.to_str()),
+            Some("json" | "jsonl" | "yaml" | "md" | "txt")
+        )
 }
 
 /// Every regular file under `dir`, relative to `root`; None on a symlink
