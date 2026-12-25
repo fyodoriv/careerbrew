@@ -1,0 +1,2 @@
+crates/cbcli/src/steps/rust28a_used.rs,keep-native,rust-00,native start in a home in daily use (#1835)
+crates/cbcli/tests/step_rust29f_used.rs,keep-native,rust-00,native CLI parity cases for the start in a home in daily use (#1835)
