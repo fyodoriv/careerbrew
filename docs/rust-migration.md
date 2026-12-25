@@ -13615,7 +13615,7 @@ They are: job-switch dates as a number or in a compact or week form, a very deep
 
 ## The first-run telemetry question is native (#1835)
 
-The native start already asked the question; only a "no" had a test, and none compared it with Python.
+The native start already asked the question. `ported_inputs.rs` compared a "no" and an empty line with Python; a yes and an unclear answer had no test.
 `crates/cbcli/tests/step_start_question.rs` now compares the screen, the saved consent and the events for a yes, a no, an empty line and an unclear answer.
 A yes is saved before any count is sent, and the test points the send at a closed local port.
 
