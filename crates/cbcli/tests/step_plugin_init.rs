@@ -1664,10 +1664,14 @@ fn unicode_folder_version_and_settings_are_added_like_python() {
 /// Compares two git messages up to the cut. careerbrew keeps 200 characters of
 /// git's output, and that output starts with the clone's own temporary folder.
 /// The folder names differ in length, so on a Mac, with its long temporary
-/// path, one side loses more of the last line.
+/// path, one side loses more of the last line. Linux paths are short: nothing
+/// is cut there, so the whole messages must match.
 fn assert_same_until_the_cut(native: &str, python: &str, both: &str) {
     assert!(native.contains(both), "{native}");
     assert!(python.contains(both), "{python}");
+    if cfg!(target_os = "linux") {
+        assert_eq!(native, python);
+    }
     assert!(
         native.starts_with(python) || python.starts_with(native),
         "native: {native}\npython: {python}"
