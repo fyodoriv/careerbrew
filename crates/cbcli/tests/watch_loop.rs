@@ -352,16 +352,6 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             )],
         ),
         (
-            "company change today",
-            vec![
-                ("work/tasks.yaml", open.clone()),
-                (
-                    "day/2026-12-03.jsonl",
-                    "{\"id\": \"pivot:companie:zz:1\", \"kind\": \"pivot\"}\n".to_owned(),
-                ),
-            ],
-        ),
-        (
             "daily job scan",
             vec![
                 ("work/tasks.yaml", open),

@@ -121,6 +121,115 @@ fn a_second_change_on_one_day_counts_no_new_result_like_python() {
     same(&h, once, false, "watch once notes the same change again");
 }
 
+/// One watcher turn on each side: the native loop's and `watch.turn`. It
+/// prints nothing on success, so the files and events are the result.
+fn one_turn(h: &Home, side: &Side) -> Observed {
+    restore(h);
+    let mut cmd = match side {
+        Side::Native => {
+            let mut cmd = std::process::Command::new(BIN);
+            cmd.args(["__day-watch", "--interval=1", "--turns=1"]);
+            cmd
+        }
+        _ => {
+            let mut cmd = std::process::Command::new(repo().join(".venv/bin/python"));
+            cmd.args(["-m", "careerbrew.day.watch", "--turn", "--interval=1"]);
+            cmd
+        }
+    };
+    base(&mut cmd, h);
+    if matches!(side, Side::Python) {
+        cmd.env("CAREERBREW_NATIVE", "off");
+    }
+    let output = cmd.output().unwrap();
+    let events = std::fs::read_to_string(h.data.join("logs/events.jsonl"))
+        .unwrap_or_default()
+        .lines()
+        .filter(|row| !row.contains("day.watch."))
+        .map(|row| mask_event(&normalize(row)))
+        .collect();
+    Observed {
+        code: output.status.code(),
+        stdout: String::new(),
+        files: masked_files(h),
+        events,
+    }
+}
+
+fn same_turn(h: &Home, label: &str) {
+    let start = oracle::start_with(h, &["day", "watch", "once"], |name, text| {
+        if !matches!(name, "day/watch.json" | "day/cursors.json") {
+            return text;
+        }
+        let mut value = serde_json::from_str(&text).unwrap();
+        mask_json(&mut value);
+        value.to_string()
+    });
+    let want = oracle::answer(&format!("turn/{label}"), serde_json::json!(start), || {
+        oracle::result(&one_turn(h, &Side::Python))
+    });
+    let direct = one_turn(h, &Side::Native);
+    assert!(
+        direct.events.iter().any(|e| e.contains("day.cycle")),
+        "{label}: no cycle"
+    );
+    assert_eq!(oracle::result(&direct), want, "{label}: the turn natively");
+}
+
+/// Turn the watcher on without starting one, and keep that in the home.
+fn watcher_on(h: &Home) {
+    let path = h.data.join("day/watch.json");
+    let keys = |create| {
+        careerbrew_vault::synthetic::key_for_data(&h.data, std::path::Path::new(&h.key), create)
+    };
+    let store =
+        careerbrew_vault::store::Store::new(&h.data, !h.data.join(".plaintext").exists(), &keys);
+    let text = store.read_text(&path, None, false).unwrap().unwrap();
+    let mut state: serde_json::Value = serde_json::from_str(&text).unwrap();
+    state["state"] = "on".into();
+    store.write_text(&path, &state.to_string()).unwrap();
+}
+
+const TASKS: &str = "tasks:\n- id: t1\n  title: Ship the parser cleanup\n  status: open\n  impact: 4\n  est: 2\n  source: user\n";
+const SHIPPED: &str = "{\"id\": \"pr:example/app#7\", \"at\": \"2026-11-30T08:10:00\", \"kind\": \"pr\", \"title\": \"Ship the parser cleanup\", \"source\": \"evidence\", \"origin\": \"user\"}\n";
+
+/// A company change on a work day: the watcher's turn notes it, rebuilds
+/// the inbox and the saved log, and keeps the day's plan; the next turn
+/// works beside the pivot rows.
+#[test]
+fn a_work_turn_notes_a_company_change_like_python() {
+    strict(NOW);
+    for (id, files) in [
+        (
+            "rust29f-work-plain",
+            &[
+                PLAIN,
+                ("work/tasks.yaml", TASKS),
+                ("day/2026-11-30.jsonl", SHIPPED),
+            ][..],
+        ),
+        ("rust29f-work-sealed", &[("work/tasks.yaml", TASKS)][..]),
+    ] {
+        let h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files,
+        });
+        watcher_on(&h);
+        edit_snapshot(&h, move_companies);
+        age_cursors(&h);
+        same_turn(&h, id);
+        let first = one_turn(&h, &Side::Native);
+        assert!(
+            first.events.iter().any(|e| e.contains("changes.pivot")),
+            "{id}: {:?}",
+            first.events
+        );
+        age_cursors(&h);
+        same_turn(&h, &format!("{id}-again"));
+    }
+}
+
 /// A changed ladder re-plans: that start is still Python's.
 #[test]
 fn a_ladder_change_goes_to_python() {
