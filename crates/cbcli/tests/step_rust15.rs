@@ -3257,9 +3257,21 @@ fn the_plan_commands_refuse_shapes_the_app_never_writes() {
     strict("2026-12-03T10:00:00+00:00");
     for (rel, text, command) in [
         ("goals.yaml", "long_term: x\n", "next"),
-        ("work/tasks.yaml", "tasks: [{id: t001, title: a, links: [null]}]\n", "plan"),
-        ("work/projects.yaml", "projects: {a: {sources: null}}\n", "next"),
-        ("work/evidence.jsonl", "{\"at\": 5, \"title\": \"a\"}\n", "next"),
+        (
+            "work/tasks.yaml",
+            "tasks: [{id: t001, title: a, links: [null]}]\n",
+            "plan",
+        ),
+        (
+            "work/projects.yaml",
+            "projects: {a: {sources: null}}\n",
+            "next",
+        ),
+        (
+            "work/evidence.jsonl",
+            "{\"at\": 5, \"title\": \"a\"}\n",
+            "next",
+        ),
         ("day/inbox.json", "{\"items\": [{\"data\": \"x\"}]}", "log"),
         ("day/handoff-2026-12-03.json", "{\"items\": null}", "end"),
         ("work/sessions.json", "{}", "end"),
