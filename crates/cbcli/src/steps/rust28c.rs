@@ -665,6 +665,7 @@ fn render_send(
         lines.push(NOT_YET.to_owned());
         2
     };
+    crate::events::ran();
     emit(
         ctx,
         "cli.run",
@@ -1612,6 +1613,13 @@ pub(super) fn task_plan_with(
             return None;
         }
         let requested = DayPlan::new(day.and_hms_opt(0, 0, 0)?.and_utc().timestamp_micros());
+        // A pin's offset must also hold on the requested day.
+        let pin = careerbrew_vault::clock::read().unwrap_or_default();
+        let offset = pin.get(pin.len().saturating_sub(6)..).unwrap_or_default();
+        if offset.starts_with(['+', '-']) && offset.contains(':') {
+            let noon = format!("{date}T12:00{offset}");
+            careerbrew_day::loader::local_now(Some(&noon), careerbrew_tutor::local_zone(root))?;
+        }
         if requested.day != clock.day {
             clock = requested;
         }

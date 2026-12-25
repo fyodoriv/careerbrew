@@ -1121,6 +1121,7 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         crate::render::py_string(text, &mut out);
         out
     };
+    crate::events::ran();
     standup_emit(
         ctx,
         vec![
@@ -1706,6 +1707,7 @@ fn day_log(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     };
     // `cli.run` with `saves` (`time_saved.COMMAND_ACTION`), as for
     // `work standup`: the shared row has no field for it.
+    crate::events::ran();
     standup_emit(
         ctx,
         vec![
