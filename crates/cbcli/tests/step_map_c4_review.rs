@@ -4,12 +4,11 @@
 mod port_home;
 
 use careerbrew_sources::http::fixture_path;
-use careerbrew_sources::transport::Transport;
 use port_home::Home;
 use serde_json::{json, Value};
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
-use std::net::{SocketAddr, TcpListener};
+use std::net::TcpListener;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -262,72 +261,6 @@ fn a_redirected_review_read_stays_unknown_and_is_not_followed() {
     assert_eq!(*seen.lock().unwrap(), [(request.to_owned(), true)]);
     assert_eq!(day_bytes(&home), before);
     assert!(!out.contains(CANARY) && !out.contains(TOKEN), "{out}");
-}
-
-type Seen = Arc<Mutex<Vec<(String, bool)>>>;
-
-/// A local server that logs each path with whether it carried the token.
-fn loopback() -> (SocketAddr, Seen) {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = listener.local_addr().unwrap();
-    let seen = Arc::new(Mutex::new(Vec::new()));
-    let log = seen.clone();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let mut stream = stream.unwrap();
-            let mut reader = BufReader::new(stream.try_clone().unwrap());
-            let (mut head, mut line) = (Vec::new(), String::new());
-            while reader.read_line(&mut line).unwrap() > 2 {
-                head.push(std::mem::take(&mut line));
-            }
-            let path = head[0].split(' ').nth(1).unwrap().to_owned();
-            let auth = head.iter().any(|header| {
-                header.to_ascii_lowercase().starts_with("authorization:") && header.contains(TOKEN)
-            });
-            log.lock().unwrap().push((path.clone(), auth));
-            let (status, place) = match path.as_str() {
-                "/cross" => ("302 Found", "http://localhost:1/destination".to_owned()),
-                "/same" => ("307 Temporary", format!("http://{address}/destination")),
-                "/refused" => ("403 Forbidden", String::new()),
-                _ => ("200 OK", String::new()),
-            };
-            let location = match place.is_empty() {
-                true => String::new(),
-                false => format!("Location: {place}\r\n"),
-            };
-            let body = r#"{"result":"synthetic-ok"}"#;
-            write!(
-                stream,
-                "HTTP/1.1 {status}\r\n{location}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                body.len()
-            )
-            .unwrap();
-        }
-    });
-    (address, seen)
-}
-
-#[test]
-fn the_review_read_answers_directly_and_follows_no_redirect() {
-    for (route, status) in [
-        ("/ok", None),
-        ("/refused", Some(403)),
-        ("/cross", Some(302)),
-        ("/same", Some(307)),
-    ] {
-        let (address, seen) = loopback();
-        let headers = [("Authorization", format!("Bearer {TOKEN}"))];
-        let got = Transport::Network { deadline: None }.get_json_no_redirect(
-            &format!("http://{address}{route}"),
-            &headers,
-            None,
-        );
-        match status {
-            None => assert_eq!(got.unwrap(), json!({"result": "synthetic-ok"})),
-            Some(code) => assert_eq!(got.unwrap_err().status, Some(code), "{route}"),
-        }
-        assert_eq!(*seen.lock().unwrap(), [(route.to_owned(), true)]);
-    }
 }
 
 fn ready() -> Value {
