@@ -78,6 +78,24 @@ synthetic plugin as installed files, so no Python command installs it.
 
 **Anchor.** Feathers, "Working Effectively with Legacy Code", 2004.
 
+### Record feed, grant and terminal suites (#2247)
+
+`bare_promise_due`, `byte_order_mark`, `step_agent_grant_parity`,
+`step_day_run_tty`, `step_feed_add` and `step_feed_cycle` replay recorded
+answers. The two-mark `cards publish` case holds the console script to the
+same result at recording only.
+
+**Hypothesis.** Recorded answers keep the proof that native and Python agree.
+
+**Measurement.** `part=record-steps` for the six suites, then the hosted
+`native-cli-replay` job.
+
+**Success.** 6 more suites replay with 0 live Python starts.
+
+**Pivot.** Keep a suite live on 1 mismatch or unstable recording.
+
+**Anchor.** Feathers, "Working Effectively with Legacy Code", 2004.
+
 ### Startup flags in isolation (#303)
 
 **Hypothesis.** Setting the same clock in the startup flag test as in
