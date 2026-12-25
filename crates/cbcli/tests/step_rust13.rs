@@ -975,6 +975,45 @@ fn day_inbox_in_a_used_home_matches_python() {
     assert_same(&ranked, &["day", "inbox"], true, "day.inbox long term");
 }
 
+/// The browser-test home (#2165): a Slack connector and three settings that
+/// the inbox never reads. A Jira or GitHub connector adds links, so those
+/// stay with Python.
+#[test]
+fn day_inbox_ignores_connectors_that_give_no_links() {
+    strict(NOW);
+    let slack = prepare_setup(&Setup {
+        id: "inbox-slack-connector",
+        cli: &[],
+        files: &[
+            PLAIN,
+            (
+                "work/connectors.yaml",
+                "connectors:\n- {kind: slack, token: 'env:CB_SYNTHETIC'}\n",
+            ),
+            (
+                "settings.yaml",
+                "notify_events: true\nnotify_min_priority: 3\nstt_command: synthetic-stt\n",
+            ),
+        ],
+    });
+    assert_same(&slack, &["day", "inbox"], true, "day.inbox slack connector");
+    for (id, text) in [
+        ("inbox-jira-connector", "connectors:\n- {kind: jira}\n"),
+        ("inbox-github-connector", "connectors:\n- {kind: github}\n"),
+        ("inbox-gh-connector", "connectors:\n- {kind: gh}\n"),
+        ("inbox-kindless-connector", "connectors:\n- {token: x}\n"),
+    ] {
+        let files: &'static [(&'static str, &'static str)] =
+            Box::leak(Box::new([PLAIN, ("work/connectors.yaml", text)]));
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        common::assert_refused_unwritten(&home, &["day", "inbox"], id);
+    }
+}
+
 const LONG_TERM: &[(&str, &str)] = &[
     PLAIN,
     (

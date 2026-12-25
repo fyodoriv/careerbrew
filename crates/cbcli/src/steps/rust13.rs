@@ -2402,24 +2402,23 @@ pub(super) fn inbox_items(store: &Store, path: &Path) -> Option<inbox::InboxFile
 /// The files `inbox.candidates`, `done_elsewhere.signals`, `signals` and
 /// `inbox.Context` read besides the inbox, the settings and the ladders.
 /// Any of them present sends the command to Python.
-const INBOX_ABSENT: [&str; 3] = [
-    "work/feed-rules.yaml",
-    "work/connectors.yaml",
-    "day/signal-resets.json",
-];
+const INBOX_ABSENT: [&str; 2] = ["work/feed-rules.yaml", "day/signal-resets.json"];
 
 /// The settings keys this handler reads as Python does, and keys the inbox
 /// never reads. Any other key could change a `config.get` value.
-const INBOX_SETTINGS: [&str; 15] = [
+const INBOX_SETTINGS: [&str; 18] = [
     "inbox_expire_done",
     "backup_targets",
     "feed_tool_sources",
     "ladder",
+    "notify_events",
+    "notify_min_priority",
     "pm_email",
     "pm_send_via",
     "project_priority",
     "run_pages",
     "selected_team",
+    "stt_command",
     "target_level",
     "telemetry_consent",
     "timezone",
@@ -2452,6 +2451,29 @@ fn home_jira(store: &Store<'_>, root: &Path) -> Option<Option<Canon>> {
             }
             Some(jira)
         }
+        Some(_) => None,
+    }
+}
+
+/// Python's inbox reads a connector of `work/connectors.yaml` only for Jira
+/// tickets and for Jira or GitHub links. Other kinds, such as the Slack one
+/// that `connect slack` saves, change nothing. None refuses.
+fn other_connectors(store: &Store<'_>, root: &Path) -> Option<()> {
+    let data = store
+        .read_yaml(&root.join("work/connectors.yaml"), Canon::Null, false)
+        .ok()?;
+    if !careerbrew_day::inbox::truthy(&data) {
+        return Some(());
+    }
+    if !matches!(data, Canon::Map(_)) {
+        return None;
+    }
+    match super::rust14::get(&data, "connectors") {
+        None => Some(()),
+        Some(Canon::List(rows)) => rows
+            .iter()
+            .all(|row| !matches!(cstr(row, "kind"), None | Some("jira" | "github" | "gh")))
+            .then_some(()),
         Some(_) => None,
     }
 }
@@ -2891,6 +2913,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     let context = vault_context()?;
     let store = context.store();
+    other_connectors(&store, root)?;
     if !dirs_ok(root, &["day"]) || !dirs_ok(root, &["work", "feed"]) {
         return None;
     }
