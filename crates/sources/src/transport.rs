@@ -1043,7 +1043,8 @@ fn request(
     Err(SourceError::connector("too many redirects"))
 }
 
-fn check_backend(kind: &str) -> Result<()> {
+/// `secrets._check_policy`: call it before every secret read.
+pub fn check_backend(kind: &str) -> Result<()> {
     let policy = careerbrew_setup::plugins::effective_policy()?;
     let Some(allowed) = crate::field(&policy, "secret_backends").filter(|value| !value.is_null())
     else {
