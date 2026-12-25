@@ -644,6 +644,9 @@ impl State {
     fn store_owner_proof(&self) {
         if !self.tokens.pinned.is_empty() {
             self.web_token_at(token::proof_now(&self.ctx));
+            // The token is not the action's own change, and nothing was
+            // written before it: Python may still run a handed-over action.
+            careerbrew_vault::write_mark::reset();
         }
     }
 
