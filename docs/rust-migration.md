@@ -14001,6 +14001,13 @@ Where native differs from Python:
 - Some files that Python reads still go to Python, so two rows of `config/handover-ledger.csv` stay open:
   a damaged file that the command does not read, an inbox with items, an empty list as the goals or projects file, a plan step without a title, and a check list that cannot be read at `day end`.
 
+A hand-over writes nothing (#2262):
+
+- `day start` and `day run` make the `plugins/` folder and save the sign-in ask only past their last hand-over.
+- `day log` and `day end` stop on an `ics` calendar whose `me` is a number, when its local file can be read.
+  Python stops there with exit 1; native exits 2.
+- A session that the start of a day ends gets a stamp with the local offset, as in Python.
+
 ## A watcher turn learns the sent updates (#1835)
 
 A watcher turn with a sent PM update handed over, because `watch._learn_sent` learns from it.

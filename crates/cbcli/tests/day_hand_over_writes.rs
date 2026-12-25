@@ -1,0 +1,64 @@
+//! A day command that hands over, or stops, on a damaged saved file does it
+//! before its first write (#2262).
+mod common;
+#[path = "common/day_home.rs"]
+mod day_home;
+#[path = "common/oracle.rs"]
+mod oracle;
+#[path = "common/seed.rs"]
+pub mod seed;
+#[path = "python_need/used.rs"]
+mod used;
+
+use common::*;
+
+const NOW: &str = "2026-12-03T10:00:00";
+
+/// The used home with the fake tools and one file replaced.
+fn damaged(id: &'static str, rel: &str, text: &str) -> Home {
+    let mut h = prepare_setup(&Setup {
+        id,
+        cli: &[&["init"]],
+        files: &[],
+    });
+    used::fill(&h);
+    day_home::day_tools(&mut h);
+    restore(&h);
+    let keys = |create| careerbrew_vault::synthetic::key_for_data(&h.data, h.key.as_ref(), create);
+    careerbrew_vault::store::Store::new(&h.data, true, &keys)
+        .write_text(&h.data.join(rel), text)
+        .unwrap();
+    seed::snapshot(&h);
+    h
+}
+
+#[test]
+fn day_start_and_run_hand_over_projects_of_another_shape_with_no_write() {
+    strict(NOW);
+    let h = damaged(
+        "day-2262-projects",
+        "work/projects.yaml",
+        "projects: text\n",
+    );
+    for args in [&["day", "start"][..], &["day", "run"]] {
+        assert_refused_unwritten(&h, args, "projects");
+    }
+}
+
+#[test]
+fn day_run_hands_over_a_repeated_machine_key_with_no_write() {
+    strict(NOW);
+    let text = "role: personal\nrole: personal\n";
+    let h = damaged("day-2262-machine", "machine.yaml", text);
+    assert_refused_unwritten(&h, &["day", "run"], "machine");
+}
+
+#[test]
+fn day_log_and_end_stop_on_a_numeric_calendar_owner() {
+    strict(NOW);
+    let text = "calendars:\n- {kind: ics, path: ~/sample.ics, me: 99999999999999999999}\n";
+    let h = damaged("day-2262-calendar", "day/calendars.yaml", text);
+    for args in [&["day", "log"][..], &["day", "end"]] {
+        assert_stopped_on_a_file(&h, args, 2, "day/calendars.yaml", "calendar owner");
+    }
+}
