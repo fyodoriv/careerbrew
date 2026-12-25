@@ -504,3 +504,77 @@ fn day_check_json_hides_a_sensitive_term_in_a_finding() {
     assert!(!text.contains("demo-missing"), "{text}");
     serde_json::from_str::<Value>(&text).unwrap();
 }
+
+/// A step the plugin dropped, a stale instruction path and a missing verify
+/// file show before dispatch; the check passes once they and the host are fixed.
+#[test]
+fn day_check_reports_a_dropped_step_and_a_stale_path_until_fixed() {
+    let (_temp, base, case) = served("check", |case| {
+        let files = case["files"].as_object_mut().unwrap();
+        files.remove("plugins/demo/skills/demo-mail/SKILL.md");
+        files.remove("plugins/demo/skills/demo-notes/SKILL.md");
+        let manifest = concat!(
+            r#"{"name": "demo", "version": "1", "sensitive_terms": "terms.txt", "#,
+            r#""provides": {"skills": "skills"}, "work_steps": "#,
+            r#"[{"step": "/planned", "verify": "test -e ~/example-check"}]}"#
+        );
+        files.insert(
+            "plugins/demo/careerbrew-plugin.yaml".into(),
+            json!(manifest),
+        );
+        files.insert(
+            "plugins/demo/skills/planned/SKILL.md".into(),
+            json!("---\ndescription: Planned.\n---\nRead `~/example-resource.md` first.\n"),
+        );
+        files.insert(
+            "../src/Agentfile.yaml".into(),
+            json!("workSteps: [/planned, /omitted]\n"),
+        );
+    });
+    std::fs::create_dir_all(base.join(".codex")).unwrap();
+    let copy = base.join("installed-work.md");
+    std::fs::write(&copy, "Synthetic wrapper for /work.\n").unwrap();
+    let host = |ready: bool, status: &str| {
+        let source = repo().join("commands/work.md").canonicalize().unwrap();
+        let report = json!({"version": 1, "commands": [{"sourcePath": source, "targets": [
+            {"agent": "codex", "ready": ready, "status": status, "path": copy}
+        ]}]});
+        let tool = base.join("bin/agentbrew");
+        std::fs::write(&tool, format!("#!/bin/sh\nprintf '%s\\n' '{report}'\n")).unwrap();
+        std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    host(false, "kept");
+    let data = base.join("data");
+
+    let mut restricted = case.clone();
+    restricted["args"] = json!(["check", "--json"]);
+    let out = native(&data, &base, &restricted).output().unwrap();
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let got: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(got["ready"], json!([]));
+    assert_eq!(got["checked"], json!(0));
+    let text = got.to_string();
+    for hidden in ["/omitted", "example-resource.md", "example-check"] {
+        assert!(!text.contains(hidden), "{text}");
+    }
+
+    let (code, text) = on_terminal(native(&data, &base, &case));
+    assert_eq!(code, Some(1), "{text}");
+    for shown in [
+        "/omitted",
+        "~/example-resource.md",
+        "~/example-check",
+        "installed-command",
+    ] {
+        assert!(text.contains(shown), "{shown}: {text}");
+    }
+
+    std::fs::write(base.join("src/Agentfile.yaml"), "workSteps: [/planned]\n").unwrap();
+    std::fs::write(base.join("example-resource.md"), "").unwrap();
+    std::fs::write(base.join("example-check"), "").unwrap();
+    let (code, text) = on_terminal(native(&data, &base, &case));
+    assert_eq!(code, Some(1), "{text}");
+    host(true, "ready");
+    let (code, text) = on_terminal(native(&data, &base, &case));
+    assert_eq!(code, Some(0), "{text}");
+}

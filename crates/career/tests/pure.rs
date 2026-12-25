@@ -114,3 +114,12 @@ fn the_role_keeps_its_words_and_still_scrubs() {
         "Lead Engineer"
     );
 }
+
+#[test]
+fn a_ladder_with_a_missing_expectation_is_refused() {
+    let ladder = json!({"id": "x", "levels": ["a"], "competencies": [
+        {"id": "c", "name": "C", "weight": 1, "signals": {}, "expect": {}}]});
+    let error = promo::validate_ladder(&ladder).unwrap_err();
+    assert_eq!(error.class, "LadderError");
+    assert!(error.message.contains("no expectation for levels"));
+}
