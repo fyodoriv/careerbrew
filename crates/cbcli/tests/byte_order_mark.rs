@@ -31,7 +31,7 @@ fn marked(text: &str) -> Vec<u8> {
 fn a_marked_yaml_file_is_read_whole() {
     strict(NOW);
     let goals =
-        "queue:\n- {id: g, kind: interview, title: Synthetic loop, date: '2026-12-10'}\nhistory: []\n";
+        "queue:\n- {id: g, kind: interview, title: Synthetic loop, date: '2026-12-10', minutes_per_day: 30}\nhistory: []\n";
     let (h, _) = home("goals.yaml", &marked(goals));
     let (python, _) = compare_live(&h, &["goals", "show"], true, "goals.yaml");
     assert!(python.stdout.contains("Synthetic loop"), "{python:?}");
