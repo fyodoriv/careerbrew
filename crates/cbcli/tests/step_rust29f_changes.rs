@@ -433,6 +433,125 @@ fn proposed(title: &str) -> String {
     format!("{TASKS}- id: t2\n  title: {title}\n  status: proposed\n  why: A sample reason\n  source: agent\n")
 }
 
+/// The inbox offers a task for each reviewed ask that is still open, and
+/// drops the one whose ask is gone.
+#[test]
+fn a_work_turn_proposes_feed_tasks_like_python() {
+    strict(NOW);
+    let ask = |id: &str, more: serde_json::Value| {
+        let mut row = serde_json::json!({"id": id, "at": "2026-11-30T08:00:00Z", "kind": "review",
+            "origin": "user", "source": "github", "title": format!("Sample ask {id}"),
+            "url": format!("https://example.invalid/demo/sample/pull/{}", &id[1..]),
+            "agent_analysis": {"needs_user": true, "project": "sample",
+                "summary": format!("Answer sample ask {id}")}});
+        for (key, value) in more.as_object().unwrap() {
+            row[key] = value.clone();
+        }
+        format!("{row}\n")
+    };
+    let reply = "{\"actor\": \"me\", \"at\": \"2026-11-30T09:00:00Z\", \"id\": \"m2\", \"kind\": \"review\", \"origin\": \"user\", \"source\": \"github\", \"title\": \"Sample reply\", \"url\": \"https://example.invalid/demo/sample/pull/2\"}\n";
+    let events = [
+        ask("e1", serde_json::json!({})),
+        ask("e2", serde_json::json!({})),
+        ask("e3", serde_json::json!({"personal": true})),
+        ask("e4", serde_json::json!({"ask_mark": "done"})),
+        reply.to_owned(),
+    ]
+    .concat();
+    let saved = "{\"items\": [{\"id\": \"feed-task-gone\", \"type\": \"proposal\", \"kind\": \"feed-task\", \"status\": \"open\", \"text\": \"An old ask\", \"data\": {}}]}";
+    let id = "rust29f-feed-task";
+    let h = started(Setup {
+        id,
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    let tasks = proposed("A sample follow up");
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", tasks.as_str()),
+            ("work/feed/events.jsonl", events.as_str()),
+            ("day/inbox.json", saved),
+        ],
+    );
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    age_cursors(&h);
+    same_turn(&h, id);
+    let inbox = std::fs::read_to_string(h.data.join("day/inbox.json")).unwrap();
+    assert_eq!(inbox.matches("\"feed-task-").count(), 1, "{inbox}");
+    assert!(inbox.contains("Answer sample ask e1"), "{inbox}");
+}
+
+/// Three marks or dismissed notices from one place make a feed rule
+/// proposal, unless the owner's rule covers the place.
+#[test]
+fn a_work_turn_proposes_feed_rules_like_python() {
+    strict(NOW);
+    let mut events = String::new();
+    let mut add = |id: String, more: serde_json::Value| {
+        let mut row = serde_json::json!({"id": id, "at": "2026-11-30T08:00:00Z", "kind": "message",
+            "origin": "user", "source": "slack", "title": "A sample message"});
+        for (key, value) in more.as_object().unwrap() {
+            row[key] = value.clone();
+        }
+        events.push_str(&format!("{row}\n"));
+    };
+    for n in 1..=3 {
+        let place = serde_json::json!({"channel": "Sample [1]?", "ask_mark": "not-ask"});
+        add(format!("a{n}"), place);
+        add(
+            format!("b{n}"),
+            serde_json::json!({"from": "Sample Person", "marked": true}),
+        );
+        add(
+            format!("c{n}"),
+            serde_json::json!({"channel": "Covered-room", "ask_mark": "not-ask"}),
+        );
+        add(format!("d{n}"), serde_json::json!({"channel": "noticed"}));
+    }
+    let notice = |n: u8, more: serde_json::Value| {
+        let mut row = serde_json::json!({"id": format!("n{n}"), "key": format!("feed:d{n}"),
+            "status": "dismissed"});
+        for (key, value) in more.as_object().unwrap() {
+            row[key] = value.clone();
+        }
+        row
+    };
+    let notices = serde_json::json!({"items": [
+        notice(1, serde_json::json!({"ref": "d1"})),
+        notice(2, serde_json::json!({"refs": ["a1", "d2"]})),
+        notice(3, serde_json::json!({"refs": [], "ref": "d3"})),
+    ]})
+    .to_string();
+    let rules = "rules:\n- when: {source: 'sla*', channel: 'covered-*'}\n  triage: fyi\n";
+    let id = "rust29f-feed-rules";
+    let h = started(Setup {
+        id,
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", TASKS),
+            ("work/feed/events.jsonl", events.as_str()),
+            ("work/feed-rules.yaml", rules),
+            ("day/notifications.json", notices.as_str()),
+        ],
+    );
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    age_cursors(&h);
+    same_turn(&h, id);
+    let inbox = std::fs::read_to_string(h.data.join("day/inbox.json")).unwrap();
+    assert_eq!(inbox.matches("\"feed-rule-").count(), 3, "{inbox}");
+}
+
 /// `_merge` hides or marks a proposal that is done elsewhere, and asks no
 /// impact question that a noted result answers.
 #[test]

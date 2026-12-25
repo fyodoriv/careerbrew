@@ -310,6 +310,102 @@ pub fn offer(
     Ok((items, "updated"))
 }
 
+/// A reviewed feed event that still needs the owner; `ask` as
+/// `feed::open_asks` gives it.
+pub fn feed_task_item(ask: &serde_json::Value) -> R<(String, Pairs)> {
+    let word = |name: &str| ask[name].as_str().unwrap_or("");
+    let id = item_id("feed-task", word("id"))?;
+    let item = vec![
+        (ctext("id"), ctext(&id)),
+        (ctext("type"), ctext("proposal")),
+        (ctext("kind"), ctext("feed-task")),
+        (ctext("text"), ctext(word("title"))),
+        (
+            ctext("why"),
+            ctext("The feed review marked this event as needing your attention."),
+        ),
+        (
+            ctext("data"),
+            map(vec![
+                ("title", ctext(word("title"))),
+                ("project", ctext(word("project"))),
+                ("event", ctext(word("id"))),
+            ]),
+        ),
+    ];
+    Ok((id, item))
+}
+
+/// `inbox._feed_rule_item`: accept writes the rule to the feed rules.
+pub fn feed_rule_item(found: &careerbrew_feed::feed::RuleProposal) -> R<(String, Pairs)> {
+    let careerbrew_feed::feed::RuleProposal {
+        kind,
+        source,
+        field,
+        value,
+        count,
+    } = found;
+    let id = item_id("feed-rule", &format!("{kind}:{source}:{field}:{value}"))?;
+    let place = if *field == "channel" {
+        format!("#{value}")
+    } else {
+        value.clone()
+    };
+    let (does, marked, sets) = if *kind == "not-ask" {
+        ("as fyi, not asks", "not an ask", ("triage", ctext("fyi")))
+    } else {
+        ("as personal", "personal", ("personal", Canon::Bool(true)))
+    };
+    // `[`, `]`, `*` and `?` match only themselves.
+    let mut pattern = String::new();
+    for ch in value.chars() {
+        if "[]*?".contains(ch) {
+            pattern.extend(['[', ch, ']']);
+        } else {
+            pattern.push(ch);
+        }
+    }
+    // `re.sub(r"[^a-z0-9-]+", "-", value.lower())`
+    let mut slug = String::new();
+    let mut gap = false;
+    for ch in value.to_lowercase().chars() {
+        if ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-' {
+            slug.push(ch);
+            gap = false;
+        } else if !gap {
+            slug.push('-');
+            gap = true;
+        }
+    }
+    let name: String = format!("{kind}-{field}-{slug}").chars().take(60).collect();
+    let when = map(vec![("source", ctext(source)), (field, ctext(pattern))]);
+    let item = vec![
+        (ctext("id"), ctext(&id)),
+        (ctext("type"), ctext("proposal")),
+        (ctext("kind"), ctext("feed-rule")),
+        (
+            ctext("text"),
+            ctext(format!("Treat {source} messages from {place} {does}")),
+        ),
+        (
+            ctext("why"),
+            ctext(format!("you marked {count} of them {marked}")),
+        ),
+        (
+            ctext("data"),
+            map(vec![
+                (
+                    "rule",
+                    map(vec![("name", ctext(name)), ("when", when), sets]),
+                ),
+                ("where", ctext(&place)),
+                ("source", ctext(source)),
+            ]),
+        ),
+    ];
+    Ok((id, item))
+}
+
 /// A Jira issue assigned to the owner that has no task in the plan.
 pub fn assigned_ticket_item(key: &str, summary: &str) -> R<(String, Pairs)> {
     let id = item_id("new-task", key)?;

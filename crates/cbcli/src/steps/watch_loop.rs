@@ -362,7 +362,15 @@ fn rule_values(rule: &Canon) -> bool {
         crate::steps::rust14::get(rule, "triage"),
         None | Some(Canon::Str(_))
     );
+    // Python proposes no rule beside one with a flag of another type.
+    let flags = ["personal", "evidence"].iter().all(|name| {
+        matches!(
+            crate::steps::rust14::get(rule, name),
+            None | Some(Canon::Bool(_))
+        )
+    });
     triage
+        && flags
         && pairs
             .iter()
             .filter(|(key, _)| matches!(key, Canon::Str(k) if k == "when"))
@@ -561,95 +569,26 @@ fn records_read(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
             .then_some(())?;
         notices.clone_from(items);
     }
-    no_feed_proposal(&events, &notices)?;
-    if there("day/inbox.json") {
-        // The native rebuild would drop an open proposal from the feed.
-        let saved = store
-            .read_json(&root.join("day/inbox.json"), Canon::Null, false)
-            .ok()?;
-        if let Some(Canon::List(items)) = field(&saved, "items") {
-            items
-                .iter()
-                .all(|item| {
-                    let is = |name: &str, want: &str| {
-                        matches!(field(item, name), Some(Canon::Str(v)) if v == want)
-                    };
-                    !is("status", "open") || !(is("kind", "feed-task") || is("kind", "feed-rule"))
-                })
-                .then_some(())?;
-        }
-    }
-    Some(())
+    feed_shapes(&events, &notices)
 }
 
-/// Python's inbox proposes a `feed-task` for a reviewed event that needs the
-/// owner, and a `feed-rule` after `signals.RULE_AFTER` marks from one place
-/// (`signals.feed_rule_proposals`, without its look at the rules the owner
-/// has). The native turn proposes neither, so None for both.
-fn no_feed_proposal(events: &[Canon], notices: &[Canon]) -> Option<()> {
-    const RULE_AFTER: usize = 3;
+/// The inbox proposes feed rules from these fields; Python takes each as text.
+fn feed_shapes(events: &[Canon], notices: &[Canon]) -> Option<()> {
     let field = crate::steps::rust14::get;
-    let text = |row: &Canon, name: &str| match field(row, name) {
-        None | Some(Canon::Null) => Some(String::new()),
-        Some(Canon::Str(value)) => Some(value.clone()),
-        Some(_) => None,
-    };
-    let is = |row: &Canon, name: &str, want: &str| matches!(field(row, name), Some(Canon::Str(value)) if value == want);
-    let group = |row: &Canon| {
-        let channel = text(row, "channel")?;
-        let place = if channel.is_empty() {
-            ("from", text(row, "from")?)
-        } else {
-            ("channel", channel)
-        };
-        Some((text(row, "source")?, place.0, place.1))
-    };
-    let mut marks = std::collections::BTreeMap::new();
-    let mut count = |kind: &'static str, row: &Canon| {
-        let (source, name, value) = group(row)?;
-        let seen = marks
-            .entry((kind, source, name, value.clone()))
-            .or_insert(0);
-        *seen += usize::from(!value.is_empty());
-        (*seen < RULE_AFTER).then_some(())
-    };
-    for row in events {
-        // A finished or dropped ask is no longer open (`feed.open_asks`).
-        if field(row, "agent_analysis")
-            .is_some_and(|review| field(review, "needs_user") == Some(&Canon::Bool(true)))
-            && !is(row, "ask_mark", "done")
-            && !is(row, "ask_mark", "not-ask")
-        {
-            return None;
-        }
-        if is(row, "ask_mark", "not-ask") {
-            count("not-ask", row)?;
-        }
-        if field(row, "marked") == Some(&Canon::Bool(true)) {
-            count("personal", row)?;
-        }
-    }
-    // A dismissed notice of an ask counts as a not-ask mark of its event.
-    for notice in notices {
-        if !is(notice, "status", "dismissed") || !text(notice, "key")?.starts_with("feed:") {
-            continue;
-        }
-        let refs = match field(notice, "refs") {
-            Some(Canon::List(refs)) if !refs.is_empty() => refs.clone(),
-            None | Some(Canon::Null | Canon::List(_)) => {
-                field(notice, "ref").cloned().into_iter().collect()
-            }
-            Some(_) => return None,
-        };
-        let event = refs
+    let text = |value: Option<&Canon>| matches!(value, None | Some(Canon::Null | Canon::Str(_)));
+    let marks = events.iter().all(|row| {
+        ["source", "channel", "from"]
             .iter()
-            .filter_map(|id| events.iter().rev().find(|row| field(row, "id") == Some(id)))
-            .find(|row| !is(row, "ask_mark", "not-ask"));
-        if let Some(event) = event {
-            count("not-ask", event)?;
-        }
-    }
-    Some(())
+            .all(|name| text(field(row, name)))
+    });
+    let refs = notices.iter().all(|notice| {
+        text(field(notice, "ref"))
+            && match field(notice, "refs") {
+                Some(Canon::List(refs)) => refs.iter().all(|id| text(Some(id))),
+                other => text(other),
+            }
+    });
+    (marks && refs).then_some(())
 }
 
 /// `watch.turn` in a home with planned tasks, goals or results (#1665).
