@@ -10,7 +10,7 @@ mod oracle;
 #[allow(dead_code)]
 #[path = "common/seed.rs"]
 mod seed;
-use common::{observe, strict, with_env, Home, Setup, Side};
+use common::{native_checkout, observe, strict, with_env, Home, Setup, Side};
 use oracle::{assert_same, prepare_setup};
 
 const NOW: &str = "2026-11-20T09:00:00";
