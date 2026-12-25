@@ -658,7 +658,9 @@ fn proxy_rule(
     } else {
         authority
     };
-    let url = http::parse_url(&format!("http://{proxy_host}")).map_err(|_| ())?;
+    // An empty port is no port, as `urllib` reads it.
+    let named = proxy_host.strip_suffix(':').unwrap_or(proxy_host);
+    let url = http::parse_url(&format!("http://{named}")).map_err(|_| ())?;
     if url.scheme != "http"
         || url.path != "/"
         || !url
