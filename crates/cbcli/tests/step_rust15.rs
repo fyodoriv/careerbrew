@@ -3263,6 +3263,38 @@ fn the_day_log_leaves_an_unknown_level_to_python() {
     }
 }
 
+/// The team can name the level too, with no personal setting.
+#[test]
+fn the_day_log_reads_the_level_that_the_team_names() {
+    strict(NOW);
+    for (level, native) in [("staff", true), ("nope", false)] {
+        let teams = format!("sample-team:\n  target_level: {level}\n");
+        let home = prepare_setup(&Setup {
+            id: "team-level",
+            cli: &[],
+            files: &[
+                (".plaintext", ""),
+                (
+                    "settings.yaml",
+                    "run_pages: false\nselected_team: sample-team\n",
+                ),
+                (
+                    "plugins.lock.json",
+                    r#"{"plugins":{"sample":{"name":"sample","version":"1","origin":"plugin:sample"}}}"#,
+                ),
+                (
+                    "plugins/sample/careerbrew-plugin.yaml",
+                    "name: sample\nversion: '1'\nteam_settings: teams.yaml\n",
+                ),
+                ("plugins/sample/teams.yaml", "sample-team: {}\n"),
+            ],
+        });
+        plant(&home, "plugins/sample/teams.yaml", &teams);
+        let served = assert_same(&home, &["day", "log"], false, "team level");
+        assert_eq!(served, native, "team level {level}");
+    }
+}
+
 /// `day end` must not write before it meets a lock that cannot be opened.
 #[test]
 fn the_day_end_leaves_a_lock_it_cannot_open_to_python() {

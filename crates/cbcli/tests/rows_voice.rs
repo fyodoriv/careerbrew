@@ -118,6 +118,14 @@ fn a_typed_answer_is_graded_the_same_way() {
 }
 
 #[test]
+fn a_cue_with_a_symbol_matches_after_a_number() {
+    let _w = world();
+    let practice = TutorPractice::open().unwrap();
+    let met = voice::grade(&practice, BEHAVIORAL, "we saved 40% of the time").unwrap();
+    assert!(met.iter().any(|id| id == "result"), "{met:?}");
+}
+
+#[test]
 fn no_engine_and_no_answer_name_the_fix() {
     let _w = world();
     let practice = TutorPractice::open().unwrap();
@@ -221,6 +229,14 @@ fn the_web_route_grades_uploaded_audio_and_typed_answers() {
     assert!(ids.iter().any(|id| id == "ownership"), "{ids:?}");
     assert!(ids.iter().any(|id| id == "result"), "{ids:?}");
     assert!(engine::attempts(&w.root).unwrap().is_empty());
+
+    let bad = json!({"item": BEHAVIORAL, "audio": "not base64!!", "mime": "audio/wav"});
+    let (status, out) = call(&state, "POST", "/api/drill/voice", Some(bad));
+    assert_eq!(status, 400, "{out}");
+    assert!(
+        out.to_string().contains("Only base64 data is allowed"),
+        "{out}"
+    );
 
     speech(&w, "false {audio}");
     let (status, out) = call(&state, "POST", "/api/drill/voice", Some(upload));

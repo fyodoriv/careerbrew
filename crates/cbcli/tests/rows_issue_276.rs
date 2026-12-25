@@ -275,6 +275,41 @@ fn misses_keep_the_quiz_gate_open_until_each_is_asked_again_cleanly() {
 }
 
 #[test]
+fn a_bad_quiz_count_is_refused() {
+    let w = world();
+    add("demo", "");
+    for (asked, missed) in [("0", "0"), ("3", "4"), ("501", "0")] {
+        refused(
+            &["quiz", "demo", "--asked", asked, "--missed", missed],
+            "a quiz asks 1 to",
+        );
+    }
+    // The argument reader stops a negative count before the quiz rule does.
+    refused(
+        &["quiz", "demo", "--asked", "5", "--missed=-1"],
+        "use 0 or a larger number",
+    );
+    // The quiz rule refuses it in its own words.
+    let refusal = projects::quiz(&w.root, "demo", 5, -1).unwrap_err();
+    assert!(refusal.message.contains("a quiz asks 1 to"), "{refusal:?}");
+    assert!(!done(&w, "quiz"));
+}
+
+#[test]
+fn a_bad_event_time_is_refused_and_keeps_the_day() {
+    let w = world();
+    add("demo", "2026-11-03");
+    for time in ["24:00", "9:5", "09:00Z", ""] {
+        let event = format!("2026-11-03T{time}");
+        let (code, text) = run(&["work", "project", "set", "demo", "--event-on", &event]);
+        assert_eq!(code, Some(2), "{event:?}: {text}");
+        let fix = format!("the event day looks like 2026-11-03, not '{event}'");
+        assert!(text.contains(&fix), "{event:?}: {text}");
+    }
+    assert_eq!(prep(&w, "demo")["event_on"], "2026-11-03");
+}
+
+#[test]
 fn the_stored_quiz_holds_counts_and_its_time_only() {
     let w = world();
     add("demo", "");
@@ -308,6 +343,15 @@ fn refusals_name_the_project_gate_and_quiz_rule() {
 #[test]
 fn set_changes_the_kind_and_the_event_day() {
     let w = world();
+    refused(&["add", "x", "--kind", "talk"], "unknown project kind talk");
+    refused(
+        &["add", "x", "--kind", "prep", "--event-on", "next tuesday"],
+        "looks like 2026-11-03",
+    );
+    refused(
+        &["add", "x", "--event-on", "2026-11-03"],
+        "only a prep project has an event day",
+    );
     project(&["add", "x"]);
     project(&["set", "x", "--kind", "prep", "--event-on", "2026-11-05"]);
     assert_eq!(prep(&w, "x")["event_on"], "2026-11-05");

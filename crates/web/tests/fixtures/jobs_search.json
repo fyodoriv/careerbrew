@@ -1564,7 +1564,7 @@
   {
    "name": "switch week date as a number",
    "sealed": false,
-   "native": false,
+   "native": true,
    "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
@@ -1587,7 +1587,7 @@
   {
    "name": "switch ask_by as a number",
    "sealed": false,
-   "native": false,
+   "native": true,
    "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
@@ -1610,7 +1610,7 @@
   {
    "name": "switch post_date as a number",
    "sealed": false,
-   "native": false,
+   "native": true,
    "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
@@ -1633,7 +1633,7 @@
   {
    "name": "switch checked as a number",
    "sealed": false,
-   "native": false,
+   "native": true,
    "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
@@ -1656,7 +1656,7 @@
   {
    "name": "switch question by as a number",
    "sealed": false,
-   "native": false,
+   "native": true,
    "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
@@ -1679,7 +1679,7 @@
   {
    "name": "switch week date as a whole number",
    "sealed": false,
-   "native": false,
+   "native": true,
    "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
@@ -1702,7 +1702,7 @@
   {
    "name": "switch ask_by as a whole number",
    "sealed": false,
-   "native": false,
+   "native": true,
    "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
@@ -1725,7 +1725,7 @@
   {
    "name": "switch post_date as a whole number",
    "sealed": false,
-   "native": false,
+   "native": true,
    "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
@@ -1748,7 +1748,7 @@
   {
    "name": "switch checked as a whole number",
    "sealed": false,
-   "native": false,
+   "native": true,
    "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
@@ -1771,7 +1771,7 @@
   {
    "name": "switch question by as a whole number",
    "sealed": false,
-   "native": false,
+   "native": true,
    "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
@@ -1794,7 +1794,7 @@
   {
    "name": "switch week date as a compact",
    "sealed": false,
-   "native": false,
+   "native": true,
    "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
@@ -1817,7 +1817,7 @@
   {
    "name": "switch ask_by as a compact",
    "sealed": false,
-   "native": false,
+   "native": true,
    "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
@@ -1840,7 +1840,7 @@
   {
    "name": "switch post_date as a compact",
    "sealed": false,
-   "native": false,
+   "native": true,
    "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
@@ -1863,7 +1863,7 @@
   {
    "name": "switch checked as a compact",
    "sealed": false,
-   "native": false,
+   "native": true,
    "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
@@ -1886,7 +1886,7 @@
   {
    "name": "switch question by as a compact",
    "sealed": false,
-   "native": false,
+   "native": true,
    "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
@@ -1909,7 +1909,7 @@
   {
    "name": "switch week date as a week",
    "sealed": false,
-   "native": false,
+   "native": true,
    "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
@@ -1932,7 +1932,7 @@
   {
    "name": "switch ask_by as a week",
    "sealed": false,
-   "native": false,
+   "native": true,
    "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
@@ -1955,7 +1955,7 @@
   {
    "name": "switch post_date as a week",
    "sealed": false,
-   "native": false,
+   "native": true,
    "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
@@ -1978,7 +1978,7 @@
   {
    "name": "switch checked as a week",
    "sealed": false,
-   "native": false,
+   "native": true,
    "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
@@ -2001,7 +2001,7 @@
   {
    "name": "switch question by as a week",
    "sealed": false,
-   "native": false,
+   "native": true,
    "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
