@@ -91,7 +91,7 @@ step_key() { # step_key <name>: set k to one step's cache key, from its inputs (
 # The filter is this run's only: a test that runs check.sh in a scratch repo
 # must not inherit it (export -n keeps the value here, hides it from children).
 steps_filter="${CHECK_STEPS:-}" only=" ${steps_filter//,/ } " seen=" "
-export -n CHECK_STEPS RUST_TEST_GROUP NATIVE_SUITES
+export -n CHECK_STEPS RUST_TEST_GROUP NATIVE_SUITES NATIVE_SHARD
 step() {
   # step <name> <command...>: run, time, and log one gate step; skip it on a cache hit.
   name="$1"; shift
@@ -249,6 +249,17 @@ if [ -f Cargo.toml ]; then
           read -r -a suites <<< "$NATIVE_SUITES"
           for suite in "${suites[@]}"; do tests+=(--test "$suite"); done
           cargo nextest run -p careerbrew-cli --no-fail-fast "${tests[@]}"
+          return
+        fi
+        if [ -n "${NATIVE_SHARD:-}" ]; then
+          # One share of the tests, split by nextest; the doc tests run in the first share only.
+          if ! [[ $NATIVE_SHARD =~ ^([1-9])/([1-9])$ ]] || ((BASH_REMATCH[1] > BASH_REMATCH[2])); then
+            echo "check.sh: NATIVE_SHARD must be i/n with 1 <= i <= n <= 9, got '$NATIVE_SHARD'" >&2
+            return 1
+          fi
+          local share="${BASH_REMATCH[1]}"
+          cargo nextest run -p careerbrew-cli --no-fail-fast --partition "hash:$NATIVE_SHARD" || return 1
+          [ "$share" != 1 ] || cargo test --doc -p careerbrew-cli
           return
         fi
         cargo nextest run -p careerbrew-cli --no-fail-fast &&
