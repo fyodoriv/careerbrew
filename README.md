@@ -374,7 +374,7 @@ Every push to `main` runs the hosted gate ([docs/ci.md](docs/ci.md)). When it is
 - The release is an annotated tag `vX.Y.Z` plus a GitHub Release whose notes list commit subjects only. Nothing is committed to `main`.
 - Before anything is tagged, the job checks that the commit is still the head of `main` with every required check green (including `public-readiness`), runs `scripts/public-readiness.sh --released` on the commit, and scans the notes with `careerbrew privacy scan --file` and `gitleaks`. If a newer commit landed meanwhile, the newer push's run releases instead.
 
-To move the version in `pyproject.toml` (which `careerbrew --version` and telemetry report), run `scripts/release.sh <x.y.z>` on a branch and merge its PR; the next green run tags that exact version. To release by hand or retry, run `gh workflow run release-on-need.yml` (or `scripts/release.sh tag` after a manual version bump).
+To move the version in `pyproject.toml` and `crates/vault/Cargo.toml` (the native `careerbrew --version` and telemetry report the latter), run `scripts/release.sh <x.y.z>` on a branch and merge its PR; the next green run tags that exact version. To release by hand or retry, run `gh workflow run release-on-need.yml` (or `scripts/release.sh tag` after a manual version bump).
 
 ## Docs
 
