@@ -159,14 +159,15 @@ impl Transport {
         }
     }
 
-    /// A public page, read under this `User-Agent` like `connectors.http_get`.
+    /// A public page, read under this `User-Agent` like `connectors.http_get`,
+    /// with the proxy that `urllib` picks.
     pub fn get_page(&self, url: &str, agent: &str, allowed: Option<&[String]>) -> Result<Vec<u8>> {
         match self {
             Self::Recorded(root) => http::get_bytes(root, url, allowed),
             Self::Network { deadline } => {
                 let headers = [("User-Agent", agent.to_owned())];
                 let (code, reason, body) = request(
-                    url, &headers, None, *deadline, allowed, None, false, false, false, false,
+                    url, &headers, None, *deadline, allowed, None, false, false, true, false,
                 )?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
@@ -657,7 +658,9 @@ fn proxy_rule(
     } else {
         authority
     };
-    let url = http::parse_url(&format!("http://{proxy_host}")).map_err(|_| ())?;
+    // An empty port is no port, as `urllib` reads it.
+    let named = proxy_host.strip_suffix(':').unwrap_or(proxy_host);
+    let url = http::parse_url(&format!("http://{named}")).map_err(|_| ())?;
     if url.scheme != "http"
         || url.path != "/"
         || !url
@@ -667,7 +670,45 @@ fn proxy_rule(
     {
         return Err(());
     }
-    Ok(Some(format!("http://{authority}")))
+    // With no port, `urllib` uses the port of the request's scheme, while
+    // `ureq` would use 80.
+    let authority = authority.strip_suffix('/').unwrap_or(authority);
+    let port = if scheme == "https" { 443 } else { 80 };
+    Ok(Some(
+        match proxy_host.trim_end_matches('/').rsplit_once(':') {
+            Some((_, given)) if !given.is_empty() => format!("http://{authority}"),
+            _ => format!("http://{}:{port}", authority.trim_end_matches(':')),
+        },
+    ))
+}
+
+/// True for proxy variables that `proxy_rule` reads another way than
+/// `urllib`, which takes every `*_proxy` name in any case: a mixed-case name of
+/// a setting used here, or only other names while the system has a proxy.
+fn odd_proxy_names(set: &[String], system: &dyn Fn() -> bool) -> bool {
+    let used = ["http_proxy", "https_proxy", "all_proxy", "no_proxy"];
+    let (mut known, mut other) = (false, false);
+    for name in set {
+        let lower = name.to_ascii_lowercase();
+        if used.contains(&lower.as_str()) {
+            if *name != lower && *name != lower.to_ascii_uppercase() {
+                return true;
+            }
+            known = true;
+        } else if lower.ends_with("_proxy") {
+            other = true;
+        }
+    }
+    other && !known && system()
+}
+
+/// `odd_proxy_names` over this process and this machine.
+fn odd_environment() -> bool {
+    let set: Vec<String> = std::env::vars_os()
+        .filter(|(_, value)| !value.is_empty())
+        .filter_map(|(name, _)| name.into_string().ok())
+        .collect();
+    odd_proxy_names(&set, &system_proxy)
 }
 
 /// `proxy_rule` over this process and this machine.
@@ -676,6 +717,7 @@ fn proxy_for(scheme: &str, target: Option<&str>) -> std::result::Result<Option<u
         .iter()
         .chain(&["no_proxy", "NO_PROXY"])
         .any(|name| std::env::var_os(name).is_some_and(|value| value.to_str().is_none()))
+        || odd_environment()
     {
         return Err(());
     }
@@ -688,7 +730,7 @@ fn proxy_for(scheme: &str, target: Option<&str>) -> std::result::Result<Option<u
 /// `proxy_for` as `urllib` reads `ALL_PROXY`: it registers only an `all`
 /// handler for it, so with no variable for this scheme the request goes direct.
 fn urllib_proxy(scheme: &str, authority: &str) -> std::result::Result<Option<ureq::Proxy>, ()> {
-    if all_proxy_only(scheme, &|name| std::env::var(name).ok()) {
+    if !odd_environment() && all_proxy_only(scheme, &|name| std::env::var(name).ok()) {
         return Ok(None);
     }
     proxy_for(scheme, Some(authority))
@@ -1702,6 +1744,40 @@ mod tests {
             proxy_rule("https", api, &environment(&[]), &|| Err(())),
             Err(())
         );
+    }
+
+    #[test]
+    fn a_proxy_with_no_port_gets_the_port_of_the_scheme() {
+        let system = || Ok(String::new());
+        for value in [
+            "http://proxy.example.com",
+            "proxy.example.com",
+            "proxy.example.com:",
+            "http://proxy.example.com/",
+        ] {
+            for (scheme, name, port) in [("https", "https_proxy", 443), ("http", "http_proxy", 80)]
+            {
+                let pairs = [(name, value)];
+                assert_eq!(
+                    proxy_rule(scheme, None, &environment(&pairs), &system),
+                    Ok(Some(format!("http://proxy.example.com:{port}"))),
+                    "{scheme} {value}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn proxy_names_that_urllib_reads_another_way_are_left_to_python() {
+        let odd = |names: &[&str], system: bool| {
+            let set: Vec<String> = names.iter().map(|name| (*name).to_owned()).collect();
+            odd_proxy_names(&set, &|| system)
+        };
+        assert!(odd(&["Https_Proxy"], false));
+        assert!(odd(&["ftp_proxy"], true));
+        assert!(!odd(&["ftp_proxy"], false));
+        assert!(!odd(&["ftp_proxy", "https_proxy"], true));
+        assert!(!odd(&["HTTPS_PROXY", "no_proxy", "PATH"], true));
     }
 
     #[test]

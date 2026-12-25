@@ -17,6 +17,14 @@ const STATUS_NAMES: Record<string, string> = { "on-track": "On track", watch: "W
 const pct = (v: number | null | undefined) => (v === null || v === undefined ? "–" : `${Math.round(v * 100)}%`);
 const days = (n: number) => (n === 0 ? "today" : n > 0 ? `in ${n} day${n === 1 ? "" : "s"}` : `${-n} day${n === -1 ? "" : "s"} ago`);
 
+// A target problem and the file that fixes it. A damaged file names itself.
+export function TargetProblem({ problem }: { problem: string }) {
+  const named = /^(\S+\.yaml) holds a second byte-order mark/.exec(problem)?.[1];
+  const file = named ?? "jobs/target.yaml";
+  const line = named ? problem : `${file}: ${problem}`;
+  return <p className="callout callout-warn">{line}. Fix it with <code>careerbrew data edit {file}</code>.</p>;
+}
+
 // The job switch (careerbrew.jobs.center.switch): companies ranked by goal fit, the Canada gate, and the study plan.
 const CANADA_WORD: Record<CanadaWord, string> = { yes: "Yes", region: "Region", ask: "Ask", no: "No" };
 const CANADA_BADGE: Record<CanadaWord, string> = { yes: "badge badge-yes", region: "badge badge-keep", ask: "badge", no: "badge" };
@@ -340,8 +348,10 @@ export function JobSearchView() {
                 </ol>
                 {d.target.plan_late_days > 0 && d.target.plan_end && <p className="callout callout-warn">Your week plan ends {friendlyDay(d.target.plan_end)}, {d.target.plan_late_days} days after the offer date. Start sooner or plan fewer weeks.</p>}
               </>
-            ) : <Empty>No target yet: run <code>careerbrew goals set "&lt;role&gt;" --kind job-search --date &lt;YYYY-MM-DD&gt;</code> with the day the new job starts.</Empty>}
-            {d.target.problems.map((p) => <p key={p} className="callout callout-warn">jobs/target.yaml: {p}. Fix it with <code>careerbrew data edit jobs/target.yaml</code>.</p>)}
+            ) : d.target.problems.some((p) => p.startsWith("goals.yaml holds"))
+              ? <Empty>No target shown: goals.yaml is not read.</Empty>
+              : <Empty>No target yet: run <code>careerbrew goals set "&lt;role&gt;" --kind job-search --date &lt;YYYY-MM-DD&gt;</code> with the day the new job starts.</Empty>}
+            {d.target.problems.map((p) => <TargetProblem key={p} problem={p} />)}
           </Section>
           <Section title="Pipeline" block="search-pipeline" action={<span className="count">{STATUS_NAMES[d.pipeline.status] ?? d.pipeline.status}</span>}>
             <div className="stats">

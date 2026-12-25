@@ -1,0 +1,128 @@
+{
+  "cases": {
+    "question/empty": {
+      "answer": {
+        "code": 0,
+        "consent": [],
+        "events": [
+          "work.feed.pull",
+          "work.collect",
+          "work.project",
+          "day.inbox",
+          "day.plan",
+          "day.plan",
+          "day.log",
+          "notify.check",
+          "day.cycle",
+          "day.plan",
+          "day.log",
+          "report.write",
+          "cli.run"
+        ],
+        "screen": "\n\ncareerbrew: share anonymous usage counts?\n  What is sent: the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id.\n  What is never sent: content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile.\n  Where it goes: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians.\n  See the exact request first: careerbrew telemetry send --dry-run\n  Change it any time: careerbrew telemetry on | off (or DO_NOT_TRACK=1)\nShare anonymous usage counts? [y/n] No answer. Nothing is sent. Answer later: careerbrew telemetry on | off\npage: <root>/live/data/out/reports/start-20261130-090000.html\nstart: ok: for you: 1 proposal(s), 0 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 3 done, 0 blocker(s), 2 next action(s); next: careerbrew open --view today (agents: careerbrew report latest --json)\n",
+        "state": {
+          "ask_count": 1,
+          "asked_day": "2026-11-30"
+        }
+      },
+      "start": "6323429accd773c7f73f1beba605405ec6f148e90794ded838eec6f42c4dc098"
+    },
+    "question/no": {
+      "answer": {
+        "code": 0,
+        "consent": [
+          "telemetry_consent: 'no'"
+        ],
+        "events": [
+          "work.feed.pull",
+          "work.collect",
+          "work.project",
+          "day.inbox",
+          "day.plan",
+          "day.plan",
+          "day.log",
+          "notify.check",
+          "day.cycle",
+          "day.plan",
+          "day.log",
+          "config.set",
+          "report.write",
+          "cli.run"
+        ],
+        "screen": "n\n\ncareerbrew: share anonymous usage counts?\n  What is sent: the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id.\n  What is never sent: content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile.\n  Where it goes: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians.\n  See the exact request first: careerbrew telemetry send --dry-run\n  Change it any time: careerbrew telemetry on | off (or DO_NOT_TRACK=1)\nShare anonymous usage counts? [y/n] Telemetry is off. Nothing is sent. Change it any time: careerbrew telemetry on\npage: <root>/live/data/out/reports/start-20261130-090000.html\nstart: ok: for you: 1 proposal(s), 0 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 3 done, 0 blocker(s), 2 next action(s); next: careerbrew open --view today (agents: careerbrew report latest --json)\n",
+        "state": {
+          "ask_count": 1,
+          "asked_day": "2026-11-30"
+        }
+      },
+      "start": "c7fc66ef19f574b91dc3478cf82ad4c00b3e2da7ef72e3caa994057569e1fab7"
+    },
+    "question/unclear then no": {
+      "answer": {
+        "code": 0,
+        "consent": [
+          "telemetry_consent: 'no'"
+        ],
+        "events": [
+          "work.feed.pull",
+          "work.collect",
+          "work.project",
+          "day.inbox",
+          "day.plan",
+          "day.plan",
+          "day.log",
+          "notify.check",
+          "day.cycle",
+          "day.plan",
+          "day.log",
+          "config.set",
+          "report.write",
+          "cli.run"
+        ],
+        "screen": "maybe\nn\n\ncareerbrew: share anonymous usage counts?\n  What is sent: the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id.\n  What is never sent: content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile.\n  Where it goes: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians.\n  See the exact request first: careerbrew telemetry send --dry-run\n  Change it any time: careerbrew telemetry on | off (or DO_NOT_TRACK=1)\nShare anonymous usage counts? [y/n] Share anonymous usage counts? [y/n] Telemetry is off. Nothing is sent. Change it any time: careerbrew telemetry on\npage: <root>/live/data/out/reports/start-20261130-090000.html\nstart: ok: for you: 1 proposal(s), 0 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 3 done, 0 blocker(s), 2 next action(s); next: careerbrew open --view today (agents: careerbrew report latest --json)\n",
+        "state": {
+          "ask_count": 1,
+          "asked_day": "2026-11-30"
+        }
+      },
+      "start": "1eb8a6e20ca5c7ad63eaf96416554b74cb5b1fdfd8bb5548b808b60c73bfb118"
+    },
+    "question/yes": {
+      "answer": {
+        "code": 0,
+        "consent": [
+          "telemetry_consent: 'yes'"
+        ],
+        "events": [
+          "work.feed.pull",
+          "work.collect",
+          "work.project",
+          "day.inbox",
+          "day.plan",
+          "day.plan",
+          "day.log",
+          "notify.check",
+          "day.cycle",
+          "day.plan",
+          "day.log",
+          "config.set",
+          "report.write",
+          "cli.run",
+          "telemetry.send"
+        ],
+        "screen": "y\n\ncareerbrew: share anonymous usage counts?\n  What is sent: the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id.\n  What is never sent: content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile.\n  Where it goes: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians.\n  See the exact request first: careerbrew telemetry send --dry-run\n  Change it any time: careerbrew telemetry on | off (or DO_NOT_TRACK=1)\nShare anonymous usage counts? [y/n] Thank you. Telemetry is on. Change it any time: careerbrew telemetry off\npage: <root>/live/data/out/reports/start-20261130-090000.html\nstart: ok: for you: 1 proposal(s), 0 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 3 done, 0 blocker(s), 2 next action(s); next: careerbrew open --view today (agents: careerbrew report latest --json)\n",
+        "state": {
+          "ask_count": 1,
+          "asked_day": "2026-11-30",
+          "install_id": "<masked>",
+          "last_attempt_day": "2026-11-30",
+          "last_version": "0.1.0",
+          "offset": "<masked>",
+          "telemetry_consent_time": "<masked>"
+        }
+      },
+      "start": "81ea2c175e48008fd7cfe49ded43a9d7cac0a0ddcdb87585acb0a0b282b99fa6"
+    }
+  },
+  "revision": "6c58d7660d6684f7ce342f915bd110d31774dfe4"
+}

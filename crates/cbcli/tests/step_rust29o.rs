@@ -137,6 +137,17 @@ fn day_start_counts_the_cron_beside_an_active_goal_hook() {
     }
 }
 
+/// A goal hook that is off beside a running session cron passes the check.
+#[test]
+fn day_start_passes_the_cron_beside_a_goal_hook_that_is_off() {
+    strict("2026-12-03T10:00:00");
+    let mut h = used_home("rust29o-used-cron-off");
+    with_env(&mut h, "CAREERBREW_GOAL_ACTIVE", "0");
+    for args in [&["day", "start", "--json"][..], &["day", "run", "--json"]] {
+        assert_same(&h, args, true, "cron off");
+    }
+}
+
 /// Python reads more date forms than `YYYY-MM-DD` as a search start, so
 /// `day run --json` leaves them to it.
 #[test]

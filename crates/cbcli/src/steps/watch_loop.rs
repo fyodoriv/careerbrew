@@ -249,16 +249,19 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
     }
     let extra = |rel: &str| watch_extra(root, &examples, rel);
     let cycle = prepare_cycle(ctx, &vault, &examples, &extra)?;
-    if let Err(step) = cycle.run(ctx, &store, &extra) {
-        log(&format!(
-            "watcher: the {step} step failed; the next turn tries again"
-        ));
-        return Some(0);
-    }
+    let stats = match cycle.run(ctx, &store, &extra) {
+        Ok(stats) => stats,
+        Err(step) => {
+            log(&format!(
+                "watcher: the {step} step failed; the next turn tries again"
+            ));
+            return Some(0);
+        }
+    };
     if maybe_plan(ctx, &store, &today, &plan).is_none() {
         log("watcher: the plan step failed; the next turn tries again");
     }
-    Some(cycle.added() as u64)
+    Some(stats.added as u64)
 }
 
 /// Saved shapes Python stops on, or reads in another way than the turn
@@ -362,7 +365,15 @@ fn rule_values(rule: &Canon) -> bool {
         crate::steps::rust14::get(rule, "triage"),
         None | Some(Canon::Str(_))
     );
+    // Python proposes no rule beside one with a flag of another type.
+    let flags = ["personal", "evidence"].iter().all(|name| {
+        matches!(
+            crate::steps::rust14::get(rule, name),
+            None | Some(Canon::Bool(_))
+        )
+    });
     triage
+        && flags
         && pairs
             .iter()
             .filter(|(key, _)| matches!(key, Canon::Str(k) if k == "when"))
@@ -561,95 +572,26 @@ fn records_read(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
             .then_some(())?;
         notices.clone_from(items);
     }
-    no_feed_proposal(&events, &notices)?;
-    if there("day/inbox.json") {
-        // The native rebuild would drop an open proposal from the feed.
-        let saved = store
-            .read_json(&root.join("day/inbox.json"), Canon::Null, false)
-            .ok()?;
-        if let Some(Canon::List(items)) = field(&saved, "items") {
-            items
-                .iter()
-                .all(|item| {
-                    let is = |name: &str, want: &str| {
-                        matches!(field(item, name), Some(Canon::Str(v)) if v == want)
-                    };
-                    !is("status", "open") || !(is("kind", "feed-task") || is("kind", "feed-rule"))
-                })
-                .then_some(())?;
-        }
-    }
-    Some(())
+    feed_shapes(&events, &notices)
 }
 
-/// Python's inbox proposes a `feed-task` for a reviewed event that needs the
-/// owner, and a `feed-rule` after `signals.RULE_AFTER` marks from one place
-/// (`signals.feed_rule_proposals`, without its look at the rules the owner
-/// has). The native turn proposes neither, so None for both.
-fn no_feed_proposal(events: &[Canon], notices: &[Canon]) -> Option<()> {
-    const RULE_AFTER: usize = 3;
+/// The inbox proposes feed rules from these fields; Python takes each as text.
+fn feed_shapes(events: &[Canon], notices: &[Canon]) -> Option<()> {
     let field = crate::steps::rust14::get;
-    let text = |row: &Canon, name: &str| match field(row, name) {
-        None | Some(Canon::Null) => Some(String::new()),
-        Some(Canon::Str(value)) => Some(value.clone()),
-        Some(_) => None,
-    };
-    let is = |row: &Canon, name: &str, want: &str| matches!(field(row, name), Some(Canon::Str(value)) if value == want);
-    let group = |row: &Canon| {
-        let channel = text(row, "channel")?;
-        let place = if channel.is_empty() {
-            ("from", text(row, "from")?)
-        } else {
-            ("channel", channel)
-        };
-        Some((text(row, "source")?, place.0, place.1))
-    };
-    let mut marks = std::collections::BTreeMap::new();
-    let mut count = |kind: &'static str, row: &Canon| {
-        let (source, name, value) = group(row)?;
-        let seen = marks
-            .entry((kind, source, name, value.clone()))
-            .or_insert(0);
-        *seen += usize::from(!value.is_empty());
-        (*seen < RULE_AFTER).then_some(())
-    };
-    for row in events {
-        // A finished or dropped ask is no longer open (`feed.open_asks`).
-        if field(row, "agent_analysis")
-            .is_some_and(|review| field(review, "needs_user") == Some(&Canon::Bool(true)))
-            && !is(row, "ask_mark", "done")
-            && !is(row, "ask_mark", "not-ask")
-        {
-            return None;
-        }
-        if is(row, "ask_mark", "not-ask") {
-            count("not-ask", row)?;
-        }
-        if field(row, "marked") == Some(&Canon::Bool(true)) {
-            count("personal", row)?;
-        }
-    }
-    // A dismissed notice of an ask counts as a not-ask mark of its event.
-    for notice in notices {
-        if !is(notice, "status", "dismissed") || !text(notice, "key")?.starts_with("feed:") {
-            continue;
-        }
-        let refs = match field(notice, "refs") {
-            Some(Canon::List(refs)) if !refs.is_empty() => refs.clone(),
-            None | Some(Canon::Null | Canon::List(_)) => {
-                field(notice, "ref").cloned().into_iter().collect()
-            }
-            Some(_) => return None,
-        };
-        let event = refs
+    let text = |value: Option<&Canon>| matches!(value, None | Some(Canon::Null | Canon::Str(_)));
+    let marks = events.iter().all(|row| {
+        ["source", "channel", "from"]
             .iter()
-            .filter_map(|id| events.iter().rev().find(|row| field(row, "id") == Some(id)))
-            .find(|row| !is(row, "ask_mark", "not-ask"));
-        if let Some(event) = event {
-            count("not-ask", event)?;
-        }
-    }
-    Some(())
+            .all(|name| text(field(row, name)))
+    });
+    let refs = notices.iter().all(|notice| {
+        text(field(notice, "ref"))
+            && match field(notice, "refs") {
+                Some(Canon::List(refs)) => refs.iter().all(|id| text(Some(id))),
+                other => text(other),
+            }
+    });
+    (marks && refs).then_some(())
 }
 
 /// `watch.turn` in a home with planned tasks, goals or results (#1665).
@@ -683,19 +625,22 @@ fn work_turn(
         crate::steps::rust28c::task_plan_with(ctx, Some(today), &extra)?;
     }
     crate::steps::rust28c::next_step(ctx, &extra, false)?;
-    if let Err(step) = cycle.run(ctx, &store, &extra) {
-        log(&format!(
-            "watcher: the {step} step failed; the next turn tries again"
-        ));
-        return Some(0);
-    }
+    let stats = match cycle.run(ctx, &store, &extra) {
+        Ok(stats) => stats,
+        Err(step) => {
+            log(&format!(
+                "watcher: the {step} step failed; the next turn tries again"
+            ));
+            return Some(0);
+        }
+    };
     if !planned && plan_work(ctx, &store, today, &extra).is_none() {
         log("watcher: the plan step failed; the next turn tries again");
     }
     if suggest(ctx, &store, &extra, &terms).is_none() {
         log("watcher: the suggest step failed; the next turn tries again");
     }
-    Some(cycle.added() as u64)
+    Some(stats.added as u64)
 }
 
 /// `watch._maybe_plan` where no plan is saved by the cycle: `planner.build`,
@@ -772,6 +717,8 @@ fn watch_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
     crate::steps::rust28c::output_terms_file(rel)
         || served_extra(root, examples, rel)
         || results_file(rel)
+        // The inbox merge reads them.
+        || rel == "day/signal-resets.json"
         // The daily scan keeps its own record and career-ops its own data.
         || rel == "jobs/daily-scan.json"
         || rel.starts_with("career-ops/")
@@ -817,9 +764,7 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
         Ok(stats) => (
             format!(
                 "cycle: {} new result(s), {} ms CPU, {:?} MB peak memory",
-                cycle.added(),
-                stats.cpu_ms,
-                stats.rss_mb
+                stats.added, stats.cpu_ms, stats.rss_mb
             ),
             0,
         ),
