@@ -3048,3 +3048,60 @@ fn work_live_status_with_a_saved_direct_cycle_matches_python() {
         assert_same(&home, &["work", "live", "status", "--json"], true, &label);
     }
 }
+
+/// Shapes Python stops on, or prints another way, are handed over (#1835).
+#[test]
+fn work_live_status_hands_over_an_odd_direct_cycle() {
+    strict("2026-11-20T09:00:00");
+    let home = prepare_setup(&Setup {
+        id: "status-direct-odd",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    let good = r#"{"identity": "0", "checked_at": "2026-11-20T08:55:00+00:00"}"#;
+    let receipt = |extra: &str| good.replacen('{', &format!("{{{extra}, "), 1);
+    let tools = "feed_tool_sources:\n- mcp__chat__*=chat\n";
+    let cases = [
+        (
+            "tool with no source",
+            "feed_tool_sources:\n- chat\n".to_owned(),
+            good.to_owned(),
+            "{}",
+        ),
+        (
+            "text limit",
+            format!("{tools}live_source_max_age_minutes: soon\n"),
+            good.to_owned(),
+            "{}",
+        ),
+        (
+            "acquired list",
+            tools.to_owned(),
+            receipt(r#""acquired": [1]"#),
+            "{}",
+        ),
+        (
+            "stored number",
+            tools.to_owned(),
+            receipt(r#""stored": 1"#),
+            "{}",
+        ),
+        ("no checked_at", tools.to_owned(), "{}".to_owned(), "{}"),
+        (
+            "last with no fields",
+            tools.to_owned(),
+            good.to_owned(),
+            r#"{"last": {"x": 1}}"#,
+        ),
+    ];
+    for folder in ["work/feed", "work/live"] {
+        std::fs::create_dir_all(home.data.join(folder)).unwrap();
+    }
+    for (label, settings, direct, state) in cases {
+        std::fs::write(home.data.join("settings.yaml"), settings).unwrap();
+        std::fs::write(home.data.join("work/feed/direct-cycle.json"), direct).unwrap();
+        std::fs::write(home.data.join("work/live/state.json"), state).unwrap();
+        let seen = observe_current(&home, &["work", "live", "status"], &Side::Native);
+        assert_eq!(seen.code, Some(64), "{label}: {seen:?}");
+    }
+}

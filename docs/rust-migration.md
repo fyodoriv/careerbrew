@@ -13366,6 +13366,7 @@ case is `a_start_on_a_terminal_after_a_yes_is_served` in
 An agent's live pull saves `work/feed/direct-cycle.json`.
 `careerbrew work live status` handed over in such a home; it now reads the receipt natively.
 A home with a live sources file, a worker's cycle record or a saved standup still runs in Python.
+So does a receipt, state or setting of another shape: Python stops on it or prints it another way.
 
 - Hypothesis: the status of such a home needs no Python.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust14`.

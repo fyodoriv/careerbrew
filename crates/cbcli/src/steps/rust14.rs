@@ -1487,14 +1487,53 @@ fn unread_tools(root: &Path) -> Option<bool> {
     )
 }
 
+/// A saved state both sides print alike: Python stops on a `last` with no
+/// cycle fields, and prints the other values as they are.
+fn plain_live_state(state: &Canon) -> bool {
+    matches!(get(state, "running"), None | Some(Canon::Bool(_)))
+        && matches!(get(state, "cycles"), None | Some(Canon::Int(_)))
+        && matches!(get(state, "started_at"), None | Some(Canon::Str(_)))
+        && match get(state, "last") {
+            None => true,
+            Some(Canon::Map(pairs)) => pairs.is_empty(),
+            Some(_) => false,
+        }
+}
+
+/// A receipt of the shape a live pull writes. Python stops on another
+/// `acquired`, `stored` or `failed_sources`, and reads a missing `checked_at`
+/// or a stamp of another format its own way.
+fn plain_receipt(direct: &Canon) -> bool {
+    let stamp = |value: &Canon| matches!(value, Canon::Str(s) if chrono::DateTime::parse_from_rfc3339(s).is_ok());
+    let names = |key| matches!(get(direct, key), None | Some(Canon::List(_)));
+    get(direct, "checked_at").is_some_and(stamp)
+        && names("stored")
+        && names("failed_sources")
+        && match get(direct, "acquired") {
+            None | Some(Canon::Null) => true,
+            Some(Canon::Map(pairs)) => pairs
+                .iter()
+                .all(|(_, value)| *value == Canon::Null || stamp(value)),
+            Some(_) => false,
+        }
+}
+
 /// The status of a home whose only live record is a direct cycle, which an
 /// agent's live pull saves (#1835). None refuses a file of another shape.
 fn direct_cycle_status(args: &Parsed, root: &Path) -> Option<Outcome> {
     let settings = read_yaml(root, "settings.yaml")?;
+    // Python splits each tool at `=` and compares ages with the limit.
     match get(&settings, "feed_tool_sources") {
         None => {}
-        Some(Canon::List(tools)) if tools.iter().all(|t| matches!(t, Canon::Str(_))) => {}
+        Some(Canon::List(tools))
+            if tools
+                .iter()
+                .all(|t| matches!(t, Canon::Str(t) if t.contains('='))) => {}
         Some(_) => return None,
+    }
+    let limit = get(&settings, "live_source_max_age_minutes");
+    if limit.is_some() && int(limit).is_none() {
+        return None;
     }
     let state = read_json(root, "work/live/state.json")?;
     let direct = read_json(root, "work/feed/direct-cycle.json")?;
@@ -1504,6 +1543,8 @@ fn direct_cycle_status(args: &Parsed, root: &Path) -> Option<Outcome> {
         || !plain(&direct)
         || !absent(root, "work/live/cycles.jsonl")
         || !absent(root, "work/standup.json")
+        || !plain_live_state(&state)
+        || !plain_receipt(&direct)
     {
         return None;
     }
