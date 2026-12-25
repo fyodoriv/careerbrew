@@ -360,6 +360,32 @@ fn housekeeping_keeps_the_first_five_unread_notes_in_file_order() {
 }
 
 #[test]
+fn prep_gates_stay_out_of_the_plan_for_tomorrow_and_the_pm_update() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    // More work than one day holds, so tomorrow's plan has tasks of its own.
+    let tasks = (1..=10)
+        .map(|n| format!("- {{id: t{n:03}, title: Ship part {n}, impact: 4, estimate_h: 3}}\n"))
+        .collect::<String>();
+    let files = json!({
+        ".plaintext": "",
+        "settings.yaml": "timezone: Etc/UTC\n",
+        "work/tasks.yaml": format!("tasks:\n{tasks}"),
+        "work/projects.yaml": "projects:\n  demo: {kind: prep, event_on: '2026-11-03T16:00', sources: []}\n",
+    });
+    let (root, _) = home_of(&json!({"files": files}), &base);
+    let out = native(&root, &base, "2026-11-02T09:00:00", &["__web-daylog"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let view: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let planned = view["log"]["planned"].to_string();
+    assert!(planned.contains("Ship part"), "{planned}");
+    assert!(!planned.contains("Prep gate"), "{planned}");
+    assert!(!str_of(&view["pm"]["body"]).contains("Prep gate"));
+}
+
+#[test]
 fn housekeeping_filters_before_rounding_and_preserves_ties() {
     let temp = tempfile::tempdir().unwrap();
     let base = temp.path().canonicalize().unwrap();
