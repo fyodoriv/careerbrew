@@ -191,9 +191,10 @@ fn bad_arguments_exit_2() {
     let home = Home::new();
     assert_eq!(home.run(&["enabled"]).status.code(), Some(0));
     assert_eq!(home.run(&["html", "only a title"]).status.code(), Some(2));
+    // As in Python, an exit code that is not a number is a failed run.
     assert_eq!(
         home.run(&["html", "t", "a", "b", "x"]).status.code(),
-        Some(2)
+        Some(1)
     );
 }
 
