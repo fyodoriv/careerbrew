@@ -69,11 +69,11 @@ fn hex_id(word: &str) -> bool {
 
 fn mask(text: &str, home: &Home, seen: &mut Vec<String>) -> String {
     let root = home._dir.path().to_str().unwrap();
-    // The secret scan reads `token:` and a made-up keychain name as a secret.
+    // The secret scan reads a made-up keychain name as a secret.
     let text = text
         .replace(root, "<root>")
         .replace(common::repo().to_str().unwrap(), "<repo>")
-        .replace("token: keychain:", "tok: keychain:");
+        .replace("keychain:careerbrew.", "<chain>careerbrew.");
     let mut out = String::new();
     for part in text.split_inclusive(|ch: char| !ch.is_ascii_alphanumeric()) {
         let end = part
