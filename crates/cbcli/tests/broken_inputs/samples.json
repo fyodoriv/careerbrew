@@ -29,5 +29,7 @@
   "work/feed/direct-cycle.json": "{\"cycles\": 1, \"identity\": \"sample\", \"required\": [\"sample\"], \"stored\": [\"sample\"], \"status\": \"ok\", \"checked_at\": \"2026-12-01T10:00:00+00:00\", \"acquired\": {\"sample\": \"2026-12-01T10:00:00+00:00\"}, \"errors\": false, \"failed_sources\": []}\n",
   "work/live/cycles.jsonl": "{\"n\": 1, \"at\": \"2026-12-01T10:00:00+00:00\", \"status\": \"ok\", \"sources\": {}, \"counts\": {}}\n",
   "work/live/state.json": "{\"running\": false, \"cycles\": 1, \"started_at\": \"2026-12-01T10:00:00+00:00\", \"last\": null, \"cursors\": {}, \"seen\": {}, \"validated\": {}}\n",
-  "work/standup.json": "{\"saved_at\": \"2026-12-01T10:00:00+00:00\", \"rows\": [{\"title\": \"Sample task\", \"status\": \"done\", \"keys\": []}], \"groups\": [], \"ticket_projects\": []}\n"
+  "work/standup.json": "{\"saved_at\": \"2026-12-01T10:00:00+00:00\", \"rows\": [{\"title\": \"Sample task\", \"status\": \"done\", \"keys\": []}], \"groups\": [], \"ticket_projects\": []}\n",
+  "day/pm-shown-2026-12-02.json": "{\"raw\": \"Sample: a\\n\", \"shown\": \"Sample: a\\n\"}\n",
+  "day/pm-sent-outcome-2026-12-02.json": "{\"digest\": \"sample\", \"revision\": \"00000000000000000000000000000000\"}\n"
 }
