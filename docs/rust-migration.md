@@ -4146,11 +4146,10 @@ Any turn:
   `jobs_scan_daily: true`;
 - any file the native day log or `day next` does not serve;
 - a goal with an unquoted date, passed or not, because `day next` does not
-  serve it (#1995);
-- a company data change that this turn notes, or a `pivot` row already in
-  today's results (#1835).
+  serve it (#1995).
 
-Only the turn that builds today's log (the log is missing):
+Only the turn that builds today's log (the log is missing, or the cycle adds a
+row):
 
 - a proposed task that no agent added, or whose id is not `t` and digits, or
   with no text title or `why`;
@@ -7008,9 +7007,10 @@ storage fixtures as long as Python and Rust can access the same data files.
 An initialized-home result in the route census covers that fixture. Check
 each refusal case before using the census to retire a Python assertion.
 
-The second open-row pass (#2064) closed five rows with tests only:
-`test_work`, `test_feedback_signals`, `test_issue_421`, `test_issue_431` and
-`test_issue_377_closed_today`.
+The second open-row pass (#2064) closed four rows with tests only:
+`test_work`, `test_feedback_signals`, `test_issue_421` and
+`test_issue_377_closed_today`. `test_issue_431` stays open: its Rust tests start
+the Python program.
 Its new command and web cases are in `crates/cbcli/tests/open_rows_2064.rs`.
 
 #### Developer tool parity
