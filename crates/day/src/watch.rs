@@ -84,7 +84,13 @@ pub fn state(root: &Path) -> Result<Value> {
     let fields = state
         .as_object_mut()
         .ok_or_else(|| value_error("invalid watcher state"))?;
-    if fields.get("version").and_then(Value::as_i64).unwrap_or(1) < 2 {
+    let upgrade = match fields.get("version") {
+        None => true,
+        Some(value) if value.is_i64() => value.as_i64() < Some(2),
+        Some(value) if value.is_u64() => false,
+        Some(_) => return Err(value_error("unsupported watcher state version")),
+    };
+    if upgrade {
         fields.entry("reloads").or_insert(json!(0));
         fields.entry("cpu_history").or_insert(json!([]));
         fields.insert("version".into(), json!(2));

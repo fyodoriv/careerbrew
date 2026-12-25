@@ -340,6 +340,7 @@ __pycache__/
 !/crates/cbcli/tests/web_config_inputs.rs
 !/crates/cbcli/tests/owner_proof.rs
 !/crates/cbcli/tests/web_view_inputs.rs
+!/crates/cbcli/tests/step_odd_saved_inputs.rs
 !/crates/cbcli/tests/peer_inputs.rs
 !/crates/cbcli/tests/day_plugin.rs
 !/crates/cbcli/tests/repository_contracts.rs

@@ -59,6 +59,19 @@ fn feed_pull_rejects_an_unusable_plugin_lock() {
         keep(&home);
         rejects_without_writing(&home, args, 1, &format!("{body:?}"));
     }
+    std::fs::remove_file(home.data.join(".plaintext")).unwrap();
+    let key = careerbrew_vault::synthetic::key_for_data(
+        &home.data,
+        std::path::Path::new(&home.key),
+        true,
+    )
+    .unwrap();
+    for body in [b"".as_slice(), b"{[", b"\xff"] {
+        let sealed = careerbrew_vault::seal(&key, body).unwrap();
+        std::fs::write(&lock, sealed).unwrap();
+        keep(&home);
+        rejects_without_writing(&home, args, 1, &format!("sealed {body:?}"));
+    }
 }
 
 #[test]

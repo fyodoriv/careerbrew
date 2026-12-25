@@ -567,9 +567,24 @@ impl State {
         Ok(expires)
     }
 
-    fn corporate(&self) -> bool {
-        // Fail closed: an unreadable machine record keeps job-hunt views shut.
-        !matches!(self.ctx.role(), Ok(careerbrew_vault::sync::Role::Personal))
+    fn corporate(&self) -> Result<bool, ApiError> {
+        let read_error = || api_error(500, "Cannot read machine.yaml. Check the file and its key.");
+        let record = self
+            .ctx
+            .store()
+            .read_yaml(&self.root().join("machine.yaml"), Canon::Null, false)
+            .map_err(|_| read_error())?;
+        match record {
+            Canon::Map(fields) => Ok(fields.iter().any(|(key, value)| {
+                matches!(key, Canon::Str(key) if key == "role")
+                    && matches!(value, Canon::Str(role) if role == "corporate")
+            })),
+            other if !careerbrew_day::inbox::truthy(&other) => Ok(false),
+            _ => Err(api_error(
+                500,
+                "Open machine.yaml and restore its YAML mapping.",
+            )),
+        }
     }
 
     fn guard(&self, req: &Request, path: &str) -> Result<(), ApiError> {
@@ -577,7 +592,7 @@ impl State {
             return Err(api_error(403, "bad host"));
         }
         self.check_token(req.header("X-Careerbrew-Token").unwrap_or(""))?;
-        if JOB_PATHS.iter().any(|p| path.starts_with(p)) && self.corporate() {
+        if self.corporate()? && JOB_PATHS.iter().any(|p| path.starts_with(p)) {
             return Err(api_error(
                 403,
                 "job-hunt views are personal-only; this is a corporate machine",

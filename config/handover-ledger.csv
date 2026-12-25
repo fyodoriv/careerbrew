@@ -157,6 +157,7 @@ day.render,"The report path is blocked, so restore a writable report directory a
 day.update;day.question.add,Day records or their lock cannot be updated safely,crates/cbcli/src/steps/rust15.rs::day_update;crates/cbcli/src/steps/rust15.rs::question_add,state,done,#1895
 day.update;day.question.add,"The saved day record or its lock path is damaged, so restore the record or repair the lock path before retrying.",crates/cbcli/src/steps/rust15.rs::day_update;crates/cbcli/src/steps/rust15.rs::question_add,state,refuse,
 day.watch,"Another watcher is already running, so check careerbrew day watch status.",crates/cbcli/src/steps/watch_loop.rs::watch_on;crates/cbcli/src/steps/watch_loop.rs::run_watcher,state,refuse,
+day.watch,"Check day/watch.json for a version the watcher can read.",crates/day/src/watch.rs::state;crates/cbcli/src/steps/rust23.rs::day_watch,rare,refuse,#2119
 day.watch;POST /api/watch/on,Watcher startup preflight or a turn outside native dispatch,crates/cbcli/src/steps/rust23.rs::run;crates/cbcli/src/steps/watch_loop.rs::start;crates/cbcli/src/steps/watch_loop.rs::run_watcher;crates/web/src/watch_acts.rs::post,normal,port,#1835
 day.watch;POST /api/watch/on,"A watcher turn on a home with a results file of an earlier day",crates/cbcli/src/steps/watch_loop.rs::native_turn;crates/cbcli/src/steps/watch_loop.rs::work_turn,normal,done,#2052
 day.watch;POST /api/watch/on,A watcher turn with the daily job scan on,crates/cbcli/src/steps/watch_loop.rs::native_turn,normal,done,#2138
@@ -201,6 +202,7 @@ indie.review,"A saved bet or reading is damaged, so fix it with careerbrew data 
 indie.review,"A bet folder cannot be checked, git cannot run or a commit subject holds a control character, so check the folder and git.",crates/cbcli/src/steps/rust24.rs::indie_review,state,refuse,
 indie.review,"The agent time command is empty or prints a toolMs that is not a number, so fix indie_agent_time_command.",crates/cbcli/src/steps/rust24.rs::indie_review,state,refuse,
 indie.run,A saved measurement history contains an undo marker in the readings after the last decision,crates/cbcli/src/steps/rust28b2_indie.rs::held,normal,done,#1938
+indie.run,"Check that each row in indie/measures.jsonl names its bet.",crates/cbcli/src/steps/rust28b2_indie.rs::usual,rare,refuse,#2120
 indie.run,Declared issue backend or live inputs for a real indie workflow,crates/cbcli/src/steps/rust28b2_indie.rs::usual,normal,done,#1938
 indie.run,"A connector setting cannot be read for failing pull requests, so set indie_red_first to false.",crates/cbcli/src/steps/rust28b2_indie.rs::red_source,state,refuse,
 indie.run;day.run;work.collect,"A saved run, source, or timestamp has invalid fields, so repair the record before retrying.",crates/cbcli/src/steps/rust28b2.rs::work_metrics;crates/cbcli/src/steps/rust28b2.rs::indie_metrics;crates/cbcli/src/steps/rust28b2_collect.rs::plugin_sources;crates/cbcli/src/steps/rust29b_connectors.rs::utc,rare,refuse,
@@ -364,6 +366,7 @@ work.feed.pending;work.feed.rules;work.team.list;work.team.add;work.team.remove;
 work.promo,"A remote business model lacks an explicit HTTPS host grant, so grant the configured HTTPS host in the plugin or choose a local route.",crates/cbcli/src/steps/rust13.rs::run;crates/cbcli/src/steps/rust25.rs::promo_route_stop,state,refuse,
 work.promo,"A remote business model is behind a proxy, so unset the proxy for that host or choose a local route.",crates/cbcli/src/steps/rust25.rs::promo_route_stop,state,refuse,
 work.feed.pull,Outlook or another configured source outside native acquisition,crates/cbcli/src/steps/rust09.rs::pull;crates/cbcli/src/steps/rust09.rs::feed_pull,normal,done,#1901
+work.feed.pull,"Check that plugins.lock.json is readable and has a plugins map.",crates/cbcli/src/steps/rust09.rs::run,state,refuse,#2117
 work.feed.pull;work.review-ask;work.feed.add;work.promo,A plugin lock exists before the plugin files are installed,crates/cbcli/src/steps/rust09.rs::run;crates/cbcli/src/steps/rust13.rs::run,state,done,#1925
 work.feed.pull;work.review-ask;work.feed.add;work.promo,"A listed plugin has no readable files, so add it again or remove it.",crates/cbcli/src/steps/rust09.rs::run;crates/cbcli/src/steps/rust13.rs::run,state,refuse,
 work.feed.research,"Saved feed rows have missing IDs or duplicate IDs, so restore the feed from a valid copy before attaching research.",crates/cbcli/src/steps/rust13.rs::prepare_research,rare,refuse,

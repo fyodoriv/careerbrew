@@ -12678,6 +12678,13 @@ The first census uses the audit heads for retained data (#1821,
 `9cdcdcd7c`), leak checks (#1824, `dfdb0a61`) and wrong targets (#1826,
 `9972ba84`). Preserve those controls when replacing the handover.
 
+### Saved inputs (#2117, #2119, #2120, #2105)
+
+- Work feed pull hands an unreadable plugin lock to Python before opening a connector.
+- Watch status hands an unsupported version in `day/watch.json` to Python before it probes the watcher lock.
+- Indie run hands off a measurement row whose bet key is missing or holds a list or map before it saves a run.
+- The web API returns HTTP 500 when it cannot read a machine role. Check `machine.yaml` and restore its YAML mapping before retrying.
+
 ### Remaining setup and transfer inputs (#1834)
 
 - **Hypothesis**: Native setup and transfer handlers can serve more routine inputs while preserving Python output, stored data and the allowed destinations.
