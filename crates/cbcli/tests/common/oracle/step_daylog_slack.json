@@ -22,6 +22,14 @@
         "to": "#synthetic",
         "via": "slack"
       },
+      "start": "64e984ab013524ad100e244695f777837f1acd7a3dbec9f080d20bb8c00c77e0"
+    },
+    "the_day_log_counts_the_users_own_slack_source#3": {
+      "answer": {
+        "slack_configured": false,
+        "to": "#synthetic",
+        "via": "slack"
+      },
       "start": "73a3f6e2b4f720f59d8b5f0718a77a8158fda598c97dfbf6c0cf7376d9ea12a1"
     }
   },
