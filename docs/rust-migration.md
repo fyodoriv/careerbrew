@@ -8429,9 +8429,8 @@ lines. Every other start (a watcher, the web app, a refresh, a terminal
 stdout, any other file) still hands over to Python, so `start` moved from
 the hand-over row to the narrow row.
 Later steps serve the watcher, the web app, the refresh and the terminal
-(#1421): a terminal start prints the sign-in link first. It hands over only
-when Python could ask the one-time telemetry question: stdin, stdout and
-stderr are terminals, no off switch is set and a PostHog key exists.
+(#1421): a terminal start prints the sign-in link first. It asks the one-time
+telemetry question itself, and since #1835 a saved yes stays native too.
 
 **rust-28j, the start with the watcher and the web app (2026-12-02,
 #452).** `careerbrew start --no-refresh` now also starts the watcher and the
@@ -13208,3 +13207,14 @@ keeps both through the append and source stamp. Project import takes the
 project lock before it reads the spreadsheet.
 Project sync also handles saved sources without a memory file. It checks
 the locks first and leaves the sync state file absent when no memory changed.
+
+### Terminal start after a telemetry yes (#1835)
+
+A bare start on a terminal handed over to Python after every saved yes, so
+each start of a user who said yes needed Python. The binary already runs the
+daily send after `start`, so the start now stays native. A yes that
+`config set` saved has no time yet: the start stamps one, as
+`telemetry.consent()` does, so nothing from before it is sent. Settings, a
+role or a telemetry state that cannot be read still hand over. The parity
+case is `a_start_on_a_terminal_after_a_yes_is_served` in
+`crates/cbcli/tests/ported_inputs.rs`.

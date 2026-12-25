@@ -7016,11 +7016,13 @@ pub(super) enum StartQuestion {
     Skip { missing: bool },
     /// Consent is unset and a key is here: ask after the start's writes.
     Ask,
+    /// `config set` saved a yes with no time: `consent()` stamps it.
+    Stamp,
 }
 
 /// The question's conditions, read before any write. None hands the start
-/// to Python: a saved yes (it sends after the command), or settings or a
-/// role this cannot read for certain.
+/// to Python: settings or a role this cannot read for certain. After a saved
+/// yes the binary sends by itself (`daily_send`).
 pub(super) fn start_question(ctx: &Ctx) -> Option<StartQuestion> {
     let skip = StartQuestion::Skip { missing: false };
     if !telemetry_env_off()?.is_empty() {
@@ -7032,7 +7034,16 @@ pub(super) fn start_question(ctx: &Ctx) -> Option<StartQuestion> {
     let saved = plain_map(&settings)?;
     match get(saved, "telemetry_consent") {
         Some(Canon::Str(answer)) if answer == "no" => return Some(skip),
-        Some(Canon::Str(answer)) if answer == "yes" => return None,
+        Some(Canon::Str(answer)) if answer == "yes" => {
+            let state = json_map(&store, &ctx.root.join("telemetry.json"))?;
+            if destination_refusal(ctx)?.is_some()
+                || get(&state, "telemetry_consent_time").is_some_and(truthy)
+            {
+                return Some(skip);
+            }
+            consent_offset(&ctx.root.join("logs/events.jsonl"))?;
+            return Some(StartQuestion::Stamp);
+        }
         _ => {}
     }
     if get(saved, "telemetry") == Some(&Canon::Bool(false)) {
@@ -7059,6 +7070,22 @@ pub(super) fn start_question(ctx: &Ctx) -> Option<StartQuestion> {
 }
 
 const TELEMETRY_QUESTION: &str = "Share anonymous usage counts? [y/n] ";
+
+/// The stamp `consent()` gives a yes on its first read: nothing from before
+/// it is ever sent. It never fails the start.
+pub(super) fn stamp_on_start(ctx: &Ctx) {
+    let _ = stamp(ctx);
+}
+
+fn stamp(ctx: &Ctx) -> Option<()> {
+    let vault = vault_context()?;
+    make_dirs(&ctx.root, &["logs"])?;
+    accept_consent(
+        &vault.store(),
+        &ctx.root.join("telemetry.json"),
+        &ctx.root.join("logs/events.jsonl"),
+    )
+}
 
 /// `_ask_locked`: the question on stderr, at most once a day and three
 /// times. It never fails the start, as in Python.
