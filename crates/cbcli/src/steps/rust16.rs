@@ -1626,6 +1626,8 @@ fn history_home_ok(root: &Path, dir: &Path, plugins: bool) -> Option<()> {
                     | "day/work-history.json"
                     | "day/.work-history.json.lock"
             )
+            // A damaged history that the writer moved aside; nothing reads it.
+            || rel.starts_with("day/work-history.json.unreadable-")
             || super::rust15::initial_list_ok(root, &rel)
             || (plugins && plugin_file(&rel));
         if !known && super::rust15::day_input(&rel) {

@@ -4,6 +4,8 @@
 //! `incarnation_id`, so a chain compares its output, events, file names and
 //! the project records without that field.
 mod common;
+#[path = "common/day_home.rs"]
+mod day_home;
 #[allow(dead_code)]
 #[path = "common/oracle.rs"]
 mod oracle;
@@ -54,6 +56,9 @@ fn records(h: &Home) -> Value {
         return Value::Null;
     };
     let mut every = careerbrew_setup::value::from_canon(&canon);
+    if !every.is_object() {
+        return Value::Null; // A sealed file reads as one long text.
+    }
     if let Some(projects) = every["projects"].as_object_mut() {
         for record in projects.values_mut() {
             record.as_object_mut().unwrap().remove("incarnation_id");
@@ -473,7 +478,12 @@ fn a_notion_manifest_with_other_counts_imports_nothing() {
 fn the_web_app_imports_shows_the_tree_and_closes_a_promise() {
     const NOW: &str = "2026-11-02T09:00:00+00:00";
     strict(NOW);
-    let token = format!(r#"{{"token": "{}", "created": "{NOW}"}}"#, "a".repeat(43));
+    // The owner proof expires by the real clock.
+    let token = format!(
+        r#"{{"token": "{}", "created": "{}"}}"#,
+        "a".repeat(43),
+        chrono::Utc::now().to_rfc3339()
+    );
     let events = "{\"id\": \"slack:D1:2\", \"source\": \"slack\", \"kind\": \"dm\", \
         \"at\": \"2026-11-02T08:05:00Z\", \"title\": \"You wrote in a DM\", \"actor\": \"me\", \
         \"thread\": \"slack:D1\", \"text\": \"I'll look into the timeout.\"}\n";
@@ -602,7 +612,8 @@ fn a_promise_stays_out_of_the_questions_and_the_cycle_has_three_steps() {
 fn step_times_build_a_history_that_flags_a_slow_run() {
     const STEPS: &str = "timezone: Etc/UTC\nwork_checkouts: []\nwork_steps: [/standup, /deploy]\n";
     strict("2026-10-23T09:00:00+00:00");
-    let h = home("a6-history", &[], &[PLAIN, ("settings.yaml", STEPS)], &[]);
+    let mut h = home("a6-history", &[], &[PLAIN, ("settings.yaml", STEPS)], &[]);
+    day_home::day_tools(&mut h);
     let clocks: Vec<String> = [
         ("23", "09:00"),
         ("23", "09:05"),
@@ -701,7 +712,8 @@ fn a_step_that_never_ran_or_timed_out_or_has_little_history_is_kept_so() {
         at_(28, "09:30"),
     ];
     strict(&clocks[0]);
-    let h = home("a6-little", &[], &[("settings.yaml", STEPS)], &[]);
+    let mut h = home("a6-little", &[], &[("settings.yaml", STEPS)], &[]);
+    day_home::day_tools(&mut h);
     let run = argv("day update /slow --status running");
     let done = argv("day update /slow --status done");
     // Two earlier runs of one minute: too few for a median.
@@ -778,12 +790,13 @@ fn a_damaged_history_is_set_aside_and_an_old_day_is_dropped() {
     const NOW: &str = "2026-10-28T09:00:00+00:00";
     const HISTORY: &str = "day/work-history.json";
     strict(NOW);
-    let h = home(
+    let mut h = home(
         "a6-damaged",
         &[],
         &[PLAIN, ZONE_ONLY],
         &[(HISTORY, b"not a vault file")],
     );
+    day_home::day_tools(&mut h);
     let update = |status: &str| argv(&format!("day update /careerbrew --status {status}"));
     chain(
         &h,

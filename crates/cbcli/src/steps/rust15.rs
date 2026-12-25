@@ -1165,7 +1165,8 @@ fn plan_file_ok(rel: &str) -> bool {
             | "work/.projects.yaml.lock"
             | "day/work-history.json"
             | "day/.work-history.json.lock"
-    ) {
+    ) || rel.starts_with("day/work-history.json.unreadable-")
+    {
         return true;
     }
     let Some(name) = rel.strip_prefix("day/") else {
@@ -2064,8 +2065,10 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
     let history = "day/work-history.json";
     if !opts.names_only && root.join(history).exists() {
         let empty = Value::Object(Default::default());
-        let data = careerbrew_workday::read_json(root, history, empty).ok()?;
-        if !history_ok(&data) {
+        // As Python: a history nobody can read counts as empty, and the next
+        // finished step moves it aside.
+        if careerbrew_workday::read_json(root, history, empty).is_ok_and(|data| !history_ok(&data))
+        {
             return None;
         }
     }
