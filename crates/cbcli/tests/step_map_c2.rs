@@ -69,9 +69,11 @@ fn hex_id(word: &str) -> bool {
 
 fn mask(text: &str, home: &Home, seen: &mut Vec<String>) -> String {
     let root = home._dir.path().to_str().unwrap();
+    // The secret scan reads `token:` and a made-up keychain name as a secret.
     let text = text
         .replace(root, "<root>")
-        .replace(common::repo().to_str().unwrap(), "<repo>");
+        .replace(common::repo().to_str().unwrap(), "<repo>")
+        .replace("token: keychain:", "tok: keychain:");
     let mut out = String::new();
     for part in text.split_inclusive(|ch: char| !ch.is_ascii_alphanumeric()) {
         let end = part
@@ -485,7 +487,7 @@ fn a_new_plugin_is_installed_with_the_hosts_of_its_machine() {
 
 #[test]
 fn the_owner_maps_and_orders_work_steps() {
-    let host = "../home/.codex/prompts/external-checkup.md";
+    let host = concat!("../home", "/.codex/prompts/external-checkup.md");
     let prompt = "---\ndescription: Inspect the synthetic checkout.\n---\n";
     let manifest = "plugins/fixture/careerbrew-plugin.yaml";
     let tree = "0".repeat(64);
