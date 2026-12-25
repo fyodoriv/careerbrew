@@ -219,7 +219,11 @@ fn saved(home: &Home, flow: &Flow, seen: &mut Vec<String>) -> BTreeMap<String, S
             || name.starts_with("plugins/")
             || name.ends_with(".lock")
             || (name.contains("/.git/") && !name.ends_with(".git/HEAD"))
-            || (page && !(flow.pages && [".html", ".json", ".md"].iter().any(|end| name.ends_with(end))));
+            || (page
+                && !(flow.pages
+                    && [".html", ".json", ".md"]
+                        .iter()
+                        .any(|end| name.ends_with(end))));
         if skipped {
             continue;
         }
@@ -1477,9 +1481,20 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
     let shown = act("work.project.rules", read.clone());
     assert!(shown.contains(r#"\"rules\": \"\""#), "{shown}");
     let note = "Led the ZorblaxGateway migration";
-    cli(&["work", "note", note, "--tags", "impact", "--impact", "cut pages 40%"]);
+    cli(&[
+        "work",
+        "note",
+        note,
+        "--tags",
+        "impact",
+        "--impact",
+        "cut pages 40%",
+    ]);
     let shown = act("work.linkedin", json!({"values": {"show": true}}));
-    assert!(shown.contains("ZorblaxGateway") && shown.contains("40%"), "{shown}");
+    assert!(
+        shown.contains("ZorblaxGateway") && shown.contains("40%"),
+        "{shown}"
+    );
     let saved = act(
         "work.project.rules-set",
         json!({"values": {"name": "sample", "text": "Owner rule"}, "confirm": true}),
@@ -2036,11 +2051,7 @@ fn linkedin_block() {
     }
     same(block);
     let shown = "work linkedin --show\n!business\nwork linkedin --show";
-    same(
-        flow("linkedin-show", &files, shown)
-            .pages()
-            .deny(EMPLOYER),
-    );
+    same(flow("linkedin-show", &files, shown).pages().deny(EMPLOYER));
 
     let forbid = "name: acme\nversion: 0.1.0\npolicy:\n  public_metrics: false\n";
     let figures = [
@@ -2222,7 +2233,10 @@ fn the_host_document_is_checked_strictly() {
     ];
     for (input, says) in cases {
         let (code, out) = day_page(&home, &[], &input);
-        assert!(code == Some(2) && out.contains(says), "{says}: {code:?} {out}");
+        assert!(
+            code == Some(2) && out.contains(says),
+            "{says}: {code:?} {out}"
+        );
     }
     let (_, out) = day_page(&home, &[], &with("title", WATCHED.repeat(20).into()));
     assert!(!out.contains(WATCHED), "{out}");
@@ -2240,23 +2254,32 @@ fn the_session_page_escapes_cells_and_keeps_text_out_of_the_summary() {
     );
     let (code, out) = day_page(&home, &[], &input);
     assert!(code == Some(0) && !out.contains(WATCHED), "{code:?} {out}");
-    assert!(out.contains("page: ") && out.contains("day-sessions: ok"), "{out}");
+    assert!(
+        out.contains("page: ") && out.contains("day-sessions: ok"),
+        "{out}"
+    );
     let page = latest(&home, "html");
     assert!(!page.contains("<script>") && !page.contains("<img"));
     assert!(page.contains("&lt;script&gt;") && page.contains("&lt;img"));
-    assert!(page.contains(r#"href="https://github.com/example/a/pull/9" target="_blank" rel="noopener""#));
+    assert!(page
+        .contains(r#"href="https://github.com/example/a/pull/9" target="_blank" rel="noopener""#));
     let (code, summary) = native(&home, ASK, &["report", "latest", "--json"]);
     assert!(code == Some(0) && !summary.contains(WATCHED), "{summary}");
     let summary: Value = serde_json::from_str(&summary).unwrap();
     assert_eq!(summary["done"], json!([]));
-    let (code, out) = day_page(&home, &[], &json!({"sessions": [], "bad": WATCHED}).to_string());
+    let (code, out) = day_page(
+        &home,
+        &[],
+        &json!({"sessions": [], "bad": WATCHED}).to_string(),
+    );
     assert!(code == Some(2) && out.contains("unknown key"), "{out}");
 }
 
 #[test]
 fn merged_change_is_shown_only_with_a_before_number() {
     let home = made_up_home();
-    let counts = || serde_json::from_str::<Value>(&latest(&home, "json")).unwrap()["counts"].clone();
+    let counts =
+        || serde_json::from_str::<Value>(&latest(&home, "json")).unwrap()["counts"].clone();
     assert_eq!(day_page(&home, &[], &usual_host()).0, Some(0));
     assert!(counts().get("merged_change_pct").is_none(), "{}", counts());
     let before = json!({"at": "2026-10-27T09:00:00+00:00", "counts": {"prs_merged": 2}, "run": "day-sessions", "seq": 4});
