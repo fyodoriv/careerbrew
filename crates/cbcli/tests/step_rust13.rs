@@ -1152,11 +1152,199 @@ fn day_inbox_hands_over_each_shape_python_stops_on() {
     }
 }
 
+/// Task list as `store` writes it: the inbox reads no other form.
+const NORMAL_TASKS: &str = "tasks:\n- id: t1\n  title: Improve checkout latency dashboard\n  status: open\n  competencies:\n  - delivery\n- id: t2\n  title: Write the retry budget note\n  status: open\n- id: t3\n  title: Old measured work item\n  status: done\n  measured_impact:\n    result: 2 hours\n    evidence:\n    - https://example.invalid/pr/5\n";
+
+const NORMAL_RESULTS: &str = concat!(
+    "{\"id\": \"r1\", \"kind\": \"pr\", \"title\": \"Checkout latency dashboard improvements ABC-12\", \"url\": \"https://example.invalid/pr/1\"}\n",
+    "{\"id\": \"r2\", \"kind\": \"commit\", \"title\": \"t2: retry budget DEF-3 and ZZ-1\"}\n",
+    "{\"id\": \"r3\", \"kind\": \"jira\", \"title\": \"Named by a note\", \"ref\": \"x\"}\n",
+    "{\"id\": \"r4\", \"kind\": \"github\", \"title\": \"Answered by a link\", \"url\": \"https://example.invalid/pr/5\"}\n",
+    "{\"id\": \"r5\", \"kind\": \"pr\", \"title\": \"Old measured work item\"}\n",
+    "{\"id\": \"r6\", \"kind\": \"pr\", \"title\": \"   \"}\n",
+);
+
+const NORMAL_PROJECTS: &str = "projects:\n  zeta:\n    memory: ''\n    sources: [{kind: tracker, ref: ABC-12}]\n    proposed:\n    - {kind: tracker, ref: ABC-20, title: '  Child   ticket ', parent: ABC-12}\n    - {kind: tracker, ref: ABC-21, via: memory}\n    - {kind: url, ref: synthetic, title: null, parent: null}\n  old: {archived_at: '2026-01-05', sources: [{kind: tracker, ref: DEF-3}], proposed: [{kind: url, ref: hidden}]}\n";
+
+const ASKS_FEED: &str = concat!(
+    "{\"id\": \"e1\", \"at\": \"2026-11-20T08:00:00+00:00\", \"source\": \"chat\", \"channel\": \"Team [a]*?\", \"title\": \"One\"}\n",
+    "{\"id\": \"e2\", \"at\": \"2026-11-20T08:00:00+00:00\", \"source\": \"chat\", \"channel\": \"Team [a]*?\", \"title\": \"Two\"}\n",
+    "{\"id\": \"e3\", \"at\": \"2026-11-20T08:00:00+00:00\", \"source\": \"chat\", \"channel\": \"Team [a]*?\", \"title\": \"Three\"}\n",
+    "{\"id\": \"e4\", \"at\": \"2026-11-20T08:00:00+00:00\", \"source\": \"mail\", \"from\": \"Pat Sample\", \"title\": \"Four\"}\n",
+);
+
+/// Events with the review `work feed analyze` stores (#2154): two asks,
+/// one the review closes, one answered later and one personal.
+const REVIEWED_FEED: &str = concat!(
+    "{\"id\": \"a1\", \"at\": \"2026-11-20T08:00:00+00:00\", \"source\": \"chat\", \"title\": \"One\", \"agent_analysis\": {\"summary\": \"Sample ask\", \"project\": \"zeta\", \"needs_user\": true}}\n",
+    "{\"id\": \"a2\", \"at\": \"2026-11-20T08:00:00+00:00\", \"source\": \"chat\", \"title\": \"Two\", \"triage\": \"act\", \"agent_analysis\": {\"summary\": \"Closed by the review\", \"project\": \"\", \"needs_user\": false}}\n",
+    "{\"id\": \"a3\", \"at\": \"2026-11-20T08:00:00+00:00\", \"source\": \"chat\", \"thread\": \"s\", \"title\": \"Three\", \"agent_analysis\": {\"summary\": \"Answered later\", \"project\": \"\", \"needs_user\": true}}\n",
+    "{\"id\": \"a4\", \"at\": \"2026-11-20T08:30:00+00:00\", \"source\": \"chat\", \"thread\": \"s\", \"actor\": \"me\", \"title\": \"Reply\"}\n",
+    "{\"id\": \"a5\", \"at\": \"2026-11-20T08:00:00+00:00\", \"source\": \"mail\", \"title\": \"Five\", \"personal\": true, \"agent_analysis\": {\"summary\": \"Personal ask\", \"project\": \"\", \"needs_user\": true}}\n",
+    "{\"id\": \"a6\", \"at\": \"2026-11-20T08:10:00+00:00\", \"source\": \"mail\", \"title\": \"Six\", \"agent_analysis\": {\"summary\": \"Second sample ask\", \"project\": \"\", \"needs_user\": true}}\n",
+);
+
+const ASKS_DISMISSED: &str = r#"{"items": [{"key": "feed:e1", "ref": "e1", "status": "dismissed"}, {"key": "feed:e2", "ref": "e2", "status": "dismissed"}, {"key": "feed:e3", "refs": ["gone", "e3"], "status": "dismissed"}, {"key": "feed:e4", "ref": "e4", "status": "dismissed"}, {"key": "feed:ev-1", "status": "dismissed"}, {"key": "x:e1", "ref": "e1", "status": "dismissed"}]}"#;
+
+/// Three skipped competency questions mute that kind; three old impact
+/// ones do not.
+const SKIPPED: &str = r#"{"items": [
+{"id": "c-1", "type": "question", "kind": "competency", "data": {"source": "user"}, "status": "dismissed", "decided_at": "2026-11-19T10:00:00+00:00"},
+{"id": "c-2", "type": "question", "kind": "competency", "data": {"source": "user"}, "status": "dismissed", "decided_at": "2026-11-19T10:00:00+00:00"},
+{"id": "c-3", "type": "question", "kind": "competency", "data": {"source": "user"}, "status": "dismissed", "decided_at": "2026-11-19T10:00:00+00:00"},
+{"id": "i-1", "type": "question", "kind": "impact", "data": {"source": "pr"}, "status": "dismissed", "decided_at": "2026-10-01T10:00:00+00:00"},
+{"id": "i-2", "type": "question", "kind": "impact", "data": {"source": "pr"}, "status": "dismissed", "decided_at": "2026-10-01T10:00:00+00:00"},
+{"id": "i-3", "type": "question", "kind": "impact", "data": {"source": "pr"}, "status": "dismissed", "decided_at": "2026-10-01T10:00:00+00:00"}]}"#;
+
+#[test]
+fn day_inbox_in_normal_use_matches_python() {
+    strict(NOW);
+    let results = ("day/2026-11-20.jsonl", NORMAL_RESULTS);
+    let tasks = ("work/tasks.yaml", NORMAL_TASKS);
+    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 6] = [
+        (
+            "inbox-reviewed",
+            vec![PLAIN, tasks, results, ("work/feed/events.jsonl", REVIEWED_FEED)],
+        ),
+        (
+            "inbox-results",
+            vec![
+                PLAIN,
+                tasks,
+                results,
+                ("work/projects.yaml", NORMAL_PROJECTS),
+                (
+                    "work/evidence.jsonl",
+                    "{\"kind\": \"note\", \"id\": \"note:1\", \"at\": \"2026-11-19T09:00:00+00:00\", \"title\": \"Named by a note\", \"impact\": \"saved\", \"tags\": []}\n",
+                ),
+            ],
+        ),
+        (
+            "inbox-asks",
+            vec![
+                PLAIN,
+                ("work/feed/events.jsonl", ASKS_FEED),
+                ("day/notifications.json", ASKS_DISMISSED),
+            ],
+        ),
+        (
+            "inbox-muted",
+            vec![PLAIN, tasks, results, ("day/inbox.json", SKIPPED)],
+        ),
+        // Nothing listens: a Jira source that is down gives no ticket.
+        (
+            "inbox-jira-down",
+            vec![
+                PLAIN,
+                (
+                    "work/sources.yaml",
+                    "sources:\n- {kind: jira, base_url: 'http://127.0.0.1:1', token: 'env:SYNTH_JIRA'}\n",
+                ),
+            ],
+        ),
+        (
+            "inbox-jira-tickets",
+            vec![
+                PLAIN,
+                (
+                    "work/sources.yaml",
+                    "sources:\n- {kind: jira, base_url: 'https://jira.example.invalid', token: 'env:SYNTH_JIRA'}\n",
+                ),
+                (
+                    "work/tasks.yaml",
+                    "tasks:\n- id: t1\n  title: ABC-8 tracked\n  status: open\n",
+                ),
+                (
+                    "fixtures/jira.example.invalid/rest_api_3_search_jql.json",
+                    r#"{"issues": [{"key": "ABC-7", "fields": {"summary": "  Synthetic   ticket "}}, {"key": "ABC-8", "fields": {}}, {"key": "ABC-9", "fields": {}}]}"#,
+                ),
+            ],
+        ),
+    ];
+    for (id, files) in cases {
+        let files: &'static [(&'static str, &'static str)] = Box::leak(files.into_boxed_slice());
+        let mut home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        common::with_env(&mut home, "SYNTH_JIRA", "synthetic");
+        if id == "inbox-jira-tickets" {
+            let fixtures = home.data.join("fixtures");
+            common::with_env(
+                &mut home,
+                "CAREERBREW_HTTP_FIXTURES",
+                fixtures.to_str().unwrap(),
+            );
+        }
+        assert_same(&home, &["day", "inbox"], true, id);
+        // A terminal also prints what each answer does.
+        if matches!(id, "inbox-results" | "inbox-asks") {
+            assert_same_tty(&home, &["day", "inbox"], id);
+        }
+    }
+}
+
+const MERGED: &str = "{\"kind\": \"pr\", \"id\": \"pr:sample/demo#7\", \"state\": \"merged\", \"title\": \"Sample\", \"at\": \"2026-11-19T09:00:00+00:00\", \"tags\": []}\n";
+const AGENT_ASK: &str = "tasks:\n- id: t1\n  title: Merge sample/demo#7\n  status: proposed\n  source: agent\n  why: sample\n";
+const PLUGIN_LOCK: (&str, &str) = (
+    "plugins.lock.json",
+    r#"{"plugins": {"demo": {"name": "demo", "version": "1", "origin": "plugin:demo"}}}"#,
+);
+const PLUGIN_MANIFEST: (&str, &str) = (
+    "plugins/demo/careerbrew-plugin.yaml",
+    "name: demo\nversion: '1'\n",
+);
+/// One suggestion for each way a plugin ask names what it waits for: its
+/// title, its link, a feed thread and the weaker why.
+const PLUGIN_ASKS: &str = concat!(
+    r#"{"origin": "plugin:demo", "plugin": "demo", "ref": "one", "what": "Merge sample/demo#7", "why": "sample", "accept": "sample", "task": "", "link": "", "at": "2026-11-19T09:00:00+00:00"}"#,
+    "\n",
+    r#"{"origin": "plugin:demo", "plugin": "demo", "ref": "two", "what": "Land the sample", "why": "sample", "accept": "sample", "task": "", "link": "https://github.com/sample/demo/pull/7", "at": "2026-11-19T09:00:00+00:00"}"#,
+    "\n",
+    r#"{"origin": "plugin:demo", "plugin": "demo", "ref": "th1", "what": "Review the sample", "why": "sample", "accept": "sample", "task": "", "link": "", "at": "2026-11-19T09:00:00+00:00"}"#,
+    "\n",
+    r#"{"origin": "plugin:demo", "plugin": "demo", "ref": "four", "what": "Write the sample", "why": "see sample/demo#7", "accept": "sample", "task": "", "link": "", "at": "2026-11-19T09:00:00+00:00"}"#,
+    "\n",
+);
+const MY_REVIEW: &str = "{\"id\": \"e1\", \"thread\": \"th1\", \"at\": \"2026-11-21T09:00:00+00:00\", \"source\": \"chat\", \"kind\": \"review\", \"actor\": \"me\", \"title\": \"Synthetic review\"}\n";
+
+/// #2181: with `inbox_expire_done` on, an ask that is done elsewhere leaves
+/// the list. With it off, the ask stays.
+#[test]
+fn day_inbox_expires_done_asks_as_the_setting_says() {
+    strict(NOW);
+    let done: Vec<(&'static str, &'static str)> = vec![
+        PLAIN,
+        PLUGIN_LOCK,
+        PLUGIN_MANIFEST,
+        ("day/suggestions.jsonl", PLUGIN_ASKS),
+        ("work/tasks.yaml", AGENT_ASK),
+        ("work/evidence.jsonl", MERGED),
+        ("work/feed/events.jsonl", MY_REVIEW),
+    ];
+    for (id, setting) in [
+        ("inbox-expire-default", None),
+        ("inbox-expire-on", Some("inbox_expire_done: true\n")),
+        ("inbox-expire-off", Some("inbox_expire_done: false\n")),
+    ] {
+        let mut files = done.clone();
+        files.extend(setting.map(|text| ("settings.yaml", text)));
+        let files: &'static [(&'static str, &'static str)] = Box::leak(files.into_boxed_slice());
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        assert_same(&home, &["day", "inbox"], true, id);
+    }
+}
+
 #[test]
 fn day_inbox_refuses_what_it_cannot_repeat() {
     strict(NOW);
     let grouped = r#"{"items": [{"id": "goal-c0a5abd6", "type": "proposal", "kind": "goal", "status": "open", "group": "grp-1", "data": {}}]}"#;
-    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 8] = [
+    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 5] = [
         // A hand-written task list: Python's reader decides what it holds.
         (
             "inbox-task",
@@ -1181,33 +1369,6 @@ fn day_inbox_refuses_what_it_cannot_repeat() {
             "inbox-jira",
             vec![PLAIN, ("work/sources.yaml", "sources:\n- {kind: jira}\n")],
         ),
-        // A dismissed feed ask can propose a feed rule.
-        (
-            "inbox-dismissed-ask",
-            vec![
-                PLAIN,
-                (
-                    "day/notifications.json",
-                    r#"{"items": [{"key": "feed:ev-1", "status": "dismissed"}]}"#,
-                ),
-            ],
-        ),
-        // Python words a project's proposed source.
-        (
-            "inbox-proposed-source",
-            vec![
-                PLAIN,
-                (
-                    "work/projects.yaml",
-                    "projects:\n  synth:\n    sources: []\n    proposed: [{kind: url, ref: synthetic}]\n",
-                ),
-            ],
-        ),
-        // A setting `config.get` reads.
-        (
-            "inbox-config",
-            vec![PLAIN, ("settings.yaml", "inbox_expire_done: false\n")],
-        ),
         // An unknown level raises `LadderError` in Python.
         (
             "inbox-level",
@@ -1224,6 +1385,123 @@ fn day_inbox_refuses_what_it_cannot_repeat() {
             files,
         });
         assert_same(&home, &["day", "inbox"], false, id);
+    }
+}
+
+/// Each shape hands over: a null summary, a note impact that is not text on
+/// a day with results, and a marked feed event.
+#[test]
+fn day_inbox_hands_over_summaries_and_marked_rows() {
+    strict(NOW);
+    const SOURCE: &str = "sources:\n- {kind: jira, base_url: 'https://jira.example.invalid', token: 'env:SYNTH_JIRA'}\n";
+    const ANSWER: &str = "fixtures/jira.example.invalid/rest_api_3_search_jql.json";
+    const HOME_SOURCE: (&str, &str) = ("work/sources.yaml", SOURCE);
+    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 4] = [
+        (
+            "inbox-null-summary",
+            vec![
+                PLAIN,
+                HOME_SOURCE,
+                (
+                    ANSWER,
+                    r#"{"issues": [{"key": "ABC-7", "fields": {"summary": null}}]}"#,
+                ),
+            ],
+        ),
+        (
+            "inbox-note-impact",
+            vec![
+                PLAIN,
+                ("day/2026-11-20.jsonl", NORMAL_RESULTS),
+                (
+                    "work/evidence.jsonl",
+                    "{\"id\": \"note:1\", \"kind\": \"note\", \"title\": \"Synthetic\", \"impact\": 3, \"at\": \"2026-11-19T09:00:00+00:00\", \"tags\": []}\n",
+                ),
+            ],
+        ),
+        (
+            "inbox-marked",
+            vec![
+                PLAIN,
+                (
+                    "work/feed/events.jsonl",
+                    "{\"id\": \"e1\", \"at\": \"2026-11-19T09:00:00+00:00\", \"source\": \"chat\", \"title\": \"Synthetic\", \"marked\": true}\n",
+                ),
+            ],
+        ),
+        (
+            "inbox-ask-mark",
+            vec![
+                PLAIN,
+                (
+                    "work/feed/events.jsonl",
+                    "{\"id\": \"e1\", \"at\": \"2026-11-19T09:00:00+00:00\", \"source\": \"chat\", \"title\": \"Synthetic\", \"ask_mark\": \"not-ask\"}\n",
+                ),
+            ],
+        ),
+    ];
+    for (id, files) in cases {
+        let files: &'static [(&'static str, &'static str)] = Box::leak(files.into_boxed_slice());
+        let mut home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        common::with_env(&mut home, "SYNTH_JIRA", "synthetic");
+        let fixtures = home.data.join("fixtures");
+        common::with_env(
+            &mut home,
+            "CAREERBREW_HTTP_FIXTURES",
+            fixtures.to_str().unwrap(),
+        );
+        assert_same(&home, &["day", "inbox"], false, id);
+    }
+}
+
+/// A done ticket of a home or a plugin Jira source leaves the list, also
+/// with a key that reads as a standard in free text.
+#[test]
+fn day_inbox_expires_done_tickets_like_python() {
+    strict(NOW);
+    const SOURCE: &str = "sources:\n- {kind: jira, base_url: 'https://jira.example.invalid', token: 'env:SYNTH_JIRA'}\n";
+    const TICKET: (&str, &str) = (
+        "fixtures/jira.example.invalid/rest_api_3_search_jql.json",
+        r#"{"issues": [{"key": "SHA-12", "fields": {"summary": "Synthetic ticket"}}]}"#,
+    );
+    const DONE: (&str, &str) = (
+        "work/evidence.jsonl",
+        "{\"id\": \"jira:SHA-12\", \"kind\": \"jira\", \"title\": \"Synthetic\", \"at\": \"2026-11-19T09:00:00+00:00\", \"tags\": []}\n",
+    );
+    let home_source = vec![PLAIN, ("work/sources.yaml", SOURCE), TICKET, DONE];
+    let plugin_source = vec![
+        PLAIN,
+        PLUGIN_LOCK,
+        (
+            "plugins/demo/careerbrew-plugin.yaml",
+            "name: demo\nversion: '1'\nprovides:\n  evidence_sources: sources.yaml\n",
+        ),
+        ("plugins/demo/sources.yaml", SOURCE),
+        TICKET,
+        DONE,
+    ];
+    for (id, files) in [
+        ("inbox-done-ticket", home_source),
+        ("inbox-done-plugin-ticket", plugin_source),
+    ] {
+        let files: &'static [(&'static str, &'static str)] = Box::leak(files.into_boxed_slice());
+        let mut home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        common::with_env(&mut home, "SYNTH_JIRA", "synthetic");
+        let fixtures = home.data.join("fixtures");
+        common::with_env(
+            &mut home,
+            "CAREERBREW_HTTP_FIXTURES",
+            fixtures.to_str().unwrap(),
+        );
+        assert_same(&home, &["day", "inbox"], true, id);
     }
 }
 
@@ -2439,11 +2717,9 @@ fn inbox_values_python_reads_another_way_refuse() {
         r##"{"items": [{"id": "a", "type": "proposal", "kind": "new-task", "status": "dismissed", "decided_at": 20261101, "data": {}}]}"##,
     )];
     const LIST_RESETS: &[(&str, &str)] = &[GONE_PROJECT, ("day/signal-resets.json", "[1]")];
-    const NULL_RESETS: &[(&str, &str)] = &[GONE_PROJECT, ("day/signal-resets.json", "null")];
     for (id, files) in [
         ("inbox-decided-number", DECIDED_NUMBER),
         ("inbox-resets-list", LIST_RESETS),
-        ("inbox-resets-null", NULL_RESETS),
     ] {
         let home = prepare_setup(&Setup {
             id,
@@ -2452,6 +2728,19 @@ fn inbox_values_python_reads_another_way_refuse() {
         });
         assert_refused(&home, &["day", "accept-all", "grp-nothing"], id);
     }
+}
+
+/// Python reads `null` resets as none (`read_json(...) or {}`).
+#[test]
+fn a_group_decision_with_null_signal_resets_matches_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "inbox-resets-null",
+        cli: &[],
+        files: &[GONE_PROJECT, ("day/signal-resets.json", "null")],
+    });
+    let args = ["day", "accept-all", "grp-nothing"];
+    assert!(assert_same(&home, &args, true, "null signal resets"));
 }
 
 #[test]

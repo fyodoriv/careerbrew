@@ -111,6 +111,28 @@ fn plugin_add_installs_a_full_plugin_like_python() {
     }
 }
 
+/// A trailing tab in `settings.yaml` is harmless to Python, and `plugin add`
+/// reads that file after its first write, so it cannot hand over there. Python
+/// refuses a company sink here, so only the native answer is checked.
+#[test]
+fn plugin_add_with_a_company_sink_takes_a_trailing_tab() {
+    strict(NOW);
+    let h = home(
+        "plugin-install-tab",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\t\n"),
+        ],
+    );
+    let manifest = MANIFEST.replace(
+        "policy:\n",
+        "policy:\n  telemetry_sink:\n    kind: \"off\"\n",
+    );
+    let folder = plant_plugin(&h, &manifest);
+    let seen = observe(&h, &["plugin", "add", &folder], &Side::Native);
+    assert_eq!(seen.code, Some(0), "{}", seen.stdout);
+}
+
 /// A shorter term in the data root and a longer one in the plugin's terms
 /// file (#700): Python redacts the longer term whole, so no part of the name
 /// shows. The terms are synthetic.

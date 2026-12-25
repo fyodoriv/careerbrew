@@ -1244,48 +1244,96 @@ pub(super) fn shared_home_file(root: &Path, rel: &str) -> bool {
         || other_record(root, rel)
 }
 
-/// What a home in daily use holds beside the work day (#1995). `plan.build`
-/// and the commands on it open none of these, except the goals and the job
-/// search settings (`mode.job_search_active`), which must still parse.
+/// True when a day command may read `rel`, a path in the data folder, as
+/// input. The one rule of every walker (#2168): a file that no day command
+/// reads is ignored. Each command names the inputs that it can handle, and
+/// hands over only for another input. A symbolic link always hands over.
+pub(super) fn day_input(rel: &str) -> bool {
+    let (folder, name) = rel.split_once('/').unwrap_or(("", rel));
+    let records = |rest: &str| rest.ends_with(".json") || rest.ends_with(".jsonl");
+    match folder {
+        "" => matches!(
+            name,
+            ".plaintext"
+                | "goals.yaml"
+                | "machine.yaml"
+                | "metrics.jsonl"
+                | "plugins.lock.json"
+                | "profile.yaml"
+                | "sensitive-terms.txt"
+                | "settings.yaml"
+        ),
+        "plugins" | "ladders" => true,
+        "work" => {
+            matches!(
+                name,
+                "checks.yaml"
+                    | "connectors.yaml"
+                    | "evidence.jsonl"
+                    | "live-sources.yaml"
+                    | "outlook-auth.json"
+                    | "projects.yaml"
+                    | "sessions.json"
+                    | "sources.yaml"
+                    | "standup.json"
+                    | "tasks.yaml"
+                    | "team.yaml"
+                    | "update-success.json"
+                    | "feed/direct-cycle.json"
+                    | "feed/events.jsonl"
+                    | "feed/feed-cycle.json"
+                    | "feed/originals.jsonl"
+            ) || ["agents/", "live/"]
+                .iter()
+                .any(|sub| name.strip_prefix(sub).is_some_and(records))
+        }
+        "day" => {
+            matches!(
+                name,
+                "calendars.yaml"
+                    | "inbox.json"
+                    | "loops.json"
+                    | "signal-resets.json"
+                    | "suggestions.jsonl"
+                    | "work-history.json"
+            ) || ["handoff-", "log-", "plan-", "pm-", "work-"]
+                .iter()
+                .any(|prefix| name.starts_with(prefix))
+                || name.strip_suffix(".jsonl").is_some_and(day_form)
+        }
+        "growth" => name == "days.jsonl",
+        "jobs" => matches!(name, "search.json" | "search-plan.json" | "target.yaml"),
+        "out" => name.starts_with("reports/job-switch-"),
+        "tutor" => matches!(name, "exercise-attempts.jsonl" | "synced-solved.json"),
+        _ => false,
+    }
+}
+
+/// The inputs that `plan.build` and the commands on it never open, except the
+/// goals and the job search settings (`mode.job_search_active`), which must
+/// still parse (#1995).
 pub(super) fn other_record(root: &Path, rel: &str) -> bool {
-    let folder = rel.split_once('/').map_or("", |(folder, _)| folder);
     match rel {
         "goals.yaml" => goals_ok(root),
         "jobs/search.json" => super::rust14::read_json(root, rel).is_some(),
-        "approvals.json"
-        | ".approvals.json.lock"
-        | "checkup.json"
-        | "work/evidence.jsonl"
-        | "work/.evidence.jsonl.lock"
+        "work/evidence.jsonl"
         | "work/sources.yaml"
         | "work/tasks.yaml"
-        | "work/.tasks.yaml.lock"
         | "work/team.yaml"
-        | "work/.team.lock"
         | "day/calendars.yaml"
-        | "day/cursors.json"
         | "day/inbox.json"
-        | "day/inbox.lock"
-        | "day/notifications.json"
         | "day/suggestions.jsonl"
-        | "day/watch.json"
-        | "day/web-token.json"
-        | "day/web.json" => true,
+        | "growth/days.jsonl"
+        | "jobs/search-plan.json"
+        | "jobs/target.yaml"
+        | "tutor/exercise-attempts.jsonl"
+        | "tutor/synced-solved.json"
+        | "work/feed/direct-cycle.json"
+        | "work/feed/events.jsonl"
+        | "work/feed/feed-cycle.json"
+        | "work/feed/originals.jsonl" => true,
         _ => {
-            matches!(
-                folder,
-                "career"
-                    | "growth"
-                    | "indie"
-                    | "jobs"
-                    | "learn"
-                    | "library"
-                    | "prep"
-                    | "teach"
-                    | "tutor"
-            ) || rel.starts_with("work/feed/")
-                || rel.starts_with("work/proofs/")
-                || dated_day_file(rel, "plan-", ".json")
+            dated_day_file(rel, "plan-", ".json")
                 || dated_day_file(rel, "log-", ".md")
                 || dated_day_file(rel, "pm-shown-", ".json")
         }
@@ -1428,6 +1476,7 @@ fn dated_day_file(rel: &str, prefix: &str, suffix: &str) -> bool {
 // day start and day run callers on their own original input set.
 pub(super) fn used_day_file(rel: &str) -> bool {
     rel == "work/update-success.json"
+        || rel == "day/work-history.json"
         || session_file_ok(rel)
         || start_file_ok(rel)
         || end_first::end_file_ok(rel)
@@ -1512,9 +1561,10 @@ fn plan_home_with(
         // A linked day folder inside the root is already checked under day/.
         if meta.is_dir() {
             // A folder where a command expects a file stops Python.
-            if [".json", ".jsonl", ".yaml"]
-                .iter()
-                .any(|end| rel.ends_with(end))
+            if day_input(rel)
+                && [".json", ".jsonl", ".yaml"]
+                    .iter()
+                    .any(|end| rel.ends_with(end))
             {
                 return None;
             }
@@ -1523,7 +1573,7 @@ fn plan_home_with(
             }
             continue;
         }
-        if !plan_file_ok(rel) && !initial_list_ok(root, rel) && !extra(rel) {
+        if day_input(rel) && !plan_file_ok(rel) && !initial_list_ok(root, rel) && !extra(rel) {
             return None;
         }
     }
@@ -2800,7 +2850,12 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         previous
     } else {
         let Ok(saved) = careerbrew_workday::questions::save(root, &record, day, false) else {
-            return Some(day_write_recovery());
+            // The other files are sealed and the key is gone: Python's sentence.
+            return careerbrew_vault::transfer::Context::from_env()
+                .ok()
+                .and_then(|vault| super::rust28a::missing_key_text(&vault))
+                .and_then(|why| ctx.python_error("day.question", "vaulterror", &why))
+                .or_else(|| Some(day_write_recovery()));
         };
         saved
     };

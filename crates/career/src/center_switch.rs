@@ -1,12 +1,13 @@
 //! Saved job-switch shortlists and study plans for the command center.
 
-use super::{action, civil, day_number, fmt_g, get, Io, J};
-use crate::search;
+use super::{action, civil, day_number, get, Io, J};
+use crate::search::{self, fmt_g_any};
 use crate::search::{falsy, py_day, Parsed2};
 use crate::stored::py_round;
 use careerbrew_vault::atomic::StoreError;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::json_yaml::json_read;
+use chrono::{Datelike, NaiveDate, Weekday};
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -73,27 +74,62 @@ fn as_int(value: &Canon) -> Option<i64> {
     n.to_string().parse().ok()
 }
 
-/// `_day(value)`: `date.fromisoformat(str(value)[:10])`. `Some(None)`: Python
-/// gets no day. None: a date form that only Python reads.
+/// `_day(value)`: `date.fromisoformat(str(value)[:10])`, or no day.
 fn day_of(value: &Canon) -> Option<Option<i64>> {
     let text = match value {
         Canon::Str(text) => text.chars().take(10).collect::<String>(),
         Canon::Int(n) => n.to_string().chars().take(10).collect(),
-        // `str(20261116.0)[:10]` can be a date that only Python reads.
-        Canon::Float(_) => return None,
+        // From 1e7 to 1e16 Rust and Python spell a number the same way.
+        Canon::Float(x) => format!("{x:?}").chars().take(10).collect(),
         _ => return Some(None),
     };
-    // Every form that `fromisoformat` reads starts with a 4-digit year.
-    if !text
-        .get(..4)
-        .is_some_and(|year| year.bytes().all(|b| b.is_ascii_digit()))
-    {
-        return Some(None);
+    match iso_date(text.as_bytes()) {
+        Some(day) => Some(Some(day_number(&day.format("%Y-%m-%d").to_string())?)),
+        None => Some(None),
     }
-    Some(match py_day(&text)? {
-        Parsed2::Day(day) => Some(day),
-        Parsed2::Bad => None,
-    })
+}
+
+/// `date.fromisoformat` of CPython 3.12: `YYYY-MM-DD`, `YYYYMMDD` and the week
+/// forms `YYYY-Www-d`, `YYYYWwwd`, `YYYY-Www`. It reads 7, 8 or 10 bytes and
+/// does not look past the last field. None: Python raises `ValueError`.
+fn iso_date(text: &[u8]) -> Option<NaiveDate> {
+    fn number(text: &[u8], at: &mut usize, len: usize) -> Option<u32> {
+        let digits = text.get(*at..*at + len)?;
+        *at += len;
+        digits.iter().try_fold(0, |sum, b| {
+            b.is_ascii_digit().then(|| sum * 10 + u32::from(b - b'0'))
+        })
+    }
+    if !matches!(text.len(), 7 | 8 | 10) {
+        return None;
+    }
+    let mut at = 0;
+    let year = i32::try_from(number(text, &mut at, 4)?).ok()?;
+    let dashed = text.get(at) == Some(&b'-');
+    at += usize::from(dashed);
+    let dash = |at: &mut usize| {
+        let found = !dashed || text.get(*at) == Some(&b'-');
+        *at += usize::from(dashed);
+        found.then_some(())
+    };
+    let day = if text.get(at) == Some(&b'W') {
+        at += 1;
+        let week = number(text, &mut at, 2)?;
+        let weekday = if at < text.len() {
+            dash(&mut at)?;
+            number(text, &mut at, 1)?
+        } else {
+            1
+        };
+        let weekday = Weekday::try_from(u8::try_from(weekday.checked_sub(1)?).ok()?).ok()?;
+        NaiveDate::from_isoywd_opt(year, week, weekday)?
+    } else {
+        let month = number(text, &mut at, 2)?;
+        dash(&mut at)?;
+        NaiveDate::from_ymd_opt(year, month, number(text, &mut at, 2)?)?
+    };
+    // Python holds the years 1 to 9999.
+    (year >= 1 && (1..=9999).contains(&day.year())).then_some(day)
 }
 
 /// `_day(row.get(key)) if row.get(key) else None`.
@@ -276,18 +312,23 @@ impl Week {
         let (Some(start), Some(Canon::Int(number))) = (start, field(raw, "week")) else {
             return Some(None);
         };
+        // A week number past `i64` makes the row broken.
+        let Ok(number) = number.to_string().parse() else {
+            return Some(None);
+        };
         // `timedelta` overflows past the last year that Python holds.
         if start > day_number("9999-12-01")? {
             return None;
         }
         let hours = match field(raw, "hours") {
-            Some(Canon::Int(n)) => Some(J::Int(n.to_string().parse().ok()?)),
+            // Past `i64` it is not read; `weeks` names it.
+            Some(Canon::Int(n)) => n.to_string().parse().ok().map(J::Int),
             Some(Canon::Float(n)) if n.is_finite() => Some(J::Float(*n)),
             _ => None,
         }
         .filter(|hours| hours.num() > 0.0);
         Some(Some(Self {
-            number: number.to_string().parse().ok()?,
+            number,
             start,
             stage: text(raw, "stage"),
             main: text(raw, "main"),
@@ -316,9 +357,9 @@ impl Week {
     }
 }
 
-/// Text that the native JSON reader can judge differently from `json.loads`:
-/// deep nesting, a very long number, a surrogate escape or serde's own key.
-fn only_python_judges(text: &str) -> bool {
+/// Text past what careerbrew reads: deep nesting, a very long number or
+/// serde's own key.
+fn past_limits(text: &str) -> bool {
     let (mut depth, mut digits, mut quoted, mut escaped) = (0_i32, 0_usize, false, false);
     for byte in text.bytes() {
         if quoted {
@@ -337,15 +378,18 @@ fn only_python_judges(text: &str) -> bool {
             return true;
         }
     }
-    text.contains("\\ud") || text.contains("\\uD") || text.contains("$serde_json")
+    text.contains("$serde_json")
 }
 
-/// `_load()`: one version 1 job-switch object. `Some(None)`: Python calls the
-/// file broken. None: Python fails on it, or only Python can judge it.
-fn read_file(source: &Io, path: &Path) -> Option<Option<Canon>> {
+const BROKEN: &str = "the file is not a version 1 job-switch object";
+const PAST_LIMITS: &str = "the file is not read: remove nesting deeper than 100 levels, numbers longer than 4000 digits, a broken \\u escape or the text $serde_json";
+
+/// `_load()`: one version 1 job-switch object, else why it is not read.
+/// None: Python fails on it.
+fn read_file(source: &Io, path: &Path) -> Option<Result<Canon, &'static str>> {
     let text = match source.store().read_text(path, None, true) {
         Ok(Some(text)) => text,
-        Ok(None) | Err(StoreError::Utf8) => return Some(None),
+        Ok(None) | Err(StoreError::Utf8) => return Some(Err(BROKEN)),
         Err(_) => return None,
     };
     let end = text
@@ -353,11 +397,13 @@ fn read_file(source: &Io, path: &Path) -> Option<Option<Canon>> {
         .nth(2_000_000)
         .map_or(text.len(), |c| c.0);
     let text = &text[..end];
-    if only_python_judges(text) {
-        return None;
+    if past_limits(text) {
+        return Some(Err(PAST_LIMITS));
     }
     let Ok(value) = json_read(text) else {
-        return Some(None);
+        // A surrogate escape with no partner is one way to get here.
+        let surrogate = text.contains("\\ud") || text.contains("\\uD");
+        return Some(Err(if surrogate { PAST_LIMITS } else { BROKEN }));
     };
     // Python's `== 1` also takes `1.0` and `true`.
     let version = match field(&value, "version") {
@@ -366,7 +412,7 @@ fn read_file(source: &Io, path: &Path) -> Option<Option<Canon>> {
         Some(Canon::Bool(flag)) => *flag,
         _ => false,
     };
-    Some(version.then_some(value))
+    Some(version.then_some(value).ok_or(BROKEN))
 }
 
 /// An in-memory view of the file and the plan values needed by the other blocks.
@@ -415,7 +461,7 @@ impl Switch {
                 why.push(format!("done when: {}", week.check));
             }
             if let Some(hours) = &week.hours {
-                why.push(format!("{} h planned", fmt_g(hours.num())?));
+                why.push(format!("{} h planned", fmt_g_any(hours.num())?));
             }
             actions.push(J::Map(action(
                 "study-week",
@@ -512,9 +558,12 @@ pub(super) fn read(
     let Some((label, newest)) = files.pop() else {
         return Some((!problems.is_empty()).then(|| Switch::unread(None, today, problems)));
     };
-    let Some(recent) = read_file(source, &newest)? else {
-        problems.push(J::str("the file is not a version 1 job-switch object"));
-        return Some(Some(Switch::unread(Some(&label), today, problems)));
+    let recent = match read_file(source, &newest)? {
+        Ok(recent) => recent,
+        Err(why) => {
+            problems.push(J::str(why));
+            return Some(Some(Switch::unread(Some(&label), today, problems)));
+        }
     };
     let mut plan_problems = Vec::new();
     // None hands over; `Some(None)`: nothing to borrow.
@@ -523,9 +572,17 @@ pub(super) fn read(
             return Some(None);
         }
         for (day, path) in files.iter().rev() {
-            if let Some(old) =
-                read_file(source, path)?.filter(|data| !rows(data, marker).is_empty())
-            {
+            let old = match read_file(source, path)? {
+                Ok(old) => old,
+                // Python reads past these limits, so the skip is said.
+                Err(why) => {
+                    if why == PAST_LIMITS {
+                        problems.push(J::Str(format!("job-switch-{day}.json: {why}")));
+                    }
+                    continue;
+                }
+            };
+            if !rows(&old, marker).is_empty() {
                 let name = format!("job-switch-{day}.json");
                 problems.push(J::Str(match kind {
                     "companies" => format!("it has no companies, so they come from {name}: copy them into this file"),
@@ -713,6 +770,11 @@ impl Switch {
     }
 }
 
+/// A positive integer that `i64` does not hold.
+fn past_i64(digits: &str) -> bool {
+    !digits.starts_with('-') && digits.parse::<i64>().is_err()
+}
+
 fn weeks(study: &Canon, today: i64, limit: f64, problems: &mut Vec<J>) -> Option<Vec<Week>> {
     let mut weeks = Vec::new();
     let mut numbers = BTreeSet::new();
@@ -734,6 +796,7 @@ fn weeks(study: &Canon, today: i64, limit: f64, problems: &mut Vec<J>) -> Option
             None => {
                 let what = match field(raw, "hours") {
                     None | Some(Canon::Null) => "missing",
+                    Some(Canon::Int(n)) if past_i64(&n.to_string()) => "too large a number",
                     Some(_) => "not a number of hours above 0",
                 };
                 problems.push(J::Str(format!("weeks[{i}].hours: {what}")));
@@ -741,8 +804,8 @@ fn weeks(study: &Canon, today: i64, limit: f64, problems: &mut Vec<J>) -> Option
             Some(hours) if hours.num() > limit => problems.push(J::Str(format!(
                 "week {}: {} h is over your limit of {} h a week",
                 week.number,
-                fmt_g(hours.num())?,
-                fmt_g(limit)?
+                fmt_g_any(hours.num())?,
+                fmt_g_any(limit)?
             ))),
             Some(_) => {}
         }

@@ -1586,8 +1586,8 @@ metrics.field,seeded,native,handled
 metrics.time-saved,seeded,native,handled
 metrics.weekly,seeded,native,handled
 notify.act,seeded,native,handled
-notify.check,seeded,python,exit-64
-notify.list,seeded,python,exit-64
+notify.check,seeded,native,handled
+notify.list,seeded,native,handled
 notify.open,seeded,native,handled
 notify.status,seeded,native,handled
 open,seeded,native,handled
@@ -1667,7 +1667,7 @@ work.impact,seeded,native,handled
 work.linkedin,seeded,native,handled
 work.live.cycle,seeded,native,handled
 work.live.start,seeded,native,handled
-work.live.status,seeded,python,exit-64
+work.live.status,seeded,native,handled
 work.live.stop,seeded,native,handled
 work.note,seeded,native,handled
 work.plan,seeded,native,handled

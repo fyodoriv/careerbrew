@@ -42,6 +42,12 @@ fn check(root: &Path) -> Result<usize, Box<dyn Error>> {
             ("covered" | "partly", false, false) | ("gap" | "gone", true, false) => {}
             _ => findings.push(format!("{file} has an invalid verdict or missing evidence")),
         }
+        // A test that moves or goes leaves its name here unless this refuses it.
+        for name in row[2].split(';').map(str::trim).filter(|n| !n.is_empty()) {
+            if !rust_test_exists(root, name) {
+                findings.push(format!("{MAP}: {file}: no Rust test {name}"));
+            }
+        }
     }
     for file in files.difference(&rows) {
         findings.push(format!("{file} has no row"));
@@ -277,6 +283,8 @@ mod tests {
         git(root, &["init", "-q"]);
         fs::create_dir_all(root.join("tests/unit/nested")).unwrap();
         fs::create_dir_all(root.join("docs/plans")).unwrap();
+        fs::create_dir_all(root.join("crate")).unwrap();
+        fs::write(root.join("crate/tests.rs"), "#[test]\nfn test_a() {}\n").unwrap();
         fs::write(root.join("tests/unit/nested/test_a.py"), "").unwrap();
         git(root, &["add", "--", "tests/unit/nested/test_a.py"]);
         let header = "file,verdict,rust_test,missing\n";
@@ -284,6 +292,18 @@ mod tests {
         fs::write(root.join(MAP), format!("{header}{valid}")).unwrap();
         fs::write(root.join(PROOFS), "file,function,rust_test\n").unwrap();
         assert_eq!(check(root).unwrap(), 1);
+
+        // A name with no file, a gone function and a file alone are refused.
+        for wrong in ["test_a", "crate/tests.rs::test_gone", "crate/tests.rs"] {
+            let row = valid.replace(
+                "crate/tests.rs::test_a",
+                &format!("crate/tests.rs::test_a; {wrong}"),
+            );
+            fs::write(root.join(MAP), format!("{header}{row}")).unwrap();
+            let error = check(root).unwrap_err().to_string();
+            assert!(error.ends_with(&format!("no Rust test {wrong}")), "{error}");
+        }
+        fs::write(root.join(MAP), format!("{header}{valid}")).unwrap();
 
         fs::write(root.join("tests/unit/test_scratch.py"), "").unwrap();
         assert_eq!(check(root).unwrap(), 1);
