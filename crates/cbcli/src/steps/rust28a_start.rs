@@ -43,8 +43,8 @@
 use crate::args::Parsed;
 use crate::registry::Json;
 use crate::steps::unowned::{
-    canon_int, clean_text, emit_fields, html_esc, json_int, printable, review_clock_ok, shown_root,
-    summaries, PAGE_CSS,
+    canon_int, clean_summary, emit_fields, html_esc, json_int, printable, review_clock_ok,
+    shown_root, summaries, PAGE_CSS,
 };
 use crate::steps::Ctx;
 use crate::Outcome;
@@ -192,6 +192,8 @@ struct Run {
     done: Vec<Item>,
     blockers: Vec<Item>,
     next: Vec<Item>,
+    /// What the JSON summary redacts. The page keeps the raw text.
+    terms: Vec<String>,
 }
 
 impl Run {
@@ -269,15 +271,16 @@ fn page(run: &Run, when: &str) -> String {
 }
 
 /// `{f: _clean(item.f) for f in fields}` with the keys sorted.
-fn item_json(it: &Item, kind: &str) -> Json {
-    let mut pairs = vec![("command".to_owned(), clean_text(&it.command))];
+fn item_json(it: &Item, kind: &str, terms: &[String]) -> Json {
+    let clean = |text: &str| clean_summary(text, terms);
+    let mut pairs = vec![("command".to_owned(), clean(&it.command))];
     if kind == "done" {
-        pairs.push(("evidence".to_owned(), clean_text(&it.evidence)));
+        pairs.push(("evidence".to_owned(), clean(&it.evidence)));
     }
-    pairs.push(("id".to_owned(), clean_text(&it.id)));
-    pairs.push(("label".to_owned(), clean_text(&it.label)));
+    pairs.push(("id".to_owned(), clean(&it.id)));
+    pairs.push(("label".to_owned(), clean(&it.label)));
     if kind == "blockers" {
-        pairs.push(("why".to_owned(), clean_text(&it.why)));
+        pairs.push(("why".to_owned(), clean(&it.why)));
     }
     Json::Object(pairs)
 }
@@ -291,18 +294,23 @@ fn summary(run: &Run, page: &str, seq: i64) -> String {
         .collect();
     counts.sort_by(|a, b| a.0.cmp(&b.0));
     let list = |items: &[Item], kind: &str| {
-        Json::Array(items.iter().map(|it| item_json(it, kind)).collect())
+        Json::Array(
+            items
+                .iter()
+                .map(|it| item_json(it, kind, &run.terms))
+                .collect(),
+        )
     };
     crate::render::py_dumps(&Json::Object(vec![
         ("at".into(), Json::Str(run.at.clone())),
         ("blockers".into(), list(&run.blockers, "blockers")),
         (
             "commands".into(),
-            Json::Array(vec![clean_text("careerbrew")]),
+            Json::Array(vec![clean_summary("careerbrew", &run.terms)]),
         ),
         ("counts".into(), Json::Object(counts)),
         ("done".into(), list(&run.done, "done")),
-        ("headline".into(), clean_text(&run.headline)),
+        ("headline".into(), clean_summary(&run.headline, &run.terms)),
         ("id".into(), Json::Str(run.id.clone())),
         ("next".into(), list(&run.next, "next")),
         ("page".into(), Json::Str(page.into())),
@@ -310,7 +318,7 @@ fn summary(run: &Run, page: &str, seq: i64) -> String {
         ("run".into(), Json::Str(RUN.into())),
         ("seq".into(), Json::Number(seq.to_string())),
         ("status".into(), Json::Str(run.status().into())),
-        ("title".into(), clean_text(TITLE)),
+        ("title".into(), clean_summary(TITLE, &run.terms)),
     ]))
 }
 
@@ -554,6 +562,8 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         done,
         blockers,
         next,
+        // A start whose redaction changes a text was handed over above.
+        terms: Vec::new(),
     };
     let stdout = stdout_line(&run, &stamp.page_path)?;
     // Python redacts each of these texts with the profile's terms. A start

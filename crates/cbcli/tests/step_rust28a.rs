@@ -401,6 +401,9 @@ fn open_and_notify_open_write_the_first_token_as_python_does() {
         }
         let _server = Server::of(&h);
         let out = run(&h, &browser, args, true);
+        // Python leaves the mode to the umask. The native file is private (#2063).
+        let mut want = want;
+        want["mode"] = 0o600.into();
         assert_eq!(first_token_run(&h, &out, &port), want, "{id}");
     }
 }
