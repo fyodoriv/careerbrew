@@ -28,14 +28,16 @@ done
 source scripts/telemetry-install.sh
 telemetry_install_begin
 command -v git >/dev/null || { echo "git is missing: install Xcode command line tools (xcode-select --install)" >&2; exit 1; }
-command -v uv >/dev/null || { echo "uv is missing: curl -LsSf https://astral.sh/uv/install.sh | sh" >&2; exit 1; }
+# Without uv, careerbrew runs as the native program alone and needs no Python (#2251).
+uv=0
+if command -v uv >/dev/null; then uv=1; fi
 
 # Native CPU arch; on Apple Silicon sysctl sees through Rosetta (uname -m may say x86_64 there).
 # HW_ARCH and VENV_PYTHON override the probes (tests use them).
 hw_arch() { if [ -n "${HW_ARCH:-}" ]; then echo "$HW_ARCH"; elif [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ]; then echo arm64; else uname -m; fi; }
 venv_arch() { "${VENV_PYTHON:-.venv/bin/python}" -c 'import platform; print(platform.machine())' 2>/dev/null; }
-if [ "${SETUP_SKIP_DEPS:-0}" != 1 ]; then uv sync --quiet; fi
-if [ "$(hw_arch)" = arm64 ] && [ -n "$(venv_arch)" ] && [ "$(venv_arch)" != arm64 ]; then
+if [ "$uv" = 1 ] && [ "${SETUP_SKIP_DEPS:-0}" != 1 ]; then uv sync --quiet; fi
+if [ "$uv" = 1 ] && [ "$(hw_arch)" = arm64 ] && [ -n "$(venv_arch)" ] && [ "$(venv_arch)" != arm64 ]; then
   echo "the .venv is $(venv_arch) on arm64 hardware (an x86_64 Python was picked)" >&2
   if [ "${SETUP_SKIP_DEPS:-0}" = 1 ]; then
     echo "fix: rm -rf .venv && uv venv --python cpython-3.12-macos-aarch64-none && uv sync" >&2; exit 1
@@ -44,7 +46,23 @@ if [ "$(hw_arch)" = arm64 ] && [ -n "$(venv_arch)" ] && [ "$(venv_arch)" != arm6
   uv venv --quiet --python cpython-3.12-macos-aarch64-none && uv sync --quiet
   [ "$(venv_arch)" = arm64 ] || { echo "could not build an arm64 .venv (fix: uv python install cpython-3.12-macos-aarch64-none, then rerun)" >&2; exit 1; }
 fi
-cb() { if [ -n "${CAREERBREW_BIN:-}" ]; then "$CAREERBREW_BIN" "$@"; elif [ -x .venv/bin/careerbrew ]; then .venv/bin/careerbrew "$@"; else uv run --quiet careerbrew "$@"; fi; }
+# The native program: new features live only there. Build it, or download the released one.
+native=0
+get_program() { if [ "${SETUP_SKIP_DEPS:-0}" != 1 ]; then bash scripts/native-program.sh || native=$?; fi; }
+program="$PWD/target/release/careerbrew-native"
+if [ "$uv" = 0 ]; then
+  get_program
+  if [ -z "${CAREERBREW_BIN:-}" ] && [ ! -x "$program" ]; then
+    echo "careerbrew is not installed: there is no program for this machine (the reason is above). Install uv (curl -LsSf https://astral.sh/uv/install.sh | sh) or the Rust release in rust-toolchain.toml, then rerun" >&2
+    exit 1
+  fi
+fi
+cb() {
+  if [ -n "${CAREERBREW_BIN:-}" ]; then "$CAREERBREW_BIN" "$@"
+  elif [ "$uv" = 0 ]; then CAREERBREW_NATIVE_REPO="$PWD" "$program" "$@"
+  elif [ -x .venv/bin/careerbrew ]; then .venv/bin/careerbrew "$@"
+  else uv run --quiet careerbrew "$@"; fi
+}
 
 # Issue #175: ask for the role on a terminal instead of keeping one silently; a setup chain never waits.
 if [ -z "$role" ] && [ -t 0 ] && [ -t 1 ]; then
@@ -58,9 +76,8 @@ fi
 # Role first, so a corporate install never writes job-hunt files, not even briefly.
 if [ -n "$role" ]; then cb machine set "$role" ${label:+--label "$label"}; fi
 cb init
-# The native program: new features live only there. An install without Rust still finishes.
-native=0
-if [ "${SETUP_SKIP_DEPS:-0}" != 1 ]; then bash scripts/build-native.sh || native=$?; fi
+# With uv, an install with no program still finishes.
+if [ "$uv" = 1 ]; then get_program; fi
 # The web app (careerbrew serve) needs web/dist. A failed build keeps the old pages and the install finishes.
 web=0
 if [ "${SETUP_SKIP_DEPS:-0}" != 1 ] && [ -f scripts/build-web.sh ]; then bash scripts/build-web.sh || web=$?; fi
@@ -68,6 +85,8 @@ if [ "${SETUP_SKIP_DEPS:-0}" != 1 ] && [ -f scripts/build-web.sh ]; then bash sc
 for p in "${plugins[@]+"${plugins[@]}"}"; do cb plugin add "$p"; done
 cb plugin list
 cb machine show
+# Without uv the `careerbrew` command starts the program itself.
+if [ "$uv" = 0 ]; then bash scripts/install-launcher.sh --native; fi
 # Last: prove the CLI imports (a wrong-arch native wheel fails here, not later).
 cb --version >/dev/null || { echo "careerbrew does not start (fix: rm -rf .venv && scripts/install.sh)" >&2; exit 1; }
 telemetry_install_ok

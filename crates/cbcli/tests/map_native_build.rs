@@ -11,7 +11,7 @@ use std::process::Command;
 // produce nothing, or change the source while it runs.
 const SETUP: &str = r##"set -euo pipefail
 mkdir -p tools checkout/scripts checkout/crates/cbcli/src; cd checkout
-for name in build-native.sh input-key.sh rust-readiness.sh rust-shipped-crates.txt install.sh telemetry-install.sh; do cp "$REPO/scripts/$name" scripts/; done
+for name in build-native.sh input-key.sh rust-readiness.sh rust-shipped-crates.txt install.sh telemetry-install.sh native-program.sh; do cp "$REPO/scripts/$name" scripts/; done
 cp "$REPO/rust-toolchain.toml" .
 listed="$(sed -n '/^sources=(/,/)$/p' scripts/build-native.sh | tr '\n' ' ')"; listed="${listed#*(}"
 for name in ${listed%%)*}; do

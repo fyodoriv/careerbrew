@@ -1,0 +1,2 @@
+crates/cbcli/tests/ready_program.rs,keep-native,rust-00,Hosted install of the released program with no Python and no Rust
+scripts/native-program.sh,keep-native,rust-00,Builds the native program or downloads the released one and checks its SHA-256

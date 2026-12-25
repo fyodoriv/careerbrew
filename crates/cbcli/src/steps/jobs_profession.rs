@@ -36,10 +36,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome>
         if !same_repo() {
             return None;
         }
-        let repo = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../..")
-            .canonicalize()
-            .ok()?;
+        let repo = careerbrew_vault::checkout::program().canonicalize().ok()?;
         let question = Question {
             from: args.text("source").unwrap_or(""),
             to: args.text("target").unwrap_or(""),

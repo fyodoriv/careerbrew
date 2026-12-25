@@ -14,10 +14,14 @@ name: release-on-need
 # `careerbrew privacy scan --file`, and `gitleaks` pass on them. Never commits to `main`.
 #
 # Safety rules (docs/ci.md): standard `ubuntu-24.04` runner, no repository secret
-# (only the job-scoped `GITHUB_TOKEN`), no `pull_request_target`, no artifact upload,
+# (only the job-scoped `GITHUB_TOKEN`), no `pull_request_target`, no workflow artifact,
 # every action pinned to a 40-character commit SHA. `CI` and `public-readiness` are
 # separate workflows, so either completing on `main` re-checks the gate: whichever
 # finishes last can release.
+#
+# After a release, the `program` job builds the ready program on the free runners and adds it to the
+# release with its SHA-256 (#2251). `scripts/native-program.sh` downloads it on a machine without Rust.
+# A failed build leaves a release without files, and installs take the release before it.
 
 on:
   workflow_run:
@@ -47,6 +51,10 @@ jobs:
     name: release-on-need
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    outputs:
+      needed: ${{ steps.plan.outputs.needed }}
+      tag: ${{ steps.plan.outputs.tag }}
+      sha: ${{ steps.plan.outputs.sha }}
     permissions:
       actions: read
       checks: read
@@ -152,3 +160,60 @@ jobs:
             fi
           fi
           echo "release-on-need: published $TAG at $SHA"
+
+  program:
+    name: ready program (${{ matrix.target }})
+    needs: release
+    if: needs.release.outputs.needed == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest free Linux image, so the program runs on older systems too.
+          - { runner: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { runner: macos-15, target: aarch64-apple-darwin }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release.outputs.sha }}
+          persist-credentials: false
+
+      - name: Build the program with the pinned toolchain
+        run: |
+          pin="$(sed -nE 's/^channel = "([0-9.]+)"$/\1/p' rust-toolchain.toml)"
+          [ -n "$pin" ] || { echo "no Rust pin found in rust-toolchain.toml" >&2; exit 1; }
+          rustup toolchain install "$pin" --profile minimal --no-self-update
+          cargo build --release --locked -p careerbrew-cli --target "${{ matrix.target }}"
+
+      - name: Package with the licence list and the checksum
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/program"
+          mkdir -p "$out/files"
+          for built in "target/$TARGET/release"/*; do
+            if [ -f "$built" ] && [ -x "$built" ]; then cp "$built" "$out/files/"; fi
+          done
+          { cat LICENSE
+            echo
+            echo "The program is built with these crates (name, version, licence):"
+            cargo metadata --format-version 1 --locked --filter-platform "$TARGET" |
+              jq -r '.packages[] | select(.source != null) | "\(.name) \(.version) \(.license // .license_file // "unknown")"' | sort
+          } > "$out/files/LICENCES.txt"
+          file="careerbrew-$TARGET.tar.gz"
+          tar -czf "$out/$file" -C "$out/files" .
+          (cd "$out" && shasum -a 256 "$file" > "$file.sha256")
+
+      - name: Add the program to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.tag }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber \
+            "$RUNNER_TEMP/program/careerbrew-$TARGET.tar.gz" "$RUNNER_TEMP/program/careerbrew-$TARGET.tar.gz.sha256"

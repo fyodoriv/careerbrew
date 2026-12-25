@@ -129,8 +129,7 @@ fn plugin_row(plugin: &plugins::Installed) -> Option<Value> {
 
 /// The answer, and the kind of each secret that did not resolve.
 fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let repo = std::env::var_os("CAREERBREW_NATIVE_REPO").map_or(repo, PathBuf::from);
+    let repo = careerbrew_vault::checkout::root();
     let installed = plugins::installed().ok()?;
     let policy = plugins::effective_policy().ok()?;
     let allowed = match &policy["secret_backends"] {

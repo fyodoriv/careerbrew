@@ -8,6 +8,7 @@ pub mod atomic;
 pub mod backup;
 pub mod bulk;
 pub mod canon;
+pub mod checkout;
 pub mod cli;
 pub mod clock;
 pub mod data;

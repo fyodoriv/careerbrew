@@ -93,7 +93,7 @@ impl Item {
 
 /// The example files `cmd_init` copies, as (relative path, text).
 fn examples() -> Option<Vec<(String, String)>> {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../profile/examples");
+    let dir = careerbrew_vault::checkout::program().join("profile/examples");
     let mut rels = Vec::new();
     walk(&dir, &dir, &mut rels)?;
     rels.sort();
@@ -381,7 +381,7 @@ mod used;
 
 const NO_WEB_PAGES: &str = "web app: not started, because it is not built (fix: cd web && npm ci && npm run build, then careerbrew start)\n";
 
-const OTHER_CHECKOUT: &str = "This `careerbrew` program was built from another checkout, so run `uv sync` in this checkout and run `careerbrew start` again.";
+const OTHER_CHECKOUT: &str = "This `careerbrew` program was built from another checkout, so run `scripts/install.sh` in this checkout and run `careerbrew start` again.";
 
 /// Serves the start, or None (nothing written) for `rust28a` to hand over.
 pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {

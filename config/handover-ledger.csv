@@ -546,7 +546,7 @@ open;notify.open;serve,"day/web.json names a server that has no sign-in token, s
 open;notify.open;serve,"The saved web server does not fit your settings or cannot be read, so stop that server, delete day/web.json and try again.",crates/cbcli/src/steps/rust28a.rs::run,state,done,#1835
 open;notify.open;serve,"The saved web server does not fit your settings or cannot be read, so delete day/web.json and try again; open tabs must sign in again.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
 open,"A saved run page or the serve_port setting cannot be read, so check out/reports and `careerbrew config`, and try again.",crates/cbcli/src/steps/rust28a.rs::run,rare,refuse,
-start,"This `careerbrew` program was built from another checkout, so run `uv sync` in this checkout and run `careerbrew start` again.",crates/cbcli/src/steps/rust28a_start.rs::start,state,refuse,
+start,"This `careerbrew` program was built from another checkout, so run `scripts/install.sh` in this checkout and run `careerbrew start` again.",crates/cbcli/src/steps/rust28a_start.rs::start,state,refuse,
 telemetry.status;telemetry.on,"Telemetry cannot read its files here, so check machine.yaml, settings.yaml and telemetry.json, then run the command again.",crates/cbcli/src/steps/rust24.rs::telemetry_status,rare,refuse,
 telemetry.send,"Telemetry cannot read its files here, so check machine.yaml, settings.yaml and telemetry.json, then run the command again.",crates/cbcli/src/steps/rust24.rs::telemetry_send,rare,refuse,
 *,A missing required argument or a wrong value at any terminal width,crates/cbcli/src/steps/mod.rs::run,normal,done,#1939

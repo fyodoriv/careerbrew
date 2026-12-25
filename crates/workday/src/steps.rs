@@ -423,7 +423,7 @@ fn read_resolution(path: &Path, owned: bool) -> Result<Value> {
 }
 
 fn read_owned_resolution(path: &Path, source_directory: Option<&Path>) -> Result<Value> {
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let repo = careerbrew_vault::checkout::root();
     let head = match careerbrew_setup::workflow::read(path, &repo, source_directory) {
         Ok(bytes) => String::from_utf8(bytes)
             .ok()
@@ -458,10 +458,9 @@ pub fn resolve(step: &str, roots: &[PathBuf]) -> Result<Value> {
             Some("workflow resource name is empty or unsafe; use a relative step name".into()),
         ));
     }
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
+    let repo = careerbrew_vault::checkout::root()
         .canonicalize()
-        .unwrap_or_else(|_| Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."));
+        .unwrap_or_else(|_| careerbrew_vault::checkout::root());
     let mut candidates = Vec::new();
     for root in roots {
         let skills = root.join("skills");
@@ -510,7 +509,7 @@ fn resolve_canonical(step: &str) -> Result<Value> {
             Some("workflow resource name is empty or unsafe; use a relative step name".into()),
         ));
     }
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let repo = careerbrew_vault::checkout::root();
     let inventory = careerbrew_setup::workflow::repository(&repo)
         .map_err(|error| crate::error(error.class, error.message))?;
     if !inventory.problems.is_empty() {

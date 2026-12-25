@@ -34,7 +34,7 @@ def checkout(tmp_path, monkeypatch):
     (root / "scripts").mkdir(parents=True)
     (root / "crates" / "cbcli").mkdir(parents=True)
     tools.mkdir()
-    for name in ("build-native.sh", "input-key.sh", "rust-readiness.sh", "rust-shipped-crates.txt", "install.sh", "telemetry-install.sh"):
+    for name in ("build-native.sh", "input-key.sh", "rust-readiness.sh", "rust-shipped-crates.txt", "install.sh", "telemetry-install.sh", "native-program.sh"):
         shutil.copy2(REPO / "scripts" / name, root / "scripts" / name)
     shutil.copy2(REPO / "rust-toolchain.toml", root / "rust-toolchain.toml")
     for name in _sources():

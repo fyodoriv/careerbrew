@@ -835,3 +835,7 @@ __pycache__/
 !/crates/exercises/src/harness.txt
 !/crates/cbcli/registry/agent-web-mirrors.txt
 !/crates/cbcli/tests/checkout_without_src.rs
+# The ready program (#2251)
+!/crates/cbcli/tests/ready_program.rs
+!/crates/vault/src/checkout.rs
+!/docs/plans/rust-inventory.d/2251-ready-program.csv
