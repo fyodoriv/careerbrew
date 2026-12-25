@@ -3404,7 +3404,7 @@ fn the_work_day_refuses_a_damaged_pm_update_promise() {
             cli: &[],
             files: Box::leak(Box::new([(".plaintext", ""), ("work/projects.yaml", text)])),
         });
-        for args in [&["day", "check"][..], &["day", "update"]] {
+        for args in [&["day", "check"][..], &["day", "render"]] {
             common::assert_refused_unwritten(&home, args, label);
         }
     }
