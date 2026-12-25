@@ -308,17 +308,10 @@ fn run_script(script: &str, args: &[String], home: &Path, data: &Path) -> Option
         if WEB_REFUSED.contains(&script) {
             return error(&format!("`{script}` serves a page until you stop it, so the web app does not run it; run `careerbrew ops run {script}` in a terminal"));
         }
-        let (output, status) = run_captured(command, WEB_LIMIT)?;
-        let mut text = String::from_utf8_lossy(&output)
-            .replace("\r\n", "\n")
-            .replace('\r', "\n");
-        if status.is_none() {
-            let seconds = WEB_LIMIT.as_secs();
-            text.push_str(&format!("\nstopped `{script}` after {seconds} s; run `careerbrew ops run {script}` in a terminal for a longer run\n"));
-        }
+        let (text, code) = web_run(command, script, WEB_LIMIT)?;
         // The script has run: a failed write must not send it to Python.
         let _ = std::io::stdout().write_all(text.as_bytes());
-        status.map_or(124, exit_code)
+        code
     } else {
         exit_code(command.status().ok()?)
     };
@@ -329,6 +322,20 @@ fn run_script(script: &str, args: &[String], home: &Path, data: &Path) -> Option
         code: if code == crate::UNSUPPORTED { 1 } else { code },
         emit_event: true,
     })
+}
+
+/// What the web shows for a run, and its exit code: 124 past the limit, with
+/// a line that says where to run it for longer.
+fn web_run(command: Command, script: &str, limit: Duration) -> Option<(String, i32)> {
+    let (output, status) = run_captured(command, limit)?;
+    let mut text = String::from_utf8_lossy(&output)
+        .replace("\r\n", "\n")
+        .replace('\r', "\n");
+    if status.is_none() {
+        let seconds = limit.as_secs();
+        text.push_str(&format!("\nstopped `{script}` after {seconds} s; run `careerbrew ops run {script}` in a terminal for a longer run\n"));
+    }
+    Some((text, status.map_or(124, exit_code)))
 }
 
 fn exit_code(status: ExitStatus) -> i32 {
@@ -816,9 +823,12 @@ mod tests {
             .arg("-c")
             .arg("sleep 600 & echo $! > \"$0\"; echo scan started; wait")
             .arg(&file);
-        let (output, status) = run_captured(command, Duration::from_secs(2)).unwrap();
-        assert!(status.is_none());
-        assert_eq!(output, b"scan started\n");
+        let (text, code) = web_run(command, "scan", Duration::from_secs(2)).unwrap();
+        assert_eq!(code, 124);
+        assert_eq!(
+            text,
+            "scan started\n\nstopped `scan` after 2 s; run `careerbrew ops run scan` in a terminal for a longer run\n"
+        );
         let pid: i32 = std::fs::read_to_string(&file)
             .unwrap()
             .trim()
