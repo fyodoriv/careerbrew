@@ -1157,7 +1157,7 @@ fn open_stops_no_server_of_another_user() {
     std::fs::write(
         &lsof,
         format!(
-            "#!/bin/sh\ncase \" $* \" in *\" -u \"*) exit 1 ;; esac\necho {}\n",
+            "#!/bin/sh\ncase \" $* \" in *\" -a -u \"*) exit 1 ;; esac\necho {}\n",
             holder.0.id()
         ),
     )
