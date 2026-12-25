@@ -35,8 +35,8 @@ fn served_everywhere(id: &'static str, cli: &'static [&'static [&'static str]]) 
     }
 }
 
-/// A home in daily use (#1995): the focus page, the grade and the update are
-/// native beside the records of other features.
+/// A home in daily use (#1995): the focus page, the grade, the update, the
+/// plan and the day log are native beside the records of other features.
 fn the_used_home_is_served() {
     strict("2026-12-03T10:00:00+00:00");
     let home = prepare_setup(&Setup {
@@ -45,7 +45,14 @@ fn the_used_home_is_served() {
         files: &[],
     });
     used::fill(&home);
-    for args in FORMS {
+    let day: &[&[&str]] = &[
+        &["day", "next"],
+        &["day", "plan"],
+        &["day", "plan", "--date", "2026-12-07"],
+        &["day", "log"],
+        &["day", "log", "--show"],
+    ];
+    for args in FORMS.iter().chain(day) {
         assert!(assert_same(&home, args, true, "used-day"));
     }
 }

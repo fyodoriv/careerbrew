@@ -1439,7 +1439,8 @@ pub(super) struct TaskPlan {
 
 /// A standalone plan uses all work hours on a date other than today.
 pub(super) fn task_plan(ctx: &Ctx, date: Option<&str>) -> Option<TaskPlan> {
-    task_plan_with(ctx, date, &|_| false)
+    // `init` writes `mail.yaml`; the planner opens no mail settings.
+    task_plan_with(ctx, date, &|rel| rel == "mail.yaml" || beside_day(rel))
 }
 
 /// `task_plan` for a caller that checks the files `also` accepts itself.
@@ -1587,6 +1588,16 @@ fn session_record(ctx: &Ctx, store: &Store, rel: &str) -> bool {
         .is_ok()
 }
 
+/// The records `day next`, `day plan` and `day log` also accept: Python
+/// never opens them for these commands. The same read trace shows it (#1995).
+/// `day log` shows no PM update, so it opens no session record.
+fn beside_day(rel: &str) -> bool {
+    unread_record(rel)
+        || personal_machine(rel)
+        || rel == "work/sessions.json"
+        || dated(rel, "day/work-")
+}
+
 /// Saved records that do not participate in planning or picking a next task.
 fn planner_records(relative: &str) -> bool {
     matches!(relative, "work/evidence.jsonl" | "day/loops.json")
@@ -1701,7 +1712,8 @@ fn next_without_task(
 }
 
 pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
-    let (outcome, nudge) = next_step(ctx, &|_| false, true)?;
+    let also = |rel: &str| rel == "mail.yaml" || beside_day(rel);
+    let (outcome, nudge) = next_step(ctx, &also, true)?;
     if let Some(row) = nudge.and_then(|nudge| nudge.row) {
         let context = careerbrew_vault::transfer::Context::from_env().ok()?;
         if context

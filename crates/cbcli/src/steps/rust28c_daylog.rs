@@ -351,7 +351,7 @@ pub(super) fn save_log(
     wall: i64,
     day: Option<NaiveDate>,
 ) -> Option<Option<(Saved, ())>> {
-    save(ctx, wall, View::Log(day), &|_| false, |_| Some(()))
+    save(ctx, wall, View::Log(day), &super::beside_day, |_| Some(()))
 }
 
 enum View {

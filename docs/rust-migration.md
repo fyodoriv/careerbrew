@@ -219,6 +219,8 @@ never opens for them (`unread_record` in
 `crates/cbcli/src/steps/rust28c.rs`).
 A trace of Python's file reads over the used home shows them, for each goal
 kind, with and without a kept plan.
+`day next`, `day plan` and `day log` accept the same records and the session
+records, which they never open (`beside_day`).
 Before you add a file there, trace the reads again.
 
 An exit 2 counts as native, so seed a record for each id that a census case
