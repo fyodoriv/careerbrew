@@ -492,6 +492,9 @@ fn plain_goals(root: &Path) -> Option<()> {
             Some(Value::Object(goal)) if goal.is_empty() => Vec::new(),
             Some(goal) => vec![goal.clone()],
         },
+        // An empty text or mapping has no goals in Python either.
+        Some(Value::String(text)) if text.is_empty() => Vec::new(),
+        Some(Value::Object(map)) if map.is_empty() => Vec::new(),
         Some(queue) => queue.as_array()?.clone(),
     };
     for goal in &queue {
