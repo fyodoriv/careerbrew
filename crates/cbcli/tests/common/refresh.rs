@@ -145,7 +145,7 @@ pub fn run(h: &Home, args: &[&str], side: &Side, locked: bool) -> Observed {
             .output()
             .unwrap(),
         Side::Console => python(h, args)
-            .env("CAREERBREW_NATIVE_BIN", BIN)
+            .env("CAREERBREW_NATIVE_BIN", &h.console_bin)
             .output()
             .unwrap(),
         Side::Native => {
