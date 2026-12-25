@@ -251,6 +251,9 @@ seconds as `:00`.
 The first count on 25 December 2026 was 23 commands. That is above the limit
 of 15 in #2144, so they are split by area: `day` (#2165), `notify`, live status
 and focus (#2166), and `start` with the watcher (#2167).
+`notify check`, `notify list` and `work live status` now run in Rust there: a
+stamp may end in `Z`, and a saved standup dates the row review. `work focus`
+stays open in #2166.
 
 `learn list` and `signals` read a `CAREERBREW_NOW` with no zone as Python
 does: in the `timezone` setting, or else in the machine's zone.
