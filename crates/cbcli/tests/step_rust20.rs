@@ -875,11 +875,9 @@ fn cards_explain_queue_matches_python() {
                 cli: &[],
                 files,
             });
-            let got = common::observe(&home, args, &common::Side::Native);
+            let got = oracle::native_stop(&home, args, id);
             assert_eq!(got.code, Some(2), "{id}");
             assert!(got.stdout.is_empty() && got.events.is_empty(), "{id}");
-            // The records after this one keep their numbers.
-            oracle::next_case();
             continue;
         }
         refuses(
