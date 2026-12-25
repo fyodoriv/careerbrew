@@ -19,11 +19,12 @@ unset CAREERBREW_ALLOW_LOCAL_TESTS
 check() { # expected-exit command [cwd] [env assignment]
   local input got
   input=$(python3 -c 'import json,sys; print(json.dumps({"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":sys.argv[1]},"cwd":sys.argv[2]}))' "$2" "${3:-$CHECKOUT}")
+  # A file, not a pipe: a hook that allows without reading would break a pipe (exit 141).
+  printf '%s\n' "$input" > "$TMP/input.json"
   if [ -n "${4:-}" ]; then
-    # Not a pipe: a hook that allows without reading would break it (exit 141).
-    env "$4" bash "$SCRIPT" <<< "$input" >/dev/null 2>&1; got=$?
+    env "$4" bash "$SCRIPT" < "$TMP/input.json" >/dev/null 2>&1; got=$?
   else
-    bash "$SCRIPT" <<< "$input" >/dev/null 2>&1; got=$?
+    bash "$SCRIPT" < "$TMP/input.json" >/dev/null 2>&1; got=$?
   fi
   if [ "$got" != "$1" ]; then echo "FAIL: expected $1, got $got: $2 (cwd ${3:-checkout})"; FAIL=1; fi
 }
