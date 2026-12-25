@@ -415,7 +415,8 @@ fn play(flow: &Flow, side: &Side) -> Value {
             last = id.into();
         }
         let kept = shown(&args, &out, &home);
-        let mut row = vec![json!(got.status.code())];
+        // The exit code of `checkup` depends on the tools of the machine.
+        let mut row = vec![json!(got.status.code().filter(|_| args[0] != "checkup"))];
         row.push(match kept {
             Value::String(text) => json!(mask(&text, &home, &mut seen)),
             other => json!(mask(&other.to_string(), &home, &mut seen)),
