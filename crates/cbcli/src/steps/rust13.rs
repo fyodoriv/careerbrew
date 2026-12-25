@@ -443,6 +443,7 @@ fn feed_show(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     );
     out.push_str(&say_text(&format!("by source: {sources}"), terms));
     if !args.flag("show") {
+        args.accept(&["open", "personal", "triage", "source"]); // Counts only.
         out.push_str(&say_text(
             "titles: careerbrew work feed show --show [--open] [--triage act] (to your terminal)",
             terms,
@@ -450,6 +451,7 @@ fn feed_show(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         return done(out);
     }
     if !show {
+        args.accept(&["open", "personal", "triage", "source"]); // Counts only.
         out.push_str(&say_text(&format!("titles hidden: {HIDDEN}"), terms));
         return done(out);
     }
@@ -576,6 +578,7 @@ fn truthy_field(row: &serde_json::Value, key: &str) -> bool {
 /// `work feed open <id>`: one event and its original text, for the owner.
 fn open(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if !ctx.business_visibility()? {
+        args.accept(&["id"]); // No item is opened.
         return super::said(done(format!("hidden: {HIDDEN}\n"))?, terms, Said::One);
     }
     // Python cannot print stored text where stdout is not UTF-8.
@@ -3447,6 +3450,7 @@ fn work_promo(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             format!("level {level} not in {}", py::list_repr(&levels))
         }
     };
+    args.accept(&["show"]); // An error shows no document.
     cli_error(ctx, "work.promo", "laddererror", &message)
 }
 

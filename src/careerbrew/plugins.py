@@ -52,7 +52,7 @@ def policy_names_sink(policy: dict) -> bool:
 
 MANIFEST = "careerbrew-plugin.yaml"
 _NAME = re.compile(r"^[a-z][a-z0-9-]{1,39}$")
-RESOURCE_KINDS = ("ladders", "job_sources", "rules", "prompts", "skills", "evidence_sources", "knowledge", "rubrics", "commands", "proofs")
+RESOURCE_KINDS = ("ladders", "job_sources", "rules", "prompts", "skills", "evidence_sources", "knowledge", "rubrics", "commands", "proofs", "checks")
 
 
 class PluginError(RuntimeError):

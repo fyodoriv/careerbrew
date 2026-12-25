@@ -365,6 +365,7 @@ const OTHER_CHECKOUT: &str = "This `careerbrew` program was built from another c
 /// Serves the start, or None (nothing written) for `rust28a` to hand over.
 pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !super::super::rust18::same_repo() {
+        args.accept(&["no_refresh", "no_watch", "no_web"]); // Nothing starts.
         return Some(Outcome {
             stdout: format!("error: {OTHER_CHECKOUT}\n"),
             stderr: String::new(),
