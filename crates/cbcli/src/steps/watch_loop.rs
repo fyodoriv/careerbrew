@@ -2,9 +2,10 @@
 //! `careerbrew-native __day-watch`, which keeps the lock, the signals, the
 //! interval and the reload of Python's loop.
 //!
-//! One turn runs in Rust in a quiet home, including terms-only plugins,
-//! with no planned task or goal and no result today: the cycle is `rust29f_refresh`
-//! and no next step can be new there. Any other turn is one Python process
+//! One turn runs in Rust in a quiet home, including terms-only plugins:
+//! the cycle is `rust29f_refresh`. With a task, a goal or a result today,
+//! a later turn of the day also says the next step (`maybe_suggest`); the
+//! day's first turn stays Python. Any other turn is one Python process
 //! (`careerbrew.day.watch --turn`), and `logs/watcher.log` names its steps.
 //! The native turn refuses before its first write.
 use super::refresh::pop_up;
@@ -203,21 +204,41 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
     let store = vault.store();
     let examples = super::examples()?;
     let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
-    let results = root.join(format!("day/{today}.jsonl"));
-    if root.join("work/tasks.yaml").exists()
+    // With one of these, `next_step` can name a step.
+    let busy = root.join("work/tasks.yaml").exists()
         || root.join("goals.yaml").exists()
-        || std::fs::metadata(results).is_ok_and(|m| m.len() > 0)
-    {
-        return None;
-    }
+        || std::fs::metadata(root.join(format!("day/{today}.jsonl"))).is_ok_and(|m| m.len() > 0);
     // `_maybe_plan` reads the plan the day log saves. With a log but no
     // plan, Python builds one.
     let plan = root.join(format!("day/plan-{today}.json"));
-    if root.join(format!("day/log-{today}.md")).exists() && !plan.is_file() {
+    let logged = root.join(format!("day/log-{today}.md")).exists();
+    if logged && !plan.is_file() {
         return None;
     }
-    let extra = |rel: &str| watch_extra(&examples, rel);
-    let cycle = prepare_cycle(ctx, &vault, &examples, &extra)?;
+    // A later turn of the day writes no log, so goals and results change
+    // nothing the cycle saves.
+    let extra = |rel: &str| {
+        watch_extra(&examples, rel) || (logged && (rel == "goals.yaml" || results_file(rel)))
+    };
+    let suggestion = if busy {
+        // The day's first turn builds the log and a new plan: Python's.
+        let state = read_state(&store, root)?;
+        if !logged || get_pair(&state, "last_plan_day") != Some(&key(&today)) {
+            return None;
+        }
+        let next = crate::steps::rust28c::watch_suggestion(ctx, &extra)?;
+        next.map(|next| (next, ctx.say_terms()))
+    } else {
+        None
+    };
+    // Unreadable redaction terms: refuse before the first write.
+    let suggestion = match suggestion {
+        Some((next, terms)) => Some((next, terms?)),
+        None => None,
+    };
+    // A busy turn writes no day log, so its titles need no check for one;
+    // `watch_suggestion` already refused any other file.
+    let cycle = prepare_cycle(ctx, &vault, &examples, &extra, !busy)?;
     if let Err(step) = cycle.run(ctx, &store, &extra) {
         log(&format!(
             "watcher: the {step} step failed; the next turn tries again"
@@ -227,7 +248,42 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
     if maybe_plan(ctx, &store, &today, &plan).is_none() {
         log("watcher: the plan step failed; the next turn tries again");
     }
+    if let Some((next, terms)) = suggestion {
+        if maybe_suggest(root, &store, next, &terms).is_none() {
+            log("watcher: the suggest step failed; the next turn tries again");
+        }
+    }
     Some(0)
+}
+
+/// `day/<YYYY-MM-DD>.jsonl`: one day's results.
+fn results_file(rel: &str) -> bool {
+    rel.strip_prefix("day/")
+        .and_then(|name| name.strip_suffix(".jsonl"))
+        .is_some_and(|day| {
+            day.len() == 10 && chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").is_ok()
+        })
+}
+
+/// `watch._maybe_suggest`: keep and pop up a step only when it changes.
+fn maybe_suggest(
+    root: &Path,
+    store: &Store<'_>,
+    next: crate::steps::rust28c::Suggestion,
+    terms: &[String],
+) -> Option<()> {
+    let state = read_state(store, root)?;
+    if get_pair(&state, "last_suggestion") == Some(&key(&next.key)) {
+        return Some(());
+    }
+    update_state(store, root, vec![("last_suggestion", key(&next.key))])?;
+    if let Some(row) = next.row {
+        store
+            .append_jsonl(&root.join("day/suggestions.jsonl"), &[row])
+            .ok()?;
+    }
+    let notice = careerbrew_policy::outputs::redact(&next.notice, terms);
+    pop_up(&notice.chars().take(180).collect::<String>())
 }
 
 fn watch_extra(examples: &[(String, String)], rel: &str) -> bool {
@@ -240,6 +296,7 @@ fn prepare_cycle(
     vault: &careerbrew_vault::transfer::Context,
     examples: &[(String, String)],
     extra: &dyn Fn(&str) -> bool,
+    saves_log: bool,
 ) -> Option<refresh::Refresh> {
     if !crate::steps::rust18::same_repo() || !review_clock_ok() {
         return None;
@@ -248,7 +305,9 @@ fn prepare_cycle(
     // The owner's profile only adds redaction terms: no turn reads it
     // for what it writes. Any other edited file may change the turn.
     unedited(&store, &ctx.root, examples)?;
-    crate::steps::rust28c::prepare_save(ctx, extra)?;
+    if saves_log {
+        crate::steps::rust28c::prepare_save(ctx, extra)?;
+    }
     refresh::plan(ctx, &store, vault, false)
 }
 
@@ -259,7 +318,7 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let examples = super::examples()?;
     let extra = |rel: &str| watch_extra(&examples, rel);
-    let cycle = prepare_cycle(ctx, &vault, &examples, &extra)?;
+    let cycle = prepare_cycle(ctx, &vault, &examples, &extra, true)?;
     let (line, code) = match cycle.run(ctx, &vault.store(), &extra) {
         Ok(stats) => (
             format!(

@@ -100,8 +100,39 @@ def quiet_turns() -> dict[str, object]:
         }
 
 
+TASKS = "tasks:\n  - {id: T1, title: Write the synthetic note, estimate_hours: 1}\n"
+
+
+def busy_turn() -> dict[str, object]:
+    """A turn after the day's first one, with a task and a saved plan and log."""
+    with tempfile.TemporaryDirectory() as tmp:
+        data = Path(tmp) / "data"
+        data.mkdir()
+        (data / ".plaintext").touch()
+        env = {**os.environ, "CAREERBREW_HOME": str(data), "CAREERBREW_NOTIFY": "off", "CAREERBREW_NOW": NOW, "TZ": ZONE}
+
+        def py(*args: str) -> None:
+            subprocess.run([sys.executable, *args], env=env, cwd=ROOT, check=True, capture_output=True)
+
+        def turn() -> None:
+            py("-m", "careerbrew.day.watch", "--turn", "--interval=1")
+
+        py("-m", "careerbrew", "init")
+        py("-c", "from careerbrew.day import watch; watch.write_state(state='on')")
+        turn()
+        (data / "work" / "tasks.yaml").write_text(TASKS, encoding="utf-8")
+        log = data / "logs" / "events.jsonl"
+        log.write_text("")
+        turn()
+        events = [{k: v for k, v in json.loads(line).items() if k not in ("ts", "v", "cpu_ms", "rss_mb", "ms", "via")} for line in log.read_text().splitlines()]
+        state = json.loads((data / "day" / "watch.json").read_text())
+        rows = [json.loads(line) for line in (data / "day" / "suggestions.jsonl").read_text().splitlines()]
+        return {"tasks": TASKS, "events": events, "suggestion": state.get("last_suggestion"), "suggestions": rows}
+
+
 def main() -> None:
     turns = quiet_turns()
+    busy = busy_turn()
     with tempfile.TemporaryDirectory() as tmp:
         os.environ.update({"CAREERBREW_HOME": tmp, "CAREERBREW_NOTIFY": "off", "TZ": ZONE, "CAREERBREW_EVENTS": "off"})
         sys.path.insert(0, str(ROOT / "src"))
@@ -112,6 +143,7 @@ def main() -> None:
             "work_hours": work_hours(),
             "waits": {"base": 300, "added": added, "seconds": waits(300, added)},
             "quiet_turns": turns,
+            "busy_turn": busy,
         }
     OUT.write_text(json.dumps(record, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     print(f"wrote {OUT.relative_to(ROOT)}: {len(record['work_hours'])} work-hours answers, {len(added)} waits")

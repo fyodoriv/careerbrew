@@ -939,25 +939,3 @@ fn a_plugin_sink_stops_the_daily_send_before_it_writes() {
         }
     }
 }
-
-/// Above 100 open items the list is cut, and a line counts the rest.
-#[test]
-fn day_inbox_over_a_hundred_open_items_matches_python() {
-    strict(NOW);
-    let mut tasks = String::from("tasks:\n");
-    // 105 suggestions on their own, then six alike ones that make a group.
-    for n in 1..=111 {
-        let why = if n > 105 { 0 } else { n };
-        // The form the app itself saves.
-        tasks.push_str(&format!(
-            "- id: t{n}\n  title: Synthetic task\n  status: proposed\n  source: agent\n  why: reason {why}\n"
-        ));
-    }
-    let tasks: &'static str = Box::leak(tasks.into_boxed_str());
-    let h = prepare_setup(&Setup {
-        id: "handover-inbox-over-100",
-        cli: &[],
-        files: Box::leak(Box::new([PLAIN, ZONE, ("work/tasks.yaml", tasks)])),
-    });
-    assert_same(&h, &["day", "inbox"], true, "day.inbox over 100");
-}

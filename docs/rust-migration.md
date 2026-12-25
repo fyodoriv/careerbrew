@@ -4025,9 +4025,12 @@ Keep the 25 assertion sources for the full comparison.
 `day watch on` now starts `careerbrew-native __day-watch`. The loop keeps
 Python's lock, signals, interval rules and code reload, and it also stops
 cleanly on SIGINT. A turn runs in Rust in the homes the native start serves,
-with no planned task or goal and no result today. Any other turn is one
-`python -m careerbrew.day.watch --turn` process, and `logs/watcher.log`
-names its steps. The Monday-to-Friday rule stays as in Python (#819).
+Since #1835, a later turn of the day can also hold a task, a goal or results:
+when today's log and plan exist and the plan step already ran, the turn says
+Python's next step, keeps `last_suggestion` and logs task and gate steps in
+`day/suggestions.jsonl`. The day's first turn with one of these, and any other
+turn, is one `python -m careerbrew.day.watch --turn` process, and
+`logs/watcher.log` names its steps. The Monday-to-Friday rule stays as in Python (#819).
 That child keeps the watcher's lock, so a killed loop cannot leave two cycles
 running. A reload starts the binary on disk only when it answers
 `__day-watch --probe`. To go back to an older build, run
@@ -12821,8 +12824,6 @@ Imported meeting notes keep an empty signal even when the author writes that a p
 Groups, links and agent tasks are served, piped and on a terminal with no plugin.
 `--group <id>` shows one group.
 Not ported yet: a printed text of more than one line on a terminal, a team ranking file, and a task link with a port, a user name or brackets in its host.
-
-`day inbox` with more than 100 open items is native since #1835: it lists 100 groups and 100 other items, as Python does, and one line counts the rest.
 
 ## The work feed with stored events (#1730)
 

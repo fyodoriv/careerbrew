@@ -313,6 +313,55 @@ fn a_scripted_day_starts_python_at_most_once_a_turn() {
         .all(|argv| argv == "-m careerbrew.day.watch --turn --interval=1"));
 }
 
+/// A day's later turn with a task: no Python, and Python's next step.
+#[test]
+fn a_later_turn_with_a_task_suggests_it_without_python() {
+    let want = &record()["busy_turn"];
+    let home = Home::new();
+    home.turn();
+    home.write("work/tasks.yaml", want["tasks"].as_str().unwrap());
+    let before = home.events().len();
+    home.turn();
+    assert_eq!(home.python_starts(), Vec::<String>::new());
+    let events: Vec<Value> = home.events()[before..]
+        .iter()
+        .filter(|row| !row["event"].as_str().unwrap().starts_with("day.watch."))
+        .cloned()
+        .collect();
+    assert_eq!(serde_json::json!(events), want["events"]);
+    assert_eq!(home.state()["last_suggestion"], want["suggestion"]);
+    let rows = || -> Vec<Value> {
+        fs::read_to_string(home.data().join("day/suggestions.jsonl"))
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect()
+    };
+    assert_eq!(serde_json::json!(rows()), want["suggestions"]);
+    // The same step is not logged twice.
+    home.turn();
+    assert!(home.python_starts().is_empty());
+    assert_eq!(rows().len(), 1);
+}
+
+/// A goal or a result today also stays native on a later turn.
+#[test]
+fn a_later_turn_with_a_goal_or_a_result_stays_native() {
+    let goal = "queue:\n- {id: g, kind: learn, title: Study graphs, topics: [graphs], minutes_per_day: 90}\n";
+    let shipped = "{\"id\":\"commit:a\",\"at\":\"2026-12-03T09:00:00\",\"kind\":\"commit\",\"title\":\"synthetic change\",\"source\":\"git\",\"origin\":\"user\"}\n";
+    for (file, text, suggestion) in [
+        ("goals.yaml", goal, Value::Null),
+        ("day/2026-12-03.jsonl", shipped, Value::from("log:")),
+    ] {
+        let home = Home::new();
+        home.turn();
+        home.write(file, text);
+        home.turn();
+        assert_eq!(home.python_starts(), Vec::<String>::new(), "{file}");
+        assert_eq!(home.state()["last_suggestion"], suggestion, "{file}");
+    }
+}
+
 #[test]
 fn a_manual_cycle_runs_while_the_watcher_is_off() {
     let home = Home::new();
