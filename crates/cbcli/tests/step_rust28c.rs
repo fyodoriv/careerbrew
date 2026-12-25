@@ -104,6 +104,9 @@ fn broken_files_python_reads_are_refused() {
         ("machine-list", "machine.yaml", "[1]\n"),
         ("machine-number", "machine.yaml", "5\n"),
         ("tasks-list", "work/tasks.yaml", "[1]\n"),
+        ("tasks-empty", "work/tasks.yaml", "tasks:\n"),
+        ("tasks-number", "work/tasks.yaml", "tasks: 5\n"),
+        ("tasks-row", "work/tasks.yaml", "tasks: [5]\n"),
         ("evidence-row", "work/evidence.jsonl", "[1]\n"),
     ] {
         let files = [(".plaintext", ""), (rel, text)];
@@ -146,6 +149,33 @@ fn broken_records_behind_a_goal_are_refused() {
         for args in [&["work", "focus"][..], &["day", "pm-grade"]] {
             assert_refused(&home, args, id);
         }
+    }
+}
+
+/// The control for the refusals above: the same home with good records is
+/// served, with Python's answer.
+fn good_records_behind_a_goal_are_served() {
+    strict("2026-11-30T10:00:00");
+    let home = prepare_setup(&Setup {
+        id: "good-tutor",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "goals.yaml",
+                "queue: [{id: a, kind: job-search, title: t}]\n",
+            ),
+            ("out/reports/job-switch-2026-11-01.json", "{}"),
+            ("tutor/synced-solved.json", "{\"exercises\": [\"a\"]}"),
+            (
+                "tutor/exercise-attempts.jsonl",
+                "{\"exercise\": \"b\", \"score\": 1.0, \"correct\": true, \"seconds\": 60}\n",
+            ),
+            ("jobs/search.json", "{}"),
+        ],
+    });
+    for args in [&["work", "focus"][..], &["day", "pm-grade"]] {
+        assert!(assert_same(&home, args, true, "good-tutor"));
     }
 }
 
@@ -357,6 +387,7 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
     unreadable_session_records_are_refused();
     broken_files_python_reads_are_refused();
     broken_records_behind_a_goal_are_refused();
+    good_records_behind_a_goal_are_served();
     damaged_send_marks_stop_before_the_day_log_is_saved();
     damaged_shown_draft_stops_before_the_day_log_is_saved();
     send_stops_before_writing_when_a_lock_is_blocked();
