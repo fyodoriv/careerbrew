@@ -2729,15 +2729,16 @@ struct Refresh {
     maybe: usize,
 }
 
-fn merge_inbox(
+/// `inbox._merge` of `stored` with the `fresh` candidates, less the check
+/// of what is done elsewhere. None refuses what Python could order or
+/// update another way.
+fn merge_fresh(
     stored: Vec<Canon>,
     fresh: &[(String, Pairs)],
-    proposed: &[(String, Canon)],
-    signals: Option<&careerbrew_day::done_elsewhere::Signals>,
+    agent_tasks: bool,
     created: &str,
-    args: &Parsed,
-    (terms, show, view, utc): (&[String], bool, OpenView, chrono::DateTime<chrono::Utc>),
-) -> Option<Refresh> {
+    utc: chrono::DateTime<chrono::Utc>,
+) -> Option<Vec<Canon>> {
     use careerbrew_day::signals;
     let counts = signals::inbox_counts(&stored, None, utc).ok()?;
     let mut ordered = Vec::new();
@@ -2756,7 +2757,7 @@ fn merge_inbox(
         if status != "open" {
             // Prior decisions can reorder the fresh candidates, and mute
             // or spend the budget of the questions.
-            if (!proposed.is_empty() || asks) && careerbrew_day::signals::DECIDED.contains(&status)
+            if (agent_tasks || asks) && careerbrew_day::signals::DECIDED.contains(&status)
             {
                 return None;
             }
@@ -2787,6 +2788,19 @@ fn merge_inbox(
         }
         (items, _) = inbox::offer(&items, fields, id, created.to_owned()).ok()?;
     }
+    Some(items)
+}
+
+fn merge_inbox(
+    stored: Vec<Canon>,
+    fresh: &[(String, Pairs)],
+    proposed: &[(String, Canon)],
+    signals: Option<&careerbrew_day::done_elsewhere::Signals>,
+    created: &str,
+    args: &Parsed,
+    (terms, show, view, utc): (&[String], bool, OpenView, chrono::DateTime<chrono::Utc>),
+) -> Option<Refresh> {
+    let mut items = merge_fresh(stored, fresh, !proposed.is_empty(), created, utc)?;
     let (expired_now, maybe) = match signals {
         Some(signals) => complete_proposals(signals, &mut items, proposed, created)?,
         None => (0, 0),
@@ -3584,6 +3598,9 @@ fn feed_analyze(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .flatten()
         .or_else(|| cli_error(ctx, "work.feed", "oserror", "cannot write feed analysis"))
 }
+
+#[path = "rust13_watch.rs"]
+pub(super) mod watch;
 
 mod cycle {
     use super::super::rust14;

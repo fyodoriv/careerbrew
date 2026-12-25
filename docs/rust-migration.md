@@ -4070,6 +4070,30 @@ it names its checkout so the watcher can verify its snapshot inputs.
 Python can still start the loop if the checkout, native build or clock
 zone is unavailable.
 
+#### Watcher turns with tasks, goals or results (#1665)
+
+- **Hypothesis**: Running the task, goal and result steps in Rust removes the Python start from a turn in such a home.
+- **Measurement**: Python starts in 20 scripted turns for each input: `cargo test --locked -p careerbrew-cli --test watch_loop` (hosted CI).
+- **Success**: 0 Python starts for each of the 3 inputs, with the same files as the recorded Python answers.
+- **Pivot**: One of the 3 inputs needs a source with no native command: port the other two and keep that one on Python.
+- **Anchor**: [Fowler, Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html).
+
+A turn in a home with `work/tasks.yaml`, `goals.yaml` or results of today
+runs in Rust. It runs the same sources as the quiet cycle, then the inbox and
+the day log, the day's plan and the next step. `tests/oracles/day_watch_loop.py`
+records Python's answers for one home of each kind.
+
+One Python process still runs the whole turn, before the first write, when the
+home holds one of these:
+
+- stored evidence, work feed events or rules, connectors, projects,
+  notification records or signal resets;
+- a proposed task, or a task with a recorded impact;
+- a goal list with only passed dates;
+- any file the native day log or `day next` does not serve.
+
+`day watch once` still runs only the quiet cycle.
+
 #### Native promise add (#291, 2026-12-15)
 
 - **Hypothesis**: The native `work promise add` can write the new promise

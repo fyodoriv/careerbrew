@@ -266,6 +266,60 @@ fn two_quiet_turns_leave_what_python_leaves() {
     }
 }
 
+/// Twenty turns in a home with planned tasks, with a goal, and with results
+/// of today (#1665): no Python starts, and the first two turns leave what
+/// Python's two turns leave.
+#[test]
+fn twenty_turns_with_work_need_no_python() {
+    let record = record();
+    for name in ["tasks", "goals", "results"] {
+        let want = &record["work_turns"][name];
+        let home = Home::new();
+        let text = |value: &Value| value.as_str().unwrap().to_owned();
+        home.write(&text(&want["input"]["path"]), &text(&want["input"]["text"]));
+        let turn = || {
+            let out = home.run(&["__day-watch", "--interval=1", "--turns=1"]);
+            assert!(out.status.success(), "{name}: {out:?}");
+            let said = String::from_utf8(out.stdout).unwrap();
+            assert!(!said.contains("failed"), "{name}: {said}");
+        };
+        turn();
+        turn();
+        assert_eq!(home.python_starts(), Vec::<String>::new(), "{name}");
+        let events: Vec<Value> = home
+            .events()
+            .into_iter()
+            .filter(|row| !row["event"].as_str().unwrap().starts_with("day.watch."))
+            .collect();
+        assert_eq!(serde_json::json!(events), want["events"], "{name}");
+        let state = home.state();
+        for field in ["last_plan_day", "last_inbox", "last_suggestion"] {
+            assert_eq!(state[field], want["state"][field], "{name}: {field}");
+        }
+        assert_eq!(
+            state["last_cycle"]["added"], want["state"]["added"],
+            "{name}"
+        );
+        for file in want["files"].as_array().unwrap() {
+            let file = file.as_str().unwrap();
+            assert!(home.data().join(file).exists(), "{name}: missing {file}");
+        }
+        let saved = || {
+            for (file, content) in want["saved"].as_object().unwrap() {
+                let got = fs::read_to_string(home.data().join(file)).unwrap();
+                assert_eq!(got, content.as_str().unwrap(), "{name}: {file}");
+            }
+        };
+        saved();
+        for _ in 2..20 {
+            turn();
+        }
+        assert_eq!(home.python_starts(), Vec::<String>::new(), "{name}");
+        assert_eq!(home.cycles(), 20, "{name}");
+        saved();
+    }
+}
+
 #[test]
 fn a_scripted_day_starts_python_at_most_once_a_turn() {
     // A quiet home: no start in 20 turns.
@@ -293,9 +347,9 @@ fn a_scripted_day_starts_python_at_most_once_a_turn() {
     assert!(configured.python_starts().is_empty());
     assert_eq!(cycles(&configured), 20);
     assert_eq!(configured.state()["last_cycle"]["added"], 0);
-    // A home with a task list: one start a turn, and the log names the steps.
+    // A home with stored evidence: one start a turn, and the log names the steps.
     let busy = Home::new();
-    busy.write("work/tasks.yaml", "tasks: []\n");
+    busy.write("work/evidence.jsonl", "");
     let mut logged = 0;
     for turn in 1..=20 {
         let out = busy.run(&["__day-watch", "--interval=1", "--turns=1"]);
@@ -541,7 +595,7 @@ fn day_watch_on_starts_the_native_loop_once() {
 /// A home whose turns need Python, which waits while `hold` exists.
 fn held() -> Home {
     let home = Home::new();
-    home.write("work/tasks.yaml", "tasks: []\n");
+    home.write("work/evidence.jsonl", "");
     fs::write(home.dir.path().join("hold"), "").unwrap();
     home
 }
@@ -613,7 +667,7 @@ fn an_install_without_python_takes_a_binary_update() {
 #[test]
 fn a_turn_that_finds_no_python_says_so() {
     let home = Home::new();
-    home.write("work/tasks.yaml", "tasks: []\n");
+    home.write("work/evidence.jsonl", "");
     let log = home.dir.path().join("watcher.log");
     let mut cmd = home.command(&["__day-watch", "--interval=1"]);
     cmd.env("CAREERBREW_NATIVE_PYTHON", "none")
@@ -786,7 +840,7 @@ fn a_turn_over_its_limit_is_stopped_with_all_it_started() {
 #[test]
 fn a_full_disk_under_the_log_does_not_end_the_watcher() {
     let home = Home::new();
-    home.write("work/tasks.yaml", "tasks: []\n");
+    home.write("work/evidence.jsonl", "");
     let full = fs::OpenOptions::new()
         .write(true)
         .open("/dev/full")

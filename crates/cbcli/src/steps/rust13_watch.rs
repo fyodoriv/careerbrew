@@ -1,0 +1,257 @@
+//! `inbox.regenerate` for a watcher turn in a home with planned tasks,
+//! goals or results (#1665). It adds what `day inbox` leaves to Python in
+//! such a home: the task-done proposals and impact questions of today's
+//! results, and the goal rule of a saved goal list.
+//!
+//! `plan` reads and merges before any write; `write` merges again under the
+//! lock, as `_merge` does.
+use super::{
+    competency_questions, goal_item, inbox_items, merge_fresh, plain_or_absent, task_list, top_gap,
+    unmapped_task, Field,
+};
+use crate::steps::Ctx;
+use careerbrew_day::inbox::{self, cstr, ctext, Pairs};
+use careerbrew_vault::canon::Canon;
+use careerbrew_vault::store::Store;
+use serde_json::Value;
+use std::path::PathBuf;
+
+/// `inbox.SHIPPED`.
+const SHIPPED: [&str; 4] = ["commit", "pr", "github", "jira"];
+
+pub(in crate::steps) struct Inbox {
+    lock: PathBuf,
+    path: PathBuf,
+    fresh: Vec<(String, Pairs)>,
+}
+
+/// `inbox._full`.
+fn full(text: &str) -> String {
+    careerbrew_day::words(text)
+        .join(" ")
+        .chars()
+        .take(500)
+        .collect()
+}
+
+/// `inbox._words`.
+fn words(text: &str) -> std::collections::BTreeSet<String> {
+    text.to_lowercase()
+        .split(|c: char| !(c.is_ascii_lowercase() || c.is_ascii_digit()))
+        .filter(|w| w.len() >= 4)
+        .filter(|w| !["with", "from", "that", "this", "into", "feat", "fix", "chore"].contains(w))
+        .map(str::to_owned)
+        .collect()
+}
+
+fn item_id(kind: &str, of: &str) -> Option<String> {
+    let digest = careerbrew_vault::helpers::digest(&[ctext(kind), ctext(of)]).ok()?;
+    Some(format!("{kind}-{}", digest.get(..8)?))
+}
+
+fn item(id: String, kind: (&str, &str), text: String, why: Option<String>, data: Canon) -> Pairs {
+    let mut pairs = vec![
+        (ctext("id"), ctext(id)),
+        (ctext("type"), ctext(kind.0)),
+        (ctext("kind"), ctext(kind.1)),
+        (ctext("text"), ctext(text)),
+    ];
+    if let Some(why) = why {
+        pairs.push((ctext("why"), ctext(why)));
+    }
+    pairs.push((ctext("data"), data));
+    pairs
+}
+
+/// Whether the saved goals ask for a new goal: Some(true) with no goal
+/// saved, Some(false) while one is current. None refuses a passed goal
+/// list, whose proposal Python words.
+fn wants_goal(store: &Store<'_>, ctx: &Ctx, today: &str) -> Option<bool> {
+    let data = store
+        .read_yaml(&ctx.root.join("goals.yaml"), Canon::Null, false)
+        .ok()?;
+    let top = match &data {
+        Canon::Null => return Some(true),
+        Canon::Map(pairs) => pairs,
+        _ => return None,
+    };
+    let queue = match super::super::rust14::get(&data, "queue") {
+        Some(Canon::List(queue)) => queue.clone(),
+        None | Some(Canon::Null) => match top.iter().find(|(k, _)| *k == ctext("upcoming")) {
+            Some((_, goal @ Canon::Map(_))) => vec![goal.clone()],
+            None | Some((_, Canon::Null)) => Vec::new(),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    if queue.is_empty() {
+        return Some(true);
+    }
+    for goal in &queue {
+        match super::super::rust14::get(goal, "date") {
+            None | Some(Canon::Null) => return Some(false),
+            Some(Canon::Date(date)) if date.to_string().as_str() >= today => return Some(false),
+            Some(Canon::Str(date)) if date.is_empty() || date.as_str() >= today => {
+                return Some(false)
+            }
+            Some(Canon::Date(_) | Canon::Str(_)) => {}
+            _ => return None,
+        }
+    }
+    None
+}
+
+/// `inbox.candidates` in this home, merged once to refuse before any write.
+/// `keys`: every key `settings.yaml` may hold.
+pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Option<Inbox> {
+    let root = ctx.root.as_path();
+    let at = super::super::rust18::py_now(ctx)?;
+    let day = at.date_naive();
+    let today = day.to_string();
+    let path = root.join("day/inbox.json");
+    let lock = root.join("day/inbox.lock");
+    if !plain_or_absent(&lock) || !super::super::rust16::suggestion_rows(store, root)?.is_empty() {
+        return None;
+    }
+    let rows = careerbrew_day::results::load(root, day).ok()?;
+    let mut results = Vec::new();
+    for row in &rows {
+        let title = row["title"].as_str().unwrap_or("");
+        match &row["id"] {
+            Value::String(id) if !id.is_empty() && !title.trim().is_empty() => {
+                results.push((id.as_str(), row["kind"].as_str().unwrap_or(""), title));
+            }
+            // Python skips a row with no id or title.
+            Value::Null | Value::String(_) => {}
+            _ => return None,
+        }
+    }
+    let mut fresh: Vec<(String, Pairs)> = Vec::new();
+    let mut unmapped = Vec::new();
+    for task in task_list(store, &root.join("work/tasks.yaml"), true)? {
+        let task = Canon::Map(task);
+        let status = match super::super::rust14::get(&task, "status") {
+            None => "open",
+            Some(_) => cstr(&task, "status")?,
+        };
+        // A proposed task, or a recorded impact, changes what Python asks.
+        if status == "proposed" || super::super::rust14::get(&task, "measured_impact").is_some() {
+            return None;
+        }
+        if status != "open" {
+            continue;
+        }
+        let tid = cstr(&task, "id")?;
+        let title = cstr(&task, "title")?;
+        let wanted = words(title);
+        let shipped = results
+            .iter()
+            .filter(|(_, kind, _)| SHIPPED.contains(kind) || *kind == "note")
+            .find(|(_, _, row)| {
+                row.contains(tid)
+                    || (!wanted.is_empty()
+                        && wanted.intersection(&words(row)).count() as f64 / wanted.len() as f64
+                            >= 0.6)
+            });
+        if let Some((_, _, row)) = shipped {
+            let id = item_id("task-done", tid)?;
+            let text = format!(
+                "Mark {tid} done: matching work shipped today ({})",
+                full(row)
+            );
+            let why = format!(
+                "today you shipped \"{}\", which matches task {tid} ({})",
+                full(row),
+                full(title)
+            );
+            let data = Canon::Map(vec![
+                (ctext("task"), ctext(tid)),
+                (ctext("title"), ctext(full(title))),
+            ]);
+            let kind = ("proposal", "task-done");
+            fresh.push((id.clone(), item(id, kind, text, Some(why), data)));
+        }
+        if unmapped_task(&task)? {
+            let source = match super::super::rust14::get(&task, "source") {
+                None | Some(Canon::Null) => "user",
+                Some(Canon::Str(s)) if s.is_empty() => "user",
+                Some(Canon::Str(s)) => s,
+                Some(_) => return None,
+            };
+            unmapped.push((tid.to_owned(), title.to_owned(), source.to_owned()));
+        }
+    }
+    if wants_goal(store, ctx, &today)? {
+        if let Some(gap) = top_gap(ctx, &at, keys, None)? {
+            let mut when = day;
+            for _ in 0..90 {
+                when = when.succ_opt()?;
+            }
+            let (id, text, why, data) = goal_item(gap, when.to_string())?;
+            let kind = ("proposal", "goal");
+            fresh.push((id.clone(), item(id, kind, text, Some(why), data)));
+        }
+    }
+    for (row, kind, title) in &results {
+        if !["pr", "github", "jira"].contains(kind) {
+            continue;
+        }
+        let id = item_id("impact", row)?;
+        let text = format!(
+            "What was the impact of: {}? (a number if you have one)",
+            full(title)
+        );
+        let data = Canon::Map(vec![
+            (
+                ctext("title"),
+                ctext(title.chars().take(200).collect::<String>()),
+            ),
+            (ctext("source"), ctext(*kind)),
+        ]);
+        let item = item(id.clone(), ("question", "impact"), text, None, data);
+        fresh.push((id, item));
+    }
+    fresh.extend(competency_questions(ctx, &unmapped)?);
+    let inbox = Inbox { lock, path, fresh };
+    inbox.merged(ctx, store)?;
+    Some(inbox)
+}
+
+impl Inbox {
+    fn merged(&self, ctx: &Ctx, store: &Store<'_>) -> Option<Vec<Canon>> {
+        let at = super::super::rust18::py_now(ctx)?;
+        let (_, stored) = inbox_items(store, &self.path)?;
+        let created = careerbrew_career::when::iso_seconds(&at);
+        merge_fresh(stored, &self.fresh, false, &created, at.to_utc())
+    }
+
+    /// The open (proposals, questions) after the write.
+    pub(in crate::steps) fn write(&self, ctx: &Ctx, store: &Store<'_>) -> Option<(usize, usize)> {
+        let items = careerbrew_vault::lock::with_exact_lock(&self.lock, || {
+            let items = self.merged(ctx, store)?;
+            let body = inbox::inbox_json(&items).ok()?;
+            store.write_text(&self.path, &body).ok()?;
+            Some(items)
+        })
+        .ok()
+        .flatten()?;
+        let open = |kind: &str| {
+            items
+                .iter()
+                .filter(|i| {
+                    cstr(i, "status") == Some("open") && cstr(i, "type") == Some(kind)
+                })
+                .count()
+        };
+        let (proposals, questions) = (open("proposal"), open("question"));
+        super::emit(
+            ctx,
+            "day.inbox",
+            &[
+                ("items", Field::Int(proposals + questions)),
+                ("status", Field::Id("ok")),
+            ],
+        );
+        Some((proposals, questions))
+    }
+}

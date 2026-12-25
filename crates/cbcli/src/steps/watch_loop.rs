@@ -4,7 +4,9 @@
 //!
 //! One turn runs in Rust in a quiet home, including terms-only plugins,
 //! with no planned task or goal and no result today: the cycle is `rust29f_refresh`
-//! and no next step can be new there. Any other turn is one Python process
+//! and no next step can be new there. A home with planned tasks, goals or
+//! results runs in Rust too (`work_turn`, #1665): the cycle, the day's plan
+//! and the next step. Any other turn is one Python process
 //! (`careerbrew.day.watch --turn`), and `logs/watcher.log` names its steps.
 //! The native turn refuses before its first write.
 use super::refresh::pop_up;
@@ -208,7 +210,7 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
         || root.join("goals.yaml").exists()
         || std::fs::metadata(results).is_ok_and(|m| m.len() > 0)
     {
-        return None;
+        return work_turn(ctx, &vault, &examples, &today);
     }
     // `_maybe_plan` reads the plan the day log saves. With a log but no
     // plan, Python builds one.
@@ -228,6 +230,115 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
         log("watcher: the plan step failed; the next turn tries again");
     }
     Some(0)
+}
+
+/// `watch.turn` in a home with planned tasks, goals or results (#1665).
+/// None before any write, as `native_turn`.
+fn work_turn(
+    ctx: &Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+    examples: &[(String, String)],
+    today: &str,
+) -> Option<u64> {
+    if !crate::steps::rust18::same_repo() || !review_clock_ok() {
+        return None;
+    }
+    let root = ctx.root.as_path();
+    let store = vault.store();
+    unedited(&store, root, examples)?;
+    let extra = |rel: &str| watch_extra(examples, rel);
+    let terms = ctx.say_terms()?;
+    let cycle = refresh::plan_work(ctx, &store, vault, &extra)?;
+    // Every refusal of the plan and the next step comes before the first
+    // write.
+    let planned = get_pair(&read_state(&store, root)?, "last_plan_day") == Some(&key(today));
+    if !planned {
+        crate::steps::rust28c::task_plan_with(ctx, None, &extra)?;
+    }
+    crate::steps::rust28c::next_step(ctx, &extra, false)?;
+    if let Err(step) = cycle.run(ctx, &store, &extra) {
+        log(&format!(
+            "watcher: the {step} step failed; the next turn tries again"
+        ));
+        return Some(0);
+    }
+    if !planned && plan_work(ctx, &store, today, &extra).is_none() {
+        log("watcher: the plan step failed; the next turn tries again");
+    }
+    if suggest(ctx, &store, &extra, &terms).is_none() {
+        log("watcher: the suggest step failed; the next turn tries again");
+    }
+    Some(0)
+}
+
+/// `watch._maybe_plan` where no plan is saved by the cycle: `planner.build`,
+/// then the notice.
+fn plan_work(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    today: &str,
+    extra: &dyn Fn(&str) -> bool,
+) -> Option<()> {
+    let root = ctx.root.as_path();
+    let built = crate::steps::rust28c::task_plan_with(ctx, None, extra)?;
+    let path = root.join(format!("day/plan-{today}.json"));
+    let record = careerbrew_projects::checks::add_to_plan(built.record, root, today)?;
+    {
+        let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
+        let saved = store.read_json(&path, Canon::Null, false).ok()?;
+        let checks = |plan: &Canon| crate::steps::rust28a::field(plan, "recurring_checks").cloned();
+        if saved == Canon::Null
+            || !careerbrew_day::planner::same_plan(&saved, &record)?
+            || checks(&saved) != checks(&record)
+        {
+            store.write_json(&path, &record).ok()?;
+        }
+    }
+    maybe_plan(ctx, store, today, &path)
+}
+
+/// `watch._maybe_suggest`: a changed next step is kept and said once.
+fn suggest(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    extra: &dyn Fn(&str) -> bool,
+    terms: &[String],
+) -> Option<()> {
+    let root = ctx.root.as_path();
+    let (_, nudge) = crate::steps::rust28c::next_step(ctx, extra, true)?;
+    let Some(nudge) = nudge else {
+        return Some(());
+    };
+    let found = match nudge.kind {
+        "gate" => format!(
+            "gate:{}",
+            careerbrew_vault::helpers::digest(&[key(&nudge.task)]).ok()?
+        ),
+        kind => format!("{kind}:{}", nudge.task),
+    };
+    let state = read_state(store, root)?;
+    if get_pair(&state, "last_suggestion") == Some(&key(&found)) {
+        return Some(());
+    }
+    update_state(store, root, vec![("last_suggestion", key(&found))])?;
+    if let Some(row) = nudge.row {
+        store
+            .append_jsonl(&root.join("day/suggestions.jsonl"), &[row])
+            .ok()?;
+    }
+    let said = if nudge.kind == "gate" {
+        "Next: close the open prep gate in today's plan.".to_owned()
+    } else if nudge.title.is_empty() {
+        format!("Next: \u{2014} {}", nudge.text)
+    } else {
+        format!("Next: {} \u{2014} {}", nudge.title, nudge.text)
+    };
+    let said: String = crate::steps::say_text(&said, terms)
+        .trim_end_matches('\n')
+        .chars()
+        .take(180)
+        .collect();
+    pop_up(&said)
 }
 
 fn watch_extra(examples: &[(String, String)], rel: &str) -> bool {
