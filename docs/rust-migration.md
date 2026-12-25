@@ -13077,7 +13077,9 @@ Not ported yet: a printed text of more than one line on a terminal, a team ranki
 `day inbox` with more than 100 open items is native since #1835: it lists 100 groups and 100 other items, as Python does, and one line counts the rest.
 
 `day inbox` in normal use is native since #1835: results of today, a home Jira source, three dismissed feed asks from one place, proposed project sources and muted questions.
-It hands a home to Python when a saved value has another type, when a Jira summary is null, and when evidence or the feed shows an assigned ticket of a home Jira source as done.
+It hands a home to Python when a saved value has another type, when a Jira summary is null, and when evidence or the feed names an assigned ticket of a home or plugin Jira source.
+The ticket key is matched as it is, so a project such as `SHA` is not read as a standard.
+The inbox reads and checks its files before the Jira request.
 A feed event with a stored agent review is native too (#2154).
 The reasons are the `day.inbox` rows of `config/handover-ledger.csv`.
 
