@@ -65,3 +65,27 @@ fn day_commands_run_natively_in_a_seeded_home() {
         assert_same(&home(), args, true, &args.join(" "));
     }
 }
+
+/// Python reads a text estimate as its number, or as 1 hour when it cannot
+/// use it (#2047).
+const TEXT_ESTIMATES: Setup = Setup {
+    id: "text-estimates",
+    cli: &[],
+    files: &[
+        (".plaintext", ""),
+        ("settings.yaml", "timezone: Etc/UTC\n"),
+        (
+            "work/tasks.yaml",
+            "tasks:\n- {id: t001, title: Synthetic number, estimate_h: '2.5'}\n- {id: t002, title: Synthetic spaces, estimate_h: ' 3 '}\n- {id: t003, title: Synthetic word, estimate_h: soon}\n- {id: t004, title: Synthetic large, estimate_h: '200'}\n- {id: t005, title: Synthetic nan, estimate_h: 'nan'}\n- {id: t006, title: Synthetic empty, estimate_h: ''}\n",
+        ),
+    ],
+};
+
+#[test]
+fn day_plan_reads_a_text_estimate_as_python_does() {
+    strict(NOW);
+    for args in [&["day", "plan"][..], &["day", "next"]] {
+        let home = prepare_setup(&TEXT_ESTIMATES);
+        assert_same(&home, args, true, &args.join(" "));
+    }
+}

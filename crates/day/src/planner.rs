@@ -480,6 +480,23 @@ fn number(value: Option<&Value>, default: f64) -> Option<f64> {
     }
 }
 
+/// `priorities.estimate` of a saved text: `float(text)`, or 1 hour for a
+/// text that is no number or is out of range. None where Rust and Python
+/// read a text differently: `_` between digits, other alphabets' digits and
+/// control characters.
+fn text_estimate(text: &str) -> Option<f64> {
+    let plain = |c: char| c.is_ascii_graphic() || " \t\r\n".contains(c);
+    if text.contains('_') || !text.chars().all(plain) {
+        return None;
+    }
+    let hours = text.trim().parse::<f64>().unwrap_or(1.0);
+    Some(if hours > 0.0 && hours <= MAX_HOURS {
+        hours
+    } else {
+        1.0
+    })
+}
+
 fn due_shape(text: &str) -> bool {
     let b = text.as_bytes();
     b.len() == 10
@@ -531,6 +548,7 @@ pub fn tasks_from_rows(rows: &[Value]) -> Option<Vec<Task>> {
                     1.0
                 }
             }
+            Some(Value::String(text)) => text_estimate(text)?,
             Some(_) => return None,
         };
         let due = match obj.get("due") {
