@@ -255,8 +255,11 @@ fn list(ctx: &Ctx) -> Option<Outcome> {
             }
         }
     }
-    if !names.is_empty() && !(clock_ok() && key_present()) {
-        return None;
+    if !names.is_empty() {
+        super::rust24::pin_zoneless_clock(root)?;
+        if !(clock_ok() && key_present()) {
+            return None;
+        }
     }
     if !names.iter().all(|name| project_ok(root, name)) {
         return None;

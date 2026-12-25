@@ -1084,11 +1084,11 @@ backup.restore,used,native,handled
 backup.verify,used,native,handled
 cards.add,used,native,handled
 cards.explain-queue,used,native,handled
-cards.grade,used,python,exit-64
+cards.grade,used,native,handled
 cards.next,used,native,handled
 cards.public-check,used,native,handled
 cards.publish,used,native,handled
-cards.review,used,python,exit-64
+cards.review,used,native,handled
 cards.stats,used,native,handled
 cards.unsuspend,used,native,handled
 career.gain.add,used,native,handled
@@ -1144,7 +1144,7 @@ day.update,used,python,exit-64
 day.watch,used,native,handled
 day.wrap,used,native,handled
 draft.check,used,native,handled
-draft.fit,used,python,exit-64
+draft.fit,used,native,handled
 draft.judge,used,native,handled
 draft.replace,used,native,handled
 draft.route,used,native,handled
@@ -1194,7 +1194,7 @@ ladder.levels,used,native,handled
 ladder.list,used,native,handled
 learn.answer,used,native,handled
 learn.concepts,used,native,handled
-learn.list,used,python,exit-64
+learn.list,used,native,handled
 learn.next,used,native,handled
 learn.note,used,native,handled
 learn.replay.check,used,native,handled
@@ -1253,7 +1253,7 @@ review,used,native,handled
 secret.set,used,native,handled
 serve,used,python,python-exec
 settings.team,used,native,handled
-signals,used,python,exit-64
+signals,used,native,handled
 start,used,python,python-exec
 sync.export,used,native,handled
 sync.import,used,native,handled
@@ -1286,12 +1286,12 @@ work.feed.links,used,native,handled
 work.feed.mark,used,native,handled
 work.feed.open,used,native,handled
 work.feed.pending,used,native,handled
-work.feed.pull,used,python,exit-64
+work.feed.pull,used,native,handled
 work.feed.research,used,native,handled
 work.feed.retriage,used,native,handled
 work.feed.rules,used,native,handled
 work.feed.show,used,native,handled
-work.feed.transcript,used,python,exit-64
+work.feed.transcript,used,native,handled
 work.focus,used,python,exit-64
 work.gaps,used,native,handled
 work.growth,used,native,handled
@@ -1299,7 +1299,7 @@ work.impact,used,native,handled
 work.linkedin,used,native,handled
 work.live.cycle,used,native,handled
 work.live.start,used,native,handled
-work.live.status,used,python,exit-64
+work.live.status,used,native,handled
 work.live.stop,used,native,handled
 work.note,used,native,handled
 work.plan,used,native,handled
@@ -1344,7 +1344,7 @@ work.proofs.correct,used,native,handled
 work.proofs.import,used,native,handled
 work.proofs.list,used,native,handled
 work.proofs.retire,used,native,handled
-work.proofs.save,used,python,exit-64
+work.proofs.save,used,native,handled
 work.proofs.view,used,native,handled
 work.review-ask,used,native,handled
 work.session.ask,used,native,handled

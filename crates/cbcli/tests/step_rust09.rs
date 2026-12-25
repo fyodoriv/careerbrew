@@ -813,6 +813,8 @@ fn work_feed_pull_matches_python_with_no_sources() {
         true,
         "work.feed.pull: empty sources"
     ));
+    // Python reads only the kinds with a feed reader, so a git source is no
+    // connector (#1995).
     let listed = empty_home(
         "feed-pull-listed",
         &[
@@ -823,13 +825,25 @@ fn work_feed_pull_matches_python_with_no_sources() {
             ),
         ],
     );
-    assert!(!check(
+    assert!(check(
         &listed,
         &["work", "feed", "pull"],
-        false,
-        "work.feed.pull: a listed source refused"
+        true,
+        "work.feed.pull: a source with no feed reader"
     ));
-    assert_refused_unwritten(&listed, &["work", "feed", "pull"], "a listed source");
+    // A connector with no token reference needs Python's message.
+    let reader = empty_home(
+        "feed-pull-reader",
+        &[
+            (".plaintext", ""),
+            ("work/sources.yaml", "sources: [{kind: slack}]\n"),
+        ],
+    );
+    assert_refused_unwritten(
+        &reader,
+        &["work", "feed", "pull"],
+        "a connector with no token",
+    );
     let connectors = empty_home(
         "feed-pull-connectors",
         &[
