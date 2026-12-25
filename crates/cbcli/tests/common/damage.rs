@@ -660,6 +660,20 @@ fn source(home: &Home, path: &Path) -> (Option<String>, bool) {
     }
 }
 
+/// `day.pm-grade` and `day.send` share the code and the files of `work.focus`,
+/// which takes every copy. They take 1 copy in 8.
+fn thinned(command: &str, file: &str, damage: &str) -> bool {
+    matches!(command, "day.pm-grade" | "day.send")
+        && !fnv(&format!("{file}\n{damage}")).is_multiple_of(8)
+}
+
+/// FNV-1a: the same copies on every run, also when a file is added.
+fn fnv(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
 /// The share of the copies this run takes.
 fn shard() -> (usize, usize) {
     let text = std::env::var("BROKEN_INPUTS_SHARD").unwrap_or_else(|_| SHARD.to_owned());
@@ -708,6 +722,7 @@ pub fn run(
             work.push((rel.clone(), label, damage, seal));
         }
     }
+    work.retain(|(rel, label, ..)| !thinned(case.name, &rel.display().to_string(), label));
     if case.name == "checkup" && work.len() > CHECKUP_COPIES {
         let step = work.len() / CHECKUP_COPIES;
         work = work

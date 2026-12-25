@@ -1,1 +1,155 @@
 command,file,damage,outcome,issue
+cards.grade,records/tutor/card-state.json,absent,py=0 rust=0 files[records/tutor/card-state.json],#2118
+cards.grade,records/tutor/card-state.json,empty map,py=0 rust=0 files[records/tutor/card-state.json],#2118
+cards.grade,records/tutor/card-state.json,mine-085dc80f98: missing,py=0 rust=0 files[records/tutor/card-state.json],#2118
+cards.grade,records/tutor/card-state.json,null,py=0 rust=0 files[records/tutor/card-state.json],#2118
+cards.review,records/tutor/card-reviews.jsonl,at: second 60,py=2 rust=0 output+events,#2118
+checkup,-,none,py=1 rust=1 output+files[records/checkup.json],#2122
+day.pm-grade,records/day/calendars.yaml,calendars[0].me: huge number,py=1 rust=0 output+events+files[records/day/log-2026-12-03.md;records/day/pm-shown-2026-12-03.json],#2121
+day.pm-grade,records/day/log-2026-12-03.md,not UTF-8,py=2 rust=2 output+events,#2121
+day.pm-grade,records/day/work-2026-11-19.json,a folder,py=1 rust=0 output+events+files[records/day/pm-shown-2026-12-03.json],#2121
+day.pm-grade,records/day/work-2026-11-20.json,a folder,py=1 rust=0 output+events+files[records/day/pm-shown-2026-12-03.json],#2121
+day.pm-grade,records/day/work-2026-11-28.json,a folder,py=1 rust=0 output+events+files[records/day/pm-shown-2026-12-03.json],#2121
+day.pm-grade,records/goals.yaml,long_term: zero,py=1 rust=0 output+events+files[records/day/log-2026-12-03.md;records/day/pm-shown-2026-12-03.json],#2121
+day.pm-grade,records/work/evidence.jsonl,at: zero,py=1 rust=0 output+events+files[records/day/log-2026-12-03.md;records/day/pm-shown-2026-12-03.json],#2121
+day.pm-grade,records/work/evidence.jsonl,tags: zero,py=1 rust=0 output+events+files[records/day/log-2026-12-03.md;records/day/pm-shown-2026-12-03.json],#2121
+day.pm-grade,records/work/evidence.jsonl,title: empty list,py=1 rust=0 output+events+files[records/day/log-2026-12-03.md;records/day/pm-shown-2026-12-03.json],#2121
+day.pm-grade,records/work/projects.yaml,projects.alpha.sources: false,py=1 rust=0 output+events+files[records/day/log-2026-12-03.md;records/day/pm-shown-2026-12-03.json],#2121
+day.pm-grade,records/work/projects.yaml,projects.alpha.sources: number,py=1 rust=0 output+events+files[records/day/log-2026-12-03.md;records/day/pm-shown-2026-12-03.json],#2121
+day.pm-grade,records/work/projects.yaml,projects.promise-aaaa1111.promise: huge number,py=1 rust=0 output+events+files[records/day/pm-shown-2026-12-03.json],#2121
+day.pm-grade,records/work/projects.yaml,projects.promise-aaaa1111.promise: list in place of a map,py=1 rust=0 output+events+files[records/day/pm-shown-2026-12-03.json],#2121
+day.pm-grade,records/work/tasks.yaml,tasks[0].links[0]: huge number,py=1 rust=0 output+events+files[records/day/log-2026-12-03.md;records/day/pm-shown-2026-12-03.json],#2121
+day.pm-grade,records/work/tasks.yaml,tasks[0].links[0]: list in place of a map,py=1 rust=0 output+events+files[records/day/log-2026-12-03.md;records/day/pm-shown-2026-12-03.json],#2121
+day.send,records/day/calendars.yaml,calendars[0].me: huge number,py=1 rust=0 output+events+files[records/day/log-2026-12-03.md;records/day/pm-shown-2026-12-03.json],#2121
+day.send,records/day/work-2026-11-19.json,a folder,py=1 rust=0 output+events+files[records/day/pm-shown-2026-12-03.json],#2121
+day.send,records/day/work-2026-11-20.json,a folder,py=1 rust=0 output+events+files[records/day/pm-shown-2026-12-03.json],#2121
+day.send,records/day/work-2026-11-28.json,a folder,py=1 rust=0 output+events+files[records/day/pm-shown-2026-12-03.json],#2121
+day.send,records/goals.yaml,long_term: zero,py=1 rust=0 output+events+files[records/day/log-2026-12-03.md;records/day/pm-shown-2026-12-03.json],#2121
+day.send,records/work/evidence.jsonl,at: zero,py=1 rust=0 output+events+files[records/day/log-2026-12-03.md;records/day/pm-shown-2026-12-03.json],#2121
+day.send,records/work/evidence.jsonl,tags: zero,py=1 rust=0 output+events+files[records/day/log-2026-12-03.md;records/day/pm-shown-2026-12-03.json],#2121
+day.send,records/work/evidence.jsonl,title: empty list,py=1 rust=0 output+events+files[records/day/log-2026-12-03.md;records/day/pm-shown-2026-12-03.json],#2121
+day.send,records/work/projects.yaml,projects.alpha.sources: false,py=1 rust=0 output+events+files[records/day/log-2026-12-03.md;records/day/pm-shown-2026-12-03.json],#2121
+day.send,records/work/projects.yaml,projects.alpha.sources: number,py=1 rust=0 output+events+files[records/day/log-2026-12-03.md;records/day/pm-shown-2026-12-03.json],#2121
+day.send,records/work/projects.yaml,projects.promise-aaaa1111.promise: huge number,py=1 rust=0 output+events+files[records/day/pm-shown-2026-12-03.json],#2121
+day.send,records/work/projects.yaml,projects.promise-aaaa1111.promise: list in place of a map,py=1 rust=0 output+events+files[records/day/pm-shown-2026-12-03.json],#2121
+day.send,records/work/tasks.yaml,tasks[0].links[0]: huge number,py=1 rust=0 output+events+files[records/day/log-2026-12-03.md;records/day/pm-shown-2026-12-03.json],#2121
+day.send,records/work/tasks.yaml,tasks[0].links[0]: list in place of a map,py=1 rust=0 output+events+files[records/day/log-2026-12-03.md;records/day/pm-shown-2026-12-03.json],#2121
+day.watch,records/day/watch.json,version: empty list,py=1 rust=0 output+events,#2119
+day.watch,records/day/watch.json,version: empty map,py=1 rust=0 output+events,#2119
+day.watch,records/day/watch.json,version: null,py=1 rust=0 output+events,#2119
+day.watch,records/day/watch.json,version: text,py=2 rust=0 output+events,#2119
+indie.run,records/indie/measures.jsonl,a map,py=2 rust=0 output+events,#2120
+indie.run,records/indie/measures.jsonl,bet: empty list,py=1 rust=0 output+events,#2120
+indie.run,records/indie/measures.jsonl,bet: empty map,py=1 rust=0 output+events,#2120
+indie.run,records/indie/measures.jsonl,bet: missing,py=2 rust=0 output+events,#2120
+indie.run,records/indie/measures.jsonl,empty map,py=2 rust=0 output+events,#2120
+learn.list,records/learn/alpha/concepts.yaml,folder with no read permission,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/manifest.json,folder with no read permission,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-meta.json,a list,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-meta.json,a number,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-meta.json,a text,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-reviews.jsonl,a list,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-reviews.jsonl,a map,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-reviews.jsonl,a number,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-reviews.jsonl,a text,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-reviews.jsonl,null,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,a list,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,a map,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,a number,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,a text,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/decks/concepts.yaml,a list,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/decks/concepts.yaml,a number,py=1 rust=0 output+events,#2086
+learn.list,records/learn/alpha/srs/decks/concepts.yaml,a text,py=1 rust=0 output+events,#2086
+learn.list,records/learn/alpha/srs/decks/concepts.yaml,cards: false,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/decks/concepts.yaml,cards: huge number,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/decks/concepts.yaml,cards: map in place of a list,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/decks/concepts.yaml,cards: null,py=1 rust=0 output+events,#2086
+learn.list,records/learn/alpha/srs/decks/concepts.yaml,cards: number,py=1 rust=0 output+events,#2086
+learn.list,records/learn/alpha/srs/decks/concepts.yaml,cards: text,py=1 rust=0 output+events,#2086
+learn.list,records/learn/alpha/srs/decks/concepts.yaml,cards: zero,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/decks/concepts.yaml,cards[0].id: missing,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/decks/concepts.yaml,cards[0].topic: empty list,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/decks/concepts.yaml,cards[0].topic: empty map,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/decks/concepts.yaml,cards[0].topic: missing,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/decks/concepts.yaml,cards[0]: empty list,py=1 rust=101 output+events,#2116
+learn.list,records/learn/alpha/srs/decks/concepts.yaml,cards[0]: empty map,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/decks/concepts.yaml,cards[0]: false,py=1 rust=101 output+events,#2116
+learn.list,records/learn/alpha/srs/decks/concepts.yaml,cards[0]: huge number,py=1 rust=101 output+events,#2116
+learn.list,records/learn/alpha/srs/decks/concepts.yaml,cards[0]: list in place of a map,py=1 rust=101 output+events,#2116
+learn.list,records/learn/alpha/srs/decks/concepts.yaml,cards[0]: null,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/decks/concepts.yaml,cards[0]: number,py=1 rust=101 output+events,#2116
+learn.list,records/learn/alpha/srs/decks/concepts.yaml,cards[0]: text,py=1 rust=101 output+events,#2086
+learn.list,records/learn/alpha/srs/decks/concepts.yaml,cards[0]: zero,py=1 rust=101 output+events,#2116
+learn.list,records/learn/alpha/srs/decks/concepts.yaml,duplicate key,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/decks/concepts.yaml,huge number,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/decks/concepts.yaml,list in place of a map,py=1 rust=0 output+events,#2086
+learn.list,records/learn/alpha/srs/decks/concepts.yaml,number,py=1 rust=0 output+events,#2086
+learn.list,records/learn/alpha/srs/decks/concepts.yaml,text,py=1 rust=0 output+events,#2086
+work.feed.pull,records/plugins.lock.json,a folder,py=1 rust=2 output+events,#2117
+work.feed.pull,records/plugins.lock.json,a list,py=1 rust=2 output+events,#2117
+work.feed.pull,records/plugins.lock.json,a map,py=1 rust=2 output+events,#2117
+work.feed.pull,records/plugins.lock.json,a number,py=1 rust=2 output+events,#2117
+work.feed.pull,records/plugins.lock.json,a text,py=1 rust=2 output+events,#2117
+work.feed.pull,records/plugins.lock.json,empty,py=1 rust=2 output+events,#2117
+work.feed.pull,records/plugins.lock.json,not JSON or YAML,py=1 rust=2 output+events,#2117
+work.feed.pull,records/plugins.lock.json,not UTF-8,py=1 rust=2 output+events,#2117
+work.feed.pull,records/plugins.lock.json,null,py=1 rust=2 output+events,#2117
+work.feed.pull,records/plugins.lock.json,raw empty,py=1 rust=2 output+events,#2117
+work.feed.pull,records/plugins.lock.json,raw not JSON or YAML,py=1 rust=2 output+events,#2117
+work.feed.pull,records/plugins.lock.json,raw not UTF-8,py=1 rust=2 output+events,#2117
+work.feed.transcript,home/session.jsonl,no read permission,py=2 rust=2 output+events,#2086
+work.feed.transcript,records/work/team.yaml,team: huge number,py=1 rust=0 output+events+files[records/work/feed/events.jsonl;records/work/feed/feed-cycle.json],#2116
+work.feed.transcript,records/work/team.yaml,team: number,py=1 rust=0 output+events+files[records/work/feed/events.jsonl;records/work/feed/feed-cycle.json],#2086
+work.focus,records/day/calendars.yaml,calendars[0].me: huge number,py=1 rust=0 output+events,#2121
+work.focus,records/day/calendars.yaml,calendars[0].me: number,py=1 rust=0 output+events,#2121
+work.focus,records/day/plan-2026-12-02.json,a folder,py=1 rust=0 output+events,#2121
+work.focus,records/day/plan-2026-12-03.json,a folder,py=1 rust=2 output+events,#2121
+work.focus,records/day/plan-2026-12-03.json,schedule[0].title: missing,py=2 rust=0 output+events,#2121
+work.focus,records/goals.yaml,duplicate key,py=1 rust=0 output+events,#2121
+work.focus,records/goals.yaml,long_term: false,py=1 rust=0 output+events,#2121
+work.focus,records/goals.yaml,long_term: huge number,py=1 rust=0 output+events,#2121
+work.focus,records/goals.yaml,long_term: null,py=1 rust=0 output+events,#2121
+work.focus,records/goals.yaml,long_term: number,py=1 rust=0 output+events,#2121
+work.focus,records/goals.yaml,long_term: text,py=1 rust=0 output+events,#2121
+work.focus,records/goals.yaml,long_term: zero,py=1 rust=0 output+events,#2121
+work.focus,records/metrics.jsonl,a folder,py=1 rust=0 output+events,#2121
+work.focus,records/settings.yaml,target_level: text,py=0 rust=0 output,#2121
+work.focus,records/work/evidence.jsonl,at: date in quotes,py=1 rust=0 output+events,#2121
+work.focus,records/work/evidence.jsonl,at: empty list,py=1 rust=0 output+events,#2121
+work.focus,records/work/evidence.jsonl,at: empty map,py=1 rust=0 output+events,#2121
+work.focus,records/work/evidence.jsonl,at: false,py=1 rust=0 output+events,#2121
+work.focus,records/work/evidence.jsonl,at: huge number,py=1 rust=0 output+events,#2121
+work.focus,records/work/evidence.jsonl,at: null,py=1 rust=0 output+events,#2121
+work.focus,records/work/evidence.jsonl,at: number,py=1 rust=0 output+events,#2121
+work.focus,records/work/evidence.jsonl,at: zero,py=1 rust=0 output+events,#2121
+work.focus,records/work/evidence.jsonl,tags: false,py=1 rust=0 output+events,#2121
+work.focus,records/work/evidence.jsonl,tags: huge number,py=1 rust=0 output+events,#2121
+work.focus,records/work/evidence.jsonl,tags: null,py=1 rust=0 output+events,#2121
+work.focus,records/work/evidence.jsonl,tags: number,py=1 rust=0 output+events,#2121
+work.focus,records/work/evidence.jsonl,tags: zero,py=1 rust=0 output+events,#2121
+work.focus,records/work/evidence.jsonl,title: empty list,py=1 rust=0 output+events,#2121
+work.focus,records/work/evidence.jsonl,title: empty map,py=1 rust=0 output+events,#2121
+work.focus,records/work/evidence.jsonl,title: false,py=1 rust=0 output+events,#2121
+work.focus,records/work/evidence.jsonl,title: huge number,py=1 rust=0 output+events,#2121
+work.focus,records/work/evidence.jsonl,title: null,py=1 rust=0 output+events,#2121
+work.focus,records/work/evidence.jsonl,title: number,py=1 rust=0 output+events,#2121
+work.focus,records/work/evidence.jsonl,title: zero,py=1 rust=0 output+events,#2121
+work.focus,records/work/projects.yaml,projects.alpha.sources: false,py=1 rust=0 output+events,#2121
+work.focus,records/work/projects.yaml,projects.alpha.sources: huge number,py=1 rust=0 output+events,#2121
+work.focus,records/work/projects.yaml,projects.alpha.sources: map in place of a list,py=1 rust=0 output+events,#2121
+work.focus,records/work/projects.yaml,projects.alpha.sources: missing,py=2 rust=0 output+events,#2121
+work.focus,records/work/projects.yaml,projects.alpha.sources: null,py=1 rust=0 output+events,#2121
+work.focus,records/work/projects.yaml,projects.alpha.sources: number,py=1 rust=0 output+events,#2121
+work.focus,records/work/projects.yaml,projects.alpha.sources: text,py=1 rust=0 output+events,#2121
+work.focus,records/work/projects.yaml,projects.alpha.sources: zero,py=1 rust=0 output+events,#2121
+work.focus,records/work/projects.yaml,projects.alpha: empty map,py=2 rust=0 output+events,#2121
+work.focus,records/work/tasks.yaml,a folder,py=1 rust=0 output+events,#2121
+work.focus,records/work/tasks.yaml,tasks[0].links: huge number,py=1 rust=0 output+events,#2121
+work.focus,records/work/tasks.yaml,tasks[0].links: number,py=1 rust=0 output+events,#2121
+work.focus,records/work/tasks.yaml,tasks[0].links[0]: empty list,py=1 rust=0 output+events,#2121
+work.focus,records/work/tasks.yaml,tasks[0].links[0]: false,py=1 rust=0 output+events,#2121
+work.focus,records/work/tasks.yaml,tasks[0].links[0]: huge number,py=1 rust=0 output+events,#2121
+work.focus,records/work/tasks.yaml,tasks[0].links[0]: list in place of a map,py=1 rust=0 output+events,#2121
+work.focus,records/work/tasks.yaml,tasks[0].links[0]: null,py=1 rust=0 output+events,#2121
+work.focus,records/work/tasks.yaml,tasks[0].links[0]: number,py=1 rust=0 output+events,#2121
+work.focus,records/work/tasks.yaml,tasks[0].links[0]: zero,py=1 rust=0 output+events,#2121

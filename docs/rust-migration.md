@@ -289,13 +289,14 @@ What the suite does not check:
 - Calendar, repository and key files are not damaged.
 - stderr is not compared.
 - When Rust answers, only files are compared: an empty folder that one side makes is not a difference.
+- `day.pm-grade` and `day.send` take 1 copy in 8. They share the code and the files of `work.focus`, which takes every copy.
 - `open` and `notify.open` start the web app and do not end, so the suite does not run them.
 - `checkup` takes about a minute, so it gets 24 copies spread over its files.
 - The hand-over log (`~/.local/state/careerbrew/handovers`) is Rust's own count and is not compared.
 
 - Add a command to `CASES` when its used-home row in the ledger turns `done`. A test fails until you do.
 - A known difference is a row of `crates/cbcli/tests/broken_inputs/known.csv` with its issue. A row that no longer differs fails too, so remove it with the fix.
-- Run it in full: `gh workflow run ci.yml --ref <branch> -f part=broken-inputs`. Four jobs each take a quarter of the copies.
+- Run it in full: `gh workflow run ci.yml --ref <branch> -f part=broken-inputs`. Six jobs each take a sixth of the copies.
 - Any other run of the test takes a sample: 1 copy in 16.
 - When Python leaves the repository, the rule changes: a damaged file gives a clear refusal and no write.
 

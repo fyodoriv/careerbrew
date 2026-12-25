@@ -22,11 +22,13 @@ const PR_PATH: [&str; 3] = ["pull_request", "push", "merge_group"];
 // dotfiles 09.
 const MACOS_START_HOUR: &str = "7";
 const MACOS_MAX_SLOTS: i64 = 2;
-const HEAVY: [&str; 12] = [
+const HEAVY: [&str; 14] = [
     "broken-inputs-1",
     "broken-inputs-2",
     "broken-inputs-3",
     "broken-inputs-4",
+    "broken-inputs-5",
+    "broken-inputs-6",
     "checks",
     "e2e-1",
     "e2e-2",
@@ -39,11 +41,13 @@ const HEAVY: [&str; 12] = [
 /// The jobs that one `part=native-cli` dispatch starts without `suites`.
 const NATIVE_CLI: [&str; 3] = ["native-cli-1", "native-cli-2", "native-cli-replay"];
 /// The jobs that one `part=broken-inputs` dispatch starts.
-const BROKEN_INPUTS: [&str; 4] = [
+const BROKEN_INPUTS: [&str; 6] = [
     "broken-inputs-1",
     "broken-inputs-2",
     "broken-inputs-3",
     "broken-inputs-4",
+    "broken-inputs-5",
+    "broken-inputs-6",
 ];
 const OSES: [&str; 2] = ["linux", "macos"];
 
@@ -564,6 +568,8 @@ fn only_workspace_test_parts_skip_the_release_build() {
             "broken-inputs-2",
             "broken-inputs-3",
             "broken-inputs-4",
+            "broken-inputs-5",
+            "broken-inputs-6",
         ])
     );
     assert_eq!(skipping("macos"), set(&["native-2"]));
@@ -1356,7 +1362,7 @@ fn the_cli_test_shares_name_every_share_once() {
         .filter(|p| p["rust_group"].as_str() == Some("broken-inputs"))
         .map(|p| text(&p["shard"]).to_owned())
         .collect();
-    assert_eq!(damaged, ["1/4", "2/4", "3/4", "4/4"]);
+    assert_eq!(damaged, ["1/6", "2/6", "3/6", "4/6", "5/6", "6/6"]);
     // Each job must get its own share. A fixed value would leave half of the tests unrun.
     let flow = workflow("gate-part.yml");
     let gate = named_step(
@@ -1664,7 +1670,7 @@ fn parallel_rust_parts_run_each_cargo_selection_once() {
             .into_iter()
             .filter(|p| part_steps(p).contains(&"rust-test"))
             .collect();
-        assert_eq!(rust.len(), if os == "linux" { 8 } else { 2 });
+        assert_eq!(rust.len(), if os == "linux" { 10 } else { 2 });
         for part in rust {
             let status = gate_command(&repo)
                 .env("PATH", format!("{}:/usr/bin:/bin", repo.display()))
@@ -1684,6 +1690,8 @@ fn parallel_rust_parts_run_each_cargo_selection_once() {
                 "nextest run -p careerbrew-cli --no-fail-fast --partition hash:2/2 -E not binary(broken_inputs)",
                 "test --doc -p careerbrew-cli",
                 "test --workspace --exclude careerbrew-xtask --exclude careerbrew-cli",
+                "nextest run -p careerbrew-cli --no-fail-fast --test broken_inputs",
+                "nextest run -p careerbrew-cli --no-fail-fast --test broken_inputs",
                 "nextest run -p careerbrew-cli --no-fail-fast --test broken_inputs",
                 "nextest run -p careerbrew-cli --no-fail-fast --test broken_inputs",
                 "nextest run -p careerbrew-cli --no-fail-fast --test broken_inputs",

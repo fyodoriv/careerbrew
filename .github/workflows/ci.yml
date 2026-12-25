@@ -244,25 +244,37 @@ jobs:
             select: broken-inputs
             steps: rust-test
             rust_group: broken-inputs
-            shard: 1/4
+            shard: 1/6
             skip_release: true
           - name: broken-inputs-2
             select: broken-inputs
             steps: rust-test
             rust_group: broken-inputs
-            shard: 2/4
+            shard: 2/6
             skip_release: true
           - name: broken-inputs-3
             select: broken-inputs
             steps: rust-test
             rust_group: broken-inputs
-            shard: 3/4
+            shard: 3/6
             skip_release: true
           - name: broken-inputs-4
             select: broken-inputs
             steps: rust-test
             rust_group: broken-inputs
-            shard: 4/4
+            shard: 4/6
+            skip_release: true
+          - name: broken-inputs-5
+            select: broken-inputs
+            steps: rust-test
+            rust_group: broken-inputs
+            shard: 5/6
+            skip_release: true
+          - name: broken-inputs-6
+            select: broken-inputs
+            steps: rust-test
+            rust_group: broken-inputs
+            shard: 6/6
             skip_release: true
           - name: xtask
             steps: rust-test
