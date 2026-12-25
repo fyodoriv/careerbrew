@@ -874,8 +874,9 @@ fn single_document(
     editing_settings: bool,
     settings_allow_float: bool,
 ) -> Result<Canon, String> {
-    // PyYAML drops only one mark. With two it stops, or reads the second one
-    // into the first key, so no answer is safe to give here.
+    // With two marks, what PyYAML does depends on its loader and on the shape
+    // of the text: it can stop, read the mark into the first key, or read the
+    // file well. So no answer is safe to give here.
     if unmarked(text).starts_with('\u{feff}') {
         return Err("two byte order marks at the start".into());
     }

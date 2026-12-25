@@ -152,3 +152,67 @@ fn two_marks_on_the_task_list_hand_over_before_a_write() {
         ],
     );
 }
+
+/// Callers that had their own words for a file they could not read.
+macro_rules! marked {
+    ($id:literal, $file:literal, $text:literal) => {
+        Setup {
+            id: $id,
+            cli: &[],
+            files: &[
+                (".plaintext", ""),
+                ($file, concat!("\u{feff}\u{feff}", $text)),
+            ],
+        }
+    };
+}
+
+#[test]
+fn two_marks_do_not_refuse_the_corporate_switch() {
+    let goals = marked!("marked-goals", "goals.yaml", "queue: []\n");
+    hands_over(&goals, &[&["machine", "set", "corporate"]]);
+}
+
+#[test]
+fn two_marks_do_not_refuse_a_new_story() {
+    let stories = marked!("marked-stories", "prep/stories.yaml", "stories: []\n");
+    hands_over(&stories, &[&["prep", "story", "Synthetic"]]);
+}
+
+#[test]
+fn two_marks_do_not_call_the_own_offers_invalid() {
+    let offers = marked!("marked-offers", "jobs/market.yaml", "as_of: '2026-11-01'\n");
+    hands_over(&offers, &[&["jobs", "market"]]);
+}
+
+#[test]
+fn two_marks_do_not_call_the_task_list_damaged() {
+    let list = marked!(
+        "marked-tasks",
+        "work/tasks.yaml",
+        "tasks:\n  - {id: t1, title: Write the synthetic plan, status: todo}\n"
+    );
+    hands_over(&list, &[&["work", "task-set", "t1", "--impact", "3"]]);
+}
+
+#[test]
+fn two_marks_do_not_stop_the_list_of_keys() {
+    let settings = marked!(
+        "marked-settings",
+        "settings.yaml",
+        "timezone: Europe/Paris\n"
+    );
+    hands_over(&settings, &[&["data", "show", "settings.yaml", "--keys"]]);
+}
+
+/// `data edit` needs a terminal, and other refusals name it as the fix.
+#[test]
+fn two_marks_do_not_throw_away_an_edit() {
+    strict(NOW);
+    let mut home = prepare_setup(&LEDGER_TWO);
+    home.env.push(("EDITOR".into(), "true".into()));
+    let saved = observe(&home, &["--version"], &Side::Native).files;
+    let seen = native_terminal(&home, &["data", "edit", "work/projects.yaml"]);
+    assert_eq!(seen.code, Some(64), "{}", seen.stdout);
+    assert_eq!(seen.files, saved, "data edit wrote");
+}
