@@ -573,7 +573,8 @@ fn promise_list(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 }
             }
         }
-        if let Some(row) = row_of(name, project, &today, show)? {
+        let project = super::rust16::promise_dates_as_text(project);
+        if let Some(row) = row_of(name, &project, &today, show)? {
             rows.push(row);
         }
     }

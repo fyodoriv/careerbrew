@@ -134,7 +134,7 @@ const PROMISE_SEALED: Setup = Setup {
     files: &[("work/projects.yaml", PROJECTS)],
 };
 
-/// An unquoted YAML date reads as a date, which Python prints differently.
+/// An unquoted YAML date reads as a date, which Python prints as that text.
 const PROMISE_DATE: Setup = Setup {
     id: "promise-date",
     cli: &[],
@@ -233,9 +233,10 @@ fn work_promise_list_matches_python() {
 fn work_promise_list_refuses_what_it_cannot_match() {
     strict(NOW);
     let label = "work.promise.list";
-    refuses(
+    assert_same(
         &prepare_setup(&PROMISE_DATE),
         &["work", "promise", "list"],
+        true,
         label,
     );
     refuses(

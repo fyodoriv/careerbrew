@@ -1,5 +1,5 @@
 {
-  "revision": "f362ebfc8d353eda2d7ee70328ab6573b0779b61",
+  "revision": "c11d51a59a9af393e8932cb88e13867c7c3d3ddf",
   "steps": {
     "rust-07": {
       "start": "f9be631995fce19e13ef1e9720497cdcd812b621bec45c55107b0c999a62df84",
@@ -2886,7 +2886,7 @@
       ]
     },
     "rust-15": {
-      "start": "b17d7424f31840064fc4f8a6d4b18723b561249bd2643d3943860e97e9aff43a",
+      "start": "219846dcbba3af4c5a0340ff9dc43c9c4cda632d14dc8cce6e97720b824c200f",
       "cases": [
         {
           "id": "status-schema",

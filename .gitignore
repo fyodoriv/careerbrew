@@ -282,6 +282,7 @@ __pycache__/
 /crates/cbcli/src/*
 !/crates/cbcli/src/lib.rs
 !/crates/cbcli/src/interrupt.rs
+!/crates/cbcli/src/linkedin_mcp.rs
 !/crates/cbcli/src/main.rs
 !/crates/cbcli/src/bin/
 /crates/cbcli/src/bin/*
@@ -819,3 +820,4 @@ __pycache__/
 !/crates/vault/tests/
 /crates/vault/tests/*
 !/crates/vault/tests/map_component.rs
+!/crates/cbcli/tests/bare_promise_due.rs
