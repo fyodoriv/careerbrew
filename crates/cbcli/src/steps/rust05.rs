@@ -459,7 +459,12 @@ pub(super) fn set_plan(key: &str, raw: &str) -> Option<SetPlan> {
     use careerbrew_web::setting_values::{self, Checked};
     if matches!(
         key,
-        "standup_tz" | "work_checkouts" | "work_signin_probe" | "work_steps"
+        "standup_tz"
+            | "work_checkouts"
+            | "work_signin_probe"
+            | "work_steps"
+            | "jobs_weakest_first"
+            | "jobs_last_funnel"
     ) {
         return match setting_values::check(key, raw)? {
             Checked::Value(value) => Some(SetPlan::Write(value)),
