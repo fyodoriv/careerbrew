@@ -53,6 +53,11 @@ pub fn parse_url(url: &str) -> Result<Url> {
             port.parse::<u16>()
                 .map_err(|_| SourceError::value("invalid URL port"))?,
         ),
+        // Python reads the text after a `:` as a port and fails on it, so it
+        // is never part of the host that the policy checks.
+        _ if authority.contains(':') && !authority.contains(']') => {
+            return Err(SourceError::value("invalid URL port"))
+        }
         _ => (authority, if scheme == "https" { 443 } else { 80 }),
     };
     if host.is_empty() || authority.contains('@') || authority.contains(['?', '#']) {

@@ -738,7 +738,7 @@ fn plugin_policy_limits_stop_the_token_read_and_the_request() {
 }
 
 /// #2133: the project source report reads its token through the same
-/// `secret_backends` check, so it hands a refused one to Python.
+/// `secret_backends` check and prints Python's sentence for a refused one.
 #[test]
 fn a_project_read_checks_the_secret_backend() {
     strict(NOW);
@@ -761,18 +761,47 @@ fn a_project_read_checks_the_secret_backend() {
             JIRA_ENV,
         ],
     });
+    // With the issue answer a reader that skips the check prints a result.
     fixtures(
         &mut h,
         &[(
-            "jira.example.com/rest_api_3_search_jql.json",
-            r#"{"issues": [], "isLast": true}"#,
+            "jira.example.com/rest_api_3_issue_ABC-1.json",
+            r#"{"key": "ABC-1", "fields": {"summary": "Synthetic issue", "status": {"name": "Done"}, "updated": "2026-11-19T10:00:00.000+0000"}}"#,
         )],
     );
     with_env(&mut h, "SYNTH_GH_TOKEN", "synthetic-token");
     assert_same(
         &h,
         &["work", "project", "check", "alpha", "ABC-1", "--since"],
-        false,
+        true,
         "a refused backend",
     );
+}
+
+/// #2133: with no recorded answers, the host check still comes before the
+/// request. A check that only guards the recorded answers would try the
+/// network here and hand the run to Python.
+#[test]
+fn a_refused_host_is_never_requested() {
+    strict(NOW);
+    const JIRA_INVALID: (&str, &str) = (
+        "work/connectors.yaml",
+        "connectors:\n- kind: jira\n  base_url: https://jira.invalid\n  email: synth@example.test\n  token: env:SYNTH_GH_TOKEN\n",
+    );
+    let mut h = prepare_setup(&Setup {
+        id: "policy-no-recorded-answers",
+        cli: &[],
+        files: &[
+            LINES,
+            PLAIN,
+            LOCK,
+            (
+                PLUGIN,
+                "name: demo\nversion: \"1\"\npolicy:\n  allowed_hosts: [api.github.com]\n",
+            ),
+            JIRA_INVALID,
+        ],
+    });
+    with_env(&mut h, "SYNTH_GH_TOKEN", "synthetic-token");
+    assert_same(&h, &COLLECT, true, "refused before the request");
 }
