@@ -269,8 +269,7 @@ fn errors_hide_values_and_a_keyless_write_keeps_the_file() {
 }
 
 /// Hand-written: the test holds the profile lock, so the writer must wait and
-/// must read the change made while it waited. Linux shows the open lock.
-#[cfg(target_os = "linux")]
+/// must read the change made while it waited.
 #[test]
 fn a_writer_waits_for_the_lock_and_keeps_the_other_change() {
     strict(NOW);
@@ -279,7 +278,11 @@ fn a_writer_waits_for_the_lock_and_keeps_the_other_change() {
     let lock = careerbrew_vault::lock::acquire_exact(&path).unwrap();
     let args = ["data", "set", "profile.yaml", "--name", "Synthetic Name"];
     let mut writer = program(&plain, &args).spawn().unwrap();
+    // Linux shows the open lock. Elsewhere the writer only gets time to reach it.
+    #[cfg(target_os = "linux")]
     assert!(waiting_on_lock(&writer, &path));
+    #[cfg(not(target_os = "linux"))]
+    std::thread::sleep(std::time::Duration::from_millis(500));
     assert!(
         writer.try_wait().unwrap().is_none(),
         "the writer did not wait"
