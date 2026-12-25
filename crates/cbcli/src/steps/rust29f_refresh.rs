@@ -879,6 +879,8 @@ impl Refresh {
                 ("status", key("off")),
             ],
         );
+        // `watch._telemetry`: a watcher makes the day's send too (#1947).
+        crate::steps::rust24::daily_send(ctx);
         crate::steps::rust19ops::watch_scan(ctx, store, pop_up);
         let (cpu_after, rss) = usage();
         let cpu_ms = (((cpu_after - cpu_before) * 1000.0) as i64).max(0);

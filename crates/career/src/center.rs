@@ -219,12 +219,17 @@ struct Target {
     json: J,
 }
 
+/// Only Python reads a saved YAML file with a second byte-order mark.
+fn one_mark(source: &Io, path: &std::path::Path) -> Option<()> {
+    let text = source.store().read_text(path, None, true).ok()?;
+    (!text.is_some_and(|text| careerbrew_vault::json_yaml::stray_mark(&text))).then_some(())
+}
+
 /// `target_settings()`: the values in weeks, and the keys that were not valid.
 fn target_settings(source: &Io) -> Option<([f64; 5], Vec<J>)> {
-    let raw = source
-        .store()
-        .read_yaml(&source.jobs("target.yaml")?, Canon::Null, true)
-        .ok()?;
+    let path = source.jobs("target.yaml")?;
+    one_mark(source, &path)?;
+    let raw = source.store().read_yaml(&path, Canon::Null, true).ok()?;
     let raw = match raw {
         Canon::Map(pairs) if unique(&pairs) => pairs,
         Canon::Map(_) => return None,
@@ -237,8 +242,7 @@ fn target_settings(source: &Io) -> Option<([f64; 5], Vec<J>)> {
             None => Some(default as f64),
             Some(Canon::Int(n)) => Some(search::int_f64(n)?),
             Some(Canon::Float(x)) => Some(*x),
-            // `float("2")` reads text in ways this port does not.
-            Some(Canon::Str(_)) => return None,
+            Some(Canon::Str(text)) => py_float(text)?,
             Some(_) => None,
         };
         *slot = match number.filter(|n| (low as f64..=high as f64).contains(n)) {
@@ -254,12 +258,33 @@ fn target_settings(source: &Io) -> Option<([f64; 5], Vec<J>)> {
     Some((values, problems))
 }
 
+/// `float(text)`: `Some(None)` where Python raises `ValueError`. None: digits
+/// or spaces outside ASCII, which only Python reads.
+fn py_float(text: &str) -> Option<Option<f64>> {
+    // The same spaces that `float()` strips: not U+001C to U+001F.
+    let text = text.trim();
+    if !text.is_ascii() {
+        return None;
+    }
+    // An underscore is legal only between two digits.
+    let bytes = text.as_bytes();
+    let digit = |i: usize| bytes.get(i).is_some_and(u8::is_ascii_digit);
+    let grouped = bytes
+        .iter()
+        .enumerate()
+        .all(|(i, &b)| b != b'_' || (i > 0 && digit(i - 1) && digit(i + 1)));
+    Some(
+        grouped
+            .then(|| text.replace('_', "").parse().ok())
+            .flatten(),
+    )
+}
+
 /// `target_goal(today)`: the title and date of the job-search goal.
 fn target_goal(source: &Io, today: i64) -> Option<Option<(J, Option<i64>)>> {
-    let data = source
-        .store()
-        .read_yaml(&source.root.join("goals.yaml"), Canon::Null, true)
-        .ok()?;
+    let path = source.root.join("goals.yaml");
+    one_mark(source, &path)?;
+    let data = source.store().read_yaml(&path, Canon::Null, true).ok()?;
     let data = or_map(Some(&data))?;
     let queue = match get(&data, "queue") {
         None | Some(Canon::Null) => match get(&data, "upcoming") {
@@ -954,6 +979,7 @@ fn yearly_pay(value: &Canon) -> Option<Result<f64, String>> {
 /// keys, never values. None where the file is not valid YAML.
 fn income(source: &Io) -> Option<Result<f64, String>> {
     let path = source.jobs("preferences-2027.yaml")?;
+    one_mark(source, &path)?;
     let prefs = source.store().read_yaml(&path, Canon::Null, true).ok()?;
     let set = "set current_pay_cad_year and current_hours_week there";
     let prefs = match prefs {

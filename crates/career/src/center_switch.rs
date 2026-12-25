@@ -2,8 +2,11 @@
 
 use super::{action, civil, day_number, fmt_g, get, Io, J};
 use crate::search;
+use crate::search::{falsy, py_day, Parsed2};
 use crate::stored::py_round;
+use careerbrew_vault::atomic::StoreError;
 use careerbrew_vault::canon::Canon;
+use careerbrew_vault::json_yaml::json_read;
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -52,7 +55,7 @@ fn text(value: &Canon, key: &str) -> String {
     let field = match field(value, key) {
         Some(Canon::Str(s)) => s.clone(),
         Some(Canon::Int(n)) => n.to_string(),
-        Some(Canon::Float(n)) => format!("{n:?}"),
+        Some(Canon::Float(n)) => crate::py::float_repr(*n),
         _ => return String::new(),
     };
     field
@@ -70,11 +73,35 @@ fn as_int(value: &Canon) -> Option<i64> {
     n.to_string().parse().ok()
 }
 
-fn as_day(value: &Canon, key: &str) -> Option<i64> {
-    let Canon::Str(date) = field(value, key)? else {
-        return None;
+/// `_day(value)`: `date.fromisoformat(str(value)[:10])`. `Some(None)`: Python
+/// gets no day. None: a date form that only Python reads.
+fn day_of(value: &Canon) -> Option<Option<i64>> {
+    let text = match value {
+        Canon::Str(text) => text.chars().take(10).collect::<String>(),
+        Canon::Int(n) => n.to_string().chars().take(10).collect(),
+        // `str(20261116.0)[:10]` can be a date that only Python reads.
+        Canon::Float(_) => return None,
+        _ => return Some(None),
     };
-    day_number(date)
+    // Every form that `fromisoformat` reads starts with a 4-digit year.
+    if !text
+        .get(..4)
+        .is_some_and(|year| year.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return Some(None);
+    }
+    Some(match py_day(&text)? {
+        Parsed2::Day(day) => Some(day),
+        Parsed2::Bad => None,
+    })
+}
+
+/// `_day(row.get(key)) if row.get(key) else None`.
+fn saved_day(value: &Canon, key: &str) -> Option<Option<i64>> {
+    match field(value, key) {
+        Some(value) if !falsy(value) => day_of(value),
+        _ => Some(None),
+    }
 }
 
 fn date(day: Option<i64>) -> J {
@@ -118,23 +145,26 @@ struct Company {
     ai: i64,
 }
 
-fn company(raw: &Canon) -> Option<Company> {
+/// `_company()`: the row, or the name of the part that is missing or wrong.
+/// The outer None hands over.
+fn company(
+    raw: &Canon,
+    index: usize,
+    problems: &mut Vec<J>,
+) -> Option<Result<Company, &'static str>> {
     let name = text(raw, "company");
     if name.is_empty() {
-        return None;
+        return Some(Err("company"));
     }
-    let Canon::Str(canada) = field(raw, "canada")? else {
-        return None;
+    let Some(mut score_by) = fit_points(raw) else {
+        return Some(Err("fit"));
     };
-    let status = CANADA.iter().position(|&label| label == canada)?;
-    let fit = field(raw, "fit")?;
-    let mut score_by = [0; FIT.len()];
-    for (score, key) in score_by.iter_mut().zip(FIT) {
-        *score = as_int(field(fit, key)?)?;
-        if !(0..=2).contains(score) {
-            return None;
-        }
-    }
+    let Some(Canon::Str(canada)) = field(raw, "canada") else {
+        return Some(Err("canada"));
+    };
+    let Some(status) = CANADA.iter().position(|&label| label == canada) else {
+        return Some(Err("canada"));
+    };
     let pay_known = matches!(field(raw, "pay_known"), Some(Canon::Bool(true)));
     if !pay_known {
         score_by[0] = 0;
@@ -157,27 +187,35 @@ fn company(raw: &Canon) -> Option<Company> {
     row.extend(texts(raw, &COMPANY_TEXT));
     let proof = link(raw, "canada_url");
     if status < 2 && matches!(proof, J::Null) {
-        return None;
+        problems.push(J::Str(format!(
+            "companies[{index}]: canada_url is missing or not an https link"
+        )));
     }
     row.push(("canada_url", proof));
     row.push(("loop_source", link(raw, "loop_source")));
-    let ask_by = as_day(raw, "ask_by");
+    let ask_by = saved_day(raw, "ask_by")?;
     for key in ["post_date", "ask_by", "checked"] {
-        row.push((key, date(as_day(raw, key))));
+        row.push((key, date(saved_day(raw, key)?)));
     }
-    let mut missing_post = false;
-    let mut missing_pay = false;
-    if let Some(misses) = field(raw, "misses") {
-        let Canon::List(misses) = misses else {
-            return None;
-        };
-        for miss in misses {
-            match miss {
-                Canon::Str(key) if key == "post" => missing_post = true,
-                Canon::Str(key) if key == "pay" => missing_pay = true,
-                _ => return None,
+    let (mut missing_post, mut missing_pay) = (false, false);
+    let known = match field(raw, "misses") {
+        None => true,
+        Some(Canon::List(misses)) => misses.iter().all(|miss| match miss {
+            Canon::Str(key) if key == "post" => {
+                missing_post = true;
+                true
             }
-        }
+            Canon::Str(key) if key == "pay" => {
+                missing_pay = true;
+                true
+            }
+            _ => false,
+        }),
+        Some(_) => false,
+    };
+    if !known {
+        (missing_post, missing_pay) = (false, false);
+        problems.push(J::Str(format!("companies[{index}]: misses is wrong")));
     }
     let misses = [("post", missing_post), ("pay", missing_pay)]
         .into_iter()
@@ -190,7 +228,7 @@ fn company(raw: &Canon) -> Option<Company> {
         J::Str(cell(&text(raw, "where_remote"))),
     ));
     row.push(("when_cell", J::Str(cell(&text(raw, "when")))));
-    Some(Company {
+    Some(Ok(Company {
         row: row.into_iter().map(|(k, v)| (k.to_owned(), v)).collect(),
         name,
         status,
@@ -200,7 +238,20 @@ fn company(raw: &Canon) -> Option<Company> {
         score,
         pay: score_by[0],
         ai: score_by[1],
-    })
+    }))
+}
+
+/// `_fit()`: five whole points from 0 to 2.
+fn fit_points(raw: &Canon) -> Option<[i64; FIT.len()]> {
+    let fit = field(raw, "fit")?;
+    let mut points = [0; FIT.len()];
+    for (point, key) in points.iter_mut().zip(FIT) {
+        *point = as_int(field(fit, key)?)?;
+        if !(0..=2).contains(point) {
+            return None;
+        }
+    }
+    Some(points)
 }
 
 struct Week {
@@ -210,23 +261,33 @@ struct Week {
     main: String,
     side: String,
     check: String,
-    hours: J,
+    /// None: the planned hours are missing or not above 0.
+    hours: Option<J>,
     current: bool,
 }
 
 impl Week {
-    fn read(raw: &Canon, today: i64) -> Option<Self> {
-        let start = as_day(raw, "date")?;
-        let hours = match field(raw, "hours")? {
-            Canon::Int(n) => J::Int(n.to_string().parse().ok()?),
-            Canon::Float(n) if n.is_finite() => J::Float(*n),
-            _ => return None,
+    /// `_week()`: `Some(None)` is a broken row. None hands over.
+    fn read(raw: &Canon, today: i64) -> Option<Option<Self>> {
+        let start = match field(raw, "date") {
+            Some(value) => day_of(value)?,
+            None => None,
         };
-        if hours.num() <= 0.0 {
+        let (Some(start), Some(Canon::Int(number))) = (start, field(raw, "week")) else {
+            return Some(None);
+        };
+        // `timedelta` overflows past the last year that Python holds.
+        if start > day_number("9999-12-01")? {
             return None;
         }
-        Some(Self {
-            number: as_int(field(raw, "week")?)?,
+        let hours = match field(raw, "hours") {
+            Some(Canon::Int(n)) => Some(J::Int(n.to_string().parse().ok()?)),
+            Some(Canon::Float(n)) if n.is_finite() => Some(J::Float(*n)),
+            _ => None,
+        }
+        .filter(|hours| hours.num() > 0.0);
+        Some(Some(Self {
+            number: number.to_string().parse().ok()?,
             start,
             stage: text(raw, "stage"),
             main: text(raw, "main"),
@@ -234,7 +295,11 @@ impl Week {
             check: text(raw, "check"),
             hours,
             current: (start..start + 7).contains(&today),
-        })
+        }))
+    }
+
+    fn planned(&self) -> f64 {
+        self.hours.as_ref().map_or(0.0, J::num)
     }
 
     fn json(&self) -> J {
@@ -245,15 +310,63 @@ impl Week {
             ("main", J::str(&self.main)),
             ("side", J::str(&self.side)),
             ("check", J::str(&self.check)),
-            ("hours", self.hours.clone()),
+            ("hours", self.hours.clone().unwrap_or(J::Null)),
             ("now", J::Bool(self.current)),
         ])
     }
 }
 
-fn read_file(source: &Io, path: &Path) -> Option<Canon> {
-    let value = source.read_json(path)?;
-    (field(&value, "version").and_then(as_int) == Some(1)).then_some(value)
+/// Text that the native JSON reader can judge differently from `json.loads`:
+/// deep nesting, a very long number, a surrogate escape or serde's own key.
+fn only_python_judges(text: &str) -> bool {
+    let (mut depth, mut digits, mut quoted, mut escaped) = (0_i32, 0_usize, false, false);
+    for byte in text.bytes() {
+        if quoted {
+            quoted = escaped || byte != b'"';
+            escaped = !escaped && byte == b'\\';
+            continue;
+        }
+        digits = if byte.is_ascii_digit() { digits + 1 } else { 0 };
+        match byte {
+            b'"' => quoted = true,
+            b'[' | b'{' => depth += 1,
+            b']' | b'}' => depth -= 1,
+            _ => {}
+        }
+        if depth > 100 || digits > 4000 {
+            return true;
+        }
+    }
+    text.contains("\\ud") || text.contains("\\uD") || text.contains("$serde_json")
+}
+
+/// `_load()`: one version 1 job-switch object. `Some(None)`: Python calls the
+/// file broken. None: Python fails on it, or only Python can judge it.
+fn read_file(source: &Io, path: &Path) -> Option<Option<Canon>> {
+    let text = match source.store().read_text(path, None, true) {
+        Ok(Some(text)) => text,
+        Ok(None) | Err(StoreError::Utf8) => return Some(None),
+        Err(_) => return None,
+    };
+    let end = text
+        .char_indices()
+        .nth(2_000_000)
+        .map_or(text.len(), |c| c.0);
+    let text = &text[..end];
+    if only_python_judges(text) {
+        return None;
+    }
+    let Ok(value) = json_read(text) else {
+        return Some(None);
+    };
+    // Python's `== 1` also takes `1.0` and `true`.
+    let version = match field(&value, "version") {
+        Some(Canon::Int(n)) => n.to_string() == "1",
+        Some(Canon::Float(n)) => *n == 1.0,
+        Some(Canon::Bool(flag)) => *flag,
+        _ => false,
+    };
+    Some(version.then_some(value))
 }
 
 /// An in-memory view of the file and the plan values needed by the other blocks.
@@ -262,6 +375,7 @@ pub(super) struct Switch {
     weeks: Vec<Week>,
     before_start: String,
     pub ranked: bool,
+    broken_weeks: bool,
     age: i64,
     overdue: usize,
 }
@@ -272,6 +386,10 @@ impl Switch {
     }
 
     pub fn target(&self, today: i64) -> Option<search::Plan> {
+        // `search.plan_target()`: one broken or hourless week keeps the 3x target.
+        if self.broken_weeks || self.weeks.iter().any(|w| w.hours.is_none()) {
+            return None;
+        }
         let first = self.weeks.first()?;
         let pace = self
             .weeks
@@ -281,8 +399,8 @@ impl Switch {
         Some(search::Plan {
             from: first.start,
             weeks: self.weeks.len() as f64,
-            hours: py_round(self.weeks.iter().map(|week| week.hours.num()).sum(), 1),
-            pace: pace.hours.num(),
+            hours: py_round(self.weeks.iter().map(Week::planned).sum(), 1),
+            pace: pace.planned(),
         })
     }
 
@@ -296,7 +414,9 @@ impl Switch {
             if !week.check.is_empty() {
                 why.push(format!("done when: {}", week.check));
             }
-            why.push(format!("{} h planned", fmt_g(week.hours.num())?));
+            if let Some(hours) = &week.hours {
+                why.push(format!("{} h planned", fmt_g(hours.num())?));
+            }
             actions.push(J::Map(action(
                 "study-week",
                 &format!("Study week {}: {}", week.number, week.main),
@@ -381,37 +501,43 @@ pub(super) fn read(
         files.push((label.to_owned(), entry.path()));
     }
     files.sort_by(|a, b| a.0.cmp(&b.0));
-    files.retain(|(label, _)| match day_number(label) {
-        Some(_) => true,
-        None => {
-            problems.push(J::Str(format!("job-switch-{label}.json: the date in its name is not a real day, so it is not read")));
-            false
+    let mut real = Vec::new();
+    for (label, path) in files {
+        match py_day(&label)? {
+            Parsed2::Day(_) => real.push((label, path)),
+            Parsed2::Bad => problems.push(J::Str(format!("job-switch-{label}.json: the date in its name is not a real day, so it is not read"))),
         }
-    });
+    }
+    let mut files = real;
     let Some((label, newest)) = files.pop() else {
-        return problems.is_empty().then_some(None);
+        return Some((!problems.is_empty()).then(|| Switch::unread(None, today, problems)));
     };
-    let recent = read_file(source, &newest)?;
+    let Some(recent) = read_file(source, &newest)? else {
+        problems.push(J::str("the file is not a version 1 job-switch object"));
+        return Some(Some(Switch::unread(Some(&label), today, problems)));
+    };
     let mut plan_problems = Vec::new();
+    // None hands over; `Some(None)`: nothing to borrow.
     let borrow = |marker, problems: &mut Vec<J>, kind| {
         if !rows(&recent, marker).is_empty() {
-            return None;
+            return Some(None);
         }
         for (day, path) in files.iter().rev() {
-            if let Some(old) = read_file(source, path).filter(|data| !rows(data, marker).is_empty())
+            if let Some(old) =
+                read_file(source, path)?.filter(|data| !rows(data, marker).is_empty())
             {
                 let name = format!("job-switch-{day}.json");
                 problems.push(J::Str(match kind {
                     "companies" => format!("it has no companies, so they come from {name}: copy them into this file"),
                     _ => format!("it has no study plan, so the plan comes from {name}: copy that plan into this file"),
                 }));
-                return Some(old);
+                return Some(Some(old));
             }
         }
-        None
+        Some(None)
     };
-    let earlier_companies = borrow("companies", &mut problems, "companies");
-    let earlier_plan = borrow("weeks", &mut plan_problems, "plan");
+    let earlier_companies = borrow("companies", &mut problems, "companies")?;
+    let earlier_plan = borrow("weeks", &mut plan_problems, "plan")?;
     let shortlist = earlier_companies.as_ref().unwrap_or(&recent);
     let study = earlier_plan.as_ref().unwrap_or(&recent);
     let mut counts = [0_i64; CANADA.len()];
@@ -419,8 +545,16 @@ pub(super) fn read(
     let mut ranked = Vec::new();
     let mut ask = Vec::new();
     let mut excluded = Vec::new();
-    for row in rows(shortlist, "companies") {
-        let row = company(row)?;
+    for (i, row) in rows(shortlist, "companies").iter().enumerate() {
+        let row = match company(row, i, &mut problems)? {
+            Ok(row) => row,
+            Err(part) => {
+                problems.push(J::Str(format!(
+                    "companies[{i}]: {part} is missing or wrong"
+                )));
+                continue;
+            }
+        };
         if !names.insert(careerbrew_tutor::casefold(&row.name)) {
             problems.push(J::Str(format!("companies: {} is listed twice", row.name)));
             continue;
@@ -468,8 +602,11 @@ pub(super) fn read(
     let weeks = weeks(study, today, limit, &mut plan_problems)?;
     let (phases, measures) = phases_and_measures(study, &mut plan_problems, check_measurement)?;
     let (questions, resources) =
-        questions_and_resources(study, today, &mut overdue, &mut plan_problems);
-    let coverage = coverage(study, &weeks, &mut plan_problems)?;
+        questions_and_resources(study, today, &mut overdue, &mut plan_problems)?;
+    let coverage = coverage(study, &weeks, &mut plan_problems);
+    let broken_weeks = plan_problems
+        .iter()
+        .any(|p| matches!(p, J::Str(p) if p.starts_with("weeks[")));
     let rules = learning_rules(study, &weeks, &mut plan_problems);
     let age = today - day_number(&label)?;
     let starts = weeks.first().map(|w| w.start);
@@ -523,27 +660,91 @@ pub(super) fn read(
         weeks,
         before_start,
         ranked: has_ranked,
+        broken_weeks,
         age,
         overdue,
     }))
 }
 
+impl Switch {
+    /// The empty view of a newest file that is not read. `label` is None when
+    /// every file name holds a day that is not real.
+    fn unread(label: Option<&str>, today: i64, problems: Vec<J>) -> Self {
+        let age = label.and_then(day_number).map(|day| today - day);
+        let empty = || J::List(Vec::new());
+        let file = label.map_or("out/reports".to_owned(), |label| {
+            format!("out/reports/job-switch-{label}.json")
+        });
+        let json = J::map(vec![
+            ("date", label.map_or(J::Null, J::str)),
+            ("days_old", age.map_or(J::Null, J::Int)),
+            ("file", J::Str(file)),
+            ("rule", J::str("")),
+            ("ranked", empty()),
+            ("ask", empty()),
+            ("excluded", empty()),
+            (
+                "counts",
+                J::map(CANADA.into_iter().map(|label| (label, J::Int(0))).collect()),
+            ),
+            ("weeks", empty()),
+            ("this_week", J::Null),
+            ("starts", J::Null),
+            ("phases", empty()),
+            ("measures", empty()),
+            ("before_start", J::str("")),
+            ("ended", J::Null),
+            ("open_questions", empty()),
+            ("resources", empty()),
+            ("loop_coverage", empty()),
+            ("learning_rules", empty()),
+            ("problems", J::List(problems)),
+            ("plan_problems", empty()),
+        ]);
+        Self {
+            json,
+            weeks: Vec::new(),
+            before_start: String::new(),
+            ranked: false,
+            broken_weeks: false,
+            age: age.unwrap_or(0),
+            overdue: 0,
+        }
+    }
+}
+
 fn weeks(study: &Canon, today: i64, limit: f64, problems: &mut Vec<J>) -> Option<Vec<Week>> {
     let mut weeks = Vec::new();
     let mut numbers = BTreeSet::new();
-    for raw in rows(study, "weeks") {
-        let week = Week::read(raw, today)?;
-        if !numbers.insert(week.number) {
-            return None;
-        }
-        let hours = week.hours.num();
-        if hours > limit {
+    for (i, raw) in rows(study, "weeks").iter().enumerate() {
+        let Some(week) = Week::read(raw, today)? else {
             problems.push(J::Str(format!(
+                "weeks[{i}]: week or date is missing or wrong"
+            )));
+            continue;
+        };
+        if !numbers.insert(week.number) {
+            problems.push(J::Str(format!(
+                "weeks[{i}]: week {} is listed twice",
+                week.number
+            )));
+            continue;
+        }
+        match &week.hours {
+            None => {
+                let what = match field(raw, "hours") {
+                    None | Some(Canon::Null) => "missing",
+                    Some(_) => "not a number of hours above 0",
+                };
+                problems.push(J::Str(format!("weeks[{i}].hours: {what}")));
+            }
+            Some(hours) if hours.num() > limit => problems.push(J::Str(format!(
                 "week {}: {} h is over your limit of {} h a week",
                 week.number,
-                fmt_g(hours)?,
+                fmt_g(hours.num())?,
                 fmt_g(limit)?
-            )));
+            ))),
+            Some(_) => {}
         }
         weeks.push(week);
     }
@@ -608,7 +809,7 @@ fn questions_and_resources(
     today: i64,
     overdue: &mut usize,
     problems: &mut Vec<J>,
-) -> (Vec<J>, Vec<J>) {
+) -> Option<(Vec<J>, Vec<J>)> {
     let mut questions = Vec::new();
     for (i, entry) in rows(study, "open_questions").iter().enumerate() {
         let question = text(entry, "question");
@@ -616,7 +817,7 @@ fn questions_and_resources(
             problems.push(J::Str(format!("open_questions[{i}]: question is missing")));
             continue;
         }
-        let by = as_day(entry, "by");
+        let by = saved_day(entry, "by")?;
         let late = by.is_some_and(|by| by < today);
         *overdue += usize::from(late);
         questions.push(J::map(vec![
@@ -638,31 +839,42 @@ fn questions_and_resources(
         row.push(("link", link(entry, "link")));
         resources.push(J::map(row));
     }
-    (questions, resources)
+    Some((questions, resources))
 }
 
-fn coverage(study: &Canon, weeks: &[Week], problems: &mut Vec<J>) -> Option<Vec<J>> {
+fn coverage(study: &Canon, weeks: &[Week], problems: &mut Vec<J>) -> Vec<J> {
     let Some(coverage @ Canon::Map(_)) = field(study, "loop_coverage") else {
         if !weeks.is_empty() {
             problems.push(J::str("loop_coverage: missing; say which weeks drill system design, behavioral and technical deep dive"));
         }
-        return Some(Vec::new());
+        return Vec::new();
     };
     let mut result = Vec::new();
     for (part, name) in LOOP {
         let raw = rows(coverage, part);
+        for (j, item) in raw.iter().enumerate() {
+            if !matches!(item, Canon::Int(_)) {
+                problems.push(J::Str(format!(
+                    "loop_coverage.{part}: entry {j} is not a whole week number"
+                )));
+            }
+        }
         if raw.is_empty() {
             problems.push(J::Str(format!("loop_coverage: no week drills {name}")));
         }
         let mut covered = BTreeSet::new();
         for item in raw {
-            let number = as_int(item)?;
-            if weeks.iter().any(|week| week.number == number) {
-                covered.insert(number);
-            } else {
-                problems.push(J::Str(format!(
+            let Canon::Int(number) = item else {
+                continue;
+            };
+            let number = number.to_string();
+            match weeks.iter().find(|week| week.number.to_string() == number) {
+                Some(week) => {
+                    covered.insert(week.number);
+                }
+                None => problems.push(J::Str(format!(
                     "loop_coverage.{part}: week {number} is not in the plan"
-                )));
+                ))),
             }
         }
         result.push(J::map(vec![
@@ -671,7 +883,7 @@ fn coverage(study: &Canon, weeks: &[Week], problems: &mut Vec<J>) -> Option<Vec<
             ("weeks", J::List(covered.into_iter().map(J::Int).collect())),
         ]));
     }
-    Some(result)
+    result
 }
 
 fn learning_rules(study: &Canon, weeks: &[Week], problems: &mut Vec<J>) -> Vec<J> {

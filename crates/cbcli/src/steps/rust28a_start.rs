@@ -34,9 +34,12 @@
 //! a refresh `rust29f_refresh` cannot plan, a telemetry
 //! condition it cannot read for certain, any other file in the
 //! data folder, an example file that was edited, another checkout, a clock
-//! or an earlier run page this port could read differently, an expired or
-//! adopted web token, and no checkout Python
-//! when a watcher or server must start.
+//! or an earlier run page this port could read differently, and no checkout
+//! Python when a watcher or server must start.
+//!
+//! A broken or old state file stops the start with its fix (#1835): a web
+//! app file no server can be reused from (`rust28a::cannot_start`), and a
+//! watcher file that is a folder or cannot be read.
 use crate::args::Parsed;
 use crate::registry::Json;
 use crate::steps::unowned::{
@@ -364,6 +367,8 @@ fn served_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
         || report_file(rel)
 }
 
+const NO_WEB_PAGES: &str = "web app: not started, because it is not built (fix: cd web && npm ci && npm run build, then careerbrew start)\n";
+
 const OTHER_CHECKOUT: &str = "This `careerbrew` program was built from another checkout, so run `uv sync` in this checkout and run `careerbrew start` again.";
 
 /// Serves the start, or None (nothing written) for `rust28a` to hand over.
@@ -411,12 +416,28 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         // As `day watch on`: with no clock here the loop would skip every
         // turn, so Python, which falls back to UTC, starts its own.
         super::super::rust18::py_now(ctx)?;
-        Some(watch_ready(&store, &root)?)
+        let Some(running) = watch_ready(&store, &root) else {
+            args.accept(&["no_refresh"]); // Nothing starts.
+            return stopped_watcher(&store, &root);
+        };
+        Some(running)
     } else {
         None
     };
+    let mut no_web_pages = false;
     let new_token = if want_web {
-        Some(web_ready(&vault, ctx, port)?)
+        match web_ready(&vault, ctx, port) {
+            Some(first) => Some(first),
+            // The rest of the start still runs.
+            None if super::web_not_built() => {
+                no_web_pages = true;
+                None
+            }
+            None => {
+                args.accept(&["no_refresh"]); // Nothing starts.
+                return super::cannot_start(ctx);
+            }
+        }
     } else {
         None
     };
@@ -604,6 +625,12 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         run.done[watch_at].evidence = format!("state {state}");
     }
     let mut link = String::new();
+    if no_web_pages {
+        link.push_str(NO_WEB_PAGES);
+        if let Some(why) = super::broken_web_file(&vault, &root) {
+            link.push_str(&format!("web app: {why}\n"));
+        }
+    }
     // The first token is written under `day/web.lock`, by the start itself.
     if new_token.is_some() {
         match super::start_url(ctx) {
@@ -869,6 +896,33 @@ fn watch_running(root: &Path) -> Option<bool> {
     }
 }
 
+/// The fix for a watcher file that stops `watch_ready`; None hands over.
+fn stopped_watcher(store: &Store<'_>, root: &Path) -> Option<Outcome> {
+    let lock = careerbrew_workexec::watch::LOOP_LOCK;
+    let why = if root.join(lock).is_dir() {
+        format!("{lock} is a folder, so delete it and try again.")
+    } else if !matches!(
+        store.read_json(&root.join("day/watch.json"), Canon::Null, false),
+        Ok(Canon::Null | Canon::Map(_))
+    ) {
+        "day/watch.json cannot be read, so delete day/watch.json and try again.".to_owned()
+    } else if state_lock_refused(root) {
+        "day/watch.state.lock cannot be written, so make it writable or delete it and try again."
+            .to_owned()
+    } else if root.join("logs/watcher.log").is_dir() {
+        "logs/watcher.log is a folder, so delete it and try again.".to_owned()
+    } else {
+        return None;
+    };
+    super::refused(&why)
+}
+
+/// True for a state lock that is there and does not open for a write.
+fn state_lock_refused(root: &Path) -> bool {
+    let lock = root.join("day/watch.state.lock");
+    std::fs::symlink_metadata(&lock).is_ok() && OpenOptions::new().append(true).open(&lock).is_err()
+}
+
 /// `watch.start()`'s checks before the native loop starts.
 fn watch_ready(store: &Store<'_>, root: &Path) -> Option<bool> {
     // Python words the refusal; nothing is written first (#1498).
@@ -880,6 +934,9 @@ fn watch_ready(store: &Store<'_>, root: &Path) -> Option<bool> {
         return None;
     }
     read_state(store, root)?;
+    if state_lock_refused(root) {
+        return None;
+    }
     let running = watch_running(root)?;
     if !running && root.join("logs/watcher.log").is_dir() {
         return None;
@@ -1030,7 +1087,10 @@ pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
         Canon::Map(pairs) => pairs,
         _ => return None,
     };
-    if get_pair(&pairs, "token").is_some() {
+    let stored = token::stored_token(vault);
+    // With no token stored, `running_url` settles one first, as `open` does:
+    // an old per-run token here is adopted and a tracked server gets one.
+    if stored.is_some() && get_pair(&pairs, "token").is_some() {
         return None;
     }
     let number = |name: &str| -> Option<i64> {
@@ -1043,7 +1103,7 @@ pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
     let sport = u16::try_from(number("port")?).ok()?;
     let spid = number("pid")?;
     let port16 = u16::try_from(port).ok()?;
-    let first = match token::stored_token(vault) {
+    let first = match stored {
         Some((tok, created)) => {
             if token::now(vault) >= token::expires(vault, created) {
                 // The start renews it, so no ping can prove the server yet:
@@ -1063,7 +1123,7 @@ pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
             false
         }
         None => {
-            if std::fs::symlink_metadata(token::web_token_path(root)).is_ok() || sport != 0 {
+            if super::token_broken(vault, root) {
                 return None;
             }
             true
