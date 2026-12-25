@@ -954,8 +954,8 @@ fn get_pair<'a>(pairs: &'a [(Canon, Canon)], name: &str) -> Option<&'a Canon> {
 }
 
 /// `watch.read_state()`: `{"state": "off"}` for a missing or falsy file,
-/// and the version 2 keys filled in. None for a shape Python would read
-/// another way (not a map, an odd `version` or `pid`).
+/// and the version 2 keys filled in. None for a shape this port does not
+/// read (a truthy value that is no map, an odd `version` or `pid`).
 fn read_state(store: &Store<'_>, root: &Path) -> Option<Vec<(Canon, Canon)>> {
     let value = store
         .read_json(&root.join("day/watch.json"), Canon::Null, false)
@@ -963,6 +963,8 @@ fn read_state(store: &Store<'_>, root: &Path) -> Option<Vec<(Canon, Canon)>> {
     let mut pairs = match value {
         Canon::Null => Vec::new(),
         Canon::Map(pairs) => pairs,
+        // Python reads `value or {"state": "off"}`.
+        other if !careerbrew_day::inbox::truthy(&other) => Vec::new(),
         _ => return None,
     };
     if pairs.is_empty() {
@@ -1023,16 +1025,42 @@ fn watch_running(root: &Path) -> Option<bool> {
     }
 }
 
+/// True where `read_state()` raises in Python: a file that does not read, a
+/// truthy value that is no map, or a `version` that `int()` rejects.
+fn state_stops_python(store: &Store<'_>, root: &Path) -> bool {
+    let Ok(value) = store.read_json(&root.join("day/watch.json"), Canon::Null, false) else {
+        return true;
+    };
+    match value {
+        Canon::Map(pairs) => match get_pair(&pairs, "version") {
+            None | Some(Canon::Int(_) | Canon::Bool(_) | Canon::Float(_)) => false,
+            Some(Canon::Str(text)) => !int_may_read(text),
+            Some(_) => true,
+        },
+        other => careerbrew_day::inbox::truthy(&other),
+    }
+}
+
+/// False only for ASCII text that Python's `int()` rejects.
+fn int_may_read(text: &str) -> bool {
+    let number =
+        text.trim_matches(|c: char| c.is_ascii_whitespace() || ('\x0b'..='\x1f').contains(&c));
+    let digits = number.strip_prefix(['+', '-']).unwrap_or(number);
+    !text.is_ascii()
+        || digits
+            .split('_')
+            .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+}
+
 /// The fix for a watcher file that stops `watch_ready`; None hands over.
 fn stopped_watcher(store: &Store<'_>, root: &Path) -> Option<Outcome> {
     let lock = careerbrew_workexec::watch::LOOP_LOCK;
     let why = if root.join(lock).is_dir() {
         format!("{lock} is a folder, so delete it and try again.")
-    } else if !matches!(
-        store.read_json(&root.join("day/watch.json"), Canon::Null, false),
-        Ok(Canon::Null | Canon::Map(_))
-    ) {
+    } else if state_stops_python(store, root) {
         "day/watch.json cannot be read, so delete day/watch.json and try again.".to_owned()
+    } else if root.join("day/watch.lock").is_dir() {
+        "day/watch.lock is a folder, so delete it and try again.".to_owned()
     } else if state_lock_refused(root) {
         "day/watch.state.lock cannot be written, so make it writable or delete it and try again."
             .to_owned()
@@ -1069,12 +1097,6 @@ fn watch_ready(store: &Store<'_>, root: &Path) -> Option<bool> {
         return None;
     }
     Some(running)
-}
-
-/// True for a watcher the user paused.
-fn paused(store: &Store<'_>, root: &Path) -> Option<bool> {
-    let state = read_state(store, root)?;
-    Some(get_pair(&state, "state") == Some(&key("paused")))
 }
 
 /// `watch.update_state`: under `day/watch.state.lock`, merge `fields`

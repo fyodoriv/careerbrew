@@ -72,6 +72,11 @@ const RESET_GOALS: (&str, &str) = (
 );
 const PAUSED: (&str, &str) = ("day/watch.json", "{\"state\": \"paused\"}");
 
+const SAVED_NOTICES: (&str, &str) = (
+    "day/notifications.json",
+    "{\"items\": [{\"id\": \"n1\", \"key\": \"synthetic:1\", \"status\": \"dismissed\"}]}",
+);
+
 /// The pinned Python runs from another checkout than the built program.
 fn used(
     id: &'static str,
@@ -132,8 +137,8 @@ fn a_start_in_a_used_home_weighs_signal_resets_like_python() {
     assert!(goal < impact, "{inbox}");
 }
 
-/// Only the watcher checks the kept work records. A start with a refresh
-/// goes to Python with any of them, so no configured source is skipped.
+/// A connector or a saved notification file still needs Python, so no
+/// configured source is skipped.
 #[test]
 fn a_start_with_a_kept_work_record_goes_to_python() {
     strict(NOW);
@@ -149,6 +154,21 @@ fn a_start_with_a_kept_work_record_goes_to_python() {
                 ),
             ][..],
         ),
+        (
+            "rust29f-used-notices",
+            &[PLAIN, USED_TASKS, ("day/notifications.json", "{}")][..],
+        ),
+    ] {
+        let h = used(id, &[&["init"]], files);
+        assert_refused_unwritten(&h, ARGS, id);
+    }
+}
+
+/// The refresh checks the other kept work records as a watcher turn does.
+#[test]
+fn a_start_with_a_kept_work_record_is_like_python() {
+    strict(NOW);
+    for (id, files) in [
         (
             "rust29f-used-evidence",
             &[
@@ -173,12 +193,12 @@ fn a_start_with_a_kept_work_record_goes_to_python() {
             &[PLAIN, USED_TASKS, ("work/feed-rules.yaml", "rules: []\n")][..],
         ),
         (
-            "rust29f-used-notices",
-            &[PLAIN, USED_TASKS, ("day/notifications.json", "{}")][..],
+            "rust29f-used-saved-notices",
+            &[PLAIN, USED_TASKS, SAVED_NOTICES][..],
         ),
     ] {
         let h = used(id, &[&["init"]], files);
-        assert_refused_unwritten(&h, ARGS, id);
+        same(&h, ARGS, false, id);
     }
 }
 
@@ -206,20 +226,13 @@ fn a_later_start_with_a_kept_work_record_goes_to_python() {
             ][..],
         ),
         (
-            "rust29f-later-events",
-            &[PLAIN, LOG, ("work/feed/events.jsonl", "{\"id\": \"synthetic:1\"}\n")][..],
-        ),
-        (
             "rust29f-later-project",
             &[PLAIN, LOG, ("work/projects.yaml", "projects: {}\n")][..],
         ),
     ] {
         let h = used(id, &[&["init"]], files);
         assert_refused_unwritten(&h, ARGS, id);
-        // The watcher reads a kept event itself.
-        if id != "rust29f-later-events" {
-            assert_refused_unwritten(&h, &["day", "watch", "once"], id);
-        }
+        assert_refused_unwritten(&h, &["day", "watch", "once"], id);
     }
 }
 
@@ -292,10 +305,34 @@ fn a_full_page_is_like_python() {
     assert!(page.contains("1 task(s) done today"), "{page}");
 }
 
-/// A paused watcher stays paused with `--no-watch`. A start that would turn
-/// it on goes to Python before any write.
+/// A title as long as careerbrew writes it, with a profile term, two spaces
+/// and a letter outside ASCII. The refresh serves it.
+const LONG_WRITTEN_TASK: (&str, &str) = (
+    "work/tasks.yaml",
+    r#"tasks:
+- id: t1
+  title: Ship  the Globexum parser, then write the café note word word word word word
+    word word word word word word word word word word word word word word
+  status: open
+  due: '2026-11-27'
+  source: user
+"#,
+);
+
 #[test]
-fn a_paused_watcher_is_like_python_or_goes_to_it() {
+fn a_start_with_a_long_title_and_a_profile_term_is_like_python() {
+    strict(NOW);
+    let h = used(
+        "rust29f-used-long",
+        &[&["init"]],
+        &[PLAIN, PROFILE, LONG_WRITTEN_TASK],
+    );
+    same(&h, ARGS, false, "used long");
+}
+
+/// A paused watcher stays paused with `--no-watch`.
+#[test]
+fn a_paused_watcher_stays_paused_like_python() {
     strict(NOW);
     let h = used(
         "rust29f-used-paused",
@@ -303,7 +340,52 @@ fn a_paused_watcher_is_like_python_or_goes_to_it() {
         &[PLAIN, USED_TASKS, PAUSED],
     );
     same(&h, ARGS, false, "used paused");
-    assert_refused_unwritten(&h, &["start", "--no-web"], "paused watcher turned on");
+}
+
+/// A start that turns a paused watcher on ends the pause, then refreshes.
+/// The held lock stands for the running watcher, so the test starts none.
+#[test]
+fn a_start_that_turns_a_paused_watcher_on_is_like_python() {
+    strict(NOW);
+    let h = used(
+        "rust29f-used-resumed",
+        &[&["init"]],
+        &[PLAIN, USED_TASKS, PAUSED],
+    );
+    same(&h, &["start", "--no-web"], true, "used resumed");
+}
+
+/// Python reads an empty `day/watch.json` value as off, and starts.
+#[test]
+fn a_start_with_an_empty_watch_value_is_like_python() {
+    strict(NOW);
+    for (id, value) in [
+        ("rust29f-watch-list", "[]"),
+        ("rust29f-watch-zero", "0"),
+        ("rust29f-watch-false", "false"),
+    ] {
+        let files = vec![PLAIN, USED_TASKS, ("day/watch.json", value)];
+        let h = used(id, &[&["init"]], Box::leak(files.into_boxed_slice()));
+        same(&h, &["start", "--no-web"], true, id);
+    }
+}
+
+/// Python starts with these, and this port does not read them.
+#[test]
+fn a_start_with_an_odd_watch_state_goes_to_python() {
+    strict(NOW);
+    for (id, value) in [
+        (
+            "rust29f-watch-version-text",
+            r#"{"state":"on","version":"2"}"#,
+        ),
+        ("rust29f-watch-pid-text", r#"{"state":"off","pid":"123"}"#),
+        ("rust29f-watch-pid-zero", r#"{"state":"off","pid":0}"#),
+    ] {
+        let files = vec![PLAIN, USED_TASKS, ("day/watch.json", value)];
+        let h = used(id, &[&["init"]], Box::leak(files.into_boxed_slice()));
+        assert_refused_unwritten(&h, &["start", "--no-web"], id);
+    }
 }
 
 /// The browser-test home sets `CAREERBREW_EXTRA_KNOWLEDGE=0` (#2167). Python
