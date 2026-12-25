@@ -242,11 +242,6 @@ fn shapes_python_reads_are_served() {
             "work/evidence.jsonl",
             "{\"id\": \"n\", \"kind\": \"note\", \"title\": \"design\", \"tags\": [\"design\"], \"at\": \"yesterday\"}\n",
         ),
-        (
-            "plan-without-schedule",
-            "day/plan-2026-11-30.json",
-            "{\"schedule\": null}",
-        ),
     ] {
         let files = [(".plaintext", ""), (rel, text)];
         let home = prepare_setup(&Setup {
@@ -258,9 +253,6 @@ fn shapes_python_reads_are_served() {
             // A link can name a repo in the PM line, so the grade and the
             // update leave a home with task links to Python.
             "links-text" => &[&["work", "focus"]],
-            // `work focus` reads today's plan, and Python stops on an empty
-            // one.
-            "plan-without-schedule" => &[&["day", "pm-grade"], &["day", "send"]],
             _ => &[&["work", "focus"], &["day", "pm-grade"], &["day", "send"]],
         };
         for args in forms {

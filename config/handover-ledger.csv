@@ -674,4 +674,4 @@ open;notify.open,"day/notifications.json or a notify setting cannot be read, so 
 open;notify.open,"day/web-token.json cannot be read, so delete it and try again; open tabs must sign in again.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
 open;notify.open,"The key is missing but data files are encrypted, so restore the key from your password manager.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
 GET /api/jobs/search,Read jobs/target.yaml or goals.yaml or the preferences with a second byte-order mark.,crates/career/src/center.rs::one_mark,state,port,#1835
-work.focus;day.pm-grade;day.send,"A saved goal, calendar, project, task, evidence note or work-day record of these commands is damaged, so Python stops on it or reads it another way.",crates/cbcli/src/steps/rust28c_inputs.rs::readable,state,port,#2073
+work.focus;day.pm-grade;day.send,"A saved goal, calendar, project, task, evidence note, plan, day log or work-day record of these commands is damaged, or work focus has a level the ladder does not have, so Python stops on it or reads it another way.",crates/cbcli/src/steps/rust28c_inputs.rs::readable,state,port,#2073
