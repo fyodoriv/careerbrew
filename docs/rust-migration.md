@@ -10810,6 +10810,7 @@ native control, a path mismatch or a single failure in isolated replay.
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
 A pinned `CAREERBREW_NOW` without a zone is local time.
+A final `Z` reads as `+00:00` in `careerbrew_vault::clock`, so no reader refuses it (#2081).
 `rust16::pin_naive_clock` writes it back with the zone's offset.
 A value that is not a time stays with Python, which prints its own error.
 `work session handoff` and the question stamp commands no longer need a UTC clock: `rust16::pin_local_clock` reads the local offset, and stored stamps keep it.
