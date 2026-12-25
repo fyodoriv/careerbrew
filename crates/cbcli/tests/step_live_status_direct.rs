@@ -9,7 +9,8 @@ mod common;
 mod oracle;
 
 use common::*;
-use oracle::{assert_same, prepare_setup};
+use oracle::{answer, assert_same, prepare_setup, start};
+use serde_json::json;
 
 const NOW: &str = "2026-11-20T09:00:00+00:00";
 const DIRECT: &str = "work/feed/direct-cycle.json";
@@ -153,9 +154,112 @@ fn every_inbox_and_pull_is_shown_like_python() {
     for pull in [
         "{hosts: chat.example.com, days: 7, all: true, none: null}",
         "{deep: [[a], {b: caf\u{e9}}], channels: []}",
+        "{limit: 1.5, big: 1.0e+22, neg: -0.0, whole: 2.0}",
+        // Python reads an empty value of any type as `{}`.
+        "[]",
+        "0",
+        "''",
     ] {
         let yaml = leak(format!("{NULL_INBOX}  pull: {pull}\n"));
         like_python(&home(&[(SOURCES, yaml), state, cycles]), pull);
+    }
+}
+
+/// The receipt is bound to Python's identity of a `pull` with decimal
+/// numbers, so the source is healthy only when the port writes them alike.
+#[test]
+fn a_pull_with_decimal_numbers_keeps_its_identity() {
+    strict(NOW);
+    const FLOAT_BINDING: &str = "2b1c3b5445bb964b3caf0798504c888cacc959fad719c73cfb86fc196f7343f5";
+    let yaml = leak(format!(
+        "{NULL_INBOX}  pull: {{limit: 1.5, big: 1.0e+22, neg: -0.0, whole: 2.0}}\n"
+    ));
+    let state = leak(format!(
+        r#"{{"running": true, "checked_at": "2026-11-20T08:59:30+00:00", "validated": {{"chat": {{"identity": "{FLOAT_BINDING}", "acquired_at": "2026-11-20T08:59:00+00:00"}}}}}}"#
+    ));
+    like_python(&home(&[(SOURCES, yaml), (STATE, state)]), "float identity");
+}
+
+/// The app copies an inbox file's own time, so any year can be saved.
+#[test]
+fn an_inbox_file_time_of_any_year_is_shown_like_python() {
+    strict(NOW);
+    for at in [
+        "1970-01-01T00:00:00+00:00",
+        "1999-12-31T23:59:00+00:00",
+        "2100-01-01T00:00:00+00:00",
+        // Python cannot turn these two into UTC and prints no time.
+        "0001-01-01T00:00:00+01:00",
+        "9999-12-31T23:59:59-01:00",
+    ] {
+        let state = leak(format!(
+            r#"{{"validated": {{"chat": {{"identity": "{NULL_BINDING}", "acquired_at": "{at}"}}}}}}"#
+        ));
+        like_python(&home(&[(SOURCES, NULL_INBOX), (STATE, state)]), at);
+    }
+}
+
+/// A pull that is not a mapping: Python stops with a sentence of its own.
+#[test]
+fn a_pull_that_is_not_a_mapping_is_refused_like_python() {
+    strict(NOW);
+    for pull in ["7", "[a]", "words", "1.5", "2026-11-20"] {
+        let yaml = leak(format!("{NULL_INBOX}  pull: {pull}\n"));
+        like_python(&home(&[(SOURCES, yaml)]), pull);
+    }
+}
+
+#[test]
+fn a_named_account_home_is_shown_like_python() {
+    strict(NOW);
+    let yaml = leak(NULL_INBOX.replace("/dev/null", "~nobody/inbox.json"));
+    like_python(&home(&[(SOURCES, yaml)]), "~nobody");
+}
+
+/// Python stops on each of these with a traceback: one sentence instead.
+#[test]
+fn an_input_python_stops_on_is_refused_with_a_sentence() {
+    strict(NOW);
+    for (id, extra, inbox, fault) in [
+        (
+            "date",
+            "  pull: {since: 2026-11-20}\n",
+            "/dev/null",
+            "holds a date",
+        ),
+        (
+            "date-time-key",
+            "  pull: {2026-11-20 08:00:00: a}\n",
+            "/dev/null",
+            "holds a date",
+        ),
+        (
+            "unknown-account",
+            "",
+            "~no-such-account-careerbrew/inbox.json",
+            "cannot be resolved",
+        ),
+    ] {
+        let yaml = leak(format!(
+            "{}{extra}",
+            NULL_INBOX.replace("/dev/null", inbox)
+        ));
+        let home = home(&[(SOURCES, yaml)]);
+        let args = ["work", "live", "status"];
+        let started = start(&home, &args);
+        let got = observe(&home, &args, &Side::Native);
+        assert_eq!(got.code, Some(2), "{id}: {got:?}");
+        assert!(
+            got.stdout.starts_with("error: ")
+                && got.stdout.contains("work/live-sources.yaml")
+                && got.stdout.contains(fault)
+                && got.stdout.contains("(fix: "),
+            "{id}: {got:?}"
+        );
+        let stops = answer(&format!("status-stops/{id}"), started, || {
+            json!(observe(&home, &args, &Side::Python).code != Some(0))
+        });
+        assert_eq!(stops, json!(true), "{id}: Python serves it");
     }
 }
 
@@ -258,27 +362,6 @@ fn a_damaged_value_is_refused_with_a_sentence() {
             }
             assert!(!got.files.iter().any(|row| row.contains(".cycle.lock")));
         }
-    }
-}
-
-/// Python reads each of these, so the command hands over before any write.
-#[test]
-fn a_named_home_and_an_old_inbox_file_go_to_python() {
-    strict(NOW);
-    for (label, file, text) in [
-        (
-            "named home",
-            SOURCES,
-            "sources:\n- name: chat\n  kind: chat\n  adapter: file\n  inbox: ~nobody/inbox.json\n",
-        ),
-        (
-            "old inbox file",
-            STATE,
-            r#"{"validated": {"chat": {"acquired_at": "1999-12-31T23:59:00+00:00"}}}"#,
-        ),
-    ] {
-        let home = home(&[(file, text)]);
-        assert_refused_unwritten(&home, &["work", "live", "status"], label);
     }
 }
 

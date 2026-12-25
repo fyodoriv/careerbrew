@@ -95,7 +95,11 @@ pub fn check_source(value: &Value, where_: &str) -> Result<Value> {
     if adapter == "connector" && text(field(value, "connector")).trim().is_empty() {
         return Err(live_error(format!("{where_} ({name}): a connector adapter needs connector: a kind such as slack (careerbrew connect <kind>)")));
     }
-    let pull = field(value, "pull").cloned().unwrap_or_else(|| json!({}));
+    // Python's `s.get("pull") or {}`: an empty value of any type is no pull.
+    let pull = field(value, "pull")
+        .filter(|pull| truthy(Some(pull)))
+        .cloned()
+        .unwrap_or_else(|| json!({}));
     if !pull.is_object() {
         return Err(live_error(format!(
             "{where_} ({name}): pull is a mapping such as {{hosts: [...], channels: [...]}}"
@@ -356,13 +360,12 @@ pub fn identity(root: &Path, source: &Value) -> Result<String> {
     json_digest(&bound)
 }
 
+/// `Path.expanduser()` for `~` and `~name`. An unknown account stays as
+/// written.
 fn shellexpand(value: &str) -> String {
-    if value == "~" || value.starts_with("~/") {
-        if let Some(home) = std::env::var_os("HOME") {
-            return format!("{}{}", PathBuf::from(home).to_string_lossy(), &value[1..]);
-        }
-    }
-    value.to_owned()
+    std::env::var_os("HOME")
+        .and_then(|home| careerbrew_vault::keyfile::expand_user(value, Path::new(&home)).ok())
+        .map_or_else(|| value.to_owned(), |path| path.to_string_lossy().into_owned())
 }
 
 /// Python's datetime.isoformat omits zero microseconds and prints six otherwise.
