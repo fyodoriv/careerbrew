@@ -266,7 +266,7 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
 
 /// Saved shapes Python stops on, or reads in another way than the turn
 /// does. None before any write: Python runs the turn (#2083).
-fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
+pub(super) fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
     let root = ctx.root.as_path();
     let today = crate::steps::rust18::py_now(ctx)?.date_naive();
     let rows = |rel: &str| store.read_jsonl(&root.join(rel), false).ok();
@@ -615,7 +615,7 @@ fn work_turn(
             || rel == "work/feed/originals.jsonl"
     };
     let terms = ctx.say_terms()?;
-    let cycle = refresh::plan_work(ctx, &store, vault, &extra)?;
+    let cycle = refresh::plan_work(ctx, &store, vault, false, &extra)?;
     // One day for the whole turn, so midnight cannot split it.
     let today = cycle.day();
     // Every refusal of the plan and the next step comes before the first
