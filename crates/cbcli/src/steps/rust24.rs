@@ -7249,20 +7249,22 @@ fn ask_locked(ctx: &Ctx) -> Option<()> {
 }
 
 fn save_consent(ctx: &Ctx, store: &Store, answer: &str) -> Option<()> {
-    let settings = editable_settings(&ctx.root, store)?;
     let value = Some(Canon::Str(answer.into()));
     let after = || emit(ctx, "config.set", &[("status", "ok")]);
     let open = answer == "yes";
-    match super::rust05::save_answer(&ctx.root, store, Some(&settings), value, open, after)? {
-        Ok(()) => Some(()),
-        // The question fails no command, but a failed save names the file.
-        Err(failed) => {
-            let text = failed.text();
-            let text = text.as_deref().unwrap_or(super::rust05::SETTING_RETRY);
-            eprintln!("error: {text}");
-            None
-        }
-    }
+    let saved = editable_settings(&ctx.root, store).and_then(|settings| {
+        super::rust05::save_answer(&ctx.root, store, Some(&settings), value, open, after)
+    });
+    // The question fails no command, but a failed save names the file. A
+    // settings file that cannot be read gives no `saved` at all.
+    let text = match saved {
+        Some(Ok(())) => return Some(()),
+        Some(Err(failed)) => failed.text(),
+        None => None,
+    };
+    let text = text.as_deref().unwrap_or(super::rust05::SETTING_RETRY);
+    eprintln!("error: {text}");
+    None
 }
 
 /// `set_consent("yes")`: the refusal of a destination, else the answer, the

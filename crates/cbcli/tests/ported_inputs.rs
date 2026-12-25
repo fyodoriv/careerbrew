@@ -521,7 +521,10 @@ fn a_failed_save_at_the_telemetry_question_names_the_file() {
             if said != Some(expected) {
                 wrong.push(format!("{case}: said {said:?}"));
             }
-            if out.status.code() != Some(0) {
+            // Python's `start` reads the settings again after the question
+            // and stops there.
+            let stops = !native && file == "settings.yaml";
+            if !stops && out.status.code() != Some(0) {
                 wrong.push(format!("{case}: exit {:?}", out.status.code()));
             }
             let settings = std::fs::read_to_string(h.data.join("settings.yaml"));

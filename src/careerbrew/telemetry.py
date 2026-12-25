@@ -370,7 +370,7 @@ def consent_saving(was: object, answer: object) -> bool:
             name = "telemetry.json"
         if state.pop("telemetry_consent_time", None) is not None:
             _save(state)
-    except ValueError as e:
+    except (OSError, ValueError) as e:
         raise ValueError(f"could not save the answer; check {name}, then retry") from e
     return True
 
@@ -382,7 +382,7 @@ def consent_saved(answer: object) -> None:
             _accept()
         elif answer == "no" and (state := _state()).pop("telemetry_consent_time", None) is not None:
             _save(state)
-    except ValueError as e:
+    except (OSError, ValueError) as e:
         raise ValueError("saved the answer, but not the consent time; check telemetry.json, then retry") from e
 
 
@@ -870,8 +870,8 @@ def _save_asked(answer: str, write) -> str | None:
     """`set_consent` for the question. The question fails no command, but a failed save names the file (#2159)."""
     try:
         return set_consent(answer)
-    except (OSError, ValueError) as exc:
-        write(f"error: {exc}\n")
+    except Exception as exc:  # noqa: BLE001 (only our own ValueError text is short and holds no path)
+        write(f"error: {exc if type(exc) is ValueError else 'could not save settings.yaml; check the settings file and local data key, then retry'}\n")
         raise
 
 
