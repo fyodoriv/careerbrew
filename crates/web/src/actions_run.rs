@@ -11,14 +11,18 @@
 //! `ran_via` does under `OWNER_UI`. It also gets the owner's view, as under
 //! `OWNER_UI`: the server writes its stored web token to the child's stdin.
 //!
+//! The child reads the same argv that `argv_for` builds, `--flag=value` and
+//! `--` included, with the native copy of argparse.
+//!
 //! None means "not this shape": the front forwards the request to Python.
-//! It is returned only before anything was written: for a value whose
-//! Python text (`str(x)`) or number check this module does not decide, for
-//! an action Python runs, and when the binary
-//! refuses with exit 64 (it writes nothing then).
+//! It is returned only before anything was written: for an action Python
+//! runs, for an owner action when no web token is stored (a pinned token),
+//! and when the binary refuses with exit 64 (it writes nothing then).
 
 use crate::json::{self, J};
 use crate::views::Answer;
+use careerbrew_career::py::list_repr;
+use careerbrew_policy::text::{is_decimal, strip};
 use serde_json::{Map, Value};
 use std::io::Write as _;
 use std::path::PathBuf;
@@ -35,9 +39,6 @@ const UNSUPPORTED: i32 = 64;
 
 /// Each action's route: `<action> <python|native>`.
 const ROUTES: &str = include_str!("../../../config/native-routes.txt");
-
-/// Actions the console script also hands to Python (`console.NATIVE_HANDOFF`).
-const HANDOVER: &[&str] = &["start", "checkup", "serve", "ops.run", "ops.install"];
 
 /// The console script's route for one action: `CAREERBREW_ROUTE_<ACTION>`
 /// (`native` or `python`, the rollback switch) wins over the route file.
@@ -61,16 +62,7 @@ fn launch_with(name: &str, get: impl Fn(&str) -> Option<String>) -> bool {
             .find(|(action, _)| *action == name)
             .map(|(_, route)| route)
     });
-    !HANDOVER.contains(&name) && route == Some("native")
-}
-
-/// The console script keeps these runs in Python: every launcher shares
-/// Python's refresh stamp and lock.
-fn console_keeps_python(name: &str, options: &[String]) -> bool {
-    name == "day.start"
-        && options
-            .iter()
-            .any(|option| option == "--update-only" || option == "--force")
+    route == Some("native")
 }
 
 /// Actions that print the same with or without the owner's view, so they run
@@ -89,21 +81,6 @@ pub const OWNER_FREE: &[&str] = &[
     "backup.verify",
     "backup.restore",
 ];
-
-/// A text an action may hold in its answer or its argv; None forwards.
-enum Text {
-    Is(String),
-    Unknown,
-}
-
-/// Python's `str(x)` for a JSON string or integer; Unknown otherwise.
-fn py_str(value: &Value) -> Text {
-    match value {
-        Value::String(s) => Text::Is(s.clone()),
-        Value::Number(n) if n.is_i64() || n.is_u64() => Text::Is(n.to_string()),
-        _ => Text::Unknown,
-    }
-}
 
 /// `v in (None, "", [], False)`: `0 == False` and `0.0 == False` too.
 fn missing(value: Option<&Value>) -> bool {
@@ -164,56 +141,60 @@ pub(crate) fn float_text(s: &str) -> bool {
     mantissa_ok && exponent_ok
 }
 
-/// One check's verdict on one item: fine, a refusal, or "forward".
-enum Check {
-    Ok,
-    Bad,
-    Forward,
-}
-
-/// `int(str(x))` (`whole`) or `float(x)` for one item.
-fn number_check(item: &Value, whole: bool) -> Check {
-    match item {
-        Value::Number(n) if n.is_i64() || n.is_u64() => Check::Ok,
-        // A JSON float: its `str` always has `.`, `e`, `inf` or `nan`.
-        Value::Number(_) if whole => Check::Bad,
-        Value::Number(_) => Check::Ok,
-        Value::String(s) if undecided(s) => Check::Forward,
-        Value::String(s) if whole => {
-            if int_text(s) {
-                Check::Ok
-            } else {
-                Check::Bad
-            }
-        }
-        Value::String(s) => {
-            if float_text(s) {
-                Check::Ok
-            } else {
-                Check::Bad
-            }
-        }
-        // `int(str(True))`, `int(str(None))`, `int(str({...}))` all fail.
-        _ if whole => Check::Bad,
-        // `float(True)` is 1.0; `float(None)` is a TypeError (a crash).
-        _ => Check::Forward,
+/// Python's `str(x)`; None for a list or an object, which no field takes.
+fn py_str(value: &Value) -> Option<String> {
+    match value {
+        Value::String(s) => Some(s.clone()),
+        Value::Number(n) if n.is_i64() || n.is_u64() => Some(n.to_string()),
+        Value::Number(n) => n.as_f64().map(careerbrew_career::py::float_repr),
+        Value::Bool(b) => Some(if *b { "True" } else { "False" }.into()),
+        Value::Null => Some("None".into()),
+        Value::Array(_) | Value::Object(_) => None,
     }
 }
 
-/// `repr(list_of_str)` for plain ASCII texts with no quote or backslash.
-fn list_repr(items: &[&str]) -> Option<String> {
-    let plain = |s: &&str| {
-        s.chars()
-            .all(|c| (' '..='~').contains(&c) && c != '\'' && c != '\\')
+/// True where Python's `int(text)` (`whole`) or `float(text)` reads it:
+/// space around it, `_` between digits, and any decimal digit.
+fn number_text(text: &str, whole: bool) -> bool {
+    let chars: Vec<char> = strip(text)
+        .chars()
+        .map(|c| {
+            if !c.is_ascii() && is_decimal(c) {
+                '0'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let digit = |at: Option<usize>| {
+        at.and_then(|at| chars.get(at))
+            .is_some_and(char::is_ascii_digit)
     };
-    items.iter().all(plain).then(|| {
-        let inner = items
-            .iter()
-            .map(|s| format!("'{s}'"))
-            .collect::<Vec<_>>()
-            .join(", ");
-        format!("[{inner}]")
-    })
+    if chars
+        .iter()
+        .enumerate()
+        .any(|(i, c)| *c == '_' && !(digit(i.checked_sub(1)) && digit(Some(i + 1))))
+    {
+        return false;
+    }
+    let plain: String = chars.iter().filter(|c| **c != '_').collect();
+    if whole {
+        // `int()` stops at 4300 digits; `float()` has no limit.
+        int_text(&plain) && plain.trim_start_matches(['+', '-']).len() <= 4300
+    } else {
+        float_text(&plain)
+    }
+}
+
+/// `int(str(x))` (`whole`) or `float(x)` for one item.
+fn number_check(item: &Value, whole: bool) -> bool {
+    match item {
+        Value::Number(n) => !whole || n.is_i64() || n.is_u64(),
+        Value::String(s) => number_text(s, whole),
+        // `float(True)` is 1.0; `int("True")` fails.
+        Value::Bool(_) => !whole,
+        Value::Null | Value::Array(_) | Value::Object(_) => false,
+    }
 }
 
 fn field<'a>(row: &'a Value, key: &str) -> Option<&'a Value> {
@@ -224,12 +205,10 @@ fn text_of<'a>(row: &'a Value, key: &str) -> Option<&'a str> {
     field(row, key)?.as_str()
 }
 
-/// The argv `argv_for` builds (Python's shown form) and the argv the native
-/// binary reads (options as `--flag value`, positionals with no `--`).
+/// The argv `argv_for` builds, split where `--yes` goes.
 #[derive(Default)]
 struct Argv {
     shown: Vec<String>,
-    native_options: Vec<String>,
     positional: Vec<String>,
 }
 
@@ -253,12 +232,12 @@ fn argv_for(
         .ok_or(None)?;
     let mut unknown = values
         .keys()
-        .map(String::as_str)
-        .filter(|k| !known.contains(k))
+        .filter(|k| !known.contains(&k.as_str()))
+        .cloned()
         .collect::<Vec<_>>();
     if !unknown.is_empty() {
         unknown.sort_unstable();
-        let shown = list_repr(&unknown).ok_or(None)?;
+        let shown = list_repr(&unknown);
         return Err(refused(format!("unknown field(s) {shown} for {name}")));
     }
     let mut argv = Argv {
@@ -294,99 +273,67 @@ fn argv_for(
             Value::Array(items) => items.as_slice(),
             other => std::slice::from_ref(other),
         };
-        // Python's `PASS_THROUGH`: these words are the script's own flags, so
-        // they may start with "-", and one string splits like a shell line (#698).
-        if (name, arg_name) == ("ops.run", "args") {
-            for item in items {
-                let Text::Is(line) = py_str(item) else {
-                    return Err(None);
-                };
-                // `shlex` here takes "#" as a comment and Python's does not.
-                if line.contains(['#', '\0']) {
-                    return Err(None);
-                }
-                for word in shlex::split(&line).ok_or(None)? {
-                    argv.shown.push(word.clone());
-                    argv.positional.push(word);
-                }
+        let texts = items.iter().map(py_str).collect::<Vec<_>>();
+        let not_text = || refused(format!("{arg_name} takes text or numbers"));
+        // A process argument cannot hold a null byte.
+        let no_null = |texts: &[String]| match texts.iter().any(|t| t.contains('\0')) {
+            true => Err(refused(format!("{arg_name} cannot hold a null character"))),
+            false => Ok(()),
+        };
+        // Python shlex-splits these into script arguments, flags included (#698).
+        if name == "ops.run" && arg_name == "args" {
+            for text in texts {
+                let words = careerbrew_voice::shlex::split(&text.ok_or_else(not_text)?)
+                    .map_err(|error| refused(format!("{arg_name}: {}", error.message)))?;
+                no_null(&words)?;
+                argv.positional.extend(words);
             }
             continue;
         }
         if let Some(Value::Array(choices)) = field(arg, "choices") {
             let choices = choices
                 .iter()
-                .map(Value::as_str)
+                .map(|c| c.as_str().map(str::to_owned))
                 .collect::<Option<Vec<_>>>()
                 .ok_or(None)?;
-            let mut bad = false;
-            for item in items {
-                match py_str(item) {
-                    Text::Is(s) => bad |= !choices.contains(&s.as_str()),
-                    // `str(True)` is "True": a choice list never holds it
-                    // as such, but forward rather than guess.
-                    Text::Unknown => return Err(None),
-                }
-            }
-            if bad {
-                let shown = list_repr(&choices).ok_or(None)?;
+            if !choices.is_empty()
+                && texts
+                    .iter()
+                    .any(|t| t.as_ref().is_none_or(|t| !choices.contains(t)))
+            {
+                let shown = list_repr(&choices);
                 return Err(refused(format!("{arg_name} must be one of {shown}")));
             }
         }
         if kind == "int" || kind == "number" {
             let whole = kind == "int";
-            for item in items {
-                match number_check(item, whole) {
-                    Check::Ok => {}
-                    Check::Forward => return Err(None),
-                    Check::Bad => {
-                        let what = if whole { "whole number" } else { "number" };
-                        return Err(refused(format!("{arg_name} must be a {what}")));
-                    }
-                }
+            if !items.iter().all(|item| number_check(item, whole)) {
+                let what = if whole { "whole number" } else { "number" };
+                return Err(refused(format!("{arg_name} must be a {what}")));
             }
         }
         if kind == "flag" {
             if value != &Value::Bool(true) {
                 return Err(refused(format!("{arg_name} is on or off")));
             }
-            let flag = flag.ok_or(None)?;
-            argv.shown.push(flag.to_owned());
-            argv.native_options.push(flag.to_owned());
+            argv.shown.push(flag.ok_or(None)?.to_owned());
             continue;
         }
-        let texts = items
-            .iter()
-            .map(|item| match py_str(item) {
-                Text::Is(s) => Some(s),
-                Text::Unknown => None,
-            })
+        let texts = texts
+            .into_iter()
             .collect::<Option<Vec<_>>>()
-            .ok_or(None)?;
+            .ok_or_else(not_text)?;
         match flag {
             Some(flag) => {
-                for t in texts {
-                    argv.shown.push(format!("{flag}={t}"));
-                    // The native reader takes no value that starts with "-"
-                    // and no empty one: Python runs those.
-                    if t.is_empty() || t.starts_with('-') || t.contains('\0') {
-                        return Err(None);
-                    }
-                    argv.native_options.push(flag.to_owned());
-                    argv.native_options.push(t);
-                }
+                no_null(&texts)?;
+                argv.shown
+                    .extend(texts.iter().map(|t| format!("{flag}={t}")));
             }
             None => {
-                // Python shlex-splits these into script arguments, flags
-                // included (#698).
-                if name == "ops.run" && arg_name == "args" {
-                    return Err(None);
-                }
                 if texts.iter().any(|t| t.starts_with('-')) {
                     return Err(refused(format!("{arg_name} cannot start with '-'")));
                 }
-                if texts.iter().any(|t| t.is_empty() || t.contains('\0')) {
-                    return Err(None);
-                }
+                no_null(&texts)?;
                 argv.positional.extend(texts);
             }
         }
@@ -452,16 +399,15 @@ pub fn post(path: &str, body: &Value) -> Option<Answer> {
         .any(|n| n.as_str() == Some(name.as_str()));
     if yes_from_confirm {
         argv.shown.push("--yes".into());
-        argv.native_options.push("--yes".into());
     }
     if !argv.positional.is_empty() {
         argv.shown.push("--".into());
-        argv.shown.extend(argv.positional.iter().cloned());
+        argv.shown.append(&mut argv.positional);
     }
-    if !native_launch(&name) || console_keeps_python(&name, &argv.native_options) {
+    if !native_launch(&name) {
         return None;
     }
-    run_native(&name, argv)
+    run_native(&name, argv.shown)
 }
 
 /// The answer when `careerbrew-native` cannot be started: nothing ran.
@@ -473,26 +419,27 @@ pub const STOPPED: &str =
     "The action stopped before it finished, so check what it changed before you run it again.";
 
 /// Run the action in the native binary and answer as `actions.run`.
-fn run_native(name: &str, argv: Argv) -> Option<Answer> {
+fn run_native(name: &str, argv: Vec<String>) -> Option<Answer> {
     let Some(bin) = native_bin() else {
         return Some(Err((500, NO_PROGRAM.into())));
     };
-    let mut native = name.split('.').map(str::to_owned).collect::<Vec<_>>();
-    native.extend(argv.positional);
-    native.extend(argv.native_options);
     let token = careerbrew_vault::transfer::Context::from_env()
         .ok()
         .and_then(|vault| crate::token::stored_token(&vault))
         .map(|(token, _)| token);
+    // A pinned web token is not stored, so the binary has no proof of the
+    // owner here; Python runs the action. Nothing was written yet.
     if token.is_none() && !OWNER_FREE.contains(&name) {
         return None;
     }
     let mut command = Command::new(bin);
     command
-        .args(&native)
+        .args(&argv)
         .env("CAREERBREW_NATIVE_VIA", "ui")
         .env("CAREERBREW_NATIVE_STDOUT_TTY", "0")
         .env_remove("CAREERBREW_OWNER_PROOF")
+        // A `serve` started by the console still holds its hand-over setting.
+        .env_remove("CAREERBREW_NATIVE_HANDOFF")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -529,7 +476,7 @@ fn run_native(name: &str, argv: Argv) -> Option<Answer> {
     if name == "data.set" {
         shown.extend(["data", "set", "[arguments redacted]"].map(json::s));
     } else {
-        shown.extend(argv.shown.into_iter().map(json::s));
+        shown.extend(argv.into_iter().map(json::s));
     }
     Some(Ok(json::obj(vec![
         ("action", json::s(name)),
@@ -559,6 +506,7 @@ fn display_output(output: String) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn long_action_output_marks_the_gap_and_keeps_both_ends() {
@@ -612,8 +560,6 @@ mod tests {
             assert!(!missing(Some(&v(m))), "{m}");
         }
         assert!(!truthy(Some(&v("{}"))) && truthy(Some(&v("{\"a\":1}"))));
-        assert_eq!(list_repr(&["a", "b"]).as_deref(), Some("['a', 'b']"));
-        assert_eq!(list_repr(&["it's"]), None);
     }
 
     #[test]
@@ -635,33 +581,129 @@ mod tests {
             let name = row["name"].as_str().unwrap();
             let argv = argv_for(row, name, &Map::new()).unwrap_or_else(|_| panic!("{name}"));
             assert_eq!(argv.shown, name.split('.').collect::<Vec<_>>(), "{name}");
-            assert!(
-                argv.positional.is_empty() && argv.native_options.is_empty(),
-                "{name}"
-            );
+            assert!(argv.positional.is_empty(), "{name}");
             checked += 1;
         }
         assert!(checked >= 116, "only {checked} empty forms");
     }
 
     #[test]
-    fn the_rollback_switch_and_the_launcher_refresh_stay_with_python() {
+    fn the_route_file_and_the_rollback_switch_pick_the_program() {
         let set = |key: &'static str, value: &'static str| {
             move |asked: &str| (asked == key).then(|| value.to_owned())
         };
-        assert!(launch_with("work.task-set", |_| None));
+        for name in [
+            "work.task-set",
+            "day.start",
+            "checkup",
+            "ops.run",
+            "ops.install",
+        ] {
+            assert!(launch_with(name, |_| None), "{name}");
+        }
         let off = set("CAREERBREW_ROUTE_WORK_TASK_SET", " Python ");
         assert!(!launch_with("work.task-set", off));
         let other = set("CAREERBREW_ROUTE_WORK_TASK_SET", "yes");
         assert!(launch_with("work.task-set", other));
-        let back = set("CAREERBREW_ROUTE_JOBS_MARKET", "native");
-        assert!(launch_with("jobs.market", back));
-        assert!(!launch_with("jobs.market", |_| None));
-        for option in ["--update-only", "--force"] {
-            assert!(console_keeps_python("day.start", &[option.to_owned()]));
-            assert!(!console_keeps_python("day.run", &[option.to_owned()]));
+        let back = set("CAREERBREW_ROUTE_JOBS_PROFESSION", "native");
+        assert!(launch_with("jobs.profession", back));
+        assert!(!launch_with("jobs.profession", |_| None));
+    }
+
+    /// The expected argv is what Python's `argv_for` builds for these values.
+    #[test]
+    fn unusual_values_reach_the_native_reader_as_python_writes_them() {
+        let registry: Value = serde_json::from_str(REGISTRY).unwrap();
+        let built = |name: &str, values: Value| {
+            let row = registry["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["name"] == name)
+                .unwrap();
+            argv_for(row, name, values.as_object().unwrap()).map(|a| {
+                let mut argv = a.shown;
+                if !a.positional.is_empty() {
+                    argv.push("--".into());
+                    argv.extend(a.positional);
+                }
+                argv
+            })
+        };
+        for (name, values, argv) in [
+            (
+                "day.send",
+                json!({"text": "- shipped"}),
+                &["day", "send", "--text=- shipped"][..],
+            ),
+            (
+                "interview",
+                json!({"company": "acme", "level": " \u{0663}_0 "}),
+                &["interview", "--level= \u{0663}_0 ", "--", "acme"],
+            ),
+            (
+                "config.set",
+                json!({"key": "a", "value": 1.5}),
+                &["config", "set", "--", "a", "1.5"],
+            ),
+            (
+                "config.set",
+                json!({"key": "a", "value": true}),
+                &["config", "set", "--", "a", "True"],
+            ),
+            (
+                "ops.run",
+                json!({"script": "scan", "args": "--dry-run 'two words'"}),
+                &["ops", "run", "--", "scan", "--dry-run", "two words"],
+            ),
+            (
+                "ops.run",
+                json!({"script": "liveness", "args": "--file u.txt"}),
+                &["ops", "run", "--", "liveness", "--file", "u.txt"],
+            ),
+        ] {
+            let got = built(name, values).unwrap_or_else(|_| panic!("{name}"));
+            assert_eq!(got, argv, "{name}");
         }
-        assert!(!console_keeps_python("day.start", &[]));
+        for (name, values, message) in [
+            (
+                "config.show",
+                json!({"it's": 1}),
+                "unknown field(s) [\"it's\"] for config.show",
+            ),
+            (
+                "config.set",
+                json!({"key": "a", "value": {"b": 1}}),
+                "value takes text or numbers",
+            ),
+            (
+                "config.set",
+                json!({"key": "a", "value": "b\u{0}"}),
+                "value cannot hold a null character",
+            ),
+            (
+                "interview",
+                json!({"company": "acme", "level": "1__0"}),
+                "level must be a whole number",
+            ),
+            (
+                "ops.run",
+                json!({"script": "scan", "args": "'open"}),
+                "args: No closing quotation",
+            ),
+            // Only the pass-through argument takes flags.
+            (
+                "ops.run",
+                json!({"script": "--help"}),
+                "script cannot start with '-'",
+            ),
+        ] {
+            assert_eq!(
+                built(name, values).err(),
+                Some(Some(Err((400, message.to_owned())))),
+                "{name}"
+            );
+        }
     }
 
     #[test]
@@ -753,21 +795,6 @@ mod dispatch_contract {
                 "{name}"
             );
         }
-        // Values the native reader cannot take go to Python, never to a
-        // refusal: a flag-like option text, and script arguments.
-        for (name, values) in [
-            ("day.send", json!({"text": "- shipped"})),
-            ("ops.run", json!({"script": "scan", "args": ["--dry-run"]})),
-        ] {
-            assert_eq!(
-                post(
-                    &format!("/api/actions/{name}"),
-                    &json!({"values": values, "confirm": true})
-                ),
-                None,
-                "{name}"
-            );
-        }
     }
 
     #[test]
@@ -806,9 +833,6 @@ print(json.dumps(dict(
         let names: std::collections::BTreeSet<_> = OWNER_FREE.iter().copied().collect();
         assert!(!names.is_empty());
         assert_eq!(names.len(), OWNER_FREE.len(), "duplicate native action");
-        let handed: Vec<_> = live["handoff"].as_array().unwrap().iter().collect();
-        assert_eq!(handed.len(), HANDOVER.len());
-        assert!(HANDOVER.iter().all(|name| has("handoff", name)));
         for name in names {
             assert!(native_launch(name), "{name}");
             assert!(has("ui", name) && !has("saves", name), "{name}");

@@ -35,7 +35,8 @@
 //! Every handler checks the files it reads first, in the vault's typed form
 //! (`Canon`), and refuses on any shape Python would read differently or
 //! crash on, or on a corporate role for `indie`. The watcher and refresh
-//! check (`snapshot_check`) serves an unchanged plugin baseline.
+//! check (`snapshot_check`) serves an unchanged plugin baseline and the
+//! company changes, which are only noted.
 //!
 //! Every text line goes through Python's `say`, which redacts it. The
 //! module reads the terms first (`Ctx::say_terms`) and redacts each `say`
@@ -3530,6 +3531,9 @@ struct Pivot<'a> {
     names: Vec<&'a str>,
 }
 
+/// `changes.check` uses kind[:-1], and "companie" falls through to "noted".
+const COMPANY: &str = "companie";
+
 /// One snapshot section: its key, its row kind and the ids hashed now.
 type Section<'a> = (&'static str, &'static str, &'a [(String, String)]);
 
@@ -3542,8 +3546,6 @@ fn pivots<'a>(
     companies: &'a Companies,
 ) -> Option<Vec<Pivot<'a>>> {
     let mut out = Vec::new();
-    // changes.check uses kind[:-1]. "companie" falls through to "noted".
-    const COMPANY: &str = "companie";
     let sections: [Section<'a>; 3] = [
         ("ladders", "ladder", &ladders.hashes),
         ("companies", COMPANY, &companies.hashes),
@@ -3923,14 +3925,79 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
     )
 }
 
-/// The check `changes.check(fetch=False)` makes when nothing changed:
-/// Some((the stored snapshot text, the text to store)), written by the
-/// caller only when they differ. None for a change (Python pivots), a
-/// snapshot Python would read another way.
+/// One `changes.check` as the refresh needs it: the stored snapshot text,
+/// the text to store (written only when they differ), and the company
+/// changes to record.
+pub(crate) struct Checked {
+    pub(crate) old: Option<String>,
+    pub(crate) text: String,
+    pub(crate) noted: Vec<Noted>,
+}
+
+/// A company change. `changes.pivot` only notes it: it cuts "companies"
+/// to "companie", a kind no branch re-plans.
+pub(crate) struct Noted {
+    id: String,
+    change: &'static str,
+}
+
+impl Noted {
+    /// The `changes/events.jsonl` row.
+    fn event(&self, at: &str) -> Canon {
+        careerbrew_setup::value::to_canon(&serde_json::json!({
+            "kind": COMPANY, "id": self.id, "change": self.change,
+            "action": "noted", "at": at,
+        }))
+    }
+
+    /// `watch._src_changes`: the day's result row.
+    pub(crate) fn result(&self, at: &str) -> Option<serde_json::Value> {
+        let text = |value: &str| Canon::Str(value.to_owned());
+        let change = Canon::Map(
+            [
+                ("action", "noted"),
+                ("change", self.change),
+                ("id", &self.id),
+                ("kind", COMPANY),
+            ]
+            .map(|(k, v)| (text(k), text(v)))
+            .into(),
+        );
+        let digest = careerbrew_vault::helpers::digest(&[change]).ok()?;
+        let id = &self.id;
+        Some(serde_json::json!({
+            "id": format!("pivot:{COMPANY}:{id}:{}", digest.get(..8)?),
+            "at": at,
+            "kind": "pivot",
+            "title": format!("{} {COMPANY} {id}: noted", self.change),
+            "source": "changes",
+            "origin": "user",
+        }))
+    }
+}
+
+/// Appends the noted changes as `changes.check` does, after the snapshot
+/// is written.
+pub(crate) fn record_noted(
+    ctx: &Ctx,
+    store: &careerbrew_vault::store::Store<'_>,
+    noted: &[Noted],
+) -> Option<()> {
+    let at = careerbrew_tutor::stamp_at(careerbrew_tutor::now());
+    let rows: Vec<Canon> = noted.iter().map(|change| change.event(&at)).collect();
+    store
+        .append_jsonl(&ctx.root.join("changes/events.jsonl"), &rows)
+        .ok()?;
+    emit_counts(ctx, "changes.pivot", &[("items", rows.len())]);
+    Some(())
+}
+
+/// `changes.check(fetch=False)` planned for the refresh. None for a change
+/// that re-plans or rebuilds, or a snapshot Python would read another way.
 pub(crate) fn snapshot_check(
     root: &std::path::Path,
     vault: &careerbrew_vault::transfer::Context,
-) -> Option<(Option<String>, String)> {
+) -> Option<Checked> {
     let files = &Files {
         root: root.to_path_buf(),
         vault,
@@ -3953,15 +4020,19 @@ pub(crate) fn snapshot_check(
         None => Canon::Null,
         Some(text) => careerbrew_vault::json_yaml::json_read(text).ok()?,
     };
+    let mut noted = Vec::new();
     if prev != Canon::Null {
-        if !plain_map(&prev) {
+        if !plain_map(&prev) || !same_section(get(&prev, "plugins"), &trees)? {
             return None;
         }
-        for (kind, items) in &now {
-            if !same_section(get(&prev, kind), items)? {
-                // A change: Python pivots (re-assesses, re-plans).
+        for pivot in pivots(&prev, &ladders, &companies)? {
+            if pivot.kind != COMPANY {
                 return None;
             }
+            noted.push(Noted {
+                id: pivot.id.to_owned(),
+                change: pivot.change,
+            });
         }
     }
     let snapshot = Canon::Map(
@@ -3970,7 +4041,11 @@ pub(crate) fn snapshot_check(
             .collect(),
     );
     let text = careerbrew_vault::json_yaml::json_write(&snapshot).ok()?;
-    Some((old_text, text))
+    Some(Checked {
+        old: old_text,
+        text,
+        noted,
+    })
 }
 
 #[cfg(test)]

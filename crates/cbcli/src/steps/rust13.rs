@@ -2735,7 +2735,6 @@ struct Refresh {
 fn merge_fresh(
     stored: Vec<Canon>,
     fresh: &[(String, Pairs)],
-    agent_tasks: bool,
     created: &str,
     utc: chrono::DateTime<chrono::Utc>,
 ) -> Option<Vec<Canon>> {
@@ -2751,15 +2750,18 @@ fn merge_fresh(
     let asks = fresh
         .iter()
         .any(|(_, f)| cstr(&Canon::Map(f.clone()), "type") == Some("question"));
+    // Three skipped questions of one kind mute it, which Python decides.
+    let skipped = stored
+        .iter()
+        .filter(|i| cstr(i, "type") == Some("question") && cstr(i, "status") == Some("dismissed"))
+        .count();
+    if asks && skipped >= 3 {
+        return None;
+    }
     for item in stored {
         let id = cstr(&item, "id")?;
         let status = cstr(&item, "status")?;
         if status != "open" {
-            // Prior decisions can reorder the fresh candidates, and mute
-            // or spend the budget of the questions.
-            if (agent_tasks || asks) && careerbrew_day::signals::DECIDED.contains(&status) {
-                return None;
-            }
             items.push(item);
         } else if let Some((_, fields)) = fresh.iter().find(|(key, _)| key == id) {
             let fields = Canon::Map(fields.clone());
@@ -2799,7 +2801,7 @@ fn merge_inbox(
     args: &Parsed,
     (terms, show, view, utc): (&[String], bool, OpenView, chrono::DateTime<chrono::Utc>),
 ) -> Option<Refresh> {
-    let mut items = merge_fresh(stored, fresh, !proposed.is_empty(), created, utc)?;
+    let mut items = merge_fresh(stored, fresh, created, utc)?;
     let (expired_now, maybe) = match signals {
         Some(signals) => complete_proposals(signals, &mut items, proposed, created)?,
         None => (0, 0),
