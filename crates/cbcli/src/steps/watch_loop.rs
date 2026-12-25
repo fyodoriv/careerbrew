@@ -233,6 +233,76 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
     Some(cycle.added() as u64)
 }
 
+/// Saved shapes Python stops on, or reads in another way than the turn
+/// does. None before any write: Python runs the turn (#2083).
+fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
+    let root = ctx.root.as_path();
+    let today = crate::steps::rust18::py_now(ctx)?.date_naive();
+    let rows = |rel: &str| store.read_jsonl(&root.join(rel), false).ok();
+    let text = |value: Option<&Canon>| matches!(value, Some(Canon::Str(_)));
+    let field = crate::steps::rust14::get;
+
+    // Saving new results reads each stored row.
+    let results_read = rows(&format!("day/{today}.jsonl"))?.iter().all(|row| {
+        matches!(row, Canon::Map(_))
+            && !matches!(
+                field(row, "id"),
+                None | Some(Canon::List(_) | Canon::Map(_))
+            )
+            && matches!(
+                field(row, "title"),
+                None | Some(Canon::Null | Canon::Str(_))
+            )
+    });
+    // Learning from sent updates maps the originals by id.
+    let originals_read = rows("work/feed/originals.jsonl")?
+        .iter()
+        .all(|row| text(field(row, "id")));
+
+    let tasks = store
+        .read_yaml(&root.join("work/tasks.yaml"), Canon::Null, false)
+        .ok()?;
+    let tasks_read = match field(&tasks, "tasks") {
+        Some(Canon::List(tasks)) => tasks.iter().all(|task| {
+            // A date id is written another way, and Python walks `links`.
+            text(field(task, "id"))
+                && match field(task, "links") {
+                    None | Some(Canon::Null) => true,
+                    Some(Canon::List(links)) => links
+                        .iter()
+                        .all(|link| matches!(link, Canon::Str(_) | Canon::Map(_))),
+                    Some(_) => false,
+                }
+        }),
+        _ => true,
+    };
+
+    // The mail source parses the time of its last good check.
+    let cursors = store
+        .read_json(&root.join("day/cursors.json"), Canon::Null, false)
+        .ok()?;
+    let checked_read = match field(&cursors, "mail").and_then(|mail| field(mail, "last_good")) {
+        None | Some(Canon::Null) => true,
+        Some(Canon::Str(at)) => {
+            at.is_empty()
+                || (at.len() == 19
+                    && chrono::NaiveDateTime::parse_from_str(at, "%Y-%m-%dT%H:%M:%S").is_ok())
+        }
+        Some(_) => false,
+    };
+
+    // Python builds a plan again; the turn counts the saved one.
+    let path = root.join(format!("day/plan-{today}.json"));
+    let plan_read = !path.exists() || {
+        let plan = store.read_json(&path, Canon::Null, false).ok()?;
+        ["schedule", "meetings"]
+            .iter()
+            .all(|name| matches!(field(&plan, name), Some(Canon::List(_))))
+    };
+
+    (results_read && originals_read && tasks_read && checked_read && plan_read).then_some(())
+}
+
 /// `watch.turn` in a home with planned tasks, goals or results (#1665).
 /// None before any write, as `native_turn`.
 fn work_turn(
@@ -246,6 +316,7 @@ fn work_turn(
     let root = ctx.root.as_path();
     let store = vault.store();
     unedited(&store, root, examples)?;
+    read_as_python(ctx, &store)?;
     let extra = |rel: &str| watch_extra(root, examples, rel);
     let terms = ctx.say_terms()?;
     let cycle = refresh::plan_work(ctx, &store, vault, &extra)?;
@@ -370,6 +441,7 @@ fn prepare_cycle(
     // The owner's profile only adds redaction terms: no turn reads it
     // for what it writes. Any other edited file may change the turn.
     unedited(&store, &ctx.root, examples)?;
+    read_as_python(ctx, &store)?;
     crate::steps::rust28c::prepare_save(ctx, extra)?;
     refresh::plan(ctx, &store, vault, false)
 }
