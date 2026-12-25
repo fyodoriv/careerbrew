@@ -2986,3 +2986,55 @@ fn review_ask_under_a_business_grant_with_terms_matches_python() {
     let (review, _) = compare_live(&home, &args, true, "review under a grant");
     assert!(review.stdout.contains("@ana-dev"), "{review:?}");
 }
+
+/// A saved direct cycle, as an agent's live pull writes it: bound to the
+/// feed tool it read, or left from other settings (#1835).
+#[test]
+fn work_live_status_with_a_saved_direct_cycle_matches_python() {
+    strict("2026-11-20T09:00:00");
+    const TOOLS: (&str, &str) = ("settings.yaml", "feed_tool_sources:\n- mcp__chat__*=chat\n");
+    for (id, settings, bound) in [
+        ("status-direct-bound", Some(TOOLS), true),
+        ("status-direct-stale", Some(TOOLS), false),
+        ("status-direct-no-tools", None, false),
+    ] {
+        let mut files = vec![(".plaintext", "")];
+        files.extend(settings);
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: Box::leak(files.into_boxed_slice()),
+        });
+        let identity = if bound {
+            careerbrew_live::health::declared(&home.data).unwrap().2
+        } else {
+            "0000000000000000".to_owned()
+        };
+        let receipt = serde_json::json!({
+            "cycles": 2,
+            "identity": identity,
+            "required": ["chat"],
+            "stored": ["chat"],
+            "status": "ok",
+            "checked_at": "2026-11-20T08:55:00+00:00",
+            "acquired": {"chat": "2026-11-20T08:55:00+00:00"},
+            "errors": false,
+            "failed_sources": [],
+        });
+        let snap = home.home.parent().unwrap().with_file_name("snap");
+        for root in [home.data.clone(), snap.join("data")] {
+            std::fs::create_dir_all(root.join("work/feed")).unwrap();
+            std::fs::write(
+                root.join("work/feed/direct-cycle.json"),
+                receipt.to_string(),
+            )
+            .unwrap();
+        }
+        for args in [
+            &["work", "live", "status"][..],
+            &["work", "live", "status", "--json"],
+        ] {
+            assert_same(&home, args, true, &format!("{LIVE_STATUS} {id} {args:?}"));
+        }
+    }
+}
