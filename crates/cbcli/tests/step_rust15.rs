@@ -1,6 +1,8 @@
 //! rust-15 native handler against Python: `work session handoff`, in
 //! synthetic homes (`common`) with one live project session.
 mod common;
+#[path = "python_need/used.rs"]
+mod used;
 
 use common::*;
 
@@ -1481,8 +1483,14 @@ fn day_writers_refuse_damaged_records_and_lock_paths_before_writing() {
             ][..],
         ] {
             let result = observe_current(&home, argv, &Side::Native);
-            assert_eq!(result.code, Some(2), "{result:?}");
-            assert!(result.stdout.contains("Restore the work-day record"));
+            // A damaged record of today is Python's; a lock path that is
+            // not a file is refused here.
+            if locked {
+                assert_eq!(result.code, Some(2), "{result:?}");
+                assert!(result.stdout.contains("Restore the work-day record"));
+            } else {
+                assert_eq!(result.code, Some(64), "{result:?}");
+            }
             assert_eq!(result.files, before.files);
         }
     }
@@ -3159,4 +3167,279 @@ fn a_business_grant_serves_day_and_session_commands_like_python() {
     ] {
         assert_same(&home, args, true, "plugin grant");
     }
+}
+
+/// A home in daily use (#1995): every command on the work-day plan is native
+/// beside the files of other features.
+#[test]
+fn the_work_day_serves_the_used_home() {
+    strict("2026-12-03T10:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "used",
+        cli: &[&["init"]],
+        files: &[],
+    });
+    used::fill(&home);
+    keep(&home);
+    for args in [
+        &["day", "check"][..],
+        &["day", "check", "--json"],
+        &["day", "update", "/careerbrew", "--status", "running"],
+        &["day", "update", "/sample-step", "--status", "done"],
+        &["day", "render"],
+        &[
+            "day",
+            "question",
+            "add",
+            "/careerbrew",
+            "q",
+            "--recheck",
+            "https://example.com/q",
+        ],
+        &["day", "question", "recheck"],
+        &[
+            "day",
+            "question",
+            "stamp",
+            "q-missing",
+            "--evidence",
+            "https://example.com/x",
+        ],
+        &["day", "question", "check-text", "Synthetic question"],
+    ] {
+        assert_same(&home, args, true, "used");
+    }
+}
+
+/// `day next` and `day plan` accept the records of other features, the empty
+/// mail list and an unmarked url source (#1995).
+#[test]
+fn the_plan_commands_serve_the_used_home() {
+    // `day plan` hands over a pin with an offset.
+    strict("2026-12-03T10:00:00");
+    let home = prepare_setup(&Setup {
+        id: "used-plan-end",
+        cli: &[&["init"]],
+        files: &[],
+    });
+    used::fill(&home);
+    keep(&home);
+    for args in [
+        &["day", "next"][..],
+        &["day", "plan"],
+        &["day", "plan", "--date", "2026-12-05"],
+    ] {
+        assert_same(&home, args, true, "used plan");
+    }
+}
+
+/// A folder in the place of today's plan stops Python, so the plan commands
+/// leave it to Python (#1995).
+#[test]
+fn the_plan_commands_refuse_a_folder_in_place_of_a_record() {
+    // `day plan` hands over a pin with an offset.
+    strict("2026-12-03T10:00:00");
+    let home = prepare_setup(&Setup {
+        id: "folder-plan",
+        cli: &[&["init"]],
+        files: &[],
+    });
+    used::fill(&home);
+    let plan = home.data.join("day/plan-2026-12-03.json");
+    std::fs::remove_file(&plan).unwrap();
+    std::fs::create_dir(&plan).unwrap();
+    keep(&home);
+    assert!(!assert_same(&home, &["day", "next"], false, "folder plan"));
+}
+
+/// Shapes the app never writes stop Python, or change its answer, so the plan
+/// commands leave them to it (#1995).
+#[test]
+fn the_plan_commands_refuse_shapes_the_app_never_writes() {
+    // `day plan` hands over a pin with an offset.
+    strict("2026-12-03T10:00:00");
+    for (rel, text, command) in [
+        ("goals.yaml", "long_term: x\n", "next"),
+        (
+            "work/tasks.yaml",
+            "tasks: [{id: t001, title: a, links: [null]}]\n",
+            "plan",
+        ),
+        (
+            "work/projects.yaml",
+            "projects: {a: {sources: null}}\n",
+            "next",
+        ),
+        (
+            "work/evidence.jsonl",
+            "{\"at\": 5, \"title\": \"a\"}\n",
+            "next",
+        ),
+        ("day/inbox.json", "{\"items\": [{\"data\": \"x\"}]}", "next"),
+    ] {
+        let home = prepare_setup(&Setup {
+            id: "plan-shapes",
+            cli: &[],
+            files: Box::leak(Box::new([(".plaintext", ""), (rel, text)])),
+        });
+        assert!(
+            !assert_same(&home, &["day", command], false, "plan shapes"),
+            "{rel}"
+        );
+    }
+}
+
+/// Python stops on job search settings it cannot read, so this goes to it.
+#[test]
+fn the_work_day_refuses_broken_job_search_settings() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "broken-search",
+        cli: &[],
+        files: &[(".plaintext", ""), ("jobs/search.json", "{")],
+    });
+    assert!(!assert_same(
+        &home,
+        &["day", "check"],
+        false,
+        "broken search"
+    ));
+}
+
+/// Python stops on each of these files, so the work day leaves them to it.
+fn refused_with(id: &'static str, rel: &'static str, shapes: &[&'static str]) {
+    strict(NOW);
+    for &text in shapes {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: Box::leak(Box::new([(".plaintext", ""), (rel, text)])),
+        });
+        assert!(!assert_same(&home, &["day", "check"], false, id), "{text}");
+    }
+}
+
+#[test]
+fn the_work_day_refuses_a_goal_python_cannot_compare() {
+    refused_with(
+        "broken-goals",
+        "goals.yaml",
+        &[
+            "queue: [{id: a, kind: interview, title: t, date: 2026-12-10}]\n",
+            "queue: [{id: a, kind: interview, title: t, date: 5}]\n",
+            "queue: [1, 2]\n",
+            "upcoming: x\n",
+        ],
+    );
+}
+
+#[test]
+fn the_work_day_refuses_a_broken_session_store() {
+    refused_with(
+        "broken-sessions",
+        "work/sessions.json",
+        &["{", "[1]", "{\"sessions\": [{\"id\": \"x\"}]}"],
+    );
+}
+
+#[test]
+fn the_work_day_refuses_a_broken_loop_store() {
+    refused_with(
+        "broken-loops",
+        "day/loops.json",
+        &["{", "[1]", "{\"loops\": [1]}"],
+    );
+}
+
+#[test]
+fn the_work_day_refuses_a_broken_machine_file() {
+    refused_with("broken-machine", "machine.yaml", &["{", "[1]", "role: ["]);
+}
+
+/// An agent event row that is not a mapping stops Python.
+#[test]
+fn the_work_day_refuses_a_broken_agent_log() {
+    refused_with("used-agents", "work/agents/events.jsonl", &["{", "[1]\n"]);
+}
+
+/// Yesterday's PM update promise, with one field changed or left out.
+fn pm_promise(from: &str, to: &str) -> String {
+    let good = "projects:\n  p:\n    kind: promise\n    title: Ship it\n    promise: {source: pm-update, pm_day: '2026-11-19', event: 'pm-update:2026-11-19:p', due: '2026-11-20', weight: 100, to: '', made_at: '2026-11-19T00:00:00', steps: {}}\n";
+    assert!(good.contains(from), "{from}");
+    good.replacen(from, to, 1)
+}
+
+#[test]
+fn the_work_day_refuses_a_damaged_pm_update_promise() {
+    strict(NOW);
+    for (label, from, to) in [
+        ("no title", "    title: Ship it\n", ""),
+        ("no due", "due: '2026-11-20', ", ""),
+        ("due number", "due: '2026-11-20'", "due: 5"),
+        ("no weight", "weight: 100, ", ""),
+        ("weight text", "weight: 100", "weight: heavy"),
+        ("pm_day date", "pm_day: '2026-11-19'", "pm_day: 2026-11-19"),
+        (
+            "digest list",
+            "steps: {}",
+            "steps: {}, identity_digest: [1]",
+        ),
+        (
+            "observation text",
+            "steps: {}",
+            "steps: {}, identity_digest: d, pm_observation: x",
+        ),
+        (
+            "decision text",
+            "steps: {}",
+            "steps: {}, identity_digest: d, pm_decision: x",
+        ),
+        ("parent list", "steps: {}", "steps: {}, parent: [1]"),
+        ("parent map", "steps: {}", "steps: {}, parent: {a: 1}"),
+    ] {
+        let text: &'static str = Box::leak(pm_promise(from, to).into_boxed_str());
+        let home = prepare_setup(&Setup {
+            id: "used-pm-promise",
+            cli: &[],
+            files: Box::leak(Box::new([(".plaintext", ""), ("work/projects.yaml", text)])),
+        });
+        for args in [&["day", "check"][..], &["day", "render"]] {
+            common::assert_refused_unwritten(&home, args, label);
+        }
+    }
+}
+
+/// The control: the same record with no damage is served.
+#[test]
+fn the_work_day_serves_a_good_pm_update_promise() {
+    strict(NOW);
+    let text: &'static str = Box::leak(pm_promise("steps: {}", "steps: {}").into_boxed_str());
+    let home = prepare_setup(&Setup {
+        id: "used-pm-promise-good",
+        cli: &[],
+        files: Box::leak(Box::new([(".plaintext", ""), ("work/projects.yaml", text)])),
+    });
+    assert_same(&home, &["day", "check"], true, "used-pm-promise-good");
+}
+
+#[test]
+fn the_work_day_refuses_a_damaged_day_file() {
+    refused_with("used-day-file", "day/work-2026-11-19.json", &["[1]", "{"]);
+}
+
+/// A folder where the job search settings belong. It holds nothing, so the
+/// file list alone cannot see it.
+#[test]
+fn the_work_day_refuses_a_folder_in_place_of_a_file() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "used-folder",
+        cli: &[],
+        files: &[(".plaintext", ""), ("jobs/strategy.json", "{}")],
+    });
+    let live = home.home.parent().unwrap();
+    for root in [live.to_path_buf(), live.with_file_name("snap")] {
+        std::fs::create_dir_all(root.join("data/jobs/search.json")).unwrap();
+    }
+    assert!(!assert_same(&home, &["day", "check"], false, "used-folder"));
 }

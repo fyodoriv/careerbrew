@@ -1232,13 +1232,193 @@ pub(super) fn init_zone_ok(settings: &Value) -> bool {
 /// names, with no symbolic link.
 fn plan_home_ok(root: &Path, dir: &Path) -> Option<()> {
     plan_home_with(root, dir, None, &|rel| {
-        plugin_file(rel) || used_day_file(rel)
+        plugin_file(rel) || used_day_file(rel) || other_record(root, rel)
     })
+}
+
+/// What a home in daily use holds beside the work day (#1995). `plan.build`
+/// and the commands on it open none of these, except the goals and the job
+/// search settings (`mode.job_search_active`), which must still parse.
+pub(super) fn other_record(root: &Path, rel: &str) -> bool {
+    let folder = rel.split_once('/').map_or("", |(folder, _)| folder);
+    match rel {
+        "goals.yaml" => goals_ok(root),
+        "jobs/search.json" => super::rust14::read_json(root, rel).is_some(),
+        "approvals.json"
+        | ".approvals.json.lock"
+        | "checkup.json"
+        | "work/evidence.jsonl"
+        | "work/.evidence.jsonl.lock"
+        | "work/sources.yaml"
+        | "work/tasks.yaml"
+        | "work/.tasks.yaml.lock"
+        | "work/team.yaml"
+        | "work/.team.lock"
+        | "day/calendars.yaml"
+        | "day/cursors.json"
+        | "day/inbox.json"
+        | "day/inbox.lock"
+        | "day/notifications.json"
+        | "day/suggestions.jsonl"
+        | "day/watch.json"
+        | "day/web-token.json"
+        | "day/web.json" => true,
+        _ => {
+            matches!(
+                folder,
+                "career"
+                    | "growth"
+                    | "indie"
+                    | "jobs"
+                    | "learn"
+                    | "library"
+                    | "prep"
+                    | "teach"
+                    | "tutor"
+            ) || rel.starts_with("work/feed/")
+                || rel.starts_with("work/proofs/")
+                || dated_day_file(rel, "plan-", ".json")
+                || dated_day_file(rel, "log-", ".md")
+                || dated_day_file(rel, "pm-shown-", ".json")
+        }
+    }
+}
+
+/// A goal file `goals.load` and its readers accept: a map, or nothing, whose
+/// queue (or the older `upcoming` goal) holds maps with a text date or none.
+/// The check reads the YAML itself: in JSON a date looks like text.
+fn goals_ok(root: &Path) -> bool {
+    let Ok(vault) = careerbrew_vault::transfer::Context::from_env() else {
+        return false;
+    };
+    let Ok(goals) = vault
+        .store()
+        .read_yaml(&root.join("goals.yaml"), Canon::Null, false)
+    else {
+        return false;
+    };
+    let empty =
+        |value: &Canon| !careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(value)));
+    let goal_ok = |goal: &Canon| {
+        matches!(goal, Canon::Map(_))
+            && get(goal, "date").is_none_or(|date| matches!(date, Canon::Str(_)) || empty(date))
+    };
+    match &goals {
+        Canon::Null => true,
+        Canon::Map(_) => match get(&goals, "queue") {
+            Some(Canon::List(queue)) => queue.iter().all(goal_ok),
+            None | Some(Canon::Null) => {
+                get(&goals, "upcoming").is_none_or(|goal| empty(goal) || goal_ok(goal))
+            }
+            Some(_) => false,
+        },
+        _ => false,
+    }
+}
+
+/// The session and loop stores as Python's `_load` accepts them. Python stops
+/// on one it cannot read, so the command is its own then.
+fn stores_ok(root: &Path) -> bool {
+    let sessions = !root.join("work/sessions.json").exists()
+        || (careerbrew_sessions::sessions::load(root).is_ok()
+            && read_json(root, "work/sessions.json").is_some_and(|store| {
+                let rows = |key: &str| match get(&store, key) {
+                    None => Some(&[][..]),
+                    value => list(value),
+                };
+                rows("sessions").is_some_and(|rows| rows.iter().all(session_ok))
+                    && rows("claims").is_some_and(|rows| rows.iter().all(claim_ok))
+            }));
+    sessions
+        && (!root.join("day/loops.json").exists() || careerbrew_workexec::watch::load(root).is_ok())
+        && agent_events_ok(root)
+        && promises_ok(root)
+}
+
+/// `agents.load` reads each row as a mapping.
+fn agent_events_ok(root: &Path) -> bool {
+    let rel = root.join("work/agents/events.jsonl");
+    if !rel.exists() {
+        return true;
+    }
+    careerbrew_vault::transfer::Context::from_env().is_ok_and(|vault| {
+        vault
+            .store()
+            .read_jsonl(&rel, false)
+            .is_ok_and(|rows| rows.iter().all(|row| matches!(row, Canon::Map(_))))
+    })
+}
+
+/// Python stops on a promise with no title, and on a PM update promise with a
+/// missing or odd field.
+pub(super) fn promises_ok(root: &Path) -> bool {
+    if !root.join("work/projects.yaml").exists() {
+        return true;
+    }
+    let Some(file) = read_yaml(root, "work/projects.yaml") else {
+        return false;
+    };
+    let Some(Canon::Map(projects)) = get(&file, "projects") else {
+        return true;
+    };
+    projects.iter().all(|(_, project)| {
+        get(project, "promise").is_none_or(|promise| {
+            !matches!(promise, Canon::Map(_))
+                || (string(project, "title").is_some()
+                    && (string(promise, "source") != Some("pm-update") || pm_promise_ok(promise)))
+        })
+    })
+}
+
+/// The fields `pm_promises` reads on its own records without a check.
+fn pm_promise_ok(promise: &Canon) -> bool {
+    let text_or_absent =
+        |key: &str| get(promise, key).is_none_or(|value| matches!(value, Canon::Str(_)));
+    let map_or_empty = |key: &str| {
+        get(promise, key).is_none_or(|value| {
+            matches!(value, Canon::Map(_))
+                || !careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(value)))
+        })
+    };
+    string(promise, "due").is_some()
+        && matches!(
+            get(promise, "weight"),
+            Some(Canon::Int(_) | Canon::Float(_))
+        )
+        && text_or_absent("pm_day")
+        && text_or_absent("identity_digest")
+        && map_or_empty("pm_observation")
+        && map_or_empty("pm_decision")
+        // Python hashes it and stops on a list or a map.
+        && !matches!(
+            get(promise, "parent"),
+            Some(Canon::List(_) | Canon::Map(_))
+        )
+}
+
+/// The day command reads today's file and carries from yesterday's. A damaged
+/// one gets another answer, or other words, from Python.
+pub(super) fn recent_day_files_ok(root: &Path) -> bool {
+    let today = careerbrew_workday::today();
+    [Some(today), today.pred_opt()]
+        .into_iter()
+        .flatten()
+        .all(|day| {
+            let rel = format!("day/work-{day}.json");
+            !root.join(&rel).exists() || matches!(read_json(root, &rel), Some(Canon::Map(_)))
+        })
+}
+
+fn dated_day_file(rel: &str, prefix: &str, suffix: &str) -> bool {
+    rel.strip_prefix("day/")
+        .and_then(|name| name.strip_prefix(prefix))
+        .and_then(|name| name.strip_suffix(suffix))
+        .is_some_and(day_form)
 }
 
 // The dispatcher checks plugin steps and resources. Keep the separate
 // day start and day run callers on their own original input set.
-fn used_day_file(rel: &str) -> bool {
+pub(super) fn used_day_file(rel: &str) -> bool {
     rel == "work/update-success.json"
         || session_file_ok(rel)
         || start_file_ok(rel)
@@ -1323,6 +1503,13 @@ fn plan_home_with(
         }
         // A linked day folder inside the root is already checked under day/.
         if meta.is_dir() {
+            // A folder where a command expects a file stops Python.
+            if [".json", ".jsonl", ".yaml"]
+                .iter()
+                .any(|end| rel.ends_with(end))
+            {
+                return None;
+            }
             if Some(path.as_path()) != linked_day {
                 plan_home_with(root, &path, linked_day, extra)?;
             }
@@ -1390,6 +1577,11 @@ fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
             value.as_bool() == Some(true) || (opts.pages_off && value.as_bool() == Some(false))
         }
         "work_step_timeout" => value.as_i64().is_some_and(|n| (1..=1440).contains(&n)),
+        "pm_report_title" | "pm_send_via" | "pm_email" | "pm_slack" if opts.records => {
+            value.is_string()
+        }
+        "project_priority" | "feed_tool_sources" if opts.records => strings_ok(value),
+        "telemetry_consent" if opts.records => matches!(value.as_str(), Some("unset" | "no")),
         "work_start" | "work_end" if opts.used => value.as_str().is_some_and(clock_shape),
         "work_wrap_minutes" if opts.used => value.as_i64().is_some_and(|n| (0..1440).contains(&n)),
         "work_days" if opts.used => value.as_array().is_some_and(|days| {
@@ -1609,6 +1801,26 @@ fn plan(ctx: &Ctx) -> Option<Plan> {
     )
 }
 
+/// Each step `plan.build` declares here, in run order: its name and where it
+/// comes from. None where this home's plan is Python's (#1995).
+pub(super) fn declared_steps(ctx: &Ctx) -> Option<Vec<(String, String)>> {
+    let opts = Opts {
+        team: true,
+        names_only: true,
+        ..day_opts()
+    };
+    plan_with(ctx, opts)?
+        .steps
+        .iter()
+        .map(|step| {
+            Some((
+                step["step"].as_str()?.to_owned(),
+                step["from"].as_str()?.to_owned(),
+            ))
+        })
+        .collect()
+}
+
 fn writable_plan(ctx: &Ctx, team: bool, question_sources: bool) -> Option<Plan> {
     plan_with(
         ctx,
@@ -1624,6 +1836,7 @@ fn writable_plan(ctx: &Ctx, team: bool, question_sources: bool) -> Option<Plan> 
 fn day_opts() -> Opts {
     Opts {
         used: true,
+        records: true,
         daily: true,
         stamped: true,
         ended: true,
@@ -1658,6 +1871,10 @@ pub(super) struct Opts {
     pub(super) sessions: bool,
     /// The work-day runner can read normal saved session and day outputs.
     pub(super) used: bool,
+    /// The command only builds the plan: the home may hold `other_record`.
+    pub(super) records: bool,
+    /// The command reads the step names only, and checks the history itself.
+    pub(super) names_only: bool,
     /// The day writers accept a healthy directory link at day/.
     pub(super) linked_day: bool,
     pub(super) extra_rows: bool,
@@ -1706,6 +1923,7 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
             || (opts.clock_end && end_first::clock_loop_file(rel))
             || (opts.sessions && session_file_ok(rel))
             || (opts.used && used_day_file(rel))
+            || (opts.records && other_record(root, rel))
             || (opts.started && pm_plan_file(rel))
             || (opts.question_sources && review_file(rel))
             || (opts.growth
@@ -1721,6 +1939,16 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
             || (opts.kept_plans && kept_plan_file(rel))
             || plugin_file(rel)
     })?;
+    // A home in daily use holds these; a broken one stops Python.
+    if (opts.used || opts.records) && !recent_day_files_ok(root) {
+        return None;
+    }
+    if opts.records {
+        super::rust28b::day::machine_ok(root)?;
+        if !stores_ok(root) {
+            return None;
+        }
+    }
     let installed = plan_plugins(ctx)?;
     if opts.used && !opts.started {
         super::rust28b::day::projects_ok(root)?;
@@ -1773,7 +2001,7 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
         }
     }
     let history = "day/work-history.json";
-    if root.join(history).exists() {
+    if !opts.names_only && root.join(history).exists() {
         let empty = Value::Object(Default::default());
         let data = careerbrew_workday::read_json(root, history, empty).ok()?;
         if !history_ok(&data) {
@@ -2251,6 +2479,9 @@ fn day_write_ready(root: &Path) -> Option<bool> {
                 careerbrew_vault::atomic::StoreError::Vault
                 | careerbrew_vault::atomic::StoreError::NoKey,
             ) => return None,
+            // Python words a damaged record of today or yesterday, or works
+            // beside it: it is Python's.
+            _ if offset <= 1 => return None,
             _ => return Some(false),
         }
         if std::fs::symlink_metadata(root.join(format!("day/.work-{day}.json.lock")))
@@ -3217,6 +3448,7 @@ fn day_render(ctx: &Ctx) -> Option<Outcome> {
             daily: true,
             stamped: true,
             used: true,
+            records: true,
             pages_off: !pages,
             extra_rows: true,
             team: true,
@@ -3432,7 +3664,7 @@ const STAMP_MINUTES: i64 = 15;
 
 /// The home both commands read: plain text, the plan home, the local clock,
 /// and carried day files whose questions may hold a live stamp.
-fn stamp_home_ok(ctx: &Ctx, commands: bool) -> Option<()> {
+fn stamp_home_ok(ctx: &Ctx) -> Option<()> {
     let root = ctx.root.as_path();
     if !plan_store_ok(root)? {
         return None;
@@ -3448,7 +3680,7 @@ fn stamp_home_ok(ctx: &Ctx, commands: bool) -> Option<()> {
             ended: true,
             stamped: true,
             daily: true,
-            used: commands,
+            used: true,
             ..Opts::default()
         },
     )
@@ -3561,7 +3793,7 @@ fn newest_day(
 fn question_stamp(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let ident = args.text("id")?;
     let evidence = args.text("evidence")?;
-    stamp_home_ok(ctx, false)?;
+    stamp_home_ok(ctx)?;
     if !evidence_ok(evidence)? {
         return Some(workday_fail("evidence must be an HTTPS link", "US-104"));
     }
@@ -3623,7 +3855,7 @@ fn question_check_text(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if odd_space(raw) {
         return None;
     }
-    stamp_home_ok(ctx, true)?;
+    stamp_home_ok(ctx)?;
     let fail = |message: &str| Some(workday_fail(message, "US-104"));
     let text = one_line(raw);
     let length = text.chars().count();

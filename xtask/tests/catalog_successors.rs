@@ -1077,3 +1077,61 @@ fn work_indie_only_changes_two_command_pointers() {
     assert_eq!(actions("work-indie-v22"), expected);
     assert_http_delta("refresh-v21", "work-indie-v22", &expected);
 }
+
+#[test]
+fn refresh_successor_adds_only_force() {
+    for (file, expected) in [
+        (
+            "actions-reference-merge-train-v20.json",
+            "c4a34a9d6ec043ca2703446453ed325ee2f42df48e93114cbae4a08cb5afffac",
+        ),
+        (
+            "http-reference-merge-train-v20.json",
+            "623aa33ccd5347e19708efcd173627ec8e440cd2b9ef48014bc9040d894dd598",
+        ),
+    ] {
+        assert_eq!(sha256(&format!("{FIXTURES}/{file}")), expected, "{file}");
+    }
+    assert_changes_only("merge-train-v20", "refresh-v21", &[], &["day.start"]);
+    let current = actions("refresh-v21");
+    let mut without_force = current.clone();
+    let start = without_force
+        .iter_mut()
+        .find(|row| name(row) == "day.start")
+        .expect("day.start is in the catalog");
+    let flags = start["args"].as_array_mut().expect("an args list");
+    let before = flags.len();
+    flags.retain(|arg| arg["flag"] != "--force");
+    assert_eq!(before - flags.len(), 1);
+    assert_eq!(without_force, actions("merge-train-v20"));
+    assert_http_delta("merge-train-v20", "refresh-v21", &current);
+}
+
+#[test]
+fn signed_releases_add_plugin_update_and_the_signer_flag() {
+    for (file, expected) in [
+        (
+            "actions-reference-signed-releases-v15.json",
+            "d9b2a89b0b78e7acd1ac66ff3da6786195fc295a63eba87833e478b7c3fc7b35",
+        ),
+        (
+            "http-reference-signed-releases-v15.json",
+            "1da406ba808dd211db6596e42550cb6426a13abf05d3a300edcd61169a052914",
+        ),
+    ] {
+        assert_eq!(sha256(&format!("{FIXTURES}/{file}")), expected, "{file}");
+    }
+    assert_changes_only(
+        "team-settings-v18",
+        "signed-releases-v19",
+        &["plugin.update"],
+        &["plugin.add"],
+    );
+    let current = actions("signed-releases-v19");
+    let signers = args(named(&current, "plugin.add"))
+        .iter()
+        .filter(|arg| arg["flag"] == "--signer")
+        .count();
+    assert_eq!(signers, 1);
+    assert_http_delta("team-settings-v18", "signed-releases-v19", &current);
+}

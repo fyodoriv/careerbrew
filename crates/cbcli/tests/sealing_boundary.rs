@@ -496,3 +496,33 @@ fn no_log_is_started_without_the_project_lock() {
     }
     assert_eq!(std::fs::read_dir(&notes).unwrap().count(), 0);
 }
+
+#[test]
+fn a_home_relative_folder_in_the_data_root_keeps_the_log_sealed() {
+    let home = home();
+    let notes = home.root.join("work/notes");
+    std::fs::create_dir_all(&notes).unwrap();
+    home.ok(&["work", "project", "add", "synthetic"]);
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let done = home
+        .command_in(Command::new(BIN), &repo)
+        .env("HOME", &home.root)
+        .args(["work", "project", "memory", "synthetic", "~/work/notes/"])
+        .output()
+        .unwrap();
+    assert!(done.status.success(), "{done:?}");
+    assert!(sealed(&notes.join("synthetic-research-log.md")));
+}
+
+#[test]
+fn a_memory_index_is_refused_and_no_log_is_started() {
+    let home = home();
+    let notes = home.root.join("work/notes");
+    std::fs::create_dir_all(&notes).unwrap();
+    home.ok(&["work", "project", "add", "synthetic"]);
+    let index = format!("{}/MEMORY.md", notes.display());
+    let (code, text) = home.run(&["work", "project", "memory", "synthetic", &index]);
+    assert!(matches!(code, Some(code) if code != 0), "{code:?}: {text}");
+    assert!(text.contains("memory index"), "{text}");
+    assert_eq!(std::fs::read_dir(&notes).unwrap().count(), 0);
+}

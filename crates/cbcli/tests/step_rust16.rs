@@ -15,6 +15,8 @@
 //! content digests for plaintext) and event rows. The sealed work suite
 //! also decrypts the records and compares their contents.
 mod common;
+#[path = "python_need/used.rs"]
+mod used;
 
 use common::*;
 
@@ -49,6 +51,12 @@ const QUESTIONS_EARLIER: &str = concat!(
     "\"source\": \"agent\", \"step\": \"review\", \"steps\": [\"review\", \"inbox\"], ",
     "\"text\": \"synthetic ask three\"}], \"rows\": []}"
 );
+
+const USED: Setup = Setup {
+    id: "used",
+    cli: &[&["init"]],
+    files: &[],
+};
 
 const PLAIN: Setup = Setup {
     id: "plain",
@@ -523,7 +531,7 @@ const HISTORY: Setup = Setup {
     files: &[(".plaintext", ""), ("day/work-history.json", HISTORY_FILE)],
 };
 
-/// Another file `plan.build()` may read (a project list): refused.
+/// Another file `plan.build()` reads: a project list.
 const HISTORY_PROJECTS: Setup = Setup {
     id: "history-projects",
     cli: &[],
@@ -534,14 +542,14 @@ const HISTORY_PROJECTS: Setup = Setup {
     ],
 };
 
-/// A `work_steps` setting changes which steps keep their names: refused.
+/// The `work_steps` setting keeps its steps' own names.
 const HISTORY_STEPS: Setup = Setup {
     id: "history-steps",
     cli: &[],
     files: &[
         (".plaintext", ""),
         ("day/work-history.json", HISTORY_FILE),
-        ("settings.yaml", "work_steps: []\n"),
+        ("settings.yaml", "work_steps:\n- /zeta\n- alpha\n"),
     ],
 };
 
@@ -1989,7 +1997,13 @@ fn day_loop_refuses_what_it_cannot_match() {
 fn day_history_matches_python() {
     strict(NOW);
     let label = "day.history";
-    for setup in [&PLAIN, &HISTORY, &SIGNED_IN] {
+    for setup in [
+        &PLAIN,
+        &HISTORY,
+        &SIGNED_IN,
+        &HISTORY_PROJECTS,
+        &HISTORY_STEPS,
+    ] {
         let home = prepare_setup(setup);
         for args in [
             &["day", "history"][..],
@@ -2003,10 +2017,22 @@ fn day_history_matches_python() {
     }
 }
 
+/// A home in daily use (#1995): the files of other features change nothing.
+#[test]
+fn day_history_serves_the_used_home() {
+    strict("2026-12-03T10:00:00+00:00");
+    let home = prepare_setup(&USED);
+    used::fill(&home);
+    keep(&home);
+    for args in [&["day", "history"][..], &["day", "history", "--json"]] {
+        assert_same(&home, args, true, "day.history used");
+    }
+}
+
 #[test]
 fn day_history_refuses_what_it_cannot_match() {
     strict(NOW);
-    for setup in [&HISTORY_PROJECTS, &HISTORY_STEPS, &HISTORY_BOOL, &REDACTION] {
+    for setup in [&HISTORY_BOOL, &REDACTION] {
         let home = prepare_setup(setup);
         refuses(&home, &["day", "history"], "day.history");
     }
