@@ -7736,6 +7736,10 @@ It refuses ambiguous inputs such as aliases, tags, merge keys, dates,
 noncanonical numbers and duplicate keys before the settings lock. A write
 checks the prior mapping again under that lock. Priority show only reads.
 
+`config set` and `time baseline` hand over before taking the settings lock
+when `settings.yaml` contains a tab-only line or raw control characters
+(#2201). A trailing tab after a value is accepted by the store's YAML reader.
+
 PyYAML 6.0.3 supplied 200 strings in both a list and a scalar field with
 `sort_keys=False, allow_unicode=True`. All 400 dumps matched. The pinned
 recorder also checked 28 successful settings cases and 16 opt-ins across

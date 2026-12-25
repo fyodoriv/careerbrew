@@ -3449,6 +3449,7 @@ fn time_baseline(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     } else {
         format!("baseline {action}: {minutes} min (measured)\n")
     };
+    super::rust05::settings_rewrite_preflight(&ctx.root, &store)?;
     let before = editable_settings(&ctx.root, &store)?;
     edit_setting(&ctx.root, &store, &before, &key, Some(value))?;
     emit(ctx, "config.set", &[("status", "ok")]);

@@ -843,6 +843,15 @@ pub fn plain_document(text: &str, value: &Canon) -> bool {
         && settings_for_edit_with_decimals(text).is_ok_and(|strict| strict == *value)
 }
 
+/// The Python store accepts a trailing tab on a content line but rejects a
+/// whitespace-only line containing a tab or a raw control character.
+pub fn settings_text_readable(text: &str) -> bool {
+    !text.chars().any(|c| c != '\t' && unreadable(c))
+        && !text
+            .lines()
+            .any(|line| line.contains('\t') && line.trim_matches([' ', '\t']).is_empty())
+}
+
 /// Restrict edits to values that round-trip through PyYAML. Inspect the
 /// parser events so quotes and comments may contain YAML punctuation.
 pub fn settings_for_edit(text: &str) -> Result<Canon, String> {

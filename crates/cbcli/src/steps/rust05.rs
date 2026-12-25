@@ -156,6 +156,14 @@ fn row(fields: &[(&str, &str)], tail: &[(&str, &str)]) -> String {
 
 // ---------- config unset ----------
 
+/// Check the file before a command takes a settings lock or writes a record.
+pub(super) fn settings_rewrite_preflight(root: &Path, store: &Store) -> Option<()> {
+    let text = store
+        .read_text(&root.join("settings.yaml"), Some(""), false)
+        .ok()??;
+    careerbrew_vault::json_yaml::settings_text_readable(&text).then_some(())
+}
+
 /// Read a settings mapping without creating a missing key. Python drops
 /// comments and rewrites scalar styles when it saves the new mapping.
 pub(super) fn editable_settings(
@@ -605,6 +613,7 @@ fn config_set(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
     if !line.is_ascii() && !super::unowned::utf8_stdout() {
         return None;
     }
+    settings_rewrite_preflight(&ctx.root, store)?;
     // The rankings came from Python: keep a file with a second mark there.
     if key.starts_with("jobs_") {
         let text = store
