@@ -19,11 +19,13 @@ fn run_at(now: &str, id: &'static str, files: Files, commands: &[&[&str]]) {
     let mut all = vec![(".plaintext", "")];
     all.push(("jobs/search.json", "{\"started\": \"2026-11-02\"}"));
     all.extend(files.into_iter().map(|(name, text)| (name, &*text.leak())));
-    let home = prepare_setup(&Setup {
+    let mut home = prepare_setup(&Setup {
         id,
         cli: &[],
         files: all.leak(),
     });
+    // The pinned console reads this checkout's strategy files too.
+    native_checkout(&mut home);
     for args in commands {
         assert_same(&home, args, true, id);
     }
