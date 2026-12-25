@@ -142,6 +142,7 @@ fn show_prints_the_match_to_the_terminal_only() {
     let mut command = std::process::Command::new(common::BIN);
     base(&mut command, &home);
     command
+        .env("CAREERBREW_LLM", "off")
         .args(["privacy", "scan", "--file", &file, "--show"])
         .stdin(terminal.try_clone().unwrap())
         .stdout(std::process::Stdio::piped())

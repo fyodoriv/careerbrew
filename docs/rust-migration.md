@@ -140,6 +140,13 @@ both a recorded refusal and a native refusal. A refusal must return 64
 with no standard output or event. The console fallback is tested during
 recording because the console entry point still needs Python.
 
+### `data set` on the profile: two differences (#2088)
+
+Both are safe: the profile stays as it was (`crates/cbcli/tests/step_partb_412.rs`).
+
+- A profile shape that the native writer does not support (broken YAML, a repeated key, an anchor, a block value): Python exits 1, and the native binary declines with exit 64.
+- A symlinked profile: both refuse it. Python leaves the lock file `.profile-set.lock` behind, and Rust does not.
+
 ## Unread arguments (#1846)
 
 A native handler must read every argument that the user typed.

@@ -29,11 +29,39 @@ fn set(home: &Home, fields: &[&str], label: &str) {
     assert_same(home, &args, true, label);
 }
 
-/// The recording holds no standard error, and a refused command records nothing.
-fn run(home: &Home, args: &[&str]) -> std::process::Output {
+/// A program that a hand-written case starts, with no model.
+fn program(home: &Home, args: &[&str]) -> std::process::Command {
     let mut command = std::process::Command::new(common::BIN);
     base(&mut command, home);
-    command.args(args).output().unwrap()
+    command.env("CAREERBREW_LLM", "off").args(args);
+    command
+}
+
+/// The recording holds no standard error, and a refused command records nothing.
+fn run(home: &Home, args: &[&str]) -> std::process::Output {
+    program(home, args).output().unwrap()
+}
+
+/// A stand-in for the binary that passes on only what the web action needs.
+fn clean_program(home: &Home) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let script = format!(
+        r#"#!/bin/sh
+exec /usr/bin/env -i PATH=/usr/bin:/bin HOME='{}' CAREERBREW_HOME='{}' \
+  CAREERBREW_KEY_FILE='{}' CAREERBREW_NOW='{NOW}' CAREERBREW_LLM=off DO_NOT_TRACK=1 \
+  CAREERBREW_NATIVE_VIA="$CAREERBREW_NATIVE_VIA" \
+  CAREERBREW_NATIVE_STDOUT_TTY="$CAREERBREW_NATIVE_STDOUT_TTY" \
+  ${{CAREERBREW_OWNER_PROOF:+CAREERBREW_OWNER_PROOF="$CAREERBREW_OWNER_PROOF"}} '{}' "$@"
+"#,
+        home.home.display(),
+        home.data.display(),
+        home.key,
+        common::BIN
+    );
+    let path = home.home.join("clean-native");
+    fs::write(&path, script).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
+    path
 }
 
 fn profile(home: &Home) -> String {
@@ -177,7 +205,7 @@ fn the_web_action_hides_the_values() {
     std::env::set_var("CAREERBREW_HOME", &plain.data);
     std::env::set_var("CAREERBREW_KEY_FILE", &plain.key);
     std::env::set_var("CAREERBREW_NOW", NOW);
-    std::env::set_var("CAREERBREW_NATIVE_BIN", common::BIN);
+    std::env::set_var("CAREERBREW_NATIVE_BIN", clean_program(&plain));
     let web = |values: serde_json::Value| {
         let body = serde_json::json!({ "values": values });
         let answer = careerbrew_web::actions_run::post("/api/actions/data.set", &body);
@@ -208,10 +236,9 @@ fn the_web_action_hides_the_values() {
     );
 }
 
-/// Hand-written: standard error, two writers at once and a removed key are
-/// not in a recorded answer.
+/// Hand-written: standard error and a removed key are not in a recorded answer.
 #[test]
-fn errors_hide_values_and_concurrent_or_keyless_writes_are_safe() {
+fn errors_hide_values_and_a_keyless_write_keeps_the_file() {
     strict(NOW);
     let plain = home(
         "412-hand",
@@ -230,28 +257,6 @@ fn errors_hide_values_and_concurrent_or_keyless_writes_are_safe() {
     assert!(saved.status.success());
     assert!(!String::from_utf8_lossy(&saved.stderr).contains("SYNTHETIC-CANARY"));
 
-    for round in 0..8 {
-        fs::write(plain.data.join("profile.yaml"), "name: a\nemployer: b\n").unwrap();
-        let writers = [
-            ["--name", "Synthetic Name"],
-            ["--employer", "Synthetic Employer"],
-        ]
-        .map(|[flag, value]| {
-            let mut command = std::process::Command::new(common::BIN);
-            base(&mut command, &plain);
-            command.args(["data", "set", "profile.yaml", flag, value]);
-            command.spawn().unwrap()
-        });
-        for mut writer in writers {
-            assert!(writer.wait().unwrap().success(), "round {round}");
-        }
-        assert_eq!(
-            profile(&plain),
-            "name: \"Synthetic Name\"\nemployer: \"Synthetic Employer\"\n",
-            "round {round}"
-        );
-    }
-
     fs::remove_file(plain.data.join(".plaintext")).unwrap();
     let args = ["data", "set", "profile.yaml", "--name", "Synthetic"];
     assert!(run(&plain, &args).status.success());
@@ -261,4 +266,33 @@ fn errors_hide_values_and_concurrent_or_keyless_writes_are_safe() {
     assert!(!run(&plain, &args).status.success());
     assert_eq!(fs::read(plain.data.join("profile.yaml")).unwrap(), sealed);
     assert!(!std::path::Path::new(&plain.key).exists());
+}
+
+/// Hand-written: the test holds the profile lock, so the writer must wait and
+/// must read the change made while it waited. Linux shows the open lock.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_writer_waits_for_the_lock_and_keeps_the_other_change() {
+    strict(NOW);
+    let plain = home("412-lock", "name: a\nemployer: b\n");
+    let path = plain.data.join(".profile-set.lock");
+    let lock = careerbrew_vault::lock::acquire_exact(&path).unwrap();
+    let args = ["data", "set", "profile.yaml", "--name", "Synthetic Name"];
+    let mut writer = program(&plain, &args).spawn().unwrap();
+    assert!(waiting_on_lock(&writer, &path));
+    assert!(
+        writer.try_wait().unwrap().is_none(),
+        "the writer did not wait"
+    );
+    fs::write(
+        plain.data.join("profile.yaml"),
+        "name: a\nemployer: Synthetic Employer\n",
+    )
+    .unwrap();
+    drop(lock);
+    assert!(writer.wait().unwrap().success());
+    assert_eq!(
+        profile(&plain),
+        "name: \"Synthetic Name\"\nemployer: Synthetic Employer\n"
+    );
 }
