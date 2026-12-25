@@ -106,7 +106,8 @@ pub(crate) fn expand_user(path: &Path, home: &Path) -> PathBuf {
         return home.to_path_buf();
     }
     text.strip_prefix("~/")
-        .map(|rest| home.join(rest))
+        // `~//x` stays under home: joining an absolute rest would drop home.
+        .map(|rest| home.join(rest.trim_start_matches('/')))
         .unwrap_or_else(|| path.to_path_buf())
 }
 
@@ -389,6 +390,7 @@ impl Context {
         } else if let Some(dirs) =
             std::env::var_os("CAREERBREW_BACKUP_DIRS").filter(|value| !value.is_empty())
         {
+            crate::snapshots::validate_repository_list(&dirs)?;
             std::env::split_paths(&dirs).collect()
         } else {
             match map_get(&settings, "backup_targets") {
