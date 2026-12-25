@@ -365,7 +365,10 @@ pub fn identity(root: &Path, source: &Value) -> Result<String> {
 fn shellexpand(value: &str) -> String {
     std::env::var_os("HOME")
         .and_then(|home| careerbrew_vault::keyfile::expand_user(value, Path::new(&home)).ok())
-        .map_or_else(|| value.to_owned(), |path| path.to_string_lossy().into_owned())
+        .map_or_else(
+            || value.to_owned(),
+            |path| path.to_string_lossy().into_owned(),
+        )
 }
 
 /// Python's datetime.isoformat omits zero microseconds and prints six otherwise.
