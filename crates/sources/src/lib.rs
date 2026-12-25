@@ -102,9 +102,7 @@ pub fn context() -> Result<careerbrew_vault::transfer::Context> {
 }
 
 pub fn resolve(reference: &str) -> Result<String> {
-    let kind = careerbrew_vault::secrets::backend_of(reference)?;
-    transport::check_backend(kind)?;
-    match kind {
+    match careerbrew_vault::secrets::backend_of(reference)? {
         "env" => std::env::var(reference.strip_prefix("env:").unwrap_or_default())
             .map_err(|_| SourceError::new("SecretError", "environment secret is not set")),
         _ => Err(SourceError::new(

@@ -1200,7 +1200,7 @@ pub(super) fn repo_pulls(
         return None;
     }
     let api = api.trim_end_matches('/');
-    let token = careerbrew_sources::resolve(config.get("token")?.as_str()?).ok()?;
+    let token = env_token(config.get("token")?.as_str()?)?;
     let transport = careerbrew_sources::transport::Transport::from_env()
         .within(std::time::Duration::from_secs(30));
     let parsed = careerbrew_sources::http::parse_url(api).ok()?;
@@ -1257,7 +1257,7 @@ pub(super) fn github_item_notes(vault: &Context, reference: &str) -> Option<(Str
     }
     let allowed = careerbrew_sources::allowed_hosts().ok()?;
     careerbrew_sources::http::check_host(reference, allowed.as_deref()).ok()?;
-    let token = careerbrew_sources::resolve(config.get("token")?.as_str()?).ok()?;
+    let token = env_token(config.get("token")?.as_str()?)?;
     let (endpoint, label) = if kind == "pull" {
         ("pulls", "PR")
     } else {
@@ -1291,6 +1291,14 @@ pub(super) fn github_item_notes(vault: &Context, reference: &str) -> Option<(Str
         title.to_owned(),
         vec![format!("{label} #{number} {state}: {short}")],
     ))
+}
+
+/// A project reader's `env:` token, after the plugin policy `secret_backends`
+/// check. None hands the run to Python, which names the reason.
+fn env_token(reference: &str) -> Option<String> {
+    let kind = careerbrew_sources::secret_backend(reference).ok()?;
+    careerbrew_sources::transport::check_backend(kind).ok()?;
+    careerbrew_sources::resolve(reference).ok()
 }
 
 fn user_connector(vault: &Context, kind: &str) -> Option<Option<serde_json::Value>> {
@@ -1387,7 +1395,7 @@ pub(super) fn project_network_read(
     let Some(config) = user_connector(vault, connector)? else {
         return Some(Err(no_connector(connector)));
     };
-    let token = careerbrew_sources::resolve(config.get("token")?.as_str()?).ok()?;
+    let token = env_token(config.get("token")?.as_str()?)?;
     let auth = if kind == "tracker" {
         jira_auth(config.get("email").map_or(Some(""), Value::as_str)?, &token)
     } else {
