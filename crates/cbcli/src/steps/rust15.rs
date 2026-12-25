@@ -1658,7 +1658,12 @@ fn plan(ctx: &Ctx) -> Option<Plan> {
 /// Each step `plan.build` declares here, in run order: its name and where it
 /// comes from. None where this home's plan is Python's (#1995).
 pub(super) fn declared_steps(ctx: &Ctx) -> Option<Vec<(String, String)>> {
-    plan(ctx)?
+    let opts = Opts {
+        team: true,
+        names_only: true,
+        ..day_opts()
+    };
+    plan_with(ctx, opts)?
         .steps
         .iter()
         .map(|step| {
@@ -1722,6 +1727,8 @@ pub(super) struct Opts {
     pub(super) used: bool,
     /// The command only builds the plan: the home may hold `other_record`.
     pub(super) records: bool,
+    /// The command reads the step names only, and checks the history itself.
+    pub(super) names_only: bool,
     /// The day writers accept a healthy directory link at day/.
     pub(super) linked_day: bool,
     pub(super) extra_rows: bool,
@@ -1838,7 +1845,7 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
         }
     }
     let history = "day/work-history.json";
-    if root.join(history).exists() {
+    if !opts.names_only && root.join(history).exists() {
         let empty = Value::Object(Default::default());
         let data = careerbrew_workday::read_json(root, history, empty).ok()?;
         if !history_ok(&data) {
