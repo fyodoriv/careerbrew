@@ -13068,6 +13068,13 @@ Not ported yet: a printed text of more than one line on a terminal, a team ranki
 
 `day inbox` with more than 100 open items is native since #1835: it lists 100 groups and 100 other items, as Python does, and one line counts the rest.
 
+## The order of `work/projects.yaml` (#2006)
+
+A native writer keeps the order of the saved file, as Python does.
+New projects and new keys go to the end, and the text is PyYAML's.
+A writer that starts from JSON records must use `careerbrew_projects::projects::file_value`.
+The order matters: `day inbox` asks its memory questions in file order.
+
 ## The work feed with stored events (#1730)
 
 `work feed show` stays with Python when a plugin or the saved team sets the ask hours, the work hours or the ranked projects and `settings.yaml` does not.
