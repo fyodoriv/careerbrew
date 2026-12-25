@@ -79,7 +79,11 @@ pub(crate) fn reports(root: &Path, files: Vec<ReportFile>) -> Option<Vec<Report>
             }
             let mut fields = line.split('\t');
             let raw_url = fields.next().unwrap_or_default().trim();
-            if raw_url.is_empty() || !raw_url.contains("://") {
+            // A link of another scheme has no key, so its verdict marks nothing.
+            let web = raw_url.split_once("://").is_some_and(|(scheme, _)| {
+                scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")
+            });
+            if !web {
                 continue;
             }
             let url = url_key(raw_url)?;
@@ -110,10 +114,9 @@ pub(crate) fn reports(root: &Path, files: Vec<ReportFile>) -> Option<Vec<Report>
             }
         }
         for row in &mut rows {
-            row.expired = !row.url.is_empty()
-                && verdicts
-                    .get(&url_key(&row.url)?)
-                    .is_some_and(|(_, expired)| *expired);
+            row.expired = url_key(&row.url)
+                .and_then(|url| verdicts.get(&url))
+                .is_some_and(|(_, expired)| *expired);
         }
     }
     Some(rows)
