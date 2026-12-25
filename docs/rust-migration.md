@@ -305,7 +305,9 @@ a refusal to start would count as native too (#1952).
 **Checkup with a stale source.** The online `checkup` refreshes stale project
 sources first. In a terminal, or with any plugin, that reads each source
 and stays in Python. In any other run Python reads nothing: it marks each
-source as not read. Rust does the same, after every other input is checked. A
+source as not read. Rust does the same, after every other input is checked, the
+saved inputs of the evidence collection included, so a hand-over sends no
+request. The collection can still refuse while it reads its own sources. A
 ref that the refresh would repair still hands over. So does a home with
 encryption on and a plaintext `work/projects.yaml`, which Python seals first.
 
