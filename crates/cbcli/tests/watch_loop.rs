@@ -1130,15 +1130,32 @@ fn a_turn_says_the_study_block_or_an_urgent_task_once_and_keeps_the_plan() {
     let goal = "queue:\n- {id: g1, kind: interview, title: Onsite, company: Datadog, date: '2026-12-07'}\n";
     let task = "- id: t1\n  title: Ship the parser cleanup\n  status: open\n  impact: 2\n  est: 2\n  source: user\n";
     let urgent = "- id: t2\n  title: Send a synthetic thank-you\n  status: open\n  impact: 5\n  est: 0.5\n  due: '2026-12-03'\n  source: user\n";
-    for (goals, later, said) in [
-        (goal, "", "study:goal:"),
-        ("queue: []\n", urgent, "task:t2"),
+    for (goals, later, said, title) in [
+        (goal, "", "study:goal:", "Next: Coding: "),
+        (
+            "queue: []\n",
+            urgent,
+            "task:t2",
+            "Send a synthetic thank-you",
+        ),
     ] {
         let home = Home::new();
+        // A stand-in for the notifier: one line for each call, with its words.
+        let osascript = home.dir.path().join("osascript");
+        fs::write(
+            &osascript,
+            "#!/bin/sh\necho \"$*\" >> \"$HOME/osascript.log\"\n",
+        )
+        .unwrap();
+        fs::set_permissions(&osascript, fs::Permissions::from_mode(0o700)).unwrap();
+        let path = format!("{}:/usr/bin:/bin", home.dir.path().display());
+        let calls =
+            || fs::read_to_string(home.dir.path().join("osascript.log")).unwrap_or_default();
         let turn = || {
             let mut cmd = home.command(&["__day-watch", "--interval=1", "--turns=1"]);
-            let at_nine = cmd.env("CAREERBREW_NOW", "2026-12-03T09:00:00");
-            let out = at_nine.output().unwrap();
+            cmd.env("CAREERBREW_NOW", "2026-12-03T09:00:00");
+            cmd.env("PATH", &path).env_remove("CAREERBREW_NOTIFY");
+            let out = cmd.output().unwrap();
             assert!(out.status.success(), "{out:?}");
         };
         let read = |name: &str| fs::read_to_string(home.data().join(name)).unwrap_or_default();
@@ -1149,11 +1166,30 @@ fn a_turn_says_the_study_block_or_an_urgent_task_once_and_keeps_the_plan() {
         let plan = read("day/plan-2026-12-03.json");
         assert!(!plan.is_empty());
         home.write("work/tasks.yaml", &format!("tasks:\n{task}{later}"));
+        let before = calls().len();
         turn();
+        // Only macOS shows notifications, so only its run can count them.
+        let from = if later.is_empty() { 0 } else { before };
+        let added = calls().split_off(from);
+        let popped: Vec<_> = added
+            .lines()
+            .filter(|line| line.contains("Next: "))
+            .collect();
+        assert_eq!(
+            popped.len(),
+            usize::from(cfg!(target_os = "macos")),
+            "{added}"
+        );
+        for line in popped {
+            assert!(line.contains("with title \"careerbrew\""), "{line}");
+            assert!(line.contains(title), "{line}");
+        }
+        let calls_after = calls();
         let last = home.state()["last_suggestion"].clone();
         assert!(last.as_str().unwrap().contains(said), "{last}");
         let rows = read("day/suggestions.jsonl");
         turn();
+        assert_eq!(calls(), calls_after);
         assert_eq!(home.state()["last_suggestion"], last);
         assert_eq!(read("day/suggestions.jsonl"), rows);
         assert_eq!(read("day/plan-2026-12-03.json"), plan);

@@ -136,3 +136,46 @@ fn agent_notes_add_work_stay_sealed_and_end_with_the_window() {
     standup(&home, TUESDAY, &[]);
     assert!(!home.data.join("work/standup-notes.json").exists());
 }
+
+/// Each input Python refuses stays refused: no success and no notes. The good
+/// input at the end proves that the notes path is the one a save writes.
+#[test]
+fn a_bad_talk_or_extra_input_is_not_saved() {
+    let home = Home::new(&[("settings.yaml", "timezone: Etc/UTC\n")]);
+    let rows = json!([{"title": "Order export", "owner": "me"}]);
+    standup(&home, MONDAY, &[("--rows", rows)]);
+    let at = "2026-10-16T14:00:00";
+    let action = json!({"title": "x", "at": at, "kind": "meeting"});
+    let with = |key: &str, value: &str| {
+        let mut bad = action.clone();
+        bad[key] = json!(value);
+        ("--extra", json!([bad]))
+    };
+    let cases = [
+        ("--talk", json!({"Order export": "x".repeat(201)})),
+        ("--talk", json!({"Nope": "said"})),
+        ("--talk", json!({"Order export": ""})),
+        ("--talk", json!(["not a mapping"])),
+        ("--extra", json!([{"at": at, "kind": "meeting"}])),
+        with("at", "soon"),
+        with("at", "2026-10-10T14:00:00"),
+        ("--extra", json!([{"title": "x", "at": at}])),
+        with("row", "Nope"),
+        ("--extra", json!({"title": "x"})),
+    ];
+    let notes = home.data.join("work/standup-notes.json");
+    let input = home.base.join("in.json");
+    let save = |flag: &str, value: &Value| {
+        std::fs::write(&input, value.to_string()).unwrap();
+        let file = input.to_str().unwrap();
+        home.run(MONDAY, &["work", "standup", flag, file])
+    };
+    for (flag, value) in cases {
+        let (code, out, err) = save(flag, &value);
+        assert_ne!(code, 0, "{flag} {value}: {out}{err}");
+        assert!(!notes.exists(), "{flag} {value}");
+    }
+    let (code, out, err) = save("--extra", &json!([action]));
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(notes.exists());
+}

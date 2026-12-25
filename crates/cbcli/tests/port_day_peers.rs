@@ -170,7 +170,8 @@ fn an_agent_task_is_planned_only_after_the_owner_accepts_it() {
     for decision in ["accept", "dismiss"] {
         let home = Home::new(&[SETTINGS]);
         let task = ["work", "task", "Refactor billing"];
-        assert_eq!(home.run(now, &task).0, 2, "no why");
+        let (code, _, err) = home.run(now, &task);
+        assert!(code == 2 && err.contains("--why"), "no why: {err}");
         let claimed = [&task[..], &["--source", "user"]].concat();
         assert_eq!(
             home.run(now, &claimed).0,
@@ -185,6 +186,15 @@ fn an_agent_task_is_planned_only_after_the_owner_accepts_it() {
         .concat();
         let said = home.ok(now, &asked);
         assert!(said.contains("waits in the inbox"), "{said}");
+        let added = home.read("work/tasks.yaml");
+        for part in [
+            "status: proposed",
+            "source: agent",
+            "why: PR review asked for it",
+            "added_at:",
+        ] {
+            assert!(added.contains(part), "{part}: {added}");
+        }
         let inbox = home.read("day/inbox.json"); // the reason shows on the item
         assert!(inbox.contains("added by agent: PR review asked for it"));
         let id = said
