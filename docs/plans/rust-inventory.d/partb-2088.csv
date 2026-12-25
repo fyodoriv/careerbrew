@@ -1,1 +1,2 @@
 crates/cbcli/tests/step_partb_scan.rs,keep-native,rust-00,privacy scan of drafts against recorded Python answers
+crates/cbcli/tests/step_partb_412.rs,keep-native,rust-00,data set on the profile against recorded Python answers
