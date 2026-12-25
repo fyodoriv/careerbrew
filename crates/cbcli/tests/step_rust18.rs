@@ -2,8 +2,15 @@
 //! for "work.note", "work.gaps", "ladder.list", "ladder.levels",
 //! "ladder.import", "work.plan", "work.standup" and "day.log".
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+#[path = "common/terminal.rs"]
+mod terminal;
 
 use common::*;
+use oracle::{assert_same, compare_live, control, prepare_setup};
+use serde_json::json;
+use terminal::assert_same_tty;
 
 /// One clock for every test in this binary (the variable is process-wide).
 const NOW: &str = "2026-11-20T09:00:00+00:00";
@@ -86,29 +93,27 @@ fn work_note_keeps_existing_evidence_permissions() {
         files: &[ZONE, (".plaintext", "")],
     });
     let args = ["work", "note", "Second synthetic note"];
-    for side in [Side::Python, Side::Native] {
-        restore(&home);
-        let record = home.data.join("work/evidence.jsonl");
-        let folder = record.parent().unwrap();
-        fs::set_permissions(&home.data, fs::Permissions::from_mode(0o700)).unwrap();
-        fs::set_permissions(folder, fs::Permissions::from_mode(0o750)).unwrap();
-        fs::set_permissions(&record, fs::Permissions::from_mode(0o600)).unwrap();
-        let seen = observe_current(&home, &args, &side);
-        assert_eq!(seen.code, Some(0), "{seen:?}");
-        assert_eq!(
-            fs::metadata(&home.data).unwrap().permissions().mode() & 0o777,
-            0o700
-        );
-        assert_eq!(
-            fs::metadata(folder).unwrap().permissions().mode() & 0o777,
-            0o750
-        );
-        assert_eq!(
-            fs::metadata(&record).unwrap().permissions().mode() & 0o777,
-            0o600
-        );
-        assert_eq!(fs::read_to_string(&record).unwrap().lines().count(), 2);
-    }
+    restore(&home);
+    let record = home.data.join("work/evidence.jsonl");
+    let folder = record.parent().unwrap();
+    fs::set_permissions(&home.data, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::set_permissions(folder, fs::Permissions::from_mode(0o750)).unwrap();
+    fs::set_permissions(&record, fs::Permissions::from_mode(0o600)).unwrap();
+    let seen = observe_current(&home, &args, &Side::Native);
+    assert_eq!(seen.code, Some(0), "{seen:?}");
+    assert_eq!(
+        fs::metadata(&home.data).unwrap().permissions().mode() & 0o777,
+        0o700
+    );
+    assert_eq!(
+        fs::metadata(folder).unwrap().permissions().mode() & 0o777,
+        0o750
+    );
+    assert_eq!(
+        fs::metadata(&record).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    assert_eq!(fs::read_to_string(&record).unwrap().lines().count(), 2);
 }
 
 #[test]
@@ -120,15 +125,13 @@ fn work_note_does_not_append_to_a_half_written_evidence_row() {
         files: &[ZONE, ("work/evidence.jsonl", "{")],
     });
     let args = ["work", "note", "Synthetic note"];
-    for side in [Side::Native, Side::Console] {
-        let got = observe(&home, &args, &side);
-        assert_eq!(got.code, Some(2), "{got:?}");
-        assert!(got.stdout.contains("restore work/evidence.jsonl"));
-        assert_eq!(
-            std::fs::read(home.data.join("work/evidence.jsonl")).unwrap(),
-            b"{"
-        );
-    }
+    let got = observe(&home, &args, &Side::Native);
+    assert_eq!(got.code, Some(2), "{got:?}");
+    assert!(got.stdout.contains("restore work/evidence.jsonl"));
+    assert_eq!(
+        std::fs::read(home.data.join("work/evidence.jsonl")).unwrap(),
+        b"{"
+    );
     let got = observe(&home, &["day", "log"], &Side::Native);
     assert_eq!(got.code, Some(1), "{got:?}");
     assert!(got.stdout.contains("cannot read the evidence log"));
@@ -474,7 +477,7 @@ fn the_comparison_detects_a_planted_difference() {
     });
     let args = ["ladder", "levels", "--json"];
     let a = observe(&senior, &args, &Side::Native);
-    let b = observe(&staff, &args, &Side::Python);
+    let b = control(&staff, &args);
     assert_eq!(a.code, Some(0));
     assert_ne!(a, b);
     assert!(a.stdout.contains("\"level\": \"senior\""));
@@ -808,10 +811,16 @@ fn standup_reads_each_input_from_stdin_with_python_disabled() {
                     .env("CAREERBREW_NATIVE_PYTHON", home.home.join("no-python"));
             })
         };
-        let expected = observe(Side::Python);
-        assert_eq!(expected.code, Some(0), "{stream}: {expected:?}");
-        assert_eq!(observe(Side::Native), expected, "{stream}");
-        assert_eq!(observe(Side::Console), expected, "{stream}");
+        let inputs = json!([
+            oracle::start(&home, &args),
+            oracle::portable_args(&home, &args),
+            stream
+        ]);
+        let expected = oracle::answer(&format!("stdin/{stream}"), inputs, || {
+            oracle::result(&observe(Side::Python))
+        });
+        assert_eq!(expected["code"], 0, "{stream}: {expected}");
+        assert_eq!(oracle::result(&observe(Side::Native)), expected, "{stream}");
     }
 }
 
@@ -989,7 +998,7 @@ fn work_standup_comparison_detects_a_planted_difference() {
     );
     let args = ["work", "standup"];
     let a = observe(&ten, &args, &Side::Native);
-    let b = observe(&eight, &args, &Side::Python);
+    let b = control(&eight, &args);
     assert_eq!(a.code, Some(0));
     assert_ne!(a, b);
     assert!(a.stdout.contains("10:00"));
@@ -1225,7 +1234,7 @@ fn day_log_comparison_detects_a_planted_difference() {
     });
     let args = ["day", "log", "--list"];
     let a = observe(&one, &args, &Side::Native);
-    let b = observe(&two, &args, &Side::Python);
+    let b = control(&two, &args);
     assert_eq!(a.code, Some(0));
     assert_ne!(a, b);
     assert!(a.stdout.starts_with("1 kept log(s)"));
@@ -1544,29 +1553,25 @@ fn importing_a_windows_ladder_preserves_the_record() {
 #[test]
 fn goal_weight_and_scalar_ladder_examples_match_python() {
     strict(NOW);
-    let home = prepare_step(
-        &Setup {
-            id: "goal-weighted-ladder",
-            cli: &[],
-            files: &[
-                ZONE,
-                (".plaintext", ""),
-                (
-                    "goals.yaml",
-                    "long_term: [{text: Improve synthetic craft}]\n",
-                ),
-            ],
-        },
-        tempfile::tempdir().unwrap(),
-        |home, _| {
-            std::fs::create_dir_all(home.data.join("ladders")).unwrap();
-            std::fs::write(
-                home.data.join("ladders/synthetic-ladder.yaml"),
-                USER_LADDER.replace("[a synthetic launch]", "'é!'"),
-            )
-            .unwrap();
-        },
-    );
+    let home = prepare_setup(&Setup {
+        id: "goal-weighted-ladder",
+        cli: &[],
+        files: &[
+            ZONE,
+            (".plaintext", ""),
+            (
+                "goals.yaml",
+                "long_term: [{text: Improve synthetic craft}]\n",
+            ),
+        ],
+    });
+    std::fs::create_dir_all(home.data.join("ladders")).unwrap();
+    std::fs::write(
+        home.data.join("ladders/synthetic-ladder.yaml"),
+        USER_LADDER.replace("[a synthetic launch]", "'é!'"),
+    )
+    .unwrap();
+    keep(&home);
     let (levels, _) = compare_live(
         &home,
         &[

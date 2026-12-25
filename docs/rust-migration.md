@@ -38,6 +38,26 @@ accepted regressions and zero accepted wrong answers. Named recording must
 touch only the named suites. Both a missing test file and an empty replay
 must fail. Revisit discovery or comparison on any exception.
 
+### Record rust-04, rust-18 and rust-28f (#2247)
+
+The three suites replay recorded answers. Terminal cases use
+`common/terminal.rs`; its `observe_typed` answers prompts through a Rust
+terminal, so replay needs no Python. The terminal `secret set` case moved to
+`secret_terminal.rs`, because the recorder takes no platform branch. It now
+checks the native binary only.
+
+**Hypothesis.** Recorded answers keep the proof that native and Python agree,
+with no Python in the test.
+
+**Measurement.** `part=record-steps` for `step_rust04 step_rust18 step_rust28f`,
+then the hosted `native-cli-replay` job.
+
+**Success.** 3 more suites replay with 0 live Python starts.
+
+**Pivot.** Keep a suite live on 1 mismatch or unstable recording.
+
+**Anchor.** Feathers, "Working Effectively with Legacy Code", 2004.
+
 ### Startup flags in isolation (#303)
 
 **Hypothesis.** Setting the same clock in the startup flag test as in
