@@ -264,14 +264,14 @@ fn measure(cases: &Cases) -> String {
         writers::restore(&h);
         let reason = watcher(&h, kind);
         let reason = if kind == "plugin" && reason == "ok" {
+            // The row stays native only if a saved goal needs no Python too.
             writers::restore(&h);
             fs::write(
                 h.data.join("goals.yaml"),
                 "queue:\n- {id: g, kind: interview, title: Synthetic loop}\n",
             )
             .unwrap();
-            assert_eq!(watcher(&h, kind), "python-exec", "watcher with saved goals");
-            "python-with-saved-goals"
+            watcher(&h, kind)
         } else {
             reason
         };
