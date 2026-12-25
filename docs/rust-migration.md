@@ -13598,3 +13598,18 @@ They are: job-switch dates as a number or in a compact or week form, a very deep
 - Success: 0 differences from Python in the recorded cases.
 - Pivot: 1 difference after 2 fix rounds; then that row stays `port`.
 - Anchor: [Strangler Fig, Fowler (2024)](https://martinfowler.com/bliki/StranglerFigApplication.html).
+
+## Live status over any saved direct cycle (#1835, #1995)
+
+`work live status` with a saved direct cycle now answers natively for what a home in daily use holds:
+
+- saved cycle rows and a last cycle;
+- an inbox that is relative, missing or behind a link (`careerbrew_live::resolve` is Python's `Path.resolve()`, and the source identity uses it);
+- a `pull` of any plain values;
+- an age limit of any size up to a thousand million minutes.
+
+Only damage or a hand edit leaves a field of the wrong type, a time in another form or a year outside 2000 to 2099.
+These end with exit 2 and one sentence that names the file, the fault and the fix.
+Python prints a status for some of them; the port does not copy that.
+A `pull` with a date or a decimal number, and a file that does not parse, still hand over.
+
