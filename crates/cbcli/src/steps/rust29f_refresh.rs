@@ -18,6 +18,10 @@
 //! page read nothing from such a row. Then `notify.check` (off by default) and
 //! `day.cycle`, and the cycle's stats go into `day/watch.json`.
 //!
+//! `plan_work` is the watcher's turn in a home with planned tasks, goals or
+//! results (#1665): the same sources, and a rebuild from
+//! `rust13::watch` and `daylog::save_for_watch`.
+//!
 //! `plan` checks everything before the start's first write and returns None
 //! for any home this port could read another way: a task list, a stored
 //! open item other than one goal proposal, a sent update, a cursor or a
@@ -84,6 +88,12 @@ struct Inbox {
     fresh: Option<crate::steps::rust13::Goal>,
 }
 
+/// The rebuild of a home with tasks, goals or results.
+struct Work {
+    inbox: crate::steps::rust13::watch::Inbox,
+    wall: i64,
+}
+
 /// One planned cycle, checked before any write.
 pub(super) struct Refresh {
     day: String,
@@ -98,6 +108,7 @@ pub(super) struct Refresh {
     /// The redacted pop-up about the noted changes.
     notice: Option<String>,
     rebuild: Option<Inbox>,
+    work: Option<Work>,
     backend: &'static str,
     /// The goal proposal the page lists after the cycle.
     pub(super) goal: Option<Item>,
@@ -368,6 +379,55 @@ fn regenerate(
     Some((Inbox { lock, path, fresh }, items))
 }
 
+/// The files the work rebuild does not read: each one sends the turn to
+/// Python.
+const WORK_ABSENT: [&str; 7] = [
+    "work/evidence.jsonl",
+    "work/feed/events.jsonl",
+    "work/feed-rules.yaml",
+    "work/connectors.yaml",
+    "work/projects.yaml",
+    "day/notifications.json",
+    "day/signal-resets.json",
+];
+
+/// The work turn's plan. `also`: the files the caller checks itself.
+pub(super) fn plan_work(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    vault: &careerbrew_vault::transfer::Context,
+    also: &dyn Fn(&str) -> bool,
+) -> Option<Refresh> {
+    if WORK_ABSENT.iter().any(|rel| !absent(&ctx.root.join(rel))) {
+        return None;
+    }
+    let mut cycle = plan_as(ctx, store, vault, false, false)?;
+    // A company change, noted now or earlier today, is Python's in a work
+    // turn: its rebuild was not checked against a pivot row (#1835).
+    let held = careerbrew_day::results::load(&ctx.root, cycle.day.parse().ok()?).ok()?;
+    if !cycle.noted.is_empty() || held.iter().any(|row| row["kind"] == "pivot") {
+        return None;
+    }
+    let day = &cycle.day;
+    if absent(&ctx.root.join(format!("day/log-{day}.md"))) {
+        let wall = crate::steps::rust28c::wall_now(ctx)?;
+        // The log is written for the plan's day; midnight between refuses.
+        let logged = chrono::DateTime::from_timestamp_micros(wall)?;
+        if logged.date_naive().to_string() != cycle.day {
+            return None;
+        }
+        if !crate::steps::rust28c::daylog::save_for_watch(ctx, wall, also, false)? {
+            return None;
+        }
+        let inbox = crate::steps::rust13::watch::plan(ctx, store, GAP_KEYS)?;
+        if pops_up() && which("osascript").is_none() {
+            return None;
+        }
+        cycle.work = Some(Work { inbox, wall });
+    }
+    Some(cycle)
+}
+
 /// See the module doc. `watch_on`: the start turns the watcher on first,
 /// so a stored pause no longer holds.
 pub(super) fn plan(
@@ -375,6 +435,17 @@ pub(super) fn plan(
     store: &Store<'_>,
     vault: &careerbrew_vault::transfer::Context,
     watch_on: bool,
+) -> Option<Refresh> {
+    plan_as(ctx, store, vault, watch_on, true)
+}
+
+/// `quiet`: the rebuild and the page's goal of a home with no work.
+fn plan_as(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    vault: &careerbrew_vault::transfer::Context,
+    watch_on: bool,
+    quiet: bool,
 ) -> Option<Refresh> {
     let root = ctx.root.as_path();
     // A terms-only plugin supplies no source, policy, team or planner input.
@@ -480,7 +551,9 @@ pub(super) fn plan(
         }
     }
     let log = root.join(format!("day/log-{day}.md"));
-    let (rebuild, goal) = if absent(&log) || added > 0 {
+    let (rebuild, goal) = if !quiet {
+        (None, None)
+    } else if absent(&log) || added > 0 {
         let (inbox, items) = regenerate(ctx, store, root, &at, day)?;
         let goal = open_goal(&items)?;
         // A notice may pop up: `watch.notify` runs `osascript` from PATH.
@@ -502,6 +575,7 @@ pub(super) fn plan(
         added,
         notice,
         rebuild,
+        work: None,
         backend: backend(),
         goal,
     })
@@ -588,6 +662,11 @@ pub(super) struct CycleStats {
 }
 
 impl Refresh {
+    /// The day the plan was made for.
+    pub(super) fn day(&self) -> &str {
+        &self.day
+    }
+
     /// The result rows the cycle adds.
     pub(super) fn added(&self) -> usize {
         self.added
@@ -690,7 +769,21 @@ impl Refresh {
             }
             Ok(())
         };
-        if let Some(inbox) = &self.rebuild {
+        // `_rebuild`'s notice, against the state as it is now.
+        let notice = |p: usize, q: usize| -> Result<(), &'static str> {
+            let wanted = format!("{p}:{q}");
+            let last = read_state(store, root).ok_or("refresh")?;
+            if p + q > 0 && get_pair(&last, "last_inbox") != Some(&Canon::Str(wanted.clone())) {
+                update_state(store, root, vec![("last_inbox", Canon::Str(wanted))])
+                    .ok_or("refresh")?;
+                pop_up(&format!(
+                    "careerbrew has {p} proposal(s) and {q} question(s) for you. Open: careerbrew"
+                ))
+                .ok_or("refresh")?;
+            }
+            Ok(())
+        };
+        let refreshed = || {
             touch(&root.join("work/.projects.yaml.lock")).ok_or("refresh")?;
             emit_fields(
                 root,
@@ -701,6 +794,20 @@ impl Refresh {
                     ("status", key("ok")),
                 ],
             );
+            Ok::<(), &'static str>(())
+        };
+        if let Some(work) = &self.work {
+            refreshed()?;
+            let (p, q) = work.inbox.write(ctx, store).ok_or("inbox")?;
+            if crate::steps::rust28c::daylog::save_for_watch(ctx, work.wall, extra, true)
+                != Some(true)
+            {
+                return Err("day-log");
+            }
+            sent_locks()?;
+            notice(p, q)?;
+        } else if let Some(inbox) = &self.rebuild {
+            refreshed()?;
             // `_merge` under the lock reads the items stored now.
             let created_at = crate::steps::rust18::py_now(ctx)
                 .map(|at| careerbrew_career::when::iso_seconds(&at))
@@ -728,17 +835,7 @@ impl Refresh {
                 .and_then(|saved| saved.write(ctx))
                 .ok_or("day-log")?;
             sent_locks()?;
-            // `_rebuild`'s notice, against the state as it is now.
-            let wanted = format!("{p}:{q}");
-            let last = read_state(store, root).ok_or("refresh")?;
-            if p + q > 0 && get_pair(&last, "last_inbox") != Some(&Canon::Str(wanted.clone())) {
-                update_state(store, root, vec![("last_inbox", Canon::Str(wanted))])
-                    .ok_or("refresh")?;
-                pop_up(&format!(
-                    "careerbrew has {p} proposal(s) and {q} question(s) for you. Open: careerbrew"
-                ))
-                .ok_or("refresh")?;
-            }
+            notice(p, q)?;
         } else {
             sent_locks()?;
         }
