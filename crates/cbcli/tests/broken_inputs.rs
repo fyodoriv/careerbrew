@@ -177,9 +177,12 @@ const CASES: &[Case] = &[
 ];
 
 const GOALS: &str = "long_term: []\nqueue:\n- {id: g, kind: interview, title: Synthetic loop, date: '2026-12-10'}\nhistory: []\n";
-const SNAPSHOT: &str = r#"{"companies": {}, "ladders": {}, "pages": {}, "plugins": {}}"#;
 const WATCH: &str = r#"{"state": "off", "version": 2}"#;
-const RECEIPT: &str = r#"{"checked_at": "2026-12-03T14:55:00+00:00", "acquired": {"chat": "2026-12-03T14:55:00+00:00"}}"#;
+const SOURCES: &str =
+    "sources:\n- {name: chat, kind: chat, adapter: file, inbox: /dev/null, required: true}\n";
+/// Bound to `SOURCES`: `identity` is the digest of it and of the default
+/// settings. Unbound, Python shows none of the saved times.
+const RECEIPT: &str = r#"{"cycles": 1, "identity": "f4db0c7c14d541e6f4f9cda4514aa06434726c8a822bf67ce3dd2dc639a1c365", "required": ["chat"], "stored": ["chat"], "status": "ok", "checked_at": "2026-12-03T14:55:00+00:00", "acquired": {"chat": "2026-12-03T14:55:00+00:00"}}"#;
 
 /// Commands that showed a fault in a past review, with the file of the fault.
 const PAST: &[Case] = &[
@@ -192,7 +195,8 @@ const PAST: &[Case] = &[
     Case {
         name: "changes",
         args: &["changes", "--fetch"],
-        files: &[("changes/snapshot.json", SNAPSHOT)],
+        // `home_of` records the baseline with the command itself.
+        files: &[],
         only: "changes/snapshot.json",
     },
     Case {
@@ -204,7 +208,10 @@ const PAST: &[Case] = &[
     Case {
         name: "work.live.status receipt",
         args: &["work", "live", "status"],
-        files: &[("work/feed/direct-cycle.json", RECEIPT)],
+        files: &[
+            ("work/live-sources.yaml", SOURCES),
+            ("work/feed/direct-cycle.json", RECEIPT),
+        ],
         only: "work/feed/direct-cycle.json",
     },
 ];
@@ -245,10 +252,28 @@ fn fill_used(h: &Home) {
     }
 }
 
-/// The home of one case. The goal date fault shows only in a home without the
-/// used records.
+/// The home of one case. These cases show their fault only in a home without
+/// the used records.
+const PLAIN: &[&str] = &["day.check goal date", "changes", "work.live.status receipt"];
+
 fn home_of(case: &Case) -> Home {
-    home_with(case.files, case.name != "day.check goal date")
+    let h = home_with(case.files, !PLAIN.contains(&case.name));
+    if case.name == "changes" {
+        // An empty snapshot makes every ladder new, and that hands over.
+        let done = common::observe(&h, &["changes"], &common::Side::Native);
+        assert_eq!(done.code, Some(0), "no baseline: {}", done.stdout);
+        let _ = std::fs::remove_file(h.data.join("logs/events.jsonl"));
+        save_snapshot(&h);
+    }
+    h
+}
+
+/// Makes the live home the one that each damaged copy starts from.
+fn save_snapshot(h: &Home) {
+    let live = h.home.parent().unwrap();
+    let snap = live.with_file_name("snap");
+    std::fs::remove_dir_all(&snap).unwrap();
+    common::copy_tree(live, &snap);
 }
 
 fn home_with(files: &[(&str, &str)], used: bool) -> Home {
@@ -267,10 +292,7 @@ fn home_with(files: &[(&str, &str)], used: bool) -> Home {
     common::with_env(&mut h, "GIT_ALLOW_PROTOCOL", "file");
     // The rows of `init` would count as a write of every command.
     let _ = std::fs::remove_file(h.data.join("logs/events.jsonl"));
-    let live = h.home.parent().unwrap();
-    let snap = live.with_file_name("snap");
-    std::fs::remove_dir_all(&snap).unwrap();
-    common::copy_tree(live, &snap);
+    save_snapshot(&h);
     h
 }
 
@@ -374,7 +396,6 @@ fn past_review_faults_are_found() {
             "goals.yaml",
             "queue[0].date: date with no quotes",
         ),
-        ("changes", "changes/snapshot.json", "pages: empty list"),
         ("day.watch", "day/watch.json", "version: text"),
         (
             "work.live.status receipt",
@@ -390,6 +411,21 @@ fn past_review_faults_are_found() {
         let case = named(command);
         missed.extend(damage::finds(&home_of(case), case, file, damage));
     }
+    // Python reads `"pages": []` as no pages, so the right answer is the good
+    // one: the suite fails any Rust that answers this copy in another way.
+    let case = named("changes");
+    let ignored = damage::finds(
+        &home_of(case),
+        case,
+        "changes/snapshot.json",
+        "pages: empty list",
+    );
+    assert!(
+        ignored
+            .as_ref()
+            .is_some_and(|m| m.ends_with(damage::SAME_AS_GOOD)),
+        "{ignored:?}"
+    );
     assert!(missed.is_empty(), "{missed:#?}");
 }
 

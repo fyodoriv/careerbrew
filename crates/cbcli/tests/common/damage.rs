@@ -257,6 +257,16 @@ fn data_file(path: &Path) -> bool {
 /// The files either side reads: those Python opens or asks about, also when
 /// the good home does not hold them, and those whose loss changes what Rust
 /// answers.
+/// A hand-over of the good home would pass on every copy.
+fn assert_served(case: &Case, code: Option<i32>) {
+    assert_ne!(
+        code,
+        Some(64),
+        "{}: the good home hands over, so no copy is compared",
+        case.name
+    );
+}
+
 fn read_by(home: &Home, case: &Case) -> Vec<PathBuf> {
     let argv = args(home, case);
     let folder = tempfile::tempdir().unwrap();
@@ -288,13 +298,7 @@ fn read_by(home: &Home, case: &Case) -> Vec<PathBuf> {
         .collect();
     let good = common::observe(home, &words(&argv), &Side::Native);
     println!("{}: the good home gives Rust {:?}", case.name, good.code);
-    // A hand-over of the good home would pass on every copy.
-    assert_ne!(
-        good.code,
-        Some(64),
-        "{}: the good home hands over, so no copy is compared",
-        case.name
-    );
+    assert_served(case, good.code);
     out.extend(all.into_iter().filter(|rel| {
         if asked.contains(rel) {
             return true;
@@ -799,6 +803,10 @@ pub fn run(case: &Case, homes: usize, build: &(dyn Fn() -> Home + Sync)) -> Run 
     let files = if case.only.is_empty() {
         read_by(&first, case)
     } else {
+        let argv = args(&first, case);
+        reset(&first);
+        let good = common::observe(&first, &words(&argv), &Side::Native);
+        assert_served(case, good.code);
         vec![data.join(case.only)]
     };
     assert!(!files.is_empty(), "{}: reads no file", case.name);
@@ -882,6 +890,9 @@ pub fn run(case: &Case, homes: usize, build: &(dyn Fn() -> Home + Sync)) -> Run 
     Run { all, tried, found }
 }
 
+/// Python answers the damaged copy as it answers the good home.
+pub const SAME_AS_GOOD: &str = "a double that ignores the damage passes";
+
 /// One past fault: the damage must be among the copies of its file. This shows
 /// that Python reacts to it, not that the suite's comparison catches it: a
 /// Rust that never looks at the damage (the test double: it gives the answer
@@ -916,5 +927,5 @@ pub fn finds(home: &Home, case: &Case, file: &str, damage: &str) -> Option<Strin
         return Some(format!("{name}: the good home hands over"));
     }
     ((python.code, masked(&python.stdout)) == (good.code, masked(&good.stdout)))
-        .then(|| format!("{name}: a double that ignores the damage passes"))
+        .then(|| format!("{name}: {SAME_AS_GOOD}"))
 }
