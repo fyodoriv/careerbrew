@@ -76,12 +76,14 @@
           "command\": \"data.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
+          "logs/x.jsonl 3 c735ad1983dc7ddd",
+          "out/promo.md 17 fae1ee0844322c88",
           "settings.yaml 20 d1e87d3a0aae9376"
         ],
         "stdout": "encryption at rest: on · 0 of 1 file(s) encrypted · key: <home>/backup.key\n1 file(s) still plaintext: run `careerbrew data encrypt`\n"
       },
       "served": true,
-      "start": "6227c7cd1df1d8ee7a9c3866f35cc89415395ed9da8dcccac0c8064aa2440f88"
+      "start": "f99653c9db03b8ab0cc62bb414fdec69c552251edf113071d13f8d64fa711a1a"
     },
     "plaintext_files_are_counted_then_sealed#1": {
       "args": [
@@ -96,12 +98,14 @@
           "command\": \"data.encrypt\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
+          "logs/x.jsonl 3 c735ad1983dc7ddd",
+          "out/promo.md 17 fae1ee0844322c88",
           "settings.yaml 125"
         ],
         "stdout": "encrypted 1 file(s); encryption at rest is on. Keep the key (<home>/backup.key) in your password manager: without it the data cannot be opened\n"
       },
       "served": true,
-      "start": "431f069d57afd90aedc74b62b4342d2f8ac1dba6faf406897ccef5bdebecf21c"
+      "start": "75ca47d62e1c93face5a62ac245ef2bc6031911211ff46f2cd092df17aa3c89b"
     },
     "plaintext_files_are_counted_then_sealed#2": {
       "args": [
