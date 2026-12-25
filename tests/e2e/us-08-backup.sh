@@ -301,7 +301,7 @@ chmod 700 "$SCRATCH/vanish-bin/restic"
 out="$(PATH="$SCRATCH/vanish-bin:$PATH" CAREERBREW_HOME="$SCRATCH/vanishing-vault" RESTIC_REPOSITORY="$SCRATCH/vanish-repo" cb backup create)"
 expect "$out" "backup written and verified" "retry after a file leaves"
 cb backup restore "${out#backup written and verified: }" "$SCRATCH/vanish-restored" >/dev/null
-diff -rq "$SCRATCH/vanishing-vault" "$SCRATCH/vanish-restored"
+diff -rq -x logs "$SCRATCH/vanishing-vault" "$SCRATCH/vanish-restored" # the run logs its event after the snapshot
 
 # Interrupt a real restic backup while it holds the repository lock.
 mkdir "$SCRATCH/slow-bin" "$SCRATCH/slow-vault"
