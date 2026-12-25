@@ -20,9 +20,10 @@ check() { # expected-exit command [cwd] [env assignment]
   local input got
   input=$(python3 -c 'import json,sys; print(json.dumps({"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":sys.argv[1]},"cwd":sys.argv[2]}))' "$2" "${3:-$CHECKOUT}")
   if [ -n "${4:-}" ]; then
-    echo "$input" | env "$4" bash "$SCRIPT" >/dev/null 2>&1; got=$?
+    # Not a pipe: a hook that allows without reading would break it (exit 141).
+    env "$4" bash "$SCRIPT" <<< "$input" >/dev/null 2>&1; got=$?
   else
-    echo "$input" | bash "$SCRIPT" >/dev/null 2>&1; got=$?
+    bash "$SCRIPT" <<< "$input" >/dev/null 2>&1; got=$?
   fi
   if [ "$got" != "$1" ]; then echo "FAIL: expected $1, got $got: $2 (cwd ${3:-checkout})"; FAIL=1; fi
 }
