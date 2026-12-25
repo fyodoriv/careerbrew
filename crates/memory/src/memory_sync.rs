@@ -399,8 +399,10 @@ fn apply(every: &mut Value, name: &str, memory: &str, found: Parsed, stamp: &str
             .expect("source list")
             .push(json!({"kind": kind, "ref": reference, "checked_at": null, "status": ""}));
     }
-    if !add.is_empty() {
-        let mut proposed = project["proposed"].as_array().cloned().unwrap_or_default();
+    // As Python: a project with no proposals gets no empty `proposed` key.
+    let waiting = project["proposed"].as_array().cloned().unwrap_or_default();
+    if !add.is_empty() && !waiting.is_empty() {
+        let mut proposed = waiting;
         proposed
             .retain(|item| !add.contains(&(text(field(item, "kind")), text(field(item, "ref")))));
         project["proposed"] = Value::Array(proposed);
@@ -417,6 +419,9 @@ fn apply(every: &mut Value, name: &str, memory: &str, found: Parsed, stamp: &str
         .map(|(kind, reference)| json!({"kind": kind, "ref": reference, "via": "memory"}))
         .collect::<Vec<_>>();
     if !proposed.is_empty() {
+        if project["proposed"].is_null() {
+            project["proposed"] = Value::Array(Vec::new());
+        }
         project["proposed"]
             .as_array_mut()
             .expect("proposal list")
