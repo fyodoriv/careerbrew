@@ -1057,6 +1057,8 @@ writes and reads its own text).
 PyYAML does, because `yaml-rust2` keeps it in the first key.
 The JSON and JSON lines readers refuse it, as `json.loads` does.
 UTF-16 files stop both sides at the UTF-8 decode.
+A caller of the YAML reader must not strip the mark first: two strips drop a
+second mark, and `cards publish` would then delete a file Python keeps.
 
 **Set `calendar` (22 vectors):** `day` runs `calendar.parse_ics` for one
 local day: weekly `BYDAY` workday series, `UNTIL` and `COUNT` ends, EXDATE,
