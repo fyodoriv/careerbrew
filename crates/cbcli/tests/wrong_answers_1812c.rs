@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
     env, fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Mutex, MutexGuard},
 };
 
@@ -232,6 +232,38 @@ fn a_kept_promise_keeps_its_chore_in_a_crowded_line() {
         );
         assert!(got[0].contains("1 more"), "{got:?}");
     }
+}
+
+/// No plugin declares a feed source.
+struct NoComponents;
+
+impl careerbrew_feed::ComponentProvider for NoComponents {
+    fn declaration(&self, _: &Path) -> careerbrew_feed::Result<careerbrew_feed::Declaration> {
+        Ok(Default::default())
+    }
+    fn complete(&self, _: &Path, _: &[String], _: &Value) -> careerbrew_feed::Result<()> {
+        Ok(())
+    }
+    fn required_gaps(&self, _: &Path) -> careerbrew_feed::Result<Vec<String>> {
+        Ok(Vec::new())
+    }
+    fn track_fresh(&self, _: &[(Value, String)]) -> careerbrew_feed::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn the_saved_feed_row_holds_the_signal_and_never_the_message_text() {
+    let h = home("2026-10-21T17:00:00+00:00", "timezone: Etc/UTC\n");
+    let post = json!({"id": "slack:C1:6.0006", "source": "slack", "kind": "message",
+        "at": "2026-10-21T15:00:00Z", "title": "You wrote in #billing-news", "actor": "me",
+        "channel": "billing-news", "url": "https://chat.example.com/archives/C1/p0006",
+        "thread": "slack:C1:6.0006", "text": "SECRET-CANARY-launch is now live"});
+    careerbrew_feed::feed::ingest(&h.data, &[post], "user", "feed", &[], &NoComponents).unwrap();
+    let rows = careerbrew_feed::feed::load(&h.data).unwrap();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0]["signal"], "launch");
+    assert!(!rows[0].to_string().contains("SECRET-CANARY"), "{rows:?}");
 }
 
 #[test]
@@ -1021,12 +1053,13 @@ fn a_prep_project_is_done_only_after_all_four_gates() {
     );
     projects::archive(root, "demo", true, false).unwrap();
     let day = NaiveDate::from_ymd_opt(2026, 11, 2).unwrap();
+    add("cancelled", "prep", "2026-11-02T16:00").unwrap();
+    assert!(!projects::gate_blocks(root, day).unwrap().is_empty());
+    projects::archive(root, "cancelled", true, true).unwrap();
     assert!(
         projects::gate_blocks(root, day).unwrap().is_empty(),
-        "archived"
+        "an archived project with open gates"
     );
-    add("cancelled", "prep", "").unwrap();
-    projects::archive(root, "cancelled", true, true).unwrap();
 }
 
 #[test]
