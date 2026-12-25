@@ -18,6 +18,7 @@ mod terminal;
 use terminal::assert_same_tty;
 
 use common::*;
+use std::os::unix::fs::PermissionsExt;
 
 /// One clock for every test in this binary (the variable is per process).
 const NOW: &str = "2026-11-20T09:00:00+00:00";
@@ -2636,4 +2637,146 @@ fn team_feed_reads_the_zone_as_python_does() {
         let args = ["work", "team", "feed"];
         assert_eq!(assert_same(&home, &args, served, id), served);
     }
+}
+
+const CALL: &str = concat!(
+    r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"mcp__chat__search"}]}}"#,
+    "\n",
+    r#"{"type":"user","timestamp":"2026-11-20T08:00:00Z","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"[{\"id\":\"e1\",\"at\":\"2026-11-20T08:00:00Z\",\"title\":\"Synthetic\"}]"}]}}"#,
+    "\n",
+);
+
+/// A mapped home with a transcript of one event.
+fn transcript_home(id: &'static str) -> (Home, String) {
+    let home = plain(id, &[TOOLS]);
+    let session = with_files(&home, &[("in/session.jsonl", CALL)]).remove(0);
+    (home, session)
+}
+
+/// Each file the command reads or locks, in a shape Python stops on or
+/// reads another way (#2086). Nothing is stored before the hand-over.
+#[test]
+fn feed_transcript_hands_over_damaged_files() {
+    strict(NOW);
+    let (home, session) = transcript_home("transcript-damaged");
+    let args = ["work", "feed", "transcript", session.as_str()];
+    let team = home.data.join("work/team.yaml");
+    for (label, text) in [
+        ("team number", "team: 5\n"),
+        ("team true", "team: true\n"),
+        ("file number", "5\n"),
+        ("file list", "- one\n"),
+        ("name number", "team: [{name: 5}]\n"),
+        ("broken YAML", "team: [\n"),
+    ] {
+        assert_hands_over_damaged(&home, &args, label, || {
+            std::fs::create_dir_all(team.parent().unwrap()).unwrap();
+            std::fs::write(&team, text).unwrap();
+        });
+    }
+    let lock = home.data.join("work/feed/.lock");
+    assert_hands_over_damaged(&home, &args, "lock folder", || {
+        std::fs::create_dir_all(&lock).unwrap();
+    });
+    let closed = std::fs::Permissions::from_mode(0o000);
+    assert_hands_over_damaged(&home, &args, "lock not readable", || {
+        std::fs::create_dir_all(lock.parent().unwrap()).unwrap();
+        std::fs::write(&lock, "").unwrap();
+        std::fs::set_permissions(&lock, closed.clone()).unwrap();
+    });
+    let file = std::path::Path::new(&session);
+    assert_hands_over_damaged(&home, &args, "transcript not readable", || {
+        std::fs::set_permissions(file, closed.clone()).unwrap();
+    });
+    for (label, line) in [
+        ("line separator", "{\"note\":\"a\u{2028}b\"}\n"),
+        ("type is a list", "{\"type\":[1]}\n"),
+        ("NaN", "{\"n\":NaN}\n"),
+        (
+            "invocation is a text",
+            "{\"type\":\"event_msg\",\"payload\":{\"type\":\"mcp_tool_call_end\",\"invocation\":\"x\"}}\n",
+        ),
+    ] {
+        assert_hands_over_damaged(&home, &args, label, || {
+            std::fs::write(file, format!("{CALL}{line}")).unwrap();
+        });
+    }
+}
+
+/// A reply, and the saved-output file it names, are read by the same rule
+/// as a transcript line.
+#[test]
+fn feed_transcript_hands_over_damaged_replies() {
+    strict(NOW);
+    let (home, session) = transcript_home("transcript-replies");
+    let args = ["work", "feed", "transcript", session.as_str()];
+    let file = std::path::Path::new(&session);
+    let saved = file.parent().unwrap().join("saved.txt");
+    let call = CALL.lines().next().unwrap();
+    let reply = |content: &str| {
+        let row = serde_json::json!({"message": {"content": [
+            {"type": "tool_result", "tool_use_id": "t1", "content": content},
+        ]}});
+        format!("{call}\n{row}\n")
+    };
+    for (label, content) in [
+        ("type is a list", "[{\"type\":[1]}]"),
+        (
+            "a time past a float",
+            "{\"id\":\"a\",\"title\":\"b\",\"at\":1e400}",
+        ),
+        (
+            "a time past time_t",
+            "{\"id\":\"a\",\"title\":\"b\",\"at\":1e20}",
+        ),
+        ("NaN on one of two lines", "{\"n\":1}\n{\"n\":NaN}"),
+        ("a lone surrogate", "{\"id\":\"\\ud800\"}"),
+    ] {
+        assert_hands_over_damaged(&home, &args, label, || {
+            std::fs::write(file, reply(content)).unwrap();
+        });
+        assert_hands_over_damaged(&home, &args, &format!("saved: {label}"), || {
+            std::fs::write(&saved, content).unwrap();
+            let pointer = format!("Full output saved to: {}", saved.display());
+            std::fs::write(file, reply(&pointer)).unwrap();
+        });
+    }
+    // Plain text, and a good saved-output file, stay native and match Python.
+    for (n, content) in ["no events: NaN", "Full output saved to: saved.txt"]
+        .into_iter()
+        .enumerate()
+    {
+        let run = |side: &Side| {
+            restore(&home);
+            std::fs::write(
+                &saved,
+                "{\"id\":\"a\",\"title\":\"b\",\"at\":1.7e9}\nplain\n",
+            )
+            .unwrap();
+            std::fs::write(file, reply(content)).unwrap();
+            oracle::result(&observe_current(&home, &args, side))
+        };
+        let want = oracle::answer(
+            &format!("good-reply-{n}"),
+            serde_json::json!([NOW, content]),
+            || run(&Side::Python),
+        );
+        assert_eq!(run(&Side::Native), want, "{content}");
+    }
+    assert_hands_over_damaged(&home, &args, "a lone surrogate on a line", || {
+        std::fs::write(file, format!("{CALL}{{\"note\":\"\\ud800\"}}\n")).unwrap();
+    });
+}
+
+/// The control: good files are served with the same answer.
+#[test]
+fn feed_transcript_reads_good_files_as_python_does() {
+    strict(NOW);
+    let (home, session) = transcript_home("transcript-good");
+    assert_same(
+        &home,
+        &["work", "feed", "transcript", session.as_str()],
+        true,
+        "work.feed.transcript good",
+    );
 }

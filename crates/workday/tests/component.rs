@@ -357,6 +357,34 @@ fn a_project_reuses_its_id_without_disclosing_another_project() {
     only_session();
 }
 
+/// Python's check of `ended` and `until` takes a time without a zone (#2095).
+#[test]
+fn a_saved_session_may_end_at_a_time_without_a_zone() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let scratch = tempfile::tempdir().unwrap();
+    setup(scratch.path());
+    std::env::set_var("CAREERBREW_ENCRYPT", "off");
+    let root = scratch.path().join("data");
+    std::fs::create_dir_all(root.join("work")).unwrap();
+    let listed = |ended: &str, until: &str| {
+        let state = json!({
+            "sessions": [{"id": "s1", "project": "demo", "day": "2026-11-02",
+                          "started": "2026-11-02T08:00:00", "ended": ended}],
+            "claims": [{"resource": "r1", "session": "s1", "until": until}],
+        });
+        std::fs::write(root.join("work/sessions.json"), state.to_string()).unwrap();
+        work_session::listing(&root, true).map(|rows| rows.len())
+    };
+    assert_eq!(
+        listed("2026-11-02T08:30:00", "2026-11-02T10:00").unwrap(),
+        1
+    );
+    assert!(listed("soon", "2026-11-02T10:00").is_err());
+    assert!(listed("2026-11-02T08:30:00", "soon").is_err());
+}
+
 #[test]
 fn folded_command_descriptions_handle_valid_and_malformed_front_matter() {
     let _guard = ENV_LOCK

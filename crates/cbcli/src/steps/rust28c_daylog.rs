@@ -158,7 +158,7 @@ fn stale_sources(
                 }
             }
             let age = if careerbrew_day::truthy(source.get("checked_at")) {
-                let checked = DateTime::parse_from_rfc3339(source["checked_at"].as_str()?).ok()?;
+                let checked = careerbrew_vault::clock::aware_at(source["checked_at"].as_str()?)?;
                 let elapsed = (now - checked).num_microseconds()? as f64 / 1_000_000.0 / 86_400.0;
                 if elapsed <= limit as f64 {
                     continue;
@@ -344,6 +344,16 @@ pub(in crate::steps) fn save_for_watch(
         Some(saved) => Some(saved.is_some()),
         None => (checked && !write).then_some(true),
     }
+}
+
+/// `daylog.save()` for a start in a home in daily use: the saved day.
+pub(in crate::steps) fn save_for_start(
+    ctx: &Ctx,
+    wall: i64,
+    also: &dyn Fn(&str) -> bool,
+) -> Option<serde_json::Value> {
+    let (saved, ()) = save(ctx, wall, View::Log(None), also, |_| Some(()))??;
+    Some(saved.day)
 }
 
 pub(super) fn save_log(

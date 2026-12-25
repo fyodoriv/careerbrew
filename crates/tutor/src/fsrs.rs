@@ -226,13 +226,13 @@ impl CardState {
         let due = value
             .get("due")
             .and_then(Value::as_str)
-            .and_then(|stamp| DateTime::parse_from_rfc3339(stamp).ok())
+            .and_then(careerbrew_vault::clock::aware_at)
             .ok_or_else(|| TutorError::value("FSRS state lacks a valid due time"))?;
         let last_review = match value.get("last_review") {
             Some(Value::Null) => None,
             Some(Value::String(stamp)) => Some(
-                DateTime::parse_from_rfc3339(stamp)
-                    .map_err(|_| TutorError::value("FSRS state has invalid last_review"))?,
+                careerbrew_vault::clock::aware_at(stamp)
+                    .ok_or_else(|| TutorError::value("FSRS state has invalid last_review"))?,
             ),
             _ => return Err(TutorError::value("FSRS state has invalid last_review")),
         };

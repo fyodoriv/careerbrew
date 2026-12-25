@@ -125,11 +125,15 @@ pub fn row_id(step: &str) -> String {
 }
 
 pub fn age(created: &str, at: DateTime<chrono::FixedOffset>) -> String {
-    let Some(then) = DateTime::parse_from_rfc3339(created).ok().or_else(|| {
-        chrono::NaiveDateTime::parse_from_str(created, "%Y-%m-%dT%H:%M:%S")
-            .ok()
-            .and_then(|value| value.and_local_timezone(*at.offset()).single())
-    }) else {
+    let Some(then) = careerbrew_vault::clock::parse(created)
+        .ok()
+        .and_then(|(naive, offset)| {
+            // A naive time is in the zone of `at`.
+            naive
+                .and_local_timezone(offset.unwrap_or(*at.offset()))
+                .single()
+        })
+    else {
         return "unknown".into();
     };
     let minutes = ((at - then).num_seconds().max(0) as f64 / 60.0).floor() as i64;

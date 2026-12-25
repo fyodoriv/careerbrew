@@ -1,3 +1,5 @@
+// Named exception to clippy.toml: a test checks that a written stamp is strict RFC 3339 (#2095).
+#![allow(clippy::disallowed_methods)]
 //! Teach me's order: exercises, then cards and drills, and the hint gates.
 //! Also the shape of the shipped study material. Synthetic homes only (#1812).
 use careerbrew_teacher::seams::AI_PATTERNS;

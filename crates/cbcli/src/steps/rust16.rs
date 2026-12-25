@@ -1553,7 +1553,7 @@ fn loop_stop(args: &Parsed, root: &Path) -> Option<Outcome> {
 
 /// What `careerbrew plugin add` writes. These are not the user's records.
 /// A caller first checks what its command reads from the installed plugins.
-fn plugin_file(rel: &str) -> bool {
+pub(super) fn plugin_file(rel: &str) -> bool {
     rel == super::PLUGIN_LOCK || rel.starts_with("plugins/")
 }
 
@@ -2448,7 +2448,7 @@ fn promise_scan(ctx: &Ctx) -> Option<Outcome> {
             if pget(&projects, &name).ok()?.is_some() {
                 continue;
             }
-            let at = chrono::DateTime::parse_from_rfc3339(row["at"].as_str()?).ok()?;
+            let at = careerbrew_vault::clock::aware_at(row["at"].as_str()?)?;
             let local = at
                 .with_timezone(&careerbrew_tutor::local_zone(root))
                 .date_naive();
@@ -2917,9 +2917,7 @@ fn inbox_not_saved(ctx: &Ctx, command: &str, kind: ErrorKind, terms: &[String]) 
 pub(crate) fn inbox_now(root: &Path) -> Option<(String, chrono::DateTime<chrono::Utc>)> {
     pin_local_clock(root)?;
     let now = local_stamp();
-    let utc = chrono::DateTime::parse_from_rfc3339(&now)
-        .ok()?
-        .with_timezone(&chrono::Utc);
+    let utc = careerbrew_vault::clock::aware_at(&now)?.with_timezone(&chrono::Utc);
     Some((now, utc))
 }
 
@@ -3861,7 +3859,7 @@ fn plan_ctx(ctx: &Ctx, promotion: bool) -> Option<PlanCtx> {
         for (key, value) in map {
             match key.as_str() {
                 "timezone" => {}
-                "ladder" | "target_level" if promotion => {}
+                "ladder" | "target_level" | "selected_team" if promotion => {}
                 "work_start" | "work_end" => {
                     let text = value.as_str()?;
                     if !clock_form(text) {
@@ -3992,7 +3990,10 @@ pub(super) fn prepare_promotion_plan(
     let plan = plan?;
     let rel = format!("day/plan-{}.json", plan.today);
     let root = &ctx.root;
-    planner_home(root, root, &rel, extra)?;
+    let plugins = planner_plugins(ctx)?;
+    planner_home(root, root, &rel, &|rel| {
+        extra(rel) || (plugins && plugin_file(rel))
+    })?;
     let path = root.join(rel);
     match path.symlink_metadata() {
         Ok(meta) if meta.is_file() => {}
@@ -4068,7 +4069,7 @@ fn has_outlook(ctx: &Ctx) -> bool {
 }
 
 /// Study blocks can fill today's plan before the owner adds a first task.
-fn has_planner_inputs(ctx: &Ctx) -> bool {
+pub(super) fn has_planner_inputs(ctx: &Ctx) -> bool {
     ctx.root.join("work/tasks.yaml").exists()
         || has_outlook(ctx)
         || ctx.root.join("work/feed/events.jsonl").exists()
@@ -4322,7 +4323,7 @@ fn check_items(due: &[careerbrew_projects::checks::Row]) -> Vec<careerbrew_day::
 }
 
 /// Keep the stored blocks when the only change is when they would start.
-fn replace_plan(
+pub(super) fn replace_plan(
     store: &careerbrew_vault::store::Store,
     path: &Path,
     plan: &Canon,

@@ -1464,10 +1464,6 @@ fn full_clock(value: &str) -> bool {
 }
 
 /// `report._clean` for careerbrew's own ASCII words (no redaction input).
-pub(super) fn clean_text(text: &str) -> Json {
-    clean_summary(text, &[])
-}
-
 /// Python report._clean redacts after joining words and before truncation.
 pub(super) fn clean_summary(text: &str, terms: &[String]) -> Json {
     let joined = text.split_whitespace().collect::<Vec<_>>().join(" ");

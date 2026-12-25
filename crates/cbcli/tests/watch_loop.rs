@@ -5,6 +5,7 @@
 mod collector;
 
 use careerbrew_day::watch::{in_work_hours, next_wait};
+use careerbrew_workexec::watch::day_watcher_running;
 use serde_json::Value;
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -735,7 +736,11 @@ fn a_second_watcher_is_refused_and_signals_stop_the_first() {
         let home = Home::new();
         home.write("day/watch.json", "{\"state\": \"paused\"}");
         let mut first = start(&home, &[]);
+        assert!(day_watcher_running(&home.data()).unwrap());
+        let began = Instant::now();
         let second = home.run(&["__day-watch"]);
+        // A watcher refuses at once; only a probe is waited out, for 2 s.
+        assert!(began.elapsed() < Duration::from_secs(2));
         assert_eq!(second.status.code(), Some(1));
         assert_eq!(
             String::from_utf8(second.stdout).unwrap(),
@@ -746,6 +751,7 @@ fn a_second_watcher_is_refused_and_signals_stop_the_first() {
             first.0.try_wait().unwrap().is_some()
         });
         assert!(first.0.wait().unwrap().success(), "{stop}");
+        assert!(!day_watcher_running(&home.data()).unwrap());
         assert_eq!(home.state()["pid"], Value::Null);
         assert_eq!(home.events().last().unwrap()["event"], "day.watch.stop");
     }
@@ -1205,8 +1211,6 @@ fn start_without_a_clock_leaves_the_watcher_to_python() {
 
 #[test]
 fn concurrent_status_probes_do_not_report_a_watcher() {
-    use careerbrew_workexec::watch::day_watcher_running;
-
     let home = Home::new();
     home.write("day/watch.json", "{\"state\": \"paused\"}");
     let root = home.data();
@@ -1223,6 +1227,111 @@ fn concurrent_status_probes_do_not_report_a_watcher() {
         }
     });
     assert!(home.state()["pid"].is_null());
+}
+
+/// Whether the process holds `path` open: `/proc` on Linux, `lsof` on macOS.
+fn has_open(pid: u32, path: &Path) -> bool {
+    if let Ok(entries) = fs::read_dir(format!("/proc/{pid}/fd")) {
+        return entries
+            .flatten()
+            .any(|fd| fs::read_link(fd.path()).is_ok_and(|to| to == path));
+    }
+    let mut lsof = std::process::Command::new("/usr/sbin/lsof");
+    let out = lsof.arg("-t").arg(path).output().unwrap();
+    let pid = pid.to_string();
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .any(|line| line == pid)
+}
+
+#[test]
+fn a_probe_in_flight_does_not_stop_a_start() {
+    let home = Home::new();
+    home.write("day/watch.json", "{\"state\": \"paused\"}");
+    let probe = fs::File::create(home.data().join("day/watch.lock")).unwrap();
+    probe.lock_shared().unwrap();
+    let mut cmd = home.command(&["__day-watch"]);
+    cmd.stdout(Stdio::null());
+    let watcher = Watcher(cmd.spawn().unwrap());
+    let pid = watcher.0.id();
+    let lock = home.data().join("day/watch.lock").canonicalize().unwrap();
+    until("the watcher waits at the lock", || has_open(pid, &lock));
+    drop(probe);
+    until("the watcher starts", || {
+        home.state()["pid"].as_u64() == Some(u64::from(pid))
+    });
+    assert!(day_watcher_running(&home.data()).unwrap());
+}
+
+#[test]
+fn a_turn_says_the_study_block_or_an_urgent_task_once_and_keeps_the_plan() {
+    let goal = "queue:\n- {id: g1, kind: interview, title: Onsite, company: Datadog, date: '2026-12-07'}\n";
+    let task = "- id: t1\n  title: Ship the parser cleanup\n  status: open\n  impact: 2\n  est: 2\n  source: user\n";
+    let urgent = "- id: t2\n  title: Send a synthetic thank-you\n  status: open\n  impact: 5\n  est: 0.5\n  due: '2026-12-03'\n  source: user\n";
+    for (goals, later, said, title) in [
+        (goal, "", "study:goal:", "Next: Coding: "),
+        (
+            "queue: []\n",
+            urgent,
+            "task:t2",
+            "Send a synthetic thank-you",
+        ),
+    ] {
+        let home = Home::new();
+        // A stand-in for the notifier: one line for each call, with its words.
+        let osascript = home.dir.path().join("osascript");
+        fs::write(
+            &osascript,
+            "#!/bin/sh\necho \"$*\" >> \"$HOME/osascript.log\"\n",
+        )
+        .unwrap();
+        fs::set_permissions(&osascript, fs::Permissions::from_mode(0o700)).unwrap();
+        let path = format!("{}:/usr/bin:/bin", home.dir.path().display());
+        let calls =
+            || fs::read_to_string(home.dir.path().join("osascript.log")).unwrap_or_default();
+        let turn = || {
+            let mut cmd = home.command(&["__day-watch", "--interval=1", "--turns=1"]);
+            cmd.env("CAREERBREW_NOW", "2026-12-03T09:00:00");
+            cmd.env("PATH", &path).env_remove("CAREERBREW_NOTIFY");
+            let out = cmd.output().unwrap();
+            assert!(out.status.success(), "{out:?}");
+        };
+        let read = |name: &str| fs::read_to_string(home.data().join(name)).unwrap_or_default();
+        home.write("goals.yaml", goals);
+        home.write("work/tasks.yaml", &format!("tasks:\n{task}"));
+        // The first turn writes the plan. The urgent task comes after it.
+        turn();
+        let plan = read("day/plan-2026-12-03.json");
+        assert!(!plan.is_empty());
+        home.write("work/tasks.yaml", &format!("tasks:\n{task}{later}"));
+        let before = calls().len();
+        turn();
+        // Only macOS shows notifications, so only its run can count them.
+        let from = if later.is_empty() { 0 } else { before };
+        let added = calls().split_off(from);
+        let popped: Vec<_> = added
+            .lines()
+            .filter(|line| line.contains("Next: "))
+            .collect();
+        assert_eq!(
+            popped.len(),
+            usize::from(cfg!(target_os = "macos")),
+            "{added}"
+        );
+        for line in popped {
+            assert!(line.contains("with title \"careerbrew\""), "{line}");
+            assert!(line.contains(title), "{line}");
+        }
+        let calls_after = calls();
+        let last = home.state()["last_suggestion"].clone();
+        assert!(last.as_str().unwrap().contains(said), "{last}");
+        let rows = read("day/suggestions.jsonl");
+        turn();
+        assert_eq!(calls(), calls_after);
+        assert_eq!(home.state()["last_suggestion"], last);
+        assert_eq!(read("day/suggestions.jsonl"), rows);
+        assert_eq!(read("day/plan-2026-12-03.json"), plan);
+    }
 }
 
 /// A watcher turn makes the day's one send with a saved yes, and none

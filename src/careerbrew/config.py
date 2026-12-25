@@ -366,7 +366,7 @@ def set_value(key: str, raw: str) -> Any:
 
     with _settings_lock():
         data = _file()
-        was = data.get(key, "no" if data.get("telemetry") is False else None)
+        was = "no" if telemetry.saved_no(data) else data.get(key)
         new = key == "telemetry_consent" and telemetry.consent_saving(was, value)
         data[key] = value
         config_io.write_settings(data)
@@ -382,13 +382,13 @@ def unset(key: str) -> None:
     with _settings_lock():
         data = _file()
         if key == "telemetry_consent":
-            telemetry.consent_saving(data.get(key, "no" if data.get("telemetry") is False else None), None)
+            telemetry.consent_saving("no" if telemetry.saved_no(data) else data.get(key), None)
         if data.pop(key, None) is not None:
             config_io.write_settings(data)
 
 
 @contextlib.contextmanager
-def _settings_lock() -> Iterator[None]:
+def _settings_lock(wait: bool = True) -> Iterator[None]:
     """rust-05b: an flock on `.settings.yaml.lock`, held across each read-modify-write of settings.yaml.
 
     Lifecycle: per call; released when the block ends. Two writers then never lose each other's setting.
@@ -396,7 +396,7 @@ def _settings_lock() -> Iterator[None]:
     root = paths.data_root()
     root.mkdir(parents=True, exist_ok=True)
     with (root / ".settings.yaml.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        fcntl.flock(lock, fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
         yield
 
 
