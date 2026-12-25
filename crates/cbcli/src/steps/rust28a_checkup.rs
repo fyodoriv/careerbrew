@@ -563,7 +563,8 @@ fn projects_step(
         return Some((found_row, done));
     }
     let Some(first) = stale.first() else {
-        return Some((row("project sources fresh (0 stale)", true, ""), done));
+        let label = format!("project sources fresh (0 stale{found})");
+        return Some((row(&label, true, ""), done));
     };
     let found_row = row(
         &format!(

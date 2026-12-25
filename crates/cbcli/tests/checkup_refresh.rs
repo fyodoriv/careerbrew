@@ -85,9 +85,7 @@ fn a_tracked_sign_in_link_stays_stale_and_is_never_fetched() {
         NOW,
         &["work", "project", "reference", "billing", OUTLOOK, "--off"],
     );
-    // Absorb stamped it today, and a refresh skips what was checked today.
-    let later = "2026-10-30T09:00:00";
-    let (_, out, _) = home.run(later, &["checkup"]);
+    let out = checkup(&home, &["checkup"]);
     assert!(out.contains("1 stale; stalest: billing url"), "{out}");
     let rows = sources(&home, "billing");
     let reason = rows[0]["stale_reason"].as_str().unwrap();
