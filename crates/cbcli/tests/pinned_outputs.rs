@@ -161,16 +161,14 @@ fn saved_records_and_reports_carry_the_pinned_time() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
-    // A review of a home with records, or its HTML page, is Python's.
-    let (code, out) = home.run(&["review", "--html"]);
-    assert_eq!(code, 64, "{out}");
-
-    let fresh = Home::new("2026-01-05T09:00:00", "Etc/GMT+4");
-    fresh.ok(&["review"]);
-    let saved = fresh.read("review.jsonl");
+    // A review of this home with records, and its HTML page.
+    home.ok(&["review", "--html"]);
+    let saved = home.read("review.jsonl");
     assert!(saved.contains("2026-01-05T09:00"), "{saved}");
+    let page = home.read("out/dashboard.html");
+    assert!(page.contains("Generated 2026-01-05T13:00"), "{page}");
 
-    // A native goal edit takes its zone from the machine, not the settings.
+    // With no `timezone` setting a goal edit takes the machine's zone.
     let home = Home::new("2026-01-05T09:00:00", "Etc/GMT+4");
     home.write("settings.yaml", "");
     let (code, out) = home.run_in("Etc/GMT+4", &["goals", "set", "Learn hashing"]);

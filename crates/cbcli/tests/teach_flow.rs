@@ -238,14 +238,27 @@ fn two_finishes_of_one_step_record_it_once() {
     ];
     let spawn = || {
         let mut command = home.command(MONDAY, &args);
-        command.stdout(Stdio::piped()).spawn().unwrap()
+        command.stdout(Stdio::piped()).stderr(Stdio::piped());
+        command.spawn().unwrap()
     };
-    let children = [spawn(), spawn()];
-    let codes: BTreeSet<_> = children
-        .into_iter()
-        .map(|child| child.wait_with_output().unwrap().status.code())
-        .collect();
+    // Hold the lock of the finish, so both pass their first check before either writes.
+    let lock_file = home.dir.path().join(".teach-complete.lock");
+    let lock = careerbrew_vault::lock::acquire_exact(&lock_file).unwrap();
+    let mut children = [spawn(), spawn()];
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    for child in &mut children {
+        assert!(child.try_wait().unwrap().is_none(), "did not wait");
+    }
+    drop(lock);
+    let mut codes = BTreeSet::new();
+    let mut said = String::new();
+    for child in children {
+        let out = child.wait_with_output().unwrap();
+        codes.insert(out.status.code());
+        said.push_str(&String::from_utf8_lossy(&[out.stdout, out.stderr].concat()));
+    }
     assert_eq!(codes, BTreeSet::from([Some(0), Some(2)]));
+    assert!(said.contains("is not the current step"), "{said}");
     assert_eq!(home.rows("teach/steps.jsonl").len(), 1);
 }
 
