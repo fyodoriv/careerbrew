@@ -313,6 +313,8 @@ __pycache__/
 !/crates/cbcli/tests/checkup_history.rs
 !/crates/cbcli/tests/goal_rules.rs
 !/crates/cbcli/tests/open_rows_2064.rs
+!/crates/cbcli/tests/rows_2075_teach_drills.rs
+!/crates/cbcli/tests/rows_teacher.rs
 !/crates/cbcli/tests/rows_watch_idle.rs
 !/crates/cbcli/tests/rows_voice.rs
 !/crates/cbcli/tests/rows_time_saved.rs
@@ -340,6 +342,7 @@ __pycache__/
 !/crates/cbcli/tests/day_plan_phase.rs
 !/crates/cbcli/tests/open_report.rs
 !/crates/cbcli/tests/ported_inputs.rs
+!/crates/cbcli/tests/consent_covers_after.rs
 !/crates/cbcli/tests/argparse_parity.rs
 !/crates/cbcli/tests/fixtures/
 /crates/cbcli/tests/fixtures/*
@@ -672,6 +675,7 @@ __pycache__/
 !/docs/plans/2026-11-17-rust-embedded-sites.csv
 !/docs/plans/rust-inventory.d/
 !/docs/plans/rust-inventory.d/map-part-a2.csv
+!/docs/plans/rust-inventory.d/map-part-a.csv
 !/docs/plans/rust-inventory.d/rust-27b-check-docs.csv
 !/docs/plans/rust-inventory.d/rust-27b-browser-test-receipts.csv
 !/docs/plans/rust-inventory.d/review-inventory-303.csv
@@ -800,7 +804,18 @@ __pycache__/
 !/crates/cbcli/tests/wrong_answers.rs
 !/crates/cbcli/tests/teach_flow.rs
 !/crates/cbcli/tests/map_vault_writers.rs
+!/crates/cbcli/tests/gains_connect_proofs.rs
+!/crates/cbcli/tests/refresh_cache_proofs.rs
+!/crates/cbcli/tests/release_proofs.rs
+!/crates/cbcli/tests/split_evidence_proofs.rs
+!/crates/cbcli/tests/task_lock_proofs.rs
+!/crates/cbcli/tests/teach_fix.rs
 !/crates/cbcli/tests/pinned_outputs.rs
 !/crates/cbcli/tests/port_*.rs
 !/crates/cbcli/tests/port_home/
 !/crates/cbcli/tests/port_home/mod.rs
+!/crates/cbcli/tests/map_389_promises.rs
+!/crates/cbcli/tests/map_native_build.rs
+!/crates/vault/tests/
+/crates/vault/tests/*
+!/crates/vault/tests/map_component.rs

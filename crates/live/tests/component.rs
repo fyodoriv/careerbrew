@@ -23,6 +23,33 @@ fn codeowners_last_rule_and_reviewer_mentions() {
     assert_eq!(review::owners_of("README.md", &rules), ["all-dev"]);
 }
 
+/// test_issue_270: a pattern matches a path as GitHub matches it, and a
+/// branch that needs three approvals refuses a draft with two people.
+#[test]
+fn codeowners_patterns_match_like_github() {
+    for (pattern, path, hit) in [
+        ("*", "a/b.py", true),
+        ("/src/api/", "src/api/x/y.py", true),
+        ("/src/api/", "lib/src/api/x.py", false),
+        ("web/", "web/a.ts", true),
+        ("*.ts", "web/deep/a.ts", true),
+        ("docs/*", "docs/a.md", true),
+        ("docs/*", "docs/sub/a.md", false),
+        ("**/logs", "a/b/logs/x", true),
+        ("apps/", "apps.py", false),
+    ] {
+        let rules = review::parse_codeowners(&format!("{pattern} @someone"));
+        assert_eq!(
+            !review::owners_of(path, &rules).is_empty(),
+            hit,
+            "{pattern} {path}"
+        );
+    }
+    let root = tempfile::tempdir().unwrap();
+    let two = review::check(root.path(), "@ana-dev @ben-dev", 3, "").unwrap();
+    assert_eq!(two["ok"], false, "{two}");
+}
+
 #[test]
 fn quiet_hours_include_start_and_exclude_end() {
     let at = |time| careerbrew_live::parse_time(&format!("2026-10-21T{time}:00+00:00")).unwrap();

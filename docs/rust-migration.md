@@ -7120,6 +7120,7 @@ the Python program.
 Its new command and web cases are in `crates/cbcli/tests/open_rows_2064.rs`.
 
 The third open-row pass (#2075) closed five more rows with tests only, and narrowed the gap text of seven others.
+The next open-row pass (#2075) closed the teacher steps row with tests only, and narrowed the teach drills row to one gap.
 
 #### Developer tool parity
 
@@ -8167,7 +8168,7 @@ checkup hands over to Python as before: a run without `--offline` (the
 network evidence collect), a corporate role, a plugin or profile, a projects
 file, a privacy finding or an unfinished scan (a staged visual snapshot), an
 unknown ladder or level, a `checkup.json` that is not a map with a number or
-null `coverage`, a coverage on a rounding tie, and a clock, zone or data
+null `coverage`, and a clock, zone or data
 root Python could read another way. So checkup is narrow native: the plain
 `careerbrew checkup` still runs in Python. Tests:
 `crates/cbcli/tests/step_rust28a_checkup.rs` (no Python on the native side).

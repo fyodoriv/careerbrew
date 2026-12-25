@@ -1,0 +1,228 @@
+//! Teach me's "Save my fix" (issue 846): the card changes in place and the fix
+//! survives a Notion import. Ports the asserts of tests/unit/test_issue_846.py.
+
+use serde_json::{json, Value};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+const BIN: &str = env!("CARGO_BIN_EXE_careerbrew-native");
+const NOW: &str = "2027-01-04T09:00:00+00:00";
+const FIX: &str = "Append at the end, then sift up.";
+
+fn repo() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_path_buf()
+}
+
+/// A temporary folder with the data root in `data` and the key outside it.
+struct Home(tempfile::TempDir, PathBuf);
+
+impl Home {
+    /// A promotion goal, no new cards a day, and the Notion bundle to import.
+    fn new(plain: bool) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap().join("data");
+        fs::create_dir_all(&root).unwrap();
+        let home = Self(dir, root);
+        if plain {
+            home.write(".plaintext", "");
+        } else {
+            let key = home.key();
+            careerbrew_vault::synthetic::key_for_data(home.root(), &key, true).unwrap();
+        }
+        home.write("settings.yaml", "timezone: UTC\ncards_new_per_day: 0\n");
+        home.write(
+            "goals.yaml",
+            "queue:\n- {id: g, kind: promotion, title: Promo case, minutes_per_day: 90}\n",
+        );
+        let bundle = repo().join("tests/fixtures/notion-bundle");
+        for entry in fs::read_dir(bundle).unwrap() {
+            let entry = entry.unwrap();
+            let text = fs::read_to_string(entry.path()).unwrap();
+            home.write(
+                &format!("imports/notion/{}", entry.file_name().to_string_lossy()),
+                &text,
+            );
+        }
+        home
+    }
+
+    fn root(&self) -> &Path {
+        &self.1
+    }
+
+    fn key(&self) -> PathBuf {
+        self.0.path().join("key/backup.key")
+    }
+
+    fn write(&self, name: &str, text: &str) {
+        let path = self.root().join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+
+    fn run(&self, args: &[&str]) -> String {
+        let out = Command::new(BIN)
+            .args(args)
+            .current_dir(repo())
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", self.root())
+            .env("CAREERBREW_HOME", self.root())
+            .env("CAREERBREW_KEY_FILE", self.key())
+            .env("CAREERBREW_EVENTS", "off")
+            .env("CAREERBREW_NOW", NOW)
+            .env("DO_NOT_TRACK", "1")
+            .env("TZ", "UTC")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    }
+
+    fn next(&self) -> Value {
+        serde_json::from_str(&self.run(&["teach", "next", "--json"])).unwrap()
+    }
+
+    /// Saves `answer` as the fix for the validate step that is next.
+    fn fix(&self, card: &str, answer: &str) -> Value {
+        let step = self.next();
+        assert_eq!(step["kind"], "validate", "{step}");
+        assert_eq!(step["card"]["id"], card, "{step}");
+        self.write("fix.txt", answer);
+        let file = self.root().join("fix.txt");
+        let id = step["id"].as_str().unwrap();
+        let args = [
+            "teach",
+            "complete",
+            id,
+            "--seconds",
+            "5",
+            "--json",
+            "--answer-file",
+            file.to_str().unwrap(),
+        ];
+        serde_json::from_str(&self.run(&args)).unwrap()
+    }
+
+    /// The cards in one saved deck of a plain home.
+    fn deck(&self, deck: &str) -> Vec<Value> {
+        let file = self.root().join(format!("tutor/decks/{deck}.yaml"));
+        let text = fs::read_to_string(file).unwrap();
+        let saved = careerbrew_setup::value::yaml_read(&text).unwrap();
+        saved["cards"].as_array().unwrap().clone()
+    }
+}
+
+fn card<'a>(deck: &'a [Value], id: &str) -> &'a Value {
+    deck.iter().find(|card| card["id"] == id).unwrap()
+}
+
+#[test]
+fn a_saved_fix_updates_the_notion_card_and_leaves_the_check_queue() {
+    let home = Home::new(true);
+    home.run(&["import", "notion"]);
+    let question = card(&home.deck("notion"), "notion-f1")["question"].clone();
+
+    let reply = home.fix("notion-f1", FIX);
+
+    assert_eq!(reply["message"], "Fixed and validated.", "{reply}");
+    let deck = home.deck("notion");
+    assert_eq!(deck.len(), 4, "a fix never adds a second card: {deck:?}");
+    assert_eq!(card(&deck, "notion-f1")["answer"], FIX);
+    assert_eq!(card(&deck, "notion-f1")["question"], question);
+    assert_eq!(home.next()["card"]["id"], "notion-f2");
+}
+
+#[test]
+fn a_saved_fix_survives_a_notion_import_and_keeps_the_schedule() {
+    let home = Home::new(true);
+    home.run(&["import", "notion"]);
+    home.run(&["cards", "grade", "notion-f1", "good"]);
+    home.fix("notion-f1", FIX);
+
+    home.run(&["import", "notion"]);
+
+    let deck = home.deck("notion");
+    assert_eq!(deck.len(), 4, "{deck:?}");
+    assert_eq!(card(&deck, "notion-f1")["answer"], FIX);
+    let scheduled = fs::read_to_string(home.root().join("tutor/card-state.json")).unwrap();
+    assert!(scheduled.contains("notion-f1"), "{scheduled}");
+    let stats = home.run(&["cards", "stats"]);
+    assert!(stats.contains("reviewed today 1 "), "{stats}");
+    let state = fs::read_to_string(home.root().join("teach/state.json")).unwrap();
+    let state: Value = serde_json::from_str(&state).unwrap();
+    assert!(
+        state["validated_cards"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("notion-f1")),
+        "{state}"
+    );
+}
+
+#[test]
+fn a_new_notion_answer_replaces_a_stale_fix() {
+    let home = Home::new(true);
+    home.run(&["import", "notion"]);
+    home.fix("notion-f1", FIX);
+    let rows = home.root().join("imports/notion/flashcards.json");
+    let mut cards: Value = serde_json::from_str(&fs::read_to_string(&rows).unwrap()).unwrap();
+    cards[0]["answer"] = json!("Edited in Notion after the fix.");
+    fs::write(&rows, cards.to_string()).unwrap();
+
+    home.run(&["import", "notion"]);
+
+    assert_eq!(
+        card(&home.deck("notion"), "notion-f1")["answer"],
+        "Edited in Notion after the fix."
+    );
+}
+
+#[test]
+fn a_saved_fix_updates_a_card_the_user_added() {
+    let home = Home::new(true);
+    home.run(&[
+        "cards",
+        "add",
+        "What is a heap?",
+        "A wrong answer.",
+        "--tags",
+        "cs",
+    ]);
+    let id = home.deck("mine")[0]["id"].as_str().unwrap().to_owned();
+    let answer = "A tree where each parent beats its children.";
+
+    home.fix(&id, answer);
+
+    let mine = home.deck("mine");
+    assert_eq!(mine.len(), 1, "{mine:?}");
+    assert_eq!(mine[0]["id"], id);
+    assert_eq!(mine[0]["answer"], answer);
+}
+
+#[test]
+fn a_card_update_refuses_bad_input_and_the_fix_is_sealed() {
+    let plain = Home::new(true);
+    plain.run(&["import", "notion"]);
+    // The library reads the data root from the environment.
+    std::env::set_var("CAREERBREW_HOME", plain.root());
+    let blank = careerbrew_tutor::cards::update(plain.root(), "notion-f1", "   ").unwrap_err();
+    assert!(blank.message.contains("answer"), "{}", blank.message);
+    let unknown =
+        careerbrew_tutor::cards::update(plain.root(), "notion-missing", "an answer").unwrap_err();
+    assert_eq!(unknown.class, "KeyError");
+    assert_eq!(unknown.message, "unknown card notion-missing");
+
+    let sealed = Home::new(false);
+    sealed.run(&["import", "notion"]);
+    sealed.fix("notion-f1", "CANARY-FIX-8K answer");
+    let raw = fs::read(sealed.root().join("tutor/card-overrides.json")).unwrap();
+    let canary = b"CANARY-FIX-8K";
+    assert!(!raw.windows(canary.len()).any(|part| part == canary));
+}

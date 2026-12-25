@@ -1,0 +1,349 @@
+//! Native-only proofs for asserts of tests/unit/test_career_gains.py and
+//! tests/unit/test_connect_wizard.py. No Python runs here. Synthetic data only.
+
+use serde_json::{json, Value};
+use std::fs;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::sync::{Arc, Mutex};
+
+const BIN: &str = env!("CARGO_BIN_EXE_careerbrew-native");
+const NOW: &str = "2026-12-10T10:00:00+00:00";
+const PR: &str = "https://github.com/example/agentbrew/pull/12";
+const HOW: &str = "CANARY-HOW-117";
+const DRILL: &str = "drill:staff-design-1@2026-12-01T10:00:00+00:00";
+const LEDGER: &str = "career/gains.jsonl";
+const CONNECTORS: &str = "work/connectors.yaml";
+fn repo() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap()
+}
+
+struct Home {
+    dir: tempfile::TempDir,
+    env: Vec<(&'static str, String)>,
+}
+
+impl Home {
+    fn new(plain: bool) -> Self {
+        let home = Self {
+            dir: tempfile::tempdir().unwrap(),
+            env: Vec::new(),
+        };
+        fs::create_dir_all(home.data()).unwrap();
+        if plain {
+            home.write(".plaintext", "");
+        }
+        home.write("settings.yaml", "timezone: Etc/UTC\n");
+        home
+    }
+
+    fn data(&self) -> PathBuf {
+        self.dir.path().join("data")
+    }
+
+    fn write(&self, name: &str, text: &str) {
+        let path = self.data().join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+
+    fn has(&self, name: &str) -> bool {
+        self.data().join(name).exists()
+    }
+    fn events(&self) -> String {
+        fs::read_to_string(self.data().join("logs/events.jsonl")).unwrap_or_default()
+    }
+
+    fn run(&self, args: &[&str]) -> Output {
+        let mut command = Command::new(BIN);
+        command
+            .args(args)
+            .current_dir(repo())
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", self.dir.path())
+            .env("CAREERBREW_HOME", self.data())
+            // The key stays outside the data root.
+            .env("CAREERBREW_KEY_FILE", self.dir.path().join("backup.key"))
+            .env("CAREERBREW_EVENTS", "on")
+            .env("CAREERBREW_NOW", NOW)
+            .env("CAREERBREW_MODEL_SERVERS", "")
+            .env("DO_NOT_TRACK", "1")
+            .env("COLUMNS", "80")
+            .env("TZ", "UTC");
+        for (name, value) in &self.env {
+            command.env(name, value);
+        }
+        command.output().unwrap()
+    }
+
+    /// A checkout whose only model route is a fake that gives `replies` in
+    /// order. Returns every prompt it received.
+    fn model(&mut self, replies: &[&str]) -> Arc<Mutex<Vec<String>>> {
+        let (port, seen) = fake_model(replies);
+        let checkout = self.dir.path().join("repo");
+        fs::create_dir_all(checkout.join("config")).unwrap();
+        let config = (repo().join("config"), checkout.join("config"));
+        let whole = (repo(), checkout.clone(), "config");
+        for (from, to, skip) in [whole, (config.0, config.1, "models.yaml")] {
+            for entry in fs::read_dir(from).unwrap() {
+                let entry = entry.unwrap();
+                if entry.file_name() != skip {
+                    let link = to.join(entry.file_name());
+                    std::os::unix::fs::symlink(entry.path(), link).unwrap();
+                }
+            }
+        }
+        let routes = format!(
+            "routes:\n  - name: local\n    provider: ollama\n    base_url: http://127.0.0.1:{port}/v1\n    model: synthetic:1b\n    private_data: true\n"
+        );
+        fs::write(checkout.join("config/models.yaml"), routes).unwrap();
+        self.env = vec![
+            ("CAREERBREW_NATIVE_REPO", checkout.display().to_string()),
+            ("CAREERBREW_MODEL_SERVERS", format!("127.0.0.1:{port}")),
+        ];
+        seen
+    }
+}
+
+fn fake_model(replies: &[&str]) -> (u16, Arc<Mutex<Vec<String>>>) {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let prompts = seen.clone();
+    let mut queue: Vec<String> = replies.iter().rev().map(|r| (*r).to_owned()).collect();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(10)));
+            let mut bytes = Vec::new();
+            let mut chunk = [0u8; 4096];
+            let body = loop {
+                if let Some(end) = bytes.windows(4).position(|w| w == b"\r\n\r\n") {
+                    if let Ok(body) = serde_json::from_slice::<Value>(&bytes[end + 4..]) {
+                        break body;
+                    }
+                }
+                match stream.read(&mut chunk) {
+                    Ok(0) | Err(_) => break Value::Null,
+                    Ok(n) => bytes.extend_from_slice(&chunk[..n]),
+                }
+            };
+            let prompt = body["messages"][0]["content"].as_str().unwrap_or_default();
+            prompts.lock().unwrap().push(prompt.to_owned());
+            let content = queue.pop().unwrap_or_default();
+            let reply = json!({"choices": [{"message": {"content": content}}]}).to_string();
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",
+                reply.len()
+            );
+        }
+    });
+    (port, seen)
+}
+
+fn stdout(out: &Output) -> String {
+    String::from_utf8_lossy(&out.stdout).into()
+}
+
+fn said(verdict: &str, cite: &str) -> String {
+    format!("VERDICT: {verdict}\nCITE: {cite}\nREASON: synthetic.")
+}
+
+/// A plaintext home with one pending gain, g001.
+fn pending(evidence: &str, kind: &str, spend: u32) -> Home {
+    let home = Home::new(true);
+    let gain = json!({
+        "id": "g001", "stage": "screen", "tool": "agentbrew", "how": HOW,
+        "evidence": evidence, "evidence_kind": kind, "day": "2026-12-01",
+        "spend_usd": spend, "added_at": NOW, "state": "pending", "rounds": [],
+    });
+    home.write(LEDGER, &format!("{gain}\n"));
+    home
+}
+
+fn judge(home: &Home) -> Value {
+    let out = home.run(&["career", "gain", "judge", "g001", "--json"]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let reply: Value = serde_json::from_slice(&out.stdout).unwrap();
+    reply["results"][0].clone()
+}
+
+fn add<'a>(stage: &'a str, tool: &'a str, evidence: &'a str, spend: &'a str) -> Vec<&'a str> {
+    let mut args = vec!["career", "gain", "add", "--stage", stage, "--tool", tool];
+    args.extend(["--how", HOW, "--evidence", evidence, spend]);
+    args.extend(["--day", "2026-12-01"]);
+    args
+}
+
+#[test]
+fn a_gain_in_an_encrypted_home_is_saved_sealed_without_the_how_text() {
+    let home = Home::new(false);
+    let mut args = add("screen", "agentbrew", PR, "--spend-usd=80");
+    args.push("--json");
+    let out = home.run(&args);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(!stdout(&out).contains(HOW), "{out:?}");
+    let row: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(row["id"], "g001");
+    assert_eq!(row["state"], "pending");
+    assert_eq!(row["evidence_kind"], "url");
+    let bytes = fs::read(home.data().join(LEDGER)).unwrap();
+    assert!(bytes.starts_with(b"CBV1\n"), "encrypted at rest");
+    assert!(!String::from_utf8_lossy(&bytes).contains(HOW));
+}
+
+#[test]
+fn two_cited_of_caused_helped_and_no_confirm_the_gain() {
+    let mut home = pending(PR, "url", 80);
+    let replies = [said("caused", PR), said("helped", PR), said("no", "none")];
+    let seen = home.model(&[&replies[0], &replies[1], &replies[2]]);
+    let result = judge(&home);
+    assert_eq!(result["result"], "confirmed", "{result}");
+    let votes = json!({"caused": 1, "helped": 1, "no": 1});
+    assert_eq!(result["votes"], votes, "{result}");
+    assert_eq!(result["cited"], 2, "{result}");
+    assert_eq!(seen.lock().unwrap().len(), 3);
+}
+
+#[test]
+fn an_uncited_vote_does_not_count() {
+    let mut home = pending(PR, "url", 80);
+    let reply = said("caused", "none");
+    home.model(&[&reply, &reply, &reply]);
+    let result = judge(&home);
+    assert_eq!(result["result"], "pending", "{result}");
+    assert_eq!(result["cited"], 0, "{result}");
+}
+
+#[test]
+fn a_gain_over_the_spend_cap_is_rejected_before_any_model_request() {
+    let mut home = pending(PR, "url", 150);
+    let seen = home.model(&[]);
+    let result = judge(&home);
+    assert_eq!(result["result"], "rejected", "{result}");
+    assert_eq!(result["spend_ok"], false, "{result}");
+    assert!(seen.lock().unwrap().is_empty());
+}
+
+#[test]
+fn bad_gain_input_is_refused_and_writes_no_ledger() {
+    let home = Home::new(true);
+    let spend = "--spend-usd=80";
+    let absent = "event:cli.run@2020-01-01T00:00:00Z";
+    let page = "https://example.com/page";
+    for (args, why) in [
+        (
+            add("screen", "agentbrew", PR, "--spend-usd=-1"),
+            "argument --spend-usd",
+        ),
+        (add("screen", "agentbrew", absent, spend), "no such event"),
+        (
+            add("screen", "agentbrew", page, spend),
+            "the evidence is a public PR or commit URL",
+        ),
+        (
+            add("hired", "agentbrew", PR, spend),
+            "argument --stage: invalid choice: 'hired'",
+        ),
+        (
+            add("screen", "other", PR, spend),
+            "argument --tool: invalid choice: 'other'",
+        ),
+    ] {
+        let out = home.run(&args);
+        assert_eq!(out.status.code(), Some(2), "{why}: {out:?}");
+        let all = stdout(&out) + &String::from_utf8_lossy(&out.stderr);
+        assert!(all.contains(why), "{why}: {out:?}");
+        assert!(!home.has(LEDGER), "{why}");
+    }
+}
+
+#[test]
+fn drill_facts_reach_the_judges_without_the_met_list() {
+    let mut home = pending(DRILL, "drill", 80);
+    let attempt = json!({
+        "item": "staff-design-1", "round": "onsite", "score": 0.8,
+        "at": "2026-12-01T10:00:00+00:00", "met": ["MET-CANARY"],
+    });
+    home.write("tutor/attempts.jsonl", &format!("{attempt}\n"));
+    let reply = said("no", "none");
+    let seen = home.model(&[&reply, &reply, &reply]);
+    judge(&home);
+    let prompts = seen.lock().unwrap();
+    assert_eq!(prompts.len(), 3);
+    for prompt in prompts.iter() {
+        let item = r#""item": "staff-design-1""#;
+        let round = r#""round": "onsite""#;
+        for fact in [r#""found": true"#, item, round, r#""score": 0.8"#] {
+            assert!(prompt.contains(fact), "{fact}: {prompt}");
+        }
+        assert!(!prompt.contains("MET-CANARY"), "{prompt}");
+        assert!(!prompt.contains(r#""met""#), "{prompt}");
+    }
+}
+
+#[test]
+fn a_messy_answer_parses_and_one_without_a_verdict_counts_as_no() {
+    let mut home = pending(PR, "url", 80);
+    home.model(&[
+        "<think>hm</think>\nverdict: **Caused**\ncite: `x`\nreason: r",
+        "I think it helped",
+        "VERDICT: no",
+    ]);
+    judge(&home);
+    let ledger = fs::read_to_string(home.data().join(LEDGER)).unwrap();
+    let gain: Value = serde_json::from_str(ledger.trim()).unwrap();
+    let judges = &gain["rounds"][0]["judges"];
+    assert_eq!(judges[0]["verdict"], "caused", "{gain}");
+    assert_eq!(judges[0]["cite"], "x", "{gain}");
+    assert_eq!(judges[0]["reason"], "r", "{gain}");
+    assert_eq!(judges[1]["verdict"], "no", "{gain}");
+}
+
+#[test]
+fn an_unreachable_server_is_a_fail_and_saves_nothing() {
+    let mut home = Home::new(true);
+    home.env = vec![("T", "synthetic-token".to_owned())];
+    let mut args = vec!["connect", "github", "--user", "me", "--ref", "env:T"];
+    args.extend(["--api", "https://127.0.0.1:9"]);
+    let out = home.run(&args);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let why = "could not reach the server";
+    assert!(stdout(&out).contains(why), "{out:?}");
+    assert!(!home.has(CONNECTORS));
+}
+
+#[test]
+fn a_connector_the_plugin_policy_leaves_out_is_refused_before_any_token_read() {
+    let unset = ["connect", "github", "--user", "me", "--ref", "env:UNSET"];
+    // Without a policy, this reference is read and reported missing.
+    let open = Home::new(true);
+    let out = open.run(&unset);
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert!(open.events().contains("secret.missing"));
+
+    let home = Home::new(true);
+    home.write(
+        "plugins.lock.json",
+        r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#,
+    );
+    home.write(
+        "plugins/demo/careerbrew-plugin.yaml",
+        "name: demo\nversion: '1'\npolicy: {allowed_connectors: [jira]}\n",
+    );
+    let outlook = ["connect", "outlook", "--client-id", "synthetic-client"];
+    for (kind, args) in [("github", &unset[..]), ("outlook", &outlook[..])] {
+        let out = home.run(args);
+        assert_eq!(out.status.code(), Some(3), "{out:?}");
+        let why = format!("connector {kind} is not allowed by plugin policy");
+        assert!(stdout(&out).contains(&why), "{out:?}");
+        assert!(!home.has(CONNECTORS));
+    }
+    assert!(!home.events().contains("secret.missing"));
+}
