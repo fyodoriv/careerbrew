@@ -2448,7 +2448,7 @@ fn no_dismissed_ask(store: &Store<'_>, root: &Path) -> Option<()> {
 }
 
 /// One saved project as `inbox.candidates` reads it, archived or not.
-fn readable_project(project: &Canon) -> Option<()> {
+fn readable_project(project: &Canon, proposals: bool) -> Option<()> {
     use super::rust14::get;
     use careerbrew_day::inbox::truthy;
     let text = |key| matches!(get(project, key), None | Some(Canon::Null | Canon::Str(_)));
@@ -2469,14 +2469,18 @@ fn readable_project(project: &Canon) -> Option<()> {
     }
     match get(project, "proposed") {
         None => Some(()),
-        Some(Canon::List(proposed)) if proposed.is_empty() => Some(()),
+        Some(Canon::List(proposed)) if proposals || proposed.is_empty() => Some(()),
         Some(_) => None,
     }
 }
 
 /// The names in `work/projects.yaml`, in file order, when every project has
 /// a shape Python reads.
-fn project_names(store: &Store<'_>, root: &Path) -> Option<Vec<String>> {
+pub(super) fn project_names(
+    store: &Store<'_>,
+    root: &Path,
+    proposals: bool,
+) -> Option<Vec<String>> {
     use careerbrew_day::inbox::truthy;
     let saved = store
         .read_yaml(&root.join("work/projects.yaml"), Canon::Null, false)
@@ -2493,7 +2497,7 @@ fn project_names(store: &Store<'_>, root: &Path) -> Option<Vec<String>> {
         Some(Canon::Map(projects)) => projects
             .iter()
             .map(|(name, project)| match name {
-                Canon::Str(name) => readable_project(project).map(|()| name.clone()),
+                Canon::Str(name) => readable_project(project, proposals).map(|()| name.clone()),
                 _ => None,
             })
             .collect(),
@@ -2552,10 +2556,14 @@ fn project_root<'a>(every: &'a serde_json::Map<String, Value>, name: &'a str) ->
 }
 
 /// The notes question of each project tree with no memory file. None refuses
-/// a shape Python stops on, and a proposed source, which Python words.
-fn memory_questions(store: &Store<'_>, root: &Path) -> Option<Vec<(String, Pairs)>> {
+/// a shape Python stops on, and a proposed source unless the caller words it.
+pub(super) fn memory_questions(
+    store: &Store<'_>,
+    root: &Path,
+    proposals: bool,
+) -> Option<Vec<(String, Pairs)>> {
     // Python asks in file order, which the loaded value does not keep.
-    let names = project_names(store, root)?;
+    let names = project_names(store, root, proposals)?;
     if names.is_empty() {
         return Some(Vec::new());
     }
@@ -2949,7 +2957,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     // `inbox.candidates` asks these after the goal.
     fresh.extend(competency_questions(ctx, &unmapped)?);
-    fresh.extend(memory_questions(&store, root)?);
+    fresh.extend(memory_questions(&store, root, false)?);
     let feed = store
         .read_jsonl(&careerbrew_feed::feed::events_path(root), false)
         .ok()?
