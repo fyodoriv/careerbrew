@@ -2986,3 +2986,63 @@ fn review_ask_under_a_business_grant_with_terms_matches_python() {
     let (review, _) = compare_live(&home, &args, true, "review under a grant");
     assert!(review.stdout.contains("@ana-dev"), "{review:?}");
 }
+
+/// A running feed with these saved standup files beside it.
+macro_rules! standup_home {
+    ($($file:expr),*) => {
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ("work/live/state.json", STARTED_NO_SOURCES),
+            ("work/live-sources.yaml", SOURCES_YAML),
+            $($file),*
+        ]
+    };
+}
+
+const STANDUP_ROWS: (&str, &str) = (
+    "work/standup.json",
+    r#"{"rows":[{"title":"Synthetic standup row","status":"In progress"}],"groups":[]}"#,
+);
+
+#[test]
+fn live_cycle_reports_each_standup_publish_outcome() {
+    strict("2026-11-20T09:00:00+00:00");
+    let recorded = Setup {
+        id: "standup-recorded",
+        cli: &[],
+        files: standup_home!(STANDUP_ROWS),
+    };
+    // A folder where the page goes: the publish cannot write it.
+    let failed = Setup {
+        id: "standup-failed",
+        cli: &[],
+        files: standup_home!(STANDUP_ROWS, ("out/standup.html/keep", "")),
+    };
+    let no_rows = Setup {
+        id: "standup-no-rows",
+        cli: &[],
+        files: standup_home!(),
+    };
+    for (setup, line, published) in [
+        (recorded, "standup: 0 rows published (stale)", true),
+        (
+            failed,
+            "standup: failed (StandupError); the cycle goes on",
+            false,
+        ),
+        (no_rows, "standup: skipped, no rows", false),
+    ] {
+        let id = setup.id;
+        let home = prepare_setup(&setup);
+        let got = observe_tty(&home, &["work", "live", "cycle"], &Side::Native);
+        assert!(got.stdout.contains(line), "{id}: {got:?}");
+        let state = std::fs::read_to_string(home.data.join("work/live/state.json")).unwrap();
+        let state: serde_json::Value = serde_json::from_str(&state).unwrap();
+        if published {
+            assert_eq!(state["standup_at"], "2026-11-20T09:00:00+00:00", "{state}");
+        } else {
+            assert!(state.get("standup_at").is_none(), "{id}: {state}");
+        }
+    }
+}

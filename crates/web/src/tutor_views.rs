@@ -1979,6 +1979,42 @@ mod tests {
     use super::*;
 
     #[test]
+    fn exercises_are_parsed_once_until_a_file_changes() {
+        let temp = tempfile::tempdir().unwrap();
+        let dist = temp.path().join("web/dist");
+        let folder = temp.path().join("knowledge/exercises");
+        std::fs::create_dir_all(&dist).unwrap();
+        std::fs::create_dir_all(&folder).unwrap();
+        let exercise = |id: &str, order: u8, title: &str| {
+            format!("id: {id}\norder: {order}\ntitle: {title}\npattern: p\ndifficulty: easy\n")
+        };
+        let first = folder.join("a.yaml");
+        std::fs::write(&first, exercise("a", 1, "A")).unwrap();
+        let read = |key: &str| -> Vec<String> {
+            exercises(&dist)
+                .unwrap()
+                .iter()
+                .map(|ex| text(ex, key).unwrap().to_owned())
+                .collect()
+        };
+        let mut rows = exercises(&dist).unwrap();
+        assert_eq!(read("title"), ["A"]);
+        // The same size and time: the file is not parsed again.
+        let written = std::fs::metadata(&first).unwrap().modified().unwrap();
+        std::fs::write(&first, exercise("a", 1, "Z")).unwrap();
+        let file = std::fs::File::options().write(true).open(&first).unwrap();
+        file.set_modified(written).unwrap();
+        assert_eq!(read("title"), ["A"]);
+        // A caller's edit never leaks into the cache.
+        rows.clear();
+        assert_eq!(read("title"), ["A"]);
+        std::fs::write(folder.join("b.yaml"), exercise("b", 0, "B")).unwrap();
+        assert_eq!(read("id"), ["b", "a"]);
+        std::fs::write(&first, exercise("a", 1, "Changed")).unwrap();
+        assert_eq!(read("title"), ["B", "Changed"]);
+    }
+
+    #[test]
     fn helpers_follow_python() {
         assert_eq!(median(&[1, 3, 2]), 2.0);
         assert_eq!(median(&[1, 2, 3, 4]), 2.5);

@@ -531,3 +531,46 @@ fn the_pro_data_sample_has_dated_changelogs_and_known_sources() {
     let ladder = yaml(sample.join("ladders/gitlab-backend.yaml"));
     assert!(!ladder["changelog"].as_array().unwrap().is_empty());
 }
+
+#[test]
+fn the_pro_data_sample_loads_through_the_plugin_path() {
+    let home = Home::new("2026-10-19T09:00:00", "UTC");
+    let sample = repo().join("knowledge/research/pro-data-sample");
+    home.ok(&["plugin", "add", sample.to_str().unwrap()]);
+    // The only test here that reads this home in process.
+    std::env::set_var("HOME", home.dir.path());
+    std::env::set_var("CAREERBREW_HOME", &home.data);
+    std::env::set_var("CAREERBREW_KEY_FILE", home.dir.path().join("backup.key"));
+    let ladders = careerbrew_career::promo::ladders().unwrap();
+    let ladder = &ladders["gitlab-backend"];
+    assert_eq!(ladder["origin"], "plugin:pro-data-sample");
+    let levels = ["intermediate", "senior", "staff"];
+    assert_eq!(ladder["levels"], json!(levels));
+    for competency in ladder["competencies"].as_array().unwrap() {
+        for key in ["expect", "descriptions"] {
+            let named: BTreeSet<&str> = competency[key]
+                .as_object()
+                .unwrap()
+                .keys()
+                .map(String::as_str)
+                .collect();
+            assert_eq!(named, BTreeSet::from(levels), "{key}: {competency}");
+        }
+    }
+    let at = chrono::DateTime::parse_from_rfc3339("2026-10-19T09:00:00+00:00").unwrap();
+    let assessed = careerbrew_career::promo::assess("gitlab-backend", "staff", &at).unwrap();
+    assert_eq!(assessed.level, "staff");
+    let vault = Context::from_env().unwrap();
+    let base = repo().join("knowledge");
+    let companies = careerbrew_teacher::interview::companies(&vault, &base).unwrap();
+    let changelog = careerbrew_vault::canon::Canon::Str("changelog".into());
+    for name in ["datadog", "gitlab", "stripe"] {
+        let company = careerbrew_teacher::interview::find_company(&companies, name)
+            .flatten()
+            .unwrap_or_else(|| panic!("no company {name}"));
+        assert!(
+            company.iter().any(|(key, _)| *key == changelog),
+            "{name}: the plugin's copy is the one read"
+        );
+    }
+}
