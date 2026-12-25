@@ -641,7 +641,7 @@ watcher,Run the watch loop with saved goals in a home in daily use (census home 
 serve,"Start the web server, which still runs in Python in every census home.",crates/cbcli/src/steps/rust28a.rs::run,normal,done,#1952
 cards.grade;cards.review,Grade or review a card in a home in daily use (census home used).,crates/cbcli/src/steps/rust20.rs::run,normal,done,#1995
 checkup,Run the checkup in a home in daily use (census home used).,crates/cbcli/src/steps/rust28a_checkup.rs::run,normal,done,#1995
-checkup,A stale source that the refresh would read, in a terminal or with an installed plugin.,crates/cbcli/src/steps/rust28a_checkup.rs::projects_step,normal,port,#2129
+checkup,"A stale source that the refresh would read, in a terminal or with an installed plugin.",crates/cbcli/src/steps/rust28a_checkup.rs::projects_step,normal,port,#2129
 checkup,A source reference that the refresh repairs or trims.,crates/cbcli/src/steps/rust28a_checkup.rs::projects_step,normal,port,#2129
 draft.fit,Fit a draft to its thread in a home in daily use (census home used).,crates/cbcli/src/steps/rust10.rs::draft_fit,normal,done,#1995
 learn.list,List the learn projects in a home in daily use (census home used).,crates/cbcli/src/steps/rust12.rs::list,normal,done,#1995
