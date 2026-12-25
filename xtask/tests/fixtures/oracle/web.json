@@ -1456,7 +1456,7 @@
       "on": "6fe1dfc1ee6b72b60fa490ebed208b7249e189f13b12b794a679d4f1c2a3fb2a"
     }
   },
-  "revision": "b6665fb42587aa69a087f8030477b9df701f933d",
+  "revision": "052adb15d37989595a497aee50b01e8b91de3679",
   "seed": "496c7c7cf4da059e4a3ea063b0f5ad16e249d9b167fee76bed7ed1294fe7da85",
   "sources": {
     "src/careerbrew/server.py": "d2f6676189e625c549849c7a7a88a47d55a783d319014d221503d0c70c4a8f7d",
