@@ -92,6 +92,31 @@
     "a_queue_with_utc_stamps_matches_python#4": {
       "args": [
         "notify",
+        "act",
+        "n-0000000001",
+        "read"
+      ],
+      "label": "queue-z",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"notify.act\";source_kind\": \"cli\";status\": \"read\";v\": \"0.1.0\";",
+          "command\": \"notify.act\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/notifications.json 1630 ba07373e8ef2d1be",
+          "day/notifications.lock 0 cbf29ce484222325",
+          "settings.yaml 61 bc6717ec11b6f942"
+        ],
+        "stdout": "n-0000000001: read\n"
+      },
+      "served": true,
+      "start": "61e49691c1d5f496b5c95fb0adae1f72da6dd3117266dbfa3138a89ee7a4fb2a"
+    },
+    "a_queue_with_utc_stamps_matches_python#5": {
+      "args": [
+        "notify",
         "list"
       ],
       "label": "queue-z-fraction",
@@ -110,7 +135,7 @@
       "served": true,
       "start": "3515c198e5b0bcc4774260d5f50b13fbb549fcb6d1074195979a0336ba7cf3da"
     },
-    "a_queue_with_utc_stamps_matches_python#5": {
+    "a_queue_with_utc_stamps_matches_python#6": {
       "args": [
         "notify",
         "list",
@@ -133,7 +158,7 @@
       "served": true,
       "start": "cf3c873cd1bd0f9f2d439c3eed063c03ec989c8640f97e18ad6b73f1f2725cb6"
     },
-    "a_queue_with_utc_stamps_matches_python#6": {
+    "a_queue_with_utc_stamps_matches_python#7": {
       "args": [
         "notify",
         "check"
@@ -156,7 +181,7 @@
       "served": true,
       "start": "773ac9cec0e425ecf307204facfb9c44b2199611a83cf1bcebe26ff360c51f1d"
     },
-    "a_queue_with_utc_stamps_matches_python#7": {
+    "a_queue_with_utc_stamps_matches_python#8": {
       "args": [
         "notify",
         "list",
@@ -177,6 +202,31 @@
       },
       "served": true,
       "start": "55f266f8c495ae26e9c87f4321f040864bb3a8824d4bae6286fb74cdbe911576"
+    },
+    "a_queue_with_utc_stamps_matches_python#9": {
+      "args": [
+        "notify",
+        "act",
+        "n-0000000001",
+        "read"
+      ],
+      "label": "queue-z-fraction",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"notify.act\";source_kind\": \"cli\";status\": \"read\";v\": \"0.1.0\";",
+          "command\": \"notify.act\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/notifications.json 1634 6dbfe6d606b345b7",
+          "day/notifications.lock 0 cbf29ce484222325",
+          "settings.yaml 61 bc6717ec11b6f942"
+        ],
+        "stdout": "n-0000000001: read\n"
+      },
+      "served": true,
+      "start": "1d72969aef5d21a184b3b4906d099a18c2273d137ee82f2395d169caa946a0a9"
     },
     "a_stamp_with_an_offset_and_z_hands_over#0": {
       "args": [
@@ -250,6 +300,51 @@
         "live",
         "status"
       ],
+      "label": "standup-z",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 61 bc6717ec11b6f942",
+          "work/standup.json 207 42d9c292bec75073"
+        ],
+        "stdout": "live feed: stopped; 0 cycle(s)\nsource health: missing; 0 of 0 required source(s); none coverage\n  fix: careerbrew work live start --sources <file.yaml>\nno live sources: careerbrew work live start --sources <file.yaml> (or a plugin with live sources)\n"
+      },
+      "served": true,
+      "start": "5501b1c55ecedf086b3c2f5eb8d4a0fbcad368c0329c8593c815f45429c0898e"
+    },
+    "live_status_with_a_saved_standup_matches_python#3": {
+      "args": [
+        "work",
+        "live",
+        "status",
+        "--json"
+      ],
+      "label": "standup-z",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 61 bc6717ec11b6f942",
+          "work/standup.json 207 42d9c292bec75073"
+        ],
+        "stdout": "{\n  \"actions\": [],\n  \"cycles\": 0,\n  \"health\": {\n    \"as_of\": \"2026-11-20T09:00:00+00:00\",\n    \"commands\": [\n      \"careerbrew work live start --sources <file.yaml>\"\n    ],\n    \"healthy\": 0,\n    \"mode\": \"none\",\n    \"next_expiry\": \"2026-11-20T09:30:01+00:00\",\n    \"reason\": \"no-sources\",\n    \"required\": 0,\n    \"row_review\": {\n      \"age_seconds\": 1800.0,\n      \"checked_at\": \"2026-11-20T08:30:00+00:00\",\n      \"max_age_minutes\": 60,\n      \"status\": \"current\"\n    },\n    \"running\": false,\n    \"sources\": [],\n    \"status\": \"missing\",\n    \"version\": 1\n  },\n  \"last\": {},\n  \"running\": false,\n  \"sources\": [],\n  \"started_at\": \"\"\n}\n"
+      },
+      "served": true,
+      "start": "ea8d144869ff4f9d137a32bb9528bb19b40b68aee3ea7e7c5044b5fc68db8bfb"
+    },
+    "live_status_with_a_saved_standup_matches_python#4": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
       "label": "standup-old",
       "python": {
         "code": 0,
@@ -266,7 +361,7 @@
       "served": true,
       "start": "334c2095d75781981fa2c27f2b8be026d0f7a48b765f4e0de15c9bfe7c6ac506"
     },
-    "live_status_with_a_saved_standup_matches_python#3": {
+    "live_status_with_a_saved_standup_matches_python#5": {
       "args": [
         "work",
         "live",
@@ -289,7 +384,7 @@
       "served": true,
       "start": "0e2a78a90eb3997d0b1747d65e9e71fa30469aab07ecbde484e70bbc331d8ec9"
     },
-    "live_status_with_a_saved_standup_matches_python#4": {
+    "live_status_with_a_saved_standup_matches_python#6": {
       "args": [
         "work",
         "live",
@@ -311,7 +406,7 @@
       "served": true,
       "start": "149600855c7c9c640d213352202b8b86d69b3a219837d09138df34ac7a87cdb1"
     },
-    "live_status_with_a_saved_standup_matches_python#5": {
+    "live_status_with_a_saved_standup_matches_python#7": {
       "args": [
         "work",
         "live",
