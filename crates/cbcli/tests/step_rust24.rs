@@ -5861,13 +5861,16 @@ fn a_damaged_private_file_stops_publish_before_the_first_write() {
     assert_refused_unwritten(&home, &["cards", "publish", &path], "damaged private file");
 }
 
+/// The longest one session may take from start to end.
+const SESSION_DEADLINE: std::time::Duration = std::time::Duration::from_secs(60);
+
 /// Runs one side up to its first prompt, presses Ctrl-C, and returns the
 /// output and the exit code.
 fn interrupted(home: &Home, args: &[&str], side: &Side, prompt: &str) -> (String, Option<i32>) {
-    use std::io::Read;
-    use std::process::{Command, Stdio};
+    use std::process::Command;
+    use std::time::Duration;
     restore(home);
-    let mut command = if matches!(side, Side::Python) {
+    let command = if matches!(side, Side::Python) {
         let mut command = python(home, args);
         command.env("CAREERBREW_NATIVE", "off");
         command
@@ -5877,6 +5880,27 @@ fn interrupted(home: &Home, args: &[&str], side: &Side, prompt: &str) -> (String
         base(&mut command, home);
         command
     };
+    // CPython loses a signal that lands between its prompt and its read, and
+    // then waits for input forever. So only Python gets a second Ctrl-C.
+    let again = matches!(side, Side::Python).then(|| Duration::from_secs(10));
+    let side = if again.is_some() { "Python" } else { "native" };
+    let label = format!("{side} {args:?}");
+    press_ctrl_c(command, &label, prompt, SESSION_DEADLINE, again)
+}
+
+/// Sends Ctrl-C once `prompt` shows, and once more after `again`. A session
+/// still running at `deadline` is killed and fails the test by name.
+fn press_ctrl_c(
+    mut command: std::process::Command,
+    label: &str,
+    prompt: &str,
+    deadline: std::time::Duration,
+    mut again: Option<std::time::Duration>,
+) -> (String, Option<i32>) {
+    use std::io::Read;
+    use std::process::{Command, Stdio};
+    use std::sync::mpsc::{self, RecvTimeoutError};
+    use std::time::{Duration, Instant};
     // The input stays open: only the signal can end the wait.
     let mut child = command
         .stdin(Stdio::piped())
@@ -5884,21 +5908,79 @@ fn interrupted(home: &Home, args: &[&str], side: &Side, prompt: &str) -> (String
         .spawn()
         .unwrap();
     let mut out = child.stdout.take().unwrap();
+    let (send, receive) = mpsc::channel();
+    // Reads aside, so that no read can outlast the deadline.
+    std::thread::spawn(move || {
+        let mut chunk = [0; 1024];
+        while let Ok(read @ 1..) = out.read(&mut chunk) {
+            if send.send(chunk[..read].to_vec()).is_err() {
+                break;
+            }
+        }
+    });
+    let ctrl_c = |id: u32| {
+        let sent = Command::new("/bin/kill")
+            .args(["-INT", &id.to_string()])
+            .status()
+            .unwrap();
+        assert!(sent.success());
+    };
+    let started = Instant::now();
+    let mut pressed = None;
     let mut seen = Vec::new();
-    let mut chunk = [0; 1024];
-    while !String::from_utf8_lossy(&seen).contains(prompt) {
-        let read = out.read(&mut chunk).unwrap();
-        assert!(read > 0, "{}", String::from_utf8_lossy(&seen));
-        seen.extend_from_slice(&chunk[..read]);
-    }
-    let sent = Command::new("/bin/kill")
-        .args(["-INT", &child.id().to_string()])
-        .status()
-        .unwrap();
-    assert!(sent.success());
-    out.read_to_end(&mut seen).unwrap();
-    let code = child.wait().unwrap().code();
-    (String::from_utf8(seen).unwrap(), code)
+    let status = loop {
+        if pressed.is_none() && String::from_utf8_lossy(&seen).contains(prompt) {
+            ctrl_c(child.id());
+            pressed = Some(Instant::now());
+        }
+        match receive.recv_timeout(Duration::from_millis(100)) {
+            Ok(chunk) => seen.extend(chunk),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => match child.try_wait().unwrap() {
+                Some(status) => break status,
+                None => std::thread::sleep(Duration::from_millis(10)),
+            },
+        }
+        if pressed
+            .zip(again)
+            .is_some_and(|(at, after)| at.elapsed() >= after)
+        {
+            ctrl_c(child.id());
+            again = None;
+        }
+        if started.elapsed() >= deadline {
+            // Where the child waits, on Linux.
+            let wait = std::fs::read_to_string(format!("/proc/{}/wchan", child.id()));
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!(
+                "{label}: the session did not end in {deadline:?} (Ctrl-C sent: {}, waiting in: {}):\n{}",
+                pressed.is_some(),
+                wait.as_deref().unwrap_or("unknown"),
+                String::from_utf8_lossy(&seen)
+            );
+        }
+    };
+    assert!(
+        pressed.is_some(),
+        "{label}: no prompt: {}",
+        String::from_utf8_lossy(&seen)
+    );
+    (String::from_utf8(seen).unwrap(), status.code())
+}
+
+#[test]
+fn a_session_that_ignores_ctrl_c_fails_in_bounded_time() {
+    let mut deaf = std::process::Command::new("/bin/sh");
+    deaf.args(["-c", "trap '' INT; echo ready; read line"]);
+    let deadline = std::time::Duration::from_secs(2);
+    let session = move || press_ctrl_c(deaf, "deaf", "ready", deadline, None);
+    let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(session)).unwrap_err();
+    let message = failed.downcast_ref::<String>().unwrap();
+    assert!(
+        message.contains("deaf: the session did not end"),
+        "{message}"
+    );
 }
 
 #[test]
