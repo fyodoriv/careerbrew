@@ -186,18 +186,24 @@ const REDACT_INPUTS: &[&str] = &["sensitive-terms.txt", "profile.yaml", "plugins
 /// nothing is read. None when a source could read differently from Python,
 /// or when `CAREERBREW_HOME` is not `root` (the readers use that variable).
 pub(crate) fn say_terms(root: &std::path::Path) -> Option<Vec<String>> {
+    let (terms, ties) = all_terms(root)?;
+    (!ties).then_some(terms)
+}
+
+/// Every term of `say_terms`, and true when a plugin makes two terms of one
+/// length overlap. Python's order between them is not fixed, so a caller
+/// that keeps such terms redacts with `redact_union`.
+pub(crate) fn all_terms(root: &std::path::Path) -> Option<(Vec<String>, bool)> {
     if !REDACT_INPUTS.iter().any(|file| root.join(file).exists()) {
-        return Some(Vec::new());
+        return Some((Vec::new(), false));
     }
     if std::env::var_os("CAREERBREW_HOME").as_deref() != Some(root.as_os_str()) {
         return None;
     }
     let plugins = careerbrew_setup::redaction::installed()?;
     let terms = careerbrew_setup::redaction::sensitive_terms(root, &plugins)?;
-    if !plugins.is_empty() && careerbrew_policy::canary::overlapping_ties(&terms) {
-        return None;
-    }
-    Some(terms)
+    let ties = !plugins.is_empty() && careerbrew_policy::canary::overlapping_ties(&terms);
+    Some((terms, ties))
 }
 
 /// Python's `say` for each line of `stdout`: `print(privacy.redact(line))`.

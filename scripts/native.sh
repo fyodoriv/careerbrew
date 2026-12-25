@@ -10,4 +10,5 @@ export CAREERBREW_NATIVE_REPO="$root"
 if bash "$root/scripts/build-native.sh" --check >/dev/null 2>&1; then
   exec "${CAREERBREW_NATIVE_BIN:-$root/target/release/careerbrew-native}" "$@"
 fi
+echo "native.sh: building careerbrew-native; the first build can take minutes" >&2
 exec cargo run --quiet --locked --manifest-path "$root/Cargo.toml" -p careerbrew-cli --bin careerbrew-native -- "$@"

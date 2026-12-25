@@ -67,7 +67,7 @@ fn the_registry_and_routes_keep_the_recorded_bytes() {
     assert!(out.status.success(), "{out:?}");
     assert!(
         read(root.path().join(REGISTRY)) == read(repo().join(REGISTRY)),
-        "run: cargo xtask gen-registry"
+        "run: cargo xtask gen-registry --python .venv/bin/python"
     );
     assert!(read(root.path().join(ROUTES)) == routes);
     // The help text is that of the pinned Python: a new pin needs a new export.
@@ -102,7 +102,7 @@ fn stale_check_reports_the_row_page_route_file_and_repair() {
     // The line the Python script printed for this damage, with the new command.
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
-        format!("gen-registry: the action registry is stale: rows.{row}, help['config set'], {ROUTES}\nfix: cargo xtask gen-registry\n")
+        format!("gen-registry: the action registry is stale: rows.{row}, help['config set'], {ROUTES}\nfix: cargo xtask gen-registry --python .venv/bin/python\n")
     );
     assert_eq!(read(root.path().join(ROUTES)), "init native\n");
 }

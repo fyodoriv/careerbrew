@@ -245,9 +245,9 @@ fn inconsistent(registry: &Value, routes_text: &str) -> Vec<String> {
     found
 }
 
-fn verdict(found: &[String]) -> Result<String, String> {
+fn verdict(found: &[String], agreed: &str) -> Result<String, String> {
     if found.is_empty() {
-        return Ok("registry and routes agree".to_owned());
+        return Ok(agreed.to_owned());
     }
     let more = if found.len() > 20 {
         format!(" (+{} more)", found.len() - 20)
@@ -285,10 +285,16 @@ fn run(options: &Options) -> Result<String, String> {
     let fresh: Value =
         serde_json::from_str(&fresh_text).map_err(|_| format!("{REGISTRY} is not JSON"))?;
     if options.check {
-        return verdict(&match options.python {
-            Some(_) => stale(&registry_text, &routes_text, &fresh_text, &fresh),
-            None => inconsistent(&fresh, &routes_text),
-        });
+        return match options.python {
+            Some(_) => verdict(
+                &stale(&registry_text, &routes_text, &fresh_text, &fresh),
+                "registry and routes match the CLI parser",
+            ),
+            None => verdict(
+                &inconsistent(&fresh, &routes_text),
+                "registry and routes agree with each other (the CLI parser was not read)",
+            ),
+        };
     }
     let write = |path: &Path, text: &str| {
         path.parent()
@@ -301,11 +307,17 @@ fn run(options: &Options) -> Result<String, String> {
         &routes,
         &render_routes(&cli_names(&fresh), &read_routes(&routes_text)),
     )?;
-    Ok(format!(
-        "wrote {} action(s) and {} help page(s)",
+    let count = format!(
+        "{} action(s) and {} help page(s)",
         fresh["meta"]["rows"],
         fresh["help"].as_object().map_or(0, serde_json::Map::len)
-    ))
+    );
+    Ok(match options.python {
+        Some(_) => format!("wrote {count}"),
+        None => format!(
+            "rewrote the routes for {count} from the committed registry; to read the CLI parser: {FIX} --python .venv/bin/python"
+        ),
+    })
 }
 
 pub fn command(args: &[OsString]) -> ExitCode {

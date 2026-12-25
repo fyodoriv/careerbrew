@@ -38,6 +38,7 @@ if [ "${CAREERBREW_CHECK_ARTIFACT_PREFLIGHT:-0}" = 1 ]; then
 fi
 # End optional artifact source-preflight tooling.
 need gitleaks "brew install gitleaks"
+if command -v jq >/dev/null 2>&1; then ok "jq installed"; else echo "note  jq missing: scripts/batch-gate.sh needs it (fix: brew install jq)"; fi
 if command -v lsof >/dev/null 2>&1; then ok "lsof installed (careerbrew open finds a careerbrew server on its port that nothing tracks)"; else ok "lsof missing: careerbrew open cannot stop an untracked careerbrew server on its port (optional: install lsof)"; fi
 [ -f package.json ] && need node "mise use node@lts"
 [ -f pnpm-lock.yaml ] && need pnpm "corepack enable"
@@ -51,7 +52,7 @@ if [ -f Cargo.toml ]; then
   if rust_readiness; then rust_ready=1; else fails=$((fails + 1)); fi
 fi
 
-# Direct native dependencies are checked without compiling or fetching.
+# Direct native dependencies are checked offline by offline-doctor. Cargo compiles it on the first run.
 if [ -f Cargo.toml ] && [ "$rust_ready" = 1 ]; then
   # offline-doctor repeats the toolchain line this run already printed; only its dependency lines count.
   out="$(PATH="$RUST_READY_BIN:$PATH" RUSTUP_AUTO_INSTALL=0 "$RUST_READY_BIN/cargo" run --quiet --locked --offline -p careerbrew-xtask --bin offline-doctor 2>/dev/null)"

@@ -27,7 +27,8 @@ cli="${EVALS_CLI_BIN:-}"
 if [ -z "$cli" ]; then
   export CAREERBREW_NATIVE_REPO="$PWD"
   cli="$PWD/target/release/careerbrew-native"
-  # A build that is skipped or fails leaves no current program; the check below then says so.
+  # A failed build leaves no program; the check below then says so. SETUP_SKIP_RELEASE=1
+  # skips the build, and the evals then run the program that is there, even an old one.
   bash scripts/build-native.sh >&2 || true
 fi
 if [ ! -x "$cli" ]; then

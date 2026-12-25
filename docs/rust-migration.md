@@ -1540,8 +1540,9 @@ Done 2026-11-18, on macOS, with the four sets of #149. Records stay local.
     `.python-version`). The gate step `registry` runs
     `cargo xtask gen-registry --check` and prints the fix line.
     Since #2249 the gate step starts no Python: it checks that the committed
-    files agree with each other. `step_registry.rs` and
-    `xtask/tests/gen_registry.rs` still compare them with the parser.
+    files agree with each other. Only `xtask/tests/gen_registry.rs` (the
+    hosted `xtask` job) still compares them with the live parser, with the
+    `.venv` Python; `step_registry.rs` replays recorded parser answers.
   - `careerbrew actions --json` output did not change, so the frozen capture
     references stay as they are.
   - The pilot binary exists: crate `crates/cbcli` (package `careerbrew-cli`,

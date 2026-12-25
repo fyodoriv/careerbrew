@@ -205,3 +205,31 @@ fn a_new_upstream_feature_is_drift_without_python() {
     assert!(!out.contains("mode:_onboarding"), "{out}");
     assert!(!checkout.path("home/interpreter-calls").exists());
 }
+
+/// A company plugin whose term overlaps a term of the same length (#2267
+/// review): the scan still runs, finds both, and prints no part of either.
+#[test]
+fn overlapping_plugin_terms_are_scanned_and_redacted() {
+    let checkout = Checkout::new();
+    checkout.write("data/sensitive-terms.txt", "zqxabc\n");
+    checkout.write(
+        "data/plugins.lock.json",
+        r#"{"plugins": {"demo": {"origin": "plugin:demo"}}}"#,
+    );
+    checkout.write(
+        "data/plugins/demo/careerbrew-plugin.yaml",
+        "name: demo\nversion: '1'\nsensitive_terms: terms.txt\n",
+    );
+    checkout.write("data/plugins/demo/terms.txt", "abcqzv\n");
+    checkout.write("repo/zqxabcqzv.md", "an ordinary line\n");
+    checkout.write("repo/notes.md", "zqxabc\nabcqzv\n");
+    checkout.git(&["add", "zqxabcqzv.md"]);
+    let done = checkout.scan(&[]);
+    assert_eq!(done.status.code(), Some(1), "{done:?}");
+    let out = String::from_utf8_lossy(&done.stdout);
+    assert!(out.contains("LEAK  notes.md:1: t-"), "{out}");
+    assert!(out.contains("LEAK  notes.md:2: t-"), "{out}");
+    assert!(out.contains("[REDACTED]"), "{out}");
+    assert!(!out.contains("zqx") && !out.contains("qzv"), "{out}");
+    assert!(!checkout.path("home/interpreter-calls").exists());
+}

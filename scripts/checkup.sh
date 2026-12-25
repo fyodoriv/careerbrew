@@ -105,10 +105,13 @@ speed() { scripts/metrics.sh; }
 # the checkup page is not personal, so an agent may publish it.
 telemetry() {
   if [ -x "$py" ]; then "$py" -c 'from careerbrew import telemetry; print(telemetry.brief())'; return; fi
-  local text
+  local text answer pending
   text="$(bash scripts/native.sh telemetry status)" || return 1
-  printf 'telemetry: %s; answer: %s; %s\n' "$(sed -n 's/^telemetry: //p' <<< "$text")" \
-    "$(sed -nE 's/^consent: ([a-z]+).*/\1/p' <<< "$text")" "$(grep '^pending: ' <<< "$text")"
+  # A plugin-managed collector prints neither a consent nor a pending line.
+  answer="$(sed -nE 's/^consent: ([a-z]+).*/\1/p' <<< "$text")"
+  pending="$(grep '^pending: ' <<< "$text")"
+  printf 'telemetry: %s%s%s\n' "$(sed -n 's/^telemetry: //p' <<< "$text")" \
+    "${answer:+; answer: $answer}" "${pending:+; $pending}"
 }
 
 open_work() { scripts/open-work.sh; }
