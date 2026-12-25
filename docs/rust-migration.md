@@ -7008,6 +7008,11 @@ storage fixtures as long as Python and Rust can access the same data files.
 An initialized-home result in the route census covers that fixture. Check
 each refusal case before using the census to retire a Python assertion.
 
+The second open-row pass (#2064) closed five rows with tests only:
+`test_work`, `test_feedback_signals`, `test_issue_421`, `test_issue_431` and
+`test_issue_377_closed_today`.
+Its new command and web cases are in `crates/cbcli/tests/open_rows_2064.rs`.
+
 #### Developer tool parity
 
 **Hypothesis.** The native event lists, work-day counters and model
