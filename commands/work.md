@@ -7,6 +7,8 @@ allowed-tools: Bash(uv run careerbrew:*), Bash(careerbrew:*)
 
 Read `$(careerbrew where)/skills/careerbrew-work-day/tracks.md` and follow it: what each track does, starting with the work-day source refresh (`careerbrew day start --update-only --json`) before any plan. For `/work --force`, add `--force` to the update-only command. When that refresh returns `updated: true`, re-read this file, `tracks.md` and each track's skill before going on.
 
+**One read each.** `tracks.md` and the track skills name the source refresh and `careerbrew day run --json` again: those are the same two reads, not new ones. Run each once when `/work` starts and use the answer you have. Read the plan again only after a refresh returns `updated: true`, or when a step says the plan changed.
+
 ## Pick the tracks
 
 Run `CAREERBREW_WORK_ARGS="$ARGUMENTS" careerbrew day run --json` and read its `mode` field. Put the words in single quotes, with each `'` written as `'\''`, so no word runs as shell. careerbrew decides it from this machine and your settings, so never pick tracks yourself:

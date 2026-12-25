@@ -109,6 +109,7 @@ jobs.hours,init,native,handled
 jobs.interview-gaps,init,native,handled
 jobs.levels,init,native,handled
 jobs.log,init,native,handled
+jobs.market,init,native,handled
 jobs.metric,init,native,handled
 jobs.plan,init,native,handled
 jobs.search-start,init,native,handled
@@ -467,6 +468,7 @@ jobs.hours,plugin,native,handled
 jobs.interview-gaps,plugin,native,handled
 jobs.levels,plugin,native,handled
 jobs.log,plugin,native,handled
+jobs.market,plugin,native,handled
 jobs.metric,plugin,native,handled
 jobs.plan,plugin,native,handled
 jobs.search-start,plugin,native,handled
@@ -825,6 +827,7 @@ jobs.hours,tty,native,handled
 jobs.interview-gaps,tty,native,handled
 jobs.levels,tty,native,handled
 jobs.log,tty,native,handled
+jobs.market,tty,native,handled
 jobs.metric,tty,native,handled
 jobs.plan,tty,native,handled
 jobs.search-start,tty,native,handled
@@ -1096,7 +1099,7 @@ career.gain.judge,used,native,handled
 career.gains,used,native,handled
 changes,used,native,handled
 checklist,used,native,handled
-checkup,used,python,python-exec
+checkup,used,native,handled
 config.set,used,native,handled
 config.show,used,native,handled
 config.unset,used,native,handled
@@ -1173,7 +1176,7 @@ indie.goal,used,native,handled
 indie.income,used,native,handled
 indie.measure,used,native,handled
 indie.review,used,native,handled
-indie.run,used,python,exit-64
+indie.run,used,native,handled
 indie.scan,used,native,handled
 init,used,native,handled
 interview,used,native,handled
@@ -1183,6 +1186,7 @@ jobs.hours,used,native,handled
 jobs.interview-gaps,used,native,handled
 jobs.levels,used,native,handled
 jobs.log,used,native,handled
+jobs.market,used,native,handled
 jobs.metric,used,native,handled
 jobs.plan,used,native,handled
 jobs.search-start,used,native,handled
