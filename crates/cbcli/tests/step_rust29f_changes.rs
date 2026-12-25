@@ -222,22 +222,24 @@ const SHIPPED: &str = "{\"id\": \"pr:example/app#7\", \"at\": \"2026-11-30T08:10
 #[test]
 fn a_work_turn_notes_a_company_change_like_python() {
     strict(NOW);
-    for (id, files) in [
-        (
-            "rust29f-work-plain",
-            &[
-                PLAIN,
-                ("work/tasks.yaml", TASKS),
-                ("day/2026-11-30.jsonl", SHIPPED),
-            ][..],
-        ),
-        ("rust29f-work-sealed", &[("work/tasks.yaml", TASKS)][..]),
+    for (id, files, results) in [
+        ("rust29f-work-plain", &[PLAIN][..], Some(SHIPPED)),
+        ("rust29f-work-sealed", &[][..], None),
     ] {
         let h = started(Setup {
             id,
             cli: &[ARGS],
             files,
         });
+        // Added after the start: a replay builds that home natively, and a
+        // native start does not serve tasks.
+        let mut inputs = vec![("work/tasks.yaml", TASKS)];
+        inputs.extend(results.map(|rows| ("day/2026-11-30.jsonl", rows)));
+        for (rel, text) in inputs {
+            let path = h.data.join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
         // On, without starting a watcher.
         edit_state(&h, |state| {
             state.insert("state".into(), "on".into());
