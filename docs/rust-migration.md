@@ -320,7 +320,7 @@ What the suite does not check:
 - `day.pm-grade` and `day.send` take 1 copy in 8. They share the code and the files of `work.focus`, which takes every copy.
 - `day.next` takes 1 copy in 8. It shares the planner and the files of `day.plan`, which takes every copy.
 - `open` and `notify.open` start the web app and do not end, so the suite does not run them.
-- `checkup` takes about a minute, so it gets 24 copies spread over its files.
+- `checkup` takes about a minute, so it gets 24 copies spread over its files. The pull request sample takes 1 copy of those.
 - A file that a command reads and the used home does not hold has a small valid copy in `broken_inputs/samples.json`. Only its damaged copies are written: native hands over a home with a file it does not know. A test fails when a sample is missing.
 - A test fails when the undamaged home hands over, because then no copy is compared.
 - A control row (no damage) that already differs ends with a hash of the differing lines and files, so a new difference under it fails the test.
@@ -329,6 +329,7 @@ What the suite does not check:
 - Add a command to `CASES` when its used-home row in the ledger turns `done`. A test fails until you do.
 - A known difference is a row of `crates/cbcli/tests/broken_inputs/known.csv` with its issue. A row that no longer differs fails too, so remove it with the fix.
 - Every pull request runs a sample in its `native-cli` jobs: 1 copy in 32, the same copies for the same code.
+- The command tests run on Linux only, because `known.csv` holds Linux results.
 - The full suite runs once a day on `main`, in six `broken-inputs` jobs. It does not run for a pull request, a push or `part=all`.
 - Run it in full for a port: `gh workflow run ci.yml --ref <branch> -f part=broken-inputs`.
 - When Python leaves the repository, the rule changes: a damaged file gives a clear refusal and no write.

@@ -19,6 +19,8 @@ const NOW: &str = "2026-12-03T10:00:00";
 /// Used-home commands that start the web app and do not end.
 const SERVERS: &[&str] = &["open", "notify.open"];
 
+const OPEN_QUESTION: &str = r#"{"day": "2026-12-03", "handled": {}, "questions": [{"closed": "", "closedAt": "", "createdAt": "2026-12-03T10:00:00-05:00", "id": "q-missing", "options": [], "pick": "", "recheck": "https://example.invalid/check", "source": "agent", "step": "/careerbrew", "text": "Synthetic question"}], "rows": []}"#;
+
 /// The commands, each in the used home. Add a command here when its used-home
 /// row in `config/handover-ledger.csv` turns `done`.
 const CASES: &[Case] = &[
@@ -121,7 +123,15 @@ const CASES: &[Case] = &[
     },
     Case {
         name: "day.question.add",
-        args: &["day", "question", "add", "/synth-missing", "q"],
+        args: &[
+            "day",
+            "question",
+            "add",
+            "/careerbrew",
+            "q",
+            "--recheck",
+            "https://example.invalid/check",
+        ],
         files: &[],
         only: "",
     },
@@ -147,7 +157,8 @@ const CASES: &[Case] = &[
             "--evidence",
             "https://example.invalid/evidence/1",
         ],
-        files: &[],
+        // A stamp needs an open question with an HTTPS recheck.
+        files: &[("day/work-2026-12-03.json", OPEN_QUESTION)],
         only: "",
     },
     Case {
@@ -398,6 +409,7 @@ fn every_known_row_names_a_command_and_an_issue() {
 /// The faults that reviews found by hand. A test double that ignores the file
 /// must be caught for each.
 #[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the fault cases run on Linux")]
 fn past_review_faults_are_found() {
     common::strict(NOW);
     // Every case runs before one message, so one hosted run shows them all.
@@ -445,6 +457,7 @@ macro_rules! commands {
     ($($test:ident: $command:literal,)*) => {
         $(
             #[test]
+            #[cfg_attr(not(target_os = "linux"), ignore = "known.csv holds Linux results")]
             fn $test() {
                 check($command);
             }

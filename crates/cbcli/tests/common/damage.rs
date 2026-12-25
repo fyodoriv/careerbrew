@@ -257,13 +257,22 @@ fn data_file(path: &Path) -> bool {
 /// The files either side reads: those Python opens or asks about, also when
 /// the good home does not hold them, and those whose loss changes what Rust
 /// answers.
-/// A hand-over of the good home would pass on every copy.
-fn assert_served(case: &Case, code: Option<i32>) {
-    assert_ne!(
-        code,
-        Some(64),
-        "{}: the good home hands over, so no copy is compared",
-        case.name
+/// The cases whose good home ends with another exit code than 0 by design.
+const GOOD_EXIT: &[(&str, i32)] = &[];
+
+/// A good home that hands over or is refused does not reach what the case
+/// tests, so every damaged copy would pass.
+fn assert_served(case: &Case, good: &common::Observed) {
+    let want = GOOD_EXIT
+        .iter()
+        .find(|(name, _)| *name == case.name)
+        .map_or(0, |(_, code)| *code);
+    assert_eq!(
+        good.code,
+        Some(want),
+        "{}: exit code of the good home; it says: {}",
+        case.name,
+        good.stdout
     );
 }
 
@@ -298,7 +307,7 @@ fn read_by(home: &Home, case: &Case) -> Vec<PathBuf> {
         .collect();
     let good = common::observe(home, &words(&argv), &Side::Native);
     println!("{}: the good home gives Rust {:?}", case.name, good.code);
-    assert_served(case, good.code);
+    assert_served(case, &good);
     out.extend(all.into_iter().filter(|rel| {
         if asked.contains(rel) {
             return true;
@@ -591,7 +600,10 @@ fn events(got: &Observed) -> Vec<String> {
 /// Runs the command from the made-up home folder, not from the checkout.
 fn away(home: &Home, argv: &[&str], side: &Side) -> common::Observed {
     common::observe_configured(home, argv, side, |cmd| {
-        cmd.current_dir(&home.home);
+        // Python runs in the made-up home: a file there is not a module.
+        cmd.current_dir(&home.home)
+            .env("PYTHONSAFEPATH", "1")
+            .env("PYTHONNOUSERSITE", "1");
     })
 }
 
@@ -806,7 +818,7 @@ pub fn run(case: &Case, homes: usize, build: &(dyn Fn() -> Home + Sync)) -> Run 
         let argv = args(&first, case);
         reset(&first);
         let good = common::observe(&first, &words(&argv), &Side::Native);
-        assert_served(case, good.code);
+        assert_served(case, &good);
         vec![data.join(case.only)]
     };
     assert!(!files.is_empty(), "{}: reads no file", case.name);
@@ -922,9 +934,9 @@ pub fn finds(home: &Home, case: &Case, file: &str, damage: &str) -> Option<Strin
     );
     reset(home);
     let name = format!("{} {file} [{damage}]", case.name);
-    // A hand-over would differ from Python on every copy.
-    if good.code == Some(64) {
-        return Some(format!("{name}: the good home hands over"));
+    // A hand-over or a refusal would differ from Python on every copy.
+    if good.code != Some(0) {
+        return Some(format!("{name}: the good home does not succeed"));
     }
     ((python.code, masked(&python.stdout)) == (good.code, masked(&good.stdout)))
         .then(|| format!("{name}: {SAME_AS_GOOD}"))
