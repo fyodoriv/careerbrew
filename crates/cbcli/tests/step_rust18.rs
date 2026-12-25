@@ -1262,7 +1262,7 @@ fn work_plan_shows_titles_on_a_terminal() {
     let plugin = prepare_setup(&Setup {
         id: "plan-tty-plugin",
         cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
-        files: &[ZONE, TASKS],
+        files: &[ZONE, PLAIN, TASKS],
     });
     assert_same_tty(&plugin, &["work", "plan"], "work.plan plugin");
 }
