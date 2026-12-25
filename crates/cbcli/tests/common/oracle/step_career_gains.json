@@ -1,0 +1,1126 @@
+{
+  "cases": {
+    "career_gain_add_matches_python#0": {
+      "args": [
+        "career",
+        "gain",
+        "add",
+        "--stage",
+        "reply",
+        "--tool",
+        "careerbrew",
+        "--how",
+        "   ",
+        "--evidence",
+        "event:x@y",
+        "--spend-usd",
+        "10"
+      ],
+      "label": "add empty how",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"career.gain\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 24 99d7a15c1079bcf1",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "tutor/attempts.jsonl 79 977385c1277c3923"
+        ],
+        "stdout": "error: --how says how the tool led to the gain (it stays in your private data) (breaks US-120)\n"
+      },
+      "served": true,
+      "start": "6075b122949619ef1817ac65205b88f1d7adae63de996c9de868785a5e8bc58f"
+    },
+    "career_gain_add_matches_python#1": {
+      "args": [
+        "career",
+        "gain",
+        "add",
+        "--stage",
+        "reply",
+        "--tool",
+        "careerbrew",
+        "--how",
+        "w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w ",
+        "--evidence",
+        "event:x@y",
+        "--spend-usd",
+        "10"
+      ],
+      "label": "add long how",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"career.gain\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 24 99d7a15c1079bcf1",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "tutor/attempts.jsonl 79 977385c1277c3923"
+        ],
+        "stdout": "error: keep --how under 400 characters (breaks US-120)\n"
+      },
+      "served": true,
+      "start": "78aa9241be72bde20ee48cbb0e974f2704ee1a5f2ece90cc963545c9e4cb5ae4"
+    },
+    "career_gain_add_matches_python#10": {
+      "args": [
+        "career",
+        "gain",
+        "add",
+        "--stage",
+        "reply",
+        "--tool",
+        "careerbrew",
+        "--how",
+        "help",
+        "--evidence",
+        "https://github.com/example/tool/pull/1",
+        "--spend-usd",
+        "10",
+        "--day",
+        "2026-12-02"
+      ],
+      "label": "add on a day",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"cli.run\";v\": \"0.2.0\";command\": \"work\";ok\": true;other\": \"left out\";",
+          "command\": \"career.gain\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 24 99d7a15c1079bcf1",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "tutor/attempts.jsonl 79 977385c1277c3923"
+        ],
+        "stdout": "error: a gain's day cannot be in the future (breaks US-120)\n"
+      },
+      "served": true,
+      "start": "1282051cac4d20c93d3ac7731bb3a1aa6de101c6aab46955ba2a4b5febb96256"
+    },
+    "career_gain_add_matches_python#11": {
+      "args": [
+        "career",
+        "gain",
+        "add",
+        "--stage",
+        "reply",
+        "--tool",
+        "careerbrew",
+        "--how",
+        "help",
+        "--evidence",
+        "https://github.com/example/tool/pull/1",
+        "--spend-usd",
+        "10",
+        "--day",
+        "yesterday"
+      ],
+      "label": "add on a day",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"cli.run\";v\": \"0.2.0\";command\": \"work\";ok\": true;other\": \"left out\";",
+          "command\": \"career.gain\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 24 99d7a15c1079bcf1",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "tutor/attempts.jsonl 79 977385c1277c3923"
+        ],
+        "stdout": "error: a day looks like 2026-12-01, not 'yesterday' (breaks US-120)\n"
+      },
+      "served": true,
+      "start": "7817b903c5113b8f03994ac12317e5be676351e5f7c3ba3f442bac451d8f2b89"
+    },
+    "career_gain_add_matches_python#12": {
+      "args": [
+        "career",
+        "gain",
+        "add",
+        "--stage",
+        "reply",
+        "--tool",
+        "careerbrew",
+        "--how",
+        "help",
+        "--evidence",
+        "https://github.com/example/tool/pull/1",
+        "--spend-usd",
+        "200000"
+      ],
+      "label": "add too much spend",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"cli.run\";v\": \"0.2.0\";command\": \"work\";ok\": true;other\": \"left out\";",
+          "command\": \"career.gain\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 24 99d7a15c1079bcf1",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "tutor/attempts.jsonl 79 977385c1277c3923"
+        ],
+        "stdout": "error: --spend-usd is the month's tool spend in USD, 0 or more (breaks US-120)\n"
+      },
+      "served": true,
+      "start": "a70a480d1018815dab20305bf0449cb0ceb9f61dd733d6e01ba934883a8dbf8c"
+    },
+    "career_gain_add_matches_python#13": {
+      "args": [
+        "career",
+        "gain",
+        "add",
+        "--stage",
+        "reply",
+        "--tool",
+        "careerbrew",
+        "--how",
+        "help",
+        "--evidence",
+        "https://github.com/example/tool/pull/1",
+        "--spend-usd",
+        "10"
+      ],
+      "label": "add to a ledger",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"career.gain\";gains\": 4;stage_index\": 0;tool_index\": 0;v\": \"0.1.0\";",
+          "command\": \"career.gain\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 1332 cb99549403d44c5c",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "gain g004 added: careerbrew reply on 2026-12-01 (url evidence); next: careerbrew career gain judge g004\n"
+      },
+      "served": true,
+      "start": "5deaa4900059c00afa60f7cc1644cc1736b44202d17922db7c5fd2f618bb2804"
+    },
+    "career_gain_add_matches_python#2": {
+      "args": [
+        "career",
+        "gain",
+        "add",
+        "--stage",
+        "reply",
+        "--tool",
+        "careerbrew",
+        "--how",
+        "synthetic help",
+        "--evidence",
+        "nothing",
+        "--spend-usd",
+        "10"
+      ],
+      "label": "add bad evidence",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"career.gain\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 24 99d7a15c1079bcf1",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "tutor/attempts.jsonl 79 977385c1277c3923"
+        ],
+        "stdout": "error: the evidence is a public PR or commit URL (https://github.com/<owner>/<repo>/pull/N), an event id (event:<name>@<ts>, from logs/events.jsonl), or a drill score id (drill:<item>@<at>) (breaks US-120)\n"
+      },
+      "served": true,
+      "start": "fe52bc8ce19f8a3ac0245d2404d3f8bca634a8287f116c35a68fb43ba00a519f"
+    },
+    "career_gain_add_matches_python#3": {
+      "args": [
+        "career",
+        "gain",
+        "add",
+        "--stage",
+        "reply",
+        "--tool",
+        "careerbrew",
+        "--how",
+        "synthetic  help  é",
+        "--evidence",
+        "https://github.com/example/tool/pull/1",
+        "--spend-usd",
+        "10"
+      ],
+      "label": "add a URL gain",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"career.gain\";gains\": 1;stage_index\": 0;tool_index\": 0;v\": \"0.1.0\";",
+          "command\": \"career.gain\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 280 b9c3ac0d8be6c423",
+          "profile.yaml 24 99d7a15c1079bcf1",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "tutor/attempts.jsonl 79 977385c1277c3923"
+        ],
+        "stdout": "gain g001 added: careerbrew reply on 2026-12-01 (url evidence); next: careerbrew career gain judge g001\n"
+      },
+      "served": true,
+      "start": "50e260683a079e9c1d39191f2df1632667cfa761e83385e134d62ff506c33028"
+    },
+    "career_gain_add_matches_python#4": {
+      "args": [
+        "career",
+        "gain",
+        "add",
+        "--stage",
+        "reply",
+        "--tool",
+        "careerbrew",
+        "--how",
+        "help",
+        "--evidence",
+        "https://github.com/secretrepo/tool/pull/1",
+        "--spend-usd",
+        "10"
+      ],
+      "label": "add a private URL",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"career.gain\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 24 99d7a15c1079bcf1",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "tutor/attempts.jsonl 79 977385c1277c3923"
+        ],
+        "stdout": "error: the evidence URL names a private term: judges see only public evidence, so point at a public PR or commit (breaks US-120)\n"
+      },
+      "served": true,
+      "start": "7a3b422161ee27ead0a89b5c5f616f03406a2f7aec1504c8b7900ce0f7f224fc"
+    },
+    "career_gain_add_matches_python#5": {
+      "args": [
+        "career",
+        "gain",
+        "add",
+        "--stage",
+        "reply",
+        "--tool",
+        "careerbrew",
+        "--how",
+        "help",
+        "--evidence",
+        "event:cli.run@2026-11-02T10:00:00Z",
+        "--spend-usd",
+        "10"
+      ],
+      "label": "add an event gain",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"cli.run\";v\": \"0.2.0\";command\": \"work\";ok\": true;other\": \"left out\";",
+          "event\": \"career.gain\";gains\": 1;stage_index\": 0;tool_index\": 0;v\": \"0.1.0\";",
+          "command\": \"career.gain\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 261 46850f64015f9489",
+          "profile.yaml 24 99d7a15c1079bcf1",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "tutor/attempts.jsonl 79 977385c1277c3923"
+        ],
+        "stdout": "gain g001 added: careerbrew reply on 2026-12-01 (event evidence); next: careerbrew career gain judge g001\n"
+      },
+      "served": true,
+      "start": "8f7eb8568d620ac57d5a0943a7334d50278d95085f1750a7e181bcc66a4ae89b"
+    },
+    "career_gain_add_matches_python#6": {
+      "args": [
+        "career",
+        "gain",
+        "add",
+        "--stage",
+        "reply",
+        "--tool",
+        "careerbrew",
+        "--how",
+        "help",
+        "--evidence",
+        "drill:graph-1@2026-11-02T10:00:00+00:00",
+        "--spend-usd",
+        "10"
+      ],
+      "label": "add a drill gain",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"cli.run\";v\": \"0.2.0\";command\": \"work\";ok\": true;other\": \"left out\";",
+          "event\": \"career.gain\";gains\": 1;stage_index\": 0;tool_index\": 0;v\": \"0.1.0\";",
+          "command\": \"career.gain\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 266 7ce8cbf87700fd73",
+          "profile.yaml 24 99d7a15c1079bcf1",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "tutor/attempts.jsonl 79 977385c1277c3923"
+        ],
+        "stdout": "gain g001 added: careerbrew reply on 2026-12-01 (drill evidence); next: careerbrew career gain judge g001\n"
+      },
+      "served": true,
+      "start": "94c43e88e9bb9f80cb60a26f0bab1debdf788744e45ba6d0112e8b4c11d99fd7"
+    },
+    "career_gain_add_matches_python#7": {
+      "args": [
+        "career",
+        "gain",
+        "add",
+        "--stage",
+        "reply",
+        "--tool",
+        "careerbrew",
+        "--how",
+        "help",
+        "--evidence",
+        "drill:graph-2@2026-11-02T10:00:00+00:00",
+        "--spend-usd",
+        "10"
+      ],
+      "label": "add an unknown drill",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"cli.run\";v\": \"0.2.0\";command\": \"work\";ok\": true;other\": \"left out\";",
+          "command\": \"career.gain\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 24 99d7a15c1079bcf1",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "tutor/attempts.jsonl 79 977385c1277c3923"
+        ],
+        "stdout": "error: no such drill score (a drill score id is drill:<item>@<at>) (breaks US-120)\n"
+      },
+      "served": true,
+      "start": "69309368da1dc654c73e26e655630dc46c134511510e62429c811ee3c46fa898"
+    },
+    "career_gain_add_matches_python#8": {
+      "args": [
+        "career",
+        "gain",
+        "add",
+        "--stage",
+        "reply",
+        "--tool",
+        "careerbrew",
+        "--how",
+        "help",
+        "--evidence",
+        "https://github.com/example/tool/pull/1",
+        "--spend-usd",
+        "10",
+        "--day",
+        "2026-11-30",
+        "--json"
+      ],
+      "label": "add on a day",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"cli.run\";v\": \"0.2.0\";command\": \"work\";ok\": true;other\": \"left out\";",
+          "event\": \"career.gain\";gains\": 1;stage_index\": 0;tool_index\": 0;v\": \"0.1.0\";",
+          "command\": \"career.gain\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 263 0ef03e9753eb6274",
+          "profile.yaml 24 99d7a15c1079bcf1",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "tutor/attempts.jsonl 79 977385c1277c3923"
+        ],
+        "stdout": "{\"day\": \"2026-11-30\", \"evidence_kind\": \"url\", \"id\": \"g001\", \"rounds\": 0, \"stage\": \"reply\", \"state\": \"pending\", \"task\": \"\", \"tool\": \"careerbrew\", \"votes\": {}}\n"
+      },
+      "served": true,
+      "start": "a7e8a83d08a4517543002010c76ddfa913411752b053dba2641db817750851d2"
+    },
+    "career_gain_add_matches_python#9": {
+      "args": [
+        "career",
+        "gain",
+        "add",
+        "--stage",
+        "reply",
+        "--tool",
+        "careerbrew",
+        "--how",
+        "help",
+        "--evidence",
+        "https://github.com/example/tool/pull/1",
+        "--spend-usd",
+        "10",
+        "--day",
+        "20261130"
+      ],
+      "label": "add on a day",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"cli.run\";v\": \"0.2.0\";command\": \"work\";ok\": true;other\": \"left out\";",
+          "event\": \"career.gain\";gains\": 1;stage_index\": 0;tool_index\": 0;v\": \"0.1.0\";",
+          "command\": \"career.gain\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 263 0ef03e9753eb6274",
+          "profile.yaml 24 99d7a15c1079bcf1",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "tutor/attempts.jsonl 79 977385c1277c3923"
+        ],
+        "stdout": "gain g001 added: careerbrew reply on 2026-11-30 (url evidence); next: careerbrew career gain judge g001\n"
+      },
+      "served": true,
+      "start": "aa793089abf0ae7c8f098e5ed89b370a77daee5ce56cc733256df9a8f7faf16d"
+    },
+    "career_gain_judge_matches_python#0": {
+      "args": [
+        "career",
+        "gain",
+        "judge"
+      ],
+      "label": "judge none pending",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"career.gain\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 1069 2c246f91aa022181",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "judged: 0 gain(s), 0 confirmed\n"
+      },
+      "served": true,
+      "start": "09b42022fd5ea3fd2e3e5aabb4a6ddd17da2c1475178af94ab10cbf75f1affb7"
+    },
+    "career_gain_judge_matches_python#1": {
+      "args": [
+        "career",
+        "gain",
+        "judge",
+        "--json"
+      ],
+      "label": "judge json",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"career.gain\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 1069 2c246f91aa022181",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\"results\": []}\n"
+      },
+      "served": true,
+      "start": "966a6ff5af69d25b134b9f12b748311afc6e10b680dc7b32c150ecf70e2583d4"
+    },
+    "career_gain_judge_matches_python#10": {
+      "args": [
+        "career",
+        "gain",
+        "judge",
+        "--json"
+      ],
+      "label": "judge without a model",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"llm.call\";route\": \"local\";v\": \"0.1.0\";",
+          "answered\": 0;event\": \"career.judge\";rounds\": 0;v\": \"0.1.0\";",
+          "command\": \"career.gain\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 265 62fc5526a738aab1",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\"results\": [{\"final\": false, \"gain\": \"g001\", \"hours_limit\": 6.0, \"hours_ok\": true, \"hours_week\": 0.0, \"result\": \"no-model\", \"rounds\": 0, \"spend_ok\": true}]}\n"
+      },
+      "served": true,
+      "start": "d96623a727f4a70148121f5cd9b07c6cf4f4b39c7817ce6cdfa7bb2b47454ef2"
+    },
+    "career_gain_judge_matches_python#11": {
+      "args": [
+        "career",
+        "gain",
+        "judge",
+        "g001"
+      ],
+      "label": "judge files a task",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"llm.call\";route\": \"local\";v\": \"0.1.0\";",
+          "event\": \"llm.call\";route\": \"local\";v\": \"0.1.0\";",
+          "event\": \"llm.call\";route\": \"local\";v\": \"0.1.0\";",
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "answered\": 3;confirmed\": 0;event\": \"career.judge\";rejected\": 0;rounds\": 2;v\": \"0.1.0\";",
+          "command\": \"career.gain\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 762 1f7f5995cd5dbd69",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 406 a9e0da13e867c2d7"
+        ],
+        "stdout": "gain g001: unconfirmed after 2 round(s): caused 0, helped 0, no 3, cited 0; hours ok (0 of 6 h a week), spend ok\njudged: 1 gain(s), 0 confirmed\n"
+      },
+      "served": true,
+      "start": "9013e3bb420927a5ebfc53482a355df0f606dc42e40c8b71f961e9a2a5c9f5e6"
+    },
+    "career_gain_judge_matches_python#12": {
+      "args": [
+        "career",
+        "gain",
+        "judge"
+      ],
+      "label": "judge over the hours",
+      "python": {
+        "code": 0,
+        "events": [
+          "answered\": 0;confirmed\": 0;event\": \"career.judge\";rejected\": 1;rounds\": 1;v\": \"0.1.0\";",
+          "command\": \"career.gain\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 413 fc3e9bbc2c193041",
+          "jobs/search-hours.jsonl 36 a4ada4f51996f637",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "gain g001: rejected after 1 round(s); hours over (9.5 of 6 h a week), spend ok\njudged: 1 gain(s), 0 confirmed\n"
+      },
+      "served": true,
+      "start": "d916116b44506554b17e3b3e7efa232cf0ec2511e7a023d42c07cde55f6d736a"
+    },
+    "career_gain_judge_matches_python#13": {
+      "args": [
+        "career",
+        "gain",
+        "judge",
+        "--json"
+      ],
+      "label": "judge over the hours json",
+      "python": {
+        "code": 0,
+        "events": [
+          "answered\": 0;confirmed\": 0;event\": \"career.judge\";rejected\": 1;rounds\": 1;v\": \"0.1.0\";",
+          "command\": \"career.gain\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 413 fc3e9bbc2c193041",
+          "jobs/search-hours.jsonl 36 a4ada4f51996f637",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\"results\": [{\"cited\": 0, \"final\": true, \"gain\": \"g001\", \"hours_limit\": 6.0, \"hours_ok\": false, \"hours_week\": 9.5, \"result\": \"rejected\", \"rounds\": 1, \"spend_ok\": true, \"votes\": {}}]}\n"
+      },
+      "served": true,
+      "start": "6069a995db77bcce596de76ce43071ad46ec7b13f16fe9ce78d30397c51da0e2"
+    },
+    "career_gain_judge_matches_python#2": {
+      "args": [
+        "career",
+        "gain",
+        "judge",
+        "g404"
+      ],
+      "label": "judge unknown id",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"career.gain\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 1069 2c246f91aa022181",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: no gain g404 (careerbrew career gains) (breaks US-120)\n"
+      },
+      "served": true,
+      "start": "9449c08d32c75eca8ebb7621ee43163127ba2edda22b2704b6ea038780147953"
+    },
+    "career_gain_judge_matches_python#3": {
+      "args": [
+        "career",
+        "gain",
+        "judge",
+        "g001"
+      ],
+      "label": "judge a confirmed gain",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"career.gain\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 1069 2c246f91aa022181",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "gain g001: confirmed after 1 round(s)\njudged: 1 gain(s), 1 confirmed\n"
+      },
+      "served": true,
+      "start": "7515493da95ede2fd6221f182aa9ccf83fc5b9e37890d66af5b6b78d7adbc11a"
+    },
+    "career_gain_judge_matches_python#4": {
+      "args": [
+        "career",
+        "gain",
+        "judge",
+        "g001",
+        "--json"
+      ],
+      "label": "judge a confirmed gain json",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"career.gain\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 1069 2c246f91aa022181",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\"results\": [{\"final\": true, \"gain\": \"g001\", \"result\": \"confirmed\", \"rounds\": 1}]}\n"
+      },
+      "served": true,
+      "start": "049bf02121521b453e4ff9c1c050368f2eee6fdb0242c9439d04664d793865bc"
+    },
+    "career_gain_judge_matches_python#5": {
+      "args": [
+        "career",
+        "gain",
+        "judge"
+      ],
+      "label": "judge confirms",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"llm.call\";route\": \"local\";v\": \"0.1.0\";",
+          "event\": \"llm.call\";route\": \"local\";v\": \"0.1.0\";",
+          "event\": \"llm.call\";route\": \"local\";v\": \"0.1.0\";",
+          "answered\": 3;confirmed\": 1;event\": \"career.judge\";rejected\": 0;rounds\": 1;v\": \"0.1.0\";",
+          "command\": \"career.gain\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 920 3a8ddf17fbe43659",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "gain g001: confirmed after 1 round(s): caused 3, helped 0, no 0, cited 3; hours ok (0 of 6 h a week), spend ok\njudged: 1 gain(s), 1 confirmed\n"
+      },
+      "served": true,
+      "start": "a1f845a487cd781d07ace5370595001512da39550c6cc66d63d0d3719d160a69"
+    },
+    "career_gain_judge_matches_python#6": {
+      "args": [
+        "career",
+        "gain",
+        "judge",
+        "--json"
+      ],
+      "label": "judge confirms",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"llm.call\";route\": \"local\";v\": \"0.1.0\";",
+          "event\": \"llm.call\";route\": \"local\";v\": \"0.1.0\";",
+          "event\": \"llm.call\";route\": \"local\";v\": \"0.1.0\";",
+          "answered\": 3;confirmed\": 1;event\": \"career.judge\";rejected\": 0;rounds\": 1;v\": \"0.1.0\";",
+          "command\": \"career.gain\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 920 3a8ddf17fbe43659",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\"results\": [{\"cited\": 3, \"final\": true, \"gain\": \"g001\", \"hours_limit\": 6.0, \"hours_ok\": true, \"hours_week\": 0.0, \"result\": \"confirmed\", \"rounds\": 1, \"spend_ok\": true, \"votes\": {\"caused\": 3, \"helped\": 0, \"no\": 0}}]}\n"
+      },
+      "served": true,
+      "start": "1ee3660432ca56f57d80bad0add78137635993d7c373aa3825de9685db5bf97c"
+    },
+    "career_gain_judge_matches_python#7": {
+      "args": [
+        "career",
+        "gain",
+        "judge"
+      ],
+      "label": "judge says no",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"llm.call\";route\": \"local\";v\": \"0.1.0\";",
+          "event\": \"llm.call\";route\": \"local\";v\": \"0.1.0\";",
+          "event\": \"llm.call\";route\": \"local\";v\": \"0.1.0\";",
+          "answered\": 3;confirmed\": 0;event\": \"career.judge\";rejected\": 0;rounds\": 1;v\": \"0.1.0\";",
+          "command\": \"career.gain\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 727 3b20ac5364d358e1",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "gain g001: pending after 1 round(s): caused 0, helped 0, no 3, cited 0; hours ok (0 of 6 h a week), spend ok\njudged: 1 gain(s), 0 confirmed\n"
+      },
+      "served": true,
+      "start": "8b8a24e11651230a7990814b25f5d4ba3e79af42252abd4c9c0bc4c52ac0393a"
+    },
+    "career_gain_judge_matches_python#8": {
+      "args": [
+        "career",
+        "gain",
+        "judge",
+        "--json"
+      ],
+      "label": "judge says no",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"llm.call\";route\": \"local\";v\": \"0.1.0\";",
+          "event\": \"llm.call\";route\": \"local\";v\": \"0.1.0\";",
+          "event\": \"llm.call\";route\": \"local\";v\": \"0.1.0\";",
+          "answered\": 3;confirmed\": 0;event\": \"career.judge\";rejected\": 0;rounds\": 1;v\": \"0.1.0\";",
+          "command\": \"career.gain\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 727 3b20ac5364d358e1",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\"results\": [{\"cited\": 0, \"final\": false, \"gain\": \"g001\", \"hours_limit\": 6.0, \"hours_ok\": true, \"hours_week\": 0.0, \"result\": \"pending\", \"rounds\": 1, \"spend_ok\": true, \"votes\": {\"caused\": 0, \"helped\": 0, \"no\": 3}}]}\n"
+      },
+      "served": true,
+      "start": "cc289571ecf319916b3cb9229f116a71670d58bab27706834e35a81785648056"
+    },
+    "career_gain_judge_matches_python#9": {
+      "args": [
+        "career",
+        "gain",
+        "judge"
+      ],
+      "label": "judge without a model",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"llm.call\";route\": \"local\";v\": \"0.1.0\";",
+          "answered\": 0;event\": \"career.judge\";rounds\": 0;v\": \"0.1.0\";",
+          "command\": \"career.gain\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 265 62fc5526a738aab1",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "gain g001: no-model after 0 round(s); hours ok (0 of 6 h a week), spend ok\njudged: 1 gain(s), 0 confirmed; no model answered: start the local model (config/models.yaml) and run it again\n"
+      },
+      "served": true,
+      "start": "ea3e68e07711e8e69c9bfc713aae8b70a90a5d32a429f68771bd83745868944e"
+    },
+    "career_gains_match_python#0": {
+      "args": [
+        "career",
+        "gains"
+      ],
+      "label": "gains list",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"career.gains\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 1069 2c246f91aa022181",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "  g001  2026-11-02  careerbrew reply          confirmed   rounds 1\n  g002  2026-11-20  agentbrew  screen         rejected    rounds 1\n  g003  2026-11-28  careerbrew staff-evidence unconfirmed rounds 2\ncareer gains: 3\n3\n"
+      },
+      "served": true,
+      "start": "52adfb9dd924531cd4257c5e07b00d961a62ee191efe760738276572f30b4952"
+    },
+    "career_gains_match_python#1": {
+      "args": [
+        "career",
+        "gains",
+        "--json"
+      ],
+      "label": "gains list",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"career.gains\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 1069 2c246f91aa022181",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\"count\": 3, \"gains\": [{\"day\": \"2026-11-02\", \"evidence_kind\": \"event\", \"id\": \"g001\", \"rounds\": 1, \"stage\": \"reply\", \"state\": \"confirmed\", \"task\": \"\", \"tool\": \"careerbrew\", \"votes\": {\"caused\": 2, \"helped\": 1, \"no\": 0}}, {\"day\": \"2026-11-20\", \"evidence_kind\": \"url\", \"id\": \"g002\", \"rounds\": 1, \"stage\": \"screen\", \"state\": \"rejected\", \"task\": \"\", \"tool\": \"agentbrew\", \"votes\": {}}, {\"day\": \"2026-11-28\", \"evidence_kind\": \"url\", \"id\": \"g003\", \"rounds\": 2, \"stage\": \"staff-evidence\", \"state\": \"unconfirmed\", \"task\": \"t9\", \"tool\": \"careerbrew\", \"votes\": {\"helped\": 1, \"no\": 2}}]}\n"
+      },
+      "served": true,
+      "start": "a9642963c778a60763002268c02a90136fc9b37c79b787f25580d7b8b4bd2b9e"
+    },
+    "career_gains_match_python#10": {
+      "args": [
+        "career",
+        "gains"
+      ],
+      "label": "gains empty",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"career.gains\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "career gains: 0\n0\n"
+      },
+      "served": true,
+      "start": "fe3896027e9b32fac5056755c4583e25b6c831d4875017e0494768259959de84"
+    },
+    "career_gains_match_python#11": {
+      "args": [
+        "career",
+        "gains",
+        "--json"
+      ],
+      "label": "gains empty json",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"career.gains\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\"count\": 0, \"gains\": []}\n"
+      },
+      "served": true,
+      "start": "131c8c8a0ec009b59902c22fb4575f3129e3a4a3964253514baa2c3db688271b"
+    },
+    "career_gains_match_python#2": {
+      "args": [
+        "career",
+        "gains",
+        "--confirmed"
+      ],
+      "label": "gains list",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"career.gains\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 1069 2c246f91aa022181",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "  g001  2026-11-02  careerbrew reply          confirmed   rounds 1\ncareer gains: 1 confirmed\n1\n"
+      },
+      "served": true,
+      "start": "2052fc6e69357c0d6f4b6e875e106ce022b44d038c6d97e2e46cbb64653b516b"
+    },
+    "career_gains_match_python#3": {
+      "args": [
+        "career",
+        "gains",
+        "--tool",
+        "careerbrew"
+      ],
+      "label": "gains list",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"career.gains\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 1069 2c246f91aa022181",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "  g001  2026-11-02  careerbrew reply          confirmed   rounds 1\n  g003  2026-11-28  careerbrew staff-evidence unconfirmed rounds 2\ncareer gains: 2 for careerbrew\n2\n"
+      },
+      "served": true,
+      "start": "e12bbd49069f5760b71031f45f9038317e3aec7e46acd23ab3e665e7b6c7411d"
+    },
+    "career_gains_match_python#4": {
+      "args": [
+        "career",
+        "gains",
+        "--tool",
+        "careerbrew",
+        "--json"
+      ],
+      "label": "gains list",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"career.gains\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 1069 2c246f91aa022181",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\"count\": 2, \"gains\": [{\"day\": \"2026-11-02\", \"evidence_kind\": \"event\", \"id\": \"g001\", \"rounds\": 1, \"stage\": \"reply\", \"state\": \"confirmed\", \"task\": \"\", \"tool\": \"careerbrew\", \"votes\": {\"caused\": 2, \"helped\": 1, \"no\": 0}}, {\"day\": \"2026-11-28\", \"evidence_kind\": \"url\", \"id\": \"g003\", \"rounds\": 2, \"stage\": \"staff-evidence\", \"state\": \"unconfirmed\", \"task\": \"t9\", \"tool\": \"careerbrew\", \"votes\": {\"helped\": 1, \"no\": 2}}]}\n"
+      },
+      "served": true,
+      "start": "7b60362dd328c3c19a47937924f60b876edc57e00c582664e8877a66c1a63932"
+    },
+    "career_gains_match_python#5": {
+      "args": [
+        "career",
+        "gains",
+        "--since",
+        "2026-11-20"
+      ],
+      "label": "gains list",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"career.gains\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 1069 2c246f91aa022181",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "  g002  2026-11-20  agentbrew  screen         rejected    rounds 1\n  g003  2026-11-28  careerbrew staff-evidence unconfirmed rounds 2\ncareer gains: 2 since 2026-11-20\n2\n"
+      },
+      "served": true,
+      "start": "8ad42f5c03b34e1a8e032cba7a1d745aa2e5c619c3f52776645d180408bbbed4"
+    },
+    "career_gains_match_python#6": {
+      "args": [
+        "career",
+        "gains",
+        "--since",
+        "2026-11-20",
+        "--confirmed",
+        "--json"
+      ],
+      "label": "gains list",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"career.gains\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 1069 2c246f91aa022181",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\"count\": 0, \"gains\": []}\n"
+      },
+      "served": true,
+      "start": "7bedcb328336db30c9eada852838a98e34b7fbb68adf703391ed71c7e3e73bb4"
+    },
+    "career_gains_match_python#7": {
+      "args": [
+        "career",
+        "gains",
+        "--since",
+        "2026-11-31"
+      ],
+      "label": "gains list",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"career.gains\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 1069 2c246f91aa022181",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: a day looks like 2026-12-01, not '2026-11-31' (breaks US-120)\n"
+      },
+      "served": true,
+      "start": "d9c48b8f1ca8ffc15477b7d7490069c01e7dcf9df3d7c0423982e7d4fb740d3a"
+    },
+    "career_gains_match_python#8": {
+      "args": [
+        "career",
+        "gains",
+        "--since",
+        "20261120",
+        "--json"
+      ],
+      "label": "gains list",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"career.gains\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 1069 2c246f91aa022181",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\"count\": 2, \"gains\": []}\n"
+      },
+      "served": true,
+      "start": "ff46879b1914529616aa8062bf90e8fbfdd44494f264907f29f90c8a52aea0f6"
+    },
+    "career_gains_match_python#9": {
+      "args": [
+        "career",
+        "gains"
+      ],
+      "label": "gains with an edited day",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"career.gains\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 262 2eacd9c8d00ea9ac",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "  g001  nov  careerbrew reply          confirmed   rounds 0\ncareer gains: 1\n1\n"
+      },
+      "served": true,
+      "start": "2a017652ab4d0697c9dbb7d55531aa3d247396fdb7d8c4705150beb6dbabd5ef"
+    },
+    "prompt": {
+      "answer": [
+        "You are one of three blind judges. You see one career gain record and nothing else.\nYour lens: Assume the gain would have happened anyway. Say caused or helped only if the evidence shows a step of this tool that the gain needed.\nQuestion: would this gain have happened in the same time without this tool?\nAnswer caused (no: the gain needed the tool), helped (it would have happened, but later or weaker), or no (it would have happened anyway, or the evidence does not show the tool's part).\nCite the evidence pointer you relied on exactly as given, or none.\nReply with exactly three lines:\nVERDICT: caused|helped|no\nCITE: <evidence pointer or none>\nREASON: <one sentence>\n\nRecord:\n{\n \"day\": \"2026-11-30\",\n \"evidence\": \"https://github.com/example/tool/pull/1\",\n \"evidence_facts\": {\n  \"host\": \"github.com\",\n  \"kind\": \"url\",\n  \"path\": \"/example/tool/pull/1\"\n },\n \"gain\": \"g001\",\n \"stage\": \"offer\",\n \"tool\": \"dotfiles\",\n \"tool_role\": \"the owner's machine setup: shell, git and agent hooks, installed the same way on every machine\"\n}\n",
+        "You are one of three blind judges. You see one career gain record and nothing else.\nYour lens: Check the order in time: the evidence must come at or before the gain's day, and close enough to lead to it.\nQuestion: would this gain have happened in the same time without this tool?\nAnswer caused (no: the gain needed the tool), helped (it would have happened, but later or weaker), or no (it would have happened anyway, or the evidence does not show the tool's part).\nCite the evidence pointer you relied on exactly as given, or none.\nReply with exactly three lines:\nVERDICT: caused|helped|no\nCITE: <evidence pointer or none>\nREASON: <one sentence>\n\nRecord:\n{\n \"day\": \"2026-11-30\",\n \"evidence\": \"https://github.com/example/tool/pull/1\",\n \"evidence_facts\": {\n  \"host\": \"github.com\",\n  \"kind\": \"url\",\n  \"path\": \"/example/tool/pull/1\"\n },\n \"gain\": \"g001\",\n \"stage\": \"offer\",\n \"tool\": \"dotfiles\",\n \"tool_role\": \"the owner's machine setup: shell, git and agent hooks, installed the same way on every machine\"\n}\n",
+        "You are one of three blind judges. You see one career gain record and nothing else.\nYour lens: Check the path: could this kind of tool, through this kind of evidence, plausibly move this stage of a job search or a staff-level career?\nQuestion: would this gain have happened in the same time without this tool?\nAnswer caused (no: the gain needed the tool), helped (it would have happened, but later or weaker), or no (it would have happened anyway, or the evidence does not show the tool's part).\nCite the evidence pointer you relied on exactly as given, or none.\nReply with exactly three lines:\nVERDICT: caused|helped|no\nCITE: <evidence pointer or none>\nREASON: <one sentence>\n\nRecord:\n{\n \"day\": \"2026-11-30\",\n \"evidence\": \"https://github.com/example/tool/pull/1\",\n \"evidence_facts\": {\n  \"host\": \"github.com\",\n  \"kind\": \"url\",\n  \"path\": \"/example/tool/pull/1\"\n },\n \"gain\": \"g001\",\n \"stage\": \"offer\",\n \"tool\": \"dotfiles\",\n \"tool_role\": \"the owner's machine setup: shell, git and agent hooks, installed the same way on every machine\"\n}\n",
+        "You are one of three blind judges. You see one career gain record and nothing else.\nYour lens: Assume the gain would have happened anyway. Say caused or helped only if the evidence shows a step of this tool that the gain needed.\nQuestion: would this gain have happened in the same time without this tool?\nAnswer caused (no: the gain needed the tool), helped (it would have happened, but later or weaker), or no (it would have happened anyway, or the evidence does not show the tool's part).\nCite the evidence pointer you relied on exactly as given, or none.\nReply with exactly three lines:\nVERDICT: caused|helped|no\nCITE: <evidence pointer or none>\nREASON: <one sentence>\n\nRecord:\n{\n \"day\": \"2026-11-30\",\n \"evidence\": \"event:cli.run@2026-11-02T10:00:00Z\",\n \"evidence_facts\": {\n  \"command\": \"work\",\n  \"event\": \"cli.run\",\n  \"found\": true,\n  \"kind\": \"event\",\n  \"ms\": 12,\n  \"ok\": true,\n  \"ts\": \"2026-11-02T10:00:00Z\"\n },\n \"gain\": \"g002\",\n \"stage\": \"offer\",\n \"tool\": \"dotfiles\",\n \"tool_role\": \"the owner's machine setup: shell, git and agent hooks, installed the same way on every machine\"\n}\n",
+        "You are one of three blind judges. You see one career gain record and nothing else.\nYour lens: Check the order in time: the evidence must come at or before the gain's day, and close enough to lead to it.\nQuestion: would this gain have happened in the same time without this tool?\nAnswer caused (no: the gain needed the tool), helped (it would have happened, but later or weaker), or no (it would have happened anyway, or the evidence does not show the tool's part).\nCite the evidence pointer you relied on exactly as given, or none.\nReply with exactly three lines:\nVERDICT: caused|helped|no\nCITE: <evidence pointer or none>\nREASON: <one sentence>\n\nRecord:\n{\n \"day\": \"2026-11-30\",\n \"evidence\": \"event:cli.run@2026-11-02T10:00:00Z\",\n \"evidence_facts\": {\n  \"command\": \"work\",\n  \"event\": \"cli.run\",\n  \"found\": true,\n  \"kind\": \"event\",\n  \"ms\": 12,\n  \"ok\": true,\n  \"ts\": \"2026-11-02T10:00:00Z\"\n },\n \"gain\": \"g002\",\n \"stage\": \"offer\",\n \"tool\": \"dotfiles\",\n \"tool_role\": \"the owner's machine setup: shell, git and agent hooks, installed the same way on every machine\"\n}\n",
+        "You are one of three blind judges. You see one career gain record and nothing else.\nYour lens: Check the path: could this kind of tool, through this kind of evidence, plausibly move this stage of a job search or a staff-level career?\nQuestion: would this gain have happened in the same time without this tool?\nAnswer caused (no: the gain needed the tool), helped (it would have happened, but later or weaker), or no (it would have happened anyway, or the evidence does not show the tool's part).\nCite the evidence pointer you relied on exactly as given, or none.\nReply with exactly three lines:\nVERDICT: caused|helped|no\nCITE: <evidence pointer or none>\nREASON: <one sentence>\n\nRecord:\n{\n \"day\": \"2026-11-30\",\n \"evidence\": \"event:cli.run@2026-11-02T10:00:00Z\",\n \"evidence_facts\": {\n  \"command\": \"work\",\n  \"event\": \"cli.run\",\n  \"found\": true,\n  \"kind\": \"event\",\n  \"ms\": 12,\n  \"ok\": true,\n  \"ts\": \"2026-11-02T10:00:00Z\"\n },\n \"gain\": \"g002\",\n \"stage\": \"offer\",\n \"tool\": \"dotfiles\",\n \"tool_role\": \"the owner's machine setup: shell, git and agent hooks, installed the same way on every machine\"\n}\n",
+        "You are one of three blind judges. You see one career gain record and nothing else.\nYour lens: Assume the gain would have happened anyway. Say caused or helped only if the evidence shows a step of this tool that the gain needed.\nQuestion: would this gain have happened in the same time without this tool?\nAnswer caused (no: the gain needed the tool), helped (it would have happened, but later or weaker), or no (it would have happened anyway, or the evidence does not show the tool's part).\nCite the evidence pointer you relied on exactly as given, or none.\nReply with exactly three lines:\nVERDICT: caused|helped|no\nCITE: <evidence pointer or none>\nREASON: <one sentence>\n\nRecord:\n{\n \"day\": \"2026-11-30\",\n \"evidence\": \"drill:graph-1@2026-11-02T10:00:00+00:00\",\n \"evidence_facts\": {\n  \"at\": \"2026-11-02T10:00:00+00:00\",\n  \"found\": true,\n  \"item\": \"graph-1\",\n  \"kind\": \"drill\",\n  \"round\": 1,\n  \"score\": 3\n },\n \"gain\": \"g003\",\n \"stage\": \"offer\",\n \"tool\": \"dotfiles\",\n \"tool_role\": \"the owner's machine setup: shell, git and agent hooks, installed the same way on every machine\"\n}\n",
+        "You are one of three blind judges. You see one career gain record and nothing else.\nYour lens: Check the order in time: the evidence must come at or before the gain's day, and close enough to lead to it.\nQuestion: would this gain have happened in the same time without this tool?\nAnswer caused (no: the gain needed the tool), helped (it would have happened, but later or weaker), or no (it would have happened anyway, or the evidence does not show the tool's part).\nCite the evidence pointer you relied on exactly as given, or none.\nReply with exactly three lines:\nVERDICT: caused|helped|no\nCITE: <evidence pointer or none>\nREASON: <one sentence>\n\nRecord:\n{\n \"day\": \"2026-11-30\",\n \"evidence\": \"drill:graph-1@2026-11-02T10:00:00+00:00\",\n \"evidence_facts\": {\n  \"at\": \"2026-11-02T10:00:00+00:00\",\n  \"found\": true,\n  \"item\": \"graph-1\",\n  \"kind\": \"drill\",\n  \"round\": 1,\n  \"score\": 3\n },\n \"gain\": \"g003\",\n \"stage\": \"offer\",\n \"tool\": \"dotfiles\",\n \"tool_role\": \"the owner's machine setup: shell, git and agent hooks, installed the same way on every machine\"\n}\n",
+        "You are one of three blind judges. You see one career gain record and nothing else.\nYour lens: Check the path: could this kind of tool, through this kind of evidence, plausibly move this stage of a job search or a staff-level career?\nQuestion: would this gain have happened in the same time without this tool?\nAnswer caused (no: the gain needed the tool), helped (it would have happened, but later or weaker), or no (it would have happened anyway, or the evidence does not show the tool's part).\nCite the evidence pointer you relied on exactly as given, or none.\nReply with exactly three lines:\nVERDICT: caused|helped|no\nCITE: <evidence pointer or none>\nREASON: <one sentence>\n\nRecord:\n{\n \"day\": \"2026-11-30\",\n \"evidence\": \"drill:graph-1@2026-11-02T10:00:00+00:00\",\n \"evidence_facts\": {\n  \"at\": \"2026-11-02T10:00:00+00:00\",\n  \"found\": true,\n  \"item\": \"graph-1\",\n  \"kind\": \"drill\",\n  \"round\": 1,\n  \"score\": 3\n },\n \"gain\": \"g003\",\n \"stage\": \"offer\",\n \"tool\": \"dotfiles\",\n \"tool_role\": \"the owner's machine setup: shell, git and agent hooks, installed the same way on every machine\"\n}\n"
+      ],
+      "start": "033051fa14d6a2a5e4fb5830197029637f6150e04dfbc5bf8ee0319e063c59a1"
+    }
+  },
+  "revision": "6c58d7660d6684f7ce342f915bd110d31774dfe4"
+}

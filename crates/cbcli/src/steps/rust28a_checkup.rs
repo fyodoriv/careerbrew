@@ -26,12 +26,12 @@
 //! evidence source to read (see `collect_free`), a corporate role, a
 //! source the refresh cannot read as Python does, a privacy finding or an unfinished scan, an unknown
 //! ladder or level, unreadable goals, a `checkup.json` that is not a map
-//! with a number or null `coverage`, a coverage that sits on a rounding
-//! tie, a venv Python built for another CPU than this binary, a plugin or
-//! terms input `careerbrew_setup::redaction` refuses, a plugin step whose
-//! command is not found, a plugin step to run with a stdout Python would
-//! not decode as UTF-8, a sealed home with no key file, and a clock, zone or data root Python could read
-//! another way.
+//! with a number or null `coverage`, a venv Python built for another CPU
+//! than this binary, a plugin or terms input
+//! `careerbrew_setup::redaction` refuses, a plugin step whose command is
+//! not found, a plugin step to run with a stdout Python would not decode as
+//! UTF-8, a sealed home with no key file, and a clock, zone or data root
+//! Python could read another way.
 //!
 //! Without `--offline` the evidence collect runs too (`checkup.collect_step`,
 //! `evidence.collect`). It is served when there is nothing to read: a
@@ -206,10 +206,10 @@ fn web_row(web: &Path) -> Option<CheckRow> {
     Some(row(label, fix.is_empty(), fix))
 }
 
-/// `f"{x:.0f}"` without a tie, where Python's and Rust's rounding could
-/// be read two ways; None on a tie.
+/// A number to print with `.0`; None when it is not finite. Python and Rust
+/// both format the exact binary value and send a tie to the even digit.
 fn whole(x: f64) -> Option<f64> {
-    if !x.is_finite() || (x.abs().fract() - 0.5).abs() < 1e-9 {
+    if !x.is_finite() {
         return None;
     }
     Some(x)

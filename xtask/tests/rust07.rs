@@ -89,7 +89,10 @@ fn rust_07_binds_every_current_vault_provider_source() {
         for entry in std::fs::read_dir(folder).unwrap() {
             let path = entry.unwrap().path();
             if path.is_dir() {
-                collect(&path, out);
+                // The candidate is built without the crate's own test files.
+                if path.file_name().is_none_or(|name| name != "tests") {
+                    collect(&path, out);
+                }
             } else if path.extension().is_some_and(|ext| ext == "rs")
                 || path.file_name().is_some_and(|name| name == "Cargo.toml")
             {
