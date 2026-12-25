@@ -12,13 +12,18 @@ const NOW: &str = "2026-12-03T09:00:00";
 const TOKEN: &str = "synthetic-token";
 
 fn plain_home(id: &'static str, files: &[(&str, &str)]) -> Home {
-    let mut all = vec![(".plaintext", "")];
-    all.extend_from_slice(files);
-    prepare_setup(&Setup {
+    let home = prepare_setup(&Setup {
         id,
         cli: &[],
-        files: &all,
-    })
+        files: &[(".plaintext", "")],
+    });
+    for (name, body) in files {
+        let path = home.data.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, body).unwrap();
+    }
+    keep(&home);
+    home
 }
 
 fn rejects_without_writing(home: &Home, args: &[&str], code: i32, label: &str) {
