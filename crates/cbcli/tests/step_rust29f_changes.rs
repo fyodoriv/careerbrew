@@ -309,6 +309,29 @@ fn a_work_turn_notes_a_company_change_like_python() {
     }
 }
 
+/// A start turns the watcher on, and its turn serves an active job search.
+#[test]
+fn a_work_turn_with_an_active_job_search_is_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-work-search",
+        cli: &[
+            &["init"],
+            ARGS,
+            &["jobs", "search-start", "--date", "2026-11-02"],
+        ],
+        files: &[PLAIN],
+    });
+    let tasks = h.data.join("work/tasks.yaml");
+    std::fs::create_dir_all(tasks.parent().unwrap()).unwrap();
+    std::fs::write(tasks, TASKS).unwrap();
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "job search");
+}
+
 /// A turn reads no PM email, own `/work` step, transcript source or
 /// `run_pages`, so a home that saved them stays native.
 #[test]
