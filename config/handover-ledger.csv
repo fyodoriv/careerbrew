@@ -764,6 +764,8 @@ checkup,Project sources that an agent reads itself are labeled and do not fail t
 POST /api/session/open,"No browser can open from the web app, so the answer says to run careerbrew open",crates/web/src/server.rs::session,state,done,#2127
 jobs.profession,Run the profession check natively,config/native-routes.txt,normal,done,#2127
 jobs.levels,"A proxy setting that the native client cannot use, a saved pay band or cache file of a shape the app does not write, or a jobs or cache folder it cannot write to, so Python answers before the first request.",crates/cbcli/src/steps/rust19levels.rs::fetch,state,port,#2127
+jobs.levels,"jobs/pay-bands.json is not valid JSON, so correct it with careerbrew data edit jobs/pay-bands.json; nothing was sent.",crates/cbcli/src/steps/rust19levels.rs::fetch,state,refuse,
+jobs.levels,"A saved levels.fyi reply is not valid JSON, so delete the file named below or add --no-cache; nothing was sent.",crates/cbcli/src/steps/rust19levels.rs::fetch,state,refuse,
 work.project.absorb;work.project.source,"The plugin policy does not allow the token store of this connector, so use an allowed store in its token reference.",crates/cbcli/src/steps/rust24.rs::source_token,state,refuse,
 checkup,"The refresh meets a web page that is no GitHub item, a memory source while project memory sync is on, or a connector over plain HTTP, a proxy or an api with a query",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,normal,port,#2194
 *,"A path in HOME, CAREERBREW_HOME or CAREERBREW_KEY_FILE has a doubled or trailing slash, so write it with single slashes.",crates/cbcli/src/routed.rs::plain_path,rare,refuse,

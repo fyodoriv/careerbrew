@@ -13854,12 +13854,13 @@ These are still handed over:
 
 - A redirect to the same address (301, 302 or 303): Python follows it as a GET; native says `levels.fyi answered HTTP <code>` and follows nothing.
 - A network failure other than a name lookup, a refused or reset connection, or a bad certificate: native says `(OSError)`.
-- A proxy the native client cannot use: the command is handed to Python before the token is read.
+- A proxy the native client cannot use: native stops with exit 2 before the token is read. Python ignores `ALL_PROXY` and connects directly.
+- A saved `jobs/pay-bands.json` or cache file that cannot be read, or a `jobs` or `cache` folder that cannot be written: native names it, exits 2 and sends nothing.
 - A company name with vowel signs in a non-Latin script may get a different slug.
 
 ## Plugin command rows the native collect refuses (#2162)
 
-A plugin command row whose `title` is not text, or whose `tags` are not a list, rejects the whole command source.
+A plugin command row whose `title` is not text, or whose `tags` are not a list of text (`[1]`, for one), rejects the whole command source.
 The native collect stores no row of that source, keeps the other sources and counts one source error.
 `careerbrew work collect` prints the reason.
 Python differs: it stops the whole collect on a title that is not text and on tags that are a number, true, false or null, and it reads tags given as text or a map.
