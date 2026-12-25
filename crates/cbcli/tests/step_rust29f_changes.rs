@@ -956,8 +956,11 @@ fn local_model_home(id: &'static str) -> Home {
 /// a home with tasks. One test, because the route has one port.
 #[test]
 fn a_failed_replan_counts_nothing_like_python() {
-    let listener = std::net::TcpListener::bind("127.0.0.1:11434").unwrap();
-    let (_, asked) = model::serve(listener, "200 OK", serde_json::json!({"choices": []}));
+    // Both addresses of `localhost`, so no call reaches a real local model.
+    let [asked, asked6] = ["127.0.0.1:11434", "[::1]:11434"].map(|address| {
+        let listener = std::net::TcpListener::bind(address).unwrap();
+        model::serve(listener, "200 OK", serde_json::json!({"choices": []})).1
+    });
     strict(NOW);
     let h = local_model_home("rust29f-model-fails");
     edit_snapshot(&h, ladder_changed);
@@ -988,7 +991,9 @@ fn a_failed_replan_counts_nothing_like_python() {
         turn.events
     );
     same_turn(&h, "rust29f-work-model-fails");
-    assert!(asked.load(std::sync::atomic::Ordering::SeqCst) > 0);
+    let calls =
+        |count: &std::sync::atomic::AtomicUsize| count.load(std::sync::atomic::Ordering::SeqCst);
+    assert!(calls(&asked) + calls(&asked6) > 0);
 }
 
 /// A re-plan the refresh cannot serve: a folder where the promotion document
