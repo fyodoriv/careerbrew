@@ -126,14 +126,19 @@ fn with_offset(text: &str) -> bool {
     matches!(careerbrew_career::when::parse(&text), Ok((_, Some(_))))
 }
 
-/// Every step of today's saved plan has a title. Of an older plan Python
-/// reads only the task ids.
+/// Every study and gate step of today's saved plan has a title. A task's
+/// title comes from the task list, and of an older plan Python reads only the
+/// task ids.
 fn todays_plan(store: &Store<'_>, root: &Path, today: &str) -> bool {
     let path = root.join(format!("day/plan-{today}.json"));
     let Ok(plan) = store.read_json(&path, Canon::Null, false) else {
         return true;
     };
     when_present(&plan, "schedule", |steps| {
-        each(steps, |step| get(step, "title").is_some_and(is_text))
+        each(steps, |step| {
+            let own_title = matches!(get(step, "task"), Some(Canon::Str(task))
+                if task.starts_with("goal:") || task.starts_with("gate:"));
+            !own_title || get(step, "title").is_some_and(is_text)
+        })
     })
 }

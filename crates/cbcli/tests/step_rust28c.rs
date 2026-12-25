@@ -145,7 +145,7 @@ fn damaged_records_of_the_focus_family_are_refused() {
         (
             "plan-step",
             "day/plan-2026-11-30.json",
-            "{\"schedule\": [{}]}",
+            "{\"schedule\": [{\"task\": \"goal:exercise\"}]}",
         ),
         ("work-folder", "day/work-2026-11-20.json/x", ""),
         ("tasks-folder", "work/tasks.yaml/x", ""),
