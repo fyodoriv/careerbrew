@@ -516,7 +516,7 @@ const HISTORY: Setup = Setup {
     files: &[(".plaintext", ""), ("day/work-history.json", HISTORY_FILE)],
 };
 
-/// Another file `plan.build()` may read (a project list): refused.
+/// A project list `plan.build()` reads changes nothing in the answer.
 const HISTORY_PROJECTS: Setup = Setup {
     id: "history-projects",
     cli: &[],
@@ -527,14 +527,17 @@ const HISTORY_PROJECTS: Setup = Setup {
     ],
 };
 
-/// A `work_steps` setting changes which steps keep their names: refused.
+/// A `work_steps` setting changes which steps keep their names.
 const HISTORY_STEPS: Setup = Setup {
     id: "history-steps",
     cli: &[],
     files: &[
         (".plaintext", ""),
         ("day/work-history.json", HISTORY_FILE),
-        ("settings.yaml", "work_steps: []\n"),
+        (
+            "settings.yaml",
+            "timezone: Etc/UTC\nwork_steps:\n- /alpha\nwork_start: '09:00'\npm_send_via: email\n",
+        ),
     ],
 };
 
@@ -1883,7 +1886,13 @@ fn day_history_matches_python() {
 #[test]
 fn day_history_refuses_what_it_cannot_match() {
     strict(NOW);
-    for setup in [&HISTORY_PROJECTS, &HISTORY_STEPS, &HISTORY_BOOL, &REDACTION] {
+    for setup in [&HISTORY_PROJECTS, &HISTORY_STEPS] {
+        let home = prepare_setup(setup);
+        for args in [&["day", "history"][..], &["day", "history", "--json"]] {
+            assert_same(&home, args, true, "day.history");
+        }
+    }
+    for setup in [&HISTORY_BOOL, &REDACTION] {
         let home = prepare_setup(setup);
         refuses(&home, &["day", "history"], "day.history");
     }

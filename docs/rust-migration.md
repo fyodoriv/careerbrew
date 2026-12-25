@@ -178,6 +178,16 @@ synthetic value for test variables. The bare routes use the parity harness.
 The census runs in the America/New_York time zone on every machine. Most
 users are not in UTC, so a command that runs in Rust only in UTC counts as
 Python (#1278).
+**The used home (#1995).** A fresh home hides hand-overs: a step that
+refuses a home because of one more file looks native there. The fourth home,
+`used`, holds made-up data of every kind the app writes in daily use
+(`crates/cbcli/tests/python_need/used.rs`). Add a file there when the app
+starts to write a new one. `day next`, `day plan`, `day history` and
+`work focus` skip the files that none of them reads (`never_read` in
+`crates/cbcli/src/steps/rust16.rs`). A step must not refuse a home because of
+a file that it does not read.
+`day history` also keeps the names of the steps that `work_steps` declares.
+
 The census measures one invocation per command. A native domain error still
 counts as handled. Exit 64 and an attempted Python launch both count as
 refusals, even when the parent exits successfully. The web count includes

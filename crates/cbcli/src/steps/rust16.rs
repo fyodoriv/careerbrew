@@ -1564,8 +1564,11 @@ fn history_plugins(ctx: &Ctx) -> Option<bool> {
     if !ctx.plugins_present() {
         return Some(false);
     }
-    // Python raises on team settings it cannot read.
-    ctx.team_layers()?;
+    // Python raises on team settings it cannot read, and a team may declare
+    // steps of its own.
+    if ctx.team_layers()?.contains_key("work_steps") {
+        return None;
+    }
     careerbrew_setup::redaction::installed()?
         .iter()
         .all(|plugin| {
@@ -1597,10 +1600,91 @@ fn planner_plugins(ctx: &Ctx) -> Option<bool> {
 
 // ---------- day history ----------
 
-/// True when every data-root file is one `day history` may meet here.
-/// With nothing else, Python's `plan.build()` declares only careerbrew's
-/// own step, raises nothing, and writes only two empty lock files. Python
-/// reads the profile and the terms file only to redact (`say`).
+/// Files the app writes in normal use that `day next`, `day plan`,
+/// `day history` and `work focus` never read (#1995). A home that holds them
+/// stays native.
+pub(super) fn never_read(rel: &str) -> bool {
+    const FOLDERS: &[&str] = &[
+        "backups/",
+        "cache/",
+        "career/",
+        "career-ops/",
+        "changes/",
+        "drafts/",
+        "imports/",
+        "indie/",
+        // Study blocks read these three through their own readers.
+        "jobs/",
+        "prep/",
+        "tutor/",
+        "learn/",
+        "library/",
+        "linkedin/",
+        "logs/",
+        "out/",
+        "peer/",
+        "research/",
+        "work/agents/",
+        "work/live/",
+    ];
+    const FILES: &[&str] = &[
+        "approvals.json",
+        "checkup.json",
+        "field-salt",
+        "machine.yaml",
+        "mail.yaml",
+        "metrics-share.json",
+        "review.jsonl",
+        "telemetry.json",
+        "day/cursors.json",
+        "day/inbox.json",
+        "day/inbox.lock",
+        "day/loops.json",
+        "day/notifications.json",
+        "day/pm-edits.jsonl",
+        "day/pm-resets.json",
+        "day/signal-resets.json",
+        "day/suggestions.jsonl",
+        "day/watch.json",
+        "day/web-token.json",
+        "day/web.json",
+        "day/work-history.json",
+        "work/evidence.jsonl",
+        "work/feed/feed-cycle.json",
+        "work/memory-sync.json",
+        "work/sessions.json",
+        "work/standup-notes.json",
+        "work/standup.json",
+        "work/team.yaml",
+    ];
+    // A day's own record: its plan, log, work day, handoff and PM update.
+    let dated = rel.strip_prefix("day/").is_some_and(|name| {
+        [
+            "plan-",
+            "log-",
+            "work-",
+            "handoff-",
+            "pm-",
+            "sessions-page-",
+        ]
+        .iter()
+        .any(|prefix| name.starts_with(prefix))
+    });
+    // Saved results of a day; a caller that reads today's asks for it first.
+    let results = rel
+        .strip_prefix("day/")
+        .and_then(|name| name.strip_suffix(".jsonl"))
+        .is_some_and(|day| day.len() == 10 && iso_date(day).is_some());
+    dated
+        || results
+        || rel.ends_with(".lock")
+        || FILES.contains(&rel)
+        || FOLDERS.iter().any(|folder| rel.starts_with(folder))
+}
+
+/// True when every data-root file is one `day history` may meet here: the
+/// files it reads, the ones no command here reads, and the planner's records,
+/// which change nothing in its answer.
 fn history_home_ok(root: &Path, dir: &Path, plugins: bool) -> Option<()> {
     for entry in std::fs::read_dir(dir).ok()? {
         let path = entry.ok()?.path();
@@ -1613,20 +1697,24 @@ fn history_home_ok(root: &Path, dir: &Path, plugins: bool) -> Option<()> {
             history_home_ok(root, &path, plugins)?;
             continue;
         }
-        let known = rel.starts_with("logs/")
-            || careerbrew_vault::lock::is_update_lock(&rel)
+        let known = never_read(&rel)
             || matches!(
                 rel.as_str(),
                 ".plaintext"
-                    | "machine.yaml"
                     | "settings.yaml"
                     | "profile.yaml"
                     | "sensitive-terms.txt"
-                    | "day/work-history.json"
-                    | "day/.work-history.json.lock"
-                    | "work/feed/.lock"
+                    | "goals.yaml"
+                    | "metrics.jsonl"
+                    | "day/calendars.yaml"
+                    | "work/connectors.yaml"
+                    | "work/feed/events.jsonl"
+                    | "work/feed/originals.jsonl"
+                    | "work/outlook-auth.json"
+                    | "work/projects.yaml"
+                    | "work/sources.yaml"
+                    | "work/tasks.yaml"
             )
-            || (rel.starts_with("day/.pm-sent-") && rel.ends_with(".lock"))
             || super::rust15::initial_list_ok(root, &rel)
             || (plugins && plugin_file(&rel));
         if !known {
@@ -1709,15 +1797,28 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let root = ctx.root.as_path();
     let settings = pin_clock(root)?;
-    // The command reads no setting but the zone; `init`'s own keys change nothing.
-    let init = |key: &str| matches!(key, "ladder" | "target_level" | "backup_targets");
-    if settings
-        .as_object()
-        .is_some_and(|map| map.keys().any(|key| key != "timezone" && !init(key)))
-        || !super::rust15::init_settings_ok(&settings)
+    // The command reads the zone and the declared work steps. No other
+    // setting changes its answer.
+    if !(settings.is_object() || settings.is_null()) || !super::rust15::init_settings_ok(&settings)
     {
         return None;
     }
+    // A step the `work_steps` setting declares keeps its name. Python raises
+    // on a list it cannot read, so this hands that over.
+    let configured = settings
+        .get("work_steps")
+        .cloned()
+        .unwrap_or_else(|| serde_json::Value::Array(Vec::new()));
+    let timeout = settings
+        .get("work_step_timeout")
+        .and_then(serde_json::Value::as_i64)
+        .unwrap_or(30);
+    let declared: Vec<String> =
+        careerbrew_workday::steps::declared(root, &configured, &[], timeout)
+            .ok()?
+            .iter()
+            .map(|step| step.get("step")?.as_str().map(str::to_owned))
+            .collect::<Option<_>>()?;
     history_home_ok(root, root, history_plugins(ctx)?)?;
     if root.join("machine.yaml").exists() {
         super::rust14::read_yaml(root, "machine.yaml")?;
@@ -1791,15 +1892,15 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         day_rows.push((day, entries.len(), counts, took));
     }
-    // `timing.labels` with only careerbrew's own step declared: every other
-    // name becomes `other step <n>`, numbered in name order.
+    // `timing.labels`: a declared step keeps its name; every other one
+    // becomes `other step <n>`, numbered in name order.
     let mut names: Vec<&str> = per.iter().map(|p| p.name.as_str()).collect();
     names.sort_unstable();
     let mut n = 0;
     let labels: Vec<(&str, String)> = names
         .iter()
         .map(|name| {
-            if show || *name == "/careerbrew" {
+            if show || declared.iter().any(|step| step == name) {
                 (*name, (*name).to_owned())
             } else {
                 n += 1;
@@ -3733,15 +3834,12 @@ fn planner_home(root: &Path, dir: &Path, plan: &str, extra: &dyn Fn(&str) -> boo
             planner_home(root, &path, plan, extra)?;
             continue;
         }
-        let known = rel.starts_with("logs/")
-            || careerbrew_vault::lock::is_update_lock(&rel)
+        let known = never_read(&rel)
             || rel == ".plaintext"
             || rel == "settings.yaml"
             || rel == "profile.yaml"
             || rel == "sensitive-terms.txt"
             || rel == plan
-            // Earlier run pages are output: the planner reads none.
-            || rel.starts_with("out/reports/")
             || super::rust15::initial_list_ok(root, &rel)
             || (kind.is_file() && extra(&rel));
         if !known {
@@ -3995,6 +4093,8 @@ fn has_planner_inputs(ctx: &Ctx) -> bool {
     ctx.root.join("work/tasks.yaml").exists()
         || has_outlook(ctx)
         || ctx.root.join("work/feed/events.jsonl").exists()
+        // Finished tasks' ratios set the plan's estimate factor.
+        || ctx.root.join("metrics.jsonl").exists()
         || ctx.root.join(careerbrew_day::loader::GOALS).exists()
         || ctx.root.join(careerbrew_day::loader::PROJECTS).exists()
         || (ctx.root.join(careerbrew_day::meetings::FILE).exists()
