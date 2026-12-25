@@ -69,7 +69,21 @@ fn owner_switch_alone_does_not_authorize_writes() {
         Some(1)
     );
     fs::remove_file(&marker).unwrap();
+    // A marker with content is some other file, not the fixture's mark.
+    fs::write(&marker, "unrelated").unwrap();
+    let got = common::observe_current(&home, args, &Side::Native);
+    assert_eq!(got.code, Some(1), "marker with content");
+    assert!(got.stdout.contains("only you set goals"));
     common::mark_test_owner(&home.data);
+    // A home that is a symlink stays unmarked, beside an empty marker.
+    let real = home.data.with_file_name("real-data");
+    fs::rename(&home.data, &real).unwrap();
+    std::os::unix::fs::symlink(&real, &home.data).unwrap();
+    let got = common::observe_current(&home, args, &Side::Native);
+    assert_eq!(got.code, Some(1), "symlinked home");
+    assert!(got.stdout.contains("only you set goals"));
+    fs::remove_file(&home.data).unwrap();
+    fs::rename(&real, &home.data).unwrap();
     // The marked home takes the edit: the refusals above come from the gate.
     let edited = common::observe_current(&home, args, &Side::Native);
     assert_eq!(edited.code, Some(0));

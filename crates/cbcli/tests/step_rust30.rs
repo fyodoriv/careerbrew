@@ -110,6 +110,17 @@ fn one_idea_a_day_waits_in_the_inbox_and_the_day_keeps_counts() {
     );
 }
 
+#[test]
+fn an_unreadable_plan_of_yesterday_stops_the_report() {
+    let odd = ("day/plan-2026-11-19.json", "{\"schedule\": 5}");
+    let home = home(
+        "growth-odd-plan",
+        Box::leak(Box::new([CORPORATE, GOAL, DUE, odd])),
+    );
+    let got = observe_current(&home, &["work", "growth", "--json"], &Side::Native);
+    assert_eq!(got.code, Some(1), "{}", got.stdout);
+}
+
 /// Every growth key the work-day skill and `/work` name is in the real report.
 #[test]
 fn the_keys_the_agent_docs_name_are_in_the_report() {
@@ -172,6 +183,22 @@ fn a_task_due_soon_stays_first_and_one_order_is_printed() {
     // Only ids of the list given; an empty list says no task is open.
     has(&given("[\"t002\"]"), &["\"order\": [{\"id\": \"t002\"}]"]);
     has(&given("[]"), &["\"order\": []"]);
+}
+
+/// Yesterday's unfinished task goes first, as the day plan orders the tasks.
+#[test]
+fn a_carried_task_comes_first_in_the_order() {
+    let carried = (
+        "day/plan-2026-11-19.json",
+        "{\"schedule\": [{\"task\": \"t002\"}]}",
+    );
+    let home = home(
+        "growth-carry",
+        Box::leak(Box::new([CORPORATE, GOAL, DUE, carried])),
+    );
+    let got = report(&home);
+    assert_eq!(got["order"][0]["id"], "t002", "{got}");
+    assert_eq!(got["order"][1]["id"], "t001", "{got}");
 }
 
 const PRIVATE_GOAL: (&str, &str) = (

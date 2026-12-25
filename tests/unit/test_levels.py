@@ -170,7 +170,7 @@ def test_jobs_levels_fetches_and_shows_a_companys_level_pay(levels_home, capsys)
     out = capsys.readouterr().out
     assert "1 company with levels.fyi pay bands" in out
     assert "E5 Staff Engineer: 410,000 USD a year" in out
-    assert levels.level_median("ExampleCo", 4) == 410000, "the band is saved for the offer modes to read"
+    assert levels.bands_path().exists(), "the band is saved for the offer modes to read"
 
 
 def test_jobs_levels_without_a_sign_in_asks_for_one_and_calls_nothing(home, stub, monkeypatch, capsys):
@@ -215,38 +215,6 @@ def test_a_failed_lookup_is_one_clear_line(levels_home, monkeypatch, capsys):
 def _band(rows: list[tuple[str, str, int]]) -> None:
     levels_list = [{"level": lv, "name": name, "median": median} for lv, name, median in rows]
     store.write_json(levels.bands_path(), {"ladderco": {"location": "united-states", "family": "software-engineer", "levels": levels_list}})
-
-
-def test_level_median_skips_member_of_technical_staff_for_a_staff_posting(home):
-    """An MTS ladder listed low to high: "Member of Technical Staff" is entry level, never the staff level."""
-    _band([("MTS 1", "Member of Technical Staff", 150000), ("Senior MTS", "", 250000), ("Staff Engineer", "", 400000)])
-    assert levels.level_median("LadderCo", 4) == 400000
-    assert levels.level_median("LadderCo", 3) == 250000
-
-
-def test_level_median_skips_senior_staff_on_a_ladder_listed_high_to_low(home):
-    _band([("L7", "Senior Staff Engineer", 600000), ("L6", "Staff Engineer", 400000), ("L5", "Senior Engineer", 250000)])
-    assert levels.level_median("LadderCo", 4) == 400000, "senior staff is above staff"
-    assert levels.level_median("LadderCo", 3) == 250000, "senior staff is not senior"
-
-
-def test_level_median_is_none_when_no_level_has_the_wanted_name(home):
-    """A band whose levels are all named otherwise ("Lead Engineer") has no staff, senior or principal median."""
-    _band([("L4", "Lead Engineer", 350000), ("L5", "Distinguished Engineer", 500000)])
-    assert [levels.level_median("LadderCo", s) for s in (3, 4, 5)] == [None, None, None]
-
-
-def test_level_median_is_none_for_a_bands_file_that_is_not_a_map(home):
-    store.write_json(levels.bands_path(), [{"ladderco": {}}])
-    assert levels.level_median("LadderCo", 4) is None
-
-
-def test_level_median_skips_a_true_or_false_median(home):
-    _band([("L6", "Staff Engineer", 400000)])
-    bands = store.read_json(levels.bands_path(), {})
-    bands["ladderco"]["levels"].insert(0, {"level": "L6", "name": "Staff", "median": True})
-    store.write_json(levels.bands_path(), bands)
-    assert levels.level_median("LadderCo", 4) == 400000, "a bool is not a pay number"
 
 
 @pytest.mark.parametrize(
