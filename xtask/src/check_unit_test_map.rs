@@ -1,9 +1,10 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::path::Path;
 use std::process::{Command, ExitCode};
 
 const MAP: &str = "docs/plans/unit-test-map.csv";
+const PROOFS: &str = "docs/plans/unit-test-proofs.csv";
 
 pub fn command() -> ExitCode {
     match check(Path::new(".")) {
@@ -26,12 +27,16 @@ fn check(root: &Path) -> Result<usize, Box<dyn Error>> {
     }
 
     let mut rows = BTreeSet::new();
+    let mut covered = BTreeSet::new();
     let mut findings = Vec::new();
     for row in csv.records() {
         let row = row?;
         let file = &row[0];
         if !rows.insert(file.to_owned()) {
             findings.push(format!("{file} has a duplicate row"));
+        }
+        if &row[1] == "covered" {
+            covered.insert(file.to_owned());
         }
         match (&row[1], row[2].is_empty(), row[3].is_empty()) {
             ("covered" | "partly", false, false) | ("gap" | "gone", true, false) => {}
@@ -44,11 +49,110 @@ fn check(root: &Path) -> Result<usize, Box<dyn Error>> {
     for file in rows.difference(&files) {
         findings.push(format!("{file} is not a Python file under tests/unit"));
     }
+    check_proofs(root, &files, &covered, &mut findings)?;
     if findings.is_empty() {
         Ok(files.len())
     } else {
         Err(findings.join("\n").into())
     }
+}
+
+/// A `covered` row lets the Python file go, so each of its test functions
+/// needs a line that names a Rust test.
+fn check_proofs(
+    root: &Path,
+    files: &BTreeSet<String>,
+    covered: &BTreeSet<String>,
+    findings: &mut Vec<String>,
+) -> Result<(), Box<dyn Error>> {
+    let mut csv = csv::Reader::from_path(root.join(PROOFS))?;
+    if *csv.headers()? != ["file", "function", "rust_test"][..] {
+        return Err(format!("{PROOFS} must have the header file,function,rust_test").into());
+    }
+    let mut functions = BTreeMap::new();
+    for file in files {
+        let source = std::fs::read_to_string(root.join(file))?;
+        functions.insert(file.as_str(), python_tests(&source));
+    }
+    let mut proven = BTreeSet::new();
+    for line in csv.records() {
+        let line = line?;
+        let (file, function, rust_test) = (&line[0], &line[1], &line[2]);
+        if functions
+            .get(file)
+            .is_none_or(|all| !all.contains(function))
+        {
+            findings.push(format!("{PROOFS}: {file} has no test function {function}"));
+        }
+        if !rust_test_exists(root, rust_test) {
+            findings.push(format!("{PROOFS}: no Rust test {rust_test}"));
+        }
+        proven.insert((file.to_owned(), function.to_owned()));
+    }
+    for file in covered {
+        for function in functions.get(file.as_str()).into_iter().flatten() {
+            if !proven.contains(&(file.clone(), function.clone())) {
+                findings.push(format!(
+                    "{file} is covered, but {function} has no line in {PROOFS}"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The test functions of a Python file. A method is `Class.name`, so that two
+/// classes cannot share one proof.
+fn python_tests(source: &str) -> BTreeSet<String> {
+    let mut class = None;
+    let mut tests = BTreeSet::new();
+    for line in source.lines() {
+        let code = line.trim_start();
+        if let Some(rest) = line.strip_prefix("class ") {
+            class = Some(identifier(rest));
+        } else if line.starts_with("def ") || line.starts_with("async def ") {
+            class = None;
+        }
+        let code = code.strip_prefix("async ").unwrap_or(code);
+        let Some(name) = code.strip_prefix("def ").map(identifier) else {
+            continue;
+        };
+        if name.starts_with("test_") {
+            match class {
+                Some(class) if line.starts_with(' ') => tests.insert(format!("{class}.{name}")),
+                _ => tests.insert(name.to_owned()),
+            };
+        }
+    }
+    tests
+}
+
+fn identifier(text: &str) -> &str {
+    let end = text.find(|c: char| !(c.is_alphanumeric() || c == '_'));
+    &text[..end.unwrap_or(text.len())]
+}
+
+/// `path.rs::name`, where `name` is a function with a test attribute.
+fn rust_test_exists(root: &Path, rust_test: &str) -> bool {
+    let Some((path, name)) = rust_test.split_once(".rs::") else {
+        return false;
+    };
+    let Ok(source) = std::fs::read_to_string(root.join(format!("{path}.rs"))) else {
+        return false;
+    };
+    let mut test = false;
+    for line in source.lines().map(str::trim) {
+        if line.starts_with("#[") {
+            test |= line == "#[test]" || line.starts_with("#[tokio::test");
+        } else if !(line.is_empty() || line.starts_with("//")) {
+            let function = line.strip_prefix("async ").unwrap_or(line);
+            if test && function.strip_prefix("fn ").map(identifier) == Some(name) {
+                return true;
+            }
+            test = false;
+        }
+    }
+    false
 }
 
 fn indexed_python_files(root: &Path) -> Result<BTreeSet<String>, Box<dyn Error>> {
@@ -96,6 +200,7 @@ mod tests {
         let header = "file,verdict,rust_test,missing\n";
         let valid = "tests/unit/nested/test_a.py,covered,crate/tests.rs::test_a,\"Both reject a blank input, even with spaces.\"\n";
         fs::write(root.join(MAP), format!("{header}{valid}")).unwrap();
+        fs::write(root.join(PROOFS), "file,function,rust_test\n").unwrap();
         assert_eq!(check(root).unwrap(), 1);
 
         fs::write(root.join("tests/unit/test_scratch.py"), "").unwrap();
@@ -113,5 +218,53 @@ mod tests {
             errors.contains("test_old.py is not a Python file"),
             "{errors}"
         );
+    }
+
+    #[test]
+    fn a_covered_row_needs_a_real_proof_for_each_function() {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fixture.path();
+        git(root, &["init", "-q"]);
+        fs::create_dir_all(root.join("tests/unit")).unwrap();
+        fs::create_dir_all(root.join("docs/plans")).unwrap();
+        fs::create_dir_all(root.join("crates")).unwrap();
+        fs::write(
+            root.join("tests/unit/test_a.py"),
+            "def test_one():\n    pass\n\nclass TestB:\n    async def test_two(self):\n        pass\n",
+        )
+        .unwrap();
+        fs::write(
+            root.join("crates/a.rs"),
+            "#[test]\n// why\nfn proves() {}\n\nfn helper() {}\n",
+        )
+        .unwrap();
+        git(root, &["add", "--", "tests/unit/test_a.py"]);
+        fs::write(
+            root.join(MAP),
+            "file,verdict,rust_test,missing\ntests/unit/test_a.py,covered,crates/a.rs::proves,Both.\n",
+        )
+        .unwrap();
+        let one = "tests/unit/test_a.py,test_one,crates/a.rs::proves\n";
+        let two = "tests/unit/test_a.py,TestB.test_two,crates/a.rs::proves\n";
+        let proofs = |lines: &str| {
+            let text = format!("file,function,rust_test\n{lines}");
+            fs::write(root.join(PROOFS), text).unwrap();
+            check(root).map_err(|error| error.to_string())
+        };
+        assert_eq!(proofs(&format!("{one}{two}")), Ok(1));
+
+        let error = proofs(one).unwrap_err();
+        assert!(error.contains("TestB.test_two has no line"), "{error}");
+
+        let helper = "tests/unit/test_a.py,test_one,crates/a.rs::helper\n";
+        let error = proofs(&format!("{helper}{two}")).unwrap_err();
+        assert!(
+            error.contains("no Rust test crates/a.rs::helper"),
+            "{error}"
+        );
+
+        let stale = "tests/unit/test_a.py,test_gone,crates/a.rs::proves\n";
+        let error = proofs(&format!("{one}{two}{stale}")).unwrap_err();
+        assert!(error.contains("has no test function test_gone"), "{error}");
     }
 }
