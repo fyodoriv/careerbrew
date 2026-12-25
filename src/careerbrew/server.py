@@ -195,6 +195,12 @@ def growth_view() -> dict[str, Any]:
     return growth.summary(show=True)
 
 
+def checks_view() -> Any:
+    from .work import growth
+
+    return json.loads(growth.native("list", "--json", show=True, command=("work", "check"), raw=True))
+
+
 def goals_view() -> dict[str, Any]:
     from . import goals
 
@@ -904,6 +910,7 @@ def view(url: SplitResult, cache: ResponseCache | None = None) -> Any:
         "/api/time-saved": time_saved_view,
         "/api/promises": promises_view,
         "/api/indie": indie_view,
+        "/api/checks": checks_view,
     }
     if url.path == "/api/week":
         return week(_query_int(q.get("days", ["7"])[0]))

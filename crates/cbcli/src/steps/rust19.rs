@@ -721,6 +721,8 @@ fn jobs_interview_gaps(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
         for (company, want) in rows.into_iter().take(keep) {
             tiered.push(("unplanned", company, careerbrew_reports::py_repr(want)));
         }
+    } else {
+        args.accept(&["top"]); // It limits the empty-plan reports only.
     }
     let cs = companies(io)?;
     let mut seen: Vec<String> = Vec::new();

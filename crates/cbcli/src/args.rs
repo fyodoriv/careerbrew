@@ -11,7 +11,9 @@ use crate::registry::{Json, Registry};
 use std::collections::BTreeMap;
 
 mod measurement;
+mod unread;
 pub(crate) use measurement::accepts_measurement;
+pub(crate) use unread::unread;
 
 /// One parsed value. A flag that was not given holds its registry default
 /// (`Missing` when there is none), as argparse's namespace does.
@@ -29,12 +31,26 @@ pub enum Value {
 /// The parsed arguments of one command, by argparse destination name.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Parsed {
-    pub values: BTreeMap<String, Value>,
+    // Private: `get` is the only way to read, so every read is seen.
+    values: BTreeMap<String, Value>,
+    /// The arguments the user typed, by destination name.
+    supplied: BTreeMap<String, unread::Supplied>,
+    read: unread::Reads,
 }
 
 impl Parsed {
     pub fn get(&self, name: &str) -> &Value {
+        self.read.mark(name);
         self.values.get(name).unwrap_or(&Value::Missing)
+    }
+
+    /// Say that this return does not need these arguments, so the unread
+    /// check (`unread`) passes them. Call it at that return only: the other
+    /// paths stay checked.
+    pub fn accept(&self, names: &[&str]) {
+        for name in names {
+            self.read.mark(name);
+        }
     }
 
     /// True for a given `--flag`.
@@ -501,11 +517,21 @@ pub(crate) fn parse_command(
         words.extend(tail.iter().map(String::as_str));
     }
     let mut words = words.into_iter();
+    let mut supplied = BTreeMap::new();
+    for spec in &specs {
+        if let Some(flag) = spec.flag.filter(|flag| given.contains(flag)) {
+            let option = unread::Supplied::option(flag, spec.kind == "flag");
+            supplied.insert(spec.name.to_owned(), option);
+        }
+    }
     for spec in &positionals {
         if spec.many {
             let rest: Vec<String> = words.by_ref().map(str::to_owned).collect();
             for word in &rest {
                 value_of(spec, word)?;
+            }
+            if !rest.is_empty() {
+                supplied.insert(spec.name.to_owned(), unread::Supplied::word(spec.name));
             }
             values.insert(spec.name.to_owned(), Value::List(rest));
         } else if let Some(word) = words.next() {
@@ -528,6 +554,7 @@ pub(crate) fn parse_command(
                 }
                 return bad_value(spec, spec.name, word).map(Err);
             };
+            supplied.insert(spec.name.to_owned(), unread::Supplied::word(spec.name));
             values.insert(spec.name.to_owned(), value);
         }
     }
@@ -606,7 +633,11 @@ pub(crate) fn parse_command(
         Some(message) => Some(Err(message)),
         None if !extras.is_empty() && !tail.is_empty() => None,
         None if !extras.is_empty() => Some(Err(format!("{UNRECOGNIZED}{}", extras.join(" ")))),
-        None => Some(Ok(Parsed { values })),
+        None => Some(Ok(Parsed {
+            values,
+            supplied,
+            read: Default::default(),
+        })),
     }
 }
 

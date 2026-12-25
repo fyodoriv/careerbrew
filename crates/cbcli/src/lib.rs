@@ -59,11 +59,12 @@ fn unsupported(args: &[String], reg: &registry::Registry) -> Outcome {
 
 /// The groups whose subcommand argparse stores as `action`; the rest say
 /// `sub`.
-const ACTION_GROUPS: [&str; 16] = [
+const ACTION_GROUPS: [&str; 17] = [
     "settings",
     "config",
     "learn replay",
     "learn tour",
+    "work check",
     "work project",
     "work priority",
     "work feed",

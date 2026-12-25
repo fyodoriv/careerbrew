@@ -104,6 +104,7 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name != "cards.public-check" {
         let group = name.split_once('.')?.0;
         if let Some(message) = careerbrew_setup::machine::guard_decision(group, &files.role()?) {
+            args.accept(&["check"]); // The role refuses the command.
             return ctx.python_error(name, "roleerror", &message);
         }
     }
@@ -2305,6 +2306,7 @@ fn import_notion(args: &Parsed, files: &Files, ctx: &Ctx) -> Option<Outcome> {
     let manifest = std::fs::symlink_metadata(folder.join("manifest.json"));
     if manifest.is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound) {
         let name = folder.file_name()?.to_str()?;
+        args.accept(&["check"]); // There is nothing to check or import.
         return ctx.python_error(
             "import.notion",
             "importerror_",

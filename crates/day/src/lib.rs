@@ -30,6 +30,7 @@ pub mod results;
 pub mod signals;
 pub mod standup;
 pub mod synthetic;
+pub mod token_use;
 pub mod watch;
 
 use careerbrew_career::py;
