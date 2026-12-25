@@ -1322,15 +1322,22 @@ fn goals_ok(goals: &Canon, falsy: &dyn Fn(&Canon) -> bool) -> bool {
 }
 
 /// The answer of a day command when a saved file would stop Python: one line
-/// that names the file, before the first write.
-pub(super) fn day_input_stop(ctx: &Ctx, day: &str, command: DayCommand) -> Option<Outcome> {
+/// that names the file, before the first write. `Some(None)` goes on, and
+/// `None` hands over: Python may not read that file.
+pub(super) fn day_input_stop(ctx: &Ctx, day: &str, command: DayCommand) -> Option<Option<Outcome>> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
-    let rel = inputs::python_stops_on(&vault.store(), &ctx.root, day, command)?;
+    let store = vault.store();
+    let Some(rel) = inputs::python_stops_on(&store, &ctx.root, day, command) else {
+        return Some(None);
+    };
+    if inputs::python_may_skip(&store, &ctx.root, day, &rel, command) {
+        return None;
+    }
     let story = match command {
         DayCommand::Log | DayCommand::End => "US-59",
         _ => "US-24",
     };
-    Some(super::rust16::fail(&unread_input(&rel), story))
+    Some(Some(super::rust16::fail(&unread_input(&rel), story)))
 }
 
 fn unread_input(rel: &str) -> String {
@@ -2333,6 +2340,9 @@ pub(super) fn rebuild_log(
         ));
     }
     if let Some(rel) = inputs::python_stops_on(&context.store(), &ctx.root, &day, DayCommand::Log) {
+        if inputs::python_may_skip(&context.store(), &ctx.root, &day, &rel, DayCommand::Log) {
+            return None;
+        }
         let line = format!("error: {} (breaks US-59)", unread_input(&rel));
         return Some((super::say_text(&line, terms), false));
     }

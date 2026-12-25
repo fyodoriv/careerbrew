@@ -4107,7 +4107,7 @@ fn day_next(ctx: &Ctx) -> Option<Outcome> {
         Some(true) => super::rust28c::DayCommand::NextAfterHours,
         _ => super::rust28c::DayCommand::Next,
     };
-    if let Some(stop) = super::rust28c::day_input_stop(ctx, &today.to_string(), command) {
+    if let Some(stop) = super::rust28c::day_input_stop(ctx, &today.to_string(), command)? {
         return Some(stop);
     }
     if command == super::rust28c::DayCommand::NextAfterHours
@@ -4168,7 +4168,7 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         None => super::rust18::py_now(ctx)?.date_naive().to_string(),
     };
     let command = super::rust28c::DayCommand::Plan;
-    if let Some(stop) = super::rust28c::day_input_stop(ctx, &day, command) {
+    if let Some(stop) = super::rust28c::day_input_stop(ctx, &day, command)? {
         return Some(stop);
     }
     if has_planner_inputs(ctx) {

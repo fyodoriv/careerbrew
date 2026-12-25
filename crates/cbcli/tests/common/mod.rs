@@ -335,27 +335,35 @@ pub fn assert_stopped_unwritten(home: &Home, args: &[&str], label: &str) {
     assert_unwritten(home, args, 2, label);
 }
 
-/// The native binary stops `args` with `code` and a line that names the file.
-/// It logs its own events and changes nothing else.
+/// Python fails on `args`. The native binary stops with `code` and a line that
+/// names `rel`. Both leave the same data files; each logs its own events.
+/// `day end` writes its handoff and work records before it fails in Python;
+/// the native stop comes before them.
 #[allow(dead_code)]
-pub fn assert_stopped_on_a_file(home: &Home, args: &[&str], code: i32, label: &str) {
-    let data = || {
-        let mut rows = Vec::new();
-        walk(&home.data, &home.data, &mut rows);
-        rows.retain(|row| !row.starts_with("logs/") && !row.starts_with("day/inbox.lock 0 "));
+pub fn assert_stopped_on_a_file(home: &Home, args: &[&str], code: i32, rel: &str, label: &str) {
+    let ending = args == ["day", "end"];
+    let data = |mut rows: Vec<String>| {
+        rows.retain(|row| !row.starts_with("logs/") && !row.contains(".lock "));
+        rows.retain(|row| {
+            !ending || !(row.starts_with("day/handoff-") || row.starts_with("day/work-"))
+        });
         rows.sort();
         rows
     };
-    restore(home);
-    let before = data();
+    let python = observe(home, args, &Side::Python);
+    assert_ne!(python.code, Some(0), "{label}: {args:?}: Python reads it");
     let direct = observe(home, args, &Side::Native);
     assert_eq!(direct.code, Some(code), "{label}: {args:?}");
     assert!(
-        direct.stdout.contains("from a good backup"),
+        direct.stdout.contains(&format!("cannot read {rel};")),
         "{label}: {args:?}: {}",
         direct.stdout
     );
-    assert_eq!(data(), before, "{label}: {args:?} wrote");
+    assert_eq!(
+        data(direct.files),
+        data(python.files),
+        "{label}: {args:?} wrote"
+    );
 }
 
 #[allow(dead_code)]

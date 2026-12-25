@@ -569,6 +569,18 @@ fn day_commands_name_a_file_python_stops_on() {
             "{\"title\": \"a\", \"tags\": [\"design\"], \"at\": \"2026-11-29\"}\n",
             DAY,
         ),
+        (
+            "stop-note-tag-map",
+            "work/evidence.jsonl",
+            "{\"title\": \"a\", \"tags\": [{}]}\n",
+            DAY,
+        ),
+        (
+            "stop-note-tag-list",
+            "work/evidence.jsonl",
+            "{\"title\": \"a\", \"tags\": [[\"x\"]]}\n",
+            DAY,
+        ),
         ("stop-tasks-text", "work/tasks.yaml", "tasks: soon\n", DAY),
         ("stop-tasks-yaml", "work/tasks.yaml", "tasks: [\n", DAY),
         (
@@ -611,7 +623,7 @@ fn day_commands_name_a_file_python_stops_on() {
         for command in commands {
             let args = ["day", command];
             let code = if *command == "log" { 1 } else { 2 };
-            assert_stopped_on_a_file(&home, &args, code, id);
+            assert_stopped_on_a_file(&home, &args, code, rel, id);
         }
     }
 }
@@ -653,6 +665,47 @@ fn day_commands_read_odd_files_as_python_does() {
     }
 }
 
+/// Python answers without reading the damaged file, so the command goes to it:
+/// a ladder or level that is unknown, and `day next` in a meeting.
+fn day_commands_leave_to_python_what_it_may_not_read() {
+    strict("2026-11-30T10:00:00");
+    for (id, rel, text) in [
+        ("unrated-goal", "goals.yaml", "long_term: [text]\n"),
+        ("unrated-note", "work/evidence.jsonl", "{\"tags\": [{}]}\n"),
+    ] {
+        for level in ["target_level: nope\n", "ladder: nope\n"] {
+            let settings = format!("timezone: Etc/UTC\n{level}");
+            let home = prepare_setup(&Setup {
+                id,
+                cli: &[],
+                files: Box::leak(Box::new([
+                    (".plaintext", ""),
+                    ("settings.yaml", Box::leak(settings.into_boxed_str())),
+                    (rel, text),
+                ])),
+            });
+            for command in ["next", "plan"] {
+                assert!(!assert_same(&home, &["day", command], false, id));
+            }
+        }
+    }
+    let home = day_home(
+        "meeting-next",
+        "day/calendars.yaml",
+        "calendars: [{kind: ics, path: ~/sample.ics}]\n",
+    );
+    let snap = home._dir.path().join("snap");
+    std::fs::write(snap.join("data/work/evidence.jsonl"), "{\"tags\": [{}]}\n").unwrap();
+    std::fs::write(
+        snap.join("home/sample.ics"),
+        "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:synthetic\nBEGIN:VEVENT\nUID:m1\n\
+         DTSTART:20261130T093000Z\nDTEND:20261130T103000Z\nSUMMARY:Synthetic sync\n\
+         END:VEVENT\nEND:VCALENDAR\n",
+    )
+    .unwrap();
+    assert!(!assert_same(&home, &["day", "next"], false, "meeting"));
+}
+
 /// `day start` and `day run`: a search start that is no date counts as none,
 /// an empty queue holds no goal, and any other queue that is not a list stops.
 fn day_start_and_run_read_the_search_and_the_queue_as_python_does() {
@@ -677,7 +730,7 @@ fn day_start_and_run_read_the_search_and_the_queue_as_python_does() {
     ] {
         let home = day_home(id, "goals.yaml", text);
         for command in ["run", "start"] {
-            assert_stopped_on_a_file(&home, &["day", command], 2, id);
+            assert_stopped_on_a_file(&home, &["day", command], 2, "goals.yaml", id);
         }
     }
 }
@@ -686,6 +739,7 @@ fn day_start_and_run_read_the_search_and_the_queue_as_python_does() {
 fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
     day_commands_name_a_file_python_stops_on();
     day_commands_read_odd_files_as_python_does();
+    day_commands_leave_to_python_what_it_may_not_read();
     day_start_and_run_read_the_search_and_the_queue_as_python_does();
     the_used_home_is_served();
     unreadable_session_records_are_refused();

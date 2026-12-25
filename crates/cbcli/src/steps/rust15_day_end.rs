@@ -417,7 +417,7 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
         // `local_now` cannot read the pin `day end` may have set; `wall` can.
         let day = crate::steps::rust28c::wall_day(wall);
         let command = crate::steps::rust28c::DayCommand::End;
-        if let Some(stop) = crate::steps::rust28c::day_input_stop(ctx, &day, command) {
+        if let Some(stop) = crate::steps::rust28c::day_input_stop(ctx, &day, command)? {
             return Some(stop);
         }
         crate::steps::rust28c::day_locks_open(root, &day)?;

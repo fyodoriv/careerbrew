@@ -13780,8 +13780,11 @@ A search start that is not a date counts as no start, as in Python.
 
 Where native differs from Python:
 
-- In a meeting, or just before one, Python `day next` answers without reading the evidence, task, goal or plan file.
-  Native stops on a damaged one.
+- `day end` writes its handoff and work records before Python fails; native stops before them.
+  Python exits 1 or 2; native exits 2 (`day log`: 1).
+- `day next` on a day with a meeting goes to Python when the damaged file is not the project file.
+  Python may not read it there.
+- With an unknown ladder or level, a damaged note or `long_term` goes to Python, which does not read them then.
 - Outside work hours, with a damaged file and a project file, `day next` still goes to Python.
 - Some files that Python reads still go to Python, so two rows of `config/handover-ledger.csv` stay open:
   a damaged file that the command does not read, an inbox with items, an empty list as the goals or projects file, a plan step without a title, and a check list that cannot be read at `day end`.

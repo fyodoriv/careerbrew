@@ -5,6 +5,7 @@
 //! Only the shape of a record is checked here. A file that cannot be read or
 //! parsed stays with the code that reads it, which has its own answer.
 
+use careerbrew_day::loader::DayPlan;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::json_yaml;
 use careerbrew_vault::store::Store;
@@ -332,6 +333,70 @@ pub(in crate::steps) fn python_stops_on(
     None
 }
 
+/// Python makes a set of a note's tags, so a list or a mapping inside a list
+/// stops it.
+fn hashable_tags(tags: &Canon) -> bool {
+    match tags {
+        Canon::List(tags) => tags
+            .iter()
+            .all(|tag| !matches!(tag, Canon::List(_) | Canon::Map(_))),
+        other => matches!(other, Canon::Str(_) | Canon::Map(_)),
+    }
+}
+
+/// True when Python may answer without reading the damaged `rel`. The command
+/// then goes to Python.
+pub(in crate::steps) fn python_may_skip(
+    store: &Store<'_>,
+    root: &Path,
+    day: &str,
+    rel: &str,
+    command: DayCommand,
+) -> bool {
+    // In or just before a meeting, `day next` reads only the projects.
+    if command == DayCommand::Next && rel != "work/projects.yaml" && meets_on(store, root, day) {
+        return true;
+    }
+    // Python reads notes and `long_term` to rate the ladder, and drops the
+    // error of a ladder or level that is unknown before it reads them.
+    let rated_only = match rel {
+        "work/evidence.jsonl" => true,
+        "goals.yaml" => saved(store, root, rel)
+            .flatten()
+            .is_some_and(|goals| goals_queue_reads(&goals)),
+        _ => false,
+    };
+    rated_only && !ladder_known(root)
+}
+
+/// The day has a meeting, or a calendar that only Python reads.
+fn meets_on(store: &Store<'_>, root: &Path, day: &str) -> bool {
+    let Ok(date) = day.parse::<chrono::NaiveDate>() else {
+        return true;
+    };
+    let midnight = date.and_time(chrono::NaiveTime::MIN).and_utc();
+    let plan = DayPlan::new(midnight.timestamp_micros());
+    careerbrew_day::loader::calendar(root, store, &plan)
+        .is_none_or(|calendar| !calendar.day(plan.day.0).is_empty())
+}
+
+/// `promo.assess` accepts the ladder and the level of the settings.
+fn ladder_known(root: &Path) -> bool {
+    let settings = read_yaml(root, "settings.yaml");
+    let text = |key: &str, default: &str| match settings.as_ref().and_then(|file| get(file, key)) {
+        None => Some(default.to_owned()),
+        Some(Canon::Str(value)) => Some(value.clone()),
+        Some(_) => None,
+    };
+    let (Some(ladder), Some(level)) = (
+        text("ladder", "generic-swe"),
+        text("target_level", "senior"),
+    ) else {
+        return false;
+    };
+    careerbrew_career::ladder_grade::levels(&ladder, &level).is_ok()
+}
+
 /// Python takes a note's title as text and looks in its tags, and for a note
 /// that counts for a competency it subtracts its time from the clock.
 fn evidence_reads(store: &Store<'_>, root: &Path) -> bool {
@@ -346,9 +411,7 @@ fn evidence_reads(store: &Store<'_>, root: &Path) -> bool {
     rows.iter().all(|row| {
         if !matches!(row, Canon::Map(_))
             || !when_present(row, "title", is_text)
-            || !when_present(row, "tags", |tags| {
-                matches!(tags, Canon::List(_) | Canon::Str(_) | Canon::Map(_))
-            })
+            || !when_present(row, "tags", hashable_tags)
         {
             return false;
         }

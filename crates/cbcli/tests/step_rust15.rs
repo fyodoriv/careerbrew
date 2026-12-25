@@ -3296,7 +3296,8 @@ fn the_plan_commands_refuse_a_folder_in_place_of_a_record() {
     std::fs::remove_file(&plan).unwrap();
     std::fs::create_dir(&plan).unwrap();
     keep(&home);
-    assert_stopped_on_a_file(&home, &["day", "next"], 2, "folder plan");
+    let rel = "day/plan-2026-12-03.json";
+    assert_stopped_on_a_file(&home, &["day", "next"], 2, rel, "folder plan");
 }
 
 /// Shapes the app never writes: a command names the file Python stops on, and
@@ -3346,7 +3347,7 @@ fn the_plan_commands_refuse_shapes_the_app_never_writes() {
         });
         let args = ["day", command];
         match stop {
-            Some(code) => assert_stopped_on_a_file(&home, &args, code, rel),
+            Some(code) => assert_stopped_on_a_file(&home, &args, code, rel, rel),
             None => assert!(!assert_same(&home, &args, false, "plan shapes"), "{rel}"),
         }
     }
