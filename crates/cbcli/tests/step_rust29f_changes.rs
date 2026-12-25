@@ -450,6 +450,61 @@ fn a_work_turn_reads_kept_records_like_python() {
     }
 }
 
+/// The turn's evidence source: a marked event of today joins the evidence,
+/// an older form of a row is replaced, and today's evidence joins the
+/// results, where the inbox reads it.
+#[test]
+fn a_work_turn_keeps_new_evidence_like_python() {
+    strict(NOW);
+    let event = |id: &str, title: &str| {
+        format!("{{\"at\": \"2026-11-30T08:20:00Z\", \"evidence\": true, \"id\": \"{id}\", \"kind\": \"review\", \"origin\": \"user\", \"source\": \"github\", \"tags\": [\"ownership\"], \"title\": \"{title}\", \"url\": \"https://example.invalid/{id}\"}}\n")
+    };
+    let kept = |id: &str, kind: &str, title: &str| {
+        format!("{{\"at\": \"2026-11-30T08:20:00Z\", \"id\": \"{id}\", \"kind\": \"{kind}\", \"origin\": \"user\", \"tags\": [], \"title\": \"{title}\"}}\n")
+    };
+    let marked = event("e1", "Resolved a sample incident");
+    let old_form = kept("e2", "feed", "Old sample title");
+    let replaced = event("e2", "New sample title");
+    let noted = kept("note:a", "note", "Ship the parser cleanup");
+    let shipped = kept("pr:example/app#8", "pr", "Speed up the sample parser");
+    for (id, evidence, events, log) in [
+        ("rust29f-evidence-marked", "", marked.as_str(), true),
+        (
+            "rust29f-evidence-replaced",
+            old_form.as_str(),
+            replaced.as_str(),
+            false,
+        ),
+        ("rust29f-evidence-noted", &(noted + &shipped), "", true),
+    ] {
+        let h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        plant(&h, &[("work/tasks.yaml", TASKS)]);
+        for (rel, text) in [
+            ("work/evidence.jsonl", evidence),
+            ("work/feed/events.jsonl", events),
+        ] {
+            if !text.is_empty() {
+                plant(&h, &[(rel, text)]);
+            }
+        }
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+        });
+        // With a saved log, only the new rows bring the rebuild.
+        if !log {
+            let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+        }
+        age_cursors(&h);
+        same_turn(&h, id);
+        let results = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+        assert!(results.contains("\"evidence\""), "{id}: {results}");
+    }
+}
+
 /// Three dismissed goals rank a new goal below the impact question, until a
 /// signal reset forgets them.
 #[test]

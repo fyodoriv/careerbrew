@@ -13824,3 +13824,17 @@ A record that Python cannot read still hands over before the first write.
 - Success: files and events equal Python's in 3 synthetic homes.
 - Pivot: 1 difference that 2 fix rounds do not remove; then that input keeps its handover.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## A watcher turn keeps new evidence (#1835)
+
+A watcher turn with a marked feed event to keep, or with evidence of today that the results did not hold, handed over.
+The native cycle now runs the evidence source in a home with tasks, goals or results, as `watch._src_evidence` does.
+It adds the marked events to `work/evidence.jsonl` and today's evidence to today's results.
+The inbox is planned again after that, so it reads the new rows.
+A home with no work and saved evidence still hands over.
+
+- Hypothesis: new evidence needs no Python in a watcher turn of a home with work.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust29f_changes watch_loop"`.
+- Success: files and events equal Python's in 3 synthetic homes.
+- Pivot: 1 difference that 2 fix rounds do not remove; then that input keeps its handover.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.

@@ -32,6 +32,9 @@ use crate::steps::Ctx;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
 use std::path::{Path, PathBuf};
+
+#[path = "rust29f_evidence.rs"]
+mod evidence;
 use std::time::Duration;
 
 /// `watch.SOURCES` in order, each with its `MIN_GAP_S` (0: no throttle).
@@ -120,6 +123,8 @@ struct Work {
 /// One planned cycle, checked before any write.
 pub(super) struct Refresh {
     day: String,
+    /// The evidence source of a work turn.
+    evidence: evidence::Evidence,
     /// The days the cycle learns sent updates of.
     sent: Vec<String>,
     runs: Vec<&'static str>,
@@ -627,8 +632,14 @@ fn plan_as(
     } else {
         (None, Vec::new())
     };
+    // A home with no work and saved evidence or a feed hands over.
+    let evidence = if !quiet && runs.contains(&"evidence") {
+        evidence::plan(ctx, store, day)?
+    } else {
+        evidence::Evidence::default()
+    };
     let mut notice = None;
-    let mut added = 0;
+    let mut added = evidence.added;
     if !noted.is_empty() {
         // The rows are appended to these two logs: both must be readable.
         let events = root.join("changes/events.jsonl");
@@ -672,6 +683,7 @@ fn plan_as(
     };
     Some(Refresh {
         day: day.to_string(),
+        evidence,
         sent,
         runs,
         cursors,
@@ -842,16 +854,17 @@ impl Refresh {
                     ],
                 ),
                 "evidence" => {
-                    touch(&root.join("work/.evidence.jsonl.lock")).ok_or("refresh")?;
+                    let new = self.evidence.collect(ctx, store).ok_or("refresh")?;
                     emit_fields(
                         root,
                         "work.collect",
                         &[
                             ("errors", canon_int(0)),
-                            ("new", canon_int(0)),
+                            ("new", canon_int(new)),
                             ("status", key("ok")),
                         ],
                     );
+                    added += self.evidence.append(ctx, &self.day).ok_or("refresh")?;
                 }
                 "memory" => {
                     touch(&root.join("work/.projects.yaml.lock")).ok_or("refresh")?;
@@ -864,7 +877,7 @@ impl Refresh {
                             .write_text(&root.join("changes/snapshot.json"), snapshot)
                             .map_err(|_| "refresh")?;
                     }
-                    added = self.record(ctx, store).ok_or("refresh")?;
+                    added += self.record(ctx, store).ok_or("refresh")?;
                 }
                 _ => {}
             }
@@ -912,7 +925,15 @@ impl Refresh {
         };
         if let Some(work) = &self.work {
             refreshed()?;
-            let (p, q) = work.inbox.write(ctx, store).ok_or("inbox")?;
+            // New result rows can change what the inbox proposes.
+            let fresh;
+            let inbox = if added > 0 {
+                fresh = crate::steps::rust13::watch::plan(ctx, store, GAP_KEYS).ok_or("inbox")?;
+                &fresh
+            } else {
+                &work.inbox
+            };
+            let (p, q) = inbox.write(ctx, store).ok_or("inbox")?;
             if crate::steps::rust28c::daylog::save_for_watch(ctx, work.wall, extra, true)
                 != Some(true)
             {
