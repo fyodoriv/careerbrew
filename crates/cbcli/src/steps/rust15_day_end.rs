@@ -585,7 +585,9 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
         end_file_ok(rel)
             || configured_file(rel)
             || (by_clock && clock_loop_file(rel))
-            || (!by_clock && crate::steps::rust28c::used_home_record(root, rel))
+            || (!by_clock
+                && (crate::steps::rust15::other_record(root, rel)
+                    || crate::steps::rust15::used_day_file(rel)))
     };
     let saved = daylog::save_for_end(
         ctx,

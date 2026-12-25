@@ -230,8 +230,9 @@ home got records under the ids that the census arguments use. The rows of
 does: in the `timezone` setting, or else in the machine's zone.
 The work-day plan commands (`day check`, `update`, `render`, `history` and
 `question`) share one list of files that `plan.build` never opens
-(`other_record` in `crates/cbcli/src/steps/rust15.rs`). Add a new feature's
-file there, not to each command.
+(`other_record` in `crates/cbcli/src/steps/rust15.rs`).
+It names files, not folders.
+A file of a new feature needs no entry unless a day command reads it.
 
 `work focus`, `day pm-grade` and `day send` accept the records whose content
 does not change their answer (`unread_record` in
@@ -246,8 +247,8 @@ Session and day-work files are not in `python_reads`: `session_record` checks
 them.
 Before you add a file there, trace the reads again.
 
-`day next`, `plan`, `log` and `end` accept the records of other features too
-(`used_home_record` in `crates/cbcli/src/steps/rust28c.rs`).
+`day next`, `plan`, `log` and `end` accept the same files and the work day's
+own files (`other_record` and `used_day_file`).
 They serve only the file shapes that the app writes (`day_inputs_ok`).
 Python stops, or answers in another way, on other shapes, so those homes stay
 with it.

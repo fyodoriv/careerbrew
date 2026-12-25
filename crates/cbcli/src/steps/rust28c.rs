@@ -1665,7 +1665,9 @@ pub(super) fn task_plan(ctx: &Ctx, date: Option<&str>) -> Option<TaskPlan> {
         &ctx.root,
         date.filter(|date| !date.is_empty()).unwrap_or(&today),
     )?;
-    task_plan_with(ctx, date, &|rel| used_home_record(&ctx.root, rel))
+    task_plan_with(ctx, date, &|rel| {
+        super::rust15::other_record(&ctx.root, rel) || super::rust15::used_day_file(rel)
+    })
 }
 
 /// `task_plan` for a caller that checks the files `also` accepts itself.
@@ -1769,17 +1771,6 @@ pub(super) fn wall_now(ctx: &Ctx) -> Option<i64> {
 /// The planner's day of a `wall_now` instant.
 pub(super) fn wall_day(wall: i64) -> String {
     DayPlan::new(wall).day.to_string()
-}
-
-/// What a home in daily use holds beside the planner's own inputs (#1995):
-/// the records of other features and the work day's files. Each command on
-/// the work-day plan accepts them, and `other_record` checks the ones Python
-/// reads on the way.
-pub(super) fn used_home_record(root: &Path, rel: &str) -> bool {
-    crate::steps::rust15::other_record(root, rel)
-        || crate::steps::rust15::used_day_file(rel)
-        // The empty lists `careerbrew init` writes.
-        || crate::steps::rust15::initial_list_ok(root, rel)
 }
 
 /// `day/<prefix><YYYY-MM-DD>.json`.
@@ -1942,7 +1933,9 @@ fn next_without_task(
 
 pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
     day_inputs_ok(&ctx.root, &wall_day(wall_now(ctx)?))?;
-    let used = |rel: &str| used_home_record(&ctx.root, rel);
+    let used = |rel: &str| {
+        super::rust15::other_record(&ctx.root, rel) || super::rust15::used_day_file(rel)
+    };
     let (outcome, nudge) = next_step(ctx, &used, true)?;
     if let Some(row) = nudge.and_then(|nudge| nudge.row) {
         let context = careerbrew_vault::transfer::Context::from_env().ok()?;
@@ -2222,7 +2215,9 @@ pub(super) fn rebuild_log(
         ));
     }
     day_inputs_ok(&ctx.root, &day)?;
-    let used = |rel: &str| used_home_record(&ctx.root, rel);
+    let used = |rel: &str| {
+        super::rust15::other_record(&ctx.root, rel) || super::rust15::used_day_file(rel)
+    };
     let Some((saved, ())) = daylog::save_log(ctx, wall, requested, &used)? else {
         return Some((String::new(), false));
     };

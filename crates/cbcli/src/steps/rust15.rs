@@ -1271,7 +1271,11 @@ pub(super) fn day_input(rel: &str) -> bool {
                     | "tasks.yaml"
                     | "team.yaml"
                     | "update-success.json"
-            ) || ["agents/", "feed/", "live/"]
+                    | "feed/direct-cycle.json"
+                    | "feed/events.jsonl"
+                    | "feed/feed-cycle.json"
+                    | "feed/originals.jsonl"
+            ) || ["agents/", "live/"]
                 .iter()
                 .any(|sub| name.strip_prefix(sub).is_some_and(records))
         }
@@ -1310,12 +1314,18 @@ pub(super) fn other_record(root: &Path, rel: &str) -> bool {
         | "work/team.yaml"
         | "day/calendars.yaml"
         | "day/inbox.json"
-        | "day/suggestions.jsonl" => true,
+        | "day/suggestions.jsonl"
+        | "growth/days.jsonl"
+        | "jobs/search-plan.json"
+        | "jobs/target.yaml"
+        | "tutor/exercise-attempts.jsonl"
+        | "tutor/synced-solved.json"
+        | "work/feed/direct-cycle.json"
+        | "work/feed/events.jsonl"
+        | "work/feed/feed-cycle.json"
+        | "work/feed/originals.jsonl" => true,
         _ => {
-            ["growth/", "jobs/", "tutor/", "work/feed/"]
-                .iter()
-                .any(|folder| rel.starts_with(folder))
-                || dated_day_file(rel, "plan-", ".json")
+            dated_day_file(rel, "plan-", ".json")
                 || dated_day_file(rel, "log-", ".md")
                 || dated_day_file(rel, "pm-shown-", ".json")
         }
