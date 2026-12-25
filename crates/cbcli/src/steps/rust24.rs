@@ -6283,16 +6283,12 @@ fn yaml_or_null(store: &Store, path: &Path) -> Option<Canon> {
 
 /// Let Python stamp a saved yes only when PostHog is available.
 fn telemetry_consent(restricted: bool, settings: &Pairs, state: &Pairs) -> Option<&'static str> {
-    match get(settings, "telemetry_consent") {
-        Some(Canon::Str(answer)) if answer == "yes" => {
-            return (restricted || get(state, "telemetry_consent_time").is_some_and(truthy))
-                .then_some("yes");
-        }
-        Some(Canon::Str(answer)) if answer == "no" => return Some("no"),
-        _ => {}
-    }
-    if matches!(get(settings, "telemetry"), Some(Canon::Bool(false))) {
+    if careerbrew_web::consent::says_no(settings) {
         return Some("no");
+    }
+    if matches!(get(settings, "telemetry_consent"), Some(Canon::Str(answer)) if answer == "yes") {
+        return (restricted || get(state, "telemetry_consent_time").is_some_and(truthy))
+            .then_some("yes");
     }
     Some(if restricted { "no" } else { "unset" })
 }
@@ -6815,19 +6811,20 @@ fn heed_no(ctx: &Ctx) -> Option<()> {
     let store = vault.store();
     let says_no = || {
         let settings = editable_settings(&ctx.root, &store)?;
-        let answer = get(&settings, "telemetry_consent");
-        Some(matches!(answer, Some(Canon::Str(answer)) if answer == "no"))
+        Some(careerbrew_web::consent::says_no(&settings))
     };
     if says_no()? {
         let path = ctx.root.join("settings.yaml");
-        careerbrew_vault::lock::with_lock(&path, || {
+        let lock = careerbrew_vault::lock::lock_path(&path);
+        // A busy lock never holds up a command: the next one takes the step.
+        careerbrew_vault::lock::try_with_exact_lock(&lock, || {
             if says_no()? {
                 let save = || true;
                 careerbrew_web::consent::around(&store, &ctx.root, "no", "", false, save).ok()?;
             }
             Some(())
         })
-        .ok()??;
+        .ok()???;
     }
     Some(())
 }
@@ -7159,8 +7156,10 @@ pub(super) fn start_question(ctx: &Ctx) -> Option<StartQuestion> {
     let store = vault.store();
     let settings = stored_settings(&store)?;
     let saved = plain_map(&settings)?;
+    if careerbrew_web::consent::says_no(saved) {
+        return Some(skip);
+    }
     match get(saved, "telemetry_consent") {
-        Some(Canon::Str(answer)) if answer == "no" => return Some(skip),
         Some(Canon::Str(answer)) if answer == "yes" => {
             let state = json_map(&store, &ctx.root.join("telemetry.json"))?;
             if destination_refusal(ctx)?.is_some()
@@ -7172,9 +7171,6 @@ pub(super) fn start_question(ctx: &Ctx) -> Option<StartQuestion> {
             return Some(StartQuestion::Stamp);
         }
         _ => {}
-    }
-    if get(saved, "telemetry") == Some(&Canon::Bool(false)) {
-        return Some(skip);
     }
     match posthog_refusal(ctx)? {
         None => {}
@@ -7227,10 +7223,10 @@ fn ask_locked(ctx: &Ctx) -> Option<()> {
     let vault = vault_context()?;
     let store = vault.store();
     let settings = stored_settings(&store)?;
-    if matches!(
-        get(plain_map(&settings)?, "telemetry_consent"),
-        Some(Canon::Str(answer)) if answer == "yes" || answer == "no"
-    ) {
+    let saved = plain_map(&settings)?;
+    if careerbrew_web::consent::says_no(saved)
+        || matches!(get(saved, "telemetry_consent"), Some(Canon::Str(answer)) if answer == "yes")
+    {
         return None;
     }
     let path = ctx.root.join("telemetry.json");

@@ -215,10 +215,7 @@ fn company(
         let store = vault.store();
         let settings = super::rust05::editable_settings(&ctx.root, &store)
             .ok_or("the telemetry settings could not be read")?;
-        let answer = rust24::get(&settings, "telemetry_consent");
-        let user_no = matches!(answer, Some(Canon::Str(value)) if value == "no");
-        let legacy_no = !matches!(answer, Some(Canon::Str(value)) if value == "yes")
-            && rust24::get(&settings, "telemetry") == Some(&Canon::Bool(false));
+        let user_no = careerbrew_web::consent::says_no(&settings);
         let path = ctx.root.join("telemetry-hec.json");
         let mut state =
             rust24::json_map(&store, &path).ok_or("the telemetry cursor could not be read")?;
@@ -237,9 +234,7 @@ fn company(
         let blocked = host_block
             .or_else(|| (!permitted).then_some("the host policy forbids this collector"))
             .or(off)
-            .or_else(|| {
-                (user_no || legacy_no).then_some("you said no; turn on: careerbrew telemetry on")
-            })
+            .or_else(|| user_no.then_some("you said no; turn on: careerbrew telemetry on"))
             .or_else(|| (!managed && !bound).then_some(question.as_str()));
         if status {
             let mode = if managed { "managed" } else { "ask" };
@@ -266,7 +261,7 @@ fn company(
                     blocked.unwrap_or("the host policy forbids this collector"),
                 );
             }
-            if !bound || user_no || legacy_no {
+            if !bound || user_no {
                 // Include any partial tail in the checkpoint so a record started
                 // before consent cannot be sent after its newline arrives.
                 let offset = match std::fs::metadata(&log) {
@@ -287,7 +282,7 @@ fn company(
             }
             if enable {
                 // A company yes must not turn on PostHog when the plugin is removed.
-                if user_no || legacy_no {
+                if user_no {
                     super::rust05::edit_setting(
                         &ctx.root,
                         &store,
