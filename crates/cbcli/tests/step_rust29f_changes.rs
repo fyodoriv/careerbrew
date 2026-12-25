@@ -343,8 +343,8 @@ fn a_work_turn_notes_a_company_change_like_python() {
 const GIT_SOURCE: &str =
     "sources:\n- {kind: git, path: ~/sample-repo, authors: [sample@example.invalid]}\n";
 
-/// The evidence step collects a local repository; the next turn reads the
-/// cache and finds nothing new.
+/// The evidence step collects a local repository; the next turn collects it
+/// again and finds nothing new.
 #[test]
 fn a_work_turn_with_a_git_source_is_like_python() {
     strict(NOW);
@@ -381,6 +381,9 @@ fn a_work_turn_with_a_git_source_is_like_python() {
         }
     });
     std::fs::remove_file(h.data.join("day/watch.loop.lock")).unwrap();
+    // A cache file name hashes the temporary repository path, so it would
+    // change the signature of the recorded case on every run.
+    std::fs::remove_dir_all(h.data.join("cache")).unwrap();
     age_cursors(&h);
     same_turn(&h, "rust29f-work-git-again");
 }
