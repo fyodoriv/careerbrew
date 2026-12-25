@@ -1201,7 +1201,7 @@ fn python_reads(root: &Path, files: &[String]) -> Option<()> {
             GOALS => goals_ok(&store.read_yaml(&path, Canon::Null, false).ok()?, &falsy),
             "work/tasks.yaml" => {
                 let data = store.read_yaml(&path, Canon::Null, false).ok()?;
-                matches!(data, Canon::Map(_)) || falsy(&data)
+                tasks_ok(&data) || falsy(&data)
             }
             "work/evidence.jsonl" => store
                 .read_jsonl(&path, false)
@@ -1225,6 +1225,17 @@ fn python_reads(root: &Path, files: &[String]) -> Option<()> {
         }
     }
     Some(())
+}
+
+/// `work/tasks.yaml` as `priorities.load` reads it: a map whose `tasks`, when
+/// it has that key, is a list of maps. Python stops on any other value.
+fn tasks_ok(data: &Canon) -> bool {
+    matches!(data, Canon::Map(_))
+        && match entry(data, "tasks") {
+            None => true,
+            Some(Canon::List(rows)) => rows.iter().all(|row| matches!(row, Canon::Map(_))),
+            Some(_) => false,
+        }
 }
 
 /// A field of a map record.

@@ -223,6 +223,8 @@ a goal with an exercise activity, and `jobs/search.json` for a job-search goal
 with a saved job-switch plan.
 A file that Python reads is never served when it is broken: `python_reads`
 checks it and hands over.
+Session and day-work files are not in `python_reads`: `session_record` checks
+them.
 `day next`, `day plan` and `day log` accept the same records and the session
 records, which they never open (`beside_day`).
 Before you add a file there, trace the reads again.
