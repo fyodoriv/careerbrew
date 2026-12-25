@@ -281,3 +281,151 @@ fn a_late_page_error_keeps_the_first_checkup_and_coverage_delta() {
         assert!(page.contains(&format!("{delta:+.0} points since last checkup")));
     }
 }
+
+/// A plugin whose command source prints `rows.jsonl`.
+const LOCK: (&str, &str) = (
+    "plugins.lock.json",
+    "{\"plugins\": {\"synth\": {\"exec_allowed\": true}}}",
+);
+const MANIFEST: (&str, &str) = (
+    "plugins/synth/careerbrew-plugin.yaml",
+    "name: synth\nversion: 0.1.0\ndescription: Synthetic.\nprovides:\n  evidence_sources: evidence.yaml\n",
+);
+const COMMAND: (&str, &str) = (
+    "plugins/synth/evidence.yaml",
+    "sources:\n- kind: command\n  run: /bin/cat rows.jsonl\n",
+);
+/// The stored copy of `a`, equal to the new one only as Python compares.
+const STORED: (&str, &str) = (
+    "work/evidence.jsonl",
+    "{\"id\": \"synth:a\", \"kind\": \"external\", \"state\": 1, \"title\": \"Synthetic design review\", \"at\": \"2026-11-20T10:00:00+00:00\"}\n",
+);
+const SAVED: (&str, &str) = ("checkup.json", "{\"coverage\": 0.5}");
+
+/// #2162: a time without a zone from a plugin command reads as in Python.
+#[test]
+fn checkup_reads_naive_rows_as_python_does() {
+    strict(NOW);
+    let h = home(
+        "rust28a-checkup-naive",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            LOCK,
+            MANIFEST,
+            COMMAND,
+            SAVED,
+            ("plugins/synth/rows.jsonl", "{\"id\": \"a\", \"title\": \"Synthetic design review\", \"at\": \"2026-11-20T10:00:00\"}\n"),
+        ],
+    );
+    assert_same(&h, &["checkup"], true, "checkup naive");
+}
+
+/// #2162: a date only from a plugin command reads as in Python.
+#[test]
+fn checkup_reads_day_rows_as_python_does() {
+    strict(NOW);
+    let h = home(
+        "rust28a-checkup-day",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            LOCK,
+            MANIFEST,
+            COMMAND,
+            SAVED,
+            (
+                "plugins/synth/rows.jsonl",
+                "{\"id\": \"a\", \"title\": \"Synthetic design review\", \"at\": \"2026-11-20\"}\n",
+            ),
+        ],
+    );
+    assert_same(&h, &["checkup"], true, "checkup day");
+}
+
+/// #2162: a number title from a plugin command reads as in Python.
+#[test]
+fn checkup_reads_title_rows_as_python_does() {
+    strict(NOW);
+    let h = home(
+        "rust28a-checkup-title",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            LOCK,
+            MANIFEST,
+            COMMAND,
+            SAVED,
+            (
+                "plugins/synth/rows.jsonl",
+                "{\"id\": \"a\", \"title\": 7, \"at\": \"2026-11-20T10:00:00+00:00\"}\n",
+            ),
+        ],
+    );
+    assert_same(&h, &["checkup"], true, "checkup title");
+}
+
+/// #2162: a naive row no competency reads from a plugin command reads as in Python.
+#[test]
+fn checkup_reads_unmatched_rows_as_python_does() {
+    strict(NOW);
+    let h = home(
+        "rust28a-checkup-unmatched",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            LOCK,
+            MANIFEST,
+            COMMAND,
+            SAVED,
+            (
+                "plugins/synth/rows.jsonl",
+                "{\"id\": \"a\", \"title\": \"zzz\", \"at\": \"2026-11-20T10:00:00\"}\n",
+            ),
+        ],
+    );
+    assert_same(&h, &["checkup"], true, "checkup unmatched");
+}
+
+/// #2162: decimal values in a version field from a plugin command reads as in Python.
+#[test]
+fn checkup_reads_decimal_rows_as_python_does() {
+    strict(NOW);
+    let h = home(
+        "rust28a-checkup-decimal",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            LOCK,
+            MANIFEST,
+            COMMAND,
+            SAVED,
+            STORED, ("plugins/synth/rows.jsonl", "{\"id\": \"a\", \"title\": \"Synthetic design review\", \"at\": \"2026-11-20T10:00:00+00:00\", \"state\": 1.0, \"impact\": 1.5}\n{\"id\": \"b\", \"title\": \"Synthetic launch\", \"at\": \"2026-11-21T10:00:00+00:00\", \"state\": 2.5}\n"),
+        ],
+    );
+    assert_same(&h, &["checkup"], true, "checkup decimal");
+}
+
+/// #2162: a damaged feed row is read before any command runs, so the whole
+/// run goes to Python with nothing written.
+#[test]
+fn a_damaged_feed_row_hands_over_before_the_command() {
+    strict(NOW);
+    let h = home(
+        "rust28a-checkup-feed",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            LOCK,
+            MANIFEST,
+            COMMAND,
+            ("plugins/synth/rows.jsonl", "{\"id\": \"a\"}\n"),
+            (
+                "work/feed/events.jsonl",
+                "{\"id\": \"f\", \"evidence\": true, \"title\": 7}\n",
+            ),
+        ],
+    );
+    assert_refused(&h, &["checkup"], "checkup damaged feed row");
+    assert!(!h.data.join("work/evidence.jsonl").exists());
+}
