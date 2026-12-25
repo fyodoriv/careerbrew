@@ -8,10 +8,16 @@
 //! test: `strict` sets the clock for the whole test binary, and the cases
 //! need several clocks.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+#[path = "common/terminal.rs"]
+mod terminal;
 #[path = "python_need/used.rs"]
 mod used;
 
 use common::*;
+use oracle::{assert_same, compare_live, prepare_setup};
+use terminal::assert_same_tty;
 
 const FORMS: &[&[&str]] = &[
     &["work", "focus"],
@@ -355,7 +361,10 @@ fn damaged_send_marks_stop_before_the_day_log_is_saved() {
             cli: &[],
             files,
         });
-        for side in [Side::Native, Side::Console] {
+        for side in [Side::Native, Side::Console]
+            .into_iter()
+            .take(if oracle::recording() { 2 } else { 1 })
+        {
             let got = observe(&home, &["day", "send", "--yes", "--again"], &side);
             assert_eq!(got.code, Some(2), "{got:?}");
             assert!(got.stdout.contains("restore it from a good backup"));
@@ -373,7 +382,10 @@ fn damaged_shown_draft_stops_before_the_day_log_is_saved() {
         cli: &[],
         files: &[(SHOWN, "{")],
     });
-    for side in [Side::Native, Side::Console] {
+    for side in [Side::Native, Side::Console]
+        .into_iter()
+        .take(if oracle::recording() { 2 } else { 1 })
+    {
         let seen = observe(&home, &["day", "send", "--via", "email"], &side);
         assert_eq!(seen.code, Some(2), "{seen:?}");
         assert!(seen.stdout.contains("restore it from a good backup"));
@@ -401,7 +413,10 @@ fn send_stops_before_writing_when_a_lock_is_blocked() {
         ),
         ("day/.pm-sent-2026-11-30.lock", &["day", "send", "--yes"]),
     ] {
-        for side in [Side::Native, Side::Console] {
+        for side in [Side::Native, Side::Console]
+            .into_iter()
+            .take(if oracle::recording() { 2 } else { 1 })
+        {
             restore(&home);
             std::fs::create_dir(home.data.join(lock)).unwrap();
             let mut before = Vec::new();
@@ -503,6 +518,8 @@ fn a_remote_calendar_with_extra_dates_matches_python() {
             );
         }
     });
+    home.aliases
+        .push((address.to_string(), "<calendar-server>"));
     with_env(
         &mut home,
         "SYNTHETIC_ICS",
@@ -515,7 +532,15 @@ fn a_remote_calendar_with_extra_dates_matches_python() {
         &["day", "pm-grade", "--json"],
         &["day", "send", "--via", "email"],
     ] {
-        let (want, _) = compare_live(&home, args, true, "remote calendar with an extra date");
+        let inputs = serde_json::json!([oracle::start(&home, args), lines]);
+        let key = format!("calendar/{}", oracle::next_case());
+        let reply = oracle::answer(&key, inputs, || {
+            oracle::result(
+                &common::compare_live(&home, args, true, "remote calendar with an extra date").0,
+            )
+        });
+        let want = observe(&home, args, &Side::Native);
+        assert_eq!(oracle::result(&want), reply);
         if args[1] == "plan" {
             assert!(want.stdout.contains(": 1 meeting(s),"), "{want:?}");
         }
@@ -865,7 +890,7 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
     a_line_separator_splits_graded_lines();
     a_home_with_tasks_is_served_for_work_focus();
     strict("2026-11-30T10:00:00");
-    let sources = common::prepare_setup(&Setup {
+    let sources = prepare_setup(&Setup {
         id: "focus-stale-source-order",
         cli: &[],
         files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"), ("work/tasks.yaml", TASKS), (
@@ -886,7 +911,7 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
         )],
     });
     for args in [&["day", "next"][..], &["work", "focus"][..]] {
-        let (want, _) = common::compare_live(&sources, args, true, "stale source warnings");
+        let (want, _) = compare_live(&sources, args, true, "stale source warnings");
         let lines = want.stdout.lines().collect::<Vec<_>>();
         assert!(lines[0].contains("first.md (never checked"));
         assert!(lines[1].contains("next.md (never checked"));
@@ -1286,7 +1311,7 @@ fn the_owner_terminal_is_served_for_the_pm_grade() {
         "CAREERBREW_EXTRA_KNOWLEDGE",
         "/nonexistent-synthetic",
     );
-    assert_refused_tty(&home, &["day", "pm-grade"], "extra knowledge");
+    native_tty_refusal(&home, &["day", "pm-grade"], "extra knowledge");
 
     // The selected team's level applies to the base ladder in both views.
     let home = prepare_setup(&Setup {

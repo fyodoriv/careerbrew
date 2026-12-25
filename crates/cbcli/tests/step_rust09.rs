@@ -3,13 +3,23 @@
 //! files, event rows) in synthetic homes, and refuse every input
 //! they do not port. All task text here is synthetic.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
 
 use common::*;
+use oracle::{assert_same, prepare_setup};
 
 const NOW: &str = "2026-11-20T09:00:00";
 
 /// The exact text `store.write_yaml` writes for these tasks.
 const TASKS: &str = "tasks:\n- id: t001\n  title: Write the parser\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n- id: t002\n  title: Review the notes\n  impact: 2\n  urgency: 4\n  estimate_h: 2.5\n  status: done\n  actual_h: 2.0\n- id: t003\n  title: Plan the tests\n  impact: 4\n  urgency: 2\n  estimate_h: 0.1\n  status: accepted\n  source: agent\n";
+
+fn python_answer(home: &Home, args: &[&str]) -> Observed {
+    let key = format!("control/{}", oracle::next_case());
+    oracle::observed(oracle::answer(&key, oracle::start(home, args), || {
+        oracle::result(&observe(home, args, &Side::Python))
+    }))
+}
 
 fn tasks_setup() -> Home {
     prepare_setup(&Setup {
@@ -174,11 +184,7 @@ fn task_comparison_detects_a_planted_difference() {
         &["work", "task-set", "t001", "--impact", "4"],
         &Side::Native,
     );
-    let five = observe(
-        &home,
-        &["work", "task-set", "t001", "--impact", "5"],
-        &Side::Python,
-    );
+    let five = python_answer(&home, &["work", "task-set", "t001", "--impact", "5"]);
     assert_ne!(four, five);
     assert_ne!(four.files, five.files);
     assert!(four.stdout.starts_with("t001: impact 4"));
@@ -424,11 +430,7 @@ fn priority_comparison_detects_a_planted_difference() {
         &["work", "priority", "set", "notes", "--rank", "1"],
         &Side::Native,
     );
-    let second = observe(
-        &home,
-        &["work", "priority", "set", "notes", "--rank", "2"],
-        &Side::Python,
-    );
+    let second = python_answer(&home, &["work", "priority", "set", "notes", "--rank", "2"]);
     assert_ne!(first, second);
     assert_ne!(first.files, second.files);
     assert_eq!(first.code, Some(0));
@@ -679,11 +681,7 @@ fn impact_comparison_detects_a_planted_difference() {
         &["work", "impact", "t001", "--result", "one"],
         &Side::Native,
     );
-    let second = observe(
-        &home,
-        &["work", "impact", "t001", "--result", "two"],
-        &Side::Python,
-    );
+    let second = python_answer(&home, &["work", "impact", "t001", "--result", "two"]);
     assert_eq!(first.code, Some(0));
     assert_eq!(first.stdout, second.stdout);
     assert_ne!(first.files, second.files);
@@ -877,7 +875,7 @@ fn review_ask_comparison_detects_a_planted_difference() {
         &["work", "review-ask", "https://example.com/acme/shop/pull/7"],
         &Side::Native,
     );
-    let other = observe(&home, &["work", "review-ask", "nope"], &Side::Python);
+    let other = python_answer(&home, &["work", "review-ask", "nope"]);
     assert_eq!(link.code, Some(2));
     assert_eq!(other.code, Some(2));
     assert_ne!(link.stdout, other.stdout);
@@ -1349,7 +1347,13 @@ fn work_feed_and_review_ask_match_python_in_an_initialized_home() {
         &["work", "feed", "pull"],
         &["work", "review-ask", "not a link"],
     ];
-    assert_parity_after_init(["feed-terms", "feed-sealed"], args, args);
+    assert_parity_after_init_with(
+        prepare_setup,
+        assert_same,
+        ["feed-terms", "feed-sealed"],
+        args,
+        args,
+    );
 }
 
 /// `sources: null` stops Python; `sources: {}` holds no source.
@@ -1466,11 +1470,16 @@ fn feed_pull_reads_a_plugin_outlook_device_source_like_python() {
         result.events = connectors.into_iter().chain(rest).collect();
         result
     };
-    let mixed = observe_mixed(&Side::Python);
+    let args = ["work", "feed", "pull"];
+    let expected = oracle::answer("feed/mixed", oracle::start(&h, &args), || {
+        let mixed = observe_mixed(&Side::Python);
+        assert_eq!(observe_mixed(&Side::Console), mixed);
+        oracle::result(&mixed)
+    });
+    let mixed = observe_mixed(&Side::Native);
     assert_eq!(mixed.code, Some(0), "{mixed:?}");
     assert!(mixed.stdout.contains("pulled 2 source(s)"));
-    assert_eq!(observe_mixed(&Side::Native), mixed);
-    assert_eq!(observe_mixed(&Side::Console), mixed);
+    assert_eq!(oracle::result(&mixed), expected);
 }
 
 #[test]
@@ -1644,9 +1653,14 @@ fn a_promise_due_today_uses_the_local_day_of_the_message() {
             .retain(|file| !file.starts_with("work/projects.yaml "));
         (out, data)
     };
-    let python = run(Side::Python);
-    assert_eq!(run(Side::Native), python);
-    assert_eq!(run(Side::Console), python);
+    let args = ["work", "feed", "pull"];
+    let receipt = |(out, data)| serde_json::json!([oracle::result(&out), data]);
+    let expected = oracle::answer("feed/local-promise", oracle::start(&h, &args), || {
+        let python = run(Side::Python);
+        assert_eq!(run(Side::Console), python);
+        receipt(python)
+    });
+    assert_eq!(receipt(run(Side::Native)), expected);
 }
 
 #[test]
