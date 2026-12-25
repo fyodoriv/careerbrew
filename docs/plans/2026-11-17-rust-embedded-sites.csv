@@ -252,6 +252,9 @@ workflow-run,.github/workflows/release-on-need.yml,"run: |",rust-27
 workflow-run,.github/workflows/release-on-need.yml,"run: | #2",rust-27
 workflow-run,.github/workflows/release-on-need.yml,"run: | #3",rust-27
 workflow-run,.github/workflows/release-on-need.yml,"run: | #4",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: | #5",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: | #6",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: | #7",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npm ci --no-audit --no-fund && npm run build",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npx playwright install --with-deps chromium",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npx playwright install --with-deps chromium #2",rust-27

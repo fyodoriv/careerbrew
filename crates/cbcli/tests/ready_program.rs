@@ -173,7 +173,7 @@ impl Machine {
             .contains("\nmode=native\n"));
         assert_eq!(
             self.careerbrew(&["--version"]).trim(),
-            careerbrew_cli::events::version()
+            format!("careerbrew {}", careerbrew_cli::events::version())
         );
         self.careerbrew(&["day", "next"]);
     }
