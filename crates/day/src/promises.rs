@@ -189,6 +189,8 @@ struct SentDay<'a> {
     due: String,
     today: BTreeSet<String>,
     tomorrow: BTreeMap<String, String>,
+    /// The Tomorrow titles in the order of the update.
+    order: Vec<String>,
 }
 
 impl SentDay<'_> {
@@ -253,7 +255,7 @@ impl SentDay<'_> {
         Ok(suppressed)
     }
 
-    fn sync(&self, every: &mut Value, parents: &Parents) -> ProjectResult<usize> {
+    fn sync(&self, every: &mut Value, parents: &Parents) -> ProjectResult<(usize, Vec<String>)> {
         let suppressed = self.observe(every)?;
         let records = every.as_object().ok_or_else(unsupported)?;
         let mut pending = BTreeSet::new();
@@ -302,6 +304,9 @@ impl SentDay<'_> {
             }
         }
         let count = wanted.len();
+        let mut wanted = wanted.into_iter().collect::<Vec<_>>();
+        wanted.sort_by_key(|(_, (_, title))| self.order.iter().position(|t| t == *title));
+        let mut added = Vec::new();
         for (name, (id, title)) in wanted {
             if every.get(&name).is_some() {
                 continue;
@@ -309,20 +314,21 @@ impl SentDay<'_> {
             every[&name] = record_from(&candidate(
                 parents, every, self.day, &name, title, id, &self.due,
             ));
+            added.push(name);
         }
-        Ok(count)
+        Ok((count, added))
     }
 }
 
 /// Writer called under the project lock. CLI callers use their PyYAML
 /// serializer so their next read can check the same bytes.
-pub type SaveProjects = fn(&Path, &Value) -> ProjectResult<()>;
+pub type SaveProjects = fn(&Path, &Value, &[String]) -> ProjectResult<()>;
 
 pub struct WithWriter(pub SaveProjects);
 
 impl PromiseRecorder for ProsePromises {
     fn record(&self, root: &Path, day: &str, text: &str, revision: &str) -> Result<()> {
-        WithWriter(projects::save).record(root, day, text, revision)
+        WithWriter(projects::save_added).record(root, day, text, revision)
     }
 }
 
@@ -345,16 +351,17 @@ impl PromiseRecorder for WithWriter {
                 .map(|title| identity(title))
                 .collect::<ProjectResult<_>>()?,
             tomorrow,
+            order: bullets(text),
         };
         let parents = Parents::load(root)?;
         let changed = projects::with_lock(root, || {
             let original = projects::load(root)?;
             let mut every = original.clone();
-            let count = sent.sync(&mut every, &parents)?;
+            let (count, added) = sent.sync(&mut every, &parents)?;
             if every == original {
                 return Ok(None);
             }
-            (self.0)(root, &every)?;
+            (self.0)(root, &every, &added)?;
             Ok(Some(count))
         })?;
         if let Some(count) = changed {
@@ -386,7 +393,7 @@ fn stale() -> ProjectError {
 
 /// Apply a confirmed observation or correction. Callers own confirmation.
 pub fn accept(root: &Path, proposal: &str) -> Result<()> {
-    accept_with(root, proposal, projects::save)
+    accept_with(root, proposal, projects::save_added)
 }
 
 pub fn accept_with(root: &Path, proposal: &str, save: SaveProjects) -> Result<()> {
@@ -446,7 +453,7 @@ pub fn accept_with(root: &Path, proposal: &str, save: SaveProjects) -> Result<()
                         row["archived_at"] = json!(stamp);
                     }
                     row["promise"]["pm_decision"] = decision;
-                    save(root, &every)
+                    save(root, &every, &[])
                 })?;
                 Ok(())
             })?

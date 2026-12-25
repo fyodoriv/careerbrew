@@ -349,19 +349,19 @@ fn a_plugin_work_step_stays_pythons_history() {
     refuses(&h, &["day", "history"], "plugin work step");
 }
 
+/// `day next` and `day plan` read the plugin's Outlook source natively. The
+/// other two commands still leave that home to Python.
 #[test]
-fn a_plugin_outlook_source_stays_pythons() {
+fn a_plugin_outlook_source_is_planned_as_python_does() {
     let h = plugin_home(
         "provides:\n  evidence_sources: sources.yaml\n",
         &[("sources.yaml", "sources:\n- kind: outlook\n  token: demo\n")],
         &[],
     );
-    for args in [
-        &["day", "next"][..],
-        &["day", "plan"],
-        &["day", "pm-grade"],
-        &["day", "send"],
-    ] {
+    for args in [&["day", "next"][..], &["day", "plan"]] {
+        assert_same(&h, args, true, "plugin outlook source");
+    }
+    for args in [&["day", "pm-grade"][..], &["day", "send"]] {
         refuses(&h, args, "plugin outlook source");
     }
 }

@@ -991,9 +991,20 @@ fn a_native_command_makes_the_daily_send() {
             let (_, again) = call(native, args, events);
             assert!(again.is_empty(), "{native} {case}: one try a day");
             let sent: Vec<_> = bodies.iter().map(|body| stable(body)).collect();
-            (out.status.code(), sent)
+            // `start` writes the same `telemetry.json` keys in both programs.
+            let mut keys = Vec::new();
+            if args == start_args {
+                let state = std::fs::read_to_string(h.data.join("telemetry.json")).unwrap();
+                let state: serde_json::Value = serde_json::from_str(&state).unwrap();
+                keys = state.as_object().unwrap().keys().cloned().collect();
+                keys.sort();
+            }
+            (out.status.code(), sent, keys)
         });
-        assert_eq!(sides[1], sides[0], "{case}: (exit code, request bodies)");
+        assert_eq!(
+            sides[1], sides[0],
+            "{case}: (exit code, bodies, state keys)"
+        );
     }
 }
 
