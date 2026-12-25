@@ -240,7 +240,7 @@ notify.act,"The notification queue has invalid records, so restore a readable co
 notify.act;notify.list;notify.status;notify.check,"Plugin notification settings or business grants, accepting a suggestion that changes a task or project, or dismissing an inbox suggestion other than a goal",crates/cbcli/src/steps/rust14.rs::notify_act;crates/cbcli/src/steps/rust14.rs::notify_list;crates/cbcli/src/steps/rust14.rs::notify_status;crates/cbcli/src/steps/rust14.rs::notify_check,normal,done,#1909
 notify.list;notify.status;notify.check,Notification settings or queue output outside native support,crates/cbcli/src/steps/rust14.rs::notify_list;crates/cbcli/src/steps/rust14.rs::notify_status;crates/cbcli/src/steps/rust14.rs::notify_check,normal,done,#1901
 open;notify.open;serve,"Expired server state, occupied port or missing interpreter when starting the web app",crates/cbcli/src/steps/rust28a.rs::start_url;crates/cbcli/src/steps/rust28a.rs::checkout_python,state,done,#1939
-open;notify.open;serve,"Python server selection, saved report pages or browser launches outside the native view starter",crates/cbcli/src/steps/rust28a.rs::run;crates/cbcli/src/steps/rust28a.rs::start_url;crates/cbcli/src/steps/rust28a.rs::wanted_kind,normal,done,#1939
+open;notify.open;serve,"Python server selection, saved report pages or browser launches outside the native view starter",crates/cbcli/src/steps/rust28a.rs::run;crates/cbcli/src/steps/rust28a.rs::start_url,normal,done,#1939
 open;start;changes,Changed cached source set or plan requiring refresh before the next view,crates/cbcli/src/steps/rust29f_refresh.rs::plan,normal,port,#1835
 ops.run;ops.mode;ops.install;ops.status,Career-ops command execution and configuration outside the native adapter,crates/cbcli/src/steps/rust19ops.rs::run,normal,done,#1938
 ops.mode;ops.install,"The .career-ops-data marker in the career-ops checkout is a link or a folder, so remove it and run careerbrew ops install.",crates/cbcli/src/steps/rust19ops.rs::dispatch,state,refuse,
@@ -628,7 +628,7 @@ signals,Show the signals in a home in daily use (census home used).,crates/cbcli
 start,Start the app in a home in daily use (census home used).,crates/cbcli/src/steps/rust28a_start.rs::start,normal,port,#1995
 work.feed.pull,Pull the work feed in a home in daily use (census home used).,crates/cbcli/src/steps/rust09.rs::pull,normal,port,#1995
 watcher,Run the watch loop with saved goals in a home in daily use (census home used).,crates/cbcli/src/steps/watch_loop.rs::watch_once,normal,port,#1995
-serve,"Start the web server, which still runs in Python in every census home.",crates/cbcli/src/steps/rust28a.rs::run,normal,port,#1952
+serve,"Start the web server, which still runs in Python in every census home.",crates/cbcli/src/steps/rust28a.rs::run,normal,done,#1952
 cards.grade;cards.review,Grade or review a card in a home in daily use (census home used).,crates/cbcli/src/steps/rust20.rs::run,normal,port,#1995
 checkup,Run the checkup in a home in daily use (census home used).,crates/cbcli/src/steps/rust28a_checkup.rs::run,normal,port,#1995
 draft.fit,Fit a draft to its thread in a home in daily use (census home used).,crates/cbcli/src/steps/rust10.rs::draft_fit,normal,port,#1995
@@ -641,4 +641,4 @@ day.inbox,"More than 100 open inbox items, so the list is cut and the answer cou
 GET /api/week,"The days value is not a whole number, so reload the planner.",crates/web/src/plan_views.rs::week,rare,refuse,
 work.task,"The due date is not a real date written as YYYY-MM-DD, so pass one.",crates/cbcli/src/steps/rust13.rs::work_task,rare,refuse,
 work.task,"The hours are outside 0.05 to 200, so pass --hours in that range.",crates/cbcli/src/steps/rust13.rs::work_task,rare,refuse,
-day.plan,A saved task has a text estimate that Python plans as 1 hour,crates/cbcli/src/steps/rust16.rs::day_plan,state,port,#2047
+day.plan,"A saved task has a text estimate, which Python reads as its number, or as 1 hour when it cannot use it",crates/cbcli/src/steps/rust16.rs::day_plan,state,port,#2047

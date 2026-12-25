@@ -1,4 +1,4 @@
-"""rust-25: the native web front answers like the Python server, and stays opt-in."""
+"""rust-25: the native web front answers like the Python server."""
 
 from __future__ import annotations
 
