@@ -219,6 +219,61 @@ fn a_refusal_inside_the_check_writes_no_data() {
     assert_eq!(data_of(&root), before);
 }
 
+/// The Send button is on when Slack is a source of the owner, or connected
+/// with `careerbrew connect slack`, as in Python's `_slack_source()`.
+#[test]
+fn the_draft_knows_a_slack_source_of_the_owner() {
+    let slack = "- {kind: slack, token: 'env:SYNTHETIC_SLACK'}\n";
+    let jira = "- {kind: jira, token: 'env:SYNTHETIC_JIRA'}\n";
+    let email = "timezone: America/New_York\npm_send_via: email\n";
+    let plain = "timezone: America/New_York\n";
+    // (settings, file, text, wanted `slack_configured`)
+    let cases = [
+        (
+            plain,
+            "work/connectors.yaml",
+            format!("connectors:\n{slack}"),
+            true,
+        ),
+        (
+            plain,
+            "work/sources.yaml",
+            format!("sources:\n{slack}"),
+            true,
+        ),
+        (
+            plain,
+            "work/connectors.yaml",
+            format!("connectors:\n{jira}"),
+            false,
+        ),
+        (
+            email,
+            "work/connectors.yaml",
+            format!("connectors:\n{slack}"),
+            false,
+        ),
+    ];
+    for (settings, file, text, wanted) in cases {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().canonicalize().unwrap();
+        let mut files = serde_json::Map::new();
+        files.insert("settings.yaml".into(), json!(settings));
+        files.insert(file.into(), json!(text));
+        let (root, _) = home_of(&json!({ "files": files }), &base);
+        let out = native(&root, &base, "2026-11-05T09:30:00", &["__web-daylog"])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(0), "{file} {text}: {out:?}");
+        let view: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(
+            view["pm"]["slack_configured"],
+            json!(wanted),
+            "{file} {text}"
+        );
+    }
+}
+
 /// Records of other features do not make the web day log hand over (#1952).
 #[test]
 fn records_the_day_log_never_reads_do_not_hand_it_over() {
@@ -534,8 +589,11 @@ fn a_refused_day_log_changes_nothing() {
         if exit == 1 {
             // An answer writes its event row and nothing else.
             after.retain(|(path, _)| !path.starts_with(root.join("logs")));
-            let error = String::from_utf8_lossy(&out.stderr);
-            assert!(error.contains("cannot read work/projects.yaml"), "{error}");
+            let answer = String::from_utf8_lossy(&out.stdout);
+            assert!(
+                answer.contains("cannot read work/projects.yaml"),
+                "{answer}"
+            );
         }
         assert_eq!(after, before, "{name}");
     }
