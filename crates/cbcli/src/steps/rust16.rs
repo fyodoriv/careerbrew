@@ -3249,7 +3249,7 @@ fn item_text<'a>(item: &'a Canon, key: &str) -> &'a str {
 /// `handoff.latest_before(day)`: the newest non-empty handoff of an
 /// earlier day. None (refuse) for a file name `date.fromisoformat` could
 /// read another way (or fail on), or a file `handoff_load` refuses.
-fn handoff_latest_before(
+pub(super) fn handoff_latest_before(
     store: &careerbrew_vault::store::Store,
     root: &Path,
     today: &str,

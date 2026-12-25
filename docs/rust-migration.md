@@ -13984,3 +13984,17 @@ With two marks, the shared vault reader (`yaml_read`) refuses the file.
 A command then hands over to Python (exit 64) before its first write, and a web view reports the file as unreadable.
 Not changed for this rare case: the web `acts`, `profession`, work and tutor views, the live feed, `machine.rs` of the setup crate and the agentbrew state reader of `rust28b_fix.rs` report the file as unreadable; some optional readers skip it or use a default.
 `crates/cbcli/tests/step_byte_order_mark.rs` holds the cases.
+
+## Start after an earlier handoff (#2232)
+
+A `start` in a home with a handoff of an earlier day runs in Rust.
+The run page names the newest non-empty handoff of an earlier day first, as Python does.
+It uses the same reader as `day handoff` (`rust16::handoff_latest_before`), so a handoff file of another shape still hands over to Python.
+A home with `run_pages: false`, where Python prints the handoff as a text line, also still hands over.
+The `rust29f-handoff` cases of `crates/cbcli/tests/step_rust29f_used.rs` compare both.
+
+- **Hypothesis**: A bare `start` with an earlier handoff can run natively with Python's page. Before this change it exits 64.
+- **Measurement**: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust29f_used"` runs the recorded cases.
+- **Success**: native exit 0 and the handoff as the first item under Done on the run page, with the recorded Python page, files and events.
+- **Pivot**: more than 200 new lines.
+- **Anchor**: issue #210, `handoff.latest_before` in `src/careerbrew/day/handoff.py`.
