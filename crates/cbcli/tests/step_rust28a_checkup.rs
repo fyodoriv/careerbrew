@@ -375,6 +375,37 @@ fn checkup_never_stores_a_title_that_is_no_text() {
     assert!(!stored.contains("synth:a"), "{stored}");
 }
 
+/// #2162: tags that are no list are never stored. Python stops on a number.
+#[test]
+fn checkup_never_stores_tags_that_are_no_list() {
+    strict(NOW);
+    let h = home(
+        "rust28a-checkup-tags",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            LOCK,
+            MANIFEST,
+            COMMAND,
+            SAVED,
+            (
+                "plugins/synth/rows.jsonl",
+                "{\"id\": \"a\", \"tags\": 5, \"at\": \"2026-11-20T10:00:00+00:00\"}\n",
+            ),
+        ],
+    );
+    let seen = observe(&h, &["checkup"], &Side::Native);
+    assert_ne!(seen.code, Some(64), "{seen:?}");
+    assert!(
+        seen.events
+            .iter()
+            .any(|row| row.contains("work.collect.error")),
+        "{seen:?}"
+    );
+    let stored = std::fs::read_to_string(h.data.join("work/evidence.jsonl")).unwrap_or_default();
+    assert!(!stored.contains("synth:a"), "{stored}");
+}
+
 /// #2162: a naive row no competency reads from a plugin command reads as in Python.
 #[test]
 fn checkup_reads_unmatched_rows_as_python_does() {
@@ -390,7 +421,8 @@ fn checkup_reads_unmatched_rows_as_python_does() {
             SAVED,
             (
                 "plugins/synth/rows.jsonl",
-                "{\"id\": \"a\", \"title\": \"zzz\", \"at\": \"2026-11-20T10:00:00\"}\n",
+                "{\"id\": \"a\", \"title\": \"zzz\", \"at\": \"2026-11-20T10:00:00\"}\n\
+                 {\"id\": \"b\", \"title\": \"Synthetic design review\", \"at\": \"2026-11-20T10:00:00+00:00\"}\n",
             ),
         ],
     );

@@ -321,13 +321,18 @@ fn collect_command(src: &CommandSource, changed: &mut bool) -> Result<Vec<Canon>
             Some(_) => return Err("plugin command row title must be text".into()),
         };
         let mut tags: std::collections::BTreeSet<String> = tags_for(title).into_iter().collect();
-        if let Some(Canon::List(values)) = get(&row, "tags") {
-            for value in values {
-                let Canon::Str(tag) = value else {
-                    return Err("plugin command tags must be text".into());
-                };
-                tags.insert(tag.clone());
+        match get(&row, "tags") {
+            None => {}
+            Some(Canon::List(values)) => {
+                for value in values {
+                    let Canon::Str(tag) = value else {
+                        return Err("plugin command tags must be text".into());
+                    };
+                    tags.insert(tag.clone());
+                }
             }
+            // Python's `set()` raises on a number: no such row may be stored.
+            Some(_) => return Err("plugin command row tags must be a list".into()),
         }
         let Canon::Map(fields) = &mut row else {
             return Err("plugin command row is not an object".into());
@@ -1317,6 +1322,17 @@ fn collect(
     if feed_judged && feed.iter().any(|(_, row)| get(row, "marked").is_some()) {
         return None;
     }
+    // Python reads `personal` as truth, the note writer as `true` alone. A
+    // stored row they read two ways hands over before any source runs; a
+    // new row with such a value never becomes evidence.
+    let two_ways = |row: &Canon| {
+        let personal = get(row, "personal");
+        canon_truthy(personal) && !matches!(personal, Some(Canon::Bool(true)))
+    };
+    // `sync_out` builds its plan only when business text may show.
+    if memory_sync && allowed && have.iter().any(|(_, row)| two_ways(row)) {
+        return None;
+    }
     // Read before any source runs, so a damaged feed row hands over whole.
     let from_feed = feed_evidence(&feed)?;
     let mut found: Vec<Canon> = Vec::new();
@@ -1383,22 +1399,7 @@ fn collect(
             ));
         }
     }
-    // `sync_out` builds its plan only when business text may show.
     if memory_sync && allowed {
-        // `candidates` reads `personal` as Python truth, the port as `true`.
-        let odd = have
-            .iter()
-            .map(|(_, row)| row)
-            .chain(found.iter())
-            .any(|row| {
-                !matches!(
-                    get(row, "personal"),
-                    None | Some(Canon::Null | Canon::Bool(_))
-                )
-            });
-        if odd {
-            return None;
-        }
         let rows: Vec<&Canon> = have
             .iter()
             .map(|(_, row)| row)

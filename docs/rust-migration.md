@@ -13598,3 +13598,11 @@ They are: job-switch dates as a number or in a compact or week form, a very deep
 - Success: 0 differences from Python in the recorded cases.
 - Pivot: 1 difference after 2 fix rounds; then that row stays `port`.
 - Anchor: [Strangler Fig, Fowler (2024)](https://martinfowler.com/bliki/StranglerFigApplication.html).
+
+## Plugin command rows the native collect refuses (#2162)
+
+A plugin command row whose `title` is not text, or whose `tags` are not a list, rejects the whole command source.
+The native collect stores no row of that source, keeps the other sources and counts one source error.
+`careerbrew work collect` prints the reason.
+Python differs: it stops the whole collect on a title that is not text and on tags that are a number, true, false or null, and it reads tags given as text or a map.
+
