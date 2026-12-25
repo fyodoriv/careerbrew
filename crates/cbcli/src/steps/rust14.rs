@@ -2326,7 +2326,7 @@ mod tests {
         }
     }
 
-    use super::iso;
+    use super::{iso, popup_ok, row_iso};
 
     #[test]
     fn recorded_review_checks_the_lock_without_dispatch() {
@@ -2399,5 +2399,22 @@ mod tests {
         ] {
             assert_eq!(iso(bad), None, "{bad}");
         }
+    }
+
+    /// A feed event keeps its `Z` in the notification made from it. One such
+    /// row must not make every later Accept a refusal (us-62).
+    #[test]
+    fn a_saved_row_reads_a_feed_stamp_in_z() {
+        assert_eq!(row_iso("2026-10-21T13:40:00Z"), Some(Some(0)));
+        assert_eq!(row_iso("2026-10-21T13:40:00+02:00"), Some(Some(7200)));
+        assert_eq!(row_iso("2026-10-21T13:40:00+02:00Z"), None);
+        assert_eq!(row_iso("Z"), None);
+        let popup = |at: &str| {
+            popup_ok(&careerbrew_setup::value::to_canon(
+                &serde_json::json!({"at": at}),
+            ))
+        };
+        assert!(popup("2026-10-21T13:40:00Z"));
+        assert!(!popup("soon"));
     }
 }

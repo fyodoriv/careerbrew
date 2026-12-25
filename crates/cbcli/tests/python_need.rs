@@ -581,12 +581,18 @@ fn a_file_that_no_command_reads_sends_no_command_to_python() {
             "{name} needs Python with one task"
         );
     }
-    for (label, list) in [("unknown", unknown), ("real", real)] {
-        let new: Vec<_> = list.iter().filter(|n| !plain.contains(n)).collect();
-        assert!(
-            new.is_empty(),
-            "{label} files send these to Python: {new:?}"
-        );
+    // `start` reads an active job search (`jobs/search.json`), and a home with
+    // one is still Python's: the `start` row "a home in daily use" (#1995).
+    for (label, list, open) in [
+        ("unknown", unknown, &[][..]),
+        ("real", real, &["start"][..]),
+    ] {
+        let new: Vec<&str> = list
+            .iter()
+            .filter(|n| !plain.contains(n))
+            .map(String::as_str)
+            .collect();
+        assert_eq!(new, open, "{label} files send these to Python");
     }
 }
 

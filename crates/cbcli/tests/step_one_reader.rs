@@ -235,6 +235,11 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
         "backup and sync file list",
     ),
     (
+        "crates/cbcli/src/steps/rust05.rs",
+        [0, 0, 0, 1, 0],
+        "asks whether a plugin is installed before it names a broken one",
+    ),
+    (
         "crates/cbcli/src/steps/rust07.rs",
         [3, 1, 1, 4, 4],
         "init and refresh preconditions, including the raw single-plugin lock entry",
@@ -251,8 +256,8 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
     ),
     (
         "crates/cbcli/src/steps/rust15.rs",
-        [1, 0, 0, 1, 1],
-        "allow the lock path and plugin files when checking the plan home",
+        [2, 0, 0, 2, 2],
+        "name the files a plan home may hold and the files a day command reads",
     ),
     (
         "crates/cbcli/src/steps/rust15_day_end.rs",
