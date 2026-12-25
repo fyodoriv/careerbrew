@@ -1367,6 +1367,37 @@ fn a_work_turn_that_forgets_a_personal_note_is_like_python() {
     same_turn(&h, id);
 }
 
+/// One native watcher turn with a stand-in Python, which notes that it ran and
+/// turns the watcher off, so a hand-over ends the loop. True for a hand-over.
+fn turn_starts_python(h: &Home) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    let script = h.home.join("python");
+    let ran = h.home.join("python-ran");
+    std::fs::write(
+        &script,
+        "#!/bin/sh\n: > \"$HOME/python-ran\"\necho '{\"state\": \"off\", \"version\": 2}' > \"$CAREERBREW_HOME/day/watch.json\"\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut cmd = std::process::Command::new(BIN);
+    cmd.args(["__day-watch", "--interval=1", "--turns=1"]);
+    base(&mut cmd, h);
+    cmd.env("CAREERBREW_NATIVE_PYTHON", &script);
+    assert!(cmd.output().unwrap().status.success());
+    ran.exists()
+}
+
+/// The turn goes to Python before the notes are read or the log is built.
+fn assert_turn_goes_to_python(h: &Home, label: &str) {
+    let projects = || std::fs::read(h.data.join("work/projects.yaml")).unwrap();
+    let before = projects();
+    assert!(turn_starts_python(h), "{label}: served natively");
+    assert_eq!(projects(), before, "{label}: wrote the projects");
+    for rel in ["work/memory-sync.json", "day/log-2026-11-30.md"] {
+        assert!(!h.data.join(rel).exists(), "{label}: wrote {rel}");
+    }
+}
+
 /// An import the later steps cannot read is found before the first write.
 #[test]
 fn a_notes_file_that_adds_a_ref_outside_ascii_goes_to_python() {
@@ -1394,7 +1425,7 @@ fn a_notes_file_that_adds_a_ref_outside_ascii_goes_to_python() {
     ] {
         let h = unbuilt_project_home(id, projects, NOTES);
         std::fs::write(h.home.join(file), notes).unwrap();
-        assert_refused_unwritten(&h, &["day", "watch", "once"], id);
+        assert_turn_goes_to_python(&h, id);
     }
 }
 
@@ -1415,15 +1446,17 @@ fn a_notes_link_beside_a_terms_plugin_goes_to_python() {
             ("plugins/demo/terms.txt", "Cinderholt\n"),
             (
                 "plugins.lock.json",
-                "{\"plugins\": {\"demo\": {\"origin\": \"plugin:demo\"}}}",
+                "{\"plugins\": {\"demo\": {\"name\": \"demo\", \"version\": \"1\", \"origin\": \"plugin:demo\"}}}",
             ),
         ],
     );
     keep(&h);
+    // The control: without a link the same home is served.
+    assert!(!turn_starts_python(&h), "{id}: handed over without a link");
     same_turn(&h, id);
     restore(&h);
     std::fs::write(h.home.join("notes/parser.md"), "https://example.com/spec\n").unwrap();
-    assert_refused_unwritten(&h, &["day", "watch", "once"], id);
+    assert_turn_goes_to_python(&h, id);
 }
 
 /// `feed.mark` takes a mark back while the turn plans: the row is not saved
