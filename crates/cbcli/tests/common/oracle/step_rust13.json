@@ -1104,6 +1104,154 @@
       "served": true,
       "start": "f07ef4c135fc9d7fbc2f9503474aa1d7df2f11432ff0664bd5d8e87b6c91e487"
     },
+    "day_inbox_hands_over_tickets_and_marked_rows#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-done-ticket",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.expire\";expired\": 1;maybe\": 0;status\": \"ok\";story\": \"us-74\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1157 741e5d949401f178",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "fixtures/jira.example.invalid/rest_api_3_search_jql.json 74 0999b8cdee4b82e8",
+          "work/evidence.jsonl 107 c20f39d3d134cf9f",
+          "work/sources.yaml 91 cab75c1cf7de6146"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\ndone elsewhere: 1 suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)\n"
+      },
+      "served": false,
+      "start": "761876fb37d1f77ad7118ed75bdf3d7ac9063d4da944782e94148c007e0c113f"
+    },
+    "day_inbox_hands_over_tickets_and_marked_rows#1": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-done-plugin-ticket",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.expire\";expired\": 1;maybe\": 0;status\": \"ok\";story\": \"us-74\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1157 741e5d949401f178",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "fixtures/jira.example.invalid/rest_api_3_search_jql.json 74 0999b8cdee4b82e8",
+          "plugins.lock.json 80 10f5a63fee24bf97",
+          "plugins/demo/careerbrew-plugin.yaml 67 906928b6348165d5",
+          "plugins/demo/sources.yaml 91 cab75c1cf7de6146",
+          "work/evidence.jsonl 107 c20f39d3d134cf9f"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\ndone elsewhere: 1 suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)\n"
+      },
+      "served": false,
+      "start": "a06ef67f6873c9e340f497e8ee8b8f4e5377531f65e7b498c2d4e5e8a2b10894"
+    },
+    "day_inbox_hands_over_tickets_and_marked_rows#2": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-null-summary",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 991 74080a2f52d4c348",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "fixtures/jira.example.invalid/rest_api_3_search_jql.json 59 1f42d46b1c45d04e",
+          "work/sources.yaml 91 cab75c1cf7de6146"
+        ],
+        "stdout": "proposal new-task-eba38ee3    new-task  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": false,
+      "start": "4eebbaea661902c221064188990627eb1d7c07587373ad23e4c33766833662b7"
+    },
+    "day_inbox_hands_over_tickets_and_marked_rows#3": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-note-impact",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/2026-11-20.jsonl 475 ad6c61fafb5c299c",
+          "day/inbox.json 2017 575f7745b0a8bb52",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 115 26bc90992acf0759"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion impact-2dc7abfa      impact  (answer)\nquestion impact-07aacff6      impact  (answer)\nquestion impact-ec772d83      impact  (answer)\nquestion impact-7cb981b3      impact  (answer)\n"
+      },
+      "served": false,
+      "start": "b024ac1e41dc2b8d53ac6d2342bd5b04905ddd7ef583da0f3917ba2247665836"
+    },
+    "day_inbox_hands_over_tickets_and_marked_rows#4": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-marked",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 589 e753bbb17a9bffc1",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 104 9d846f8262b6eb59"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": false,
+      "start": "4d244632937ac97e6895666e9051599fb808e840e0193882f899fcb2d018779b"
+    },
+    "day_inbox_hands_over_tickets_and_marked_rows#5": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-ask-mark",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 589 e753bbb17a9bffc1",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 111 5e38cdd2572e87bd"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": false,
+      "start": "7f4a015d21b8c88e0a8f7862521b4c73347b56ba0c8e98e743be7de0362e7d8f"
+    },
     "day_inbox_in_a_used_home_matches_python#0": {
       "args": [
         "day",
@@ -1207,6 +1355,153 @@
       },
       "served": true,
       "start": "0aaca8d07c81cd70b716be61ba260748298db99eb533d1cd6cbf9fc6cd59fa71"
+    },
+    "day_inbox_in_normal_use_matches_python#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-reviewed",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 8;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/2026-11-20.jsonl 475 ad6c61fafb5c299c",
+          "day/inbox.json 3552 be8f3c78caa46e07",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 1005 f25ffb7c2c6d4b7e",
+          "work/tasks.yaml 309 491e10a56af71bc5"
+        ],
+        "stdout": "proposal task-done-b6862fc2   task-done  (accept or dismiss)\nproposal task-done-3e04139e   task-done  (accept or dismiss)\nproposal feed-task-7425f0af   feed-task  (accept or dismiss)\nproposal feed-task-15841238   feed-task  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion impact-2dc7abfa      impact  (answer)\nquestion impact-07aacff6      impact  (answer)\nquestion competency-b7570a0e  competency  (answer)\n"
+      },
+      "served": true,
+      "start": "fa62a8b1f9ab7077987e80483e1cf15a5be442faeeca1169374ced70aa0f9c98"
+    },
+    "day_inbox_in_normal_use_matches_python#1": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-results",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 10;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/2026-11-20.jsonl 475 ad6c61fafb5c299c",
+          "day/inbox.json 4545 416473a6bb016971",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 127 2e33b5583399e0e7",
+          "work/projects.yaml 392 a392ce7244124600",
+          "work/tasks.yaml 309 491e10a56af71bc5"
+        ],
+        "stdout": "proposal task-done-b6862fc2   task-done  (accept or dismiss)\nproposal task-done-3e04139e   task-done  (accept or dismiss)\nproposal source-03b68e7d      source  (accept or dismiss)\nproposal source-fd9e66f1      source  (accept or dismiss)\nproposal source-343ebd5e      source  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion impact-2dc7abfa      impact  (answer)\nquestion project-224d7414     project  (answer)\nquestion competency-b7570a0e  competency  (answer)\nquestion memory-40ace279      memory  (answer)\n"
+      },
+      "served": true,
+      "start": "e70c6a07f0092024c995513458794673d37a2da2f68390531fc98ef512be8a5b"
+    },
+    "day_inbox_in_normal_use_matches_python#3": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-asks",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1169 aa22db28cba4922d",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/notifications.json 344 e1b3f105ef52bc27",
+          "work/feed/events.jsonl 428 b45287f9d7c82955"
+        ],
+        "stdout": "proposal feed-rule-551c73d6   feed-rule  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "9cff31338c3f38d262af66523dec87fd99c171c773bc5ae97868b8c33531e070"
+    },
+    "day_inbox_in_normal_use_matches_python#5": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-muted",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/2026-11-20.jsonl 475 ad6c61fafb5c299c",
+          "day/inbox.json 3591 37aab06ddabf5729",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 309 491e10a56af71bc5"
+        ],
+        "stdout": "proposal task-done-b6862fc2   task-done  (accept or dismiss)\nproposal task-done-3e04139e   task-done  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion impact-07aacff6      impact  (answer)\nquestion impact-2dc7abfa      impact  (answer)\n"
+      },
+      "served": true,
+      "start": "2944d9ba4c9c19b80399a18b0497ab1c4244bff19c8732b2001830ec3f163518"
+    },
+    "day_inbox_in_normal_use_matches_python#6": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-jira-down",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 589 e753bbb17a9bffc1",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/sources.yaml 81 1918a3af811e0a40"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "e11961abb0c5fc79e623329f2f44b7c1ab987bf550f4932c81442d341616b4f8"
+    },
+    "day_inbox_in_normal_use_matches_python#7": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-jira-tickets",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 4;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1849 44dac10685337afd",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "fixtures/jira.example.invalid/rest_api_3_search_jql.json 142 ade91ddbd635efc3",
+          "work/sources.yaml 91 cab75c1cf7de6146",
+          "work/tasks.yaml 54 2e60c48bd4ca42e5"
+        ],
+        "stdout": "proposal new-task-eba38ee3    new-task  (accept or dismiss)\nproposal new-task-070a949b    new-task  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion competency-06b97753  competency  (answer)\n"
+      },
+      "served": true,
+      "start": "8d38d522a6875565f415e99aad09bbd407c5bdc9eb4e52fd5bfe263d049a73e5"
     },
     "day_inbox_matches_python#0": {
       "args": [
@@ -1459,52 +1754,6 @@
         "day",
         "inbox"
       ],
-      "label": "inbox-dismissed-ask",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/inbox.json 589 e753bbb17a9bffc1",
-          "day/inbox.lock 0 cbf29ce484222325",
-          "day/notifications.json 56 4f8f777674b30846"
-        ],
-        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
-      },
-      "served": false,
-      "start": "5d45113c903f29794b8517b2d0f3661c10df09cc721e31a2f4a86d86904209a9"
-    },
-    "day_inbox_refuses_what_it_cannot_repeat#4": {
-      "args": [
-        "day",
-        "inbox"
-      ],
-      "label": "inbox-proposed-source",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.inbox\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/inbox.json 1350 6167de4fe8b3f9ae",
-          "day/inbox.lock 0 cbf29ce484222325",
-          "work/projects.yaml 79 35ebb2c77d975476"
-        ],
-        "stdout": "proposal source-c4d1b9a9      source  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion memory-b8e3e65a      memory  (answer)\n"
-      },
-      "served": false,
-      "start": "3d79495f03942a9398132bfedc00bec7268524e0a7cdcd3fa378455ff3dcb204"
-    },
-    "day_inbox_refuses_what_it_cannot_repeat#5": {
-      "args": [
-        "day",
-        "inbox"
-      ],
       "label": "inbox-config",
       "python": {
         "code": 0,
@@ -1523,7 +1772,7 @@
       "served": false,
       "start": "aaf0f421f58a2ce5cd8a654e4fc02e6bb93fb98c42a76c9014f719d2ea5d0f9c"
     },
-    "day_inbox_refuses_what_it_cannot_repeat#6": {
+    "day_inbox_refuses_what_it_cannot_repeat#4": {
       "args": [
         "day",
         "inbox"
@@ -1546,7 +1795,7 @@
       "served": false,
       "start": "e25819710af98f3df287cb1d15f42f3f33bb13ab9b9f3ccfc37827fd5aea7996"
     },
-    "day_inbox_refuses_what_it_cannot_repeat#7": {
+    "day_inbox_refuses_what_it_cannot_repeat#5": {
       "args": [
         "day",
         "inbox"
@@ -6088,6 +6337,62 @@
         }
       },
       "start": "582075e455209ecc012022bcdc49b178bd15885771922484cf0ad6af32d11f1b"
+    },
+    "terminal/day_inbox_in_normal_use_matches_python#2": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "inbox"
+          ],
+          "inbox-results"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"day.inbox\";items\": 10;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/2026-11-20.jsonl 475 ad6c61fafb5c299c",
+            "day/inbox.json 4545 416473a6bb016971",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "work/evidence.jsonl 127 2e33b5583399e0e7",
+            "work/projects.yaml 392 a392ce7244124600",
+            "work/tasks.yaml 309 491e10a56af71bc5"
+          ],
+          "stdout": "proposal task-done-b6862fc2   Mark t1 done: matching work shipped today (Checkout latency dashboard improvements ABC-12)  (accept or dismiss)\n         why: today you shipped \"Checkout latency dashboard improvements ABC-12\", which matches task t1 (Improve checkout latency dashboard)\n         from: careerbrew: work you shipped today\n         accept: Marks task t1 done in Week without logging hours.\n         dismiss: Nothing changes; this suggestion is hidden and does not come back. The task stays open.\nproposal task-done-3e04139e   Mark t2 done: matching work shipped today (t2: retry budget DEF-3 and ZZ-1)  (accept or dismiss)\n         why: today you shipped \"t2: retry budget DEF-3 and ZZ-1\", which matches task t2 (Write the retry budget note)\n         from: careerbrew: work you shipped today\n         accept: Marks task t2 done in Week without logging hours.\n         dismiss: Nothing changes; this suggestion is hidden and does not come back. The task stays open.\nproposal source-03b68e7d      Add tracker ABC-20 to project zeta: Child ticket  (accept or dismiss)\n         why: ABC-20 is a child of ABC-12, which project zeta already follows; adding it makes its work count for zeta\n         from: careerbrew: research on project zeta\n         accept: Adds ABC-20 to the sources of project zeta; its work then counts for that project.\n         dismiss: Nothing changes; this suggestion is hidden and does not come back. The project stays as it is.\nproposal source-fd9e66f1      Add tracker ABC-21 to project zeta  (accept or dismiss)\n         why: project zeta's memory file names ABC-21, but it is not one of the project's sources yet\n         from: careerbrew: project zeta's memory file\n         accept: Adds ABC-21 to the sources of project zeta; its work then counts for that project.\n         dismiss: Nothing changes; this suggestion is hidden and does not come back. The project stays as it is.\nproposal source-343ebd5e      Add url synthetic to project zeta  (accept or dismiss)\n         why: a refresh of project zeta found synthetic linked to one of its sources\n         from: careerbrew: research on project zeta\n         accept: Adds synthetic to the sources of project zeta; its work then counts for that project.\n         dismiss: Nothing changes; this suggestion is hidden and does not come back. The project stays as it is.\nproposal goal-c0a5abd6        New goal: close the Delivery and execution gap by 2027-02-18 (top promotion gap, 0% covered)  (accept or dismiss)\n         why: Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\n         from: careerbrew: your promotion gaps\n         accept: Adds it to your upcoming goals (Goals view), with 30 minutes a day of practice.\n         dismiss: Nothing changes; this suggestion is hidden and does not come back. Your goals stay as they are.\nquestion impact-2dc7abfa      What was the impact of: Checkout latency dashboard improvements ABC-12? (a number if you have one)  (answer)\nquestion project-224d7414     Which project is ZZ-1 part of? (answer with a project name)  (answer)\nquestion competency-b7570a0e  Which promotion competency does t2 (Write the retry budget note) show? Answer one or more of: collaboration, delivery, design, impact, leadership, ownership, quality (comma-separated)  (answer)\nquestion memory-40ace279      Where should notes for project zeta go? (a file path)  (answer)\n"
+        }
+      },
+      "start": "6727bef50f68afeb2883b70b4beb5e9a543de62159c3e241ee1a6db6856ebe80"
+    },
+    "terminal/day_inbox_in_normal_use_matches_python#4": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "inbox"
+          ],
+          "inbox-asks"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/inbox.json 1169 aa22db28cba4922d",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/notifications.json 344 e1b3f105ef52bc27",
+            "work/feed/events.jsonl 428 b45287f9d7c82955"
+          ],
+          "stdout": "proposal feed-rule-551c73d6   Treat chat messages from #Team [a]*? as fyi, not asks  (accept or dismiss)\n         why: you marked 3 of them not an ask\n         from: careerbrew\n         accept: Adds a rule to work/feed-rules.yaml (`careerbrew work feed rules` lists it) and triages the feed again: chat messages from #Team [a]*? stop being asks.\n         dismiss: Nothing changes; this suggestion is hidden and does not come back. Your feed rules stay as they are.\nproposal goal-c0a5abd6        New goal: close the Delivery and execution gap by 2027-02-18 (top promotion gap, 0% covered)  (accept or dismiss)\n         why: Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\n         from: careerbrew: your promotion gaps\n         accept: Adds it to your upcoming goals (Goals view), with 30 minutes a day of practice.\n         dismiss: Nothing changes; this suggestion is hidden and does not come back. Your goals stay as they are.\n"
+        }
+      },
+      "start": "36d71382ec04cfaaf300284adf4c9d02077e4cd777226b7018ffd9d94e292982"
     },
     "terminal/feed_visibility_and_plugin_terms_match_python#10": {
       "answer": {

@@ -230,6 +230,12 @@ impl Signals {
         Some(Self(all))
     }
 
+    /// Whether a signal names this ticket key.
+    pub fn names_ticket(&self, key: &str) -> bool {
+        let key = format!("key:{key}");
+        self.0.iter().any(|signal| signal.refs.contains(&key))
+    }
+
     pub fn completion(&self, task: &Value, created: &str, now: &str) -> Option<Value> {
         let title = task["title"].as_str()?;
         let mut own = refs(title)?;
