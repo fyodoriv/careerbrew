@@ -966,6 +966,10 @@ fn project_update(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             ),
         );
     }
+    // Python refuses a second line with its own sentence.
+    if text.trim_matches([' ', '\n']).contains('\n') && text.split('\n').all(printable) {
+        return writer_early_error(ctx, "an update is one line of at most 200 characters");
+    }
     let value = match label(text, "an update", 200)? {
         Err(message) => return writer_early_error(ctx, &message),
         Ok(value) if value.is_empty() => {
