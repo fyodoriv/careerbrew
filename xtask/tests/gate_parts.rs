@@ -1770,3 +1770,23 @@ fn a_shard_run_does_not_write_the_whole_suite_results() {
     assert!(e2e(repo.path(), "1/2").status.success());
     assert!(!repo.path().join(".metrics/e2e-results.json").exists());
 }
+
+#[test]
+fn every_native_test_has_a_time_limit() {
+    // Issue #2022: one hanging test held a hosted slot until the job limit.
+    let text = fs::read_to_string(root().join(".config/nextest.toml")).unwrap();
+    let config: toml::Value = toml::from_str(&text).unwrap();
+    let profile = &config["profile"]["default"];
+    let minutes = |node: &toml::Value| {
+        let limit = &node["slow-timeout"];
+        assert_eq!(limit["period"].as_str(), Some("60s"));
+        limit["terminate-after"].as_integer().unwrap()
+    };
+    let default = minutes(profile);
+    assert!((1..=10).contains(&default), "default is {default} minutes");
+    for entry in profile["overrides"].as_array().unwrap() {
+        let longer = minutes(entry);
+        // A limit of 60 minutes or more is not a limit inside a 90-minute job.
+        assert!((default + 1..60).contains(&longer), "{longer} minutes");
+    }
+}

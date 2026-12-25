@@ -492,6 +492,18 @@ Without `RUST_TEST_GROUP`, the local gate still runs `cargo test --all`.
 - When a story becomes much slower or faster, change its weight line to the
   time in the log line `e2e: ok <file> (<s> s)`.
 
+### Test time limits
+
+[`.config/nextest.toml`](../.config/nextest.toml) limits every test that nextest runs (issue #2022).
+A test over its limit is stopped and reported as `TIMEOUT` with its name.
+The other tests go on, and the part fails.
+The default limit is 5 minutes.
+Known slow tests have a longer limit, from 10 to 51 minutes.
+Each limit is at least 3 times the slowest green time in 5 `native-cli` and 5 `xtask` runs of 25 December 2026 (UTC).
+If the limit stops a healthy test, raise it for that test only.
+After 3 such changes, use a job limit of 45 minutes in place of this.
+Cargo does not read this file, so the doctests and the macOS runs have no test limit.
+
 ### macOS native timing (#450)
 
 - **Hypothesis** — Skipping the release CLI build in the macOS `native-2` setup saves at least 120 seconds at the median while running the same workspace tests.

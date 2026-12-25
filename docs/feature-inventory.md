@@ -218,7 +218,7 @@ A dated count of plaintext results works even when linked settings need a key.
 Proof intake accepts YAML lists and cache folders with a local index. Select those files with a home-relative path when they live under your home directory.
 - **Stories** — `US-07`, `US-23`, `US-129`
 - **Skills** — `careerbrew-day-watch`
-- Bare start and the Setup control can launch the native watcher. The manual cycle also runs natively in quiet homes with terms-only plugins.
+- Bare start and the Setup control can launch the native watcher. The manual cycle also runs natively in quiet homes with terms-only plugins. A watcher turn also runs natively with planned tasks, goals or results of today.
 
 <a name="job-plan"></a>
 ### Job-search strategy and measurement
