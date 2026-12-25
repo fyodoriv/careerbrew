@@ -679,11 +679,9 @@ fn promise_list(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
 pub(crate) fn save_pm_projects(
     root: &std::path::Path,
     every: &serde_json::Value,
+    added: &[String],
 ) -> careerbrew_projects::Result<()> {
-    let data = Canon::Map(vec![(
-        Canon::Str("projects".into()),
-        careerbrew_setup::value::to_canon(every),
-    )]);
+    let data = careerbrew_projects::projects::file_value(root, every, added)?;
     let text = crate::pyyaml::safe_dump(&data)
         .ok_or_else(|| careerbrew_projects::ProjectError::value("unsupported project record"))?;
     let context = careerbrew_vault::transfer::Context::from_env()?;
