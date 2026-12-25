@@ -150,9 +150,8 @@ fn career_gain_judges_receive_pythons_prompt() {
         ATTEMPTS,
         ("career/gains.jsonl", Box::leak(ledger.into_boxed_str())),
     ]));
-    let answers = tempfile::tempdir().unwrap();
     let mut h = home("rust28g-prompt", files);
-    judges(&mut h, answers.path(), "VERDICT: no\n");
+    let answers = judges(&mut h, "VERDICT: no\n");
     keep_log(&h, LOG);
 
     let script =
@@ -167,7 +166,7 @@ fn career_gain_judges_receive_pythons_prompt() {
     });
     let want: Vec<String> = serde_json::from_value(want).unwrap();
 
-    let requests = answers.path().join("requests.jsonl");
+    let requests = answers.join("requests.jsonl");
     std::fs::write(&requests, "").unwrap();
     let mut direct = std::process::Command::new(BIN);
     direct.args(["career", "gain", "judge"]);
@@ -195,13 +194,16 @@ fn career_gain_judges_receive_pythons_prompt() {
     }
 }
 
-/// Records one reply for the local judge route.
-fn judges(home: &mut Home, answers: &std::path::Path, reply: &str) {
+/// Records one reply for the local judge route. The folder sits inside the
+/// home, so its random path stays out of the recorded inputs.
+fn judges(home: &mut Home, reply: &str) -> std::path::PathBuf {
+    let answers = home._dir.path().join("answers");
     let folder = answers.join("localhost:11434");
     std::fs::create_dir_all(&folder).unwrap();
     let body = serde_json::json!({"choices": [{"message": {"content": reply}}]});
     std::fs::write(folder.join("v1_chat_completions.json"), body.to_string()).unwrap();
     with_env(home, "CAREERBREW_HTTP_FIXTURES", answers.to_str().unwrap());
+    answers
 }
 
 #[test]
@@ -231,9 +233,8 @@ fn career_gain_judge_matches_python() {
         ("rust28g-judge-silent", "  ", "judge without a model"),
     ] {
         for json in [false, true] {
-            let answers = tempfile::tempdir().unwrap();
             let mut pending = home(id, &[ZONE, PLAIN, PENDING]);
-            judges(&mut pending, answers.path(), reply);
+            judges(&mut pending, reply);
             let mut args = vec!["career", "gain", "judge"];
             if json {
                 args.push("--json");
@@ -241,7 +242,6 @@ fn career_gain_judge_matches_python() {
             same(&pending, &args, label);
         }
     }
-    let answers = tempfile::tempdir().unwrap();
     let mut second = home(
         "rust28g-judge-second",
         &[
@@ -253,7 +253,7 @@ fn career_gain_judge_matches_python() {
             ),
         ],
     );
-    judges(&mut second, answers.path(), "VERDICT: no\n");
+    judges(&mut second, "VERDICT: no\n");
     same(
         &second,
         &["career", "gain", "judge", "g001"],
