@@ -9,6 +9,7 @@ use super::rust18::read_map_yaml;
 use super::unowned::{summaries, Summary};
 use super::Ctx;
 use crate::registry::Json;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 const KEEP_PER_RUN: usize = 20;
@@ -23,9 +24,25 @@ pub(super) struct Item {
 }
 
 pub(super) struct Table {
-    pub title: &'static str,
-    pub headers: &'static [&'static str],
+    pub title: String,
+    pub headers: Vec<String>,
     pub rows: Vec<Vec<String>>,
+    /// The link of a (row, column) cell.
+    pub links: BTreeMap<(usize, usize), String>,
+    /// What a table with no row says.
+    pub empty: String,
+}
+
+impl Table {
+    pub(super) fn new(title: &str, headers: &[&str], rows: Vec<Vec<String>>) -> Table {
+        Table {
+            title: title.to_owned(),
+            headers: headers.iter().map(|h| (*h).to_owned()).collect(),
+            rows,
+            links: BTreeMap::new(),
+            empty: "Nothing here.".to_owned(),
+        }
+    }
 }
 
 /// One count, as the page shows it (`_fmt`) and as the summary spells it.
@@ -295,9 +312,9 @@ fn section(title: &str, kind: &str, items: &[Item], empty: &str) -> String {
 }
 
 fn table(tb: &Table) -> String {
-    let id = slug(tb.title);
+    let id = slug(&tb.title);
     let body = if tb.rows.is_empty() {
-        "<p class=\"empty\">Nothing here.</p>".to_owned()
+        format!("<p class=\"empty\">{}</p>", esc(&tb.empty))
     } else {
         let head: String = tb
             .headers
@@ -307,8 +324,13 @@ fn table(tb: &Table) -> String {
         let rows: String = tb
             .rows
             .iter()
-            .map(|r| {
-                let cells: String = r.iter().map(|c| format!("<td>{}</td>", esc(c))).collect();
+            .enumerate()
+            .map(|(row, r)| {
+                let cells: String = r
+                    .iter()
+                    .enumerate()
+                    .map(|(column, c)| cell(c, tb.links.get(&(row, column))))
+                    .collect();
                 format!("<tr>{cells}</tr>")
             })
             .collect();
@@ -316,9 +338,21 @@ fn table(tb: &Table) -> String {
     };
     format!(
         "<section aria-labelledby=\"{id}\"><h2 id=\"{id}\">{} <span class=\"count\">({})</span></h2>{body}</section>",
-        esc(tb.title),
+        esc(&tb.title),
         tb.rows.len()
     )
+}
+
+/// `report._cell`: a link keeps only an http(s) address.
+fn cell(text: &str, href: Option<&String>) -> String {
+    match href {
+        Some(href) if href.starts_with("https://") || href.starts_with("http://") => format!(
+            "<td><a href=\"{}\" target=\"_blank\" rel=\"noopener\">{}</a></td>",
+            esc(href),
+            esc(text)
+        ),
+        _ => format!("<td>{}</td>", esc(text)),
+    }
 }
 
 /// `report.render` of a personal run with no log and the default verdict.
@@ -336,7 +370,7 @@ fn render(run: &Run, id: &str, when: &str) -> String {
     let jump = run
         .tables
         .iter()
-        .map(|t| (slug(t.title), t.title, t.rows.len()))
+        .map(|t| (slug(&t.title), t.title.as_str(), t.rows.len()))
         .chain(
             shown
                 .iter()

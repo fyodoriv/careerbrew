@@ -16,7 +16,7 @@ during recording. The reference is `7a3aa98ffb12d28af038aab77113b62b2bfed486`.
 This train includes the registry flag check and the new teaching catalog.
 
 **Measurement.** Use `part=record-steps` for two recordings and a byte
-comparison. The hosted `native-cli` part replays all suites before
+comparison. The hosted `native-cli-replay` job replays all suites before
 environment setup in a clean checkout. Count step test files that can start
 Python in their default run, including calls through the common harness.
 
@@ -131,7 +131,7 @@ in each test. For a case that needs another time, set `CAREERBREW_NOW`
 with `common::with_env` on its home. Changing the process clock can
 invalidate another test's input digest during replay.
 
-The hosted `native-cli` part runs `scripts/step-oracle.sh replay --trace`. It
+The hosted `native-cli-replay` job runs `scripts/step-oracle.sh replay --trace`. It
 runs the native binary against fresh homes. Changed arguments, labels or
 served observations fail. A formerly served command cannot refuse. A
 former refusal can be served if its entire observation matches the recorded
@@ -209,13 +209,29 @@ Backups lie outside the data folder, so the home holds none. A command that need
 has an open row in `config/handover-ledger.csv`. A step must not refuse a home
 because of a file that it does not read.
 The first count on 24 December 2026 was 26 commands. It was 34 after the
-home got records under the ids that the census arguments use. `serve`, `open`
-and `notify.open` have open ledger rows under #1952, and the other 31 under
+home got records under the ids that the census arguments use. The rows of
+`serve`, `open` and `notify.open` closed under #1952; the other 31 went to
 #1995.
 `learn list` and `signals` read a `CAREERBREW_NOW` with no zone as Python
 does: in the `timezone` setting, or else in the machine's zone.
+`work focus`, `day pm-grade` and `day send` accept the records whose content
+does not change their answer (`unread_record` in
+`crates/cbcli/src/steps/rust28c.rs`).
+Python never opens most of them.
+It does read `tutor/synced-solved.json` and `tutor/exercise-attempts.jsonl` for
+a goal with an exercise activity, and `jobs/search.json` for a job-search goal
+with a saved job-switch plan.
+A file that Python reads is never served when it is broken: `python_reads`
+checks it and hands over.
+Session and day-work files are not in `python_reads`: `session_record` checks
+them.
+Before you add a file there, trace the reads again.
+
 An exit 2 counts as native, so seed a record for each id that a census case
 names, or the case measures only the answer for a missing record.
+For `serve`, `open` and `notify.open` the census also supplies a built web app,
+a free port and a fake browser, and fails unless each one really starts:
+a refusal to start would count as native too (#1952).
 
 **Checkup with a stale source.** The online `checkup` refreshes stale project
 sources first. In a terminal, or with any plugin, that reads each source
@@ -4129,14 +4145,14 @@ Any turn:
 - a setting or example file the cycle does not serve, such as
   `jobs_scan_daily: true`;
 - any file the native day log or `day next` does not serve;
-- a company data change that this turn notes, or a `pivot` row already in
-  today's results (#1835).
+- a goal with an unquoted date, passed or not, because `day next` does not
+  serve it (#1995).
 
-Only the turn that builds today's log (the log is missing):
+Only the turn that builds today's log (the log is missing, or the cycle adds a
+row):
 
 - a proposed task that no agent added, or whose id is not `t` and digits, or
   with no text title or `why`;
-- a passed goal with an unquoted date;
 - a recorded impact that is not a mapping, which Python cannot read;
 - a recorded impact with a result, when its `evidence` is not a list of text or
   its task has no text title;
@@ -6133,9 +6149,8 @@ timestamp after acquiring the project lock and rechecking the snapshot.
   token to the child's stdin, and the child then gives the owner's view, as
   `OWNER_UI` does (issue #1838); an expired token grants nothing. The variable alone grants nothing, so an
   agent that sets it gets no owner right. A step that prints a key or a
-  sign-in code still asks stdout itself. These actions still go to Python
-  after their checks: `jobs.profession` (its route is
-  Python), and a run the CLI refuses with exit 64. The child gets the argv
+  sign-in code still asks stdout itself. After its checks, only a run
+  the CLI refuses with exit 64 still goes to Python. The child gets the argv
   that Python's `argv_for` builds, `--flag=value` and `--` included, and
   reads it with the native copy of argparse, so a value that starts with
   `-`, a float, or a number with space, `_` or other digits stays native.
@@ -6151,6 +6166,11 @@ timestamp after acquiring the project lock and rechecking the snapshot.
   text field. The output is all of stdout, then all of stderr. A step that
   prints on both streams can show its lines in another order than Python
   does.
+- **`jobs profession` (#1838):** `crates/cbcli/src/steps/jobs_profession.rs`
+  runs `set`, `check`, `label` and `show` over the code of the Job hunt page.
+  These go to Python before the first write: a proxy the reader cannot use,
+  a `--set` number with digits of another script, and a `check` while a saved
+  report does not load.
 - **`jobs market` (#1838):** `crates/cbcli/src/steps/jobs_market.rs` reads the
   public and private market files and prints what `jobs/market.py` prints.
   `jobs.market` is native; `step_rust19ops` compares both programs.
@@ -6954,6 +6974,14 @@ functions, and one function may need several lines. The check fails when a
 function or a Rust test that does not exist, or when a Rust name has no test
 attribute, is ignored, or has a `cfg` other than `cfg(test)`. It does not judge the assertion: a reviewer does.
 
+A proof must outlive the Python code (#2037).
+The check also fails when a line names a test file that starts Python and has no `mod oracle;`.
+It looks for a Python side, a harness helper that runs one, a `cli` setup command or the interpreter path (`LIVE_PYTHON` in `check_unit_test_map.rs`).
+A native-only test may use the harness.
+In a file under `tests/`, one live test makes the check refuse every test of that file.
+In a source file under `src/`, the check reads only the named test.
+Move the test to a [recorded suite](#adding-a-recorded-suite), for example `step_proofs.rs`.
+
 The `rust_test` column names Rust source paths and test functions. For
 `covered` rows, every Python assertion has a Rust test that fails for the
 same bug, and `missing` records a shared assertion. For `partly`
@@ -6978,6 +7006,12 @@ specific Python fallback or missing case for each row. Keep mixed-runtime
 storage fixtures as long as Python and Rust can access the same data files.
 An initialized-home result in the route census covers that fixture. Check
 each refusal case before using the census to retire a Python assertion.
+
+The second open-row pass (#2064) closed four rows with tests only:
+`test_work`, `test_feedback_signals`, `test_issue_421` and
+`test_issue_377_closed_today`. `test_issue_431` stays open: its Rust tests start
+the Python program.
+Its new command and web cases are in `crates/cbcli/tests/open_rows_2064.rs`.
 
 #### Developer tool parity
 
@@ -7762,9 +7796,10 @@ written without a point, as Python writes it.
 Prep gates (#1256): `day plan`, `day next` and `work focus` also read
 `work/projects.yaml`. The open gates of events up to the next workday take
 the first free minutes (`planner.load_gates`), and a project's own ratio
-sets its tasks' estimates. A project with a source is refused (exit 64),
-because `day next` also reports stale sources. The day log and PM commands
-still refuse the file. Test: `crates/cbcli/tests/step_rust28c_gates.rs`.
+sets its tasks' estimates. The focus page, the day log and the PM commands
+list stale sources as Python does. A URL source with no `reference` mark hands
+over only while a plugin is installed, because the plugin's host list and
+readers decide it (`stale_sources` in `rust28c_daylog.rs`). Test: `crates/cbcli/tests/step_rust28c_gates.rs`.
 
 A `projects.yaml` that a person edited reads as Python reads it: a false
 `archived_at` is not an archive, the start text of `event_on` is used only on
@@ -8625,7 +8660,7 @@ narrow case and refuses (exit 64) every other:
 | --- | --- | --- |
 | learn.replay.measure | every real run since rust-28b3: `git log`, `git show` per squash-merged PR, the shared clone in a temp folder, both test runs (`--python`, else the checkout's `.venv/bin/python`, as `sys.executable`), text or `--json`, and the `learn.replay` row | a git failure, a missing or `~` repo, no interpreter, test output that is not UTF-8 (each before any event) |
 | peer.status | the usual run (wide since 2026-12-01): the lessons of `CAREERBREW_PEER_ROOT` or of the checkout, a known, unknown or missing marker (the 30-day window), an open trial, the work-day history and each live indie bet's `git log` | a lessons file that is not plain ASCII, a record with a missing key or an odd type, a logged day not `YYYY-MM-DD`, a commit stamp that is not strict ISO |
-| day.run | the `work_steps` setting is set and neither empty nor a list: the `StepError` line, exit 2; since rust-28 (2026-12-02) the usual text run in a plain-text plan home (careerbrew's step and `work_steps` with no plugin, as `day check` reads it in `steps/rust15.rs`): the title and counts, the `about` warnings, each step's status, stage, origin, `[not installed here]`, overdue flag and source commit, the stage, question and handled counts | `--json` (its `start_of_day` runs the shell and MCP preflight); a plugin, a machine record or any other file the plan reads; business text that may show |
+| day.run | the `work_steps` setting is set and neither empty nor a list: the `StepError` line, exit 2; since rust-28 (2026-12-02) the usual text run in a plain-text plan home (careerbrew's step and `work_steps` with no plugin, as `day check` reads it in `steps/rust15.rs`): the title and counts, the `about` warnings, each step's status, stage, origin, `[not installed here]`, overdue flag and source commit, the stage, question and handled counts | `--json` (its `start_of_day` runs the shell and MCP preflight); a plugin, a machine record or any other file the plan reads; business text that may show; a `machine.yaml` role other than `personal` (these lines name a personal machine) |
 | indie.run | the usual run (wide since 2026-12-01, `steps/rust28b2_indie.rs`): the scan of `indie_roots` (two levels, `git remote get-url origin`), every bet state, logged days and the UCB score, readings and the pivot hold, each bet's `git log` and `TASKS.md`, the goal, the run page or the text lines with `run_pages` off; and a word for `work_session_cap` with no records: `ValueError`, exit 2 | a corporate machine role (Python's `machine.guard` refuses, #849); `--json`; a scan that would add a bet or move a bet's path (it writes `bets.yaml`); `indie_session_model` or `indie_session_effort` set; a setting, bet or record of an odd type; a root, folder or bet path that is not plain ASCII and absolute; a `TASKS.md` that is not UTF-8 or holds a rare line break; a commit stamp that is not strict ISO |
 | work.collect | no plugin, connectors or evidence file, and the first source in `work/sources.yaml` has no `kind`: `KeyError`, exit 2 | every source run, evidence write and run page |
 
@@ -13391,6 +13426,22 @@ The next `careerbrew start` or quiet watcher cycle then notes each change itself
 A watcher turn with tasks, goals or results notes that change in Python, and so runs each later watcher turn that day.
 A ladder or plugin change needs a re-plan, so that start still runs in Python.
 The two ledger rows for it stay `port` until the re-plan is native.
+
+The watcher's turn in a home with tasks, goals or results is native on such a day too.
+A row the cycle adds rebuilds the inbox and the saved log, as `watch._rebuild` does.
+The rebuild reads result rows by their kind, so a pivot row changes no text in it.
+The suite runs the turn of both sides in a plaintext and a sealed home, and the turn after it.
+
+`careerbrew changes --fetch` is native too.
+It fetches the source pages of the companies in the saved job strategy, as `research.page` does.
+A page that differs from the last fetch rebuilds the strategy and marks prep stale.
+A page that does not answer is left out, as in Python.
+A plugin home with such pages, and an address that needs a proxy, still run in Python.
+The check is `-f suites=step_rust25`.
+A fetch run reads every input before the first request, so a hand-over never follows a saved page.
+A snapshot that cannot be written after the pages ends the run with exit 2.
+One difference: the native run reads the stored snapshot before the fetch, Python after it.
+Broken state files (a page record, `prep/stale.json`, the events log, a snapshot section, a strategy of another shape) and a ladder change that needs a re-plan go to Python at that point.
 
 - Hypothesis: a start after a company data update needs no Python when it notes the change as Python does.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust29f_changes`.
