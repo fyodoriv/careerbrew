@@ -151,6 +151,8 @@ impl Conn {
 
     fn resolve(&mut self, reference: &str) -> R<String> {
         let kind = backend_of(reference)?;
+        careerbrew_sources::transport::check_backend(kind)
+            .map_err(|error| Fail::Reason(error.message))?;
         let value = match kind {
             "env" => {
                 let name = &reference[4..];
@@ -204,6 +206,7 @@ impl Conn {
 
     fn http_json(&mut self, url: &str, headers: &[(&str, String)]) -> R<Value> {
         let parts = split_url(url).ok_or(Fail::Refuse)?;
+        check_allowed_host(url)?;
         if let Some(root) = &self.fixtures {
             let file = format!("{root}/{}/{}.json", parts.netloc, fixture_key(&parts.path));
             if !plain_path(&file) {
@@ -956,6 +959,20 @@ fn split_url(url: &str) -> Option<Parts> {
         netloc: netloc.to_owned(),
         path: tail[..path_end].to_owned(),
     })
+}
+
+/// `connectors.check_host`: the plugin policy `allowed_hosts`, before any
+/// request and before a recorded answer is read.
+fn check_allowed_host(url: &str) -> R<()> {
+    let allowed = careerbrew_sources::allowed_hosts().map_err(|_| Fail::Refuse)?;
+    let Some(allowed) = allowed else {
+        return Ok(());
+    };
+    let host = careerbrew_sources::http::parse_url(url)
+        .map_err(|_| Fail::Refuse)?
+        .host;
+    careerbrew_sources::http::check_host(&host, Some(&allowed))
+        .map_err(|error| Fail::Reason(error.message))
 }
 
 /// `_fixture_path`'s file name: the path without its outer slashes, each run

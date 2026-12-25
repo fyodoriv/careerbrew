@@ -1593,7 +1593,12 @@ impl NetworkTarget {
                     urlencode(&jql)
                 ));
                 let mut count = 0;
-                for child in data["issues"].as_array()? {
+                // An answer without its list is empty, as in Python.
+                let children = match data.get("issues") {
+                    None => &[][..],
+                    Some(list) => list.as_array()?,
+                };
+                for child in children {
                     if after(child["fields"]["updated"].as_str()) {
                         proposed.push((
                             child["key"].as_str()?.to_owned(),
@@ -1631,8 +1636,11 @@ impl NetworkTarget {
                         data["error"].as_str().unwrap_or("unknown")
                     )));
                 }
-                let matched = data["messages"]["matches"]
-                    .as_array()?
+                let found = match data["messages"].get("matches") {
+                    None => &[][..],
+                    Some(list) => list.as_array()?,
+                };
+                let matched = found
                     .iter()
                     .filter(|message| {
                         let when = message["ts"]

@@ -161,6 +161,11 @@ fn a_refresh_does_not_trip_over_its_own_note_and_runs_once() {
         "status: on track\n- https://github.com/acme/other/pull/3\n",
     );
     let out = checkup(&home, &["checkup"]);
+    // The row counts the link that the notes import added.
+    assert!(
+        out.contains("FAIL  project sources fresh (1 stale; stalest: billing url"),
+        "{out}"
+    );
     assert!(out.contains("refreshed 1, proposed 0"), "{out}");
     checkup(&home, &["checkup"]);
     let notes = home.read("work/notes.md");
@@ -208,6 +213,12 @@ fn a_change_made_while_a_source_is_read_is_kept() {
             "acme/billing",
         ],
     );
+    // Removed during the read: its failed mark must not fail the save.
+    home.ok(NOW, &["work", "project", "add", "gone"]);
+    home.ok(
+        NOW,
+        &["work", "project", "source", "gone", "repo", "acme/gone"],
+    );
     // The recorded answer is a pipe: the run waits in its read until the
     // other writer has changed the file.
     let answers = home.base.join("http");
@@ -222,11 +233,9 @@ fn a_change_made_while_a_source_is_read_is_kept() {
     let writer = std::thread::spawn(move || {
         let mut answer = std::fs::OpenOptions::new().write(true).open(pipe).unwrap();
         let other = std::fs::read_to_string(&ledger).unwrap();
-        std::fs::write(
-            &ledger,
-            other + "  added:\n    sources: []\n    tasks: []\n",
-        )
-        .unwrap();
+        // One project is removed and one is added.
+        let kept = other[..other.find("  gone:").unwrap()].to_owned();
+        std::fs::write(&ledger, kept + "  added:\n    sources: []\n    tasks: []\n").unwrap();
         answer
             .write_all(br#"[{"number": 7, "state": "open", "title": "Synthetic", "updated_at": "2030-01-01T00:00:00Z"}]"#)
             .unwrap();
@@ -243,6 +252,7 @@ fn a_change_made_while_a_source_is_read_is_kept() {
     writer.join().unwrap();
     let saved = home.read(LEDGER);
     assert!(saved.contains("\n  added:"), "{saved}");
+    assert!(!saved.contains("\n  gone:"), "{saved}");
     let rows = sources(&home, "billing");
     assert_eq!(rows[0]["status"], "refreshed: 2 note(s)", "{rows:?}");
 }

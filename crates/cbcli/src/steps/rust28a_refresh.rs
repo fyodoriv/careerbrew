@@ -455,10 +455,17 @@ pub(super) fn plan(
     })
 }
 
-/// Make each change on `every`; how many sources each check stamped.
+/// Make each change on `every`; how many sources each check stamped. A
+/// project or source that another run removed during the reads is left out.
 fn change_all(every: &mut Records, changes: &[Change], stamp: &str) -> Option<Vec<usize>> {
     let mut checks = Vec::new();
     for change in changes {
+        let (Change::Unread { project, .. }
+        | Change::Check { project, .. }
+        | Change::Propose { project, .. }) = change;
+        if !every.iter().any(|(name, _)| name == project) {
+            continue;
+        }
         match change {
             Change::Unread {
                 project,
@@ -479,19 +486,16 @@ fn change_all(every: &mut Records, changes: &[Change], stamp: &str) -> Option<Ve
                     pop(source, "stale_reason");
                     put(source, "status", Canon::Str(status.clone()));
                 })?;
-                if hits == 0 {
-                    return None;
+                if hits > 0 {
+                    checks.push(hits);
                 }
-                checks.push(hits);
             }
             Change::Propose {
                 project,
                 found,
                 parent,
             } => {
-                if every.iter().any(|(name, _)| name == project) {
-                    propose(every, project, found, parent)?;
-                }
+                propose(every, project, found, parent)?;
             }
         }
     }
@@ -534,9 +538,9 @@ fn whole(every: Records) -> Canon {
 }
 
 impl Refresh {
-    /// None when the records could not be saved. The memory lock comes
-    /// first, as in the memory synchronizer.
-    pub(super) fn apply(&self, ctx: &Ctx) -> Option<()> {
+    /// The saved records, or None when they could not be saved. The memory
+    /// lock comes first, as in the memory synchronizer.
+    pub(super) fn apply(&self, ctx: &Ctx) -> Option<Records> {
         use careerbrew_memory::memory_sync::{append_locked, with_lock};
         let vault = super::super::rust24::vault_context()?;
         let store = vault.store();
@@ -573,11 +577,11 @@ impl Refresh {
                         .write_text(&ctx.root.join("work").join("projects.yaml"), &after)
                         .map_err(|_| failed())?;
                 }
-                Ok(checks)
+                Ok((checks, every))
             })
         };
         // Python takes the memory lock only to write a note.
-        let checks = if self.memory.is_empty() {
+        let (checks, every) = if self.memory.is_empty() {
             write().ok()?
         } else {
             with_lock(&ctx.root, write).ok()?
@@ -597,6 +601,6 @@ impl Refresh {
             event("check", *hits);
         }
         event("refresh", self.refreshed);
-        Some(())
+        Some(every)
     }
 }

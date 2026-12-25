@@ -497,19 +497,36 @@ fn stored_ids_ok(store: &careerbrew_vault::store::Store, path: &Path) -> Option<
     Some(())
 }
 
+/// The refresh to write first, and what its row is built from.
+struct Planned {
+    refresh: refresh::Refresh,
+    reading: careerbrew_projects::views::Reading,
+    now: chrono::DateTime<chrono::FixedOffset>,
+    found: String,
+}
+
+impl Planned {
+    /// Write the refresh. The row comes from the records it saved: they hold
+    /// what the notes import added. None when they could not be saved.
+    fn apply(&self, ctx: &Ctx) -> Option<CheckRow> {
+        let every = self.refresh.apply(ctx)?;
+        project_row(ctx, &self.reading, self.now, &every, self.found.clone())
+    }
+}
+
 /// `checkup.projects_step`: the row, and the refresh to write first.
 fn projects_step(
     ctx: &Ctx,
     vault: &careerbrew_vault::transfer::Context,
     offline: bool,
-) -> Option<(CheckRow, Option<refresh::Refresh>)> {
-    use super::super::rust24::{get, load_projects, plain_map};
+) -> Option<(CheckRow, Option<Planned>)> {
+    use super::super::rust24::load_projects;
     let store = vault.store();
     let now = rust18::py_now_utc(ctx)?;
     let mut every = load_projects(&store, &ctx.root)?;
     let policy = careerbrew_setup::plugins::effective_policy().ok()?;
     let reading = super::super::rust24::project_reading(ctx, &policy)?;
-    let mut stale = refresh::stale_sources(ctx, &reading, now, &every)?;
+    let stale = refresh::stale_sources(ctx, &reading, now, &every)?;
     let mut done = None;
     let mut found = String::new();
     if !offline && !stale.is_empty() {
@@ -527,11 +544,30 @@ fn projects_step(
             planned.refreshed, planned.proposed
         );
         every = planned.every.clone();
-        stale = refresh::stale_sources(ctx, &reading, now, &every)?;
         done = Some(planned);
     }
+    let expected = project_row(ctx, &reading, now, &every, found.clone())?;
+    let planned = done.map(|refresh| Planned {
+        refresh,
+        reading,
+        now,
+        found,
+    });
+    Some((expected, planned))
+}
+
+/// The "project sources fresh" row of these records.
+fn project_row(
+    ctx: &Ctx,
+    reading: &careerbrew_projects::views::Reading,
+    now: chrono::DateTime<chrono::FixedOffset>,
+    every: &[(String, Canon)],
+    mut found: String,
+) -> Option<CheckRow> {
+    use super::super::rust24::{get, plain_map};
+    let mut stale = refresh::stale_sources(ctx, reading, now, every)?;
     let mut bad_memory = Vec::new();
-    for (name, project) in &every {
+    for (name, project) in every {
         match get(plain_map(project)?, "memory") {
             Some(Canon::Str(path))
                 if Path::new(path)
@@ -560,11 +596,11 @@ fn projects_step(
             false,
             &format!("careerbrew work project memory {first} <folder or file>"),
         );
-        return Some((found_row, done));
+        return Some(found_row);
     }
     let Some(first) = stale.first() else {
         let label = format!("project sources fresh (0 stale{found})");
-        return Some((row(&label, true, ""), done));
+        return Some(row(&label, true, ""));
     };
     let found_row = row(
         &format!(
@@ -580,7 +616,7 @@ fn projects_step(
             first.project, first.reference
         ),
     );
-    Some((found_row, done))
+    Some(found_row)
 }
 
 fn sealed(path: &Path) -> Option<bool> {
@@ -808,8 +844,11 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
         }
     }
-    if marked == Some(None) {
-        return Some(not_finished(ctx, "could not save the source states"));
+    match marked {
+        Some(None) => return Some(not_finished(ctx, "could not save the source states")),
+        // The first row is the projects one.
+        Some(Some(saved)) => rows[0] = saved,
+        None => (),
     }
     // `coverage_step` saves this run's coverage, then `checkup.run` logs.
     match store.write_json(
