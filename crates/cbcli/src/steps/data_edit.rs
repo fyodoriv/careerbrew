@@ -47,6 +47,13 @@ fn universal(text: String) -> String {
     }
 }
 
+fn yaml(target: &Path) -> bool {
+    matches!(
+        target.extension().and_then(|suffix| suffix.to_str()),
+        Some("yaml" | "yml")
+    )
+}
+
 fn readable(target: &Path, text: &str) -> bool {
     match target.extension().and_then(|suffix| suffix.to_str()) {
         Some("yaml" | "yml") => careerbrew_vault::json_yaml::yaml_read(text).is_ok(),
@@ -84,6 +91,14 @@ pub(super) fn edit(ctx: &Ctx, name: &str) -> Option<Outcome> {
     let vault = rust24::vault_context()?;
     let store = vault.store();
     let original = store.read_text(&target, None, true).ok()?;
+    // Python edits and saves a file with a second byte-order mark.
+    if yaml(&target)
+        && original
+            .as_deref()
+            .is_some_and(careerbrew_vault::json_yaml::stray_mark)
+    {
+        return None;
+    }
     let scratch = ctx.root.join(".edit");
     if scratch.symlink_metadata().is_ok_and(|meta| !meta.is_dir()) {
         return stop(
@@ -169,12 +184,12 @@ pub(super) fn edit(ctx: &Ctx, name: &str) -> Option<Outcome> {
     if !readable(&target, &text) {
         // As in Python, the plaintext copy goes with its folder: nothing
         // under `.edit/` is ever sealed, so no rejected text stays there.
-        return stop(
-            ctx,
-            "valueerror",
-            "the edited file is not valid YAML or JSON, so nothing was saved",
-            2,
-        );
+        let message = if yaml(&target) && careerbrew_vault::json_yaml::stray_mark(&text) {
+            "the edited file holds a second byte-order mark, so nothing was saved: delete the mark"
+        } else {
+            "the edited file is not valid YAML or JSON, so nothing was saved"
+        };
+        return stop(ctx, "valueerror", message, 2);
     }
 
     let save = || store.write_text(&target, &text).is_ok();

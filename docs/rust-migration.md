@@ -13968,3 +13968,11 @@ A home with no work and saved evidence, a feed, or a marked event of today still
 - Success: files and events equal Python's in 3 synthetic homes.
 - Pivot: 1 difference that 2 fix rounds do not remove; then that input keeps its handover.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## Two byte-order marks in a saved YAML file (#2175)
+
+One mark at the start changes no answer, as in PyYAML.
+With two marks, the shared vault reader (`yaml_read`) refuses the file.
+A command then hands over to Python (exit 64) before its first write, and a web view reports the file as unreadable.
+Not changed for this rare case: the web `acts`, `profession`, work and tutor views, the live feed, `machine.rs` of the setup crate and the agentbrew state reader of `rust28b_fix.rs` report the file as unreadable; some optional readers skip it or use a default.
+`crates/cbcli/tests/step_byte_order_mark.rs` holds the cases.
