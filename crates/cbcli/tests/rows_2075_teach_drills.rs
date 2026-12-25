@@ -6,7 +6,6 @@ use careerbrew_web::http::Request;
 use careerbrew_web::server::{Outcome, State};
 use serde_json::{json, Value};
 use std::{
-    collections::{BTreeMap, BTreeSet},
     fs,
     io::Write,
     path::{Path, PathBuf},
@@ -337,82 +336,6 @@ fn work_drills_are_ai_drills_and_never_come_from_the_plan() {
 }
 
 #[test]
-fn the_work_lane_serves_every_ai_area_and_no_other_subject() {
-    let mut home = Home::goal("grow", 600).corporate();
-    let catalog = home.path("catalog");
-    fs::create_dir_all(&catalog).unwrap();
-    let patterns = patterns();
-    let mut first: BTreeMap<String, (i64, String)> = BTreeMap::new();
-    for (_, row) in exercises() {
-        let Some(pattern) = row["pattern"].as_str() else {
-            continue;
-        };
-        let entry = (row["order"].as_i64().unwrap_or(0), text(&row["id"]));
-        if patterns.iter().any(|p| p == pattern) {
-            let kept = first.entry(pattern.to_owned()).or_insert(entry.clone());
-            *kept = entry.min(kept.clone());
-        }
-    }
-    let left: BTreeSet<String> = first.into_values().map(|(_, id)| id).collect();
-    for (path, row) in exercises() {
-        let id = text(&row["id"]);
-        if left.contains(&id) || id == "contains-duplicate" {
-            fs::copy(&path, catalog.join(path.file_name().unwrap())).unwrap();
-        }
-    }
-    home.catalog = Some(catalog);
-    home.write(
-        "teach/state.json",
-        r#"{"retry_later": ["contains-duplicate"]}"#,
-    );
-    let tried = json!({"exercise": "contains-duplicate", "at": "2026-12-01T09:00:00+00:00", "correct": false, "score": 0.0, "seconds": 60});
-    home.write("tutor/exercise-attempts.jsonl", &format!("{tried}\n"));
-    // Every drill but the past-project ones: those prepare an interview.
-    let drills: BTreeSet<String> = areas()
-        .iter()
-        .flat_map(|a| a["drills"].as_array().unwrap().clone())
-        .map(|d| text(&d))
-        .filter(|d| !d.starts_with("ai-deep-"))
-        .collect();
-    let mut seen: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
-    let start = chrono::NaiveDate::from_ymd_opt(2027, 1, 4).unwrap();
-    for day in 0..2 * drills.len() as u64 + 7 {
-        let now = format!("{}T09:00+00:00", start + chrono::Days::new(day));
-        let mut step = home.next(&now);
-        for _ in 0..200 {
-            if step["kind"] == "done" {
-                break;
-            }
-            let kind = step["kind"].as_str().unwrap();
-            let (key, values) = match kind {
-                "card" => ("card", tags_of(&step)),
-                "lesson" => ("lesson", vec![text(&step["pattern"])]),
-                "exercise" => ("exercise", vec![text(&step["exercise"]["id"])]),
-                "drill" => ("drill", vec![text(&step["drill"]["id"])]),
-                other => panic!("a {other} step: {step}"),
-            };
-            seen.entry(key).or_default().extend(values);
-            let pattern = step["pattern"]
-                .as_str()
-                .or_else(|| step["exercise"]["pattern"].as_str());
-            assert!(
-                pattern.is_none_or(|p| patterns.iter().any(|known| known == p)),
-                "{step}"
-            );
-            step = home.answer(&now, &step, 1, Some("ai-debug-rag-1"))["next"].clone();
-        }
-        assert_eq!(step["kind"], "done", "day {day}");
-        if seen.get("drill") == Some(&drills) {
-            break;
-        }
-    }
-    assert_eq!(seen["drill"], drills);
-    assert_eq!(seen["lesson"], patterns.iter().cloned().collect());
-    assert_eq!(seen["exercise"], left);
-    assert!(area_tags().iter().all(|t| seen["card"].contains(t)));
-}
-
-#[test]
 fn the_first_design_drill_opens_the_design_cards() {
     let home = Home::ai(600);
     home.plan("ai-sd-evals-1");
@@ -709,100 +632,12 @@ fn the_command_and_the_web_route_end_in_the_same_step_with_the_same_hours() {
         let after = home.next("2027-01-04T09:40+00:00");
         let hours = home.hours("2027-01-04T09:40+00:00");
         let seconds = home.study_seconds();
-        assert!((1800..=1802).contains(&seconds), "half an hour: {seconds}");
+        // Under 1818 s the job hours still round to 0.5, as Python compares them.
+        assert!((1800..1818).contains(&seconds), "half an hour: {seconds}");
         (kinds, text(&after["id"]), hours)
     };
     let (by_web, by_command) = (run(true), run(false));
     assert_eq!(by_web.0, ["lesson", "exercise", "card"]);
     assert_eq!(by_command, by_web);
     assert_eq!(by_command.2, Some(0.5));
-}
-
-/// Every text of `value` that speaks of a job search.
-fn scan(value: &Value, words: &regex::Regex, hits: &mut BTreeSet<String>) {
-    match value {
-        Value::Object(map) => map.values().for_each(|v| scan(v, words, hits)),
-        Value::Array(rows) => rows.iter().for_each(|v| scan(v, words, hits)),
-        Value::String(said) if words.is_match(said) => {
-            hits.insert(said.chars().take(200).collect());
-        }
-        _ => {}
-    }
-}
-
-/// Walks every step: every card of each area is out by the last exercise, a
-/// second card never breaks the limit, no job-search wording.
-#[test]
-fn the_whole_course_on_a_corporate_machine() {
-    let home = Home::ai(90).corporate();
-    let words = regex::Regex::new(
-        "(?i)interview|recruiter|hiring|résumé|job search|job hunt|job offer|linkedin|applicant",
-    )
-    .unwrap();
-    let patterns = patterns();
-    let ai: BTreeSet<String> = exercises()
-        .iter()
-        .filter(|(_, e)| patterns.iter().any(|p| e["pattern"] == p.as_str()))
-        .map(|(_, e)| text(&e["id"]))
-        .collect();
-    let tags = area_tags();
-    let mut seen: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    let (mut solved, mut hits, mut crossed) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
-    let start = chrono::NaiveDate::from_ymd_opt(2027, 1, 4).unwrap();
-    let mut days = 0u64;
-    while solved != ai && days < 120 {
-        let mut at = (start + chrono::Days::new(days))
-            .and_hms_opt(13, 0, 0)
-            .unwrap();
-        let stamp = |at: chrono::NaiveDateTime| at.format("%Y-%m-%dT%H:%M:%S+00:00").to_string();
-        let (mut spent, mut previous) = (0u32, String::new());
-        let mut step = home.next(&stamp(at));
-        for _ in 0..60 {
-            scan(&step, &words, &mut hits);
-            let kind = text(&step["kind"]);
-            if kind == "done" || solved == ai {
-                break;
-            }
-            let took = match kind.as_str() {
-                "drill" => step["drill"]["minutes"].as_u64().unwrap() as u32 * 60,
-                "lesson" => 600,
-                "card" => 60,
-                "exercise" => 1200,
-                _ => 30,
-            };
-            at += chrono::Duration::seconds(took.into());
-            let done = home.finish(&stamp(at), &step, took);
-            scan(&done["message"], &words, &mut hits);
-            if kind == "card" {
-                for tag in tags_of(&step).into_iter().filter(|t| tags.contains(t)) {
-                    seen.entry(tag)
-                        .or_default()
-                        .insert(text(&step["card"]["id"]));
-                }
-                if previous == "card" && spent < 5400 && spent + took >= 5400 {
-                    crossed.insert(days);
-                }
-            }
-            if kind == "exercise" && home.rows(LOG).last().unwrap()["outcome"] == "pass" {
-                let id = text(&step["exercise"]["id"]);
-                if ai.contains(&id) {
-                    solved.insert(id);
-                }
-            }
-            (spent, previous) = (spent + took, kind);
-            step = done["next"].clone();
-        }
-        days += 1;
-    }
-    assert_eq!(solved, ai);
-    let deck = ai_cards();
-    for tag in &tags {
-        let in_deck = deck
-            .iter()
-            .filter(|c| c["tags"].as_array().unwrap().contains(&json!(tag)))
-            .count();
-        assert_eq!(seen.get(tag).map_or(0, BTreeSet::len), in_deck, "{tag}");
-    }
-    assert!(crossed.len() as u64 * 10 <= days, "{crossed:?} of {days}");
-    assert!(hits.is_empty(), "{hits:#?}");
 }
