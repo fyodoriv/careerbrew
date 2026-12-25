@@ -8,7 +8,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use super::rust16::out;
 use super::Ctx;
 use crate::{args::Parsed, Outcome};
-use careerbrew_setup::value::to_canon;
+use careerbrew_setup::value::{from_canon, to_canon};
 use careerbrew_sources::{
     http,
     transport::{secret, Transport},
@@ -25,6 +25,7 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 const BANDS_TTL: f64 = 7.0 * 24.0 * 3600.0;
 /// `get-salaries-by-company-level` takes at most 5 companies.
 const BATCH: usize = 5;
+const NOT_SAVED: &str = "the levels.fyi reply could not be saved";
 const NEEDS_TOKEN: &str = "levels.fyi pay bands need your own free levels.fyi sign-in token: careerbrew secret set levels-fyi";
 
 /// levels.fyi's slug for a company name: `Example Co` is `example-co`.
@@ -40,22 +41,39 @@ pub(super) fn slug_of(company: &str) -> String {
 /// The server to call. A test names its own with `CAREERBREW_LEVELS_URL`, and
 /// only an address on this machine is taken: the token goes there.
 fn server() -> String {
-    std::env::var("CAREERBREW_LEVELS_URL")
-        .ok()
+    server_from(std::env::var("CAREERBREW_LEVELS_URL").ok())
+}
+
+fn server_from(named: Option<String>) -> String {
+    named
         .filter(|url| http::parse_url(url).is_ok_and(|parsed| parsed.host == "127.0.0.1"))
         .unwrap_or_else(|| ENDPOINT.to_owned())
 }
 
 /// Fetch and save the bands of the named companies. `Some(Err)` is the answer
-/// to print; `None` leaves the command to Python.
+/// to print. `None` leaves the command to Python, and comes only before the
+/// first request: every file the answer needs is read and checked first.
 pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result<(), Outcome>> {
     let stop = |message: &str| Some(Err(out(super::say_text(message, terms), 1)));
-    let Ok(token) = secret(args.text("token")?) else {
-        return stop(NEEDS_TOKEN);
+    // As the other network steps: before the token is read.
+    if Transport::from_env().requires_proxy_handoff() {
+        return None;
+    }
+    let reference = args.text("token")?;
+    let token = match secret(reference) {
+        Ok(token) => token,
+        Err(error) => {
+            if error.class == "MissingSecretError" {
+                let kind = reference.split(':').next().unwrap_or("");
+                super::rust24::emit(ctx, "secret.missing", &[("source_kind", kind)]);
+            }
+            return stop(NEEDS_TOKEN);
+        }
     };
     let location = args.text("location")?;
     let family = args.text("family")?;
     let no_cache = args.flag("no_cache");
+    let json_out = args.flag("json");
     let mut names: Vec<(String, &str)> = Vec::new();
     for company in args.list("company") {
         let slug = slug_of(company);
@@ -71,6 +89,41 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
         .collect();
     let allowed = careerbrew_sources::allowed_hosts().ok()?;
     let vault = Context::from_env().ok()?;
+    // The saved rows that the answer will show can be shown.
+    let wanted: Vec<Canon> = args
+        .list("company")
+        .iter()
+        .map(|company| Canon::Str(slug_of(company)))
+        .collect();
+    let saved = saved_bands(&vault, ctx)?;
+    super::rust19ops::show_bands(saved, &wanted, json_out, terms)?;
+    let cache_key = |batch: &[&str]| {
+        [
+            Canon::Str("levels".into()),
+            Canon::Str(TOOL.into()),
+            Canon::Str(key_text(batch, family, location)),
+        ]
+    };
+    // Every cache file of every batch can be read.
+    if !no_cache {
+        for batch in slugs.chunks(BATCH) {
+            let path = helpers::cache_path(&ctx.root, &cache_key(batch)).ok()?;
+            if path.exists() {
+                let entry = vault.store().read_json(&path, Canon::Null, true).ok()?;
+                field(&entry, "value")?;
+                matches!(field(&entry, "at"), Some(Canon::Int(_) | Canon::Float(_)))
+                    .then_some(())?;
+            }
+        }
+    }
+    // Both folders take a write with this key.
+    for folder in ["jobs", "cache"] {
+        let probe = ctx.root.join(folder).join(".write-probe.json");
+        std::fs::create_dir_all(probe.parent()?).ok()?;
+        vault.store().write_text(&probe, "{}").ok()?;
+        std::fs::remove_file(&probe).ok()?;
+    }
+    // From here on every outcome is answered natively.
     let mut called = false;
     for batch in slugs.chunks(BATCH) {
         let mut why = None;
@@ -89,26 +142,49 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
         let reply = if no_cache {
             ask()
         } else {
-            let key = [
-                Canon::Str("levels".into()),
-                Canon::Str(TOOL.into()),
-                Canon::Str(key_text(batch, family, location)),
-            ];
             let now = || {
                 SystemTime::now()
                     .duration_since(UNIX_EPOCH)
                     .map_or(0.0, |since| since.as_secs_f64())
             };
+            let key = cache_key(batch);
             helpers::cached(&vault.store(), &key, Some(BANDS_TTL), now, &mut ask)
                 .map(|(value, _)| value)
         };
-        match reply {
-            Ok(reply) => save(&vault, ctx, &reply, location, family, &names)?,
-            // A damaged cache has no message of ours: Python reads it.
-            Err(_) => return stop(&why?),
+        let done = reply
+            .ok()
+            .and_then(|reply| save(&vault, ctx, &reply, location, family, &names));
+        if done.is_none() {
+            return stop(why.as_deref().unwrap_or(NOT_SAVED));
         }
     }
     Some(Ok(()))
+}
+
+/// `store.read_json(bands_path(), {}) or {}`: a file that holds nothing is
+/// empty. None for a file that cannot be read or holds something else.
+fn saved_bands(vault: &Context, ctx: &Ctx) -> Option<Canon> {
+    let path = ctx.root.join("jobs").join("pay-bands.json");
+    let saved = vault
+        .store()
+        .read_json(&path, Canon::Map(vec![]), false)
+        .ok()?;
+    match saved {
+        Canon::Map(pairs) => Some(Canon::Map(pairs)),
+        other => (!truthy(&from_canon(&other))).then(|| Canon::Map(vec![])),
+    }
+}
+
+/// Python's `bool(value)`.
+fn truthy(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::Bool(value) => *value,
+        Value::Number(number) => number.as_f64() != Some(0.0),
+        Value::String(text) => !text.is_empty(),
+        Value::Array(list) => !list.is_empty(),
+        Value::Object(map) => !map.is_empty(),
+    }
 }
 
 /// `json.dumps(arguments, sort_keys=True)`, the text Python keys its cache by.
@@ -179,6 +255,10 @@ fn refused(error: SourceError) -> String {
         (Some(429), _) => "levels.fyi rate limit reached (20 calls a minute without a sign-in); try again in a minute".into(),
         (Some(code), _) => format!("levels.fyi answered HTTP {code}"),
         (None, "TimeoutError") => format!("levels.fyi did not answer in {} s", TIMEOUT.as_secs()),
+        // A refused redirect says why itself.
+        (None, "ConnectorError") => error.message,
+        // The transport names the cause as `urllib` does.
+        (None, "URLError") => format!("levels.fyi is unreachable ({})", error.message),
         (None, class) => format!("levels.fyi is unreachable ({class})"),
     }
 }
@@ -207,9 +287,10 @@ fn parse(text: &str) -> Result<Value, String> {
             .unwrap_or("unknown error");
         return Err(format!("levels.fyi refused the call: {}", clip(why)));
     }
+    let empty = serde_json::Map::new();
     let result = match &reply["result"] {
-        Value::Null => return Ok(json!({})),
         Value::Object(result) => result,
+        other if !truthy(other) => &empty,
         _ => return Err("levels.fyi sent a result that is not an object".into()),
     };
     let content = match result.get("content") {
@@ -222,7 +303,7 @@ fn parse(text: &str) -> Result<Value, String> {
         .find(|part| part["type"] == "text")
         .and_then(|part| part["text"].as_str())
         .unwrap_or("");
-    if result.get("isError") == Some(&Value::Bool(true)) {
+    if result.get("isError").is_some_and(truthy) {
         return Err(format!("levels.fyi tool error: {}", clip(body)));
     }
     match result.get("structuredContent") {
@@ -246,8 +327,21 @@ fn plain(value: Option<&Canon>) -> String {
     match value {
         Some(Canon::Str(text)) => text.clone(),
         Some(Canon::Int(number)) => number.to_string(),
+        Some(value @ Canon::Float(_)) => careerbrew_vault::json_yaml::json_write(value)
+            .map(|text| text.trim().to_owned())
+            .unwrap_or_default(),
+        Some(Canon::Bool(true)) => "True".to_owned(),
+        Some(Canon::Bool(false)) => "False".to_owned(),
+        Some(Canon::Null) => "None".to_owned(),
         _ => String::new(),
     }
+}
+
+/// `str(value or "")`.
+fn plain_or_empty(value: Option<&Canon>) -> String {
+    value
+        .filter(|value| truthy(&from_canon(value)))
+        .map_or_else(String::new, |value| plain(Some(value)))
 }
 
 /// Merge one reply into `jobs/pay-bands.json` (`levels.save_bands`): each band
@@ -266,11 +360,7 @@ fn save(
     let dir = ctx.root.join("jobs");
     std::fs::create_dir_all(&dir).ok()?;
     let path = dir.join("pay-bands.json");
-    let saved = vault
-        .store()
-        .read_json(&path, Canon::Map(vec![]), false)
-        .ok()?;
-    let Canon::Map(mut bands) = saved else {
+    let Canon::Map(mut bands) = saved_bands(vault, ctx)? else {
         return None;
     };
     let text = |name: &str, value: &str| (Canon::Str(name.into()), Canon::Str(value.into()));
@@ -285,7 +375,7 @@ fn save(
                     .filter(|v| matches!(v, Canon::Int(_) | Canon::Float(_)))?;
                 Some(Canon::Map(vec![
                     text("level", &plain(field(row, "level"))),
-                    text("name", &plain(field(row, "secondaryLevelName"))),
+                    text("name", &plain_or_empty(field(row, "secondaryLevelName"))),
                     (Canon::Str("median".into()), median.clone()),
                 ]))
             })
@@ -316,4 +406,24 @@ fn save(
         .write_json_if_changed(&path, &Canon::Map(bands))
         .ok()?;
     Some(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_this_machine_may_stand_in_for_the_server() {
+        let named = |url: &str| server_from(Some(url.to_owned()));
+        assert_eq!(named("http://127.0.0.1:9/"), "http://127.0.0.1:9/");
+        for url in [
+            "http://localhost:9/",
+            "https://example.com/",
+            "http://127.0.0.1@example.com/",
+            "http://127.0.0.1.example.com/",
+        ] {
+            assert_eq!(named(url), ENDPOINT, "{url}");
+        }
+        assert_eq!(server_from(None), ENDPOINT);
+    }
 }

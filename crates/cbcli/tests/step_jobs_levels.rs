@@ -148,7 +148,8 @@ fn bands_are_fetched_saved_cached_and_shown() {
     assert_eq!(levels(&home, &again).0, 0);
     assert_eq!(seen.lock().unwrap().len(), 2);
 
-    let log = std::fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap_or_default();
+    let log = std::fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap();
+    assert!(log.contains("cli.run"), "{log}");
     assert!(!log.contains(TOKEN), "the token is never logged");
 }
 
@@ -275,4 +276,106 @@ fn a_recorded_reply_answers_without_a_server() {
     );
     let args = ["Example Co", WITH_TOKEN[0], WITH_TOKEN[1]];
     assert_eq!(levels(&home, &args), (0, SHOWN.to_owned()));
+}
+
+/// (exit code, stdout) of a run that may hand over to Python.
+fn any(home: &Home, args: &[&str]) -> (i32, String) {
+    let mut command = Command::new(BIN);
+    command.args(["jobs", "levels"]).args(args);
+    base(&mut command, home);
+    let done = command.output().unwrap();
+    (
+        done.status.code().unwrap(),
+        String::from_utf8(done.stdout).unwrap(),
+    )
+}
+
+#[test]
+fn a_file_only_python_can_read_stops_the_run_before_any_request() {
+    let (url, seen) = server(200, bands());
+    for (id, text) in [
+        ("levels-damaged", "{"),
+        ("levels-list", "[1]"),
+        (
+            "levels-odd-row",
+            r#"{"example-co":{"location":7,"levels":[]}}"#,
+        ),
+    ] {
+        let home = home(id, &url, &[PLAIN]);
+        std::fs::create_dir_all(home.data.join("jobs")).unwrap();
+        std::fs::write(home.data.join("jobs/pay-bands.json"), text).unwrap();
+        let (code, out) = any(&home, &["Example Co", WITH_TOKEN[0], WITH_TOKEN[1]]);
+        assert_eq!((code, out.as_str()), (64, ""), "{id}");
+    }
+    assert!(seen.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_damaged_cache_of_the_second_batch_stops_the_first_request() {
+    let (url, seen) = server(200, bands());
+    let home = home("levels-bad-cache", &url, &[PLAIN]);
+    let args = ["a", "b", "c", "d", "e", "f", WITH_TOKEN[0], WITH_TOKEN[1]];
+    assert_eq!(levels(&home, &args).0, 0);
+    let cache = home.data.join("cache");
+    let entries: Vec<_> = std::fs::read_dir(&cache)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    assert_eq!(entries.len(), 2, "no probe file is left behind");
+    // Which file is the second batch is not known: damage each in turn.
+    for damaged in &entries {
+        let good = std::fs::read(damaged).unwrap();
+        std::fs::write(damaged, "{").unwrap();
+        assert_eq!(any(&home, &args).0, 64);
+        std::fs::write(damaged, good).unwrap();
+    }
+    assert_eq!(seen.lock().unwrap().len(), 2);
+}
+
+#[test]
+fn a_proxy_this_client_cannot_use_hands_over_before_the_token() {
+    let (url, seen) = server(200, bands());
+    let mut home = home("levels-proxy", &url, &[PLAIN]);
+    with_env(&mut home, "ALL_PROXY", "socks5://127.0.0.1:9");
+    let (code, out) = any(&home, &["Example Co"]);
+    assert_eq!((code, out.as_str()), (64, ""));
+    assert!(seen.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_redirect_and_a_refused_connection_are_named_as_python_names_them() {
+    let (other, seen) = server(200, bands());
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut head = [0; 4096];
+            let _ = stream.read(&mut head);
+            write!(
+                stream,
+                "HTTP/1.1 302 Found\r\nLocation: {other}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            )
+            .unwrap();
+        }
+    });
+    let moved = home("levels-moved", &url, &[PLAIN]);
+    let (code, out) = levels(&moved, &["Example Co", WITH_TOKEN[0], WITH_TOKEN[1]]);
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains("redirect to another address refused for a request that carries a token"),
+        "{out}"
+    );
+    assert!(seen.lock().unwrap().is_empty());
+
+    let closed = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/", closed.local_addr().unwrap());
+    drop(closed);
+    let home = home("levels-refused", &url, &[PLAIN]);
+    let (code, out) = levels(&home, &["Example Co", WITH_TOKEN[0], WITH_TOKEN[1]]);
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains("levels.fyi is unreachable (ConnectionRefusedError)"),
+        "{out}"
+    );
 }

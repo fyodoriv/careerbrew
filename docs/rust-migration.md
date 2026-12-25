@@ -13563,3 +13563,10 @@ They are: job-switch dates as a number or in a compact or week form, a very deep
 - Success: 0 differences from Python in the recorded cases.
 - Pivot: 1 difference after 2 fix rounds; then that row stays `port`.
 - Anchor: [Strangler Fig, Fowler (2024)](https://martinfowler.com/bliki/StranglerFigApplication.html).
+
+### `jobs levels`: where native differs from Python
+
+- A redirect to the same address (301, 302 or 303): Python follows it as a GET; native says `levels.fyi answered HTTP <code>` and follows nothing.
+- A network failure other than a name lookup, a refused or reset connection, or a bad certificate: native says `(OSError)`.
+- A proxy the native client cannot use: the command is handed to Python before the token is read.
+- A company name with vowel signs in a non-Latin script may get a different slug.

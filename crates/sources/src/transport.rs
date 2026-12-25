@@ -876,6 +876,28 @@ struct PublicPage {
     resolve: fn(&http::Url) -> Result<Vec<SocketAddr>>,
 }
 
+/// The type of `URLError.reason` that `urllib` gives for the same failure.
+fn urllib_reason(error: &ureq::Transport) -> &'static str {
+    if error.kind() == ureq::ErrorKind::Dns {
+        return "gaierror";
+    }
+    if error.to_string().contains("invalid peer certificate") {
+        return "SSLCertVerificationError";
+    }
+    let mut cause = std::error::Error::source(error);
+    while let Some(inner) = cause {
+        match inner
+            .downcast_ref::<std::io::Error>()
+            .map(std::io::Error::kind)
+        {
+            Some(std::io::ErrorKind::ConnectionRefused) => return "ConnectionRefusedError",
+            Some(std::io::ErrorKind::ConnectionReset) => return "ConnectionResetError",
+            _ => cause = inner.source(),
+        }
+    }
+    "OSError"
+}
+
 /// One request and its redirects: (status, reason, body). A POST is not
 /// redirected.
 #[allow(clippy::too_many_arguments)]
@@ -959,10 +981,13 @@ fn request(
                 if deadline.is_some_and(|end| Instant::now() >= end) {
                     return Err(timed_out());
                 }
-                return Err(SourceError::new(
-                    "URLError",
-                    format!("{host} could not be reached ({})", error.kind()),
-                ));
+                // A stream caller prints the cause by the name `urllib` gives it.
+                let why = if keep_partial {
+                    urllib_reason(&error).to_owned()
+                } else {
+                    format!("{host} could not be reached ({})", error.kind())
+                };
+                return Err(SourceError::new("URLError", why));
             }
         };
         let code = response.status();
@@ -981,6 +1006,16 @@ fn request(
             }) {
                 url = http::redirect(&url, &next, &names, allowed)?;
                 continue;
+            }
+        }
+        // `urllib` follows these as a GET; a stream caller does not, and says
+        // why a target the redirect rules refuse is refused.
+        if keep_partial && matches!(code, 301..=303) {
+            if let Some(next) = response
+                .header("location")
+                .and_then(|location| target(&url, location))
+            {
+                http::redirect(&url, &next, &names, allowed)?;
             }
         }
         let mut data = Vec::new();

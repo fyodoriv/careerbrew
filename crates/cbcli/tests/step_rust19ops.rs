@@ -41,7 +41,15 @@ fn route302_cached_bands() {
         oracle::job_case(&h, args, true, "jobs.levels");
     }
     // A live lookup with no token is answered natively (`step_jobs_levels`).
-    let live = observe(&h, &["jobs", "levels", "demo"], &Side::Native);
+    let mut live_home = setup(&[]);
+    // No machine secret store and no real server.
+    fake_tools(&mut live_home, &[("security", "exit 44")]);
+    with_env(
+        &mut live_home,
+        "CAREERBREW_LEVELS_URL",
+        "http://127.0.0.1:9/",
+    );
+    let live = observe(&live_home, &["jobs", "levels", "demo"], &Side::Native);
     assert_eq!(live.code, Some(1), "{}", live.stdout);
     assert!(live.stdout.contains("careerbrew secret set levels-fyi"));
     let corp = setup(&[("machine.yaml", "role: corporate\n")]);
