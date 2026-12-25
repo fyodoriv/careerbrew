@@ -232,7 +232,7 @@ fn a_bad_name_status_title_link_or_project_is_refused_and_writes_nothing() {
         assert!(!path.join("data/work/agents/events.jsonl").exists());
     }
     // The argument reader stops a bad status first; the record rule names it too.
-    let at = chrono::DateTime::parse_from_rfc3339("2026-10-21T14:00:00+00:00").unwrap();
+    let at = careerbrew_vault::clock::aware_at("2026-10-21T14:00:00+00:00").unwrap();
     let data = path.join("data");
     let refusal = agents::record_at(&data, "bot", "x", "paused", "", "", "", at).unwrap_err();
     assert!(refusal.message.contains("bad status"), "{refusal:?}");
