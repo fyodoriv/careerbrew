@@ -439,6 +439,11 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
         [0, 0, 0, 0, 1],
         "asks the CLI whether the data folder has a profile",
     ),
+    (
+        "crates/cbcli/tests/rows_issue_373.rs",
+        [0, 0, 0, 0, 1],
+        "writes a made-up profile level into a test home",
+    ),
 ];
 
 /// Fixture writers: they make the inputs and read no term list.
