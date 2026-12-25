@@ -385,6 +385,7 @@ fn never_reads(args: &[&str], row: usize) -> bool {
 }
 
 fn serves(h: &mut Home, args: &[&str]) -> bool {
+    use std::io::Write as _;
     common::restore(h);
     // Without the aliases the comparison never opens a sealed file.
     let aliases = std::mem::take(&mut h.aliases);
