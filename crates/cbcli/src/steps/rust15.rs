@@ -1258,7 +1258,15 @@ fn other_record(root: &Path, rel: &str) -> bool {
         _ => {
             matches!(
                 folder,
-                "career" | "growth" | "indie" | "jobs" | "learn" | "library" | "prep" | "teach" | "tutor"
+                "career"
+                    | "growth"
+                    | "indie"
+                    | "jobs"
+                    | "learn"
+                    | "library"
+                    | "prep"
+                    | "teach"
+                    | "tutor"
             ) || rel.starts_with("work/feed/")
                 || rel.starts_with("work/proofs/")
                 || dated_day_file(rel, "plan-", ".json")
