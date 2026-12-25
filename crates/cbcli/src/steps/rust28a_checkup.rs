@@ -510,7 +510,14 @@ impl Planned {
     /// what the notes import added. None when they could not be saved.
     fn apply(&self, ctx: &Ctx) -> Option<CheckRow> {
         let every = self.refresh.apply(ctx)?;
-        project_row(ctx, &self.reading, self.now, &every, self.found.clone())
+        project_row(
+            ctx,
+            &self.reading,
+            self.now,
+            &every,
+            true,
+            self.found.clone(),
+        )
     }
 }
 
@@ -526,7 +533,7 @@ fn projects_step(
     let mut every = load_projects(&store, &ctx.root)?;
     let policy = careerbrew_setup::plugins::effective_policy().ok()?;
     let reading = super::super::rust24::project_reading(ctx, &policy)?;
-    let stale = refresh::stale_sources(ctx, &reading, now, &every)?;
+    let stale = refresh::stale_sources(ctx, &reading, now, &every, false)?;
     let mut done = None;
     let mut found = String::new();
     if !offline && !stale.is_empty() {
@@ -546,7 +553,7 @@ fn projects_step(
         every = planned.every.clone();
         done = Some(planned);
     }
-    let expected = project_row(ctx, &reading, now, &every, found.clone())?;
+    let expected = project_row(ctx, &reading, now, &every, false, found.clone())?;
     let planned = done.map(|refresh| Planned {
         refresh,
         reading,
@@ -562,10 +569,11 @@ fn project_row(
     reading: &careerbrew_projects::views::Reading,
     now: chrono::DateTime<chrono::FixedOffset>,
     every: &[(String, Canon)],
+    written: bool,
     mut found: String,
 ) -> Option<CheckRow> {
     use super::super::rust24::{get, plain_map};
-    let mut stale = refresh::stale_sources(ctx, reading, now, every)?;
+    let mut stale = refresh::stale_sources(ctx, reading, now, every, written)?;
     let mut bad_memory = Vec::new();
     for (name, project) in every {
         match get(plain_map(project)?, "memory") {

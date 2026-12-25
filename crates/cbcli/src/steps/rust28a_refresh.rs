@@ -78,18 +78,21 @@ pub(super) struct Refresh {
     pub(super) proposed: usize,
 }
 
-/// Stalest first, never checked before all; file order for ties.
+/// Stalest first, never checked before all; file order for ties. With
+/// `written`, the writes are out: text outside ASCII, which the notes import
+/// can add, is listed too, where before them it hands the run over.
 pub(super) fn stale_sources(
     ctx: &Ctx,
     reading: &careerbrew_projects::views::Reading,
     now: chrono::DateTime<chrono::FixedOffset>,
     every: &[(String, Canon)],
+    written: bool,
 ) -> Option<Vec<Stale>> {
     use super::super::rust24::printable;
     let mut stale = Vec::new();
     for (name, project) in every {
         let record = plain_map(project)?;
-        if !printable(name) {
+        if !written && !printable(name) {
             return None;
         }
         let limit = match get(record, "stale_after_days") {
@@ -107,19 +110,33 @@ pub(super) fn stale_sources(
         for source in sources {
             let fields = plain_map(source)?;
             let (kind, reference) = absorb::kind_ref(source)?;
-            if !printable(kind) || !printable(reference) {
+            if !written && (!printable(kind) || !printable(reference)) {
                 return None;
             }
+            // The readers' checks take ASCII only. The host, which decides
+            // them, is kept.
+            let ascii = reference
+                .chars()
+                .map(|c| {
+                    if c.is_ascii_graphic() || !written {
+                        c
+                    } else {
+                        '_'
+                    }
+                })
+                .collect::<String>();
             match get(fields, "reference") {
                 Some(Canon::Bool(true)) => continue,
                 Some(Canon::Bool(false)) => (),
                 None | Some(Canon::Null) => {
                     // A link without a plugin has the built-in rules only.
                     let why = if ctx.plugins_present() || !reference.contains("://") {
-                        reading.unreadable_reason(reference, kind)?
+                        reading.unreadable_reason(&ascii, kind)
                     } else {
-                        absorb::no_reader(reference)?
+                        absorb::no_reader(&ascii)
                     };
+                    // After the writes a link no check reads counts as stale.
+                    let why = why.or_else(|| written.then(String::new))?;
                     if !why.is_empty() {
                         continue;
                     }
@@ -148,7 +165,10 @@ pub(super) fn stale_sources(
                 project: name.clone(),
                 kind: kind.to_owned(),
                 reference: reference.to_owned(),
-                agent: reading.reader(kind, reference)? == "agent",
+                agent: reading
+                    .reader(kind, &ascii)
+                    .or_else(|| written.then_some("you"))?
+                    == "agent",
             });
         }
     }
@@ -355,12 +375,12 @@ pub(super) fn plan(
 ) -> Option<Refresh> {
     let store = vault.store();
     let mut every = loaded;
-    absorb::normalize_for_add(&mut every)?;
+    absorb::normalize_for_add(&mut every, false)?;
     let stamp = absorb::utc_now(ctx, &store)?;
     let today = stamp.get(..10)?.to_owned();
     // Every token and address first: a hand-over sends no request.
     let mut jobs = Vec::new();
-    for stale in stale_sources(ctx, reading, now, &every)? {
+    for stale in stale_sources(ctx, reading, now, &every, false)? {
         let checked = checked_at(&every, &stale)?;
         if checked.get(..10) == Some(today.as_str()) {
             continue;
@@ -568,7 +588,7 @@ impl Refresh {
                         _ => Err(failed()),
                     })
                     .collect::<Result<Records, _>>()?;
-                absorb::normalize_for_add(&mut every).ok_or_else(failed)?;
+                absorb::normalize_for_add(&mut every, true).ok_or_else(failed)?;
                 let checks =
                     change_all(&mut every, &self.changes, &self.stamp).ok_or_else(failed)?;
                 let after = save_yaml(&every).ok_or_else(failed)?;

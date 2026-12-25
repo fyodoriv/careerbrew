@@ -681,7 +681,8 @@ pub(super) fn normalized_already(every: &[(String, Canon)]) -> Option<()> {
 }
 
 /// Normalize and merge the source rows in stored order before adding one.
-pub(super) fn normalize_for_add(every: &mut [(String, Canon)]) -> Option<()> {
+/// With `keep_unread`, a ref the normalizer cannot read stays as saved.
+pub(super) fn normalize_for_add(every: &mut [(String, Canon)], keep_unread: bool) -> Option<()> {
     for (_, record) in every {
         let Canon::Map(fields) = record else {
             return None;
@@ -699,7 +700,11 @@ pub(super) fn normalize_for_add(every: &mut [(String, Canon)]) -> Option<()> {
             let saved = if marked && kind != "tracker" {
                 reference.to_owned()
             } else {
-                refs::source_ref(kind, reference)?.unwrap_or_else(|()| reference.to_owned())
+                match refs::source_ref(kind, reference) {
+                    Some(found) => found.unwrap_or_else(|()| reference.to_owned()),
+                    None if keep_unread => reference.to_owned(),
+                    None => return None,
+                }
             };
             if let Some((_, _, earlier)) = normalized
                 .iter_mut()
@@ -807,7 +812,7 @@ pub(super) fn accepted_source(
             _ => Err(unread()),
         })
         .collect::<careerbrew_day::inbox::R<Vec<_>>>()?;
-    normalize_for_add(&mut every).ok_or_else(unread)?;
+    normalize_for_add(&mut every, false).ok_or_else(unread)?;
     if let Some(message) = unknown_text(&every, name).ok_or_else(unread)? {
         return Err(raise(message));
     }
@@ -870,7 +875,7 @@ pub(super) fn source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let plan = || -> Option<Plan> {
         let mut every = load_projects(&store, &ctx.root)?;
         let old = every.clone();
-        normalize_for_add(&mut every)?;
+        normalize_for_add(&mut every, false)?;
         if let Some(message) = unknown_text(&every, name)? {
             return (old == every).then_some(Plan::Error {
                 message,

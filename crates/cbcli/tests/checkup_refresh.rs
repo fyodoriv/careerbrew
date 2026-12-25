@@ -130,11 +130,12 @@ fn a_url_the_agent_reads_passes_checkup_and_is_never_fetched() {
     let rows = sources(&home, "billing");
     let reason = rows[0]["stale_reason"].as_str().unwrap();
     assert!(reason.contains("the agent reads url sources"), "{reason}");
+    assert!(!home.data.join("work/.memory-sync.lock").exists());
     assert_ne!(rows[0]["reference"].as_bool(), Some(true));
 }
 
-#[test]
-fn a_refresh_does_not_trip_over_its_own_note_and_runs_once() {
+/// One stale local doc, and a notes file with a link that is not read yet.
+fn unread_notes(link: &str) -> Home {
     let home = Home::new(&[SETTINGS]);
     plugin(&home, "policy:\n  agent_may_read_business: true\n");
     let design = home.base.join("design.txt");
@@ -156,10 +157,13 @@ fn a_refresh_does_not_trip_over_its_own_note_and_runs_once() {
         .replace("memory: ''", "memory: work/notes.md");
     home.write(LEDGER, &ledger);
     // Not read yet: the first append imports it, which writes the records.
-    home.write(
-        "work/notes.md",
-        "status: on track\n- https://github.com/acme/other/pull/3\n",
-    );
+    home.write("work/notes.md", &format!("status: on track\n- {link}\n"));
+    home
+}
+
+#[test]
+fn a_refresh_does_not_trip_over_its_own_note_and_runs_once() {
+    let home = unread_notes("https://github.com/acme/other/pull/3");
     let out = checkup(&home, &["checkup"]);
     // The row counts the link that the notes import added.
     assert!(
@@ -311,4 +315,20 @@ fn a_secret_backend_the_policy_forbids_sends_no_request() {
     assert!(count.load(Ordering::SeqCst) > 0, "exit {code}: {out}{err}");
     let rows = sources(&home, "billing");
     assert_eq!(rows[0]["stale_reason"], "repo could not be read (URLError)");
+}
+
+#[test]
+fn a_link_outside_ascii_in_the_notes_still_gives_the_row() {
+    let link = "https://example.com/caf\u{e9}";
+    let home = unread_notes(link);
+    let out = checkup(&home, &["checkup"]);
+    let row = format!("FAIL  project sources fresh (1 stale; stalest: billing url {link}");
+    assert!(out.contains(&row), "{out}");
+    let notes = home.read("work/notes.md");
+    assert_eq!(
+        notes.matches("ship the synthetic plan").count(),
+        1,
+        "{notes}"
+    );
+    assert!(sources(&home, "billing")[0]["checked_at"].is_string());
 }
