@@ -79,5 +79,12 @@ fn drill_answers_rate_schedule_and_explain_themselves() {
         lines[0].contains("again; next review 2026-12-15"),
         "{lines:?}"
     );
-    assert!(lines.join(" ").to_lowercase().contains("complexity"));
+
+    // Feedback after a partly met rubric names a missed criterion.
+    let row = record("arrays-two-pointers-1", &["correct"], at).unwrap();
+    let text = engine::feedback(root, &repo, &[], &rubrics, &row)
+        .unwrap()
+        .join(" ");
+    assert!(text.to_lowercase().contains("complexity"), "{text}");
+    assert!(text.contains("again"), "{text}");
 }

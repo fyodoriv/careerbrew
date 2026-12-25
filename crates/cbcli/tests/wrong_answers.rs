@@ -131,7 +131,10 @@ fn a_team_plugin_says_that_python_still_serves_the_web_app() {
         let temp = home(files);
         let out = native(temp.path(), &["config", "show"]);
         assert_eq!(out.status.code(), Some(0), "{}", said(&out));
-        assert_eq!(said(&out).contains(NOTE), noted, "{}", said(&out));
+        let text = said(&out);
+        let row = text.lines().find(|l| l.starts_with("web_server ")).unwrap();
+        assert_eq!(row.ends_with(NOTE), noted, "{text}");
+        assert_eq!(text.contains(NOTE), noted, "{text}");
     }
 }
 

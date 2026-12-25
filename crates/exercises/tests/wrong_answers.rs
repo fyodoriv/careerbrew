@@ -137,8 +137,22 @@ fn the_course_script_never_changes_a_folder_it_did_not_make() {
     // The first guide's name, on the reader's own repository.
     let mine = course.join("agents-course");
     std::fs::create_dir_all(&mine).unwrap();
+    // No `GIT_*` variable and no real home: git must see only this folder.
+    let isolated = |program: &str| {
+        let mut command = Command::new(program);
+        for (name, _) in std::env::vars_os() {
+            if name.to_string_lossy().starts_with("GIT_") {
+                command.env_remove(name);
+            }
+        }
+        command
+            .env("HOME", temp.path())
+            .env("XDG_CONFIG_HOME", temp.path())
+            .env("GIT_CONFIG_NOSYSTEM", "1");
+        command
+    };
     let git = |args: &[&str]| {
-        let out = Command::new("git")
+        let out = isolated("git")
             .arg("-C")
             .arg(&mine)
             .args(args)
@@ -148,7 +162,7 @@ fn the_course_script_never_changes_a_folder_it_did_not_make() {
     };
     git(&["init", "-q"]);
     git(&["remote", "add", "origin", "https://example.com/mine.git"]);
-    let done = Command::new("bash")
+    let done = isolated("bash")
         .arg(root().join("knowledge/curricula/ai-engineering/start.sh"))
         .arg(&course)
         .env("GIT_ALLOW_PROTOCOL", "file") // No network in a test.
