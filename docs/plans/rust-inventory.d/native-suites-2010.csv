@@ -1,0 +1,2 @@
+scripts/native-suites.sh,keep-native,rust-00,Name the CLI test programs of a short hosted run and list those a branch changes
+xtask/tests/native_suites.rs,keep-native,rust-00,Synthetic suite names and changed files of a short hosted run

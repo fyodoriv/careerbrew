@@ -33,6 +33,27 @@ fn served_everywhere(id: &'static str, cli: &'static [&'static [&'static str]]) 
     }
 }
 
+/// A pasted U+2028 ends a line, as Python's `str.splitlines` reads it (#1889).
+fn a_line_separator_splits_graded_lines() {
+    strict("2026-11-30T10:00:00");
+    let home = prepare_setup(&Setup {
+        id: "grade-line-separator",
+        cli: &[],
+        files: &[(
+            "day/pm-2026-11-30.md",
+            "Today:\n- Shipped a synthetic design doc.\u{2028}- Fixed a synthetic incident.\n",
+        )],
+    });
+    for args in [
+        &["day", "pm-grade", "--json"][..],
+        &["day", "pm-grade", "--json", "--record"],
+        &["day", "pm-grade", "--record"],
+    ] {
+        assert!(assert_same(&home, args, true, "grade-line-separator"));
+    }
+    assert_same_tty(&home, &["day", "pm-grade", "--json"], "owner line texts");
+}
+
 fn damaged_send_marks_stop_before_the_day_log_is_saved() {
     strict("2026-11-30T10:00:00");
     const TODAY: &str = "day/pm-sending-2026-11-30.json";
@@ -330,6 +351,7 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
     });
     assert_refused(&home, &["work", "focus"], "rust28c-offset");
 
+    a_line_separator_splits_graded_lines();
     a_home_with_tasks_is_served_for_work_focus();
     strict("2026-11-30T10:00:00");
     let sources = common::prepare_setup(&Setup {

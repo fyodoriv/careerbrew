@@ -1225,14 +1225,14 @@ pub fn process(root: &Path, now_: Option<DateTime<FixedOffset>>) -> Result<(Valu
 }
 
 pub fn run(root: &Path, wait: bool, now_: Option<DateTime<FixedOffset>>) -> Result<Value> {
-    run_with_browser(root, wait, now_, &|_| {})
+    run_with_browser(root, wait, now_, &|_| true)
 }
 
 pub fn run_with_browser(
     root: &Path,
     wait: bool,
     now_: Option<DateTime<FixedOffset>>,
-    open: &impl Fn(&str),
+    open: &impl Fn(&str) -> bool,
 ) -> Result<Value> {
     let (mut stats, popup) = process(root, now_)?;
     let launched = match &popup {
@@ -1648,14 +1648,14 @@ fn output_with_timeout(mut child: Child, seconds: u64) -> Result<Output> {
 }
 
 pub fn deliver(root: &Path, popup: &Value, wait: bool) -> Result<bool> {
-    deliver_with_browser(root, popup, wait, &|_| {})
+    deliver_with_browser(root, popup, wait, &|_| true)
 }
 
 fn deliver_with_browser(
     root: &Path,
     popup: &Value,
     wait: bool,
-    open: &impl Fn(&str),
+    open: &impl Fn(&str) -> bool,
 ) -> Result<bool> {
     let (kind, exe, _) = backend(root)?;
     let popup_id = text(field(popup, "id"));
@@ -1736,14 +1736,69 @@ fn deliver_with_browser(
         let text_ = String::from_utf8_lossy(&output.stdout).trim().to_owned();
         if apply_click(root, &current, &text_, &kind)? == "open" {
             let target = text(field(&current, "target"));
-            if target.is_empty() {
-                open("notifications");
+            let view = if target.is_empty() {
+                "notifications".to_owned()
             } else {
-                open(&format!("notifications/{target}"));
+                format!("notifications/{target}")
+            };
+            if !open(&view) {
+                report_open_failure(root, &exe, &target)?;
             }
         }
     }
     Ok(true)
+}
+
+/// The click is applied but the web app did not open. One pop-up says so and
+/// gives the retry command. It ignores quiet hours, because the owner just
+/// clicked. It has no action buttons, so it cannot repeat the action.
+fn report_open_failure(root: &Path, exe: &str, target: &str) -> Result<()> {
+    emit(
+        root,
+        "notify.error",
+        vec![
+            ("source_kind", Canon::Str("alerter".into())),
+            ("error", Canon::Str("WebLaunch".into())),
+            ("story", Canon::Str("us-62".into())),
+        ],
+    )?;
+    let id = if target.is_empty() {
+        String::new()
+    } else {
+        format!(" {target}")
+    };
+    use std::os::unix::process::CommandExt;
+    let shown = Command::new(exe)
+        .args([
+            "-title",
+            "careerbrew",
+            "-subtitle",
+            "The web app did not open",
+        ])
+        .arg("-message")
+        .arg(format!(
+            "Your notification is saved. To try again, run: careerbrew notify open{id}"
+        ))
+        .args(["-group", "careerbrew-open-error"])
+        .args(["-closeLabel", "Close", "-timeout", "600"])
+        // alerter waits: its own process, so the caller never waits.
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0)
+        .spawn();
+    if shown.is_err() {
+        emit(
+            root,
+            "notify.error",
+            vec![
+                ("source_kind", Canon::Str("alerter".into())),
+                ("error", Canon::Str("OSError".into())),
+                ("story", Canon::Str("us-62".into())),
+            ],
+        )?;
+    }
+    Ok(())
 }
 
 fn notifier_args(popup: &Value, exe: &str) -> Vec<String> {
@@ -1923,10 +1978,14 @@ pub fn remind(
 }
 
 pub fn present(root: &Path, popup_id: &str) -> Result<String> {
-    present_with_browser(root, popup_id, &|_| {})
+    present_with_browser(root, popup_id, &|_| true)
 }
 
-pub fn present_with_browser(root: &Path, popup_id: &str, open: &impl Fn(&str)) -> Result<String> {
+pub fn present_with_browser(
+    root: &Path,
+    popup_id: &str,
+    open: &impl Fn(&str) -> bool,
+) -> Result<String> {
     let (kind, _, _) = backend(root)?;
     if kind != "alerter" {
         rollback_launch(root, popup_id, "")?;
