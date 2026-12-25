@@ -551,14 +551,26 @@ fn web_owner_actions_match_python() {
         assert_ne!(actual.0, "null", "{name}: handed to Python");
     }
 
-    // The variable alone is not proof, and neither is a wrong token.
-    for proof in [None, Some("not-the-token\n")] {
+    // The variable alone is not proof, and neither is a wrong or expired
+    // token. The stored token, while it is current, is.
+    let stored = std::fs::read_to_string(home.data.join("day/web-token.json")).unwrap();
+    let stored: serde_json::Value = serde_json::from_str(&stored).unwrap();
+    let line = format!("{}\n", stored["token"].as_str().unwrap());
+    let now = "2026-12-01T10:00:00";
+    let later = "2027-12-01T10:00:00";
+    for (proof, at, exit) in [
+        (None, now, 3),
+        (Some("not-the-token\n"), now, 3),
+        (Some(line.as_str()), later, 3),
+        (Some(line.as_str()), now, 0),
+    ] {
         restore(&home);
         let mut command = std::process::Command::new(BIN);
         command.args(["work", "task", "Synthetic task", "--source", "user"]);
         base(&mut command, &home);
         command
             .env("CAREERBREW_NATIVE_VIA", "ui")
+            .env("CAREERBREW_TEST_NOW", at)
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped());
         if proof.is_some() {
@@ -570,8 +582,12 @@ fn web_owner_actions_match_python() {
         }
         let done = child.wait_with_output().unwrap();
         let said = String::from_utf8_lossy(&done.stdout);
-        assert_eq!(done.status.code(), Some(3), "{said}");
-        assert!(said.contains("only you add tasks directly"), "{said}");
+        assert_eq!(done.status.code(), Some(exit), "{at}: {said}");
+        assert_eq!(
+            said.contains("only you add tasks directly"),
+            exit == 3,
+            "{said}"
+        );
     }
 }
 

@@ -125,7 +125,8 @@ static OWNER_UI: std::sync::OnceLock<()> = std::sync::OnceLock::new();
 
 /// The web server sends its stored web token as the first line of stdin and
 /// says so in `CAREERBREW_OWNER_PROOF`. A variable alone grants nothing: the
-/// line must match the stored token, which already opens the web app.
+/// line must match the stored token while it still opens the web app, so an
+/// expired token grants nothing.
 pub fn claim_owner_ui() {
     use std::io::IsTerminal;
     if std::env::var_os("CAREERBREW_OWNER_PROOF").is_none() {
@@ -138,10 +139,14 @@ pub fn claim_owner_ui() {
     if stdin.is_terminal() || stdin.read_line(&mut line).is_err() {
         return;
     }
-    let stored = careerbrew_vault::transfer::Context::from_env()
-        .ok()
-        .and_then(|vault| careerbrew_web::token::stored_token(&vault));
-    if stored.is_some_and(|(token, _)| token == line.trim_end_matches('\n')) {
+    let Ok(vault) = careerbrew_vault::transfer::Context::from_env() else {
+        return;
+    };
+    let proved = careerbrew_web::token::stored_token(&vault).is_some_and(|(token, created)| {
+        token == line.trim_end_matches('\n')
+            && careerbrew_web::token::now(&vault) < careerbrew_web::token::expires(&vault, created)
+    });
+    if proved {
         let _ = OWNER_UI.set(());
     }
 }

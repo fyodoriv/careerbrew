@@ -39,11 +39,38 @@ const ROUTES: &str = include_str!("../../../config/native-routes.txt");
 /// Actions the console script also hands to Python (`console.NATIVE_HANDOFF`).
 const HANDOVER: &[&str] = &["start", "checkup", "serve", "ops.run", "ops.install"];
 
+/// The console script's route for one action: `CAREERBREW_ROUTE_<ACTION>`
+/// (`native` or `python`, the rollback switch) wins over the route file.
 fn native_launch(name: &str) -> bool {
-    !HANDOVER.contains(&name)
-        && ROUTES
+    launch_with(name, |key| std::env::var(key).ok())
+}
+
+fn launch_with(name: &str, get: impl Fn(&str) -> Option<String>) -> bool {
+    let suffix: String = name
+        .to_uppercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect();
+    let wanted = get(&format!("CAREERBREW_ROUTE_{suffix}"))
+        .map(|mode| mode.trim().to_ascii_lowercase())
+        .filter(|mode| mode == "native" || mode == "python");
+    let route = wanted.as_deref().or_else(|| {
+        ROUTES
             .lines()
-            .any(|line| line.split_once(' ') == Some((name, "native")))
+            .filter_map(|line| line.split_once(' '))
+            .find(|(action, _)| *action == name)
+            .map(|(_, route)| route)
+    });
+    !HANDOVER.contains(&name) && route == Some("native")
+}
+
+/// The console script keeps these runs in Python: every launcher shares
+/// Python's refresh stamp and lock.
+fn console_keeps_python(name: &str, options: &[String]) -> bool {
+    name == "day.start"
+        && options
+            .iter()
+            .any(|option| option == "--update-only" || option == "--force")
 }
 
 /// Actions that print the same with or without the owner's view, so they run
@@ -408,7 +435,7 @@ pub fn post(path: &str, body: &Value) -> Option<Answer> {
         argv.shown.push("--".into());
         argv.shown.extend(argv.positional.iter().cloned());
     }
-    if !native_launch(&name) {
+    if !native_launch(&name) || console_keeps_python(&name, &argv.native_options) {
         return None;
     }
     run_native(&name, argv)
@@ -579,6 +606,26 @@ mod tests {
             checked += 1;
         }
         assert!(checked >= 116, "only {checked} empty forms");
+    }
+
+    #[test]
+    fn the_rollback_switch_and_the_launcher_refresh_stay_with_python() {
+        let set = |key: &'static str, value: &'static str| {
+            move |asked: &str| (asked == key).then(|| value.to_owned())
+        };
+        assert!(launch_with("work.task-set", |_| None));
+        let off = set("CAREERBREW_ROUTE_WORK_TASK_SET", " Python ");
+        assert!(!launch_with("work.task-set", off));
+        let other = set("CAREERBREW_ROUTE_WORK_TASK_SET", "yes");
+        assert!(launch_with("work.task-set", other));
+        let back = set("CAREERBREW_ROUTE_JOBS_MARKET", "native");
+        assert!(launch_with("jobs.market", back));
+        assert!(!launch_with("jobs.market", |_| None));
+        for option in ["--update-only", "--force"] {
+            assert!(console_keeps_python("day.start", &[option.to_owned()]));
+            assert!(!console_keeps_python("day.run", &[option.to_owned()]));
+        }
+        assert!(!console_keeps_python("day.start", &[]));
     }
 
     #[test]
