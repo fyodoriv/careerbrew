@@ -180,6 +180,8 @@ fn a_yes_sends_nothing_from_the_time_without_consent() {
     // here never acknowledges, so only the request body counts.
     let plugin = h.home.join("sink-plugin");
     for (native, yes) in [
+        (false, Yes::TelemetryOn),
+        (true, Yes::TelemetryOn),
         (false, Yes::ConfigSet),
         (true, Yes::ConfigSet),
         (false, Yes::SettingsPage),
@@ -201,11 +203,59 @@ fn a_yes_sends_nothing_from_the_time_without_consent() {
         log_row(&h, "review");
         match yes {
             Yes::SettingsPage => settings_page(&h, native),
+            Yes::TelemetryOn => run(native, &["telemetry", "on"]),
             _ => run(native, &["config", "set", "telemetry_consent", "yes"]),
         }
         log_row(&h, "changes");
         call(true, &["telemetry", "send"]);
         check(&case, &mut wrong);
+    }
+    // A first try fails on a damaged state file; the person repairs the file
+    // and tries again. The old time and cursor must not survive that.
+    let yes = ["config", "set", "telemetry_consent", "yes"];
+    let fail_then_retry = |native: bool, name: &str| {
+        let path = h.data.join(name);
+        let good = std::fs::read(&path).unwrap();
+        std::fs::write(&path, "{").unwrap();
+        assert!(!call(native, &yes).status.success(), "{name}: no failure");
+        std::fs::write(&path, good).unwrap();
+        run(native, &yes);
+        log_row(&h, "changes");
+    };
+    for native in [false, true] {
+        restore(&h);
+        save_by_hand(&h, "no");
+        log_row(&h, "review");
+        fail_then_retry(native, "telemetry.json");
+        run(native, &["telemetry", "send"]);
+        check(
+            &format!("retry, native {native}, telemetry.json"),
+            &mut wrong,
+        );
+
+        restore(&h);
+        run(true, &["plugin", "add", plugin.to_str().unwrap()]);
+        run(true, &["telemetry", "on"]);
+        run(true, &["telemetry", "off"]);
+        log_row(&h, "review");
+        fail_then_retry(native, "telemetry-hec.json");
+        call(true, &["telemetry", "send"]);
+        check(&format!("retry, native {native}, company sink"), &mut wrong);
+    }
+    // A machine record with two roles permits nothing: the settings page
+    // starts no consent time.
+    restore(&h);
+    save_by_hand(&h, "no");
+    std::fs::write(h.data.join("telemetry.json"), "{}").unwrap();
+    std::fs::write(
+        h.data.join("machine.yaml"),
+        "role: corporate\nrole: personal\n",
+    )
+    .unwrap();
+    settings_page(&h, true);
+    let state = std::fs::read_to_string(h.data.join("telemetry.json")).unwrap();
+    if state.contains("telemetry_consent_time") {
+        wrong.push("two roles: the settings page saved a consent time".to_owned());
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
