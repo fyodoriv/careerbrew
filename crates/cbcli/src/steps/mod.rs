@@ -119,6 +119,42 @@ fn recovery(message: &str) -> Outcome {
     }
 }
 
+/// `actions.OWNER_UI`: set once, when the web server proved that this run is
+/// an action its owner started.
+static OWNER_UI: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+
+/// The web server sends its stored web token as the first line of stdin and
+/// says so in `CAREERBREW_OWNER_PROOF`. A variable alone grants nothing: the
+/// line must match the stored token while it still opens the web app, so an
+/// expired token grants nothing.
+pub fn claim_owner_ui() {
+    use std::io::IsTerminal;
+    if std::env::var_os("CAREERBREW_OWNER_PROOF").is_none() {
+        return;
+    }
+    // No program this run starts may read a line as its own proof.
+    std::env::remove_var("CAREERBREW_OWNER_PROOF");
+    let stdin = std::io::stdin();
+    let mut line = String::new();
+    if stdin.is_terminal() || stdin.read_line(&mut line).is_err() {
+        return;
+    }
+    let Ok(vault) = careerbrew_vault::transfer::Context::from_env() else {
+        return;
+    };
+    let proved = careerbrew_web::token::stored_token(&vault).is_some_and(|(token, created)| {
+        token == line.trim_end_matches('\n')
+            && careerbrew_web::token::now(&vault) < careerbrew_web::token::expires(&vault, created)
+    });
+    if proved {
+        let _ = OWNER_UI.set(());
+    }
+}
+
+fn owner_ui() -> bool {
+    OWNER_UI.get().is_some()
+}
+
 /// What a handler may read: the run's environment, the resolved data root
 /// (also exported as `CAREERBREW_HOME`) and the registry.
 pub struct Ctx<'a> {
@@ -137,11 +173,16 @@ impl Ctx<'_> {
         failed
     }
 
+    /// Python's `actions.OWNER_UI.get()`.
+    pub(super) fn owner_in_web_app(&self) -> bool {
+        owner_ui()
+    }
+
     /// Fixtures mark one home beside its records so a backup cannot carry
     /// this permission. Match cli._test_owner without creating either path.
     fn owner_input(&self) -> bool {
         use std::io::IsTerminal;
-        if std::io::stdin().is_terminal() {
+        if owner_ui() || std::io::stdin().is_terminal() {
             return true;
         }
         if std::env::var("CAREERBREW_TEST_OWNER").as_deref() != Ok("1") {
@@ -281,12 +322,15 @@ impl Ctx<'_> {
     /// `0`), and a direct run falls back to the binary's own stdout. Every
     /// step reads this, never `Env::stdout_is_terminal` (#697).
     pub fn terminal(&self) -> bool {
-        terminal(
-            std::env::var("CAREERBREW_NATIVE_STDOUT_TTY")
-                .ok()
-                .as_deref(),
-            self.env.stdout_is_terminal,
-        )
+        // The owner in the web app sees what a terminal shows. A step that
+        // prints a key or a sign-in code asks stdout itself.
+        owner_ui()
+            || terminal(
+                std::env::var("CAREERBREW_NATIVE_STDOUT_TTY")
+                    .ok()
+                    .as_deref(),
+                self.env.stdout_is_terminal,
+            )
     }
 }
 

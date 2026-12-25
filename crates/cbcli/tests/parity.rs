@@ -508,6 +508,141 @@ fn web_read_actions_match_python() {
     assert_eq!(result.files, before);
 }
 
+/// The web app's owner sees and changes what `actions.OWNER_UI` allows: the
+/// server proves it to its child with the stored web token.
+#[test]
+fn web_owner_actions_match_python() {
+    use careerbrew_web::{actions_run, json};
+    if let Ok(name) = std::env::var("CAREERBREW_TEST_OWNER_ACTION") {
+        let body =
+            serde_json::from_str(&std::env::var("CAREERBREW_TEST_OWNER_BODY").unwrap()).unwrap();
+        let result = actions_run::post(&format!("/api/actions/{name}"), &body)
+            .map(|answer| json::dumps(&answer.unwrap()))
+            .unwrap_or_else(|| "null".to_owned());
+        println!("WEB_RESULT={result}");
+        return;
+    }
+    strict("2026-12-01T10:00:00");
+    let home = prepare_setup(&Setup {
+        id: "web-owner",
+        cli: &[&["web", "rotate-token", "--yes"]],
+        files: &[("settings.yaml", "timezone: Etc/UTC\n"), (".plaintext", "")],
+    });
+    for (name, body) in [
+        ("goals.show", r#"{"values":{}}"#),
+        ("work.project.list", r#"{"values":{}}"#),
+        ("work.claim.list", r#"{"values":{}}"#),
+        ("work.priority.show", r#"{"values":{}}"#),
+        ("work.promise.list", r#"{"values":{}}"#),
+        ("day.history", r#"{"values":{}}"#),
+        ("signals", r#"{"values":{}}"#),
+        (
+            "work.task",
+            r#"{"values":{"text":"Synthetic task"},"confirm":true}"#,
+        ),
+        (
+            "connect",
+            r#"{"values":{"kind":"outlook","client_id":"synthetic"},"confirm":true}"#,
+        ),
+    ] {
+        let run = |native: bool| owner_action(&home, name, body, native);
+        let (expected, actual) = (run(false), run(true));
+        assert_eq!(actual, expected, "{name}");
+        assert_ne!(actual.0, "null", "{name}: handed to Python");
+    }
+
+    // The variable alone is not proof, and neither is a wrong or expired
+    // token. The stored token, while it is current, is.
+    let stored = std::fs::read_to_string(home.data.join("day/web-token.json")).unwrap();
+    let stored: serde_json::Value = serde_json::from_str(&stored).unwrap();
+    let line = format!("{}\n", stored["token"].as_str().unwrap());
+    let now = "2026-12-01T10:00:00";
+    let later = "2027-12-01T10:00:00";
+    for (proof, at, exit) in [
+        (None, now, 3),
+        (Some("not-the-token\n"), now, 3),
+        (Some(line.as_str()), later, 3),
+        (Some(line.as_str()), now, 0),
+    ] {
+        restore(&home);
+        let mut command = std::process::Command::new(BIN);
+        command.args(["work", "task", "Synthetic task", "--source", "user"]);
+        base(&mut command, &home);
+        command
+            .env("CAREERBREW_NATIVE_VIA", "ui")
+            .env("CAREERBREW_TEST_NOW", at)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped());
+        if proof.is_some() {
+            command.env("CAREERBREW_OWNER_PROOF", "stdin");
+        }
+        let mut child = command.spawn().unwrap();
+        if let (Some(mut pipe), Some(line)) = (child.stdin.take(), proof) {
+            std::io::Write::write_all(&mut pipe, line.as_bytes()).unwrap();
+        }
+        let done = child.wait_with_output().unwrap();
+        let said = String::from_utf8_lossy(&done.stdout);
+        assert_eq!(done.status.code(), Some(exit), "{at}: {said}");
+        assert_eq!(
+            said.contains("only you add tasks directly"),
+            exit == 3,
+            "{said}"
+        );
+    }
+}
+
+/// One Actions run over a fresh copy of `home`: the answer, and the files
+/// that are there after it.
+fn owner_action(home: &Home, name: &str, body: &str, native: bool) -> (String, Vec<String>) {
+    use std::process::Command;
+    restore(home);
+    let mut cmd = if native {
+        let mut cmd = Command::new(std::env::current_exe().unwrap());
+        cmd.args(["--exact", "web_owner_actions_match_python", "--nocapture"]);
+        cmd
+    } else {
+        let mut cmd = Command::new(repo().join(".venv/bin/python"));
+        cmd.args([
+            "-P",
+            "-s",
+            "-B",
+            "-c",
+            r#"
+import json, sys
+from careerbrew import actions
+body = json.loads(sys.argv[2])
+print(json.dumps(actions.run(sys.argv[1], body["values"], body.get("confirm", False))))
+"#,
+            name,
+            body,
+        ]);
+        cmd
+    };
+    base(&mut cmd, home);
+    cmd.env("CAREERBREW_NATIVE_BIN", BIN);
+    if native {
+        cmd.env("CAREERBREW_TEST_OWNER_ACTION", name)
+            .env("CAREERBREW_TEST_OWNER_BODY", body);
+    } else {
+        cmd.env("CAREERBREW_NATIVE", "off");
+    }
+    let out = cmd.output().unwrap();
+    assert!(out.status.success(), "{name}: {out:?}");
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    let line = match stdout.split_once("WEB_RESULT=") {
+        Some((_, rest)) => rest.lines().next().unwrap(),
+        None => stdout.trim_end(),
+    };
+    let answer = match serde_json::from_str::<serde_json::Value>(line).unwrap() {
+        serde_json::Value::Null => "null".to_owned(),
+        answer => answer.to_string(),
+    };
+    let mut files = Vec::new();
+    walk(&home.data, &home.data, &mut files);
+    files.sort();
+    (answer, files)
+}
+
 /// Public repositories can be checked on either machine role (#26).
 /// Card statistics still require the personal role, including via Python.
 #[test]

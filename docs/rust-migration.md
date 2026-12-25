@@ -6037,21 +6037,29 @@ timestamp after acquiring the project lock and rechecking the snapshot.
   check has a case on a live action. The Rust `actions_run` tests fail when a
   case names an action the registry no longer has, which would only repeat
   the unknown-action answer (issue #676). It runs
-  `config.show`, `config.set`, `config.unset`, `approvals.list` and the six
-  argument-free readers listed under rust-26 in the native CLI (`careerbrew-native` next to the front, or
-  `CAREERBREW_NATIVE_BIN`), with `--yes` from the confirm, the first and last
+  every action that the console script runs in Rust in the native CLI
+  (`careerbrew-native` next to the front, or `CAREERBREW_NATIVE_BIN`), and
+  obeys the rollback switch `CAREERBREW_ROUTE_<ACTION>=python`, with `--yes` from the confirm, the first and last
   10,000 characters and a count of any omitted characters for long output, and `CAREERBREW_NATIVE_VIA=ui` so the
-  child's `cli.run` row says via `ui`. Every other action forwards after its
-  checks: most read `OWNER_UI` or `may_show_business`, some log `saves`, and
-  `start`, `checkup` and `serve` hand over. A value whose Python `str()` or
+  child's `cli.run` row says via `ui`. The server also writes its stored web
+  token to the child's stdin, and the child then gives the owner's view, as
+  `OWNER_UI` does (issue #1838); an expired token grants nothing. The variable alone grants nothing, so an
+  agent that sets it gets no owner right. A step that prints a key or a
+  sign-in code still asks stdout itself. These actions still go to Python
+  after their checks: `jobs.market` and `jobs.profession` (their route is
+  Python), the console script's hand-over actions (`start`, `checkup`,
+  `serve`, `ops.run`, `ops.install`), `day start` with `--update-only` or
+  `--force`, and, when no web token is stored, every action that needs the
+  owner's view. A value whose Python `str()` or
   number check is unclear (a float as text, whitespace, `_`, non-ASCII
   digits) forwards too, and so does a run the CLI refuses with exit 64 (a
   sealed `settings.yaml` write). `acts.rs` now also answers the rare shapes
   of its routes: text numbers, bools and floats where Python calls `int()` or
   `float()`, the `ValueError` and `TypeError` texts, hours out of range, a
   date `date.fromisoformat` refuses, and `str()` of an int, bool or null
-  text field. The output joins stdout then stderr; the native steps run
-  here print on one stream only.
+  text field. The output is all of stdout, then all of stderr. A step that
+  prints on both streams can show its lines in another order than Python
+  does.
 - **Browser stories on the native front (rust-25, #1073):**
   pre-registered before implementation.
   - **Hypothesis:** The browser seed can use `web_server native` with the same
