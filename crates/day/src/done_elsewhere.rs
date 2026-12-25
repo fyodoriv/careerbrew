@@ -154,6 +154,13 @@ impl Signals {
             let url = text(row.get("url"));
             let mut keys = refs(&text(row.get("title")))?;
             url_refs(&url, &mut keys)?;
+            // A plugin suggestion names a feed thread by its id.
+            for name in ["id", "thread"] {
+                let value = text(row.get(name));
+                if !value.is_empty() {
+                    keys.insert(format!("thread:{value}"));
+                }
+            }
             let at = text(row.get("at"));
             let src = row["source"]
                 .as_str()
@@ -229,21 +236,56 @@ impl Signals {
             url_refs(link["url"].as_str()?, &mut own)?;
         }
         let weak = refs(&text(task.get("why")))?;
-        let verb = if REVIEW.is_match(title) {
-            "review"
-        } else if CI.is_match(title) {
-            "ci"
-        } else if MERGE.is_match(title) {
-            "merge"
-        } else {
-            "other"
+        self.judge(&own, &weak, verb(title), created, now)
+    }
+
+    /// `_ask` for the other asks: a plugin suggestion or an assigned ticket.
+    /// A field that is not text refuses, as Python writes it another way.
+    pub fn item_completion(
+        &self,
+        kind: &str,
+        data: &Value,
+        why: &str,
+        created: &str,
+        now: &str,
+    ) -> Option<Value> {
+        let field = |name: &str| match &data[name] {
+            Value::Null => Some(""),
+            value => value.as_str(),
         };
+        if kind == "plugin" {
+            let (title, name) = (field("what")?, field("ref")?);
+            let mut own = refs(title)?;
+            url_refs(field("link")?, &mut own)?;
+            own.extend(refs(name)?);
+            if !name.is_empty() {
+                own.insert(format!("thread:{name}"));
+            }
+            return self.judge(&own, &refs(why)?, verb(title), created, now);
+        }
+        let (title, key) = (field("title")?, field("key")?);
+        let own = if key.is_empty() {
+            refs(title.split(':').next()?)?
+        } else {
+            Refs::from([format!("key:{key}")])
+        };
+        self.judge(&own, &Refs::new(), "ticket", created, now)
+    }
+
+    fn judge(
+        &self,
+        own: &Refs,
+        weak: &Refs,
+        verb: &str,
+        created: &str,
+        now: &str,
+    ) -> Option<Value> {
         let mut maybe: Option<&Signal> = None;
-        for key in own.union(&weak) {
+        for key in own.union(weak) {
             for signal in self.0.iter().filter(|s| s.refs.contains(key)) {
                 if signal.verb == verb
                     && own.contains(key)
-                    && (verb == "merge"
+                    && (matches!(verb, "merge" | "ticket")
                         || chrono::DateTime::parse_from_rfc3339(&signal.at).ok()?
                             >= chrono::DateTime::parse_from_rfc3339(created).ok()?)
                 {
@@ -258,6 +300,18 @@ impl Signals {
             Value::Null,
             |s| json!({"maybe_done":{"what":s.what,"url":s.url,"at":s.at}}),
         ))
+    }
+}
+
+fn verb(title: &str) -> &'static str {
+    if REVIEW.is_match(title) {
+        "review"
+    } else if CI.is_match(title) {
+        "ci"
+    } else if MERGE.is_match(title) {
+        "merge"
+    } else {
+        "other"
     }
 }
 

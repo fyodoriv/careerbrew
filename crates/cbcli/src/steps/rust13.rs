@@ -2265,9 +2265,9 @@ const INBOX_ABSENT: [&str; 3] = [
 ];
 
 /// The settings keys this handler reads as Python does, and keys the inbox
-/// never reads. Any other key could change a `config.get` value such as
-/// `inbox_expire_done`.
-const INBOX_SETTINGS: [&str; 14] = [
+/// never reads. Any other key could change a `config.get` value.
+const INBOX_SETTINGS: [&str; 15] = [
+    "inbox_expire_done",
     "backup_targets",
     "feed_tool_sources",
     "ladder",
@@ -2643,17 +2643,27 @@ fn complete_proposals(
         .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
     let (mut expired, mut maybe) = (0, 0);
     for item in items {
-        if cstr(item, "status")? != "open" || cstr(item, "kind") != Some("agent-task") {
+        if cstr(item, "status")? != "open" || cstr(item, "type") != Some("proposal") {
             continue;
         }
+        let kind = match cstr(item, "kind") {
+            Some(kind @ ("agent-task" | "plugin" | "new-task")) => kind,
+            _ => continue,
+        };
         match super::rust14::get(item, "keep") {
             Some(Canon::Bool(true)) => continue,
             Some(Canon::Bool(false)) | None => {}
             _ => return None,
         }
-        let id = cstr(item, "id")?;
-        let (_, task) = proposed.iter().find(|(key, _)| key == id)?;
-        let signal = signals.completion(&from_canon(task), cstr(item, "created_at")?, &now)?;
+        let made = cstr(item, "created_at")?;
+        let signal = if kind == "agent-task" {
+            let id = cstr(item, "id")?;
+            let (_, task) = proposed.iter().find(|(key, _)| key == id)?;
+            signals.completion(&from_canon(task), made, &now)?
+        } else {
+            let data = from_canon(super::rust14::get(item, "data")?);
+            signals.item_completion(kind, &data, cstr(item, "why")?, made, &now)?
+        };
         let Canon::Map(fields) = item else {
             return None;
         };
@@ -2882,9 +2892,16 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         .iter()
         .map(from_canon)
         .collect::<Vec<_>>();
+    // `config.get("inbox_expire_done")`, on by default. Python takes any
+    // truthy value, so only a plain true or false is read here.
+    let expire =
+        match super::rust18::read_map_yaml(&root.join("settings.yaml"))?.get("inbox_expire_done") {
+            None => true,
+            Some(value) => value.as_bool()?,
+        };
     // Python also checks an assigned ticket against what is done elsewhere.
     // A home where something names the ticket goes there.
-    if from_home && !assigned.is_empty() {
+    if expire && from_home && !assigned.is_empty() {
         let signals = careerbrew_day::done_elsewhere::Signals::load(&evidence, &feed)?;
         for (_, fields) in &assigned {
             let data = from_canon(super::rust14::get(&Canon::Map(fields.clone()), "data")?);
@@ -2926,7 +2943,14 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     fresh.extend(competency_questions(ctx, &unmapped)?);
     fresh.extend(memory_questions(&store, root)?);
-    let signals = if proposed.is_empty() {
+    let checks = fresh.iter().any(|(_, fields)| {
+        let kind = fields.iter().find(|(key, _)| *key == ctext("kind"));
+        matches!(
+            kind,
+            Some((_, Canon::Str(kind))) if matches!(kind.as_str(), "agent-task" | "plugin" | "new-task")
+        )
+    });
+    let signals = if !expire || !checks {
         None
     } else {
         Some(careerbrew_day::done_elsewhere::Signals::load(
