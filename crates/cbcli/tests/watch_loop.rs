@@ -283,6 +283,9 @@ fn twenty_turns_with_work_need_no_python() {
         "proposed",
         "recorded",
         "passed_goal",
+        "two_proposed",
+        "decided_proposal",
+        "two_passed_goals",
         "earlier_shipped",
     ] {
         let want = &record["work_turns"][name];
@@ -352,6 +355,39 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             )],
         ),
         (
+            "proposed task with no why",
+            vec![(
+                "work/tasks.yaml",
+                tasks("  status: proposed\n").replace("source: user", "source: agent"),
+            )],
+        ),
+        (
+            "unquoted passed date",
+            vec![(
+                "goals.yaml",
+                "long_term: []\nqueue:\n- id: graphs\n  kind: learn\n  title: Learn graph search\n  date: 2026-01-05\n"
+                    .to_owned(),
+            )],
+        ),
+        (
+            "three skipped questions beside one to ask",
+            vec![
+                ("work/tasks.yaml", tasks("  status: done\n")),
+                (
+                    "day/2026-12-03.jsonl",
+                    record()["work_turns"]["shipped"]["inputs"][1]["text"]
+                        .as_str()
+                        .unwrap()
+                        .to_owned(),
+                ),
+                (
+                    "day/inbox.json",
+                    r#"{"items": [{"id": "a", "type": "question", "kind": "impact", "status": "dismissed", "data": {}}, {"id": "b", "type": "question", "kind": "impact", "status": "dismissed", "data": {}}, {"id": "c", "type": "question", "kind": "impact", "status": "dismissed", "data": {}}]}"#
+                        .to_owned(),
+                ),
+            ],
+        ),
+        (
             "company change today",
             vec![
                 ("work/tasks.yaml", open.clone()),
@@ -377,6 +413,7 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
         home.turn();
         assert_eq!(home.python_starts().len(), 1, "{name}");
         assert_eq!(home.cycles(), 0, "{name}");
+        let stored_inbox = files.iter().any(|(path, _)| *path == "day/inbox.json");
         for file in [
             "day/cursors.json",
             "day/inbox.json",
@@ -384,6 +421,9 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             "day/plan-2026-12-03.json",
             "day/suggestions.jsonl",
         ] {
+            if stored_inbox && file == "day/inbox.json" {
+                continue;
+            }
             assert!(!home.data().join(file).exists(), "{name}: wrote {file}");
         }
     }

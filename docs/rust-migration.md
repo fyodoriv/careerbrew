@@ -4117,19 +4117,25 @@ Any turn:
 - a plugin that does more than add redaction terms;
 - a setting or example file the cycle does not serve, such as
   `jobs_scan_daily: true`;
-- any file the native day log or `day next` does not serve.
+- any file the native day log or `day next` does not serve;
+- a passed goal with an unquoted date;
+- a proposed task whose id is not `t` and digits, or with no text title or
+  `why`;
+- a recorded impact with a result, and with `evidence` that is not a list of
+  text or with no text title.
 
 Only the turn that builds today's log (the log is missing):
 
 - a proposed task that no agent added;
 - a recorded impact that is not a mapping, which Python cannot read;
-- three or more skipped inbox questions while the turn has a question to
-  ask;
+- three or more skipped inbox questions while the turn has a question to ask;
 - a plugin suggestion in `day/suggestions.jsonl`.
 
 A task an agent added gets its plan proposal, a recorded impact answers the
-impact question of the row it names, and a goal list with only passed dates
-gets a new goal proposal (#1835).
+impact question of the row it names, and a goal list with only passed, quoted
+dates gets a new goal proposal (#1835).
+Accepted, dismissed and answered inbox items stay as they are beside all of
+these, so a turn after one accepted proposal is still native (#1835).
 `jobs_scan_daily: true` still runs in Python, because the scan reads job
 boards. The ledger's older row for these four cases stays open for that one
 only.
