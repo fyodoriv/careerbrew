@@ -233,7 +233,13 @@ fn snapshot_inner(root: &Path) -> Result<Value> {
                 .unwrap_or(&Value::Null),
         ));
         let mut age = direct_bound
-            .then(|| age(&stamp, at, Some(&text(field(&direct, "checked_at")))))
+            .then(|| {
+                age(
+                    &stamp,
+                    at,
+                    field(&direct, "checked_at").and_then(Value::as_str),
+                )
+            })
             .flatten();
         let mut health = if age.is_none() {
             "unknown"
@@ -286,7 +292,7 @@ fn snapshot_inner(root: &Path) -> Result<Value> {
                 age(
                     &text(field(&receipt, "acquired_at")),
                     at,
-                    Some(&text(field(&state, "checked_at"))),
+                    field(&state, "checked_at").and_then(Value::as_str),
                 )
             })
             .flatten();

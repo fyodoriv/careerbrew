@@ -1487,8 +1487,138 @@ fn unread_tools(root: &Path) -> Option<bool> {
     )
 }
 
+/// A time in the one form that `datetime.fromisoformat` and the native reader
+/// read the same way: `YYYY-MM-DDTHH:MM:SS[.ffffff](Z|+HH:MM|-HH:MM)`.
+fn stamp(value: &Canon) -> bool {
+    let Canon::Str(text) = value else {
+        return false;
+    };
+    let digits = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    let Some((clock, rest)) = text.split_at_checked(19) else {
+        return false;
+    };
+    let zone = rest.strip_prefix('.').map_or(Some(rest), |fraction| {
+        let end = fraction.find(|c: char| !c.is_ascii_digit())?;
+        (1..=6).contains(&end).then(|| &fraction[end..])
+    });
+    let offset = |zone: &str| {
+        zone == "Z"
+            || (zone.len() == 6
+                && zone.starts_with(['+', '-'])
+                && zone.get(1..3).is_some_and(|h| digits(h) && h < "24")
+                && zone.get(3..4) == Some(":")
+                && zone.get(4..6).is_some_and(|m| digits(m) && m < "60"))
+    };
+    // A year near the edge overflows in Python; a second of 60 is chrono's.
+    clock.starts_with("20")
+        && clock.get(10..11) == Some("T")
+        && clock.get(17..19).is_some_and(|second| second < "60")
+        && zone.is_some_and(offset)
+        && careerbrew_live::parse_utc(text).is_some()
+}
+
+/// A saved value that is absent or passes `check`.
+fn optional(map: &Canon, key: &str, check: impl Fn(&Canon) -> bool) -> bool {
+    get(map, key).is_none_or(check)
+}
+
+fn text_value(value: &Canon) -> bool {
+    matches!(value, Canon::Str(_))
+}
+
+fn texts(value: &Canon) -> bool {
+    matches!(value, Canon::List(items) if items.iter().all(text_value))
+}
+
+fn map_of(value: &Canon, check: impl Fn(&Canon) -> bool) -> bool {
+    matches!(value, Canon::Map(pairs) if pairs.iter().all(|(_, value)| check(value)))
+}
+
+/// A saved JSON record: a mapping, `null`, or no file.
+fn record(root: &Path, rel: &str) -> Option<Canon> {
+    let value = read_json(root, rel)?;
+    matches!(value, Canon::Null | Canon::Map(_)).then_some(value)
+}
+
+/// Every file that the status of a home with a saved direct cycle reads, in
+/// the shapes that both readers judge alike. None hands over.
+fn direct_status_inputs(root: &Path) -> Option<()> {
+    let stamp_or_null = |value: &Canon| matches!(value, Canon::Null) || stamp(value);
+    let settings = read_yaml(root, "settings.yaml")?;
+    let tools_ok = optional(&settings, "feed_tool_sources", |tools| {
+        matches!(tools, Canon::List(items) if items
+            .iter()
+            .all(|tool| matches!(tool, Canon::Str(text) if text.contains('='))))
+    });
+    let limit_ok = optional(&settings, "live_source_max_age_minutes", |limit| {
+        int(Some(limit)).is_some_and(|limit| (1..=10_080).contains(&limit))
+    });
+    let direct = record(root, "work/feed/direct-cycle.json")?;
+    let direct_ok = plain(&direct)
+        && optional(&direct, "identity", text_value)
+        && optional(&direct, "status", text_value)
+        && ["required", "stored", "failed_sources"]
+            .iter()
+            .all(|key| optional(&direct, key, texts))
+        && optional(&direct, "errors", |v| matches!(v, Canon::Bool(_)))
+        && optional(&direct, "acquired", |rows| {
+            matches!(rows, Canon::Null) || map_of(rows, stamp_or_null)
+        })
+        && optional(&direct, "checked_at", stamp_or_null);
+    let standup = record(root, "work/standup.json")?;
+    let state = record(root, "work/live/state.json")?;
+    let state_ok = plain(&state)
+        && optional(&state, "running", |v| matches!(v, Canon::Bool(_)))
+        && optional(&state, "cycles", |v| int(Some(v)).is_some())
+        && optional(&state, "started_at", text_value)
+        && optional(
+            &state,
+            "last",
+            |v| matches!(v, Canon::Map(pairs) if pairs.is_empty()),
+        )
+        && optional(&state, "checked_at", stamp_or_null)
+        && optional(&state, "cursors", |rows| map_of(rows, text_value))
+        && optional(&state, "validated", |rows| {
+            map_of(rows, |receipt| {
+                matches!(receipt, Canon::Map(_))
+                    && optional(receipt, "identity", text_value)
+                    && optional(receipt, "acquired_at", stamp_or_null)
+            })
+        });
+    if !no_live_sources(root) {
+        source_yaml(&read_yaml(root, "work/live-sources.yaml")?)?;
+    }
+    (tools_ok
+        && limit_ok
+        && direct_ok
+        && optional(&standup, "saved_at", stamp_or_null)
+        && state_ok
+        && absent(root, "work/live/cycles.jsonl"))
+    .then_some(())
+}
+
+/// The status over a saved direct cycle (#1995).
+fn direct_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let root = &ctx.root;
+    direct_status_inputs(root)?;
+    let result = careerbrew_live::cli::live_status(root, args.flag("json"));
+    if result["exit"] != 0 {
+        return None;
+    }
+    std::fs::create_dir_all(root.join("work/live")).ok()?;
+    Some(Outcome {
+        stdout: result["stdout"].as_str()?.to_owned(),
+        stderr: String::new(),
+        code: 0,
+        emit_event: true,
+    })
+}
+
 fn live_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
+    if !absent(root, "work/feed/direct-cycle.json") {
+        return direct_status(args, ctx);
+    }
     let tools = unread_tools(root)?;
     if tools || !no_live_sources(root) {
         let state = read_json(root, "work/live/state.json")?;

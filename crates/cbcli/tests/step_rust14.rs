@@ -2986,3 +2986,163 @@ fn review_ask_under_a_business_grant_with_terms_matches_python() {
     let (review, _) = compare_live(&home, &args, true, "review under a grant");
     assert!(review.stdout.contains("@ana-dev"), "{review:?}");
 }
+
+/// `sha256` of the binding that `health.declared` builds for one mapped tool
+/// and no live source.
+const CHAT_BINDING: &str = "c342f0a1b64800c6982233f4a4650e3fa96274105138f129b7856e284120539f";
+
+/// A home that `work feed cycle` left behind: one mapped tool, its receipt,
+/// the saved standup and the feed state.
+fn direct_home(id: &'static str, changed: &[(&'static str, &'static str)]) -> Home {
+    // `Setup` holds `'static` text; the test process ends soon after.
+    let receipt: &'static str = Box::leak(format!(
+        r#"{{"cycles": 2, "identity": "{CHAT_BINDING}", "required": ["chat"], "stored": ["chat"], "status": "ok", "checked_at": "2026-11-20T08:59:00+00:00", "acquired": {{"chat": "2026-11-20T08:58:00.012345+00:00"}}, "errors": false, "failed_sources": []}}"#
+    ).into_boxed_str());
+    let mut list: Vec<(&'static str, &'static str)> = vec![
+        (".plaintext", ""),
+        (
+            "settings.yaml",
+            "timezone: Etc/UTC\nfeed_tool_sources:\n- mcp__chat__*=chat\n",
+        ),
+        ("work/feed/direct-cycle.json", receipt),
+        (
+            "work/live/state.json",
+            r#"{"attached": {}, "checked_at": "2026-11-20T08:59:00+00:00", "cursors": {}, "cycles": 0, "followed": [], "running": false, "seen": {}, "validated": {}}"#,
+        ),
+        (
+            "work/standup.json",
+            r#"{"rows": [], "groups": [], "saved_at": "2026-11-20T08:30:00+00:00"}"#,
+        ),
+    ];
+    for &(name, text) in changed {
+        list.retain(|(have, _)| *have != name);
+        list.push((name, text));
+    }
+    prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files: list.leak(),
+    })
+}
+
+#[test]
+fn work_live_status_with_a_saved_direct_cycle_matches_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    let leak = |text: String| -> &'static str { Box::leak(text.into_boxed_str()) };
+    let bound =
+        |fields: &str| format!(r#"{{"identity": "{CHAT_BINDING}", "required": ["chat"]{fields}}}"#);
+    let unchecked: &'static str = leak(bound(
+        r#", "status": "ok", "stored": ["chat"], "acquired": {"chat": "2026-11-20T08:58:00Z"}"#,
+    ));
+    let failed: &'static str = leak(bound(
+        r#", "status": "failed", "stored": [], "failed_sources": ["chat"], "errors": true, "checked_at": "2026-11-20T08:59:00+00:00", "acquired": null"#,
+    ));
+    let old: &'static str = leak(bound(
+        r#", "status": "ok", "stored": ["chat"], "checked_at": "2026-11-19T08:59:00-05:00", "acquired": {"chat": "2026-11-19T08:58:00-05:00"}"#,
+    ));
+    for (id, changed) in [
+        ("direct-good", &[][..]),
+        ("direct-empty", &[("work/feed/direct-cycle.json", "{}")][..]),
+        (
+            "direct-null",
+            &[("work/feed/direct-cycle.json", "null")][..],
+        ),
+        (
+            "direct-unchecked",
+            &[("work/feed/direct-cycle.json", unchecked)][..],
+        ),
+        (
+            "direct-failed",
+            &[("work/feed/direct-cycle.json", failed)][..],
+        ),
+        ("direct-stale", &[("work/feed/direct-cycle.json", old)][..]),
+        (
+            "direct-other-binding",
+            &[(
+                "settings.yaml",
+                "live_source_max_age_minutes: 30\nfeed_tool_sources:\n- mcp__chat__*=chat\n",
+            )][..],
+        ),
+        (
+            "direct-no-tools",
+            &[("settings.yaml", "timezone: Etc/UTC\n")][..],
+        ),
+        (
+            "direct-with-sources",
+            &[("work/live-sources.yaml", SOURCES_YAML)][..],
+        ),
+    ] {
+        let home = direct_home(id, changed);
+        for argv in [
+            &["work", "live", "status"][..],
+            &["work", "live", "status", "--json"][..],
+        ] {
+            assert_same(&home, argv, true, &format!("{LIVE_STATUS} {id}"));
+        }
+    }
+}
+
+/// A damaged file, a wrong type or a locked file: exit 64, nothing written.
+#[test]
+fn work_live_status_leaves_an_odd_direct_home_to_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    const DIRECT: &str = "work/feed/direct-cycle.json";
+    const STATE: &str = "work/live/state.json";
+    const STANDUP: &str = "work/standup.json";
+    let args = ["work", "live", "status"];
+    let refused = |home: &Home, id: &str| {
+        let direct = observe(home, &args, &Side::Native);
+        assert_eq!(direct.code, Some(64), "{id}: {direct:?}");
+        assert!(direct.stdout.is_empty() && direct.events.is_empty(), "{id}");
+    };
+    for (id, file, text) in [
+        ("cut", DIRECT, "{"),
+        ("list", DIRECT, "[1]"),
+        ("number-status", DIRECT, r#"{"status": 1}"#),
+        ("text-stored", DIRECT, r#"{"stored": "chat"}"#),
+        ("null-required", DIRECT, r#"{"required": null}"#),
+        ("text-errors", DIRECT, r#"{"errors": "no"}"#),
+        ("list-acquired", DIRECT, r#"{"acquired": ["chat"]}"#),
+        ("date-only", DIRECT, r#"{"checked_at": "2026-11-20"}"#),
+        (
+            "leap-second",
+            DIRECT,
+            r#"{"checked_at": "2026-11-20T08:59:60Z"}"#,
+        ),
+        ("state-cut", STATE, "{"),
+        ("state-list", STATE, "[1]"),
+        ("state-text-running", STATE, r#"{"running": "no"}"#),
+        ("state-null-last", STATE, r#"{"last": null}"#),
+        ("state-text-cursors", STATE, r#"{"cursors": "chat"}"#),
+        ("standup-cut", STANDUP, "{"),
+        ("standup-list", STANDUP, "[1]"),
+        ("standup-number", STANDUP, r#"{"saved_at": 1}"#),
+        (
+            "tools-text",
+            "settings.yaml",
+            "feed_tool_sources: mcp__chat__*=chat\n",
+        ),
+        ("tools-bare", "settings.yaml", "feed_tool_sources: [chat]\n"),
+        (
+            "limit-text",
+            "settings.yaml",
+            "live_source_max_age_minutes: '15'\n",
+        ),
+        ("settings-cut", "settings.yaml", "feed_tool_sources: [\n"),
+        ("sources-wrong", "work/live-sources.yaml", "sources: 3\n"),
+        ("adapter-cycle", "work/live/cycles.jsonl", "{\"n\": 1}\n"),
+    ] {
+        refused(&direct_home(id, &[(file, text)]), id);
+    }
+    for file in [DIRECT, STATE, STANDUP, "settings.yaml"] {
+        let home = direct_home("direct-locked", &[]);
+        let path = home.data.join(file);
+        let mode = |bits| {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(bits)).unwrap();
+        };
+        mode(0o000);
+        refused(&home, file);
+        mode(0o600);
+    }
+}
