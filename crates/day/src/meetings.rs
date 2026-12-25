@@ -255,6 +255,49 @@ fn plain_ics(text: &str) -> bool {
     calendar::upper_names(&unfolded).starts_with("BEGIN:VCALENDAR")
 }
 
+/// `calendar.events_for(day)` with every fact of each event, for calendars
+/// that are local `.ics` files: the events by start, and the note of each
+/// missing file. None for any other calendar or a shape Python alone reads.
+pub fn local_events(
+    store: &Store,
+    root: &Path,
+    home: &Path,
+    zone: &str,
+    day: chrono::NaiveDate,
+) -> Option<(Vec<calendar::Event>, Vec<String>)> {
+    let zone = calendar::zone(zone).ok()?;
+    let mut events = Vec::new();
+    let mut notes = Vec::new();
+    for row in configured(store, root)? {
+        if !matches!(field(&row, "kind"), Some(Canon::Str(kind)) if kind == "ics") {
+            return None;
+        }
+        // Python walks a text `me` letter by letter.
+        let me = match field(&row, "me") {
+            None | Some(Canon::Null) => Vec::new(),
+            Some(Canon::List(rows)) => rows
+                .iter()
+                .map(|row| match row {
+                    Canon::Str(address) => Some(address.clone()),
+                    _ => None,
+                })
+                .collect::<Option<_>>()?,
+            Some(_) => return None,
+        };
+        match std::fs::read_to_string(ics_path(path(&row)?, home)?) {
+            Ok(text) if plain_ics(&text) => {
+                events.extend(calendar::parse_ics(&text, day, zone, &me).ok()?);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                notes.push(MISSING.to_string());
+            }
+            _ => return None,
+        }
+    }
+    events.sort_by_key(|event| event.start);
+    Some((events, notes))
+}
+
 fn wall(at: chrono::NaiveDateTime) -> i64 {
     at.and_utc().timestamp_micros()
 }

@@ -356,11 +356,30 @@ fn unedited(
             }
             _ => false,
         };
-        if !equivalent {
+        // A turn and a start read local calendar files as Python does.
+        let local = rel == "day/calendars.yaml" && local_calendars(held.as_deref()?);
+        if !equivalent && !local {
             return None;
         }
     }
     Some((missing, own_profile))
+}
+
+/// Every calendar is an `.ics` file on this machine.
+fn local_calendars(text: &str) -> bool {
+    let Ok(Canon::Map(top)) = careerbrew_vault::json_yaml::yaml_read(text) else {
+        return false;
+    };
+    top.iter().all(|(name, list)| {
+        matches!(name, Canon::Str(name) if name == "calendars")
+            && matches!(list, Canon::List(rows) if rows.iter().all(|row| {
+                let text = |name| match super::field(row, name) {
+                    Some(Canon::Str(value)) => Some(value.as_str()),
+                    _ => None,
+                };
+                text("kind") == Some("ics") && text("path").is_some_and(|path| !path.is_empty())
+            }))
+    })
 }
 
 /// The files a served home may hold besides the ones `prepare_save` knows.
